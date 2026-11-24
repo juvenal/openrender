@@ -52,7 +52,8 @@ namespace openrender {
                 identitym(f.camera.toWorld);
                 identitym(f.camera.fromWorld1);
                 identitym(f.camera.toWorld1);
-                f.camera.relRotQ[3] = 1.0f; // identity: (x, y, z, scalar)
+                f.camera.relRotQ[3] = 1.0f;        // identity: (x, y, z, scalar)
+                f.cameraHits = kDefaultCameraHits; // spec 054
                 return f;
             }();
             return value;

@@ -10,14 +10,14 @@ plan questions; Q1, Q2, Q3 and Q4 were approved as recommended on 2026-11-23.
 | `Option "shadingrate" "string camerahits"` (approved Q1) | RIB / `RiOption` | `"hits"`, `"cells"` | `"hits"` before the flip phase, `"cells"` after it |
 | `COptions::cameraHits` | `state/options.h` | `CameraHitShading::Hits`, `::Cells` | as above |
 | query `"shadingrate:camerahits"` | `COptions::find()` | the string | |
-| `FrameParams::cameraHits` | `state/frameParams.h` | copied by `beginFrameParams()` | |
+| `FrameParams::cameraHits` | `state/frameParams.h` (the enum is `stateVocabulary.h`'s) | copied by `beginFrameParams()` | |
 
 - An unknown value is `CODE_RANGE` and leaves the setting unchanged. An unknown token is `CODE_BADTOKEN`.
 - Reyes and zbuffer: since RQ3 the value also gates their time strata (plan.md NQ7, approved): with `"hits"` every hider keeps the starting
   tree's model; with `"cells"` reyes shades frames that are not static for shading over the shutter (§10); zbuffer ignores the strata (RQ5).
 - `"hits"` is the documented legacy value for one release after the flip (FR-053).
 
-## 2. `CameraHitShading` (Graphics State, `state/frameParams.h`)
+## 2. `CameraHitShading` (Graphics State, `state/stateVocabulary.h`, global namespace, next to `EAreaLightMode`)
 
 `enum class CameraHitShading : int { Hits = 0, Cells = 1 };` Hiders and the core read it. It is internal and has no ABI.
 

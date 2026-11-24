@@ -332,6 +332,17 @@ void CBilinearPatch::intersect(IRayContext &context, CRay *cRay) {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CBilinearPatch
+// Method				:	hitParameters
+// Description			:	See object.h
+// Return Value			:	-
+// Comments				:	intersect() writes u * uMult + uOrg (the mesh-global parameter); sample() reads the patch's own [0,1] domain
+void CBilinearPatch::hitParameters(const CRay &ray, float &u, float &v) const {
+    u = (ray.u - uOrg) / uMult;
+    v = (ray.v - vOrg) / vMult;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CBilinearPatch
 // Method				:	sample
 // Description			:	See object.h
 // Return Value			:	-

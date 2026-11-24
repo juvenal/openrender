@@ -818,7 +818,7 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // The frame's shutter, raster, lens and camera-motion values, as one immutable value in Graphics
     // State's slot, and the frame's camera (spec 028). Before the contexts exist: no thread reads yet.
-    beginFrameParams(samplingConfig);
+    beginFrameParams(samplingConfig, o->cameraHits);
 
     // Start the contexts: one hider per render thread, built by the resolved hider's table. A refused frame (an unsupported
     // hider and integrator pair, an integrator that could not be configured) builds none: contexts stays NULL, no render

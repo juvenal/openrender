@@ -57,6 +57,9 @@ class CBilinearPatch : public CSurface {
         void sample(int, int, float **, float ***, unsigned int &) const;
         void interpolate(int, float **, float ***) const;
 
+        // Spec 054 (GitHub #224): the analytic intersection reports the patch mesh's global parameter (u * uMult + uOrg), sample() reads the patch's local one
+        void hitParameters(const CRay &, float &, float &) const;
+
         // Spec 057 phase 10: the exact quad sampler when the four corners are planar (and the patch claims no trim), else the tessellated table
         void collectEmitters(IRayContext &, CEmitterCollector &out);
 

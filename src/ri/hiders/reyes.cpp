@@ -531,9 +531,10 @@ void CReyes::skip() {
 // Method				:	inFrustum
 // Description			:	IDicer: is the camera-space box in the frustrum?
 // Return Value			:	TRUE if it may be visible
-// Comments				:	Out of line so the reference to CRenderer::inFrustrum stays in this file
+// Comments				:	Geometry's inFrustum over the frame's plane equations (spec 054, plan Q18): the same expression
+//							as CRenderer::inFrustrum, so the reference to the renderer core is gone from this file
 int CReyes::inFrustum(const float *bmin, const float *bmax) {
-    return CRenderer::inFrustrum(bmin, bmax);
+    return ::inFrustum(geometryFrame(), bmin, bmax);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -966,16 +967,12 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         assert(grid->dim == SHADING_2D_GRID);
 
         // This is a 2 dimensional surface
-        int i, j;
         int k;
         float **varying = context.currentShadingState->varying;
         CSurface *object = (CSurface *)(grid->object);
         const CAttributes *attributes = object->attributes;
         const int udiv = grid->udiv;
         const int vdiv = grid->vdiv;
-        float *u;
-        float *v;
-        float *time;
         float *Oi;
 
         const int numVertices = (udiv + 1) * (vdiv + 1); // The number of vertices to shade
@@ -987,56 +984,43 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         if (Ponly && grid->numSnaps > 0)
             snapGrid(grid, (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving());
 
-        // Shade the points in the patch
-        u = varying[VARIABLE_U];
-        v = varying[VARIABLE_V];
-        time = varying[VARIABLE_TIME];
-
-        // Shade the minimum grid
-        for (j = 0; j <= vdiv; j++) {
-            const float cv = gridParam(grid->vmin, grid->vmax, vdiv, j);
-            for (i = 0; i <= udiv; i++) {
-                *u++ = gridParam(grid->umin, grid->umax, udiv, i);
-                *v++ = cv;
-                *time++ = 0;
-            }
-        }
-
+        // Shade the points in the patch: the vertex parameters and the shading are CHider::shadeGridVertices (spec 054), shared with the
+        // raytrace cell shader; the stores and the call are the ones this function made inline before
         if (Ponly) {
 
-            // Set the flags
-            if (attributes->flags & ATTRIBUTES_FLAGS_DOUBLE_SIDED) {
-                grid->flags = RASTER_DRAW_FRONT | RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
-            }
-            else {
-                if (attributes->flags & ATTRIBUTES_FLAGS_INSIDE) { // Flip
-                    grid->flags = RASTER_DRAW_FRONT | RASTER_UNSHADED | extraPrimitiveFlags;
+            // The flags and the coverage mask are set between the parameters being written and the displacement, as before
+            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE, [&]() {
+                // Set the flags
+                if (attributes->flags & ATTRIBUTES_FLAGS_DOUBLE_SIDED) {
+                    grid->flags = RASTER_DRAW_FRONT | RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
                 }
                 else {
-                    grid->flags = RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
+                    if (attributes->flags & ATTRIBUTES_FLAGS_INSIDE) { // Flip
+                        grid->flags = RASTER_DRAW_FRONT | RASTER_UNSHADED | extraPrimitiveFlags;
+                    }
+                    else {
+                        grid->flags = RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
+                    }
                 }
-            }
-            if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_HIDDEN)
-                grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_HIDDEN;
-            if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_BACKFACE)
-                grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_BACKFACE;
-            if (attributes->flags & ATTRIBUTES_FLAGS_CONSTANT_SHADING)
-                grid->flags |= RASTER_CONSTANT_SHADING;
+                if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_HIDDEN)
+                    grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_HIDDEN;
+                if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_BACKFACE)
+                    grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_BACKFACE;
+                if (attributes->flags & ATTRIBUTES_FLAGS_CONSTANT_SHADING)
+                    grid->flags |= RASTER_CONSTANT_SHADING;
 
-            // Do we have motion blur ?
-            if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
-                grid->flags |= RASTER_MOVING;
+                // Do we have motion blur ?
+                if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
+                    grid->flags |= RASTER_MOVING;
 
-            // Which micropolygons exist: the object's region (a spatial trim)
-            // decides from its undisplaced surface, so ask before displacing
-            if (object->region != NULL && grid->coverage == NULL) {
-                grid->coverage = new unsigned char[udiv * vdiv];
-                memset(grid->coverage, 1, udiv * vdiv);
-                object->regionCoverage(this, udiv, vdiv, varying[VARIABLE_U], varying[VARIABLE_V], grid->coverage);
-            }
-
-            // Displace the sucker
-            shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE);
+                // Which micropolygons exist: the object's region (a spatial trim)
+                // decides from its undisplaced surface, so ask before displacing
+                if (object->region != NULL && grid->coverage == NULL) {
+                    grid->coverage = new unsigned char[udiv * vdiv];
+                    memset(grid->coverage, 1, udiv * vdiv);
+                    object->regionCoverage(this, udiv, vdiv, varying[VARIABLE_U], varying[VARIABLE_V], grid->coverage);
+                }
+            });
 
             // Project the P into samples
             camera2samples(numVertices, varying[VARIABLE_P]);
@@ -1050,7 +1034,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             numGridsShaded++;
 
             // Shade the sucker
-            shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
 
             // Project the P into samples
             camera2samples(numVertices, varying[VARIABLE_P]);
@@ -1077,23 +1061,9 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
 
         // Do we have motion blur ?
         if (grid->flags & RASTER_MOVING) {
-            u = varying[VARIABLE_U];
-            v = varying[VARIABLE_V];
-            time = varying[VARIABLE_TIME];
-
-            // Shade the minimum grid
-            for (j = 0; j <= vdiv; j++) {
-                const float cv = gridParam(grid->vmin, grid->vmax, vdiv, j);
-                for (i = 0; i <= udiv; i++) {
-                    *u++ = gridParam(grid->umin, grid->umax, udiv, i);
-                    *v++ = cv;
-                    *time++ = 1;
-                }
-            }
-
             if (Ponly) {
                 // Shade the sucker
-                shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
+                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
 
                 // Project the P into samples
                 camera2samples(numVertices, varying[VARIABLE_P]);
@@ -1104,7 +1074,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else {
                 // Shade the sucker
-                shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
 
                 // Project the P into samples
                 camera2samples(numVertices, varying[VARIABLE_P]);

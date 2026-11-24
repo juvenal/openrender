@@ -124,7 +124,7 @@ those entries are marked **(approved)**. Every decision is also checked against 
 - **Open item (O1):** US2 scenario 2's continuity claim holds within a leaf and at equal-rate leaf edges, not at T-junction edges. Recorded,
   not chased.
 
-**(ASK, Q11) The bilinear-patch parameter.** `CBilinearPatch::intersect` writes the global (u, v) while `sample()` reads the local one. The
+**(ASK, Q11; filed as GitHub #224) The bilinear-patch parameter.** `CBilinearPatch::intersect` writes the global (u, v) while `sample()` reads the local one. The
 per-hit raytrace path then samples a raytraced bilinear patch mesh with `uMult != 1` at the wrong place.
 - This is a suspected pre-existing defect, to confirm by the round-trip test in the first phase and to search for in the issues before
   filing.

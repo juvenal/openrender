@@ -20,6 +20,8 @@
 #ifndef HIDER_H
 #define HIDER_H
 
+#include <functional>
+
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
 #include "libshader/shading/tracer.h"           // ITracer
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)
@@ -28,6 +30,19 @@
 static_assert(openrender::shading::kRendererServicesVersion.major == 2, "CHider is written against services version 2");
 
 class CObject;
+
+// A full grid shading as it happened (spec 054, data-model.md section 7): what the shared grid-shading function reports to the test seam
+struct CGridShadeReport {
+        const CSurface *surface;
+        float umin, umax, vmin, vmax; // the grid's parametric range
+        int udiv, vdiv;               // its divisions: (udiv + 1) x (vdiv + 1) vertices
+        float time;                   // the shading time the vertices carry
+        float **varying;              // the context's varyings after the shading: the vertex outputs (valid during the call only)
+        bool rasterizes;              // the reporting hider rasterizes (reyes, zbuffer) as opposed to raytracing
+};
+
+// Installs the observer every full grid shading calls (nullptr uninstalls). For test programs only: null in production
+void setGridShadeObserver(void (*observer)(const CGridShadeReport &));
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -78,6 +93,14 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // Shade (displaceOnly FALSE), displace (TRUE) or probe (3) the points written into the context's varyings: builds the point
         // source and the batch description and calls context.shade(ShaderGlobals, IPointSource) (shadingProducer.cpp)
         void shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly);
+
+        // Shade, displace or probe one grid of a surface at one time (spec 054, contracts/cell-shading.md section 1; gridShading.cpp): writes
+        // u = gridParam(umin, umax, udiv, i), v = gridParam(vmin, vmax, vdiv, j) and `time` for the (udiv + 1) x (vdiv + 1) vertices, row-major,
+        // into the context's current varyings, runs afterParameters (REYES's coverage mask reads the varyings between the two), then
+        // shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly). After a full shading (displaceOnly FALSE) it
+        // calls the grid-shade observer, if one is installed. REYES's four grid shadings and the raytrace cell shader both go through it.
+        void shadeGridVertices(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, float time, unsigned int usedParameters,
+                               int displaceOnly, const std::function<void()> &afterParameters = nullptr);
 
         // True for the hiders that rasterize (the frame's hider kind, which the batch's situation depends on)
         virtual bool rasterizes() const { return false; }

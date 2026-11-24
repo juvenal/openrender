@@ -1,7 +1,7 @@
 # Spec 054 (adapted from tests/arealight/render_pair.cmake): render pairs of scenes and compare their images byte for byte (cmake -P script).
 #
 #   cmake -DORENDER=<orender> -DPAIRS="<sceneA>|<sceneB>,<sceneA2>|<sceneB2>" -DEXPECT=EQUAL|DIFFERENT
-#         [-DTHREADS=<n>] [-DTHREADS_B=<n>] [-DSUPPORT_FILES="<a>;<b>"] [-DHIDER=<name>] [-DSHADERFORMAT=<rslo|slo>] [-DIMGDIFF=<imgdiff.py>] [-DPYTHON=<python3>]
+#         [-DPREPEND_A=<line>] [-DPREPEND_B=<line>] [-DTHREADS=<n>] [-DTHREADS_B=<n>] [-DSUPPORT_FILES="<a>;<b>"] [-DHIDER=<name>] [-DSHADERFORMAT=<rslo|slo>] [-DIMGDIFF=<imgdiff.py>] [-DPYTHON=<python3>]
 #         -P render_pair.cmake
 #
 # Every scene is a RIB whose Display writes "<scene file name without .rib>.tif" into the working directory (the
@@ -36,8 +36,23 @@ endif()
 function(render_one scene tag allow_error_exit threads out_var)
     get_filename_component(_stem "${scene}" NAME_WE)
     set(_src "${scene}")
-    if(DEFINED HIDER OR DEFINED SHADERFORMAT)
+    # PREPEND_A / PREPEND_B (spec 054): one line put after the scene's version statement (or at the top) of every first / second
+    # scene of a pair, applied to a copy, never to the tracked scene
+    set(_prepend "")
+    if(tag MATCHES "^a" AND DEFINED PREPEND_A)
+        set(_prepend "${PREPEND_A}")
+    elseif(tag MATCHES "^b" AND DEFINED PREPEND_B)
+        set(_prepend "${PREPEND_B}")
+    endif()
+    if(DEFINED HIDER OR DEFINED SHADERFORMAT OR NOT _prepend STREQUAL "")
         file(READ "${scene}" _body)
+        if(NOT _prepend STREQUAL "")
+            if(_body MATCHES "(^|\n)version [^\n]*\n")
+                string(REGEX REPLACE "((^|\n)version [^\n]*\n)" "\\1${_prepend}\n" _body "${_body}")
+            else()
+                set(_body "${_prepend}\n${_body}")
+            endif()
+        endif()
         if(DEFINED HIDER)
             # the scene's own Hider statement keeps its parameters; only the hider name changes
             string(REGEX REPLACE "\nHider \"[A-Za-z]+\"" "\nHider \"${HIDER}\"" _body "${_body}")

@@ -211,6 +211,9 @@ class COptions {
         int areaLightSamples;
         EAreaLightMode areaLightMode;
 
+        // Option "shadingrate" "camerahits" (spec 054, FR-050): how a raytrace camera hit is shaded. Read once per frame by beginFrameParams()
+        CameraHitShading cameraHits;
+
         TSearchpath *archivePath;    // RIB search path
         TSearchpath *proceduralPath; // Procedural primitive search path
         TSearchpath *texturePath;    // Texture search path

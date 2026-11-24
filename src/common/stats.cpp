@@ -88,6 +88,9 @@ void CStats::reset() {
     numRasterGridsShaded = 0;
     numRasterGridsRendered = 0;
     numRasterQuadsRendered = 0;
+    numCellGridsShaded = 0;
+    numCellFallbackHits = 0;
+    numCellLayouts = 0;
     numSplits = 0;
     numVsplits = 0;
     numUsplits = 0;
@@ -156,6 +159,10 @@ void CStats::printStats(int level) {
             info(CODE_STATS, "      Grid Culling: %.2f (percent)\n", 100 * (numRasterGridsCreated - numRasterGridsShaded) / (float)numRasterGridsCreated);
             info(CODE_STATS, "       Vertex/Grid: %.2f (%d/%d)\n", numRasterVerticesCreated / (float)numRasterGridsCreated, numRasterVerticesCreated, numRasterGridsCreated);
             info(CODE_STATS, "          Overdraw: %.2f (times)\n", numRasterGridsRendered / (float)numRasterGridsCreated);
+        }
+
+        if (numCellLayouts.load() > 0 || numCellFallbackHits.load() > 0) {
+            info(CODE_STATS, "        Cell grids: %d (shaded)  %d (layouts)  %d (fallback hits)\n", numCellGridsShaded.load(), numCellLayouts.load(), numCellFallbackHits.load());
         }
 
         info(CODE_STATS, "          Surfaces: %d       (peak)\n", numPeakSurfaces);

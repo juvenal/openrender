@@ -2251,6 +2251,31 @@ void CRendererContext::RiOptionV(const char *name, int n, const char *tokens[], 
             }
         }
     }
+    else if (strcmp(name, RI_SHADINGRATE_OPTION) == 0) {
+        // Option "shadingrate" "camerahits" (spec 054, FR-050): "hits" or "cells". An unknown value is CODE_RANGE and the setting is left as it
+        // was; an unknown token is CODE_BADTOKEN (never CODE_LOG: it is not forwarded to the handler)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_CAMERAHITS) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                CameraHitShading mode;
+                if (cameraHitShadingFromName(val, mode))
+                    options->cameraHits = mode;
+                else
+                    error(CODE_RANGE, "%s %s: unknown value \"%s\" (hits or cells)\n", name, tokens[i], val);
+            }
+            else {
+                // An inline declaration ("string camerahits") is stripped and the statement is read again; a token that is already
+                // bare is unknown here (reading it again would never end)
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
     else {
         error(CODE_BADTOKEN, "Unknown option: \"%s\"\n", name);
     }

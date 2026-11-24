@@ -26,10 +26,11 @@
 
 #include "camera.h"
 #include "common/sampling.h"
+#include "stateVocabulary.h" // CameraHitShading
 
 // Copies the frame's shutter, raster, lens and camera-motion values from the renderer core, installs
 // the FrameParams (with the given sampling configuration embedded) and builds the camera
-void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig);
+void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig, CameraHitShading cameraHits);
 
 // Uninstalls the FrameParams and deletes the camera
 void endFrameParams();

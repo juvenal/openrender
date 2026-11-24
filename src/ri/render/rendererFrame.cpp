@@ -33,7 +33,7 @@ namespace {
 
 } // namespace
 
-void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig) {
+void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig, CameraHitShading cameraHits) {
     openrender::FrameParams &f = frameValue;
 
     f.sampling = samplingConfig;
@@ -67,6 +67,8 @@ void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfi
     f.camera.hasRotation = CRenderer::cameraHasRotation;
     f.camera.rotationOnly = CRenderer::cameraRotationOnly;
 
+    f.cameraHits = cameraHits; // Option "shadingrate" "camerahits" at RiWorldBegin (spec 054)
+
     openrender::installFrameParams(&frameValue);
 
     delete frameCameraObject;
@@ -95,6 +97,20 @@ void beginGeometryFrame() {
     g.lens.invFocaldistance = CRenderer::invFocaldistance;
     g.lens.focallength = CRenderer::focallength;
     g.lens.fstop = CRenderer::fstop;
+
+    // The viewing frustum's side planes (spec 054), as beginClipping() left them
+    g.leftX = CRenderer::leftX;
+    g.leftZ = CRenderer::leftZ;
+    g.leftD = CRenderer::leftD;
+    g.rightX = CRenderer::rightX;
+    g.rightZ = CRenderer::rightZ;
+    g.rightD = CRenderer::rightD;
+    g.topY = CRenderer::topY;
+    g.topZ = CRenderer::topZ;
+    g.topD = CRenderer::topD;
+    g.bottomY = CRenderer::bottomY;
+    g.bottomZ = CRenderer::bottomZ;
+    g.bottomD = CRenderer::bottomD;
 
     installGeometryFrame(&geometryFrameValue);
 }

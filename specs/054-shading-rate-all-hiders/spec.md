@@ -27,6 +27,13 @@ D20 (confirmed 2026-10-15): **`ShadingRate` means the same in every hider.** It 
 
 ## Clarifications
 
+### Session 2026-11-24 (Phase 0 ask-points)
+- Q9 (cell cache memory): accepted. Cached shading results live for the whole frame (FR-012); peak memory is recorded, not budgeted.
+- Q10 (performance budget): accepted as planned. A static 8 x 8 rate-1 shading-dominated scene costs at most 1.2 s (at least 3 times faster than raytrace's 3.64 s today); motion scenes are no slower; sparse scenes are judged by grid count (`numCellGridsShaded`); memory is recorded.
+- Q11 (bilinear patch mesh parameter): confirmed by `Cell_Characterize_BilinearMeshParameter` and filed as GitHub #224 (P1). Not fixed in 054.
+- Q12 (static fourth corner): confirmed by `Cell_Characterize_StaticAovFourthCorner`; it is GitHub #210. Not fixed in 054; it bounds `Parity_aov` (SC-003).
+
+
 ### Session 2026-11-23
 
 The maintainer answered the five open decisions of the specify stage, each as recommended. The answers are settled requirements, encoded below and in the cited requirements.

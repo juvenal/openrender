@@ -22,7 +22,8 @@ set(CELL_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/libshader/shading ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/tests/geometry_contract ${CMAKE_SOURCE_DIR}/tests/unit/csg)
 set(CELL_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-set(CELL_ENV "SHADERS=${CELL_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+# The shader path also lists the visual and arealight suites' test shaders (a scene of theirs binds them). GEOMETRIES and TEXTURES are the visual suite's (tests/visual/CMakeLists.txt): a scene may name a geometry file or a texture that lives beside the scenes
+set(CELL_ENV "SHADERS=${CELL_SHADER_DIR}:${CMAKE_BINARY_DIR}/tests/visual/shaders:${CMAKE_BINARY_DIR}/tests/arealight/shaders:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry;TEXTURES=${CMAKE_SOURCE_DIR}/examples/rib/tests:${CMAKE_SOURCE_DIR}/tests/unit/image_input/fixtures:${CMAKE_SOURCE_DIR}/tests/unit/texture_tile/fixtures")
 file(MAKE_DIRECTORY ${CELL_SHADER_DIR})
 
 # cell_executable(<target> <source>...): a test program that links the renderer (the Phase 1 tests and later)
@@ -79,7 +80,7 @@ endfunction()
 # for byte; EXPECT_EQUAL (default) passes when every pair is identical, EXPECT_DIFFERENT when every pair differs. No Phase 0 test uses
 # it; the later phases' render pairs do (the function is defined here so they add no scaffolding).
 function(cell_render_pair_test name)
-    cmake_parse_arguments(ARG "EXPECT_EQUAL;EXPECT_DIFFERENT" "THREADS;THREADS_B;TIMEOUT" "PAIRS;LABELS" ${ARGN})
+    cmake_parse_arguments(ARG "EXPECT_EQUAL;EXPECT_DIFFERENT" "THREADS;THREADS_B;TIMEOUT;PREPEND_A;PREPEND_B" "PAIRS;LABELS" ${ARGN})
     if(NOT ARG_TIMEOUT)
         set(ARG_TIMEOUT 300)
     endif()
@@ -105,6 +106,12 @@ function(cell_render_pair_test name)
     if(ARG_THREADS_B)
         list(APPEND args -DTHREADS_B=${ARG_THREADS_B})
     endif()
+    if(ARG_PREPEND_A)
+        list(APPEND args "-DPREPEND_A=${ARG_PREPEND_A}")
+    endif()
+    if(ARG_PREPEND_B)
+        list(APPEND args "-DPREPEND_B=${ARG_PREPEND_B}")
+    endif()
     add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} ${args} -P ${CMAKE_CURRENT_SOURCE_DIR}/render_pair.cmake
         WORKING_DIRECTORY ${work})
     set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "cellshading;${ARG_LABELS}" ENVIRONMENT "${CELL_ENV}")
@@ -126,7 +133,7 @@ target_compile_features(test_characterize PRIVATE cxx_std_20)
 target_include_directories(test_characterize PRIVATE ${CMAKE_SOURCE_DIR}/tests/visual)
 target_link_libraries(test_characterize PRIVATE TIFF::TIFF)
 
-# Q11 (research R2): the bilinear patch mesh parameter. Arguments: <min mesh difference> <max single-patch difference>.
+# Q11 (research R2; GitHub #224): the bilinear patch mesh parameter. Arguments: <min mesh difference> <max single-patch difference>.
 cell_test(Cell_Characterize_BilinearMeshParameter test_characterize
     LABELS "visual;characterization"
     ARGS bilinear-mesh $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${CELL_BILINEAR_MESH_MIN} ${CELL_BILINEAR_SINGLE_MAX})
@@ -135,9 +142,73 @@ cell_test(Cell_Characterize_StaticAovFourthCorner test_characterize
     LABELS "visual;characterization"
     ARGS static-aov $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${CELL_AOV_STATIC_MIN} ${CELL_AOV_MOVING_MAX})
 
+# ---- Phase 1 (tasks.md T027 to T030): tests that compile against the starting tree ------------------------------------------------
+# CellShade_ReyesByteIdentical: every scene of reyes-identity-scenes.txt renders to the hashes recorded before the Phase 1 refactor
+# (reference/<platform>/reyes-hashes.sha256, one file per platform). Green on arrival; red by a mutation of CReyes::shadeGrid.
+find_program(CELL_PYTHON NAMES python3 python)
+if(CELL_PYTHON)
+    if(APPLE)
+        set(_cell_platform macos)
+    else()
+        set(_cell_platform linux)
+    endif()
+    add_test(NAME CellShade_ReyesByteIdentical
+        COMMAND ${CELL_PYTHON} -I ${CMAKE_CURRENT_SOURCE_DIR}/reyes_identity.py $<TARGET_FILE:orender> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${_cell_platform}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work)
+    set_tests_properties(CellShade_ReyesByteIdentical PROPERTIES TIMEOUT 600 LABELS "cellshading;visual" ENVIRONMENT "${CELL_ENV}")
+endif()
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work)
+
+# CellOption_ReyesStaticFrames (FR-050, US4): reyes and zbuffer scenes that are static for shading render byte for byte the same with
+# `hits` and with `cells`, the open-shutter controls (arealight-emittermotion-static0-*, blobby-motion-still-*; NQ1) among them. Red
+# today by a failing run: the Option does not exist, so a prepended line makes orender exit with an error.
+set(_c ../../examples/rib/tests)
+set(_cell_static_pairs "")
+foreach(_s torus-reyes torus-partial-reyes teapot-matte-reyes blobby-tube-reyes blobby-tube-zbuffer csg-hero-displaced-reyes
+           csg-coincident-union-zbuffer camerahitmode-primitive-points-zbuffer points-shaded-zbuffer shading-interpolation-constant-zbuffer
+           shading-interpolation-opacity-reyes depth-analytic-mid-reyes dof-shading-rate-default-zbuffer nupatch-vase-untrimmed
+           sphere-gather-reyes subdiv-facevarying-seam-reyes arealight-emittermotion-static0-reyes arealight-emittermotion-static0-zbuffer
+           blobby-motion-still-reyes blobby-motion-still-zbuffer)
+    list(APPEND _cell_static_pairs ${_c}/${_s}.rib|${_c}/${_s}.rib)
+endforeach()
+cell_render_pair_test(CellOption_ReyesStaticFrames PAIRS ${_cell_static_pairs}
+    PREPEND_A "Option \"shadingrate\" \"string camerahits\" [\"hits\"]" PREPEND_B "Option \"shadingrate\" \"string camerahits\" [\"cells\"]"
+    EXPECT_EQUAL LABELS "state;visual" TIMEOUT 900)
+
+# ---- Phase 1 (tasks.md T033 to T042): the tests whose API the phase creates; each left the red-tests block with the task that made it compile ----
+set(_cell_include_extra ${CMAKE_SOURCE_DIR}/tests/unit/motion ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/geometry)
+
+# CellOption_Parse, _RibRoundTrip, _FrameParams (T027): RI_SHADINGRATE_OPTION, CameraHitShading, COptions::cameraHits, FrameParams::cameraHits
+cell_executable(test_cell_option test_option.cpp)
+foreach(_mode parse:Parse roundtrip:RibRoundTrip frameparams:FrameParams)
+    string(REPLACE ":" ";" _m ${_mode})
+    list(GET _m 0 _arg)
+    list(GET _m 1 _n)
+    cell_test(CellOption_${_n} test_cell_option LABELS state ARGS ${_arg})
+endforeach()
+
+# Geometry_FrustumEquivalence (T028): inFrustum(const CGeometryFrame &, ...)
+cell_executable(test_cell_frustum_equivalence test_frustum_equivalence.cpp)
+cell_test(Geometry_FrustumEquivalence test_cell_frustum_equivalence LABELS geometry_contract TIMEOUT 300)
+
+# CellMap_Locate (T028): cellMap.h
+cell_executable(test_cell_cellmap_locate test_cellmap_locate.cpp)
+cell_test(CellMap_Locate test_cell_cellmap_locate LABELS geometry_contract)
+
+# CellMap_RoundTrip_<kind> (T029): cellMap.h and CSurface::hitParameters
+cell_executable(test_cell_cellmap_roundtrip test_cellmap_roundtrip.cpp)
+target_include_directories(test_cell_cellmap_roundtrip PRIVATE ${_cell_include_extra})
+foreach(_kind triangle quad sphere cone cylinder disk paraboloid hyperboloid torus bilinear bilinear-mesh bicubic nurbs nurbs-trimmed subdiv blobby)
+    cell_test(CellMap_RoundTrip_${_kind} test_cell_cellmap_roundtrip LABELS geometry_contract ARGS ${_kind})
+endforeach()
+
 # ---- the red-tests block: each later test whose API does not exist yet is its own executable in here ----------------------------
+# CellShade_GridObserver (T039): the grid-shade observer reports every full grid shading and no displacement-only one (own test: T032 approval)
+cell_executable(test_cell_grid_observer test_grid_observer.cpp)
+cell_test(CellShade_GridObserver test_cell_grid_observer LABELS visual TIMEOUT 300)
+
 if(OPENRENDER_054_RED_TESTS)
-    # (empty in Phase 0)
+    # (empty: the Phase 1 tests have moved out)
 endif()
 
 get_property(_cell_shader_outputs GLOBAL PROPERTY CELL_SHADER_OUTPUTS)

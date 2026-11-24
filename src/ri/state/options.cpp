@@ -361,6 +361,7 @@ COptions::COptions() {
     blobbyOpcodeOrder = static_cast<int>(EBlobbyOrder::RiSpec);
     areaLightSamples = 16;
     areaLightMode = EAreaLightMode::Full;
+    cameraHits = kDefaultCameraHits;
 
     // Unified search paths across all platforms. Environment expansion is handled
     // by optionsGetSearchPath using %RIBS%, %SHADERS%, %TEXTURES%, %DISPLAYS%, etc.
@@ -1021,6 +1022,15 @@ int COptions::find(const char *name, const char *category, EVariableType &type, 
             type = TYPE_STRING;
             value = areaLightModeName(areaLightMode);
             return value != NULL;
+        }
+    }
+
+    // Option "shadingrate" (spec 054): only for the category itself, like "arealight"
+    if ((category != NULL) && (strcmp(category, RI_SHADINGRATE_OPTION) == 0)) {
+        if (strcmp(name, RI_CAMERAHITS) == 0) {
+            type = TYPE_STRING;
+            value = cameraHitShadingName(cameraHits);
+            return TRUE;
         }
     }
 

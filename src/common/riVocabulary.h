@@ -386,6 +386,9 @@ extern RtToken RI_SAMPLING, RI_SAMPLER, RI_SEED;
 // Area lights (spec 057): Option / Attribute "arealight" "samples" and "mode" (RI_MODE is shared)
 extern RtToken RI_AREALIGHT, RI_SAMPLES;
 
+// Camera-hit shading (spec 054): Option "shadingrate" "camerahits" ["hits"|"cells"]
+extern RtToken RI_SHADINGRATE_OPTION, RI_CAMERAHITS, RI_HITS, RI_CELLS;
+
 // Integrator (spec 030)
 extern RtToken RI_INTEGRATOR, RI_CLASSIC;
 

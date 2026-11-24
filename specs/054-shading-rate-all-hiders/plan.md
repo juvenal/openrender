@@ -207,7 +207,7 @@ Status: planned. Rows marked with a Q or an RQ that is still open depend on its 
 | `src/ri/geometry/patches.h`, `patches.cpp` | Geometry | the `CBilinearPatch::hitParameters` override (Q11) |
 | `src/ri/geometry/geometryFrame.h` | Geometry | the frustum plane coefficients and a header-only `inFrustum(frame, bmin, bmax)` with `CRenderer::inFrustrum`'s expression (Q18) |
 | `src/ri/state/options.h`, `options.cpp` | Graphics State | `COptions::cameraHits`, its default `constexpr` (the flip changes it), `find("shadingrate:camerahits")` |
-| `src/ri/state/frameParams.h` (and `frameParams.cpp`, the default value) | Graphics State | `CameraHitShading` and `FrameParams::cameraHits` |
+| `src/ri/state/stateVocabulary.h`; `src/ri/state/frameParams.h` (and `frameParams.cpp`, the default value) | Graphics State | `CameraHitShading` (vocabulary, global namespace) and `FrameParams::cameraHits` |
 | `src/ri/state/declarations.cpp` | Graphics State | the standard declaration of `camerahits` (string) |
 | `src/ri/render/rendererContext.cpp` | Core | the `RiOptionV` branch |
 | `src/ri/render/rendererDeclarations.cpp` | Core | pre-declaration |
@@ -352,7 +352,7 @@ See "RISpec 3.2 conformance" below. The conflicts it found are the questions RQ1
 
 ## Questions for the maintainer as asked at plan (recommendation first)
 
-Q1-Q8, Q16 and Q18-Q20 are approved as recommended. Q9-Q14 and Q17 are open until their phases; Q15 is closed (2026-11-23).
+Q1-Q8, Q16 and Q18-Q20 are approved as recommended. **Q9 to Q12 are answered (2026-11-24, the Phase 0 ask-points):** Q9 accepted (cached shading results live for the whole frame; peaks are recorded); Q10 accepted as planned (a static 8 x 8 rate-1 scene at most 1.2 s, i.e. at least 3 times faster than raytrace's 3.64 s today; motion scenes no slower; sparse scenes judged by grid count; memory recorded); Q11 confirmed and **filed as GitHub #224 (P1)**, "Raytrace hider: wrong (u, v) on a bilinear patch mesh with more than one patch" (raytrace's shader-visible (u, v) is up to 0.25 off on a 2 x 2 mesh; not fixed in 054, so option-off images do not move); Q12 is GitHub #210 (confirmed: the static AOV differs from the colour by 0.0607 at `ShadingRate 16`; not fixed in 054). Q14 and Q17 are open until their phases; Q15 is closed (2026-11-23).
 
 | # | Question | Recommendation | Alternatives | Source |
 |---|---|---|---|---|
