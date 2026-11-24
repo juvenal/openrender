@@ -21,7 +21,7 @@ set_tests_properties(Common_VariableDeclarations PROPERTIES TIMEOUT 60 LABELS "c
 # time; a target that is not built (openexr without OpenEXR, the platform's
 # other framebuffer flavour) expands to an empty entry the script skips.
 set(_common_images "")
-foreach(_t ribRender ribVector ribOut libshader_shading libshader_compiler libshader_runtime
+foreach(_t ribRender ribVector ribOut libshader_shading libRSLCompile libshader_runtime
            file framebuffer rgbe openexr
            orender oshader otexmake precomp sloinfo test_common_variables
            test_common_diagnostics test_common_crosslib test_common_crosslib_static)

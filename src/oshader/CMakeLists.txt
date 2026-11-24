@@ -3,7 +3,7 @@
 # oshader — RSL compiler CLI tool
 #
 # All compilation logic has moved to src/libshader/compiler/.
-# This target is now a thin CLI wrapper that links against libshader.
+# This target is now a thin CLI wrapper that links against the compiler library.
 
 add_executable(oshader oshader.cpp)
 
@@ -22,10 +22,13 @@ target_include_directories(oshader PRIVATE
     ${CMAKE_BINARY_DIR}/src/libshader/compiler  # Flex/Bison generated headers
 )
 
-target_link_libraries(oshader PRIVATE libshader_compiler openrendercommon)
+# oshader still uses the compiler's internals (CScriptContext, the preprocessor, emitLLVMBitcode), so it links the INTERNAL archive,
+# not the shared library: libRSLCompile exports only the orRslc* C API (spec 043, FR-026). It moves to libRSLCompile when oshader is
+# rewritten over the public API (Phase 4).
+target_link_libraries(oshader PRIVATE libRSLCompile_internal openrendercommon)
 
 # When LLVM is available, oshader can emit .slo (JIT bitcode) via --jit.
-# The llvmEmitter.cpp is compiled into libshader_compiler, which already links LLVM.
+# The llvmEmitter.cpp is compiled into the compiler library (libRSLCompile_internal), which already links LLVM.
 # oshader only needs the config.h define and LLVM include path for the #ifdef guard.
 if(OPENRENDER_HAVE_LLVM)
 # SYSTEM: emit LLVM's headers via -isystem so GCC stops diagnosing code we do

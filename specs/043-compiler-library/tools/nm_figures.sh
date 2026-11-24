@@ -13,17 +13,18 @@ B="${1:?build dir}"
 S=$(uname -s)
 # the real files (not the symlinks): <name>.1.0.0.dylib on macOS, <name>.so.1.0.0 on Linux
 real() { find "${B}/src" \( -name "$1.[0-9]*.[0-9]*.[0-9]*.dylib" -o -name "$1.so.[0-9]*.[0-9]*.[0-9]*" \) -type f | head -1; }
-COMP=$(real libshader_compiler)
+COMP=$(real libRSLCompile); [ -n "${COMP}" ] || COMP=$(real libshader_compiler)   # libshader_compiler before spec 043 Phase 1
 RUNT=$(real libRSLRuntime)
 INFO=$(real libRSLInfo)
-ARCH=$(find "${B}/src" -name 'libshader_compiler.a' -type f | head -1)
+ARCH=$(find "${B}/src" \( -name 'libRSLCompile.a' -o -name 'libshader_compiler.a' \) -type f | head -1)   # a symlink to libRSLCompile.a is not a regular file
 for v in COMP RUNT INFO ARCH; do
     [ -n "${!v}" ] && [ -s "${!v}" ] || { echo "nm_figures.sh: ${v} not found under ${B}/src" >&2; exit 2; }
 done
 T=$(mktemp -d "${TMPDIR:-/tmp}/nmfig.XXXXXX")
 if [ "${S}" = "Darwin" ]; then
     expsh() { nm -gU "$1" 2>/dev/null | awk 'NF >= 3 && $2 ~ /^[TDSBCAtdsb]$/ { print $3 }' | sort -u; }
-    exparch() { nm -gU "$1" 2>/dev/null | awk 'NF == 3 && $2 ~ /^[TDSBCA]$/ { print $3 }' | sort -u; }
+    # since Phase 1 the archive's objects are hidden ("private external"): -gU shows only the visible ones, so -m is read too
+    exparch() { nm -gUm "$1" 2>/dev/null | awk '/^[0-9a-f]+ \(.*\) (private )?external / { print $NF }' | sort -u; }
     weakarch() { nm -gU "$1" 2>/dev/null | awk 'NF == 3 && $2 ~ /^[WVwv]$/ { print $3 }' | sort -u; }
     # on macOS a weak definition prints as "W" in nm's -m form only; take the -m listing for weak
     weakm() { nm -gUm "$1" 2>/dev/null | grep -c 'weak external.*piecewise_construct'; }

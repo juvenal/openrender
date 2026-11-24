@@ -6,7 +6,7 @@
 # so flex/bison outputs land in distinct binary directories):
 #
 #   compiler/   — RSL→.rslo compiler  (CScriptContext, IR, passes, emitter)
-#                 Builds: libshader_compiler  (used by oshader tool)
+#                 Builds: libRSLCompile (formerly libshader_compiler, spec 043; used by oshader)
 #
 #   runtime/    — the .rslo inspection parser (rsloGet / rsloDelete), an object library
 #   metadata/   — the shader-metadata API and its readers; builds libRSLInfo (shared + static, used by the sloinfo tool), which

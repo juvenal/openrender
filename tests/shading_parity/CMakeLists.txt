@@ -13,7 +13,7 @@
 # and a .rslo load of the same never-writes-Ci/Oi fixture (T010, US1).
 # Shells out to the real `oshader` CLI to produce both bitcode files, so it
 # only needs to link the runtime-loading side (ri + libshader_shading), not
-# libshader_compiler -- avoids linking compiler+shading together (research.md
+# libRSLCompile -- avoids linking compiler+shading together (research.md
 # risk noted in plan.md Phase 4).
 add_executable(test_shading_parity_used_parameters_oracle test_used_parameters_oracle.cpp)
 target_link_libraries(test_shading_parity_used_parameters_oracle PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)

@@ -74,8 +74,8 @@
 #include	"opcodes.h"
 #include	"rslo.h"
 
-	void				rsloerror(const char *);			// Forward definition for stupid yacc
-	int					rslolex(void );					// Forward definition for stupid yacc
+	void				rslcerror(const char *);			// Forward definition for stupid yacc
+	int					rslclex(void );					// Forward definition for stupid yacc
 														
 //////////////////////////////////////////////////////////////////////////
 // Here's the only global CVariable
@@ -2819,7 +2819,7 @@ rsloFunctionCallParameters:
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wnull-dereference"
-#include	"lex.rslo.cpp"
+#include	"lex.rslc.cpp"
 #pragma GCC diagnostic pop
 
 
@@ -2828,20 +2828,20 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 
 	rslo = this;
 
-	rsloin	=	in;
+	rslcin	=	in;
 
 	// flex's generated scanner caches its input buffer across calls in the
 	// same process (rslo* are non-reentrant globals, not CScriptContext
-	// members) -- a bare `rsloin = in;` reassignment does not discard it.
+	// members) -- a bare `rslcin = in;` reassignment does not discard it.
 	// Without this, a second compile() call in one process can still be
 	// scanning left-over bytes buffered from a PREVIOUS file (e.g. one
 	// whose parse ended early on error), producing parse errors that quote
-	// content from a different source entirely. rslorestart() is flex's
+	// content from a different source entirely. rslcrestart() is flex's
 	// own reset for exactly this: it (re)creates the current buffer if
 	// needed and reinitializes it from `in`, discarding any stale bytes.
-	rslorestart(in);
+	rslcrestart(in);
 
-	rsloparse();
+	rslcparse();
 
 	// Must have exactly one main shader function
 	if (!rslo->shaderType)
@@ -2873,9 +2873,9 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 }
 
 
-void	rsloerror(const char *) {
-	if (rslotext && rslotext[0])
-		rslo->error("Parse error before '%s'\n",rslotext);
+void	rslcerror(const char *) {
+	if (rslctext && rslctext[0])
+		rslo->error("Parse error before '%s'\n",rslctext);
 	else
 		rslo->error("Parse error\n");
 }

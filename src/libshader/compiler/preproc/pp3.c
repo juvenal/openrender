@@ -63,7 +63,6 @@
 /*									*/
 /************************************************************************/
 
-#include "logging.h"
 #include "pp.h"
 #include "ppext.h"
 
@@ -179,8 +178,6 @@ void doinclude(int dummy, int no_flag, const char *name) {
     int user;
 #endif /* HOST == H_CPM */
 
-    LOG_DEBUG("doinclude: include level:%d", Filelevel);
-
     if (Filelevel >= FILESTACKSIZE) {
         non_fatal("Too many include files", "");
         return;
@@ -230,8 +227,6 @@ void doinclude(int dummy, int no_flag, const char *name) {
 
     if (Lineopt)
         do_line(TRUE); /* Catch up before inc file switch */
-
-    LOG_DEBUG("doinclude: <%s>", incfile);
 
     if (Verbose)
         printf("*** Include %s\n", incfile);
@@ -561,16 +556,12 @@ int inc_open(const char *incfile)
 
 #if HOST == H_CPM
 
-    LOG_DEBUG("inc_open: %s on %c%d", incfile, d + 'A', u);
-
     if (u >= 0) {
         bdos(BDOS_USER, u);
         bdos(BDOS_SELDISK, d);
     }
 
 #else /* HOST != H_CPM */
-
-    LOG_DEBUG("inc_open: %s", incfile);
 
 #endif /* HOST == H_CPM */
 
@@ -588,9 +579,6 @@ int inc_open(const char *incfile)
     {
         if (Filelevel >= 0) /* Don't do if first time thru */
         {
-            LOG_DEBUG("inc_open pushing: Bufc=%d, Bufp=%p, Lasteol=%d, Line=%d",
-                      Bufc, (void *)Bufp, Lasteol, LLine);
-
             fold = Filestack[Filelevel];
             fold->f_bufp = Bufp;       /* Save current buf ptr */
             fold->f_bufc = Bufc;       /* Save current buffer count */
@@ -753,9 +741,6 @@ int popfile(void) {
     Bufp = f->f_bufp;
     Lasteol = f->f_lasteol;
     LLine = f->f_line;
-
-    LOG_DEBUG("popfile: Bufc=%d, Bufp=%p, Lasteol=%d, Line=%d",
-              Bufc, (void *)Bufp, Lasteol, LLine);
 
     return (TRUE); /* All is ok -- return success */
 }

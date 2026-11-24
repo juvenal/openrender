@@ -1,0 +1,3 @@
+# macOS exported-symbols list of libRSLCompile (spec 043, FR-026): only the C API leaves the library; the parser, the
+# compiler's classes and the LLVM archives linked into it stay private (Compiler_SymbolTable).
+_orRslc*

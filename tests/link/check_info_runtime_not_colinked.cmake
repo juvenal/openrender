@@ -1,11 +1,13 @@
 # Link_InfoRuntimeNotCoLinked (spec 033, DEP-4; contracts/checks-and-tests.md): no program or library is linked with two owners of the
-# flex/bison "rslo*" globals. The shading engine's loader parser (libRSLRuntime), the inspection parser (libRSLInfo) and the compiler's
-# own parser (libshader_compiler) share the prefix "rslo" and define the same globals. On ELF the first image loaded interposes the
-# others' parser (macOS two-level namespaces hide it), so today the three are kept apart by convention only; this check makes it a rule.
+# flex/bison "rslo*" globals. The shading engine's loader parser (libRSLRuntime) and the inspection parser (libRSLInfo) share the
+# prefix "rslo" and define the same globals. On ELF the first image loaded interposes the other's parser (macOS two-level namespaces
+# hide it), so the two are kept apart by this rule. Since spec 043 (FR-026) the compiler's parser is "rslc*" and private (the shared
+# library exports only orRslc*), so libRSLCompile left the owner list: it may be linked with either of the two
+# (Link_CompilerCoLink, Link_CompilerStaticCoLink).
 #
 #   cmake -DBUILD_DIR=<build tree> [-DEXTRA_LINK_DIR=<dir of extra link.txt files>] [-DEXTRA_DEPS=<file>] -P check_info_runtime_not_colinked.cmake
 #
-# The owners are named in one list below; spec 043 renames libshader_compiler to libRSLCompile, which is a one-word change of that list.
+# The owners are named in one list below.
 # Two passes:
 #   1. Link lines: every CMakeFiles/<target>.dir/link.txt under BUILD_DIR fails, naming its target directory, if it names two owners.
 #   2. Resolved dependencies: for every executable and shared library the build produces (the outputs of those link lines), the
@@ -20,8 +22,8 @@ endif()
 cmake_policy(SET CMP0057 NEW) # if(<x> IN_LIST <list>), the floor is 3.19
 
 # <owner name>=<the library file base the owner is recognised by>
-set(OWNER_NAMES RSLRuntime RSLInfo shader_compiler)
-set(OWNER_BASES libRSLRuntime libRSLInfo libshader_compiler)
+set(OWNER_NAMES RSLRuntime RSLInfo)
+set(OWNER_BASES libRSLRuntime libRSLInfo)
 
 # the owner a file name belongs to ("" for none): libRSLInfo.1.dylib, libRSLInfo.so.1, libRSLInfo.a, -lRSLInfo ...
 function(owner_of NAME OUT)

@@ -58,7 +58,6 @@
 /*									*/
 /************************************************************************/
 
-#include "logging.h"
 #include "pp.h"
 #include "ppext.h"
 
@@ -154,8 +153,6 @@ int gettoken(int f) {
 #define F_EXPSIGN 2 /* exponent sign test		*/
 #define F_EXP 3     /* exponent digits		*/
 #define F_LAST 4    /* after occurrance of f|F|l|L	*/
-
-    LOG_DEBUG("gettoken:");
 
     p = Token;
     t = nextch();
@@ -300,7 +297,6 @@ int gettoken(int f) {
             t = '\\'; /* Return an escape char */
         }
         else if (((t == '"') || (t == '\'')) && (f & GT_STR)) {
-            LOG_DEBUG(" in quote");
 
             for (p = &Token[1]; p < &Token[TOKENSIZE]; p++) {
                 if ((*p = nextch()) != '\\') {
@@ -331,7 +327,6 @@ int gettoken(int f) {
             return (t);
         }
         else if ((t == '<') && (f == GT_ANGLE)) {
-            LOG_DEBUG(" in angle bracket");
 
             for (p = &Token[1]; p < &Token[TOKENSIZE]; p++) {
                 *p = nextch();
@@ -350,7 +345,6 @@ int gettoken(int f) {
                     comment_level = 1;
                     t = ' ';
                     Token[0] = t;
-                    LOG_DEBUG(" in comment");
                     do {
                         while ((t != '*') && (t != '/') && (t != EOF)) {
                             t = nextch();
@@ -378,7 +372,6 @@ int gettoken(int f) {
                 /* Optional C++ comments */ else if (A_eolcomment && (nt == '/')) {
                     t = ' ';
                     Token[0] = t;
-                    LOG_DEBUG(" in eol comment");
                     while ((t != '\n') && (t != EOF))
                         t = nextch();
                     if (t == EOF) {
@@ -446,8 +439,6 @@ int gettoken(int f) {
     }
 
     p[1] = '\0'; /* Null terminated */
-
-    LOG_DEBUG(" returning: <%s> type: %c", Token, t);
 
     return (t);
 }
@@ -570,8 +561,6 @@ void puttoken(const char s[]) {
     static int lastoutc = '\n'; /* Last char written */
 
     str = s;
-
-    LOG_DEBUG("puttoken: <%s>", str);
 
     if (istype(*str & 0xFF, C_N)) /* Ignore null tokens */
         return;

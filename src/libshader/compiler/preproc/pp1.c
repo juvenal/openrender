@@ -131,7 +131,6 @@
 
 #define MAIN /* This is the main() module */
 
-#include "logging.h"
 #include "pp.h"
 #include "ppext.h"
 

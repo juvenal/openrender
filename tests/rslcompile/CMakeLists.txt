@@ -113,3 +113,17 @@ add_custom_target(or043-capture-pp
     DEPENDS oshader
     COMMENT "or043: capture the preprocessor-error diagnostics reference (writes only if absent)"
     VERBATIM)
+
+# ---- Phase 1 (FR-025, FR-026): the symbol table of the renamed, export-limited library -----------------------------------------------
+# Compiler_SymbolTable (research R4): the shared libRSLCompile exports only orRslc* (and something), and the static archive's strong
+# globals meet no export of libRSLRuntime, libRSLInfo, libRIBCommon or libRIBShadeop. Written red first against libshader_compiler
+# (10,438 exports, 37 and 36 collisions); registered against the real targets here (T041). The mutation runs
+# (-DMUTATE=export-extra|collide|empty on a scratch copy of what nm read) are in validation.md.
+find_program(OR043_NM nm)
+rslc_test(Compiler_SymbolTable LABELS "link"
+    COMMAND ${CMAKE_COMMAND} "-DNM=${OR043_NM}"
+        "-DSHARED=$<TARGET_FILE:libRSLCompile>" "-DSTATIC=$<TARGET_FILE:libRSLCompile_static>"
+        "-DRUNTIME=$<TARGET_FILE:libRSLRuntime>" "-DINFO=$<TARGET_FILE:libRSLInfo>"
+        "-DCOMMON=$<TARGET_FILE:openrendercommon>" "-DSHADEOP=$<TARGET_FILE:openrendershadeop>"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_symbol_table.cmake
+    TIMEOUT 300)
