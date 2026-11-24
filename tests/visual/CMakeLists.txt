@@ -70,6 +70,14 @@ add_executable(test_pixel_probe test_pixel_probe.cpp)
 target_link_libraries(test_pixel_probe PRIVATE TIFF::TIFF)
 target_compile_features(test_pixel_probe PRIVATE cxx_std_20)
 
+# ShadingInterpolation driver (GitHub #204): plateaus of "constant" and the ramp of "smooth".
+add_executable(test_dof_shading_rate test_dof_shading_rate.cpp)
+target_compile_features(test_dof_shading_rate PRIVATE cxx_std_20)
+
+add_executable(test_shading_interpolation test_shading_interpolation.cpp)
+target_link_libraries(test_shading_interpolation PRIVATE TIFF::TIFF)
+target_compile_features(test_shading_interpolation PRIVATE cxx_std_20)
+
 # Two-render comparison driver (spec 039, Phase 5): bit-identical or different.
 add_executable(test_render_compare test_render_compare.cpp)
 target_link_libraries(test_render_compare PRIVATE TIFF::TIFF)
@@ -288,6 +296,7 @@ endmacro()
 #                                            right-hand render are RIB paths
 #       [COPY <dir>]...                      copied into the scratch directory
 #       [LABELS <labels>]                    default "csg;visual"
+#       [TEST_NAME <name>]                   the ctest name; default Csg_<NAME>
 #       [ALLOW_RENDER_ERROR])                a non-zero orender exit is accepted;
 #                                            only a crash fails
 #
@@ -295,13 +304,18 @@ endmacro()
 # are relative to the scratch directory, where the renders write.
 # ---------------------------------------------------------------------------
 function(add_csg_metric_test)
-    cmake_parse_arguments(PARSE_ARGV 0 _csg "ALLOW_RENDER_ERROR" "NAME"
+    cmake_parse_arguments(PARSE_ARGV 0 _csg "ALLOW_RENDER_ERROR" "NAME;TEST_NAME"
         "RENDERS;METRIC;LOG_PASS;LOG_FAIL;STATS;COPY;LABELS")
     if(NOT _csg_NAME OR NOT _csg_RENDERS)
         message(FATAL_ERROR "add_csg_metric_test: NAME and RENDERS are required")
     endif()
     if(NOT _csg_LABELS)
         set(_csg_LABELS "csg;visual")
+    endif()
+
+    # The ctest name is Csg_<NAME> unless TEST_NAME gives it
+    if(NOT _csg_TEST_NAME)
+        set(_csg_TEST_NAME Csg_${_csg_NAME})
     endif()
 
     set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/csg-${_csg_NAME})
@@ -323,7 +337,7 @@ function(add_csg_metric_test)
     set(_config_file ${_scratch}/csg_metric_config.cmake)
     file(WRITE ${_config_file} "${_config}")
 
-    add_test(NAME Csg_${_csg_NAME}
+    add_test(NAME ${_csg_TEST_NAME}
         COMMAND ${CMAKE_COMMAND}
             -DCONFIG=${_config_file}
             -DORENDER=$<TARGET_FILE:orender>
@@ -331,7 +345,7 @@ function(add_csg_metric_test)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/csg_metric_test.cmake
         WORKING_DIRECTORY ${_scratch}
     )
-    set_tests_properties(Csg_${_csg_NAME} PROPERTIES
+    set_tests_properties(${_csg_TEST_NAME} PROPERTIES
         TIMEOUT        600
         LABELS         "${_csg_LABELS}"
         ENVIRONMENT    "${VISUAL_ENV}"
@@ -2439,6 +2453,23 @@ foreach(_hider reyes raytrace)
         LOG_FAIL "Too many eye splits")
 endforeach()
 
+# GitHub #212: Reyes under an orthographic camera needs no perspective divide, so a primitive
+# crossing the eye plane is diced, not split to the eye-split limit (317,440 warnings for one
+# polygon). The third scene genuinely runs out of eye splits: one warning for the primitive.
+add_csg_metric_test(NAME EyeSplit_ortho_plane_reyes TEST_NAME EyeSplit_ortho_plane_reyes
+    RENDERS examples/rib/tests/eyesplit-ortho-plane-reyes.rib:eyesplit-ortho-plane-reyes.tif
+    LOG_FAIL "Too many eye splits"
+    LABELS "eye_splits;visual")
+add_csg_metric_test(NAME EyeSplit_ortho_sphere_reyes TEST_NAME EyeSplit_ortho_sphere_reyes
+    RENDERS examples/rib/tests/eyesplit-ortho-sphere-reyes.rib:eyesplit-ortho-sphere-reyes.tif
+    LOG_FAIL "Too many eye splits" "\\(null\\)"
+    LABELS "eye_splits;visual")
+add_csg_metric_test(NAME EyeSplit_limit_warns_once TEST_NAME EyeSplit_limit_warns_once
+    RENDERS examples/rib/tests/eyesplit-limit-persp-reyes.rib:eyesplit-limit-persp-reyes.tif
+    LOG_PASS "Too many eye splits for primitive \"plane\""
+    LOG_FAIL "Too many eye splits.*Too many eye splits"
+    LABELS "eye_splits;visual")
+
 # --- Phase 3, User Story 1 (T034-T042): render-and-measure checks ----------
 # Arguments mirror specs/021-deferred-csg-evaluation/tools/baseline.py, which ran
 # them on master; baseline-timings.md records which legs were red there and
@@ -4444,6 +4475,10 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/arealight-scenes.cmake)
 # --- camerahitmode on every camera hider and primitive kind (GitHub #117), in a file of its own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/camerahitmode-scenes.cmake)
 
+# --- A light's __category from the RIB (GitHub #199), in a file of its own ---
+include(${CMAKE_CURRENT_SOURCE_DIR}/lightcategory-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/lightsource-scenes.cmake)
+
 # --- Equal-depth ties (spec 039, Phase 7, T084c) ---------------------------------------------
 # Two coincident opaque triangles of different colour: every sample of the overlap receives two
 # fragments at exactly the same depth. The hiders keep the fragment that arrives first
@@ -4826,3 +4861,81 @@ foreach(_case control beyond-target beyond-maxdist past-end)
             DEPENDS     orender)
     endforeach()
 endforeach()
+
+# --- GitHub #204: ShadingInterpolation "constant" ------------------------------------
+# RISpec 3.2 section 4.2.8: with "constant" every pixel of a micropolygon has the colour and
+# opacity of one value, with "smooth" they are interpolated. The value is the quad's v0 corner,
+# grid vertex (i, j), the corner with the lowest u and v, so a patch whose shaded value is v0 + (v1 - v0) s
+# shows plateaus of the micropolygon's width that hold the value at the plateau's low-s edge.
+# test_shading_interpolation reads one row back exactly (ShadingRate 16 dices a 64 pixel patch into
+# 4 pixel micropolygons). Default and "smooth" are a ramp; "constant" is scoped by AttributeBegin/End.
+set(_si_dir ${CMAKE_SOURCE_DIR}/examples/rib/tests)
+set(_si_cases
+    # name                    hider    channel v0  v1  segments
+    "constant-reyes           reyes    0 0 1 flat:0:64:4"
+    "constant-zbuffer         zbuffer  0 0 1 flat:0:64:4"
+    "smooth-reyes             reyes    0 0 1 ramp:0:64"
+    "smooth-zbuffer           zbuffer  0 0 1 ramp:0:64"
+    "scoped-reyes             reyes    0 0 1 flat:0:32:4 ramp:32:64"
+    "scoped-zbuffer           zbuffer  0 0 1 flat:0:32:4 ramp:32:64"
+    "opacity-reyes            reyes    0 0.2 1 flat:0:64:4"
+    "opacity-reyes-alpha      reyes    3 0.2 1 flat:0:64:4"
+    "aov-reyes                reyes    0 0 1 flat:0:64:4"
+    "motion-reyes             reyes    0 0 1 flat:0:64:4"
+    "motion-opacity-reyes     reyes    0 0.2 1 flat:0:64:4"
+    "motion-aov-reyes         reyes    0 0 1 flat:0:64:4"
+    "dof-reyes                reyes    0 0 1 flat:0:64:4")
+foreach(_case IN LISTS _si_cases)
+    separate_arguments(_args UNIX_COMMAND "${_case}")
+    list(POP_FRONT _args _name _hider _channel _v0 _v1)
+    # opacity-reyes-alpha shares its scene with opacity-reyes
+    string(REPLACE "-alpha" "" _scene ${_name})
+    set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/shading-interpolation-${_name})
+    file(MAKE_DIRECTORY ${_scratch})
+    add_test(NAME ShadingInterpolation_${_name}
+        COMMAND test_shading_interpolation $<TARGET_FILE:orender>
+            ${_si_dir}/shading-interpolation-${_scene}.rib
+            shading-interpolation-${_scene}.tif 32 ${_channel} ${_v0} ${_v1} ${_args}
+        WORKING_DIRECTORY ${_scratch})
+    set_tests_properties(ShadingInterpolation_${_name} PROPERTIES
+        TIMEOUT     120
+        LABELS      "visual;regression;shading_interpolation"
+        ENVIRONMENT "${VISUAL_ENV}"
+        DEPENDS     orender)
+endforeach()
+unset(_si_cases)
+
+# --- GitHub #205: the shading rate under depth of field -------------------------------
+# RISpec 3.2 section 4.2.7: a renderer shades at least at ShadingRate. Depth of field relaxes the
+# rate only where a scene asks for it with GeometricApproximation "focusfactor" (the rate is
+# multiplied by max(1, focusfactor * circle of confusion in pixels); 0, the default, is no relaxation).
+# test_dof_shading_rate counts the vertices the rasterizer shades (-t -x 3, one thread) over a 10 x 6
+# polygon far from the focal plane: without a focusfactor the count is the count of the same scene
+# without depth of field (26624), with 0.5 it is the count the rule gave before the attribute existed (198);
+# in the scoped scene the left half is in an AttributeBegin/End block with 0.5 (99) and the right half has none (13312).
+set(_dsr_cases
+    # name                scene                      vertices
+    "nodof-reyes          nodof-reyes                26624"
+    "default-reyes        default-reyes              26624"
+    "default-zbuffer      default-zbuffer            26624"
+    "focusfactor-reyes    focusfactor-reyes          198"
+    "focusfactor-zbuffer  focusfactor-zbuffer        198"
+    "scoped-reyes         scoped-reyes               13411")
+foreach(_case IN LISTS _dsr_cases)
+    separate_arguments(_args UNIX_COMMAND "${_case}")
+    list(GET _args 0 _name)
+    list(GET _args 1 _scene)
+    list(GET _args 2 _vertices)
+    set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/dof-shading-rate-${_name})
+    file(MAKE_DIRECTORY ${_scratch})
+    add_test(NAME DofShadingRate_${_name}
+        COMMAND test_dof_shading_rate $<TARGET_FILE:orender>
+            ${CMAKE_SOURCE_DIR}/examples/rib/tests/dof-shading-rate-${_scene}.rib ${_vertices}
+        WORKING_DIRECTORY ${_scratch})
+    set_tests_properties(DofShadingRate_${_name} PROPERTIES
+        TIMEOUT     120
+        LABELS      "visual;regression;dof_shading_rate"
+        ENVIRONMENT "${VISUAL_ENV}"
+        DEPENDS     orender)
+endforeach()
+unset(_dsr_cases)
