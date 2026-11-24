@@ -1,0 +1,18 @@
+##RenderMan RIB-Structure 1.0
+# Spec 054 characterisation scene (tasks.md T018, Q11): Ci = (u, v) of a bilinear patch mesh (2 x 2 patches, uMult != 1), the image is the whole patch.
+version 3.03
+Hider "raytrace"
+Option "shaderformat" "default" ["rslo"]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "bilinear-mesh-uv-raytrace.tif" "file" "rgba"
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Format 64 64 1
+Clipping 0.1 100
+Translate 0 0 1
+WorldBegin
+  Surface "cell_uv_surface"
+  PatchMesh "bilinear" 3 "nonperiodic" 3 "nonperiodic" "P" [0 0 0  0.5 0 0  1 0 0  0 0.5 0  0.5 0.5 0  1 0.5 0  0 1 0  0.5 1 0  1 1 0]
+WorldEnd
