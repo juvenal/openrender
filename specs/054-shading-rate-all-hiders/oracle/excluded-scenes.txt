@@ -1,3 +1,2 @@
 # Scenes the oracle never renders (oracle.py reads this file for every case and records the list in each record).
 # One scene path per line; the text after # is the reason.
-examples/rib/camera-dof-reyes.rib  # (remove this line when a master sync brings fix/205-followup-top-camera-dof in) DepthOfField 2 1 5 on reyes with no GeometricApproximation "focusfactor": since GitHub #205 (master e1737ae5) reyes shades at ShadingRate under depth of field by default, about 200 times slower; the five reyes DOF test scenes pin focusfactor 0.5, this top-level scene does not. Coordinator-approved exclusion, 2026-11-23. Its sweep entry Determinism_top-camera-dof-reyes is a separate open question.

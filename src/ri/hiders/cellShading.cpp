@@ -1,0 +1,290 @@
+/**
+ * Project: openRender
+ *
+ * File: cellShading.cpp
+ *
+ * Description:
+ *   The capture dicer and the frame's cell cache of the raytrace hider's cell shading (spec 054, contracts/cell-shading.md; see cellShading.h).
+ *   References no CRenderer symbol.
+ *
+ * Authors:
+ *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * Copyright (c) 2026, Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * License: GNU Lesser General Public License (LGPL) 2.1
+ *
+ */
+#include "cellShading.h"
+
+#include <cstring>
+
+#include "common/rendererc.h"
+#include "common/stats.h"
+#include "geometryFrame.h"
+#include "hider.h"
+#include "object.h"
+#include "ray.h"
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellDicer
+// Method				:	CCellDicer
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:
+CCellDicer::CCellDicer(CHider &h, CCellLayout &l, std::vector<CSurface *> &hold, const CSurface *r) : hider(h), layout(l), held(hold), root(r) {
+}
+
+IRayContext &CCellDicer::rayContext() {
+    return hider;
+}
+
+// A queued object is diced at once: there is no bucket to wait for
+void CCellDicer::drawObject(CObject *object) {
+    object->attach();
+    object->dice(*this);
+    object->detach();
+}
+
+// The grid is recorded and not shaded; `snap` only moves rasterized positions, never a shading parameter, so it is ignored
+void CCellDicer::drawGrid(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, const CGridSnap *) {
+    CCellLeaf leaf;
+    leaf.umin = umin;
+    leaf.umax = umax;
+    leaf.vmin = vmin;
+    leaf.vmax = vmax;
+    leaf.udiv = udiv;
+    leaf.vdiv = vdiv;
+    leaf.index = (int)layout.leaves().size();
+    leaf.surface = surface;
+    if (surface != root) {
+        surface->attach(); // the leaf shades with the piece that diced it (REYES's grids do), so the piece lives as long as the layout
+        held.push_back(surface);
+    }
+    layout.add(leaf);
+}
+
+// Points are never hit (GitHub #195)
+void CCellDicer::drawPoints(CSurface *, int) {
+}
+
+// The same displacement estimate CReyes::probe makes
+void CCellDicer::probe(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) {
+    hider.shadeSurface(surface, u, v, dim, up, 3);
+}
+
+int CCellDicer::inFrustum(const float *bmin, const float *bmax) {
+    return ::inFrustum(geometryFrame(), bmin, bmax);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Method				:	CCellShader
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:
+CCellShader::CCellShader() {
+}
+
+CCellShader::~CCellShader() {
+    for (Shard &shard : shards)
+        for (auto &item : shard.map)
+            for (CSurface *surface : item.second->held)
+                surface->detach();
+}
+
+void CCellShader::setChannels(const std::vector<SChannel> &c) {
+    channels = c;
+    stride = 6;
+    for (const SChannel &channel : channels)
+        stride += channel.chanSamples;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Method				:	cellsOf
+// Description			:	The surface's layout, built on its first camera hit of the frame
+// Return Value			:	The surface's cells (never null)
+// Comments				:	The build dices the surface against the capture dicer, in a shading state of its own, once (std::call_once publishes it)
+CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object) {
+    Shard &shard = shards[((uintptr_t)object >> 4) % kShards];
+    SurfaceCells *cells;
+    {
+        std::lock_guard<std::mutex> guard(shard.lock);
+        std::unique_ptr<SurfaceCells> &slot = shard.map[object];
+        if (!slot)
+            slot.reset(new SurfaceCells());
+        cells = slot.get();
+    }
+
+    std::call_once(cells->built, [&] {
+        void *saved = hider.saveShadingState();
+        CCellDicer dicer(hider, cells->layout, cells->held, object);
+        object->dice(dicer);
+        hider.restoreShadingState(saved);
+
+        cells->layout.finish();
+        cells->dicable = !cells->layout.leaves().empty();
+        if (cells->dicable) {
+            cells->entries.reserve(cells->layout.leaves().size());
+            for (size_t i = 0; i < cells->layout.leaves().size(); i++)
+                cells->entries.emplace_back(new Entry());
+        }
+        stats.numCellLayouts++;
+    });
+    return cells;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Method				:	ensure
+// Description			:	Shade a leaf's grid at time 0 once and keep its vertex outputs
+// Return Value			:	-
+// Comments				:	An acquire load of the state first; else lock, check again, shade in a state of its own, store, release-store Ready, unlock
+//							(the pattern of GitHub #127). Grid shading traces only rays of depth 1 and above, which never take this path, so a
+//							thread never waits on an entry while it holds another.
+void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leafIndex) {
+    Entry &entry = *cells.entries[leafIndex];
+    if (entry.state.load(std::memory_order_acquire) == 1)
+        return;
+
+    std::lock_guard<std::mutex> guard(entry.lock);
+    if (entry.state.load(std::memory_order_relaxed) == 1)
+        return;
+
+    const CCellLeaf &leaf = cells.layout.leaves()[leafIndex];
+    CSurface *piece = leaf.surface != nullptr ? leaf.surface : object;
+    const int numVertices = (leaf.udiv + 1) * (leaf.vdiv + 1);
+
+    void *saved = hider.saveShadingState();
+    hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, 0.0f, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+
+    float **varying = hider.varyings();
+    entry.data.resize((size_t)numVertices * stride);
+    float *out = entry.data.data();
+    for (int k = 0; k < numVertices; k++, out += stride) {
+        memcpy(out, varying[VARIABLE_CI] + 3 * k, 3 * sizeof(float));
+        memcpy(out + 3, varying[VARIABLE_OI] + 3 * k, 3 * sizeof(float));
+        float *c = out + 6;
+        for (const SChannel &channel : channels) {
+            memcpy(c, varying[channel.outType] + (size_t)k * channel.chanSamples, channel.chanSamples * sizeof(float));
+            c += channel.chanSamples;
+        }
+    }
+    hider.restoreShadingState(saved);
+
+    stats.numCellGridsShaded++;
+    entry.state.store(1, std::memory_order_release);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Method				:	shadeHits
+// Description			:	Replace the per-hit shading of a chunk of camera hits on one surface (contracts/cell-shading.md section 3)
+// Return Value			:	-
+// Comments				:	The chunk's keys and batch key are set by the caller (CHider::traceGroups); only the fallback hits use them
+void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay **rays, float **varying) {
+    SurfaceCells *cells = cellsOf(hider, object);
+    const bool constant = (object->attributes->flags & ATTRIBUTES_FLAGS_CONSTANT_SHADING) != 0;
+
+    std::vector<CCellHit> hits(numHits);
+    std::vector<char> inCell(numHits, 0);
+    std::vector<CRay *> fallback;
+    std::vector<int> fallbackIndex;
+
+    // 1. The cell of every hit; the hits no cell serves are shaded per hit
+    for (int i = 0; i < numHits; i++) {
+        float u, v;
+        object->hitParameters(*rays[i], u, v);
+        if (cells->dicable && cells->layout.locate(u, v, hits[i]))
+            inCell[i] = 1;
+        else {
+            fallback.push_back(rays[i]);
+            fallbackIndex.push_back(i);
+        }
+    }
+
+    // 2. The fallback hits: today's path, on the rays that need it, copied out before anything else touches the varyings
+    std::vector<float> scratch;
+    if (!fallback.empty()) {
+        CShadingState *state = hider.shadingContext().currentShadingState;
+        for (size_t j = 0; j < fallback.size(); j++)
+            state->pointKeys[j] = fallback[j]->key;
+        object->shade(hider, (int)fallback.size(), fallback.data());
+
+        const int n = (int)fallback.size();
+        scratch.resize((size_t)n * stride);
+        float *out = scratch.data();
+        for (int j = 0; j < n; j++, out += stride) {
+            memcpy(out, varying[VARIABLE_CI] + 3 * j, 3 * sizeof(float));
+            memcpy(out + 3, varying[VARIABLE_OI] + 3 * j, 3 * sizeof(float));
+            float *c = out + 6;
+            for (const SChannel &channel : channels) {
+                memcpy(c, varying[channel.outType] + (size_t)j * channel.chanSamples, channel.chanSamples * sizeof(float));
+                c += channel.chanSamples;
+            }
+        }
+        stats.numCellFallbackHits += n;
+    }
+
+    // 3. The grids the cell hits need, shaded once each
+    for (int i = 0; i < numHits; i++)
+        if (inCell[i])
+            ensure(hider, object, *cells, hits[i].leaf);
+
+    // 4. Write back, in ray order: a cell hit's blend over its four corners, a fallback hit's own values
+    size_t nextFallback = 0;
+    for (int i = 0; i < numHits; i++) {
+        float *ci = varying[VARIABLE_CI] + 3 * (size_t)i;
+        float *oi = varying[VARIABLE_OI] + 3 * (size_t)i;
+        if (!inCell[i]) {
+            const float *in = scratch.data() + nextFallback++ * stride;
+            memcpy(ci, in, 3 * sizeof(float));
+            memcpy(oi, in + 3, 3 * sizeof(float));
+            const float *c = in + 6;
+            for (const SChannel &channel : channels) {
+                memcpy(varying[channel.outType] + (size_t)i * channel.chanSamples, c, channel.chanSamples * sizeof(float));
+                c += channel.chanSamples;
+            }
+            continue;
+        }
+
+        const CCellHit &hit = hits[i];
+        const Entry &entry = *cells->entries[hit.leaf];
+        const float *d[4];
+        for (int k = 0; k < 4; k++)
+            d[k] = entry.data.data() + (size_t)hit.corner[k] * stride;
+
+        if (constant) {
+            // ShadingInterpolation "constant": the colour of the quad's (i, j) corner, as REYES does (GitHub #204)
+            memcpy(ci, d[0], 3 * sizeof(float));
+            memcpy(oi, d[0] + 3, 3 * sizeof(float));
+            const float *c = d[0] + 6;
+            for (const SChannel &channel : channels) {
+                memcpy(varying[channel.outType] + (size_t)i * channel.chanSamples, c, channel.chanSamples * sizeof(float));
+                c += channel.chanSamples;
+            }
+            continue;
+        }
+
+        // The bilinear blend as lerps over the quad's local coordinates (s along u, r along v): equal corner values blend to exactly that value
+        // (a - a is zero), so a constant colour or opacity is not moved by the interpolation
+        const float s = hit.s, r = hit.r;
+        auto blend = [&](int k) {
+            const float top = d[0][k] + s * (d[1][k] - d[0][k]);
+            const float bottom = d[2][k] + s * (d[3][k] - d[2][k]);
+            return top + r * (bottom - top);
+        };
+        for (int k = 0; k < 3; k++) {
+            ci[k] = blend(k);
+            oi[k] = blend(3 + k);
+        }
+        int offset = 6;
+        for (const SChannel &channel : channels) {
+            float *dest = varying[channel.outType] + (size_t)i * channel.chanSamples;
+            for (int k = 0; k < channel.chanSamples; k++)
+                dest[k] = blend(offset + k);
+            offset += channel.chanSamples;
+        }
+    }
+}

@@ -27,6 +27,8 @@
 
 #include <vector>
 
+class CSurface;
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellLeaf
 // Description			:	One REYES grid: its parametric range and divisions
@@ -35,6 +37,7 @@ struct CCellLeaf {
         float umin = 0, umax = 1, vmin = 0, vmax = 1;
         int udiv = 1, vdiv = 1;
         int index = 0; // the position in CCellLayout::leaves() (the cell cache's entry index)
+        CSurface *surface = nullptr; // the surface piece whose dice() drew the grid (the cell shader shades the leaf with it, as REYES's grid does); null in a hand-built layout
 };
 
 ///////////////////////////////////////////////////////////////////////

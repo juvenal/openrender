@@ -82,6 +82,7 @@ set(ri_sources
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp
+	hiders/cellShading.cpp
 	hiders/areaLights.cpp
 	geometry/curves.cpp
 	geometry/bsplinePatchgrid.cpp
@@ -430,6 +431,7 @@ list(REMOVE_ITEM ribVector_sources
     hiders/hiderRegistry.cpp
     hiders/shadingProducer.cpp
     hiders/gridShading.cpp
+    hiders/cellShading.cpp
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp

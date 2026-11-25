@@ -30,6 +30,8 @@
 static_assert(openrender::shading::kRendererServicesVersion.major == 2, "CHider is written against services version 2");
 
 class CObject;
+class CCellShader;
+class CCellDicer;
 
 // A full grid shading as it happened (spec 054, data-model.md section 7): what the shared grid-shading function reports to the test seam
 struct CGridShadeReport {
@@ -90,6 +92,9 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
                             float *pdfA) override;
 
     protected:
+        friend class CCellShader; // the raytrace cell shader and its capture dicer shade grids and probe through the producer (spec 054)
+        friend class CCellDicer;
+
         // Shade (displaceOnly FALSE), displace (TRUE) or probe (3) the points written into the context's varyings: builds the point
         // source and the batch description and calls context.shade(ShaderGlobals, IPointSource) (shadingProducer.cpp)
         void shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly);
@@ -107,6 +112,10 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
 
         // Trace a bundle's rays, group them by object, shade, postShade/post, continue (the former CShadingContext::trace(CRayBundle *))
         void traceGroups(CRayBundle *bundle);
+
+        // The raytrace hider's cell shading of camera hits (spec 054, contracts/cell-shading.md section 3): null for every other hider and bundle
+        CRayBundle *cellBundle = nullptr;
+        CCellShader *cellShader = nullptr;
 
         CShadingContext context; // declared first: built before, destroyed after, the rest of the hider
 };

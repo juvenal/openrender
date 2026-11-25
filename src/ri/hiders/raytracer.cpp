@@ -403,6 +403,26 @@ CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thre
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CRaytracer
+// Method				:	attachCellShader
+// Description			:	Share the frame's cell shader (spec 054): camera hits are shaded through it when the frame's Option asks for cells
+// Return Value			:	-
+// Comments				:
+void CRaytracer::attachCellShader(const std::shared_ptr<CCellShader> &shader, bool setLayout) {
+    if (setLayout) {
+        // The channels the primary bundle composites: the varying slot of each (sampleOrder holds variableEntry, numSamples pairs, one per extra
+        // channel, the same slots postShade() reads for the compositing and the non-compositing channels)
+        std::vector<CCellShader::SChannel> channels;
+        for (int i = 0; i < primaryBundle.numExtraChannels; i++)
+            channels.push_back({primaryBundle.sampleOrder[i * 2], primaryBundle.sampleOrder[i * 2 + 1]});
+        shader->setChannels(channels);
+    }
+    cellShaderOwner = shader;
+    cellShader = shader.get();
+    cellBundle = &primaryBundle;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CRaytracer
 // Method				:	~CRaytracer
 // Description			:	Dtor
 // Return Value			:	-
@@ -787,9 +807,26 @@ namespace {
 
     const OrCapability kRaytraceProvides[] = {{OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION}, {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION}};
 
+    // The frame's cell shader (spec 054): thread 0, in the single-threaded frame setup, creates it; the other threads take a reference. Held weakly
+    // here so that the frame's hiders own it and it goes with the last of them, before the surfaces it holds references to
+    std::weak_ptr<CCellShader> frameCellShader;
+
     OrHiderInstance *raytraceCreate(const OrHiderCreateInfo *info) {
         const SHiderFrame &frame = frameOf(info->frame);
-        return instanceOf(new CRaytracer(info->thread, *frame.camera));
+        CRaytracer *hider = new CRaytracer(info->thread, *frame.camera);
+
+        std::shared_ptr<CCellShader> shader;
+        if (info->thread == 0) {
+            shader = std::make_shared<CCellShader>();
+
+            frameCellShader = shader;
+        }
+        else
+            shader = frameCellShader.lock();
+        if (shader)
+            hider->attachCellShader(shader, info->thread == 0);
+
+        return instanceOf(hider);
     }
 
     void raytraceDestroy(OrHiderInstance *instance) {
