@@ -81,8 +81,8 @@ void end_of_file(void) {
 
 void fatal(const char *s1, const char *s2) {
     size_t n = strlen(s1) + strlen(s2) + 16;
-    char *message = (char *)malloc(n);
-    char *text = (char *)malloc(n + 8);
+    char *message = (char *)ppMalloc(n);
+    char *text = (char *)ppMalloc(n + 8);
     if (message != NULL && text != NULL) {
         snprintf(message, n, "%s%s", s1, s2);
         snprintf(text, n + 8, "FATAL: %s%s", s1, s2);
@@ -145,8 +145,8 @@ void prmsg(const char *s1, const char *s2, const char *s3) {
     const char *file = Filelevel >= 0 && Filestack[Filelevel] != NULL ? Filestack[Filelevel]->f_name : Mainfile;
     const int kind = (s1[0] == 'W') ? PPK_WARNING : PPK_ERROR;
     size_t n = strlen(file) + strlen(s1) + strlen(s2) + strlen(s3) + 48;
-    char *message = (char *)malloc(n);
-    char *text = (char *)malloc(n);
+    char *message = (char *)ppMalloc(n);
+    char *text = (char *)ppMalloc(n);
     if (message == NULL || text == NULL) {
         free(message);
         free(text);
@@ -188,6 +188,14 @@ void warning(const char *s1, const char *s2) {
 /*									*/
 /************************************************************************/
 
+int (*ppAllocFailHook)(void) = NULL;
+
+void *ppMalloc(size_t size) {
+    if (ppAllocFailHook != NULL && ppAllocFailHook() != 0)
+        return NULL;
+    return malloc(size);
+}
+
 void ppSetReportHook(PPReportFn hook, void *user) {
     ReportHook = hook;
     ReportUser = user;
@@ -204,5 +212,6 @@ _Noreturn void ppAbort(int status) {
     AbortStatus = status;
     if (AbortJump != NULL)
         longjmp(*AbortJump, 1);
-    exit(status);
+    /* Unreachable: every entry of the library runs under ppRun(), which arms AbortJump. The library never ends the process (FR-019). */
+    __builtin_trap();
 }

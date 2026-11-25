@@ -756,6 +756,29 @@ int CFunctionPrototype::match(const char *name, CList<CExpression *> *pl, int dt
 // Return Value			:
 // Comments				:
 CScriptContext::CScriptContext(int s) {
+    // An allocation failure in the construction (spec 043, FR-019) must not leak what it already built: a constructor that throws runs no
+    // destructor, so the members start null and a failed construction releases whichever of them exist.
+    rootFunction = nullptr;
+    variables = temporaryRegisters = nullptr;
+    functionStack = runtimeFunctionStack = nullptr;
+    allocatedStrings = nullptr;
+    shaderName = nullptr;
+    builtinFunctions = nullptr;
+    globalVariables = nullptr;
+    desiredTypeStack = nullptr;
+    variableList = nullptr;
+    actualParameterStack = nullptr;
+    actualParameters = nullptr;
+    try {
+        construct(s);
+    }
+    catch (...) {
+        destroyMembers();
+        throw;
+    }
+}
+
+void CScriptContext::construct(int s) {
     // Create a dummy "root" function that will contain
     // all the global variables defined
     rootFunction = new CFunction("root", nullptr);
@@ -1179,34 +1202,56 @@ CScriptContext::CScriptContext(int s) {
 // Return Value			:
 // Comments				:
 CScriptContext::~CScriptContext() {
+    destroyMembers();
+}
+
+// What the destructor releases, null-safe so that a construction that failed half way can use it too.
+void CScriptContext::destroyMembers() {
     char *str;
 
     delete rootFunction;
+    rootFunction = nullptr;
 
     delete variables; // Delete the variables
-    temporaryRegisters->destroy();
+    variables = nullptr;
+    if (temporaryRegisters != nullptr)
+        temporaryRegisters->destroy(); // (CArray::destroy deletes the list itself)
+    temporaryRegisters = nullptr;
 
     delete functionStack;        // Delete the function stack
     delete runtimeFunctionStack; // Delete the function stack
+    functionStack = runtimeFunctionStack = nullptr;
 
-    while ((str = allocatedStrings->pop()) != nullptr) // Delete the allocated stings
-        free(str);
+    if (allocatedStrings != nullptr) {
+        while ((str = allocatedStrings->pop()) != nullptr) // Delete the allocated stings
+            free(str);
+    }
     delete allocatedStrings;
+    allocatedStrings = nullptr;
 
     if (shaderName != nullptr)
         free(shaderName);
+    shaderName = nullptr;
 
     delete variableList;
+    variableList = nullptr;
 
     delete actualParameterStack;
+    actualParameterStack = nullptr;
 
     delete actualParameters;
+    actualParameters = nullptr;
 
-    builtinFunctions->destroy();
+    if (builtinFunctions != nullptr)
+        builtinFunctions->destroy();
+    builtinFunctions = nullptr;
 
-    globalVariables->destroy();
+    if (globalVariables != nullptr)
+        globalVariables->destroy();
+    globalVariables = nullptr;
 
     delete desiredTypeStack;
+    desiredTypeStack = nullptr;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1515,17 +1560,13 @@ void CScriptContext::restoreParameters() {
 // Description			:	This method prints the code into a file
 // Return Value			:
 // Comments				:
-void CScriptContext::generateCode(const char *o) {
-    CParameter *cParameter;
-    CVariable *cVariable;
-    FILE *out = nullptr;
-
+bool CScriptContext::prepareCode() {
     if (!(requiredShaderContext & shaderType)) {
         CScriptContext::error("The shader uses some functions or constructs that are not defined for its type\n");
     }
 
     if (compileError != 0)
-        return;
+        return false;
 
     // Phase 1: variable collection — traverse the AST with no output file so
     // that addVariable() populates the variables list (parameters, temporaries).
@@ -1537,25 +1578,57 @@ void CScriptContext::generateCode(const char *o) {
         shaderFunction->code->getCode(nullptr, nullptr);
     collectingVariables = false;
 
-    if (compileError != 0)
-        return;
+    return compileError == 0;
+}
 
-    if (emitJIT) {
-        // JIT mode: we only need the IR for emitLLVMBitcode; do NOT create or
-        // touch the .rslo file.  Route Phase 1 header output to an anonymous
-        // temp file that is discarded when fclose(out) is called.
-        out = tmpfile();
-        if (out == nullptr) {
-            rslo->errorCat(OR_RSLC_CATEGORY_IO, "tmpfile() failed — cannot discard .rslo output in JIT mode\n");
-            return;
-        }
-    }
-    else {
+// The file entry (kept for the callers that name a file: the white-box tests and the interim oshader): nothing is opened when the compile
+// has errors, as before; the stream entry below does the work.
+void CScriptContext::generateCode(const char *o) {
+    if (!prepareCode())
+        return;
+    FILE *out = nullptr;
+    if (!emitJIT) {
         out = fopen(o, "w");
         if (out == nullptr) {
             rslo->errorCat(OR_RSLC_CATEGORY_IO, "Failed to open \"%s\"\n", o);
             return;
         }
+    }
+    writeCode(out);
+    if (out != nullptr)
+        fclose(out);
+}
+
+// The stream entry (spec 043, FR-010): the .rslo text goes to `out`, which the caller owns and closes; a JIT compile needs none (the IR is
+// retained for the bitcode emitter) and `out` is ignored there.
+void CScriptContext::generateCode(FILE *out) {
+    if (!prepareCode())
+        return;
+    writeCode(out);
+}
+
+void CScriptContext::writeCode(FILE *out) {
+    CParameter *cParameter;
+    CVariable *cVariable;
+
+    // JIT mode: only the IR is needed for the bitcode emitter; the .rslo header text of Phase 1 goes to a discarded memory stream.
+    struct SDiscard {
+            char *buffer = nullptr;
+            size_t size = 0;
+            FILE *stream = nullptr;
+            ~SDiscard() {
+                if (stream != nullptr)
+                    fclose(stream);
+                free(buffer);
+            }
+    } discard;
+    if (emitJIT) {
+        discard.stream = open_memstream(&discard.buffer, &discard.size);
+        if (discard.stream == nullptr) {
+            rslo->errorCat(OR_RSLC_CATEGORY_IO, "cannot create a memory stream to discard the .rslo text in JIT mode\n");
+            return;
+        }
+        out = discard.stream;
     }
 
     fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
@@ -1684,7 +1757,7 @@ void CScriptContext::generateCode(const char *o) {
         std::unique_ptr<IRModule> mod = builder.build();
 
         // Run optimization passes.
-        const bool dump = dumpIR || (getenv("OPENRENDER_DUMP_IR") != nullptr);
+        const bool dump = dumpIR; // OR_RSLC_FLAG_DUMP_IR: the library reads no environment variable (FR-013)
         CPassManager pm;
         pm.addPass(std::make_unique<CConstFoldPass>());
         pm.addPass(std::make_unique<CUniformLiftingPass>());
@@ -1707,8 +1780,6 @@ void CScriptContext::generateCode(const char *o) {
             emitter.emitFunctions(*mod, out);
         }
     }
-
-    fclose(out);
 }
 
 ///////////////////////////////////////////////////////////////////////

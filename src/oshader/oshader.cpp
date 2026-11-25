@@ -400,6 +400,23 @@ int main(int argc, char *argv[]) {
         exit(1);
     };
 
+    // The preprocessor used to add PPINC (";"-separated), or /usr/include, after the -i list by itself; the library has no such input (FR-013), so
+    // the interim oshader appends the same entries in the same place (the Phase 4 rewrite keeps this, O-8).
+    {
+        const char *ppinc = getenv("PPINC");
+        if (ppinc == nullptr) {
+            ppargv[ppargc++] = "-i";
+            ppargv[ppargc++] = "/usr/include";
+        }
+        else {
+            char *ppincCopy = strdup(ppinc); // ppargv holds pointers into it until the last preprocess
+            for (char *tok = strtok(ppincCopy, ";"); tok != nullptr && ppargc < 96; tok = strtok(nullptr, ";")) {
+                ppargv[ppargc++] = "-i";
+                ppargv[ppargc++] = tok;
+            }
+        }
+    }
+
     // Get a temp file
     char tempfile[OS_MAX_PATH_LENGTH];
     char tempdir[OS_MAX_PATH_LENGTH];
@@ -439,6 +456,7 @@ int main(int argc, char *argv[]) {
         currentCompiler = new CScriptContext(settings);
         currentCompiler->dsoPath = dsoPath;
         currentCompiler->legacyRSLObjectExt = legacyRSLObjectExt;
+        currentCompiler->dumpIR = (getenv("OPENRENDER_DUMP_IR") != nullptr); // the library reads no environment variable; this is oshader's
 #ifdef OPENRENDER_HAVE_LLVM
         currentCompiler->emitJIT = (emitJIT == TRUE);
 #endif
@@ -479,9 +497,12 @@ int main(int argc, char *argv[]) {
                 else {
                     sloPath = std::string(currentCompiler->shaderName) + ".slo";
                 }
+                SEmitterHost emitterHost;
+                emitterHost.dumpIR = currentCompiler->dumpIR;
+                emitterHost.report = [](const std::string &text, bool) { fprintf(stderr, "%s\n", text.c_str()); };
                 const bool ok = emitLLVMBitcode(
                     *currentCompiler->lastCompiledModule, sloPath,
-                    currentCompiler->shaderName);
+                    currentCompiler->shaderName, &emitterHost);
                 if (!ok)
                     error = ERR_COMPILE;
                 else {

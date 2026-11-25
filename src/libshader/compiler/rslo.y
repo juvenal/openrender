@@ -2825,9 +2825,12 @@ rsloFunctionCallParameters:
 
 
 
-int	CScriptContext::compile(FILE *in,char *outName) {
+// Parses the source (the scanner reads `in`) and tells whether code is to be generated: no error, no preprocessor error (FR-032).
+// The scanner's buffer is released before returning, whether the parse succeeds, fails or is ended by a fatal error (the exception unwinds
+// through here), so the next compile in the process starts clean (spec 043, FR-019; gotcha 20's precedent).
+static bool	parseSource(CScriptContext *self, FILE *in) {
 
-	rslo = this;
+	rslo = self;
 
 	rslcin	=	in;
 
@@ -2842,8 +2845,6 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 	// needed and reinitializes it from `in`, discarding any stale bytes.
 	rslcrestart(in);
 
-	// The scanner's buffer is released after every compile, whether it succeeds, fails or is ended by a fatal error (the exception
-	// unwinds through here), so the next compile in the process starts clean (spec 043, FR-019; gotcha 20's precedent).
 	struct SLexRelease {
 		~SLexRelease() { rslclex_destroy(); }
 	} lexRelease;
@@ -2855,29 +2856,43 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 		rslo->error("Shader file missing main shader body\n");
 
 	// FR-032: a preprocessor error fails the compile; the source was parsed to the end so every diagnostic exists, but no object is written
-	if (compileError == 0 && !suppressObject) {
-		char		*tmp;
+	return self->compileError == 0 && !self->suppressObject;
+}
 
-		if (outName == nullptr) {
-			// If there's no compile error, dump the compiled code
-			tmp	=	new char[strlen(rslo->shaderName)+6];
+int	CScriptContext::compile(FILE *in,char *outName) {
+	if (!parseSource(this, in))
+		return FALSE;
 
-			strcpy(tmp,rslo->shaderName);
-			if (rslo->legacyRSLObjectExt)
-				strcat(tmp,".sdr");
-			else
-				strcat(tmp,".rslo");
-		} else {
-			tmp	=	outName;
-		}
+	char		*tmp;
 
-		rslo->generateCode(tmp);
+	if (outName == nullptr) {
+		// If there's no compile error, dump the compiled code
+		tmp	=	new char[strlen(rslo->shaderName)+6];
 
-		if (tmp != outName) delete [] tmp;
-
-		return TRUE;
+		strcpy(tmp,rslo->shaderName);
+		if (rslo->legacyRSLObjectExt)
+			strcat(tmp,".sdr");
+		else
+			strcat(tmp,".rslo");
+	} else {
+		tmp	=	outName;
 	}
-	return FALSE;
+
+	rslo->generateCode(tmp);
+
+	if (tmp != outName) delete [] tmp;
+
+	return TRUE;
+}
+
+// The stream entry (spec 043): the same compile, the .rslo text to a stream the caller owns; no file is named or created.
+int	CScriptContext::compileToStream(FILE *in,FILE *out) {
+	if (!parseSource(this, in))
+		return FALSE;
+
+	rslo->generateCode(out);
+
+	return TRUE;
 }
 
 

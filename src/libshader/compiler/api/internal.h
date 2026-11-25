@@ -26,7 +26,7 @@
 #include "api/diagnostics.h"
 #include "public/RSLCompile.h"
 
-class CScriptContext;
+struct IRModule;
 
 namespace rslcapi {
 
@@ -49,8 +49,9 @@ namespace rslcapi {
     // True when this image can produce .slo (RSLCOMPILE_WITH_SLO, api/formats.cpp: 1 in the shared library, 0 in the static archive).
     bool sloAvailable();
 
-    // Writes the .slo of a compile that retained its IR module (ctx.emitJIT) to `path`. False when the emitter fails.
-    bool emitSlo(CScriptContext &ctx, const std::string &path);
+    // Emits the .slo bitcode of the IR module a compile retained (CScriptContext::emitJIT) into `bitcode`; the emitter's messages become records of
+    // `sink` (category emit; the IR dump of OR_RSLC_FLAG_DUMP_IR, category internal). False when the emitter fails.
+    bool emitSlo(const IRModule &module, const std::string &shaderName, bool dumpIR, std::string &bitcode, IDiagSink &sink);
 
 } // namespace rslcapi
 

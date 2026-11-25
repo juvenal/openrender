@@ -33,6 +33,7 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wshadow"
 #pragma GCC diagnostic ignored "-Wpedantic"
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/Function.h>
@@ -54,6 +55,17 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include <cstdarg>
+
+#include "api/diagnostics.h"
+
+struct SEmitterHost; // llvmEmitter.h
+static void emitterMessage(const char *format, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
 
 // =========================================================================
 // kHandledOpcodes — single source of truth for every mnemonic emitFunction()
@@ -320,7 +332,8 @@ static int slcItemBytes(int slcType, int numItems) {
     const int n = numItems > 0 ? numItems : 1;
     if (slcType & SLC_STRING)
         return (int)sizeof(const char *) * n;
-    const int elemSize = (slcType & SLC_MATRIX) ? 16 : (slcType & SLC_VECTOR) ? 3 : 1;
+    const int elemSize = (slcType & SLC_MATRIX) ? 16 : (slcType & SLC_VECTOR) ? 3
+                                                                              : 1;
     return (int)sizeof(float) * elemSize * n;
 }
 
@@ -458,7 +471,7 @@ static bool collectDsoSlots(const IRModule &mod, DsoSlots &slots) {
                     continue;
                 DsoCall call;
                 if (!decodeDsoCall(ins, call)) {
-                    fprintf(stderr, "llvmEmitter: malformed DSO instruction (operand '%s')\n", ins.result.c_str());
+                    emitterMessage("llvmEmitter: malformed DSO instruction (operand '%s')\n", ins.result.c_str());
                     return false;
                 }
                 const std::string k = DsoSlots::key(call.name, call.proto);
@@ -831,9 +844,9 @@ static bool emitFunction(const IRFunction &irFn,
         const std::string fnName = std::string(func->getName());
         const size_t numOperands = ins.operands.size() > first ? ins.operands.size() - first : 0;
         if (numOperands % 2 != 0) {
-            fprintf(stderr,
-                    "llvmEmitter: in '%s', the parameter list of '%s' ends in a name with no value\n",
-                    fnName.c_str(), ins.opcode.c_str());
+            emitterMessage(
+                "llvmEmitter: in '%s', the parameter list of '%s' ends in a name with no value\n",
+                fnName.c_str(), ins.opcode.c_str());
             return false;
         }
         out.numPairs = (int)(numOperands / 2);
@@ -851,9 +864,9 @@ static bool emitFunction(const IRFunction &irFn,
         for (int k = 0; k < out.numPairs; k++) {
             const std::string &nameTok = ins.operands[first + 2 * k].token;
             if (nameTok.size() < 2 || nameTok.front() != '"' || nameTok.back() != '"') {
-                fprintf(stderr,
-                        "llvmEmitter: in '%s', parameter %d of the parameter list of '%s' is not a string literal ('%s')\n",
-                        fnName.c_str(), k, ins.opcode.c_str(), nameTok.c_str());
+                emitterMessage(
+                    "llvmEmitter: in '%s', parameter %d of the parameter list of '%s' is not a string literal ('%s')\n",
+                    fnName.c_str(), k, ins.opcode.c_str(), nameTok.c_str());
                 return false;
             }
             const std::string &valTok = ins.operands[first + 2 * k + 1].token;
@@ -871,9 +884,9 @@ static bool emitFunction(const IRFunction &irFn,
                 stepBytes = (valTok.front() == '"') ? (int)sizeof(const char *) : (int)sizeof(float);
             }
             else {
-                fprintf(stderr,
-                        "llvmEmitter: in '%s', the value of parameter %s of '%s' does not resolve ('%s')\n",
-                        fnName.c_str(), nameTok.c_str(), ins.opcode.c_str(), valTok.c_str());
+                emitterMessage(
+                    "llvmEmitter: in '%s', the value of parameter %s of '%s' does not resolve ('%s')\n",
+                    fnName.c_str(), nameTok.c_str(), ins.opcode.c_str(), valTok.c_str());
                 return false;
             }
             const std::string nameStr = nameTok.substr(1, nameTok.size() - 2);
@@ -1125,7 +1138,7 @@ static bool emitFunction(const IRFunction &irFn,
             if (op == "DSO") {
                 DsoCall call;
                 if (!decodeDsoCall(ins, call) || dsoSlots.global == nullptr) {
-                    fprintf(stderr, "llvmEmitter: malformed DSO instruction in '%s'\n", std::string(func->getName()).c_str());
+                    emitterMessage("llvmEmitter: malformed DSO instruction in '%s'\n", std::string(func->getName()).c_str());
                     return false;
                 }
                 const int slot = dsoSlots.index.at(DsoSlots::key(call.name, call.proto));
@@ -1163,8 +1176,8 @@ static bool emitFunction(const IRFunction &irFn,
                 for (int k = 0; k < argc && ok; ++k)
                     bind(k + 1, call.firstArgument + k);
                 if (!ok) {
-                    fprintf(stderr, "llvmEmitter: DSO call of '%s' in '%s' has an operand that is neither a variable nor a literal\n",
-                            call.name.c_str(), std::string(func->getName()).c_str());
+                    emitterMessage("llvmEmitter: DSO call of '%s' in '%s' has an operand that is neither a variable nor a literal\n",
+                                   call.name.c_str(), std::string(func->getName()).c_str());
                     return false;
                 }
 
@@ -1201,10 +1214,10 @@ static bool emitFunction(const IRFunction &irFn,
             // via research.md D4 -- zero shipped shaders reference any
             // function outside spec 017 US1's six once US1 lands).
             if (!isHandledOpcode(op)) {
-                fprintf(stderr,
-                        "llvmEmitter: JIT coverage gap for '%s': builtin '%s' has no "
-                        "emitFunction() case (kHandledOpcodes[] is missing it)\n",
-                        std::string(func->getName()).c_str(), op.c_str());
+                emitterMessage(
+                    "llvmEmitter: JIT coverage gap for '%s': builtin '%s' has no "
+                    "emitFunction() case (kHandledOpcodes[] is missing it)\n",
+                    std::string(func->getName()).c_str(), op.c_str());
                 return false;
             }
 
@@ -1349,10 +1362,10 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [axis, sa] = getVar(ins, 1);
                     auto [ang, st] = getVar(ins, 2);
                     if (!(from && axis && ang)) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
-                                "(expected 'from axis angle label' with three resolvable values)\n",
-                                std::string(func->getName()).c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
+                            "(expected 'from axis angle label' with three resolvable values)\n",
+                            std::string(func->getName()).c_str());
                         return false;
                     }
                     // (from,sf, axis,sa, angle,st, tags, n, numActive*, numPassive*)
@@ -1375,10 +1388,10 @@ static bool emitFunction(const IRFunction &irFn,
                                       numActivePtr, numPassivePtr});
                 }
                 else {
-                    fprintf(stderr,
-                            "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
-                            "(expected 'from label' or 'from axis angle label')\n",
-                            std::string(func->getName()).c_str());
+                    emitterMessage(
+                        "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
+                        "(expected 'from label' or 'from axis angle label')\n",
+                        std::string(func->getName()).c_str());
                     return false;
                 }
                 ++conditionalDepth;
@@ -1412,10 +1425,10 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [Nf, sf] = getVar(ins, 0);
                     auto [th, st] = getVar(ins, 1);
                     if (ins.operands.size() != 3 || !Nf || !th) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the operands of 'solar' do not resolve "
-                                "(expected 'label' or 'direction angle label')\n",
-                                std::string(func->getName()).c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'solar' do not resolve "
+                            "(expected 'label' or 'direction angle label')\n",
+                            std::string(func->getName()).c_str());
                         return false;
                     }
                     // (Nf, sf, thetaf, st, tags, n, numActive*, numPassive*)
@@ -1489,10 +1502,10 @@ static bool emitFunction(const IRFunction &irFn,
                 if (hasCategory) {
                     categoryPtr = getVar(ins, shortForm ? 3 : 5).first;
                     if (!categoryPtr) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the category operand of 'illuminance' does not resolve ('%s')\n",
-                                std::string(func->getName()).c_str(),
-                                ins.operands[shortForm ? 3 : 5].token.c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the category operand of 'illuminance' does not resolve ('%s')\n",
+                            std::string(func->getName()).c_str(),
+                            ins.operands[shortForm ? 3 : 5].token.c_str());
                         return false;
                     }
                 }
@@ -2125,7 +2138,8 @@ static bool emitFunction(const IRFunction &irFn,
                 if (eq != std::string::npos && ins.proto.size() >= eq + 3)
                     shape = ins.proto.substr(eq + 1, ins.proto.size() - eq - 2);
 
-                const char *kindSuffix = (op == "ntransform") ? "n" : (op == "vtransform") ? "v" : "p";
+                const char *kindSuffix = (op == "ntransform") ? "n" : (op == "vtransform") ? "v"
+                                                                                           : "p";
                 auto pickFn = [&](const char *base) -> std::string {
                     return std::string("op_") + kindSuffix + base;
                 };
@@ -2891,8 +2905,8 @@ static bool emitFunction(const IRFunction &irFn,
                     while (rhs.size() > (size_t)(2 + numCoords) && rhs[2 + numCoords] == 'f')
                         numCoords++;
                     if ((numCoords != 2 && numCoords != 8) || ins.operands.size() < (size_t)(2 + numCoords)) {
-                        fprintf(stderr, "llvmEmitter: in '%s', texture() with the prototype '%s' is not a two- or eight-coordinate form\n",
-                                std::string(func->getName()).c_str(), ins.proto.c_str());
+                        emitterMessage("llvmEmitter: in '%s', texture() with the prototype '%s' is not a two- or eight-coordinate form\n",
+                                       std::string(func->getName()).c_str(), ins.proto.c_str());
                         return false;
                     }
                     ParamListArgs pl;
@@ -3172,8 +3186,8 @@ static bool emitFunction(const IRFunction &irFn,
                         resultChar = resultProto.back();
                 }
                 const int resultKind = (resultChar == 'V') ? 3 : (resultChar == 'M') ? 16
-                                                              : (resultChar == 'S')   ? -1
-                                                                                      : 1;
+                                                             : (resultChar == 'S')   ? -1
+                                                                                     : 1;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy, i32Ty},
                                                    false);
@@ -3517,7 +3531,8 @@ static bool emitFunction(const IRFunction &irFn,
                 if (resolveVar(ins.result, fmtDesc)) {
                     fmt = loadVarPtr(fmtDesc);
                     sf = fmtDesc.stride;
-                } else {
+                }
+                else {
                     std::tie(fmt, sf) = allocLiteral(ins.result);
                 }
                 if (!fmt)
@@ -3575,11 +3590,48 @@ static bool isFnNonTrivial(const IRFunction &fn) {
 }
 
 // =========================================================================
+// Messages (spec 043, FR-017): the emitter prints nothing. Every message goes to the host of the call in progress (a thread_local, set by
+// emitLLVMBitcode for its duration), as the text it always printed; a call with no host (the white-box tests) goes to the library's one
+// legacy text helper.
+// =========================================================================
+namespace {
+    thread_local const SEmitterHost *currentHost = nullptr;
+
+    struct SHostScope {
+            const SEmitterHost *previous;
+            explicit SHostScope(const SEmitterHost *host) : previous(currentHost) { currentHost = host; }
+            ~SHostScope() { currentHost = previous; }
+    };
+} // namespace
+
+static void emitterText(const std::string &text, bool isDump) {
+    if (currentHost != nullptr && currentHost->report) {
+        currentHost->report(text, isDump);
+        return;
+    }
+    rslcapi::SDiagRecord record = rslcapi::apiRecord(isDump ? OR_RSLC_SEVERITY_INFO : OR_RSLC_SEVERITY_ERROR, isDump ? OR_RSLC_CATEGORY_INTERNAL : OR_RSLC_CATEGORY_EMIT, text);
+    rslcapi::legacySink().report(record);
+}
+
+static void emitterMessage(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    std::string text = rslcapi::vformat(format, args);
+    va_end(args);
+    if (!text.empty() && text.back() == '\n')
+        text.pop_back();
+    emitterText(text, false);
+}
+
+// =========================================================================
 // Public entry point: emitLLVMBitcode
 // =========================================================================
-bool emitLLVMBitcode(const IRModule &mod,
-                     const std::string &outPath,
-                     const std::string &shaderName) {
+bool emitLLVMBitcodeToBuffer(const IRModule &mod,
+                             const std::string &shaderName,
+                             std::string &bitcode,
+                             const SEmitterHost *host) {
+    SHostScope hostScope(host);
+    const bool dumpIR = host != nullptr && host->dumpIR;
     llvm::LLVMContext ctx;
     auto llvmMod = std::make_unique<llvm::Module>(shaderName, ctx);
 
@@ -3655,25 +3707,43 @@ bool emitLLVMBitcode(const IRModule &mod,
     llvm::raw_string_ostream verifyStream(verifyErr);
     if (llvm::verifyModule(*llvmMod, &verifyStream)) {
         verifyStream.flush();
-        fprintf(stderr, "llvmEmitter: IR verification failed for '%s':\n%s\n",
-                shaderName.c_str(), verifyErr.c_str());
-        if (const char *dump = getenv("OPENRENDER_DUMP_IR")) {
-            (void)dump;
-            llvmMod->print(llvm::errs(), nullptr);
+        emitterMessage("llvmEmitter: IR verification failed for '%s':\n%s\n",
+                       shaderName.c_str(), verifyErr.c_str());
+        if (dumpIR) {
+            std::string text;
+            llvm::raw_string_ostream dump(text);
+            llvmMod->print(dump, nullptr);
+            dump.flush();
+            emitterText(text, true);
         }
         return false;
     }
 
     // -----------------------------------------------------------------------
-    // Write bitcode to file.
+    // The bitcode, into memory (the caller owns the file: spec 043, FR-010, FR-012).
     // -----------------------------------------------------------------------
+    llvm::SmallVector<char, 0> buffer;
+    llvm::raw_svector_ostream os(buffer);
+    llvm::WriteBitcodeToFile(*llvmMod, os);
+    bitcode.assign(buffer.data(), buffer.size());
+    return true;
+}
+
+// The white-box entry: the same bytes into a file (the library writes the file itself, atomically, through the buffer entry).
+bool emitLLVMBitcode(const IRModule &mod,
+                     const std::string &outPath,
+                     const std::string &shaderName,
+                     const SEmitterHost *host) {
+    std::string bitcode;
+    if (!emitLLVMBitcodeToBuffer(mod, shaderName, bitcode, host))
+        return false;
+    SHostScope hostScope(host);
     std::error_code ec;
     llvm::raw_fd_ostream os(outPath, ec, llvm::sys::fs::OF_None);
     if (ec) {
-        fprintf(stderr, "llvmEmitter: cannot open '%s': %s\n",
-                outPath.c_str(), ec.message().c_str());
+        emitterMessage("llvmEmitter: cannot open '%s': %s\n", outPath.c_str(), ec.message().c_str());
         return false;
     }
-    llvm::WriteBitcodeToFile(*llvmMod, os);
+    os.write(bitcode.data(), bitcode.size());
     return true;
 }

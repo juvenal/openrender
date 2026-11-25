@@ -325,6 +325,8 @@ class CScriptContext {
         CFunctionPrototype *addBuiltInFunction(const char *, const char *, int, int nonuniform = FALSE);
         void addGlobalVariable(const char *, int, int);
         int compile(FILE *, char *outName = nullptr); // All mighty compile function
+        void construct(int settings);                 // The constructor's work (a failure there releases what was built: destroyMembers)
+        void destroyMembers();                        // The destructor's work, null-safe
 
         // The following two functions are
         // used to search the context for a function
@@ -346,9 +348,13 @@ class CScriptContext {
 
         CFunction *popFunction(); // Pop the topmost function in the function stack
 
-        void uniformParameters();        // Make all the parameters uniform
-        void restoreParameters();        // Restore all the parameters to their original types
-        void generateCode(const char *); // Prints the generated code into a stream
+        void uniformParameters();                 // Make all the parameters uniform
+        void restoreParameters();                 // Restore all the parameters to their original types
+        void generateCode(const char *);          // Prints the generated code into a file (nothing is created when the compile has errors)
+        void generateCode(FILE *);                // Prints the generated code into a stream the caller owns (ignored when emitJIT: the IR is retained)
+        int compileToStream(FILE *in, FILE *out); // compile(), writing the .rslo text to `out`; FALSE (nothing written) on errors
+        bool prepareCode();                       // The checks and the variable collection that precede the output; false when the compile has errors
+        void writeCode(FILE *out);                // The output proper (generateCode's second half)
 
         void enumerateDso(const char *); // Find a DSO and add it into the library
 

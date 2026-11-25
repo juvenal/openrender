@@ -289,7 +289,7 @@ char *docall(struct symtab *p, char *internal, char *internal_limit) {
     pbcstr(p->s_body);
 
     /* Allocate a place for the macro replacement */
-    if ((body = (char *)malloc((unsigned)MACROSIZE)) == NULL)
+    if ((body = (char *)ppMalloc((unsigned)MACROSIZE)) == NULL)
         out_of_memory();
 
     flags = (A_astring ? (0) : (GT_STR));
@@ -997,7 +997,7 @@ char *esc_str(char *old, int c, char *limit) {
 void fbind(struct symtab **formals, const char *name, const char *value) {
     struct symtab *temp;
 
-    if ((temp = (struct symtab *)malloc(sizeof(struct symtab) +
+    if ((temp = (struct symtab *)ppMalloc(sizeof(struct symtab) +
                                         (unsigned)strlen(name))) == NULL) {
         out_of_memory();
     }
@@ -1005,7 +1005,7 @@ void fbind(struct symtab **formals, const char *name, const char *value) {
     *formals = temp;
     strcpy(temp->s_name, name);
 
-    if ((temp->s_body = (char *)malloc(strlen(value) + 1)) == NULL)
+    if ((temp->s_body = (char *)ppMalloc(strlen(value) + 1)) == NULL)
         out_of_memory();
 
     strcpy(temp->s_body, value);
@@ -1187,7 +1187,7 @@ struct symtab *lookup(const char *name, struct symtab **pe) {
 struct param *makeparam(const char *s, int f) {
     struct param *p;
 
-    p = (struct param *)malloc(sizeof(struct param) + strlen(s));
+    p = (struct param *)ppMalloc(sizeof(struct param) + strlen(s));
 
     if (p == NULL)
         out_of_memory();
@@ -1231,11 +1231,13 @@ void sbind(const char *sym, const char *defn, struct param *params) {
     int i;
     struct symtab *p;
 
-    p = (struct symtab *)malloc(sizeof(struct symtab) +
+    p = (struct symtab *)ppMalloc(sizeof(struct symtab) +
                                 (unsigned)strlen(sym));
 
-    if ((p == NULL) ||
-        ((p->s_body = malloc((unsigned)strlen(defn) + 1)) == NULL)) {
+    if (p == NULL)
+        out_of_memory();
+    if ((p->s_body = ppMalloc((unsigned)strlen(defn) + 1)) == NULL) {
+        free(p); /* spec 043: the run ends here (out_of_memory does not return); the cell is not in the table yet */
         out_of_memory();
     }
 

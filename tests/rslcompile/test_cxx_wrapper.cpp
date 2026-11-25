@@ -55,10 +55,10 @@ int main(int argc, char **argv) {
     EXPECT(thrown == (int)seen.size());
     EXPECT(!list.empty() && list[0].severity == OR_RSLC_SEVERITY_WARNING && list[0].line == 4);
 
-    // memory input and output are Phase 3: a refusal as a value, never an exception
+    // memory input and output (Phase 3): the object is in the result; language detection is a refusal as a value until Phase 5
     Result memory = session.compileMemory("surface s() { Ci = 1; Oi = 1; }", "mem.sl");
-    EXPECT(memory.status() == OR_STATUS_UNSUPPORTED);
-    EXPECT(memory.object().empty());
+    EXPECT(memory.status() == OR_STATUS_OK);
+    EXPECT(!memory.object().empty());
     auto detected = session.detect("surface s() { Ci = 1; Oi = 1; }", "mem.sl");
     EXPECT(detected.second.status() == OR_STATUS_UNSUPPORTED);
 

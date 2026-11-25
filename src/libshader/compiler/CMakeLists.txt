@@ -44,6 +44,8 @@ set(compiler_core_sources
     api/diagnostics.cpp           # records, the collector, the legacy printing sink (the only file that names stdout or stderr)
     api/session.cpp               # orRslcApiVersion, capabilities, sessions
     api/compile.cpp               # orRslcCompile, orRslcDetectLanguage
+    api/compileLock.cpp           # the internal lock and the re-entry flag
+    api/memoryStreams.cpp         # open_memstream, fmemopen, the atomic file write
     api/result.cpp                # the result accessors
     expression.cpp
     ir.cpp

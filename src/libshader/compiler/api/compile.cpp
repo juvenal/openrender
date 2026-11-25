@@ -7,10 +7,10 @@
  *   orRslcCompile and orRslcDetectLanguage (spec 043, FR-010 to FR-013, FR-019, FR-032): preprocess, parse, emit, and answer with
  *   a status and a result that holds everything; nothing is printed, nothing ends the process, an exception never leaves.
  *
- *   Phase 2: path input to path output. Memory input, memory output, the lock and the removal of the hidden inputs (the
- *   environment variables, the default include directory) are Phase 3; language detection is Phase 5. Until then the preprocessed
- *   text goes through a temporary file, as oshader's does, and a path output is written to a temporary name next to the target
- *   and renamed on success, so a failed compile leaves no file.
+ *   Phase 3: path or memory input, memory or path output. The preprocessed text goes through a memory stream (open_memstream, read back
+ *   with fmemopen), the object is built in memory whatever the output kind, and a path output is written atomically at the end
+ *   (a temporary in the target's directory, renamed), so a failed compile leaves no file. The front end runs under one internal lock
+ *   (api/compileLock.h); the library reads no environment variable and has no built-in include directory. Language detection is Phase 5.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -29,9 +29,12 @@
 #include <string>
 #include <vector>
 
+#include "api/compileLock.h"
 #include "api/diagnostics.h"
 #include "api/internal.h"
+#include "api/memoryStreams.h"
 #include "common/diagnostics.h"
+#include "ir.h"
 #include "preproc/ppreport.h"
 #include "rslo.h"
 
@@ -39,9 +42,23 @@ namespace {
 
     using rslcapi::SDiagRecord;
 
-    // The preprocessor's report hook: every message it raises becomes a record of the compile in progress.
+    // The preprocessor's report hook: every message it raises becomes a record of the compile in progress. It is called from C frames that run
+    // no cleanup, so nothing may leave it (not a std::bad_alloc either): a failure is noted and the compile ends as out of memory afterwards.
+    struct SHookState {
+            rslcapi::IDiagSink *sink = nullptr;
+            bool failed = false;
+            size_t delivered = 0;
+    };
+
     void preprocessorHook(void *user, int kind, const char *file, unsigned line, const char *message, const char *text) {
-        static_cast<rslcapi::IDiagSink *>(user)->report(rslcapi::preprocessorRecord(kind, file, line, message, text));
+        SHookState *state = static_cast<SHookState *>(user);
+        try {
+            state->sink->report(rslcapi::preprocessorRecord(kind, file, line, message, text));
+            ++state->delivered;
+        }
+        catch (...) {
+            state->failed = true;
+        }
     }
 
     OrRslcShaderType shaderTypeOf(int slc) {
@@ -67,10 +84,9 @@ namespace {
 
     // Owns what a compile allocates outside the CScriptContext and releases it on every path out, an exception included.
     struct SCompileScope {
-            FILE *preprocessed = nullptr;
+            rslcapi::CMemoryWriter preprocessed;
+            rslcapi::CMemoryReader parserInput;
             TSearchpath *dsoPath = nullptr;
-            std::string temporaryOutput;
-            char *sourceName = nullptr;
             CDiagnosticSink *previousThreadSink = nullptr;
             bool installedThreadSink = false;
             bool hookInstalled = false;
@@ -80,17 +96,12 @@ namespace {
                     ppSetReportHook(nullptr, nullptr);
                 if (installedThreadSink)
                     installThreadDiagnosticSink(previousThreadSink);
-                if (preprocessed != nullptr)
-                    fclose(preprocessed);
                 while (dsoPath != nullptr) {
                     TSearchpath *next = dsoPath->next;
                     free(dsoPath->directory);
                     delete dsoPath;
                     dsoPath = next;
                 }
-                if (!temporaryOutput.empty())
-                    remove(temporaryOutput.c_str());
-                free(sourceName);
             }
     };
 
@@ -125,8 +136,9 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
     *out = nullptr;
     if (session == nullptr)
         return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the session is NULL");
-    if (session->active != nullptr && session->active->inCallback())
+    if (rslcapi::insideLibraryCall() || (session->active != nullptr && session->active->inCallback()))
         return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile was called from the diagnostic callback");
+    rslcapi::CCallScope callScope;
     try {
         rslcapi::SOptions options;
         std::string message;
@@ -193,11 +205,6 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
             say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_LANGUAGE, "RSL 2.0 is not supported by this library version");
             return finish(OR_STATUS_UNSUPPORTED);
         }
-        if (input.kind != OR_RSLC_INPUT_PATH || !toPath) {
-            say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_USAGE, "this library version compiles a file to a file; memory input and output are not available yet");
-            return finish(OR_STATUS_UNSUPPORTED);
-        }
-
         SCompileScope scope;
         CDiagnosticSink *previous = nullptr;
         rslcapi::CCommonCapture capture(collector);
@@ -205,93 +212,146 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         scope.previousThreadSink = previous;
         scope.installedThreadSink = true;
 
-        // preprocess into a temporary file
-        scope.preprocessed = tmpfile();
-        if (scope.preprocessed == nullptr) {
-            say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_IO, "cannot create a temporary file for the preprocessed source");
-            return finish(OR_STATUS_ERROR);
-        }
-        std::vector<std::string> arguments = {"oshader-library", "-c", "6", "-d", "OPENRENDER"};
-        for (const std::string &d : options.defines) {
-            arguments.push_back("-d");
-            arguments.push_back(d);
-        }
-        for (const std::string &d : options.includeDirs) {
-            arguments.push_back("-i");
-            arguments.push_back(d);
-        }
-        arguments.push_back("-v"); // verbose off: the preprocessor starts verbose
-        std::vector<char *> argv;
-        for (std::string &a : arguments)
-            argv.push_back(a.data()); // the preprocessor edits a "-d SYMBOL=VALUE" in place
-        std::string sourcePath = input.path;
-        int preprocessorErrors = 0, preprocessorWarnings = 0;
-        ppSetReportHook(&preprocessorHook, &collector);
-        scope.hookInstalled = true;
-        const int preprocessStatus = ppRun(sourcePath.data(), scope.preprocessed, (int)argv.size(), argv.data(), &preprocessorErrors, &preprocessorWarnings);
-        ppSetReportHook(nullptr, nullptr);
-        scope.hookInstalled = false;
-        result->preprocessErrors = (uint32_t)preprocessorErrors;
-        result->errors += (uint32_t)preprocessorErrors;
-        result->warnings += (uint32_t)preprocessorWarnings;
-        if (preprocessStatus != 0) {
-            ++result->errors; // the fatal error itself
-            result->aborted = OR_RSLC_ABORT_PREPROCESS;
-            return finish(OR_STATUS_ERROR);
-        }
-        fseek(scope.preprocessed, 0, SEEK_SET);
+        const bool memoryInput = input.kind == OR_RSLC_INPUT_MEMORY;
+        const std::string sourceLogical = memoryInput ? (input.name != nullptr && input.name[0] != '\0' ? input.name : "<memory>") : std::string(input.path);
 
-        // parse and emit
-        const std::string target = output.path;
-        scope.temporaryOutput = target + ".rslc-tmp";
-        CScriptContext ctx((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS);
-        ctx.diagSink = &collector;
-        ctx.dumpIR = (options.flags & OR_RSLC_FLAG_DUMP_IR) != 0;
-        ctx.suppressObject = preprocessorErrors > 0;
-        ctx.emitJIT = format == OR_RSLC_FORMAT_SLO;
-        scope.sourceName = strdup(sourcePath.c_str());
-        ctx.sourceFile = scope.sourceName;
-        TSearchpath **tail = &scope.dsoPath;
-        for (const std::string &d : options.shadeopDirs) {
-            TSearchpath *node = new TSearchpath;
-            node->directory = strdup(d.c_str());
-            node->next = nullptr;
-            *tail = node;
-            tail = &node->next;
-        }
-        ctx.dsoPath = scope.dsoPath;
-
+        // the front end: preprocess, parse, build the IR, emit the .rslo (or retain the IR for the .slo); one compile at a time
+        std::string objectBytes;
         bool compiled = false;
-        try {
-            std::string temporary = scope.temporaryOutput;
-            compiled = ctx.compile(scope.preprocessed, temporary.data()) != 0;
-        }
-        catch (const CCompileAbort &) {
-            result->aborted = OR_RSLC_ABORT_COMPILE;
-            ++result->errors;
-        }
-        ctx.dsoPath = nullptr; // the scope owns the list
-        scope.sourceName = ctx.sourceFile; // a #line directive may have replaced the name (the lexer frees the old one)
-        ctx.sourceFile = nullptr;
-        result->errors += (uint32_t)ctx.compileError;
-        result->warnings += (uint32_t)ctx.compileWarning;
-        if (ctx.shaderName != nullptr)
-            result->shaderName = ctx.shaderName;
-        result->shaderType = shaderTypeOf(ctx.shaderType);
+        std::unique_ptr<CScriptContext> contextHolder;
+        std::unique_ptr<IRModule> retainedModule;
+        std::string compiledName;
+        bool dumpIR = false;
+        int compileErrors = 0, compileWarnings = 0, shaderTypeSlc = 0;
+        {
+            rslcapi::CFrontEndLock lock;
+            contextHolder.reset(new CScriptContext((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS));
+            CScriptContext &ctx = *contextHolder;
+            // The context's source name belongs to the scanner (a #line directive frees it and makes another) and its shadeop list to the scope: this
+            // guard, which runs on every path out, frees the first and lets go of the second, then destroys the context, all under the lock.
+            struct SContextOwner {
+                    std::unique_ptr<CScriptContext> &holder;
+                    ~SContextOwner() {
+                        if (holder) {
+                            free(holder->sourceFile);
+                            holder->sourceFile = nullptr;
+                            holder->dsoPath = nullptr;
+                            holder.reset();
+                        }
+                    }
+            } contextOwner{contextHolder};
+
+            FILE *preprocessedStream = scope.preprocessed.open();
+            if (preprocessedStream == nullptr)
+                throw std::bad_alloc();
+            // no built-in include directory and no environment variable (FR-013): the search path is exactly the caller's list
+            std::vector<std::string> arguments = {"oshader-library", "-c", "6", "-d", "OPENRENDER"};
+            for (const std::string &d : options.defines) {
+                arguments.push_back("-d");
+                arguments.push_back(d);
+            }
+            for (const std::string &d : options.includeDirs) {
+                arguments.push_back("-i");
+                arguments.push_back(d);
+            }
+            arguments.push_back("-v"); // verbose off: the preprocessor starts verbose
+            std::vector<char *> argv;
+            for (std::string &a : arguments)
+                argv.push_back(a.data()); // the preprocessor edits a "-d SYMBOL=VALUE" in place
+            std::string name = sourceLogical;
+            int preprocessorErrors = 0, preprocessorWarnings = 0;
+            SHookState hookState;
+            hookState.sink = &collector;
+            ppSetReportHook(&preprocessorHook, &hookState);
+            scope.hookInstalled = true;
+            const int preprocessStatus = memoryInput ? ppRunMemory(name.data(), static_cast<const char *>(input.data), input.size, preprocessedStream, (int)argv.size(), argv.data(), &preprocessorErrors, &preprocessorWarnings)
+                                                     : ppRun(name.data(), preprocessedStream, (int)argv.size(), argv.data(), &preprocessorErrors, &preprocessorWarnings);
+            ppSetReportHook(nullptr, nullptr);
+            scope.hookInstalled = false;
+            if (hookState.failed)
+                throw std::bad_alloc();
+            result->preprocessErrors = (uint32_t)preprocessorErrors;
+            result->errors += (uint32_t)preprocessorErrors;
+            result->warnings += (uint32_t)preprocessorWarnings;
+            if (preprocessStatus != 0) {
+                ++result->errors; // the fatal error itself
+                result->aborted = OR_RSLC_ABORT_PREPROCESS;
+                if (hookState.delivered == 0) // a fatal that could not even format its message (out of memory)
+                    say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_PREPROCESS, "the preprocessor stopped before it could report why");
+                return finish(OR_STATUS_ERROR);
+            }
+            if (!scope.preprocessed.close())
+                throw std::bad_alloc();
+            FILE *parserStream = scope.parserInput.open(scope.preprocessed.data(), scope.preprocessed.size());
+            if (parserStream == nullptr)
+                throw std::bad_alloc();
+
+            // parse and build the IR
+            ctx.diagSink = &collector;
+            ctx.dumpIR = (options.flags & OR_RSLC_FLAG_DUMP_IR) != 0;
+            ctx.suppressObject = preprocessorErrors > 0;
+            ctx.emitJIT = format == OR_RSLC_FORMAT_SLO;
+            ctx.sourceFile = strdup(sourceLogical.c_str());
+            if (ctx.sourceFile == nullptr)
+                throw std::bad_alloc();
+            TSearchpath **tail = &scope.dsoPath;
+            for (const std::string &d : options.shadeopDirs) {
+                TSearchpath *node = new TSearchpath;
+                node->directory = strdup(d.c_str());
+                node->next = nullptr;
+                *tail = node;
+                tail = &node->next;
+            }
+            ctx.dsoPath = scope.dsoPath;
+
+            rslcapi::CMemoryWriter rsloText;
+            try {
+                FILE *rsloStream = format == OR_RSLC_FORMAT_RSLO ? rsloText.open() : nullptr;
+                if (format == OR_RSLC_FORMAT_RSLO && rsloStream == nullptr)
+                    throw std::bad_alloc();
+                compiled = ctx.compileToStream(parserStream, rsloStream) != 0;
+            }
+            catch (const CCompileAbort &) {
+                result->aborted = OR_RSLC_ABORT_COMPILE;
+                ++result->errors;
+            }
+            if (compiled && format == OR_RSLC_FORMAT_RSLO) {
+                if (!rsloText.close())
+                    throw std::bad_alloc();
+                objectBytes.assign(rsloText.data(), rsloText.size());
+            }
+            compileErrors = ctx.compileError;
+            compileWarnings = ctx.compileWarning;
+            shaderTypeSlc = ctx.shaderType;
+            dumpIR = ctx.dumpIR;
+            if (ctx.shaderName != nullptr)
+                compiledName = ctx.shaderName;
+            retainedModule = std::move(ctx.lastCompiledModule);
+        } // contextOwner destroys the context here, still under the lock: its teardown touches the front end's state // the front end's lock is released: the bitcode and the file are built outside it
+
+        result->errors += (uint32_t)compileErrors;
+        result->warnings += (uint32_t)compileWarnings;
+        result->shaderName = compiledName;
+        result->shaderType = shaderTypeOf(shaderTypeSlc);
         result->language = OR_RSLC_LANGUAGE_RSL1;
 
-        if (result->aborted != OR_RSLC_ABORT_NONE || result->preprocessErrors > 0 || ctx.compileError > 0 || !compiled)
+        if (result->aborted != OR_RSLC_ABORT_NONE || result->preprocessErrors > 0 || compileErrors > 0 || !compiled)
             return finish(OR_STATUS_ERROR);
 
-        if (format == OR_RSLC_FORMAT_SLO && !rslcapi::emitSlo(ctx, scope.temporaryOutput)) {
+        if (format == OR_RSLC_FORMAT_SLO && !(retainedModule && rslcapi::emitSlo(*retainedModule, compiledName, dumpIR, objectBytes, collector))) {
             say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_EMIT, "the .slo emitter could not produce the bitcode of shader \"" + result->shaderName + "\"");
             return finish(OR_STATUS_ERROR);
         }
-        if (rename(scope.temporaryOutput.c_str(), target.c_str()) != 0) {
-            say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_IO, "cannot write \"" + target + "\"");
-            return finish(OR_STATUS_ERROR);
+        if (toPath) {
+            std::string why;
+            if (!rslcapi::writeFileAtomically(output.path, objectBytes.data(), objectBytes.size(), why)) {
+                say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_IO, why);
+                return finish(OR_STATUS_ERROR);
+            }
         }
-        scope.temporaryOutput.clear();
+        else {
+            result->object.assign(objectBytes.begin(), objectBytes.end());
+        }
         result->format = format;
         result->hasJitEntry = format == OR_RSLC_FORMAT_SLO ? 1 : 0;
         return finish(OR_STATUS_OK);
@@ -313,7 +373,7 @@ OR_RSLC_API OrStatus orRslcDetectLanguage(OrRslcSession *session, const OrRslcOp
     *level = OR_RSLC_LANGUAGE_AUTO;
     if (session == nullptr)
         return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcDetectLanguage: the session is NULL");
-    if (session->active != nullptr && session->active->inCallback())
+    if (rslcapi::insideLibraryCall() || (session->active != nullptr && session->active->inCallback()))
         return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcDetectLanguage was called from the diagnostic callback");
     return refuse(session, out, OR_STATUS_UNSUPPORTED, OR_RSLC_CATEGORY_USAGE, "language detection is not available in this library version");
 }

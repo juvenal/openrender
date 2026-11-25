@@ -11,6 +11,7 @@
 //   noexit         Compiler_NoExitCorpus      FR-019, SC-006: no input ends the process; the next compile still works
 //
 // Usage: test_api <mode> <fixture dir> [more arguments of the mode]
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -99,9 +100,35 @@ namespace {
         return orRslcCompile(session, options, &input, &output, result);
     }
 
+    // memory input, memory output (Phase 3): the source's bytes under a logical name
+    OrStatus compileMemory(OrRslcSession *session, const OrRslcOptions *options, const std::string &name, const std::string &bytes, OrRslcResult **result) {
+        OrRslcInput input{};
+        input.structSize = sizeof(input);
+        input.kind = OR_RSLC_INPUT_MEMORY;
+        input.data = bytes.data();
+        input.size = bytes.size();
+        input.name = name.c_str();
+        return orRslcCompile(session, options, &input, nullptr, result);
+    }
+
     bool fileExists(const std::string &p) {
         struct stat st{};
         return stat(p.c_str(), &st) == 0;
+    }
+
+    // True when the directory of `path` holds a leftover temporary of the atomic write: "<name>.tmp-<pid>-<n>" (api/memoryStreams.cpp).
+    bool hasTemporaryOf(const std::string &path) {
+        const size_t slash = path.rfind('/');
+        const std::string dir = slash == std::string::npos ? "." : path.substr(0, slash);
+        const std::string prefix = (slash == std::string::npos ? path : path.substr(slash + 1)) + ".tmp-";
+        bool found = false;
+        if (DIR *d = opendir(dir.c_str())) {
+            while (dirent *e = readdir(d))
+                if (strncmp(e->d_name, prefix.c_str(), prefix.size()) == 0)
+                    found = true;
+            closedir(d);
+        }
+        return found;
     }
 
     std::string readFile(const std::string &p) {
@@ -440,7 +467,7 @@ namespace {
             const std::string outPath = std::string("diagnostics-clean") + (format == OR_RSLC_FORMAT_SLO ? ".slo" : ".rslo");
             EXPECT(compileFile(s, &o, clean, outPath, &r) == OR_STATUS_OK);
             EXPECT(fileExists(outPath));
-            EXPECT(!fileExists(outPath + ".rslc-tmp"));
+            EXPECT(!hasTemporaryOf(outPath));
             EXPECT(std::string(orRslcResultShaderName(r)) == "cleandiag");
             EXPECT(orRslcResultShaderType(r) == OR_RSLC_SHADER_SURFACE);
             EXPECT(orRslcResultFormat(r) == format);
@@ -562,41 +589,49 @@ namespace {
         EXPECT(!expected.empty());
         const char *failing[] = {"error-directive", "missing-include", "invalid-directive", "unterminated-if", "invalid-redefinition",
                                  "missing-include-and-parse-error", "error-and-syntax-error", "error-and-class-shader"};
-        for (const char *name : failing) {
-            const std::string source = std::string(name) + ".sl";
-            SCallbackLog log;
-            OrRslcSession *s = makeSession(&log);
-            OrRslcResult *r = nullptr;
-            const std::string out = std::string("pp-") + name + ".rslo";
-            remove(out.c_str());
-            const OrStatus st = compileFile(s, nullptr, source, out, &r);
-            EXPECT_MSG(st == OR_STATUS_ERROR, "%s: status %d", name, (int)st);
-            EXPECT_MSG(orRslcResultPreprocessErrors(r) > 0, "%s", name);
-            EXPECT_MSG(!fileExists(out), "%s wrote an output file", name);
-            EXPECT_MSG(!fileExists(out + ".rslc-tmp"), "%s left a temporary", name);
-            auto it = expected.find(name);
-            EXPECT_MSG(it != expected.end(), "%s has no reference", name);
-            if (it != expected.end()) {
-                std::vector<std::string> want = it->second;
-                // The one line master prints wrongly: macOS lacked the file name of an "Unterminated #if" (a defect 043 fixes);
-                // the expectation is hand-written, with the name, on both platforms.
-                for (std::string &line : want)
-                    if (line.find("Error: Unterminated #if") != std::string::npos)
-                        line = source + "(9) Error: Unterminated #if";
-                std::vector<std::string> got;
-                for (const SRecord &rec : log.records)
-                    got.push_back(rec.text);
-                EXPECT_MSG(got == want, "%s: %zu records, %zu expected lines (first got '%s')", name, got.size(), want.size(), got.empty() ? "" : got[0].c_str());
-                if (got != want) {
-                    for (const std::string &g : got)
-                        fprintf(stderr, "  got:  %s\n", g.c_str());
-                    for (const std::string &w : want)
-                        fprintf(stderr, "  want: %s\n", w.c_str());
+        // pass 0: path input and output; pass 1 (Phase 3): the same sources as memory input and memory output, under the same logical name
+        for (int pass = 0; pass < 2; ++pass)
+            for (const char *name : failing) {
+                const std::string source = std::string(name) + ".sl";
+                SCallbackLog log;
+                OrRslcSession *s = makeSession(&log);
+                OrRslcResult *r = nullptr;
+                const std::string out = std::string("pp-") + name + ".rslo";
+                remove(out.c_str());
+                const bool memory = pass == 1;
+                const OrStatus st = memory ? compileMemory(s, nullptr, source, readFile(source), &r) : compileFile(s, nullptr, source, out, &r);
+                EXPECT_MSG(st == OR_STATUS_ERROR, "%s: status %d", name, (int)st);
+                EXPECT_MSG(orRslcResultPreprocessErrors(r) > 0, "%s", name);
+                EXPECT_MSG(!fileExists(out), "%s wrote an output file", name);
+                EXPECT_MSG(!hasTemporaryOf(out), "%s left a temporary", name);
+                if (memory) {
+                    const void *data = nullptr;
+                    size_t size = 0;
+                    EXPECT_MSG(orRslcResultObject(r, &data, &size) != OR_STATUS_OK || size == 0, "%s: a failing memory compile produced an object", name);
                 }
+                auto it = expected.find(name);
+                EXPECT_MSG(it != expected.end(), "%s has no reference", name);
+                if (it != expected.end()) {
+                    std::vector<std::string> want = it->second;
+                    // The one line master prints wrongly: macOS lacked the file name of an "Unterminated #if" (a defect 043 fixes);
+                    // the expectation is hand-written, with the name, on both platforms.
+                    for (std::string &line : want)
+                        if (line.find("Error: Unterminated #if") != std::string::npos)
+                            line = source + "(9) Error: Unterminated #if";
+                    std::vector<std::string> got;
+                    for (const SRecord &rec : log.records)
+                        got.push_back(rec.text);
+                    EXPECT_MSG(got == want, "%s: %zu records, %zu expected lines (first got '%s')", name, got.size(), want.size(), got.empty() ? "" : got[0].c_str());
+                    if (got != want) {
+                        for (const std::string &g : got)
+                            fprintf(stderr, "  got:  %s\n", g.c_str());
+                        for (const std::string &w : want)
+                            fprintf(stderr, "  want: %s\n", w.c_str());
+                    }
+                }
+                orRslcResultRelease(r);
+                orRslcSessionDestroy(s);
             }
-            orRslcResultRelease(r);
-            orRslcSessionDestroy(s);
-        }
         // only warnings: compiles; the two warnings are records
         {
             SCallbackLog log;

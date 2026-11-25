@@ -386,7 +386,7 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
 
 #if HOST == H_CPM
     /* Create a bigger than average buffer */
-    if ((s = malloc(OUTBUFSIZE)) == NULL)
+    if ((s = ppMalloc(OUTBUFSIZE)) == NULL)
         out_of_memory();
     setbuf(Output, s);
     setbsize(Output, OUTBUFSIZE);
@@ -394,7 +394,6 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
 
     Do_name = TRUE; /* Force name output on #line */
 
-    IpathOwned = Ipcnt;  /* The entries from here on are allocated by init_path() */
     init_path();         /* Initialize search path */
     Ipath[Ipcnt] = NULL; /* Terminate last include path */
 
@@ -547,7 +546,7 @@ void init(void) {
     Filelevel = -1; /* Current file level */
 
     Pbbuf = Pbbufp =
-        (struct pbbuf *)malloc(sizeof(struct pbbuf) * PUSHBACKSIZE);
+        (struct pbbuf *)ppMalloc(sizeof(struct pbbuf) * PUSHBACKSIZE);
 
     if (Pbbufp == NULL)
         out_of_memory();
@@ -750,11 +749,13 @@ void ppReset(void) {
     for (; Filelevel >= 0; Filelevel--) {
         struct file *f = Filestack[Filelevel];
         if (f != NULL) {
+            if (f->f_mem == NULL) {
 #ifdef PP_SYSIO
-            close(f->f_fd);
+                close(f->f_fd);
 #else
-            fclose(f->f_file);
+                fclose(f->f_file);
 #endif
+            }
             free(f);
             Filestack[Filelevel] = NULL;
         }
@@ -763,12 +764,9 @@ void ppReset(void) {
 
     ppFreeMacros();
 
-    for (i = IpathOwned; i < Ipcnt; i++) { /* init_path()'s entries; the -i ones point into the caller's argv */
-        free(Ipath[i]);
+    for (i = 0; i < Ipcnt; i++) /* the -i entries point into the caller's argv: nothing of the search path is allocated here (init_path adds none) */
         Ipath[i] = NULL;
-    }
     Ipcnt = 0;
-    IpathOwned = 0;
 
     free(Pbbuf);
     Pbbuf = Pbbufp = NULL;
@@ -776,6 +774,17 @@ void ppReset(void) {
     Bufc = 0;
     Bufp = NULL;
     Iflevel = 0;
+}
+
+/* Spec 043 (FR-010): the main source is a buffer under a logical name; includes still come from the file system. */
+int ppRunMemory(char *name, const char *data, size_t size, FILE *outFile, int argc, char **argv, int *errors, int *warnings) {
+    int status;
+    MemSource = data != NULL ? data : "";
+    MemSize = size;
+    status = ppRun(name, outFile, argc, argv, errors, warnings);
+    MemSource = NULL;
+    MemSize = 0;
+    return status;
 }
 
 int ppRun(char *inFile, FILE *outFile, int argc, char **argv, int *errors, int *warnings) {

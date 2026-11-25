@@ -497,7 +497,7 @@ void pbcstr(char *s) {
     char *cp;
     unsigned int length;
 
-    if ((cp = malloc((unsigned)(length = ((unsigned int)strlen(s) + 1)))) == NULL)
+    if ((cp = ppMalloc((unsigned)(length = ((unsigned int)strlen(s) + 1)))) == NULL)
         out_of_memory();
     memmov(s, cp, length); /* Make a copy of memory */
 

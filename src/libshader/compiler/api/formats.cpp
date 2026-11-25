@@ -18,6 +18,7 @@
  */
 
 #include "api/internal.h"
+#include "ir.h"
 #include "rslo.h"
 
 #if RSLCOMPILE_WITH_SLO
@@ -34,14 +35,20 @@ namespace rslcapi {
 #endif
     }
 
-    bool emitSlo(CScriptContext &ctx, const std::string &path) {
+    bool emitSlo(const IRModule &module, const std::string &shaderName, bool dumpIR, std::string &bitcode, IDiagSink &sink) {
 #if RSLCOMPILE_WITH_SLO
-        if (!ctx.lastCompiledModule || ctx.shaderName == nullptr)
-            return false;
-        return emitLLVMBitcode(*ctx.lastCompiledModule, path, ctx.shaderName);
+        SEmitterHost host;
+        host.dumpIR = dumpIR;
+        host.report = [&sink](const std::string &text, bool isDump) {
+            sink.report(apiRecord(isDump ? OR_RSLC_SEVERITY_INFO : OR_RSLC_SEVERITY_ERROR, isDump ? OR_RSLC_CATEGORY_INTERNAL : OR_RSLC_CATEGORY_EMIT, text));
+        };
+        return emitLLVMBitcodeToBuffer(module, shaderName, bitcode, &host);
 #else
-        (void)ctx;
-        (void)path;
+        (void)module;
+        (void)shaderName;
+        (void)dumpIR;
+        (void)bitcode;
+        (void)sink;
         return false;
 #endif
     }

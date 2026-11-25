@@ -20,6 +20,7 @@
 #define RSLCOMPILE_PPREPORT_H
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #define PPK_ERROR 0   /* non_fatal(): "<file>(<line>) Error: ..."                            */
 #define PPK_WARNING 1 /* warning(): "<file>(<line>) Warning: ..."                            */
@@ -36,10 +37,20 @@ typedef void (*PPReportFn)(void *user, int kind, const char *file, unsigned line
 
 void ppSetReportHook(PPReportFn hook, void *user);
 
+/* The preprocessor's one allocator (spec 043, Compiler_OutOfMemory): malloc, unless ppAllocFailHook is set and answers non-zero, which
+ * makes the allocation fail (NULL). The hook belongs to the test of the library's allocation-failure paths and is NULL otherwise;
+ * it is not part of any exported interface. */
+extern int (*ppAllocFailHook)(void);
+void *ppMalloc(size_t size);
+
 /* Runs the preprocessor on inFile into outFile with the argv-style options of preprocess(); a fatal error returns instead of
  * ending the process. Returns 0 when the run completed (errors may have been counted), or the exit status the preprocessor ended
  * it with (1). Releases everything the run held. The preprocessor keeps global state: one run at a time. */
 int ppRun(char *inFile, FILE *outFile, int argc, char **argv, int *errors, int *warnings);
+
+/* The same, for a main source held in memory: `name` is its logical name (the #line and the messages), `data` its `size` bytes (a NUL byte
+ * in them is a fatal error, as in a file; size 0 is an empty source). #include still reads the file system. */
+int ppRunMemory(char *name, const char *data, size_t size, FILE *outFile, int argc, char **argv, int *errors, int *warnings);
 
 #ifdef __cplusplus
 }

@@ -24,10 +24,8 @@ void CPassManager::addPass(std::unique_ptr<CIRPass> pass) {
 
 void CPassManager::run(IRModule &mod, bool dumpIR) {
     auto trace = [this](const std::string &line) {
-        if (traceSink_)
+        if (traceSink_) // with none the trace is dropped: the library writes to no process stream (FR-017)
             traceSink_(line);
-        else
-            fprintf(stderr, "%s\n", line.c_str());
     };
     for (auto &pass : passes_) {
         if (dumpIR)

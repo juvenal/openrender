@@ -186,3 +186,58 @@ rslc_test(Compiler_HeaderStrictC17
         "-DWORK=${RSLC_WORK_ROOT}/Compiler_HeaderStrictC17/run" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_header.cmake)
 rslc_test(Compiler_NoGit
     COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_no_git.cmake)
+
+# ---- Phase 3 (FR-010 to FR-013, FR-019, FR-020, FR-021, SC-006, SC-008): memory, atomic output, no hidden input, the lock ---------------
+# Written before the implementation (validation.md, T070 holds the red evidence of each).
+#
+# Compiler_NoExitGrep scans every library source (src/libshader/compiler and the generated parser and lexer of the build tree) with no
+# exclusion but noexit_allowlist.txt. It carries the `architecture` label too: it is red until T075 (llvmEmitter.cpp's prints).
+add_executable(rslc_noexit_grep noexit_grep.cpp)
+target_compile_features(rslc_noexit_grep PRIVATE cxx_std_20)
+add_dependencies(rslcompile_tests rslc_noexit_grep)
+rslc_test(Compiler_NoExitGrep LABELS "architecture"
+    COMMAND $<TARGET_FILE:rslc_noexit_grep> --allowlist ${CMAKE_CURRENT_SOURCE_DIR}/noexit_allowlist.txt
+        --root ${CMAKE_SOURCE_DIR}/src/libshader/compiler
+        --file ${CMAKE_BINARY_DIR}/src/libshader/compiler/lex.rslc.cpp --file ${CMAKE_BINARY_DIR}/src/libshader/compiler/rslc_generated.cpp
+    TIMEOUT 120)
+
+# The library tests of Phase 3 (test_phase3.cpp: one program, one mode per ctest entry; test_oom.cpp: its own program, which replaces the
+# global operator new and links the internal archive so the C hook and the replacement live in one image).
+set(RSLC_SHADER_BUILD_DIR ${CMAKE_BINARY_DIR}/shaders)
+set(RSLC_PLUGIN_SHADEOP ${CMAKE_BINARY_DIR}/tests/plugins/shadeop)
+# SC-008 (decided at Checkpoint 0, T015; validation.md): the growth between compile 100 and compile 1,000 stays under 32 MB on macOS
+# and 65 MB on Linux (each twice today's growth: 16.2 MB and 32.3 MB). 32 * 1024 and 65 * 1024 KB. The numbers are the maintainer's,
+# provisional until confirmed or lowered against the growth the first green run measures; never raised to make a test pass.
+if(APPLE)
+    set(RSLC_REPEAT_GROWTH_KB 32768)
+else()
+    set(RSLC_REPEAT_GROWTH_KB 66560)
+endif()
+
+rslc_executable(rslc_test_phase3 test_phase3.cpp)
+target_include_directories(rslc_test_phase3 PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLC_ORPLUGIN_DIR})
+target_link_libraries(rslc_test_phase3 PRIVATE libRSLCompile Threads::Threads)
+add_dependencies(rslc_test_phase3 openrender_shaders plugin_shadeop_probe)
+
+set(RSLC_PHASE3_ARGS
+    --shaders=${CMAKE_SOURCE_DIR}/shaders --includes=${CMAKE_SOURCE_DIR}/shaders/includes --objects=${RSLC_SHADER_BUILD_DIR}
+    --references=${CMAKE_SOURCE_DIR}/tests/shaders/references
+    --hashes=${CMAKE_SOURCE_DIR}/src/libshader/tests/reference/${RSLC_PLATFORM}/shaders.sha256
+    --probe=${CMAKE_SOURCE_DIR}/tests/plugins/shadeop/probe.sl --probe-two=${CMAKE_SOURCE_DIR}/tests/plugins/shadeop/probe_two.sl
+    --probe-objects=${RSLC_PLUGIN_SHADEOP}/shaders
+    --shadeop-a=${RSLC_PLUGIN_SHADEOP}/missing_exec --shadeop-b=${RSLC_PLUGIN_SHADEOP}/has_exec --shadeop-legacy=${RSLC_PLUGIN_SHADEOP}/legacy
+    --growth-kb=${RSLC_REPEAT_GROWTH_KB})
+
+foreach(_mode bytes137:Compiler_Bytes137 samename:Compiler_SameBytesAnyName order:Compiler_OrderIndependence nopartial:Compiler_NoPartialOutput
+              noenv:Compiler_NoEnvironment concurrency:Compiler_Concurrency repeat:Compiler_RepeatMemory repeatfailing:Compiler_RepeatMemoryFailing)
+    string(REPLACE ":" ";" _parts ${_mode})
+    list(GET _parts 0 _m)
+    list(GET _parts 1 _n)
+    set(_timeout 600)
+    rslc_test(${_n} EXECUTABLE rslc_test_phase3 ARGS ${_m} ${RSLC_PHASE3_ARGS} TIMEOUT ${_timeout} LABELS "rslcompile_phase3")
+endforeach()
+
+rslc_executable(rslc_test_oom test_oom.cpp)
+target_include_directories(rslc_test_oom PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLC_ORPLUGIN_DIR})
+target_link_libraries(rslc_test_oom PRIVATE libRSLCompile_internal)
+rslc_test(Compiler_OutOfMemory EXECUTABLE rslc_test_oom TIMEOUT 1500 LABELS "rslcompile_phase3")

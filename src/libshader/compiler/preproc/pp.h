@@ -157,7 +157,6 @@
 #define OUTBUFSIZE 2048 /* Output buffer size			*/
 #define strchr index    /* ANSI C defs				*/
 #define strrchr rindex
-#define DFLT_PATH "A0"      /* Enables -I code			*/
 #define PATHFILE "path.ppi" /* Location of path info	*/
 #define ENDFILE (0x1A)      /* CP/M End of file character		*/
 #define BDOS_SELDISK 14     /* Bdos select disk function		*/
@@ -167,18 +166,7 @@
 
 #if HOST != H_CPM
 
-#define ENV_PATH "PPINC" /* Env. variable for include path	*/
-#if HOST == H_MSDOS
-#define DFLT_PATH "/include" /* Default include location	*/
-#else                        /* ! H_MSDOS */
-#if HOST == H_VMS
-#define DFLT_PATH "crel$include:" /* Default include location	*/
-#else                             /* !H_VMS */
-#ifndef DFLT_PATH                 /* If MAKEFILE doesn't override		*/
-#define DFLT_PATH "/usr/include"  /* Default include location	*/
-#endif                            /* !defined(DFLT_PATH) */
-#endif                            /* HOST == H_VMS */
-#endif                            /* HOST == MS_DOS */
+/* Spec 043 (FR-013): no built-in include directory and no environment variable: the search path is the caller's -i list. */
 
 #define PP_SYSIO /* Defined if to use direct I/O routines*/
 #if HOST == H_BSD
@@ -393,6 +381,9 @@ struct file {
 #else                                  /* !PP_SYSIO */
         FILE *f_file; /* FILE pointer				*/
 #endif                                 /* PP_SYSIO */
+        const char *f_mem;             /* Spec 043: the source is this buffer (memory input), NULL for a file */
+        size_t f_memlen;               /* Spec 043: its length			*/
+        size_t f_mempos;               /* Spec 043: how much of it was read	*/
         char *f_bufp;                  /* Pointer into buffer			*/
         int f_bufc;                    /* Number of chars left			*/
         int f_eof;                     /* Flag that's non-zero if in last blk	*/
@@ -412,6 +403,8 @@ EXTERN int LLine I_ZERO;    /* Last line number			*/
 EXTERN int (*Nextch)(void); /* Next char function		*/
 #define nextch (*Nextch)    /* Macro to rd chars via Nextch	*/
 
+EXTERN const char *MemSource I_ZERO; /* Spec 043: the main source, in memory (NULL: a file)	*/
+EXTERN size_t MemSize I_ZERO;
 EXTERN struct file *Filestack[FILESTACKSIZE + 1] I_BRZERO;
 EXTERN int Filelevel I_ZERO; /* Include level	*/
 EXTERN int Do_name I_ZERO;   /* True to put name on #line	*/
@@ -624,7 +617,6 @@ EXTERN void *ReportUser I_ZERO;
 EXTERN jmp_buf *AbortJump I_ZERO;                /* armed by ppRun(), or NULL		*/
 EXTERN int AbortStatus I_ZERO;                   /* the exit status a run was ended with	*/
 EXTERN char Mainfile[FILENAMESIZE + 1] I_BRZERO; /* the outermost source's name, for messages after the file stack is empty */
-EXTERN int IpathOwned I_ZERO;                    /* first Ipath entry init_path() allocated	*/
 
 #if HOST == H_CPM
 EXTERN int Orig_user I_ZERO; /* Original user	*/

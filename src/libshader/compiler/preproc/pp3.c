@@ -240,7 +240,7 @@ void doinclude(int dummy, int no_flag, const char *name) {
     if (d == '"')
         ok = inc_open(incfile, -1, 0); /* The current location */
 
-    /* Try all path options in -i list (including DFLT_PATH stuff) */
+    /* Try all path options in the -i list */
     for (ip = &Ipath[0]; (*ip != NULL) && !ok; ip++) {
         p = *ip;
 
@@ -452,12 +452,21 @@ int gchfile(void) {
 
     Bufp = f->f_buf; /* Set buffer address */
 
+    if (f->f_mem != NULL) { /* spec 043: a memory source is read in blocks, exactly as a file is */
+        size_t left = f->f_memlen - f->f_mempos;
+        if (left > BUFFERSIZE)
+            left = BUFFERSIZE;
+        memcpy(Bufp, f->f_mem + f->f_mempos, left);
+        f->f_mempos += left;
+        Bufc = (int)left;
+    }
+    else
 #ifdef PP_SYSIO
-    if ((Bufc = read(f->f_fd, Bufp, BUFFERSIZE)) == 0)
+        Bufc = read(f->f_fd, Bufp, BUFFERSIZE);
 #else  /* !PP_SYSIO */
-    if ((Bufc = fread(Bufp, 1, BUFFERSIZE, f->f_file)) == 0)
+        Bufc = fread(Bufp, 1, BUFFERSIZE, f->f_file);
 #endif /* PP_SYSIO */
-    {
+    if (Bufc == 0) {
         f->f_eof = TRUE;
         return ('\n'); /* Fake '\n' before EOF */
     }
@@ -566,17 +575,26 @@ int inc_open(const char *incfile)
 #endif /* HOST == H_CPM */
 
     f = Filestack[Filelevel + 1] =
-        (struct file *)malloc(sizeof(struct file));
+        (struct file *)ppMalloc(sizeof(struct file));
 
     if (f == NULL)
         out_of_memory();
 
+    f->f_mem = NULL;
+    f->f_memlen = f->f_mempos = 0;
+    if (Filelevel < 0 && MemSource != NULL) { /* spec 043: the main source is a buffer: nothing to open */
+        f->f_mem = MemSource;
+        f->f_memlen = MemSize;
+        f->f_fd = -1;
+        v = TRUE;
+    }
+    else
 #ifdef PP_SYSIO
-    if ((v = ((f->f_fd = open(incfile, 0)) != -1)) != 0)
+        v = ((f->f_fd = open(incfile, 0)) != -1);
 #else  /* !PP_SYSIO */
-    if ((v = (int)((f->f_file = fopen(incfile, "r")) != NULL)) != 0)
+        v = (int)((f->f_file = fopen(incfile, "r")) != NULL);
 #endif /* PP_SYSIO */
-    {
+    if (v != 0) {
         if (Filelevel >= 0) /* Don't do if first time thru */
         {
             fold = Filestack[Filelevel];
@@ -618,86 +636,14 @@ int inc_open(const char *incfile)
 /*									*/
 /*	init_path							*/
 /*									*/
-/*	Initialize path searching information.  Try to open a file	*/
-/*	defined as PATHFILE on A0:.  If available, read in the path	*/
-/*	default information, otherwise use CPM_PATH as the default.	*/
-/*									*/
-/*	If initializing for non-CPM, initialize Ipath to whatever is	*/
-/*	specified by the PPINC environment variable or DFLT_PATH if no	*/
-/*	matching environment variable is found.				*/
+/*	Spec 043 (FR-013): the include search path is exactly the -i	*/
+/*	list the caller gave. The library has no built-in directory and	*/
+/*	reads no environment variable, so there is nothing to add here;	*/
+/*	oshader appends the old default entries itself.			*/
 /*									*/
 /************************************************************************/
 
 void init_path(void) {
-#if HOST == H_CPM
-    int inum;
-    char pb[TOKENSIZE];
-    FILE *pf;
-
-    bdos(BDOS_USER, 0);
-    bdos(BDOS_SELDISK, 0); /* Select A0 */
-
-    if ((pf = fopen(PATHFILE, "r")) != NULL) {
-        /* Found the file -- read lines and use as paths */
-        for (inum = Ipcnt; inum < NIPATHS; inum++) {
-            if (fgets(pb, TOKENSIZE, pf) != NULL) {
-                if ((Ipath[inum] = malloc((unsigned)(strlen(pb) + 1))) == NULL) {
-                    out_of_memory();
-                }
-                else
-                    /* Copy the default path */ strcpy(Ipath[inum], pb);
-            }
-            else {
-                if (inum == Ipcnt) {
-                    /* Didn't find any -- give error msg */
-                    warning("Bad format on include path file",
-                            PATHFILE);
-                    /* Use default path */ Ipath[inum++] = DFLT_PATH;
-                }
-                break;
-            }
-        }
-
-        Ipcnt = inum; /* Keep counter correct	*/
-
-        if (fclose(pf) == EOF) {
-            non_fatal("Failed to close include path file",
-                      PATHFILE);
-        }
-    }
-    else
-        Ipath[Ipcnt++] = DFLT_PATH; /* The default path list */
-
-    cur_user(); /* Restore user/disk defaults */
-#endif          /* HOST == H_CPM */
-
-#if HOST != H_CPM
-
-    char *cptr1;
-    char *cptr2;
-    char pb[TOKENSIZE];
-    /*
-     *	See if there is an environment variable for the default search path.
-     */
-    if ((cptr1 = getenv(ENV_PATH)) == NULL)
-        cptr1 = strcpy(pb, DFLT_PATH); /* Nope, use default path */
-    else
-        cptr1 = strcpy(pb, cptr1);
-
-    for (; (*cptr1 != '\0') && (Ipcnt < NIPATHS); cptr1 = cptr2) {
-        if ((cptr2 = strchr(cptr1, PATHPUNC)) != NULL)
-            *cptr2++ = '\0';
-        else
-            cptr2 = "\0";
-
-        if ((Ipath[Ipcnt] = malloc((unsigned)(strlen(cptr1) + 1))) ==
-            NULL) {
-            out_of_memory();
-        }
-        else
-            strcpy(Ipath[Ipcnt++], cptr1);
-    }
-#endif /* HOST != H_CPM */
 }
 
 /************************************************************************/
@@ -717,12 +663,15 @@ int popfile(void) {
     set_user();
 #endif /* HOST == H_CPM */
 
+    f = Filestack[Filelevel];
+    if (f->f_mem == NULL) {
 #ifdef PP_SYSIO
-    if (close((f = Filestack[Filelevel])->f_fd) == -1)
+        if (close(f->f_fd) == -1)
 #else  /* !PP_SYSIO */
-    if (fclose((f = Filestack[Filelevel])->f_file) == EOF)
+        if (fclose(f->f_file) == EOF)
 #endif /* PP_SYSIO */
-        non_fatal("Failed to close file", f->f_name);
+            non_fatal("Failed to close file", f->f_name);
+    }
 
     free((char *)f); /* Free the entry */
 
