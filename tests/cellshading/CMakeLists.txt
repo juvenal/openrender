@@ -123,12 +123,14 @@ endfunction()
 # micropolygon's step 1/16 times u v), the moving frame by exactly 0. Each test is written to flip when its defect is fixed.
 set(CELL_BILINEAR_MESH_MIN 0.1)
 set(CELL_BILINEAR_SINGLE_MAX 1e-5)
-set(CELL_AOV_STATIC_MIN 0.03)
 set(CELL_AOV_MOVING_MAX 1e-6)
 cell_shader(cell_uv_surface)
 cell_shader(cell_aov_surface)
 cell_shader(cell_probe_surface)
 cell_shader(cell_p_surface)
+cell_shader(cell_width_surface)
+cell_shader(cell_deriv_surface)
+cell_shader(cell_mirror_surface)
 
 add_executable(test_characterize test_characterize.cpp)
 target_compile_features(test_characterize PRIVATE cxx_std_20)
@@ -139,10 +141,10 @@ target_link_libraries(test_characterize PRIVATE TIFF::TIFF)
 cell_test(Cell_Characterize_BilinearMeshParameter test_characterize
     LABELS "visual;characterization"
     ARGS bilinear-mesh $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${CELL_BILINEAR_MESH_MIN} ${CELL_BILINEAR_SINGLE_MAX})
-# Q12 (research R8, GitHub #210): the static fourth corner. Arguments: <min static difference> <max moving difference>.
+# Q12 (research R8, GitHub #210): the static fourth corner, fixed on master at sync 3: both frames are held to the moving bound. Arguments: <max static difference> <max moving difference>.
 cell_test(Cell_Characterize_StaticAovFourthCorner test_characterize
     LABELS "visual;characterization"
-    ARGS static-aov $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${CELL_AOV_STATIC_MIN} ${CELL_AOV_MOVING_MAX})
+    ARGS static-aov $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes ${CELL_AOV_MOVING_MAX} ${CELL_AOV_MOVING_MAX})
 
 # ---- Phase 1 (tasks.md T027 to T030): tests that compile against the starting tree ------------------------------------------------
 # CellShade_ReyesByteIdentical: every scene of reyes-identity-scenes.txt renders to the hashes recorded before the Phase 1 refactor
@@ -229,6 +231,10 @@ endforeach()
 cell_shading_test(CellSet_Silhouette silhouette)
 cell_shading_test(CellShade_Transparency transparency)
 cell_shading_test(CellShade_AovChannels aov)
+cell_shading_test(CellFoot_Width foot-width $<TARGET_FILE:implicit_moving_sphere> $<TARGET_FILE:dlo_sphere>)
+cell_shading_test(CellShade_OneHitPerPixel one-hit)
+cell_shading_test(CellFoot_Deriv foot-deriv)
+cell_shading_test(CellFoot_SecondaryUnchanged foot-secondary)
 cell_shading_test(CellMap_LayoutEqualsReyes layout)
 cell_shading_test(CellRate_CountsIndependentOfSamples rate)
 cell_shading_test(CellShade_OncePerGrid once)

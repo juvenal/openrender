@@ -10,7 +10,7 @@
  *     and over one patch: the largest per-pixel difference of the two renders is at least <min mesh difference> over the
  *     mesh and at most <max single-patch difference> over the single patch.
  *
- *   test_characterize static-aov <orender> <scenes dir> <min static difference> <max moving difference>
+ *   test_characterize static-aov <orender> <scenes dir> <max static difference> <max moving difference>
  *     Q12 (research R8, GitHub #210): in a static REYES frame an AOV and the colour built from the same variable differ
  *     inside a micropolygon (the static AOV code reads a different fourth corner); in a moving frame they agree.
  *
@@ -109,7 +109,7 @@ static int bilinearMesh(const std::string &orender, const std::string &scenes, d
     return rc;
 }
 
-static int staticAov(const std::string &orender, const std::string &scenes, double minStatic, double maxMoving) {
+static int staticAov(const std::string &orender, const std::string &scenes, double maxStatic, double maxMoving) {
     double staticDiff = 0, movingDiff = 0;
     for (const char *scene : {"static-aov-corner", "moving-aov-corner"}) {
         const std::string rgba = std::string(scene) + "-rgba.tif", s = std::string(scene) + "-s.tif", t = std::string(scene) + "-t.tif";
@@ -124,8 +124,8 @@ static int staticAov(const std::string &orender, const std::string &scenes, doub
         (std::string(scene) == "static-aov-corner" ? staticDiff : movingDiff) = d;
     }
     int rc = 0;
-    if (!(staticDiff >= minStatic)) {
-        fprintf(stderr, "  FAIL: the static difference %g is below %g: the fourth-corner defect is gone or never existed (Q12, #210)\n", staticDiff, minStatic);
+    if (!(staticDiff <= maxStatic)) { // #210 fixed the static fourth corner (sync 3): the static frame agrees like the moving one (maintainer, sync3 pins)
+        fprintf(stderr, "  FAIL: the static frame differs by %g, above %g: the fourth-corner defect of #210 is back\n", staticDiff, maxStatic);
         rc = 1;
     }
     if (!(movingDiff <= maxMoving)) {
@@ -137,7 +137,7 @@ static int staticAov(const std::string &orender, const std::string &scenes, doub
 
 int main(int argc, char *argv[]) {
     if (argc != 6) {
-        fprintf(stderr, "usage: %s bilinear-mesh|static-aov <orender> <scenes dir> <min difference> <max difference>\n", argv[0]);
+        fprintf(stderr, "usage: %s bilinear-mesh|static-aov <orender> <scenes dir> <min mesh difference | max static difference> <max single-patch | max moving difference>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];

@@ -17,6 +17,7 @@
  */
 #include "cellShading.h"
 
+#include <atomic>
 #include <cstring>
 
 #include "common/rendererc.h"
@@ -25,6 +26,14 @@
 #include "hider.h"
 #include "object.h"
 #include "ray.h"
+
+namespace {
+    std::atomic<CellFallbackScaleObserver> fallbackScaleObserver{nullptr};
+}
+
+void setCellFallbackScaleObserver(CellFallbackScaleObserver observer) {
+    fallbackScaleObserver.store(observer, std::memory_order_release);
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellDicer
@@ -210,7 +219,23 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         CShadingState *state = hider.shadingContext().currentShadingState;
         for (size_t j = 0; j < fallback.size(); j++)
             state->pointKeys[j] = fallback[j]->key;
+        // The footprint of a camera hit is sqrt(ShadingRate) pixels on every path (FR-020, research R11): the attribute holds that side length, and the
+        // surface's du = da t + db is scaled by it for the shade call, the differentials restored exactly after. A secondary hit never reaches this function
+        // (FR-015). A 0-D or tangent-less kind (an implicit surface, a DSO object) has no derivative to scale (#119, #234).
+        const float scale = object->attributes->shadingRate;
+        if (CellFallbackScaleObserver observer = fallbackScaleObserver.load(std::memory_order_acquire))
+            observer(scale, (int)fallback.size());
+        std::vector<std::pair<float, float>> differentials(fallback.size());
+        for (size_t j = 0; j < fallback.size(); j++) {
+            differentials[j] = {fallback[j]->da, fallback[j]->db};
+            fallback[j]->da *= scale;
+            fallback[j]->db *= scale;
+        }
         object->shade(hider, (int)fallback.size(), fallback.data());
+        for (size_t j = 0; j < fallback.size(); j++) {
+            fallback[j]->da = differentials[j].first;
+            fallback[j]->db = differentials[j].second;
+        }
 
         const int n = (int)fallback.size();
         scratch.resize((size_t)n * stride);

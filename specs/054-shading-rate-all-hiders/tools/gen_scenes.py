@@ -211,6 +211,26 @@ def cell_scenes():
                             'Display "+%s-cs.tif" "file" "varying color Cs"\n'
                             'Display "+%s-s.tif" "file" "varying float s"\n' % (name, name, name))
         out[name + ".rib"] = text
+    # Phase 3 (the footprint): scenes whose shaders report the filter width (du, dv) or the derivative builtins
+    ORTHO = 'Projection "orthographic"\nScreenWindow -2 2 -1.5 1.5\n'
+    for hider in ("reyes", "raytrace"):
+        for rate in (1, 4):
+            # an orthographic frame-filling quad facing the camera: du and dv are constant over it, so the widths of the paths compare bit for bit
+            name = "cell-foot-width-%s-r%d" % (hider, rate)
+            text = cell_scene(name, hider, 'Polygon "P" [-3 -3 10  3 -3 10  3 3 10  -3 3 10]', surface="cell_width_surface", shading_rate=rate, zdisplay=False)
+            out[name + ".rib"] = text.replace('Projection "perspective" "fov" 40\n', ORTHO)
+        # a tilted plane under perspective, shaded with the derivative builtins
+        name = "cell-foot-deriv-%s" % hider
+        out[name + ".rib"] = cell_scene(name, hider, "Translate 0 0 30\n  Rotate 35 1 0 0\n  Polygon \"P\" [-60 -60 0  60 -60 0  60 60 0  -60 60 0]", surface="cell_deriv_surface", zdisplay=False)
+    # a mirror turned 45 degrees about y reflects the camera rays sideways onto a wall of ShadingRate 4 whose shader reports its width: a secondary hit's
+    # footprint is its ray differential, whatever the wall's ShadingRate (4 or 1), with Option cells or hits (the mirror is shaded at ShadingRate 1)
+    for wall in (4, 1):
+        name = "cell-foot-mirror-wall%d-raytrace" % wall
+        body = ('AttributeBegin\n    Translate 0 0 10\n    Rotate 45 0 1 0\n    Surface "cell_mirror_surface"\n    Polygon "P" [-6 -6 0  6 -6 0  6 6 0  -6 6 0]\n  AttributeEnd\n'
+                '  AttributeBegin\n    ShadingRate %d\n    Attribute "visibility" "int specular" [1]\n    Surface "cell_width_surface"\n    Polygon "P" [8 -30 -30  8 -30 40  8 30 40  8 30 -30]\n'
+                '    Polygon "P" [-8 -30 -30  -8 -30 40  -8 30 40  -8 30 -30]\n  AttributeEnd' % wall)
+        text = cell_scene(name, "raytrace", body, surface=None, zdisplay=False)
+        out[name + ".rib"] = text.replace('Projection "perspective" "fov" 40\n', ORTHO)
     # the rate scenes: one frame-filling quad, three rates, one and eight samples per axis, the three camera hiders
     for hider in ("reyes", "zbuffer", "raytrace"):
         for rate in (0.25, 1, 4):

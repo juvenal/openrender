@@ -58,6 +58,11 @@ class CCellDicer : public IDicer {
         const CSurface *root;
 };
 
+// A test seam (spec 054, Phase 3): called once per per-hit fallback shade call of a camera hit with the scale the fallback applies to the rays' differentials
+// (1: none) and the number of hits shaded. Null in production; only tests install one.
+typedef void (*CellFallbackScaleObserver)(float scale, int numHits);
+void setCellFallbackScaleObserver(CellFallbackScaleObserver observer);
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellShader
 // Description			:	The frame's cell cache, shared by every raytrace thread

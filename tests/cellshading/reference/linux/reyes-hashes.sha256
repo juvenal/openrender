@@ -10,9 +10,9 @@ b68d53f7b6df3b81115ccdc0a494ff2949908addc44256541fe7c162fd3f0553  examples/rib/m
 772ecc228b15462c5e0c6c409eac9875ad97fb2002ce7bb60bf186f1b6b18609  examples/rib/tests/subdiv-facevarying-seam-reyes.rib/subdiv-facevarying-seam-reyes.tif
 66629d0d080b5fd6728be9c7c2bcc17b3bf5e823eee87f21e6a2c6b56de5387d  examples/rib/tests/nupatch-vase-trimmed-hole.rib/nupatch-vase-trimmed-hole.tif
 a14654cd98118777426686cf24ade0c8170efcd7c0bad2cf09cd36e93226b917  examples/rib/tests/nupatch-vase-untrimmed.rib/nupatch-vase-untrimmed.tif
-5b929d40394f4a1a96f38aa3095668ecea46ec4f5f0e68fd5473b0fdbff62645  examples/rib/tests/teapot-matte-reyes.rib/teapot-matte-reyes.tif
-b77ae82450095021f979c456ff9ea92484b73f0e13755521761cd0f2311028d2  examples/rib/tests/teapot-full-metal-reyes.rib/teapot-full-reyes.tif
-af73323be36762fa98a15cf92937ef54b855def88758e204df3714be0fce145a  examples/rib/tests/teapot-motion-reyes.rib/teapot-motion-reyes.tif
+0c9569e1c884a2ef129d8479e613fbf2f0ff2f6d13b4e033ce175c91bc3820db  examples/rib/tests/teapot-matte-reyes.rib/teapot-matte-reyes.tif
+a92b668a289b067c2a90ecec72586e8cad9534243ab4c8a89153152457612ddb  examples/rib/tests/teapot-full-metal-reyes.rib/teapot-full-reyes.tif
+86cd85d13eb168fc4e53b0018377f7112ce829e4b966b5ee255f35352b3f1383  examples/rib/tests/teapot-motion-reyes.rib/teapot-motion-reyes.tif
 74e7b9c84dff18659a1527c824fd78150246dd922e3b29e7e876120b42652792  examples/rib/tests/blobby-tube-reyes.rib/blobby-tube-reyes.tif
 b222a5c168ed3e997e6decd9789b45f6310df23711bee1249b9ce53aa6d6ea67  examples/rib/tests/blobby-tube-zbuffer.rib/blobby-tube-zbuffer.tif
 719d6324fff4a75061a5efd808f5b21424a2e2fbf554f4bd57375e0efc85b4f3  examples/rib/tests/blobby-motion-translate-reyes.rib/blobby-motion-translate-reyes.tif

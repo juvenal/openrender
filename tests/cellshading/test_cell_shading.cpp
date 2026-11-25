@@ -15,6 +15,9 @@
  *                   the reyes frame must be full: alpha 1 everywhere)
  *   layout          CellMap_LayoutEqualsReyes (FR-011, research R12): the leaves (surface, range and divisions, time ignored) the raytrace cell shader's
  *                   layouts hold equal the leaves REYES dices, under a non-dyadic ShadingRate, binary dicing, minsplits and depth of field
+ *   foot-width      CellFoot_Width (FR-020): the filter width is sqrt(ShadingRate) pixels on reyes, on the raytrace cell path and on the per-hit fallback
+ *   foot-deriv      CellFoot_Deriv (FR-021): Du, Dv, Deriv, area and calculatenormal on cell hits are REYES's grid finite differences
+ *   foot-secondary  CellFoot_SecondaryUnchanged (FR-015): a secondary hit's footprint is byte-identical with cells and with hits
  *   aov             CellShade_AovChannels: a cell-shaded scene with extra channels (AOVs): per-channel vertex values bit-identical to REYES's, and the write-back
  *                   of a constant colour channel byte for byte equal to the per-hit image
  *   silhouette      CellSet_Silhouette (Q6): the two sets of a sphere with a silhouette; the differences are recorded and not asserted equal
@@ -56,6 +59,7 @@
 #include <vector>
 
 #include "common/stats.h"
+#include "cellShading.h"
 #include "hider.h"
 #include "object.h"
 #include "patchLayout.h"
@@ -588,6 +592,272 @@ namespace {
         return 0;
     }
 
+    // ---- Phase 3: the footprint (FR-015, FR-020, FR-021) ---------------------------------------------------------------------------------
+
+    // The seam: the scales the fallback applied, per fallback shade call (CCellShader's test observer, null in production)
+    std::mutex g_scaleLock;
+    std::vector<std::pair<float, int>> g_scales;
+
+    void observeScale(float scale, int numHits) {
+        std::lock_guard<std::mutex> guard(g_scaleLock);
+        g_scales.push_back({scale, numHits});
+    }
+
+    // One frame of the DSO object (a fallback kind: every camera hit on it is shaded per hit) under an orthographic camera with cells, at the given
+    // ShadingRate. Its width is not read (its derivatives are uninitialised: GitHub #234), only the scale the fallback applies. Returns the calls' scales.
+    std::vector<std::pair<float, int>> renderDsoScales(float rate) {
+        {
+            std::lock_guard<std::mutex> guard(g_scaleLock);
+            g_scales.clear();
+        }
+        setCellFallbackScaleObserver(observeScale);
+        const std::string file = std::string("cell-foot-dlo") + (rate > 1 ? "-r4" : "-r1") + ".tif";
+        RiBegin(RI_NULL);
+        int one = 1;
+        RiOption(RI_LIMITS, RI_NUMTHREADS, &one, RI_NULL);
+        RtString mode = const_cast<RtString>("cells");
+        RiOption(RI_SHADINGRATE_OPTION, (RtToken) "string camerahits", &mode, RI_NULL);
+        RiHider("raytrace", RI_NULL);
+        RiFormat(48, 36, 1);
+        RiPixelSamples(1, 1);
+        RiPixelFilter(RiBoxFilter, 1.0f, 1.0f);
+        RiDisplay(const_cast<RtToken>(file.c_str()), "file", "rgba", RI_NULL);
+        RiProjection(RI_ORTHOGRAPHIC, RI_NULL);
+        RiScreenWindow(-3.0f, 3.0f, -2.25f, 2.25f);
+        RiWorldBegin();
+        RiShadingRate(rate);
+        RiSurface("cell_width_surface", RI_NULL);
+        RiAttributeBegin();
+        RiTranslate(0.0f, 0.0f, 6.0f);
+        RtToken tokens[1] = {(RtToken) "file"};
+        RtString path = const_cast<RtString>(g_pluginDlo.c_str());
+        RtPointer params[1] = {(RtPointer)&path};
+        RiGeometryV(const_cast<RtToken>("dlo"), 1, tokens, params);
+        RiAttributeEnd();
+        RiWorldEnd();
+        RiEnd();
+        setCellFallbackScaleObserver(nullptr);
+        std::lock_guard<std::mutex> guard(g_scaleLock);
+        return g_scales;
+    }
+
+    // One frame of a quad larger than the frame under a wide lens (perspective, depth of field), raytraced with the given camera-hit shading, at the given
+    // ShadingRate, with a fixed number of minimum splits so that the grids do not depend on the rate; the shader is cell_width_surface (Ci = (du, dv, 0)).
+    // The lens rays of the border pixels land beyond the grids the frustum keeps: those hits are shaded per hit (the fallback). Returns the rgba image and the
+    // number of fallback hits the frame counted.
+    bool renderDof(float rate, bool cells, FloatImage &image, int &fallbackHits) {
+        const std::string file = std::string("cell-foot-dof") + (cells ? "-cells" : "-hits") + (rate > 1 ? "-r4" : "-r1") + ".tif";
+        remove(file.c_str());
+        const int fb0 = stats.numCellFallbackHits.load();
+        RiBegin(RI_NULL);
+        int one = 1;
+        RiOption(RI_LIMITS, RI_NUMTHREADS, &one, RI_NULL);
+        RtString mode = const_cast<RtString>(cells ? "cells" : "hits");
+        RiOption(RI_SHADINGRATE_OPTION, (RtToken) "string camerahits", &mode, RI_NULL);
+        RiHider("raytrace", RI_NULL);
+        RiFormat(48, 36, 1);
+        RiPixelSamples(1, 1);
+        RiPixelFilter(RiBoxFilter, 1.0f, 1.0f); // the scenes' filter: a pixel is its own sample (the default filter mixes neighbours)
+        RiQuantize("rgba", 0, 0, 0, 0);
+        RiDisplay(const_cast<RtToken>(file.c_str()), "file", "rgba", RI_NULL);
+        float fov = 40.0f;
+        RiProjection(RI_PERSPECTIVE, "fov", &fov, RI_NULL);
+        RiDepthOfField(0.1f, 1.0f, 5.0f);
+        RiWorldBegin();
+        RiShadingRate(rate);
+        RiSurface("cell_width_surface", RI_NULL);
+        RiAttributeBegin();
+        int minsplits = 4;
+        RiAttribute("dice", (RtToken) "int minsplits", &minsplits, RI_NULL);
+        float P[12] = {-14.0f, -12.0f, 10.0f, 14.0f, -12.0f, 10.0f, 14.0f, 12.0f, 10.0f, -14.0f, 12.0f, 10.0f};
+        RiPolygon(4, RI_P, P, RI_NULL);
+        RiAttributeEnd();
+        RiWorldEnd();
+        RiEnd();
+        fallbackHits = stats.numCellFallbackHits.load() - fb0;
+        return readFloatTiff(file.c_str(), image);
+    }
+
+    // The mean of channel `c` over the pixels the object covers (alpha above 0.5)
+    double coveredMean(const FloatImage &im, int c, size_t *count = nullptr) {
+        double sum = 0;
+        size_t n = 0;
+        for (size_t i = 0; im.channels >= 4 && i < (size_t)im.width * im.height; ++i)
+            if (im.data[i * im.channels + 3] > 0.5f) {
+                sum += im.data[i * im.channels + c];
+                ++n;
+            }
+        if (count != nullptr)
+            *count = n;
+        return n ? sum / n : 0.0;
+    }
+
+    // CellFoot_Width (FR-020): a camera hit's filter width is sqrt(ShadingRate) pixels on every path.
+    //   cells      an orthographic frame-filling quad: the grids' vertex widths equal REYES's bit for bit and the cell image within 1e-8 at ShadingRate 1 and 4, and the width at 4 is twice the
+    //              width at 1 (the ratio tolerance 1e-3 only covers the C_EPSILON the footprint adds)
+    //   fallback   recorded only (open question, validation.md 13.2): a quad under a wide lens, whose border hits fall back to per-hit shading
+    int modeFootWidth() {
+        FloatImage reyes[2], cells[2];
+        for (int k = 0; k < 2; ++k) {
+            const int rate = k == 0 ? 1 : 4;
+            Run a, b;
+            const std::string r = std::string("cell-foot-width-reyes-r") + std::to_string(rate), t = std::string("cell-foot-width-raytrace-r") + std::to_string(rate);
+            CHECK(render(r, SOptions(), a) && render(t, SOptions(), b), "the scenes render");
+            reyes[k] = a.rgba;
+            cells[k] = b.rgba;
+            const size_t centre = ((size_t)a.rgba.height / 2 * a.rgba.width + a.rgba.width / 2) * a.rgba.channels;
+            printf("  width at ShadingRate %d: reyes (du, dv) = (%g, %g), raytrace cells (%g, %g)\n", rate, a.rgba.data.empty() ? 0 : a.rgba.data[centre],
+                   a.rgba.data.empty() ? 0 : a.rgba.data[centre + 1], b.rgba.data.empty() ? 0 : b.rgba.data[centre], b.rgba.data.empty() ? 0 : b.rgba.data[centre + 1]);
+            CHECK(!a.rgba.data.empty() && a.rgba.data[centre] > 0.0f, "REYES reports a nonzero width");
+            {
+                size_t differing = 0, first = SIZE_MAX;
+                double worst = 0;
+                for (size_t i = 0; i < a.rgba.data.size() && a.rgba.data.size() == b.rgba.data.size(); ++i)
+                    if (bits(a.rgba.data[i]) != bits(b.rgba.data[i])) {
+                        ++differing;
+                        first = std::min(first, i);
+                        worst = std::max(worst, (double)std::fabs(a.rgba.data[i] - b.rgba.data[i]));
+                    }
+                printf("  width at ShadingRate %d: %zu values differ between the images (first at %lld, largest difference %g)\n", rate, differing, first == SIZE_MAX ? -1LL : (long long)first, worst);
+            }
+            // the grids' vertex values (Ci = (du, dv, 0)) are bit-identical to REYES's; the two images differ only by the float rounding of rasterizing
+            // against interpolating the same vertex values (about one ulp: the bound below is 1e-8, the largest measured difference is 3.7e-9)
+            const SetDiff d = compareSets(a, b);
+            CHECK(d.onlyA == 0 && d.onlyB == 0 && d.hashDiffers == 0 && d.common > 0, (std::string("the same grids with bit-identical vertex widths at ShadingRate ") + std::to_string(rate)).c_str());
+            double worstDiff = 0;
+            for (size_t i = 0; i < a.rgba.data.size() && a.rgba.data.size() == b.rgba.data.size(); ++i)
+                worstDiff = std::max(worstDiff, (double)std::fabs(a.rgba.data[i] - b.rgba.data[i]));
+            CHECK(!a.rgba.data.empty() && a.rgba.data.size() == b.rgba.data.size() && worstDiff <= 1e-8, (std::string("the cell image equals REYES's within 1e-8 at ShadingRate ") + std::to_string(rate)).c_str());
+        }
+        if (!reyes[0].data.empty() && !reyes[1].data.empty() && !cells[0].data.empty() && !cells[1].data.empty()) {
+            const size_t centre = ((size_t)reyes[0].height / 2 * reyes[0].width + reyes[0].width / 2) * reyes[0].channels;
+            CHECK(std::fabs(reyes[1].data[centre] / reyes[0].data[centre] - 2.0) < 1e-3, "REYES's width at ShadingRate 4 is twice its width at 1");
+            CHECK(std::fabs(cells[1].data[centre] / cells[0].data[centre] - 2.0) < 1e-3, "the cell width at ShadingRate 4 is twice the one at 1");
+        }
+
+        // the fallback: the lens rays of the border pixels land beyond the grids the frustum keeps and are shaded per hit. A pixel is a fallback pixel when the cell
+        // image and the per-hit image agree on it bit for bit at ShadingRate 1 (a cell pixel is an interpolation of grid vertices and differs by rounding). On those
+        // pixels the width at ShadingRate 4 must be twice the width at 1: the per-hit ray differential is scaled by sqrt(ShadingRate). The tolerance 1e-3 only
+        // covers the C_EPSILON the footprint adds; an unscaled differential is a ratio of 1.
+        FloatImage c1, c4, h1, h4;
+        int f1 = 0, f4 = 0, fh = 0;
+        const bool dof = renderDof(1.0f, true, c1, f1) && renderDof(4.0f, true, c4, f4) && renderDof(1.0f, false, h1, fh) && renderDof(4.0f, false, h4, fh);
+        CHECK(dof, "the depth-of-field frames render");
+        {
+            size_t within1e9 = 0, within1e7 = 0, within1e5 = 0, covered = 0;
+            for (size_t i = 0; dof && i < (size_t)c1.width * c1.height && c1.data.size() == h1.data.size(); ++i) {
+                const size_t k = i * c1.channels;
+                if (c1.data[k + 3] <= 0.5f)
+                    continue;
+                ++covered;
+                const double dd = std::fabs((double)c1.data[k] - h1.data[k]);
+                within1e9 += dd < 1e-9 ? 1 : 0;
+                within1e7 += dd < 1e-7 ? 1 : 0;
+                within1e5 += dd < 1e-5 ? 1 : 0;
+            }
+            printf("  depth of field at ShadingRate 1: of %zu covered pixels the cell and per-hit widths agree within 1e-9 on %zu, 1e-7 on %zu, 1e-5 on %zu\n", covered, within1e9, within1e7, within1e5);
+        }
+        size_t fallbackPixels = 0, scaled = 0, identical = 0;
+        double worstRatio = 0;
+        for (size_t i = 0; dof && i < (size_t)c1.width * c1.height && c1.data.size() == h1.data.size() && c4.data.size() == c1.data.size(); ++i) {
+            const size_t k = i * c1.channels;
+            identical += bits(c1.data[k]) == bits(h1.data[k]) ? 1 : 0;
+            if (c1.data[k + 3] > 0.5f && bits(c1.data[k]) == bits(h1.data[k]) && c1.data[k] > 0.0f) {
+                ++fallbackPixels;
+                const double ratio = (double)c4.data[k] / c1.data[k];
+                worstRatio = std::max(worstRatio, std::fabs(ratio - 2.0));
+                scaled += std::fabs(ratio - 2.0) < 1e-3 ? 1 : 0;
+            }
+        }
+        printf("  depth of field, cells: %d fallback hits at ShadingRate 1, %d at 4; %zu fallback pixels (cell image equals the per-hit image at rate 1; %zu pixels of any alpha are bit-identical), %zu of them have a width ratio of 2 (+-1e-3) at rate 4, largest deviation %g\n", f1, f4,
+               fallbackPixels, identical, scaled, worstRatio);
+        // The fallback footprint (FR-020), through the seam: every per-hit fallback shade call of a camera hit scales the rays' differentials by the surface's
+        // sqrt(ShadingRate). The DSO object is a fallback kind at every rate (its width is not read: GitHub #234).
+        for (const float rate : {1.0f, 4.0f}) {
+            const std::vector<std::pair<float, int>> scales = renderDsoScales(rate);
+            int hitsShaded = 0, wrong = 0;
+            for (const auto &c : scales) {
+                hitsShaded += c.second;
+                wrong += std::fabs(c.first - std::sqrt(rate)) > 1e-6f ? 1 : 0;
+            }
+            printf("  DSO object, ShadingRate %g: %zu fallback shade calls, %d hits, %d calls with a scale other than sqrt(rate) = %g (first scale %g)\n", rate, scales.size(), hitsShaded, wrong,
+                   std::sqrt(rate), scales.empty() ? 0.0 : scales[0].first);
+            CHECK(hitsShaded > 0, (std::string("the DSO object's camera hits are shaded per hit at ShadingRate ") + std::to_string((int)rate)).c_str());
+            CHECK(wrong == 0, (std::string("every fallback call scales the ray differentials by sqrt(ShadingRate) at ShadingRate ") + std::to_string((int)rate)).c_str());
+        }
+        return 0;
+    }
+
+    // CellFoot_Deriv (FR-021): Du, Dv, Deriv, area and calculatenormal on a cell-shaded camera hit are the grid finite differences REYES uses: the grids and
+    // their vertex values (every channel of the shader that folds them into Ci) are bit-identical to REYES's, with the same point keys
+    int modeFootDeriv() {
+        Run reyes, cells;
+        CHECK(render("cell-foot-deriv-reyes", SOptions(), reyes), "the reyes scene renders");
+        CHECK(render("cell-foot-deriv-raytrace", SOptions(), cells), "the raytrace scene renders");
+        const SetDiff d = compareSets(reyes, cells);
+        printf("  deriv: reyes %zu grids, cells %zu grids; only in reyes %d, only in raytrace %d, differing vertex outputs %d, differing keys %d\n", reyes.grids.size(), cells.grids.size(),
+               d.onlyA, d.onlyB, d.hashDiffers, differingKeys(reyes, cells));
+        CHECK(!cells.grids.empty(), "the raytrace hider shaded grids for its camera hits");
+        CHECK(d.onlyA == 0 && d.onlyB == 0 && d.hashDiffers == 0, "the same grids with bit-identical Ci (Du, Dv, Deriv, area, calculatenormal)");
+        CHECK(differingKeys(reyes, cells) == 0, "zero differing point keys");
+        CHECK(coveredMean(reyes.rgba, 0) != 0.0 || coveredMean(reyes.rgba, 1) != 0.0 || coveredMean(reyes.rgba, 2) != 0.0, "the derivative builtins report something (not all zero)");
+        return 0;
+    }
+
+    // CellFoot_SecondaryUnchanged (FR-015): the footprint of a secondary hit is its ray differential, never scaled by the hit surface's ShadingRate, and it is
+    // the same with cells and with hits. A mirror (ShadingRate 1) reflects the camera rays onto a wall that reports its width; the wall's ShadingRate is 4 in
+    // one scene and 1 in the other. The reflected width must not depend on it (a footprint scaled by sqrt(ShadingRate) = 2 would double it), and must be the same
+    // with cells and with hits up to float noise (the reflected rays start at a grid vertex with cells and at the hit point with hits, so the distance they
+    // travel differs; the largest relative difference measured is 9.4e-6; the bound is 1e-4, four orders under a scaling's 100 percent)
+    int modeFootSecondary() {
+        SOptions cellsOpt, hitsOpt;
+        cellsOpt.camerahits = "cells";
+        hitsOpt.camerahits = "hits";
+        Run c4, h4, c1, h1;
+        CHECK(render("cell-foot-mirror-wall4-raytrace", cellsOpt, c4) && render("cell-foot-mirror-wall4-raytrace", hitsOpt, h4), "the mirror scene (wall ShadingRate 4) renders with cells and with hits");
+        CHECK(render("cell-foot-mirror-wall1-raytrace", cellsOpt, c1) && render("cell-foot-mirror-wall1-raytrace", hitsOpt, h1), "and the one with wall ShadingRate 1");
+        const size_t centre = ((size_t)c4.rgba.height / 2 * c4.rgba.width + c4.rgba.width / 2) * c4.rgba.channels;
+        auto at = [&](const Run &r) { return r.rgba.data.empty() ? 0.0 : (double)r.rgba.data[centre]; };
+        printf("  mirror: width of the reflected wall hit at the centre: wall 4 cells %g hits %g; wall 1 cells %g hits %g\n", at(c4), at(h4), at(c1), at(h1));
+        CHECK(at(c4) > 0.0 && at(h4) > 0.0 && at(c1) > 0.0 && at(h1) > 0.0, "the reflection reaches the wall and reports a width in all four runs");
+        auto relative = [&](const Run &a, const Run &b) {
+            if (a.rgba.data.size() != b.rgba.data.size() || a.rgba.data.empty())
+                return 1.0e9;
+            double worst = 0;
+            for (size_t i = 0; i < a.rgba.data.size(); ++i)
+                if (b.rgba.data[i] != 0.0f)
+                    worst = std::max(worst, (double)std::fabs(a.rgba.data[i] - b.rgba.data[i]) / std::fabs(b.rgba.data[i]));
+            return worst;
+        };
+        const double cellsVsHits = relative(c4, h4), wallCells = relative(c4, c1), wallHits = relative(h4, h1);
+        printf("  mirror: largest relative difference: cells against hits %g; wall 4 against wall 1: cells %g, hits %g\n", cellsVsHits, wallCells, wallHits);
+        CHECK(cellsVsHits <= 1e-4, "the reflected footprint is the same with cells and with hits");
+        CHECK(wallCells <= 1e-4 && wallHits <= 1e-4, "the reflected footprint does not depend on the wall's ShadingRate (not scaled by sqrt(ShadingRate)), with cells and with hits");
+        return 0;
+    }
+
+    // CellShade_OneHitPerPixel (investigation of validation.md 13.4, checkpoint 3): on the opaque frame-filling quad a camera sample is shaded once per pixel
+    // with the scenes' box filter (one record per pixel), and more than once with a wider filter: each bucket traces the margin its filter reaches into the
+    // neighbouring buckets (CRaytracer: bucket size plus 2 * the filter's reach), so a sample on a bucket border is traced and shaded by both buckets.
+    int modeOneHit() {
+        SOptions h;
+        h.camerahits = "hits";
+        Run box, wide;
+        CHECK(render("cell-set-quad-raytrace", h, box), "the opaque quad renders per hit with the box filter");
+        SOptions w = h;
+        w.preWorld = "PixelFilter \"catmull-rom\" 3 3";
+        CHECK(render("cell-set-quad-raytrace", w, wide), "and with a catmull-rom filter 3 pixels wide");
+        const size_t pixels = (size_t)box.rgba.width * box.rgba.height;
+        std::set<std::pair<uint32_t, uint32_t>> distinct;
+        for (const auto &uv : wide.hitUV)
+            distinct.insert({bits(uv.first), bits(uv.second)});
+        printf("  one hit per pixel: %zu pixels; box filter: %zu camera-hit records; catmull-rom 3 x 3: %zu records, %zu distinct (u, v), %zu repeated\n", pixels, box.hitUV.size(), wide.hitUV.size(),
+               distinct.size(), wide.hitUV.size() - distinct.size());
+        CHECK(pixels > 0 && box.hitUV.size() == pixels, "with the box filter every pixel's sample is shaded exactly once");
+        CHECK(wide.hitUV.size() > pixels && wide.hitUV.size() - distinct.size() > 0, "with a wider filter the samples on the bucket borders are shaded more than once");
+        return 0;
+    }
+
     int modeSilhouette() {
         SOptions o;
         Run reyes, cells;
@@ -837,7 +1107,7 @@ int main(int argc, char *argv[]) {
     }
     g_sceneDir = argv[1];
     const std::string mode = argv[2];
-    if (mode == "fallback" && argc > 4) { // the two plug-in modules the scene drives
+    if ((mode == "fallback" || mode == "foot-width") && argc > 4) { // the two plug-in modules the scene drives
         g_pluginImplicit = argv[3];
         g_pluginDlo = argv[4];
     }
@@ -846,6 +1116,14 @@ int main(int argc, char *argv[]) {
         rc = modeSet(argv[3]);
     else if (mode == "layout")
         rc = modeLayout();
+    else if (mode == "one-hit")
+        rc = modeOneHit();
+    else if (mode == "foot-width")
+        rc = modeFootWidth();
+    else if (mode == "foot-deriv")
+        rc = modeFootDeriv();
+    else if (mode == "foot-secondary")
+        rc = modeFootSecondary();
     else if (mode == "aov")
         rc = modeAov();
     else if (mode == "silhouette")
