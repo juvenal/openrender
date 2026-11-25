@@ -88,14 +88,15 @@ namespace {
 
     // The verdict rules and their diagnostics, shared by both overloads of checkPluginVersion (gotcha 27: one check).
     // `haveVersion` is false for a module that declares no version symbol. Called with the cache lock held.
-    SPluginVersionVerdict computeVerdict(const SPluginFamily &family, const char *shown, bool haveVersion, uint32_t declared) {
+    SPluginVersionVerdict computeVerdict(const SPluginFamily &family, const char *shown, bool haveVersion, uint32_t declared, bool report = true) {
         SPluginVersionVerdict v = {EPluginVerdict::Accept, OR_ABI_VERSION(1, 0, 0), false};
 
         if (!haveVersion) {
             // No version symbol: a module built before the interface was versioned is 1.0.0.
             if (family.warnWhenUnversioned) {
                 v.verdict = EPluginVerdict::AcceptUnversioned;
-                warning(CODE_VERSION, "%s: the %s plug-in declares no interface version; it is treated as 1.0.0. Unversioned plug-ins will be rejected from openRender %s: rebuild against the installed header and declare the version.\n", shown, family.interfaceName, OR_PLUGIN_UNVERSIONED_SUNSET);
+                if (report)
+                    warning(CODE_VERSION, "%s: the %s plug-in declares no interface version; it is treated as 1.0.0. Unversioned plug-ins will be rejected from openRender %s: rebuild against the installed header and declare the version.\n", shown, family.interfaceName, OR_PLUGIN_UNVERSIONED_SUNSET);
             }
         }
         else {
@@ -104,11 +105,13 @@ namespace {
             uint32_t hostForMajor = 0;
             if (!hostVersionOf(family, OR_ABI_MAJOR(v.pluginVersion), hostForMajor)) {
                 v.verdict = EPluginVerdict::Reject;
-                error(CODE_VERSION, "%s: the %s plug-in is interface version %s (0x%08x), which this openRender (%s version %s, supported major version(s): %s) cannot load: rebuild against the installed header.\n", shown, family.interfaceName, describe(v.pluginVersion).c_str(), (unsigned)v.pluginVersion, family.interfaceName, describe(family.hostVersion).c_str(), supportedMajors(family).c_str());
+                if (report)
+                    error(CODE_VERSION, "%s: the %s plug-in is interface version %s (0x%08x), which this openRender (%s version %s, supported major version(s): %s) cannot load: rebuild against the installed header.\n", shown, family.interfaceName, describe(v.pluginVersion).c_str(), (unsigned)v.pluginVersion, family.interfaceName, describe(family.hostVersion).c_str(), supportedMajors(family).c_str());
             }
             else if (OR_ABI_MINOR(v.pluginVersion) > OR_ABI_MINOR(hostForMajor)) {
                 v.verdict = EPluginVerdict::AcceptNewerMinor;
-                warning(CODE_VERSION, "%s: the %s plug-in is interface version %s, newer than the %s this openRender implements: some features of the plug-in may be unused.\n", shown, family.interfaceName, describe(v.pluginVersion).c_str(), describe(hostForMajor).c_str());
+                if (report)
+                    warning(CODE_VERSION, "%s: the %s plug-in is interface version %s, newer than the %s this openRender implements: some features of the plug-in may be unused.\n", shown, family.interfaceName, describe(v.pluginVersion).c_str(), describe(hostForMajor).c_str());
             }
         }
         return v;
@@ -151,6 +154,11 @@ SPluginVersionVerdict checkPluginVersion(const SPluginFamily &family, uint32_t d
     const SPluginVersionVerdict v = computeVerdict(family, origin != nullptr ? origin : "(unknown origin)", true, declaredVersion);
     c.verdicts[key] = v;
     return v;
+}
+
+// The verdict of a declared version and nothing else: no report, no cache, no lock (spec 043, O-11).
+SPluginVersionVerdict checkPluginVersion(const SPluginFamily &family, uint32_t declaredVersion, EPluginReport) {
+    return computeVerdict(family, "", true, declaredVersion, false);
 }
 
 bool checkPluginTable(const SPluginFamily &family, const char *path, const OrTableHeader *table, size_t requiredSize, uint32_t versionFromSymbol) {

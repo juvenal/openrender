@@ -82,6 +82,17 @@ class CFunction;          // CFunction class
 class CFunctionPrototype; // A function prototype
 class CScriptContext;     // The main shader context. Holds everything
 
+namespace rslcapi {
+    class IDiagSink; // api/diagnostics.h
+}
+
+// Thrown by CScriptContext::fatal() (spec 043, FR-019): the compile is over, no object exists, and the caller's next compile
+// starts clean. It replaces the exit(-1) the compiler used to end the process with. Carries nothing: the diagnostic was recorded.
+struct CCompileAbort {};
+
+// The lexer's fatal error (flex's YY_FATAL_ERROR is overridden to call this): records a diagnostic and throws CCompileAbort.
+[[noreturn]] void rslcLexFatal(const char *message);
+
 // Bit position definitions for the settings field of the CScriptContext
 constexpr int COMPILER_SUPPRESS_WARNINGS = 1;
 constexpr int COMPILER_SUPPRESS_ERRORS = 2;
@@ -343,12 +354,26 @@ class CScriptContext {
 
         void error(const char *, ...);              // Compiler error
         void warning(const char *, ...);            // Compiler warning
-        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error
-        void fatalbailout();                        // Fatal compiler error, standard error message
+        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error: records the diagnostic and throws CCompileAbort
+        [[noreturn]] void fatalbailout();           // Fatal compiler error, standard error message
+
+        // The same with the diagnostic category named (OrRslcCategory: OR_RSLC_CATEGORY_SYNTAX for the lexer and parser, ...IO for
+        // a file that cannot be written); error() and warning() are the semantic ones.
+        void errorCat(int category, const char *, ...);
+        void warningCat(int category, const char *, ...);
 
         void desire(int); // Desire a particular type
         int undesire();   // Return back to the previous desired type
         int desired();    // Return the desired type
+
+        // Where diagnostics go (spec 043). nullptr is the legacy sink, which prints each record as the compiler always did, so every
+        // internal user keeps its output; the API installs a collector.
+        rslcapi::IDiagSink *diagSink = nullptr;
+        // FR-032: the preprocessor reported an error. The source is still parsed (every diagnostic is produced) but no object is written.
+        bool suppressObject = false;
+        // Record the IR pass trace (OR_RSLC_FLAG_DUMP_IR); the OPENRENDER_DUMP_IR environment variable still turns it on until
+        // Phase 3 removes the environment read.
+        bool dumpIR = false;
 
         int compileError;       // The number of compiler errors
         int compileWarning;     // The number of compiler warnings

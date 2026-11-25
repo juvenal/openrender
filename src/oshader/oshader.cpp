@@ -49,7 +49,11 @@
 #endif
 #endif
 
-extern "C" int preprocess(char *, FILE *, int, char **);
+// Interim (spec 043 Phase 2; this file is rewritten over the public API in Phase 4): the compiler library's internals, linked
+// through libRSLCompile_internal. The preprocessor's fatal errors no longer exit the process, and neither does CScriptContext::fatal():
+// both end the run with a value or an exception, which this program turns back into the exit status it always had (1 and 255).
+#include "api/diagnostics.h" // the default sink prints each record, as before
+#include "preproc/ppreport.h"
 
 // The environment variables to be searched for the preprocessor and include files
 #define SHADERS_INCLUDE "SHADERS_INCLUDE" // The default include path for the preprocessor
@@ -419,10 +423,13 @@ int main(int argc, char *argv[]) {
         }
 
         // Preprocess the file
-        if (!preprocess(sourceFile, in, ppargc, (char **)ppargv)) {
-            error = ERR_PREPROCESS;
-            fclose(in);
-            break;
+        // The preprocessor's error count is read and ignored: today's exit status for a source with a preprocessor error is changed
+        // only by the Phase 4 rewrite (FR-032, O-21).
+        int preprocessorErrors = 0, preprocessorWarnings = 0;
+        const int preprocessStatus = ppRun(sourceFile, in, ppargc, (char **)ppargv, &preprocessorErrors, &preprocessorWarnings);
+        if (preprocessStatus != 0) {
+            // the preprocessor's fatal error: its FATAL line is printed; the process ends with the status it ended with
+            exit(preprocessStatus);
         }
 
         // Rewind in the file
@@ -438,7 +445,13 @@ int main(int argc, char *argv[]) {
 
         // Compile the file
         currentCompiler->sourceFile = sourceFile;
-        currentCompiler->compile(in, outName);
+        try {
+            currentCompiler->compile(in, outName);
+        }
+        catch (const CCompileAbort &) {
+            // the compiler's fatal error: its line is printed; exit(-1) is what fatal() used to do
+            exit(-1);
+        }
 
         // Ditch the compiler
         if (currentCompiler->compileError) {

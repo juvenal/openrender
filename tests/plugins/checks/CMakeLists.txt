@@ -64,7 +64,7 @@ or_plugin_add_test(PluginAbi_RegistryConsistency 60
 or_plugin_add_test(ShadeopAbi_ParserSingleDefiner 60
     COMMAND ${CMAKE_COMMAND}
         -DSYMBOL=dsoParse
-        "-DLIBRARIES=$<TARGET_FILE:ribRender>|$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile>|$<TARGET_FILE:openrendershadeop>"
+        "-DLIBRARIES=$<TARGET_FILE:ribRender>|$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile>|$<TARGET_FILE:libRSLCompile_internal>|$<TARGET_FILE:openrendershadeop>"
         -DMODE=none
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_single_definer.cmake)
 
@@ -72,7 +72,7 @@ or_plugin_add_test(ShadeopAbi_ParserSingleDefiner 60
 or_plugin_add_test(ShadeopAbi_ParserNewSymbol 60
     COMMAND ${CMAKE_COMMAND}
         -DSYMBOL=parseShadeopDeclaration
-        "-DLIBRARIES=$<TARGET_FILE:openrendershadeop>|$<TARGET_FILE:ribRender>|$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile>"
+        "-DLIBRARIES=$<TARGET_FILE:openrendershadeop>|$<TARGET_FILE:ribRender>|$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile>|$<TARGET_FILE:libRSLCompile_internal>"
         -DMODE=only
         -DONLY_IN=RIBShadeop
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_single_definer.cmake)
@@ -154,8 +154,9 @@ or_plugin_add_test(PluginAbi_VersionHistory 60
 # SC-008 -- one version-check routine. Enabled by T093 (the display host did not exist before Phase 5).
 # References: the libraries that call it (the renderer core holds the display host and the procedures
 # objects; the shadeop library joins when the target exists).
-set(_check_referencers "$<TARGET_FILE:ribRender>")
-set(_check_others "$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile>|$<TARGET_FILE:libshader_shading>")
+# libRSLCompile calls the quiet overload (spec 043, T061): it references the routine and carries no copy of it
+set(_check_referencers "$<TARGET_FILE:ribRender>|$<TARGET_FILE:libRSLCompile>")
+set(_check_others "$<TARGET_FILE:ribVector>|$<TARGET_FILE:ribOut>|$<TARGET_FILE:libRSLCompile_internal>|$<TARGET_FILE:libshader_shading>")
 # (tests/ is configured before src/, so TARGET would not see the library yet: test for its directory)
 if(EXISTS ${CMAKE_SOURCE_DIR}/src/shadeop/CMakeLists.txt)
     set(_check_referencers "${_check_referencers}|$<TARGET_FILE:openrendershadeop>")

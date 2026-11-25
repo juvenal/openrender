@@ -4,6 +4,13 @@
 %option noinput
 %option nounput
 %option warn
+%{
+// The flex skeleton's fatal path (a buffer that cannot be allocated, an internal inconsistency) used to print on stderr and exit the
+// process. It records a diagnostic and ends the compile with CCompileAbort instead (spec 043, FR-019). ECHO is never reached (the
+// last rule matches any character) and writes nowhere.
+#define YY_FATAL_ERROR(msg) rslcLexFatal(msg)
+#define ECHO ((void)0)
+%}
 %%
 surface											return SL_SURFACE;
 displacement									return SL_DISPLACEMENT;
@@ -90,10 +97,13 @@ PI												return SL_FCN_PI;
 ^\#line[ ][0-9]+[ ]\"[^\"]*\"					{ char tmp[OS_MAX_PATH_LENGTH]; sscanf(rslctext+6,"%d \"%s\"",&rslo->lineNo,tmp); rslo->lineNo--; tmp[strlen(tmp)-1] = '\0';  if (rslo->sourceFile != nullptr) free(rslo->sourceFile); rslo->sourceFile = strdup(tmp);}
 ^\#line[ ][0-9]+[^\n]*							{ sscanf(rslctext+6,"%d",&rslo->lineNo); rslo->lineNo--; }
 ^\#pragma[ ]nolint[^\n]*						;
-^\#[^\n]*										{ rslo->warning("Skipping unknown preprocessor directive \"%s\"\n",rslctext); }
+^\#[^\n]*										{ rslo->warningCat(OR_RSLC_CATEGORY_SYNTAX, "Skipping unknown preprocessor directive \"%s\"\n",rslctext); }
 [ \r\t]+										;
 
 \n												{ rslo->lineNo++; }
-.												{ rslo->error("Stray '%c' in shader\n",rslctext[0]); }
+.												{ rslo->errorCat(OR_RSLC_CATEGORY_SYNTAX, "Stray '%c' in shader\n",rslctext[0]); }
 %%
 
+
+// flex's own fatal handler is superseded by YY_FATAL_ERROR above; naming it here keeps -Werror=unused-function quiet.
+[[maybe_unused]] static void (*const rslcFlexFatalUnused)(const char *) = &yy_fatal_error;

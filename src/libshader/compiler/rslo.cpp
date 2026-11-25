@@ -28,8 +28,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
 #include <vector>
 
+#include "api/diagnostics.h"
 #include "common/rsloFormat.h"
 #include "irBuilder.h"
 #include "opcodes.h" // This file holds the constant strings
@@ -1324,10 +1326,19 @@ void CScriptContext::printDefine(CSymbol *s) {
     if (settings & COMPILER_SUPPRESS_DEFINITIONS)
         return;
 
+    rslcapi::SDiagRecord record;
+    record.severity = OR_RSLC_SEVERITY_INFO;
+    record.category = OR_RSLC_CATEGORY_RESOLUTION;
+    record.stream = OR_RSLC_STREAM_STDOUT;
+    record.sourceName = sourceFile != nullptr ? sourceFile : "";
+    record.line = lineNo > 1 ? (uint32_t)(lineNo - 1) : 0;
+    const std::string where = std::string(sourceFile != nullptr ? sourceFile : "(null)") + "(" + std::to_string(lineNo - 1) + ")";
     if (s->defFileName != nullptr)
-        printf("%s \t(%s(%d)) \t-> %d in %s\n", s->symbolName, sourceFile, lineNo - 1, s->defLineNo, s->defFileName);
+        record.text = std::string(s->symbolName) + " \t(" + where + ") \t-> " + std::to_string(s->defLineNo) + " in " + s->defFileName;
     else
-        printf("%s \t(%s(%d)) \t-> ??? in ???\n", s->symbolName, sourceFile, lineNo - 1);
+        record.text = std::string(s->symbolName) + " \t(" + where + ") \t-> ??? in ???";
+    record.message = record.text;
+    (diagSink != nullptr ? *diagSink : rslcapi::legacySink()).report(record);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1535,14 +1546,14 @@ void CScriptContext::generateCode(const char *o) {
         // temp file that is discarded when fclose(out) is called.
         out = tmpfile();
         if (out == nullptr) {
-            rslo->error("tmpfile() failed — cannot discard .rslo output in JIT mode\n");
+            rslo->errorCat(OR_RSLC_CATEGORY_IO, "tmpfile() failed — cannot discard .rslo output in JIT mode\n");
             return;
         }
     }
     else {
         out = fopen(o, "w");
         if (out == nullptr) {
-            rslo->error("Failed to open \"%s\"\n", o);
+            rslo->errorCat(OR_RSLC_CATEGORY_IO, "Failed to open \"%s\"\n", o);
             return;
         }
     }
@@ -1673,14 +1684,18 @@ void CScriptContext::generateCode(const char *o) {
         std::unique_ptr<IRModule> mod = builder.build();
 
         // Run optimization passes.
-        const bool dumpIR = (getenv("OPENRENDER_DUMP_IR") != nullptr);
+        const bool dump = dumpIR || (getenv("OPENRENDER_DUMP_IR") != nullptr);
         CPassManager pm;
         pm.addPass(std::make_unique<CConstFoldPass>());
         pm.addPass(std::make_unique<CUniformLiftingPass>());
         pm.addPass(std::make_unique<CCSEPass>());
         pm.addPass(std::make_unique<CDCEPass>());
         pm.addPass(std::make_unique<CCallSitePass>()); // last: the ordinals are of the final IR
-        pm.run(*mod, dumpIR);
+        pm.setTraceSink([this](const std::string &line) {
+            rslcapi::SDiagRecord record = rslcapi::apiRecord(OR_RSLC_SEVERITY_INFO, OR_RSLC_CATEGORY_INTERNAL, line);
+            (diagSink != nullptr ? *diagSink : rslcapi::legacySink()).report(record);
+        });
+        pm.run(*mod, dump);
 
         if (emitJIT) {
             // Retain the optimized IR for the caller to emit .slo.
@@ -1716,10 +1731,30 @@ void CScriptContext::enumerateDso(const char *name) {
     });
 }
 
+namespace {
+
+    // Makes the record of one compiler message and hands it to the context's sink. The text is today's line, "<file>(<line>) <label>: <message>"
+    // with the message's one trailing newline removed; the message is formatted into a string that grows (no 1 KiB truncation).
+    void compilerDiagnostic(CScriptContext *context, OrRslcSeverity severity, OrRslcCategory category, const char *label, const char *mes, va_list args) {
+        rslcapi::SDiagRecord record;
+        record.severity = severity;
+        record.category = category;
+        record.stream = OR_RSLC_STREAM_STDERR;
+        record.sourceName = context->sourceFile != nullptr ? context->sourceFile : "";
+        record.line = context->lineNo > 0 ? (uint32_t)context->lineNo : 0;
+        record.message = rslcapi::vformat(mes, args);
+        if (!record.message.empty() && record.message.back() == '\n')
+            record.message.pop_back();
+        record.text = std::string(context->sourceFile != nullptr ? context->sourceFile : "(null)") + "(" + std::to_string(context->lineNo) + ") " + label + ": " + record.message;
+        (context->diagSink != nullptr ? *context->diagSink : rslcapi::legacySink()).report(record);
+    }
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////
 // Class         :  CScriptContext
 // Method        :  CScriptContext::error(char *,...)
-// Description   :  Print an CScriptContext::error message and terminate
+// Description   :  Report a compiler error (counted even when its message is suppressed)
 // Return Value  :
 // Comments      :
 void CScriptContext::error(const char *mes, ...) {
@@ -1728,22 +1763,28 @@ void CScriptContext::error(const char *mes, ...) {
     if (CScriptContext::settings & COMPILER_SUPPRESS_ERRORS)
         return;
 
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Error: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_SEMANTIC, "Error", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
+}
+
+void CScriptContext::errorCat(int category, const char *mes, ...) {
+    compileError++;
+
+    if (CScriptContext::settings & COMPILER_SUPPRESS_ERRORS)
+        return;
+
+    va_list args;
+    va_start(args, mes);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, (OrRslcCategory)category, "Error", mes, args);
+    va_end(args);
 }
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CScriptContext
 // Method				:	warning(char *,...)
-// Description			:	Print a warning message
+// Description			:	Report a warning message
 // Return Value			:
 // Comments				:
 void CScriptContext::warning(const char *mes, ...) {
@@ -1752,37 +1793,45 @@ void CScriptContext::warning(const char *mes, ...) {
     if (settings & COMPILER_SUPPRESS_WARNINGS)
         return;
 
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Warning: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_WARNING, OR_RSLC_CATEGORY_SEMANTIC, "Warning", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
+}
+
+void CScriptContext::warningCat(int category, const char *mes, ...) {
+    compileWarning++;
+
+    if (settings & COMPILER_SUPPRESS_WARNINGS)
+        return;
+
+    va_list args;
+    va_start(args, mes);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_WARNING, (OrRslcCategory)category, "Warning", mes, args);
+    va_end(args);
 }
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CScriptContext
 // Method				:	fatal(char *,...)
-// Description			:	Unrecoverable error
+// Description			:	Unrecoverable error: records the diagnostic and ends the compile with CCompileAbort (it used to end the process)
 // Return Value			:
 // Comments				:
 void CScriptContext::fatal(const char *mes, ...) {
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Error: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_SEMANTIC, "Error", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
 
-    exit(-1);
+    throw CCompileAbort();
+}
+
+// The lexer's fatal error (flex's YY_FATAL_ERROR): recorded against the context that is compiling, then the same abort.
+void rslcLexFatal(const char *message) {
+    if (rslo != nullptr) {
+        rslo->fatal("%s\n", message != nullptr ? message : "fatal flex scanner internal error");
+    }
+    throw CCompileAbort();
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1792,6 +1841,7 @@ void CScriptContext::fatal(const char *mes, ...) {
 // Return Value			:
 // Comments				:
 void CScriptContext::fatalbailout() {
+    // category: the parser (rslo.y) reports it after a syntax error; the expression sites are semantic, and share the one text
     fatal("Confused by earlier errors, bailing out\n");
 }
 

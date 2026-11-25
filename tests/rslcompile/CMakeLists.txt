@@ -127,3 +127,62 @@ rslc_test(Compiler_SymbolTable LABELS "link"
         "-DCOMMON=$<TARGET_FILE:openrendercommon>" "-DSHADEOP=$<TARGET_FILE:openrendershadeop>"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_symbol_table.cmake
     TIMEOUT 300)
+
+# ---- Phase 2 (FR-005 to FR-009, FR-017 to FR-019, FR-032): the C API ---------------------------------------------------------------
+# One program per linkage (test_api: libRSLCompile; test_api_static: libRSLCompile_static), one mode per ctest entry (test_api.cpp).
+# Written before the implementation: the red evidence is the link failure against the Phase 1 library, which exported orRslcApiVersion
+# only (validation.md, T054). The tests whose API did not exist at all (the quiet version check, the thread-local sink) are red by
+# compile failure and were behind OPENRENDER_043_RED_TESTS (tests/unit/common/CMakeLists.txt).
+set(RSLC_FIXTURES ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
+set(RSLC_ORPLUGIN_DIR ${CMAKE_SOURCE_DIR}/src/include)
+
+rslc_executable(rslc_test_api test_api.cpp)
+target_include_directories(rslc_test_api PRIVATE ${RSLC_ORPLUGIN_DIR})
+target_link_libraries(rslc_test_api PRIVATE libRSLCompile)
+rslc_executable(rslc_test_api_static test_api.cpp)
+target_include_directories(rslc_test_api_static PRIVATE ${RSLC_ORPLUGIN_DIR})
+target_link_libraries(rslc_test_api_static PRIVATE libRSLCompile_static)
+rslc_executable(rslc_test_cxx_wrapper test_cxx_wrapper.cpp)
+target_include_directories(rslc_test_cxx_wrapper PRIVATE ${RSLC_ORPLUGIN_DIR})
+target_compile_options(rslc_test_cxx_wrapper PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(rslc_test_cxx_wrapper PRIVATE libRSLCompile)
+if(OPENRENDER_HAVE_LLVM)
+    target_compile_definitions(rslc_test_api PRIVATE RSLC_TEST_HAVE_LLVM=1)
+endif()
+
+# the preprocessor-error fixtures are compiled by their bare file names (so master's text, which carries the name as given, is
+# comparable): from a copy in the test's own working directory
+file(MAKE_DIRECTORY ${RSLC_WORK_ROOT}/Compiler_PreprocessErrorsFail)
+file(COPY ${RSLC_FIXTURES}/pp/ DESTINATION ${RSLC_WORK_ROOT}/Compiler_PreprocessErrorsFail)
+
+function(rslc_api_test name mode)
+    cmake_parse_arguments(ARG "STATIC" "" "ARGS;DEPENDS" ${ARGN})
+    set(exe rslc_test_api)
+    if(ARG_STATIC)
+        set(exe rslc_test_api_static)
+    endif()
+    rslc_test(${name} EXECUTABLE ${exe} ARGS ${mode} ${RSLC_FIXTURES} ${ARG_ARGS} TIMEOUT 600 LABELS "rslcompile_api")
+    if(ARG_DEPENDS)
+        add_dependencies(${exe} ${ARG_DEPENDS})
+    endif()
+endfunction()
+
+rslc_api_test(Compiler_ApiVersion version)
+rslc_api_test(Compiler_ApiStructSize structsize)
+rslc_api_test(Compiler_Capabilities capabilities)
+rslc_api_test(Compiler_CapabilitiesStatic capabilities-static STATIC)
+rslc_api_test(Compiler_Diagnostics diagnostics)
+rslc_api_test(Compiler_DiagnosticCap cap)
+rslc_api_test(Compiler_ShadeopMessagesCaptured shadeop ARGS ${CMAKE_BINARY_DIR}/tests/plugins/shadeop/legacy DEPENDS plugin_shadeop_legacy)
+rslc_api_test(Compiler_PreprocessErrorsFail preprocess ARGS ${RSLC_REFERENCE_DIR}/${RSLC_PLATFORM}/pp_diagnostics.txt)
+set_tests_properties(Compiler_PreprocessErrorsFail PROPERTIES WORKING_DIRECTORY ${RSLC_WORK_ROOT}/Compiler_PreprocessErrorsFail)
+rslc_api_test(Compiler_NoExitCorpus noexit ARGS ${RSLC_FIXTURES}/bad)
+
+rslc_test(Compiler_CxxWrapper EXECUTABLE rslc_test_cxx_wrapper ARGS ${RSLC_FIXTURES}/diag/clean.sl ${RSLC_FIXTURES}/diag/two_records.sl
+    LABELS "rslcompile_api")
+rslc_test(Compiler_HeaderStrictC17
+    COMMAND ${CMAKE_COMMAND} "-DCOMPILER=${CMAKE_C_COMPILER}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+        "-DPUBLIC_DIR=${CMAKE_SOURCE_DIR}/src/libshader/compiler/public" "-DORPLUGIN_DIR=${RSLC_ORPLUGIN_DIR}"
+        "-DWORK=${RSLC_WORK_ROOT}/Compiler_HeaderStrictC17/run" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_header.cmake)
+rslc_test(Compiler_NoGit
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_no_git.cmake)

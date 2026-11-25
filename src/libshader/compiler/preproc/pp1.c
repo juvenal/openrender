@@ -170,9 +170,6 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
     char *s;
     char *s2;
     int i;
-#if DEBUG
-    int n;
-#endif        /* DEBUG */
     int skip; /* Boolean for option loop	*/
 
     init(); /* Initialize preprocessor	*/
@@ -294,13 +291,6 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
                         skip = TRUE; /* Skip to next param */
                         break;
 
-#if DEBUG
-                    /* -[s] give statistics at end */
-                    case 'S':
-                    case 's':
-                        Stats = Verbose = TRUE; /* Implies Verbose */
-                        break;
-#endif /* DEBUG */
                         /* -[t Astr|Rstr] Add or delete chars from LETTER class */
                     case 'T':
                     case 't':
@@ -348,19 +338,17 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
                         Verbose = !Verbose;
                         break;
 
-#if DEBUG
-                    /* -[z] enable debug */
-                    case 'Z':
-                    case 'z':
-                        Debug = TRUE;
-                        printf("Debug is on\n");
-                        break;
-#endif /* DEBUG */
                     case '?':
                         usage(FALSE); /* Give usage info and quit */
                         __attribute__((fallthrough));
                     default:
-                        fprintf(STDERR, "FATAL: Bad option: %s\n", s);
+                    {
+                        char bad[TOKENSIZE + 32];
+                        snprintf(bad, sizeof(bad), "Bad option: %s", s);
+                        char text[TOKENSIZE + 48];
+                        snprintf(text, sizeof(text), "FATAL: %s", bad);
+                        ppReport(PPK_USAGE, Mainfile, 0, bad, text);
+                    }
                         usage(TRUE);
                 }
             }
@@ -404,14 +392,9 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
     setbsize(Output, OUTBUFSIZE);
 #endif /* HOST == H_CPM */
 
-    if (Verbose) {
-        printf("%s%s\n\n", "PP Preprocessor, ", VERSION);
-        printf("Output will be on <%s>\n", Outfile);
-        printf("*** Read    %s\n", Filestack[Filelevel]->f_name);
-    }
-
     Do_name = TRUE; /* Force name output on #line */
 
+    IpathOwned = Ipcnt;  /* The entries from here on are allocated by init_path() */
     init_path();         /* Initialize search path */
     Ipath[Ipcnt] = NULL; /* Terminate last include path */
 
@@ -441,7 +424,9 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
                 scaneol(); /* Suck till EOL ('\n' next) */
             }
             else if (t != '\n') {
-                non_fatal("Invalid directive", buf);
+                /* ANSI C and RISpec 3.2 B.4: inside a skipped group only the conditional directives are processed (O-24) */
+                if (Ifstate == IFTRUE)
+                    non_fatal("Invalid directive", buf);
                 scaneol();
             }
             else
@@ -482,57 +467,9 @@ int preprocess(char *inFile, FILE *outFile, int argc, char **argv) {
         non_fatal("Unterminated #if", "");
     }
 
-    if (Verbose) {
-        printf("\nActive symbols at end:\t%d\tMaximum symbols used:\t%d\n",
-               Nsyms, Maxsyms);
-#if HOST == H_CPM
-        printf("Free memory: %5u\n", maxsbrk());
-#endif /* HOST == H_CPM */
-    }
-
-#if DEBUG
-    if (Verbose || Errors) {
-        if (Errors)
-            printf("\n%d errors detected\n", Errors);
-        else
-            printf("\nNo errors detected\n");
-    }
-#endif
-
-#if DEBUG
-    if (Stats) {
-        printf("\nSymbol table bucket statistics:");
-        for (i = 0; i < NUMBUCKETS; i++) {
-            if ((i % 8) == 0)
-                printf("\n"); /* New line */
-            for (n = 0, p = Macros[i]; p != 0; p = p->s_link, n++)
-                ; /* Count items in list */
-            printf("  %3d:%-3d", i, n);
-        }
-        printf("\n\n");
-    }
-#endif /* DEBUG */
-
-    /* Cleanup symbol table */
-    for (i = 0; i < NUMBUCKETS; i++) {
-        if (Macros[i]) {
-            p = Macros[i];
-            while (p) {
-                if (p->s_body)
-                    free(p->s_body);
-                if (p->s_params)
-                    free(p->s_params);
-                p = p->s_link;
-            }
-            Macros[i] = 0;
-        }
-    }
+    ppFreeMacros(); /* Cleanup symbol table */
 
     return TRUE;
-
-    if ((Output != stdout) && (fclose(Output) == EOF))
-        fatal("Failed to close output file", Outfile);
-    exit(Eflag ? 0 : Errors);
 }
 
 #ifdef MSC_OPT
@@ -735,7 +672,8 @@ void init(void) {
 /************************************************************************/
 
 _Noreturn void usage(int v) {
-    printf(
+    char ubuf[4096];
+    snprintf(ubuf, sizeof(ubuf),
 #if DEBUG
         "Usage: pp <input> -[cdeilostuvz?]\n%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
 #else  /* !DEBUG */
@@ -766,5 +704,100 @@ _Noreturn void usage(int v) {
         "   -?       Output this message.\n",
         " Output file, if not specified, is <input>.pp\n");
 
-    exit(v);
+    {
+        size_t n = strlen(ubuf);
+        if (n > 0 && ubuf[n - 1] == '\n')
+            ubuf[n - 1] = '\0'; /* the legacy printer adds the newline */
+    }
+    ppReport(PPK_USAGE, Mainfile, 0, ubuf, ubuf);
+    ppAbort(v);
+}
+
+/************************************************************************/
+/*									*/
+/*	ppFreeMacros, ppReset, ppRun (spec 043)				*/
+/*									*/
+/*	ppRun() is the entry the compiler library uses: a preprocess()	*/
+/*	whose fatal errors return instead of exiting, with the error	*/
+/*	and warning counts, and with every resource of the run released	*/
+/*	whether it ended normally or not.				*/
+/*									*/
+/************************************************************************/
+
+void ppFreeMacros(void) {
+    int i;
+    struct symtab *p;
+    struct symtab *next;
+
+    for (i = 0; i < NUMBUCKETS; i++) {
+        for (p = Macros[i]; p != NULL; p = next) {
+            next = p->s_link;
+            if (p->s_body != NULL)
+                free(p->s_body);
+            if (p->s_params != NULL)
+                unparam(p->s_params);
+            free(p);
+        }
+        Macros[i] = NULL;
+    }
+    Nsyms = 0;
+}
+
+void ppReset(void) {
+    int i;
+
+    /* every file the run left open (an abort leaves the include stack as it was) */
+    for (; Filelevel >= 0; Filelevel--) {
+        struct file *f = Filestack[Filelevel];
+        if (f != NULL) {
+#ifdef PP_SYSIO
+            close(f->f_fd);
+#else
+            fclose(f->f_file);
+#endif
+            free(f);
+            Filestack[Filelevel] = NULL;
+        }
+    }
+    Filelevel = -1;
+
+    ppFreeMacros();
+
+    for (i = IpathOwned; i < Ipcnt; i++) { /* init_path()'s entries; the -i ones point into the caller's argv */
+        free(Ipath[i]);
+        Ipath[i] = NULL;
+    }
+    Ipcnt = 0;
+    IpathOwned = 0;
+
+    free(Pbbuf);
+    Pbbuf = Pbbufp = NULL;
+    Output = NULL;
+    Bufc = 0;
+    Bufp = NULL;
+    Iflevel = 0;
+}
+
+int ppRun(char *inFile, FILE *outFile, int argc, char **argv, int *errors, int *warnings) {
+    jmp_buf jump;
+    volatile int status = 0;
+
+    Warnings = 0;
+    Errors = 0;
+    Mainfile[0] = '\0';
+    AbortStatus = 0;
+    AbortJump = &jump;
+    if (setjmp(jump) == 0) {
+        (void)preprocess(inFile, outFile, argc, argv);
+    }
+    else {
+        status = AbortStatus != 0 ? AbortStatus : TRUE;
+    }
+    AbortJump = NULL;
+    if (errors != NULL)
+        *errors = Errors;
+    if (warnings != NULL)
+        *warnings = Warnings;
+    ppReset();
+    return status;
 }

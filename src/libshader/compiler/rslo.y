@@ -72,6 +72,7 @@
 #include	"common/global.h"
 #include	"common/os.h"
 #include	"opcodes.h"
+#include	"public/RSLCompile.h"
 #include	"rslo.h"
 
 	void				rslcerror(const char *);			// Forward definition for stupid yacc
@@ -2841,13 +2842,20 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 	// needed and reinitializes it from `in`, discarding any stale bytes.
 	rslcrestart(in);
 
+	// The scanner's buffer is released after every compile, whether it succeeds, fails or is ended by a fatal error (the exception
+	// unwinds through here), so the next compile in the process starts clean (spec 043, FR-019; gotcha 20's precedent).
+	struct SLexRelease {
+		~SLexRelease() { rslclex_destroy(); }
+	} lexRelease;
+
 	rslcparse();
 
 	// Must have exactly one main shader function
 	if (!rslo->shaderType)
 		rslo->error("Shader file missing main shader body\n");
 
-	if (compileError == 0) {
+	// FR-032: a preprocessor error fails the compile; the source was parsed to the end so every diagnostic exists, but no object is written
+	if (compileError == 0 && !suppressObject) {
 		char		*tmp;
 
 		if (outName == nullptr) {
@@ -2875,8 +2883,8 @@ int	CScriptContext::compile(FILE *in,char *outName) {
 
 void	rslcerror(const char *) {
 	if (rslctext && rslctext[0])
-		rslo->error("Parse error before '%s'\n",rslctext);
+		rslo->errorCat(OR_RSLC_CATEGORY_SYNTAX, "Parse error before '%s'\n",rslctext);
 	else
-		rslo->error("Parse error\n");
+		rslo->errorCat(OR_RSLC_CATEGORY_SYNTAX, "Parse error\n");
 }
 

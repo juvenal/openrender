@@ -23,13 +23,17 @@ void CPassManager::addPass(std::unique_ptr<CIRPass> pass) {
 }
 
 void CPassManager::run(IRModule &mod, bool dumpIR) {
+    auto trace = [this](const std::string &line) {
+        if (traceSink_)
+            traceSink_(line);
+        else
+            fprintf(stderr, "%s\n", line.c_str());
+    };
     for (auto &pass : passes_) {
-        if (dumpIR) {
-            fprintf(stderr, "[IR] Running pass: %s\n", pass->name());
-        }
+        if (dumpIR)
+            trace(std::string("[IR] Running pass: ") + pass->name());
         const bool changed = pass->run(mod);
-        if (dumpIR && changed) {
-            fprintf(stderr, "[IR] Pass %s modified the module.\n", pass->name());
-        }
+        if (dumpIR && changed)
+            trace(std::string("[IR] Pass ") + pass->name() + " modified the module.");
     }
 }

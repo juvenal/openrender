@@ -228,9 +228,6 @@ void doinclude(int dummy, int no_flag, const char *name) {
     if (Lineopt)
         do_line(TRUE); /* Catch up before inc file switch */
 
-    if (Verbose)
-        printf("*** Include %s\n", incfile);
-
     ok = FALSE;
 
 #if HOST == H_CPM /* The following stuff works only under CP/M */
@@ -464,6 +461,9 @@ int gchfile(void) {
         f->f_eof = TRUE;
         return ('\n'); /* Fake '\n' before EOF */
     }
+    /* Spec 043 (FR-019): a NUL byte is not RSL source. It used to vanish silently in the lexer; the library refuses the input instead. */
+    if (memchr(Bufp, '\0', (size_t)Bufc) != NULL)
+        fatal("Source contains a NUL byte: ", f->f_name);
 #if HOST == H_CPM
     cur_user();
 #endif /* HOST == H_CPM */
@@ -585,6 +585,8 @@ int inc_open(const char *incfile)
             fold->f_lasteol = Lasteol; /* Save last char */
             fold->f_line = LLine;      /* Save current line # */
         }
+        if (Filelevel < 0)
+            snprintf(Mainfile, sizeof(Mainfile), "%s", incfile); /* the name messages use once the stack is empty */
         Filelevel++;
         strcpy(f->f_name, incfile);
         LLine = 1;           /* Initial line number		*/
@@ -732,9 +734,6 @@ int popfile(void) {
         return (FALSE); /* At bottom level, real EOF */
 
     f = Filestack[Filelevel];
-
-    if (Verbose)
-        printf("*** Resume  %s\n", f->f_name);
 
     Do_name = TRUE; /* Next time do_line called, name it */
     Bufc = f->f_bufc;

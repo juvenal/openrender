@@ -276,3 +276,85 @@ This section is T046. `~/.claude/bin/cpujob 043-p1-arch ctest --test-dir build -
 ### Checkpoint 1: the maintainer's decisions (2026-11-24)
 
 (a) the `-d debug` diff is approved; (b) a first Phase 2 task (T047a) retargets the four checks that pass vacuously (`Common_StateOwnership`, `ShadeopAbi_ParserSingleDefiner`, `ShadeopAbi_ParserNewSymbol`, `PluginAbi_SingleCheckRoutine`) at `libRSLCompile_internal`, with a `FATAL_ERROR` on empty `nm` input and a mutation run each; changing those approved tests for exactly that purpose is approved, and the task's report shows the diff; (c) the T028 red-run gap is accepted; (d) the test CMake files edited outside the compiler are accepted; (e) at least 1 GiB of swap free before every Mac job. Master `71c5e440` (#113: `llvmEmitter.cpp`, the `phong` case only, +5/-8, `op_phong_batch_v2`; one `.slo` line per platform in `shaders.sha256`) is not in this branch yet and arrives at the next sync.
+
+---
+
+## Phase 2
+
+### T047a: the four checks that Phase 1 left passing vacuously, retargeted (approved at Checkpoint 1, kept with both libraries)
+
+Changed: `tests/plugins/checks/CMakeLists.txt` (`libRSLCompile_internal` added next to `libRSLCompile` in the `LIBRARIES` of `ShadeopAbi_ParserSingleDefiner` and `ShadeopAbi_ParserNewSymbol` and in `OTHERS` of `PluginAbi_SingleCheckRoutine`), `check_single_definer.cmake`, `check_single_routine.cmake`, `tests/unit/common/CMakeLists.txt` (one unguarded image line) and `state_ownership.cmake`. Only three kinds of change: the target, `nm -gUm` for an archive on macOS (`nm -g --defined-only` for an archive on Linux in `state_ownership.cmake`), and a `FATAL_ERROR` when `nm` reads no symbol (a symbol line, defined or undefined; an archive's `x.o:` header lines are not symbols). No rule, threshold or expected value changed. Mutation script: `specs/043-compiler-library/tools/mutation_t047a.sh` (scratch archives built with `cc` and `ar`; the checks are untouched); logs `build/p2a-mutation-macos.txt`, and on the host `build/p2a-mutation-linux.txt`.
+
+| Check | Baseline | Mutation (a hidden definition in a scratch archive) | Empty input (an archive with no global symbol) |
+|---|---|---|---|
+| `ShadeopAbi_ParserSingleDefiner` (`dsoParse`) | pass | FAIL `DEFECT FR-037: dsoParse is still defined in 1 of these libraries` | FATAL `PRECONDITION: nm read no symbol from ...none.a` |
+| `ShadeopAbi_ParserNewSymbol` | pass (1 definer, `libRIBShadeop`) | FAIL `defined in 2 of these libraries` | FATAL, same text |
+| `PluginAbi_SingleCheckRoutine` | pass | FAIL `checkPluginVersion is also defined in .../cpv.a` | FATAL, same text |
+| `Common_StateOwnership` | pass (32 symbols defined once in `libRIBCommon`, 2 images) | FAIL `2 DEFINER(S) RiBezierBasis` | FATAL `nm read no symbol ... an empty input proves nothing` |
+
+Identical on macOS and Linux (hidden definitions are read on macOS through `nm -gUm`, on Linux `nm -g` lists them). Read proof (the real internal archive's hidden definitions are seen): `check_single_definer -DSYMBOL=rslcparse -DLIBRARIES=<libRSLCompile>|<libRSLCompile_internal> -DMODE=only -DONLY_IN=internal` passes on Linux (`libRSLCompile_internal.a (1 symbol(s), e.g. T _Z9rslcparsev)`).
+
+The four tests pass on both platforms; `-L 'common|plugin_abi'` passes 90 of 90 on macOS. Recorded slips: two early macOS runs were not gated (the swap check was piped into `tail`, which dropped its exit status); a compound command that wrote `mut2.sh` into the host's home directory was denied (outside the 043 tree) and not retried; the script now lives in `tools/` and is copied inside `openrender-043/build/`.
+
+### T050, T054: red evidence (Linux, Ubuntu 24.04, GCC 13, tree `openrender-043`, `-DOPENRENDER_043_RED_TESTS=ON`, the unchanged Phase 1 library)
+
+* `test_plugin_quiet_verdict`: compile failure, `'EPluginReport' has not been declared` (`test_plugin_quiet_verdict.cpp:57, 58, 76`).
+* `test_thread_diagnostic_sink`: compile failure, `'installThreadDiagnosticSink' was not declared in this scope` (`:39, 47, 49`).
+* `test_api.cpp` linked against the Phase 1 `libRSLCompile.so` (which exports `orRslcApiVersion` only): link failure, 76 `undefined reference to orRslc...` (`orRslcSessionCreate`, `orRslcCompile`, ...).
+* `test_cxx_wrapper.cpp`: the first attempt failed to COMPILE, not to link: `RSLCompile.hpp` passed `nullptr` where a `std::optional<Output>` was wanted (`compileMemory`, `compileFile`; found by GCC, fixed with `std::nullopt`); re-run after the fix: link failure, 14 `undefined reference to orRslcResult...`.
+
+### T051: `src/common` (prescribed by tasks.md; the coordinator is told in the report that these four files were edited)
+
+`pluginAbi.{h,cpp}`: `enum class EPluginReport { Quiet }` and `checkPluginVersion(family, declaredVersion, EPluginReport)`; `computeVerdict` takes a `report` flag that only suppresses the three diagnostics, so the verdict rules are the one routine (`PluginAbi_SingleCheckRoutine` stays green); no cache entry, no lock. `diagnostics.{h,cpp}`: `installThreadDiagnosticSink(CDiagnosticSink *)` returns the thread's previous sink; a `thread_local` slot is consulted before the process slot in `dispatch`. `tests/unit/common/CMakeLists.txt`: the two tests moved out of the red block (the option stays, default OFF, for the library tests).
+
+### T064, T066: green on Linux (`-j2`, GCC 13 `-Werror`), found and fixed while going green
+
+* One `-Werror` failure at the first build: flex's `yy_fatal_error` is `static` and unused once `YY_FATAL_ERROR` is overridden (`-Wunused-function`, as expected in the plan). Fixed in `rslo.l` with one `[[maybe_unused]]` function-pointer reference in the user-code section. No other warning; the full build has 0 warnings.
+* `Compiler_NoExitCorpus` crashed (SIGSEGV in `~CAssignmentExpression`, from `~CScriptContext` after the abort) on `confused-unary-string.sl`: the fatal fires in code generation (`getContainer`, `expression.cpp`), after `getConversion(type, src)` had failed and DELETED `src`, which the assignment still owns, so the unwinding destructor deleted it again. The old program exited and never ran that destructor. Fix: `getContainer`'s uniform-to-varying branch asks `conversionPossible()` first and, when the conversion would fail, prints the same `Unable to cast X to Y` and takes the same `Confused by earlier errors` fatal without the delete (the diagnostics are the ones the old code printed). This is the only site the corpus reaches; the other `getContainer` fatals (`Varying to uniform assignment`, the `constantBug` guards) do not follow a deleting conversion.
+* `Compiler_NoExitCorpus`, embedded NUL: the source `surface t() { Ci = 1;\0 Oi = 1; }` COMPILED (the preprocessor and lexer skip a NUL silently), but spec.md (FR-019) lists an embedded NUL among the inputs that end in a failure result. Fixed in the preprocessor's one read routine (`pp3.c`): a block with a NUL byte is a `FATAL: Source contains a NUL byte: <file>` (so an include with a NUL fails too). Phase 3's memory input has to refuse the same (T071).
+* `Compiler_DiagnosticCap`: the expectation I wrote assumed two errors per statement (`>= 5000`); the shader `Ci = undefinedsymbol;` gives one error per statement, 2500 in all. The test, which no maintainer has approved yet, now expects exactly 2500 (the cap, the dropped count and the callback count are still compared to it). This is a correction of my own arithmetic, not a loosened bound.
+* `Compiler_NoExitCorpus` looked for a stale `noexit-N.rslo` left by an earlier red run; it now removes the file before each compile, and prints `noexit [i] <name>` to stderr (shown only on failure) so that a crash names its input.
+
+### T064: results on Linux
+
+* `-L rslcompile`: 16 of 16 (`Compiler_ApiVersion`, `_ApiStructSize`, `_Capabilities`, `_CapabilitiesStatic`, `_Diagnostics`, `_DiagnosticCap`, `_ShadeopMessagesCaptured`, `_PreprocessErrorsFail`, `_NoExitCorpus` (27 inputs: 22 listed plus 5 generated), `_CxxWrapper`, `_HeaderStrictC17`, `_NoGit`, `_SymbolTable`, `Oshader_Transcript` (reference unchanged), `Link_CompilerStaticCoLink`, `Link_CompilerCoLink`).
+* `-L 'link|plugin_abi|common|libshader'`: 132 of 132, including `PluginAbi_QuietVerdict`, `Common_ThreadDiagnosticSink`, `Common_StateOwnership`, `ShadeopAbi_ParserSingleDefiner`, `Shaders_BytesUnchanged`.
+* `ShaderCompilerImmutability`, `Shaders_BytesUnchanged`, `Compiler_*`, `Link_*`, `PluginAbi_*`, `Oshader_*`, `LibShader_*`, `ShaderMetadata*`: 69 of 69 (one `LibShader_Format_rslo_lower_minor` reports Skipped by its own condition).
+* `-L architecture`: 45 of 45, allowlist unchanged.
+
+### T065: mutation runs (Linux; the checks are untouched, the inputs are mutated)
+
+* `Link_CompilerCoLink` with `/usr/bin/true` for both programs: `FATAL_ERROR` naming all four problems (`does not load libRSLCompile (it calls nothing of it, so the check proves nothing)`, `does not load libRSLRuntime`, `... libRSLInfo`), rc 1. With the real runtime program and `/usr/bin/true` as the info program: the two `info:` problems, rc 1.
+* `Compiler_HeaderStrictC17` with `-DMUTATE=cxx-in-c-header` (a `class` appended to the staged `RSLCompile.h`): `RSLCompile.h does not compile alone as strict C17`, rc 1.
+* `Compiler_NoGit` with a scratch file holding `execute_process(COMMAND git status)`: `a CMake file of this spec runs git`, rc 1.
+
+### T047a on Linux (the Phase 2 library, `tools/mutation_t047a.sh`)
+
+`ShadeopAbi_ParserNewSymbol`/`SingleDefiner`: baseline rc 0, a hidden second definer in a scratch archive rc 1 (`DEFECT FR-037`), an empty archive rc 1 (`PRECONDITION: nm read no symbol`). `PluginAbi_SingleCheckRoutine`: baseline 0, hidden second `checkPluginVersion` in a scratch archive 1 (`DEFECT SC-008`), empty 1. `Common_StateOwnership`: baseline 0 (32 symbols defined once, 2 images), hidden `RiBezierBasis` in a scratch archive 1, empty 1. Read proof: `rslcparse` is defined in `libRSLCompile_internal.a` and nowhere in `libRSLCompile.so` (hidden by `exports.map`), rc 0 with `ONLY_IN=internal`.
+
+### `Compiler_NoExitCorpus` and the `fatal()` sites
+
+Reached by a fixture (each ends in a failure result and a record, the process lives, the next compile is clean): the statement-level `Confused by earlier errors` after a syntax error (`rslo.y:950/958/967`, `parse-fatal.sl`), the unary operator on a string (`expression.cpp` `getContainer`, `confused-unary-string.sl`), the `Varying to uniform assignment` fatal (`varying-to-uniform-fatal.sl`), the lexer's fatal path through the preprocessed text (the 10 MB, deep-parenthesis and garbage inputs end in diagnostics, none in the lexer's fatal). Kept as unreachable guards (maintainer decision, Checkpoint 2), each with its reason; none has a corpus input, because none can be reached without injecting a fault:
+* `expression.cpp` `constantBug` at `:96`, `:156` (the variable-source and expression-source `getContainer` branches that find a type with none of the four classes): a declared variable or a built expression always carries string, float, vector or matrix; the grammar has no declaration that produces another class.
+* `expression.cpp:125` (`getContainer(dest, src)` with two uniform variables): its callers (`getConversion(FILE *, ...)`) route here only when the uniform-ness differs (`(dest & UNIFORM) ^ (first & UNIFORM)`), so two uniform operands never arrive.
+* `expression.cpp:239` (`fatalbailout`, an expression type of no class after a successful conversion): `conversionPossible()` (added in this phase) now stops a failing conversion earlier, and a successful one returns one of the four classes.
+* `expression.cpp:686` (`%s needs to be array`): `CArrayExpression` is built only by `rslo.y:2305` and `CArrayAssignmentExpression` by `rslo.y:1390`, both inside `else if (cVar->type & SLC_ARRAY)`; the other branch reports a non-fatal error.
+* `expression.cpp:1066` (`Argument count mismatch`, user function call): probed on Linux, `float f(float a) {...} surface t() { Ci = f(1, 2); }` gives `Function "f" is not found` (non-fatal): the lookup matches the parameter count first.
+* `expression.cpp:2717`, `:2756` (the binary-operator `fatalbailout` when neither operand has a class): operands are built by the grammar, so they always carry one.
+* `YY_FATAL_ERROR` (`rslcLexFatal`): flex's buffer allocation failure or an internal inconsistency; needs an out-of-memory injection.
+
+**Recorded for Phase 3's `Compiler_RepeatMemoryFailing` (maintainer asked for it here):** a fatal thrown while the parser builds a statement leaves the semantic values on the bison stack unreclaimed (bison does not run destructors for a C++ exception), so an aborted compile leaks the partially built nodes of ONE statement. It is bounded per compile but it is a leak per aborted compile; the repeat-compile memory test will show whether it matters, and the fix (a parser-owned arena or `%destructor`s) belongs to Phase 3 if so.
+
+### Interim items for the maintainer (not final)
+
+* `oshader` is an adapter: it calls `ppRun` for the preprocessor (status becomes the exit code) and maps `CCompileAbort` to `exit(-1)`; it still links `libRSLCompile_internal`. Phase 4 rewrites it over the library.
+* The interim pipeline preprocesses to a `tmpfile()` and writes the object to `<out>.rslc-tmp` before the rename (memory input and output, language detection and the metadata accessors answer `UNSUPPORTED` with a record until Phases 3 and 5); the preprocessor still reads `PPINC` and `/usr/include` until Phase 3 removes them.
+
+### macOS results (swap gate 1.0 to 1.27 GiB free before each job, `-j4`, tree `build`)
+
+* Build `cmake --build build --config Release -j4`: exit 0, no compiler error or warning (the 23 warnings are linker notes: duplicate libraries and `libribpreview` objects built for a newer macOS, both there before this spec).
+* `-L rslcompile`: 16 of 16. `-L 'link|plugin_abi|common|libshader'`: 132 of 132 (`PluginAbi_QuietVerdict`, `Common_ThreadDiagnosticSink`, `Common_StateOwnership`, `ShadeopAbi_ParserSingleDefiner`, `_ParserNewSymbol`, `Link_CompilerCoLink`, `Shaders_BytesUnchanged` among them; one Skipped by its own condition, `LibShader_Format_rslo_lower_minor`). `ShaderCompilerImmutability`, `Shaders_BytesUnchanged`, `Oshader_Transcript` (reference unchanged) and `Compiler_*`, `Link_*`, `PluginAbi_*`, `LibShader_*`, `ShaderMetadata*`: 68 of 68. `-L architecture`: 45 of 45.
+* T047a on macOS (`tools/mutation_t047a.sh`): every baseline rc 0, every mutation rc 1, every empty input rc 1; `rslcparse` seen only in `libRSLCompile_internal.a` (`nm -gUm`).
+* The three Phase 2 mutation runs on macOS: `Link_CompilerCoLink` with `/usr/bin/true` (all four problems named, rc 1), `Compiler_HeaderStrictC17` with a C++ construct (rc 1), `Compiler_NoGit` with a git call (rc 1).
+* Not taken on macOS: the red evidence of T050/T054 (the maintainer's list omitted it; the Linux evidence stands, the failures are compile and link errors of absent names, not platform behaviour).
+* `tests/rslcompile/test_api.cpp` was clang-formatted with the repo's `.clang-format` (new file, 16 warnings before, 0 after); Linux `-L rslcompile` re-run after the format: 16 of 16.

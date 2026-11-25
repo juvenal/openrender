@@ -23,6 +23,7 @@
 #define OSHADER_PASSES_PASSMANAGER_H
 
 #include "../ir.h"
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -56,8 +57,13 @@ class CPassManager {
         // If dumpIR is true, print the IR to stderr before/after each pass.
         void run(IRModule &mod, bool dumpIR = false);
 
+        // Where the trace lines of dumpIR go (spec 043: a diagnostic record of category internal); without one they go to stderr, as
+        // they always did.
+        void setTraceSink(std::function<void(const std::string &)> sink) { traceSink_ = std::move(sink); }
+
     private:
         std::vector<std::unique_ptr<CIRPass>> passes_;
+        std::function<void(const std::string &)> traceSink_;
 };
 
 #endif // OSHADER_PASSES_PASSMANAGER_H

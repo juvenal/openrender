@@ -46,6 +46,20 @@ CDiagnosticSink *installDiagnosticSink(CDiagnosticSink *sink) {
     return installedSink.exchange(sink);
 }
 
+// The calling thread's sink, consulted before the process slot (spec 043, O-10).
+static thread_local CDiagnosticSink *threadSink = nullptr;
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	installThreadDiagnosticSink
+// Description			:	Install a sink for the calling thread, returning the thread's previous one
+// Return Value			:	The thread's previously installed sink (nullptr = none: the process sink applies)
+// Comments				:
+CDiagnosticSink *installThreadDiagnosticSink(CDiagnosticSink *sink) {
+    CDiagnosticSink *previous = threadSink;
+    threadSink = sink;
+    return previous;
+}
+
 ///////////////////////////////////////////////////////////////////////
 // Function				:	diagnosticsPrintDefault
 // Description			:	RiErrorPrint's stream rules, implemented once
@@ -84,7 +98,7 @@ static void dispatch(EErrorCode code, EDiagnosticSeverity severity, const char *
     char tmp[OS_MAX_PATH_LENGTH];
     vsnprintf(tmp, sizeof(tmp), mes, args);
 
-    CDiagnosticSink *sink = installedSink.load();
+    CDiagnosticSink *sink = threadSink != nullptr ? threadSink : installedSink.load();
     if (sink != nullptr)
         sink->report(code, severity, tmp);
     else
