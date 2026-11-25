@@ -23,7 +23,6 @@ groups:
     pages:
       - /manual/reference/sl-functions
       - /manual/reference/raytracing-in-sl
-      - /manual/reference/dso-shading
   - name: "Light and GI"
     section: /manual
     pages:
@@ -44,21 +43,48 @@ groups:
       - /manual/reference/atmosphere
       - /manual/reference/interior-and-exterior-shaders
       - /manual/reference/imager-shaders
+  - name: "Extending"
+    section: /manual
+    pages:
+      - /manual/reference/plugin-abi
+      - /manual/reference/dso-shading
+      - /manual/reference/shader-library
+      - /manual/reference/version-management
+  - name: "Tools"
+    section: /manual
+    pages:
+      - /tools/orender-wire
   - name: "Tutorials"
     section: /manual/tutorials
     pages:
       - /manual/tutorials/basics-running-openrender
+      - /manual/tutorials/raytraced-shadows
+      - /manual/tutorials/soft-raytraced-shadows
+      - /manual/tutorials/global-illumination
+      - /manual/tutorials/dispersion
       - /manual/tutorials/baketotexture
   - name: "FAQ"
     section: /faq
     pages:
       - /development/whats-wrong-with-my-render
+      - /development/faq
+      - /development/installing-on-osx
+  - name: "Development"
+    section: /development
+    pages:
+      - /development/building
+      - /development/contributing
+      - /development/markdown-guidelines
+      - /manual/reference/source-at-a-first-glance
+      - /development/releases
 search:
   - page: /manual
     group: "Section"
   - page: /manual/tutorials
     group: "Section"
   - page: /faq
+    group: "Section"
+  - page: /development
     group: "Section"
   - page: /roadmap
     group: "PBR, RSL 2.0, OSL and the architecture work"

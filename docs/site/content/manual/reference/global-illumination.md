@@ -19,10 +19,17 @@ WorldEnd
 A shader reads a saved map with
 
 ```
-color photonmap(string map, point P, normal N, ...)
+color photonmap(string map, point P [, normal N], ...)
 ```
 
-The optional `uniform float "estimator"` is the number of photons used; it defaults to `Attribute "photon" "estimator"`. Caustics are made by looking up the caustic map directly, which needs many photons (see [Caustics](#caustics)). The global map is meant for the secondary bounce: when the irradiance cache computes a new sample, the global photon map of the hit object supplies the next bounce.
+| Option | Default | Meaning |
+|---|---|---|
+| `uniform float "estimator"` | `Attribute "photon" "estimator"` of the shaded object (100) | the number of nearest photons the estimate uses |
+| `string "lookuptype"` | `"irradiance"` | the only value accepted; any other is an error |
+
+Any other option name is an error ("Unknown parameter"). `N` is accepted but not used: the estimate takes the nearest photons around `P` whatever side they arrived from.
+
+Caustics are made by looking up the caustic map directly, which needs many photons (see [Caustics](#caustics)). The global map is meant for the secondary bounce: when the irradiance cache computes a new sample, the global photon map of the hit object supplies the next bounce.
 
 {{< figs >}}
 {{< fig src="images/GI_photonmap.png" caption="A global photon map, looked up directly with photonmap()" >}}
@@ -46,7 +53,7 @@ The glass, water and dielectric models tint the photons they transmit by the sur
 
 ### Closed objects with outward normals
 
-The photon hider decides from the sign of the surface normal whether a photon enters or leaves a refracting object, and the shipped `glass` shader decides the same way. A refracting object must therefore be closed, with its normals pointing out of it. A `Sphere` already does. Where a model's normals point inward, wrap it in `ReverseOrientation`; the `teapot` model in `geometry/` is one. With inward normals the photons bend the wrong way and the caustic comes out faint and spread, with no error. Scenes written before GitHub #211 was corrected may rely on reversed normals, because the photon hider used to take the reciprocal index.
+The photon hider decides from the sign of the surface normal whether a photon enters or leaves a refracting object, and the shipped `glass` shader decides the same way. A refracting object must therefore be closed, with its normals pointing out of it. A `Sphere` already does, and so does the `teapot` model in `geometry/` since GitHub #228. Where a model's normals point inward, wrap it in `ReverseOrientation`. With inward normals the photons bend the wrong way and the caustic comes out faint and spread, with no error. Scenes written before GitHub #211 was corrected may rely on reversed normals, because the photon hider used to take the reciprocal index.
 
 {{< figs >}}
 {{< fig src="images/GI_caustic.png" caption="A glass ball on a checkered floor, lit from behind: the caustic map shows the light it focuses as a bright spot inside its shadow" >}}
@@ -69,15 +76,55 @@ color indirectdiffuse(point P, normal N, float numSamples, ...)
 float occlusion(point P, normal N, float numSamples, ...)
 ```
 
-Both either interpolate nearby cached samples or compute a new one. Optional parameters:
+Both either interpolate nearby cached samples or compute a new one. A new sample traces `numSamples` probe rays over the hemisphere above `N`; no shader runs at the hits.
 
-- `string "environmentmap"`: an environment map consulted for rays that hit nothing.
-- `"occlusion"` (output float) and `"irradiance"` (output color) return the other quantity from either call.
+- `occlusion()` only records which probe rays hit something.
+- `indirectdiffuse()` also estimates, at each hit, the global photon map of the object it hit (`Attribute "photon" "globalmap"`), scaled by that object's colour. A hit on an object with no global map adds no light. This photon-map lookup per hit makes `indirectdiffuse()` cost more than `occlusion()`.
+
+Under the interpreter (`.rslo` shaders), `indirectdiffuse()` traces no probe rays at present (GitHub #173); `.slo` shaders do.
+{.warn}
+
+A probe ray that hits nothing adds the `"environmentmap"` lookup in its direction, or `"environmentcolor"` when there is no map.
+
+Optional parameters, the same for both calls:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `"maxerror"` | `Attribute "irradiance" "maxerror"` (0.6) | how far a cached sample may be reused; 0 computes a new sample at every point |
+| `"maxpixeldist"` | `Attribute "irradiance" "maxpixeldist"` (20) | caps a sample's reuse radius, counted in micropolygon sizes |
+| `"handle"` | `Attribute "irradiance" "handle"` (none) | the cache file |
+| `"filemode"` | `Attribute "irradiance" "filemode"` (`"w"`) | how the cache file is used (below) |
+| `"coordsystem"` | `"world"` | the space the cache is stored in |
+| `"bias"` | `Attribute "trace" "bias"` | the offset of the probe rays' start |
+| `"maxdist"` | infinite | the length of the probe rays |
+| `"samplebase"` | 1 | the jitter of the probe rays' origins |
+| `"label"` | `""` | the label of the probe rays |
+| `"coneangle"` | 0 | accepted, but not used: the probes cover the whole hemisphere (GitHub #98) |
+| `"environmentmap"` | none | an environment map for the rays that hit nothing |
+| `"environmentcolor"` | black | the colour of the rays that hit nothing, when there is no map |
+| `"maxBrightness"` | 1 | `indirectdiffuse()` only: a photon-map estimate brighter than this is scaled down to it |
+| `"pointbased"`, `"filename"`, `"maxsolidangle"` (0.05) | | the point-based form (see [Point-based GI](/manual/reference/point-based-gi)) |
+
+A varying parameter with any other name is an output. The cache holds three: `"irradiance"` (color), `"occlusion"` (float) and `"environmentdir"` (vector, the average direction of the rays that hit nothing). A name the cache does not hold is an error. A uniform parameter with an unknown name is ignored with a warning.
 
 ```
 float oc;
 color ic = indirectdiffuse(P, N, 256, "occlusion", oc);
 ```
+
+### Cache files
+
+`"filemode"` (or the attribute) tells the renderer what to do with the file named by `"handle"`:
+
+| Mode | Reads the file | Adds new samples | Writes the file |
+|---|---|---|---|
+| `"r"` | yes | yes | no |
+| `"R"` | yes | no | no |
+| `"w"` | no | yes | yes |
+| `"rw"` | yes | yes | yes |
+| anything else | no | yes | no |
+
+The file is written when the frame ends. With `"R"`, a point that finds no usable cached sample gets no light and full occlusion.
 
 A single pass extrapolates and can show blocky artifacts. A second pass that reuses the cache of the first removes them; the cache file is set with `Attribute "irradiance" "handle"` and `"filemode"` (see [Attributes](/manual/reference/attributes)).
 

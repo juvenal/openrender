@@ -33,14 +33,25 @@ TrimCurve ncurves order knot min max n u v w
 - The curves of one loop connect head to tail, and the loop should be closed.
 - Trim coordinates are values of the patch's knot vectors. For a patch with knots from 0 to 1, the trim space is the unit square.
 - A point of the surface is trimmed when it lies inside an odd number of loops. A loop inside another loop is therefore an island that is drawn again.
+- Because the test counts crossings, the direction a loop runs in does not matter. Clockwise and counter-clockwise loops trim the same way.
+- `w` is a true homogeneous weight, so a loop can hold rational curves: a circular hole can be made of exact quadratic arcs rather than a polygon.
 - Each curve is turned into a polyline of 8 segments per knot span before the test.
+- Trimming removes surface and adds nothing: a trimmed hole is open, with no wall or cap along its edge.
 
 ### Trim state
 
 - `TrimCurve` is an attribute. `AttributeBegin` and `AttributeEnd` save and restore it.
 - Every `NuPatch` that follows uses the current loops, until the scope ends or a new `TrimCurve` replaces them. A new `TrimCurve` replaces the loops; it does not add to them.
-- A patch takes its trim when it is declared. Statements after the `NuPatch` do not change it.
+- To trim with several loops, give them all in one `TrimCurve`.
+- A `TrimCurve` with nine empty arrays removes the trim for the rest of the scope:
+
+```
+TrimCurve [] [] [] [] [] [] [] [] []
+```
+
+- A patch takes its loops and its sense when it is declared. Statements after the `NuPatch` do not change it, and an `ObjectInstance` of a trimmed patch keeps the loops and the sense of its definition.
 - Only `NuPatch` uses trim curves. Other primitives ignore them.
+- The RIB writer writes `TrimCurve` back out.
 
 ### The sense attribute
 
@@ -49,17 +60,29 @@ Attribute "trimcurve" "sense" ["inside"]
 Attribute "trimcurve" "sense" ["outside"]
 ```
 
-`"inside"` is the default: the region inside the loops is cut away. `"outside"` keeps only the region inside the loops. Any other value is an error and leaves the sense unchanged.
+`"inside"` is the default: the region inside the loops is cut away. `"outside"` keeps only the region inside the loops, so the same loops act as a cookie cutter; without it you would have to add a loop around the whole parameter range by hand. Any other value is an error and leaves the sense unchanged.
+
+The sense is read when the `NuPatch` is declared, not when the `TrimCurve` is, so it must be in effect at the patch.
 
 ### Malformed loops
 
-- A loop whose end does not meet its start prints a warning and is closed with a straight line.
-- A loop with a weight `w` of 0 or less prints a warning and is ignored. The other loops still apply.
+- A loop whose end does not meet its start is closed with a straight line, with a warning that names the loop:
+
+```
+RiTrimCurve loop 0 is not closed (start != end); treating as implicitly closed
+```
+
+- A loop with a weight `w` of 0 or less is ignored. The other loops still apply, and the patch is still drawn:
+
+```
+RiTrimCurve loop 0 has a control point with a non-positive weight; loop discarded
+```
+
 - Each warning is printed once per loop, however many times the patch is instanced.
 
 ## Hiders
 
-The trim test belongs to the surface, not to a hider. The reyes and zbuffer hiders apply it when they dice the patch. The raytrace hider applies it to each ray hit.
+The trim test belongs to the surface, not to a hider. It is built once per patch, when the patch is declared, and every hider uses that one test: the reyes and zbuffer hiders apply it when they dice the patch, and the raytrace hider applies it to each ray hit. The hiders cannot disagree about which side of a loop is cut.
 
 Under reyes and zbuffer, a piece of the patch that crosses a trim loop is split again, up to the eye-split limit. A piece that still crosses the loop at that limit is dropped. There is no partial coverage at a trim edge: a piece of the patch (reyes, zbuffer) or a ray hit (raytrace) is either kept or dropped, so the edge is only as smooth as the pixel samples make it.
 
@@ -186,3 +209,9 @@ The image is written to `nurbs-trim.tif` in that folder.
 
 The RIB parser does not check the `TrimCurve` array lengths against `ncurves`, `order` and `n`. A wrong count reads the wrong values instead of reporting an error. Check that `knot` holds n + order values for every curve (GitHub #217).
 {.warn}
+
+## See also
+
+- [Subdivision surfaces](/manual/reference/subdivision-surfaces): the other way to build a surface that is not a rectangle.
+- [Solid modelling (CSG)](/manual/reference/solid-csg-operations): cutting solids rather than parameter space.
+- [Blobbies](/manual/reference/blobby-implicit-surfaces): surfaces defined by fields.

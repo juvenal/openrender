@@ -3,8 +3,6 @@ title: "Examples"
 date: 2025-12-08
 ---
 
-# Examples
-
 ## Technical Examples
 
 This section covers technical examples.  Please feel free to contribute any example shaders, RIBS or DSOs (or anything else that seems useful)

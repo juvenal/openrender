@@ -1,8 +1,10 @@
 ---
 title: "Raytracing in SL"
+aliases:
+  - /manual/reference/raytracing-from-c/
 ---
 
-Objects are seen by rays according to their visibility attributes (see [Attributes](/manual/reference/attributes)).
+Objects are seen by rays according to their visibility attributes (see [Attributes](/manual/reference/attributes)). The ray-traced functions are `gather`, `trace`, `transmission`, `visibility`, `occlusion` and `indirectdiffuse`, and `environment()` and `shadow()` with the name `"raytrace"`. They work under every hider.
 
 ## gather
 
@@ -10,7 +12,22 @@ Objects are seen by rays according to their visibility attributes (see [Attribut
 gather(category, P, dir, angle, samples, ...) statement [else statement]
 ```
 
-Shoots `samples` rays in a cone of `angle` about `dir`. The first statement runs for each hit, the `else` statement for each miss. Options: `"bias"`, `"maxdist"`, `"distribution"` (`"cosine"` or `"uniform"`), `"label"`. Outputs: `"surface:<variable>"` for a global variable of the hit surface, `"ray:length"`, `"ray:direction"`.
+Shoots `samples` rays in a cone of `angle` about `dir`. The first statement runs for each hit, the `else` statement for each miss.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `"bias"` | `Attribute "trace" "bias"` | the offset of the rays' start |
+| `"maxdist"` | infinite | the longest distance a ray looks for a hit |
+| `"samplebase"` | 1 | how far the rays' origins are jittered across the micropolygon |
+| `"distribution"` | `"cosine"` | `"cosine"` or `"uniform"`; any other value is taken as `"cosine"` |
+| `"label"` | `"gather"` | the label of the rays |
+
+Any other name is an output, filled for each hit:
+
+- `"surface:<variable>"`: a global variable of the hit surface's shader, a float, colour, point, vector or normal;
+- `"ray:origin"`, `"ray:direction"` and `"ray:length"`.
+
+A name that is neither an option nor one of these outputs is an error.
 
 ```
 color totalColor = 0;
@@ -30,7 +47,7 @@ color trace(point P, vector R, ...)
 color transmission(point P1, point P2, ...)
 ```
 
-`trace` fires a ray and returns the colour it hits; options include `"bias"` and `"label"`. `transmission` returns the transmission between two points, for ray-traced shadows in a light:
+`trace` fires rays along `R` and returns the colour they hit. `transmission` returns how much light gets from `P2` to `P1` through the objects between them, for ray-traced shadows in a light:
 
 ```
 illuminate (from) {
@@ -38,13 +55,36 @@ illuminate (from) {
 }
 ```
 
-## occlusion
+Both take the same options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `"samples"` | 1 | the number of rays; the result is their average |
+| `"samplecone"` | 0 | the half-angle, in radians, of the cone the rays are spread over |
+| `"bias"` | `Attribute "trace" "bias"` | the offset of the rays' start |
+| `"sampleBase"` | 1 | how far the rays' origins are jittered across the micropolygon |
+| `"maxdist"` | infinite | `transmission` only: the longest distance looked at |
+| `"label"` | `""` | the label of the rays |
+
+`"sampleBase"` is spelled with a capital B here, unlike the `"samplebase"` of `gather()` and `occlusion()`. `trace` accepts `"maxdist"` but ignores it (GitHub #98). Any other name is an error ("Unknown parameter").
+
+## visibility and the float trace
+
+```
+float visibility(point P1, point P2)
+float trace(point P, vector R)
+```
+
+`visibility` is meant to return 1 when nothing blocks the segment from `P1` to `P2`; at present it returns 1 whether or not something is in the way (GitHub #169). The float form of `trace` returns the distance along `R` to the nearest hit. Neither takes options.
+
+## occlusion and indirectdiffuse
 
 ```
 float occlusion(point P, normal N, float samples, ...)
+color indirectdiffuse(point P, normal N, float samples, ...)
 ```
 
-See [Global illumination](/manual/reference/global-illumination). Options include `"bias"`, `"environmentmap"` and the output `"irradiance"`.
+See [Global illumination](/manual/reference/global-illumination#irradiance-and-occlusion) for their options and outputs.
 
 ## Ray information
 

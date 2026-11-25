@@ -2,9 +2,9 @@
 title: "External References"
 date: 2025-12-08
 weight: 4
+aliases:
+  - /manual/reference/using-openrender-with-maya/
 ---
-
-# External References
 
 This section contains links to external resources, specifications, and tools related to openRender.
 
@@ -16,20 +16,20 @@ This section contains links to external resources, specifications, and tools rel
 
 ## Compatible Tools
 
-- [Blender Integration](compatible-tools/blender/)
-- [Maya Integration](compatible-tools/maya/)
-- [3ds Max Integration](compatible-tools/3ds-max/)
-- [Other DCC Tools](compatible-tools/dcc-tools/)
+- Blender Integration
+- Maya Integration
+- 3ds Max Integration
+- Other DCC Tools
 
 ## Lighting Models and Techniques
 
-- [Global Illumination Techniques](lighting-models/global-illumination/)
-- [Raytracing Algorithms](lighting-models/raytracing/)
-- [Point-Based Algorithms](lighting-models/point-based/)
-- [Shadow Mapping](lighting-models/shadow-mapping/)
+- Global Illumination Techniques
+- Raytracing Algorithms
+- Point-Based Algorithms
+- Shadow Mapping
 
 ## Additional Resources
 
-- [openRender Community](community/)
-- [Third-Party Plugins](plugins/)
-- [Tutorials and Courses](tutorials/)
+- openRender Community
+- Third-Party Plugins
+- Tutorials and Courses

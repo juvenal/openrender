@@ -1,10 +1,9 @@
 ---
 title: "orender-wire — Wireframe Scene & Data-Structure Previewer"
+linkTitle: "orender-wire"
 date: 2026-05-19
 weight: 1
 ---
-
-# orender-wire — Wireframe Scene & Data-Structure Previewer
 
 `orender-wire` opens either a RenderMan RIB scene, or one of openRender's precomputed
 data-structure files, as an interactive 3-D viewer. It is a native application on macOS
@@ -16,7 +15,7 @@ The file type is always auto-detected from content, never from the filename or e
 |---|---|
 | RIB scene | any `.rib` file — drawn as a flat wireframe |
 | Photon map | `RiPhotonMap`-style photon files |
-| Irradiance cache | `Attribute "irradiance" "filename"`-style cache files |
+| Irradiance cache | cache files written through `Attribute "irradiance" "handle"` |
 | Gather cache | gather-cache files written during raytraced GI passes |
 | Point cloud | `.ptc`-style point-cloud files (e.g. baked radiosity) |
 | Brick map | `.brk`-style brick-map (3-D texture) files |
@@ -39,7 +38,7 @@ orender-wire --version
 The path may be absolute or relative to the current working directory.
 
 - `--json` runs headlessly: it prints a structured description of the file to stdout and exits,
-  opening no window and no display connection. See [Headless / `--json` mode](#headless---json-mode)
+  opening no window and no display connection. See [Headless / `--json` mode](#headless----json-mode)
   below.
 - `--type` overrides content-based auto-detection. `rib` forces RIB parsing even if the file also
   happens to match a data-structure file's magic number; `data` forces data-file handling and
@@ -211,6 +210,6 @@ it directly to `orender`.
 (not for `--help`/`--version`/`--json`). The application appears in the Dock and supports the
 standard application menu, including the **Data** menu described above.
 
-**Linux**: Requires GTK 4.20 or later, libadwaita 1.4 or later, and an OpenGL 3.3 Core-capable
+**Linux**: Requires GTK 4.10 or later, libadwaita 1.4 or later, and an OpenGL 3.3 Core-capable
 GPU for interactive viewing (again, not for headless invocations). Both Wayland and X11 display
 backends are supported automatically.

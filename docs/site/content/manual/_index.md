@@ -2,7 +2,7 @@
 title: "Documentation"
 ---
 
-These pages explain openRender's non-standard and advanced features. They do not explain the RenderMan interface itself: for that, see the RenderMan Interface Specification.
+These pages explain openRender's non-standard and advanced features. They do not explain the RenderMan interface itself: for that, see the RenderMan Interface Specification. [openRender and the RenderMan Interface Specification](/references/renderman-rispec) lists what openRender implements of it, and what it does not.
 
 - [Installing / running openRender](/manual/reference/installing-and-running)
 - [Multithreading](/manual/reference/multithreading)

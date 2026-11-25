@@ -4,11 +4,24 @@ title: "What's wrong with my render?"
 
 ## Cracks in texture-displaced surfaces
 
-Displacement driven by a texture can crack between grids when neighbouring grids filter the texture differently. Two remedies: binary dicing (`Attribute "dice" "binary" 1`), and a texture lookup with a fixed footprint, using the four-corner form of `texture()`:
+A surface displaced by a texture map can show cracks: small pinholes through which the background shows, along the edges where one grid meets the next. Each grid filters the texture over a footprint worked out from its own micropolygon size, and neighbouring grids are often diced at different rates. Where they meet, the same edge point reads slightly different texture values from the two sides, is displaced by different amounts, and the surface pulls apart.
 
-```
-#define NUMPIXELS 1024
-#define SINGLEPIX (1/NUMPIXELS)
-P += amt * texture(texname, s, t, s+SINGLEPIX, t, s, t+SINGLEPIX, s+SINGLEPIX, t+SINGLEPIX,
-                   "samples", 16) * normalize(N);
-```
+Two remedies, which can be combined:
+
+- Turn on binary dicing, which rounds the number of divisions of every grid up to a power of two, so that neighbouring grids are diced alike more often:
+
+  ```
+  Attribute "dice" "binary" [1]
+  ```
+
+- Look the texture up with a footprint of your own, using the form of `texture()` that takes the four corners of the area to filter. The footprint then no longer depends on the grid: every grid filters the same small area around a shared point. More samples smooth the lookup within that small area. From the displacement shader `texdisplace.sl`:
+
+  ```
+  #define NUMPIXELS 1024
+  #define SINGLEPIX (1/NUMPIXELS)
+  ...
+  h = float texture(texname, s, t, s+SINGLEPIX, t, s, t+SINGLEPIX, s+SINGLEPIX, t+SINGLEPIX,
+                    "samples", 16);
+  P += amt * h * normalize(N);
+  N = calculatenormal(P);
+  ```

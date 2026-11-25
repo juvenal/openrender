@@ -3,8 +3,6 @@ title: "RenderMan RiSpec"
 date: 2026-08-29
 ---
 
-# openRender and the RenderMan Interface Specification
-
 openRender targets **RenderMan Interface Specification version 3.2**. This
 page says what that means in practice: which of the spec's optional
 capabilities are present, which are partial, and which are not there at all —
@@ -20,14 +18,14 @@ The list below is that vocabulary, with an honest status against each entry.
 
 | Capability | Status | Notes |
 |---|---|---|
-| Solid Modeling | **Yes** | `SolidBegin`/`SolidEnd`, all three set operations, arbitrarily nested. Any primitive can be an operand. See [Solid CSG Operations](../../manual/reference/solid-csg-operations/). |
+| Solid Modeling | **Yes** | `SolidBegin`/`SolidEnd`, all three set operations, arbitrarily nested. Implicit surfaces, DSO geometry, points, curves and object instances cannot be operands. See [Solid CSG Operations](../../manual/reference/solid-csg-operations/). |
 | Level of Detail | **Yes** | `Detail`, `DetailRange`, `RelativeDetail`, with fade across the transition bands. |
 | Motion Blur | **Yes** | Transformation and deformation motion. Two motion samples. Camera rotation is interpolated along the arc, not the chord. The z-buffer hider does no time sampling. |
 | Depth of Field | **Yes** | `DepthOfField`, with concentric-disk lens sampling shared by both camera hiders. |
 | Special Camera Projections | **No** | `Projection` accepts `"perspective"` and `"orthographic"` only. Anything else is an error. |
 | Displacements | **Yes** | `Displacement` with displacement bounds; on by default for the ray-tracer too. |
 | Spectral Colors | **No** | `ColorSamples` is accepted and stored but nothing reads it — colour is three components throughout. A scene using it renders as though it had not. |
-| Volume Shading | **Yes** | `Atmosphere` modifies camera rays. `Interior` and `Exterior` attenuate the rays a surface shader spawns with `trace()`, `gather()`, `transmission()` and ray-traced `shadow()`, once per ray segment, with the shader of the side of the spawning surface the ray leaves into. See [Solid CSG Operations](../../manual/reference/solid-csg-operations/#interior--exterior-shading). |
+| Volume Shading | **Yes** | `Atmosphere` modifies camera rays. `Interior` and `Exterior` attenuate the rays a surface shader spawns with `trace()`, `gather()`, `transmission()` and ray-traced `shadow()`, once per ray segment, with the shader of the side of the spawning surface the ray leaves into. See [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders). |
 | Ray Tracing | **Yes** | Full ray-trace hider plus the RSL `trace`, `gather` and `occlusion` families. See [Raytracing in SL](../../manual/reference/raytracing-in-sl/). |
 | Global Illumination | **Yes** | Photon mapping, point-based occlusion and colour bleeding, irradiance caching. See [Global Illumination](../../manual/reference/global-illumination/). |
 | Area Light Sources | **Yes** | `AreaLightSource` binds the geometry in its block as the emitter: the light shader runs once per sample on a point of that geometry and the samples are averaged, on every camera hider, with the interpreter and the JIT. Polygons, meshes, subdivision surfaces, the quadrics, patches and NURBS can emit. See [Area Lights](../../manual/reference/area-lights/). |
@@ -71,8 +69,6 @@ option to flip the pair — see the blobby page.
 
 - **Trace subsets.** `trace()` and the ray-tracing built-ins ignore the
   `subset` parameter.
-- **OpenEXR texture input.** EXR output works; the texture system cannot read
-  EXR back in.
 - **Patch crack stitching.** Currently mitigated through displacement bounds
   rather than stitched.
 

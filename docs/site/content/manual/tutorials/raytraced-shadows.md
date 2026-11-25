@@ -3,26 +3,39 @@ title: "Raytraced Shadows"
 date: 2025-12-08
 ---
 
-# Raytraced Shadows
+A shadow map needs a pass of its own to render the map before the image. A ray-traced shadow needs no extra pass: the light traces a ray from each shaded point towards itself and looks for something in the way. The cost is paid at every shaded point instead, so a well-made shadow map is usually the faster of the two.
 
-In general, shadow mapped shadows are faster if generated correctly. The disadvantage of creating shadows with shadow mapping is the need for a separate shadow map generation.
+## Which objects cast shadows
 
-To make sure an object casts shadows, you need to set the visibility attribute:
-
-```
-Attribute "visibility" "transmission" "opaque|Os|shader|transparent"
-```
-
-The default value of this attribute is `transparent`. This means by default no object will cast any shadows. opaque means the object will cast a completely opaque shadow. Os means the shadow opacity will be determined from the opacity attribute and finally, shader means the surface shader will be executed to find the shadow opacity. Notice that shader is naturally slower than the other alternatives that don't require shader execution.
-
-In order to compute the amount of visibility between two points, you may use the transmission function, which returns the visibility between two points.
-
-You can also use the shadow function within illuminate or solar constructs with "raytrace" as the shadow map name to figure out the visibility of the query point using raytracing.
-
-The following RIB file demonstrates the raytraced shadows using the shadowdistant light source:
+Only objects that are visible to transmission rays block them:
 
 ```
-Display "shadow.tif" "framebuffer" "rgb"
+Attribute "visibility" "int transmission" [1]
+```
+
+The default is 0, so no object casts a ray-traced shadow until you turn this on for it.
+
+How much light a blocking object lets through is set by `Attribute "shade" "string transmissionhitmode"`:
+
+- `"primitive"` (the default): the object's opacity is the `Opacity` attribute. No shader runs.
+- `"shader"`: the object's surface shader runs at the hit, and its `Oi` is the opacity. This is slower, but it is the only way for a per-vertex `Os`, or an opacity the shader computes, to reach the shadow. Lights do not run inside that shader, so only the opacity it computes matters.
+
+## Tracing a shadow from a shader
+
+Two calls trace shadow rays:
+
+- `shadow()`, called inside a light's `illuminate` or `solar` block with `"raytrace"` as the map name, returns how much of the light is blocked at the point it is given (usually `Ps`).
+- `transmission(Psource, Pdest)` returns the colour of the light that gets from one point to the other.
+
+The shipped `shadowdistant` light does the first: when its `shadowname` parameter is `"raytrace"`, it multiplies its light by `1 - shadow("raytrace", Ps)`.
+
+## An example
+
+The first frame of the scene, `raytraced-shadows.rib`:
+
+```
+Format 400 300 1
+Display "raytraced-shadow-opaque.tif" "file" "rgb"
 Projection "perspective" "fov" 45
 PixelSamples 2 2
 PixelFilter "catmull-rom" 3 3
@@ -30,36 +43,33 @@ Translate 0 0 10
 Rotate 80 1 0 0
 Rotate 80 0 0 1
 WorldBegin
-LightSource "shadowdistant" 1 "from" [0 0 0] "to" [0 0 1] "shadowname" "raytrace" "intensity" 0.6
-LightSource "ambientlight" 2 "intensity" 0.2
-Surface "matte"
-Polygon "P" [-5 -5 1 5 -5 1 5 5 1 -5 5 1]
-Translate 0 0 -1
-Rotate 40 -1 -1 -1
-Scale 2 2 2
-Attribute "visibility" "transmission" "opaque"
-Polygon "P" [-1 -1 0 1 -1 0 1 1 0 -1 1 0]
+  LightSource "shadowdistant" 1 "point from" [0 0 0] "point to" [0 0 1] "string shadowname" ["raytrace"] "float intensity" [0.6]
+  LightSource "ambientlight" 2 "float intensity" [0.2]
+  Surface "matte"
+  Polygon "P" [-5 -5 1  5 -5 1  5 5 1  -5 5 1]
+  Translate 0 0 -1
+  Rotate 40 -1 -1 -1
+  Scale 2 2 2
+  Attribute "visibility" "int transmission" [1]
+  Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
 WorldEnd
 ```
 
-It generates the following image:
+The floor does not need `transmission`: nothing lies behind it. The square above it casts a solid shadow.
 
-![Raytraced shadow example showing a polygon casting shadow using shadowdistant light source with 'raytrace' shadow name](/openrender/static/images/Shadow1.jpg)
-
-Notice that shadowdistant uses the shadow call with "raytrace" as the shadow name. If you change:
+The second frame gives the square a different opacity at each corner and asks for its shader to run at shadow hits. Its last lines become:
 
 ```
-Attribute "visibility" "transmission" "opaque"
-Polygon "P" [-1 -1 0 1 -1 0 1 1 0 -1 1 0]
+Attribute "visibility" "int transmission" [1]
+Attribute "shade" "string transmissionhitmode" ["shader"]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0] "Os" [1 0 0  0 1 0  1 1 0  0 0 1]
 ```
 
-to
+The `matte` shader sets `Oi` to the interpolated `Os`, so the shadow takes on the colours of the light that the square lets through. In the default `"primitive"` mode the per-vertex `Os` would be ignored and the shadow would be solid again.
 
-```
-Attribute "visibility" "transmission" "shader"
-Polygon "P" [-1 -1 0 1 -1 0 1 1 0 -1 1 0] "Os" [1 0 0 0 1 0 1 1 0 0 0 1]
-```
+{{< figs >}}
+{{< fig src="images/scenes/raytraced-shadow-opaque.png" caption="An opaque square casts a ray-traced shadow from the shadowdistant light" >}}
+{{< fig src="images/scenes/raytraced-shadow-opacity.png" caption="Per-vertex Os with transmissionhitmode set to shader colours the shadow" >}}
+{{< /figs >}}
 
-You should get the following picture:
-
-![Raytraced shadow example with shader-based transmission showing transparency effects](/openrender/static/images/Shadow2.jpg)
+To soften the edge of the shadow, see [Soft Raytraced Shadows](/manual/tutorials/soft-raytraced-shadows).
