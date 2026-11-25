@@ -1,25 +1,27 @@
 ---
-title: "DSO Shading"
-date: 2025-12-10
+title: "DSO shading"
 ---
 
-# DSO Shading
+Shader DSO operands are C/C++ functions in a shared library that a shader calls as if they were built in. Include `shadeop.h` and declare a table of the functions the library provides:
 
-Placeholder content for DSO shading documentation.
+```
+SHADEOP_TABLE(myfun) = {
+    {"float myfun_f(vector)", "myinit_f", "mycleanup_f"},
+    {"vector myfun_v(float,float,float)", "", ""},
+    {""}
+};
+```
 
-## Plug-in versions
+Each row is a prototype, the name of its init function and the name of its cleanup function (`""` for none); an empty row ends the table. Several rows can implement the same name with different prototypes.
 
-Shader DSO operands declare an interface version, and the renderer checks it when it
-loads the module. The versioning rules, the per-thread data added in shadeop 1.1.0 and
-the warning an unversioned module receives are on the [Plug-in ABI](../plugin-abi/) page.
+```
+SHADEOP_INIT(fn)      /* void *fn(int ctx, void *texturectx) */
+SHADEOP(fn)           /* void fn(void *initdata, int argc, void *argv[]) */
+SHADEOP_CLEANUP(fn)   /* void fn(void *initdata) */
+```
 
-## DSO operands in JIT (`.slo`) shaders
+- The init function's result is the opaque handle passed to the function and to the cleanup; a row with no init function gets a NULL handle.
+- `argv[0]` points to the return value; for a void function it is unused and the arguments start at `argv[1]`.
+- One library can hold several operands. Every library in the search directories is scanned for the name.
 
-A shader compiled with `oshader --jit` can call a DSO operand in the same way as an interpreter
-(`.rslo`) shader; the image is the same. Compile it with the directory of the operand's module on
-the search path of `oshader` (`oshader --jit -I <module directory> shader.sl`). When the renderer
-loads the shader it looks every operand up again, so the module must be on the procedural search
-path of the render. If an operand is missing, the renderer warns that it failed to locate the DSO
-function and uses the shader's `.rslo` instead, which reports the missing operand as before; keep
-both formats of a shader if it may be rendered without its module. A `.slo` that calls an operand
-needs a renderer new enough to read its format; every other `.slo` is unchanged.
+The compiler finds the libraries through `oshader -I <dir>`, the renderer through the procedural search path (`Option "searchpath" "procedural"`).

@@ -1,0 +1,32 @@
+{{- /* The sidebar, the pager, the crumbs and the search list all come from one ordered file, data/nav.yaml:
+  groups:          # sidebar order; prev/next follow it across groups
+    - name: Group name
+      section: /path/of/the/index/page   # the crumb link, and the menu entry marked current
+      pages: [/path/of/page, ...]
+  search:          # extra search entries besides the sidebar pages (section indexes, standalone pages)
+    - page: /path
+      group: Label shown under the title
+  Returns a dict: groups (name, pages), flat (page, group, section). */ -}}
+{{- $groups := slice -}}
+{{- $flat := slice -}}
+{{- with partial "viewport/nav-data.html" . -}}
+  {{- range .groups -}}
+    {{- $g := . -}}
+    {{- $sec := "" -}}
+    {{- with .section -}}
+      {{- $sec = site.GetPage . -}}
+      {{- if not $sec -}}{{- errorf "viewport nav: group %q: section %q is not a page" $g.name . -}}{{- end -}}
+    {{- end -}}
+    {{- $pages := slice -}}
+    {{- range .pages -}}
+      {{- with site.GetPage . -}}
+        {{- $pages = $pages | append . -}}
+        {{- $flat = $flat | append (dict "page" . "group" $g.name "section" $sec) -}}
+      {{- else -}}
+        {{- errorf "viewport nav: group %q: %q is not a page" $g.name . -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $groups = $groups | append (dict "name" .name "pages" $pages) -}}
+  {{- end -}}
+{{- end -}}
+{{- return dict "groups" $groups "flat" $flat -}}

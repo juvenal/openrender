@@ -1,0 +1,14 @@
+{{- /* The "On this page" list: the page's h2 headings that carry an id, in order.
+  Shown when the page has at least params.viewport.toc_min of them (default 2); front matter "toc: false" hides it,
+  "toc: true" shows it whatever the count. The label is params.toc_label (default "On this page"). */ -}}
+{{- $items := findRESubmatch `(?s)<h2 id="([^"]+)"[^>]*>(.*?)</h2>` .Content -}}
+{{- $min := site.Params.viewport.toc_min | default 2 -}}
+{{- $show := ge (len $items) $min -}}
+{{- with .Params.toc }}{{ $show = true }}{{ end -}}
+{{- if eq .Params.toc false }}{{ $show = false }}{{ end -}}
+{{- if and $show $items -}}
+{{- $label := site.Params.toc_label | default "On this page" -}}
+<nav class="toc" aria-label="{{ $label }}"><p class="group">{{ $label }}</p><ul>
+{{- range $items }}<li><a href="#{{ index . 1 }}">{{ index . 2 | plainify | safeHTML }}</a></li>{{ end -}}
+</ul></nav>
+{{- end -}}

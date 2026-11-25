@@ -1,0 +1,33 @@
+{{- /* The documentation layout: the grouped sidebar, then the article (crumbs, title, content, previous/next),
+  then the "On this page" list. */ -}}
+{{- $page := . -}}
+{{- $nav := partialCached "viewport/nav.html" site "viewport-nav" -}}
+{{- $here := partial "viewport/position.html" (dict "page" . "nav" $nav) -}}
+<div class="docs">
+<details class="side" open>
+<summary>{{ site.Params.sidebar.summary | default "All pages" }}</summary>
+<nav aria-label="{{ site.Params.sidebar.label | default "Pages" }}">
+{{ range $nav.groups -}}
+<p class="group">{{ .name }}</p>
+<ul>
+{{ range .pages -}}
+<li><a href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}"{{ if .Eq $page }} aria-current="page"{{ end }}>{{ .LinkTitle }}</a></li>
+{{ end -}}
+</ul>
+{{ end -}}
+</nav>
+</details>
+<main class="content">
+<article>
+{{ if $here.listed }}<p class="crumbs">{{ with $here.section }}<a href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}">{{ .LinkTitle }}</a> / {{ end }}{{ $here.group }}</p>
+{{ end -}}
+<h1>{{ .Title }}</h1>
+{{ .Content }}
+{{ if or $here.prev $here.next }}<nav class="pager" aria-label="Previous and next page">
+{{- with $here.prev }}<a class="prev" href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}"><span>← Previous</span>{{ .LinkTitle }}</a>{{ end -}}
+{{- with $here.next }}<a class="next" href="{{ partial "viewport/rel.html" (dict "from" $page "to" .RelPermalink) }}"><span>Next →</span>{{ .LinkTitle }}</a>{{ end -}}
+</nav>{{ end }}
+</article>
+{{ partial "viewport/toc.html" . }}
+</main>
+</div>

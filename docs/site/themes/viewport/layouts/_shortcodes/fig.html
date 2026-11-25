@@ -1,0 +1,6 @@
+{{- /* One figure: src (a page resource, or a path under static/ as relURL takes it), caption, optional alt (defaults to the caption). */ -}}
+{{- $src := .Get "src" -}}
+{{- with .Page.Resources.Get $src }}{{ $src = .RelPermalink }}{{ else }}{{ $src = $src | relURL }}{{ end -}}
+{{- $src = partial "viewport/rel.html" (dict "from" .Page "to" $src) -}}
+{{- $cap := .Get "caption" -}}
+<figure><img src="{{ $src }}" alt="{{ .Get "alt" | default $cap }}"><figcaption>{{ $cap }}</figcaption></figure>

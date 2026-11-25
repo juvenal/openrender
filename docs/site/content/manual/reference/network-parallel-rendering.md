@@ -1,18 +1,29 @@
 ---
-title: "Network Parallel Rendering"
-date: 2025-12-10
+title: "Network parallel rendering"
 ---
 
-# Network Parallel Rendering
+Several computers can render one frame: a client sends the job and servers render it.
 
-Placeholder content for network parallel rendering documentation.
+Start a server on each machine (the default port is 24666):
 
-## Determinism across processes
+```
+orender -r [port]
+```
 
-A render split over processes (`orender -P:n`) or network servers produces the same image as a
-single-process render: the samples of a pixel are keyed by the pixel's absolute raster position
-and the frame, not by which process or bucket renders it (see
-[Options](../options/#sampling-options)). Global illumination is deterministic too (spec 040):
-a server sends the irradiance records it made, the client commits them in a canonical order, and
-the cache file written by a `-P:n` render equals the one a single process writes.
+Render on the servers from the client:
 
+```
+orender -s server1:port1,server2:port2,... scene.rib
+```
+
+A server that cannot find a file it needs (RIB, shader, texture, ...) fetches it from the client into a temporary directory, which is deleted at the end of the render.
+
+## Local processes
+
+Render with `n` local processes (at most 8):
+
+```
+orender -P:n scene.rib
+```
+
+Threads (`-t:n`, see [Multithreading](/manual/reference/multithreading)) are the other way to use several cores.

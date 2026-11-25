@@ -1,170 +1,188 @@
 ---
-title: "NURBS Trim Curves"
-date: 2026-08-29
+title: "NURBS and trim curves"
 ---
 
-# NURBS Trim Curves
+`NuPatch` draws a non-uniform rational B-spline (NURBS) surface. `TrimCurve` cuts regions out of it. You describe closed loops of 2D curves in the surface's (u,v) parameter space, and the part of the surface inside the loops is not drawn. The attribute `"trimcurve" "sense"` keeps the inside and drops the rest.
 
-A NURBS patch is always a rectangle in its own parameter domain. `TrimCurve`
-is how you cut pieces out of it: closed loops drawn in that `(u, v)` domain
-mark regions the renderer discards, so a flat rectangle can become a panel
-with a window in it, a washer, or a shape with a scalloped edge — without
-changing a single control point.
-
-Trim curves apply to `NuPatch` only, which is the primitive that has a NURBS
-parameter domain to draw them in. They are one of the capabilities the spec
-gives a `##CapabilitiesNeeded` name to.
-
-## The `TrimCurve` statement
+## NuPatch
 
 ```
-TrimCurve [ ncurves ] [ order ] [ knot ] [ min ] [ max ] [ n ] [ u ] [ v ] [ w ]
+NuPatch nu uorder uknot umin umax nv vorder vknot vmin vmax ...parameterlist...
 ```
 
-Every array is a flat concatenation, which is what makes this statement look
-worse than it is. Read it as three nested levels:
+- `nu` and `nv` are the control-point counts in u and v. `uorder` and `vorder` are the orders (degree + 1).
+- `uknot` and `vknot` are the knot vectors.
+- Give the control points as `"P"` (x y z) or `"Pw"` (homogeneous x y z w).
+- `umin`, `umax`, `vmin` and `vmax` are read but not applied. The whole range of the knot vectors is drawn.
 
-- **Loops.** The number of loops is however many entries `ncurves` has. Each
-  entry says how many curves make up that loop.
-- **Curves.** `order`, `min`, `max` and `n` have one entry per *curve*,
-  concatenated across all loops in order. `n` is that curve's control-point
-  count, `order` its B-spline order (degree + 1), and `min`/`max` the
-  parametric range actually used.
-- **Control points and knots.** `u`, `v` and `w` are the rational control
-  points, `n` of them per curve, concatenated. `knot` holds `n + order` knots
-  per curve, likewise concatenated.
+## TrimCurve
 
-The curves in one loop join head to tail: the last point of one is the first
-point of the next, and the last point of the last curve closes back onto the
-first point of the first. A loop is a closed contour, not a stroke.
+```
+TrimCurve ncurves order knot min max n u v w
+```
 
-`w` is a genuine homogeneous weight, so the loop can contain exact conic
-sections — a circular hole is four rational quadratic arcs, not a many-sided
-polygon approximation.
+| Array | Length | Meaning |
+|---|---|---|
+| `ncurves` | one per loop | The number of curves in each loop. The length of this array is the number of loops. |
+| `order` | one per curve | The order of each curve. Order 2 is a polyline. |
+| `knot` | n + order per curve | The knot vectors of all curves, one after the other. |
+| `min`, `max` | one per curve | The parameter range of each curve that is used. |
+| `n` | one per curve | The number of control points of each curve. |
+| `u`, `v`, `w` | n per curve | The control points of all curves, one after the other. |
 
-A minimal example: one loop, one curve, five control points forming a
-rectangle in parameter space, punching a hole through a patch.
+- The curves of one loop connect head to tail, and the loop should be closed.
+- Trim coordinates are values of the patch's knot vectors. For a patch with knots from 0 to 1, the trim space is the unit square.
+- A point of the surface is trimmed when it lies inside an odd number of loops. A loop inside another loop is therefore an island that is drawn again.
+- Each curve is turned into a polyline of 8 segments per knot span before the test.
+
+### Trim state
+
+- `TrimCurve` is an attribute. `AttributeBegin` and `AttributeEnd` save and restore it.
+- Every `NuPatch` that follows uses the current loops, until the scope ends or a new `TrimCurve` replaces them. A new `TrimCurve` replaces the loops; it does not add to them.
+- A patch takes its trim when it is declared. Statements after the `NuPatch` do not change it.
+- Only `NuPatch` uses trim curves. Other primitives ignore them.
+
+### The sense attribute
+
+```
+Attribute "trimcurve" "sense" ["inside"]
+Attribute "trimcurve" "sense" ["outside"]
+```
+
+`"inside"` is the default: the region inside the loops is cut away. `"outside"` keeps only the region inside the loops. Any other value is an error and leaves the sense unchanged.
+
+### Malformed loops
+
+- A loop whose end does not meet its start prints a warning and is closed with a straight line.
+- A loop with a weight `w` of 0 or less prints a warning and is ignored. The other loops still apply.
+- Each warning is printed once per loop, however many times the patch is instanced.
+
+## Hiders
+
+The trim test belongs to the surface, not to a hider. The reyes and zbuffer hiders apply it when they dice the patch. The raytrace hider applies it to each ray hit.
+
+Under reyes and zbuffer, a piece of the patch that crosses a trim loop is split again, up to the eye-split limit. A piece that still crosses the loop at that limit is dropped. There is no partial coverage at a trim edge: a piece of the patch (reyes, zbuffer) or a ray hit (raytrace) is either kept or dropped, so the edge is only as smooth as the pixel samples make it.
+
+## Example
+
+{{< figs >}}
+{{< fig src="images/nurbs-trim.png" caption="Left: a star-shaped trim loop with the default sense. Right: the same loop with sense \"outside\"." alt="Two bent orange and blue NURBS sheets; a star is cut out of the left one and only the star of the right one is kept" >}}
+{{< /figs >}}
+
+The right sheet of the image:
 
 ```
 AttributeBegin
-    TrimCurve [1] [2] [0 0 1 2 3 4 4] [0] [4] [5]
-      [0.243333 0.423333 0.423333 0.243333 0.243333]
-      [0.07     0.07     0.23     0.23     0.07    ]
-      [1        1        1        1        1       ]
-    NuPatch ...
+  Translate 1.4 0 0
+  Color [0.15 0.45 0.9]
+  Attribute "trimcurve" "sense" ["outside"]
+  TrimCurve [1] [2] [0 0 1 2 3 4 5 6 7 8 9 10 10] [0] [10] [11]
+    [0.5 0.4236 0.1957 0.3764 0.3119 0.5 0.6881 0.6236 0.8043 0.5764 0.5]
+    [0.82 0.6052 0.5989 0.4598 0.2411 0.37 0.2411 0.4598 0.5989 0.6052 0.82]
+    [1 1 1 1 1 1 1 1 1 1 1]
+  NuPatch 4 4 [0 0 0 0 1 1 1 1] 0 1 4 4 [0 0 0 0 1 1 1 1] 0 1
+    "Pw" [
+      -1.2 -1.3 0 1   -0.4 -1.3 -0.7 1   0.4 -1.3 -0.7 1   1.2 -1.3 0 1
+      -1.2 -0.43 0 1  -0.4 -0.43 -0.7 1  0.4 -0.43 -0.7 1  1.2 -0.43 0 1
+      -1.2 0.43 0 1   -0.4 0.43 -0.7 1   0.4 0.43 -0.7 1   1.2 0.43 0 1
+      -1.2 1.3 0 1    -0.4 1.3 -0.7 1    0.4 1.3 -0.7 1    1.2 1.3 0 1
+    ]
 AttributeEnd
 ```
 
-Note the first and last control points repeat: the loop is drawn closed.
+The loop is one order-2 curve with 11 points, the last equal to the first. It needs 11 + 2 = 13 knots. The patch is a bicubic sheet bent toward the camera, with knots from 0 to 1, so the star is centred at (0.5, 0.5).
 
-## Scope, replacement, and removal
+## Recreate this image
 
-`TrimCurve` is **attribute state**, not a modifier bolted onto the next
-statement. It is set inside the current attribute scope, inherited by nested
-scopes, and applies to every `NuPatch` issued while it is in scope — one
-`TrimCurve` can trim a dozen patches.
+The scene uses the raytrace hider and the shipped `plastic`, `matte`, `ambientlight` and `distantlight` shaders, so there is nothing to compile. It is rendered with raytrace because under reyes the right-hand sheet disappears (see the limitations below).
 
-Two consequences worth knowing:
-
-- A second `TrimCurve` in the same scope **replaces** the first rather than
-  adding to it. To trim with several loops, put them all in one statement.
-- `TrimCurve [] [] [] [] [] [] [] [] []` — nine empty arrays — removes
-  trimming for the rest of the scope. Closing the
-  `AttributeBegin`/`AttributeEnd` block does the same.
+The scene, `nurbs-trim.rib`:
 
 ```
-AttributeBegin
-    TrimCurve ...loops...
-    NuPatch ...        # trimmed
-    NuPatch ...        # also trimmed, same loops
-AttributeEnd
-NuPatch ...            # untrimmed again
+##RenderMan RIB-Structure 1.0
+version 3.03
+# Two copies of one bent bicubic NURBS sheet with the same star-shaped trim loop.
+# Left: the default trim sense ("inside"): the star is cut out of the sheet.
+# Right: Attribute "trimcurve" "sense" ["outside"]: only the star is kept.
+# Meant for the raytrace hider.
+Hider "raytrace"
+Display "nurbs-trim.tif" "file" "rgb"
+Format 640 480 1
+PixelSamples 4 4
+ShadingRate 1
+Projection "perspective" "fov" 40
+Translate 0 0 6
+
+WorldBegin
+  LightSource "ambientlight" 1 "intensity" [0.15]
+  LightSource "distantlight" 2 "intensity" [0.9] "from" [-2 3 -4] "to" [0 0 0]
+  LightSource "distantlight" 3 "intensity" [0.3] "from" [3 1 -2] "to" [0 0 0]
+
+  # Back wall, seen through the cut-out star
+  AttributeBegin
+    Color [0.6 0.6 0.65]
+    Surface "matte"
+    Polygon "P" [-6 -5 2  6 -5 2  6 5 2  -6 5 2]
+  AttributeEnd
+
+  Sides 2
+  Surface "plastic"
+
+  # Left sheet: default sense, the star is cut away
+  AttributeBegin
+    Translate -1.4 0 0
+    Color [0.9 0.45 0.1]
+    TrimCurve [1] [2] [0 0 1 2 3 4 5 6 7 8 9 10 10] [0] [10] [11]
+      [0.5 0.4236 0.1957 0.3764 0.3119 0.5 0.6881 0.6236 0.8043 0.5764 0.5]
+      [0.82 0.6052 0.5989 0.4598 0.2411 0.37 0.2411 0.4598 0.5989 0.6052 0.82]
+      [1 1 1 1 1 1 1 1 1 1 1]
+    NuPatch 4 4 [0 0 0 0 1 1 1 1] 0 1 4 4 [0 0 0 0 1 1 1 1] 0 1
+      "Pw" [
+        -1.2 -1.3 0 1   -0.4 -1.3 -0.7 1   0.4 -1.3 -0.7 1   1.2 -1.3 0 1
+        -1.2 -0.43 0 1  -0.4 -0.43 -0.7 1  0.4 -0.43 -0.7 1  1.2 -0.43 0 1
+        -1.2 0.43 0 1   -0.4 0.43 -0.7 1   0.4 0.43 -0.7 1   1.2 0.43 0 1
+        -1.2 1.3 0 1    -0.4 1.3 -0.7 1    0.4 1.3 -0.7 1    1.2 1.3 0 1
+      ]
+  AttributeEnd
+
+  # Right sheet: sense "outside", only the star is kept
+  AttributeBegin
+    Translate 1.4 0 0
+    Color [0.15 0.45 0.9]
+    Attribute "trimcurve" "sense" ["outside"]
+    TrimCurve [1] [2] [0 0 1 2 3 4 5 6 7 8 9 10 10] [0] [10] [11]
+      [0.5 0.4236 0.1957 0.3764 0.3119 0.5 0.6881 0.6236 0.8043 0.5764 0.5]
+      [0.82 0.6052 0.5989 0.4598 0.2411 0.37 0.2411 0.4598 0.5989 0.6052 0.82]
+      [1 1 1 1 1 1 1 1 1 1 1]
+    NuPatch 4 4 [0 0 0 0 1 1 1 1] 0 1 4 4 [0 0 0 0 1 1 1 1] 0 1
+      "Pw" [
+        -1.2 -1.3 0 1   -0.4 -1.3 -0.7 1   0.4 -1.3 -0.7 1   1.2 -1.3 0 1
+        -1.2 -0.43 0 1  -0.4 -0.43 -0.7 1  0.4 -0.43 -0.7 1  1.2 -0.43 0 1
+        -1.2 0.43 0 1   -0.4 0.43 -0.7 1   0.4 0.43 -0.7 1   1.2 0.43 0 1
+        -1.2 1.3 0 1    -0.4 1.3 -0.7 1    0.4 1.3 -0.7 1    1.2 1.3 0 1
+      ]
+  AttributeEnd
+WorldEnd
 ```
 
-## Multiple loops, and which side is discarded
-
-With several loops, a point is kept or discarded by an **odd-crossing count**
-composed across all of them. Cast a ray from the sample point in parameter
-space and count how many loop edges it crosses: an odd total means the point
-is enclosed. Nested loops therefore alternate — an outer loop cuts a hole, a
-loop inside it restores an island, a third inside that cuts a hole in the
-island — and this happens automatically from the winding rule, with no
-"this loop is additive" flag to set.
-
-Because it is a crossing count and not an area test, loop orientation does not
-matter. Clockwise and counter-clockwise loops behave identically.
-
-By default the enclosed region is what gets **discarded**, which is the
-RenderMan Interface behaviour: a loop punches a hole. openRender adds a
-non-standard attribute to invert that:
+Save the scene in an empty folder. From that folder, with `R` set to the root of a built openRender checkout, render it:
 
 ```
-Attribute "trimcurve" "string sense" [ "inside" ]     # default: hole
-Attribute "trimcurve" "string sense" [ "outside" ]    # cookie cutter
+R=/path/to/openrender
+export SHADERS=".:$R/build/shaders"
+export DISPLAYS="$R/build/src/display/file"
+$R/build/src/orender/orender nurbs-trim.rib
 ```
 
-With `"outside"`, the enclosed region survives and everything else is thrown
-away — the same loops become a cookie cutter. The spec offers no way to
-express this; without the attribute you would have to author the complement by
-hand, wrapping an extra loop around the whole parameter domain, which is both
-tedious and easy to get subtly wrong. See
-[Attributes](../attributes/#trim-curve-attributes).
+The image is written to `nurbs-trim.tif` in that folder.
 
-The sense is read when the patch mesh is built, so it must be in scope
-alongside the `NuPatch`, not merely alongside the `TrimCurve`.
+## Known limitations
 
-## What happens to malformed loops
+- `umin`, `umax`, `vmin` and `vmax` of `NuPatch` are not applied.
+- Trim edges have no partial coverage: each piece of the patch or ray hit is kept or dropped.
+- Under reyes, a part of a patch that the trim keeps can disappear when it lies between the points the dicer probes: the sense `"outside"` sheet of the sample renders nothing (GitHub #216). `Attribute "dice" "numprobes" [16 16]` on the patch works around it; the raytrace hider is not affected.
+- Under reyes, sharp corners of a trim loop can get small rectangular notches, because a piece still crossing the loop at the eye-split limit is dropped; raytrace draws them clean (GitHub #223).
+- Curves are flattened at a fixed 8 segments per knot span. A tight curve with few spans is drawn as a coarse polygon.
 
-Trim data is authored by exporters and hand-edited more often than it should
-be, so the failure modes are diagnosed rather than silently rendered:
-
-- **A control point with a non-positive weight** makes the rational curve
-  meaningless. That loop is discarded with a warning naming its index; the
-  remaining loops still trim, and the patch still renders.
-- **A loop whose first and last points do not coincide** is treated as
-  implicitly closed — the classification wraps from the last flattened vertex
-  back to the first — with a warning naming the loop. This is a repair, not a
-  rejection, because an almost-closed loop is nearly always an export rounding
-  artefact rather than an intent.
-
-Neither case aborts the render, and neither leaves the patch untrimmed by
-accident.
-
-## How it interacts with the rest of the renderer
-
-The inside/outside classification is built **once per patch mesh**, from the
-loops in scope, and flattened to polylines at that point. Both the REYES and
-ray-trace tessellation paths then consult the same shared test — the REYES
-dicer at `CPatch::dice()` and the ray-tracer through `CTesselationPatch`. The
-two hiders cannot disagree about which side of a loop is trimmed, because
-there is only one test and one flattening.
-
-That sharing is also why trimmed patches behave normally everywhere else:
-
-- **Instancing.** An `ObjectInstance` of a trimmed patch reuses the template's
-  already-built classification rather than re-deriving it from whatever
-  attribute state happens to be current at instantiation time. A trimmed
-  object instanced under a different `trimcurve` sense keeps the sense it was
-  defined with.
-- **CSG.** A trimmed `NuPatch` works as a solid operand like any other
-  primitive.
-- **RIB round-trip.** `TrimCurve` survives `orender -rib` unchanged.
-
-## Limitations
-
-- **`NuPatch` only.** Trim curves have no meaning on primitives without a
-  NURBS parameter domain, and are not applied to them.
-- **The loops are flattened to polylines** for classification. The flattening
-  is fine enough that it is not visible at ordinary framings, but a trim edge
-  is not analytically exact the way the patch surface itself is; a very tight
-  close-up on a curved trim edge can show faceting.
-- **Trimming removes geometry; it does not add an edge surface.** A trimmed
-  hole is a hole, not a bevelled or capped one.
-
-## See also
-
-- [Attributes](../attributes/#trim-curve-attributes) — `"trimcurve" "sense"`
-- [Solid CSG Operations](../solid-csg-operations/) — trimmed patches as
-  solid operands
-- [Subdivision Surfaces](../subdivision-surfaces/) — the other way to build
-  a shape that is not a rectangle
+The RIB parser does not check the `TrimCurve` array lengths against `ncurves`, `order` and `n`. A wrong count reads the wrong values instead of reporting an error. Check that `knot` holds n + order values for every curve (GitHub #217).
+{.warn}

@@ -1,0 +1,4 @@
+{{- /* data/nav.yaml, read through the API of the running Hugo (hugo.Data from 0.156, site.Data before). */ -}}
+{{- $d := dict -}}
+{{- if ge hugo.Version "0.156.0" -}}{{- $d = hugo.Data -}}{{- else -}}{{- $d = site.Data -}}{{- end -}}
+{{- return (index $d "nav") -}}

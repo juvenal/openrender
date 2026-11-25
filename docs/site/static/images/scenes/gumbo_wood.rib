@@ -1,0 +1,33 @@
+##RenderMan RIB
+# The ambientocclusion light with a ray-traced shadowdistant light: gumbo on a wooden floor
+FrameBegin 1
+  Format 320 240 1
+  PixelSamples 4 4
+  ShadingRate 1
+  Display "GI_occlusion_wood.tif" "file" "rgb"
+  Projection "perspective" "fov" 32
+  Translate 0 -1.4 9
+  Rotate -14 1 0 0
+  WorldBegin
+    LightSource "ambientocclusion" 1 "numSamples" [128]
+    LightSource "shadowdistant" 2 "intensity" [2.2] "from" [4 6 8] "to" [0 0 0] "shadowname" ["raytrace"]
+    Attribute "visibility" "int diffuse" [1]
+    Attribute "visibility" "int transmission" [1]
+    Attribute "irradiance" "string handle" ["wood.icache"] "string filemode" ["w"] "float maxerror" [0.1]
+    AttributeBegin
+      ReverseOrientation
+      Surface "wood" "ringscale" [4] "Ka" [0.5] "Kd" [0.8]
+      Polygon "P" [-8 0 -6  8 0 -6  8 0 10  -8 0 10]
+    AttributeEnd
+    AttributeBegin
+      Color [0.85 0.85 0.85]
+      Surface "matte"
+      Translate -0.3 0.13 0.8
+      Scale 0.14 0.14 0.14
+      Rotate -90 1 0 0
+      Rotate 200 0 0 1
+      Translate -11.7 -5.8 0.9
+      Geometry "gumbo"
+    AttributeEnd
+  WorldEnd
+FrameEnd

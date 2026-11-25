@@ -1,340 +1,169 @@
 ---
-title: "Blobby Implicit Surfaces"
-date: 2026-08-29
+title: "Blobbies"
 ---
 
-# Blobby Implicit Surfaces
+A blobby is an implicit surface. You declare primitive fields (ellipsoids, segments, constants and a repelling ground plane) and combine them with operators. The surface is where the combined field equals 0.4.
 
-openRender implements RenderMan Interface Spec 3.2 §5.6 `RiBlobby` — free-form
-self-blending implicit surfaces in the style of Blinn's blobby molecules,
-Nishimura's metaballs and Wyvill's soft objects. A blobby is described by a
-little machine-language program: instructions that declare *primitive fields*
-(spheres, ellipsoids, sausage-like segments, a ground-plane repeller) and
-instructions that *combine* them (add, multiply, maximum, minimum, subtract,
-divide, negate, identity). The rendered surface is the level set of the
-combined field at a fixed threshold.
+openRender turns each `Blobby` into an ordinary polygon mesh once, when the statement is read. The reyes, zbuffer and raytrace hiders then render that mesh like any other primitive.
 
-The surface is derived **once**, at `Blobby` time, into an ordinary polygon
-mesh handed to the same entry point every other primitive uses. Every hider —
-REYES, ray-trace, z-buffer, photon — sees an ordinary mesh, so a blobby blurs,
-instances, and takes part in CSG exactly as any other primitive does, with no
-blobby-specific code anywhere downstream.
-
-## The `Blobby` statement
+## The Blobby statement
 
 ```
 Blobby nleaf [ code ] [ floats ] [ strings ] ...parameterlist...
 Blobby nleaf [ code ] [ floats ] ...parameterlist...
 ```
 
-Both forms are accepted; the second is the first with an empty strings array.
+Both forms are accepted. The second form has no strings array.
 
-`nleaf` is the number of primitive fields, which is also the number of values
-each `varying` or `vertex` parameter supplies. `code` is the instruction
-stream. `floats` and `strings` are the pools instructions index into.
+- `nleaf` is the number of primitive fields. It is also the number of values that a `varying` or `vertex` parameter supplies.
+- `code` is the instruction stream: an opcode followed by its operands.
+- `floats` and `strings` are the pools that the instructions index into.
 
-A minimal example — two spheres that blend into one shape:
-
-```
-Blobby 2 [
-    1001 0
-    1001 16
-    0 2 0 1
-] [
-    1 0 0 0  0 1 0 0  0 0 1 0  -0.6 0 0 1
-    1 0 0 0  0 1 0 0  0 0 1 0   0.6 0 0 1
-] [ "" ]
-```
-
-Instruction `0` is an ellipsoid reading its 4×4 from float 0, instruction `1`
-another from float 16, and instruction `2` adds the two. Move the two centres
-further apart than 2 units and they stop blending altogether, because every
-field has strictly bounded support; bring them together and the waist between
-them thickens.
-
-Every instruction is numbered from zero in declaration order, and **that
-number is how later instructions refer to its result**. Only earlier results
-may be referenced: self-references and forward references are rejected with a
-diagnostic naming the offending instruction.
-
-The result of the **last** instruction is the primitive's field.
+Instructions are numbered from 0 in the order they appear. A later instruction refers to an earlier one's result by that number. A reference to the same instruction or a later one is rejected. The result of the last instruction is the field of the whole primitive.
 
 ## Primitive fields
 
-| Opcode | Operands | Consumes | Field |
+| Opcode | Operands | Reads | Field |
 |---|---|---|---|
-| `1000` | float index | 1 float | that constant, everywhere |
-| `1001` | float index | 16 floats | ellipsoid |
-| `1002` | float index | 23 floats | segment ("sausage") |
-| `1003` | string index, float index | 1 string + 4 floats | repelling ground plane |
+| `1000` | float index | 1 float | a constant value everywhere |
+| `1001` | float index | 16 floats | ellipsoid: a 4x4 matrix that maps the unit sphere onto it |
+| `1002` | float index | 23 floats | segment: two endpoints (6 floats), a radius, then a 4x4 matrix |
+| `1003` | string index, float index | 1 string, 4 floats | repelling ground plane read from a depth file |
 
-`1004`–`1099` are reserved and rejected.
+Every opcode of 1000 or more takes one leaf slot, the constant and the repeller included. A field's leaf index is its position among those instructions.
 
-All four consume a leaf slot for per-blob parameter indexing, constant and
-repeller included: a blob's index is its ordinal position among the
-instructions with opcode ≥ 1000.
+The ellipsoid and the segment use the bump `(1 - R²)³` for R up to 1 and 0 beyond. The support is bounded, so two blobs more than their combined size apart do not blend.
 
-### Ellipsoid (1001)
+The segment field is the bump convolved along the segment. Segments that share endpoints and are added make a smooth tube with no bulge at the joints. A segment with coincident endpoints acts as a sphere of the given radius.
 
-Sixteen floats give a 4×4 that carries the unit sphere onto the ellipsoid, in
-the primitive's own coordinate system — laid out exactly as any other RIB
-matrix, with the translation in the last four. The field is
+The repeller's depth file is looked up on the texture search path. If it is missing or unreadable, the renderer reports an error naming the file and the repeller contributes nothing.
 
-```
-F(R) = (1 - R²)³    for R ≤ 1
-F(R) = 0            for R > 1
-```
+A singular ellipsoid or segment matrix contributes no field. It is not an error.
 
-with `R` measured in unit-sphere space. Bounded support is not an
-implementation detail: it is what lets distant blobs not blend at all, and
-what lets extraction terminate.
+## Operators
 
-A singular matrix contributes no field. That is not an error; the primitive
-renders without it.
-
-### Segment (1002)
-
-Twenty-three floats: two endpoints, a radius, then a 4×4 into the primitive's
-coordinate system. The field is the **convolution** of the segment with the
-same spherical bump the ellipsoid uses.
-
-That word matters. Because it is a convolution, two segments laid end to end
-and *added* sum to exactly the field of the single longer segment — so a
-chain of segments has no bulge at any joint and no seam along its length.
-Building a tube out of segments and summing them is the intended use, and it
-is what AppNote #31's 480-segment spiral does.
-
-Coincident endpoints are a deliberate special case rather than a limit: a
-zero-length segment behaves as a sphere of the declared radius, where the
-convolution itself would vanish.
-
-### Repelling ground plane (1003)
-
-Two operands: the index of a depth-file name in the `strings` array, and the
-index of the first of four shaping floats. The field is a function of the
-vertical distance `z` from the evaluation point to the surface in the depth
-file, measured in the view direction that file was generated in.
-
-| Parameter | Controls |
-|---|---|
-| `A` | cut-off height — the field is zero above it |
-| `B` | barrier sharpness; the field behaves like `−B/z`, so smaller `B` moves the knee toward `z = 0` |
-| `C` | position of the bulge's peak |
-| `D` | the bulge's maximum value |
-
-The barrier is strongly negative near the ground, so adding a repeller to a
-blob carves its underside away and flattens it against whatever the depth file
-describes. The bulge adds a lip just above that.
-
-The depth file is a single-channel floating-point image carrying the view
-transforms it was rendered with — what `Display "ground.z" "zfile" "z"`
-produces. It is found through the texture search path and read once, whole,
-when the primitive is built. A missing or unreadable file produces a
-diagnostic naming it, contributes no field, and lets the render continue.
-
-## Combining fields
-
-| Opcode | Operands | Operation |
+| Opcode | Operands | Result |
 |---|---|---|
-| `0` | count, … | add |
-| `1` | count, … | multiply |
-| `2` | count, … | maximum |
-| `3` | count, … | minimum |
-| `4` | two | subtract |
-| `5` | two | divide |
-| `6` | one | negate |
-| `7` | one | identity |
+| `0` | count, then that many results | add |
+| `1` | count, then that many results | multiply |
+| `2` | count, then that many results | maximum |
+| `3` | count, then that many results | minimum |
+| `4` | two results | subtract: first minus second |
+| `5` | two results | divide: first divided by second |
+| `6` | one result | negate |
+| `7` | one result | identity |
 
-`8`–`99` are reserved and rejected.
+Opcodes 0 to 3 take an operand count first. Opcodes 4 to 7 take their operands with no count.
 
-Opcodes 0–3 take a leading operand *count* followed by that many result
-references. Opcodes 4–7 take their operands directly, with no count — a
-common source of malformed code arrays.
+Add makes blobs blend into one smooth shape. Maximum takes the union of the separate surfaces, so parts touch and crease without swelling together.
 
-**Subtract and divide take their operands in the order written**: `4 a b` is
-`a − b` and `5 a b` is `a / b`. Both RISpec and AppNote #31 name subtract's
-operands "subtrahend, minuend", which reads the other way round; that naming
-is a documentation slip in both, and the note's own `dent.rib` example — which
-subtracts a small blob from a large one and shows the large one cratered —
-settles it.
+Opcodes 4 and 5 follow RISpec 3.2 by default. `Option "blobby" "string opcodeorder" ["appnote"]` swaps them, so 4 divides and 5 subtracts. Any value other than `"rispec"` or `"appnote"` is reported and the default is kept.
 
-`add` is what makes blobs blend. `maximum` is what makes them *not*: the
-result is the union of the individual surfaces, so parts touch and crease
-without swelling into one another.
-
-Grouping is the point of having both. In a hand model, the blobs of each
-finger are summed so the finger is smooth, and the fingers are combined by
-`maximum` so adjacent ones do not web together:
-
-```
-Blobby 21 [
-    ...22 ellipsoid instructions...
-    0 7 1 2 3 4 5 8 9                 # left finger sum
-    0 9 1 2 8 9 10 11 12 15 16        # middle finger sum
-    0 7 8 9 15 16 17 18 19            # right finger sum
-    0 6 13 14 15 16 20 21             # thumb sum
-    0 11 0 1 2 6 7 8 9 13 14 15 16    # palm sum
-    2 5 22 23 24 25 26                # maximum of the sums
-] ...
-```
-
-Add every blob instead and the hand becomes a mitten; take the maximum of
-every blob and it becomes twenty-two separate lumps.
+Any other opcode is rejected with an error. That includes the reserved ranges and any DSO-defined field: openRender has no DSO blob opcodes.
 
 ## Per-blob values
 
-A `constant` or `uniform` parameter supplies one value for the whole
-primitive. A `varying` or `vertex` parameter supplies **one value per
-primitive field**, and the renderer blends them across the surface:
+A `vertex` or `varying` parameter gives one value per primitive field. The renderer blends those values across the surface, and each operator blends them the way it combines the fields:
 
-```
-"vertex color Cs" [ 1 0 0   0 1 0   0 0 1   0 1 1   1 0 1   1 1 0 ]
-```
-
-Values are never supplied for combining instructions. They are derived, and
-each operation blends its operands' values the way it blends their fields:
-
-| Operation | Value blending |
+| Operator | Values on the surface |
 |---|---|
-| add, multiply | apportioned among operands in proportion to each one's contribution |
-| maximum, minimum | the winning operand's values, unchanged |
-| subtract | the first operand's values only; the subtrahend contributes none |
-| divide | the dividend's values only |
-| negate | contributes none |
-| identity | unchanged |
+| add, multiply | each operand's values, weighted by its share of the positive field |
+| maximum, minimum | the winning operand's values |
+| subtract, divide | the first operand's values only |
+| negate | none |
+| identity | the operand's values |
 
-Propagating structurally rather than averaging over all blobs is what makes
-colour follow shape. In the hand above, two fingers overlap in *field* even
-though the `maximum` that combines them means they do not overlap in
-*surface* — a flat average would bleed one finger's colour onto its neighbour
-exactly where the shapes visibly do not join. For the same reason, a
-subtracted blob's colour never appears on the surface it carves.
-
-### `mpoint` — a reference space that rides the blobs
-
-A blobby has no global `u`/`v` parameterisation, so a solid texture evaluated
-in object or shader space stays still while the surface moves through it. The
-`mpoint` type gives every blob its own map into a space they share:
-
-```
-Declare "Pref" "vertex mpoint"
-```
-
-or inline, `"vertex mpoint Pref"`. In RIB it is **sixteen floats per blob** — a
-4×4 from that blob's coordinate system into the reference space. What a shader
-bound to it receives is a `point`: the surface point carried back into its own
-blob's space through the inverse of that blob's matrix, then forward through
-the `mpoint` matrix, and blended between blobs by the same weights as any
-other per-blob value.
-
-Give each blob a reference matrix placing it at its rest position and the
-texture rides the surface as the blobs move: bend a chain and the pattern
-bends with it.
-
-## `u`, `v`, `s` and `t`
-
-RISpec says outright that blobbies have no global parameterisation, comparing
-them to subdivision surfaces, and requires only that shaders bound to one read
-*defined* values. They do: `u` and `v` come from the same dicing machinery
-every tessellated primitive uses, and `s` and `t` default to `u` and `v` as
-they do for every primitive. Nothing is invented, and nothing is left
-uninitialised.
+A subtracted blob's colour never shows on the surface it carves.
 
 ## Fidelity
 
 ```
-Attribute "blobby" "float tolerance" [ 0.05 ]
+Attribute "blobby" "float tolerance" [0.03]
 ```
 
-The tolerance is the edge length of the extraction lattice, in the
-primitive's own object space. The mesh's deviation from the true level set
-falls off roughly as its square, so halving the tolerance is a real
-improvement in fidelity and a fourfold cost in cells. It is an ordinary
-attribute, inherited by nested scopes.
+The tolerance is the edge length of the extraction lattice, in the primitive's object space. If you do not set it, the renderer derives a size from the primitive's extent and from its smallest field. A tolerance of zero, or one larger than the whole primitive, is reported and the derived size is used instead. A tolerance so small that it would need more than 1500 cells across the primitive is reported and raised to that limit.
 
-Set nothing and the default is derived from the primitive's own geometry —
-from its overall extent *and* from its smallest primitive field, because a
-bounding box says nothing about how thin the surface inside it is. Tighten it
-for close-ups; loosen it for distant background geometry.
+## Sample image
 
-Zero, negative, or absurd values produce a diagnostic and fall back to a
-usable value rather than hanging or exhausting memory.
+{{< figs >}}
+{{< fig src="images/blobbies.png" caption="An orange lobe with a crater blends into a gold lobe and a blue tube" >}}
+{{< /figs >}}
 
-## The opcode 4/5 compatibility option
+The large orange ellipsoid and the gold one are added together with a blue segment. A small fourth ellipsoid, coloured magenta, is subtracted from the sum. It carves a shallow crater into the top of the orange lobe. The colours blend where the fields meet, and no magenta appears anywhere.
+
+## Recreate this image
+
+The scene uses the reyes hider and the shipped `plastic`, `ambientlight` and `distantlight` shaders, so there is nothing to compile.
+
+The scene, `blobbies.rib`:
 
 ```
-Option "blobby" "string opcodeorder" [ "rispec" ]     # default
-Option "blobby" "string opcodeorder" [ "appnote" ]
+##RenderMan RIB-Structure 1.0
+# Blobbies: two ellipsoids and a segment summed into one surface, with a third
+# ellipsoid subtracted to carve a crater into the large lobe. Each primitive
+# field carries its own colour; the colours blend where the fields blend, and
+# the subtracted field's magenta never appears.
+version 3.03
+Display "blobbies.tif" "file" "rgb"
+Format 640 480 1
+PixelSamples 4 4
+Hider "reyes"
+Projection "perspective" "fov" 35
+Clipping 0.1 1000
+Translate 0 0 7.5
+Rotate -40 1 0 0
+WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.2]
+    LightSource "distantlight" 2 "intensity" [0.9] "from" [5 5 -5] "to" [0 0 0]
+    Surface "plastic"
+    Attribute "blobby" "float tolerance" [0.03]
+    Blobby 4 [
+        1001 0
+        1001 16
+        1002 32
+        1001 55
+        0 3 0 1 2
+        4 4 3
+    ] [
+        1.8 0 0 0  0 1.8 0 0  0 0 1.8 0  -1.4 0 0 1
+        1.4 0 0 0  0 1.4 0 0  0 0 1.4 0  -0.2 0.35 0 1
+        0.4 -0.1 0  2.4 -0.1 0  1.0  1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+        0.8 0 0 0  0 0.8 0 0  0 0 0.8 0  -1.4 0.65 0 1
+    ] [ "" ]
+    "vertex color Cs" [
+        0.9 0.35 0.15
+        0.95 0.8 0.2
+        0.2 0.45 0.9
+        1 0 1
+    ]
+WorldEnd
 ```
 
-**RISpec 3.2 Table 5.3 and PRMan Application Note #31 assign opcodes 4 and 5
-in opposite orders.** RISpec says 4 is subtract and 5 is divide; the note's
-table says the reverse. Both were read verbatim from their primary sources —
-this is a genuine contradiction between them, not a transcription error, and
-it is worth knowing about because a scene whose subtraction renders as a
-division looks wrong in a way that gives no clue where to look.
+The code array, one instruction per line:
 
-openRender defaults to the RISpec order, and that is also what the shipping
-PhotoRealistic RenderMan does: the note's own `figures.31/dent.rib` combines
-two ellipsoid fields with opcode 4 and its figure shows a sphere with a crater
-and a sphere bored through — shapes only subtraction produces. So **RIB
-written for PhotoRealistic RenderMan needs no override**. The `"appnote"`
-value exists for the narrower case of RIB generated from the note's table
-rather than from its examples.
+| Instruction | Code | Meaning |
+|---|---|---|
+| 0 | `1001 0` | orange ellipsoid, floats 0 to 15 |
+| 1 | `1001 16` | gold ellipsoid, floats 16 to 31 |
+| 2 | `1002 32` | blue segment, floats 32 to 54 |
+| 3 | `1001 55` | magenta ellipsoid, floats 55 to 70 |
+| 4 | `0 3 0 1 2` | add results 0, 1 and 2 |
+| 5 | `4 4 3` | subtract result 3 from result 4 |
 
-An unrecognised value produces a diagnostic and keeps the default.
+Save the scene in an empty folder. From that folder, with `R` set to the root of a built openRender checkout, render it:
 
-## Diagnostics
+```
+R=/path/to/openrender
+export SHADERS=".:$R/build/shaders"
+export DISPLAYS="$R/build/src/display/file"
+$R/build/src/orender/orender blobbies.rib
+```
 
-Every malformed declaration produces a diagnostic naming the problem and the
-instruction it is at, and never an out-of-bounds read, an invalid numeric
-value, an unbounded loop, or a crash:
-
-| Condition | Behaviour |
-|---|---|
-| Unknown opcode, including the reserved ranges | rejected, naming opcode and position |
-| Truncated instruction, or an operand count that overruns the array | rejected |
-| A variable-arity count of zero or less | rejected |
-| Self-reference or forward reference | rejected |
-| An operand index past `floats`, `strings`, or prior results | rejected |
-| `nleaf` disagreeing with the actual primitive-field count | **diagnostic, then continue** with the actual count |
-| Depth file missing or unreadable | diagnostic naming the file; the repeller contributes zero |
-| No primitive fields, or a field that never reaches the threshold | no geometry, no error |
-| A field at or above the threshold everywhere | terminates promptly with a diagnostic — there is no surface to find |
-
-The `nleaf` case is a recovery rather than a rejection because real RIB
-contains it: Pixar's own published hand example declares 21 primitive fields
-while emitting 22. Per-blob parameter reads clamp to the shorter of the
-declared and actual counts, so a mismatch can never read past the end of an
-array.
+The image is written to `blobbies.tif` in that folder.
 
 ## Known limitations
 
-**Two motion samples.** A blobby in a motion block is extracted at shutter
-open and each vertex advected onto the shutter-close level set, giving two
-vertex samples. That is a renderer-wide property of the vertex-data format,
-shared with every other primitive, not a blobby limitation.
-
-**Topology-changing motion is bounded, not faithful.** When lobes merge or a
-piece vanishes within the shutter there is no correct destination for a vertex
-whose surface ceased to exist; it stops where it is, so that part of the
-surface is locally unblurred. Related: advection follows the gradient, and a
-blobby field is exactly zero outside its own support, so motion exceeding a
-blob's own radius within one shutter leaves the far side of the surface
-behind. Both are bounded and non-crashing; neither is faithful.
-
-**The surface threshold is not author-settable.** It is fixed so that scene
-descriptions written for PhotoRealistic RenderMan produce the same shape here.
-
-**Features thinner than a cell pinch off.** Where the solid is thinner than
-the extraction lattice, the sampled surface separates, so a shape that is
-connected in the field can extract as several closed pieces. The mesh stays
-watertight either way, and a tighter tolerance resolves the connection. This
-is inherent to sampling an implicit surface.
-
-## See also
-
-- [Solid CSG Operations](../solid-csg-operations/) — a blobby works as a CSG
-  operand with no special handling
-- [Attributes](../attributes/) — `Attribute "blobby" "float tolerance"`
-- [Options](../options/) — `Option "blobby" "string opcodeorder"`
+- The surface threshold is fixed at 0.4. You cannot set it.
+- Features thinner than a lattice cell can pinch off into separate pieces. A smaller tolerance resolves them.
+- A blobby in a motion block gets two motion samples. Motion that changes the topology is not followed faithfully.
+- The 4/5 order of RISpec 3.2 and of PRMan Application Note 31 disagree. openRender follows RISpec unless you set the option above.

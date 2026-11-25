@@ -1,23 +1,11 @@
 ---
 title: "Multithreading"
-date: 2025-12-10
 ---
 
-# Multithreading
+openRender renders with several threads by default, one per CPU core. Set the number of threads on the command line:
 
-Placeholder content for multithreading documentation.
+```
+orender -t:2 file.rib
+```
 
-## Determinism across thread counts
-
-`orender -t:n` sets the number of rendering threads (by default one per CPU core). The image does
-not depend on it: every camera sample and every stochastic shading call draws from a sub-stream
-keyed by the sample's identity (see [Options](../options/#sampling-options)), never from a
-per-thread random stream, so a render at `-t:1` and one at `-t:8` are bit-identical, including
-the 8-bit dither. Global illumination is deterministic too (spec 040): the irradiance cache
-(`occlusion()`/`indirectdiffuse()` with `maxerror` > 0) is built from the records each shading
-batch makes and committed in a canonical order at the end of the frame, and the photon map is
-written in a canonical order, so the image and the cache and map files are the same at any thread
-count and run to run. A thread pin is no longer needed for them. Reusing a cache written by an
-earlier frame at a very fine shading rate costs about twice as much per later frame as it used to
-(GitHub #179).
-
+or in the RIB, before `WorldBegin`, with `Option "limits" "numthreads" [n]` (1 to 32). Threads are turned off for network and multi-process renders.

@@ -1,0 +1,45 @@
+/* Viewport theme: design tokens. A site overrides them with its own assets/css/tokens.css.
+   Every page reads its colours and fonts from here.
+
+   KEY COLOURS: change these to re-colour the site.
+   --accent      buttons, the current page, eyebrow labels, the brand underline
+   --on-accent   text drawn on the accent (keep it dark for a light accent)
+   --link        links, focus rings, highlighted ("target") items
+   Alternatives for --accent: #ffb547 photon amber, #49fe04 lab green,
+   #ff7a3d forge copper, #8fb4ff cool blue. */
+:root {
+  --accent: #ffb547;
+  --on-accent: #14100a;
+  --link: #8fb4ff;
+  --link-hover: #b9d0ff;
+
+  /* Ground and surfaces */
+  --ground: #0d1014;
+  --panel: #151a20;
+  --strip: #11151a;
+  --viewport: #07090b;        /* code blocks and image frames */
+  --inline-code: #1a2029;
+  --rule: #252c35;
+  --border: #3a4450;
+
+  /* Text: every one passes WCAG AA on --ground and --panel */
+  --ink: #e9edf2;             /* 16.2:1 */
+  --text: #d7dde5;
+  --soft: #b8c1cc;            /* 10.5:1 */
+  --muted: #9aa4b1;           /* 7.6:1 */
+
+  /* Callouts keep their own colours, so a new accent does not recolour warnings */
+  --warn-bg: #1d1a12;
+  --warn-border: #5a4620;
+  --warn-ink: #f1e6cf;
+  --tip-bg: #121a2a;
+  --tip-border: #2c3f66;
+  --tip-ink: #dbe6ff;
+
+  /* Type */
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  color-scheme: dark;
+}

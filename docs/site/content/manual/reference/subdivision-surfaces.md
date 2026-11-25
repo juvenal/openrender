@@ -1,178 +1,194 @@
 ---
-title: "Subdivision Surfaces"
-date: 2026-08-29
+title: "Subdivision surfaces"
 ---
 
-# Subdivision Surfaces
+A subdivision surface is a smooth surface defined by a polygon cage. openRender takes it with `SubdivisionMesh`, with two schemes, `"catmull-clark"` and `"loop"`. Tags mark edges, vertices and faces for special treatment: creases, sharp corners, holes and boundary rules. `HierarchicalSubdivisionMesh` adds per-face overrides of those tags.
 
-A subdivision surface is a smooth surface defined by a coarse polygon control
-mesh plus a refinement rule. Unlike a patch mesh it has no rectangular
-parameter domain and no restriction to four-sided faces or regular valence, so
-a single subdivision mesh can be a whole closed character head where a NURBS
-model would need a quilt of patches and visible seams between them.
-
-openRender renders subdivision surfaces through the same generic geometry
-dispatch as every other primitive. There is no subdivision-specific code in
-any hider: REYES, ray-trace, z-buffer and photon all see resolved geometry, so
-motion blur, CSG, instancing and displacement work without special cases.
-
-## The `SubdivisionMesh` statement
+## SubdivisionMesh
 
 ```
-SubdivisionMesh scheme [ nvertices ] [ vertices ]
-                [ tags ] [ nargs ] [ intargs ] [ floatargs ]
-                ...parameterlist...
+SubdivisionMesh scheme nvertices vertices tags nargs intargs floatargs ...parameterlist...
 ```
 
-- `scheme` — `"catmull-clark"` or `"loop"`.
-- `nvertices` — one entry per face: how many vertices that face has.
-- `vertices` — the face-vertex indices, concatenated in face order.
-- The four tag arrays carry the sharpness and boundary controls described
-  below. All four are present even when there are no tags, as empty arrays.
-- The parameter list carries `P` and any primitive variables.
-
-A minimal example — a 3 × 3 grid of quads, subdivided smooth:
+- `scheme` is `"catmull-clark"` or `"loop"`. Any other scheme is an error and the mesh is not drawn.
+- `nvertices` gives the vertex count of each face. `vertices` lists the vertex indices of all faces.
+- `tags` is an array of tag names. `nargs` holds two numbers per tag: how many integers and how many floats it takes from `intargs` and `floatargs`.
+- The four tag arrays must always be written. A mesh with no tags uses `[] [] [] []`.
+- The parameter list must include `"P"`.
 
 ```
-SubdivisionMesh "catmull-clark"
-  [ 4 4 4 4 4 4 4 4 4 ]
-  [ 0 1 5 4    1 2 6 5    2 3 7 6
-    4 5 9 8    5 6 10 9   6 7 11 10
-    8 9 13 12  9 10 14 13 10 11 15 14 ]
-  [] [] [] []
-  "P" [ ... 16 points ... ]
+SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+  [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+  ["crease" "crease"] [5 1  5 1] [1 5 7 0 1  3 4 6 2 3] [10 10]
+  "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+       -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
 ```
 
-### The two schemes
+This cube cage has two crease tags. Each takes 5 integers (a closed chain of 5 vertex indices around the bottom or top face) and 1 float (the sharpness).
 
-**`"catmull-clark"`** is the general scheme and the one to reach for by
-default. It accepts faces of any vertex count and vertices of any valence, and
-converges to a bicubic B-spline surface in the regular regions.
+## Catmull-Clark tags
 
-**`"loop"`** is the triangle scheme. It requires an **all-triangle** control
-mesh — that precondition is Loop's, not a limitation of this implementation —
-and converges to a quartic box-spline surface. Use it when your source
-geometry is already triangulated and you want the refinement rule that
-matches, rather than letting Catmull-Clark impose a quad structure on it.
+| Tag | Integers | Floats | Effect |
+|---|---|---|---|
+| `"hole"` | face indices | none | The listed faces are not drawn. |
+| `"crease"` | a chain of vertex indices | 1: sharpness | Every pair of consecutive vertices in the chain must be an edge of the mesh; those edges get the sharpness. Values above 10 are set to 10. An edge that does not exist is reported as an error. |
+| `"corner"` | vertex indices | 1 for all, or 1 per vertex | The listed vertices become sharp corners. Any other float count is an error. |
+| `"interpolateboundary"` | none | none | Every boundary edge gets sharpness 10, so the surface reaches the boundary of the cage. |
+| `"facevaryinginterpolateboundary"` | 1: 0, 1 or 2 | none | How facevarying data is interpolated at boundaries. Default 2. |
+| `"facevaryingpropagatecorners"` | 1: 0 or 1 | none | Used only when the facevarying boundary mode is 1. Default 0. |
+| `"creasemethod"` | 1: 0 or 1 | none | How crease sharpness decreases at each subdivision step: 0 (normal) lowers it by 1; 1 (chaikin) blends it with the other sharp edge at a crease vertex. Default 0. |
 
-An unrecognised scheme name is an error, not a silent fallback.
+A bad argument to one of the last three tags prints a warning and uses the default. An unknown tag name is an error.
 
-## Tags
+Without `"interpolateboundary"`, a face that touches the boundary of an open mesh is not drawn. A small open mesh in which every face touches the boundary draws nothing at all. Add the tag to open meshes.
+{.warn}
 
-Tags are how you tell a smooth surface where to stop being smooth. The four
-arrays work together: `tags` names each tag, `nargs` gives each tag an integer
-argument count and a float argument count as a pair, and `intargs`/`floatargs`
-are the concatenated arguments themselves.
+## The Loop scheme
 
-```
-[ "crease" "corner" ]      # tags
-[ 2 1      1 1      ]      # nargs: (nint, nfloat) per tag
-[ 0 1      5        ]      # intargs
-[ 4.0      2.5      ]      # floatargs
-```
+`"loop"` takes meshes made only of triangles. A mesh with any other face prints a warning and draws nothing. The triangles are refined twice with the Loop rules and drawn as a polygon mesh; the result is an approximation, not the limit surface. Tags are ignored for Loop meshes.
 
-That reads as: crease the edge from vertex 0 to vertex 1 with sharpness 4, and
-corner vertex 5 with sharpness 2.5.
+## HierarchicalSubdivisionMesh
 
-Supported tags:
-
-| Tag | Arguments | Effect |
-|---|---|---|
-| `hole` | face indices | Those faces are not rendered. The surrounding surface still behaves as though they were there, so the hole has a smooth edge rather than a torn one. |
-| `crease` | vertex indices, one sharpness | The chain of edges through those vertices is sharpened. Sharpness 0 is no crease; large values approach a hard edge. |
-| `corner` | vertex indices, sharpness per vertex | Those vertices are pulled towards the control mesh, making a point rather than a rounded cap. |
-| `interpolateboundary` | none | The mesh boundary is interpolated rather than shrinking away from the control cage. Almost always what you want on an open mesh. |
-| `facevaryinginterpolateboundary` | one integer, 0–2 | How facevarying primitive variables (`st`, for instance) behave at boundaries. Default 2, "edges and corners": every distinct facevarying corner value is preserved. |
-| `facevaryingpropagatecorners` | one boolean | Whether facevarying corners propagate. Only consulted when `facevaryinginterpolateboundary` is 1. Default 0. |
-| `creasemethod` | one integer | `0` = normal, uniform sharpness decay; `1` = chaikin, neighbour-weighted decay, which handles crease *junctions* more gracefully. Default 0. |
-
-An unknown tag name is a hard error naming the tag — it is not skipped
-silently, because a typo'd tag would otherwise show up only as a surface that
-is mysteriously too smooth. A **known** tag with a malformed argument count or
-an out-of-range value is a warning and a fall back to the documented default,
-so one bad tag does not cost you the whole mesh.
-
-### Facevarying variables and seams
-
-`facevaryinginterpolateboundary` matters more than its name suggests. A
-facevarying variable stores a value per face-corner rather than per vertex,
-which is exactly what texture coordinates need: two faces meeting at one
-vertex can carry different `st` there, and that discontinuity is the UV seam.
-The default mode preserves every distinct corner value, so seams stay put
-under refinement instead of being averaged into a smear across the seam.
-
-## Hierarchical subdivision meshes
-
-`HierarchicalSubdivisionMesh` is a separate primitive, not a variant of
-`SubdivisionMesh`. It takes the same base mesh and then a list of **per-face
-overrides** layered on top of the mesh-wide tags:
+This openRender call takes the arguments of a Catmull-Clark `SubdivisionMesh` plus four arrays of overrides: face indices, levels, tag names and values. The four arrays must have the same length, or the call is an error.
 
 ```
-HierarchicalSubdivisionMesh scheme [ nvertices ] [ vertices ]
-                [ tags ] [ nargs ] [ intargs ] [ floatargs ]
-                [ faceIndices ] [ levels ] [ overrideTags ] [ overrideValues ]
-                ...parameterlist...
+HierarchicalSubdivisionMesh "catmull-clark" [4 4 4 4]
+  [0 1 4 3  1 2 5 4  3 4 7 6  4 5 8 7]
+  ["interpolateboundary" "facevaryinginterpolateboundary"] [0 0  1 0] [0] []
+  [0] [0] ["facevaryinginterpolateboundary"] [2.0]
+  "P" [-0.6 0.6 0  0 0.6 0  0.6 0.6 0
+       -0.6 0 0  0 0 0  0.6 0 0
+       -0.6 -0.6 0  0 -0.6 0  0.6 -0.6 0]
+  "facevarying float[2] st" [
+    0.0 1.0  0.5 1.0  1.0 0.0  0.0 0.5
+    0.5 1.0  1.0 1.0  1.0 0.5  0.0 1.0
+    0.0 0.5  1.0 1.0  0.5 0.0  0.0 0.0
+    0.3 0.3  1.0 0.5  1.0 0.0  0.5 0.0
+  ]
 ```
 
-Each override is a `(face, level, tag, value)` tuple. Continuing the grid
-example, this makes face 4 a hole while the rest of the mesh keeps the
-mesh-wide `interpolateboundary`:
+Here face 0, at level 0, uses facevarying boundary mode 2 while the rest of the mesh uses mode 0. The mesh is the one in the test scene `examples/rib/tests/subdiv-hierarchical-tag-override-precedence-raytrace.rib`.
+
+- Only `"catmull-clark"` is accepted.
+- An override takes effect only at level 0. An override at a higher level is accepted and has no effect.
+- An override of a face that does not exist, or with a negative level, prints a warning and is skipped. The rest of the mesh is drawn.
+- The override tags: `"hole"` removes the face; `"crease"` sets the value on every edge of the face (at most 10); `"corner"` sets it on every vertex of the face; `"interpolateboundary"` turns the tag on for the whole mesh; `"facevaryinginterpolateboundary"`, `"facevaryingpropagatecorners"` and `"creasemethod"` set the value for that face only, ahead of the mesh-wide tag.
+
+## Hiders and motion
+
+No hider contains subdivision code. Every hider reaches a subdivision mesh through the same interface as any other primitive. A subdivision mesh under transform motion (a `MotionBegin` block around `Translate` or `Rotate`) is motion blurred under the reyes and raytrace hiders. Facevarying data keeps a distinct value for each face corner at a shared vertex, so seams in texture coordinates are preserved.
+
+## Example
+
+{{< figs >}}
+{{< fig src="images/subdivision.png" caption="The killeroo, and one cube cage three times: no tags (left), creases on the top and bottom edge loops (middle), sharp corners (right)." alt="The killeroo kangaroo model seen from the side, with an orange blob, a green sharp-rimmed drum and a blue cube with pinned corners on the floor in front of it" >}}
+{{< /figs >}}
+
+The killeroo is `geometry/killeroo.rib`, a model made of 466 Catmull-Clark `SubdivisionMesh` statements. The scene reads it with `Geometry "killeroo"`, which finds the file on the geometry search path. The three cubes use the cage above with no tags, with the two crease tags, and with this corner tag:
 
 ```
-HierarchicalSubdivisionMesh "catmull-clark"
-  [ 4 4 4 4 4 4 4 4 4 ]
-  [ ... ]
-  ["interpolateboundary"] [0 0] [] []
-  [4] [0] ["hole"] [0.0]
-  "P" [ ... ]
+["corner"] [8 1] [0 1 2 3 4 5 6 7] [10]
 ```
 
-A per-face override wins over the mesh-wide default for that face. An override
-naming a face that does not exist is skipped individually with a diagnostic —
-the rest of the primitive still renders, matching how one malformed trim loop
-does not cost you the whole `NuPatch`.
+## Recreate this image
 
-**Level > 0 overrides are validated but have no rendering effect.** This is an
-architectural limitation and worth understanding rather than working around:
-openRender never materialises a literal mesh per subdivision level. Deeper
-levels are evaluated as a closed-form limit surface, so there is no level-2
-mesh for a level-2 override to attach to. Only level 0 has a well-defined
-target.
+The scene uses the raytrace hider and the shipped `plastic`, `matte`, `ambientlight` and `distantlight` shaders, so there is nothing to compile. It reads the killeroo with `Geometry "killeroo"`, so `GEOMETRIES` points at the checkout's `geometry` folder.
 
-## Motion blur, CSG, and instancing
+The scene, `subdivision.rib`:
 
-Subdivision meshes take part in everything else without special cases:
+```
+##RenderMan RIB-Structure 1.0
+version 3.03
+# The killeroo (geometry/killeroo.rib, Catmull-Clark subdivision meshes) seen from the side,
+# with three copies of one closed 8-vertex cube cage in front of it:
+#   left:   no tags (the cage subdivides to a rounded blob)
+#   middle: "crease" on the top and bottom edge loops, sharpness 10 (a sharp-rimmed drum)
+#   right:  "corner" on all eight vertices, sharpness 10 (the corners stay pinned)
+# Meant for the raytrace hider. Needs GEOMETRIES to point at the repository's geometry/ directory.
+Hider "raytrace"
+Display "subdivision.tif" "file" "rgb"
+Format 640 480 1
+PixelSamples 2 2
+Projection "perspective" "fov" 30
+Translate 0 0 760
+Rotate -15 1 0 0
+Rotate -90 1 0 0
+Rotate 90 0 0 1
+Translate 0 50 90
 
-- **Motion blur** across `MotionBegin`/`MotionEnd`, in both the REYES and
-  ray-trace hiders, for control-point deformation as well as transformation.
-- **CSG operands.** A subdivision mesh works inside `SolidBegin` like any
-  other primitive; see [Solid CSG Operations](../solid-csg-operations/).
-- **Instancing** through `ObjectBegin`/`ObjectInstance`.
-- **RIB round-trip.** Both `SubdivisionMesh` and
-  `HierarchicalSubdivisionMesh`, including the override list, survive
-  `orender -rib`.
+WorldBegin
+  LightSource "ambientlight" 1 "intensity" [0.15]
+  LightSource "distantlight" 2 "intensity" [0.85] "from" [300 250 400] "to" [0 0 0]
+  LightSource "distantlight" 3 "intensity" [0.3] "from" [200 -300 100] "to" [0 0 0]
 
-## Practical notes
+  # Floor
+  AttributeBegin
+    Color [0.5 0.5 0.5]
+    Surface "matte"
+    Polygon "P" [-1000 -1000 -141.5  1000 -1000 -141.5  1000 1000 -141.5  -1000 1000 -141.5]
+  AttributeEnd
 
-- **Reach for `interpolateboundary` on any open mesh.** Without it the
-  boundary of the surface shrinks inside the control cage, which reads as the
-  model being mysteriously smaller than authored.
-- **Sharpness is not a switch.** A crease sharpness of 1 or 2 gives a soft
-  fillet; the hard edge people usually want is a much larger number. Very
-  large sharpness values are the closest thing to an actual crease.
-- **`creasemethod 1` (chaikin) is the one to try when creases meet.** The
-  uniform decay of the default method treats every crease independently, which
-  can look pinched where three creases converge.
-- **Loop needs triangles.** Feeding a non-triangle face to the `"loop"` scheme
-  produces a warning naming the offending face and an empty surface — the
-  renderer does not silently triangulate for you. If the mesh vanishes, check
-  the warning before checking the camera.
+  # The killeroo
+  AttributeBegin
+    Color [0.85 0.8 0.7]
+    Surface "matte"
+    Geometry "killeroo"
+  AttributeEnd
 
-## See also
+  Sides 2
+  Surface "plastic"
 
-- [Solid CSG Operations](../solid-csg-operations/) — subdivision meshes as
-  solid operands
-- [NURBS Trim Curves](../nurbs-trim-curves/) — the patch-based way to build a
-  non-rectangular surface
-- [Blobby Implicit Surfaces](../blobby-implicit-surfaces/) — surfaces defined
-  by a field rather than a control mesh
+  # Left: no tags
+  AttributeBegin
+    Translate 220 60 -116.5
+    Color [0.9 0.45 0.1]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      [] [] [] []
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+
+  # Middle: creases along the top and bottom edge loops
+  AttributeBegin
+    Translate 220 -50 -116.5
+    Color [0.2 0.6 0.3]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      ["crease" "crease"] [5 1  5 1] [1 5 7 0 1  3 4 6 2 3] [10 10]
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+
+  # Right: sharp corners on all eight vertices
+  AttributeBegin
+    Translate 220 -160 -116.5
+    Color [0.15 0.45 0.9]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      ["corner"] [8 1] [0 1 2 3 4 5 6 7] [10]
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+WorldEnd
+```
+
+Save the scene in an empty folder. From that folder, with `R` set to the root of a built openRender checkout, render it:
+
+```
+R=/path/to/openrender
+export SHADERS=".:$R/build/shaders"
+export DISPLAYS="$R/build/src/display/file"
+export GEOMETRIES="$R/geometry"
+$R/build/src/orender/orender subdivision.rib
+```
+
+The image is written to `subdivision.tif` in that folder.
+
+## Known limitations
+
+- Without `"interpolateboundary"`, boundary faces of an open Catmull-Clark mesh are not drawn (see the caveat above).
+- A corner's sharpness loses its fractional part after the first subdivision step: 1.9 renders as 1 (GitHub #218).
+- The Loop scheme ignores tags without a warning (GitHub #220), takes triangles only, and draws a fixed two-level refinement rather than the limit surface.
+- `HierarchicalSubdivisionMesh` accepts only Catmull-Clark meshes, and overrides above level 0 have no effect.
+- Crease sharpness is limited to 10.
