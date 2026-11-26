@@ -14,7 +14,7 @@ openRender-specific attributes set with `Attribute`.
 | `"dice" "int binary"` | 0 | 1: power-of-two edge counts on grid boundaries, which helps against patch cracks |
 | `"dice" "int rasterorient"` | 1 | 1: measure a piece's size for dicing as its projected length on screen, in pixels; 0: measure it in three dimensions at the object's distance, so parts seen edge-on are not diced more coarsely than the rest (used when baking) |
 | `"displacementbound" "float sphere"` | 0 | how far the displacement shader may move the surface, in the bound's coordinate system |
-| `"displacementbound" "string coordinatesystem"` | none: the primitive's own coordinates | the coordinate system of the bound |
+| `"displacementbound" "string coordinatesystem"` | none: camera space | the coordinate system of the bound |
 
 `"dice" "minsubdivision"` and `"dice" "maxsubdivision"` are still accepted, but they are ignored with a warning.
 

@@ -1,95 +1,236 @@
 ---
-title: "RenderMan RiSpec"
+title: "The RenderMan Interface Specification in openRender"
+linkTitle: "RISpec"
 date: 2026-08-29
+# The file keeps its path (tests/arealight/check_doc_paths.cmake reads it by path); its address is under Pixar's RenderMan.
+url: /references/pixars-renderman/rispec/
+aliases:
+  - /references/renderman-rispec/
+  - /references/renderman-specs/
+  - /references/renderman-rsl/
 ---
 
-openRender targets **RenderMan Interface Specification version 3.2**. This
-page says what that means in practice: which of the spec's optional
-capabilities are present, which are partial, and which are not there at all —
-so you can tell before rendering whether a scene will come out as its author
-intended.
+openRender implements the **RenderMan Interface Specification, version 3.2.1** (Pixar, November 2005). This page goes through the
+specification one section at a time: what each section is about, and what openRender does with it today. It then lists the
+specification's advanced capabilities, the known gaps, the features that only version 3.1 had, and openRender's extensions.
 
-Spec §1.1.2 asks a renderer to describe itself in the spec's own vocabulary.
-The list below is that vocabulary, with an honest status against each entry.
+Read it before you render a scene written for another RenderMan renderer: most scenes render as their authors intended, and the
+few places where they would not are listed here.
 
 ## Advanced capabilities
 
-**9 of 11 implemented, 0 partial, 2 absent.**
+The specification names eleven advanced capabilities and asks a renderer to describe itself in those terms. openRender has
+**9 of the 11**.
 
-| Capability | Status | Notes |
+| Capability | Status | In openRender |
 |---|---|---|
-| Solid Modeling | **Yes** | `SolidBegin`/`SolidEnd`, all three set operations, arbitrarily nested. Implicit surfaces, DSO geometry, points, curves and object instances cannot be operands. See [Solid CSG Operations](../../manual/reference/solid-csg-operations/). |
-| Level of Detail | **Yes** | `Detail`, `DetailRange`, `RelativeDetail`, with fade across the transition bands. |
-| Motion Blur | **Yes** | Transformation and deformation motion. Two motion samples. Camera rotation is interpolated along the arc, not the chord. The z-buffer hider does no time sampling. |
-| Depth of Field | **Yes** | `DepthOfField`, with concentric-disk lens sampling shared by both camera hiders. |
-| Special Camera Projections | **No** | `Projection` accepts `"perspective"` and `"orthographic"` only. Anything else is an error. |
-| Displacements | **Yes** | `Displacement` with displacement bounds; on by default for the ray-tracer too. |
-| Spectral Colors | **No** | `ColorSamples` is accepted and stored but nothing reads it — colour is three components throughout. A scene using it renders as though it had not. |
-| Volume Shading | **Yes** | `Atmosphere` modifies camera rays. `Interior` and `Exterior` attenuate the rays a surface shader spawns with `trace()`, `gather()`, `transmission()` and ray-traced `shadow()`, once per ray segment, with the shader of the side of the spawning surface the ray leaves into. See [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders). |
-| Ray Tracing | **Yes** | Full ray-trace hider plus the RSL `trace`, `gather` and `occlusion` families. See [Raytracing in SL](../../manual/reference/raytracing-in-sl/). |
-| Global Illumination | **Yes** | Photon mapping, point-based occlusion and colour bleeding, irradiance caching. See [Global Illumination](../../manual/reference/global-illumination/). |
-| Area Light Sources | **Yes** | `AreaLightSource` binds the geometry in its block as the emitter: the light shader runs once per sample on a point of that geometry and the samples are averaged, on every camera hider, with the interpreter and the JIT. Polygons, meshes, subdivision surfaces, the quadrics, patches and NURBS can emit. See [Area Lights](../../manual/reference/area-lights/). |
+| Solid Modeling | **Yes** | `SolidBegin`/`SolidEnd` with union, intersection and difference, nested to any depth, under every camera hider. Which primitives can be operands: [Solid modelling (CSG)](/manual/reference/solid-csg-operations). |
+| Level of Detail | **Yes** | `Detail` and `DetailRange` pick a model by its size on screen and fade between models across the transition ranges. `RelativeDetail` is accepted but does not change the choice (see the gaps below). |
+| Motion Blur | **Yes** | Moving transformations and moving vertices inside `MotionBegin`/`MotionEnd`, on the reyes and raytrace hiders. A rotating camera turns along an arc. Only the first and last key of a motion block are used. The zbuffer hider does not blur. |
+| Depth of Field | **Yes** | `DepthOfField` on the reyes and raytrace hiders, which share one lens model. |
+| Special Camera Projections | **No** | `Projection` takes `"perspective"` and `"orthographic"`. Any other name is an error and the projection does not change. |
+| Displacements | **Yes** | `Displacement` shaders, with the `"displacementbound"` attribute. The ray tracer displaces too: see [Attributes](/manual/reference/attributes#ray-tracing). |
+| Spectral Colors | **No** | `ColorSamples` is accepted, and its matrix converts the values given to `Color` and `Opacity` to RGB. Everything else is three-component RGB: colour primitive variables, shader parameters and all shading. |
+| Volume Shading | **Yes** | `Atmosphere` acts on camera rays. `Interior` and `Exterior` act on the rays a surface shader traces, as 3.2.1 asks. See [Atmosphere](/manual/reference/atmosphere) and [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders). |
+| Ray Tracing | **Yes** | A `raytrace` hider, and `trace()`, `transmission()`, `gather()`, ray-traced `shadow()` and `environment()` under every hider. See [Raytracing in SL](/manual/reference/raytracing-in-sl). |
+| Global Illumination | **Yes** | Photon maps, an irradiance cache, and point-based occlusion and colour bleeding. See [Global illumination](/manual/reference/global-illumination) and [Point based occlusion and color bleeding](/manual/reference/point-based-gi). |
+| Area Light Sources | **Yes** | `AreaLightSource` makes the geometry of its attribute block the light's emitter: the light shader runs on sampled points of that geometry, on every camera hider and with both shader formats. See [Area lights](/manual/reference/area-lights). |
 
-Two of these are worth expanding on, because both are the kind of gap that
-looks like it works.
+`ColorSamples` is the one to watch: a scene set up for spectral rendering does not stop with an error, it renders in RGB.
 
-**Spectral colours.** `ColorSamples` does not error. A scene that sets up an
-eight-sample spectral pipeline will render, and it will render in RGB. If you
-depend on spectral rendering, this is not the renderer for it yet.
+An area light emits from one side of its geometry, displacement is not applied to the emitter, points, curves and implicit
+surfaces cannot emit, and only objects with `Attribute "visibility" "int transmission" [1]` cast its shadows. The older
+`quadlight` and `spherelight` shaders are deprecated in favour of `AreaLightSource`.
 
-**Area lights.** `AreaLightSource` returns a handle, and the geometry inside its block becomes the emitter: the light is sampled
-over that geometry, so a quad or a sphere gives a soft shadow with an umbra and a penumbra. Only the kinds that can emit do (points,
-curves and implicit surfaces cannot; a blobby emits as its derived mesh), emission is one-sided, displacement is not applied to an emitter, and only objects
-flagged `Attribute "visibility" "int transmission" [1]` shadow the light. The `quadlight` and `spherelight` shaders are deprecated in
-favour of it. See [Area Lights](../../manual/reference/area-lights/).
+## Part I: the RenderMan Interface
 
-## Geometric primitives
+**Section 1, Introduction.** What a conforming renderer must always provide, and the list of advanced capabilities above.
+openRender provides the graphics state, both standard projections, depth-based hiding, filtering, gamma, dithering and
+quantization, RGB, alpha and depth output, the primitives and the shading language. Of the fifteen standard shaders it ships
+fourteen: `bumpy` is missing (Appendix A).
 
-Every §5 primitive has a working entry point and RIB binding, and each is
-covered by the visual regression suite. The ones with their own reference
-pages:
+**Section 2, Language binding.** The C binding (the header `ri.h`) and the byte stream (RIB). openRender declares every procedure
+of the specification's procedure list in `ri.h`, but `ri.h` lacks three types that 3.2 added: `RtVector`, `RtNormal` and
+`RtHpoint`. `orender` reads ASCII RIB, compressed with gzip or not. It does not read the binary encoding of RIB.
 
-- [Subdivision Surfaces](../../manual/reference/subdivision-surfaces/) —
-  `SubdivisionMesh` and `HierarchicalSubdivisionMesh`, Catmull-Clark and Loop
-  schemes, the full tag set
-- [NURBS Trim Curves](../../manual/reference/nurbs-trim-curves/) —
-  `TrimCurve`, plus openRender's non-standard sense inversion
-- [Blobby Implicit Surfaces](../../manual/reference/blobby-implicit-surfaces/)
-  — `Blobby`, all four primitive-field and all eight combining opcodes
+**Section 3, Relationship to the Shading Language.** How shaders and the interface meet: parameter lists, and declaring the type
+of a token. Both `Declare` and inline declarations such as `"float Kd"` work.
 
-One compatibility note that will cost you an afternoon if you meet it cold:
-**the spec's Table 5.3 and PRMan Application Note #31 disagree about blobby
-opcodes 4 and 5.** The spec says 4 is subtract, the note's table says 4 is
-divide. openRender follows the spec, which the note's own published example
-figures confirm is what the shipping renderer actually did. If you have RIB
-generated against the note's table rather than its examples, there is an
-option to flip the pair — see the blobby page.
+**Section 4, Graphics state.** Options (the camera, the displays, the hider and others) and attributes (colour, shaders,
+shading rate, sides, detail, transformations).
 
-## Known gaps outside the capability list
+- Camera: `Format`, `FrameAspectRatio`, `ScreenWindow`, `CropWindow`, `Projection`, `Clipping`, `DepthOfField` and
+  `Shutter` work. With no `Projection` statement the projection is orthographic, as the specification says.
+  `ClippingPlane` is accepted but does not clip what the camera sees on any hider; it only shortens the rays that shaders
+  trace (GitHub #260).
+- Displays: `PixelSamples`, `PixelFilter`, `Exposure`, `Imager`, `Quantize` and `Display` work, and so do the arbitrary output
+  variables of 3.2. `PixelVariance` is stored and has no effect. The drivers are listed in
+  [Display drivers](/manual/reference/display-drivers), imager shaders in [Imager shaders](/manual/reference/imager-shaders).
+- Hider: the standard `"hidden"` selects the reyes hider. The standard `"null"` hider is missing (see the gaps). openRender's
+  own hiders are on [Hiders](/manual/reference/hiders).
+- Attributes: colour, opacity, texture coordinates, light sources, surface, displacement and volume shaders, `ShadingRate`,
+  `ShadingInterpolation`, `Matte`, `Bound`, `Detail`, `DetailRange`, `Orientation`, `ReverseOrientation` and `Sides` work.
+  `ShadingInterpolation "constant"` flattens micropolygons on the reyes and zbuffer hiders; the raytrace hider does not flatten
+  yet.
+- `GeometricApproximation`: the standard type `"flatness"` is ignored, with a warning. openRender has two types of its own,
+  `"motionfactor"` and `"focusfactor"`.
+- Transformations, named coordinate systems, `CoordSysTransform` and `TransformPoints` work.
+- Implementation-specific options and attributes are openRender's: [Options](/manual/reference/options) and
+  [Attributes](/manual/reference/attributes).
 
-- **Trace subsets.** `trace()` and the ray-tracing built-ins ignore the
-  `subset` parameter.
-- **Patch crack stitching.** Currently mitigated through displacement bounds
-  rather than stitched.
+**Section 5, Geometric primitives.** Polygons, patches and patch meshes, NURBS with trim curves, subdivision meshes, quadrics,
+points, curves, blobbies, procedural primitives, `Geometry`, solids and retained (instanced) geometry. All of them are there.
 
-## Defaults worth knowing
+- `Geometry` takes two openRender types, `"implicit"` and `"dlo"` (plug-ins: [Plug-in ABI](/manual/reference/plugin-abi)).
+  Any other name reads `<name>.rib` from the geometry search path; the distribution ships `teapot.rib` and a few other models.
+- The three built-in procedurals, `DelayedReadArchive`, `RunProgram` and `DynamicLoad`, work.
+- Primitive variables take all five storage classes: constant, uniform, varying, vertex and facevarying.
+- The reference pages: [Subdivision surfaces](/manual/reference/subdivision-surfaces),
+  [NURBS and trim curves](/manual/reference/nurbs-trim-curves), [Blobbies](/manual/reference/blobby-implicit-surfaces),
+  [Solid modelling (CSG)](/manual/reference/solid-csg-operations).
 
-- **The default projection is orthographic**, per the spec, when no
-  `Projection` statement appears. This is the single most common cause of a
-  render that comes out empty or wrongly scaled after a hand-written RIB.
-- **`Hider "hidden"`** is the spec-standard name and maps to openRender's
-  REYES hider. See [Hiders](../../manual/reference/hiders/).
+The specification's table of blobby opcodes makes 4 subtract and 5 divide; Pixar's Application Note #31 gives them the other way
+round. openRender follows the specification by default, and `Option "blobby" "string opcodeorder" ["appnote"]` swaps the two for
+RIB written against the note: see [Options](/manual/reference/options#blobby-options).
 
-## Extensions beyond the spec
+**Section 6, Motion.** Moving transformations, vertices and attribute values given at several times. openRender blurs a motion
+block between two positions: the first and last keys, extended in a straight line to shutter open and shutter close. Keys in
+between are dropped without a warning, so a curved path becomes a straight one.
 
-openRender adds attributes and options the spec does not define. They are
-namespaced so they cannot collide with standard tokens, and a renderer that
-does not know them ignores them. The ones attached to the primitives above:
+**Section 7, External resources.** Making textures, environment maps and shadow maps, error handling, and archive files.
 
-- `Attribute "trimcurve" "string sense"` — invert which side of a trim loop
-  survives
-- `Attribute "blobby" "float tolerance"` — extraction lattice size
-- `Option "blobby" "string opcodeorder"` — the opcode 4/5 compatibility switch
+- `MakeTexture`, `MakeLatLongEnvironment`, `MakeCubeFaceEnvironment` and `MakeShadow` work. The source image can be TIFF, PNG,
+  OpenEXR or Radiance RGBE, and a texture lookup can also read such a file directly, without a baking step. `otexmake` does the
+  same from the command line.
+- `MakeCubeFaceEnvironment` ignores its field-of-view argument.
+- `ErrorHandler` works, with the three standard handlers (ignore, print, abort).
+- `ReadArchive` works; its parameter list is ignored. `ArchiveRecord` is written out when you generate RIB, and ignored when you
+  render.
 
-See [Attributes](../../manual/reference/attributes/) and
-[Options](../../manual/reference/options/) for the full set.
+## Part II: the Shading Language
+
+**Section 8, Introduction to the Shading Language,** **Section 9, Overview of the shading process** and **Section 10, Relationship
+to the RenderMan Interface** explain the model: which shader runs where, and what it reads and writes. openRender compiles a shader
+with `oshader` to bytecode (`.rslo`) for its interpreter, or with `oshader --jit` to LLVM bitcode (`.slo`) that runs as native
+code. See [Installing / running openRender](/manual/reference/installing-and-running#compiling-shaders).
+
+**Section 11, Types.** Floats, colours, points, vectors, normals, matrices, strings, arrays, and uniform and varying storage. All
+are supported. The colour spaces openRender knows are `"rgb"`, `"hsv"`, `"hsl"`, `"xyz"`, `"cie"`, `"yiq"` and `"xyy"`, all in
+lower case. The capitalised spellings in the specification's table, `"XYZ"` and `"YIQ"`, are not recognised: a shader that uses
+them gets an unknown coordinate system warning.
+
+**Section 12, Shader execution environment.** The global variables each kind of shader sees. Surface, light, volume, displacement
+and imager shaders work. A transformation shader compiles, but nothing can bind it: it belonged to `Deformation`, which 3.2
+removed.
+
+**Section 13, Language constructs.** Expressions, `if`, `while`, `for`, `break` and `continue`, and the `illuminance`,
+`illuminate` and `solar` blocks, including light categories in `illuminance`. All work.
+
+**Section 14, Shaders and functions.** Shader and function definitions, output parameters, `extern` variables. All work.
+
+**Section 15, Built-in functions.** The mathematical, geometric, colour, matrix, string, shading, texture and message-passing
+functions. Almost all are there; [SL Functions](/manual/reference/sl-functions) lists them with openRender's additions. The
+exceptions:
+
+- `Dtime()`, named in Appendix I's list of new functions, does not exist (`oshader` reports the function as not found).
+- The texture options `"sblur"` and `"tblur"` are rejected as unknown parameters; `"blur"`, `"width"`, `"swidth"`, `"twidth"`,
+  `"filter"`, `"fill"` and `"samples"` work.
+- `bump()` is a 3.1 function (see below).
+
+**Section 16, Example shaders.** Short example shaders. openRender does not ship them as such; its own shader collection is in
+`shaders/`.
+
+## Appendices
+
+**A, Standard shaders.** The fifteen shaders every renderer must provide. openRender ships `null`, `constant`, `matte`, `metal`,
+`shinymetal`, `plastic`, `paintedplastic`, `ambientlight`, `distantlight`, `pointlight`, `spotlight`, `depthcue`, `fog` and
+`background`. `bumpy` is missing; `dented` is a displacement shader that does the same kind of job.
+
+**B, Shading Language syntax.** The grammar. `oshader` implements it.
+
+**C, Language binding details.** The full `ri.h` and the RIB syntax, including its binary encoding. See Section 2: three types
+and the binary encoding are missing.
+
+**D, RIB conventions.** Structure comments (`##`) that describe a file to other programs, entity files, and renderer resource
+files. openRender writes a structure header when it generates RIB. When it reads RIB it skips `##` lines as comments, and no
+renderer resource file ships with it.
+
+**E, Standard filters.** Box, triangle, Catmull-Rom, Gaussian and sinc. All are there, plus Mitchell, Blackman-Harris, Bessel and
+disk.
+
+**F, Standard basis matrices.** Bézier, B-spline, Catmull-Rom, Hermite and power. All are there, plus a linear basis.
+
+**G, Quick reference** and **H, List of procedures.** Summaries of every call. Every procedure on the list is declared in `ri.h`.
+
+**I, Differences between 3.2.1 and 3.1.** What changed. The additions are covered above; the removals are in "Features only 3.1
+had" below.
+
+**J, Pixar's copyright and trademark rights.** The terms under which a program may use the interface. RenderMan® is a registered
+trademark of Pixar.
+
+## Known gaps
+
+What a 3.2.1 scene or shader can ask for that openRender does not do:
+
+- **Binary RIB.** Only ASCII RIB is read.
+- **`Hider "null"`.** It is reported as unavailable and the frame renders with the reyes hider.
+- **`GeometricApproximation "flatness"`.** Ignored, with a warning.
+- **Motion keys.** Only the first and last key of a motion block count.
+- **`RelativeDetail`.** Stored, and returned by `option("RelativeDetail")`, but it does not scale the level-of-detail choice
+  (GitHub #263).
+- **`Perspective`.** The transformations given before it are lost (GitHub #259); use `Projection "perspective"`.
+- **Declarations without a storage class.** They get the `vertex` class instead of `uniform` (GitHub #264).
+- **`Curves` without a width.** A curve with neither `"width"` nor `"constantwidth"` crashes the renderer (GitHub #258).
+- **`"NDC"`, `"raster"` and `"screen"` in shaders.** They are the same as camera space (GitHub #253).
+- **`cellnoise()` and `pnoise()` at negative coordinates.** Every negative cell of `cellnoise()` has the same value
+  (GitHub #254), and `pnoise()` is periodic only where all coordinates are positive (GitHub #255).
+- **`texture()` and `environment()` options.** An option whose value is a literal or a shader parameter crashes the
+  interpreter (GitHub #268); put the value in a local variable first.
+- **`PixelVariance`.** Stored, no effect.
+- **`ColorSamples`.** Converts `Color` and `Opacity`; nothing else is spectral.
+- **`MakeCubeFaceEnvironment`.** The field of view is ignored.
+- **`ReadArchive` parameters.** Ignored.
+- **`Dtime()`, `"sblur"`, `"tblur"`.** Missing from the shading language.
+- **`"XYZ"` and `"YIQ"`.** The colour spaces are only known by their lower-case names.
+- **`bumpy`.** The one missing standard shader.
+- **`RtVector`, `RtNormal`, `RtHpoint`.** Missing from `ri.h`.
+
+## Features only 3.1 had
+
+Version 3.2 removed a few things that 3.1 described. openRender treats them this way:
+
+- **Deformation and transformation shaders.** `Deformation` is reported as not supported and is ignored. A `transformation`
+  shader compiles but cannot be bound. A deformation belongs in the modelling program; for moving vertices use a motion block, and
+  for a shape change at render time use a displacement shader.
+- **Bump maps and `bump()`.** `MakeBump` makes an ordinary texture. `bump()` is not usable: `oshader` accepts the six-argument
+  form for `.rslo`, but the runtime has no such function, so the shader fails to load; `oshader --jit` rejects it. Use a
+  displacement shader: it changes `N` the way `bump()` did, and moves `P` too if you want the silhouette to change.
+- **The Painter's hider.** There is no `"paint"` hider. `Hider "paint"` is reported as unavailable and the reyes hider renders the
+  frame.
+- **Flatness.** 3.1 made it the approximation criterion and 3.2.1 still names it; openRender ignores it either way. The size of
+  the pieces a surface is diced into is set by `ShadingRate` and by the [dicing attributes](/manual/reference/attributes#dicing).
+- **Radiosity.** 3.1 called the capability Radiosity, 3.2 calls it Global Illumination. openRender has no radiosity solver; its
+  global illumination is the photon maps, irradiance cache and point-based methods above.
+
+## Extensions beyond the specification
+
+Calls and settings that are not in 3.2.1. They are new statements or namespaced settings, so they do not clash with standard ones.
+
+- `IfBegin`/`ElseIf`/`Else`/`IfEnd`: [Conditional RIB](/manual/reference/conditional-rib)
+- `Resource`: [RIB Resources](/manual/reference/rib-resources)
+- `DisplayChannel`, `ArchiveBegin`/`ArchiveEnd`, `HierarchicalSubdivisionMesh`
+- `MakeBrickMap` and the 3D texture functions: [Baking 3D Textures](/manual/reference/baking-3d-textures)
+- `GeometricApproximation "motionfactor"` and `"focusfactor"`
+- user attributes and options: [User Attributes and Options](/manual/reference/user-attributes-and-options)
+- the hiders `raytrace`, `zbuffer` and `photon`: [Hiders](/manual/reference/hiders)
+- the `"implicit"` and `"dlo"` geometry types: [Plug-in ABI](/manual/reference/plugin-abi)
+- `Integrator`, a statement that picks how a frame is rendered (openRender ships one, `"classic"`, the default)
+- `Attribute "trimcurve" "string sense"`, which inverts which side of a trim loop is kept: [Attributes](/manual/reference/attributes#trim-curves)
+- `Attribute "blobby" "float tolerance"`: [Attributes](/manual/reference/attributes#blobbies)
+- `Option "blobby" "string opcodeorder"`: [Options](/manual/reference/options#blobby-options)
+
+Two calls that other renderers offer outside the specification are not available: `trace()` and the other ray functions take no
+`"subset"` parameter, and `GeometricRepresentation` is reported as not supported.
+
+{{< pixar-original "/references/pixars-renderman/rispec-32" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-31" >}}

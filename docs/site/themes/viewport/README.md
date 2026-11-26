@@ -73,6 +73,25 @@ search:                       # more search entries: section indexes and standal
 A page that is not listed renders with the sidebar but no crumbs and no previous/next; the menu entry of its
 first section is marked current.
 
+Several sidebars: give a group `sidebar: <name>` (default `main`). A page shows only the groups of its own sidebar, and
+previous/next stays inside it, so a separate part of the site (a reference section, say) gets a sidebar of its own:
+
+```yaml
+groups:
+  - name: Getting started          # sidebar "main"
+    section: /docs
+    pages: [/docs/install]
+  - name: Specifications
+    section: /reference
+    sidebar: reference
+    pages: [/reference/spec, /reference/notes]
+```
+
+A page that is not listed shows the sidebar named by its front matter `sidebar` (default `main`).
+
+The header marks one menu entry current: the page itself if it is on the menu, else its section page, else the nearest
+menu page that contains the section (so a deep reference page marks its section's menu entry).
+
 ### The home page
 
 `content/_index.md` holds no body text; its front matter fills the blocks, each optional:

@@ -2,16 +2,19 @@
   groups:          # sidebar order; prev/next follow it across groups
     - name: Group name
       section: /path/of/the/index/page   # the crumb link, and the menu entry marked current
+      sidebar: name                      # optional: the sidebar this group belongs to (default "main")
       pages: [/path/of/page, ...]
   search:          # extra search entries besides the sidebar pages (section indexes, standalone pages)
     - page: /path
       group: Label shown under the title
-  Returns a dict: groups (name, pages), flat (page, group, section). */ -}}
+  A page shows only the groups of its own sidebar, and previous/next stays inside that sidebar.
+  Returns a dict: groups (name, sidebar, pages), flat (page, group, section, sidebar). */ -}}
 {{- $groups := slice -}}
 {{- $flat := slice -}}
 {{- with partial "viewport/nav-data.html" . -}}
   {{- range .groups -}}
     {{- $g := . -}}
+    {{- $sb := .sidebar | default "main" -}}
     {{- $sec := "" -}}
     {{- with .section -}}
       {{- $sec = site.GetPage . -}}
@@ -21,12 +24,12 @@
     {{- range .pages -}}
       {{- with site.GetPage . -}}
         {{- $pages = $pages | append . -}}
-        {{- $flat = $flat | append (dict "page" . "group" $g.name "section" $sec) -}}
+        {{- $flat = $flat | append (dict "page" . "group" $g.name "section" $sec "sidebar" $sb) -}}
       {{- else -}}
         {{- errorf "viewport nav: group %q: %q is not a page" $g.name . -}}
       {{- end -}}
     {{- end -}}
-    {{- $groups = $groups | append (dict "name" .name "pages" $pages) -}}
+    {{- $groups = $groups | append (dict "name" .name "sidebar" $sb "pages" $pages) -}}
   {{- end -}}
 {{- end -}}
 {{- return dict "groups" $groups "flat" $flat -}}

@@ -1,13 +1,19 @@
-{{- /* Where a page sits in data/nav.yaml: its group, its section page, and the previous and next pages.
-  Input: dict "page" "nav". A page that is not listed gets its first section as "section" (for the menu). */ -}}
+{{- /* Where a page sits in data/nav.yaml: its group, its section page, its sidebar, and the previous and next pages
+  of the same sidebar. Input: dict "page" "nav". A page that is not listed gets its first section as "section" (for the
+  menu) and the sidebar named by its front matter "sidebar" (default "main"). */ -}}
 {{- $page := .page -}}
-{{- $flat := .nav.flat -}}
-{{- $res := dict "group" "" "section" "" "prev" "" "next" "" "listed" false -}}
-{{- range $i, $e := $flat -}}
-  {{- if $e.page.Eq $page -}}
-    {{- $res = merge $res (dict "group" $e.group "section" $e.section "listed" true) -}}
-    {{- if gt $i 0 -}}{{- $res = merge $res (dict "prev" (index $flat (sub $i 1)).page) -}}{{- end -}}
-    {{- if lt (add $i 1) (len $flat) -}}{{- $res = merge $res (dict "next" (index $flat (add $i 1)).page) -}}{{- end -}}
+{{- $res := dict "group" "" "section" "" "prev" "" "next" "" "listed" false "sidebar" ($page.Params.sidebar | default "main") -}}
+{{- range .nav.flat -}}
+  {{- if .page.Eq $page -}}{{- $res = merge $res (dict "group" .group "section" .section "listed" true "sidebar" .sidebar) -}}{{- end -}}
+{{- end -}}
+{{- $same := slice -}}
+{{- range .nav.flat -}}{{- if eq .sidebar $res.sidebar -}}{{- $same = $same | append . -}}{{- end -}}{{- end -}}
+{{- if $res.listed -}}
+  {{- range $i, $e := $same -}}
+    {{- if $e.page.Eq $page -}}
+      {{- if gt $i 0 -}}{{- $res = merge $res (dict "prev" (index $same (sub $i 1)).page) -}}{{- end -}}
+      {{- if lt (add $i 1) (len $same) -}}{{- $res = merge $res (dict "next" (index $same (add $i 1)).page) -}}{{- end -}}
+    {{- end -}}
   {{- end -}}
 {{- end -}}
 {{- if and (not $res.listed) (not $page.IsHome) -}}

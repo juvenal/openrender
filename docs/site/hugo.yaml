@@ -16,9 +16,12 @@ menus:
     - name: FAQ
       pageRef: /faq
       weight: 3
+    - name: References
+      pageRef: /references
+      weight: 4
     - name: Roadmap
       pageRef: /roadmap
-      weight: 4
+      weight: 5
 
 # The Viewport theme's site settings (themes/viewport/README.md). The sidebar, previous/next order and
 # title search come from data/nav.yaml; the home page from content/_index.md's front matter.
@@ -37,6 +40,9 @@ params:
     label: 'Documentation pages'
   # A line shown under the header on every page, for a preview build. Empty: no banner.
   banner: ''
+  # Pixar's documents reproduced under References -> Pixar's RenderMan carry a footer that links to the permission.
+  # Fill in the permission's address when it is signed; empty: the footer names the permission without a link.
+  pixar_permission_url: ''
 
 markup:
   goldmark:

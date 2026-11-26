@@ -1,36 +1,52 @@
 ---
 title: "History"
 draft: true
-# Not built (draft). Material collected during the site move (stop 2) for the History page that stop 3 writes.
-# Nothing on a built page may link here until the draft flag is removed.
+# A draft for the maintainer's review (stop 3): not built, and no built page links here. The questions at the end
+# must be settled before the draft flag is removed. Never add Pixie's images to this page.
 ---
 
-<!--
-Collected material, to be rewritten in stop 3. Sources: the old Hugo site (master 71c5e440), the PixieWiki mirror
-(docs.v2-labs.io/pixie), and the reviewers' HISTORY list (scratchpad/hugo/pixie-review.md, section 3). Verify each
-item before publishing; never reuse Pixie images.
+openRender is a RenderMan-compatible renderer with two roots: a renderer project of its own, begun in 2002, and the code
+of Pixie, an open-source RenderMan renderer whose code base openRender continues today.
 
-- Lineage: openRender evolved from Pixie, written by Okan Arikan (old home page: "It evolved from Pixie, originally written
-  by Okan Arikan"). Copyright headers: Okan Arikan 1999-2003; Juvenal A. Silva Jr. 2022 onward (src/common/global.h).
-- The wiki was "PixieWiki" (MediaWiki, george-graphics.co.uk); the mirrored main page was later renamed "openRenderWiki".
-- Pixie releases (from the wiki and the old releases.md, which relabelled them as openRender releases):
-  - 2.2.1: point-based occlusion and colour bleeding; colour AOVs alpha-composited; better non-raster-oriented dicing;
-    PRMan-compatible visibility/shade attributes; string "transmission" deprecated; "visibility trace" superseded.
-  - 2.1.1: Conditional RIB, RIB Resources, the Ptc API, user attributes and options.
-  - 2.0.2: multithreading, improved ray tracing, many fixes, 64-bit clean code.
-  - 2.0.1: threads, displayData thread safety, geocachememory, samplemotion; shadercache deprecated.
-  - 2.0.3 (pending at the time): othreshold. 2.2.2: threadstride. 2.2.3: minR/maxR removed.
-  - 1.7.2: photon dispersion. Before 1.4.1, occlusion culling tracked the furthest opaque fragment per bucket.
-  - OS X binaries 1.3.xx.
-- Distribution: SourceForge (project openrender, group 59462): Windows installer and zip, Unix tgz, Linux binaries, RPMs in
-  /opt/pixie, an OS X binary in /Applications/Graphics/Pixie through fink (dlcompat on 10.2), autotools with
-  --enable-selfcontained, a VS .NET 2005 solution, an XCode project, Inno Setup.
-- Pixie-era names: PIXIEHOME (renamed ORENDERHOME in fe9b4cf), sdr/libsdr/sdrinfo and .sdr shaders, libri,
-  libpixiecommon, the oshow viewer (fltk), the gui library, the hard-coded quadlight/spherelight C++ shaders (retired by
-  spec 030).
-- People: the wiki's first-person text is Okan Arikan's; "Beque" contributed the OS X 10.2 build notes; "Mario F" gave the
-  dispersion idea; the GI tutorial cites Per Christensen's "Global Illumination and All That".
-- Design lineage: GI and gather modelled on PRMan 11's extensions; DSO shadeops meant to be PRMan, Entropy and RenderDotC
-  compatible (never tested, by the wiki's own account).
-- Old build notes: execute.cpp took 20-30 minutes to compile on a 1.6 GHz G5; feedback went through the SourceForge forums.
+## Pixie
+
+Pixie was written by Okan Arikan; the copyright lines of the oldest source files carry his name for 1999 to 2003. It was
+distributed through SourceForge, documented in a wiki (PixieWiki) and released for Windows, Linux and Mac OS X, as an
+installer, as archives and as RPM packages, with an autotools build and Visual Studio and Xcode projects.
+
+Its releases, as its wiki recorded them:
+
+| Release | What it added |
+|---|---|
+| 1.7.2 | Photon dispersion |
+| 2.0.1 | Threads, thread-safe display drivers, the geometry cache option, motion sampling control |
+| 2.0.2 | Multithreading, better ray tracing, a 64-bit clean code base |
+| 2.1.1 | Conditional RIB, RIB resources, the point-cloud API, user attributes and options |
+| 2.2.1 | Point-based occlusion and colour bleeding, PRMan-compatible visibility and shading attributes |
+
+Pixie's global illumination and its `gather()` construct followed PhotoRealistic RenderMan 11, and its shader DSOs were
+meant to be compatible with PRMan's. Pixie-era names that openRender later replaced include `PIXIEHOME`, the `.sdr` shader
+format and its `sdr`/`sdrinfo` tools, and the `show` viewer.
+
+## openRender
+
+- **2002 to 2008.** The repository's history begins on 18 October 2002 with the initial revision of openRender, kept in CVS:
+  a RenderMan Interface library, a shader argument library (`sloargs`) and command-line tools. Work continued until 2008.
+- **2025.** Work resumed. The documentation moved to a Hugo site.
+- **2026.** The code base was renamed from Pixie to openRender (8 February: libraries, tools and paths), and `PIXIEHOME`
+  became `ORENDERHOME` (13 March). Since then the work has gone through numbered specifications: the LLVM shader compiler,
+  the domain separation of the renderer, deterministic sampling and global illumination, area lights bound to geometry,
+  OpenImageIO, and the work recorded on the [Roadmap](/roadmap).
+
+<!--
+Questions for the maintainer before publishing (stop 3 found these; nothing above answers them):
+1. How did the 2002-2008 openRender project relate to Pixie? Was it a separate renderer, a fork of Pixie's code, or a
+   project that later adopted Pixie's code? (git: 75ff7f4b 2002-10-18 "Initial revision"; c4e15a59 2026-02-08 "Refactor
+   project to rename Pixie to openRender".)
+2. When and how did Pixie's code enter the repository? (The rename commit is 2026-02-08; the code it renames was already
+   there.)
+3. Which Pixie version is openRender's starting point?
+4. May the page name Okan Arikan as Pixie's author (the source headers do), and should it link Pixie's SourceForge project?
+5. Other people to credit: the PixieWiki names "Beque" (Mac OS X 10.2 build notes) and "Mario F" (the dispersion idea).
+Source material: scratchpad/hugo/pixie-review.md section 3 (HISTORY); the Pixie wiki mirror's Previous_Releases.html.
 -->

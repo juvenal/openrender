@@ -7,7 +7,7 @@
 <details class="side" open>
 <summary>{{ site.Params.sidebar.summary | default "All pages" }}</summary>
 <nav aria-label="{{ site.Params.sidebar.label | default "Pages" }}">
-{{ range $nav.groups -}}
+{{ range where $nav.groups "sidebar" $here.sidebar -}}
 <p class="group">{{ .name }}</p>
 <ul>
 {{ range .pages -}}

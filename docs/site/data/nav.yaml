@@ -77,6 +77,47 @@ groups:
       - /development/markdown-guidelines
       - /manual/reference/source-at-a-first-glance
       - /development/releases
+  - name: "Pixar's RenderMan"
+    section: /references/pixars-renderman
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/overview
+      - /references/renderman-rispec
+      - /references/pixars-renderman/application-notes
+  - name: "Application Notes"
+    section: /references/pixars-renderman
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/application-notes/an-01
+      - /references/pixars-renderman/application-notes/an-02
+      - /references/pixars-renderman/application-notes/an-03
+      - /references/pixars-renderman/application-notes/an-04
+      - /references/pixars-renderman/application-notes/an-06
+      - /references/pixars-renderman/application-notes/an-07
+      - /references/pixars-renderman/application-notes/an-08
+      - /references/pixars-renderman/application-notes/an-09
+      - /references/pixars-renderman/application-notes/an-10
+      - /references/pixars-renderman/application-notes/an-11
+      - /references/pixars-renderman/application-notes/an-12
+      - /references/pixars-renderman/application-notes/an-13
+      - /references/pixars-renderman/application-notes/an-14
+      - /references/pixars-renderman/application-notes/an-15
+      - /references/pixars-renderman/application-notes/an-16
+      - /references/pixars-renderman/application-notes/an-17
+      - /references/pixars-renderman/application-notes/an-18
+      - /references/pixars-renderman/application-notes/an-19
+      - /references/pixars-renderman/application-notes/an-20
+      - /references/pixars-renderman/application-notes/an-21
+      - /references/pixars-renderman/application-notes/an-22
+      - /references/pixars-renderman/application-notes/an-23
+      - /references/pixars-renderman/application-notes/an-24
+      - /references/pixars-renderman/application-notes/an-25
+      - /references/pixars-renderman/application-notes/an-26
+      - /references/pixars-renderman/application-notes/an-27
+      - /references/pixars-renderman/application-notes/an-28
+      - /references/pixars-renderman/application-notes/an-29
+      - /references/pixars-renderman/application-notes/an-30
+      - /references/pixars-renderman/application-notes/an-31
 search:
   - page: /manual
     group: "Section"
@@ -85,6 +126,10 @@ search:
   - page: /faq
     group: "Section"
   - page: /development
+    group: "Section"
+  - page: /references
+    group: "Section"
+  - page: /references/pixars-renderman
     group: "Section"
   - page: /roadmap
     group: "PBR, RSL 2.0, OSL and the architecture work"
