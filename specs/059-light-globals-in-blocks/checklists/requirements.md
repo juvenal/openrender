@@ -32,4 +32,4 @@
 ## Notes
 
 - Each requirement was checked against RISpec 3.2 §12.1 (Table 12.1), §12.2 (Table 12.2), §12.3 (Table 12.3) and §13.3; the volume `illuminance` is the one deliberate extension and is labelled as such.
-- Points for the maintainer's attention at plan time (not blocking): the area-light `Ol` weighting assumption; which lights a volume `illuminance` sees; the overlap with #237 and with specs 043 and 035.
+- Points for the maintainer's attention at plan time (not blocking): the area-light `Ol` weighting assumption; which lights a volume `illuminance` sees; the overlap with #237 and with specs 043 and 035 (035 has since landed in the base).

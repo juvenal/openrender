@@ -4,6 +4,22 @@
 line numbers are master's. A build of this tree (`build/`, configured with the shared vcpkg tree, Release) produced the measurements
 in M1 to M6. The measurement shaders and scenes are scratch files, not part of the spec.
 
+**Re-based at the tasks revision (2026-11-26)**: the branch tip is the merge `eab9a00b` of master `1e4c5b47` (first parent `3aa27a0d`), which holds spec 035 and the #234 fix. The compiler,
+the IR passes, `shaderOpcodes.h` and `photon.cpp` are byte-identical to the plan stage's tree (`git diff 3aa27a0d eab9a00b` is empty for them), and spec 035's own bullet states that with neither of its statements every image,
+file and hash is byte-identical, so M1 to M6 stand without re-measurement; the deltas the 13 new shaders (nine `tests/closures/shaders/cl_*.sl`, four `tests/visual/shaders/dlo_uv_*.sl`) bring are noted under M4, M5, M6 and R13.
+Line numbers in this document are the plan stage's (`36988670`); the ones that moved are in this table (the tasks cite the merged tree's):
+
+| Plan-stage location | Merged tree |
+|---------------------|-------------|
+| `shading.cpp` `clearLightGlobals` `2058-2061` (and its comment above) | `2084-2091` |
+| calls: `iterateLights` `2135`, `iterateBoundAreaLight` `2217`, `callAmbient` `2316`, `prepareAmbient` `2533` | `2170`, `2252`, `2351`, `2568` |
+| `shade()` memsets `1521-1525`; atmosphere `groupExecute` `1600-1606` | `1541-1545`; `1626-1632` |
+| ambient allocations `~2296-2303`, `~2516-2523` | `2331-2338`, `2551-2558` |
+| `jitIlluminateEnd` `2710-~2780`, `jitSolarEnd` `2864-~2945`, `enterLight` `2945-~2975` (save allocations `2741`, `2893`) | `2745-~2815`, `2899-~2980`, `2980-~3010` (allocations `2776-2780`, `2928-2932`) |
+| `shading.h` `CShadedLight` `106-114` | `111-119` |
+| `execute.cpp` `runAmbientLights` `409-433` | unchanged lines; `423` now also tests `!lightingGateClosed()` |
+| `CLAUDE.md` gotcha 46's #126 sentence `~1097`; 057 bullet `~1228`; gotcha 48 | `1123`; `1283`; `1136` |
+
 ## Measured facts (plan stage)
 
 ### M1. GitHub #126 does not reproduce on master
@@ -42,8 +58,8 @@ A light is culled when `dot(Ns, L) > -cos(angle) * |L|`. With `Ns = 0` that is `
 `cos(angle) > 0`. `PI/2` in single precision is 1.5707963705, slightly above pi/2, so `cos` is -4.4e-8 and no light is culled. FR-011's
 "the cone forms ... select no light" is therefore true only for a segment and an angle below pi/2. Wording (adopted by ruling
 Q2): "In an Interior or Exterior step `N` is 0: a cone form selects no light when its angle is below pi/2 and every light otherwise;
-in an Atmosphere `N` is the surface's, so the cone forms behave as in the surface. The full-sphere forms are the portable ones." No
-probes pin both measured results in an Interior or Exterior step (`PI/4` selects no light, `PI/2` selects every light), as the behaviour the documentation states; the `PI/2` one is a single-precision rounding artefact, pinned as measured (maintainer's ruling at the tasks stage).
+in an Atmosphere `N` is the surface's, so the cone forms behave as in the surface. The full-sphere forms are the portable ones." Probes
+pin both measured results in an Interior or Exterior step (`PI/4` selects no light, `PI/2` selects every light), as the behaviour the documentation states; the `PI/2` one is a single-precision rounding artefact, pinned as measured (maintainer's ruling at the tasks stage).
 
 **Ruling (Q2)**: FR-011 states this measured behaviour, and the documents recommend `illuminance(P)` in Interior and Exterior shaders.
 
@@ -80,13 +96,17 @@ light it with `ambientlight` and `finite`, which declare no `__nonspecular`, so 
 unfolded code computes exactly 1 and `true`; no scene uses `cel`. Byte impact of the fix: `brushedmetal` and `cel` (`.rslo` and
 `.slo`) move, and no other compiled shader is expected to move for this rule.
 
+Delta on the merged tree (read from the source and the compiled `.rslo` of the 13 added shaders at the tasks revision; the 36 and the 319 are the plan stage's counts and are kept as such): two of the new shaders hold
+an operand-written destination. `cl_gate_probe.sl` calls `lightsource("intensity", intensity)` with `intensity` filled by `moveff` (not a `vufloat`, so not a known value) and never read after the call; `cl_msg_disp.sl` calls `surface("x", v)` with
+`v` seeded by `vufloat v_1 0` and read afterwards only by `moveff r_msg v_1`, which ConstFold does not fold (the same reason as `cm_mm_real_msg_*`). Neither loses a read, so no third shader is expected to move for FR-022; T049 verifies it.
+
 **Ruling (Q1)**: in scope, as FR-022, through the same `irOperandOutputs()` list as FR-016 (R10). The two shipped shaders are
 justified and re-captured with that reason (SC-011). A contract check that fails once the rule is in is a runtime finding, never a
 reason to re-capture.
 
 ### M5. Byte bounds of the pass changes (FR-015, FR-016, FR-022, FR-024)
 
-A scan of 301 `.rslo` (the `.rslo` count of the plan-stage scan directory; the 319 of M4 and R13 is the count of compiling `.sl`, the 324 sources minus the five that need a DSO path; the plan-stage notes do not account for the 18 that differ, so the implement-stage inventory re-scans all 319): for each `illuminance`/`illuminate`/`solar` block, the outputs written inside it by a builtin
+A scan of 301 `.rslo` (the `.rslo` count of the plan-stage scan directory; the 319 of M4 and R13 is the count of compiling `.sl`, the 324 sources minus the five that need a DSO path; the plan-stage notes do not account for the 18 that differ, so the implement-stage inventory re-scans every compiling shader: 332 on the merged tree): for each `illuminance`/`illuminate`/`solar` block, the outputs written inside it by a builtin
 operand (message builtins, `gatherHeader`, `occlusion`, `indirectdiffuse`) and any instruction up to 25 lines before the block that
 reads one of them. Result: none. The shipped pattern declares the destination inside the loop (`float nonspec = 0;`), which puts it
 in `loopDefs` through its `vufloat`; a mis-hoist needs the destination declared outside the loop. The LICM change of FR-016 is
@@ -97,12 +117,12 @@ plan stage to compiling with the current tree).
 
 | Change | Measured | Bound (what can move at most) |
 |--------|----------|-------------------------------|
-| LICM operand outputs (FR-016) | no candidate in the 301 `.rslo` scanned (the inventory re-scans all 319) | nothing expected |
+| LICM operand outputs (FR-016) | no candidate in the 301 `.rslo` scanned (the inventory re-scans all 332); of the 13 shaders the merge added, `cl_gate_probe` declares `intensity` outside its light loop but nothing reads it | nothing expected |
 | CSE invalidation (FR-016) | not decidable from post-pass output | shaders with an operand-writing builtin and a repeated pure expression of its destination in one block |
 | ConstFold `else` depth (FR-025, tasks-stage ruling Q6) | not measured at plan time | **to be measured at implement** (the inventory after the `else` change, and `Shaders_BytesUnchanged`): any shader whose code holds an `else` can fold more; each moved shader is justified one by one and its image stays byte-identical (only constant folding changed) |
-| ConstFold light constructs (FR-015) | not decidable from post-pass output | the 27 shipped shaders whose compiled code contains `illuminance`, `illuminate` or `solar`, and the test shaders that do |
+| ConstFold light constructs (FR-015) | not decidable from post-pass output | the 27 shipped shaders whose compiled code contains `illuminance`, `illuminate` or `solar`, and the test shaders that do (on the merged tree this includes `cl_count_light` and `cl_gate_probe`) |
 | ConstFold operand outputs (FR-022) | `brushedmetal`, `cel` (M4) | those two |
-| ConstFold `gather` (FR-024) | not decidable from post-pass output | the nine shaders whose compiled code contains `gather`: shipped `gather_named_probe`, `jit_pl_trace_probe`, `ray_self_hit_probe`, `sampling_jit_probe`, `volume_gather_probe`; test `tests/libshader/triage/gather.sl`, `tests/shading_contract/replay/shaders/replay_gather.sl`, `tests/shading_contract/shaders/cm_gather.sl`, `cv_surface_gather.sl` |
+| ConstFold `gather` (FR-024) | not decidable from post-pass output | the ten shaders whose compiled code contains `gather` (counted on the merged tree): shipped `gather_named_probe`, `jit_pl_trace_probe`, `ray_self_hit_probe`, `sampling_jit_probe`, `volume_gather_probe`; test `tests/libshader/triage/gather.sl`, `tests/shading_contract/replay/shaders/replay_gather.sl`, `tests/shading_contract/shaders/cm_gather.sl`, `cv_surface_gather.sl`, and spec 035's `tests/closures/shaders/cl_gate_probe.sl` |
 | Builtin-mask check (FR-023) | front end only | no compiled byte |
 
 "Not decidable" means that a fold leaves only its literal. Those bounds are what `Shaders_BytesUnchanged` and
@@ -121,7 +141,7 @@ plan stage to compiling with the current tree).
   wrote names `Ol`, `Cl` or `L`, and no `.sl`/`.slh` asks for `surface:Ol`, `surface:Cl` or `surface:L`. Such a scene would see a
   change: an `Ol` channel of a lit surface becomes the last light's `Ol` (1 by default) instead of 0, and an `L`/`Cl`/`Ol` channel of a
   surface with an atmosphere becomes 0. None exists, so FR-018 holds; the behaviour is documented as it is (Q3 ruling, R6).
-- Static construct scan of the 137 shipped and 187 test `.sl`: the only hits of a construct in a shader of another type are in
+- Static construct scan of the 137 shipped and 187 test `.sl` (200 on the merged tree; the 13 added shaders hold constructs only in their own type: `cl_count_light` is a light with `illuminate`, `cl_gate_probe` a surface with `illuminance`): the only hits of a construct in a shader of another type are in
   comments (`shadow_maxdist_light.sl`, `shadow_nolight_surface.sl`, `lightcategory_light.sl`). FR-006's inventory is expected to refuse
   nothing; it is still run at implement with the real checks.
 
@@ -253,6 +273,21 @@ same reason as `if`.
 - **Operand writes (FR-022, ruling Q1)**: at an instruction with operand-written outputs (`irOperandOutputs()`, R10), each output is erased
   from the table, and in the pre-scan it counts as assigned when the instruction is at depth > 0. One list, the same as LICM's, CSE's
   and uniform lifting's.
+- **Measured at task revision (2026-11-26, the starting `oshader`, compiler unchanged by the merge)**. ConstFold's table is seeded only by `vufloat result <literal>`: a `uniform float x; x = 1;` compiles to `moveff x 1` and is never a known
+  value, not even with no control flow, so the probes use `varying` locals and the hand-built IR of T033 to T036 seeds with `vufloat x 1`. The old rule's cost is on a variable assigned **after** an `if`/`else`/`endif`, not before it (the pre-scan flags
+  what is assigned at depth above 0, and the depth stays at 1 after the first construct). Probe sources and the lines that matter (`#!Code`, `.rslo`):
+
+  | Probe (all `surface`, `varying float` locals) | Body | Compiled `w` | Verdict |
+  |---|---|---|---|
+  | A: the shape T036 (f) had before the revision | `y = 0; z = 0; x = 1; if (c > 0) { y = 2; } else { z = 3; } w = x + 1;` | `vufloat  w 2` | folds on the starting code: **green control** |
+  | B: the red case | `y = 0; z = 0; v = 0; if (c > 0) { y = 2; } else { z = 3; } x = 1; if (d > 0) { v = 4; } w = x + 1;` | `vufloat  x 1` ... `addff  w x temporary_0` | not folded: **red** |
+  | B nested | as B with `if (e > 0) { q = 1; } else { q = 2; }` inside the first `if` branch | `addff  w x temporary_0` | not folded: **red** |
+  | B without the `else` | `... if (c > 0) { y = 2; } x = 1; if (d > 0) { v = 4; } w = x + 1;` | `vufloat  w 2` | folds (the depth is balanced): isolates the `else` as the cause |
+  | C: no later boundary | `y = 0; z = 0; if (c > 0) { y = 2; } else { z = 3; } x = 1; w = x + 1;` | `vufloat  w 2` | folds: green control |
+  | control: no control flow | `x = 1; w = x + 1;` | `vufloat  w 2` | folds |
+
+  The `gather` and light-construct variants of A or B cannot be red on the starting code, because neither construct is a boundary there. Q6's symptom text ("assigned before the construct ... still treated as control-flow assigned") is
+  therefore narrower than it reads: the ruling (`else` adds no depth) stands, its bug is the one in the table.
 - **Tests**: `test_light_loop_passes.cpp` (R12): the light-loop cases, `float d = 0; lightsource("x", d); if (d < 1)` keeping its
   comparison, and a `gather` body that reassigns a value known before it and one read after `gatherEnd`.
 - **Bytes**: M4 and M5.
@@ -290,7 +325,7 @@ stays 2.6.1. A `.slo` compiled on master runs unchanged (a validation step with 
 | ConstFold (US6.1) | `x = 1; illuminance(P) { y = x * 2; x = 5; }` then a use: the post-pass IR keeps `mulff y x 2` in the loop and does not fold `x` after it; the same for an `illuminate` block | new `src/libshader/tests/test_light_loop_passes.cpp`, driving the passes on hand-built `IRModule`s like `test_gate_hardening.cpp` | `libshader;compiler;unit` |
 | CSE/LICM (US6.2) | a reader of a `lightsource()` destination declared outside the loop stays in the loop; CSE does not reuse an expression of the destination across the call | same | same |
 | Operand-output fold (US6.5, FR-022) | `float d = 0; lightsource("x", d); if (d < 1)` and `1 - d`: both survive; the same for a message builtin and a `gather` output | same | same |
-| `else` depth (US6.7, FR-025, SC-014) | a variable known before `if`/`else`/`endif` and written nowhere inside folds after the `endif` (red on the starting code; also nested, with `gather`/`gatherElse` and after a light construct); a variable written in the `if` or in the `else` branch never folds after the `endif`, and the `if` branch's value is not read as a constant in the `else` branch (green on the starting code, since the old rule is strictly more conservative: its red evidence is a mutation run) | same | same |
+| `else` depth (US6.7, FR-025, SC-014) | a variable assigned after an `if`/`else`/`endif`, then a later boundary, then a read folds (red on the starting code, plain and nested; measured, R9); green controls: assigned before the construct, no later boundary, no `else`, and the `gather`/`gatherElse` and light-construct variants (guarded by T050 (h)); a variable written in the `if` or in the `else` branch never folds after the `endif`, and the `if` branch's value is not read as a constant in the `else` branch (green on the starting code, since the old rule is strictly more conservative: its red evidence is a mutation run) | same | same |
 | `gather` boundaries (US6.6, FR-024) | a value known before `gather` and reassigned in its body is not folded inside; a value assigned in the body or the `else` part is not folded after `gatherEnd` | same | same |
 | Builtin masks (US2.8-2.10, FR-023) | displacement calling `diffuse(N)`: one error at the call's line; uncalled header function calling `diffuse` in a displacement: compiles, bytes equal; `bake3d` and a message builtin in a displacement: compile; one fixture per corrected mask (R13) | `test_light_globals_scope.cpp` | `libshader;compiler;unit` |
 | Moved shipped shaders (SC-011) | `brushedmetal`, `cel`: references re-captured on both platforms with the reason recorded in `validation.md` | `Shaders_BytesUnchanged`, `ShaderCompilerImmutability` | `libshader;regression` (existing) |
@@ -309,10 +344,11 @@ never captured from a render. A probe pixel is compared with `test_pixel_probe` 
 
 ## Overlap with the specs in flight (ruling 4)
 
-Measured against master `36988670`: 043 by `git diff <merge-base dd0c8f1e>..043-compiler-library` (master has no compiler change
-since that base, so its line numbers are master's), 035 by its worktree's index against master (`git diff --cached 36988670`). **035's
-worktree is in the middle of a merge of master** (`MERGE_HEAD` = `36988670`, the changes staged and not committed), so its picture
-can still change.
+**Updated at the tasks revision: spec 035 has landed and is in the base (`4cf35960`, in master `1e4c5b47`); spec 043 is still in flight and not in the base.** The table below is the plan stage's, measured against master `36988670`: 043 by
+`git diff <merge-base dd0c8f1e>..043-compiler-library`, 035 by its worktree's index against master. Its 035 column is now history. On the merged tree: `iterateLights` opens with `if (lightingGateClosed()) return;`
+(`shading.cpp:2102`), `callAmbient` and `prepareAmbient` test `!inShadow && !lightingGateClosed()` (`2343`, `2563`), and **`runAmbientLights` tests `inShadow == FALSE && !lightingGateClosed()` (`execute.cpp:423`)**, so there is no
+conflict left to resolve: the fifth `clearLightGlobals` call goes inside the per-light loop of that macro, inside 035's gate, and 035's gate is untouched. `shading.h` carries 035's blocks (`:73-76`, `:224-227`, `:483-495`, `:1164-1165`, `:1320`); the
+private static declaration goes beside the other private statics. 043's column is unchanged and still applies if its shapes are present in the tree when T002 looks.
 
 | File (059's edit) | 043 | 035 | Size of the collision |
 |-------------------|-----|-----|-----------------------|
@@ -352,6 +388,9 @@ can still change.
   `Du` 36, `Dv` 36, `Deriv` 2, `phong` 2, `specularbrdf` 2, `clearlighting` 1, all in surface shaders; `lightsource` 33, all in surfaces.
   **With the starting masks the check refuses none of the 319 shaders, and with the corrected masks below it refuses none either.**
   (A builtin call DCE removed is invisible to the scan; none of the masked builtins is on DCE's removable list.)
+- **Inventory on the merged tree** (tasks revision, the starting `oshader`, `.rslo`): 337 sources (137 under `shaders/`, 200 under `tests/`), 332 compile, the same five `tests/plugins/shadeop/probe*.sl` do not. Calls of the masked builtins (call counts, counted as above): `ambient` 24, `diffuse` 29, `specular` 18,
+  `specularbrdf` 3, `phong` 3, `clearlighting` 1, `Du` 37, `Dv` 37, `Deriv` 2, `lightsource` 34; the difference from the plan-stage counts is exactly the 13 added shaders. Every shader that uses `ambient`, `diffuse`, `specular`, `phong`, `clearlighting`, `specularbrdf` or `lightsource` is a surface
+  shader; the six shaders that use `Du`, `Dv` or `Deriv` are surface shaders too (none is an imager, transformation or generic shader). The same refusal-free result therefore holds for the corrected masks on the merged tree; the implement-stage run is the proof.
 - **The masks against RISpec 3.2** (accepted as written by ruling Q5, 2026-11-26; final for FR-023):
 
 | Builtin | Mask on master | RISpec 3.2 | Proposed |

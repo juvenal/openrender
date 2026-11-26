@@ -8,7 +8,7 @@ what it prints. Both formats (`.rslo`, `oshader --jit` for `.slo`) go through th
 | Shader type | `illuminance` | `illuminate` | `solar` |
 |-------------|---------------|--------------|---------|
 | surface | accepted | refused | refused |
-| volume (`Interior`, `Exterior`, `Atmosphere`) | accepted (extension beyond RISpec 3.2, §12.3) | refused | refused |
+| volume (`Interior`, `Exterior`, `Atmosphere`) | accepted (extension beyond RISpec 3.2, §12.3, §13.3) | refused | refused |
 | light | refused | accepted | accepted |
 | displacement, imager, transformation, generic | refused | refused | refused |
 
@@ -57,11 +57,11 @@ compile error (unchanged).
 
 | Builtins | Valid in |
 |----------|----------|
-| `Du`, `Dv`, `Deriv` | surface, displacement, volume, light (imager, transformation, generic only if the Phase 2 runtime check shows a derivative is defined there) |
-| `ambient`, `diffuse`, `specular`, `phong`, `clearlighting`, `lightsource` | surface, volume |
+| `Du`, `Dv`, `Deriv` | surface, displacement, volume, light (the light half relaxes master's mask; RISpec §15.1 states no restriction; imager, transformation, generic only if the Phase 2 runtime check shows a derivative is defined there) |
+| `ambient`, `diffuse`, `specular`, `phong`, `clearlighting`, `lightsource` | surface, volume (the volume half is an extension beyond RISpec 3.2 §15.6, which ties them to surface `illuminance`, like volume `illuminance` itself) |
 | `specularbrdf` and every other builtin | every shader type |
 
-- Measured: none of the 319 shipped and test shaders that compile is refused, with the starting masks or with these.
+- Measured: none of the 319 shipped and test shaders that compile (332 on the merged tree) is refused, with the starting masks or with these.
 
 ## C5. Not changed
 

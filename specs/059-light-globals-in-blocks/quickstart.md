@@ -6,7 +6,7 @@ the worktree `/Volumes/Projects/Development/CLI/openrender-worktrees/059-light-g
 
 ## 0. Before the first change: keep the starting tree's outputs
 
-The plan stage left a Release build of the starting tree in `build/` (gitignored). Before the first rebuild:
+The starting tree is the merged branch tip `eab9a00b` (master `1e4c5b47` with spec 035 and the #234 fix, plus the 059 artifacts). `build/` (gitignored) may predate the merge: its first rebuild (`~/.claude/bin/cpujob s059-build0 cmake --build build --config Release -j4`, tasks T005) is the starting tree's build, since no 059 production file has changed yet. Then, before the first source edit:
 
 ```bash
 mkdir -p build/start-tree && cp build/shaders/*.slo build/shaders/*.rslo build/start-tree/    # the starting tree's compiled shipped shaders (SC-009)
@@ -29,19 +29,19 @@ fixture's bytes equal its control's; the displacement calling a header function 
 `extern`; the volume `illuminance` compiles to `.rslo` and `.slo`; the `loc_illum_*.slh`/`standard.slh` users compile; a displacement
 calling `diffuse(N)` gets one error at the call's line; an uncalled header function calling `diffuse` changes no byte; one fixture per
 corrected builtin mask behaves as research R13 says). The inventory (FR-006, FR-023): every `.sl` under `shaders/`, `tests/`, `src/` and
-`examples/` compiles with the new checks and the confirmed masks (the `tests/plugins/shadeop/probe*.sl` shaders with their DSO path); any
+`examples/` (the 332 that compile on the merged tree; the `src/libshader/tests/fixtures/light_globals/` refusal fixtures are skipped) compiles with the new checks and the confirmed masks (the `tests/plugins/shadeop/probe*.sl` shaders with their DSO path); any
 refusal stops the work and is reported (expected: none, research M6 and R13).
 
 ## 2. IR passes and emitter (US6, FR-014 to FR-016, FR-022, FR-024)
 
 `ctest -L libshader` as above: `LibShader_LightLoopPasses*` (ConstFold across `illuminance`/`illuminate` and `gather`, the `lightsource()` destination
-kept after the call, the LICM `lightsource` reader, the CSE invalidation) and `LibShader_IlluminationOperands` (the unresolvable `illuminance`, and 2 and 7 operands) pass. Then:
+kept after the call, the balanced `else` depth (a value assigned after an `if`/`else`/`endif` folds across a later boundary: the case that is red on the starting compiler; the cases where a branch writes it never fold), the LICM `lightsource` reader, the CSE invalidation) and `LibShader_IlluminationOperands` (the unresolvable `illuminance`, and 2 and 7 operands) pass. Then:
 
 ```bash
 ~/.claude/bin/cpujob s059-bytes ctest --test-dir build -R 'Shaders_BytesUnchanged|ShaderCompilerImmutability' --output-on-failure
 ```
 
-Expected: `brushedmetal` and `cel` move (both formats; FR-022, SC-011) and nothing outside the bounds of research M5 moves. Each moved
+Expected: `brushedmetal` and `cel` move (both formats; FR-022, SC-011), nothing outside the bounds of research M5 moves for the rules that have a bound, and the shaders the `else` rule folds further (FR-025, SC-014: **no bound is assumed; measured** by the inventory and by this test) move too. Each moved
 shader is explained in `validation.md` (the folds it no longer makes) before its references are re-captured: `tests/shaders/references/<name>.rslo`
 and its `.rslo`/`.slo` lines in `src/libshader/tests/reference/{macos,linux}/shaders.sha256` (`check_shaders_bytes.cmake` with
 `-DRECAPTURE=ON`, on each platform). Then `-L shading_contract` stays green; a failing contract check that reads a refused destination is a

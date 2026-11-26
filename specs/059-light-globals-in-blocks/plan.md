@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/059-light-globals-in-blocks/spec.md` (GitHub #272), the maintainer's rulings of 2026-11-26
 on the spec's open assumptions and on this plan's questions Q1 to Q5 (recorded in the spec's Clarifications), the tasks-stage ruling Q6 (the ConstFold
-`else` depth, FR-025), and the research of the same day re-checked on master `36988670`.
+`else` depth, FR-025), and the research of the same day (measured on master `36988670`; the branch has since merged master `1e4c5b47`, with spec 035 and the #234 fix, as `eab9a00b`: the starting tree of every comparison below).
 
 ## Summary
 
@@ -32,7 +32,7 @@ Measured at plan time (research M1 to M6):
 - No compiled shader has a reader hoisted above a light loop.
 - ConstFold folds away `lightsource()` destinations in `brushedmetal` and `cel`, and in no other shader (now FR-022).
 - The cone forms of a volume `illuminance` follow the state's `N` (now stated in FR-011).
-- The builtin-mask check refuses none of the 319 compiling shipped and test shaders, with the starting or the corrected masks (R13).
+- The builtin-mask check refuses none of the 319 compiling shipped and test shaders, with the starting or the corrected masks (R13; 332 of 337 on the merged tree, re-read at the tasks revision).
 
 ## Technical Context
 
@@ -58,7 +58,7 @@ Measured at plan time (research M1 to M6):
 in place of a memset. Per function inlining, one walk of its recorded global reads.
 
 **Constraints**:
-- Every image and data file of the everyday run byte-identical to master `36988670` (FR-018).
+- Every image and data file of the everyday run byte-identical to the starting tree `eab9a00b` (FR-018).
 - `.rslo`/`.slo` parity for each new behaviour (FR-019).
 - No threshold widened, no test disabled, no reference re-captured without a per-shader reason (FR-020).
 - No services, format or `op_*` step (FR-021).
@@ -66,7 +66,7 @@ in place of a memset. Per function inlining, one walk of its recorded global rea
 
 **Scale/Scope**:
 - About 12 production files (compiler 7, Shading 5, Hiders 1 line), roughly 300 to 400 lines.
-- 3 new test sources plus about 15 probe shaders and a scene generator; documentation in 6 files.
+- 2 new test sources (`test_light_globals_scope.cpp`, `test_light_loop_passes.cpp`) and one extended (`test_illumination_emitter.cpp`), about 15 probe shaders and a scene generator; documentation in 5 files (`CLAUDE.md`, `DEVNOTES.md`, `DEVNOTES_DETAILS/OSHADER_UPDATES.md`, `NEWS.md`, `DEVNOTES_DETAILS/RISPEC_GAPS.md`) plus this spec's `validation.md`.
 
 ## Constitution Check
 
@@ -91,8 +91,8 @@ in place of a memset. Per function inlining, one walk of its recorded global rea
 - the IR-pass refactor of UniformLifting (guarded by unchanged bytes);
 - the FR-006 inventory (a run, not a test).
 
-**Principle VII**: no Hugo site page describes `illuminance` (checked: `docs/` holds only the RISpec reference), so the site is
-untouched; the developer documents are listed in Phase 6.
+**Principle VII**: no Hugo site page describes `illuminance`, `Ol` or the light constructs' placement (checked: `docs/site` mentions `illuminate` only in `content/manual/reference/area-lights.md` and
+`content/manual/tutorials/raytraced-shadows.md`, as light-shader examples, and `docs/` otherwise holds the RISpec reference), so the site is untouched; the developer documents are listed in Phase 6.
 
 **RISpec 3.2 conformance** (standing rule):
 - the construct placement follows §13.3;
@@ -176,7 +176,7 @@ Each phase ends with `ctest -L architecture` and a pause for the maintainer's re
    - R13: the builtin-mask check in `CBuiltinExpression::getCode`, 0 kept as "no restriction"; the Q5 masks. A runtime check of
      `Du`/`Dv`/`Deriv` in imager, transformation and generic shaders decides whether those types join their mask (default: excluded).
    - Run the inventory with all three checks; stop and report any refusal.
-3. **Emitter and IR passes (US6; FR-014 to FR-016).** Tests first on hand-built modules.
+3. **Emitter and IR passes (US6; FR-014 to FR-016, FR-022, FR-024, FR-025).** Tests first on hand-built modules.
    - R8: emitter error.
    - R10: `irOperandOutputs()`, then UniformLifting on it (bytes unchanged).
    - LICM and CSE.
