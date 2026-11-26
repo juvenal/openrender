@@ -274,6 +274,39 @@ set_tests_properties(LibShader_IlluminationOperands PROPERTIES
 message(STATUS "  - LibShader_IlluminationOperands (illuminate/solar operand forms in the JIT emitter)")
 
 # ---------------------------------------------------------------------------
+# test_light_globals_scope -- spec 059 (L, Cl and Ol in light blocks), Phase 2:
+# the compiler's light-construct and global-scope checks. Shells out to the real
+# oshader (as test_oshader_cli_args does) for .rslo and, in a JIT build, --jit:
+# illuminance/illuminate/solar in the wrong shader type (one error, at the
+# keyword), a function never called is never checked and leaves no byte, L/Cl/Ol
+# visible in volume shaders and checked inside inlined functions, and the builtin
+# shader-type masks as a real check. The fixtures are in
+# fixtures/light_globals/ (skipped by the spec's inventory tool).
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_light_globals_scope test_light_globals_scope.cpp)
+
+target_compile_features(test_libshader_light_globals_scope PRIVATE cxx_std_20)
+
+add_dependencies(test_libshader_light_globals_scope oshader)
+
+if(OPENRENDER_HAVE_LLVM)
+    set(_light_globals_jit 1)
+else()
+    set(_light_globals_jit 0)
+endif()
+
+add_test(NAME LibShader_LightGlobalsScope
+    COMMAND test_libshader_light_globals_scope)
+
+set_tests_properties(LibShader_LightGlobalsScope PROPERTIES
+    TIMEOUT 120
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/light_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;HAVE_JIT=${_light_globals_jit}"
+)
+
+message(STATUS "  - LibShader_LightGlobalsScope (spec 059: light constructs, global scope and builtin masks in the compiler)")
+
+# ---------------------------------------------------------------------------
 # test_paramlist_emitter -- optional parameter lists of trace()/transmission()/
 # occlusion()/indirectdiffuse() in the JIT emitter (GitHub #55). Same approach
 # as test_illumination_emitter: a list with a resolvable pair reaches the

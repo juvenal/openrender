@@ -133,37 +133,37 @@ inside inlined functions, and turn the builtins' dead shader-type masks into a r
 
 ### Tests first (red on the starting code)
 
-- [ ] T014 [P] [US2] Fixtures for the construct check in `src/libshader/tests/fixtures/light_globals/` (new directory): refusals
+- [X] T014 [P] [US2] Fixtures for the construct check in `src/libshader/tests/fixtures/light_globals/` (new directory): refusals
   `refuse_surface_illuminate.sl`, `refuse_surface_solar.sl`, `refuse_displacement_illuminance.sl`, `refuse_light_illuminance.sl`,
   `refuse_volume_illuminate.sl` (SC-002's five), `refuse_imager_illuminance.sl` (US2.2 names imager); accepted controls `surface_illuminance.sl`,
   `light_illuminate.sl`, `light_solar.sl`, and the volume `illuminance(P) { Ci += Cl * length(L); }` as `volume_illuminance_{interior,exterior,atmosphere}.sl`
   (US3.1). Each refusal carries its keyword on a known line, listed in the driver's table (T018). The directory is skipped by the inventory (T007).
-- [ ] T015 [P] [US2] Fixtures for the code-generation timing (FR-003, US2.4): `unused_illuminate.slh` (a function containing `illuminate`, never called),
+- [X] T015 [P] [US2] Fixtures for the code-generation timing (FR-003, US2.4): `unused_illuminate.slh` (a function containing `illuminate`, never called),
   `surface_with_unused_header.sl` (includes it) and `surface_control.sl` (the same body without the include): compiled `.rslo` bytes equal; and
   `displacement_calls_illuminance_twice.sl` (a function containing `illuminance` called twice from a displacement): exactly one error (R1's
   `contextReported`).
-- [ ] T016 [P] [US2] Fixtures for global scope (FR-004, FR-005; US2.5 to 2.7): a header function reading `L` directly and one reading it through
+- [X] T016 [P] [US2] Fixtures for global scope (FR-004, FR-005; US2.5 to 2.7): a header function reading `L` directly and one reading it through
   `extern`, each called from a displacement (refused, `Variable "L" is not valid in this shader type`, at the read's own file and line) and from a surface
   (compiles); the same functions never called from a displacement (compiles); a surface reading `L`, `Cl` and `Ol` outside any block (compiles, stderr
   empty); one surface per shipped header that uses the globals: `shaders/includes/loc_illum_cel_diffuse.slh`, `loc_illum_glossy.slh`,
   `loc_illum_oren_nayar.slh`, `loc_illum_ward_anisotropic.slh` and `standard.slh` (compile).
-- [ ] T017 [P] [US2] Fixtures for the builtin masks (FR-023; US2.8 to 2.10; research R13's list): `displacement_calls_diffuse.sl` (one error at the call's
+- [X] T017 [P] [US2] Fixtures for the builtin masks (FR-023; US2.8 to 2.10; research R13's list): `displacement_calls_diffuse.sl` (one error at the call's
   line, `Function "diffuse" is valid only in surface and volume shaders, not in a displacement shader`); `unused_diffuse.slh` + a displacement including
   it and a control (compiles, bytes equal); `bake3d`, `texture3d` and one message builtin (`attribute`) called from a displacement (compile: mask 0);
   one fixture per corrected mask: `Du` in a light compiles, `specularbrdf` in a light compiles, `diffuse` in a volume compiles, `lightsource` in a
   displacement is refused, `ambient()` in a light is refused; and `Du` in a displacement compiles (unchanged mask, a positive control).
-- [ ] T018 [US2] Write `src/libshader/tests/test_light_globals_scope.cpp` and register `LibShader_LightGlobalsScope` in `src/libshader/tests/CMakeLists.txt`
+- [X] T018 [US2] Write `src/libshader/tests/test_light_globals_scope.cpp` and register `LibShader_LightGlobalsScope` in `src/libshader/tests/CMakeLists.txt`
   (after the `LibShader_IlluminationOperands` block, line ~274; labels `libshader;compiler;unit`, TIMEOUT 120). Follow `test_oshader_cli_args.cpp`'s way of
   running `oshader` (the executable path comes from `$<TARGET_FILE:oshader>`), so the test sees the text and the exit status a user sees, for `.rslo` and,
   under `OPENRENDER_HAVE_LLVM`, `--jit`. The table lists fixture, expected status, expected number of `Error` lines and text, expected `file(line)`. Order:
   the accepted fixtures first (a driver that refuses everything fails them), then the refusals, then the byte-equality pairs. The two header-with-`extern`
   fixtures need `-I` for `src/libshader/tests/fixtures/light_globals`.
-- [ ] T019 [US2] Red first. `~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4`, then
+- [X] T019 [US2] Red first. `~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4`, then
   `~/.claude/bin/cpujob s059-t2-red ctest --test-dir build -R LibShader_LightGlobalsScope --output-on-failure`. Expected red on the starting compiler: the five
   construct refusals (they compile today), the displacement reading `L` through a function (never checked), the three volume fixtures (`Cl` is refused in a
   volume today, which the starting `build/start-tree/oshader` also shows), the builtin-mask refusals; expected green: every positive control, the uncalled
   functions, the outside-block reads, the `loc_illum_*.slh` users. Record each failing assertion in validation.md as the red evidence.
-- [ ] T020 [US2] Runtime check for the deferred part of Q5: do `Du`, `Dv` and `Deriv` have a defined value in an imager, a transformation and a generic
+- [X] T020 [US2] Runtime check for the deferred part of Q5: do `Du`, `Dv` and `Deriv` have a defined value in an imager, a transformation and a generic
   shader? Write one probe shader per type under `specs/059-light-globals-in-blocks/tools/probes/` that returns `Du(x)` of a varying value in its output
   colour, compile it with the starting `oshader` (the mask is not enforced yet) and, where `src/ri` can execute that shader type at all (grep
   `SLC_TRANSFORMATION`, `SLC_GENERIC` and the imager call in `src/ri` and `src/libshader/shading` for a caller), render it through

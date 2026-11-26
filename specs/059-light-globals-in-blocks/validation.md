@@ -67,7 +67,23 @@ Starting tree (the merged tree at the base, built by T005), macOS:
 
 ## 4. Red evidence per phase
 
-Filled at each phase's red-first task.
+### Phase 2 (T019): `LibShader_LightGlobalsScope` on the starting compiler
+
+Starting compiler: `src/libshader/compiler` unmodified (`build/src/oshader/oshader` is byte-identical to `build/start-tree/oshader`, checked with `cmp`). Build: `~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4` (exit 0, no warning); run: `~/.claude/bin/cpujob s059-t2-red ctest --test-dir build -R LibShader_LightGlobalsScope --output-on-failure`, output in `build/t2-red.log`: `0% tests passed, 1 tests failed out of 1`, test output `59 passed, 130 failed` (each fixture is compiled to `.rslo` and with `--jit`, and each refusal makes up to five assertions, so one red fixture counts several `FAIL` lines).
+
+**Red: 15 fixtures, both formats.**
+
+| Fixture | What the starting compiler does | Why |
+|---------|---------------------------------|-----|
+| `refuse_surface_illuminate.sl` (4), `refuse_surface_solar.sl` (4), `refuse_displacement_illuminance.sl` (5), `refuse_light_illuminance.sl` (4), `refuse_volume_illuminate.sl` (4), `refuse_imager_illuminance.sl` (4) | compiles, exit 0, output written, no message | the construct check (`requiredShaderContext`, `rslo.cpp:1512`) is dead code: the six constructs compile in the wrong shader type (SC-002's five and US2.2's imager) |
+| `displacement_calls_illuminance_twice.sl` (6) | compiles, no message | same dead check; the one-error rule cannot hold either |
+| `displacement_calls_read_L_direct.sl` and `displacement_calls_read_L_extern.sl` (`read_L_direct.slh(4)`, `read_L_extern.slh(4)`) | compile, no message | a global read inside a function is checked only while `shaderType != 0`, which is never the case while a function is parsed (FR-004, FR-005) |
+| `displacement_calls_diffuse.sl` (4), `displacement_calls_lightsource.sl` (5), `light_calls_ambient.sl` (4) | compile, no message | `diffuse`, `lightsource` and `ambient` masks are stored in `compatibleShaders` and never read (FR-023); `lightsource` is registered with 0 and `ambient` with surface only, so the corrected masks do not exist yet either |
+| `volume_illuminance_interior.sl`, `_exterior.sl`, `_atmosphere.sl` | refused, exit 255, 6 errors each: `Variable "Cl" is not valid in this shader type`, `Identifier "Cl" is not found`, the same for `L`, `Function "length" is not found`, `Confused by earlier errors` | `L`, `Cl`, `Ol` are not visible in a volume shader today (FR-004, US3.1); this is also what `build/start-tree/oshader` prints |
+
+**Green on the starting compiler (positive controls and never-errors), 23 fixtures in both formats plus both byte pairs:** `surface_illuminance`, `light_illuminate`, `light_solar`; `surface_with_unused_header` and `surface_control` (and their bytes are equal in `.rslo` and `.slo`, as are `displacement_with_unused_diffuse` and `displacement_diffuse_control`: an uncalled function leaves no byte today and must keep leaving none); `surface_calls_read_L_direct` and `_extern`; `displacement_includes_unused_read_L_direct` and `_extern`; `surface_reads_globals_outside_block` (no diagnostic line at all); the four `surface_loc_illum_*` and `surface_standard`; `displacement_calls_bake3d`, `_texture3d`, `_attribute` (mask 0); `displacement_calls_Du` (unchanged mask). **`light_calls_Du`, `light_calls_specularbrdf` and `volume_calls_diffuse` are also green today, because the masks are not enforced at all: they are the controls that the corrected masks of T026 must keep accepting (a driver that enforces the old masks fails them), not red cases.**
+
+The test checks, per refusal: a non-zero exit status, no output file, exactly one line with ` Error: `, the message text and the `file(line)` as a whole path component. (`refuse_imager_illuminance.sl` pins the message head `"illuminance" is valid only in surface and volume shaders, not in a` and the words `imager shader`, leaving the article to the implementation; the `extern` header keeps the declaration and the read on one line, `read_L_extern.slh(4)`, so either location the implementation reports passes.)
 
 ## 5. Inventory numbers (T009, T030, T054, T088)
 
@@ -120,6 +136,16 @@ Filled at the closing phases.
 ## 10. Findings reported to the maintainer
 
 None yet.
+
+## 4a. Du, Dv and Deriv outside surface, displacement and volume (T020, the deferred part of ruling Q5)
+
+Question: do `Du`, `Dv` and `Deriv` have a defined value in an imager, a transformation or a generic shader? Probes in `specs/059-light-globals-in-blocks/tools/probes/`, compiled with the starting `oshader` (the mask is not enforced), the imager rendered with `build/src/orender/orender` through `~/.claude/bin/cpujob s059-du-probe` (SHADERS at a scratch copy of `build/shaders` plus the probes, `DISPLAYS=build/src/display/file`, a 8 x 4 frame with no geometry, `Quantize "rgba" 0 0 0 0` for float output).
+
+- **Imager** (the only one of the three the renderer executes: `src/ri/render/imager.cpp`, the pixel tile as one batch with `P` stepping by 1 per pixel). `du_imager.sl` returns `Du(comp(P,0))`, `Dv(comp(P,1))` and `Deriv(px, px)` as red, green and blue: **all 32 pixels read (0, 0, 0)**. The control `du_imager_control.sl` (same RIB, the imager writes `P` itself) reads (0.5 + x, 0.5 + y, 1) per pixel, so the imager does run and its varying input does vary: the derivative of a varying value is 0, not defined. **Decision: the imager stays excluded.**
+- **Transformation**: `du_transformation.sl` compiles with the starting `oshader` (only because the mask is unenforced), but no global variable is visible in a transformation shader (`rslo.cpp`'s global table has no `SLC_TRANSFORMATION` scope: `P` is refused there), so there is no varying input to differentiate, and `src/ri`, `src/libshader/shading` and the loaders have no caller that executes the type (`SLC_TRANSFORMATION` appears only in the compiler and as the `transformation` module name in `irBuilder.cpp`). **Decision: excluded (cannot be executed).**
+- **Generic**: the grammar has no `generic` keyword (`du_generic.sl` fails with `Parse error before 'generic'`), so no shader of the type can be written, and nothing executes it. **Decision: excluded.**
+
+Consequence for T026: `Du`, `Dv` and `Deriv` (all overloads) gain `SLC_LIGHT` only: mask surface, displacement, volume, light. No ruling from the maintainer is needed; the decision follows the default of ruling Q5 ("a type that cannot be executed, or whose derivative reads 0 for a varying input, stays excluded").
 
 ## 11. Byte-comparison tool (T008)
 

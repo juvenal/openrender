@@ -1,0 +1,5 @@
+/* spec 059 fixture: a function calling diffuse that no shader calls */
+color unused_diffuse_helper(normal n)
+{
+    return diffuse(n);
+}

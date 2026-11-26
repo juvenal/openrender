@@ -1,0 +1,5 @@
+/* spec 059 fixture: a function reading L through extern (the declaration and the read share line 4) */
+vector read_L_extern()
+{
+    extern vector L; return L;
+}
