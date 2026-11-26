@@ -279,5 +279,28 @@ if(OPENRENDER_054_RED_TESTS)
     # (empty: the Phase 5 tests have moved out)
 endif()
 
+# ---- Phase 6 (tasks.md T111, T112): the documents and the parity measurement of the cell path (inert: no source or reference changes) ----
+# Cell_DocPaths: a cmake -P script over the four documents (no git call, no build tree); red until the documents are written (T115 to T118)
+add_test(NAME Cell_DocPaths COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+set_tests_properties(Cell_DocPaths PROPERTIES TIMEOUT 60 LABELS "cellshading;docs")
+
+# The parity of the cell path (SC-003): REYES against the raytrace hider with Option "shadingrate" "camerahits" "cells" in the scene (tests/visual's test_hider_parity,
+# 8 x 8 block-average difference). All three register at threshold 20, never widened: Parity_flatshade-cells and Parity_aov-cells keep the threshold of the original tests,
+# Parity_hifreq-cells takes the default one (a tighter one is proposed at the flip's PAUSE after the scene's run-to-run noise is measured). The `hits` twin of the
+# high-frequency scene (examples/rib/tests/parity/hifreq-raytrace.rib) is NOT a test: its measurement (21.92 against the cells' 0.02) is the evidence recorded in validation.md and
+# HIDER_PARITY.md; `test_hider_parity <orender> hifreq-reyes.rib hifreq-reyes.tif hifreq-raytrace.rib hifreq-raytrace.tif` repeats it.
+function(cell_parity_test name ribA outA ribB outB threshold)
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/Parity_${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME Parity_${name}
+        COMMAND test_hider_parity $<TARGET_FILE:orender> ${CMAKE_SOURCE_DIR}/${ribA} ${outA} ${CMAKE_SOURCE_DIR}/${ribB} ${outB} ${threshold}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(Parity_${name} PROPERTIES TIMEOUT 360 LABELS "cellshading;parity;regression" ENVIRONMENT "${CELL_ENV}" DEPENDS orender)
+endfunction()
+set(_cp examples/rib/tests/parity)
+cell_parity_test(flatshade-cells ${_cp}/flatshade-reyes.rib flatshade-reyes.tif ${_cp}/flatshade-cells-raytrace.rib flatshade-cells-raytrace.tif 20)
+cell_parity_test(aov-cells ${_cp}/aov-reyes.rib aov-reyes.tif ${_cp}/aov-cells-raytrace.rib aov-cells-raytrace.tif 20)
+cell_parity_test(hifreq-cells ${_cp}/hifreq-reyes.rib hifreq-reyes.tif ${_cp}/hifreq-cells-raytrace.rib hifreq-cells-raytrace.tif 20)
+
 get_property(_cell_shader_outputs GLOBAL PROPERTY CELL_SHADER_OUTPUTS)
 add_custom_target(cellshading_shaders ALL DEPENDS ${_cell_shader_outputs})

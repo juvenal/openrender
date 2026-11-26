@@ -224,6 +224,10 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   [SUBDIVISION_SURFACES.md](SUBDIVISION_SURFACES.md) and the manual's
   *Subdivision Surfaces*.
 
+- [~] **`ShadingInterpolation "constant"` (§4.2.8).** Implemented for reyes and zbuffer (GitHub #204: a pixel of a micropolygon takes the colour, opacity and extra samples of
+  its first corner) and, since spec 054, for the camera hits of the raytrace hider that are cell-shaded (`Option "shadingrate" "string camerahits" ["cells"]`: the same corner). **Known deviation:**
+  the hits that cannot be cell-shaded (implicit surfaces, DSO objects, a hit outside the grids REYES keeps) and every camera hit under the legacy `hits` value are shaded per hit, where `"constant"` has
+  no effect; the zbuffer hider shades at time 0 in every frame (RISpec 3.2 section 6: no motion blur).
 - [x] **Imager shaders (`RiImager`).** All seven spec variables, thread-safe,
   and in the spec's pipeline order (Exposure → Imager → Quantize). See
   [OSHADER_UPDATES.md](OSHADER_UPDATES.md) and

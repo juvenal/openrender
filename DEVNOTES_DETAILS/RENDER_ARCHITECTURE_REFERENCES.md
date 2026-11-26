@@ -809,14 +809,14 @@ with the same meaning in every hider. Measured on master (2026-10-15):
 `rendererContext.cpp:2323`), so samples inside a micropolygon get
 interpolated values, not one flat value.
 
-054's design: camera hits are grouped per object per bucket; the hit region
-is diced with `estimateDicing`, its vertices shaded through the grid path,
-and each hit interpolates at its (u,v). Footprint √ShadingRate pixels. Cells
-larger than a pixel (ShadingRate > 1) need no cross-pixel bookkeeping because
-the grid lives on the object. Raytrace intersection tessellation is unchanged
-(displacement detail under raytrace stays a separate, later question).
-To verify at plan: bucket-independent dicing, cost for sparsely hit objects.
-Deferred REYES per-sample shading (§8.2) becomes a performance option only.
+054's design **as built** (spec 054, 2026-11): the raytrace hider shades a camera hit on the REYES grid of its surface, a *cell*. The layout of a surface (the leaves REYES would dice, with their divisions) is built once
+per frame by `dice()` against a capture dicer (`CCellDicer`) in an isolated shading state; each (leaf, time stratum) is shaded once, under a lock, through the one function REYES's own grid
+shading uses (`CHider::shadeGridVertices`, and for the 17 time strata `shadeGridStratum`), and a hit finds its cell from its surface parameters (`hitParameters`, `geometry/cellMap.h`) and interpolates the vertex outputs
+(bilinear, or the first corner under `ShadingInterpolation "constant"`). The filter footprint is `sqrt(ShadingRate)` pixels on every path. This replaced the sketch above (hits grouped per bucket and diced with `estimateDicing`):
+the layout lives on the surface, not on the bucket, so no cross-pixel bookkeeping and no bucket dependence were needed, and a sparsely hit object shades no more grids than REYES dices (`CellShade_SparseLargeObject`).
+Kinds with no dicing interface (implicit surfaces, DSO objects) and hits outside the layout fall back to per-hit shading with the footprint of `ShadingRate` (counted: `numCellFallbackHits`). The legacy `hits` value of
+`Option "shadingrate" "camerahits"` keeps one-hit-one-shading for one release. A frame that is not static for shading is shaded at 17 time strata (`frameShadingTime()`, decided once per frame), on the cells and on REYES.
+Raytrace intersection tessellation is unchanged (displacement detail under raytrace stays a separate, later question). Deferred REYES per-sample shading (§8.2) remains a performance option only.
 
 ### 8.2 Visibility buffer — ADAPT (chat 2a §7.2)
 
