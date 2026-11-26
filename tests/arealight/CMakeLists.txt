@@ -313,16 +313,14 @@ al_render_pair_test(AreaLight_EmitterGrazing PAIRS ${_eg_pairs} EXPECT_EQUAL LAB
 # closed forms of the emitter's pose (AreaLightProbe_EmitterMotion-raytrace_*: not the t = 0 pose's value), the raytrace image differs from the static
 # t = 0 image, and the image does not depend on the thread count (-t:1 against -t:4, 128 x 128, every hider). Reyes and zbuffer shade a static receiver's
 # grid once, at time 0 (the grid's shading time is a property of the receiver, not of the pixel sample), so on them the moving emitter acts at its t = 0 pose:
-# AreaLight_EmitterMotion_GridTime records that as the current behaviour (images equal the static t = 0 ones); GitHub #196, validation.md section 40.
+# AreaLight_EmitterMotion_GridTime records that as the behaviour with Option "shadingrate" "camerahits" "hits" (images equal the static t = 0 ones; GitHub #196,
+# validation.md section 40). Spec 054 moved the registration to tests/cellshading/emittermotion.cmake, where the Option can be set; with "cells" reyes shades the
+# receiver over the shutter (AreaLight_EmitterMotion_ShutterIntegrated).
 set(_emt_pairs "")
 foreach(_h reyes zbuffer raytrace)
     list(APPEND _emt_pairs ${_c}/arealight-emittermotion-threads-${_h}.rib|${_c}/arealight-emittermotion-threads-${_h}.rib)
 endforeach()
 al_render_pair_test(AreaLight_EmitterMotion PAIRS ${_c}/arealight-emittermotion-moving-raytrace.rib|${_c}/arealight-emittermotion-static0-raytrace.rib EXPECT_DIFFERENT LABELS "arealight")
-al_render_pair_test(AreaLight_EmitterMotion_GridTime
-    PAIRS ${_c}/arealight-emittermotion-moving-reyes.rib|${_c}/arealight-emittermotion-static0-reyes.rib
-          ${_c}/arealight-emittermotion-moving-zbuffer.rib|${_c}/arealight-emittermotion-static0-zbuffer.rib
-    EXPECT_EQUAL LABELS "arealight")
 al_render_pair_test(AreaLight_EmitterMotion_ThreadIdentity PAIRS ${_emt_pairs} THREADS 1 THREADS_B 4 EXPECT_EQUAL LABELS "arealight;determinism" TIMEOUT 900)
 
 # ---- Phase 10: patches, patch meshes and NURBS (US7; FR-009 P3), design in validation.md section 28 ---------------------------------

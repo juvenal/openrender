@@ -37,6 +37,12 @@
  *   matte           CellShade_MatteDepth (FR-016, FR-004): the z display and the matte pixels with cells equal the ones with hits byte for byte,
  *                   for every opaque cell-set scene and a matte sphere
  *
+ *   time-openstatic CellTime_OpenShutterStatic (FR-017, NQ1, Phase 5): an open shutter and nothing moving: the raytrace cell path shades at time 0 only
+ *   strata-times   ReyesStrata_Times (FR-017, NQ3 to NQ5, Phase 5): reyes with cells shades a frame static for shading at time 0 only and any other frame at the
+ *                   17 strata, for every surface, with the raytrace cell path's (grid, time) set and vertex outputs; with hits the starting tree's model
+ *   strata-zbuffer ZbufferTime0_Unchanged (RQ5, Phase 5): zbuffer's image and shading times with cells equal the ones with hits in a frame that is not static
+ *   strata-constant ReyesStrata_ConstantComposes (Phase 5): ShadingInterpolation "constant" over the strata on reyes and on the raytrace cell path
+ *
  *   Red on the starting tree: the Option exists but a raytrace camera hit is still shaded per hit, so no raytrace run reports a grid.
  *
  * License: GNU Lesser General Public License (LGPL) 2.1
@@ -155,6 +161,7 @@ namespace {
             std::vector<std::pair<float, float>> hitUV;        // the (u, v) of every camera hit shaded per hit (SHADING_2D, depth 0): where the rays land
             std::set<uint64_t> surfaces;                       // the stable ids that reported
             std::vector<std::pair<float, float>> vertexUV;     // every vertex's (u, v), for the constant-interpolation test
+            std::map<std::pair<uint32_t, uint32_t>, std::pair<float, float>> blueRange; // per vertex (u, v): the lowest and highest Ci blue over every shading of it
             FloatImage rgba, z, aovCs, aovS;                   // the display images: colour, depth, and the extra channels of the AOV scenes
             int numChannels = 0;                               // the frame's extra channels, as seen by the grid observer
             int fallbackHits = 0, cellLayouts = 0;
@@ -218,8 +225,16 @@ namespace {
         g_run->slack += r.udiv + r.vdiv;
         g_run->surfaces.insert(key.id);
         for (int j = 0; j <= r.vdiv; ++j)
-            for (int i = 0; i <= r.udiv; ++i)
-                g_run->vertexUV.push_back({r.varying[VARIABLE_U][j * (r.udiv + 1) + i], r.varying[VARIABLE_V][j * (r.udiv + 1) + i]});
+            for (int i = 0; i <= r.udiv; ++i) {
+                const int n0 = j * (r.udiv + 1) + i;
+                g_run->vertexUV.push_back({r.varying[VARIABLE_U][n0], r.varying[VARIABLE_V][n0]});
+                const float blue = r.varying[VARIABLE_CI][3 * n0 + 2];
+                auto it = g_run->blueRange.emplace(std::make_pair(bits(r.varying[VARIABLE_U][n0]), bits(r.varying[VARIABLE_V][n0])), std::make_pair(blue, blue));
+                if (!it.second) {
+                    it.first->second.first = std::min(it.first->second.first, blue);
+                    it.first->second.second = std::max(it.first->second.second, blue);
+                }
+            }
     }
 
     // Shading's point-key observer: every shaded grid's vertices with their keys. Per-hit shading (SHADING_2D) is not a grid and is left out; a
@@ -252,6 +267,7 @@ namespace {
 
     struct SOptions {
             int threads = 1;
+            const char *hider = nullptr;      // when set, the scene's `Hider "reyes"` statement is rewritten to this hider
             const char *camerahits = nullptr; // when set, the scene's Option line is rewritten to this value ("hits" or "cells"), or added for a scene with none
             const char *searchDir = nullptr;
             const char *preWorld = nullptr; // text inserted before WorldBegin (options, depth of field, shading rate: the later one wins)
@@ -284,6 +300,11 @@ namespace {
                 const size_t nl = v == std::string::npos ? 0 : text.find('\n', v) + 1;
                 text.insert(nl, line);
             }
+        }
+        if (o.hider != nullptr) {
+            const size_t at = text.find("Hider \"reyes\"");
+            if (at != std::string::npos)
+                text.replace(at, 13, std::string("Hider \"") + o.hider + "\"");
         }
         const size_t wb = text.find("WorldBegin\n");
         if (wb != std::string::npos) {
@@ -925,6 +946,172 @@ namespace {
         return 0;
     }
 
+    // ---- Phase 5: REYES over the shutter ---------------------------------------------------------------------------------------------
+
+    // the shading times of one surface (by stable id) in a run, as a sorted list of the float bit patterns
+    std::map<uint64_t, std::set<uint32_t>> timesBySurface(const Run &r) {
+        std::map<uint64_t, std::set<uint32_t>> out;
+        for (const auto &g : r.grids)
+            out[g.first.id].insert(g.first.time);
+        return out;
+    }
+
+    bool isStrata(const std::set<uint32_t> &times) {
+        if (times.size() != 17)
+            return false;
+        int k = 0;
+        for (uint32_t t : times)
+            if (fromBits(t) != (float)(k++) / 16.0f)
+                return false;
+        return true;
+    }
+
+    bool onlyZero(const std::set<uint32_t> &times) {
+        return times.size() == 1 && fromBits(*times.begin()) == 0.0f;
+    }
+
+    bool eachOnce(const Run &r) {
+        for (const auto &g : r.grids)
+            if (g.second.second != 1)
+                return false;
+        return true;
+    }
+
+    // CellTime_OpenShutterStatic (FR-017, NQ1): the raytrace cell path in a frame with an open shutter and nothing moving shades at time 0 only (the
+    // frame is static for shading; Phase 4's interim test, "the shutter is open", gave 17 strata)
+    int modeTimeOpenStatic() {
+        Run r;
+        CHECK(render("cell-time-openstatic-raytrace", SOptions(), r), "the scene renders");
+        std::set<uint32_t> times;
+        for (const auto &g : r.grids)
+            times.insert(g.first.time);
+        printf("  open shutter, nothing moving: %zu grid shadings at %zu distinct shading times\n", r.grids.size(), times.size());
+        CHECK(!r.grids.empty(), "the raytrace hider shaded cell grids");
+        CHECK(onlyZero(times), "a frame static for shading shades at time 0 only");
+        return 0;
+    }
+
+    // ReyesStrata_Times (FR-017, NQ3, NQ4, NQ5): with cells, reyes shades a frame that is static for shading at time 0 only, and a frame that is not at the
+    // 17 strata k / 16, each (grid, time) once, for EVERY surface of the frame (the static plane's grids too); the raytrace cell path shades the same
+    // (grid, time) set and the same vertex outputs (the same keys); with hits reyes keeps the starting tree's model (time 0 and, for a moving surface, time 1)
+    int modeStrataTimes() {
+        SOptions cells, hits;
+        cells.camerahits = "cells";
+        hits.camerahits = "hits";
+        Run motion, motionHits, quadReyes, quadRt, still, closed;
+        CHECK(render("cell-strata-motion-reyes", cells, motion), "the moving frame renders on reyes with cells");
+        CHECK(render("cell-strata-motion-reyes", hits, motionHits), "the moving frame renders on reyes with hits");
+        CHECK(render("cell-strata-constant-reyes", cells, quadReyes), "the frame-filling moving quad renders on reyes with cells");
+        CHECK(render("cell-strata-constant-raytrace", SOptions(), quadRt), "the frame-filling moving quad renders on raytrace with cells");
+        CHECK(render("cell-strata-static-reyes", cells, still), "the open-shutter static frame renders on reyes with cells");
+        CHECK(render("cell-strata-closed-reyes", cells, closed), "the closed-shutter frame renders on reyes with cells");
+
+        const auto bySurface = timesBySurface(motion);
+        printf("  moving frame, reyes with cells: %zu grid shadings of %zu surfaces\n", motion.grids.size(), bySurface.size());
+        CHECK(bySurface.size() == 2, "the frame has two surfaces (the static plane and the moving quad)");
+        for (const auto &s : bySurface)
+            CHECK(isStrata(s.second), "every surface of a frame that is not static for shading shades at the 17 strata k / 16 (the static plane included)");
+        CHECK(eachOnce(motion), "each (grid, time) is shaded once");
+
+        // the raytrace cell path shades the same (grid, time) set with the same vertex outputs (a frame-filling moving quad: every grid is seen by both)
+        size_t same = 0, onlyReyes = 0, onlyRt = 0, differ = 0;
+        for (const auto &g : quadReyes.grids) {
+            auto it = quadRt.grids.find(g.first);
+            if (it == quadRt.grids.end())
+                ++onlyReyes;
+            else if (it->second.first == g.second.first)
+                ++same;
+            else
+                ++differ;
+        }
+        for (const auto &g : quadRt.grids)
+            onlyRt += quadReyes.grids.find(g.first) == quadReyes.grids.end() ? 1 : 0;
+        printf("  reyes strata against raytrace cells: %zu identical grid shadings, %zu differ, %zu only on reyes, %zu only on raytrace\n", same, differ, onlyReyes, onlyRt);
+        CHECK(!quadReyes.grids.empty() && onlyRt == 0, "every (grid, time) the raytrace cell path shades is one reyes shades too (reyes shades a drawn grid at every stratum; the cells, only those a hit needs)");
+        CHECK(!quadReyes.grids.empty() && differ == 0 && same == quadRt.grids.size(), "and the vertex outputs of every one of them are bit-identical (the same keys: NQ3)");
+
+        // hits: the starting tree's model
+        bool startingModel = !motionHits.grids.empty();
+        for (const auto &s : timesBySurface(motionHits))
+            for (uint32_t t : s.second)
+                startingModel = startingModel && (fromBits(t) == 0.0f || fromBits(t) == 1.0f);
+        CHECK(startingModel, "with hits reyes shades at time 0 and, for a moving surface, time 1 only (the starting tree's model)");
+
+        for (const auto &s : timesBySurface(still))
+            CHECK(onlyZero(s.second), "an open shutter and nothing moving: the frame shades at time 0 only");
+        for (const auto &s : timesBySurface(closed))
+            CHECK(onlyZero(s.second), "a closed shutter (a moving object, no motion to shade): the frame shades at time 0 only");
+        CHECK(!still.grids.empty() && !closed.grids.empty(), "both static frames shaded grids");
+        return 0;
+    }
+
+    // ZbufferTime0_Unchanged (RQ5): with cells and a frame that is not static for shading, zbuffer's image is byte-identical to hits and its shading times
+    // are the starting tree's (time 0 and, for a moving grid, time 1): no stratum
+    int modeStrataZbuffer() {
+        SOptions cells, hits;
+        cells.camerahits = "cells";
+        hits.camerahits = "hits";
+        Run a, b;
+        CHECK(render("cell-strata-motion-zbuffer", hits, a), "the zbuffer frame renders with hits");
+        CHECK(render("cell-strata-motion-zbuffer", cells, b), "the zbuffer frame renders with cells");
+        CHECK(!a.rgba.data.empty() && sameImage(a.rgba, b.rgba), "the zbuffer image with cells equals the one with hits byte for byte");
+        const auto ta = timesBySurface(a), tb = timesBySurface(b);
+        CHECK(!ta.empty() && ta == tb, "the shading times of every surface are the same with cells as with hits");
+        bool noStratum = !tb.empty();
+        for (const auto &s : tb)
+            for (uint32_t t : s.second)
+                noStratum = noStratum && (fromBits(t) == 0.0f || fromBits(t) == 1.0f);
+        CHECK(noStratum, "zbuffer shades at time 0 and (a moving grid) time 1 only: no stratum");
+        printf("  zbuffer: %zu surfaces, %zu grid shadings with hits and %zu with cells\n", tb.size(), a.grids.size(), b.grids.size());
+        return 0;
+    }
+
+    // ReyesStrata_ConstantComposes (FR-063 with the strata): under ShadingInterpolation "constant" in a frame that is not static for shading, a pixel of reyes and
+    // of the raytrace cell path is the value of ONE grid vertex, the v0 corner: its (u, v), and its time-varying channel a blend of that vertex's own strata.
+    // The blend of two equal values is not bit-exact in REYES's own lerp shape (a (1 - t) + a t differs from a by an ulp or two), so the (u, v) are matched to the
+    // vertex within kUvTolerance (4e-7, the width of a few ulps at 1: NEW tolerance of this test, proposed with the tests) and the channel to the vertex's own strata
+    // range within kBlendTolerance (1e-6); nothing larger can come from one blend
+    int modeStrataConstant() {
+        const float kUvTolerance = 4e-7f, kBlendTolerance = 1e-6f;
+        SOptions cells, rtCells;
+        cells.camerahits = "cells";
+        rtCells.camerahits = "cells";
+        Run reyes, rt;
+        CHECK(render("cell-strata-constant-reyes", cells, reyes), "the reyes scene renders");
+        CHECK(render("cell-strata-constant-raytrace", rtCells, rt), "the raytrace scene renders");
+        for (const Run *r : {&reyes, &rt}) {
+            const char *who = r == &reyes ? "reyes" : "raytrace";
+            std::set<uint32_t> times;
+            for (const auto &g : r->grids)
+                times.insert(g.first.time);
+            CHECK(times.size() == 17, "the frame shades at the 17 strata");
+            // the vertices by (u, v) value, to find the one a pixel's (r, g) is
+            std::map<std::pair<float, float>, std::pair<float, float>> byValue; // (u, v) -> that vertex's blue range
+            for (const auto &b : r->blueRange)
+                byValue[{fromBits(b.first.first), fromBits(b.first.second)}] = b.second;
+            size_t notVertex = 0, outOfRange = 0, total = (size_t)r->rgba.width * r->rgba.height;
+            for (size_t i = 0; i < total && !r->rgba.data.empty(); ++i) {
+                const float *p = &r->rgba.data[i * r->rgba.channels];
+                const std::pair<float, float> *range = nullptr;
+                for (auto it = byValue.lower_bound({p[0] - kUvTolerance, -1e30f}); it != byValue.end() && it->first.first <= p[0] + kUvTolerance; ++it)
+                    if (std::fabs(it->first.second - p[1]) <= kUvTolerance) {
+                        range = &it->second;
+                        break;
+                    }
+                if (range == nullptr) {
+                    ++notVertex;
+                    continue;
+                }
+                if (p[2] < range->first - kBlendTolerance || p[2] > range->second + kBlendTolerance)
+                    ++outOfRange;
+            }
+            printf("  constant strata, %s: %zu of %zu pixels are not the (u, v) of a vertex, %zu have a time-varying channel outside their vertex's strata\n", who, notVertex, total, outOfRange);
+            CHECK(total > 0 && notVertex == 0, "every pixel is the (u, v) of one grid vertex (the v0 corner)");
+            CHECK(total > 0 && outOfRange == 0, "its time-varying channel lies between that vertex's own shadings at the strata (a blend of two of them)");
+        }
+        return 0;
+    }
+
     int modeSilhouette() {
         SOptions o;
         Run reyes, cells;
@@ -1187,6 +1374,14 @@ int main(int argc, char *argv[]) {
         rc = modeTime(false);
     else if (mode == "time-motion")
         rc = modeTime(true);
+    else if (mode == "time-openstatic")
+        rc = modeTimeOpenStatic();
+    else if (mode == "strata-times")
+        rc = modeStrataTimes();
+    else if (mode == "strata-zbuffer")
+        rc = modeStrataZbuffer();
+    else if (mode == "strata-constant")
+        rc = modeStrataConstant();
     else if (mode == "gi")
         rc = modeGi();
     else if (mode == "crop")

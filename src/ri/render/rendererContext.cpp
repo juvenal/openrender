@@ -642,6 +642,7 @@ void CRendererContext::addObject(CObject *o) {
 
     // Are we inside an open SolidBegin/SolidEnd block ?
     if (currentSolid != NULL) {
+        noteShadingTimeObject(o); // a leaf is geometry of the frame whatever the solid makes of it (spec 054)
         o->sibling = currentSolid->leafObjects;
         currentSolid->leafObjects = o;
         return;
@@ -680,6 +681,10 @@ void CRendererContext::addObject(CObject *o) {
 
     // Are we in the world block ?
     if (CRenderer::world != NULL) {
+
+        // What the frame's "static for shading" decision (spec 054) needs to know about this object, before the camera motion below
+        // gives a static object a transform chain of its own
+        noteShadingTimeObject(o);
 
         // An object created in an area light's scope is a root of that light's emitters (spec 057, FR-002): RIB order, and
         // only here: the contents of object definitions, solids and delayed expansions reach the set through their root

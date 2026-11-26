@@ -58,6 +58,10 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // Render this thread's share of the frame (moved from CShadingContext)
         virtual void renderingLoop() = 0;
 
+        // Called by the renderer core once per frame on the main thread, after the frame's "static for shading" value is installed and before any
+        // render thread starts (spec 054). A hider that sizes or allocates anything by it does so here. The default does nothing.
+        virtual void prepareToRender() {}
+
         // Draw an object into this hider's frame. The default does nothing; the hiders that rasterize override it (spec 030: the
         // core stops naming a concrete hider type to submit objects).
         virtual void drawObject(CObject *) {}
@@ -106,6 +110,14 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // calls the grid-shade observer, if one is installed. REYES's four grid shadings and the raytrace cell shader both go through it.
         void shadeGridVertices(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, float time, unsigned int usedParameters,
                                int displaceOnly, const std::function<void()> &afterParameters = nullptr);
+
+        // Shade one grid at time stratum `timeIndex` (0 .. kFrameTimeStrata, t = timeIndex / kFrameTimeStrata; spec 054, data-model.md section 6) and leave the
+        // vertex outputs in the context's varyings: the one function the raytrace cell shader and REYES's strata both shade through, so both take
+        // the same parameters, samples and keys. Stratum 0 takes the start-of-shutter sample and the cell rule's keys (the way REYES always shaded
+        // time 0); stratum K takes the end-of-shutter sample only when the surface `moves` (a static one has no second key frame); every stratum from
+        // 1 on takes the keys cellKey(id, u, v, k, frame, seed) and the batch key mix(cellKey(id, u0, v0, k, ...).full, 0xBA7C4, k), set here as a
+        // ray hit's (NQ3: one scheme for all the strata after the first).
+        void shadeGridStratum(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, int timeIndex, bool moves);
 
         // True for the hiders that rasterize (the frame's hider kind, which the batch's situation depends on)
         virtual bool rasterizes() const { return false; }

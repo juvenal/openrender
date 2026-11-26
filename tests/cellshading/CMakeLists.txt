@@ -131,6 +131,8 @@ cell_shader(cell_p_surface)
 cell_shader(cell_width_surface)
 cell_shader(cell_deriv_surface)
 cell_shader(cell_mirror_surface)
+cell_shader(cell_time_surface)
+cell_shader(cell_time_light)
 
 add_executable(test_characterize test_characterize.cpp)
 target_compile_features(test_characterize PRIVATE cxx_std_20)
@@ -164,7 +166,9 @@ endif()
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work)
 
 # CellOption_ReyesStaticFrames (FR-050, US4): reyes and zbuffer scenes that are static for shading render byte for byte the same with
-# `hits` and with `cells`, the open-shutter controls (arealight-emittermotion-static0-*, blobby-motion-still-*; NQ1) among them. Red
+# `hits` and with `cells`, the open-shutter controls (arealight-emittermotion-static0-*, blobby-motion-still-*; NQ1) among them. Phase 5 tightens the list to
+# the frames that are static for shading (FR-050: the others differ with `cells` from the flip on) and adds an open shutter with nothing moving and a moving object
+# under a closed shutter (cell-strata-static-reyes, cell-strata-closed-reyes). Red
 # today by a failing run: the Option does not exist, so a prepended line makes orender exit with an error.
 set(_c ../../examples/rib/tests)
 set(_cell_static_pairs "")
@@ -172,7 +176,7 @@ foreach(_s torus-reyes torus-partial-reyes teapot-matte-reyes blobby-tube-reyes 
            csg-coincident-union-zbuffer camerahitmode-primitive-points-zbuffer points-shaded-zbuffer shading-interpolation-constant-zbuffer
            shading-interpolation-opacity-reyes depth-analytic-mid-reyes dof-shading-rate-default-zbuffer nupatch-vase-untrimmed
            sphere-gather-reyes subdiv-facevarying-seam-reyes arealight-emittermotion-static0-reyes arealight-emittermotion-static0-zbuffer
-           blobby-motion-still-reyes blobby-motion-still-zbuffer)
+           blobby-motion-still-reyes blobby-motion-still-zbuffer cell-strata-static-reyes cell-strata-closed-reyes)
     list(APPEND _cell_static_pairs ${_c}/${_s}.rib|${_c}/${_s}.rib)
 endforeach()
 cell_render_pair_test(CellOption_ReyesStaticFrames PAIRS ${_cell_static_pairs}
@@ -250,8 +254,29 @@ cell_shading_test(CellInterp_TiltedPlaneResidual tilted)
 cell_shading_test(CellMap_ConstantInterpolation constant)
 cell_shading_test(CellShade_MatteDepth matte)
 
+# ---- Phase 5 (tasks.md T092 to T094): REYES over the shutter. The first four are registered at once and red by a failing run; ShadingTime_StaticDecision needs
+# frameShadingTime.h, so it was the block's one executable until T098 created the header ----
+cell_shading_test(CellTime_OpenShutterStatic time-openstatic)
+cell_shading_test(ReyesStrata_Times strata-times)
+cell_shading_test(ZbufferTime0_Unchanged strata-zbuffer)
+cell_shading_test(ReyesStrata_ConstantComposes strata-constant)
+# ReyesStrata_StaticFramesByteIdentical (FR-050, FR-061): every reyes frame that is static for shading renders byte for byte the same with `cells` and with
+# `hits`: the open-shutter controls of the shutter-scene list (arealight-emittermotion-static0, blobby-motion-still), an open shutter with nothing moving and a
+# moving object under a closed shutter (cell-strata-static, cell-strata-closed). Green on arrival; red by a mutation that applies the strata to a static frame.
+set(_cell_strata_static_pairs "")
+foreach(_s arealight-emittermotion-static0-reyes blobby-motion-still-reyes cell-strata-static-reyes cell-strata-closed-reyes)
+    list(APPEND _cell_strata_static_pairs ${_c}/${_s}.rib|${_c}/${_s}.rib)
+endforeach()
+cell_render_pair_test(ReyesStrata_StaticFramesByteIdentical PAIRS ${_cell_strata_static_pairs}
+    PREPEND_A "Option \"shadingrate\" \"string camerahits\" [\"hits\"]" PREPEND_B "Option \"shadingrate\" \"string camerahits\" [\"cells\"]"
+    EXPECT_EQUAL LABELS "state;visual" TIMEOUT 900)
+
+# ShadingTime_StaticDecision (T092; left the red-tests block with T098, which created frameShadingTime.h)
+cell_executable(test_cell_static_decision test_static_decision.cpp)
+cell_test(ShadingTime_StaticDecision test_cell_static_decision LABELS state TIMEOUT 300)
+
 if(OPENRENDER_054_RED_TESTS)
-    # (empty: the Phase 1 tests have moved out)
+    # (empty: the Phase 5 tests have moved out)
 endif()
 
 get_property(_cell_shader_outputs GLOBAL PROPERTY CELL_SHADER_OUTPUTS)

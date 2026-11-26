@@ -279,6 +279,56 @@ def phase4_scenes():
     return out
 
 
+def phase5_scenes():
+    """Phase 5 (REYES over the shutter): the strata scenes for reyes and zbuffer (no Option in the file: the tests set it), the open-shutter static scene of the
+    raytrace cell path, the "constant" strata scenes and the cells copies of 057's emitter-motion scenes for reyes."""
+    out = {}
+    big = 'Polygon "P" [-%g -%g 10  %g -%g 10  %g %g 10  -%g %g 10]' % ((BIG,) * 8)
+    motion = "MotionBegin [0 1]\n      Translate 0 0 0\n      Translate 0.5 0 0\n    MotionEnd\n    "
+
+    def shutter(text):
+        return text.replace("WorldBegin\n", "Shutter 0 1\nWorldBegin\n", 1)
+
+    # an open shutter, a static frame-filling plane and a small moving quad in front of it: the frame is not static for shading, so the strata apply to every
+    # grid of the frame, the plane's included (the moving quad is a TransformBegin-scoped object, the plane is not moving)
+    mixed = big + "\n  TransformBegin\n    " + motion + 'Polygon "P" [-2 -2 8  2 -2 8  2 2 8  -2 2 8]\n  TransformEnd'
+    for hider in ("reyes", "zbuffer"):
+        name = "cell-strata-motion-%s" % hider
+        out[name + ".rib"] = shutter(cell_scene(name, hider, mixed, zdisplay=False))
+    # an open shutter and nothing moving: static for shading, the shading times are {0}
+    name = "cell-strata-static-reyes"
+    out[name + ".rib"] = shutter(cell_scene(name, "reyes", big, zdisplay=False))
+    # a moving quad and a closed shutter: static for shading
+    name = "cell-strata-closed-reyes"
+    out[name + ".rib"] = cell_scene(name, "reyes", motion + big, zdisplay=False)
+    # the raytrace cell path with an open shutter and nothing moving (CellTime_OpenShutterStatic): the shading times are {0}
+    name = "cell-time-openstatic-raytrace"
+    out[name + ".rib"] = shutter(cell_scene(name, "raytrace", big, zdisplay=False))
+    # ShadingInterpolation "constant" over the strata: a moving frame-filling quad whose colour carries (u, v) and one keyed draw per stratum
+    for hider in ("reyes", "raytrace"):
+        name = "cell-strata-constant-%s" % hider
+        out[name + ".rib"] = shutter(cell_scene(name, hider, motion + big, zdisplay=False, interpolation="constant"))
+    # the `-cells` copies of the four strata reyes scenes (determinism sweep, T107): the same scene with the Option in the file, which a sweep entry needs because
+    # it renders the scene as it is (the tests and the render pairs set the Option on the scene without it)
+    for kind in ("motion", "static", "closed", "constant"):
+        src = "cell-strata-%s-reyes" % kind
+        text = out[src + ".rib"]
+        text = text.replace("version 3.03\n", 'version 3.03\nOption "shadingrate" "string camerahits" ["cells"]\n', 1)
+        text = text.replace('Display "%s.tif"' % src, 'Display "%s-cells.tif"' % src, 1)
+        text = text.replace("gen_scenes.py): %s\n" % src, "gen_scenes.py): %s-cells (the scene of %s with the Option in the file, for the determinism sweep)\n" % (src, src), 1)
+        out[src + "-cells.rib"] = text
+    # 057's emitter-motion probe scene for reyes with the Option on (the cells copy; 057's scene and generator are unchanged)
+    for kind in ("moving",):
+        src = os.path.join(OUT, "arealight-emittermotion-%s-reyes.rib" % kind)
+        if os.path.exists(src):
+            text = open(src).read()
+            text = text.replace("version 3.03\n", 'version 3.03\nOption "shadingrate" "string camerahits" ["cells"]\n', 1)
+            text = text.replace('Display "arealight-emittermotion-%s-reyes.tif"' % kind, 'Display "cell-emittermotion-%s-reyes.tif"' % kind, 1)
+            text = text.replace("# AreaLight_EmitterMotion (%s, reyes):" % kind, "# Spec 054 (Phase 5): the cells copy of spec 057's arealight-emittermotion-%s-reyes.rib, the Option prepended. AreaLight_EmitterMotion (%s, reyes):" % (kind, kind), 1)
+            out["cell-emittermotion-%s-reyes.rib" % kind] = text
+    return out
+
+
 def sweep_lines():
     """The proposed determinism sweep entries (tests/cellshading/determinism-scenes.cmake), one per scene of the raytrace cells path and of Phase 4."""
     names = []
@@ -286,10 +336,17 @@ def sweep_lines():
         n = name[:-4]
         if not n.startswith("cell-") or n.startswith("cell-perf-"):
             continue
+        if n.startswith("cell-strata-") or n.startswith("cell-time-openstatic"):
+            continue # Phase 5's scenes: their sweep entries are proposed at T107 (a PAUSE), not added here
         if n.endswith("-reyes") or n.endswith("-zbuffer") or "-reyes-" in n:
             continue
         names.append(n)
-    return names
+    # Phase 5 (T107): the reyes strata scenes as they are (hits) and with the Option in the file (-cells), 057's reyes emitter-motion scene with the Option, and the two
+    # raytrace scenes of Phase 5. Reyes names are listed by hand: the rule above leaves out every reyes and zbuffer scene (the Option is inert for them until the flip)
+    names += ["cell-strata-%s-reyes" % k for k in ("closed", "constant", "motion", "static")]
+    names += ["cell-strata-%s-reyes-cells" % k for k in ("closed", "constant", "motion", "static")]
+    names += ["cell-emittermotion-moving-reyes", "cell-strata-constant-raytrace", "cell-time-openstatic-raytrace"]
+    return sorted(set(names))
 
 
 SWEEP_FILE = os.path.join(ROOT, "tests", "cellshading", "determinism-scenes.cmake")
@@ -326,6 +383,7 @@ def sweep_file_text():
 def all_scenes():
     out = dict(cell_scenes())
     out.update(phase4_scenes())
+    out.update(phase5_scenes())
     for hider in ("raytrace", "reyes"):
         for make in (static_scene, motion_scene, sparse_scene, displaced_scene):
             name, text = make(hider)

@@ -77,14 +77,45 @@ def one_run(scene, threads, cells=False):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def reyes_motion(args):
+    lst = os.path.join(oracle.SPEC, "oracle", "nonstatic-scenes.txt")
+    scenes = []
+    for line in open(lst):
+        line = line.split("#", 1)[0].split()
+        if line and os.path.exists(os.path.join(ROOT, line[0])):
+            scenes.append(line[0])
+    rows = []
+    for sc in scenes:
+        res = {}
+        for cells in (False, True):
+            runs = [one_run(sc, args.threads, cells) for _ in range(args.repeat)]
+            res[cells] = (min(r[0] for r in runs), min(r[1] for r in runs), min(r[2] for r in runs), max(r[3] for r in runs))
+        h, c = res[False], res[True]
+        ratio = c[1] / h[1] if h[1] > 0 else float("nan")
+        rows.append((sc, h, c, ratio, os.getloadavg()[0]))
+        print("%-70s hits %7.2f s %6.1f MB   cells %7.2f s %6.1f MB   ratio %5.2f  exit %d/%d  load %.1f" % (sc, h[1], h[2], c[1], c[2], ratio, h[3], c[3], os.getloadavg()[0]), flush=True)
+    with open(args.out, "w") as f:
+        f.write("# REYES motion cost, hits against cells (T105)\n\nPlatform %s. Each figure is the minimum of %d renders, `orender -t:%d`, one render at a time; ratio = user time with cells over user time with hits.\n\n" %
+                (oracle.PLATFORM, args.repeat, args.threads))
+        f.write("| scene | hits user s | hits peak MB | cells user s | cells peak MB | ratio | exit hits/cells | load |\n|---|---|---|---|---|---|---|---|\n")
+        for sc, h, c, ratio, l in rows:
+            f.write("| %s | %.2f | %.1f | %.2f | %.1f | %.2f | %d/%d | %.1f |\n" % (sc, h[1], h[2], c[1], c[2], ratio, h[3], c[3], l))
+    print("wrote", args.out)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--scenes", nargs="*")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--set", choices=["reyes-motion"], help="reyes-motion: every reyes scene of oracle/nonstatic-scenes.txt (the open-shutter reyes frames that are not static for shading) with hits and with cells, "
+                    "the ratio of the two (spec 054 Phase 5, T105)")
     ap.add_argument("--cells", action="store_true", help="render each scene with Option \"shadingrate\" \"camerahits\" \"cells\" added before WorldBegin (spec 054 Phase 4)")
     args = ap.parse_args()
+    if args.set == "reyes-motion":
+        return reyes_motion(args)
     scenes = args.scenes or default_scenes()
     rows = []
     for s in scenes:

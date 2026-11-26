@@ -587,7 +587,7 @@ depends on it (NQ3).
 - 30 have `MotionBegin`: the arealight emitter-motion moving and threads scenes, blobby grow and translate, camera-motion huge, small and
   small+dof, csg-motion-torus, motion-1/2/3, teapot-motion.
 - 6 have none: `arealight-emittermotion-static0-*` and `blobby-motion-still-*`, one per hider. They are static for shading under NQ1.
-- So about 17 minus the zbuffer ones (zbuffer scenes never change, RQ5), reyes scene files change at the flip, plus their sweep and parity registrations (recounted in T015).
+- So 28 reyes scene files (T015's recount; the earlier estimate was about 17; zbuffer scenes never change, RQ5) change at the flip, plus their sweep and parity registrations (recounted in T015).
 
 **Cost model** (nothing measured):
 - A grid of a non-static frame is shaded 17 times: 8.5 times today's work for a moving grid, 17 times for a static one.

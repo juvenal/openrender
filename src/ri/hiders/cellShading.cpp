@@ -24,6 +24,7 @@
 
 #include "common/rendererc.h"
 #include "common/stats.h"
+#include "frameShadingTime.h"
 #include "geometryFrame.h"
 #include "hider.h"
 #include "object.h"
@@ -138,9 +139,9 @@ CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object)
         cells->layout.finish();
         cells->dicable = !cells->layout.leaves().empty();
         if (cells->dicable) {
-            // INTERIM (the shutter test of the plan, Q2): a frame samples motion when it has an open shutter and the hider samples it. Phase 5 replaces
-            // this test, for reyes and raytrace, with the frame's "static for shading" value
-            cells->numTimes = (geometryFrame().flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 ? kCellTimeStrata + 1 : 1;
+            // The frame's "static for shading" value (the renderer core decides it once, before the threads start): 1 time in a static frame,
+            // the K + 1 strata otherwise
+            cells->numTimes = openrender::frameShadingTime().numTimes;
             cells->entries.reserve(cells->layout.leaves().size() * cells->numTimes);
             for (size_t i = 0; i < cells->layout.leaves().size() * cells->numTimes; i++)
                 cells->entries.emplace_back(new Entry());
@@ -174,31 +175,7 @@ void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, i
     const int numVertices = (leaf.udiv + 1) * (leaf.vdiv + 1);
 
     void *saved = hider.saveShadingState();
-    unsigned int parameters = PARAMETER_P;
-    if (timeIndex == 0)
-        parameters |= PARAMETER_BEGIN_SAMPLE;
-    else if (timeIndex == kCellTimeStrata && piece->moving())
-        parameters |= PARAMETER_END_SAMPLE; // only a moving object has an end-of-shutter sample (a static one has no second key frame: REYES asks only when RASTER_MOVING)
-    const float time = (float)timeIndex / (float)kCellTimeStrata;
-
-    if (timeIndex == 0) {
-        hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, 0.0f, parameters, FALSE);
-    }
-    else {
-        const openrender::sampling::CSamplingConfig &sampling = hider.shadingContext().samplingConfig();
-        CShadingState *state = hider.shadingContext().currentShadingState;
-        hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, time, parameters, FALSE, [&]() {
-            // The vertex parameters are written: the keys are the hider's (the shading takes them as a ray hit's, pointKeysFromRays)
-            const float *u = state->varying[VARIABLE_U];
-            const float *v = state->varying[VARIABLE_V];
-            for (int j = 0; j < numVertices; j++)
-                state->pointKeys[j] = openrender::sampling::cellKey(piece->stableId, u[j], v[j], (uint32_t)timeIndex, sampling.frame, sampling.seed);
-            state->batchKey = openrender::sampling::detail::mix(openrender::sampling::cellKey(piece->stableId, u[0], v[0], (uint32_t)timeIndex, sampling.frame, sampling.seed).full,
-                                                                 0xBA7C4ull, (uint64_t)timeIndex);
-            state->pointKeysFromRays = TRUE;
-        });
-        state->pointKeysFromRays = FALSE;
-    }
+    hider.shadeGridStratum(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, timeIndex, piece->moving() != 0);
 
     float **varying = hider.varyings();
     entry.data.resize((size_t)numVertices * stride);

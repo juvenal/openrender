@@ -28,6 +28,8 @@
 #include "common/sampling.h"
 #include "stateVocabulary.h" // CameraHitShading
 
+class CObject;
+
 // Copies the frame's shutter, raster, lens and camera-motion values from the renderer core, installs
 // the FrameParams (with the given sampling configuration embedded) and builds the camera
 void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig, CameraHitShading cameraHits);
@@ -37,6 +39,15 @@ void endFrameParams();
 
 // The camera of the current frame (valid between beginFrameParams and endFrameParams)
 const openrender::ICamera &frameCamera();
+
+// The per-frame "static for shading" value (spec 054, state/frameShadingTime.h). The core gathers its facts while the world block is read
+// (noteShadingTimeObject, from addObject), decides ONCE at render start (installFrameShadingTime, renderFrame(), before any render thread
+// exists) and uninstalls when the threads are joined. The facts are cleared at each frame's begin, so a multi-frame RIB cannot inherit an
+// earlier frame's "moving" flag.
+void beginShadingTimeFacts();
+void noteShadingTimeObject(const CObject *o);
+void installFrameShadingTime();
+void uninstallFrameShadingTime();
 
 // Copies the frame limits Geometry reads (spec 031) from the renderer core's statics and installs them. Called in
 // beginFrame() after the hiders' contexts exist: their constructors still add to CRenderer::raytracingFlags

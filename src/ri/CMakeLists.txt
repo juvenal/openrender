@@ -59,6 +59,7 @@ set(ri_sources
 	state/attributes.cpp
 	state/camera.cpp
 	state/frameParams.cpp
+	state/frameShadingTime.cpp
 	geometry/blobby.cpp
 	geometry/blobbyField.cpp
 	geometry/blobbyPolygonize.cpp
