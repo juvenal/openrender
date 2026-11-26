@@ -1036,11 +1036,8 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Shade the sucker
             shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
 
-            // Project the P into samples
-            camera2samples(numVertices, varying[VARIABLE_P]);
-            applySnaps(grid, varying[VARIABLE_P], 0);
-
-            // Save the vertex data
+            // Save the vertex data. An output variable named P is the shader's P (camera space): the vertices' own P is
+            // the P-only pass's, so nothing here projects it (GitHub #230)
             copySamples(numVertices, varying, grid->vertices, 0);
 
             // Check the transparency
@@ -1076,11 +1073,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
                 // Shade the sucker
                 shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
 
-                // Project the P into samples
-                camera2samples(numVertices, varying[VARIABLE_P]);
-                applySnaps(grid, varying[VARIABLE_P], 1);
-
-                // Copy the vertex data
+                // Copy the vertex data (no projection: see the first stage)
                 copySamples(numVertices, varying, grid->vertices, 1);
             }
         }
