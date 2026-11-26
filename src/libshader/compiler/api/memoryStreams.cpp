@@ -64,19 +64,19 @@ namespace rslcapi {
         const std::string temporary = path + ".tmp-" + std::to_string((long)getpid()) + "-" + std::to_string(counter.fetch_add(1));
         FILE *f = fopen(temporary.c_str(), "wb");
         if (f == nullptr) {
-            error = "cannot write \"" + path + "\": " + strerror(errno);
+            error = strerror(errno);
             return false;
         }
         const bool wrote = size == 0 || fwrite(data, 1, size, f) == size;
         const bool flushed = fflush(f) == 0;
         const bool closed = fclose(f) == 0;
         if (!(wrote && flushed && closed)) {
-            error = "cannot write \"" + path + "\": " + strerror(errno);
+            error = strerror(errno);
             remove(temporary.c_str());
             return false;
         }
         if (rename(temporary.c_str(), path.c_str()) != 0) {
-            error = "cannot write \"" + path + "\": " + strerror(errno);
+            error = strerror(errno);
             remove(temporary.c_str());
             return false;
         }

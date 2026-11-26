@@ -414,3 +414,90 @@ After the format change the Linux build and `-L 'rslcompile|libshader|link|plugi
 * `Architecture_Determinism`'s intermittent failure is GitHub #226 (cited, nothing filed). Only T082 and earlier are ticked; T083 is the maintainer's.
 
 Re-runs after the Checkpoint 3 changes: Linux `-L rslcompile` 26 of 26 and `-L architecture` 46 of 46; macOS `-L 'rslcompile|architecture'` green (see the report). Note for a reader of the Linux log: the first Linux re-run showed `Compiler_Diagnostics` and `Compiler_PreprocessErrorsFail` red only because the work directories still held the `*.tmp-1-1` strays of the mutation run (the corrected checks do see a leftover temporary); after deleting them the run is 26 of 26.
+
+
+## Phase 4
+
+### T087: the expected-difference table (FR-032), written before the rewrite
+
+The rewritten `oshader` may differ from the Phase 0 captures in exactly these cases; any other difference is a bug.
+
+(a) The two transcript cases (`Oshader_Transcript`, both platforms): `pp-missing-include` (`missinc.sl`) and `pp-hash-error` (`hasherr.sl`). Today: exit 0, the diagnostic line, a `... compiled <name>` line, an output file (`missinc.rslo`, `hasherr.rslo`). After: exit 2, the same diagnostic line, no `... compiled` line, no output file. stdout and stderr are otherwise byte-identical.
+
+(b) Each preprocessor-error fixture kind of `fixtures/pp/` (today's exit and output against the new, text unchanged except where noted; `Oshader_PreprocessExit2` asserts all of it):
+* `#error` (`error-directive.sl`): exit 0 and `errordirective.rslo` today; exit 2 and no file.
+* an unopenable `#include` (`missing-include.sl`): exit 0 and `missinginclude.rslo`; exit 2 and no file.
+* an invalid directive (`invalid-directive.sl`): exit 0 and `invaliddirective.rslo`; exit 2 and no file.
+* an unterminated `#if` (`unterminated-if.sl`): exit 0 and `unterminatedif.rslo`; exit 2 and no file; the line carries the file name on both platforms (macOS's old text lacked it: hand-written, T059).
+* an invalid macro redefinition (`invalid-redefinition.sl`): exit 0 and `invalidredefinition.rslo`; exit 2 and no file.
+* `warnings-only.sl`: stays exit 0, the same two warning lines, the object.
+* `skipped-group.sl` (`#if 0 / #error x / #include "nosuch.h" / #foo / # 5 / #endif`): today exit 0 with the object AND an `Error: Invalid directive "# 5"` line (the O-24 defect, fixed in Phase 2); exit 0, the object, no diagnostic.
+No other kind of the `pp_diagnostics.txt` captures exits 0 with an `Error:` line.
+
+(c) Cases that exit 3 today and in which the preprocessor also reported an `Error:` line (the preprocessor errors win, FR-032): `missing-include-and-parse-error.sl`, `error-and-syntax-error.sl` and `error-and-class-shader.sl` move from exit 3 to exit 2; their diagnostic lines are unchanged (the parse errors are still printed). No transcript corpus case is in this class (the transcript's two preprocessor-error cases are (a); its exit-3 cases `parse-error`, `err*` and `out-unwritable` have no preprocessor `Error:` line).
+
+### Transcript behaviour kept on purpose (read from the references, not from the code)
+
+`-nw` and `-ne` suppress only the compiler's own errors and warnings (categories syntax and semantic), never a preprocessor line (`err-ne` prints nothing, `pp-*` print their lines); a compiler fatal error is printed even under `-ne` (the old `fatal()` did not test the flag). `out-unwritable` prints `clean.sl(8) Error: Failed to open "nodir/out.rslo"`: the library's write-failure record keeps today's text and line (the last line of the source plus one).
+
+### T084 to T086: the tests, and their red evidence (Linux, the interim `oshader` of Phase 3)
+
+Written first: `check_oshader_public_api.cmake` (`Oshader_PublicApiOnly`, labels `rslcompile;architecture`: the quoted includes of `src/oshader/*` and the target's `LINK_LIBRARIES`; an empty list is an error), `check_oshader_std_option.cmake`, `check_oshader_diagnostics_json.cmake` and `check_oshader_preprocess_exit2.cmake` (hand-written expectations, no captured reference; the pp one reads the fixture lines from `pp_diagnostics.txt`), registered in `tests/rslcompile/CMakeLists.txt`. Red, as recorded before the rewrite:
+* `Oshader_PublicApiOnly`: `oshader.cpp includes "opcodes.h"`, `"rslo.h"`, `"llvmEmitter.h"`, `"api/diagnostics.h"`, `"preproc/ppreport.h"`; `oshader links "libRSLCompile_internal"`; `oshader does not link libRSLCompile` (and `openrendercommon` is the one allowed link that is present).
+* `Oshader_StdOption`: `Unknown option '-std=auto'` (and `-std=rsl1`), exit 0 for `-std=bogus` (expected 1; it compiled), exit 0 for `-std=rsl2` (expected 3).
+* `Oshader_DiagnosticsJson`: `Unknown option '--diagnostics=json'`, 0 JSON lines on stderr (the text lines are printed).
+* `Oshader_PreprocessExit2`: all eight failing fixtures exit 0 (expected 2) and write their object and a `... compiled` line; (the three that also carry a parse error exit 3 today and read as such in the table of T087).
+`tools/proposed/diagnostics-json.md` records the approved O-22 key names (T089).
+
+### T088 to T090: the rewrite
+
+`src/oshader/oshader.cpp` is a front end over `RSLCompile.h` (a session with one set of defaults, the diagnostics printed by its callback as they are made, `orRslcCompile` per file) and includes only `RSLCompile.h`, `common/global.h`, `common/os.h`, `logging.h` and the standard library; `src/oshader/CMakeLists.txt` links `libRSLCompile` and `openrendercommon` only (the LLVM include lines and the compiler directories are gone). Kept as it was: the argument loop and every message, `-I path`/`-D symbol` (#12), wildcards (`osEnumerate`), the progress lines, `PPINC` (`;`-separated) or `/usr/include` appended last, the `OPENRENDER_DUMP_IR` flag, the shadeop directories (last `-I` first, then `.`), `-o` naming (a `.slo` replaces or appends its extension, found by the last `.` as before), the exit codes (0; 1 for usage errors and a preprocessor fatal; 2 for a compile whose preprocessor reported an error, no file, no `... compiled`; 3; 255 for a compiler fatal). New: `-std=auto|rsl1|rsl2` (`Unknown language level '<v>'`, exit 1) and `--diagnostics=json` (O-22 keys, `tools/proposed/diagnostics-json.md`; `text` is accepted, anything else prints `Unknown diagnostics format '<v>'` and exits 1); the help lines are two (`-std=<level>` and `--diagnostics=json`); `--jit` and its help line are decided by `orRslcCapabilities`, not a compile-time macro.
+Decisions the tests forced or the contract left open, for the maintainer's review:
+* `-nw`/`-ne` silence only the compiler's own errors and warnings (categories syntax and semantic, and the failure to write the object, which the old compiler reported the same way); the preprocessor's lines, the emitter's and the dumps are never silenced (the references show it: `err-ne` prints nothing, the `pp-*` cases print). A compiler fatal error is printed even under `-ne`, as the old `fatal()` did (the CLI keeps the last silenced error and prints it when the result says the compile was aborted).
+* The write-failure record keeps today's text and line (`clean.sl(8) Error: Failed to open "nodir/out.rslo"`: the last line of the source plus one) for a `-o` path, which the library writes; the library's record has category `emit`. The no-`-o` write (the shader's own name) is the CLI's, with the same text and a line counted from the source file.
+* Include order: **the contract (`oshader-cli.md`) and T088 say `SHADERS_INCLUDE` comes after the `-I` directories, but today's order is `SHADERS_INCLUDE` first, then `-I`, then `PPINC`/`/usr/include` (it was the first `-i` the preprocessor was given), and SC-007 asks for master's behaviour. I kept today's order.** Say if the contract's wording is the intent.
+
+### T091, T094: results on Linux (Ubuntu 24.04, GCC 13 `-Werror`, `-j2`)
+
+The build has no error and no warning. `-R '^(Oshader_.*|Shaders_BytesUnchanged|ShaderCompilerImmutability|LibShader_OshaderCliArgs|Compiler_.*|Link_.*)$'`: 40 tests, **the two expected reds and nothing else**: `Oshader_Transcript` (the FR-032 cases) and `Shaders_BytesUnchanged` (the `--help` and no-argument texts); `Oshader_PublicApiOnly`, `Oshader_StdOption`, `Oshader_DiagnosticsJson`, `Oshader_PreprocessExit2`, `ShaderCompilerImmutability`, the shader hash lines of `Shaders_BytesUnchanged` (the 137 shaders were recompiled by the new `oshader`), `Compiler_*` and `Link_*` are green. `-L architecture`: 47 of 47 (46 and `Oshader_PublicApiOnly`); the allowlist has no `oshader` line and none is stale.
+The differences against the approved references, as the table of T087 predicted (candidates and diffs in `tools/proposed/`, nothing applied):
+* `oshader_transcript.linux.txt` against `tests/rslcompile/reference/linux/oshader_transcript.txt` (`oshader_transcript.linux.diff`, 15 lines): only the blocks `pp-missing-include` and `pp-hash-error` differ: exit 0 becomes exit 2, the `... compiled missinc.rslo` / `... compiled hasherr.rslo` line and the `--- files` hash line of the object are gone; every other one of the 43 cases is byte-identical.
+* `oshader_help.txt` against `src/libshader/tests/reference/macos/oshader_help.txt` (`oshader_help.diff`, 6 lines): the two new option lines, once in the no-argument case and once in `--help`:
+```
+>       -std=<level>        Language level: auto (detect, the default), rsl1 or rsl2
+>       --diagnostics=json  Print each diagnostic as one JSON object on stderr
+```
+* `skipped-group` and the fixtures follow the table of T087 (`Oshader_PreprocessExit2` is green).
+
+### T095: mutation runs (Linux; scratch inputs, the checks untouched)
+
+`Oshader_PublicApiOnly` with a scratch copy of `oshader.cpp` that includes `rslo.h`: red (`includes "rslo.h"`); with `libRSLCompile_internal` on the link list: red. `Oshader_StdOption` with a scratch `oshader` that drops `-std=...`: red (`-std=bogus: exit 0`). `Oshader_DiagnosticsJson` with a scratch `oshader` that drops `--diagnostics=json`: red (0 JSON lines). The unmutated checks are green. Not run: `Oshader_Transcript` against the amended reference (the amendment awaits the maintainer: T093, T099).
+
+### T096: archcheck's consumer edges of `src/oshader`
+
+After: one edge, `src/oshader/oshader.cpp -> src/libshader/compiler/public/RSLCompile.h` (class Shading), from `consumer_reach` of `archcheck --format json` (Linux). Before (the Phase 3 `oshader`): the internal includes `rslo.h`, `opcodes.h`, `llvmEmitter.h`, `api/diagnostics.h` and `preproc/ppreport.h` (the red evidence of `Oshader_PublicApiOnly`; DB-024). `tests/architecture/allowlist.txt` unchanged.
+
+### Pending
+
+* The reviewed changes: T092 (`oshader_help.txt`), T093 (macOS transcript) and T099 (Linux transcript): candidates are ready except macOS's, whose capture needs a Mac run. None was applied.
+* macOS (the swap gate failed once at 634 MB free, below 1 GiB; not looped): the build, `-R '^(Oshader_.*|...)$'`, `-L rslcompile`, `-L architecture`, the macOS transcript candidate (T093), the Phase 3 sync re-run (the merge 740a921d: `-L 'libshader|link|plugin_abi|common'`, `-L architecture`, `-L 'shading_parity|overload_dispatch'`), the full run of T097.
+
+
+### Phase 4 review: the maintainer's decisions (applied)
+
+T092 and T099 are applied exactly as proposed: `src/libshader/tests/reference/macos/oshader_help.txt` gains the two option lines (in the no-argument and the `--help` text) and `tests/rslcompile/reference/linux/oshader_transcript.txt` changes only `pp-missing-include` and `pp-hash-error` (exit 2, no `... compiled` line, no object hash line); the diffs are `tools/proposed/oshader_help.diff` and `tools/proposed/oshader_transcript.linux.diff`. Include order: today's (`SHADERS_INCLUDE`, then `-I`, then `PPINC` or `/usr/include`); `contracts/oshader-cli.md` and T088 now say so. `-nw`/`-ne` silence only the compiler's own errors and warnings, a fatal error prints under `-ne`, and an unknown `--diagnostics` value prints `Unknown diagnostics format '<v>'` and exits 1: all three are in the contract.
+
+### macOS results (Phase 4; the swap gate passed right before each job: 1.1 to 1.3 GiB free)
+
+* Build (`-j4`): exit 0, no error. `-R '^(Oshader_.*|Shaders_BytesUnchanged|ShaderCompilerImmutability|LibShader_OshaderCliArgs|Compiler_.*|Link_.*)$'`: 40 tests, one red, `Oshader_Transcript` (the two FR-032 cases against the macOS reference, which is not amended yet: T093 awaits approval); `Shaders_BytesUnchanged` is green against the amended `oshader_help.txt`. `-L 'rslcompile|architecture'`: 75 tests, the same single red (the architecture tests, `Oshader_PublicApiOnly` among them, are green). The Phase 3 sync re-run: `-L 'libshader|link|plugin_abi|common'` 132 of 132, `-L 'shading_parity|overload_dispatch'` 527 of 527.
+* T097, the full run (`-LE 'determinism-sweep|gi_determinism_long' -j4`): 1,952 tests, **one failure, `Oshader_Transcript`** (the expected one, until T093); every other test is green or skipped by its own condition, `photonmap_ObjectDefinitionRelease` included (it passes on this tree).
+* The macOS transcript candidate (T093): `tools/proposed/oshader_transcript.macos.txt`, diff `oshader_transcript.macos.diff` (15 lines): only `pp-missing-include` and `pp-hash-error` differ, the same change as Linux's (exit 0 becomes 2; the `... compiled` line and the object hash line are gone; the other 41 cases are byte-identical). Not applied.
+
+### T093 applied; T095 to T100 (Phase 4 closing runs)
+
+The macOS transcript reference is amended as approved (`tools/proposed/oshader_transcript.macos.diff`: `pp-missing-include` and `pp-hash-error` only). macOS (swap gate passed before each job, 1.1 to 1.7 GiB free):
+* `-R '^(Oshader_.*|Shaders_BytesUnchanged|ShaderCompilerImmutability)$'`: 7 of 7 (`Oshader_Transcript` green against the amended reference).
+* T095, the transcript mutation: a scratch `oshader` that turns exit 2 into exit 0 makes `Oshader_Transcript` (compare mode, the amended reference) red, naming `pp-missing-include` ("expected exit 2"). With the Linux runs of the other three mutations (Phase 4, above), all four T095 mutations are recorded.
+* T096: `archcheck --format json` on macOS: `src/oshader/oshader.cpp` has ONE consumer edge, `-> src/libshader/compiler/public/RSLCompile.h`; before (T006, Phase 0): three, `llvmEmitter.h`, `opcodes.h` and `rslo.h` (DB-024). Result PASS, 0 violations, 0 stale; `tests/architecture/allowlist.txt` unchanged.
+* T097, the full run (`-LE 'determinism-sweep|gi_determinism_long' -j4`): **1,952 tests, all passed** (one skipped by its own condition, `LibShader_Format_rslo_lower_minor`); `photonmap_ObjectDefinitionRelease` passes.
+Linux (Ubuntu 24.04, GCC 13 `-Werror`, `-j2`), after the sync: T098 `cmake --build build --config Release -j2` exit 0, no error or warning; T100 `-R '^(Shaders_BytesUnchanged|ShaderCompilerImmutability|Oshader_.*)$'` 7 of 7 (the amended Linux transcript), `-L rslcompile` 30 of 30, `-L architecture` 47 of 47.

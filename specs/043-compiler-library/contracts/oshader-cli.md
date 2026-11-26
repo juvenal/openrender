@@ -10,15 +10,15 @@ open items in plan.md.
 |---|---|---|
 | Arguments | `-I`/`-D` (attached and spaced, #12), `-o`, `-nw`, `-ne`, `-ri`, `-q`, `-d <level>`, `-x <n>`, `-v`/`-version`/`--version`, `-h`/`-help`/`--help`, `--legacy-sdr`, `--jit`, unknown-option message (suppressed by `-nw`/`-ne`), `Output filename expected`, `-I expects a path`, `-D expects a symbol` | identical |
 | `-std=auto\|rsl1\|rsl2` | none | **new** (D12, FR-014): maps to `OrRslcOptions.language`; an unknown value prints `Unknown language level '<v>'` and exits 1 |
-| `--diagnostics=json` | none | **new** (approved O-5): one JSON object per record on stderr instead of the record's text; the key names are the approved O-22 ones (plan.md) |
+| `--diagnostics=json` | none | **new** (approved O-5): one JSON object per record on stderr instead of the record's text; the key names are the approved O-22 ones (plan.md). `--diagnostics=text` is the default form and is accepted; any other value prints `Unknown diagnostics format '<v>'` and exits 1 (approved at the Phase 4 review) |
 | Wildcards | `osEnumerate` | identical |
-| `SHADERS_INCLUDE` | `:`-separated, appended after `-D OPENRENDER` | identical: becomes include directories after the `-I` ones, in today's order |
+| `SHADERS_INCLUDE` | `:`-separated; its entries were the first `-i` the preprocessor was given | identical: the include directories are searched in today's order, `SHADERS_INCLUDE` first, then the `-I` ones in command-line order, then `PPINC`'s entries or `/usr/include` (SC-007; approved at the Phase 4 review) |
 | `PPINC` / `/usr/include` | inside the preprocessor | **moved** (approved O-8): the CLI appends `PPINC`'s entries, or `/usr/include`, last |
 | `OPENRENDER_DUMP_IR` | read by the library | **moved**: the CLI sets `OR_RSLC_FLAG_DUMP_IR` |
 | DSO search path | `.` with each `-I` prepended | identical, passed as `shadeopDirs` (last `-I` first, then `.`) |
 | Output name | `-o` as given (`.slo` replaces or appends the extension with `--jit`); else `<shader>.rslo`, `<shader>.sdr` (`--legacy-sdr`), `<shader>.slo` (`--jit`) | identical; the shader name comes from `orRslcResultShaderName` (see below) |
 | Progress | `Compiling <basename>` before, `... compiled <basename>` after, on stderr | identical |
-| Diagnostics | printed by the compiler as they happen | printed by the CLI's callback as they happen: `text` + `\n` to the record's `stream`, filtered by `-nw` (warnings), `-ne` (errors); `-ri` sets `OR_RSLC_FLAG_RESOLUTION_INFO` |
+| Diagnostics | printed by the compiler as they happen | printed by the CLI's callback as they happen: `text` + `\n` to the record's `stream`, filtered by `-nw` (warnings), `-ne` (errors), which silence ONLY the compiler's own errors and warnings (categories syntax and semantic, and the failure to write the object): the preprocessor's lines, the emitter's and the IR dumps are always printed, and a compiler fatal error is printed even under `-ne`, as the old `fatal()` did (approved at the Phase 4 review); `-ri` sets `OR_RSLC_FLAG_RESOLUTION_INFO` |
 | `--jit` without LLVM | `oshader: --jit requires LLVM support (not compiled in)`, exit 1 | identical, decided from `orRslcCapabilities` (US6 scenario 3) |
 | Help and version text | `printVersion`/`printUsage` | identical plus the new option lines (approved O-4: `oshader_help.txt` updated once) |
 

@@ -241,3 +241,23 @@ rslc_executable(rslc_test_oom test_oom.cpp)
 target_include_directories(rslc_test_oom PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLC_ORPLUGIN_DIR})
 target_link_libraries(rslc_test_oom PRIVATE libRSLCompile_internal)
 rslc_test(Compiler_OutOfMemory EXECUTABLE rslc_test_oom TIMEOUT 1500 LABELS "rslcompile_phase3")
+
+# ---- Phase 4 (FR-003, FR-014, FR-024, FR-032, SC-003, SC-007, US6): oshader over the library --------------------------------------------
+# Written before the rewrite (validation.md, T084 to T087 hold the red evidence). No captured reference: the expectations are hand-written.
+rslc_test(Oshader_PublicApiOnly LABELS "architecture"
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}/src/oshader" "-DLINK_LIBRARIES=$<TARGET_PROPERTY:oshader,LINK_LIBRARIES>"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oshader_public_api.cmake
+    TIMEOUT 60)
+rslc_test(Oshader_StdOption
+    COMMAND ${CMAKE_COMMAND} "-DOSHADER=$<TARGET_FILE:oshader>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/corpus/clean.sl"
+        "-DWORK=${RSLC_WORK_ROOT}/Oshader_StdOption/run" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oshader_std_option.cmake
+    TIMEOUT 120)
+rslc_test(Oshader_DiagnosticsJson
+    COMMAND ${CMAKE_COMMAND} "-DOSHADER=$<TARGET_FILE:oshader>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/diag/two_records.sl"
+        "-DWORK=${RSLC_WORK_ROOT}/Oshader_DiagnosticsJson/run" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oshader_diagnostics_json.cmake
+    TIMEOUT 120)
+rslc_test(Oshader_PreprocessExit2
+    COMMAND ${CMAKE_COMMAND} "-DOSHADER=$<TARGET_FILE:oshader>" "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/pp"
+        "-DREFERENCE=${RSLC_REFERENCE_DIR}/${RSLC_PLATFORM}/pp_diagnostics.txt"
+        "-DWORK=${RSLC_WORK_ROOT}/Oshader_PreprocessExit2/run" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oshader_preprocess_exit2.cmake
+    TIMEOUT 300)

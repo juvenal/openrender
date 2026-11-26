@@ -61,7 +61,7 @@ namespace rslcapi {
     };
 
     // Writes `size` bytes to <path>.tmp-<pid>-<n> in the same directory and renames it over `path`. On any failure the temporary is removed
-    // and `error` says why; `path` is then untouched.
+    // and `error` holds the system's reason (strerror); `path` is then untouched.
     bool writeFileAtomically(const std::string &path, const char *data, size_t size, std::string &error);
 
 } // namespace rslcapi

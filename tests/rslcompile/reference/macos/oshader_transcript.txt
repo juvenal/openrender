@@ -298,19 +298,15 @@ No input files
 Compiling missing.sl
 FATAL: Failed to open input filemissing.sl
 --- files
-### pp-missing-include: exit 0
+### pp-missing-include: exit 2
 --- stdout
 --- stderr
 Compiling missinc.sl
 missinc.sl(2) Error: Failed to open include file "nosuch.h"
-... compiled missinc.rslo
 --- files
-7d76a137efeeb0ea71333f14246c33679cc38818083e276b393a6e195c605354  missinc.rslo
-### pp-hash-error: exit 0
+### pp-hash-error: exit 2
 --- stdout
 --- stderr
 Compiling hasherr.sl
 hasherr.sl(2) Error: this is a deliberate error
-... compiled hasherr.rslo
 --- files
-69ebd5f5173db8585fd4d229b52c89b36079bf4374d6413c7a4b918a2d805f22  hasherr.rslo

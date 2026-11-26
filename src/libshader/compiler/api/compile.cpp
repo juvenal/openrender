@@ -222,7 +222,8 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         std::unique_ptr<IRModule> retainedModule;
         std::string compiledName;
         bool dumpIR = false;
-        int compileErrors = 0, compileWarnings = 0, shaderTypeSlc = 0;
+        int compileErrors = 0, compileWarnings = 0, shaderTypeSlc = 0, finalLine = 0;
+        std::string finalSource;
         {
             rslcapi::CFrontEndLock lock;
             contextHolder.reset(new CScriptContext((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS));
@@ -324,6 +325,9 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
             compileWarnings = ctx.compileWarning;
             shaderTypeSlc = ctx.shaderType;
             dumpIR = ctx.dumpIR;
+            finalLine = ctx.lineNo;
+            if (ctx.sourceFile != nullptr)
+                finalSource = ctx.sourceFile;
             if (ctx.shaderName != nullptr)
                 compiledName = ctx.shaderName;
             retainedModule = std::move(ctx.lastCompiledModule);
@@ -345,7 +349,24 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         if (toPath) {
             std::string why;
             if (!rslcapi::writeFileAtomically(output.path, objectBytes.data(), objectBytes.size(), why)) {
-                say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_IO, why);
+                // today's text: the .rslo reports it as the compiler's own error at the end of the source, the .slo as the emitter's
+                rslcapi::SDiagRecord record;
+                record.severity = OR_RSLC_SEVERITY_ERROR;
+                record.stream = OR_RSLC_STREAM_STDERR;
+                if (format == OR_RSLC_FORMAT_RSLO) {
+                    record.category = OR_RSLC_CATEGORY_EMIT;
+                    record.sourceName = finalSource;
+                    record.line = finalLine > 0 ? (uint32_t)finalLine : 0;
+                    record.message = std::string("Failed to open \"") + output.path + "\"";
+                    record.text = finalSource + "(" + std::to_string(finalLine) + ") Error: " + record.message;
+                }
+                else {
+                    record.category = OR_RSLC_CATEGORY_EMIT;
+                    record.message = std::string("llvmEmitter: cannot open '") + output.path + "': " + why;
+                    record.text = record.message;
+                }
+                collector.report(record);
+                ++result->errors;
                 return finish(OR_STATUS_ERROR);
             }
         }
