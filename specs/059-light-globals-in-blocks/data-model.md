@@ -91,8 +91,9 @@ at the read's own location. A function that is never inlined is never checked.
 
 | Entity | Members | Used by |
 |--------|---------|---------|
+| `if` / `else` / `endif` | `if` (depth +1), `else` (boundary inside the same level: flush, no depth change; FR-025), `endif` (depth -1) | ConstFold |
 | light-construct begin | `illuminance`, `illuminate`, `solar` | ConstFold (boundary, depth +1), LICM (`isLoopBegin`, existing) |
-| `gather` construct | `gather`, `gatherElse` (depth +1 and flush), `gatherEnd` (depth -1 and flush) | ConstFold only (FR-024) |
+| `gather` construct | `gather`, `gather` (depth +1 and flush), `gatherElse` (flush, no depth change), `gatherEnd` (depth -1 and flush) | ConstFold only (FR-024) |
 | light-construct end | `endilluminance`, `endilluminate`, `endsolar` | ConstFold (boundary, depth -1), LICM (`loopEndOpcode`, existing) |
 | operand-written outputs of an instruction | message builtins (`surface`, `displacement`, `atmosphere`, `incident`, `opposite`, `attribute`, `option`, `rendererinfo`, `textureinfo`, `lightsource`): the last operand; `gatherHeader`: operands 6, 8, ...; `occlusion`, `indirectdiffuse`: operands 4, 6, ... | **one helper** `irOperandOutputs()` (`passes/irOutputs.{h,cpp}`), called by UniformLifting (replacing its private copy), LICM (`loopDefs`), CSE (invalidation) and ConstFold (erasure, FR-022) |
 

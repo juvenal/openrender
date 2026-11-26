@@ -43,7 +43,7 @@ A light is culled when `dot(Ns, L) > -cos(angle) * |L|`. With `Ns = 0` that is `
 "the cone forms ... select no light" is therefore true only for a segment and an angle below pi/2. Wording (adopted by ruling
 Q2): "In an Interior or Exterior step `N` is 0: a cone form selects no light when its angle is below pi/2 and every light otherwise;
 in an Atmosphere `N` is the surface's, so the cone forms behave as in the surface. The full-sphere forms are the portable ones." No
-test is planned on the pi/2 boundary (it is a rounding artefact).
+probes pin both measured results in an Interior or Exterior step (`PI/4` selects no light, `PI/2` selects every light), as the behaviour the documentation states; the `PI/2` one is a single-precision rounding artefact, pinned as measured (maintainer's ruling at the tasks stage).
 
 **Ruling (Q2)**: FR-011 states this measured behaviour, and the documents recommend `illuminance(P)` in Interior and Exterior shaders.
 
@@ -86,7 +86,7 @@ reason to re-capture.
 
 ### M5. Byte bounds of the pass changes (FR-015, FR-016, FR-022, FR-024)
 
-A scan of the same 301 `.rslo`: for each `illuminance`/`illuminate`/`solar` block, the outputs written inside it by a builtin
+A scan of 301 `.rslo` (the `.rslo` count of the plan-stage scan directory; the 319 of M4 and R13 is the count of compiling `.sl`, the 324 sources minus the five that need a DSO path; the plan-stage notes do not account for the 18 that differ, so the implement-stage inventory re-scans all 319): for each `illuminance`/`illuminate`/`solar` block, the outputs written inside it by a builtin
 operand (message builtins, `gatherHeader`, `occlusion`, `indirectdiffuse`) and any instruction up to 25 lines before the block that
 reads one of them. Result: none. The shipped pattern declares the destination inside the loop (`float nonspec = 0;`), which puts it
 in `loopDefs` through its `vufloat`; a mis-hoist needs the destination declared outside the loop. The LICM change of FR-016 is
@@ -97,8 +97,9 @@ plan stage to compiling with the current tree).
 
 | Change | Measured | Bound (what can move at most) |
 |--------|----------|-------------------------------|
-| LICM operand outputs (FR-016) | no candidate in 301 compiled `.rslo` | nothing expected |
+| LICM operand outputs (FR-016) | no candidate in the 301 `.rslo` scanned (the inventory re-scans all 319) | nothing expected |
 | CSE invalidation (FR-016) | not decidable from post-pass output | shaders with an operand-writing builtin and a repeated pure expression of its destination in one block |
+| ConstFold `else` depth (FR-025, tasks-stage ruling Q6) | not measured at plan time | **to be measured at implement** (the inventory after the `else` change, and `Shaders_BytesUnchanged`): any shader whose code holds an `else` can fold more; each moved shader is justified one by one and its image stays byte-identical (only constant folding changed) |
 | ConstFold light constructs (FR-015) | not decidable from post-pass output | the 27 shipped shaders whose compiled code contains `illuminance`, `illuminate` or `solar`, and the test shaders that do |
 | ConstFold operand outputs (FR-022) | `brushedmetal`, `cel` (M4) | those two |
 | ConstFold `gather` (FR-024) | not decidable from post-pass output | the nine shaders whose compiled code contains `gather`: shipped `gather_named_probe`, `jit_pl_trace_probe`, `ray_self_hit_probe`, `sampling_jit_probe`, `volume_gather_probe`; test `tests/libshader/triage/gather.sl`, `tests/shading_contract/replay/shaders/replay_gather.sl`, `tests/shading_contract/shaders/cm_gather.sl`, `cv_surface_gather.sl` |
@@ -226,7 +227,7 @@ shader reads `Ol`).
 ### R7. The interpreter's `illuminance(category, P, axis, angle)` (FR-012)
 
 `DEFOPCODE(IlluminationCat2, ...)` (`shaderOpcodes.h:148`) passes `ILLUMINATION_RUNLIGHTS`; it becomes `ILLUMINATION_RUNCATLIGHTS`,
-as `IlluminationCat1` (`:92`) does. The category rule (leading `-` inverts) is `CATEGORYLIGHT_PRE` and `iterateLights`', shared with
+as `IlluminationCat1` (`:93`) does. The category rule (leading `-` inverts) is `CATEGORYLIGHT_PRE` and `iterateLights`', shared with
 the JIT since #200. DEVNOTES.md's open item for it is closed by this spec (wording without closing keywords).
 
 ### R8. The JIT emitter's `illuminance` (FR-014)
@@ -239,16 +240,16 @@ modules for `illuminate`/`solar`. GitHub #237 (the general silent skip) stays op
 
 ### R9. ConstFold respects light constructs, `gather` and operand writes (FR-015, FR-022, FR-024)
 
-`CConstFoldPass::foldFn` (`passConstFold.cpp:283-389`) treats `forbegin`/`forend`/`if`/`else`/`endif` as boundaries: its pre-scan
+`CConstFoldPass::foldFn` (`passConstFold.cpp:283-389`) treats `forbegin`/`forend`/`if`/`else`/`endif` as boundaries, but counts `else` as +1 and `endif` as -1, so every `if`/`else`/`endif` leaves the depth one too high (found at the tasks stage; ruling Q6, FR-025: `else` stops adding to the depth, it is a boundary inside the same nesting level and still flushes). Its pre-scan
 collects every variable assigned at depth > 0 and the sweep flushes those at each boundary. Decision: add `illuminance`, `illuminate`,
 `solar` to the depth-increasing set and `endilluminance`, `endilluminate`, `endsolar` to the decreasing set, in the pre-scan and the
 flush. That covers both directions of FR-015: a value known before the loop is not carried into it for a variable the body assigns,
 and a value the body assigns is not carried out. `illuminate`/`solar` are conditionals (masked), not loops, and are bounded for the
 same reason as `if`.
 
-- **`gather` (FR-024, ruling Q4)**: `gather` and `gatherElse` join the depth-increasing set and the flush, `gatherEnd` the decreasing set
+- **`gather` (FR-024, ruling Q4)**: `gather` joins the depth-increasing set and the flush, `gatherElse` the flush only (no depth change, as the corrected `else`), `gatherEnd` the decreasing set
   and the flush, in the same change. `gatherHeader` is not a boundary: it sits before the loop and writes the outputs (next point).
-  (`gatherElse` closes the hit branch and opens the miss branch, like `else`.)
+  (`gatherElse` closes the hit branch and opens the miss branch, like the corrected `else`: it flushes and adds nothing to the depth, ruling Q6.)
 - **Operand writes (FR-022, ruling Q1)**: at an instruction with operand-written outputs (`irOperandOutputs()`, R10), each output is erased
   from the table, and in the pre-scan it counts as assigned when the instruction is at depth > 0. One list, the same as LICM's, CSE's
   and uniform lifting's.
@@ -289,6 +290,7 @@ stays 2.6.1. A `.slo` compiled on master runs unchanged (a validation step with 
 | ConstFold (US6.1) | `x = 1; illuminance(P) { y = x * 2; x = 5; }` then a use: the post-pass IR keeps `mulff y x 2` in the loop and does not fold `x` after it; the same for an `illuminate` block | new `src/libshader/tests/test_light_loop_passes.cpp`, driving the passes on hand-built `IRModule`s like `test_gate_hardening.cpp` | `libshader;compiler;unit` |
 | CSE/LICM (US6.2) | a reader of a `lightsource()` destination declared outside the loop stays in the loop; CSE does not reuse an expression of the destination across the call | same | same |
 | Operand-output fold (US6.5, FR-022) | `float d = 0; lightsource("x", d); if (d < 1)` and `1 - d`: both survive; the same for a message builtin and a `gather` output | same | same |
+| `else` depth (US6.7, FR-025, SC-014) | a variable known before `if`/`else`/`endif` and written nowhere inside folds after the `endif` (red on the starting code; also nested, with `gather`/`gatherElse` and after a light construct); a variable written in the `if` or in the `else` branch never folds after the `endif`, and the `if` branch's value is not read as a constant in the `else` branch (green on the starting code, since the old rule is strictly more conservative: its red evidence is a mutation run) | same | same |
 | `gather` boundaries (US6.6, FR-024) | a value known before `gather` and reassigned in its body is not folded inside; a value assigned in the body or the `else` part is not folded after `gatherEnd` | same | same |
 | Builtin masks (US2.8-2.10, FR-023) | displacement calling `diffuse(N)`: one error at the call's line; uncalled header function calling `diffuse` in a displacement: compiles, bytes equal; `bake3d` and a message builtin in a displacement: compile; one fixture per corrected mask (R13) | `test_light_globals_scope.cpp` | `libshader;compiler;unit` |
 | Moved shipped shaders (SC-011) | `brushedmetal`, `cel`: references re-captured on both platforms with the reason recorded in `validation.md` | `Shaders_BytesUnchanged`, `ShaderCompilerImmutability` | `libshader;regression` (existing) |

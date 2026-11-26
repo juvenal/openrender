@@ -3,8 +3,8 @@
 **Branch**: `059-light-globals-in-blocks` | **Date**: 2026-11-26 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/059-light-globals-in-blocks/spec.md` (GitHub #272), the maintainer's rulings of 2026-11-26
-on the spec's open assumptions and on this plan's questions Q1 to Q4 (recorded in the spec's Clarifications), and the research of the
-same day re-checked on master `36988670`.
+on the spec's open assumptions and on this plan's questions Q1 to Q5 (recorded in the spec's Clarifications), the tasks-stage ruling Q6 (the ConstFold
+`else` depth, FR-025), and the research of the same day re-checked on master `36988670`.
 
 ## Summary
 
@@ -21,7 +21,7 @@ constructs, in `.rslo` and `.slo` alike:
   light's `illuminance` pass. The atmosphere starts with the three globals at 0. The interpreter's category-with-cone `illuminance`
   honours its category.
 - **Emitter and passes**: an unresolvable `illuminance` is a hard JIT error. ConstFold treats the light constructs and `gather` as
-  control-flow boundaries (FR-015, FR-024). ConstFold, LICM and CSE count the outputs a builtin writes through an operand, through one
+  control-flow boundaries (FR-015, FR-024) and its nesting depth is balanced across `if`/`else`/`endif`: `else` stops adding to it (FR-025, ruling Q6). ConstFold, LICM and CSE count the outputs a builtin writes through an operand, through one
   shared list (FR-016, FR-022), which makes the shipped `brushedmetal` and `cel` honour `__nonspecular`/`__nondiffuse`.
 
 Measured at plan time (research M1 to M6):
@@ -136,7 +136,7 @@ src/libshader/compiler/
 ├── llvmEmitter.cpp         # illuminance: hard error instead of the skip; operand counts 3-6 only
 └── passes/
     ├── irOutputs.h/.cpp    # NEW: irOperandOutputs(), the one list of operand-written outputs
-    ├── passConstFold.cpp   # light constructs and gather as boundaries; operand outputs end a known value
+    ├── passConstFold.cpp   # else depth; light constructs and gather as boundaries; operand outputs end a known value
     ├── passCSE.cpp         # loopDefs and CSE invalidation take operand outputs
     └── passUniformLifting.cpp  # uses irOperandOutputs() (no output change)
 src/libshader/shading/
@@ -180,10 +180,13 @@ Each phase ends with `ctest -L architecture` and a pause for the maintainer's re
    - R8: emitter error.
    - R10: `irOperandOutputs()`, then UniformLifting on it (bytes unchanged).
    - LICM and CSE.
-   - R9: ConstFold boundaries for the light constructs and `gather` (FR-015, FR-024), and the operand rule through `irOperandOutputs()`
-     (FR-022).
+   - R9: first the corrected `else` depth (FR-025, ruling Q6, with its IR test), then ConstFold boundaries for the light constructs and `gather`
+     (FR-015, FR-024) under the corrected rule, and the operand rule through `irOperandOutputs()` (FR-022); an inventory after each step
+     attributes every moved shader to one rule.
    - `Shaders_BytesUnchanged`/`ShaderCompilerImmutability`: list and justify every moved shader before any re-capture. Expected:
-     `brushedmetal` and `cel`, re-captured with their reason (SC-011); anything outside the bounds of research M5 stops the work.
+     `brushedmetal` and `cel` (SC-011) and whatever the `else` rule moves (SC-014; no bound assumed, measured by the inventory and by
+     `Shaders_BytesUnchanged`), each justified one by one with its image byte-identical and re-captured with its reason; anything outside
+     the bounds of research M5 for the rules that have a bound stops the work.
    - `-L shading_contract`: a contract check that fails is a runtime finding, reported, never re-captured.
 4. **Runtime (US1, US4, US5; FR-007 to FR-010, FR-012, FR-013).** Probe shaders and scenes first, red on the starting code where the
    behaviour changes:
@@ -193,7 +196,7 @@ Each phase ends with `ctest -L architecture` and a pause for the maintainer's re
    - R7: `IlluminationCat2`.
    - Parity on three hiders and the mixed-format pair.
 5. **Volume `illuminance` (US3; FR-011)** and **thread identity (SC-004)**.
-   - Interior/Exterior and Atmosphere probes with closed-form values.
+   - Interior/Exterior and Atmosphere probes with closed-form values, the cone forms at `PI/4` and at `PI/2` included (the measured behaviour, pinned).
    - The sweep entries (spec 057 pattern, own `SHADERS` path).
    - The old-`.slo` validation (SC-009).
 6. **Validation and documentation (FR-017, FR-018, SC-005, SC-010).**
@@ -211,7 +214,7 @@ the spec says the passes keep story 1 and 3 results trustworthy.
 
 ## Rulings recorded (2026-11-26) and remaining questions
 
-The maintainer ruled on the first plan's Q1 to Q4; the spec's Clarifications record them:
+The maintainer ruled on the plan's Q1 to Q5 and, at the tasks stage, on Q6; the spec's Clarifications record them:
 - Q1: ConstFold's operand-output rule is in scope, through the shared list (FR-022, SC-011).
 - Q2: FR-011 states the measured cone behaviour and recommends `illuminance(P)` in Interior and Exterior shaders.
 - Q3: the state after a light loop is documented as it is (FR-017).
@@ -226,7 +229,10 @@ the Phase 2 runtime check shows a derivative is defined there). `ambient`, `diff
 `lightsource`: surface and volume (`lightsource()` outside an `illuminance` block stays legal and silent). `specularbrdf`:
 unrestricted. A mask of 0 means no restriction.
 
-No question remains open for the tasks stage.
+Q6 (tasks stage, ConstFold): `else` no longer adds to the depth; `gatherElse` and the light constructs follow the corrected rule (FR-025, SC-014). Shipped
+bytes may move further than research M5 bounded: each moved shader is justified one by one with its image byte-identical.
+
+No question remains open.
 
 ## Complexity Tracking
 

@@ -15,7 +15,7 @@ llvmEmitter: in '<function>', the operands of 'illuminance' do not resolve (<wha
 (printed through 043's `emitterMessage()` if spec 043 has merged by then). The body is never emitted unmasked. GitHub #237 (the
 general case) is unchanged.
 
-## P1. ConstFold: light constructs and `gather` are control-flow boundaries (FR-015, FR-024)
+## P1. ConstFold: light constructs and `gather` are control-flow boundaries; `else` adds no depth (FR-015, FR-024, FR-025)
 
 `illuminance`, `illuminate`, `solar` and `endilluminance`, `endilluminate`, `endsolar` join `forbegin`, `forend`, `if`, `else`,
 `endif`:
@@ -24,9 +24,13 @@ general case) is unchanged.
   boundary inside it. Example: `x = 1; illuminance(P) { y = x * 2; x = 5; } z = x + 1;` keeps `y = x * 2` and `z = x + 1` as
   run-time operations.
 - A variable not assigned inside the construct keeps its known value inside it (no folding is lost for loop-invariant constants).
-- `gather` and `gatherElse` (depth +1) and `gatherEnd` (depth -1) are boundaries in the same way, in the same change: a value the
+- `gather` (depth +1) and `gatherEnd` (depth -1) are boundaries in the same way, and `gatherElse` is a boundary inside the same nesting level (it flushes and does not change the depth), in the same change: a value the
   `gather` body or its `else` part assigns is not carried past either boundary, and a value known before the construct is not carried
   into it for a variable the construct assigns.
+- **`else` adds no depth (FR-025, ruling Q6)**: the nesting depth is balanced across `if`/`else`/`endif` (`if` +1, `endif` -1, `else` a flushing boundary inside the same level; it counted +1 before, leaving the
+  depth one too high for the rest of the function). A variable assigned before the construct and written nowhere inside it is foldable after its end:
+  `x = 1; if (c) { y = 2; } else { z = 3; } w = x + 1;` folds `w`. A variable written in the `if` branch or in the `else` branch is never folded after the `endif`, and the `if` branch's value is not read as a
+  constant in the `else` branch: `x = 1; if (c) { x = 2; } else { z = 3; } w = x + 1;` keeps `w = x + 1`.
 
 ## P1b. ConstFold: an operand write ends a known value (FR-022)
 
@@ -48,14 +52,16 @@ UniformLifting onto it changes no compiled byte.
 
 ## P4. What may change in compiled bytes (FR-020)
 
-- A compiled shader changes only where a pass stopped folding, merging or hoisting across a light construct or an operand write.
+- A compiled shader changes only where a pass stopped folding, merging or hoisting across a light construct or an operand write, or where ConstFold now folds more because `else` no longer adds to the depth (FR-025).
 - Measured at plan time (research M4, M5):
   - no compiled shader has a mis-hoisted reader (LICM moves nothing);
   - P1b moves `brushedmetal` and `cel` (`.rslo` and `.slo`), and no other shader: of the 36 constant-initialized destinations in the 319
     compiled shaders, only theirs lost a read; no image of the starting tree's scenes changes;
   - P1's light-construct rule can move only shaders whose compiled code holds a light construct (27 shipped), its `gather` rule only the
-    nine that hold `gather` (five shipped, four test).
-- `brushedmetal` and `cel` are re-captured with their reason (SC-011). A contract check that reads a refused destination and fails once P1b
+    nine that hold `gather` (five shipped, four test);
+  - P1's `else` rule (FR-025) can fold more in any shader whose code holds an `else`: **its byte bound is to be measured at implement** (the inventory comparison and `Shaders_BytesUnchanged`), not assumed; every shader that moves
+    for it is justified one by one and keeps its image byte-identical (only constant folding changed).
+- `brushedmetal` and `cel` are re-captured with their reason (SC-011), and so is every other shader the `else` rule moves, each with its own justification (SC-014). A contract check that reads a refused destination and fails once P1b
   is in is a runtime finding to report, never a reason to re-capture (those reads are not folded today, so none is expected).
 - Every moved shader is listed with its cause before `Shaders_BytesUnchanged` or `ShaderCompilerImmutability` is re-captured; nothing
-  else is re-captured.
+  that has not been justified is re-captured.
