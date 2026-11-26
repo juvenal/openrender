@@ -1,0 +1,229 @@
+# Feature Specification: L, Cl and Ol in Light Blocks
+
+**Feature Branch**: `059-light-globals-in-blocks`
+
+**Created**: 2026-11-26
+
+**Status**: Draft
+
+**Input**: GitHub issue #272, "Spec 059: L, Cl and Ol inside illuminance, illuminate and solar, consistent in .rslo and .slo"; the approved research and plan of 2026-11-26 (re-checked on master `36988670`); the maintainer's five decisions of the same day, encoded under Clarifications. Base: `master` at `36988670` (the #236, #268 and #269 merges). Follows GitHub #236 (gotcha 48), which made `L`, `Cl` and `Ol` defined outside their blocks; this spec makes the compiler checks and the rest of the runtime agree with RISpec 3.2 in both shader formats.
+
+## Clarifications
+
+### Session 2026-11-26
+
+The maintainer took these decisions before the specify stage. They are requirements, not open questions.
+
+- Q: Is a use of `L`, `Cl` or `Ol` outside its block a compile error? -> A: No. It stays legal, as today. #236 makes such a read answer 0. The `loc_illum_*.slh` headers read `L` and `Cl` through `extern` from inside `illuminance` and must keep compiling. (A diagnostic is GitHub #271, out of scope.)
+- Q: Where may each light construct appear? -> A: `illuminance` in surface and volume shaders (volume is an extension beyond RISpec 3.2, which places `illuminance` in surface shaders, and is documented as an extension); `illuminate` and `solar` in light shaders only. The construct check must stop being dead, and it applies at code generation, so an unused header function never trips it.
+- Q: Which runtime behaviours change, in both backends? -> A: A light's `Ol` is opaque (1) before each light runs; `Ol` is kept per light and visible inside `illuminance`; the atmosphere shader starts with `L`, `Cl` and `Ol` at 0; the interpreter's `illuminance(category, P, axis, angle)` honours its category.
+- Q: Which emitter and IR-pass defects are in scope? -> A: An `illuminance` the JIT emitter cannot resolve is a hard error; ConstFold respects light-loop boundaries; common-subexpression elimination and loop-invariant hoisting count the outputs an operand receives (the destination of `lightsource()`) inside light loops.
+- Q: What is out of scope, to be filed separately? -> A: the light cache's `costheta` pointer comparison (filed as #273), `solar(axis, angle)` ignoring its angle (filed as #274) and the dead `rsl_illuminance_*` functions (no issue found yet).
+
+## User Scenarios & Testing *(mandatory)*
+
+### Measured starting point (2026-11-26, master `36988670`, from reading the source and from the research session's probes; nothing was built for this stage)
+
+- **Construct check is dead.** The compiler seeds the set of shader types a shader may be (`requiredShaderContext`) with every type, and the grammar only adds to it, so the final comparison (`rslo.cpp:~1512`) never fails. Measured: a surface containing `illuminate`, a displacement containing `illuminance` and a light containing `illuminance` all compile in both formats.
+- **Globals are scoped per shader type only**, and only while the shader body is being compiled: `L`, `Cl` and `Ol` are visible in surface and light shaders (`rslo.cpp:~1150-1159`), not in volume shaders, so `illuminance` in a volume shader is refused today only because its `Cl` is "not valid"; a function defined before the shader body is never checked (`shaderType == 0`).
+- **`Ol` is not a per-light value.** Per light the runtime saves `L` and `Cl` and the light's parameters (`execute.cpp:58-115`, the illumination macros in `shaderOpcodes.h`, the JIT's `enterLight`, `jitIlluminateEnd` and `jitSolarEnd`); `Ol` is not saved. Inside `illuminance` a surface reads the `Ol` that `shade()` zeroed. `clearLightGlobals()` (#236) zeroes `L` and `Cl` before every light and leaves `Ol` alone, so a light that never sets `Ol` does not get RISpec's opaque default.
+- **The atmosphere shader inherits the last light's state.** It runs in the surface's state after the surface, so it reads the last light's `L` and `Cl`, not gotcha 48's "zero outside the block".
+- **Category is ignored by the interpreter in one form.** `illuminance(category, P, axis, angle)` in the interpreter runs every light (the run-all mode, `shaderOpcodes.h:~148`); the JIT honours the category since #200.
+- **The JIT emitter silently skips an `illuminance` it cannot resolve** (`llvmEmitter.cpp:~1519-1522`) and runs the body once, unmasked; `illuminate` and `solar` in the same situation are hard errors. (Related and broader: GitHub #237, a builtin whose operand does not resolve is skipped without a diagnostic. This spec covers `illuminance` only.)
+- **IR passes mishandle light loops.** ConstFold keeps its table of known values across `illuminance` (`passConstFold.cpp:~303-326`), so `x = 1; illuminance(P) { y = x * 2; x = 5; }` can fold `x` to 1 inside the second pass of the loop body. The loop-definition count of CSE and loop-invariant hoisting reads only an instruction's result (`passCSE.cpp:~289-295`), so a reader of the destination of a per-light `lightsource(name, dest)` can be hoisted out of the light loop.
+- **What #236 already did** (gotcha 48, not repeated here): `shade()` zeroes `L`, `Cl` and `Ol` of the state before a surface runs; `L` and `Cl` are zeroed before each light in `iterateLights`, `iterateBoundAreaLight` and both ambient loops; a traced `shadow()` with no light answers 0.
+
+### What RISpec 3.2 requires (the target)
+
+- **§12.1, Table 12.1** (surface shader variables): `L`, `Cl` and `Ol` are the incoming light ray's direction, colour and opacity, "available only inside illuminance statements".
+- **§12.2, Table 12.2** (light source shader variables): `L` is "available only inside solar or illuminate statements"; `Cl` and `Ol` are the outgoing light ray's colour and opacity; "If either Cl or Ol are not set, they default to black and opaque, respectively."
+- **§12.3, Table 12.3** (volume shader variables): a volume shader has `P`, `I`, `E`, `Ci`, `Oi` and the time variables; `L`, `Cl` and `Ol` are not among them. A volume shader's `illuminance` is therefore an extension beyond the RISpec, to be marked as one in the documentation.
+- **§13.3**: `illuminance` belongs to surface shaders, `illuminate` and `solar` to light shaders; none nests; inside `illuminance` the variables `Cl` and `L` are defined, inside `illuminate`/`solar` the variable `L` is defined and `Cl` "should be set"; the optional `category` string restricts the loop to the lights that list it (a leading `-` excludes), and the form with `axis` and `angle` integrates over a cone.
+
+### User Story 1 - A surface sees each light's opacity, and a light that sets none is opaque (Priority: P1)
+
+A shader author writes a light that sets `Ol` (a coloured, partly transparent source) and a surface that reads `Ol` inside `illuminance`. The surface sees that light's `Ol` for that light, not a stale or zero value, and two lights with different opacities show different values on successive passes of the loop. A light that never sets `Ol` shows 1 (opaque).
+
+**Why this priority**: it is the one behaviour of the spec that a shader author can observe as a wrong number today, and the rest of the spec leaves renderer output unchanged without it. It is independently testable with one surface, two lights and one probe pixel.
+
+**Independent Test**: a probe surface writes `Ol` inside `illuminance` into its colour; one light sets `Ol = (0.25, 0.5, 0.75)`, another sets nothing, a third sets a different value; read the pixel in both formats.
+
+**Acceptance Scenarios**:
+
+1. **Given** a light that sets `Ol` to a known colour inside `illuminate`, **When** a surface reads `Ol` inside `illuminance`, **Then** it reads exactly that colour on that light's pass of the loop (RISpec Table 12.1, §12.2).
+2. **Given** a light that does not set `Ol`, **When** a surface reads `Ol` inside `illuminance`, **Then** it reads 1 in every component (RISpec §12.2).
+3. **Given** two lights, the first setting `Ol` and the second not, **When** the surface loop runs, **Then** the second light's pass reads 1, not the first light's value.
+4. **Given** the same scenes, **When** rendered from `.rslo` and from `.slo`, **Then** the probe pixels are identical.
+5. **Given** an ambient light (no `illuminate` or `solar`) or an area-light-bound light, **When** it runs, **Then** its `Ol` starts at 1 as well.
+
+---
+
+### User Story 2 - A construct in the wrong kind of shader is refused, and a function never called is not (Priority: P1)
+
+A shader author who writes `illuminate` in a surface shader, or `illuminance` in a displacement or light shader, gets a compile error naming the construct and the shader type instead of a shader that compiles and silently misbehaves. A header that defines a function using `illuminate` but is never called from a surface does not break that surface.
+
+**Why this priority**: it turns today's silent acceptance into a diagnostic, which is the part of the issue visible at compile time, and it is independent of the runtime changes.
+
+**Independent Test**: five small shaders (surface with `illuminate`, displacement with `illuminance`, light with `illuminance`, volume with `illuminate`, surface that includes a header with an unused function containing `illuminate`) through the compiler.
+
+**Acceptance Scenarios**:
+
+1. **Given** a surface shader containing `illuminate` or `solar`, **When** it is compiled, **Then** compilation fails with one error naming the construct and saying it is valid only in light shaders (RISpec §13.3).
+2. **Given** a displacement, light, imager or other non-surface, non-volume shader containing `illuminance`, **When** it is compiled, **Then** compilation fails with one error saying `illuminance` is valid only in surface and volume shaders.
+3. **Given** a volume shader containing `illuminate` or `solar`, **When** it is compiled, **Then** it is refused.
+4. **Given** a surface that includes a header defining a function containing `illuminate` which the surface never calls, **When** it is compiled, **Then** it compiles, and the compiled bytes equal those of the surface without the header function.
+5. **Given** a displacement that calls a header function reading `L`, **When** it is compiled, **Then** it is refused for reading a global that does not exist in that shader type; a surface that calls the same function compiles.
+6. **Given** the shipped `loc_illum_*.slh` headers, **When** a surface that uses them is compiled, **Then** it still compiles.
+7. **Given** a surface that reads `L`, `Cl` or `Ol` outside any block, **When** it is compiled, **Then** it compiles, as today, and the read yields 0 at run time (#236).
+
+---
+
+### User Story 3 - A volume shader can gather light with `illuminance` (Priority: P2)
+
+A shader author writes an `Interior`, `Exterior` or `Atmosphere` shader that integrates the light reaching a point (single scattering) with `illuminance(P) { Ci += Cl * length(L); }`. It compiles in both formats and gives the same result from `.rslo` and `.slo`, at any thread count. The documentation states that this is an extension beyond RISpec 3.2, §12.3.
+
+**Why this priority**: it is the maintainer's decision to allow volume `illuminance`; it builds on spec 056's volume segments. It is P2 because nothing ships that needs it yet.
+
+**Independent Test**: a volume probe shader as Interior (reached by a traced ray) and as Atmosphere, one light, a hand-computed pixel.
+
+**Acceptance Scenarios**:
+
+1. **Given** a volume shader with `illuminance(P) { ... Cl ... L ... }`, **When** compiled, **Then** it compiles in both formats (the globals `L`, `Cl` and `Ol` are visible in volume shaders).
+2. **Given** that shader as Interior reached by a traced ray, and as Atmosphere, **When** rendered, **Then** the one-argument form runs the lights in effect for the surface the volume belongs to, and the pixel equals the hand-computed value, identical from `.rslo` and `.slo` and at one and four threads.
+3. **Given** a volume state, which has `N` equal to 0, **When** a cone form (`illuminance(P, N, angle)`) is used, **Then** every light is culled and the documentation says so; the full-sphere forms are the useful ones.
+
+---
+
+### User Story 4 - The atmosphere starts clean (Priority: P2)
+
+An author's atmosphere shader reads `L`, `Cl` or `Ol` outside any `illuminance` block, or starts its own `illuminance` loop. It sees 0 outside the block and nothing from the last light of the surface that ran before it.
+
+**Why this priority**: it removes the one remaining place where gotcha 48's "defined as 0 outside the block" is untrue, and it makes volume `illuminance` (story 3) start from a known state.
+
+**Independent Test**: a surface with one light, then an atmosphere shader that writes `L`, `Cl` and `Ol` read outside `illuminance` into its colour.
+
+**Acceptance Scenarios**:
+
+1. **Given** a lit surface and an atmosphere shader, **When** the atmosphere reads `L`, `Cl` and `Ol` outside `illuminance`, **Then** each reads 0, in both formats.
+2. **Given** the same scene without the surface's lights, **When** rendered, **Then** the atmosphere result is identical.
+
+---
+
+### User Story 5 - The interpreter honours the category of `illuminance(category, P, axis, angle)` (Priority: P2)
+
+A shader author selects lights by category with the cone form of `illuminance`. The `.rslo` render uses only the lights that belong to the category, as the `.slo` render already does since #200 (RISpec §13.3).
+
+**Why this priority**: it is a visible wrong image in the interpreter (every light contributes), with a one-form scope.
+
+**Independent Test**: two lights in different categories, a surface that loops over one category with the cone form; the pixel equals the one-light value in both formats.
+
+**Acceptance Scenarios**:
+
+1. **Given** lights in categories `a` and `b`, **When** a surface runs `illuminance("a", P, N, PI/2)`, **Then** only the `a` light contributes, in `.rslo` and `.slo` alike.
+2. **Given** the category `-a`, **When** the surface loops, **Then** every light not in `a` contributes (RISpec §13.3).
+3. **Given** the other category forms (`illuminance(category, P)` and the two forms without a category), **When** run, **Then** their results are unchanged.
+
+---
+
+### User Story 6 - The JIT and the optimizer do not change what a light loop computes (Priority: P3)
+
+A shader author's `illuminance` loop gives the same answer under optimization as without it. An `illuminance` that the JIT emitter cannot compile stops the build of that shader with a diagnostic instead of producing a shader whose loop body runs once for no light.
+
+**Why this priority**: these are latent correctness defects in the compile path of every shader; none shows in the shipped image set today (to be measured), so it is P3, but the plan needs them to keep story 1 and 3 results trustworthy: an optimizer that folds across the loop could corrupt the per-light values those stories read.
+
+**Independent Test**: IR-level checks on emitted code for two small shaders, plus a compile of an unresolvable `illuminance` through the emitter.
+
+**Acceptance Scenarios**:
+
+1. **Given** `x = 1; illuminance(P) { y = x * 2; x = 5; }` followed by a use of `x` and `y`, **When** compiled with the constant-folding pass on, **Then** the folded value of `x` is not carried into the loop body, nor out of it, as a constant.
+2. **Given** a loop that reads the destination of `lightsource(name, dest)`, **When** compiled with common-subexpression elimination and hoisting on, **Then** the read stays in the loop.
+3. **Given** an `illuminance` whose operands the emitter cannot resolve, or one with more operands than the construct allows, **When** it is compiled to `.slo`, **Then** compilation fails with an error naming the construct, as it does for `illuminate` and `solar`.
+4. **Given** the shipped shaders, **When** compiled, **Then** every compiled byte is unchanged, or each difference is explained as a pass that stopped mis-folding.
+
+### Edge Cases
+
+- A light sets `Ol` and `Cl` only inside `illuminate`, and a surface reads `Ol` at several places in the same loop pass: the value is the same all pass long.
+- A light that never reaches its `illuminate` for a given point (the cone excludes it): the surface's loop body does not run for it, so there is no `Ol` to read.
+- A bound area light (spec 057) runs the light shader once per sample and scales `Cl` by `V / (n p_A)`: `Ol` starts at 1 for each run and is not scaled (an opacity is not energy). See Assumptions.
+- A light of `.slo` format and a surface of `.rslo` format in one scene (and the reverse): the per-light values pass across the format boundary correctly.
+- Light parameters a shader writes (`__nondiffuse`, `__nonspecular`) and `lightsource()` read the light's saved parameters: keeping `Ol` per light must not move them.
+- The photon hider runs lights outside `iterateLights`, and its runs are not cleared (gotcha 48, "Not done"): no photon path reads `Ol`, so this spec leaves it as is.
+- A function defined before the shader body reads `L` and is called only from a displacement: refused; called from a surface: accepted. A function never called: never checked.
+- A shader that nests `illuminance` inside `illuminance`: RISpec §13.3 forbids it; behaviour is unchanged by this spec (no new diagnostic).
+- Constructs used in a header that a shader of the wrong type includes but never inlines: not an error.
+- The photon pass and a volume `illuminance` with no lights bound to the spawning surface: the loop body does not run; the colour passes through.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Compiler checks (RISpec §12.1–12.3, §13.3)**
+
+- **FR-001**: `illuminance` MUST be accepted in surface and volume shaders and refused in every other shader type, with one error that names the construct and the shader type. Its use in a volume shader MUST be documented as an extension beyond RISpec 3.2 (§12.3, §13.3).
+- **FR-002**: `illuminate` and `solar` MUST be accepted in light shaders only and refused in every other shader type, with one error naming the construct (RISpec §13.3).
+- **FR-003**: These construct checks MUST run when the construct's code is generated into the shader, so a function that contains one but is never called from the shader does not trip the check, and the shader's compiled bytes are unchanged by such a function. The present check, which can never fail, MUST be replaced, not kept beside the new one.
+- **FR-004**: `L`, `Cl` and `Ol` MUST be visible in surface, light and volume shaders (RISpec Tables 12.1 and 12.2; the volume extension of FR-001). The shader-type scope of every global read MUST apply to a read inside a function defined before the shader body, evaluated when the function is inlined into the shader, so a displacement calling a header function that reads `L` is refused.
+- **FR-005**: A use of `L`, `Cl` or `Ol` outside an `illuminance`, `illuminate` or `solar` block MUST remain accepted by the compiler, with no new diagnostic. The `loc_illum_*.slh` headers MUST keep compiling (decision 1; GitHub #271 holds a future diagnostic).
+- **FR-006**: Before the checks are made final, every shipped shader (137) and every test shader under `tests/` MUST be compiled with them, and any refusal MUST be reported to the maintainer and justified or fixed before the work continues (expected: none).
+
+**Runtime, identical in `.rslo` and `.slo`**
+
+- **FR-007**: Before each light runs, in every place a light runs for a shaded point (the surface light loop, the area-light-bound loop and both ambient loops), the light's `Ol` MUST be 1 in every colour component, next to the zeroing of `L` and `Cl` that #236 added (RISpec §12.2: "default ... opaque").
+- **FR-008**: A light's `Ol` at the end of its run MUST be kept with that light's other per-light values and MUST be the `Ol` an enclosing `illuminance` reads on that light's pass, so each light's value is visible and one light's `Ol` never leaks into the next light's pass (RISpec Table 12.1: `Ol` is available inside `illuminance`).
+- **FR-009**: The per-light parameter layout that `lightsource()` and the `__nondiffuse` and `__nonspecular` readers use MUST NOT change: keeping `Ol` MUST NOT shift any light parameter, and existing `.slo` shaders MUST run without being recompiled.
+- **FR-010**: Before an atmosphere shader runs, `L`, `Cl` and `Ol` of its state MUST be 0, as for a surface (gotcha 48), so a read outside a block gives 0 and an `illuminance` inside the atmosphere starts clean.
+- **FR-011**: In a volume shader, the full-sphere forms of `illuminance` (with and without a category) MUST run the lights in effect for the surface the volume belongs to, from a traced Interior or Exterior step (spec 056) and from the Atmosphere. The cone forms use the volume state's `N`, which is 0, so they select no light; the documentation MUST say so. (Verified, not assumed, in the plan stage.)
+- **FR-012**: The interpreter's `illuminance(category, P, axis, angle)` MUST run only the lights that match its category, with the same rule as the `.slo` form and as the interpreter's other category forms (RISpec §13.3: a category selects, a leading `-` excludes).
+- **FR-013**: A bound area light's `Ol` MUST start at 1 for each of its runs and MUST NOT be scaled by the area-light weight (spec 057).
+
+**Emitter and IR passes (they run before both backends)**
+
+- **FR-014**: The JIT emitter MUST report a hard error, naming the construct, for an `illuminance` whose operands it cannot resolve, and for one with an operand count the construct does not allow, as it already does for `illuminate` and `solar`; it MUST NOT skip the instruction and run the body once, unmasked.
+- **FR-015**: Constant folding MUST NOT carry a value known before a light loop into the loop body, nor a value assigned inside the body out of the loop, as a constant; `illuminance`, `illuminate` and `solar` and their latches and ends are control-flow boundaries.
+- **FR-016**: Common-subexpression elimination and loop-invariant hoisting MUST treat a value written by a builtin into an operand (the destination of `lightsource()`, and the other operand-written outputs the uniform-lifting pass already lists) as defined inside the light loop, so a reader of it is never hoisted out or merged across passes.
+
+**Documentation**
+
+- **FR-017**: Gotcha 48 MUST be extended (not a new gotcha added) to record: `Ol` = 1 before each light; `Ol` kept per light and seen inside `illuminance`; the atmosphere zeroing; volume `illuminance` as an extension beyond RISpec 3.2; and the construct check at code generation. `DEVNOTES.md`, `DEVNOTES_DETAILS/OSHADER_UPDATES.md` and the NEWS file MUST record the change, and `RISPEC_GAPS.md` any entry it affects. (Documentation is part of the plan stage's task list, not a spec-time edit.)
+
+**Constraints**
+
+- **FR-018**: With every existing scene and shader, renderer output MUST NOT change: every image and data file the everyday test run writes is byte-identical to master `36988670`, unless a difference is one the plan justifies one by one (an image that moves only because a previously mis-folded or mis-hoisted shader now computes what its source says).
+- **FR-019**: Results MUST be identical at any thread count, and `.rslo` and `.slo` MUST agree for each new behaviour (FR-007 to FR-013 and the story 3 to 5 probes).
+- **FR-020**: No test threshold MAY be widened, no test disabled, and no reference re-captured to reach a green result; a compiled-shader reference (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`) that must move because a pass stopped mis-folding is re-captured only with that difference explained shader by shader.
+- **FR-021**: The spec adds no plug-in, services or file-format interface. The expectation, to be verified in the plan, is: no step of the renderer-services version, no step of the `.rslo` or `.slo` format version, and no new `op_*` entry. If verification shows one is needed, that is a plan-stage finding for the maintainer, not a silent change.
+
+### Key Entities
+
+- **Light-block globals** (`L`, `Cl`, `Ol`): the per-point direction, colour and opacity of the light being processed. Defined inside `illuminance` (surface and, as an extension, volume shaders) and inside `illuminate`/`solar` (light shaders); 0 or, for a light's `Cl`/`Ol`, black and opaque as the RISpec defaults, elsewhere.
+- **Per-light saved values**: what the runtime keeps for each active light after it ran: its `L` and `Cl`, its parameters, and (new) its `Ol`.
+- **Construct and shader type**: the pair a code-generation check tests: `illuminance` with surface and volume; `illuminate` and `solar` with light.
+- **Light loop**: the region an `illuminance`, `illuminate` or `solar` statement opens, with its latch and end, as a boundary for the IR passes.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: A surface reads the opacity each light sets, in both formats: the probe pixels of story 1 equal hand-computed values for lights that set `Ol`, for one that does not (1 in all components) and for a mixed pair, with no leak between lights.
+- **SC-002**: Each of the five refusal fixtures of story 2 compiles to exactly one error naming the construct (and, for the construct checks, the shader type); the unused-header-function and the `loc_illum_*.slh` fixtures compile, and the former's bytes equal the control's.
+- **SC-003**: For each new runtime behaviour (stories 1, 3, 4, 5), the `.rslo` and `.slo` renders agree: identical probe pixels, from one hand-computed expected value each.
+- **SC-004**: Every new probe is identical at one thread and at four threads, and the new scenes that join the determinism sweep pass it.
+- **SC-005**: Every image and data file the everyday run (`ctest -LE 'determinism-sweep|gi_determinism_long'`) writes is byte-identical to master `36988670`; the opt-in determinism sweep matches the starting tree entry by entry. Any difference is listed with its cause; none is accepted without the maintainer's approval.
+- **SC-006**: All 137 shipped shaders and every shader under `tests/` compile with the new checks (or each refusal is reported before the checks are final), and `Shaders_BytesUnchanged` and `ShaderCompilerImmutability` pass on both platforms, or each moved shader is justified individually.
+- **SC-007**: The two IR cases of story 6 (the folded loop and the hoisted `lightsource` reader) are pinned by tests on the emitted code, and an unresolvable `illuminance` fails the JIT compile with a message.
+- **SC-008**: No threshold widened, no test disabled, no reference re-captured without a stated reason; the architecture check (`-L architecture`) passes unchanged.
+- **SC-009**: The expectation of FR-021 is verified and the result recorded: no services-version step, no shader-format step, no new `op_*` entry, and a `.slo` compiled before this spec runs correctly without recompiling.
+- **SC-010**: The change builds and passes the same tests under GCC 13 with `-Werror` on Linux (Ubuntu 24.04), with the starting tree's failing set unchanged.
+
+## Assumptions
+
+- The maintainer's five decisions (Clarifications) are fixed; none is reopened here.
+- **A volume `illuminance(P)` runs the lights bound to the surface the volume belongs to** (the spawning surface of spec 056's segment, or the surface the atmosphere follows). If the plan's check finds a different light set in either path, the plan reports it to the maintainer rather than choosing.
+- **A bound area light's `Ol` is not weighted**: the renderer scales `Cl` by `V / (n p_A)` because `Cl` is radiance; `Ol` is an opacity. No camera-hider code reads a light's `Ol`, so this has no image effect today.
+- **No renderer path other than a shader's own read consumes a light's `Ol`** (expected image impact: none). This is to be measured, not assumed; a finding to the contrary is reported to the maintainer.
+- **The photon hider's own light runs** (not cleared today, gotcha 48) stay as they are: no photon path reads `Ol`.
+- **The nesting rule** of §13.3 (no nested `illuminance`, `illuminate` or `solar`) is not enforced by this spec.
+- **Diagnostics for a use outside a block** are GitHub #271, not this spec. The light cache's `costheta` comparison is GitHub #273, and `solar(axis, angle)` ignoring its angle is GitHub #274; neither is touched here. The dead `rsl_illuminance_*` functions in `rslBuiltins.cpp` are not yet filed; the maintainer's coordinator files them (after a search for a duplicate).
+- **Relationship to other work**: GitHub #237 (a builtin whose operand does not resolve is skipped silently, in general) overlaps FR-014 for `illuminance` only; the plan keeps FR-014 to `illuminance` and does not close #237. Specs 043 (compiler library rename) and 035, which are in flight in other worktrees, edit nearby compiler and shading files; the plan checks for textual overlap before it relies on a line number.
+- GitHub #126 (a `.slo` surface whose only lighting call is `illuminance(P)` gathers no light) is listed as closed on GitHub, but gotcha 46 of CLAUDE.md still describes it as open. The volume probes use that same form, so the plan MUST measure on master `36988670` whether it still holds under the JIT before it relies on the form, and report the result.
+- The determinism sweep counts and the number of shipped shaders (137) are those of master `36988670` and are re-read at plan time.
