@@ -291,3 +291,39 @@ rslc_test(Oshader_StdOptionRsl2 LABELS "rslcompile_language"
         "-DRSL1_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/corpus/clean.sl" "-DWORK=${RSLC_WORK_ROOT}/Oshader_StdOptionRsl2/run"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oshader_std_rsl2.cmake
     TIMEOUT 120)
+
+# ---- Phase 6 (FR-004, FR-027, FR-028, SC-002, US3): the installed package, consumed from outside the tree ----------------------------------------
+# Compiler_PackageConsumer: DESTDIR=<build>/or043-install cmake --install <build> (never --prefix: GitHub #23), then tests/rslcompile/consumer built four
+# ways (shared, Static, and the two old aliases) as C17 and C++20; the objects equal oshader's; the loaded images come from the DESTDIR. It needs the
+# whole build tree (an install does), so it is not a dependency of rslcompile_tests: build `all` first.
+# Compiler_PackageConsumerFHS (opt-in, -DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON; the name is kept): the same from a scratch second tree configured with
+# the layout OPPOSITE to this tree's (FHS on macOS, self-contained on Linux, whose main tree is FHS). It builds a second copy of the tree.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    set(RSLC_PACKAGE_JOBS 4)
+else()
+    set(RSLC_PACKAGE_JOBS 2)
+endif()
+set(RSLC_PACKAGE_ARGS
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -DCONSUMER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/consumer
+    -DPROBE=${CMAKE_CURRENT_SOURCE_DIR}/corpus/clean.sl
+    -DOSHADER=$<TARGET_FILE:oshader>
+    -DINSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
+    -DHAVE_LLVM=${RSLC_HAVE_LLVM}
+    -DJOBS=${RSLC_PACKAGE_JOBS})
+if(CMAKE_GENERATOR)
+    list(APPEND RSLC_PACKAGE_ARGS "-DGENERATOR=${CMAKE_GENERATOR}")
+endif()
+
+rslc_test(Compiler_PackageConsumer LABELS "rslcompile_package"
+    COMMAND ${CMAKE_COMMAND} -DMODE=everyday ${RSLC_PACKAGE_ARGS} -DWORK_DIR=${RSLC_WORK_ROOT}/Compiler_PackageConsumer/run
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake
+    TIMEOUT 1200)
+
+if(OPENRENDER_RSLCOMPILE_PACKAGE_TEST)
+    rslc_test(Compiler_PackageConsumerFHS LABELS "rslcompile-package"
+        COMMAND ${CMAKE_COMMAND} -DMODE=opposite ${RSLC_PACKAGE_ARGS} -DWORK_DIR=${CMAKE_BINARY_DIR}/or043-package-fhs
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake
+        TIMEOUT 14400)
+endif()
