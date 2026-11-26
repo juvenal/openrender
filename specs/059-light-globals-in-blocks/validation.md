@@ -1,0 +1,168 @@
+# Validation: spec 059, L, Cl and Ol in light blocks
+
+Evidence file kept by the implement stage. Sections are filled by the task that produces the evidence; an empty section says which task fills it.
+
+## 1. Base and overlap state
+
+### Base (T001, 2026-11-26)
+
+- `git merge-base --is-ancestor eab9a00b HEAD`: exit 0 (HEAD `2d8f9111` descends from the merge `eab9a00b`).
+- `eab9a00b` first parent `3aa27a0d`, second parent `1e4c5b47` (master's tip, which holds spec 035 and the #234 fix).
+- `git diff --stat 1e4c5b47 HEAD -- . ':(exclude)specs/059-light-globals-in-blocks' ':(exclude).specify/feature.json'`: empty (the branch is master plus the 059 artifacts).
+- `git rev-parse master`: `1e4c5b47030b331c2cb8aa074ea298a66496a24c`, the same commit: master has not moved past the base.
+
+The starting tree of every comparison is this branch's tree before the first spec 059 production edit.
+
+### Overlap state (T002, 2026-11-26)
+
+- Spec 035's gate is in the tree: `lightingGateClosed` appears in `src/libshader/shading/execute.cpp` (1: the ambient macro at `:423`), `shading.cpp` (5) and `shading.h` (2). T062 follows the overlap note as written.
+- Spec 043 is **not in the tree**: `emitterMessage` has 0 hits in `src/libshader/compiler/llvmEmitter.cpp`, `prepareCode` has 0 hits in `src/libshader/compiler/rslo.cpp`, and `CScriptContext::generateCode(const char *)` is still the entry (`rslo.cpp:1507`). The compiler library target is still `libshader_compiler` (`src/libshader/compiler/CMakeLists.txt:3`).
+- Spec 043's branch `043-compiler-library` exists (worktree `openrender-worktrees/043-compiler-library`, tip `0daa6596`) and is in flight, not merged: `git log --oneline master..043-compiler-library` lists 8 commits (the rename to `libRSLCompile`, the C API, `oshader` as a front end over `RSLCompile.h`, ...). Read-only look at that branch: `prepareCode` is in its `rslo.cpp`/`rslo.h` (3 and 1 hits) and `emitterMessage` has 16 hits in its `llvmEmitter.cpp`, so the shapes the overlap note describes exist there.
+- Choice for T022, T039 and T062 (the expected case of the overlap note): use this tree's shapes (`generateCode()`, `fprintf(stderr, ...)` in the emitter, the library name `libshader_compiler`; the old names resolve as aliases once 043 lands). Nothing was edited in the other worktree.
+
+### Starting-tree build (T005)
+
+`~/.claude/bin/cpujob s059-build0 cmake --build build --config Release -j4`, log `build/start-tree-build.log`: exit 0, no compile error (only the linker's duplicate-library warning for the vcpkg LLVM archives); 137 `.rslo` and 137 `.slo` in `build/shaders/`. This build is the starting tree's (no spec 059 production file changed).
+
+### Starting-tree artifacts (T006)
+
+Kept in `build/start-tree/` (gitignored with `build/`): the 137 `.rslo` and 137 `.slo` of `build/shaders/`; `oshader` (copy of `build/src/oshader/oshader`, sha256 prefix `85b9c57e45d8b642`, the red-first compiler of T019 and T075 and the old-`.slo` compiler of T080); `op_symbols.txt`, the sorted exported `op_*` and `rsl_*` symbols of `build/src/libshader/shading/libRSLRuntime.1.0.0.dylib` (`nm -gU`, leading underscore stripped, 261 symbols).
+
+## 2. Clang-format status of the edit list (T004)
+
+Run on the HEAD version of each file: `git show HEAD:<file> | clang-format --assume-filename=<file> --style=file:.clang-format --dry-run [-Werror]` (clang-format 23.1.6, the repo's `.clang-format`). "Warnings" is the count of `warning:` lines clang-format prints (one per replacement), a size indicator only.
+
+| File | Status | Warnings | Rule for the edit |
+|------|--------|---------:|-------------------|
+| `src/libshader/compiler/rslo.y` | not formatted by clang-format | n/a | edit by hand in its own style |
+| `src/libshader/compiler/rslo.h` | clean | 0 | may be formatted |
+| `src/libshader/compiler/rslo.cpp` | clean | 0 | may be formatted |
+| `src/libshader/compiler/expression.h` | clean | 0 | may be formatted |
+| `src/libshader/compiler/expression.cpp` | clean | 0 | may be formatted |
+| `src/libshader/compiler/llvmEmitter.cpp` | NOT clean | 5 | edit by hand, never reformat |
+| `src/libshader/compiler/CMakeLists.txt` | n/a | n/a | |
+| `src/libshader/compiler/passes/passConstFold.cpp` | clean | 0 | may be formatted |
+| `src/libshader/compiler/passes/passCSE.cpp` | clean | 0 | may be formatted |
+| `src/libshader/compiler/passes/passUniformLifting.cpp` | NOT clean | 11 | edit by hand, never reformat |
+| `src/libshader/compiler/passes/passUniformLifting.h` | clean | 0 | may be formatted |
+| `src/libshader/shading/shading.h` | NOT clean | 105 | edit by hand, never reformat |
+| `src/libshader/shading/shading.cpp` | NOT clean | 116 | edit by hand, never reformat |
+| `src/libshader/shading/execute.cpp` | NOT clean | 66 | edit by hand, never reformat |
+| `src/libshader/shading/shaderOpcodes.h` | NOT clean | 113 | edit by hand, never reformat |
+| `src/libshader/shading/rslOps.h` | NOT clean | 53 | edit by hand, never reformat |
+| `src/ri/hiders/photon.cpp` | NOT clean | 2 | edit by hand, never reformat |
+| `src/libshader/tests/test_illumination_emitter.cpp` | clean | 0 | may be formatted |
+| `tests/shading_contract/case_area_light.cpp` | NOT clean | 28 | edit by hand, never reformat |
+| `tests/shading_parity/test_ol_wiring.cpp` | clean | 0 | may be formatted |
+
+New files of the spec (tests, fixtures, probes) are written clang-format clean when they are C++; this table covers only existing files.
+
+## 3. Starting failing sets (T010, T012, Linux)
+
+Starting tree (the merged tree at the base, built by T005), macOS:
+
+- **Everyday run** (T010): `~/.claude/bin/cpujob s059-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure`, log `build/start-tree/baseline-everyday.log`: `100% tests passed, 0 tests failed out of 2106`, 301.96 s, exit 0. **The failing set is empty.** One test is reported as not run: `2885 - LibShader_Format_rslo_lower_minor (Skipped)` (the skip is the test's own, not a failure). The run includes `-L architecture`: `architecture = 42.73 sec*proc (45 tests)`, all 45 passed.
+- **Determinism sweep** (T012): `~/.claude/bin/cpujob s059-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure`, log `build/start-tree/baseline-sweep.log`: `100% tests passed out of 785`, 610.76 s, exit 0. **The entry count is 785 (the figure CLAUDE.md states) and the failing set is empty.**
+- Linux: filled by the Linux baseline task.
+
+## 4. Red evidence per phase
+
+Filled at each phase's red-first task.
+
+## 5. Inventory numbers (T009, T030, T054, T088)
+
+Tool: `specs/059-light-globals-in-blocks/tools/inventory.sh` (T007; see section 12 for its usage and its small-input tests).
+
+- Exclusion (recorded as T007 requires): the inventory skips `src/libshader/tests/fixtures/light_globals/` (the T014 to T017 fixtures: several are refused on purpose and `LibShader_LightGlobalsScope` owns their expectations).
+- DSO paths: `tests/plugins/shadeop/probe.sl` (`missing_exec` and `has_exec`), `probe_two.sl` (`legacy`) and `probe_args.sl`, `probe_void.sl`, `probe_init.sl` (`jit`) get their `-I` directories from `<root>/build/tests/plugins/shadeop`, as `tests/plugins/shadeop/CMakeLists.txt` gives them. With those directories present all five compile (a 5-file scratch test confirmed it, `.rslo` and `.slo`), so the starting-tree count is 337 of 337 and not the 332 of 337 that T009 expects, when `build/tests/plugins/shadeop/{missing_exec,has_exec,legacy,jit}` hold their `.dsply` modules. With the directories absent the five do not compile and the count is 332 (pass `--dso-dir` at a missing path to reproduce that). The run prints which case applies.
+
+T009 decision (coordinator, 2026-11-26): use the DSO directory, so the five probes compile and the expected count is 337 of 337 (both formats), not 332: the 332 of the task text counted the five `probe*.sl` that cannot compile without their `-I` DSO directories, and the task allows "(or do with it)". Command: `~/.claude/bin/cpujob s059-inv0 specs/059-light-globals-in-blocks/tools/inventory.sh --oshader build/start-tree/oshader --out build/start-tree/inventory --dso-dir build/tests/plugins/shadeop` (run from the worktree root; `--dso-dir` is also the default).
+
+Numbers:
+
+- T009 (starting tree, `build/start-tree/oshader`, with the shadeop DSO directories): `inventory: 337 sources, 337 compile to .rslo, 337 to .slo`, exit 0 (log `build/start-tree/inventory.log`, index `build/start-tree/inventory/index.tsv`). The 337 sources are the 137 under `shaders/` and the 200 under `tests/` (none under `src/` or `examples/`, the `light_globals` fixture directory being skipped and not yet existing). The task text expected 332 of 337; the difference is exactly the five `tests/plugins/shadeop/probe*.sl`, which compile here because their DSO directories (`build/tests/plugins/shadeop/{missing_exec,has_exec,legacy,jit}`) are on the `-I` path, as the shadeop CMakeLists gives them, and which do not compile without them. Research R13's 319 of 324 is the plan-stage count (nine `tests/closures/shaders/cl_*.sl` and four `tests/visual/shaders/dlo_uv_*.sl` are the 13 more).
+- T030, T054 and T088: filled by those tasks.
+
+## 6. Moved-shader justifications
+
+One subsection per shader, filled when a shader moves (expected: `brushedmetal`, `cel`, the sets of T045, T047, T049).
+
+## 7. Sweep entry counts
+
+Starting tree: 785 entries, 785 passed (T012, section 3). The closing runs add the new entries.
+
+## 7a. Starting outputs and their manifest (T011)
+
+After the everyday run (T010) and the sweep (T012) the files they wrote under `build/tests/` were copied to `build/start-tree/outputs/` with `rsync` (kept the relative layout, skipped `CMakeFiles/`), and the manifest was written with `compare_outputs.sh --make build/start-tree/outputs.sha256 build/start-tree/outputs`: 2912 files, 126 MB, no file left out (a find of the same extensions over `build/tests` finds 2912 as well). The manifest checked against the live `build/tests/<dir>` directories right after the copy: `compared 2912 manifest entries, 0 differences`.
+
+- **Directories** (all under `build/tests/`): `arealight` (139 files), `closures` (12), `convergence` (8), `gi_determinism` (24), `gi_split` (12), `imager` (2), `link` (5), `photon_refraction` (10), `plugins` (97), `preview` (2), `shaderformat` (62), `shading_contract` (45), `shading_parity` (11), `unit` (62), `visual` (2421, including `visual/determinism-sweep`). No output of the other directories (`framebuffer`, `geometry_contract`, `helpers_work`, `precomp`, `shading_system`, `test_*`, `shaders`) is an image or data file.
+- **Extension list** (from the real listing; the default of `compare_outputs.sh` was changed to it): `tif` (2775 files), `gpm` (59), `icache` (24), `png` (10), `pix` (22), `ptc` (8), `cpm` (10), `ppm` (2), `hdr` (1), `exr` (1). Not taken: compiled shaders (`rslo`, `slo`, `cldbl`, which Shaders_BytesUnchanged and the inventory cover), text and logs (`out`, `log`, `diff`, `rib`), CMake files and the compiler-id `bin` files, `dsply` modules.
+- **Check after a later run**: `compare_outputs.sh build/start-tree/outputs.sha256 build/tests/arealight build/tests/closures build/tests/convergence build/tests/gi_determinism build/tests/gi_split build/tests/imager build/tests/link build/tests/photon_refraction build/tests/plugins build/tests/preview build/tests/shaderformat build/tests/shading_contract build/tests/shading_parity build/tests/unit build/tests/visual` (keys are `<dir>/<relative path>`). A file added by the spec's new tests under those directories will be listed as `ADDED`, a difference the task expects to explain at T090.
+
+## 8. FR-021 and SC-009 evidence
+
+Starting values (T006, read from the merged tree at the base):
+
+| Item | Value | Source |
+|------|-------|--------|
+| `kRendererServicesVersion` | 2.6.1 (`InterfaceVersion{2, 6, 1}`) | `src/libshader/shading/rendererServices.h:180` |
+| `RSLO_FORMAT_MAJOR/MINOR/PATCH` | 2 / 0 / 0 | `src/common/rsloFormat.h:40-42` |
+| `SLO_FORMAT_MAJOR/MINOR/PATCH` | 2 / 1 / 0 | `src/common/sloFormat.h:44-48` |
+| `SLO_FORMAT_MINOR_BASE` | 0 | `src/common/sloFormat.h:47` |
+| exported `op_*`/`rsl_*` symbols | 261, listed in `build/start-tree/op_symbols.txt` | T006 |
+
+T079 compares against these.
+
+## 9. macOS and Linux results
+
+Filled at the closing phases.
+
+## 10. Findings reported to the maintainer
+
+None yet.
+
+## 11. Byte-comparison tool (T008)
+
+`specs/059-light-globals-in-blocks/tools/compare_outputs.sh`:
+
+- `compare_outputs.sh --make <manifest> <dir>... [--ext "tif exr ..."] [--all]` writes a sha256 manifest (`<sha256>  <key>`, sorted) of every file under the directories whose extension is in the list (default `tif tiff exr png rgbe hdr pm gpm tex tx tdl bkm ptc zfile shadow irr irc cache`; **T011 takes the final list from the baseline run's directory listing and records it here**; `--all` takes every file).
+- `compare_outputs.sh <manifest> <dir>...` prints `ADDED`, `MISSING` and `DIFFERENT` lines and exits 1 on any, 0 when all match, 2 on an unreadable input (missing or empty manifest, no file found at `--make`, a missing directory, two directories with the same basename).
+- Keys: the path relative to the directory when one directory is given; `<basename of dir>/<relative path>` when several are. So `cp -R` of each output directory into one parent `P` and `--make m P` gives the keys the live directories give when checked as `m D1 D2 ...`, whatever the live directories' location.
+
+Mutation check (scratch input under the session scratchpad: `d1/a.tif`, `d1/sub dir/b.exr`, `d1/c.gpm`, `d1/ignored.txt`, `d2/a.tif`; the manifest was made from a `cp -R` copy `outputs/`, then checked against the live directories):
+
+| Mutation | Result |
+|----------|--------|
+| none | `compared 4 manifest entries, 0 differences`, exit 0 |
+| flip one byte of `d1/sub dir/b.exr` | `DIFFERENT d1/sub dir/b.exr`, exit 1 |
+| delete `d1/c.gpm` | `MISSING   d1/c.gpm`, exit 1 |
+| add `d2/new.png` | `ADDED     d2/new.png`, exit 1 |
+| `--make` on an empty directory | error, no manifest written, exit 2 |
+| empty manifest | error, exit 2 |
+| missing manifest | error, exit 2 |
+| two directories with the same basename | error, exit 2 |
+
+(`ignored.txt` is not in the manifest and a change to it is not seen: only the extension list is compared.)
+
+## 12. Inventory tool (T007)
+
+`specs/059-light-globals-in-blocks/tools/inventory.sh`:
+
+- Run: `inventory.sh [--oshader <path>] --out <dir> [--root <repo>] [--dso-dir <dir>] [--no-jit] [--min N]`. Compiles every `.sl` under `shaders/`, `tests/`, `src/`, `examples/` of the root (default: the worktree) to `<dir>/<relpath>/<name>.rslo` and, unless `--no-jit`, `.slo` (`--jit`), with `-I <root>/shaders/includes`; writes `<dir>/index.tsv` (`path, rslo_exit, slo_exit, first_message, rslo_sha256, slo_sha256`, `-` for a missing output). Default oshader: `<root>/build/src/oshader/oshader`.
+- Compare: `inventory.sh --compare <dirA> <dirB> [--min N]` prints `CHANGED`, `REFUSED`, `NEWFAIL` (all differences, exit 1), and `new`, `gone`, `fixed` (informational), then `differences: N` on stderr.
+- Exit 2 on an unreadable input (empty or missing index, fewer than `--min`, default 300, shaders compiled to `.rslo` in the run or in either index of a compare, a bad command line). `--min` exists to exercise the minimum on tiny inputs.
+
+Small-input tests (scratch root of five sources: `shaders/matte.sl`, `shaders/plastic.sl`, `tests/x/spotlight.sl`, `tests/x/bad.sl` with a deliberate error, `src/libshader/tests/fixtures/light_globals/skipme.sl`, plus the five shadeop probes in a second round; `build/src/oshader/oshader` of the merged-tree build, no cpujob for so few compiles):
+
+| Test | Result |
+|------|--------|
+| run with default minimum on 3 compiling shaders | `only 3 shaders compiled (need 300)`, exit 2 |
+| run with `--min 3` | 5 sources (the fixture directory skipped), 3 compile, `bad.sl` and `probe.sl` listed as not compiled with their first error line, exit 0 |
+| run with the five probes and `--dso-dir build/tests/plugins/shadeop` | all five compile in both formats |
+| `--compare A A` | `differences: 0`, exit 0 |
+| `--compare` of a run against a variant tree (matte source changed, plastic made to fail, `bad.sl` fixed, `lg_ok.sl` added, `lg_bad.sl` added and failing, `probe_two.sl` removed) | `CHANGED shaders/matte.sl rslo` and `slo`; `REFUSED shaders/plastic.sl rslo` and `slo`; `REFUSED` and `gone` for the removed probe; `NEWFAIL tests/visual/shaders/lg_bad.sl`; `fixed tests/x/bad.sl`; `new tests/visual/shaders/lg_ok.sl`; exit 1 |
+| `--compare` with the default minimum on the tiny runs | exit 2 |
+| `--compare` with an empty or a missing index | exit 2 |
+| unknown option | exit 2 |
+
+The full run (about 650 compiles) is T009 and goes through cpujob.

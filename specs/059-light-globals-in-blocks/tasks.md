@@ -65,32 +65,32 @@ T001 re-checks the base and T087 re-checks the anchors.
 
 **Pause**: the maintainer reviews the baseline; no production file has changed.
 
-- [ ] T001 Confirm the base. `git rev-parse HEAD` is the merge `eab9a00b` (first parent `3aa27a0d`, second parent master's tip `1e4c5b47`, which holds spec 035 and the #234 fix), and
+- [X] T001 Confirm the base. HEAD descends from the merge `eab9a00b` (`git merge-base --is-ancestor eab9a00b HEAD`; the merge's first parent `3aa27a0d`, second parent master's tip `1e4c5b47`, which holds spec 035 and the #234 fix), and
   `git diff --stat 1e4c5b47 HEAD -- . ':(exclude)specs/059-light-globals-in-blocks' ':(exclude).specify/feature.json'` is empty (the branch is master plus the 059 artifacts): a non-empty diff is reported
   before going on. Record `git rev-parse master`: if master has moved past `1e4c5b47`, say so in validation.md and carry on (this branch's tree, base `eab9a00b`, is the starting tree of every comparison;
   master's later commits are not this spec's concern and no task merges them). Record the result in `specs/059-light-globals-in-blocks/validation.md` (T003).
-- [ ] T002 Re-check the overlap notes in this tree (not in another worktree): that 035's gate is present (`lightingGateClosed` in `src/libshader/shading/execute.cpp` and `shading.cpp`), and whether 043 is
+- [X] T002 Re-check the overlap notes in this tree (not in another worktree): that 035's gate is present (`lightingGateClosed` in `src/libshader/shading/execute.cpp` and `shading.cpp`), and whether 043 is
   (`emitterMessage` in `src/libshader/compiler/llvmEmitter.cpp`, `prepareCode` in `src/libshader/compiler/rslo.cpp`; `git log --oneline master..043-compiler-library` for the state of its branch). Record what is
   there; the state-dependent choices in T022, T039 and T062 follow it. Edit nothing in the other worktrees.
-- [ ] T003 Create `specs/059-light-globals-in-blocks/validation.md` with empty sections: base and overlap state; clang-format table; starting failing
+- [X] T003 Create `specs/059-light-globals-in-blocks/validation.md` with empty sections: base and overlap state; clang-format table; starting failing
   sets (macOS everyday run, sweep, Linux); red evidence per phase; inventory numbers; moved-shader justifications (one subsection per shader); sweep
   entry counts; FR-021 and SC-009 evidence; macOS and Linux results; findings reported to the maintainer.
-- [ ] T004 [P] Record in validation.md the clang-format status of every file on the edit list, by running `clang-format --dry-run -Werror` on the
+- [X] T004 [P] Record in validation.md the clang-format status of every file on the edit list, by running `clang-format --dry-run -Werror` on the
   HEAD version of each: `src/libshader/compiler/{rslo.y (not formatted by clang-format; note only), rslo.h, rslo.cpp, expression.h, expression.cpp,
   llvmEmitter.cpp, CMakeLists.txt (n/a), passes/passConstFold.cpp, passes/passCSE.cpp, passes/passUniformLifting.cpp, passes/passUniformLifting.h}`,
   `src/libshader/shading/{shading.h, shading.cpp, execute.cpp, shaderOpcodes.h, rslOps.h}`, `src/ri/hiders/photon.cpp`,
   `src/libshader/tests/{test_illumination_emitter.cpp}`, `tests/shading_contract/case_area_light.cpp`, `tests/shading_parity/test_ol_wiring.cpp`.
   A file listed as not clean is edited by hand in its own style and never reformatted.
-- [ ] T005 Build the merged tree: `build/` may predate the merge (spec 035's closure library, the #234 fix's objects and changed CMake files are new to it) and may be absent. **(long)** In the background with the output
+- [X] T005 Build the merged tree: `build/` may predate the merge (spec 035's closure library, the #234 fix's objects and changed CMake files are new to it) and may be absent. **(long)** In the background with the output
   in `build/start-tree-build.log`: `~/.claude/bin/cpujob s059-build0 cmake --build build --config Release -j4`. This first rebuild of the merged tree is the starting tree's build (no spec 059 production file has changed
   yet) and the artifacts of T006 to T012 are taken from it; it must finish with no error, and a failure is reported before going on. If `build/` is missing, configure per CLAUDE.md (the shared vcpkg environment) and report before building.
-- [ ] T006 Keep the starting tree's artifacts (quickstart step 0), before any source file is edited, with plain `cp` and `nm` (light commands):
+- [X] T006 Keep the starting tree's artifacts (quickstart step 0), before any source file is edited, with plain `cp` and `nm` (light commands):
   `mkdir -p build/start-tree && cp build/shaders/*.slo build/shaders/*.rslo build/start-tree/`; copy the starting `oshader` to
   `build/start-tree/oshader` (it is the red-first compiler of T019 and T075 and the old-`.slo` compiler of T080); write the sorted list of exported
   `op_*` and `rsl_*` symbols of `libRSLRuntime` to `build/start-tree/op_symbols.txt`; write the values of `kRendererServicesVersion` (grep
   `src/libshader/include` and `src/libshader/shading`), `RSLO_FORMAT_*` (`src/common/rsloFormat.h`) and `SLO_FORMAT_MINOR*` (`src/common/sloFormat.h`) into
   validation.md. `build/start-tree/` is gitignored with `build/`.
-- [ ] T007 [P] Write `specs/059-light-globals-in-blocks/tools/inventory.sh` (the FR-006 and FR-023 inventory). `inventory.sh [--oshader <path>] --out <dir>`
+- [X] T007 [P] Write `specs/059-light-globals-in-blocks/tools/inventory.sh` (the FR-006 and FR-023 inventory). `inventory.sh [--oshader <path>] --out <dir>`
   compiles every `.sl` under `shaders/`, `tests/`, `src/` and `examples/` (337 files on the merged tree: 137 under `shaders/`, 200 under `tests/`, none under `src/` or `examples/` today; 324 at the plan stage) to `.rslo` and (JIT build) with `--jit` to `.slo`, with
   `-I shaders/includes` and, for `tests/plugins/shadeop/probe*.sl`, their DSO path as `tests/plugins/shadeop/CMakeLists.txt` gives it; it writes
   `<dir>/<relpath>/<name>.{rslo,slo}` and `<dir>/index.tsv` (path, exit status per format, first stderr line, sha256 per output). It skips `src/libshader/tests/fixtures/light_globals/` (the T014 to T017 fixtures: several are refused on purpose and
@@ -98,25 +98,25 @@ T001 re-checks the base and T087 re-checks the anchors.
   `inventory.sh --compare <dirA> <dirB>` compares by name: it prints every name of A whose sha256 differs in B and every name that compiled in A and does not in B, and exits non-zero
   on any of them; a name only in B (the `tests/visual/shaders/lg_*.sl` probes of Phase 4) is listed as `new`, must compile, and is not a difference. Per gotcha 43 an unreadable input must fail: exit non-zero if fewer than 300 shaders compiled or either index is empty. Light
   edits (this script only): no cpujob for the script's own creation, but every run of it goes through cpujob (about 650 compiles).
-- [ ] T008 [P] Write `specs/059-light-globals-in-blocks/tools/compare_outputs.sh`: `compare_outputs.sh --make <manifest> <dir>...` writes a sha256
+- [X] T008 [P] Write `specs/059-light-globals-in-blocks/tools/compare_outputs.sh`: `compare_outputs.sh --make <manifest> <dir>...` writes a sha256
   manifest of every image and data file under the given directories (`.tif`, `.exr`, `.png`, `.rgbe`, `.hdr`, `.pm`, `.gpm`, cache and bake files, and
   whatever else the everyday run writes: take the extension list from the baseline run's directory listing in T011), and `compare_outputs.sh <manifest>
   <dir>...` prints files added, missing and different and exits non-zero on any. Fails on an empty manifest. Mutation check (recorded in validation.md):
   copy one file, flip one byte, confirm it is reported; delete one, confirm it is reported.
-- [ ] T009 Run the starting-tree inventory: `~/.claude/bin/cpujob s059-inv0 specs/059-light-globals-in-blocks/tools/inventory.sh --oshader build/start-tree/oshader
+- [X] T009 Run the starting-tree inventory: `~/.claude/bin/cpujob s059-inv0 specs/059-light-globals-in-blocks/tools/inventory.sh --oshader build/start-tree/oshader
   --out build/start-tree/inventory`. Expected, measured on the merged tree with the starting `oshader` at task revision: 332 of 337 compile; the five `tests/plugins/shadeop/probe*.sl` do not without their DSO path (or do
   with it). (Research R13's 319 of 324 is the plan-stage count; the nine `tests/closures/shaders/cl_*.sl` of spec 035 and the four `tests/visual/shaders/dlo_uv_*.sl` of the #234 fix are the 13 more.) Record the numbers; a different count is reported before going on.
-- [ ] T010 **(long)** Everyday-run baseline on the starting tree, in the background:
+- [X] T010 **(long)** Everyday-run baseline on the starting tree, in the background:
   `~/.claude/bin/cpujob s059-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure > build/start-tree/baseline-everyday.log 2>&1`.
   Record the failing set (not "all green") in validation.md; the spec's runs are compared with it. This run includes `-L architecture`: record its result
   too.
-- [ ] T011 After T010, copy the images and data files the run wrote (the output directories under `build/tests/`) to `build/start-tree/outputs/` and write
+- [X] T011 After T010, copy the images and data files the run wrote (the output directories under `build/tests/`) to `build/start-tree/outputs/` and write
   their manifest with T008: `compare_outputs.sh --make build/start-tree/outputs.sha256 build/start-tree/outputs`. Record the directory list and the
   extension list in validation.md.
-- [ ] T012 **(long)** Determinism-sweep baseline on the starting tree (added to quickstart step 0 because SC-005 compares the sweep "entry by entry"
+- [X] T012 **(long)** Determinism-sweep baseline on the starting tree (added to quickstart step 0 because SC-005 compares the sweep "entry by entry"
   against the starting tree and the quickstart records no sweep baseline): `~/.claude/bin/cpujob s059-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2
   --output-on-failure > build/start-tree/baseline-sweep.log 2>&1` in the background. Record the entry count (785 expected: the `add_determinism_sweep(` calls of `tests/visual/determinism-scenes.cmake`, the figure CLAUDE.md states) and the failing set.
-- [ ] T013 Stage `specs/059-light-globals-in-blocks/validation.md` and `specs/059-light-globals-in-blocks/tools/` with `git add` (never commit), report the
+- [X] T013 Stage `specs/059-light-globals-in-blocks/validation.md` and `specs/059-light-globals-in-blocks/tools/` with `git add` (never commit), report the
   baseline and the three numbers (inventory, everyday failing set, sweep failing set), and stop. Remind the maintainer to commit.
 
 **Checkpoint**: baseline recorded; `build/start-tree/` holds the starting compiler, shaders, outputs and symbol list.
@@ -223,7 +223,7 @@ inside inlined functions, and turn the builtins' dead shader-type masks into a r
 
 ---
 
-## Phase 3: Emitter and IR passes (US6; FR-014 to FR-016, FR-020, FR-022, FR-024; SC-007, SC-011, SC-013)
+## Phase 3: Emitter and IR passes (US6; FR-014 to FR-016, FR-020, FR-022, FR-024, FR-025; SC-007, SC-011, SC-013, SC-014)
 
 **Purpose**: the JIT emitter stops skipping an `illuminance` it cannot resolve; ConstFold, LICM and CSE respect light loops, `gather` and the values a builtin
 writes through an operand, through one shared list; ConstFold's `else` stops adding to the nesting depth (FR-025, ruling Q6). `brushedmetal` and `cel` move, and so may further shipped
@@ -323,7 +323,7 @@ shader to a rule.
   (`tests/shaders/test_sloinfo_output137.sh`, which never replaces a reference), `SloinfoGoldenOutput`, `ShaderMetadata_Shipped` (`tests/shading_system/CMakeLists.txt:112`, against
   `tests/shaders/references/sloinfo137`) and the used-parameters tables: if sloinfo's output for `brushedmetal` or `cel` moves (it lists parameters and metadata, so none is expected),
   it is a finding outside SC-011's re-capture list: report it to the maintainer and re-capture nothing.
-- [ ] T052 [US6] Runtime guards: `~/.claude/bin/cpujob s059-sc ctest --test-dir build -L shading_contract -j4 --output-on-failure` and `-L shading_parity` and `-R brushedmetal`. A
+- [ ] T052 [US6] Runtime guards: `~/.claude/bin/cpujob s059-sc ctest --test-dir build -L shading_contract -j4 --output-on-failure`, then `-L shading_parity` and `-R brushedmetal`, each in its own `~/.claude/bin/cpujob` run with `-j4`. A
   contract check that reads a refused destination (`cm_mm_real_msg_*`, `cm_nullobject*`, `cv_incident_probe`) and fails is a runtime finding to report to the maintainer, never a
   reason to re-capture (research M4 measured their reads as not folded today, so none is expected). Compare the four `teapot-brushedmetal-*` output images, and the output of every scene or test that names a shader that moved in T045, T047 or T049 (find them with `grep -rl <shader>` over `examples/`
   and `tests/` and the scene text of the `.cmake` files, then run those tests), byte for byte with `build/start-tree/outputs` (`compare_outputs.sh`): identical. A moved shader whose image differs is a finding: report it.
@@ -454,7 +454,7 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 - [ ] T078 [US3] **(long)** `~/.claude/bin/cpujob s059-sweep-new ctest --test-dir build -R 'DeterminismSweep_lightglobals-' -j2 --output-on-failure`: every new scene identical at one and four threads
   (SC-004); then `~/.claude/bin/cpujob s059-det ctest --test-dir build -L '^determinism$' -j2 --output-on-failure` (the default set of 169 is unchanged). A thread-count difference in a new
   scene is a runtime finding: report it.
-- [ ] T079 [US3] FR-021 and SC-009 evidence: (a) `kRendererServicesVersion` and the `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` values equal the ones recorded in T006 (`git diff --stat eab9a00b` shows none of
+- [ ] T079 [US3] FR-021 and SC-009 evidence: (a) `kRendererServicesVersion` and the `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` values equal the ones recorded in T006 (`git diff --stat 1e4c5b47` shows none of
   `src/common/rsloFormat.h`, `src/common/sloFormat.h` and the services headers changed); (b) the sorted `op_*`/`rsl_*` symbol list of the rebuilt `libRSLRuntime` equals
   `build/start-tree/op_symbols.txt` (no new entry, none removed); record both in validation.md. A difference is a plan-stage finding for the maintainer, not a silent change.
 - [ ] T080 [P] [US3] Write `specs/059-light-globals-in-blocks/tools/old_slo_check.sh` (SC-009; a committed fixture is not possible because bitcode is tied to the LLVM that wrote it): for each of the
@@ -485,8 +485,8 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
   starting tree's, apart from the files only spec 059's new scenes write. List every difference with its cause; none is accepted without the maintainer's approval.
 - [ ] T091 **(long)** The sweep: `~/.claude/bin/cpujob s059-sweep ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/final-sweep.log 2>&1` in the background; compare with
   `build/start-tree/baseline-sweep.log` entry by entry (the 785 entries equal, plus the N new ones passing).
-- [ ] T092 `~/.claude/bin/cpujob s059-arch6 ctest --test-dir build -L architecture --output-on-failure`, and `git diff --stat eab9a00b -- tests/architecture` is empty (allowlist and metrics unchanged, SC-008).
-- [ ] T093 Audit for SC-008 and FR-020: `git diff eab9a00b -- tests src/libshader/tests` (and the untracked files of `git status --short`) read for a widened threshold, a `DISABLED` property, a removed or relabelled test, or a reference other than those of the moved shaders justified in T051 (and their Linux lines of T099). Record the result in validation.md.
+- [ ] T092 `~/.claude/bin/cpujob s059-arch6 ctest --test-dir build -L architecture --output-on-failure`, and `git diff --stat 1e4c5b47 -- tests/architecture` is empty (allowlist and metrics unchanged, SC-008).
+- [ ] T093 Audit for SC-008 and FR-020: `git diff 1e4c5b47 -- tests src/libshader/tests` (and the untracked files of `git status --short`) read for a widened threshold, a `DISABLED` property, a removed or relabelled test, or a reference other than those of the moved shaders justified in T051 (and their Linux lines of T099). Record the result in validation.md.
 - [ ] T094 Linux sync (SC-010): copy `specs/057-area-light-geometry/tools/sync_linux.sh` to `specs/059-light-globals-in-blocks/tools/sync_linux.sh` with `R=/home/juvenal/Projects/Development/CLI/openrender-059` (and
   its `case` guards pointing at the 059 tree), keep its refusal of every other tree, and in zsh write host-path pairs as `${H}:path`. The coordinator confirms the host and the tree; Maestri is the fallback.
   Run it and check its `sha256sum -c`.
@@ -496,7 +496,7 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
   (`R=/home/juvenal/Projects/Development/CLI/openrender-059-base`, never one of `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` or another spec's tree; refuse to run against anything else),
   put a clean export of master `1e4c5b47` (`git archive 1e4c5b47` piped over ssh into `R`; not the working tree, so no spec 059 file is in it; it is the branch's base apart from the 059 artifacts), following the GCC 13 `-Werror` validation pattern: in zsh write every
   host-path pair as `"${H}:path"` (`$H:path` applies the `:P` modifier, copies locally and exits 0), and verify the copy on the remote side (a sha256 manifest of the export made here, copied over and checked with
-  `sha256sum -c` on the host; a copy that reports success is not evidence). Configure and build with the host's environment as the last Linux validation did, then
+  `sha256sum -c` on the host; a copy that reports success is not evidence). Configure with the host's environment as the last Linux validation did, also through the remote cpujob (`'~/.claude/bin/cpujob s059-base-config cmake -B build ...'`), then
   `ssh ... '~/.claude/bin/cpujob s059-base-build cmake --build build -j2'` and `... 'cpujob s059-base-full ctest --test-dir build -LE "determinism-sweep|gi_determinism_long" -j2 --output-on-failure'`, then the sweep
   (`-L '^determinism-sweep$' -j2`, about 26 minutes), one chain at a time on the host, a timeout re-run alone. Record the failing sets in validation.md (known: GitHub #45 `TextureTile_RenderByteIdentical`).
 - [ ] T097 **(long)** Linux everyday run and sweep, remote, `-j2`, one after the other: `~/.claude/bin/cpujob s059-linux-full ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j2 --output-on-failure`, then
