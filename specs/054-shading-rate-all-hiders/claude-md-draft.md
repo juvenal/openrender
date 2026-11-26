@@ -21,7 +21,7 @@ default of the Option is flipped to `cells` (tasks.md T129, after the line-up is
      `pointKeysFromRays`; stratum 16 takes the end-of-shutter sample only when the surface moves (an END_SAMPLE on a static polygon crashes: its second key frame is null). A hit at time `t` blends strata `k = min(floor(16 t), 15)` and `k + 1`.
    - *The footprint rule.* A camera-hit cell and a camera hit that falls back to per-hit shading both have the filter width `sqrt(ShadingRate)` pixels (`da`/`db` scaled by `attributes->shadingRate` around the shade call and restored exactly); a secondary hit keeps
      its ray differentials. A hit no cell serves is shaded per hit and counted (`stats.numCellFallbackHits`; also `numCellGridsShaded`, `numCellLayouts`, printed as `Cell grids:` in the end-of-frame statistics): an implicit surface (#119) and a DSO object
-     (#234) have no two-dimensional parameter space, and a hit outside the grids the frustum keeps (a lens ray at the border) has no leaf.
+     have no two-dimensional parameter space (since #234 a DSO ray hit is shaded 0-D with u, v, du, dv, dPdu and dPdv zero and the ray's time), and a hit outside the grids the frustum keeps (a lens ray at the border) has no leaf.
    - *Static for shading.* `openrender::frameShadingTime()` (`state/frameShadingTime.h`: `{staticForShading, numTimes}`, default `{true, 1}`, `kFrameTimeStrata = 16`) is decided **once**, by the renderer core in `CRenderer::renderFrame()` on the main thread after the world
      block is read and before any render thread starts, and uninstalled when they are joined; nothing decides it during rendering. It is static when the shutter is closed or motion sampling is off (`OPTIONS_FLAGS_SAMPLEMOTION`), or when the frame has no camera
      motion, no moving object or transform, no bound shader (displacement, surface, atmosphere, interior, exterior, any bound light) whose `usedParameters` include `PARAMETER_TIME`, `DTIME` or `DPDTIME` (so a shader that calls `shadow()`, `environment()`,
@@ -34,8 +34,8 @@ default of the Option is flipped to `cells` (tasks.md T129, after the line-up is
      shades a moving grid's second stage at time 1 and ignores it (a possible later performance fix).
    - *What stays.* With `hits`, or in a frame static for shading, every image is byte-identical to the tree before the spec (the inertness oracle: `tools/oracle.py`, 925 scenes; `CellShade_ReyesByteIdentical`, `CellOption_ReyesStaticFrames`, `ReyesStrata_StaticFramesByteIdentical`).
      **[flip]** The default became `cells`, so the raytrace images of the scenes with a camera hit changed once (re-rendered with a reason each, `rerendered-references.md`), and `Parity_*` thresholds were lowered from the cell path's measurements.
-   - *Test seams (null in production).* `setGridShadeObserver()`/`CGridShadeReport` (every full grid shading, from reyes and from the cells), `setCellFallbackScaleObserver()`, Shading's `CShadingContext::pointKeyObserver`. `ctest -L cellshading` (85 tests), the sweep's `cell-` entries.
-   Still open: #195 (the raytrace hider does not intersect points and curves), #210 (a static micropolygon's extra samples read the wrong corner: the floor of `Parity_aov-cells`, 6.98), #119, #234.
+   - *Test seams (null in production).* `setGridShadeObserver()`/`CGridShadeReport` (every full grid shading, from reyes and from the cells), `setCellFallbackScaleObserver()`, Shading's `CShadingContext::pointKeyObserver`. `ctest -L cellshading` (84 tests), the sweep's `cell-` entries.
+   Still open: #195 (the raytrace hider does not intersect points and curves), #210 (a static micropolygon's extra samples read the wrong corner: the floor of `Parity_aov-cells`, 6.98), #119 (#234 is fixed on master). With spec 035 merged, `closuremode` and `Bxdf` shade a cell like any grid: the consumer receives the trees of the grid's vertices (ray type `None`, no ray identity, once per (cell, time stratum)), not one tree per camera hit; see gotcha 49 and #267.
 
 ## 2. The "Motion" paragraph of gotcha 46, rewritten (gotcha 46 is spec 057's)
 
@@ -53,7 +53,7 @@ default of the Option is flipped to `cells` (tasks.md T129, after the line-up is
 coarse grid before pixel sampling ever sees it. **[flip]** Since spec 054 the same is true of the raytrace hider (its camera hits are cell-shaded on the same grids): the cure on every hider is a smaller `ShadingRate`. The raytrace hider is no longer the
 shading ground truth for a pattern finer than the rate; `Option "shadingrate" "string camerahits" ["hits"]` restores the old per-hit shading (for one release) where per-hit supersampling is wanted.
 
-And one line in the Testing code block: `ctest --test-dir build -L cellshading -j4   # spec 054: the cell-shaded camera hits (CellSet_*, CellMap_*, CellTime_*, CellFoot_*, ReyesStrata_*, ZbufferTime0_Unchanged, ShadingTime_StaticDecision, AreaLightProbe_EmitterMotion-*-cells_*, Parity_*-cells, Cell_DocPaths)`.
+And two lines in the Testing code block: the sweep line's `(785 entries` becomes `(847 entries`, and `ctest --test-dir build -L cellshading -j4   # spec 054: the cell-shaded camera hits (CellSet_*, CellMap_*, CellTime_*, CellFoot_*, ReyesStrata_*, ZbufferTime0_Unchanged, ShadingTime_StaticDecision, AreaLightProbe_EmitterMotion-*-cells_*, Parity_*-cells, Cell_DocPaths)`.
 
 ## 5. Active Technologies and Recent Changes
 
@@ -68,4 +68,4 @@ Recent Changes entry:
   shading" or not (`frameShadingTime()`, decided once in the core: moving object, camera motion, a bound shader reading `time`, an unexpanded procedural) and a frame that is not is shaded at 17 time strata on reyes and on the cells, which fixes #196 (the reyes and raytrace
   emitter-motion probes agree to every printed digit); zbuffer keeps time 0 (RQ5). Parity (8 x 8 block metric): flatshade 2.73 to 2.16, aov 6.98 to 6.98 (bounded by #210), a pattern finer than a pixel 21.92 to 0.02. REYES motion costs 1.0 to 1.6 times as much (`perf-phase5.md`),
   the static raytrace test scene 1.30 s against REYES's 0.56 s. Services version unchanged. **[flip]** The default changed to `cells`: the raytrace images with a camera hit were re-rendered once, each with a reason (`rerendered-references.md`); the reyes images of the 28 scenes that are not static for shading may have changed
-  (the strata) and zbuffer's none. Inert with `hits`: the oracle over 925 scenes. Filed, not fixed: #195, #210, #119, #234. See `specs/054-shading-rate-all-hiders/`.
+  (the strata) and zbuffer's none. Inert with `hits`: the oracle over 925 scenes. Filed, not fixed: #195, #210, #119. The determinism sweep is 847 entries (785 on master, 62 new: the `cell-` entries). See `specs/054-shading-rate-all-hiders/`.

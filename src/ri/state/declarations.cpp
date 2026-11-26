@@ -76,8 +76,12 @@ void CDeclarations::acquire() {
     //
     ////////////////////////////////////////////////////////////////////////////////////////////
     // Define the options
-    // Option "shadingrate" "camerahits" (spec 054): declared first of all, so that every declared variable keeps its number (see below): the declared-set reference gains one line, the last
+    // Option "shadingrate" "camerahits" (spec 054): declared before spec 035's closuremode, so that every declared variable keeps its number (see below): the declared-set reference gains one line, the last
     declare(RI_CAMERAHITS, "string");
+    // Option / Attribute "shade" "closuremode" (spec 035): declared before "samples" (only spec 054's camerahits comes earlier), for the same reason the
+    // two below give: the table lists the newest variable first, so this one is next to last, and no recorded variable changes its position (the
+    // declared-set reference gains one line, the last).
+    declare(RI_CLOSUREMODE, "string");
     // Option and Attribute "arealight" (spec 057): "mode" is declared below (a string), "samples" here, before spec 048's two (the
     // very first declaration), so that every declared variable keeps its number in the table: the declared-set reference gains one
     // line, the last. One table serves the renderer (CRenderer::initDeclarations forwards here) and CRiStandardSession, so a writer

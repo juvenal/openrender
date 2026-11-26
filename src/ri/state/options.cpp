@@ -362,6 +362,7 @@ COptions::COptions() {
     areaLightSamples = 16;
     areaLightMode = EAreaLightMode::Full;
     cameraHits = kDefaultCameraHits;
+    closureMode = EClosureMode::Unset;
 
     // Unified search paths across all platforms. Environment expansion is handled
     // by optionsGetSearchPath using %RIBS%, %SHADERS%, %TEXTURES%, %DISPLAYS%, etc.
@@ -628,7 +629,8 @@ COptions::~COptions() {
 // Method       : convertColor
 // Description  : Convert color to RGB space from whatever space entered
 // Return Value : -
-// Comments     :
+// Comments     : f holds nColorComps floats. toRGB is RISpec 3.2's nRGB, an n x 3 matrix that the colour is
+//                multiplied by as a row vector: c[i] = sum over j of f[j] * toRGB[j * 3 + i] (GitHub #269).
 void COptions::convertColor(vector &c, const float *f) const {
     int i, j;
     if (toRGB == NULL) {
@@ -640,7 +642,7 @@ void COptions::convertColor(vector &c, const float *f) const {
         for (i = 0; i < 3; i++) {
             c[i] = 0;
             for (j = 0; j < (int)nColorComps; j++)
-                c[i] += f[j] * toRGB[i * nColorComps + j];
+                c[i] += f[j] * toRGB[j * 3 + i];
         }
     }
 }
@@ -1030,6 +1032,16 @@ int COptions::find(const char *name, const char *category, EVariableType &type, 
         if (strcmp(name, RI_CAMERAHITS) == 0) {
             type = TYPE_STRING;
             value = cameraHitShadingName(cameraHits);
+            return TRUE;
+        }
+    }
+
+    // Option "shade" "closuremode" (spec 035): only for the category itself; answers "color" when no statement set it
+    if ((category != NULL) && (strcmp(category, RI_SHADE) == 0)) {
+        if (strcmp(name, RI_CLOSUREMODE) == 0) {
+            type = TYPE_STRING;
+            const char *spelling = closureModeName(closureMode);
+            value = spelling != NULL ? spelling : "color";
             return TRUE;
         }
     }

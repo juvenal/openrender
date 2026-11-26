@@ -28,7 +28,7 @@
  *
  * Rows 6 and 7 (implicit-surface and DSO-object hits; row 6's present behaviour is an oddity, O5 #119,
  * and row 7 is kept classify-only as decided in B8, although the DLO vertex count was fixed by #129,
- * was #116) and rows 10 to 14 (no shade()) are asserted from classifyShading() alone (B8). The seven
+ * was #116; since #234 a DSO-object hit is shaded 0-D, so the 2-D inputs of row 7 below pin the classifier, not the dlo path) and rows 10 to 14 (no shade()) are asserted from classifyShading() alone (B8). The seven
  * oddities of research R13 that remain are asserted as oddities (documented, not fixed): 3 an
  * implicit-surface hit is 0-D (no derivatives, no hit mode); 4 diffusehitmode is parsed and never read;
  * 5 the atmosphere runs only at depth 0 and never on a matte object; 6 a shaded transmission hit skips
@@ -110,6 +110,7 @@ namespace {
             int minMarkerDepth;
             bool expectMarkerAtAll;                          // any marker line (row 1: the shader runs even under "primitive")
             bool deepMarkersAbsent = false;                  // no marker line at depth >= 1 (a REYES frame shades its camera-visible grids, so only the secondary hits are primitive)
+            bool deepAllInShadow = false;                    // every ray of the scene is a transmission ray: a report at ray depth >= 1 is a shadow hit (GitHub #268)
     };
 
     struct SReport {
@@ -259,6 +260,15 @@ namespace {
             CT_EXPECT(got.pass == want.cls.pass);
         }
 
+        // A shadow hit shaded by a shader that casts a transmission ray of its own (a nested traceTransmission) used to leave
+        // inShadow FALSE for the hits the outer call shaded after it: those reports said "not in shadow" at ray depth >= 1
+        if (s.deepAllInShadow) {
+            for (const SReport &r : out.reports) {
+                if (r.rayDepth >= 1)
+                    CT_EXPECT(r.inShadow != 0);
+            }
+        }
+
         // The branch shade() took
         if (s.deepMarkersAbsent)
             CT_EXPECT(out.markersDeep == 0);
@@ -300,7 +310,7 @@ namespace {
             auto c2 = libshader::classifyShading(situation((int)SHADING_0D, 0, 1, 1, false, false));
             CT_EXPECT(c2.rayType == RayType::Shadow && c2.hitMode == HitMode::Primitive);
         }
-        // Row 7: a DSO-object ray hit classifies as rows 3 to 5 (its vertex count was fixed by #129, was #116)
+        // Row 7: the classifier's 2-D rows 3 to 5 (a DSO-object ray hit has been shaded 0-D since #234; its vertex count was fixed by #129, was #116)
         {
             auto c0 = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 0, false, false));
             CT_EXPECT(c0.rayType == RayType::Camera && c0.hitMode == HitMode::Primitive);
@@ -349,7 +359,7 @@ int caseSituations(int argc, char **argv) {
         // the mirror is camera-visible, so its shader runs (camerahitmode "shader") and traces; the hit it finds is primitive
         {"sit_row4_secondary_primitive", false, 's', 'p', 'p', true, 1, true, true},
         {"sit_row5_shadow_primitive", false, 's', 's', 'p', false, 1, false},
-        {"sit_row5_shadow_shaded", false, 's', 's', 's', true, 1, false},
+        {"sit_row5_shadow_shaded", false, 's', 's', 's', true, 1, false, false, true}, // sit_transmit's rays hit itself: a nested transmission()
         {"sit_row8_displace", true, 's', 's', 'p', true, 0, true},
         // spec 029 (P-Q5): a REYES frame whose grid traces a reflection (a row 4 hit, not row 1), under each specularhitmode ...
         {"sit_row4_secondary_raster_shaded", true, 's', 's', 'p', true, 1, false},

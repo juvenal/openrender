@@ -88,6 +88,10 @@ const unsigned int VALID_OPTION_BLOCKS = RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK
 
 // This is the blocks that attributes can be changed
 const unsigned int VALID_ATTRIBUTE_BLOCKS = RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ARCHIVE_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_OBJECT_BLOCK | RENDERMAN_MOTION_BLOCK | RENDERMAN_RESOURCE_BLOCK;
+// Spec 035: the Bxdf statement is checked with its own mask, the attribute blocks without ObjectBegin (Q-R4): RISpec 3.2 section 5.10 allows no
+// shader or attribute assignment inside an object definition, so check() refuses it there as any out-of-block request. RiSurface and
+// RiAttribute keep VALID_ATTRIBUTE_BLOCKS (an older deviation, not 035's).
+const unsigned int VALID_BXDF_BLOCKS = VALID_ATTRIBUTE_BLOCKS & ~RENDERMAN_OBJECT_BLOCK;
 
 // This is the blocks that xforms can be changed
 const unsigned int VALID_XFORM_BLOCKS = RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ARCHIVE_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_OBJECT_BLOCK | RENDERMAN_MOTION_BLOCK | RENDERMAN_RESOURCE_BLOCK;
@@ -107,6 +111,8 @@ static int frameBegin = 0;
 static int frameEnd = 0;
 static int frameStep = 0;
 static int ignoreFrame = FALSE;
+static int colorSamples = 3;      // The ColorSamples count of the frame being read: the floats of a Color or Opacity
+static int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd restores
 static int currentBlock = 0;
 static int allowedCommands = RENDERMAN_ALL_BLOCKS;
 static int archiveNesting = 0;
@@ -348,6 +354,9 @@ RiBegin(RtToken name) {
         return;
     }
 
+    colorSamples = 3;
+    savedColorSamples = 3;
+
     // Set for the CRibOut branches below; used to bootstrap
     // globalArena/declarations around the .orenderrc ribParse()
     // call further down, since CRibOut never goes through beginRenderer().
@@ -504,6 +513,9 @@ RiEnd(void) {
 
     currentBlock = blocks.pop();
 
+    colorSamples = 3;
+    savedColorSamples = 3;
+
     // Ditch the statics
     RiTini();
 
@@ -516,6 +528,9 @@ EXTERN(RtVoid)
 RiFrameBegin(RtInt number) {
     if (check("RiFrameBegin", RENDERMAN_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
         return;
+
+    // ColorSamples is an option: a frame restores it (frames do not nest)
+    savedColorSamples = colorSamples;
 
     if (frameRangeActive) {
         if ((number < frameBegin) || (number > frameEnd))
@@ -546,6 +561,8 @@ RiFrameEnd(void) {
     }
 
     renderMan->RiFrameEnd();
+
+    colorSamples = savedColorSamples;
 
     currentBlock = blocks.pop();
 
@@ -843,7 +860,16 @@ RiColorSamples(RtInt N, RtFloat *nRGB, RtFloat *RGBn) {
     if (check("RiColorSamples", VALID_OPTION_BLOCKS))
         return;
 
+    if (N >= 1)
+        colorSamples = N;
+
     renderMan->RiColorSamples(N, nRGB, RGBn);
+}
+
+// The ColorSamples count the RIB Color and Opacity statements take (rib.y), kept here and not read back from the
+// renderer's options: the Scene Interface knows no renderer core.
+int ribColorSamples() {
+    return colorSamples;
 }
 
 EXTERN(RtVoid)
@@ -1017,6 +1043,24 @@ RiSurfaceV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
         return;
 
     renderMan->RiSurfaceV(name, n, tokens, params);
+}
+
+EXTERN(RtVoid)
+RiBxdf(RtToken name, RtToken handle, ...) {
+    va_list args;
+
+    va_start(args, handle);
+    getArgs(args);
+    RiBxdfV(name, handle, nTokens, tokens, values);
+    va_end(args);
+}
+
+EXTERN(RtVoid)
+RiBxdfV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer params[]) {
+    if (check("RiBxdf", VALID_BXDF_BLOCKS))
+        return;
+
+    renderMan->RiBxdfV(name, handle, n, tokens, params);
 }
 
 EXTERN(RtVoid)
