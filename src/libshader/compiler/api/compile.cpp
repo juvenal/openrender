@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "api/compileLock.h"
+#include "api/detect.h"
 #include "api/diagnostics.h"
 #include "api/internal.h"
 #include "api/memoryStreams.h"
@@ -126,18 +127,17 @@ namespace {
         return status;
     }
 
-} // namespace
-
-extern "C" {
-
-OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *optionsIn, const OrRslcInput *inputIn, const OrRslcOutput *outputIn, OrRslcResult **out) {
+// The one pipeline behind orRslcCompile and orRslcDetectLanguage: detectOnly stops after the preprocessor and the language detection, makes no
+// object, and answers the detected level through levelOut.
+OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, const OrRslcInput *inputIn, const OrRslcOutput *outputIn, OrRslcResult **out, bool detectOnly, OrRslcLanguage *levelOut) {
+    const std::string entry = detectOnly ? "orRslcDetectLanguage" : "orRslcCompile";
     if (out == nullptr)
         return OR_STATUS_BAD_ARGUMENT;
     *out = nullptr;
     if (session == nullptr)
-        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the session is NULL");
+        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": the session is NULL");
     if (rslcapi::insideLibraryCall() || (session->active != nullptr && session->active->inCallback()))
-        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile was called from the diagnostic callback");
+        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + " was called from the diagnostic callback");
     rslcapi::CCallScope callScope;
     try {
         rslcapi::SOptions options;
@@ -148,27 +148,27 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
             return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, message);
 
         if (inputIn == nullptr || inputIn->structSize == 0)
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the input is NULL or its structSize is 0");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": the input is NULL or its structSize is 0");
         OrRslcInput input{};
         std::memcpy(&input, inputIn, inputIn->structSize < sizeof(input) ? inputIn->structSize : sizeof(input));
         OrRslcOutput output{};
         const bool pathOutput = outputIn != nullptr;
         if (pathOutput) {
             if (outputIn->structSize == 0)
-                return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the output's structSize is 0");
+                return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": the output's structSize is 0");
             std::memcpy(&output, outputIn, outputIn->structSize < sizeof(output) ? outputIn->structSize : sizeof(output));
         }
         if (input.kind != OR_RSLC_INPUT_PATH && input.kind != OR_RSLC_INPUT_MEMORY)
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the input kind is not known");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": the input kind is not known");
         if (input.kind == OR_RSLC_INPUT_PATH && (input.path == nullptr || input.path[0] == '\0'))
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: a path input needs a path");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": a path input needs a path");
         if (input.kind == OR_RSLC_INPUT_MEMORY && input.data == nullptr && input.size != 0)
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: a memory input has a size but no data");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": a memory input has a size but no data");
         if (pathOutput && output.kind != OR_RSLC_OUTPUT_MEMORY && output.kind != OR_RSLC_OUTPUT_PATH)
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: the output kind is not known");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": the output kind is not known");
         const bool toPath = pathOutput && output.kind == OR_RSLC_OUTPUT_PATH;
         if (toPath && (output.path == nullptr || output.path[0] == '\0'))
-            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcCompile: a path output needs a path");
+            return refuse(session, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, entry + ": a path output needs a path");
 
         std::unique_ptr<OrRslcResult> result(new OrRslcResult());
         rslcapi::CCollector collector(session->callback, session->callbackUser, options.maxStoredDiagnostics);
@@ -193,16 +193,12 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
 
         // what this library can produce, and what this phase supports
         const OrRslcFormat format = options.format == OR_RSLC_FORMAT_NONE ? OR_RSLC_FORMAT_RSLO : options.format;
-        if (format != OR_RSLC_FORMAT_RSLO && format != OR_RSLC_FORMAT_SLO) {
+        if (!detectOnly && format != OR_RSLC_FORMAT_RSLO && format != OR_RSLC_FORMAT_SLO) {
             say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_USAGE, "the output format " + std::to_string((int)format) + " is not one this library produces");
             return finish(OR_STATUS_UNSUPPORTED);
         }
-        if (format == OR_RSLC_FORMAT_SLO && !rslcapi::sloAvailable()) {
+        if (!detectOnly && format == OR_RSLC_FORMAT_SLO && !rslcapi::sloAvailable()) {
             say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_USAGE, "the output format .slo (LLVM bitcode) needs a library built with LLVM; this one has none");
-            return finish(OR_STATUS_UNSUPPORTED);
-        }
-        if (options.language == OR_RSLC_LANGUAGE_RSL2) {
-            say(OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_LANGUAGE, "RSL 2.0 is not supported by this library version");
             return finish(OR_STATUS_UNSUPPORTED);
         }
         SCompileScope scope;
@@ -223,11 +219,11 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         std::string compiledName;
         bool dumpIR = false;
         int compileErrors = 0, compileWarnings = 0, shaderTypeSlc = 0, finalLine = 0;
+        OrRslcLanguage level = OR_RSLC_LANGUAGE_RSL1;
+        rslcapi::SShaderFacts facts;
         std::string finalSource;
         {
             rslcapi::CFrontEndLock lock;
-            contextHolder.reset(new CScriptContext((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS));
-            CScriptContext &ctx = *contextHolder;
             // The context's source name belongs to the scanner (a #line directive frees it and makes another) and its shadeop list to the scope: this
             // guard, which runs on every path out, frees the first and lets go of the second, then destroys the context, all under the lock.
             struct SContextOwner {
@@ -287,7 +283,50 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
             if (parserStream == nullptr)
                 throw std::bad_alloc();
 
+            // the language level (R16): detection on the preprocessed text; a forced RSL 1 skips it, a forced RSL 2 needs none
+            rslcapi::SRsl2Construct construct;
+            bool constructFound = false;
+            if (options.language == OR_RSLC_LANGUAGE_RSL2)
+                level = OR_RSLC_LANGUAGE_RSL2;
+            else if (options.language == OR_RSLC_LANGUAGE_AUTO && rslcapi::detectRsl2(scope.preprocessed.data(), scope.preprocessed.size(), sourceLogical, construct)) {
+                level = OR_RSLC_LANGUAGE_RSL2;
+                constructFound = true;
+            }
+            result->language = level;
+            if (levelOut != nullptr)
+                *levelOut = level;
+            if (detectOnly) {
+                if (constructFound) { // one info record names the first construct and its line
+                    rslcapi::SDiagRecord record;
+                    record.severity = OR_RSLC_SEVERITY_INFO;
+                    record.category = OR_RSLC_CATEGORY_LANGUAGE;
+                    record.sourceName = construct.file;
+                    record.line = construct.line;
+                    record.message = "RSL 2.0 construct: " + construct.phrase;
+                    record.text = construct.file + "(" + std::to_string(construct.line) + ") Info: " + record.message;
+                    collector.report(record);
+                }
+                return finish(OR_STATUS_OK);
+            }
+            if (level == OR_RSLC_LANGUAGE_RSL2 && preprocessorErrors == 0) {
+                // the refusal (O-23 for a forced level): RSL 2.0 is detected, never compiled by this library version. A preprocessor error comes first: the source
+                // is then parsed as RSL 1 below and the status is ERROR, as for any source with a preprocessor error
+                rslcapi::SDiagRecord record;
+                record.severity = OR_RSLC_SEVERITY_ERROR;
+                record.category = OR_RSLC_CATEGORY_LANGUAGE;
+                record.sourceName = constructFound ? construct.file : sourceLogical;
+                record.line = constructFound ? construct.line : 1;
+                record.message = "RSL 2.0 not supported by this library version: " + (constructFound ? construct.phrase : std::string("the language level was forced to RSL 2.0"));
+                record.text = record.sourceName + "(" + std::to_string(record.line) + ") Error: " + record.message;
+                collector.report(record);
+                ++result->errors;
+                return finish(OR_STATUS_UNSUPPORTED);
+            }
+
             // parse and build the IR
+            contextHolder.reset(new CScriptContext((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS));
+            CScriptContext &ctx = *contextHolder;
+            ctx.factsOut = &facts;
             ctx.diagSink = &collector;
             ctx.dumpIR = (options.flags & OR_RSLC_FLAG_DUMP_IR) != 0;
             ctx.suppressObject = preprocessorErrors > 0;
@@ -337,7 +376,6 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         result->warnings += (uint32_t)compileWarnings;
         result->shaderName = compiledName;
         result->shaderType = shaderTypeOf(shaderTypeSlc);
-        result->language = OR_RSLC_LANGUAGE_RSL1;
 
         if (result->aborted != OR_RSLC_ABORT_NONE || result->preprocessErrors > 0 || compileErrors > 0 || !compiled)
             return finish(OR_STATUS_ERROR);
@@ -373,6 +411,20 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
         else {
             result->object.assign(objectBytes.begin(), objectBytes.end());
         }
+        // the metadata the reader will find in this object (R15)
+        if (format == OR_RSLC_FORMAT_RSLO) {
+            rslcapi::buildRsloMetadata(facts, result->metadata);
+            result->hasMetadata = true;
+        }
+        else if (retainedModule && rslcapi::describeSlo(*retainedModule, compiledName, result->metadata)) {
+            result->hasMetadata = true;
+        }
+        if (result->hasMetadata) {
+            result->defaultStringViews.resize(result->metadata.parameters.size());
+            for (size_t k = 0; k < result->metadata.parameters.size(); ++k)
+                for (const std::string &text : result->metadata.parameters[k].defaultStrings)
+                    result->defaultStringViews[k].push_back(text.c_str());
+        }
         result->format = format;
         result->hasJitEntry = format == OR_RSLC_FORMAT_SLO ? 1 : 0;
         return finish(OR_STATUS_OK);
@@ -385,18 +437,19 @@ OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *
     }
 }
 
+} // namespace
+
+extern "C" {
+
+OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *optionsIn, const OrRslcInput *inputIn, const OrRslcOutput *outputIn, OrRslcResult **out) {
+    return runPipeline(session, optionsIn, inputIn, outputIn, out, false, nullptr);
+}
+
 OR_RSLC_API OrStatus orRslcDetectLanguage(OrRslcSession *session, const OrRslcOptions *options, const OrRslcInput *input, OrRslcLanguage *level, OrRslcResult **out) {
-    (void)options;
-    (void)input;
     if (out == nullptr || level == nullptr)
         return OR_STATUS_BAD_ARGUMENT;
-    *out = nullptr;
     *level = OR_RSLC_LANGUAGE_AUTO;
-    if (session == nullptr)
-        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcDetectLanguage: the session is NULL");
-    if (rslcapi::insideLibraryCall() || (session->active != nullptr && session->active->inCallback()))
-        return refuse(nullptr, out, OR_STATUS_BAD_ARGUMENT, OR_RSLC_CATEGORY_USAGE, "orRslcDetectLanguage was called from the diagnostic callback");
-    return refuse(session, out, OR_STATUS_UNSUPPORTED, OR_RSLC_CATEGORY_USAGE, "language detection is not available in this library version");
+    return runPipeline(session, options, input, nullptr, out, true, level);
 }
 
 } // extern "C"

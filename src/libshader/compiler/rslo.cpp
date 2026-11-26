@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "api/diagnostics.h"
+#include "api/metadata.h"
 #include "common/rsloFormat.h"
 #include "irBuilder.h"
 #include "opcodes.h" // This file holds the constant strings
@@ -1659,6 +1660,9 @@ void CScriptContext::writeCode(FILE *out) {
     }
 
     // Print the parameters
+    if (factsOut != nullptr)
+        rslcapi::collectFacts(*this, *factsOut);
+
     fprintf(out, "#!parameters:\n");
     for (cVariable = variables->first(); cVariable != nullptr; cVariable = variables->next()) {
         if (cVariable->type & SLC_PARAMETER) {

@@ -83,7 +83,8 @@ class CFunctionPrototype; // A function prototype
 class CScriptContext;     // The main shader context. Holds everything
 
 namespace rslcapi {
-    class IDiagSink; // api/diagnostics.h
+    class IDiagSink;    // api/diagnostics.h
+    struct SShaderFacts; // api/metadata.h
 }
 
 // Thrown by CScriptContext::fatal() (spec 043, FR-019): the compile is over, no object exists, and the caller's next compile
@@ -445,6 +446,10 @@ class CScriptContext {
         // the optimized IRModule in lastCompiledModule so the caller can emit .slo.
         bool emitJIT = false;
         std::unique_ptr<IRModule> lastCompiledModule; // populated when emitJIT == true
+
+        // Spec 043 (FR-022): when set, writeCode() records the shader's parameters here at the moment it prints the .rslo "#!parameters:" section, the
+        // state both formats describe (a later pass makes the parameters uniform and restores them, so the facts are not read from the finished context).
+        rslcapi::SShaderFacts *factsOut = nullptr;
 };
 
 // thread_local: each compiler thread owns its own context pointer.

@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "api/diagnostics.h"
+#include "api/metadata.h"
 #include "public/RSLCompile.h"
 
 struct IRModule;
@@ -53,6 +54,10 @@ namespace rslcapi {
     // `sink` (category emit; the IR dump of OR_RSLC_FLAG_DUMP_IR, category internal). False when the emitter fails.
     bool emitSlo(const IRModule &module, const std::string &shaderName, bool dumpIR, std::string &bitcode, IDiagSink &sink);
 
+    // The metadata the .slo reader reports for the module emitSlo wrote: from the module's own parameter list, its version and its used-parameters mask.
+    // False in an image without the .slo emitter.
+    bool describeSlo(const IRModule &module, const std::string &shaderName, openrender::shading::ShaderMetadata &out);
+
 } // namespace rslcapi
 
 struct OrRslcSession {
@@ -74,6 +79,9 @@ struct OrRslcResult {
         int32_t hasJitEntry = 0;
         uint32_t errors = 0, warnings = 0, dropped = 0, preprocessErrors = 0;
         std::vector<rslcapi::SDiagRecord> diagnostics;
+        bool hasMetadata = false;                    // set when an object was produced (the metadata is then the reader's view of it)
+        openrender::shading::ShaderMetadata metadata; // the C mirror's strings and arrays point into this
+        std::vector<std::vector<const char *>> defaultStringViews; // one per parameter: the pointers orRslcResultParameter hands out
 };
 
 #endif

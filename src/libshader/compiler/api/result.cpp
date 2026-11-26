@@ -108,22 +108,68 @@ OR_RSLC_API OrStatus orRslcFormatDiagnostic(const OrRslcDiagnostic *diagnostic, 
     return OR_STATUS_OK;
 }
 
-// Compile-time metadata arrives with Phase 5; until then no result carries any.
+// Compile-time metadata (Phase 5): the reader's view of the object this compile produced. A compile that produced no object has none: the structure says
+// NO_SHADER and nothing in it is filled.
 OR_RSLC_API OrStatus orRslcResultMetadata(const OrRslcResult *result, OrRslcShaderMetadata *out) {
     if (result == nullptr || out == nullptr || out->structSize == 0)
         return OR_STATUS_BAD_ARGUMENT;
-    out->status = OR_RSLC_METADATA_NO_SHADER;
-    return OR_STATUS_UNSUPPORTED;
+    OrRslcShaderMetadata m{};
+    m.structSize = sizeof(m);
+    m.format = m.typeName = m.name = m.formatVersion = m.languageVersion = "";
+    m.usedParameters = -1;
+    if (!result->hasMetadata) {
+        m.status = OR_RSLC_METADATA_NO_SHADER;
+    }
+    else {
+        const openrender::shading::ShaderMetadata &d = result->metadata;
+        m.status = OR_RSLC_METADATA_FOUND;
+        m.format = d.format.c_str();
+        m.typeName = d.typeName.c_str();
+        m.name = d.name.c_str();
+        m.formatVersion = d.formatVersion.c_str();
+        m.languageVersion = d.languageVersion.c_str();
+        m.usedParameters = d.usedParameters;
+        m.hasJitEntry = d.hasJitEntry ? 1 : 0;
+        m.numParameters = d.parameters.size();
+        m.numLocals = d.locals.size();
+    }
+    const uint32_t n = out->structSize < sizeof(m) ? out->structSize : (uint32_t)sizeof(m);
+    std::memcpy(out, &m, n);
+    return OR_STATUS_OK;
 }
 
+namespace {
+    OrStatus fillParameter(const OrRslcResult *result, const std::vector<openrender::shading::ShaderParameterMetadata> &list, const std::vector<std::vector<const char *>> *views, size_t index, OrRslcParameter *out) {
+        if (result == nullptr || out == nullptr || out->structSize == 0 || !result->hasMetadata || index >= list.size())
+            return OR_STATUS_BAD_ARGUMENT;
+        const openrender::shading::ShaderParameterMetadata &q = list[index];
+        OrRslcParameter p{};
+        p.structSize = sizeof(p);
+        p.name = q.name.c_str();
+        p.type = (OrRslcVariableType)q.type;
+        p.typeName = q.typeName.c_str();
+        p.storage = q.storage.c_str();
+        p.arraySize = q.arraySize;
+        p.output = q.output ? 1 : 0;
+        p.space = q.space.c_str();
+        p.defaultFloats = q.defaultFloats.empty() ? nullptr : q.defaultFloats.data();
+        p.numDefaultFloats = q.defaultFloats.size();
+        p.defaultStrings = (views != nullptr && index < views->size() && !(*views)[index].empty()) ? (*views)[index].data() : nullptr;
+        p.numDefaultStrings = q.defaultStrings.size();
+        p.hasTypedDefault = q.hasTypedDefault ? 1 : 0;
+        p.defaultText = q.defaultText.c_str();
+        const uint32_t n = out->structSize < sizeof(p) ? out->structSize : (uint32_t)sizeof(p);
+        std::memcpy(out, &p, n);
+        return OR_STATUS_OK;
+    }
+} // namespace
+
 OR_RSLC_API OrStatus orRslcResultParameter(const OrRslcResult *result, size_t index, OrRslcParameter *out) {
-    (void)index;
-    return (result == nullptr || out == nullptr) ? OR_STATUS_BAD_ARGUMENT : OR_STATUS_UNSUPPORTED;
+    return result == nullptr ? OR_STATUS_BAD_ARGUMENT : fillParameter(result, result->metadata.parameters, &result->defaultStringViews, index, out);
 }
 
 OR_RSLC_API OrStatus orRslcResultLocal(const OrRslcResult *result, size_t index, OrRslcParameter *out) {
-    (void)index;
-    return (result == nullptr || out == nullptr) ? OR_STATUS_BAD_ARGUMENT : OR_STATUS_UNSUPPORTED;
+    return result == nullptr ? OR_STATUS_BAD_ARGUMENT : fillParameter(result, result->metadata.locals, nullptr, index, out);
 }
 
 OR_RSLC_API void orRslcResultRelease(OrRslcResult *result) {
