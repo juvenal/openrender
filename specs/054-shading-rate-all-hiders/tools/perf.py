@@ -40,7 +40,7 @@ def default_scenes():
     return scenes + sorted(set(extra))
 
 
-def one_run(scene, threads):
+def one_run(scene, threads, cells=False):
     scratch = tempfile.mkdtemp(prefix="054-perf-")
     try:
         src = os.path.join(ROOT, scene)
@@ -50,6 +50,9 @@ def one_run(scene, threads):
                 os.symlink(os.path.join(sdir, entry), os.path.join(scratch, entry))
         rib = os.path.join(scratch, "perf-" + os.path.basename(src))
         shutil.copyfile(src, rib)
+        if cells:
+            text = open(rib).read()
+            open(rib, "w").write(text.replace("WorldBegin\n", 'Option "shadingrate" "string camerahits" ["cells"]\nWorldBegin\n', 1))
         if sys.platform == "darwin":
             timer = ["/usr/bin/time", "-l"]
         else:
@@ -80,11 +83,12 @@ def main():
     ap.add_argument("--scenes", nargs="*")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--cells", action="store_true", help="render each scene with Option \"shadingrate\" \"camerahits\" \"cells\" added before WorldBegin (spec 054 Phase 4)")
     args = ap.parse_args()
     scenes = args.scenes or default_scenes()
     rows = []
     for s in scenes:
-        runs = [one_run(s, args.threads) for _ in range(args.repeat)]
+        runs = [one_run(s, args.threads, args.cells) for _ in range(args.repeat)]
         wall = min(r[0] for r in runs)
         user = min(r[1] for r in runs)
         rss = min(r[2] for r in runs)

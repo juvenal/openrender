@@ -17,7 +17,9 @@
  */
 #include "cellShading.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 #include "common/rendererc.h"
@@ -25,6 +27,7 @@
 #include "geometryFrame.h"
 #include "hider.h"
 #include "object.h"
+#include "options.h"
 #include "ray.h"
 
 namespace {
@@ -135,8 +138,11 @@ CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object)
         cells->layout.finish();
         cells->dicable = !cells->layout.leaves().empty();
         if (cells->dicable) {
-            cells->entries.reserve(cells->layout.leaves().size());
-            for (size_t i = 0; i < cells->layout.leaves().size(); i++)
+            // INTERIM (the shutter test of the plan, Q2): a frame samples motion when it has an open shutter and the hider samples it. Phase 5 replaces
+            // this test, for reyes and raytrace, with the frame's "static for shading" value
+            cells->numTimes = (geometryFrame().flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 ? kCellTimeStrata + 1 : 1;
+            cells->entries.reserve(cells->layout.leaves().size() * cells->numTimes);
+            for (size_t i = 0; i < cells->layout.leaves().size() * cells->numTimes; i++)
                 cells->entries.emplace_back(new Entry());
         }
         stats.numCellLayouts++;
@@ -147,13 +153,15 @@ CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object)
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellShader
 // Method				:	ensure
-// Description			:	Shade a leaf's grid at time 0 once and keep its vertex outputs
+// Description			:	Shade a leaf's grid at one time stratum once and keep its vertex outputs
 // Return Value			:	-
 // Comments				:	An acquire load of the state first; else lock, check again, shade in a state of its own, store, release-store Ready, unlock
 //							(the pattern of GitHub #127). Grid shading traces only rays of depth 1 and above, which never take this path, so a
-//							thread never waits on an entry while it holds another.
-void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leafIndex) {
-    Entry &entry = *cells.entries[leafIndex];
+//							thread never waits on an entry while it holds another. Time index 0 shades with the start-of-shutter sample and the cell rule's keys
+//							as REYES does; the last stratum with the end-of-shutter sample; every stratum from 1 on takes the keys cellKey(id, u, v, k, frame, seed) and
+//							the batch key mix(cellKey(id, u0, v0, k, ...).full, 0xBA7C4, k), set by the hider (NQ3: one scheme for all the strata after the first)
+void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leafIndex, int timeIndex) {
+    Entry &entry = *cells.entries[(size_t)leafIndex * cells.numTimes + timeIndex];
     if (entry.state.load(std::memory_order_acquire) == 1)
         return;
 
@@ -166,7 +174,31 @@ void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, i
     const int numVertices = (leaf.udiv + 1) * (leaf.vdiv + 1);
 
     void *saved = hider.saveShadingState();
-    hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, 0.0f, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+    unsigned int parameters = PARAMETER_P;
+    if (timeIndex == 0)
+        parameters |= PARAMETER_BEGIN_SAMPLE;
+    else if (timeIndex == kCellTimeStrata && piece->moving())
+        parameters |= PARAMETER_END_SAMPLE; // only a moving object has an end-of-shutter sample (a static one has no second key frame: REYES asks only when RASTER_MOVING)
+    const float time = (float)timeIndex / (float)kCellTimeStrata;
+
+    if (timeIndex == 0) {
+        hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, 0.0f, parameters, FALSE);
+    }
+    else {
+        const openrender::sampling::CSamplingConfig &sampling = hider.shadingContext().samplingConfig();
+        CShadingState *state = hider.shadingContext().currentShadingState;
+        hider.shadeGridVertices(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, time, parameters, FALSE, [&]() {
+            // The vertex parameters are written: the keys are the hider's (the shading takes them as a ray hit's, pointKeysFromRays)
+            const float *u = state->varying[VARIABLE_U];
+            const float *v = state->varying[VARIABLE_V];
+            for (int j = 0; j < numVertices; j++)
+                state->pointKeys[j] = openrender::sampling::cellKey(piece->stableId, u[j], v[j], (uint32_t)timeIndex, sampling.frame, sampling.seed);
+            state->batchKey = openrender::sampling::detail::mix(openrender::sampling::cellKey(piece->stableId, u[0], v[0], (uint32_t)timeIndex, sampling.frame, sampling.seed).full,
+                                                                 0xBA7C4ull, (uint64_t)timeIndex);
+            state->pointKeysFromRays = TRUE;
+        });
+        state->pointKeysFromRays = FALSE;
+    }
 
     float **varying = hider.varyings();
     entry.data.resize((size_t)numVertices * stride);
@@ -252,13 +284,26 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         stats.numCellFallbackHits += n;
     }
 
-    // 3. The grids the cell hits need, shaded once each
+    // 3. The grids the cell hits need, shaded once each: the hit's time picks the stratum k = min(floor(t K), K - 1) and the next one, and the weight f = t K - k
+    std::vector<int> stratum(numHits, 0);
+    std::vector<float> weight(numHits, 0.0f);
     for (int i = 0; i < numHits; i++)
-        if (inCell[i])
-            ensure(hider, object, *cells, hits[i].leaf);
+        if (inCell[i]) {
+            if (cells->numTimes > 1) {
+                const float x = rays[i]->time * (float)kCellTimeStrata;
+                const int k = std::min((int)std::floor(x), kCellTimeStrata - 1);
+                stratum[i] = std::max(k, 0);
+                weight[i] = std::min(std::max(x - (float)stratum[i], 0.0f), 1.0f);
+                ensure(hider, object, *cells, hits[i].leaf, stratum[i]);
+                ensure(hider, object, *cells, hits[i].leaf, stratum[i] + 1);
+            }
+            else
+                ensure(hider, object, *cells, hits[i].leaf, 0);
+        }
 
-    // 4. Write back, in ray order: a cell hit's blend over its four corners, a fallback hit's own values
+    // 4. Write back, in ray order: a cell hit's blend over its four corners at its two strata, a fallback hit's own values
     size_t nextFallback = 0;
+    std::vector<float> value(stride);
     for (int i = 0; i < numHits; i++) {
         float *ci = varying[VARIABLE_CI] + 3 * (size_t)i;
         float *oi = varying[VARIABLE_OI] + 3 * (size_t)i;
@@ -275,41 +320,40 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         }
 
         const CCellHit &hit = hits[i];
-        const Entry &entry = *cells->entries[hit.leaf];
-        const float *d[4];
-        for (int k = 0; k < 4; k++)
-            d[k] = entry.data.data() + (size_t)hit.corner[k] * stride;
 
-        if (constant) {
-            // ShadingInterpolation "constant": the colour of the quad's (i, j) corner, as REYES does (GitHub #204)
-            memcpy(ci, d[0], 3 * sizeof(float));
-            memcpy(oi, d[0] + 3, 3 * sizeof(float));
-            const float *c = d[0] + 6;
-            for (const SChannel &channel : channels) {
-                memcpy(varying[channel.outType] + (size_t)i * channel.chanSamples, c, channel.chanSamples * sizeof(float));
-                c += channel.chanSamples;
-            }
-            continue;
-        }
-
-        // The bilinear blend as lerps over the quad's local coordinates (s along u, r along v): equal corner values blend to exactly that value
+        // The spatial value of one float of an entry: the colour of the quad's (i, j) corner under ShadingInterpolation "constant" (as REYES does, GitHub #204),
+        // else the bilinear blend as lerps over the quad's local coordinates (s along u, r along v): equal corner values blend to exactly that value
         // (a - a is zero), so a constant colour or opacity is not moved by the interpolation
-        const float s = hit.s, r = hit.r;
-        auto blend = [&](int k) {
-            const float top = d[0][k] + s * (d[1][k] - d[0][k]);
-            const float bottom = d[2][k] + s * (d[3][k] - d[2][k]);
-            return top + r * (bottom - top);
+        auto spatial = [&](const Entry &entry, int idx) {
+            const float *base = entry.data.data() + idx;
+            if (constant)
+                return base[(size_t)hit.corner[0] * stride];
+            const float *d0 = base + (size_t)hit.corner[0] * stride, *d1 = base + (size_t)hit.corner[1] * stride;
+            const float *d2 = base + (size_t)hit.corner[2] * stride, *d3 = base + (size_t)hit.corner[3] * stride;
+            const float top = *d0 + hit.s * (*d1 - *d0);
+            const float bottom = *d2 + hit.s * (*d3 - *d2);
+            return top + hit.r * (bottom - top);
         };
-        for (int k = 0; k < 3; k++) {
-            ci[k] = blend(k);
-            oi[k] = blend(3 + k);
+
+        const Entry &first = *cells->entries[(size_t)hit.leaf * cells->numTimes + stratum[i]];
+        if (cells->numTimes == 1) {
+            for (int idx = 0; idx < stride; idx++)
+                value[idx] = spatial(first, idx);
         }
-        int offset = 6;
+        else {
+            // in time, REYES's lerp shape: x_k (1 - f) + x_(k+1) f
+            const Entry &second = *cells->entries[(size_t)hit.leaf * cells->numTimes + stratum[i] + 1];
+            const float f = weight[i];
+            for (int idx = 0; idx < stride; idx++)
+                value[idx] = spatial(first, idx) * (1.0f - f) + spatial(second, idx) * f;
+        }
+
+        memcpy(ci, value.data(), 3 * sizeof(float));
+        memcpy(oi, value.data() + 3, 3 * sizeof(float));
+        const float *c = value.data() + 6;
         for (const SChannel &channel : channels) {
-            float *dest = varying[channel.outType] + (size_t)i * channel.chanSamples;
-            for (int k = 0; k < channel.chanSamples; k++)
-                dest[k] = blend(offset + k);
-            offset += channel.chanSamples;
+            memcpy(varying[channel.outType] + (size_t)i * channel.chanSamples, c, channel.chanSamples * sizeof(float));
+            c += channel.chanSamples;
         }
     }
 }

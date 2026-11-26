@@ -858,6 +858,73 @@ namespace {
         return 0;
     }
 
+    // ---- Phase 4: motion on the raytracer, GI and crops (FR-017, FR-032, FR-040) ---------------------------------------------------------
+
+    // CellTime_Static / CellTime_Motion (FR-017): the shading times of the cell grids. A static frame (closed shutter) shades every grid at time 0 only; a frame
+    // that samples motion (an open shutter and a moving quad) shades each (grid, time) once at the strata t_k = k / 16, k = 0..16, a hit blending the two
+    // strata that bound its time (data-model.md section 6; K = 16 is kCellTimeStrata)
+    int modeTime(bool motion) {
+        Run r;
+        CHECK(render(motion ? "cell-time-motion-raytrace" : "cell-time-static-raytrace", SOptions(), r), "the scene renders");
+        std::set<uint32_t> times;
+        int twice = 0, offStrata = 0;
+        for (const auto &g : r.grids) {
+            times.insert(g.first.time);
+            twice += g.second.second != 1 ? 1 : 0;
+            const float t = fromBits(g.first.time);
+            offStrata += (t * 16.0f != std::floor(t * 16.0f) || t < 0.0f || t > 1.0f) ? 1 : 0;
+        }
+        printf("  %s: %zu grid shadings at %zu distinct shading times (first %g, last %g)\n", motion ? "motion" : "static", r.grids.size(), times.size(),
+               times.empty() ? 0.0 : fromBits(*times.begin()), times.empty() ? 0.0 : fromBits(*times.rbegin()));
+        CHECK(!r.grids.empty(), "the raytrace hider shaded cell grids");
+        CHECK(twice == 0, "each (grid, time) is shaded once");
+        CHECK(offStrata == 0, "every shading time is a stratum k / 16");
+        if (motion)
+            CHECK(times.size() == 17, "a frame that samples motion shades all 17 strata (k = 0 to 16)");
+        else
+            CHECK(times.size() == 1 && fromBits(*times.begin()) == 0.0f, "a static frame shades at time 0 only");
+        return 0;
+    }
+
+    // CellGi_RecordsAgree (FR-040): the irradiance cache that occlusion() writes while the camera hits are cell-shaded is REYES's, record for record (the file,
+    // written in the canonical order, equal byte for byte; the frame-filling quad has no grid REYES shades and the rays do not reach)
+    int modeGi() {
+        Run reyes, cells;
+        CHECK(render("cell-gi-reyes", SOptions(), reyes), "the reyes scene renders");
+        CHECK(render("cell-gi-raytrace", SOptions(), cells), "the raytrace scene renders with cells");
+        const std::string a = slurp("cell-gi-reyes.icache"), b = slurp("cell-gi-raytrace.icache");
+        printf("  gi: irradiance cache of %zu bytes with reyes, %zu bytes with raytrace cells; grids %zu and %zu\n", a.size(), b.size(), reyes.grids.size(), cells.grids.size());
+        CHECK(!a.empty() && !b.empty(), "both runs wrote an irradiance cache");
+        CHECK(!cells.grids.empty(), "the raytrace hider shaded cell grids");
+        CHECK(a == b, "the raytrace cache file equals REYES's byte for byte");
+        return 0;
+    }
+
+    // CellCrop_Equals (FR-032): a CropWindow render equals the same pixels of the full render, where the cells are the same
+    int modeCrop() {
+        Run full, window;
+        CHECK(render("cell-crop-full-raytrace", SOptions(), full), "the full frame renders");
+        CHECK(render("cell-crop-window-raytrace", SOptions(), window), "the crop window renders");
+        // This renderer writes the crop window into a frame of the full size (the pixels outside the window are not rendered): compare the window's pixels,
+        // [16, 48) x [12, 36) of the 64 x 48 frame (CropWindow 0.25 0.75 0.25 0.75), at the same coordinates
+        const int x0 = 16, x1 = 48, y0 = 12, y1 = 36;
+        size_t differing = 0, pixels = 0;
+        const bool sameSize = window.rgba.width == full.rgba.width && window.rgba.height == full.rgba.height && window.rgba.channels == full.rgba.channels && !full.rgba.data.empty();
+        for (int y = y0; sameSize && y < y1; ++y)
+            for (int x = x0; x < x1; ++x) {
+                ++pixels;
+                for (int c = 0; c < window.rgba.channels; ++c) {
+                    const size_t i = ((size_t)y * window.rgba.width + x) * window.rgba.channels + c;
+                    differing += bits(window.rgba.data[i]) != bits(full.rgba.data[i]) ? 1 : 0;
+                }
+            }
+        printf("  crop: the window render is %d x %d, the full render %d x %d; %zu of %zu window pixels' values differ; grids shaded: full %zu, window %zu\n", window.rgba.width, window.rgba.height,
+               full.rgba.width, full.rgba.height, differing, pixels * (size_t)full.rgba.channels, full.grids.size(), window.grids.size());
+        CHECK(sameSize && full.rgba.width == 64 && full.rgba.height == 48, "both renders are 64 x 48 frames");
+        CHECK(pixels > 0 && differing == 0, "the crop window's pixels equal the same pixels of the full render");
+        return 0;
+    }
+
     int modeSilhouette() {
         SOptions o;
         Run reyes, cells;
@@ -1116,6 +1183,14 @@ int main(int argc, char *argv[]) {
         rc = modeSet(argv[3]);
     else if (mode == "layout")
         rc = modeLayout();
+    else if (mode == "time-static")
+        rc = modeTime(false);
+    else if (mode == "time-motion")
+        rc = modeTime(true);
+    else if (mode == "gi")
+        rc = modeGi();
+    else if (mode == "crop")
+        rc = modeCrop();
     else if (mode == "one-hit")
         rc = modeOneHit();
     else if (mode == "foot-width")

@@ -234,6 +234,12 @@ cell_shading_test(CellShade_AovChannels aov)
 cell_shading_test(CellFoot_Width foot-width $<TARGET_FILE:implicit_moving_sphere> $<TARGET_FILE:dlo_sphere>)
 cell_shading_test(CellShade_OneHitPerPixel one-hit)
 cell_shading_test(CellFoot_Deriv foot-deriv)
+include(${CMAKE_CURRENT_SOURCE_DIR}/emittermotion.cmake) # T077: spec 057's emitter-motion probes on the cells copy of the scene
+# ---- Phase 4 (tasks.md T075, T076): the time strata, the GI cache and the crop ----
+cell_shading_test(CellTime_Static time-static)
+cell_shading_test(CellTime_Motion time-motion)
+cell_shading_test(CellGi_RecordsAgree gi)
+cell_shading_test(CellCrop_Equals crop)
 cell_shading_test(CellFoot_SecondaryUnchanged foot-secondary)
 cell_shading_test(CellMap_LayoutEqualsReyes layout)
 cell_shading_test(CellRate_CountsIndependentOfSamples rate)

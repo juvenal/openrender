@@ -58,6 +58,10 @@ class CCellDicer : public IDicer {
         const CSurface *root;
 };
 
+// The time strata of a frame that samples motion (research R4, data-model.md section 6): a grid is shaded at t_k = k / kCellTimeStrata, k = 0 to kCellTimeStrata
+// (kCellTimeStrata + 1 shadings), and a hit at time t blends the two strata that bound it. A frame that does not sample motion shades each grid once, at time 0.
+constexpr int kCellTimeStrata = 16;
+
 // A test seam (spec 054, Phase 3): called once per per-hit fallback shade call of a camera hit with the scale the fallback applies to the rays' differentials
 // (1: none) and the number of hits shaded. Null in production; only tests install one.
 typedef void (*CellFallbackScaleObserver)(float scale, int numHits);
@@ -96,12 +100,13 @@ class CCellShader {
                 std::once_flag built;
                 CCellLayout layout;
                 bool dicable = false;
-                std::vector<std::unique_ptr<Entry>> entries; // per leaf, time index 0
+                int numTimes = 1;                            // 1 (a frame that does not sample motion) or kCellTimeStrata + 1
+                std::vector<std::unique_ptr<Entry>> entries; // leaf * numTimes + time index
                 std::vector<CSurface *> held;                // the surfaces the capture attach()ed
         };
 
         SurfaceCells *cellsOf(CHider &hider, CSurface *object);
-        void ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf);
+        void ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf, int timeIndex);
 
         static const int kShards = 64;
         struct Shard {

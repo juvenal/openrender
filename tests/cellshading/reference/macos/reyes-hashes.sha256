@@ -17,7 +17,7 @@ d98a7a0a560f578515d0e0a5477eb875331e95fbc3bcc85ba101971801ca7dc9  examples/rib/t
 0fe19e7b4b641100e25117a58e76fa7a3471e773701fd81b237e9fcaafbd7e40  examples/rib/tests/blobby-tube-zbuffer.rib/blobby-tube-zbuffer.tif
 cf99875f7e0a6dbc1bea39d70d635852ebdd211db1decfc40bbbce7f8407d9c2  examples/rib/tests/blobby-motion-translate-reyes.rib/blobby-motion-translate-reyes.tif
 6807f33859432296bf35e6afc3be8212aa2a82f19456fb82c6e128e4e1776499  examples/rib/tests/blobby-motion-grow-zbuffer.rib/blobby-motion-grow-zbuffer.tif
-6a54bab1a9f499c9c2aafffdd9d3247e6347f48f0fcd25feb6e2b17a0db49f17  examples/rib/tests/csg-hero-displaced-reyes.rib/csg-hero-displaced-reyes.tif
+618e14689baa86527b98d8a4f265909c05ceb58cc153a834e630093c1ed918b6  examples/rib/tests/csg-hero-displaced-reyes.rib/csg-hero-displaced-reyes.tif
 0a363321f3d75c8acd5b4357e4f3a47667224927bd523a24056ffa78e4977c06  examples/rib/tests/csg-coincident-union-zbuffer.rib/csg-coincident-union-zbuffer.tif
 1f32113eb223d64e21b0084933004117ca4f030016f6e0a0eae30500b89096d4  examples/rib/tests/csg-motion-torus-solid-reyes.rib/csg-motion-torus-solid-reyes.tif
 f5d3782344bac12c8531f69fa0eebb1c5aeed18732c0f407de044bf63d0d6a39  examples/rib/tests/torus-reyes.rib/torus-reyes.tif

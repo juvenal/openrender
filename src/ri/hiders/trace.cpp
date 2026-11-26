@@ -212,8 +212,8 @@ void CHider::traceGroups(CRayBundle *bundle) {
 
                         // The raytrace hider's camera hits are shaded on the REYES grids of the surface (spec 054, contracts/cell-shading.md section 3)
                         // when the frame asks for it; every other bundle and every other frame takes the per-hit path, unchanged.
-                        // TEMP-054-Q16: Phase 2 shades static frames only: a frame that samples motion keeps per-hit shading until Phase 4
-                        if (bundle == cellBundle && cellShader != nullptr && openrender::frameParams().cameraHits == CameraHitShading::Cells && (geometryFrame().flags & OPTIONS_FLAGS_SAMPLEMOTION) == 0)
+                        // The cell shading of a frame that samples motion shades the time strata (CCellShader, kCellTimeStrata)
+                        if (bundle == cellBundle && cellShader != nullptr && openrender::frameParams().cameraHits == CameraHitShading::Cells)
                             cellShader->shadeHits(*this, shadingGroups->object, numShading, shadingGroups->rays, varying);
                         else
                             shadingGroups->object->shade(*this, numShading, shadingGroups->rays);
