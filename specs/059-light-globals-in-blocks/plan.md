@@ -179,7 +179,7 @@ Each phase ends with `ctest -L architecture` and a pause for the maintainer's re
 3. **Emitter and IR passes (US6; FR-014 to FR-016, FR-022, FR-024, FR-025).** Tests first on hand-built modules.
    - R8: emitter error.
    - R10: `irOperandOutputs()`, then UniformLifting on it (bytes unchanged).
-   - LICM and CSE.
+   - LICM and CSE; **and (ruling Q7, FR-026, R14) LICM itself, which hoists nothing today: fix `licmFn` to hoist a loop-invariant pure instruction out of the light constructs and `for`/`while` under the five soundness conditions of R14, tests first (the restored scaffold control and one positive and one negative case per condition), mutation runs, and an inventory that lists every shader that moves.**
    - R9: first the corrected `else` depth (FR-025, ruling Q6, with its IR test), then ConstFold boundaries for the light constructs and `gather`
      (FR-015, FR-024) under the corrected rule, and the operand rule through `irOperandOutputs()` (FR-022); an inventory after each step
      attributes every moved shader to one rule.

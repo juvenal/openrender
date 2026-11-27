@@ -1,0 +1,288 @@
+--- src/libshader/compiler/passes/passCSE.cpp	2026-11-26 11:51:18
++++ passCSE.cpp (prototype)	2026-11-27 10:39:39
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "passCSE.h"
++#include <algorithm>
+ 
+ // -------------------------------------------------------------------------
+ // isPure: opcodes safe for both CSE and LICM
+@@ -61,6 +62,10 @@
+ 
+ // static
+ bool CCSEPass::isLoopBegin(const std::string &opcode) {
++#ifdef LICM_FOR
++    if (opcode == "forbegin")
++        return true;
++#endif
+     return opcode == "illuminance" || opcode == "illuminate" || opcode == "solar";
+ }
+ 
+@@ -72,6 +77,8 @@
+         return "endilluminate";
+     if (begin == "solar")
+         return "endsolar";
++    if (begin == "forbegin")
++        return "forend";
+     return "";
+ }
+ 
+@@ -245,134 +252,187 @@
+         for (int i = 0; i < static_cast<int>(fn.blocks[b].instrs.size()); ++i)
+             flat.push_back({b, i});
+     return flat;
++}
++
++namespace {
++bool isMessageBuiltin(const std::string &opcode) {
++    static const char *const names[] = {"surface", "displacement", "atmosphere", "incident", "opposite", "attribute", "option", "rendererinfo", "textureinfo", "lightsource"};
++    for (const char *n : names)
++        if (opcode == n)
++            return true;
++    return false;
+ }
+ 
++// irOperandOutputs: the rule of CUniformLiftingPass::collectGatherOutputs (spec 059 R10)
++void operandOutputs(const IRInstr &instr, std::vector<std::string> &out) {
++    if (isMessageBuiltin(instr.opcode)) {
++        if (instr.operands.size() > 1)
++            out.push_back(instr.operands.back().token);
++        return;
++    }
++    size_t first;
++    if (instr.opcode == "gatherHeader")
++        first = 6;
++    else if (instr.opcode == "occlusion" || instr.opcode == "indirectdiffuse")
++        first = 4;
++    else
++        return;
++    for (size_t i = first; i < instr.operands.size(); i += 2)
++        out.push_back(instr.operands[i].token);
++}
++
++bool isLightBegin(const std::string &op) { return op == "illuminance" || op == "illuminate" || op == "solar"; }
++
++bool isNameToken(const IROperand &op) { return !(op.isLiteral() || op.isQuoted() || op.isLabel()); }
++} // namespace
++
+ // static
+ bool CCSEPass::licmFn(IRFunction &fn, const IRModule &mod) {
+     bool anyHoisted = false;
+ 
+-    // Repeat: hoist one instruction at a time then rebuild the flat index.
+-    // This is O(n²) in the number of hoistable instructions, which is
+-    // acceptable given typical RSL shader sizes.
+     bool hoisted;
+     do {
+         hoisted = false;
+ 
+         const std::vector<FlatPos> flat = buildFlat(fn);
+         const int N = static_cast<int>(flat.size());
++        auto at = [&](int k) -> IRInstr & { return fn.blocks[flat[k].b].instrs[flat[k].i]; };
+ 
+         for (int f = 0; f < N; ++f) {
+-            const IRInstr &loopBeginInstr =
+-                fn.blocks[flat[f].b].instrs[flat[f].i];
+-            if (!isLoopBegin(loopBeginInstr.opcode))
++            const IRInstr &beginInstr = at(f);
++            if (!isLoopBegin(beginInstr.opcode))
+                 continue;
+ 
+-            const std::string endOp = loopEndOpcode(loopBeginInstr.opcode);
++            const std::string endOp = loopEndOpcode(beginInstr.opcode);
+ 
+-            // Find matching loop-end, tracking nesting depth.
++            // matching end: same-kind nesting only
+             int depth = 1;
+             int g = f + 1;
+             while (g < N) {
+-                const IRInstr &cur =
+-                    fn.blocks[flat[g].b].instrs[flat[g].i];
+-                if (isLoopBegin(cur.opcode))
++                const IRInstr &cur = at(g);
++                if (cur.opcode == beginInstr.opcode)
+                     ++depth;
+                 if (cur.opcode == endOp && --depth == 0)
+                     break;
+                 ++g;
+             }
+             if (g >= N)
+-                continue; // unmatched loop — leave alone
++                continue;
+ 
+-            // Collect the set of variables defined inside the loop body
+-            // (flat[f+1] to flat[g-1]).
++            // what the loop defines
+             std::unordered_set<std::string> loopDefs;
++            std::unordered_map<std::string, int> resultCount;
++            bool lightInside = isLightBegin(beginInstr.opcode);
+             for (int h = f + 1; h < g; ++h) {
+-                const IRInstr &instr =
+-                    fn.blocks[flat[h].b].instrs[flat[h].i];
+-                if (instr.hasResult())
++                const IRInstr &instr = at(h);
++                if (instr.hasResult()) {
+                     loopDefs.insert(instr.result);
++                    ++resultCount[instr.result];
++                }
++                std::vector<std::string> outs;
++                operandOutputs(instr, outs);
++                for (const std::string &o : outs) {
++                    loopDefs.insert(o);
++                    resultCount[o] += 2; // written through an operand: never "defined once by the candidate"
++                }
++                if (isLightBegin(instr.opcode))
++                    lightInside = true;
+             }
+ 
+-            // Find the first invariant instruction in the loop body.
+-            // (We hoist one per outer iteration, then rebuild.)
+-            for (int h = f + 1; h < g; ++h) {
+-                const FlatPos &pos = flat[h];
+-                IRInstr &instr = fn.blocks[pos.b].instrs[pos.i];
++            // nesting depth of each instruction of the range
++            std::vector<int> relDepth(g - f - 1, 0);
++            {
++                int d = 0;
++                for (int h = f + 1; h < g; ++h) {
++                    relDepth[h - f - 1] = d;
++                    const std::string &op = at(h).opcode;
++                    if (op == "if" || op == "forbegin" || isLightBegin(op) || op == "gather")
++                        ++d;
++                    else if (op == "endif" || op == "forend" || op == "endilluminance" || op == "endilluminate" || op == "endsolar" || op == "gatherEnd")
++                        --d;
++                }
++            }
+ 
+-                if (!instr.hasResult())
++            for (int h = f + 1; h < g; ++h) {
++                IRInstr &instr = at(h);
++                if (!instr.hasResult() || !isPure(instr.opcode) || instr.callSite != -1)
+                     continue;
+-                if (!isPure(instr.opcode))
++                if (instr.opcode == "setxcomp" || instr.opcode == "setycomp" || instr.opcode == "setzcomp")
++                    continue;
++                if (relDepth[h - f - 1] != 0)
+                     continue;
+ 
+-                // Do not hoist an instruction whose result variable is also
+-                // defined (re-assigned) elsewhere inside the loop body.
+-                // Example: in a light shader "vuvector Cl tmp" is invariant
+-                // w.r.t. its operands, but Cl IS the loop output and must stay
+-                // inside the loop body.  Similarly, a temporary that is reused
+-                // as a loop-varying result (e.g. temporary_7 = length(L)) must
+-                // not have its pre-loop definition hoisted since the loop would
+-                // overwrite it on the first iteration and subsequent consumers
+-                // would read the wrong value.
+-                if (loopDefs.count(instr.result))
++                const std::string R = instr.result;
++                if (resultCount[R] != 1)
+                     continue;
+-
+-                // Also skip known light-loop output variables (Cl, L, Ol)
+-                // even if they are not yet in loopDefs (they may only appear
+-                // as results of the loop-end machinery outside the body range).
+-                if (isLoopBoundVar(instr.result, mod))
++                const IRVarInfo *vi = mod.findVar(R);
++                if (!vi || vi->isGlobal() || vi->isParameter() || vi->isOutput() || vi->isArray())
+                     continue;
++                if (isLoopBoundVar(R, mod))
++                    continue;
+ 
+-                // Check operand invariance.
+-                bool invariant = true;
++                bool ok = true;
+                 for (const IROperand &op : instr.operands) {
+-                    if (op.isLiteral() || op.isQuoted() || op.isLabel())
++                    if (!isNameToken(op))
+                         continue;
+-                    // Defined inside the loop → varying.
+-                    if (loopDefs.count(op.token)) {
+-                        invariant = false;
++                    if (op.token == R || loopDefs.count(op.token) || (lightInside && isLoopBoundVar(op.token, mod))) {
++                        ok = false;
+                         break;
+                     }
+-                    // Known light-loop-bound built-in → varying.
+-                    if (isLoopBoundVar(op.token, mod)) {
+-                        invariant = false;
+-                        break;
+-                    }
+                 }
+-                if (!invariant)
++                if (!ok)
+                     continue;
+ 
+-                // Hoist: copy the instruction, then erase from loop body,
+-                // then insert before the loop-begin instruction.
+-                IRInstr copy = instr;
++                // not read before its definition in the range
++                for (int k = f + 1; k < h && ok; ++k)
++                    for (const IROperand &op : at(k).operands)
++                        if (op.token == R)
++                            ok = false;
++                if (!ok)
++                    continue;
+ 
+-                // Erase from current position.
+-                fn.blocks[pos.b].instrs.erase(
+-                    fn.blocks[pos.b].instrs.begin() + pos.i);
++                // not referenced outside the loop body (either function)
++                auto mentions = [&](const IRInstr &x) {
++                    if (x.result == R)
++                        return true;
++                    for (const IROperand &op : x.operands)
++                        if (op.token == R)
++                            return true;
++                    return false;
++                };
++                for (const IRFunction *F : {&mod.initFn, &mod.codeFn}) {
++                    if (F == &fn) {
++                        for (int k = 0; k < N && ok; ++k)
++                            if ((k <= f || k >= g) && mentions(at(k)))
++                                ok = false;
++                    }
++                    else {
++                        for (const IRBlock &blk : F->blocks)
++                            for (const IRInstr &x : blk.instrs)
++                                if (mentions(x))
++                                    ok = false;
++                    }
++                }
++                if (!ok)
++                    continue;
+ 
+-                // Insert before the loop-begin instruction.
+-                // After the erase above, if the loop-begin is in the same
+-                // block and at a higher index, its index shifts down by one.
++                // hoist before the loop-begin instruction
++                IRInstr copy = instr;
++                const FlatPos pos = flat[h];
++                fn.blocks[pos.b].instrs.erase(fn.blocks[pos.b].instrs.begin() + pos.i);
+                 int lb = flat[f].b;
+                 int li = flat[f].i;
+                 if (pos.b == lb && pos.i < li)
+                     --li;
++                fn.blocks[lb].instrs.insert(fn.blocks[lb].instrs.begin() + li, copy);
+ 
+-                fn.blocks[lb].instrs.insert(
+-                    fn.blocks[lb].instrs.begin() + li, copy);
+-
+-                // The result is now defined before the loop, so remove it
+-                // from loopDefs so subsequent iterations can see it as
+-                // invariant for instructions that depend on it.
+-                loopDefs.erase(copy.result);
+-
+                 hoisted = true;
+                 anyHoisted = true;
+-                break; // rebuild flat and rescan
++                break;
+             }
+ 
+             if (hoisted)
+-                break; // restart the outer loop-scan from the top
++                break;
+         }
+     } while (hoisted);
+ 

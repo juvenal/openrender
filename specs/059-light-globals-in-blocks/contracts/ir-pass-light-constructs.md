@@ -1,6 +1,6 @@
 # Contract: the JIT emitter and the IR passes around light constructs (spec 059)
 
-Covers FR-014 to FR-016, FR-020, FR-022, FR-024 and US6. The IR passes run once, before both emitters, so each rule changes `.rslo` and `.slo` alike.
+Covers FR-014 to FR-016, FR-020, FR-022, FR-024, FR-025, FR-026 and US6. The IR passes run once, before both emitters, so each rule changes `.rslo` and `.slo` alike.
 
 ## E1. The JIT emitter refuses an `illuminance` it cannot lower
 
@@ -50,11 +50,22 @@ and the subtraction. This is what makes the shipped `brushedmetal` and `cel` hon
 `occlusion`'s and `indirectdiffuse`'s operands 4, 6, .... UniformLifting, LICM, CSE and ConstFold call it. Moving
 UniformLifting onto it changes no compiled byte.
 
+## P5. LICM hoists a loop-invariant pure instruction, soundly (FR-026, ruling Q7)
+
+`licmFn` hoists out of `illuminance`/`illuminate`/`solar` and `for`/`while` (`forbegin`/`forend`), to just before the loop-begin instruction, and never out of a `gather`. An instruction is hoisted only if all of these hold (research R14):
+
+1. its opcode is in `isPure`, not `setxcomp`/`setycomp`/`setzcomp`, and it has no stochastic call-site ordinal;
+2. it sits at nesting depth 0 of the loop body (not in an `if`/`else`, an inner loop or a `gather`);
+3. no operand is defined in the loop: not the result of any instruction of the range, not an output of `irOperandOutputs()` (P3), not `L`, `Cl` or `Ol` when the loop is, or contains, a light construct, not an output of a `gatherHeader` inside the loop; a builtin that reads the light globals implicitly (`diffuse`, `specular`, ...) is not pure, so it stays and keeps its dependents;
+4. its result is a local or temporary of the module (not a global, parameter, output or array), is the result of exactly one instruction of the range (this one), is not read by it or by an earlier instruction of the range, is not written through an operand in the range, and is not referenced anywhere outside the loop body.
+
+Hoisting evaluates the instruction under the loop-entry mask instead of the body's mask. Every lane that reads the result in the loop computes the same value and no other lane observes it, because the operands cannot change in the loop, the opcode is pure and cannot trap, and the result is unreferenced outside the loop (condition 4); a varying `if` inside the body makes an instruction depth 1 and keeps it in the loop (condition 2). The pass iterates: an instruction invariant for an inner and an outer loop leaves both; one invariant only for the inner loop leaves only that one. Example: `illuminance(P) { float k = a * b; Ci += Cl * k; }` with `a`, `b` defined before the loop and `k`'s register used nowhere else computes `a * b` before the `illuminance`; `Cl * k` stays (P5.3), and so does `diffuse(N)`.
+
 ## P4. What may change in compiled bytes (FR-020)
 
 - A compiled shader changes only where a pass stopped folding, merging or hoisting across a light construct or an operand write, or where ConstFold now folds more because `else` no longer adds to the depth (FR-025).
 - Measured at plan time (research M4, M5):
-  - no compiled shader has a mis-hoisted reader (LICM moves nothing);
+  - no compiled shader has a mis-hoisted reader (LICM moved nothing at all: research R14; with P5 it hoists, and what that moves is measured at implement, listed and justified shader by shader);
   - P1b moves `brushedmetal` and `cel` (`.rslo` and `.slo`), and no other shader: of the 36 constant-initialized destinations in the plan-stage inventory (319 compiled shaders), only theirs lost a read (the 13 shaders the merge added add none that loses a read); no image of the starting tree's scenes changes;
   - P1's light-construct rule can move only shaders whose compiled code holds a light construct (27 shipped), its `gather` rule only the
     ten that hold `gather` (five shipped, five test, the fifth being spec 035's `cl_gate_probe`);

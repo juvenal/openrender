@@ -274,39 +274,6 @@ set_tests_properties(LibShader_IlluminationOperands PROPERTIES
 message(STATUS "  - LibShader_IlluminationOperands (illuminate/solar operand forms in the JIT emitter)")
 
 # ---------------------------------------------------------------------------
-# test_light_globals_scope -- spec 059 (L, Cl and Ol in light blocks), Phase 2:
-# the compiler's light-construct and global-scope checks. Shells out to the real
-# oshader (as test_oshader_cli_args does) for .rslo and, in a JIT build, --jit:
-# illuminance/illuminate/solar in the wrong shader type (one error, at the
-# keyword), a function never called is never checked and leaves no byte, L/Cl/Ol
-# visible in volume shaders and checked inside inlined functions, and the builtin
-# shader-type masks as a real check. The fixtures are in
-# fixtures/light_globals/ (skipped by the spec's inventory tool).
-# ---------------------------------------------------------------------------
-add_executable(test_libshader_light_globals_scope test_light_globals_scope.cpp)
-
-target_compile_features(test_libshader_light_globals_scope PRIVATE cxx_std_20)
-
-add_dependencies(test_libshader_light_globals_scope oshader)
-
-if(OPENRENDER_HAVE_LLVM)
-    set(_light_globals_jit 1)
-else()
-    set(_light_globals_jit 0)
-endif()
-
-add_test(NAME LibShader_LightGlobalsScope
-    COMMAND test_libshader_light_globals_scope)
-
-set_tests_properties(LibShader_LightGlobalsScope PROPERTIES
-    TIMEOUT 120
-    LABELS  "libshader;compiler;unit"
-    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/light_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;HAVE_JIT=${_light_globals_jit}"
-)
-
-message(STATUS "  - LibShader_LightGlobalsScope (spec 059: light constructs, global scope and builtin masks in the compiler)")
-
-# ---------------------------------------------------------------------------
 # test_paramlist_emitter -- optional parameter lists of trace()/transmission()/
 # occlusion()/indirectdiffuse() in the JIT emitter (GitHub #55). Same approach
 # as test_illumination_emitter: a list with a resolvable pair reaches the
@@ -418,6 +385,77 @@ else()
     message(STATUS "  - LibShader_OpcodeCoverage / UsedParametersTable / UsedParametersGating "
                    "SKIPPED (no LLVM JIT in this build -- they test the JIT emitter)")
 endif()
+
+# ---------------------------------------------------------------------------
+# test_light_globals_scope -- spec 059 (L, Cl and Ol in light blocks), Phase 2:
+# the compiler's light-construct and global-scope checks. Shells out to the real
+# oshader (as test_oshader_cli_args does) for .rslo and, in a JIT build, --jit:
+# illuminance/illuminate/solar in the wrong shader type (one error, at the
+# keyword), a function never called is never checked and leaves no byte, L/Cl/Ol
+# visible in volume shaders and checked inside inlined functions, and the builtin
+# shader-type masks as a real check. The fixtures are in
+# fixtures/light_globals/ (skipped by the spec's inventory tool). It needs no
+# LLVM (a JIT-less oshader runs the .rslo half only: HAVE_JIT=0), so it sits
+# outside the JIT guard above.
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_light_globals_scope test_light_globals_scope.cpp)
+
+target_compile_features(test_libshader_light_globals_scope PRIVATE cxx_std_20)
+
+add_dependencies(test_libshader_light_globals_scope oshader)
+
+if(OPENRENDER_HAVE_LLVM)
+    set(_light_globals_jit 1)
+else()
+    set(_light_globals_jit 0)
+endif()
+
+add_test(NAME LibShader_LightGlobalsScope
+    COMMAND test_libshader_light_globals_scope)
+
+set_tests_properties(LibShader_LightGlobalsScope PROPERTIES
+    TIMEOUT 120
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/light_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;HAVE_JIT=${_light_globals_jit}"
+)
+
+message(STATUS "  - LibShader_LightGlobalsScope (spec 059: light constructs, global scope and builtin masks in the compiler)")
+
+# ---------------------------------------------------------------------------
+# test_light_loop_passes -- spec 059, Phase 3 (US6): the IR passes and light
+# constructs. Hand-built IRModules run through the public entry of CConstFoldPass
+# and CCSEPass (LICM is part of the latter), the way test_gate_hardening builds
+# modules for the emitter: a value known before an illuminance/illuminate/solar
+# or gather block is not carried into or out of it for a variable the block
+# assigns, a value a builtin writes through an operand (lightsource(), gather()'s
+# and occlusion()'s outputs, the other message builtins) is not folded, hoisted
+# or reused across the call, and ConstFold's `else` is a boundary that does not
+# add to the nesting depth. No LLVM is needed: the passes are in the compiler.
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_light_loop_passes test_light_loop_passes.cpp)
+
+target_compile_features(test_libshader_light_loop_passes PRIVATE cxx_std_20)
+
+target_include_directories(test_libshader_light_loop_passes PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/libshader/compiler   # ir.h, passes/
+    ${CMAKE_BINARY_DIR}/src/libshader/compiler   # Flex/Bison generated headers
+    ${CMAKE_SOURCE_DIR}/src                      # common/, logging.h
+)
+
+target_link_libraries(test_libshader_light_loop_passes PRIVATE
+    libshader_compiler
+    openrendercommon
+)
+
+add_test(NAME LibShader_LightLoopPasses
+    COMMAND test_libshader_light_loop_passes)
+
+set_tests_properties(LibShader_LightLoopPasses PROPERTIES
+    TIMEOUT 60
+    LABELS  "libshader;compiler;unit"
+)
+
+message(STATUS "  - LibShader_LightLoopPasses (spec 059: ConstFold, LICM and CSE across light constructs, gather, operand writes and else)")
 
 # ---------------------------------------------------------------------------
 # Spec 039, Phase 4 (US6): call-site ordinals and stale-shader rejection.

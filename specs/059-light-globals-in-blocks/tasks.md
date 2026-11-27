@@ -8,7 +8,7 @@ description: "Task list for spec 059, L, Cl and Ol in light blocks"
 **Input**: Design documents from `specs/059-light-globals-in-blocks/` (spec.md, plan.md, research.md, data-model.md, quickstart.md,
 contracts/compiler-light-constructs.md, contracts/runtime-light-globals.md, contracts/ir-pass-light-constructs.md)
 
-**Prerequisites**: plan.md and spec.md (done); the Clarifications Q1 to Q6 and the plan-stage rulings are settled and are not reopened here.
+**Prerequisites**: plan.md and spec.md (done); the Clarifications Q1 to Q7 and the plan-stage rulings are settled and are not reopened here.
 **Base** (revised after the analyze stage, 2026-11-26): the branch tip is the merge `eab9a00b` of master `1e4c5b47` (first parent `3aa27a0d`), which holds spec 035 (`4cf35960`) and the #234 fix
 (`febea94a`); the branch is master plus the spec 059 artifacts. That tree is "the starting tree" of every comparison below. No task of this file merges anything.
 
@@ -223,7 +223,7 @@ inside inlined functions, and turn the builtins' dead shader-type masks into a r
 
 ---
 
-## Phase 3: Emitter and IR passes (US6; FR-014 to FR-016, FR-020, FR-022, FR-024, FR-025; SC-007, SC-011, SC-013, SC-014)
+## Phase 3: Emitter and IR passes (US6; FR-014 to FR-016, FR-020, FR-022, FR-024, FR-025, FR-026; SC-007, SC-011, SC-013, SC-014, SC-015)
 
 **Purpose**: the JIT emitter stops skipping an `illuminance` it cannot resolve; ConstFold, LICM and CSE respect light loops, `gather` and the values a builtin
 writes through an operand, through one shared list; ConstFold's `else` stops adding to the nesting depth (FR-025, ruling Q6). `brushedmetal` and `cel` move, and so may further shipped
@@ -234,21 +234,21 @@ shader to a rule.
 
 ### Tests first (red on the starting code)
 
-- [ ] T033 [US6] Create `src/libshader/tests/test_light_loop_passes.cpp` and register `LibShader_LightLoopPasses` (labels `libshader;compiler;unit`, TIMEOUT 60)
+- [X] T033 [US6] Create `src/libshader/tests/test_light_loop_passes.cpp` and register `LibShader_LightLoopPasses` (labels `libshader;compiler;unit`, TIMEOUT 60)
   in `src/libshader/tests/CMakeLists.txt`; it builds `IRModule`s by hand the way `test_gate_hardening.cpp` and `test_illumination_emitter.cpp` do and runs the
   public entry of each pass (`passes/passConstFold.h`, `passes/passCSE.h`, LICM being part of `CCSEPass`, `passCSE.cpp:283-295`). ConstFold seeds its table only from `vufloat result <literal>` (measured at task revision: `moveff x 1` is never a known value), so every known value in these modules is written
   `vufloat x 1`. Scaffold and positive
   controls first, so the test cannot pass by disabling the passes: a constant outside any construct still folds, a pure expression repeated in one block is
   still merged, a loop-invariant pure expression with no operand writer in the loop is still hoisted.
-- [ ] T034 [US6] ConstFold cases in the same file (FR-015, FR-022, FR-024; US6.1, 6.5, 6.6): (a) `x = 1; illuminance(P) { y = x * 2; x = 5; } z = x + 1;` keeps `y = x * 2`
+- [X] T034 [US6] ConstFold cases in the same file (FR-015, FR-022, FR-024; US6.1, 6.5, 6.6): (a) `x = 1; illuminance(P) { y = x * 2; x = 5; } z = x + 1;` keeps `y = x * 2`
   and `z = x + 1` as run-time operations, and the same with `illuminate` and with `solar` blocks; (b) a variable the construct does not assign still folds inside
   it; (c) `float d = 0; lightsource("x", d); if (d < 1)` keeps the comparison and `1 - d` keeps its subtraction, repeated for one more message builtin
   (`attribute`), for a `gatherHeader` value operand and for an `occlusion` value operand; (d) a value known before `gather` and reassigned in its body is not folded
   inside; a value assigned in the body or in the `gatherElse` part is not folded after `gatherEnd`; (e) a write through an operand inside a construct counts as assigned
   inside it.
-- [ ] T035 [US6] LICM and CSE cases in the same file (FR-016; US6.2): a pure reader of a `lightsource()` destination declared outside the loop stays in the loop; CSE
+- [X] T035 [US6] LICM and CSE cases in the same file (FR-016; US6.2): a pure reader of a `lightsource()` destination declared outside the loop stays in the loop; CSE
   does not reuse an expression of that destination across the call; the same for a `gatherHeader` value operand.
-- [ ] T036 [US6] ConstFold `else` cases in the same file (FR-025, SC-014, ruling Q6; the `else` is a boundary inside the same nesting level, it does not add to the depth). The template is the compiled `#!Code` of the measured
+- [X] T036 [US6] ConstFold `else` cases in the same file (FR-025, SC-014, ruling Q6; the `else` is a boundary inside the same nesting level, it does not add to the depth). The template is the compiled `#!Code` of the measured
   probes (research R9, "Measured at task revision"), with `vufloat x 1` as the known value and `addff w x <literal>` as the use. (f) **the case that is red on the starting code**: `if (c) { y = 2; } else { z = 3; }`, then `vufloat x 1`,
   then `if (d) { v = 4; }`, then `w = x + 1`: `w` folds (nothing inside either construct writes `x`). The old rule leaves the depth at 1 after the first `endif`, so `x`, assigned after it, is control-flow assigned and is
   flushed at the later `if`: measured, `addff w x temporary_0` stays; the same with a nested `if`/`else`/`endif` inside the first `if` branch (measured red as well). **Green controls, never to be presented as red**: the same
@@ -258,13 +258,21 @@ shader to a rule.
   corrected rule and are shown by the mutation runs of T050 (h). (g) the "still never folds" half: `x = 1; if (c) { x = 2; } else { z = 3; } w = x + 1;` and the same with the write in the `else` branch
   (`if (c) { z = 3; } else { x = 2; }`) keep `w = x + 1`; `x = 1; if (c) { x = 5; } else { y = x + 1; }` does not fold `y` with either value of `x` (the flush at `else`). The (g) cases are **green on the starting code**
   (the old rule is strictly more conservative), so they cannot be red first: their red evidence is the mutation run of T050 (g). Say so in validation.md; do not invent a red.
-- [ ] T037 [P] [US6] Extend `src/libshader/tests/test_illumination_emitter.cpp` (existing `LibShader_IlluminationOperands`, no new registration): positive controls
+- [X] T037 [P] [US6] Extend `src/libshader/tests/test_illumination_emitter.cpp` (existing `LibShader_IlluminationOperands`, no new registration): positive controls
   for the 3-, 4-, 5- and 6-operand `illuminance` forms (the four forms of `CIlluminationLoop::getCode`, `expression.cpp:2448-2500`); then an `illuminance` whose `P` operand
   does not resolve, one with 2 operands and one with 7: `emitLLVMBitcode()` returns false, writes no `.slo`, and the message names `illuminance` (US6.3, SC-007).
-- [ ] T038 [US6] Red first: `~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`, then
+- [X] T038 [US6] Red first: `~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`, then
   `~/.claude/bin/cpujob s059-t3-red ctest --test-dir build -R 'LibShader_LightLoopPasses|LibShader_IlluminationOperands' --output-on-failure`. Expected red: T034 (a), (c), (d), (e),
   T035, the red (f) cases of T036 (the plain one and the nested one: the starting `else` rule does not fold `w` after the later boundary), and the three malformed-`illuminance` cases of T037 (the emitter skips them today); expected green: every positive control, T034 (b),
   the green controls of T036 (f) (no `else`, assigned before, no later boundary, the `gather` and light-construct variants) and the (g) cases (guards, not reds). Record in validation.md.
+
+- [X] T038a [US6] (ruling Q7, FR-026, SC-015; added after the T038 red run found that `licmFn` hoists nothing: research R14) Restore the removed scaffold control of T033 as a red case, "a loop-invariant pure instruction is hoisted out of an `illuminance`", and add to
+  `test_light_loop_passes.cpp` one positive and one negative case per soundness condition of R14, on hand-built modules whose locals are declared in the module's variable table (a result unknown to the table is never hoisted):
+  (i) a reader of `Cl`, of `L`, of `Ol`, of a `lightsource()` destination, of a `gatherHeader` value operand inside the loop, and `diffuse(N)` with its dependent `Cl * x`, all stay; an invariant chain (`a = p * q; b = a * r`) hoists whole; `Cl` read inside a `for` that contains an `illuminance` stays;
+  (ii) a result defined twice, read before its definition, read by itself (`acc = acc + p`), referenced after the loop or before it, and a global (`Oi`) stay;
+  (iii) a texture call, a message builtin, `random` and `setxcomp`, and a pure opcode with a call-site ordinal stay;
+  (iv) hoisting out of `illuminate`, `solar`, `for`/`while` (`forbegin`), nested loops (invariant for both leaves both, invariant for the inner only leaves the inner), a candidate in a `gather` body stays (not a hoist-from kind) and a candidate nested in an `if` of the body stays;
+  (v) the nested-`if` case above is the mask case (R14 point v). Red first: `~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`, then `~/.claude/bin/cpujob s059-t3-red ctest --test-dir build -R LibShader_LightLoopPasses --output-on-failure`; the positives are red (LICM hoists nothing), the negatives are green by construction on the starting pass and are shown able to fail by T042c. Record in validation.md.
 
 ### Implementation, each step measured against the starting tree
 
@@ -282,9 +290,20 @@ shader to a rule.
   `~/.claude/bin/cpujob s059-inv2 specs/059-light-globals-in-blocks/tools/inventory.sh --out build/inv-t041` and `--compare build/start-tree/inventory build/inv-t041`: zero changed bytes.
 - [ ] T042 [US6] LICM and CSE (research R10): `passCSE.cpp:283-295` `loopDefs` also takes `irOperandOutputs(instr)` of every instruction of the loop body (check the later
   `loopDefs.erase(copy.result)` near `passCSE.cpp:367` stays consistent); `passCSE.cpp:185-195` call `invalidateVar` for each operand-written output as well as for
-  `instr.result`.
+  `instr.result`. (The LICM half is superseded by T042a, which rewrites `licmFn` under ruling Q7; keep the CSE half here.)
+- [ ] T042a [US6] (ruling Q7, FR-026, research R14) Fix `licmFn` (`passCSE.cpp`, `passCSE.h`), after T040 and T041 (it uses `irOperandOutputs()`): the loops are `illuminance`, `illuminate`, `solar` and `forbegin` (`isLoopBegin`, `loopEndOpcode`); for the loop at flat range (f, g) compute once the set `loopDefs` of every `result` in the range, every `irOperandOutputs(instr)`, `L`/`Cl`/`Ol`
+  (by `isLoopBoundVar`) when the loop or an instruction inside it is a light construct, and the outputs of every `gatherHeader` inside; then a candidate at nesting depth 0 of the range (track `if`/`else`/`endif`, `forbegin`, the light constructs and `gather`..`gatherEnd`) is hoisted only if: its opcode is in `isPure` minus
+  `setxcomp`/`setycomp`/`setzcomp` and its `callSite` is -1; no operand token (not a literal, quoted string or label) is in `loopDefs` (its own result included, which also bars `acc = acc + p`); its result is in the module's variable table and is not a global, parameter, output or array; it is the only instruction of the range whose `result` equals it; no earlier instruction of the range
+  reads it and none writes it through an operand; and no instruction outside the range (begin and end included) nor the Init function mentions it. Insert before the loop-begin instruction as today, keep the restart after each hoist (inner loops are reached when the outer yields nothing), and drop the `loopDefs.erase(copy.result)` of the old code (the set is recomputed after the restart). `gather` is never
+  a hoist-from kind (R14). Add the conditions to the pass's header comment with the mask argument of R14 point (v).
+- [ ] T042b [US6] Build and go green for LICM: `~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`, then `~/.claude/bin/cpujob s059-t3-green ctest --test-dir build -R LibShader_LightLoopPasses --output-on-failure`: the cases of T038a are green (the positives were red); T034 stays red until T044 to T048. Then the inventory (`~/.claude/bin/cpujob s059-inv-licm specs/059-light-globals-in-blocks/tools/inventory.sh --out build/inv-t042`)
+  compared with `build/start-tree/inventory`: list every shader that moves (the byte bound of R14 is measured here) with its `.rslo` text diff; `Shaders_BytesUnchanged` names the same set. Nothing is re-captured here (T051, T053); a moved shader whose diff is anything but a pure instruction moved out of a loop stops the work.
+- [ ] T042c [US6] Mutation runs of the LICM cases (each reverted and recorded, each run `~/.claude/bin/cpujob s059-t3-mut-build cmake --build build --config Release -j4` then `~/.claude/bin/cpujob s059-t3-mut ctest --test-dir build -R LibShader_LightLoopPasses --output-on-failure`): (i) drop `L`/`Cl`/`Ol` from the defs: the `Cl` and `L` readers go red; drop `irOperandOutputs` from the defs: the `lightsource`, `gatherHeader` and `occlusion` readers go red;
+  (ii) allow a result defined twice, then a read before the definition, then the self-read, then a result referenced outside, then a global: each matching negative goes red; (iii) hoist any opcode: the texture, message, `random`, `setxcomp` and call-site cases go red; (iv) drop the depth rule: the nested-`if` and the inner-loop-body cases go red; hoist out of `gather`: the `gather` case goes red.
+  A mutation that stays green means the negative cannot fail: fix the test.
+- [ ] T042d [US6] Add the LICM hoist to the list of causes of T051 and to the moved-shader justification: every shader T042b lists gets a subsection (`.rslo` diff, the instruction that left the loop, why its result is loop-private) and an identical image check in T052; references in T053.
 - [ ] T043 Build (`~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`), then `~/.claude/bin/cpujob s059-t3-red ctest --test-dir build -R LibShader_LightLoopPasses --output-on-failure` (T035 green, T034 still red), then the inventory
-  as in T041 into `build/inv-t043` (`~/.claude/bin/cpujob s059-inv3 ...`): expected zero changed bytes (research M5: no mis-hoisted reader in the plan-stage scan of 301 compiled `.rslo`, the inventory here re-scans all 332; CSE: only a repeated pure expression of an
+  as in T041 into `build/inv-t043` (`~/.claude/bin/cpujob s059-inv3 ...`): expected zero changed bytes **beyond the set T042b listed for the LICM hoist (ruling Q7)** (research M5: no mis-hoisted reader in the plan-stage scan of 301 compiled `.rslo`, the inventory here re-scans all 332; CSE: only a repeated pure expression of an
   operand-written destination can move). Any moved shader is listed with its cause before T051.
 - [ ] T044 [US6] ConstFold `else` depth (FR-025, ruling Q6; `src/libshader/compiler/passes/passConstFold.cpp`): in the pre-scan (`303-309`) `if` and `forbegin` add 1 to the depth, `endif` and `forend` subtract 1, and `else` no
   longer adds anything (it is a boundary inside the same nesting level); in the sweep (`323-327`) `else` still flushes `cfAssignedVars` and still `continue`s. The pre-scan's set of variables assigned at depth > 0 then
@@ -315,11 +334,11 @@ shader to a rule.
   (a) remove the light constructs from the ConstFold boundary set: T034 (a) red; (b) remove the operand erase: T034 (c) red;
   (c) remove `gather` from the boundary set: T034 (d) red; (f) put the old `else` +1 back: the red T036 (f) cases go red again; (g) make `else` not flush `cfAssignedVars`, or drop the `else`-branch
   assignments from the pre-scan set: the T036 (g) cases go red (this is the red evidence of the "still never folds" half); (h) make `gatherElse` add 1 to the depth (the old `else` bug applied to `gather`): the T036 `gather` variant goes red; make
-  `endilluminance` not subtract: the T036 light-construct variant goes red (the guards of T036 shown able to fail); (d) restore the old `loopDefs`: T035 LICM case red; (e) remove the CSE invalidation of operand outputs: T035 CSE case red.
+  `endilluminance` not subtract: the T036 light-construct variant goes red (the guards of T036 shown able to fail); (d) the LICM mutations are T042c; (e) remove the CSE invalidation of operand outputs: T035 CSE case red.
 - [ ] T051 [US6] Before any reference is touched (FR-020): write in validation.md, for every shader that moved in T045, T047 and T049, one subsection with the `.rslo` text diff old to new,
-  the pass rule that caused it (the `else` depth of T044, the light constructs and `gather` of T046, or the operand outputs of T048), and for `brushedmetal` and `cel` the folds that are no longer made (`nonspec < 1`, `nondiff < 1`, `1 - nonspec`, research M4) and the proof that
+  the pass rule that caused it (the `else` depth of T044, the light constructs and `gather` of T046, the operand outputs of T048, or the LICM hoist of T042a), and for `brushedmetal` and `cel` the folds that are no longer made (`nonspec < 1`, `nondiff < 1`, `1 - nonspec`, research M4) and the proof that
   the images do not change (the four `teapot-brushedmetal-*` scenes light it with lights that declare no `__nonspecular`, no scene uses `cel`). Every moved shader needs its justification and its identical image (T052). A moved shader outside the bounds
-  of research M4 and M5 for the rules that have a bound (not the `else` rule, which is measured) stops the work: report, do not re-capture. Also check what else reads the compiled shaders of `build/shaders`: `Sloinfo_Output137`
+  of research M4 and M5 for the rules that have a bound (not the `else` rule or the LICM hoist, which are measured) stops the work: report, do not re-capture. Also check what else reads the compiled shaders of `build/shaders`: `Sloinfo_Output137`
   (`tests/shaders/test_sloinfo_output137.sh`, which never replaces a reference), `SloinfoGoldenOutput`, `ShaderMetadata_Shipped` (`tests/shading_system/CMakeLists.txt:112`, against
   `tests/shaders/references/sloinfo137`) and the used-parameters tables: if sloinfo's output for `brushedmetal` or `cel` moves (it lists parameters and metadata, so none is expected),
   it is a finding outside SC-011's re-capture list: report it to the maintainer and re-capture nothing.
@@ -545,7 +564,7 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 - **Phase order**: 1 → 2 → 3 → 4 → 5 → 6, with a pause and a `git add` at each end. Phases 2 and 3 touch only the compiler and Phase 4 only Shading, so 2-3 and 4 could run in either order; Phase 3 stays first
   because the passes must not corrupt the per-light values Phases 4 and 5 read, and Phase 4's probes need Phase 2's volume visibility of `L`, `Cl`, `Ol`.
 - **Inside a phase**: tests (red) before the code they cover; builds and the inventory are sequential because cpujob runs one job at a time. T020 (the derivative runtime check) precedes T026 (the masks). T040
-  (`irOutputs`) precedes T041, T042, T048. T048 comes after T046 so each inventory attributes its moved shaders to one rule. T036 (the `else` cases) precedes T044 (the `else` depth), which precedes T046 (the boundaries) so each inventory attributes its moved shaders to one rule; T051 (justifications) precedes T053 (re-capture). T062 to T067 precede T068.
+  (`irOutputs`) precedes T041, T042, T042a, T048; T038a (the LICM cases) precedes T042a. T048 comes after T046 so each inventory attributes its moved shaders to one rule. T036 (the `else` cases) precedes T044 (the `else` depth), which precedes T046 (the boundaries) so each inventory attributes its moved shaders to one rule; T051 (justifications) precedes T053 (re-capture). T062 to T067 precede T068.
   T074 extends T058's generator; T077 needs T074.
 - **Phase 6**: T087 first (T084 to T086 are removed); T099 after T095.
 
@@ -577,7 +596,8 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 | FR-014 (emitter hard error) | T037, T038, T039 |
 | FR-015 (ConstFold boundaries for light constructs) | T034, T046, T047, T050 |
 | FR-025 (ConstFold `else` does not add to the depth; folds after `endif` when nothing inside writes it; never when a branch writes it) | T036, T038, T044, T045, T050, T051 |
-| FR-016 (CSE and LICM count operand outputs) | T035, T040, T042, T043, T050 |
+| FR-016 (CSE and LICM count operand outputs) | T035, T038a, T040, T042, T042a, T042c, T043, T050 |
+| FR-026 (LICM hoists a loop-invariant pure instruction, soundly; ruling Q7) | T038a, T042a to T042d, T051, T052, T053 |
 | FR-017 (documents; gotcha 48 extended, gotcha 46 corrected, DEVNOTES, OSHADER_UPDATES, NEWS, RISPEC_GAPS) | T100, T102 to T106 |
 | FR-018 (images byte-identical) | T008, T011, T052, T089, T090 |
 | FR-019 (any thread count; `.rslo`/`.slo` agree) | T057 to T059, T068, T077, T078 |
@@ -600,10 +620,11 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 | SC-012 | T017, T018, T030 |
 | SC-013 | T034, T046, T047, T050 |
 | SC-014 | T036, T038, T045, T050, T051, T052, T053 |
+| SC-015 | T038a, T042a to T042d, T051, T052, T053 |
 
 No FR and no SC is left without a task.
 
-**Task count** (after the analyze-stage revision; T084 to T086 are removed and their IDs stay unused): 105 tasks. Phase 1: 13 (T001 to T013). Phase 2: 19 (T014 to T032). Phase 3: 24 (T033 to T056).
+**Task count** (after the analyze-stage revision; T084 to T086 are removed and their IDs stay unused): 110 tasks. Phase 1: 13 (T001 to T013). Phase 2: 19 (T014 to T032). Phase 3: 29 (T033 to T056, and T038a, T042a to T042d added by ruling Q7).
 Phase 4: 16 (T057 to T072). Phase 5: 11 (T073 to T083). Phase 6: 22 (T087 to T108).
 
 ## Implementation strategy
