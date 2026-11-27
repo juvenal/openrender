@@ -42,6 +42,7 @@
 
 #include "common/containers.h"
 #include "common/os.h"
+#include <string>
 
 // Forward definitions used
 class CSymbol;            // CSymbol class
@@ -50,6 +51,16 @@ class CParameter;         // CParameter class
 class CFunction;          // CFunction class
 class CFunctionPrototype; // A function prototype
 class CScriptContext;     // The main shader context. Holds everything
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CSourceLocation
+// Description			:	A position in the source (through #include): the file and the line of a keyword,
+//							a call or a read, kept by the AST nodes that are checked at code generation,
+//							long after the lexer has moved on (the lexer frees its file name at every #line)
+struct CSourceLocation {
+        std::string file;
+        int line = 0;
+};
 
 /////////////////////
 //
@@ -254,6 +265,9 @@ class CBuiltinExpression : public CExpression {
         CList<CExpression *> *arguments;
         CFunctionPrototype *function;
         const char *replacementPrototype;
+
+        CSourceLocation where;        // The call's position (FR-023: the shader-type mask is checked at code generation)
+        bool contextReported = false; // The mask error was printed for this call already
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -405,13 +419,16 @@ class CForLoop : public CExpression {
 // Comments				:
 class CIlluminationLoop : public CExpression {
     public:
-        CIlluminationLoop(CList<CExpression *> *, CExpression *);
+        CIlluminationLoop(CList<CExpression *> *, CExpression *, const CSourceLocation &);
         ~CIlluminationLoop() override;
 
         void getCode(FILE *, CVariable *) override;
 
         CExpression *category, *P, *N, *angle;
         CExpression *body;
+
+        CSourceLocation where;        // The keyword's position, recorded by the grammar's start rule
+        bool contextReported = false; // The shader-type error was printed for this construct already
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -420,7 +437,7 @@ class CIlluminationLoop : public CExpression {
 // Comments				:
 class CIlluminateSolar : public CExpression {
     public:
-        CIlluminateSolar(const char *, const char *, CExpression *, CExpression *, CExpression *, CExpression *);
+        CIlluminateSolar(const char *, const char *, CExpression *, CExpression *, CExpression *, CExpression *, const CSourceLocation &);
         ~CIlluminateSolar() override;
 
         void getCode(FILE *, CVariable *) override;
@@ -428,6 +445,9 @@ class CIlluminateSolar : public CExpression {
         CExpression *P, *N, *angle;
         CExpression *body;
         const char *beginOpcode, *endOpcode;
+
+        CSourceLocation where;        // The keyword's position, recorded by the grammar's start rule
+        bool contextReported = false; // The shader-type error was printed for this construct already
 };
 
 ///////////////////////////////////////////////////////////////////////

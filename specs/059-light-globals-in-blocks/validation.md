@@ -28,6 +28,8 @@ The starting tree of every comparison is this branch's tree before the first spe
 
 Kept in `build/start-tree/` (gitignored with `build/`): the 137 `.rslo` and 137 `.slo` of `build/shaders/`; `oshader` (copy of `build/src/oshader/oshader`, sha256 prefix `85b9c57e45d8b642`, the red-first compiler of T019 and T075 and the old-`.slo` compiler of T080); `op_symbols.txt`, the sorted exported `op_*` and `rsl_*` symbols of `build/src/libshader/shading/libRSLRuntime.1.0.0.dylib` (`nm -gU`, leading underscore stripped, 261 symbols).
 
+**Correction to T006 (found at Phase 2, T030).** The first `build/start-tree/oshader` was only a copy of the executable: `oshader` links `libshader_compiler`, `libRIBShadeop` and `libRIBCommon` as shared libraries through `@rpath` entries that point into `build/src/...`, so after the first compiler edit it would have run the *new* compiler (and macOS killed it with signal 9 once those libraries were rebuilt). It is now hermetic: the three libraries were rebuilt once from the unmodified compiler sources (the five compiler files reverted for that build, then restored), copied to `build/start-tree/lib/` with their `@loader_path` rpaths, `build/start-tree/oshader` points at `@executable_path/lib` and everything is re-signed ad hoc. Checked: it still compiles `refuse_surface_illuminate.sl` (the starting compiler's silent acceptance), and its `matte.rslo` is byte-identical to `build/start-tree/matte.rslo`. T009's baseline inventory was taken before any edit, so it stands. Phase 2's red evidence (T019) ran the unmodified `build/src/oshader/oshader` and libraries, so it stands too. Later tasks that run the starting compiler (T019 of Phase 3, T075, T080) use this hermetic copy.
+
 ## 2. Clang-format status of the edit list (T004)
 
 Run on the HEAD version of each file: `git show HEAD:<file> | clang-format --assume-filename=<file> --style=file:.clang-format --dry-run [-Werror]` (clang-format 23.1.6, the repo's `.clang-format`). "Warnings" is the count of `warning:` lines clang-format prints (one per replacement), a size indicator only.
@@ -97,7 +99,9 @@ T009 decision (coordinator, 2026-11-26): use the DSO directory, so the five prob
 Numbers:
 
 - T009 (starting tree, `build/start-tree/oshader`, with the shadeop DSO directories): `inventory: 337 sources, 337 compile to .rslo, 337 to .slo`, exit 0 (log `build/start-tree/inventory.log`, index `build/start-tree/inventory/index.tsv`). The 337 sources are the 137 under `shaders/` and the 200 under `tests/` (none under `src/` or `examples/`, the `light_globals` fixture directory being skipped and not yet existing). The task text expected 332 of 337; the difference is exactly the five `tests/plugins/shadeop/probe*.sl`, which compile here because their DSO directories (`build/tests/plugins/shadeop/{missing_exec,has_exec,legacy,jit}`) are on the `-I` path, as the shadeop CMakeLists gives them, and which do not compile without them. Research R13's 319 of 324 is the plan-stage count (nine `tests/closures/shaders/cl_*.sl` and four `tests/visual/shaders/dlo_uv_*.sl` are the 13 more).
-- T030, T054 and T088: filled by those tasks.
+- T030 (Phase 2, the new checks and the corrected masks; `~/.claude/bin/cpujob s059-inv1 inventory.sh --out build/inv-phase2 --dso-dir build/tests/plugins/shadeop`, log `build/inv-phase2.log`): `inventory: 337 sources, 337 compile to .rslo, 337 to .slo`, exit 0. `inventory.sh --compare build/start-tree/inventory build/inv-phase2`: `differences: 0`, exit 0: **no shader is newly refused and no `.rslo` or `.slo` byte changed** (the fixtures directory is skipped, so the volume fixtures are not in either index; they are covered by `LibShader_LightGlobalsScope`). The research R13 prediction (none of the shipped and test shaders refused with the corrected masks) holds on the merged tree.
+- Mutation run of the script itself: a scratch root holding `refuse_surface_illuminate.sl` and `refuse_displacement_illuminance.sl` (plus two shipped shaders) was inventoried with the hermetic starting compiler (4 of 4 compile) and with the new one (2 of 4); `--compare` printed `REFUSED` for both fixtures in `.rslo` and `.slo`, `differences: 4`, exit 1. (This run also found that a relative `--oshader` was resolved after the script entered the root; it is now made absolute first.)
+- T054 and T088: filled by those tasks.
 
 ## 6. Moved-shader justifications
 
@@ -136,6 +140,26 @@ Filled at the closing phases.
 ## 10. Findings reported to the maintainer
 
 None yet.
+
+### Phase 2 (T028): green
+
+`~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4` (exit 0) then `ctest -R LibShader_LightGlobalsScope`: passed on the first run (`build/t2-green.log`); `~/.claude/bin/cpujob s059-lib ctest --test-dir build -L libshader -j4 --output-on-failure`: `100% tests passed out of 31` (one skipped by its own rule: `LibShader_Format_rslo_lower_minor`, as in the baseline), including `LibShader_CompilerTableDrift`, `Shaders_BytesUnchanged` and, run by name, `ShaderCompilerImmutability` (it does not carry the `libshader` label): `100% tests passed out of 3` with `LightGlobalsScope`. No reference was touched. `-L architecture` (T031): `100% tests passed out of 45`.
+
+Messages printed (examples): `refuse_imager_illuminance.sl(4) Error: "illuminance" is valid only in surface and volume shaders, not in an imager shader`; `read_L_extern.slh(4) Error: Variable "L" is not valid in this shader type`; `light_calls_ambient.sl(4) Error: Function "ambient" is valid only in surface and volume shaders, not in a light shader`.
+
+### Phase 2 (T029): mutation runs of `LibShader_LightGlobalsScope`
+
+Each mutation was built through cpujob, the test run, and the file restored from a saved copy (`cmp` identical, no `MUTATION` text left) before the next one; the tree was rebuilt to green after the last.
+
+| Mutation | Result |
+|----------|--------|
+| (a) `CIlluminationLoop` and `CIlluminateSolar` given the all-types mask again | red: 74 failures, in the seven construct refusals (`refuse_surface_illuminate`, `refuse_surface_solar`, `refuse_displacement_illuminance`, `refuse_light_illuminance`, `refuse_volume_illuminate`, `refuse_imager_illuminance`, `displacement_calls_illuminance_twice`), both formats |
+| (b) the `CBuiltinExpression` mask check run in the constructor (parse time) instead of `getCode()` | red: `displacement_with_unused_diffuse.sl` (and its byte pair) refused, 16 failures; the shipped headers using `lightsource` and `diffuse` (`surface_loc_illum_*`, `surface_standard`) go red too, and the build of `brushedmetal.rslo` itself fails with `Function "lightsource" is valid only in surface and volume shaders` (shaderType is 0 while a header function is parsed) |
+| (c) references that resolve through an `extern` not recorded (the ruling: no separate check of the `extern` declaration, only of the read) | red: `displacement_calls_read_L_extern.sl` accepted instead of refused, 10 failures; the direct-read fixture stays green |
+
+### Phase 2 inventory (T030) and the starting compiler
+
+See section 5.
 
 ## 4a. Du, Dv and Deriv outside surface, displacement and volume (T020, the deferred part of ruling Q5)
 

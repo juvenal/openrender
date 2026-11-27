@@ -108,6 +108,9 @@ if [ -z "$ROOT" ]; then
   ROOT=$(cd "$(dirname "$0")/../../.." && pwd) || die "cannot find the repository root"
 fi
 ROOT=$(cd "$ROOT" && pwd) || die "bad --root"
+# a relative --oshader or --dso-dir is the caller's: the script enters the root before it compiles
+case "$OSHADER" in ""|/*) ;; *) OSHADER="$PWD/$OSHADER";; esac
+case "$DSO_DIR" in ""|/*) ;; *) DSO_DIR="$PWD/$DSO_DIR";; esac
 [ -n "$OSHADER" ] || OSHADER="$ROOT/build/src/oshader/oshader"
 [ -x "$OSHADER" ] || die "oshader not found or not executable: $OSHADER"
 [ -n "$DSO_DIR" ] || DSO_DIR="$ROOT/build/tests/plugins/shadeop"

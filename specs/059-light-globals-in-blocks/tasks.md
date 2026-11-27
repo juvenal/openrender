@@ -172,51 +172,51 @@ inside inlined functions, and turn the builtins' dead shader-type masks into a r
 
 ### Implementation
 
-- [ ] T021 [US2] Grammar (`src/libshader/compiler/rslo.y`): add start rules for `illuminate` and `solar` in the style of `rsloIlluminanceStartStatement`
+- [X] T021 [US2] Grammar (`src/libshader/compiler/rslo.y`): add start rules for `illuminate` and `solar` in the style of `rsloIlluminanceStartStatement`
   (`rslo.y:1880`, used at `1889` and `1903`) that record the keyword's file and line on the construct; delete the nine
   `rslo->requiredShaderContext |= ...` lines (`rslo.y:1885, 1925, 1940, 1953, 1968, 1982, 1995, 2007, 2020`: delete them first, line numbers shift after
   the new rules). `%expect 1` at `rslo.y:62` makes the build fail on a new conflict: that is the conflict check.
-- [ ] T022 [US2] Remove the dead check: `CScriptContext::requiredShaderContext` (member and comment at `rslo.h:403-406`, seed at `rslo.cpp:796`, the test at
+- [X] T022 [US2] Remove the dead check: `CScriptContext::requiredShaderContext` (member and comment at `rslo.h:403-406`, seed at `rslo.cpp:796`, the test at
   `rslo.cpp:1512-1514`; under 043 it is the first statement of `prepareCode()`); keep `if (compileError != 0) return;` right after. Add
   `CScriptContext::errorAt(file, line, fmt, ...)` (set the location, call `error()`, restore it: it works with master's `error()` and with 043's diagnostic
   records alike); declaration in `rslo.h`, definition in `rslo.cpp` beside `error()`. Nothing else may read `requiredShaderContext`: grep before building.
-- [ ] T023 [US2] Construct nodes (`src/libshader/compiler/expression.h:406,421`, `expression.cpp:2384,2448,2507,2539`): `CIlluminationLoop` carries the mask
+- [X] T023 [US2] Construct nodes (`src/libshader/compiler/expression.h:406,421`, `expression.cpp:2384,2448,2507,2539`): `CIlluminationLoop` carries the mask
   `SLC_SURFACE | SLC_VOLUME`, `CIlluminateSolar` carries `SLC_LIGHT` and the construct name from its begin opcode (`illuminate` or `solar`); both carry the
   keyword's file and line (T021) and a `contextReported` flag. In `getCode()`, only while `rslo->collectingVariables` (`rslo.h:376-379`), a node whose
   mask excludes `rslo->shaderType` reports once through `errorAt` with the messages of data-model section 3. Comment, once, that `illuminance` in a volume
   shader is an extension beyond RISpec 3.2 section 12.3 (FR-001).
-- [ ] T024 [US2] Globals (FR-004, research R2): `rslo.cpp:1150, 1158, 1159` add `SLC_VOLUME` to `L`, `Cl`, `Ol`; in `CScriptContext::getVariable()`
+- [X] T024 [US2] Globals (FR-004, research R2): `rslo.cpp:1150, 1158, 1159` add `SLC_VOLUME` to `L`, `Cl`, `Ol`; in `CScriptContext::getVariable()`
   (`rslo.cpp:1262-1294`), when a scope-restricted global resolves while `shaderType == 0`, record (global name, file, line) on the nearest named function,
   walking `parent` past the `constantBlockName` and `constantLoopName` pseudo-functions; `class CFunction` (`rslo.h:231`) gets the record list and a
   `checked` flag. Reads in the shader body are still checked at parse time, unchanged.
-- [ ] T025 [US2] Inlining checks (`expression.cpp`, `CFuncallExpression::getCode`, `1071-1130`): in the collection traversal, once per function, report each
+- [X] T025 [US2] Inlining checks (`expression.cpp`, `CFuncallExpression::getCode`, `1071-1130`): in the collection traversal, once per function, report each
   recorded read whose mask excludes `shaderType` with the read's own location, and each `extern` mapping that resolves to a global (`SLC_GLOBAL`) whose mask
   excludes it; the message is the existing `Variable "<name>" is not valid in this shader type`. A function never inlined is never checked; nested calls are
   covered by the recursion.
-- [ ] T026 [US2] Masks (FR-023, research R13, ruling Q5): `rslo.cpp:842-856` `Du`, `Dv`, `Deriv` (all 15 overloads) add `SLC_LIGHT` (and imager,
+- [X] T026 [US2] Masks (FR-023, research R13, ruling Q5): `rslo.cpp:842-856` `Du`, `Dv`, `Deriv` (all 15 overloads) add `SLC_LIGHT` (and imager,
   transformation or generic only if T020 said a derivative is defined there); `992-998` `ambient`, `clearlighting`, `diffuse` (two overloads), `specular`,
   `phong` become `SLC_SURFACE | SLC_VOLUME`, `specularbrdf` becomes 0 (it is registered with the three-argument form today: pass the mask explicitly and read the
   default of that overload in `addBuiltInFunction`, `rslo.cpp:~460`); `1032-1038` the seven `lightsource` overloads become `SLC_SURFACE | SLC_VOLUME`.
   Nothing else is touched. Do not regenerate `builtinTables.cpp`: it holds no masks (confirm with `LibShader_CompilerTableDrift` in T028).
-- [ ] T027 [US2] Builtin check (`expression.cpp`, `CBuiltinExpression` constructor `1188` and `getCode` `1330`): record the call's file and line at construction
+- [X] T027 [US2] Builtin check (`expression.cpp`, `CBuiltinExpression` constructor `1188` and `getCode` `1330`): record the call's file and line at construction
   (the location of the call while it is parsed); in `getCode()`, collection traversal only, when `prototype->compatibleShaders != 0` and the mask excludes
   `rslo->shaderType`, report once per node through `errorAt`: `Function "<name>" is valid only in <types> shaders, not in a <type> shader`. 0 means no
   restriction (`bake3d`, `texture3d`, DSO operands, the message-passing builtins). Share one helper that renders a mask as "surface and volume" with T023.
-- [ ] T028 [US2] Build and go green: `~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4`, then
+- [X] T028 [US2] Build and go green: `~/.claude/bin/cpujob s059-t2-build cmake --build build --config Release -j4`, then
   `~/.claude/bin/cpujob s059-t2-green ctest --test-dir build -R LibShader_LightGlobalsScope --output-on-failure` and
   `~/.claude/bin/cpujob s059-lib ctest --test-dir build -L libshader -j4 --output-on-failure` (this includes `LibShader_CompilerTableDrift`,
   `Shaders_BytesUnchanged` and `ShaderCompilerImmutability`, which must be green with no reference touched: this phase is front end only).
-- [ ] T029 [US2] Mutation runs of the new test (each reverted after it, recorded in validation.md): (a) give `CIlluminationLoop` the all-types mask again: the
+- [X] T029 [US2] Mutation runs of the new test (each reverted after it, recorded in validation.md): (a) give `CIlluminationLoop` the all-types mask again: the
   construct refusals go red; (b) run the `CBuiltinExpression` check at parse time instead of in `getCode()`: the uncalled-header fixture goes red; (c) skip the
   `extern` mapping check: the `extern` fixture goes red. A mutation that stays green means the test cannot fail: fix the test. Each run: `~/.claude/bin/cpujob s059-t2-mut-build cmake --build build --config Release -j4`, then
   `~/.claude/bin/cpujob s059-t2-mut ctest --test-dir build -R LibShader_LightGlobalsScope --output-on-failure`; revert and rebuild before the next.
-- [ ] T030 [US2] FR-006 and FR-023 inventory with the new checks: `~/.claude/bin/cpujob s059-inv1 specs/059-light-globals-in-blocks/tools/inventory.sh --out build/inv-phase2`,
+- [X] T030 [US2] FR-006 and FR-023 inventory with the new checks: `~/.claude/bin/cpujob s059-inv1 specs/059-light-globals-in-blocks/tools/inventory.sh --out build/inv-phase2`,
   then `inventory.sh --compare build/start-tree/inventory build/inv-phase2`. Expected (SC-006, SC-012): the 332 shaders of T009 compile, zero new refusals, zero changed bytes (the fixtures directory is skipped).
   Any refusal or any changed byte stops the work and is reported to the maintainer with the shader, the message and the line; nothing is relaxed to get
   green. Mutation run of the script itself: add the `refuse_surface_illuminate.sl` fixture to a scratch input list and see `--compare` report the new refusal.
-- [ ] T031 [US2] Phase 2 architecture check: `~/.claude/bin/cpujob s059-arch2 ctest --test-dir build -L architecture --output-on-failure` (the compiler gains no
+- [X] T031 [US2] Phase 2 architecture check: `~/.claude/bin/cpujob s059-arch2 ctest --test-dir build -L architecture --output-on-failure` (the compiler gains no
   include: `Compiler_IncludeBoundary`).
-- [ ] T032 [US2] Stage this phase's files with `git add`, report (red evidence, mutation results, inventory numbers, the T020 decision) and stop. Remind the
+- [X] T032 [US2] Stage this phase's files with `git add`, report (red evidence, mutation results, inventory numbers, the T020 decision) and stop. Remind the
   maintainer to commit.
 
 **Checkpoint**: US2 and the compile half of US3 work; bytes unchanged.

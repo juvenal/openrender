@@ -1079,6 +1079,20 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     if (error == TRUE)
         return;
 
+    // FR-004, FR-005: the references the function made to scope-restricted globals (L, Cl, Ol, ...) while its
+    // own shader type was unknown (see CScriptContext::getVariable) are checked now that it is inlined into a
+    // shader: each one the shader's type does not have is reported once, at the reference's own file and line,
+    // with the message of a direct reference. Once per function, however often it is called; nested calls
+    // check themselves through their own getCode. A function that is never called is never checked.
+    if (rslo->collectingVariables && !function->scopedReadsChecked) {
+        function->scopedReadsChecked = true;
+        for (const CScopedGlobalRead &read : function->scopedReads) {
+            auto scope = rslo->globalVarScope.find(read.name);
+            if (scope != rslo->globalVarScope.end() && !(scope->second & rslo->shaderType))
+                rslo->errorAt(read.where, "Variable \"%s\" is not valid in this shader type\n", read.name.c_str());
+        }
+    }
+
     // Check the return value
     if (dest == nullptr) {
         if (function->returnValue != nullptr) {
@@ -1185,7 +1199,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CBuiltinExpression::CBuiltinExpression(CFunctionPrototype *f, CList<CExpression *> *p) : CExpression(f->functionType) {
+CBuiltinExpression::CBuiltinExpression(CFunctionPrototype *f, CList<CExpression *> *p) : CExpression(f->functionType), where(rslo->currentLocation()) {
     int fa = SLC_UNIFORM;
     int i;
     CExpression *cEx;
@@ -1328,6 +1342,15 @@ static char getExpressionType(CExpression *e) {
 }
 
 void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
+    // FR-023: a builtin whose shader-type mask excludes the shader's type is refused, once per call, at the
+    // call's position. Code generation, variable-collection traversal only: a call inside a function that is
+    // never called is never checked. A mask of 0 means no restriction (bake3d, texture3d, the DSO operands,
+    // the message-passing builtins).
+    if (rslo->collectingVariables && !contextReported && function->compatibleShaders != 0 && !(function->compatibleShaders & rslo->shaderType)) {
+        contextReported = true;
+        rslo->errorAt(where, "Function \"%s\" is valid only in %s shaders, not in %s shader\n", function->symbolName, shaderMaskText(function->compatibleShaders).c_str(), shaderTypeWithArticle(rslo->shaderType).c_str());
+    }
+
     char **op;
     CVariable **c;
     int nParameters;
@@ -2376,12 +2399,31 @@ void CForLoop::getCode(FILE *out, CVariable *dest) {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	checkConstructShaderType
+// Description			:	Refuse a light construct in a shader type that does not have it (spec 059, FR-001)
+// Return Value			:	-
+// Comments				:	Made at code generation, during the variable-collection traversal only, so that code which
+//							does not reach the shader (a function that is never called) is never checked, and once per
+//							construct however many times the function holding it is inlined. The error is at the
+//							keyword's own file and line. The shader type that is not in the mask is named, with the
+//							types that are: "illuminate" is a light shader's construct; "illuminance" belongs to
+//							surface shaders and, as an extension beyond RISpec 3.2 section 12.3, to volume shaders
+//							(Interior, Exterior and Atmosphere gather the light that reaches a point, spec 056).
+static void checkConstructShaderType(const char *keyword, int allowed, const CSourceLocation &where, bool &reported) {
+    if (!rslo->collectingVariables || reported || (allowed & rslo->shaderType))
+        return;
+
+    reported = true;
+    rslo->errorAt(where, "\"%s\" is valid only in %s shaders, not in %s shader\n", keyword, shaderMaskText(allowed).c_str(), shaderTypeWithArticle(rslo->shaderType).c_str());
+}
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CIlluminationLoop
 // Method				:	CIlluminationLoop
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CIlluminationLoop::CIlluminationLoop(CList<CExpression *> *p, CExpression *b) : CExpression(0), category(nullptr), P(nullptr), N(nullptr), angle(nullptr), body(b) {
+CIlluminationLoop::CIlluminationLoop(CList<CExpression *> *p, CExpression *b, const CSourceLocation &w) : CExpression(0), category(nullptr), P(nullptr), N(nullptr), angle(nullptr), body(b), where(w) {
     // Note that p is reverse
 
     // Figure out the number of core items
@@ -2450,6 +2492,8 @@ void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
     char beginLabel[32];
     char endLabel[32];
 
+    checkConstructShaderType("illuminance", SLC_SURFACE | SLC_VOLUME, where, contextReported);
+
     rslo->newLabel(beginLabel);
     rslo->newLabel(endLabel);
 
@@ -2504,7 +2548,7 @@ void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CIlluminateSolar::CIlluminateSolar(const char *op1, const char *op2, CExpression *p, CExpression *n, CExpression *a, CExpression *b) : CExpression(0) {
+CIlluminateSolar::CIlluminateSolar(const char *op1, const char *op2, CExpression *p, CExpression *n, CExpression *a, CExpression *b, const CSourceLocation &w) : CExpression(0), where(w) {
     beginOpcode = strdup(op1);
     endOpcode = strdup(op2);
     this->P = (p != nullptr ? getConversion(SLC_VECTOR, p) : nullptr);
@@ -2539,6 +2583,8 @@ CIlluminateSolar::~CIlluminateSolar() {
 void CIlluminateSolar::getCode(FILE *out, CVariable *dest) {
     (void)dest;
     char endLabel[32];
+
+    checkConstructShaderType(strcmp(beginOpcode, opcodeSolar) == 0 ? "solar" : "illuminate", SLC_LIGHT, where, contextReported);
 
     // Allocate end label
     rslo->newLabel(endLabel);
