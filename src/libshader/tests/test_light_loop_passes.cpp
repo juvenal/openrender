@@ -218,6 +218,19 @@ static int loopBeginIndex(const IRModule &mod, int n) {
     return -1;
 }
 
+// How many instructions that write `result` sit before the first loop of the module.
+static int writersBeforeLoop(const IRModule &mod, const std::string &result) {
+    int pos = 0, n = 0;
+    const int loop = loopBeginIndex(mod, 0);
+    for (const IRBlock &blk : mod.codeFn.blocks)
+        for (const IRInstr &instr : blk.instrs) {
+            if (instr.result == result && pos < loop)
+                ++n;
+            ++pos;
+        }
+    return n;
+}
+
 // `result` is computed before the first loop of the module.
 static bool hoistedOut(const IRModule &mod, const std::string &result) {
     const int at = flatIndex(mod, result);
@@ -476,6 +489,11 @@ int main() {
         CHECK("LICM (ii) a result defined twice in the loop stays (t = p * q; t = p * r)", stayed(m, "t"));
     }
     {
+        // a read between the two definitions: hoisting the first would show the second's value from the next iteration on
+        IRModule m = cse(illum({"mulff t p q", "addff y t Cl", "mulff t p r", "addff z t Cl"}));
+        CHECK("LICM (ii) neither definition of a result with a read between them is hoisted", writersBeforeLoop(m, "t") == 0);
+    }
+    {
         IRModule m = cse(illum({"addff y t 1", "mulff t p q"}));
         CHECK("LICM (ii) a result read before its definition stays (y = t + 1; t = p * q)", stayed(m, "t"));
     }
@@ -516,7 +534,7 @@ int main() {
     }
     {
         IRModule m = cse(illum({"attribute (\"f=SF\") ta \"user:foo\" dd"}));
-        CHECK("LICM (iii) a message builtin with invariant operands stays", stayed(m, "ta"));
+        CHECK("LICM (iii) a message builtin with invariant operands stays (also barred by (i): its destination is an operand-written output)", stayed(m, "ta"));
     }
     {
         IRModule m = cse(illum({"random (\"f=\") rr"}));
@@ -632,6 +650,23 @@ int main() {
         code.push_back("addff w x 1");
         IRModule m = constFold(code);
         CHECK("(f) light-construct variant: x known before, a light construct then an if/else, folds", folded(m, "w", "2"));
+    }
+
+    // The same two variants in the shape that can fail: x assigned AFTER the construct, then a later if, then the read. The
+    // "x known before" shapes above cannot be hurt by an unbalanced depth (x is assigned at depth 0 whatever follows); these
+    // are the ones the mutation runs of T050 (h) turn red (gatherElse adding 1 to the depth, an end that does not subtract).
+    {
+        IRModule m = constFold({"gatherHeader cat P N cone smp \"surface:Ci\" hc", "gather #!L1", "vufloat y 2", "#!L1:", "gatherElse #!L2", "vufloat z 3", "#!L2:", "gatherEnd #!L0",
+                                "vufloat x 1", "vufloat t0 d", "if t0 #!Lc", "vufloat v 4", "#!Lc:", "endif", "addff w x 1"});
+        CHECK("(f) gather variant B: x assigned after the gather, a later if, then w = x + 1: w folds", folded(m, "w", "2"));
+    }
+    {
+        IRModule m = constFold({"illuminate P #!Lw", "vufloat y 2", "#!Lw:", "endilluminate", "vufloat x 1", "vufloat t0 d", "if t0 #!Lc", "vufloat v 4", "#!Lc:", "endif", "addff w x 1"});
+        CHECK("(f) light-construct variant B: x assigned after an illuminate, a later if, then w = x + 1: w folds", folded(m, "w", "2"));
+    }
+    {
+        IRModule m = constFold({"illuminance P #!L1 #!L2", "#!L1:", "vufloat y 2", "#!L2:", "endilluminance", "vufloat x 1", "vufloat t0 d", "if t0 #!Lc", "vufloat v 4", "#!Lc:", "endif", "addff w x 1"});
+        CHECK("(f) light-construct variant B: the same after an illuminance", folded(m, "w", "2"));
     }
 
     // ------------------------------------------------------------------------------

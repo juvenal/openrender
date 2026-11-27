@@ -105,7 +105,819 @@ Numbers:
 
 ## 6. Moved-shader justifications
 
-One subsection per shader, filled when a shader moves (expected: `brushedmetal`, `cel`, the sets of T045, T047, T049).
+Phase 3 (T051): the 47 shaders that move, each with its cause and the `.rslo` Code-section diff, starting tree to the tree after T048 (the `.slo` moves with it: same names, same cause). Causes: the 44 LICM shaders are, but five, pure reorders (the multiset of instructions is identical); the five with one or two swapped constant loads are LICM followed by CSE; `brushedmetal` and `cel` are the folds that are no longer made (research M4); `textureinfo_probe` is the CSE finding. The image of each is compared by T052, and no reference is re-captured before the maintainer has read this.
+
+#### shaders/arealight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_4 intensity
+ 	mulvv  temporary_3 temporary_4 lightcolor
++	illuminate P N temporary_0 #!Label2
+ 	vuvector  temporary_2 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/brushedmetal.sl
+
+- Cause: ConstFold: the light constructs and the operand-written destination (T046, T048). `nonspec` is the destination of `lightsource("__nonspecular", nonspec)` and was folded to its initial 0, so `nonspec < 1` was the constant 1 and `1 - nonspec` the constant 1: the shader ignored a light's `__nonspecular` in both formats (research M4). The comparison `flt temporary_11 nonspec temporary_12` and the subtraction `subff temporary_17 temporary_18 nonspec` are now computed at run time.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -38,3 +38,3 @@
+ 	vufloat  temporary_12 1
+-	moveff  temporary_11 temporary_12
++	flt  temporary_11 nonspec temporary_12
+ 	if temporary_11 #!Label9
+@@ -64,3 +64,3 @@
+ 	moveff  temporary_18 temporary_20
+-	moveff  temporary_17 temporary_20
++	subff  temporary_17 temporary_18 nonspec
+ 	mulff  temporary_16 temporary_17 cos_theta_i
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/cel.sl
+
+- Cause: ConstFold (T046, T048) and CSE (T042): `nonspec < 1`, `nondiff < 1` and `1 - nonspec`/`1 - nondiff` were folded to constants after `lightsource("__nonspecular", nonspec)` and `lightsource("__nondiffuse", nondiff)` (research M4) and are now computed at run time (`flt temporary_14 nondiff temporary_15`, `flt temporary_15 nonspec temporary_18`, `subff temporary_18 temporary_19 nondiff`, `subff temporary_19 temporary_20 nonspec`). CSE also stopped merging the literal `vufloat temporary_20 0` into `moveff temporary_20 nondiff` (and `temporary_26` into `nonspec`): the destination of the call is redefined by it, so a later load of the literal 0 is not a copy of it.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -23,7 +23,7 @@
+ 	vufloat  temporary_15 1
+-	moveff  temporary_14 temporary_15
++	flt  temporary_14 nondiff temporary_15
+ 	if temporary_14 #!Label11
+ 	moveff  temporary_19 temporary_15
+-	moveff  temporary_18 temporary_15
+-	moveff  temporary_20 nondiff
++	subff  temporary_18 temporary_19 nondiff
++	vufloat  temporary_20 0
+ 	vufloat  temporary_21 0.1
+@@ -59,3 +59,3 @@
+ 	vufloat  temporary_18 1
+-	moveff  temporary_15 temporary_18
++	flt  temporary_15 nonspec temporary_18
+ 	if temporary_15 #!Label15
+@@ -65,3 +65,3 @@
+ 	moveff  temporary_20 temporary_18
+-	moveff  temporary_19 temporary_18
++	subff  temporary_19 temporary_20 nonspec
+ 	vufloat  temporary_22 0.72
+@@ -70,3 +70,3 @@
+ 	vufloat  temporary_22 0.85499999999999998
+-	moveff  temporary_26 nonspec
++	vufloat  temporary_26 0
+ 	dot  temporary_27 Nf H
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/clouds.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -4,2 +4,3 @@
+ 	moveff  i sum
++	vufloat  temporary_4 0.5
+ 	forbegin #!Label4 #!Label5 #!Label6
+@@ -11,3 +12,2 @@
+ 	divff  temporary_1 temporary_2 freq
+-	vufloat  temporary_4 0.5
+ 	vfromf  temporary_7 freq
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/convergence_arealight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,2 +1,3 @@
+ #!Code:
++	vuvector  temporary_3 from
+ 	illuminate from #!Label2
+@@ -4,3 +5,2 @@
+ 	vuvector  temporary_1 temporary_0
+-	vuvector  temporary_3 from
+ 	transmission	("c=ppSfsfsf")  temporary_2 Ps temporary_3 "samples" samples "samplecone" samplecone "sampleBase" samplebase 0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/dented.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -5,2 +5,3 @@
+ 	vufloat  i 0
++	vufloat  temporary_3 0.5
+ 	forbegin #!Label4 #!Label5 #!Label6
+@@ -10,3 +11,2 @@
+ 	for temporary_0
+-	vufloat  temporary_3 0.5
+ 	vfromf  temporary_6 size
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/distantlight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vfromf  temporary_1 0
+-	solar temporary_0 temporary_1 #!Label2
+ 	vfromf  temporary_3 intensity
+ 	mulvv  temporary_2 temporary_3 lightcolor
++	solar temporary_0 temporary_1 #!Label2
+ 	vuvector  Cl temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/eroded.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -9,2 +9,3 @@
+ 	vufloat  i 0
++	vufloat  temporary_7 .5
+ 	forbegin #!Label4 #!Label5 #!Label6
+@@ -15,3 +16,2 @@
+ 	vufloat  temporary_4 4.0
+-	vufloat  temporary_7 .5
+ 	vfromf  temporary_9 size
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/finite.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_1 intensity
+ 	illuminate location #!Label2
+-	vfromf  temporary_1 intensity
+ 	mulvv  temporary_0 temporary_1 lightcolor
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/granite.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -5,2 +5,4 @@
+ 	moveff  i sum
++	vufloat  temporary_3 .5
++	vufloat  temporary_8 4
+ 	forbegin #!Label4 #!Label5 #!Label6
+@@ -10,4 +12,2 @@
+ 	for temporary_0
+-	vufloat  temporary_3 .5
+-	vufloat  temporary_8 4
+ 	mulff  temporary_7 temporary_8 freq
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/jit_nonspecular_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -4,4 +4,4 @@
+ 	vfromf  temporary_1 0
++	vfromf  temporary_2 intensity
+ 	solar temporary_0 temporary_1 #!Label2
+-	vfromf  temporary_2 intensity
+ 	vuvector  Cl temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/jit_nonspecular_uniform_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,4 +3,4 @@
+ 	vfromf  temporary_1 0
++	vfromf  temporary_2 intensity
+ 	solar temporary_0 temporary_1 #!Label2
+-	vfromf  temporary_2 intensity
+ 	vuvector  Cl temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/mtorDirectionalLight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -14,4 +14,4 @@
+ 	vfromf  temporary_2 0
++	vuvector  temporary_5 shadowcolor
+ 	solar direction temporary_2 #!Label8
+-	vuvector  temporary_5 shadowcolor
+ 	vfromf  temporary_4 intensity
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/pointlight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_2 intensity
+ 	illuminate from #!Label2
+-	vfromf  temporary_2 intensity
+ 	mulvv  temporary_0 temporary_2 lightcolor
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/rayarea.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
++	vufloat  temporary_6 intensity
+ 	illuminate P N temporary_0 #!Label2
+ 	visibility	("f=pp")  temporary_5 P Ps 0
+-	vufloat  temporary_6 intensity
+ 	mulff  temporary_4 temporary_5 temporary_6
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/raydistant.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -4,2 +4,3 @@
+ 	vfromf  temporary_0 0
++	vfromf  temporary_4 intensity
+ 	solar dir temporary_0 #!Label2
+@@ -7,3 +8,2 @@
+ 	transmission	("c=pp")  temporary_2 Ps temporary_3 0
+-	vfromf  temporary_4 intensity
+ 	vuvector  temporary_3 temporary_4
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/raypoint.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,2 +1,3 @@
+ #!Code:
++	vufloat  temporary_6 intensity
+ 	illuminate from #!Label2
+@@ -4,3 +5,2 @@
+ 	visibility	("f=pp")  temporary_4 Ps temporary_5 0
+-	vufloat  temporary_6 intensity
+ 	mulff  temporary_3 temporary_4 temporary_6
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/sampling_independence_probe.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -54,2 +54,3 @@
+ 	vufloat  temporary_2 3.141592654
++	vufloat  temporary_10 1
+ 	illuminance P Nf temporary_2 #!Label15 #!Label16 4
+@@ -59,3 +60,2 @@
+ 	comp	("f=cf")  temporary_8 Cl temporary_9
+-	vufloat  temporary_10 1
+ 	comp	("f=cf")  temporary_9 Cl temporary_10
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/sampling_instance_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,6 +3,6 @@
+ 	vfromf  temporary_0 0 0 temporary_1
++	vufloat  temporary_3 id
++	vufloat  temporary_4 0
+ 	illuminate temporary_0 #!Label2
+ 	random	("f=")  temporary_2 0
+-	vufloat  temporary_3 id
+-	vufloat  temporary_4 0
+ 	vfromf  Cl temporary_2 temporary_3 temporary_4
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/sampling_instance_probe.sl
+
+- Cause: LICM (T042a, FR-026) with the CSE that follows it: the hoisted instruction is no longer in the block of an earlier identical constant load, so CSE no longer rewrites that load as a copy (`vufloat tN 1` and `moveff tM tN` swap places). The values are the same constants.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -5,2 +5,3 @@
+ 	vufloat  temporary_1 3.141592654
++	vufloat  temporary_9 1
+ 	illuminance P Nf temporary_1 #!Label3 #!Label4 0
+@@ -16,3 +17,2 @@
+ 	vufloat  temporary_7 2.5
+-	moveff  temporary_9 temporary_8
+ 	comp	("f=cf")  temporary_8 Cl temporary_9
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/shadowarea.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
++	vufloat  temporary_6 intensity
+ 	illuminate P N temporary_0 #!Label2
+ 	visibility	("f=pp")  temporary_5 Ps P 0
+-	vufloat  temporary_6 intensity
+ 	mulff  temporary_4 temporary_5 temporary_6
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/shadowpoint.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -30,4 +30,4 @@
+ 	else #!Label17
++	vfromf  temporary_14 0 0 0
+ 	illuminate from #!Label20
+-	vfromf  temporary_14 0 0 0
+ 	pfrom  temporary_0 "world" temporary_14
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/shadowspot.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -6,2 +6,3 @@
+ 	cos	("f=f")  cosinside temporary_1
++	vuvector  temporary_7 lightcolor
+ 	illuminate from axis coneangle #!Label4
+@@ -31,3 +32,2 @@
+ 	vfromf  temporary_3 temporary_2
+-	vuvector  temporary_7 lightcolor
+ 	mulvv  Cl temporary_3 temporary_7
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/solar0_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,5 +1,5 @@
+ #!Code:
+-	solar #!Label2
+ 	vfromf  temporary_1 intensity
+ 	mulvv  temporary_0 temporary_1 lightcolor
++	solar #!Label2
+ 	vuvector  Cl temporary_0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/spherelight.sl
+
+- Cause: LICM (T042a, FR-026) with the CSE that follows it: the hoisted instruction is no longer in the block of an earlier identical constant load, so CSE no longer rewrites that load as a copy (`vufloat tN 1` and `moveff tM tN` swap places). The values are the same constants.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -5,2 +5,4 @@
+ 	vufloat  worldRadius temporary_1
++	vufloat  temporary_6 1
++	vfromf  temporary_10 worldRadius
+ 	illuminate from #!Label5
+@@ -23,3 +25,2 @@
+ 	vufloat  temporary_4 0
+-	moveff  temporary_6 temporary_3
+ 	mulff  temporary_7 z z
+@@ -34,3 +35,2 @@
+ 	vuvector  temporary_8 from
+-	vfromf  temporary_10 worldRadius
+ 	mulvv  temporary_9 temporary_10 dir
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/spotlight.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -6,2 +6,4 @@
+ 	cos	("f=f")  cosinside temporary_1
++	vufloat  temporary_5 cosinside
++	vuvector  temporary_6 lightcolor
+ 	illuminate from axis coneangle #!Label2
+@@ -16,3 +18,2 @@
+ 	vufloat  temporary_4 cosoutside
+-	vufloat  temporary_5 cosinside
+ 	smoothstep	("f=fff")  temporary_2 temporary_4 temporary_5 cosangle
+@@ -22,3 +23,2 @@
+ 	vfromf  temporary_3 temporary_2
+-	vuvector  temporary_6 lightcolor
+ 	mulvv  Cl temporary_3 temporary_6
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### shaders/textureinfo_probe.sl
+
+- Cause: CSE (T042, FR-016), **outside the causes the maintainer listed: reported as a finding**. `exists` is the destination of `textureinfo(missing, "exists", exists)`; CSE had merged the later literal load `vufloat resCorrect 0` into `moveff resCorrect exists` (and `temporary_2` into `exists`), reading the value the call wrote instead of the literal 0 the source says. The load of the literal is kept (`vufloat resCorrect 0`) and `temporary_2` copies `resCorrect`. This is the plan-stage bound of research M5 for the CSE rule ("a shader with an operand-writing builtin and a repeated pure expression of its destination in one block"); the shader has a regression test (GitHub #3, spec 017) whose image T052 compares.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -9,4 +9,4 @@
+ 	textureinfo	("f=SSF")  existsFound missing "exists" exists
+-	moveff  resCorrect exists
+-	moveff  temporary_2 exists
++	vufloat  resCorrect 0
++	moveff  temporary_2 resCorrect
+ 	feql  temporary_1 resFound temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_constant.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_2 intensity
+ 	mulvv  temporary_1 temporary_2 lightcolor
++	illuminate P N temporary_0 #!Label2
+ 	vuvector  Cl temporary_1
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_facing.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_4 intensity
+ 	mulvv  temporary_3 temporary_4 lightcolor
++	illuminate P N temporary_0 #!Label2
+ 	vuvector  temporary_2 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_n.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_2 intensity
+ 	vuvector  temporary_1 temporary_2
++	illuminate P N temporary_0 #!Label2
+ 	vufloat  temporary_7 0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_p.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,6 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_2 intensity
+ 	vuvector  temporary_1 temporary_2
++	vufloat  temporary_7 2
++	illuminate P N temporary_0 #!Label2
+ 	vufloat  temporary_5 0
+@@ -10,3 +11,2 @@
+ 	comp	("f=cf")  temporary_5 P temporary_6
+-	vufloat  temporary_7 2
+ 	comp	("f=cf")  temporary_6 P temporary_7
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_st.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,3 +3,2 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_2 intensity
+@@ -8,2 +7,3 @@
+ 	vfromf  temporary_3 s t temporary_4
++	illuminate P N temporary_0 #!Label2
+ 	mulvv  Cl temporary_1 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/arealight/shaders/al_light_uv.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,3 +3,2 @@
+ 	vufloat  temporary_0 1.570796327
+-	illuminate P N temporary_0 #!Label2
+ 	vfromf  temporary_2 intensity
+@@ -8,2 +7,3 @@
+ 	vfromf  temporary_3 u v temporary_4
++	illuminate P N temporary_0 #!Label2
+ 	mulvv  Cl temporary_1 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/closures/shaders/cl_count_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,5 +1,5 @@
+ #!Code:
+-	illuminate from #!Label2
+ 	vfromf  temporary_1 intensity
+ 	vfromf  temporary_2 1 1 1
++	illuminate from #!Label2
+ 	mulvv  temporary_0 temporary_1 temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/ca_light_encode.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_0 0
+ 	illuminate P #!Label16
+-	vfromf  temporary_0 0
+ 	vuvector  c temporary_0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_hook_illuminate1.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_0 1 1 1
+ 	illuminate from #!Label2
+-	vfromf  temporary_0 1 1 1
+ 	vuvector  Cl temporary_0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_hook_illuminate3.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_0 1 1 1
+ 	illuminate from axis angle #!Label2
+-	vfromf  temporary_0 1 1 1
+ 	vuvector  Cl temporary_0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_hook_solar0.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,4 +1,4 @@
+ #!Code:
++	vfromf  temporary_0 1 1 1
+ 	solar #!Label2
+-	vfromf  temporary_0 1 1 1
+ 	vuvector  Cl temporary_0
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_hook_solar2.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -2,4 +2,4 @@
+ 	vfromf  temporary_0 angle
++	vfromf  temporary_1 1 1 1
+ 	solar axis temporary_0 #!Label2
+-	vfromf  temporary_1 1 1 1
+ 	vuvector  Cl temporary_1
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_lightsource.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -13,2 +13,3 @@
+ 	vufloat  temporary_4 temporary_1
++	vufloat  temporary_6 2
+ 	illuminance P N temporary_4 #!Label3 #!Label4 0
+@@ -17,3 +18,2 @@
+ 	addff  found found temporary_5
+-	vufloat  temporary_6 2
+ 	lightsource	("f=SV")  temporary_7 "cmvec" v_1
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_ls_light_out.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,5 +3,5 @@
+ 	pfrom  temporary_0 "shader" temporary_1
+-	illuminate temporary_0 #!Label2
+ 	xcomp	("f=p")  temporary_2 P
+ 	vufloat  temporary_3 5
++	illuminate temporary_0 #!Label2
+ 	addff  vary temporary_2 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_ls_output.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -11,2 +11,3 @@
+ 	vufloat  temporary_1 temporary_0
++	xcomp	("f=p")  temporary_3 P
+ 	illuminance P N temporary_1 #!Label3 #!Label4 0
+@@ -15,3 +16,2 @@
+ 	addff  fv fv temporary_2
+-	xcomp	("f=p")  temporary_3 P
+ 	subff  temporary_2 v_1 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/shading_contract/shaders/cm_shadow.sl
+
+- Cause: LICM (T042a, FR-026) with the CSE that follows it: the hoisted instruction is no longer in the block of an earlier identical constant load, so CSE no longer rewrites that load as a copy (`vufloat tN 1` and `moveff tM tN` swap places). The values are the same constants.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,9 +1,9 @@
+ #!Code:
++	vufloat  temporary_4 1
+ 	illuminate from #!Label2
+ 	shadow	("f=SFp")  s_1 "raytrace" 0 Ps 0
+-	vufloat  temporary_2 1
++	moveff  temporary_2 temporary_4
+ 	subff  temporary_1 temporary_2 s_1
+-	moveff  temporary_3 temporary_2
++	moveff  temporary_3 temporary_4
+ 	subff  temporary_2 temporary_3 s_1
+-	vufloat  temporary_4 1
+ 	subff  temporary_3 temporary_4 s_1
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/visual/shaders/lightsource_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -3,4 +3,4 @@
+ 	vfromf  temporary_1 0
++	vfromf  temporary_2 1 1 1
+ 	solar temporary_0 temporary_1 #!Label2
+-	vfromf  temporary_2 1 1 1
+ 	vuvector  Cl temporary_2
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/visual/shaders/msgout_surf_light.sl
+
+- Cause: LICM (T042a, FR-026): a pure reorder. The multiset of instructions of the Code section is identical to the starting tree's; instructions whose operands the loop does not define and whose results only the loop uses leave the `illuminate`/`solar`/`illuminance` block or the `for` body and run once before it. No instruction is added, removed or changed.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -6,4 +6,4 @@
+ 	vfromf  temporary_2 0
++	vufloat  temporary_3 0
+ 	solar temporary_1 temporary_2 #!Label2
+-	vufloat  temporary_3 0
+ 	vfromf  Cl v_1 found temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/visual/shaders/shadow_maxdist_light.sl
+
+- Cause: LICM (T042a, FR-026) with the CSE that follows it: the hoisted instruction is no longer in the block of an earlier identical constant load, so CSE no longer rewrites that load as a copy (`vufloat tN 1` and `moveff tM tN` swap places). The values are the same constants.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -1,9 +1,9 @@
+ #!Code:
++	vufloat  temporary_3 1
+ 	illuminate from #!Label2
+ 	shadow	("f=SFpSf")  s_1 "raytrace" 0 Ps "maxdist" maxdist 0
+-	vufloat  temporary_1 1
++	moveff  temporary_1 temporary_3
+ 	subff  temporary_0 temporary_1 s_1
+-	moveff  temporary_2 temporary_1
++	moveff  temporary_2 temporary_3
+ 	subff  temporary_1 temporary_2 s_1
+-	vufloat  temporary_3 1
+ 	subff  temporary_2 temporary_3 s_1
+```
+- Image: byte-identity checked by T052 (not yet run).
+
+#### tests/visual/shaders/shadow_prelight_light.sl
+
+- Cause: LICM (T042a, FR-026) with the CSE that follows it: the hoisted instruction is no longer in the block of an earlier identical constant load, so CSE no longer rewrites that load as a copy (`vufloat tN 1` and `moveff tM tN` swap places). The values are the same constants.
+- `.rslo` and `.slo` both move; the `.rslo` Code-section diff, starting tree to now:
+
+```diff
+@@ -2,2 +2,3 @@
+ 	shadow	("f=SFp")  s_1 "raytrace" 0 Ps 0
++	vufloat  temporary_3 0.5
+ 	illuminate from #!Label2
+@@ -5,4 +6,3 @@
+ 	subff  temporary_1 temporary_2 s_1
+-	vufloat  temporary_2 0.5
+-	moveff  temporary_3 temporary_2
++	moveff  temporary_2 temporary_3
+ 	vfromf  Cl temporary_1 temporary_2 temporary_3
+```
+- Image: byte-identity checked by T052 (not yet run).
+
 
 ## 7. Sweep entry counts
 
@@ -206,6 +1018,53 @@ Registration: `LibShader_LightLoopPasses` is `test_libshader_light_loop_passes` 
 - **moved shaders, light constructs only (`illuminance`, `illuminate`, `solar`): 39 shaders, 78 differences (`.rslo` and `.slo` each), no shader refused, none missing**: 19 shipped (`arealight`, `convergence_arealight`, `distantlight`, `finite`, `jit_nonspecular_light`, `jit_nonspecular_uniform_light`, `mtorDirectionalLight`, `pointlight`, `rayarea`, `raydistant`, `raypoint`, `sampling_independence_probe`, `sampling_instance_light`, `sampling_instance_probe`, `shadowarea`, `shadowpoint`, `shadowspot`, `solar0_light`, `spotlight`) and 20 test shaders (six `tests/arealight/shaders/al_light_*`, `cl_count_light`, nine `tests/shading_contract/shaders` lights, four `tests/visual/shaders` lights). All are light shaders: what moves is a pure computation of parameters (`vfromf temporary_4 intensity; mulvv temporary_3 temporary_4 lightcolor`, the `intensity * lightcolor` of `Cl = intensity * lightcolor`) from inside the `illuminate`/`solar` block to just before it;
 - **with `for`/`while` as well: 44 shaders, 88 differences**: the same 39 plus five shipped (`clouds`, `dented`, `eroded`, `granite` and `spherelight`, whose `for` loops hold a constant load or a parameter arithmetic that leaves the loop);
 - **the cost of the fix for the maintainer**: 19 (light constructs only) or 24 (with `for`/`while`) shipped shaders change, so 19 or 24 `tests/shaders/references/<name>.rslo` files and 38 or 48 lines of `src/libshader/tests/reference/macos/shaders.sha256` are re-captured (and the Linux lines in Phase 6), each with its justification (T051, T042d); the 20 test shaders have no reference. The images of every scene that uses a moved light (almost every scene: `distantlight`, `pointlight`, `spotlight`, `finite` and `arealight` among them) must stay byte-identical: the instruction moved is pure arithmetic, so none is expected to move, and T052's comparison against `build/start-tree/outputs` plus the everyday run decide it. A recommendation is in the Phase 3 report.
+
+### Phase 3 implementation (T039 to T050): green runs, inventories and mutation runs
+
+**Files changed**: `src/libshader/compiler/llvmEmitter.cpp` (by hand: the 3-to-6 operand count and the hard error for a malformed `illuminance`, T039), new `passes/irOutputs.{h,cpp}` and `CMakeLists.txt` (T040), `passes/passUniformLifting.cpp` (by hand, T041), `passes/passCSE.{h,cpp}` (operand-output invalidation, T042, and the LICM rewrite, T042a), `passes/passConstFold.cpp` (the `else` depth, the boundaries, the operand outputs, T044, T046, T048), and the tests `test_light_loop_passes.cpp` (84 assertions: three light-construct and `gather` shapes added that can fail under the T050 (h) mutations, and a read-between-two-definitions case that makes the "defined once" mutation red) and `test_illumination_emitter.cpp`.
+
+**Green** (`~/.claude/bin/cpujob s059-t3-build cmake --build build --config Release -j4`, exit 0, no warning): `LibShader_LightLoopPasses` 84 of 84 (the LICM cases, all 80 of the starting list and the four added); `LibShader_IlluminationOperands` passes (the four `illuminance` forms compile with `op_illuminance_begin_v2`/`_v3`, the unresolvable `P`, 2 operands and 7 operands each fail the emit and name `illuminance`); `ctest -L libshader -j4`: 31 of 32 pass, 1 skipped by its own rule (`LibShader_Format_rslo_lower_minor`) and `Shaders_BytesUnchanged` fails (below); `LibShader_CompilerTableDrift`, `Sloinfo_Output137`, `SloinfoGoldenOutput`, `ShaderMetadata_Shipped` and `LibShader_UsedParameters*` pass.
+
+**Inventories, one per step** (each compared with the previous step; every build and inventory through cpujob; 337 of 337 compile in both formats each time; the DSO directory is `build/tests/plugins/shadeop`):
+
+| Step | Moved against the previous inventory | Cause |
+|------|--------------------------------------|-------|
+| T039 emitter, T040 `irOutputs`, T041 UniformLifting on `irOperandOutputs()`, T042 CSE invalidation of operand outputs (built and measured together: `inv-t041`) | `cel`, `textureinfo_probe` | CSE only: their diffs are the mis-merge of a literal load into a copy of an operand-written destination (T051). The UniformLifting move is a refactor with no byte change of its own: no other shader moved |
+| T042a LICM (`inv-t042`) | 44 shaders more (46 against the starting tree) | LICM: **exactly the 44 of the read-only prototype** (`tools/licm-prototype/moved-shaders.txt`, the for/while list), none missing and none more |
+| T044 ConstFold `else` depth (`inv-t045`) | **0** | the `else` rule moves no shipped or test shader (measured; the starting rule only hurt a shape no inventoried shader has) |
+| T046 ConstFold light constructs and `gather` boundaries (`inv-t047`) | `brushedmetal`, `cel` | the light-construct boundaries: `nonspec` and `nondiff` are assigned inside the `illuminance` of the `loc_illum_*.slh` functions. **No shader moved for `gather`**: none of the ten shaders that hold `gather` changed |
+| T048 ConstFold operand outputs (`inv-t049`) | `brushedmetal`, `cel` again (the comparisons `nonspec < 1`, `nondiff < 1`) | the operand-written destination of `lightsource()` (research M4) |
+| Final, against the starting tree | **47 shaders** (94 differences, `.rslo` and `.slo`) | below |
+
+**The moved set, per cause** (47 shaders, 27 shipped and 20 test): LICM 44 (24 shipped: `arealight`, `clouds`, `convergence_arealight`, `dented`, `distantlight`, `eroded`, `finite`, `granite`, `jit_nonspecular_light`, `jit_nonspecular_uniform_light`, `mtorDirectionalLight`, `pointlight`, `rayarea`, `raydistant`, `raypoint`, `sampling_independence_probe`, `sampling_instance_light`, `sampling_instance_probe`, `shadowarea`, `shadowpoint`, `shadowspot`, `solar0_light`, `spherelight`, `spotlight`; 20 test shaders); ConstFold operand outputs and boundaries (FR-015, FR-022) `brushedmetal` and `cel`; CSE (FR-016) `cel` and `textureinfo_probe`; `else` rule 0; `gather` rule 0. **One shader is outside the causes the maintainer listed: `textureinfo_probe` (CSE, a shipped shader), reported as a finding** with its diff in section 6; it is inside the plan-stage bound of research M5 for the CSE rule.
+
+**Mutation runs** (T042c and T050; each run `~/.claude/bin/cpujob s059-t3-mut-build cmake --build build --config Release -j4`, then the test; the pass files were restored from saved copies after each and compared identical, no `MUTATION` left; the tree rebuilt green after the last): every mutation turns the cases that guard its rule red, and nothing else that should stay green:
+
+| Mutation | Red |
+|----------|-----|
+| (a) light constructs out of the ConstFold boundary set (open and close) | the six (a) cases, and two (e) cases |
+| (b) the operand erase removed from the ConstFold sweep | the eight (c) cases |
+| pre-scan no longer counts operand outputs | two (e) cases |
+| (c) `gather`, `gatherEnd`, `gatherElse` out of the boundary set | the four (d) cases |
+| (f) the old `else` +1 put back | the two (f) B cases |
+| (g) `else` no longer flushes | the (g) case `if (c) { x = 5; } else { y = x + 1; }` |
+| (h) `gatherElse` adds 1 to the depth | the (f) `gather` variant B (the "x known before" shape cannot fail: B is the shape that can) |
+| (h) `endilluminate` does not subtract | the (f) light-construct variant B and one (a) case |
+| CSE invalidation of operand outputs removed | the three CSE cases |
+| LICM (i) `L`, `Cl`, `Ol` not defined by the loop | the scaffold `y = t + Cl`, the three light-construct positives, the `Cl`, `L`, `Ol` readers, the `Cl` after an inner `illuminance` in a `for` |
+| LICM (i) operand outputs not defined by the loop | the `lightsource`, `attribute`, `occlusion` and `gather` readers (6 cases) |
+| LICM (ii) a result may be defined twice | the read-between-definitions case (the plain "defined twice" case stayed green: hoisting both is equivalent, so the test was strengthened) |
+| LICM (ii) read before the definition allowed | the read-before-definition case |
+| LICM (ii) self-read allowed | `acc = acc + p` and the `for` `s = s + t` |
+| LICM (ii) references outside the loop ignored | the read-after-the-loop and the assigned-before-the-loop cases |
+| LICM (ii) the variable-table check removed | the global (`Oi`), parameter and unknown-result cases |
+| LICM (iii) purity not required | `diffuse(N)` and its reader, the texture call, `random()` (the message-builtin case is also barred by (i), its destination being an operand-written output: not isolated by this mutation) |
+| LICM (iii) component writes and call-site ordinal ignored | the `setxcomp` and the call-site cases |
+| LICM (iv) depth rule removed | the `gather`-body case, the `if` and the `else` cases |
+
+(The T042c line "hoist out of `gather`" is covered by the depth mutation: the `gather` case is a `gather` inside an `illuminance`, depth 1 of it; `gather` is not a hoist-from kind, so there is no second switch to flip.)
+
+**Byte checks with the references pending** (nothing touched: no `tests/shaders/references/*.rslo`, no `shaders.sha256`, no recapture): `Shaders_BytesUnchanged` and `ShaderCompilerImmutability` fail, as expected. Both stop at the first difference, so the full failing set was computed by comparing every `build/shaders/*.rslo` with `tests/shaders/references/<name>.rslo` and every `.rslo`/`.slo` sha256 with `src/libshader/tests/reference/macos/shaders.sha256`: **27 shaders, 27 reference `.rslo` files and 54 sha256 lines, and the set is exactly the 27 moved shipped shaders** (the 24 LICM shaders, `brushedmetal`, `cel` and `textureinfo_probe`); the 20 moved test shaders have no reference. The architecture check is T055.
 
 ## 4a. Du, Dv and Deriv outside surface, displacement and volume (T020, the deferred part of ruling Q5)
 
