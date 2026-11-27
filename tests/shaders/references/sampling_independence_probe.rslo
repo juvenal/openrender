@@ -88,12 +88,12 @@ varying	vector	temporary_15
 	forend
 	vufloat  lit 0
 	vufloat  temporary_2 3.141592654
+	vufloat  temporary_10 1
 	illuminance P Nf temporary_2 #!Label15 #!Label16 4
 #!Label15:
 	random	("f=")  temporary_5 5
 	vufloat  temporary_9 0
 	comp	("f=cf")  temporary_8 Cl temporary_9
-	vufloat  temporary_10 1
 	comp	("f=cf")  temporary_9 Cl temporary_10
 	addff  temporary_7 temporary_8 temporary_9
 	vufloat  temporary_9 2

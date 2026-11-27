@@ -24,8 +24,8 @@ varying	float	temporary_2
 	vufloat  temporary_0 -1
 	vufloat  existsFound temporary_0
 	textureinfo	("f=SSF")  existsFound missing "exists" exists
-	moveff  resCorrect exists
-	moveff  temporary_2 exists
+	vufloat  resCorrect 0
+	moveff  temporary_2 resCorrect
 	feql  temporary_1 resFound temporary_2
 	if temporary_1 #!Label5
 	vufloat  resCorrect 1

@@ -13,8 +13,8 @@ uniform	vector	temporary_1
 	pfrom  location "shader" temporary_0
 	return            
 #!Code:
-	illuminate location #!Label2
 	vfromf  temporary_1 intensity
+	illuminate location #!Label2
 	mulvv  temporary_0 temporary_1 lightcolor
 	vuvector  Cl temporary_0
 #!Label2:

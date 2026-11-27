@@ -10,9 +10,9 @@ uniform	vector	temporary_1
 #!Init:
 	return            
 #!Code:
-	solar #!Label2
 	vfromf  temporary_1 intensity
 	mulvv  temporary_0 temporary_1 lightcolor
+	solar #!Label2
 	vuvector  Cl temporary_0
 #!Label2:
 	endsolar

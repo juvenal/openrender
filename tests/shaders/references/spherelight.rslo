@@ -39,6 +39,8 @@ varying	vector	temporary_10
 	vtransform	("v=Sv")  temporary_0 "shader" temporary_2
 	length	("f=v")  temporary_1 temporary_0
 	vufloat  worldRadius temporary_1
+	vufloat  temporary_6 1
+	vfromf  temporary_10 worldRadius
 	illuminate from #!Label5
 	vufloat  vis 0
 	moveff  i vis
@@ -57,7 +59,6 @@ varying	vector	temporary_10
 	mulff  temporary_4 temporary_5 u2
 	subff  z temporary_3 temporary_4
 	vufloat  temporary_4 0
-	moveff  temporary_6 temporary_3
 	mulff  temporary_7 z z
 	subff  temporary_5 temporary_6 temporary_7
 	max	("f=ff")  temporary_3 temporary_4 temporary_5
@@ -68,7 +69,6 @@ varying	vector	temporary_10
 	mulff  temporary_4 r temporary_5
 	vfromf  dir temporary_3 temporary_4 z
 	vuvector  temporary_8 from
-	vfromf  temporary_10 worldRadius
 	mulvv  temporary_9 temporary_10 dir
 	addvv  Psample temporary_8 temporary_9
 	subvv  toSample Psample Ps

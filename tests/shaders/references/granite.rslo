@@ -31,13 +31,13 @@ varying	vector	temporary_15
 	vufloat  freq 7.0
 	moveff  i freq
 	moveff  i sum
+	vufloat  temporary_3 .5
+	vufloat  temporary_8 4
 	forbegin #!Label4 #!Label5 #!Label6
 #!Label4:
 	vufloat  temporary_1 6
 	flt  temporary_0 i temporary_1
 	for temporary_0
-	vufloat  temporary_3 .5
-	vufloat  temporary_8 4
 	mulff  temporary_7 temporary_8 freq
 	vfromf  temporary_6 temporary_7
 	mulvv  temporary_5 temporary_6 I

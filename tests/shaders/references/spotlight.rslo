@@ -36,6 +36,8 @@ varying	vector	temporary_6
 	cos	("f=f")  cosoutside coneangle
 	subff  temporary_1 coneangle conedeltaangle
 	cos	("f=f")  cosinside temporary_1
+	vufloat  temporary_5 cosinside
+	vuvector  temporary_6 lightcolor
 	illuminate from axis coneangle #!Label2
 	vuvector  temporary_3 axis
 	dot  temporary_2 L temporary_3
@@ -46,13 +48,11 @@ varying	vector	temporary_6
 	dot  temporary_4 L L
 	divff  atten temporary_2 temporary_4
 	vufloat  temporary_4 cosoutside
-	vufloat  temporary_5 cosinside
 	smoothstep	("f=fff")  temporary_2 temporary_4 temporary_5 cosangle
 	mulff  atten atten temporary_2
 	vufloat  temporary_4 intensity
 	mulff  temporary_2 atten temporary_4
 	vfromf  temporary_3 temporary_2
-	vuvector  temporary_6 lightcolor
 	mulvv  Cl temporary_3 temporary_6
 #!Label2:
 	endilluminate

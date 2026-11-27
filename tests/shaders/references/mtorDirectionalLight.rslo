@@ -33,8 +33,8 @@ varying	float	temporary_7
 #!Label6:
 	else #!Label5
 	vfromf  temporary_2 0
-	solar direction temporary_2 #!Label8
 	vuvector  temporary_5 shadowcolor
+	solar direction temporary_2 #!Label8
 	vfromf  temporary_4 intensity
 	mulvv  temporary_3 temporary_4 lightcolor
 	vuvector  temporary_6 temporary_3

@@ -73,11 +73,11 @@ varying	float	border
 	vufloat  nondiff 0
 	lightsource	("f=SF")  temporary_14 "__nondiffuse" nondiff
 	vufloat  temporary_15 1
-	moveff  temporary_14 temporary_15
+	flt  temporary_14 nondiff temporary_15
 	if temporary_14 #!Label11
 	moveff  temporary_19 temporary_15
-	moveff  temporary_18 temporary_15
-	moveff  temporary_20 nondiff
+	subff  temporary_18 temporary_19 nondiff
+	vufloat  temporary_20 0
 	vufloat  temporary_21 0.1
 	normalize	("v=v")  temporary_23 L
 	dot  temporary_22 Nf temporary_23
@@ -109,18 +109,18 @@ varying	float	border
 	vufloat  nonspec 0
 	lightsource	("f=SF")  temporary_15 "__nonspecular" nonspec
 	vufloat  temporary_18 1
-	moveff  temporary_15 temporary_18
+	flt  temporary_15 nonspec temporary_18
 	if temporary_15 #!Label15
 	normalize	("v=v")  temporary_10 L
 	addvv  temporary_9 temporary_10 V
 	normalize	("v=v")  H temporary_9
 	moveff  temporary_20 temporary_18
-	moveff  temporary_19 temporary_18
+	subff  temporary_19 temporary_20 nonspec
 	vufloat  temporary_22 0.72
 	vufloat  temporary_21 0.58499999999999996
 	moveff  temporary_24 temporary_22
 	vufloat  temporary_22 0.85499999999999998
-	moveff  temporary_26 nonspec
+	vufloat  temporary_26 0
 	dot  temporary_27 Nf H
 	max	("f=ff")  temporary_25 temporary_26 temporary_27
 	moveff  temporary_27 temporary_18

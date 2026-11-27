@@ -342,20 +342,20 @@ shader to a rule.
   (`tests/shaders/test_sloinfo_output137.sh`, which never replaces a reference), `SloinfoGoldenOutput`, `ShaderMetadata_Shipped` (`tests/shading_system/CMakeLists.txt:112`, against
   `tests/shaders/references/sloinfo137`) and the used-parameters tables: if sloinfo's output for `brushedmetal` or `cel` moves (it lists parameters and metadata, so none is expected),
   it is a finding outside SC-011's re-capture list: report it to the maintainer and re-capture nothing.
-- [ ] T052 [US6] Runtime guards: `~/.claude/bin/cpujob s059-sc ctest --test-dir build -L shading_contract -j4 --output-on-failure`, then `-L shading_parity` and `-R brushedmetal`, each in its own `~/.claude/bin/cpujob` run with `-j4`. A
+- [X] T052 [US6] Runtime guards: `~/.claude/bin/cpujob s059-sc ctest --test-dir build -L shading_contract -j4 --output-on-failure`, then `-L shading_parity` and `-R brushedmetal`, each in its own `~/.claude/bin/cpujob` run with `-j4`. A
   contract check that reads a refused destination (`cm_mm_real_msg_*`, `cm_nullobject*`, `cv_incident_probe`) and fails is a runtime finding to report to the maintainer, never a
   reason to re-capture (research M4 measured their reads as not folded today, so none is expected). Compare the four `teapot-brushedmetal-*` output images, and the output of every scene or test that names a shader that moved in T045, T047 or T049 (find them with `grep -rl <shader>` over `examples/`
   and `tests/` and the scene text of the `.cmake` files, then run those tests), byte for byte with `build/start-tree/outputs` (`compare_outputs.sh`): identical. A moved shader whose image differs is a finding: report it.
-- [ ] T053 [US6] Re-capture the macOS references of every moved shader justified in T051 (at least `brushedmetal` and `cel`), with that reason, and nothing else: copy each freshly compiled `build/shaders/<name>.rslo`
+- [X] T053 [US6] Re-capture the macOS references of every moved shader justified in T051 (at least `brushedmetal` and `cel`), with that reason, and nothing else: copy each freshly compiled `build/shaders/<name>.rslo`
   over `tests/shaders/references/<name>.rslo` (only where that file exists); update the lines of `src/libshader/tests/reference/macos/shaders.sha256` for the moved shaders' `.rslo` and `.slo` with
   `~/.claude/bin/cpujob s059-recapture cmake -DMODE=capture -DRECAPTURE=ON -DSHADER_DIR=build/shaders -DPROBE_DIR=build/tests/plugins/shadeop/shaders
   -DOSHADER=build/src/oshader/oshader -DWITH_SLO=ON -DREFERENCE_ROOT=src/libshader/tests/reference -DPLATFORM=macos -DWORK=build/shaders_bytes_recapture -P src/libshader/tests/check_shaders_bytes.cmake`
   (the option set of `Shaders_BytesUnchanged` in `src/libshader/tests/CMakeLists.txt:488-497`). `git diff --stat` must show exactly the moved shaders' reference files and lines, and no other.
   The Linux references are Phase 6 (T099).
-- [ ] T054 [US6] `~/.claude/bin/cpujob s059-bytes ctest --test-dir build -R 'Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|SloinfoGoldenOutput|ShaderMetadata_Shipped' --output-on-failure` and
+- [X] T054 [US6] `~/.claude/bin/cpujob s059-bytes ctest --test-dir build -R 'Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|SloinfoGoldenOutput|ShaderMetadata_Shipped' --output-on-failure` and
   `~/.claude/bin/cpujob s059-lib ctest --test-dir build -L libshader -j4 --output-on-failure`: green on macOS.
-- [ ] T055 [US6] Phase 3 architecture check: `~/.claude/bin/cpujob s059-arch3 ctest --test-dir build -L architecture --output-on-failure`.
-- [ ] T056 [US6] Stage this phase's files with `git add`, report (red evidence, the moved-shader list with its causes, the mutation results, the final `else` and `gatherElse` rule of T044 and T046) and stop. Remind the
+- [X] T055 [US6] Phase 3 architecture check: `~/.claude/bin/cpujob s059-arch3 ctest --test-dir build -L architecture --output-on-failure`.
+- [X] T056 [US6] Stage this phase's files with `git add`, report (red evidence, the moved-shader list with its causes, the mutation results, the final `else` and `gatherElse` rule of T044 and T046) and stop. Remind the
   maintainer to commit.
 
 **Checkpoint**: US6 done; every moved shader (`brushedmetal`, `cel` and whatever the `else` rule moved) justified, re-captured on macOS with its reason and its image byte-identical; nothing else moved.

@@ -23,10 +23,10 @@ uniform	vector	temporary_4
 	subvv  temporary_0 to from
 	vuvector  dir temporary_0
 	vfromf  temporary_0 0
+	vfromf  temporary_4 intensity
 	solar dir temporary_0 #!Label2
 	subvv  temporary_3 Ps dir
 	transmission	("c=pp")  temporary_2 Ps temporary_3 0
-	vfromf  temporary_4 intensity
 	vuvector  temporary_3 temporary_4
 	mulvv  temporary_1 temporary_2 temporary_3
 	vuvector  temporary_2 lightcolor

@@ -84,7 +84,7 @@ varying	float	temporary_23
 	vufloat  nonspec 0
 	lightsource	("f=SF")  temporary_11 "__nonspecular" nonspec
 	vufloat  temporary_12 1
-	moveff  temporary_11 temporary_12
+	flt  temporary_11 nonspec temporary_12
 	if temporary_11 #!Label9
 	normalize	("v=v")  LN L
 	dot  cos_theta_i LN Nf
@@ -110,7 +110,7 @@ varying	float	temporary_23
 	sqrt	("f=f")  temporary_16 temporary_17
 	divff  rho temporary_15 temporary_16
 	moveff  temporary_18 temporary_20
-	moveff  temporary_17 temporary_20
+	subff  temporary_17 temporary_18 nonspec
 	mulff  temporary_16 temporary_17 cos_theta_i
 	mulff  temporary_15 temporary_16 rho
 	vfromf  temporary_13 temporary_15

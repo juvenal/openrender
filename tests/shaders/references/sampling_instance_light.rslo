@@ -14,10 +14,10 @@ varying	float	temporary_4
 #!Code:
 	vufloat  temporary_1 -4
 	vfromf  temporary_0 0 0 temporary_1
-	illuminate temporary_0 #!Label2
-	random	("f=")  temporary_2 0
 	vufloat  temporary_3 id
 	vufloat  temporary_4 0
+	illuminate temporary_0 #!Label2
+	random	("f=")  temporary_2 0
 	vfromf  Cl temporary_2 temporary_3 temporary_4
 #!Label2:
 	endilluminate

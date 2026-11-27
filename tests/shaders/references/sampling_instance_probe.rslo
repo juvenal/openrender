@@ -23,6 +23,7 @@ uniform	vector	temporary_10
 	faceforward	("v=vv")  Nf temporary_0 I
 	vufloat  r2 0
 	vufloat  temporary_1 3.141592654
+	vufloat  temporary_9 1
 	illuminance P Nf temporary_1 #!Label3 #!Label4 0
 #!Label3:
 	vufloat  temporary_5 0
@@ -34,7 +35,6 @@ uniform	vector	temporary_10
 	mulff  temporary_3 temporary_4 temporary_5
 	moveff  temporary_5 temporary_8
 	vufloat  temporary_7 2.5
-	moveff  temporary_9 temporary_8
 	comp	("f=cf")  temporary_8 Cl temporary_9
 	step	("f=ff")  temporary_6 temporary_7 temporary_8
 	subff  temporary_4 temporary_5 temporary_6

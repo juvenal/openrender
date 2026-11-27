@@ -1066,6 +1066,49 @@ Registration: `LibShader_LightLoopPasses` is `test_libshader_light_loop_passes` 
 
 **Byte checks with the references pending** (nothing touched: no `tests/shaders/references/*.rslo`, no `shaders.sha256`, no recapture): `Shaders_BytesUnchanged` and `ShaderCompilerImmutability` fail, as expected. Both stop at the first difference, so the full failing set was computed by comparing every `build/shaders/*.rslo` with `tests/shaders/references/<name>.rslo` and every `.rslo`/`.slo` sha256 with `src/libshader/tests/reference/macos/shaders.sha256`: **27 shaders, 27 reference `.rslo` files and 54 sha256 lines, and the set is exactly the 27 moved shipped shaders** (the 24 LICM shaders, `brushedmetal`, `cel` and `textureinfo_probe`); the 20 moved test shaders have no reference. The architecture check is T055.
 
+### Phase 3 runtime guards, re-capture and closing checks (T052 to T055)
+
+**T052, images and runtime guards, with the starting tree's outputs as the oracle.**
+- `~/.claude/bin/cpujob s059-sc ctest -L shading_contract -j4`: 94 of 94; `-L shading_parity -j4`: 566 of 566; `-R brushedmetal`: 8 of 8. No contract check that reads a refused destination (`cm_mm_real_msg_*`, `cm_nullobject*`, `cv_incident_probe`) failed.
+- The everyday run (`ctest -LE 'determinism-sweep|gi_determinism_long' -j4`, 236.68 s): **2106 of the 2108 tests pass**; the two new tests of this spec are in the 2108, and the two that fail are `Shaders_BytesUnchanged` and `ShaderCompilerImmutability`, red until T053 (references pending, nothing else). Then the full determinism sweep, in two cpujob runs because one would exceed ten minutes (`-I 1,400` and `-I 401,785` of the `^determinism-sweep$` list, `-j2`): 400 of 400 and 385 of 385, so 785 of 785.
+- **Byte comparison** (`compare_outputs.sh build/start-tree/outputs.sha256` against the fifteen output directories of `build/tests` after both runs): 2912 manifest entries, **2910 identical, 2 different**. All images and data files are identical, among them the four `teapot-brushedmetal-*` images, every scene that names a moved light or shader (550 scene and `.cmake` files name one of the 47) and every sweep entry. **The two differences are not caused by a moved shader**: `visual/sphere-texture3d-bake3d-reyes{,-slo}/017_texture3d_bake3d_probe.ptc`, the point cloud that scene bakes. Its surface, `texture3d_bake3d_probe`, is not among the 47 and the scene has no light; its `.tif` is identical; and three consecutive runs of the same scene with the same build gave three different `.ptc` files (sha256 prefixes `61a1e7ee`, `c4618b1d`, `b7d2028c`, all different from the starting tree's and from each other, the same 1,457,151 bytes), so the file's byte order is not stable from run to run (the intermittent `bake3d` behaviour of GitHub #122 is the nearest known issue; its image is). No finding for this spec; the manifest check will list those two names every time and they are not a regression.
+
+**T053, macOS references re-captured, and nothing else.** `check_shaders_bytes.cmake -DMODE=capture -DRECAPTURE=ON` (the option set of `Shaders_BytesUnchanged`) rewrote `src/libshader/tests/reference/macos/shaders.sha256`, and the 27 `tests/shaders/references/<name>.rslo` were copied from `build/shaders`. `git diff --stat` shows **28 files**: 27 reference `.rslo` (38 insertions, 38 deletions) and `shaders.sha256` (54 lines changed, 27 shaders times `.rslo` and `.slo`), the changed names being exactly the 27 moved shipped shaders. The capture also rewrote `macos/oshader_help.txt` (it prints the program name it was called with: a relative path in the capture command) and that file was restored from git: it is unchanged. The Linux references are untouched (Phase 6, T099). The reason for each re-capture (each shader's diff and image check are in section 6):
+
+| Shader | Why its compiled bytes changed |
+|--------|--------------------------------|
+| `arealight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `brushedmetal` | ConstFold: the light constructs and the operand-written destination (`nonspec < 1` and `1 - nonspec` are computed at run time: the shader honours a light's `__nonspecular`; research M4, SC-011) |
+| `cel` | ConstFold and CSE: `nondiff < 1`, `nonspec < 1` and the subtractions are computed at run time, and a literal 0 is no longer merged into a copy of the `lightsource()` destination (M4, SC-011) |
+| `clouds` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `convergence_arealight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `dented` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `distantlight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `eroded` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `finite` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `granite` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `jit_nonspecular_light` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `jit_nonspecular_uniform_light` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `mtorDirectionalLight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `pointlight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `rayarea` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `raydistant` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `raypoint` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `sampling_independence_probe` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `sampling_instance_light` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `sampling_instance_probe` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder, with one or two constant loads swapped by CSE) |
+| `shadowarea` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `shadowpoint` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `shadowspot` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `solar0_light` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `spherelight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder, with one or two constant loads swapped by CSE) |
+| `spotlight` | LICM (FR-026): pure instructions of the light block or the loop leave it (a reorder) |
+| `textureinfo_probe` | CSE (FR-016): a literal load is no longer merged into a copy of the `textureinfo()` destination (a mis-merge fix, approved by the maintainer at T051) |
+
+**T054, T055.** `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `SloinfoGoldenOutput` and `ShaderMetadata_Shipped`: 5 of 5; `ctest -L libshader -j4`: 32 of 32 (one skipped by its own rule, `LibShader_Format_rslo_lower_minor`); `ctest -L architecture`: 45 of 45.
+
+**The final rules** (T044, T046): ConstFold's `else` is a boundary inside the same nesting level: it flushes the variables assigned inside the construct and adds nothing to the depth (`if`, `forbegin`, `illuminance`, `illuminate`, `solar`, `gather` add 1; `endif`, `forend`, `endilluminance`, `endilluminate`, `endsolar`, `gatherEnd` subtract 1; `gatherElse` flushes and adds nothing, like `else`); `gatherHeader` is not a boundary, its value operands are erased where the header writes them (T048). LICM: contract P5.
+
 ## 4a. Du, Dv and Deriv outside surface, displacement and volume (T020, the deferred part of ruling Q5)
 
 Question: do `Du`, `Dv` and `Deriv` have a defined value in an imager, a transformation or a generic shader? Probes in `specs/059-light-globals-in-blocks/tools/probes/`, compiled with the starting `oshader` (the mask is not enforced), the imager rendered with `build/src/orender/orender` through `~/.claude/bin/cpujob s059-du-probe` (SHADERS at a scratch copy of `build/shaders` plus the probes, `DISPLAYS=build/src/display/file`, a 8 x 4 frame with no geometry, `Quantize "rgba" 0 0 0 0` for float output).
