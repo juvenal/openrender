@@ -28,12 +28,12 @@ the 8 x 8 block-average metric of `test_hider_parity` (macOS, 2026-11-26; thresh
 |---|---|---|---|
 | `Parity_flatshade` / `Parity_flatshade-cells` (matte teapot) | 2.73 | **2.16** | 20 |
 | `Parity_aov` / `Parity_aov-cells` (the `N` AOV) | 6.98 | **6.98** | 20 |
-| `hifreq` (a `checker` surface at 200 checks across the quad, `ShadingRate 1`; `Parity_hifreq-cells`) | **21.92** | **0.02** | 20 |
+| `hifreq` (a `checker` surface at 200 checks across the quad, `ShadingRate 1`; `Parity_hifreq-cells`) | **21.92** | **0.02** | **2** (lowered at the flip's threshold pause, T133) |
 
 - The high-frequency pair is the evidence for the cell path: a pattern finer than a pixel aliases into REYES's grid, and the raytrace hits (`hits`) shade each point exactly, so the two hiders differ by 21.92; the cells give the raytrace hider the same grid and the same interpolation, and the difference is 0.02. `hifreq-raytrace.rib` is the
   `hits` twin; it is a measurement (`test_hider_parity` run by hand), not a registered test.
 - The AOV pair's value is the same with both values (6.98): its floor is the static `drawExtraSamples` fourth-corner defect of the REYES rasterizer (GitHub #210, which interpolates a static micropolygon's extra samples with the wrong corner), which spec 054 does not fix.
-- The thresholds stay at 20 until the flip's pause (SC-003 proposes the tightened ones from these measurements).
+- The flip's threshold pause (T133, maintainer, 2026-11-28) lowered `Parity_hifreq-cells` to 2 (0.02 measured at every seed; a reseeded render moves each hider by 0.72 to 0.80) and kept `Parity_flatshade-cells` and `Parity_aov-cells` at 20: the aov value cannot go below #210's floor, and flatshade keeps the threshold of its `hits` twin. The record is `tests/visual/parity-thresholds.md`, "Spec 054".
 - A frame that is not static for shading shades at 17 time strata on reyes and on the cells (`frameShadingTime()`): the reyes emitter-motion probes (`AreaLightProbe_EmitterMotion-reyes-cells_*`) agree with the raytrace ones to every printed digit.
 
 **Phase 7 findings (2026-11-28).** (1) The frame's "static for shading" decision missed a mesh whose vertices carry motion keys (a deforming `Patch`, `PatchMesh`, `NuPatch`, polygon,
@@ -41,7 +41,7 @@ subdivision or curve mesh): those are `CObject`s that hold their primitives' key
 and on cells. `CObject::moving()` (a virtual, default false) answers for them now; `Parity_motion-patches-deform-cells` (both hiders on `cells`) went from 64.14 to **0.80**, threshold 20
 (`hits`: 11.11), and `ShadingTime_StaticDecision` covers every deforming kind. (2) A cell's grid includes vertices no camera ray sees (the far side at a silhouette, back-facing vertices);
 a shader that traces from every point traces from those too, inward, to the ray-depth limit (the trace-request replay's 12 `gather()` requests became about 5 million). REYES shades the
-same vertices; the cost is a known limit of the cell path (`specs/054-shading-rate-all-hiders/issue-draft-hidden-vertices.md`).
+same vertices; the cost is a known limit of the cell path, GitHub #279, open (`specs/054-shading-rate-all-hiders/issue-draft-hidden-vertices.md`, the text it was filed from).
 (3) **GitHub #278 (open)**: a point shaded at time t reads its coordinate systems at shutter open (`getMatrix` answers `xform->from`, Shading passes time 0, one
 request per call). With the strata (reyes `cells`) and on raytrace a pattern in object or shader space does not blur with the motion while the silhouette does; reyes `hits` shades at time
 0 only and blurs it. `Visual_teapot-motion-reyes`'s reference was re-rendered with `cells` at the flip and must be re-rendered again when #278 is fixed (spec 054 `validation.md` sections 25 and 26).

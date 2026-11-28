@@ -27,6 +27,18 @@ D20 (confirmed 2026-10-15): **`ShadingRate` means the same in every hider.** It 
 
 ## Clarifications
 
+### Session 2026-11-26 to 2026-11-28 (Phases 5 to 7)
+- K = 16 time strata confirmed (Phase 5, `validation.md` section 19); no test `TIMEOUT` was raised (NQ10).
+- Q10 (performance): met. A coherence cache in the cell lookup (`CCellLayout::locate` with a per-call hint, byte-identical images) brings `cell-perf-static-raytrace` with `cells` to 1.13 s (`hits` 3.64 s, reyes 0.52 s; section 22).
+- Q14: the `sit_row3_raytrace_*` situation scenes and the eight trace-replay scenes pin `Option "shadingrate" "camerahits" ["hits"]`; their recordings are unchanged (section 24).
+- Q15: confirmed closed: the line-up's "before" image is the same binary with `hits` prepended (oracle case B since Phase 1; the line-up's self-test, 19 of 19).
+- Q17: the 66 probe rows of the line-up pin `hits` (through spec 056's and spec 057's generators, two hand-written scenes and one template); after the flip 20 more tests that assert per-hit behaviour pin it too (the goldens, the texture-tile renders, the probes, the producer situations, the grid observer, the Q11 characterisation, spec 035's six closure tests, where spec 058 (#267) adds the cells coverage, and the three convergence tests), and the two partners of a pinned probe in `AreaLight_Controls_Render_Pairs` (sections 24 and 27). No reference, recording or threshold changed for a pin.
+- `-P:N`: a network server makes the same "static for shading" decision from its own parse of the scene; nothing travels on the wire (`CellShade_NetworkIdentity`, section 24).
+- The frame's "static for shading" decision asks every object about motion (`CObject::moving()`, a virtual): a mesh that holds its primitives' vertex motion keys was decided static before (the line-up's FINDING; section 24).
+- Time-varying coordinate systems (a point shaded at time t reading its spaces at t) are left to GitHub #278 (option C, section 25). `Visual_teapot-motion-reyes` is the one re-rendered reference (`rerendered-references.md`); it is re-rendered again once GitHub #278 is done.
+- **Amendment of SC-003 and User Story 2 scenario 4 (maintainer, T133, 2026-11-28):** of the parity thresholds only `Parity_hifreq-cells` is lowered (to 2). `Parity_flatshade-cells` stays at 20 (2.16 measured) and `Parity_aov-cells` stays at 20; the aov value is 6.98 with both values, not strictly below its pre-change value, because GitHub #210 sets its floor. SC-003 is met as amended.
+- The hidden and back-facing cell vertices that trace recursively to the ray-depth limit are a known limit of the cell path, GitHub #279 (open).
+
 ### Session 2026-11-24 (Phase 0 ask-points)
 - Q9 (cell cache memory): accepted. Cached shading results live for the whole frame (FR-012); peak memory is recorded, not budgeted.
 - Q10 (performance budget): accepted as planned. A static 8 x 8 rate-1 shading-dominated scene costs at most 1.2 s (at least 3 times faster than raytrace's 3.64 s today); motion scenes are no slower; sparse scenes are judged by grid count (`numCellGridsShaded`); memory is recorded.

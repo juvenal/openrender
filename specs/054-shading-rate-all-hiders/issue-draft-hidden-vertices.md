@@ -1,6 +1,8 @@
-# Draft issue (not filed): cell shading traces from hidden and back-facing grid vertices, to the ray-depth limit
+# GitHub #279: cell shading traces from hidden and back-facing grid vertices, to the ray-depth limit
 
-**Labels (proposed):** performance, raytrace, spec-054
+Filed as GitHub #279 (bug, Bug Tracker P1) on 2026-11-28 from this text; the file stays as the text the issue was filed from.
+
+**Labels (proposed at drafting):** performance, raytrace, spec-054 (filed with the label bug, Bug Tracker priority P1)
 
 ## Summary
 

@@ -433,7 +433,7 @@ T118 approved as proposed: `tools/proposed/phase6-documents.diff` applied with `
 | SC-008 (`-L architecture` passes, no allowlist line added, `inFrustrum` line deleted, metrics lowered; GI records agree) | architecture 45 of 45 (no line added; DB-011 167 to 166, Hiders 489/69 to 488/68); `CellGi_RecordsAgree` passes | `DOMAIN_BOUNDARIES.md` history; post-flip run |
 | SC-009 (RISpec review, RQ5: a static receiver lit by a moving emitter integrates over the shutter on reyes and raytrace; zbuffer at time 0) | the #196 tests above, all green | above |
 
-Open, not fixed by this spec: #278 (coordinate systems at shutter open, section 25), #195, #210, #119; the hidden-vertex trace cost (`issue-draft-hidden-vertices.md`, not filed).
+Left open by this spec: #278 (coordinate systems at shutter open, section 25), #195, #210, #119, #279 (the hidden-vertex trace cost, filed from `issue-draft-hidden-vertices.md`).
 
 ## 29. T138: Linux closing validation (Ubuntu 24.04, GCC 13 `-Werror`, 2026-11-28)
 - Tree `/home/juvenal/Projects/Development/CLI/openrender-054`, synced with `tools/sync_linux.sh` (5746 files verified); `free -m` before the jobs: 5700 MB free at the build, 1251 MB free (1293 available) at the everyday run, 2545 MB at the sweep. The first ssh session dropped during the build; the build had finished (`[100%] Built target`), and a second `cmake --build -j2` returned rc 0 with nothing to do; the build log has no error and no warning.

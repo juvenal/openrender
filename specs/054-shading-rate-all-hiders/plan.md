@@ -13,7 +13,7 @@
 - The plan questions Q1-Q8, Q16 and Q18-Q20 are answered.
 - The RISpec 3.2 review questions RQ1-RQ5 are answered (RQ5, 2026-11-23: zbuffer keeps time 0). RQ3 was changed from the recommendation: **#196 is now part of 054**. REYES
   shades over the shutter with the raytrace cell path's time strata (section "REYES over the shutter"); zbuffer keeps time 0.
-- Q9-Q12, Q14 and Q17 stay open for their phases; Q15 is closed (2026-11-23: oracle case B proves the `hits`-prepended path from Phase 1).
+- Q9-Q12 were answered at Phase 0 (2026-11-24), Q14 and Q17 at the line-up (2026-11-28); Q15 is closed (2026-11-23: oracle case B proves the `hits`-prepended path from Phase 1). The Phase 5 to 7 decisions are under "Decisions approved" (2026-11-26 to 2026-11-28).
 - RQ3 raised NQ1-NQ11; all were approved as recommended (2026-11-23).
 
 Nothing that depends on an open question is to be
@@ -333,7 +333,7 @@ The maintainer approved every plan question that was due before tasks.md, as rec
 - **Q18**: the frustum planes in `CGeometryFrame`; the DB-011 line `reyes.cpp -> CRenderer::inFrustrum` is retired.
 - **Q20**: option B; the line-up's images stay out of the build tree's long-term footprint (section "Resources").
 - **Confirmed**: Q7, Q8, Q19.
-- **At their later phases**: Q9-Q14 and Q17 (Q15 closed). Q11 and Q12 are characterised in phase 0 and searched for before filing.
+- **At their later phases**: Q9-Q14 and Q17 (Q15 closed), all answered since: Q9-Q12 at Phase 0 (spec.md, "Session 2026-11-24"), Q13 by RQ4, Q14 and Q17 at the line-up (below, 2026-11-26 to 2026-11-28).
 
 spec.md carries the answers (Clarifications, "Session 2026-11-23 (plan)"; FR-017, FR-050, FR-061 and SC-002 amended).
 
@@ -349,6 +349,17 @@ spec.md carries the answers (Clarifications, "Session 2026-11-23 (plan)"; FR-017
 
 New constraint (maintainer, 2026-11-23): every decision is reviewed against RISpec 3.2 wherever the standard defines the behaviour, and follows it.
 See "RISpec 3.2 conformance" below. The conflicts it found are the questions RQ1-RQ5.
+
+**Decisions approved (2026-11-26 to 2026-11-28, Phases 5 to 7)** (spec.md, "Session 2026-11-26 to 2026-11-28"):
+- **K = 16** time strata; no `TIMEOUT` raised (NQ10).
+- **Q10**: met by the cell lookup's coherence cache (1.13 s).
+- **Q14**: `sit_row3_raytrace_*` and the trace replay pin `hits`. **Q15**: closed, confirmed by the line-up's self-test.
+- **Q17**: the 66 probe rows pin `hits`; 20 tests asserting per-hit behaviour pin it after the flip, and the two pair partners of a pinned probe.
+- **`-P:N`**: no facts travel; `CellShade_NetworkIdentity` pins it.
+- **The deforming-mesh fix**: `CObject::moving()` (a virtual) for the frame's decision.
+- **Option C**: the time-varying coordinate systems are GitHub #278; `Visual_teapot-motion-reyes` re-rendered once.
+- **T133 thresholds**: `Parity_hifreq-cells` lowered to 2; `Parity_flatshade-cells` and `Parity_aov-cells` stay at 20 (SC-003 amended: the aov value is bounded by #210).
+- **The flip**: `cells` is the default (T129).
 
 ## Questions for the maintainer as asked at plan (recommendation first)
 
