@@ -43,9 +43,32 @@
 
 #define ILLUMINATION_RUNCATLIGHTS runCategoryLights(P, N, costheta, lightCat);
 
+// The current light's variables copied in, for the points whose tag is 0: L, Cl and (spec 059, FR-008) Ol. The three illuminance macros below
+// share it, so they cannot drift. Needs L, Cl, Ol, Lsave, Clsave, Olsave declared by the caller; *currentLight is the light just made current.
+#define ILLUMINATION_COPYIN                                           \
+    L = varying[VARIABLE_L];                                          \
+    Cl = varying[VARIABLE_CL];                                        \
+    Ol = varying[VARIABLE_OL];                                        \
+    Lsave = (*currentLight)->savedState[0];                           \
+    Clsave = (*currentLight)->savedState[1];                          \
+    Olsave = (*currentLight)->savedOl;                                \
+    for (int i = 0; i < numVertices; ++i, ++tags) {                   \
+        if (*tags == 0) {                                             \
+            movvv(L, Lsave);                                          \
+            movvv(Cl, Clsave);                                        \
+            movvv(Ol, Olsave);                                        \
+        }                                                             \
+        L += 3;                                                       \
+        Cl += 3;                                                      \
+        Ol += 3;                                                      \
+        Lsave += 3;                                                   \
+        Clsave += 3;                                                  \
+        Olsave += 3;                                                  \
+    }
+
 #define ILLUMINATION1EXPR_PRE(lightCatPreExpr, runlightsExpr)                         \
-    const float *P, *N, *Lsave, *Clsave;                                              \
-    float *L, *Cl;                                                                    \
+    const float *P, *N, *Lsave, *Clsave, *Olsave;                                              \
+    float *L, *Cl, *Ol;                                                                    \
     float *costheta = (float *)ralloc(numVertices * sizeof(float) * 4, threadMemory); \
     float *Ntmp = costheta + numVertices;                                             \
     lightCatPreExpr;                                                                  \
@@ -68,20 +91,7 @@
     if ((*currentLight = *lights) != NULL) {                                          \
         enterLightingConditional();                                                   \
         /* copy the light's variables in */                                           \
-        L = varying[VARIABLE_L];                                                      \
-        Cl = varying[VARIABLE_CL];                                                    \
-        Lsave = (*currentLight)->savedState[0];                                       \
-        Clsave = (*currentLight)->savedState[1];                                      \
-        for (int i = 0; i < numVertices; ++i, ++tags) {                               \
-            if (*tags == 0) {                                                         \
-                movvv(L, Lsave);                                                      \
-                movvv(Cl, Clsave);                                                    \
-            }                                                                         \
-            L += 3;                                                                   \
-            Cl += 3;                                                                  \
-            Lsave += 3;                                                               \
-            Clsave += 3;                                                              \
-        }                                                                             \
+        ILLUMINATION_COPYIN \
     }
 
 #define ILLUMINATION1EXPR_POST                       \
@@ -101,8 +111,8 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
 
 #define ILLUMINATION2EXPR_PRE(lightCatPreExpr, runlightsExpr)                     \
     const float *angle;                                                           \
-    const float *P, *N, *Lsave, *Clsave;                                          \
-    float *L, *Cl;                                                                \
+    const float *P, *N, *Lsave, *Clsave, *Olsave;                                          \
+    float *L, *Cl, *Ol;                                                                \
     float *costheta = (float *)ralloc(numVertices * sizeof(float), threadMemory); \
     lightCatPreExpr;                                                              \
     const int beginIndex = argument(3);                                           \
@@ -123,20 +133,7 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
     if ((*currentLight = *lights) != NULL) {                                      \
         enterLightingConditional();                                               \
         /* copy the light's variables in */                                       \
-        L = varying[VARIABLE_L];                                                  \
-        Cl = varying[VARIABLE_CL];                                                \
-        Lsave = (*currentLight)->savedState[0];                                   \
-        Clsave = (*currentLight)->savedState[1];                                  \
-        for (int i = 0; i < numVertices; ++i, ++tags) {                           \
-            if (*tags == 0) {                                                     \
-                movvv(L, Lsave);                                                  \
-                movvv(Cl, Clsave);                                                \
-            }                                                                     \
-            L += 3;                                                               \
-            Cl += 3;                                                              \
-            Lsave += 3;                                                           \
-            Clsave += 3;                                                          \
-        }                                                                         \
+        ILLUMINATION_COPYIN \
     }
 
 #define ILLUMINATION2EXPR_POST                       \
@@ -145,13 +142,13 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
 
 DEFOPCODE(Illumination2, "illuminance", 5, ILLUMINATION2EXPR_PRE(NULL_EXPR, ILLUMINATION_RUNLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
 
-DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION2RUNLIGHT_PRE, ILLUMINATION_RUNLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
+DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION2RUNLIGHT_PRE, ILLUMINATION_RUNCATLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // endillumination
 #define ENDILLUMINATIONEXPR_PRE                                \
-    const float *Lsave, *Clsave;                               \
-    float *L, *Cl;                                             \
+    const float *Lsave, *Clsave, *Olsave;                               \
+    float *L, *Cl, *Ol;                                             \
     lastConditional->forExecCount++;                           \
     if (*currentLight != NULL) {                               \
         exitLightingConditional();                             \
@@ -159,20 +156,7 @@ DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION
         if ((*currentLight = (*currentLight)->next) != NULL) { \
             enterLightingConditional();                        \
             /* copy the light's variables in */                \
-            L = varying[VARIABLE_L];                           \
-            Cl = varying[VARIABLE_CL];                         \
-            Lsave = (*currentLight)->savedState[0];            \
-            Clsave = (*currentLight)->savedState[1];           \
-            for (int i = 0; i < numVertices; ++i, ++tags) {    \
-                if (*tags == 0) {                              \
-                    movvv(L, Lsave);                           \
-                    movvv(Cl, Clsave);                         \
-                }                                              \
-                L += 3;                                        \
-                Cl += 3;                                       \
-                Lsave += 3;                                    \
-                Clsave += 3;                                   \
-            }                                                  \
+        ILLUMINATION_COPYIN \
         }                                                      \
     }                                                          \
     if ((numActive > 0) && (*currentLight != NULL)) {          \

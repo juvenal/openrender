@@ -278,7 +278,7 @@ void op_illuminate_begin(const float *from, int sf, int *tags, int n, int *numAc
  * or if back-facing (dot(Ns,L) > -costheta*|L|). */
 void op_illuminate3_begin(const float *from, int sf, const float *axis, int sa, const float *angle, int st, int *tags, int n, int *numActive, int *numPassive);
 /* op_illuminate_end: mirror of ILLUMINATEEND_PRE for LLVM .slo light shaders.
- * Saves (L,Cl) into CShadedLight, restores tags. */
+ * Saves (L,Cl) and Ol into CShadedLight, restores tags. */
 void op_illuminate_end(int *tags, int n, int *numActive, int *numPassive);
 
 /* op_solar_begin: mirror of SOLAR2EXPR_PRE for LLVM .slo directional light shaders.

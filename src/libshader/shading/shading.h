@@ -113,6 +113,10 @@ class CShadedLight {
         float **savedState;        // the saved variables for this light
                                    // savedState[0] -> L
                                    // savedState[1] -> Cl
+                                   // savedState[2 + i] -> the light's i-th saved parameter or output (lightsource(), __nondiffuse, __nonspecular)
+        float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
+                                   // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
+                                   // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
         int *lightTags;            // the runtags indicating which points this light ran on
         CShaderInstance *instance; // points to the instance of light
         CShadedLight *next;        // Points to the next shaded light
@@ -1167,6 +1171,11 @@ class CShadingContext final {
         // Spec 057: run one bound area light for the points of the shading call in progress: n samples, each a 0-D run of the light
         // shader over the sampled emitter points, weighted by V / (n pdfA). iterateLights' bound branch (shading.cpp).
         void iterateBoundAreaLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, int numVertices, float **varying);
+
+        // The globals of the shading state before a light runs: L = 0, Cl = 0, Ol = (1, 1, 1) (GitHub #236, spec 059 FR-007; RISpec 3.2 section 12.2:
+        // a light starts opaque). Called before every light run: iterateLights, iterateBoundAreaLight (on its composite table), callAmbient,
+        // prepareAmbient and the interpreter's runAmbientLights.
+        static void clearLightGlobals(float *const *varying, int numVertices);
         openrender::shading::IIrradianceSampler *irradianceSamplerObject = nullptr; // See setIrradianceSampler()
 
         // The following functions are used in the shaders

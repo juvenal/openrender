@@ -1074,6 +1074,13 @@ void CShadingContext::fillPointKeys(const CSurface *surface, uint64_t stableId, 
 //
 //	Preconditions:
 //	!!!	->	u,v,time,I		fields of varying must be set
+// L, Cl and Ol of a shading state set to 0 (the state before the first light runs, GitHub #236; and an Atmosphere's, spec 059 FR-010).
+static inline void zeroLightGlobals(float *const *varying, int numVertices) {
+    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_OL], 0, sizeof(float) * 3 * numVertices);
+}
+
 void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     const CAttributes *currentAttributes = src.attributes();
     const EShadingDim dim = (g.shape == BatchShape::Grid) ? SHADING_2D_GRID : (g.shape == BatchShape::Span) ? SHADING_2D : SHADING_0D;
@@ -1539,9 +1546,7 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
 
     // L, Cl and Ol are defined only inside illuminance (RISpec 3.2, table 12.1): outside it they read as zero, not as what the last point's
     // lights left in the buffers (GitHub #236). Illuminance writes them for every point it runs a light for.
-    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
-    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
-    memset(varying[VARIABLE_OL], 0, sizeof(float) * 3 * numVertices);
+    zeroLightGlobals(varying, numVertices);
 
     // Save the memory here
     memBegin(threadMemory);
@@ -1627,6 +1632,9 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
 
             // Do not execute atmosphere for non-camera rays
             if (g.pathDepth == 0) {
+                // An atmosphere starts with L, Cl and Ol at 0, whatever the surface's last light loop left in the buffers (spec 059, FR-010).
+                // lightsExecuted is not reset: a cache hit restores each light's saved values on copy-in.
+                zeroLightGlobals(varying, numVertices);
                 libshader::groupExecute(*this, atmosphere, locals[ACCESSOR_ATMOSPHERE]);
             }
         }
@@ -2081,16 +2089,20 @@ inline bool hookSkippedByIf(const CShadingState *ss, int numActive) {
     return numActive == 0 && ss->numActive != 0;
 }
 
-// L and Cl of the shading state before a light runs (GitHub #236). A light's L is defined only inside illuminate/solar and its Cl
+} // namespace
+
+// L, Cl and Ol of the shading state before a light runs, CShadingContext::clearLightGlobals() (GitHub #236, spec 059). A light's L is defined only inside illuminate/solar and its Cl
 // defaults to black (RISpec 3.2, section 12.2 and table 12.2), but the buffers hold whatever the last light or point left in them: a
 // light that reads L before its illuminate block (shadow("raytrace") does) or never sets Cl would see that. The light writes both
 // before anything of its own reads them, so a run that does is unchanged.
-inline void clearLightGlobals(float *const *varying, int numVertices) {
+void CShadingContext::clearLightGlobals(float *const *varying, int numVertices) {
     memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
     memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+    // Ol is (1, 1, 1) before a light runs (spec 059, FR-007): a light that never writes it leaves it opaque (RISpec 3.2, section 12.2)
+    float *Ol = varying[VARIABLE_OL];
+    for (int i = 0; i < 3 * numVertices; ++i)
+        Ol[i] = 1.0f;
 }
-
-} // namespace
 
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int inShadow, float **varying, CShaderInstance *cInstance) {
     iterateLights(lP, lN, lT, numVertices, tags, numActive, numPassive, 0, inShadow, varying, cInstance);
@@ -2332,6 +2344,7 @@ void CShadingContext::callAmbient(float *result) {
             ss->alights->savedState = (float **)ralloc(2 * sizeof(float *), threadMemory);
             ss->alights->savedState[1] = (float *)ralloc(3 * sizeof(float) * n, threadMemory);
             ss->alights->savedState[0] = NULL;
+            ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2552,6 +2565,7 @@ void CShadingContext::prepareAmbient() {
             ss->alights->savedState = (float **)ralloc(2 * sizeof(float *), threadMemory);
             ss->alights->savedState[1] = (float *)ralloc(3 * sizeof(float) * ss->numVertices, threadMemory);
             ss->alights->savedState[0] = NULL;
+            ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2778,12 +2792,14 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
             cLight->savedState = (float **)ralloc((2 + numGlobals) * sizeof(float *), threadMemory);
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
+            cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
             cLight->instance = cInst;
         }
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
+        memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
         // Copy -L into savedState[0] (mirrors interpreter: mulvf(Lsave, L, -1))
         const float *L = ss->varying[VARIABLE_L];
@@ -2930,12 +2946,14 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
             cLight->savedState = (float **)ralloc((2 + numGlobals) * sizeof(float *), threadMemory);
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);
+            cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); // spec 059: a recycled entry keeps it (only the savedState array is rebuilt)
             cLight->instance = cInst;
         }
         cLight->next = ss->lights;
         ss->lights = cLight;
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
+        memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
 
         // Save -normalize(L) into savedState[0] for active vertices (mirrors SOLAREND_PRE)
@@ -2975,7 +2993,7 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
 
 // -----------------------------------------------------------------------
 // Internal helpers: apply / remove one light's per-vertex lightTags and
-// copy L/Cl from savedState into varying[VARIABLE_L/CL].
+// copy L/Cl from savedState and Ol from savedOl into varying[VARIABLE_L/CL/OL].
 // -----------------------------------------------------------------------
 static void enterLight(CShadedLight *cLight,
                        int *tags,
@@ -2995,9 +3013,11 @@ static void enterLight(CShadedLight *cLight,
     // Copy L and Cl only for newly-active vertices (tags[i] == 0 after update)
     float *L = varying[VARIABLE_L];
     float *Cl = varying[VARIABLE_CL];
+    float *Ol = varying[VARIABLE_OL]; // spec 059 (FR-008): the light's Ol is copied in with its L and Cl
     const float *Ls = cLight->savedState[0];
     const float *Cls = cLight->savedState[1];
-    for (int i = 0; i < n; ++i, L += 3, Cl += 3, Ls += 3, Cls += 3) {
+    const float *Ols = cLight->savedOl;
+    for (int i = 0; i < n; ++i, L += 3, Cl += 3, Ol += 3, Ls += 3, Cls += 3, Ols += 3) {
         if (tags[i] == 0) {
             L[0] = Ls[0];
             L[1] = Ls[1];
@@ -3005,6 +3025,9 @@ static void enterLight(CShadedLight *cLight,
             Cl[0] = Cls[0];
             Cl[1] = Cls[1];
             Cl[2] = Cls[2];
+            Ol[0] = Ols[0];
+            Ol[1] = Ols[1];
+            Ol[2] = Ols[2];
         }
     }
 }

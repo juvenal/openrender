@@ -371,14 +371,14 @@ the interpreter's category-with-cone `illuminance` honours its category. Phase 2
 
 ### Tests first (red on the starting code)
 
-- [ ] T057 [P] [US1] Probe shaders in `tests/visual/shaders/lg_*.sl` (test-only; never under `shaders/`, so `Shaders_BytesUnchanged` gains no line), each with its closed-form expectation in its
+- [X] T057 [P] [US1] Probe shaders in `tests/visual/shaders/lg_*.sl` (test-only; never under `shaders/`, so `Shaders_BytesUnchanged` gains no line), each with its closed-form expectation in its
   header comment: lights `lg_light_ol_a` (`Cl = (1,1,1)` scaled per instance, `Ol = (0.25, 0.5, 0.75)`), `lg_light_ol_unset` (sets no `Ol`), `lg_light_ol_b` (`Ol = (0.5, 0.25, 0.125)`),
   `lg_light_start` (folds its own start-of-run values into its output: `Cl = Cl + color(L) + Ol * 0.5`, so a stale `L` or `Cl` or an `Ol` of 0 shows; runs as a classic light, as an ambient
   light, and under `AreaLightSource`), the category lights in the pattern of `tests/visual/lightcategory-scenes.cmake` (`lightcategory_light.sl`, `lightcategory_light_a.sl`);
   surfaces `lg_surface_ol_sum` (`illuminance(P) { Ci += Cl * Ol; }`, each light weighted by a different power of two so a leak between lights changes the pixel), `lg_surface_start_probe`
   (`ambient()` after a classic light, and the illuminance sum), `lg_surface_cat_cone` (`illuminance("a", P, N, PI/2)`, `"-a"`, and the three unchanged forms); `lg_atmosphere_reads`
   (`Ci = color(0.5, 0.25, 0.125) + color(length(L), length(Cl), length(Ol))` read outside any block: the constant proves the atmosphere ran, so a skipped atmosphere is red too).
-- [ ] T058 [P] [US1] Write `specs/059-light-globals-in-blocks/tools/gen_scenes.py` (the spec 056/057 generator pattern: `specs/056-volume-shader-segments/tools/gen_scenes.py`,
+- [X] T058 [P] [US1] Write `specs/059-light-globals-in-blocks/tools/gen_scenes.py` (the spec 056/057 generator pattern: `specs/056-volume-shader-segments/tools/gen_scenes.py`,
   `specs/057-area-light-geometry/tools/gen_scenes.py`): it writes `examples/rib/tests/lightglobals-*.rib` and a GENERATED `tests/visual/light-globals-probes.cmake`
   (`add_light_globals_probe(<scene> <x> <y> <tolerance> <value>...>`, tolerance 1e-6, an 8 x 8 float display, pixel 4,4, one thread). Every expected value is computed in the generator from the
   closed form, never captured from a render: for the three lights with `Cl` weights 1, 2, 4 the sum is (4.25, 3.5, 3.25) and a leaked `Ol` changes it; the unset light shows 1; `lg_light_start`
@@ -386,52 +386,52 @@ the interpreter's category-with-cone `illuminance` honours its category. Phase 2
   reverse, selected with `Option`/`Attribute "shade" "shaderformat"`: gotcha 40 and GitHub #167 make the first format loaded for a shader name serve every later request in the process, so each
   scene uses a shader name in one format only; check first how an existing mixed-format scene selects the format of a `LightSource`, because `Attribute "shade" "shaderformat"` is a
   per-primitive attribute: if it does not reach lights, give that scene a `SHADERS` directory holding only the wanted format, which is also the more robust choice against #167); the ambient and area-bound `Ol`-start scenes; the atmosphere with and without the surface's lights; the category scenes.
-- [ ] T059 [US1] New `tests/visual/light-globals-scenes.cmake`, included from `tests/visual/CMakeLists.txt` as one new `include(...)` line after `dlo-uv-scenes.cmake` (line 4491, the last of the list; spec 035 adds no include there): compile each `lg_*.sl` to `.rslo` and (JIT)
+- [X] T059 [US1] New `tests/visual/light-globals-scenes.cmake`, included from `tests/visual/CMakeLists.txt` as one new `include(...)` line after `dlo-uv-scenes.cmake` (line 4491, the last of the list; spec 035 adds no include there): compile each `lg_*.sl` to `.rslo` and (JIT)
   `.slo` into `${CMAKE_BINARY_DIR}/tests/visual/lightglobals/` with `CMake/CompileShader.cmake` (the `shadow-nolight-scenes.cmake` pattern), put that directory first on `SHADERS` for these tests only,
   include the generated probes and register `LightGlobals_*` tests with labels `visual;regression;shading_parity;light_globals` (plus `volume` and `arealight` where the scene belongs to them) and
   TIMEOUT 120, run through `test_pixel_probe` (`tests/visual/test_pixel_probe.cpp`).
-- [ ] T060 [P] [US1] Extend `tests/shading_contract/case_area_light.cpp` (pushed `CShadedLight` entries are inspected at lines ~219, ~282 and ~439): for n in {1, 3, 16} every pushed entry's `savedOl` is 1 in
+- [X] T060 [P] [US1] Extend `tests/shading_contract/case_area_light.cpp` (pushed `CShadedLight` entries are inspected at lines ~219, ~282 and ~439): for n in {1, 3, 16} every pushed entry's `savedOl` is 1 in
   every vertex and component and is not scaled by `V / (n p_A)` (FR-013); for a light that sets `Ol` the saved value is the one it set. Red by compile error (`CShadedLight` has no `savedOl`): record
   it with `~/.claude/bin/cpujob s059-t4-red-contract cmake --build build --target <the shading contract target of this case> -j4` (`test_shading_contract_area_light`, `tests/shading_contract/CMakeLists.txt:418`).
-- [ ] T061 [US1] Red first for the probes: `~/.claude/bin/cpujob s059-t4-build cmake --build build --config Release -j4 -k` and `~/.claude/bin/cpujob s059-t4-red ctest --test-dir build -L light_globals --output-on-failure`.
+- [X] T061 [US1] Red first for the probes: `~/.claude/bin/cpujob s059-t4-build cmake --build build --config Release -j4 -k` and `~/.claude/bin/cpujob s059-t4-red ctest --test-dir build -L light_globals --output-on-failure`.
   Expected red on the starting runtime: the per-light `Ol` sums (the surface reads 0), the `Ol`-start scenes (a light starts with `Ol` 0, and the interpreter's ambient light starts with the previous
   light's `L` and `Cl`), the atmosphere scenes (it reads the last light's values), the interpreter's category-with-cone scenes (every light contributes); expected green: the `.slo` category-with-cone
   scenes, the three unchanged category forms. Record each result in validation.md.
 
 ### Implementation
 
-- [ ] T062 [US1] `Ol` = 1 before every light (research R4): `clearLightGlobals()` (`src/libshader/shading/shading.cpp:2088-2091`, a file-local inline in an anonymous namespace) becomes a private static member of
+- [X] T062 [US1] `Ol` = 1 before every light (research R4): `clearLightGlobals()` (`src/libshader/shading/shading.cpp:2088-2091`, a file-local inline in an anonymous namespace) becomes a private static member of
   `CShadingContext` declared in `shading.h` (beside the other private statics, away from spec 035's blocks) and sets `Ol` to 1 after zeroing `L` and `Cl`; its calls at `iterateLights` (`2170`),
   `iterateBoundAreaLight` (`2252`, on the composite table, whose `Ol` entry is the receiver's buffer), `callAmbient` (`2351`) and `prepareAmbient` (`2568`) stay; add the missing fifth call in the
   interpreter's `runAmbientLights` macro (`src/libshader/shading/execute.cpp:423-431`) inside its per-light loop, between the `prepare()` and the `illuminate()` of each light, inside spec 035's existing `!lightingGateClosed()` gate (which stays as it is).
   The photon hider's own light runs stay as they are (gotcha 48).
-- [ ] T063 [US1] The per-light field (research R3, FR-009): `CShadedLight` (`shading.h:111-119`) gains `float *savedOl` (3 floats per vertex; `NULL` for an ambient entry), documented in its comment;
+- [X] T063 [US1] The per-light field (research R3, FR-009): `CShadedLight` (`shading.h:111-119`) gains `float *savedOl` (3 floats per vertex; `NULL` for an ambient entry), documented in its comment;
   `savedState[2 + i]` does not move. Allocate it next to `savedState[0]` and `[1]` at the three save sites: `execute.cpp:71-77` (the `saveLighting` macro), `shading.cpp:2776-2780`
   (`jitIlluminateEnd`) and `shading.cpp:2928-2932` (`jitSolarEnd`); a recycled entry keeps its buffer (the recycled branch at `execute.cpp:65-68` copies only the `savedState` pointers: confirm the
   field survives). Set `savedOl = NULL` at the four ambient allocations, because `ralloc` does not zero: `execute.cpp:409-415`, `shading.cpp:2331-2334`, `shading.cpp:2551-2554`,
   `src/ri/hiders/photon.cpp:186-192`.
-- [ ] T064 [US1] Save sites (FR-008): copy `varying[VARIABLE_OL]` (3 * numVertices floats) into `savedOl` next to the `Cl` save at `execute.cpp:81` (`saveLighting`, used by the `ILLUMINATEEND` and
+- [X] T064 [US1] Save sites (FR-008): copy `varying[VARIABLE_OL]` (3 * numVertices floats) into `savedOl` next to the `Cl` save at `execute.cpp:81` (`saveLighting`, used by the `ILLUMINATEEND` and
   `SOLAREND` expressions at `shaderOpcodes.h:335, 485`), in `jitIlluminateEnd` (`shading.cpp:2745-~2815`, the `Cl` copy at `2786`) and in `jitSolarEnd` (`2899-~2980`, the `Cl` copy at `2938`). The area-light scaling at `shading.cpp:~2262-2270`
   scales `savedState[1]` only and stays so (FR-013).
-- [ ] T065 [US1] Copy-in sites (FR-008): the three identical `L`/`Cl` copy loops of `ILLUMINATION1EXPR_PRE` (`shaderOpcodes.h:46-85`), `ILLUMINATION2EXPR_PRE` (`100-141`) and `ENDILLUMINATIONEXPR_PRE`
+- [X] T065 [US1] Copy-in sites (FR-008): the three identical `L`/`Cl` copy loops of `ILLUMINATION1EXPR_PRE` (`shaderOpcodes.h:46-85`), `ILLUMINATION2EXPR_PRE` (`100-141`) and `ENDILLUMINATIONEXPR_PRE`
   (`153-180`) become one macro that also copies `savedOl` into `varying[VARIABLE_OL]` for the points whose tag is 0, so the three cannot drift; the JIT side is `enterLight`
   (`shading.cpp:2980-~3010`). Not touched: `rsl_illuminance_setup`/`rsl_illuminance_next` (no caller: GitHub #275) and the `DIFFUSE`/`SPECULAR` macros.
-- [ ] T066 [US4] The atmosphere (research R5, FR-010): factor the three `memset`s of `shade()` (`shading.cpp:1541-1545`) into `zeroLightGlobals()` and call it immediately before
+- [X] T066 [US4] The atmosphere (research R5, FR-010): factor the three `memset`s of `shade()` (`shading.cpp:1541-1545`) into `zeroLightGlobals()` and call it immediately before
   `libshader::groupExecute(*this, atmosphere, ...)` (`shading.cpp:~1626-1632`, inside `g.pathDepth == 0`). `lightsExecuted` is not reset (a cache hit restores each light's saved values on copy-in).
-- [ ] T067 [US5] The interpreter's category with cone (FR-012, research R7): `DEFOPCODE(IlluminationCat2, ...)` at `shaderOpcodes.h:148` passes `ILLUMINATION_RUNLIGHTS`; make it
+- [X] T067 [US5] The interpreter's category with cone (FR-012, research R7): `DEFOPCODE(IlluminationCat2, ...)` at `shaderOpcodes.h:148` passes `ILLUMINATION_RUNLIGHTS`; make it
   `ILLUMINATION_RUNCATLIGHTS` as `IlluminationCat1` does (`shaderOpcodes.h:93`). Read `ILLUMINATION2EXPR_PRE` and `runCategoryLights(P, N, costheta, lightCat)` first to confirm the macro takes
   the cone variables the 6-operand form sets up.
-- [ ] T068 [US1] Build and go green: `~/.claude/bin/cpujob s059-t4-build cmake --build build --config Release -j4`, `~/.claude/bin/cpujob s059-t4-green ctest --test-dir build -L light_globals -j4
+- [X] T068 [US1] Build and go green: `~/.claude/bin/cpujob s059-t4-build cmake --build build --config Release -j4`, `~/.claude/bin/cpujob s059-t4-green ctest --test-dir build -L light_globals -j4
   --output-on-failure` (SC-001, SC-003: each probe pixel equals its hand-computed value, identical from `.rslo` and `.slo`, on raytrace, reyes and zbuffer, and in both mixed pairs) and the contract
   case of T060 green.
-- [ ] T069 [US1] Neighbouring behaviour unchanged: `~/.claude/bin/cpujob s059-t4-nb ctest --test-dir build -L 'shadow236|shading_parity|shading_contract|arealight|volume|shading_system' -j4 --output-on-failure`,
+- [X] T069 [US1] Neighbouring behaviour unchanged: `~/.claude/bin/cpujob s059-t4-nb ctest --test-dir build -L 'shadow236|shading_parity|shading_contract|arealight|volume|shading_system' -j4 --output-on-failure`,
   plus the `lightcategory-*` and `lightsource-*` scenes (select by their test-name prefixes from `tests/visual/lightcategory-scenes.cmake` and `lightsource-scenes.cmake`) and `-R 'Photon|photon'`
   (one line of `photon.cpp` changed). The failing set is the starting tree's.
-- [ ] T070 [P] [US1] Stale comments the change makes false: `tests/shading_parity/test_ol_wiring.cpp` (its header says `Ol` has no runtime consumer in either backend: rewrite it for the per-light `Ol`,
+- [X] T070 [P] [US1] Stale comments the change makes false: `tests/shading_parity/test_ol_wiring.cpp` (its header says `Ol` has no runtime consumer in either backend: rewrite it for the per-light `Ol`,
   keep its assertion, the `usedParameters` `PARAMETER_OL` bit, unchanged) and `src/libshader/shading/rslOps.h:281` ("Saves (L,Cl)": add `Ol`).
-- [ ] T071 [US1] Phase 4 architecture check: `~/.claude/bin/cpujob s059-arch4 ctest --test-dir build -L architecture --output-on-failure` (the photon hider's use of `CShadedLight` is an existing Hiders to
+- [X] T071 [US1] Phase 4 architecture check: `~/.claude/bin/cpujob s059-arch4 ctest --test-dir build -L architecture --output-on-failure` (the photon hider's use of `CShadedLight` is an existing Hiders to
   Shading edge).
-- [ ] T072 [US1] Stage this phase's files with `git add`, report (red evidence, probe values, the neighbour runs) and stop. Remind the maintainer to commit.
+- [X] T072 [US1] Stage this phase's files with `git add`, report (red evidence, probe values, the neighbour runs) and stop. Remind the maintainer to commit.
 
 **Checkpoint**: US1, US4, US5 work in both formats; no services, format or `op_*` step so far (verified in T079).
 

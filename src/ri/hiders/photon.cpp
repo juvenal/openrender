@@ -188,6 +188,7 @@ void CPhotonHider::renderingLoop() {
                         (*alights)->savedState = (float **)ralloc(2 * sizeof(float *), context.threadMemory);
                         (*alights)->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, context.threadMemory);
                         (*alights)->savedState[0] = NULL; /* ambient lights do not use tags or save L */
+                        (*alights)->savedOl = NULL;       /* nor Ol: never copied in (spec 059); ralloc does not zero */
                         (*alights)->lightTags = NULL;
                         (*alights)->instance = NULL;
                         (*alights)->next = NULL;
