@@ -5,6 +5,7 @@
 # compared bit for bit with a golden image captured on the unchanged starting tree (test_golden_compare, per platform);
 # the 8-bit scenes are the cross-hider and cross-backend parity pairs of US6 AS1.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

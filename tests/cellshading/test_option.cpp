@@ -7,14 +7,14 @@
  *   Spec 054 (ShadingRate in every hider), contracts/option.md; FR-050, US4 scenario 3. tasks.md T027.
  *   One program, three modes (one ctest each):
  *
- *   parse        CellOption_Parse. Option "shadingrate" "camerahits": the default (hits), both values in both spellings (the inline
+ *   parse        CellOption_Parse. Option "shadingrate" "camerahits": the default (cells since the flip, T129; hits before), both values in both spellings (the inline
  *                "string camerahits" and the pre-declared "camerahits"), the read back through find() as the category "shadingrate"
  *                (what the option() builtin and the services' getAttribute ask), a misspelt token (CODE_BADTOKEN "Unknown shadingrate
  *                option: <token>"), an unknown value (CODE_RANGE "shadingrate camerahits: unknown value "<v>" (hits or cells)"), the
  *                setting unchanged after each error, and never CODE_LOG.
  *   roundtrip    CellOption_RibRoundTrip. The RIB writer writes the statement (bare, the Option "arealight" pattern) and what it wrote
  *                parses back to the same setting; writing what it wrote gives the same text.
- *   frameparams  CellOption_FrameParams. FrameParams::cameraHits follows the Option in force at RiWorldBegin, is Hits with no Option,
+ *   frameparams  CellOption_FrameParams. FrameParams::cameraHits follows the Option in force at RiWorldBegin, is Cells with no Option (Hits before the flip),
  *                and is back to the default value after the frame.
  *
  *   Red on the starting tree: does not compile (RI_SHADINGRATE_OPTION, CameraHitShading, COptions::cameraHits and
@@ -118,9 +118,9 @@ static void parse() {
     RiDisplay("cell-option-parse.tif", "file", "rgba", RI_NULL);
 
     std::string s;
-    CHECK(options()->cameraHits == CameraHitShading::Hits, "the default is hits (until the flip)");
+    CHECK(options()->cameraHits == CameraHitShading::Cells, "the default is cells (the flip, T129)");
     CHECK(options()->cameraHits == kDefaultCameraHits, "and it is the one named constant");
-    CHECK(findCameraHits(options(), s) && s == "hits", "the default reads back as hits");
+    CHECK(findCameraHits(options(), s) && s == "cells", "the default reads back as cells");
 
     diagnostics.clear();
     optionInline("cells");
@@ -267,16 +267,16 @@ namespace {
 
 static void frameparams() {
     const openrender::FrameParams *dflt = &openrender::frameParams();
-    CHECK(dflt->cameraHits == CameraHitShading::Hits, "the default FrameParams carries hits");
+    CHECK(dflt->cameraHits == CameraHitShading::Cells, "the default FrameParams carries cells");
 
     int n = 0;
-    CHECK(frame(nullptr, n) == CameraHitShading::Hits && n == 1, "no Option: the frame reads hits");
+    CHECK(frame(nullptr, n) == CameraHitShading::Cells && n == 1, "no Option: the frame reads cells");
     CHECK(frame("cells", n) == CameraHitShading::Cells && n == 1, "Option cells before WorldBegin: the frame reads cells");
     CHECK(frame("hits", n) == CameraHitShading::Hits && n == 1, "Option hits: the frame reads hits");
     // a fresh session starts from the default again (the setting is the session's, not a process static)
-    CHECK(frame(nullptr, n) == CameraHitShading::Hits, "the next session with no Option reads hits again");
+    CHECK(frame(nullptr, n) == CameraHitShading::Cells, "the next session with no Option reads cells again");
     CHECK(&openrender::frameParams() == dflt, "after the frame the default value is installed again");
-    CHECK(openrender::frameParams().cameraHits == CameraHitShading::Hits, "and it carries hits");
+    CHECK(openrender::frameParams().cameraHits == CameraHitShading::Cells, "and it carries cells");
 }
 
 int main(int argc, char *argv[]) {

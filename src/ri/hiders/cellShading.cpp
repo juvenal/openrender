@@ -210,11 +210,13 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
     std::vector<CRay *> fallback;
     std::vector<int> fallbackIndex;
 
-    // 1. The cell of every hit; the hits no cell serves are shaded per hit
+    // 1. The cell of every hit; the hits no cell serves are shaded per hit. Consecutive hits of a chunk are coherent, so each lookup starts from the
+    // previous hit's node and quad (a hint local to this call: the same answer as a lookup from the root, Q10)
+    CCellHint hint;
     for (int i = 0; i < numHits; i++) {
         float u, v;
         object->hitParameters(*rays[i], u, v);
-        if (cells->dicable && cells->layout.locate(u, v, hits[i]))
+        if (cells->dicable && cells->layout.locate(u, v, hits[i], hint))
             inCell[i] = 1;
         else {
             fallback.push_back(rays[i]);

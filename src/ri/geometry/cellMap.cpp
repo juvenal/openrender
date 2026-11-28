@@ -49,6 +49,10 @@ int CCellLayout::build(const std::vector<int> &indices, float umin, float umax, 
 
     const int self = (int)nodes.size();
     nodes.emplace_back();
+    nodes[self].u0 = umin;
+    nodes[self].u1 = umax;
+    nodes[self].v0 = vmin;
+    nodes[self].v1 = vmax;
 
     if (indices.size() == 1) {
         const CCellLeaf &l = leafList[indices[0]];
@@ -119,6 +123,19 @@ int CCellLayout::build(const std::vector<int> &indices, float umin, float umax, 
 // Return Value			:	TRUE when (u, v) lies in a leaf
 // Comments				:	Pure: reads the finished layout only
 bool CCellLayout::locate(float u, float v, CCellHit &out) const {
+    CCellHint none;
+    return locate(u, v, out, none);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellLayout
+// Method				:	locate
+// Description			:	The leaf and the quad of (u, v), from the hint when it still holds
+// Return Value			:	TRUE when (u, v) lies in a leaf
+// Comments				:	Pure but for the caller's hint. A split's midpoint is a child's rectangle bound (the same float), and every split midpoint lies strictly inside
+//							(0, 1), so the descent reaches a node exactly when u0 <= u < u1 (or u1 is 1, the unit square's own edge) and the same in v: the hint is tested with
+//							those comparisons. The quad hint is tested with the binary search's own comparisons (the largest index whose vertex parameter is <= u)
+bool CCellLayout::locate(float u, float v, CCellHit &out, CCellHint &hint) const {
     if (root < 0)
         return false;
 
@@ -132,9 +149,20 @@ bool CCellLayout::locate(float u, float v, CCellHit &out) const {
     else if (v > 1.0f)
         v = 1.0f;
 
-    // The descent: u < mid goes low, u >= mid goes high
+    // The hint: the previous lookup's node, when it is a leaf node and (u, v) is in its rectangle
     int node = root;
     int leaf = -1;
+    int reached = -1;
+    if (hint.node >= 0) {
+        const SNode &h = nodes[hint.node];
+        if (h.axis < 0 && h.list.empty() && h.leaf >= 0 && u >= h.u0 && (u < h.u1 || h.u1 == 1.0f) && v >= h.v0 && (v < h.v1 || h.v1 == 1.0f)) {
+            leaf = h.leaf;
+            reached = hint.node;
+            node = -1;
+        }
+    }
+
+    // The descent: u < mid goes low, u >= mid goes high
     while (node >= 0) {
         const SNode &n = nodes[node];
         if (n.axis >= 0) {
@@ -154,16 +182,22 @@ bool CCellLayout::locate(float u, float v, CCellHit &out) const {
         }
         else {
             leaf = n.leaf;
+            reached = node;
             break;
         }
     }
     if (leaf < 0)
         return false;
+    const bool sameNode = reached >= 0 && reached == hint.node;
+    hint.node = reached; // -1 after a list node: the next lookup descends
 
     const CCellLeaf &l = leafList[leaf];
 
     // The quad: the largest index whose vertex parameter is <= u (binary search over the grid's vertex parameters)
     int i = 0, hi = l.udiv - 1;
+    if (sameNode && hint.i >= 0 && hint.i <= hi && (hint.i == 0 || gridParam(l.umin, l.umax, l.udiv, hint.i) <= u) &&
+        (hint.i == hi || !(gridParam(l.umin, l.umax, l.udiv, hint.i + 1) <= u)))
+        i = hi = hint.i;
     while (i < hi) {
         const int m = (i + hi + 1) / 2;
         if (gridParam(l.umin, l.umax, l.udiv, m) <= u)
@@ -173,6 +207,9 @@ bool CCellLayout::locate(float u, float v, CCellHit &out) const {
     }
     int j = 0;
     hi = l.vdiv - 1;
+    if (sameNode && hint.j >= 0 && hint.j <= hi && (hint.j == 0 || gridParam(l.vmin, l.vmax, l.vdiv, hint.j) <= v) &&
+        (hint.j == hi || !(gridParam(l.vmin, l.vmax, l.vdiv, hint.j + 1) <= v)))
+        j = hi = hint.j;
     while (j < hi) {
         const int m = (j + hi + 1) / 2;
         if (gridParam(l.vmin, l.vmax, l.vdiv, m) <= v)
@@ -188,6 +225,8 @@ bool CCellLayout::locate(float u, float v, CCellHit &out) const {
     s = s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s);
     r = r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
 
+    hint.i = i;
+    hint.j = j;
     out.leaf = l.index;
     out.i = i;
     out.j = j;

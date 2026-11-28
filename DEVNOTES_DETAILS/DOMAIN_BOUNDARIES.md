@@ -1051,6 +1051,8 @@ request. Run `ctest -L architecture` locally before review.
   TOTAL 491/71 to 490/70 in `metrics-baseline.txt` (this phase's own delta). Everything new reads Graphics State and Geometry only: `src/ri/state/frameShadingTime.{h,cpp}` includes nothing,
   `src/ri/geometry/cellMap.{h,cpp}` includes no Hiders, Shading or core header, the Hiders' `cellShading.{h,cpp}` reaches the renderer through the hider that owns the context, and the
   core's `frameShadingTime` decision (`render/rendererFrame.cpp`) references no hider (`CHider::prepareToRender()` is a virtual of the base). Evidence: `ctest -L architecture` (45 of 45 on macOS and on Linux).
+  Phase 7 (2026-11-28) adds no edge either: `CObject::moving()` became a virtual of Geometry's base class (the meshes that hold vertex motion keys answer it), which the core's decision calls; the
+  allowlist, the residual list and the metrics baseline are unchanged by it.
 
 - **Spec 040 (GI determinism), 2026-11-17**: resolves no DB entry, adds no allowlist line (`git diff 278b0394 -- tests/architecture/allowlist.txt` adds
   nothing) and no include or link edge. Texturing's stores (`irradianceCache`, `irradianceStore.h`, `photonStore`) still include only Texturing and Infra headers

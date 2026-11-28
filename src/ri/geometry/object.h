@@ -134,6 +134,9 @@ class CObject : public CRefCounter {
         virtual void intersect(IRayContext &, CRay *) = 0;
         virtual void dice(IDicer &);
         virtual void instantiate(CAttributes *, CXform *, IObjectSink *) const = 0;
+        // TRUE if the object holds motion keys of its own (vertex or parameter motion; a transformation's motion is xform->next). A mesh is a CObject
+        // that holds its primitives' keys, so it answers for them before it is diced (spec 054: the frame's "static for shading" decision asks every object)
+        virtual int moving() const { return FALSE; }
 
         // Cluster the children
         void cluster(IRayContext &);

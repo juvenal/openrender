@@ -53,6 +53,10 @@ namespace clbx {
         RiOption(RI_LIMITS, RI_NUMTHREADS, &threads, RI_NULL);
         RiOption(RI_SHADERFORMAT, "default", &format, RI_NULL);
         RiHider(scene.hider.c_str(), RI_NULL);
+        if (std::string(scene.hider) == "raytrace") { // spec 054 (the flip): pinned to per-hit camera hits; spec 058 (#267) adds the cells coverage of the closure path
+            RtString hitsMode = (RtString) "hits";
+            RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
+        }
         RiFormat(scene.size, scene.size, 1);
         RiPixelSamples(1, 1);
         RiPixelFilter(RiBoxFilter, 1, 1);

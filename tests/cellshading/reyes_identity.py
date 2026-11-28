@@ -12,6 +12,7 @@ file or a hash that moved fails the test. Run as `python3 -I`; standard library 
 import hashlib
 import os
 import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,8 @@ def read_list(path):
         for line in f:
             line = line.split("#", 1)[0].strip()
             if line:
-                out.append(line)
+                parts = line.split()
+                out.append((parts[0], len(parts) > 1 and parts[1] == "hits"))  # (scene, the `hits` marker: prepend the Option, T129)
     return out
 
 
@@ -35,13 +37,17 @@ def sha256(path):
     return h.hexdigest()
 
 
-def render(orender, source, build, scene):
+def render(orender, source, build, scene, pin_hits=False):
     src = os.path.join(source, scene)
     sdir = os.path.dirname(src)
     scratch = tempfile.mkdtemp(prefix="cell-identity-")
     try:
         with open(src, errors="surrogateescape") as f:
             text = f.read()
+        if pin_hits:  # one line after a leading `version` statement if the file has one, else at the top (as the oracle's prepend)
+            line = 'Option "shadingrate" "camerahits" ["hits"]\n'
+            m = re.search(r"(?m)^version\b[^\n]*\n", text)
+            text = text[:m.end()] + line + text[m.end():] if m else line + text
         for entry in os.listdir(sdir):
             if entry != os.path.basename(src):
                 os.symlink(os.path.join(sdir, entry), os.path.join(scratch, entry))
@@ -93,8 +99,8 @@ def main():
     scenes = read_list(os.path.join(source, "tests", "cellshading", "reyes-identity-scenes.txt"))
     failures = 0
     checked = 0
-    for scene in scenes:
-        rc, files = render(orender, source, build, scene)
+    for scene, pin_hits in scenes:
+        rc, files = render(orender, source, build, scene, pin_hits)
         want = {k[len(scene) + 1:]: v for k, v in ref.items() if k.startswith(scene + "/")}
         if not want:
             print("FAIL %s: no reference hashes" % scene)

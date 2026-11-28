@@ -4,6 +4,7 @@
 # both leaves under al_surface_matte, 64 samples. Leaf B receives light 1 (its own light 2 is skipped): pixel (6, 3) on B reads 1.579312903 (tolerance 0.251606953),
 # the closed form of leaf A's irradiance (probe_expected.py). Leaf A receives only its own light, which it skips: pixel (1, 3) on A reads 0.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

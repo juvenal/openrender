@@ -1287,6 +1287,10 @@ add_visual_test(motion-3-raytrace
     motion-3-raytrace.tif  motion-3-raytrace.tif)
 
 # --- Teapot motion ---
+# Spec 054 (the flip, 2026-11-28): the reference was re-rendered with camera hits on cells (the default), approved by the maintainer. A rotating
+# teapot: its lighting over the shutter is the time-varying shading of GitHub #196 (the reyes strata; reyes with `hits` shaded it at time 0 only), and
+# its blue_marble pattern not blurring with the rotation is GitHub #278 (coordinate systems taken at shutter open). RE-RENDER THIS REFERENCE WHEN #278
+# IS FIXED. Before and after: specs/054-shading-rate-all-hiders/rerendered-references.md.
 add_visual_test(teapot-motion-reyes
     examples/rib/tests/teapot-motion-reyes.rib
     teapot-motion-reyes.tif  teapot-motion-reyes.tif)

@@ -49,10 +49,8 @@ namespace {
             shadingTimeFacts.timeShader = true;
         if (o->xform != NULL && o->xform->next != NULL)
             shadingTimeFacts.moving = true;
-        if (const CSurface *surface = dynamic_cast<const CSurface *>(o)) {
-            if (surface->moving())
-                shadingTimeFacts.moving = true;
-        }
+        if (o->moving()) // a surface's keys, or a mesh's (a CObject that holds its primitives' vertex keys: the Phase 7 FINDING, a deforming patch mesh decided static)
+            shadingTimeFacts.moving = true;
         else if (dynamic_cast<const CDelayedObject *>(o) != NULL) {
             shadingTimeFacts.procedural = true;
         }

@@ -202,6 +202,7 @@ cell_test(Geometry_FrustumEquivalence test_cell_frustum_equivalence LABELS geome
 # CellMap_Locate (T028): cellMap.h
 cell_executable(test_cell_cellmap_locate test_cellmap_locate.cpp)
 cell_test(CellMap_Locate test_cell_cellmap_locate LABELS geometry_contract)
+cell_test(CellMap_LocateCached test_cell_cellmap_locate LABELS geometry_contract ARGS cached) # Q10 (Phase 7): the hinted lookup equals the lookup from the root
 
 # CellMap_RoundTrip_<kind> (T029): cellMap.h and CSurface::hitParameters
 cell_executable(test_cell_cellmap_roundtrip test_cellmap_roundtrip.cpp)
@@ -271,6 +272,15 @@ cell_render_pair_test(ReyesStrata_StaticFramesByteIdentical PAIRS ${_cell_strata
     PREPEND_A "Option \"shadingrate\" \"string camerahits\" [\"hits\"]" PREPEND_B "Option \"shadingrate\" \"string camerahits\" [\"cells\"]"
     EXPECT_EQUAL LABELS "state;visual" TIMEOUT 900)
 
+# CellShade_NetworkIdentity (Phase 7, the -P:N note of Phase 5): a frame that is not static for shading, rendered with cells at -t:1 and by two network
+# servers (-P:2), byte for byte. A server reads the same scene and makes the same "static for shading" decision from its own addObject; nothing travels on
+# the wire for it. The reyes strata, the raytrace strata and the deforming patch mesh of the line-up's FINDING
+cell_render_pair_test(CellShade_NetworkIdentity PAIRS
+    ${_c}/cell-strata-motion-reyes-cells.rib|${_c}/cell-strata-motion-reyes-cells.rib
+    ${_c}/cell-strata-constant-raytrace.rib|${_c}/cell-strata-constant-raytrace.rib
+    ${_c}/parity/motion-patches-deform-cells-raytrace.rib|${_c}/parity/motion-patches-deform-cells-raytrace.rib
+    THREADS 1 THREADS_B P:2 EXPECT_EQUAL LABELS "state;visual" TIMEOUT 600)
+
 # ShadingTime_StaticDecision (T092; left the red-tests block with T098, which created frameShadingTime.h)
 cell_executable(test_cell_static_decision test_static_decision.cpp)
 cell_test(ShadingTime_StaticDecision test_cell_static_decision LABELS state TIMEOUT 300)
@@ -300,7 +310,11 @@ endfunction()
 set(_cp examples/rib/tests/parity)
 cell_parity_test(flatshade-cells ${_cp}/flatshade-reyes.rib flatshade-reyes.tif ${_cp}/flatshade-cells-raytrace.rib flatshade-cells-raytrace.tif 20)
 cell_parity_test(aov-cells ${_cp}/aov-reyes.rib aov-reyes.tif ${_cp}/aov-cells-raytrace.rib aov-cells-raytrace.tif 20)
-cell_parity_test(hifreq-cells ${_cp}/hifreq-reyes.rib hifreq-reyes.tif ${_cp}/hifreq-cells-raytrace.rib hifreq-cells-raytrace.tif 20)
+cell_parity_test(hifreq-cells ${_cp}/hifreq-reyes.rib hifreq-reyes.tif ${_cp}/hifreq-cells-raytrace.rib hifreq-cells-raytrace.tif 2) # T133 (maintainer, 2026-11-28): lowered from 20; measured 0.02 at every seed, reseeded noise 0.72 to 0.80
+# Phase 7 (the line-up's FINDING): a deforming bicubic patch with camera hits on cells on both hiders, at the threshold of Parity_motion-patches-deform (20, not
+# widened). Red on the tree before the fix (64.14): the deforming mesh's vertex motion keys were not seen by the frame's "static for shading" decision, so the
+# frame was shaded at time 0 only on reyes and on cells
+cell_parity_test(motion-patches-deform-cells ${_cp}/motion-patches-deform-cells-reyes.rib motion-patches-deform-cells-reyes.tif ${_cp}/motion-patches-deform-cells-raytrace.rib motion-patches-deform-cells-raytrace.tif 20)
 
 get_property(_cell_shader_outputs GLOBAL PROPERTY CELL_SHADER_OUTPUTS)
 add_custom_target(cellshading_shaders ALL DEPENDS ${_cell_shader_outputs})

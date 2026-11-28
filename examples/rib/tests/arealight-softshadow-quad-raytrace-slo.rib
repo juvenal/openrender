@@ -7,6 +7,7 @@
 #   penumbra pixel (60, 127): E = 0.131859637, visible fraction 0.5076, tolerance 0.064931768 (4 sigma_1 / sqrt(64), sigma_1 = 0.129863535)
 #   umbra    pixel (114, 127): E = 0.000000000, visible fraction 0.0000, tolerance 0.000001000 (4 sigma_1 / sqrt(64), sigma_1 = 0.000000000)
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Option "shaderformat" "default" ["slo"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1

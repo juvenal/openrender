@@ -25,6 +25,11 @@
  *     open shutter, an archive read at once (ReadArchive)         S
  *     open shutter, an instance of a static definition            S
  *     open shutter, an instance of a moving definition            N
+ *     open shutter, a deforming primitive (motion keys on its vertices, no transformation motion), one case per kind:
+ *       Polygon, GeneralPolygon, PointsPolygons, Patch "bilinear", Patch "bicubic", PatchMesh, NuPatch, SubdivisionMesh "catmull-clark",
+ *       SubdivisionMesh "loop", Points, Curves, and a Sphere whose radius moves (the quadric control)  N
+ *       (Phase 7 FINDING, parity/motion-patches-deform: a mesh object is a CObject, not a CSurface, and its vertex motion keys were not seen,
+ *       so a deforming mesh frame was decided static and shaded at time 0 on reyes and on cells)
  *   Two frames in one session (moving, then static; static, then moving) read the values of their own frame: the facts the core gathers are reset at each frame
  *   begin. After the session the default value (static, one time) is installed again.
  *
@@ -166,6 +171,41 @@ int main() {
                surface() + "  ObjectBegin 1\n    " + kQuad + "\n  ObjectEnd\n  ObjectInstance 1\n", true});
     checkCase({"open shutter, an instance of a moving definition", kOpen, "",
                surface() + "  ObjectBegin 1\n" + movingQuad() + "  ObjectEnd\n  ObjectInstance 1\n", false});
+
+    // A deforming primitive of each kind: two key frames of the vertices, no transformation motion (Phase 7 FINDING). The static quad is there so that
+    // a grid is shaded on both hiders whatever the kind (the raytrace hider does not intersect points and curves, GitHub #195)
+    struct Deform {
+            const char *name;
+            std::string a, b;
+    };
+    const std::string q0 = "[-40 -40 10  40 -40 10  40 40 10  -40 40 10]", q1 = "[-40 -40 12  40 -40 12  40 40 12  -40 40 12]";
+    const std::string g0 = "[-40 -40 10  -14 -40 10  14 -40 10  40 -40 10  -40 -14 10  -14 -14 10  14 -14 10  40 -14 10  -40 14 10  -14 14 10  14 14 10  40 14 10  -40 40 10  -14 40 10  14 40 10  40 40 10]";
+    const std::string g1 = "[-40 -40 12  -14 -40 12  14 -40 12  40 -40 12  -40 -14 12  -14 -14 12  14 -14 12  40 -14 12  -40 14 12  -14 14 12  14 14 12  40 14 12  -40 40 12  -14 40 12  14 40 12  40 40 12]";
+    const Deform deforms[] = {
+        {"Polygon", "Polygon \"P\" " + q0, "Polygon \"P\" " + q1},
+        {"GeneralPolygon", "GeneralPolygon [4] \"P\" " + q0, "GeneralPolygon [4] \"P\" " + q1},
+        {"PointsPolygons", "PointsPolygons [4] [0 1 2 3] \"P\" " + q0, "PointsPolygons [4] [0 1 2 3] \"P\" " + q1},
+        {"Patch bilinear", "Patch \"bilinear\" \"P\" [-40 -40 10  40 -40 10  -40 40 10  40 40 10]", "Patch \"bilinear\" \"P\" [-40 -40 12  40 -40 12  -40 40 12  40 40 12]"},
+        {"Patch bicubic", "Patch \"bicubic\" \"P\" " + g0, "Patch \"bicubic\" \"P\" " + g1},
+        {"PatchMesh", "PatchMesh \"bilinear\" 2 \"nonperiodic\" 2 \"nonperiodic\" \"P\" [-40 -40 10  40 -40 10  -40 40 10  40 40 10]",
+         "PatchMesh \"bilinear\" 2 \"nonperiodic\" 2 \"nonperiodic\" \"P\" [-40 -40 12  40 -40 12  -40 40 12  40 40 12]"},
+        {"NuPatch", "NuPatch 2 2 [0 0 1 1] 0 1 2 2 [0 0 1 1] 0 1 \"P\" [-40 -40 10  40 -40 10  -40 40 10  40 40 10]",
+         "NuPatch 2 2 [0 0 1 1] 0 1 2 2 [0 0 1 1] 0 1 \"P\" [-40 -40 12  40 -40 12  -40 40 12  40 40 12]"},
+        {"SubdivisionMesh catmull-clark", "SubdivisionMesh \"catmull-clark\" [4] [0 1 2 3] [] [] [] [] \"P\" " + q0,
+         "SubdivisionMesh \"catmull-clark\" [4] [0 1 2 3] [] [] [] [] \"P\" " + q1},
+        {"SubdivisionMesh loop", "SubdivisionMesh \"loop\" [3 3] [0 1 2  0 2 3] [] [] [] [] \"P\" " + q0,
+         "SubdivisionMesh \"loop\" [3 3] [0 1 2  0 2 3] [] [] [] [] \"P\" " + q1},
+        {"Points", "Points \"P\" [0 0 10  1 1 10] \"constantwidth\" [4]", "Points \"P\" [0 0 12  1 1 12] \"constantwidth\" [4]"},
+        {"Curves", "Curves \"linear\" [2] \"nonperiodic\" \"P\" [-10 0 10  10 0 10] \"constantwidth\" [4]",
+         "Curves \"linear\" [2] \"nonperiodic\" \"P\" [-10 0 12  10 0 12] \"constantwidth\" [4]"},
+        {"Sphere (the quadric control)", "Sphere 20 -20 20 360", "Sphere 30 -30 30 360"},
+    };
+    for (const Deform &d : deforms) {
+        const std::string name = std::string("open shutter, a deforming ") + d.name;
+        checkCase({name.c_str(), kOpen, "", surface() + "  " + kQuad + "\n  MotionBegin [0 1]\n    " + d.a + "\n    " + d.b + "\n  MotionEnd\n", false});
+        const std::string closed = std::string("shutter closed, a deforming ") + d.name;
+        checkCase({closed.c_str(), "", "", surface() + "  " + kQuad + "\n  MotionBegin [0 1]\n    " + d.a + "\n    " + d.b + "\n  MotionEnd\n", true});
+    }
 
     // two frames in one session: each reads its own value (the facts are reset at each frame's begin)
     for (const char *hider : {"reyes", "raytrace"}) {

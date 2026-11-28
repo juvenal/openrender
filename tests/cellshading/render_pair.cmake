@@ -16,7 +16,8 @@
 # SUPPORT_FILES (a list) are copied into the working directory first: a scene that reads an archive by a bare name finds it there (the
 # default archive search path starts with ".").
 # Every pair is rendered and reported before the verdict, so one failing run shows all of them. THREADS defaults to 1
-# (-t:1); THREADS_B, when given, is the thread count of the second scene of every pair (a scene rendered at -t:1 and -t:4). HIDER and SHADERFORMAT, when given, are applied to a copy of each scene, never to the tracked scene: the
+# (-t:1); THREADS_B, when given, is the thread count of the second scene of every pair (a scene rendered at -t:1 and -t:4), or P:<n> for <n>
+# network servers on this host (-P:<n>). HIDER and SHADERFORMAT, when given, are applied to a copy of each scene, never to the tracked scene: the
 # scene's Hider name is replaced, and Option "shaderformat" "default" is added after the version line. The environment
 # (SHADERS, ORENDERHOME, DISPLAYS) comes from the test. This script calls no git (tests never do).
 
@@ -64,7 +65,14 @@ function(render_one scene tag allow_error_exit threads out_var)
         file(WRITE "${_src}" "${_body}")
     endif()
     file(REMOVE "${_stem}.tif")
-    execute_process(COMMAND "${ORENDER}" -t:${threads} "${_src}"
+    # a thread count, or P:<n> (spec 054 Phase 7): the scene rendered by <n> network servers on this host (orender -P:<n>)
+    if(threads MATCHES "^P:[0-9]+$")
+        set(_flag "-${threads}")
+    else()
+        set(_flag "-t:${threads}")
+    endif()
+    message("render ${_stem} (${tag}): orender ${_flag}")
+    execute_process(COMMAND "${ORENDER}" ${_flag} "${_src}"
         RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
     if(allow_error_exit AND _rc EQUAL 255)
         set(_rc 0)

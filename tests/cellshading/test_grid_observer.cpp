@@ -64,6 +64,10 @@ namespace {
         int one = 1;
         RiOption(RI_LIMITS, RI_NUMTHREADS, &one, RI_NULL);
         RiHider((RtToken)hider, RI_NULL);
+        { // spec 054 (the flip): this test pins the per-hit era's grid shading (a moving grid at times 0 and 1); the strata are ReyesStrata_*'s
+            RtString hitsMode = (RtString) "hits";
+            RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
+        }
         RiFormat(48, 36, 1);
         RiPixelSamples(1, 1);
         RiDisplay((RtToken)display, "file", "rgba", RI_NULL);

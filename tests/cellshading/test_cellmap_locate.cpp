@@ -17,6 +17,10 @@
  *     7. locate is pure: the same layout and the same (u, v) give identical answers twice, and a finished layout answers from a
  *        second thread the same as from the first
  *
+ *   cached (CellMap_LocateCached, Q10 of spec 054 Phase 7): a lookup that starts from the previous lookup's node and quad (CCellHint) answers exactly what a lookup
+ *   from the root answers, on boundary-heavy points (every leaf's vertex parameters and the floats on either side of them, the split midpoints, 0, 1, out of range,
+ *   NaN), visited in coherent and in shuffled order, over a deep dyadic layout with holes and over a non-dyadic layout (a scanned list node)
+ *
  *   Red on the starting tree: does not compile (cellMap.h does not exist).
  *
  * License: GNU Lesser General Public License (LGPL) 2.1
@@ -27,6 +31,8 @@
 #include <cstring>
 #include <limits>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "cellMap.h"
 #include "patchLayout.h" // gridParam
@@ -219,7 +225,108 @@ static void pure() {
     }
 }
 
-int main() {
+// ---- cached (Q10): the hinted lookup equals the lookup from the root ----------------------------------------------------------------------------------
+namespace {
+    unsigned lcg(unsigned &state) {
+        state = state * 1664525u + 1013904223u;
+        return state >> 8;
+    }
+
+    // A dyadic layout: split [u0,u1) x [v0,v1) at its midpoints (the expression CPatch uses) down to `depth`, a leaf with its own divisions or a hole at the bottom
+    void dyadic(CCellLayout &layout, unsigned &state, float u0, float u1, float v0, float v1, int depth, int axis, int &count) {
+        const unsigned roll = lcg(state) % 10;
+        if (depth == 0 || (depth < 4 && roll < 3)) {
+            if (roll == 9 && depth < 5)
+                return; // a hole
+            layout.add(leaf(u0, u1, v0, v1, 1 + (int)(lcg(state) % 9), 1 + (int)(lcg(state) % 9), count++));
+            return;
+        }
+        if (axis == 0) {
+            const float m = (u0 + u1) * 0.5f;
+            dyadic(layout, state, u0, m, v0, v1, depth - 1, 1, count);
+            dyadic(layout, state, m, u1, v0, v1, depth - 1, 1, count);
+        }
+        else {
+            const float m = (v0 + v1) * 0.5f;
+            dyadic(layout, state, u0, u1, v0, m, depth - 1, 0, count);
+            dyadic(layout, state, u0, u1, m, v1, depth - 1, 0, count);
+        }
+    }
+
+    // Every leaf's vertex parameters, the floats on either side of each, and the special values
+    std::vector<float> boundaryValues(const CCellLayout &layout, bool uAxis) {
+        std::vector<float> out = {0.0f, 1.0f, -0.25f, 1.5f, std::numeric_limits<float>::quiet_NaN(), 0.5f, std::nextafter(1.0f, 0.0f), std::nextafter(0.0f, 1.0f)};
+        for (const CCellLeaf &l : layout.leaves()) {
+            const int div = uAxis ? l.udiv : l.vdiv;
+            for (int k = 0; k <= div; ++k) {
+                const float p = uAxis ? gridParam(l.umin, l.umax, l.udiv, k) : gridParam(l.vmin, l.vmax, l.vdiv, k);
+                out.push_back(p);
+                out.push_back(std::nextafter(p, 0.0f));
+                out.push_back(std::nextafter(p, 1.0f));
+            }
+        }
+        return out;
+    }
+
+    // Visit every (u, v) of the two value lists, in row order (coherent) and shuffled, with one hint each, and compare with the lookup from the root
+    void compareAll(const CCellLayout &layout, const char *what, int &visited, int &differ, unsigned seed) {
+        const std::vector<float> us = boundaryValues(layout, true), vs = boundaryValues(layout, false);
+        std::vector<std::pair<float, float>> pts;
+        for (float v : vs)
+            for (float u : us)
+                pts.push_back({u, v});
+        for (int order = 0; order < 2; ++order) {
+            if (order == 1) { // shuffled
+                unsigned state = seed;
+                for (size_t k = pts.size(); k > 1; --k)
+                    std::swap(pts[k - 1], pts[lcg(state) % k]);
+            }
+            CCellHint hint;
+            for (const auto &p : pts) {
+                CCellHit a, b;
+                memset(&a, 0x33, sizeof(a));
+                memset(&b, 0x33, sizeof(b));
+                const bool fa = layout.locate(p.first, p.second, a);
+                const bool fb = layout.locate(p.first, p.second, b, hint);
+                ++visited;
+                if (fa != fb || memcmp(&a, &b, sizeof(CCellHit)) != 0) {
+                    if (differ < 5)
+                        fprintf(stderr, "  %s: (%.9g, %.9g) differs: root %d leaf %d quad %d,%d; hinted %d leaf %d quad %d,%d\n", what, p.first, p.second, fa, a.leaf, a.i, a.j, fb, b.leaf, b.i, b.j);
+                    ++differ;
+                }
+            }
+        }
+    }
+} // namespace
+
+static void cached() {
+    int visited = 0, differ = 0;
+    for (unsigned seed = 1; seed <= 4; ++seed) {
+        CCellLayout layout;
+        unsigned state = seed * 7919u;
+        int count = 0;
+        dyadic(layout, state, 0.0f, 1.0f, 0.0f, 1.0f, 7, (int)(seed % 2), count);
+        layout.finish();
+        compareAll(layout, "dyadic", visited, differ, seed);
+    }
+    // a non-dyadic layout: a split at 0.3 straddles the midpoint, so the root keeps a scanned list
+    CCellLayout list;
+    list.add(leaf(0.0f, 0.3f, 0.0f, 1.0f, 3, 4, 0));
+    list.add(leaf(0.3f, 1.0f, 0.0f, 0.6f, 5, 2, 1));
+    list.add(leaf(0.3f, 1.0f, 0.6f, 1.0f, 2, 7, 2));
+    list.finish();
+    compareAll(list, "list", visited, differ, 99);
+    printf("  cached: %d lookups compared, %d differ\n", visited, differ);
+    CHECK(visited > 100000, "the boundary-heavy set is large");
+    CHECK(differ == 0, "a lookup from the previous node and quad answers exactly what a lookup from the root answers");
+}
+
+int main(int argc, char *argv[]) {
+    if (argc > 1 && strcmp(argv[1], "cached") == 0) {
+        cached();
+        printf("CellMap_LocateCached: %d checks passed, %d failed\n", g_passed, g_failed);
+        return g_failed == 0 ? 0 : 1;
+    }
     oneLeaf();
     splitIntoFour();
     tJunction();

@@ -36,6 +36,16 @@ the 8 x 8 block-average metric of `test_hider_parity` (macOS, 2026-11-26; thresh
 - The thresholds stay at 20 until the flip's pause (SC-003 proposes the tightened ones from these measurements).
 - A frame that is not static for shading shades at 17 time strata on reyes and on the cells (`frameShadingTime()`): the reyes emitter-motion probes (`AreaLightProbe_EmitterMotion-reyes-cells_*`) agree with the raytrace ones to every printed digit.
 
+**Phase 7 findings (2026-11-28).** (1) The frame's "static for shading" decision missed a mesh whose vertices carry motion keys (a deforming `Patch`, `PatchMesh`, `NuPatch`, polygon,
+subdivision or curve mesh): those are `CObject`s that hold their primitives' keys, not `CSurface`s, so the decision never asked them and such a frame was shaded at time 0 only, on reyes
+and on cells. `CObject::moving()` (a virtual, default false) answers for them now; `Parity_motion-patches-deform-cells` (both hiders on `cells`) went from 64.14 to **0.80**, threshold 20
+(`hits`: 11.11), and `ShadingTime_StaticDecision` covers every deforming kind. (2) A cell's grid includes vertices no camera ray sees (the far side at a silhouette, back-facing vertices);
+a shader that traces from every point traces from those too, inward, to the ray-depth limit (the trace-request replay's 12 `gather()` requests became about 5 million). REYES shades the
+same vertices; the cost is a known limit of the cell path (`specs/054-shading-rate-all-hiders/issue-draft-hidden-vertices.md`).
+(3) **GitHub #278 (open)**: a point shaded at time t reads its coordinate systems at shutter open (`getMatrix` answers `xform->from`, Shading passes time 0, one
+request per call). With the strata (reyes `cells`) and on raytrace a pattern in object or shader space does not blur with the motion while the silhouette does; reyes `hits` shades at time
+0 only and blurs it. `Visual_teapot-motion-reyes`'s reference was re-rendered with `cells` at the flip and must be re-rendered again when #278 is fixed (spec 054 `validation.md` sections 25 and 26).
+
 ## Possible Optimization
 
 ### Per-time-stratum motion bounds (implemented, 2026-07)

@@ -52,6 +52,14 @@ struct CCellHit {
         float s, r;
 }; // a plain aggregate (no initializers): locate() fills every member of a hit it returns, and leaves the others alone
 
+// The coherence hint of a run of lookups (Q10, spec 054 Phase 7): the node and the quad of the previous hit. Owned by the caller, one per call or
+// per thread (never shared): locate() tests the hinted node's rectangle and quad with the comparisons its descent and its binary searches make,
+// so a hinted lookup answers exactly what an unhinted one answers, on a cell boundary too
+struct CCellHint {
+        int node = -1;
+        int i = -1, j = -1;
+};
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellLayout
 // Description			:	The leaves of one surface and the lookup over them
@@ -68,6 +76,9 @@ class CCellLayout {
         // Fill `out` and return true when (u, v) lies in a leaf; false (and `out` untouched) for a node REYES culled
         bool locate(float u, float v, CCellHit &out) const;
 
+        // The same answer, starting from the previous lookup's node and quad when (u, v) still lies in them; updates the hint
+        bool locate(float u, float v, CCellHit &out, CCellHint &hint) const;
+
         const std::vector<CCellLeaf> &leaves() const { return leafList; }
 
     private:
@@ -79,6 +90,7 @@ class CCellLayout {
                 int low = -1;  // child index (axis >= 0)
                 int high = -1; // child index (axis >= 0)
                 int leaf = -1; // the leaf (axis < 0 and list empty); -1 a hole
+                float u0 = 0, u1 = 1, v0 = 0, v1 = 1; // the node's rectangle: the descent reaches it for u0 <= u < u1 (u1 = 1 includes 1), the same in v
                 std::vector<int> list;
         };
 

@@ -5,6 +5,7 @@
 # (the program installs a display that discards the pixels) and no shader format (the program sets it
 # once per backend).
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 Option "sampling" "sampler" ["sobol"]
 Option "sampling" "seed" [1]

@@ -174,6 +174,7 @@ class CPatchMesh : public CObject {
         void intersect(IRayContext &, CRay *);
         void dice(IDicer &rasterizer);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
+        int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)
 
         // Raw control-cage data for non-shading consumers (e.g. orender-wire's
         // wireframe extractor), which has no dicer to dice() through.
@@ -264,6 +265,7 @@ class CNURBSPatchMesh : public CObject {
         void intersect(IRayContext &, CRay *);
         void dice(IDicer &rasterizer);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
+        int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)
 
         // Raw control-cage data for non-shading consumers (e.g. orender-wire's
         // wireframe extractor), which has no dicer to dice() through.

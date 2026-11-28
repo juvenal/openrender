@@ -129,7 +129,7 @@ enum class CameraHitShading : int {
     Cells = 1
 };
 
-inline constexpr CameraHitShading kDefaultCameraHits = CameraHitShading::Hits;
+inline constexpr CameraHitShading kDefaultCameraHits = CameraHitShading::Cells; // the flip (spec 054 T129, maintainer 2026-11-28)
 
 // The RIB spelling: "hits" or "cells"
 inline const char *cameraHitShadingName(CameraHitShading mode) {
