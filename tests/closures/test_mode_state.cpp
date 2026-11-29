@@ -255,9 +255,12 @@ namespace {
         RiSolidEnd();
         CL_CHECK(attributeValue() == EClosureMode::Both); // restored by SolidEnd (RISpec section 4)
         RtObjectHandle object = RiObjectBegin();
-        attributeMode("closures");
+        g_diagnostics.clear();
+        attributeMode("closures"); // refused inside an Object block (RISpec 3.2 section 5.10, GitHub #207)
+        CL_CHECK(g_diagnostics.size() == 1 && g_diagnostics[0].code == RIE_NESTING);
+        CL_CHECK(attributeValue() == EClosureMode::Both);
         RiObjectEnd();
-        CL_CHECK(attributeValue() == EClosureMode::Both); // restored by ObjectEnd (RISpec section 4)
+        CL_CHECK(attributeValue() == EClosureMode::Both); // ObjectEnd leaves the enclosing value (RISpec section 4)
         (void)object;
         RiWorldEnd();
         RiEnd();

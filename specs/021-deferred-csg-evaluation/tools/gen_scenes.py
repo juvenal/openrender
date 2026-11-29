@@ -157,7 +157,9 @@ hero_scene("csg-hero-instanced-outside-world-reyes", "reyes", 800, 500,
             "instanced once inside the world. The CSG counters must still print (the flag is",
             "set through CCSGSolid::instantiate())."],
            options=STATS,
-           pre_world='ObjectBegin "hero"\n    Surface "plastic" "float Ks" [0.88] "float roughness" [0.05]\n'
+           pre_world="# Set before ObjectBegin: a CSG leaf keeps the attributes current where the object is defined, and RISpec 3.2 section 5.10\n"
+                     "# allows no attribute inside an Object block.\n"
+                     'Surface "plastic" "float Ks" [0.88] "float roughness" [0.05]\nObjectBegin "hero"\n'
                      + hero_solid() + "ObjectEnd\n",
            solid='    ObjectInstance "hero"\n')
 hero_scene("csg-offscreen-stats-raytrace", "raytrace", 800, 500,
