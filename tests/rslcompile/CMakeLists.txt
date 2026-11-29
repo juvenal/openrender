@@ -327,3 +327,12 @@ if(OPENRENDER_RSLCOMPILE_PACKAGE_TEST)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake
         TIMEOUT 14400)
 endif()
+
+# ---- Phase 7 (FR-029, SC-009): the developer guide, the site page and the header quote one version history ----------------------------------------
+rslc_test(Compiler_DocPaths
+    COMMAND ${CMAKE_COMMAND}
+        "-DDOCS=DEVNOTES_DETAILS/COMPILER_LIBRARY.md|docs/site/content/manual/reference/compiler-library.md"
+        -DHEADER=${CMAKE_SOURCE_DIR}/src/libshader/compiler/public/RSLCompile.h
+        -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake
+    TIMEOUT 60)

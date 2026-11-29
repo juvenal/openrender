@@ -1,0 +1,145 @@
+# Compiler_DocPaths (spec 043, FR-029, SC-009, tasks T128). Run as
+#   cmake -DDOCS="<doc>|<doc>" -DHEADER=<RSLCompile.h> -DSOURCE_DIR=<repo> -P this
+#
+# The version-history table in RSLCompile.h is the single source of the compiler API's versions; the developer guide and the site page quote it.
+#   * every document named in DOCS and the header must exist and be readable (a missing input is FATAL_ERROR, never a skip: a check that reads
+#     nothing passes anything, gotcha 43);
+#   * the header's OR_RSLC_API_VERSION_{MAJOR,MINOR,PATCH} must equal the newest row of its own table;
+#   * each document must state the current version in prose ("compiler API 1.0.0", "RSLCompile API 1.0.0", "API version 1.0.0"), and every such statement
+#     must equal it; each document must carry the history table, and every row of a document's table must be a row of the header's (and every row of the
+#     header's table a row of the document's);
+#   * every path reference of a document exists: a backtick token or a Markdown link target that is path-like (it contains '/' and ends in '/' or has an
+#     extension, or has no '/' and ends in a source, header, document or CMake extension). Not path references of this check: absolute install paths
+#     (/usr/local/..., /opt/...), <prefix> and $VARIABLE paths, ~, URLs, build-tree paths (build/...), a token with a space, a wildcard or an operator,
+#     the names of tests and targets (no extension).
+cmake_policy(SET CMP0057 NEW)
+
+foreach(_v DOCS HEADER SOURCE_DIR)
+    if(NOT DEFINED ${_v} OR "${${_v}}" STREQUAL "")
+        message(FATAL_ERROR "Compiler_DocPaths: -D${_v}= is required")
+    endif()
+endforeach()
+string(REPLACE "|" ";" _docs "${DOCS}")
+set(_failures "")
+
+function(_read_required path out)
+    if(NOT EXISTS "${path}")
+        message(FATAL_ERROR "Compiler_DocPaths: ${path} does not exist")
+    endif()
+    file(READ "${path}" _text)
+    if("${_text}" STREQUAL "")
+        message(FATAL_ERROR "Compiler_DocPaths: ${path} is empty or unreadable")
+    endif()
+    set(${out} "${_text}" PARENT_SCOPE)
+endfunction()
+
+# the history rows of a text: "| M.m.p | ..." (a leading '|', or '*   |' in a header comment)
+function(_history_rows text out)
+    string(REGEX MATCHALL "(^|\n)[ *]*\\|[ ]*[0-9]+\\.[0-9]+\\.[0-9]+[ ]*\\|" _rows "${text}")
+    set(_versions "")
+    foreach(_r IN LISTS _rows)
+        string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" _ver "${_r}")
+        list(APPEND _versions "${_ver}")
+    endforeach()
+    set(${out} "${_versions}" PARENT_SCOPE)
+endfunction()
+
+# ---- the header ----
+_read_required("${HEADER}" _header)
+foreach(_part MAJOR MINOR PATCH)
+    if(NOT _header MATCHES "#define OR_RSLC_API_VERSION_${_part} ([0-9]+)")
+        message(FATAL_ERROR "Compiler_DocPaths: ${HEADER} defines no OR_RSLC_API_VERSION_${_part}")
+    endif()
+    set(_${_part} "${CMAKE_MATCH_1}")
+endforeach()
+set(_current "${_MAJOR}.${_MINOR}.${_PATCH}")
+_history_rows("${_header}" _header_rows)
+if(NOT _header_rows)
+    message(FATAL_ERROR "Compiler_DocPaths: ${HEADER} has no version-history rows")
+endif()
+list(GET _header_rows -1 _newest)
+if(NOT _newest STREQUAL _current)
+    list(APPEND _failures "${HEADER}: the newest history row is ${_newest} but the macros say ${_current}")
+endif()
+
+# ---- the documents ----
+file(GLOB_RECURSE _all_names RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/src/*" "${SOURCE_DIR}/tests/*" "${SOURCE_DIR}/examples/*"
+     "${SOURCE_DIR}/specs/043-compiler-library/*" "${SOURCE_DIR}/man/*" "${SOURCE_DIR}/docs/*")
+set(_n_refs 0)
+foreach(_doc IN LISTS _docs)
+    _read_required("${SOURCE_DIR}/${_doc}" _text)
+    get_filename_component(_docdir "${SOURCE_DIR}/${_doc}" DIRECTORY)
+
+    # versions
+    string(REGEX MATCHALL "([Cc]ompiler|RSLCompile|RSLCompile\\.h)[` *]*(C |public )?API[` *]*(version )?[` *]*[0-9]+\\.[0-9]+\\.[0-9]+" _stated "${_text}")
+    if(NOT _stated)
+        list(APPEND _failures "${_doc}: states no compiler API version (write \"compiler API ${_current}\")")
+    endif()
+    foreach(_s IN LISTS _stated)
+        string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+$" _ver "${_s}")
+        if(NOT _ver STREQUAL _current)
+            list(APPEND _failures "${_doc}: states compiler API ${_ver}, the header says ${_current}")
+        endif()
+    endforeach()
+    _history_rows("${_text}" _doc_rows)
+    if(NOT _doc_rows)
+        list(APPEND _failures "${_doc}: carries no version-history table")
+    endif()
+    foreach(_r IN LISTS _doc_rows)
+        if(NOT _r IN_LIST _header_rows)
+            list(APPEND _failures "${_doc}: its history table has a row ${_r} that is not in ${HEADER}")
+        endif()
+    endforeach()
+    foreach(_r IN LISTS _header_rows)
+        if(NOT _r IN_LIST _doc_rows)
+            list(APPEND _failures "${_doc}: its history table lacks the row ${_r} of ${HEADER}")
+        endif()
+    endforeach()
+
+    # path references: outside fenced code blocks, backtick tokens and link targets
+    string(REGEX REPLACE "```[^`]*```" "" _prose "${_text}")
+    string(REGEX MATCHALL "`[^`\n]+`|\\]\\([^)\n]+\\)" _tokens "${_prose}")
+    foreach(_t IN LISTS _tokens)
+        string(REGEX REPLACE "^`|`$|^\\]\\(|\\)$" "" _ref "${_t}")
+        string(REGEX REPLACE "#.*$" "" _ref "${_ref}")
+        if(_ref MATCHES "[ \t*?=<>|;,&(){}\\[]" OR _ref MATCHES "^(https?:|mailto:|/usr|/opt|/Users|/home|\\$|~|<prefix>|build|\\.\\.?/?$)" OR _ref STREQUAL "")
+            continue()
+        endif()
+        if(_ref MATCHES "^-|^\\.|^[A-Za-z]+::|\\(")
+            continue()
+        endif()
+        set(_pathlike FALSE)
+        if(_ref MATCHES "/")
+            if(_ref MATCHES "/$" OR _ref MATCHES "\\.[A-Za-z0-9]+$")
+                set(_pathlike TRUE)
+            endif()
+        elseif(_ref MATCHES "\\.(c|cc|cpp|cxx|h|hh|hpp|y|l|md|cmake|txt|sl|rib|json)$" OR _ref STREQUAL "CMakeLists.txt")
+            set(_pathlike TRUE)
+        endif()
+        if(NOT _pathlike)
+            continue()
+        endif()
+        math(EXPR _n_refs "${_n_refs} + 1")
+        set(_ok FALSE)
+        if(EXISTS "${SOURCE_DIR}/${_ref}" OR EXISTS "${_docdir}/${_ref}")
+            set(_ok TRUE)
+        elseif(NOT _ref MATCHES "/")
+            # a bare file name: a file of that name somewhere under src/, tests/, examples/, docs/, man/ or the spec
+            foreach(_f IN LISTS _all_names)
+                if(_f MATCHES "(^|/)${_ref}$")
+                    set(_ok TRUE)
+                    break()
+                endif()
+            endforeach()
+        endif()
+        if(NOT _ok)
+            list(APPEND _failures "${_doc}: the path reference `${_ref}` names nothing in the tree")
+        endif()
+    endforeach()
+endforeach()
+
+if(_failures)
+    string(REPLACE ";" "\n  " _report "${_failures}")
+    message(FATAL_ERROR "Compiler_DocPaths: the documents and the header disagree or cite a path that does not exist:\n  ${_report}")
+endif()
+message(STATUS "Compiler_DocPaths: ${_current}; ${_n_refs} path references in the documents all exist")

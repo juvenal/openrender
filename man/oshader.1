@@ -40,8 +40,35 @@ The .slo file is executed natively at render time via the LLVM LLJIT runtime.
 .B \-\-legacy\-sdr
 Output legacy .sdr format (deprecated; for backward compatibility only).
 .TP
+.B \-std=<LEVEL>
+Language level: \fBauto\fR (the default: detect it from the source), \fBrsl1\fR (force the RSL 1 front end) or \fBrsl2\fR.
+A source that uses an RSL 2.0 construct (a struct definition, a class shader, a public or private shader method, a resizable
+local array) is not compiled by this version: it is refused with
+"RSL 2.0 not supported by this library version" and a note of the first construct and its line, and exit status 3.
+.TP
+.B \-\-diagnostics=json
+Print each diagnostic as one JSON object on stderr (keys severity, category, source, line, column and message) instead of the
+usual text line.
+.TP
 .B \--help
 Display help.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Every file compiled.
+.TP
+.B 1
+A usage error, or a fatal error of the preprocessor.
+.TP
+.B 2
+A preprocessor error in a source file (\fB#error\fR, an include file that cannot be opened, an invalid directive). The source is
+still parsed, so its other errors are reported too, but no object is written.
+.TP
+.B 3
+A compile error, or a source refused as RSL 2.0.
+.TP
+.B 255
+A fatal error of the compiler.
 .SH ENVIRONMENT
 .TP
 .B PATH
@@ -50,9 +77,17 @@ Searched for includes
 .B SHADERS_INCLUDE
 Additional include paths for the preprocessor
 .TP
+.B PPINC
+A list of include directories, separated by semicolons, searched after the \-I directories; when it is not set, /usr/include is.
+.TP
+.B OPENRENDER_DUMP_IR
+When set, the IR pass trace and dumps are printed.
+.TP
 .B OPENRENDERHOME
 Used to locate dsos.
 .SH "SEE ALSO"
 orender(1), otexmake(1), orender-wire(1), rsloinfo(1), sloinfo(1)
+.P
+The compiler is also a library: see the manual page "Compiler Library".
 .SH AUTHOR
 See the sourceforge forums / tracker at http://openrender.sourceforge.net
