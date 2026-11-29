@@ -451,6 +451,10 @@ RI_SAMPLING, RI_SAMPLER, RI_SEED;
 EXTERN(RtToken)
 RI_AREALIGHT, RI_SAMPLES;
 
+// Camera-hit shading (spec 054): Option "shadingrate" "camerahits" ["hits"|"cells"]
+EXTERN(RtToken)
+RI_SHADINGRATE_OPTION, RI_CAMERAHITS, RI_HITS, RI_CELLS;
+
 // Integrator (spec 030)
 EXTERN(RtToken)
 RI_INTEGRATOR, RI_CLASSIC;

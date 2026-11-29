@@ -93,6 +93,18 @@ The Option selects the library that decodes sources and bakes textures from that
 `MakeLatLongEnvironment`, `MakeCubeFaceEnvironment`) wins over it; `Display ... "oiio"` is the display driver. An unknown value reports
 `Unknown image backend "<name>" (expected "legacy" or "oiio")` and keeps the previous one. See [IMAGE_IO.md](IMAGE_IO.md).
 
+## Option "shadingrate" (spec 054)
+
+```
+Option "shadingrate" "string camerahits" [ "cells" ]   # default: a raytrace camera hit is shaded on its surface's REYES grid
+Option "shadingrate" "string camerahits" [ "hits" ]    # the legacy value, kept for one release: every hit shaded at its own point
+```
+
+The Option is read when the world block begins (`RiWorldBegin`, into `FrameParams::cameraHits`), is scoped like any option, round-trips through `ribOut` (written as
+the bare statement) and both spellings of the token declare it (`"string camerahits"` inline, or `camerahits` as a pre-declared parameter of `shadingrate`). A misspelt
+token is `CODE_BADTOKEN` (`Unknown shadingrate option: <token>`), an unknown value `CODE_RANGE` (`shadingrate camerahits: unknown value "<v>" (hits or cells)`); the
+setting is unchanged after either. Only the raytrace hider reads it. User documentation: `docs/site/content/manual/reference/hiders.md`.
+
 ## AreaLightSource and bound area lights (spec 057)
 
 `AreaLightSource name handle ...` makes a light and **binds** every primitive created while it is current: the geometry in its
@@ -137,9 +149,11 @@ AttributeEnd
   solid's region). The others (points, curves, implicit surfaces, DSO objects) are reported once per light and stay ordinary geometry. Displacement is not applied to an emitter.
   A bound light with no emitting geometry contributes nothing (one warning).
 - **Motion.** An emitter inside `MotionBegin` is sampled at the shutter time of the point being shaded (assumption A8). The raytrace hider gives every
-  pixel sample its own time, so a moving emitter is blurred there; reyes and zbuffer shade a surface once per key pose of that surface (`reyes.cpp`:
-  time 0, and time 1 for a moving grid), so a static receiver sees a moving emitter at its shutter-open pose (GitHub #196; `AreaLight_EmitterMotion`,
-  `AreaLight_EmitterMotion_GridTime`).
+  pixel sample its own time, so a moving emitter is blurred there. A frame with a moving emitter is not static for shading (`frameShadingTime()`, spec 054): with
+  `Option "shadingrate" "camerahits" "cells"` reyes and the raytrace cells shade every surface of the frame at 17 times, k / 16, so a static receiver sees the
+  emitter at every pose of the shutter on both (GitHub #196; `AreaLight_EmitterMotion_ShutterIntegrated`, `AreaLightProbe_EmitterMotion-reyes-cells_*`). With `hits`
+  reyes still shades a surface at the key poses of that surface only (time 0, and time 1 for a moving grid), so a static receiver sees a moving emitter at its
+  shutter-open pose (`AreaLight_EmitterMotion_GridTime`), and zbuffer always does (it shades at time 0 in every frame).
 - **Photons.** `Hider "photon"` emits a bound light's photons from points of its emitters, along the emitter's normal side; the
   photon map is not a parity subject.
 

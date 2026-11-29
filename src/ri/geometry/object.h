@@ -134,6 +134,9 @@ class CObject : public CRefCounter {
         virtual void intersect(IRayContext &, CRay *) = 0;
         virtual void dice(IDicer &);
         virtual void instantiate(CAttributes *, CXform *, IObjectSink *) const = 0;
+        // TRUE if the object holds motion keys of its own (vertex or parameter motion; a transformation's motion is xform->next). A mesh is a CObject
+        // that holds its primitives' keys, so it answers for them before it is diced (spec 054: the frame's "static for shading" decision asks every object)
+        virtual int moving() const { return FALSE; }
 
         // Cluster the children
         void cluster(IRayContext &);
@@ -258,6 +261,14 @@ class CSurface : public CObject {
         // The undisplaced camera-space point P and geometric normal Ng at
         // (u, v), at shutter open, through this surface's own sample()
         void samplePoint(float u, float v, float *P, float *Ng) const;
+
+        // The parameter a ray hit reports, converted into the domain sample() reads, which is the domain this surface's REYES grid vertices use
+        // (spec 054, contracts/cell-mapping.md). The default is the identity; a kind whose analytic intersection reports another domain
+        // overrides it (CBilinearPatch: the patch mesh's global parameter). Only the cell path reads it, so no image of the hit path moves.
+        virtual void hitParameters(const CRay &ray, float &u, float &v) const {
+            u = ray.u;
+            v = ray.v;
+        }
 
         // Coverage from the undisplaced surface at the grid's u, v (CObject)
         void regionCoverage(IRayContext *context, int udiv, int vdiv, const float *u, const float *v, unsigned char *coverage);

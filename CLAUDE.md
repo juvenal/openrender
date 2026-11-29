@@ -400,12 +400,13 @@ ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run ph
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (169): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (785 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (847 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
 ctest --test-dir build -L arealight -j4              # spec 057: area-light geometry (AreaSampling_*, the closed-form AreaLightProbe_*, AreaLight_ThreadIdentity*, soft-shadow Parity_/Visual_ scenes, AreaLight_QuadlightAgreement{,-slo}, AreaLight_PhotonSmoke, AreaLight_DocPaths; 200 tests, 80 of the sweep's entries carry a Determinism name too)
 ctest --test-dir build -L closures                      # spec 035: the tree, the registry, the BSDF numerics, the modes, the Bxdf statement and Bxdfs, Closure_DocPaths (125 tests)
 ctest --test-dir build -L closuremode                   # spec 035: closuremode as a statement and as state, the plan and the interim rules, the lighting gate, the area-light and photon cases, ClosureDet_* (59 tests)
 ctest --test-dir build -L bxdf                          # spec 035: Bxdf_Layout/Registry/Tree_*, the statement tests, Closure_Interim_IR026_*, Closure_Bxdf_* (37 tests)
+ctest --test-dir build -L cellshading -j4   # spec 054: the cell-shaded camera hits (CellSet_*, CellMap_*, CellTime_*, CellFoot_*, ReyesStrata_*, ZbufferTime0_Unchanged, ShadingTime_StaticDecision, AreaLightProbe_EmitterMotion-*-cells_*, Parity_*-cells, Cell_DocPaths)
 ctest --test-dir build -L link                          # spec 029: libRSLRuntime self-contained, the static consumer, no workaround text; `Link_RenameAliases`, `Link_InfoRuntimeNotCoLinked` (spec 033)
 ctest --test-dir build -L registry                      # spec 030: the hider and integrator registries (lookup, collisions, pair check and refusal, parameters, the frame abort paths, test-double hider)
 ctest --test-dir build -L geometry_contract             # spec 031: Geometry's five contract programs (a dicer, a ray context, a host and a sink double; no hider, no Shading)
@@ -428,12 +429,9 @@ overwrite an existing one unless configured with `-DOR037_RECAPTURE=ON`. `-DOPEN
 (forces `OPENRENDER_ENABLE_JIT=OFF`) builds with ThreadSanitizer; run `-L plugin_abi` in that tree
 (use a separate build directory).
 
-**REYES shading vs. sampling trap:** `ShadingRate` controls micropolygon grid
-dicing; `PixelSamples` controls visibility sampling *only*. Cranking
-`PixelSamples` alone does not supersample shading on a REYES/stochastic
-render — a shading pattern aliases into the coarse grid before pixel
-sampling ever sees it. Use the **raytrace hider** for shading ground-truth
-(it shades per ray-hit, so `PixelSamples` genuinely supersamples shading).
+**REYES shading vs. sampling trap:** `ShadingRate` controls micropolygon grid dicing; `PixelSamples` controls visibility sampling *only*. Cranking `PixelSamples` alone does not supersample shading on a REYES/stochastic render: a shading pattern aliases into the
+coarse grid before pixel sampling ever sees it. Since spec 054 the same is true of the raytrace hider (its camera hits are cell-shaded on the same grids): the cure on every hider is a smaller `ShadingRate`. The raytrace hider is no longer the
+shading ground truth for a pattern finer than the rate; `Option "shadingrate" "string camerahits" ["hits"]` restores the old per-hit shading (for one release) where per-hit supersampling is wanted.
 
 ## Dev workflow
 
@@ -1113,7 +1111,7 @@ not in the agent definitions.
    renderer adds no emitter cosine and no `1/r^2`, the shader owns both** (`arealight.sl`: `N . normalize(L) / (L . L)` inside `illuminate(P, N, PI/2)`, so the
    light emits into the side of its normal only and its `intensity` is per unit area: divide by the area to match a light of a given area). `V` is
    `ITracer::occluded` (ray flags `ATTRIBUTES_FLAGS_TRANSMISSION_VISIBLE`): only objects with `Attribute "visibility" "int transmission" [1]` shadow a bound light
-   (FR-023; `visibility()` itself never occludes, GitHub #169), the light's own emitter set is excluded **by identity** (`IRayContext::excludedEmitter()`, the three
+   (FR-023; `visibility()` tests the same flag and has occluded flagged objects since GitHub #169, but a bound light does not use it: the shipped area-light form goes through `ITracer::occluded`), the light's own emitter set is excluded **by identity** (`IRayContext::excludedEmitter()`, the three
    gates in `surface.cpp`, reached by the polygon, quadric, patch and subdivision intersectors: an unsupported kind does not pass through them; the raytrace hider does not intersect points and curves at all (GitHub #195), so they cast no shadow on any light's probe, inside or outside the block, and only implicit surfaces and DSO objects could be seen blocking their own light: not rendered), and the emitters stay ordinary geometry (their
    pixels are their own `Surface`'s). The draws are keyed (`kAreaLightSampleSite` 0xFF20, `kAreaLightShadowSite` 0xFF21, `kAreaLightPhotonSite` 0xFF22; the range
    0xFF20-0xFF2F is reserved in `sampling.h`), so a render is identical at any thread count. The controls (`Option`/`Attribute "arealight"` `"int samples"` and
@@ -1124,13 +1122,15 @@ not in the agent definitions.
    A light's `__nondiffuse`/`__nonspecular` are honoured for a bound light exactly as for a classic one. Under the JIT they are honoured as well (GitHub #197): the `.slo` loader marks a writable parameter as a mutable one, `jitIlluminateEnd` and `jitSolarEnd` save each such output variable into the light's `savedState[2 + i]` (read from the executing light's locals, `CShadingState::currentLocals`), and `callDiffuse` reads `__nondiffuse` as `callSpecular` reads `__nonspecular`; contract cases (11) and (11b, a solar light) assert the scaling in both formats.
    `quadlight.sl` and `spherelight.sl` are deprecated by their header comments (compiled bytes unchanged: `Shaders_BytesUnchanged`). Gotchas 10 and 11 are not
    needed for a bound light.
-   **Motion:** an emitter in `MotionBegin` is sampled at the shading point's shutter time: the raytrace hider gives every pixel sample its own time (blurred), reyes and zbuffer shade a static receiver's grid once at time 0 (`reyes.cpp`), so there the emitter acts at its shutter-open pose (GitHub #196; `AreaLight_EmitterMotion`, `_GridTime`).
+   **Motion:** an emitter in `MotionBegin` is sampled at the shading point's shutter time. The raytrace hider gives every pixel sample its own time (blurred). A frame with a moving emitter is not static for shading (gotcha 50), so with
+   `cells` reyes and the raytrace cells shade every surface of the frame at 17 time strata and a static receiver sees the emitter over the whole shutter (GitHub #196; `AreaLight_EmitterMotion_ShutterIntegrated`, `AreaLightProbe_EmitterMotion-reyes-cells_*`, which
+   agree with the raytrace probes). With `hits` reyes shades a static receiver's grid once, at time 0, so the emitter acts at its shutter-open pose (`AreaLight_EmitterMotion_GridTime`, pinned to `hits`); **zbuffer always shades at time 0 (RQ5)**.
 
 47. **`ShadingInterpolation "constant"` flattens a quad to its v0 corner (GitHub #204).** The call is the attribute flag `ATTRIBUTES_FLAGS_CONSTANT_SHADING` (scoped like any attribute;
    an unknown type is a `CODE_RANGE` error), copied to the grid as `RASTER_CONSTANT_SHADING` (`rasterFlags.h`, above `RASTER_GLOBAL_MASK`, so it adds no dispatch case). Reyes and zbuffer then give every pixel of a
    micropolygon the colour, opacity and extra samples (AOVs) of its v0 corner, grid vertex (i, j), the corner of quad (i, j) with the lowest u and v; the depth and the coverage keep the true u and v, and a moving quad keeps its
    time interpolation. It is a runtime test, read once per grid with a plain load, in `stochasticQuad.h` (`flatUV()`) and `zbufferQuad.h`, so the generated `stochasticPrimitives.h` is unchanged; "smooth" (the default)
-   is bit for bit the old interpolation. Points have one colour already, and the raytrace hider does not flatten yet (spec 054 maps "constant" to the same corner once raytrace hits are shaded per cell).
+   is bit for bit the old interpolation. Points have one colour already. The raytrace hider flattens the camera hits it cell-shades (`camerahits` `cells`, gotcha 50) to the same corner; a hit that falls back to per-hit shading and every hit under `hits` are not flattened (`ShadingInterpolation_*`, `CellMap_ConstantInterpolation`).
    `ShadingInterpolation_*` (`-L shading_interpolation`) pins it per rasterizer variant.
 
 48. **`L`, `Cl` and `Ol` are defined only inside illuminance or illuminate, and a traced `shadow()` needs a light (GitHub #236).** RISpec 3.2 tables 12.1 and 12.2 define `L` (and a surface's
@@ -1156,6 +1156,37 @@ not in the agent definitions.
    consumer applies it. `closuremode`'s ray type of a camera hit is interim (`Camera` on a raytrace primary, `None` on a grid batch) until
    spec 058 (#267). A lookup that matches `"sl:"`/`"osl:"` is reserved, never unknown. The z-buffer hider writes no opacity, so a test that
    reads alpha skips it.
+
+50. **The raytrace hider shades a camera hit on a REYES grid (a cell), and a frame is "static for shading" or shaded at 17 time strata (spec 054, GitHub #94, #196).**
+   `Option "shadingrate" "string camerahits" ["cells"|"hits"]` (`RI_SHADINGRATE_OPTION`, `COptions::cameraHits` and `FrameParams::cameraHits`, a `CameraHitShading` of `state/stateVocabulary.h`, read at `RiWorldBegin`; the
+   declared set grew by `camerahits`, `declared_set.txt` `variables 125`) chooses how the raytrace hider shades a **camera** hit: `cells` (the default) shades it on the REYES grid of its surface and interpolates at the hit's
+   parameters, `hits` is the legacy value kept for one release (one shading per hit, footprint one pixel, `ShadingRate` ignored); the reyes and zbuffer hiders never read it. Secondary hits (reflection, shadow, gather) are
+   never cell-shaded and keep their ray footprints. **`ShadingRate` is the same control on every hider now** (the side length is stored as `attributes->shadingRate`, the square root of the RIB rate).
+   - *The layout and its capture dicer.* `CCellShader` (`hiders/cellShading.{h,cpp}`) is one per frame, shared by every raytrace thread (`CRaytracer::attachCellShader`; `CHider::cellBundle`/`cellShader`), with a sharded map from a surface to its
+     `SurfaceCells`. A surface's layout (`CCellLayout`, `geometry/cellMap.{h,cpp}`: the leaves REYES would dice, each with its surface, parametric range and divisions, built by `finish()`) is built once, under `std::call_once`, by the
+     surface's own `dice()` against a capture dicer (`CCellDicer`, an `IDicer`) in an isolated shading state; a hit finds its cell with `CSurface::hitParameters()` (every kind answers the (u, v) of a ray's hit) and
+     `CCellLayout::locate()`, and interpolates bilinearly (the first corner under `ShadingInterpolation "constant"`, gotcha 47). The layout equals what REYES dices (`CellMap_LayoutEqualsReyes`).
+   - *One shading per (leaf, time).* Each (leaf, time stratum) is shaded once, under a lock of its own with an acquire load first and a release store after (`CCellShader::ensure`, the pattern of #127), through **`CHider::shadeGridStratum`**
+     (`hiders/gridShading.cpp`), which REYES's own strata call as well, over `CHider::shadeGridVertices` (the one function that writes a grid's vertex parameters, shades or displaces, and calls the grid-shade observer). Stratum 0 takes
+     the start-of-shutter sample and the cell rule's point keys (`fillPointKeys`); a stratum `k >= 1` takes the keys `cellKey(id, u, v, k, frame, seed)` and the batch key `mix(cellKey(id, u0, v0, k, ...).full, 0xBA7C4, k)` set by the hider through
+     `pointKeysFromRays`; stratum 16 takes the end-of-shutter sample only when the surface moves (an END_SAMPLE on a static polygon crashes: its second key frame is null). A hit at time `t` blends strata `k = min(floor(16 t), 15)` and `k + 1`.
+   - *The footprint rule.* A camera-hit cell and a camera hit that falls back to per-hit shading both have the filter width `sqrt(ShadingRate)` pixels (`da`/`db` scaled by `attributes->shadingRate` around the shade call and restored exactly); a secondary hit keeps
+     its ray differentials. A hit no cell serves is shaded per hit and counted (`stats.numCellFallbackHits`; also `numCellGridsShaded`, `numCellLayouts`, printed as `Cell grids:` in the end-of-frame statistics): an implicit surface (#119) and a DSO object
+     have no two-dimensional parameter space (since #234 a DSO ray hit is shaded 0-D with u, v, du, dv, dPdu and dPdv zero and the ray's time), and a hit outside the grids the frustum keeps (a lens ray at the border) has no leaf.
+   - *Static for shading.* `openrender::frameShadingTime()` (`state/frameShadingTime.h`: `{staticForShading, numTimes}`, default `{true, 1}`, `kFrameTimeStrata = 16`) is decided **once**, by the renderer core in `CRenderer::renderFrame()` on the main thread after the world
+     block is read and before any render thread starts, and uninstalled when they are joined; nothing decides it during rendering. It is static when the shutter is closed or motion sampling is off (`OPTIONS_FLAGS_SAMPLEMOTION`), or when the frame has no camera
+     motion, no moving object or transform, no bound shader (displacement, surface, atmosphere, interior, exterior, any bound light) whose `usedParameters` include `PARAMETER_TIME`, `DTIME` or `DPDTIME` (so a shader that calls `shadow()`, `environment()`,
+     `visibility()` or `transmission()` counts: the test over-approximates) and no unexpanded procedural. The facts are `rendererFrame.cpp`'s: `noteShadingTimeObject()` from `CRendererContext::addObject` for every world-block object and solid leaf (an instance is
+     looked at through its recorded definition), cleared at each frame's begin. A classic light has no motion in this tree (it reads only `xform->from`); a bound area light moves with its emitter. On a `-P:N` server the value stays the default: its facts are gathered on the client.
+   - *REYES strata.* In a frame that is not static, with `cells`, on a rasterizer that shades over the shutter (`CReyes::shadesOverShutter()`: reyes and stochastic yes, `CZbuffer` no), `CReyes::prepareToRender()` (a `CHider` virtual the core calls after
+     installing the value) widens every vertex record by 15 compact slots of `6 + E` floats (Ci, Oi, extra samples; `CRasterGrid::hasStrata`), every 2-D grid takes `RASTER_MOVING` (a grid that does not move copies its positions to the second stage instead of shading
+     at time 1), and `shadeStrata()` shades strata 1 to 15 into the slots and stratum 16 into the second stage; the rasterizer's moving macros (`stochasticQuad.h`, `strataSetup()`) blend strata `k` and `k + 1`, and a grid without strata keeps the old expression bit for bit.
+     The strata apply to every surface of a non-static frame, a static one included (a moving emitter lights it). **zbuffer shades at time 0 in every frame (RQ5)**, because RISpec 3.2 section 6 uses the start-of-shutter values where motion blur is not supported; it still
+     shades a moving grid's second stage at time 1 and ignores it (a possible later performance fix).
+   - *What stays.* With `hits`, or in a frame static for shading, every image is byte-identical to the tree before the spec (the inertness oracle: `tools/oracle.py`, 925 scenes; `CellShade_ReyesByteIdentical`, `CellOption_ReyesStaticFrames`, `ReyesStrata_StaticFramesByteIdentical`).
+     The default became `cells` (T129). Every reference test but one kept its reference and passes at its threshold; `Visual_teapot-motion-reyes` was re-rendered (`rerendered-references.md`: the lighting over the shutter is #196's fix, the unblurred pattern is #278), and `Parity_hifreq-cells` was lowered to 2. The probe scenes, the `sit_row3_raytrace_*` situations, the trace replay and `CellShade_ReyesByteIdentical` pin `hits`.
+   - *Test seams (null in production).* `setGridShadeObserver()`/`CGridShadeReport` (every full grid shading, from reyes and from the cells), `setCellFallbackScaleObserver()`, Shading's `CShadingContext::pointKeyObserver`. `ctest -L cellshading` (84 tests), the sweep's `cell-` entries.
+   Still open: #279 (a cell's grid includes vertices no camera ray sees, the far side at a silhouette and back-facing ones; a shader that traces from every point traces inward from them to the ray-depth limit; REYES shades the same vertices), #278 (a point shaded at time t reads the "object", "shader", "light" and named spaces, and its parameter spaces, at shutter open: a pattern in object space does not blur with the motion on raytrace or on the cells strata; reyes with `hits` shades at time 0 only and blurs it), #195 (the raytrace hider does not intersect points and curves), #210 (a static micropolygon's extra samples read the wrong corner: the floor of `Parity_aov-cells`, 6.98), #119 (#234 is fixed on master). With spec 035 merged, `closuremode` and `Bxdf` shade a cell like any grid: the consumer receives the trees of the grid's vertices (ray type `None`, no ray identity, once per (cell, time stratum)), not one tree per camera hit; see gotcha 49 and #267.
 
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
@@ -1263,7 +1294,17 @@ not in the agent definitions.
   (`libRSLRuntime`); closure ABI 1.0.0, Bxdf interface 1.0.0 (035-closure-tree-bsdf)
 - Storage: N/A; memory only; the sweep scenes are generated files (`specs/035-closure-tree-bsdf/tools/gen_scenes.py`) (035-closure-tree-bsdf)
 
+- C++20, CMake >=3.19, `-Werror`; no new dependencies: the raytrace hider shades its camera hits on REYES grids (`CCellShader`, `CCellLayout`, `CCellDicer`; one shading per (cell, time stratum) through `CHider::shadeGridStratum`),
+  `Option "shadingrate" "camerahits"`, one per-frame "static for shading" value (`frameShadingTime()`) and 17 time strata on reyes and on the cells (054-shading-rate-all-hiders)
+- Storage: N/A; memory only; the oracle records and the line-up are spec-local files (054-shading-rate-all-hiders)
+
 ## Recent Changes
+- 054-shading-rate-all-hiders: `ShadingRate` is one control on every hider (GitHub #94). `Option "shadingrate" "string camerahits" ["cells"|"hits"]`: the raytrace hider shades a camera hit on the REYES grid of its surface (a cell, built once per surface by the surface's own
+  `dice()` against a capture dicer, shaded once per (cell, time stratum) through `CHider::shadeGridStratum`, found by `hitParameters()` and interpolated), with the filter footprint `sqrt(ShadingRate)` pixels; `hits` is the legacy value for one release. A frame is "static for
+  shading" or not (`frameShadingTime()`, decided once in the core: moving object, camera motion, a bound shader reading `time`, an unexpanded procedural) and a frame that is not is shaded at 17 time strata on reyes and on the cells, which fixes #196 (the reyes and raytrace
+  emitter-motion probes agree to every printed digit); zbuffer keeps time 0 (RQ5). Parity (8 x 8 block metric): flatshade 2.73 to 2.16, aov 6.98 to 6.98 (bounded by #210), a pattern finer than a pixel 21.92 to 0.02. A mesh whose vertices carry motion keys is a `CObject`, not a `CSurface`: the decision asks `CObject::moving()` (Phase 7: a deforming patch mesh used to be decided static). A cell's grid includes vertices no camera ray sees, so a shader that traces from every point also traces inward from back-facing vertices to the ray-depth limit (the replay's 12 `gather()` requests became 5 million; REYES does the same). REYES motion costs 1.0 to 1.6 times as much (`perf-phase5.md`),
+  the static raytrace test scene 1.13 s with the cell lookup's coherence cache (1.30 s before it, 3.64 s with `hits`) against REYES's 0.52 s. Services version unchanged. The default changed to `cells`: one reference was re-rendered (`Visual_teapot-motion-reyes`, `rerendered-references.md`), the probe scenes pin `hits`; the reyes images of the scenes that are not static for shading change
+  (the strata) and zbuffer's none. Inert with `hits`: the oracle over 925 scenes. Filed and open: #195, #210, #119, #278 (coordinate systems are taken at shutter open when a point is shaded at a later time), #279 (hidden and back-facing cell vertices trace to the ray-depth limit). The determinism sweep is 847 entries (785 on master, 62 new: the `cell-` entries). See `specs/054-shading-rate-all-hiders/`.
 - 035-closure-tree-bsdf: the closure model and `closuremode`, the `Bxdf` statement (issue #41): an OSL-layout closure tree with a registry of eight
   built-ins, the BSDF table and its math (reciprocity and chi-square tested against the density, tolerances from the standard deviation, none widened),
   `Option`/`Attribute "shade" "closuremode"` (`color`, `both`, `closures`) through the four layers with the surface step, the lighting gate and

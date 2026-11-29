@@ -822,7 +822,8 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // The frame's shutter, raster, lens and camera-motion values, as one immutable value in Graphics
     // State's slot, and the frame's camera (spec 028). Before the contexts exist: no thread reads yet.
-    beginFrameParams(samplingConfig);
+    beginFrameParams(samplingConfig, o->cameraHits);
+    beginShadingTimeFacts(); // spec 054: the facts of the "static for shading" decision, from this frame's world block only
 
     // Start the contexts: one hider per render thread, built by the resolved hider's table. A refused frame (an unsupported
     // hider and integrator pair, an integrator that could not be configured) builds none: contexts stays NULL, no render
@@ -1139,6 +1140,15 @@ void CRenderer::renderFrame() {
         }
     }
 
+    // The frame's "static for shading" decision (spec 054): once, here on the main thread, after the world block is read and before any
+    // render thread exists; uninstalled when the threads are joined
+    installFrameShadingTime();
+    if (contexts != NULL) {
+        for (int c = 0; c < numThreads; c++)
+            if (contexts[c] != NULL)
+                contexts[c]->prepareToRender();
+    }
+
     // Make sure we have a bounding hierarchy
     movvv(root->bmin, worldBmin);
     movvv(root->bmax, worldBmax);
@@ -1191,4 +1201,7 @@ void CRenderer::renderFrame() {
             osWaitThread(threads[i]);
         }
     }
+
+    // No render thread is left to read the frame's shading times (spec 054)
+    uninstallFrameShadingTime();
 }

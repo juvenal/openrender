@@ -40,6 +40,13 @@ struct CGeometryFrame {
         int projection;               // an EProjectionType value
         float imagePlane, dPixeldx, dPixeldy, pixelLeft, pixelTop, clipMin;
         openrender::LensModel lens; // the frame's lens: the circle of confusion the dicing heuristic reads
+
+        // The four side planes of the viewing frustum (spec 054, plan Q18): the coefficients of the renderer core's clipping plane equations, copied
+        // by the core in beginFrame() after beginClipping(). Read by inFrustum() below.
+        float leftX, leftZ, leftD;
+        float rightX, rightZ, rightD;
+        float topY, topZ, topD;
+        float bottomY, bottomZ, bottomD;
 };
 
 void installGeometryFrame(const CGeometryFrame *frame); // the renderer core; nullptr uninstalls
@@ -63,6 +70,73 @@ inline void camera2pixels(const CGeometryFrame &f, int n, float *P) {
             P[COMP_Y] = (P[COMP_Y] - f.pixelTop) * f.dPixeldy;
         }
     }
+}
+
+// Is the camera-space box in the viewing frustum? The core's inFrustrum(bmin, bmax) of rendererClipping.cpp over the frame's copies of the plane
+// equations, operator for operator (spec 054; Geometry_FrustumEquivalence compares the two). TRUE when some corner of the box is on the inner side
+// of each of the four planes.
+inline int inFrustum(const CGeometryFrame &f, const float *bmin, const float *bmax) {
+    vector corners[8];
+    int i;
+
+    initv(corners[0], bmin[COMP_X], bmin[COMP_Y], bmin[COMP_Z]);
+    initv(corners[1], bmin[COMP_X], bmax[COMP_Y], bmin[COMP_Z]);
+    initv(corners[2], bmin[COMP_X], bmax[COMP_Y], bmax[COMP_Z]);
+    initv(corners[3], bmin[COMP_X], bmin[COMP_Y], bmax[COMP_Z]);
+    initv(corners[4], bmax[COMP_X], bmin[COMP_Y], bmin[COMP_Z]);
+    initv(corners[5], bmax[COMP_X], bmax[COMP_Y], bmin[COMP_Z]);
+    initv(corners[6], bmax[COMP_X], bmax[COMP_Y], bmax[COMP_Z]);
+    initv(corners[7], bmax[COMP_X], bmin[COMP_Y], bmax[COMP_Z]);
+
+    // Check against the left bounding plane
+    for (i = 0; i < 8; i++) {
+        const float *corner = corners[i];
+
+        if ((corner[COMP_X] * f.leftX + corner[COMP_Z] * f.leftZ + f.leftD) > 0) {
+            break;
+        }
+    }
+
+    if (i == 8)
+        return FALSE;
+
+    // Check against the right bounding plane
+    for (i = 0; i < 8; i++) {
+        const float *corner = corners[i];
+
+        if ((corner[COMP_X] * f.rightX + corner[COMP_Z] * f.rightZ + f.rightD) > 0) {
+            break;
+        }
+    }
+
+    if (i == 8)
+        return FALSE;
+
+    // Check against the top bounding plane
+    for (i = 0; i < 8; i++) {
+        const float *corner = corners[i];
+
+        if ((corner[COMP_Y] * f.topY + corner[COMP_Z] * f.topZ + f.topD) > 0) {
+            break;
+        }
+    }
+
+    if (i == 8)
+        return FALSE;
+
+    // Check against the bottom bounding plane
+    for (i = 0; i < 8; i++) {
+        const float *corner = corners[i];
+
+        if ((corner[COMP_Y] * f.bottomY + corner[COMP_Z] * f.bottomZ + f.bottomD) > 0) {
+            break;
+        }
+    }
+
+    if (i == 8)
+        return FALSE;
+
+    return TRUE;
 }
 
 #endif

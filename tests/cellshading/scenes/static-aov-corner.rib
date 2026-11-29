@@ -1,0 +1,21 @@
+##RenderMan RIB-Structure 1.0
+# Spec 054 characterisation scene (tasks.md T019, Q12, GitHub #210): a static frame; the AOVs s and t and the colour (s, t, s t) of the same patch.
+version 3.03
+Hider "reyes"
+Option "shaderformat" "default" ["rslo"]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "static-aov-corner-rgba.tif" "file" "rgba"
+Display "+static-aov-corner-s.tif" "file" "varying float s"
+Display "+static-aov-corner-t.tif" "file" "varying float t"
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Format 64 64 1
+Clipping 0.1 100
+Translate 0 0 1
+WorldBegin
+  ShadingRate 16
+  Surface "cell_aov_surface"
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd

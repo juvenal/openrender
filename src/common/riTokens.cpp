@@ -328,6 +328,12 @@ RtToken RI_SEED = "seed";
 RtToken RI_AREALIGHT = "arealight";
 RtToken RI_SAMPLES = "samples";
 
+// Camera-hit shading (spec 054)
+RtToken RI_SHADINGRATE_OPTION = "shadingrate";
+RtToken RI_CAMERAHITS = "camerahits";
+RtToken RI_HITS = "hits";
+RtToken RI_CELLS = "cells";
+
 // Integrator (spec 030)
 RtToken RI_INTEGRATOR = "integrator";
 RtToken RI_CLASSIC = "classic";

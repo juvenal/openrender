@@ -5,6 +5,7 @@
 # the same bytes; VolumeProbe_random-fog-runs requires it to differ from its twin, so a green determinism test means
 # the fog ran. The scene has no analytic value.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

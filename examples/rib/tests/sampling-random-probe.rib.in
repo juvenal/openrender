@@ -7,6 +7,7 @@
 # ray-hit shading (raytrace), so the full three-channel check uses that hider and
 # the reyes copy checks the distinctness and range channels only.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "@HIDER@" "jitter" [0]
 Option "sampling" "sampler" ["sobol"]
 Option "shaderformat" "default" ["@FORMAT@"]

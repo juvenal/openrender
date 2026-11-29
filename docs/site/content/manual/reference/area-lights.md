@@ -130,7 +130,7 @@ their output is unchanged.
   twice: the deprecated `spherelight` radiates isotropically with no emitter cosine, so a receiver sees `1 / r^2` from every point of the sphere
   including the far side, and a geometric Lambertian sphere does not radiate from the points that face away. Expect a different
   falloff; there is no agreement claim.
-- `visibility()` does not currently occlude (GitHub #169), so neither old shader casts shadows. The area-light form does.
+- `visibility()` occludes only objects that carry `Attribute "visibility" "int transmission" [1]`, the rule `transmission()` uses, so the deprecated shaders shadow a flagged occluder and nothing else (before GitHub #169 they never shadowed).
 
 ## Limits
 
@@ -138,8 +138,13 @@ their output is unchanged.
 - No displacement of emitters, no volume attenuation of the shadow probe.
 - Network rendering was not extended for bound lights: a few scenes rendered over `-P` match the local render byte for byte,
   but the cases were not enumerated.
-- A moving emitter (inside `MotionBegin`) is sampled at the shutter time of the point being shaded. The raytrace hider gives every pixel
-  sample its own time, so a moving emitter is blurred there. The reyes and zbuffer hiders shade a surface once per key pose of that
-  surface (shutter open, plus shutter close when the receiver itself moves), so a static receiver sees a moving emitter at its
-  shutter-open pose (GitHub #196).
+- A moving emitter (inside `MotionBegin`) is sampled at the shutter time of the point being shaded, which depends on the hider and on
+  `Option "shadingrate" "string camerahits"` (the Hiders reference, "When a surface is shaded in time"):
+  - With `cells`, the default since spec 054, a frame that is not static for shading (a moving emitter makes it so) is shaded at 17 times
+    over the shutter on the reyes hider and for the raytrace hider's camera hits, and a pixel blends the two shadings around its time: a static
+    receiver sees the moving emitter over the whole shutter on both (GitHub #196).
+  - With the legacy `hits` value, the raytrace hider shades every pixel sample at its own time (also blurred), and the reyes hider shades a
+    surface once per key pose of that surface (shutter open, plus shutter close when the receiver itself moves), so a static receiver sees the
+    moving emitter at its shutter-open pose.
+  - The zbuffer hider shades at shutter open in every case: it does no motion blur (RISpec 3.2 section 6).
 - Renders are identical at any thread count: every sample is drawn from a stream keyed by the point, the light and the sample.
