@@ -14,8 +14,8 @@
 # `Attribute "shade" "shaderformat"` reaches.
 
 set(LIGHTGLOBALS_DIR ${CMAKE_BINARY_DIR}/tests/visual/lightglobals)
-set(_lg_lights lg_light_ol_a lg_light_ol_unset lg_light_ol_b lg_light_start lg_light_start_ambient lg_light_start_area lightcategory_light lightcategory_light_a)
-set(_lg_others lg_surface_ol_sum lg_surface_start_probe lg_surface_area_probe lg_surface_cat_cone lg_atmosphere_reads)
+set(_lg_lights lg_light_ol_a lg_light_ol_unset lg_light_ol_b lg_light_start lg_light_start_ambient lg_light_start_area lg_light_solar_cl lightcategory_light lightcategory_light_a)
+set(_lg_others lg_surface_ol_sum lg_surface_start_probe lg_surface_area_probe lg_surface_cat_cone lg_atmosphere_reads lg_volume_illum lg_volume_illum_cat lg_volume_cone)
 
 set(_lg_outputs "")
 # lg_compile(<directory name> <shader> <rslo|slo>)
@@ -79,7 +79,7 @@ macro(add_light_globals_probe SCENE X Y TOL)
         COMMAND test_pixel_probe $<TARGET_FILE:orender> ${CMAKE_SOURCE_DIR}/examples/rib/tests/${SCENE}.rib ${SCENE}.tif ${X} ${Y} ${TOL} ${ARGN}
         WORKING_DIRECTORY ${_lg_scratch})
     set(_lg_labels "visual;regression;shading_parity;light_globals")
-    if("${SCENE}" MATCHES "atmosphere")
+    if("${SCENE}" MATCHES "atmosphere|volume")
         list(APPEND _lg_labels volume)
     endif()
     if("${SCENE}" MATCHES "start-area")

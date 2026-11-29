@@ -446,18 +446,18 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 
 ### Tests first
 
-- [ ] T073 [P] [US3] Volume probe shaders in `tests/visual/shaders/`: `lg_volume_illum.sl` (`illuminance(P) { Ci += Cl * length(L); }`, compiled once and bound as `Interior`, `Exterior` and
+- [X] T073 [P] [US3] Volume probe shaders in `tests/visual/shaders/`: `lg_volume_illum.sl` (`illuminance(P) { Ci += Cl * length(L); }`, compiled once and bound as `Interior`, `Exterior` and
   `Atmosphere`), `lg_volume_illum_cat.sl` (the full-sphere form with a category), `lg_volume_cone.sl` (the cone forms at `PI/4` and at `PI/2`), `lg_light_solar_cl.sl` (a `solar` light with constant `Cl`, so
   `length(L)` is 1 and the sum is the sum of the `Cl` of the lights that ran). Lights are bound at three levels with `Cl` 1 (world), 2 (the spawning surface's attribute block) and 4 (the hit
   object's block): the closed form is 3 and the hit object's light never runs (research M2).
-- [ ] T074 [US3] Extend `gen_scenes.py` (T058) with the volume scenes, designed after `volume-exterior-fog-reflection` and the Atmosphere scenes of spec 056
+- [X] T074 [US3] Extend `gen_scenes.py` (T058) with the volume scenes, designed after `volume-exterior-fog-reflection` and the Atmosphere scenes of spec 056
   (`specs/056-volume-shader-segments/tools/gen_scenes.py`): `Interior` and `Exterior` reached by a traced ray (a mirror), and `Atmosphere`, each on raytrace, reyes and zbuffer in `.rslo` and `.slo`; the
   category form; the cone forms, one scene each for `PI/4` and `PI/2` (an Interior or Exterior step has `N` = 0: `PI/4` selects no light, closed form 0, and `PI/2` selects every light, closed form 3, because the single-precision `PI/2` is
   slightly above pi/2: that is a rounding artefact the probe pins as measured, research M3 and FR-011; an Atmosphere has the surface's `N`: put the lights on the normal axis so both angles select them, closed form as in the surface); a scene
   with no light on the surface (the body does not run, the colour passes through). Regenerate `tests/visual/light-globals-probes.cmake` and diff it.
-- [ ] T075 [US3] Red evidence: compile `tests/visual/shaders/lg_volume_illum.sl` with `build/start-tree/oshader` and record the refusal (`Variable "Cl" is not valid in this shader type`). The probes cannot be red at run
+- [X] T075 [US3] Red evidence: compile `tests/visual/shaders/lg_volume_illum.sl` with `build/start-tree/oshader` and record the refusal (`Variable "Cl" is not valid in this shader type`). The probes cannot be red at run
   time any more because Phase 2 and Phase 4 are in; say so in validation.md.
-- [ ] T076 [US3] Build and run: `~/.claude/bin/cpujob s059-t5-build cmake --build build --config Release -j4` and `~/.claude/bin/cpujob s059-t5-run ctest --test-dir build -L 'light_globals|volume' -j4 --output-on-failure`.
+- [X] T076 [US3] Build and run: `~/.claude/bin/cpujob s059-t5-build cmake --build build --config Release -j4` and `~/.claude/bin/cpujob s059-t5-run ctest --test-dir build -L 'light_globals|volume' -j4 --output-on-failure`.
   A probe that does not match its closed form is a finding about FR-011's assumption (research M2): stop and report it to the maintainer; do not change the runtime to fit it silently. Measure and report (specify nothing) what a volume `illuminance` does
   under spec 035's `closuremode` `closures`: the gate is per shading state (`lightingSuppressed`, set by the surface step's guard; the volume step runs in a state of its own and the atmosphere runs after the guarded surface step), so lights may run there;
   put the observation in validation.md for the maintainer. **Mutation runs (the probes are green by construction, so show they can fail; each reverted, recorded; each is a rebuild
@@ -466,24 +466,24 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
 
 ### Thread identity, interfaces, old `.slo`
 
-- [ ] T077 [US3] Determinism sweep entries (SC-004): `gen_scenes.py` writes a `# BEGIN spec 059` ... `# END spec 059` block into `tests/visual/determinism-scenes.cmake`
+- [X] T077 [US3] Determinism sweep entries (SC-004): `gen_scenes.py` writes a `# BEGIN spec 059` ... `# END spec 059` block into `tests/visual/determinism-scenes.cmake`
   (`add_determinism_sweep(<name> examples/rib/tests/<name>.rib <name>.tif FLOAT)` per scene), **after spec 035's block that ends at `# END spec 035` (line 981; the blocks run 056, 040, 057, 035)** and touching no other line of the file, and the environment override of spec 057's block
   (`list(TRANSFORM ... REPLACE "^SHADERS=..." ...)` over the tests that match `^DeterminismSweep_lightglobals-`, with `${CMAKE_BINARY_DIR}/tests/visual/lightglobals` in front of `SHADERS`; the other 785
   entries are untouched). Count the new entries (N) and record 785 + N in validation.md.
-- [ ] T078 [US3] **(long)** `~/.claude/bin/cpujob s059-sweep-new ctest --test-dir build -R 'DeterminismSweep_lightglobals-' -j2 --output-on-failure`: every new scene identical at one and four threads
+- [X] T078 [US3] **(long)** `~/.claude/bin/cpujob s059-sweep-new ctest --test-dir build -R 'DeterminismSweep_lightglobals-' -j2 --output-on-failure`: every new scene identical at one and four threads
   (SC-004); then `~/.claude/bin/cpujob s059-det ctest --test-dir build -L '^determinism$' -j2 --output-on-failure` (the default set of 169 is unchanged). A thread-count difference in a new
   scene is a runtime finding: report it.
-- [ ] T079 [US3] FR-021 and SC-009 evidence: (a) `kRendererServicesVersion` and the `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` values equal the ones recorded in T006 (`git diff --stat 1e4c5b47` shows none of
+- [X] T079 [US3] FR-021 and SC-009 evidence: (a) `kRendererServicesVersion` and the `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` values equal the ones recorded in T006 (`git diff --stat 1e4c5b47` shows none of
   `src/common/rsloFormat.h`, `src/common/sloFormat.h` and the services headers changed); (b) the sorted `op_*`/`rsl_*` symbol list of the rebuilt `libRSLRuntime` equals
   `build/start-tree/op_symbols.txt` (no new entry, none removed); record both in validation.md. A difference is a plan-stage finding for the maintainer, not a silent change.
-- [ ] T080 [P] [US3] Write `specs/059-light-globals-in-blocks/tools/old_slo_check.sh` (SC-009; a committed fixture is not possible because bitcode is tied to the LLVM that wrote it): for each of the
+- [X] T080 [P] [US3] Write `specs/059-light-globals-in-blocks/tools/old_slo_check.sh` (SC-009; a committed fixture is not possible because bitcode is tied to the LLVM that wrote it): for each of the
   `lightsource-*` parity scenes of `tests/visual/lightsource-scenes.cmake` and the `Shadow236_*` scenes, render the scene twice with `orender`, once with the rebuilt shaders and once with a flat directory
   `build/start-tree/slo-flat/` (the starting `oshader`'s `.slo` of the shaders those scenes name, copied by basename out of `build/start-tree/inventory`; refuse a basename collision) first on `SHADERS`, and
   compare the float TIFFs byte for byte. Mutation check: point it at a deliberately different `.slo` and see the mismatch reported.
-- [ ] T081 [US3] Run it: `~/.claude/bin/cpujob s059-oldslo specs/059-light-globals-in-blocks/tools/old_slo_check.sh`. Expected: every pair identical (an old `.slo` calls the same `op_*` entries, so it runs
+- [X] T081 [US3] Run it: `~/.claude/bin/cpujob s059-oldslo specs/059-light-globals-in-blocks/tools/old_slo_check.sh`. Expected: every pair identical (an old `.slo` calls the same `op_*` entries, so it runs
   without recompiling, FR-009). Record in validation.md.
-- [ ] T082 [US3] Phase 5 architecture check: `~/.claude/bin/cpujob s059-arch5 ctest --test-dir build -L architecture --output-on-failure`.
-- [ ] T083 [US3] Stage this phase's files with `git add`, report (the volume results, the new sweep entry count N, the FR-021 evidence, the old-`.slo` result) and stop. Remind the maintainer to commit.
+- [X] T082 [US3] Phase 5 architecture check: `~/.claude/bin/cpujob s059-arch5 ctest --test-dir build -L architecture --output-on-failure`.
+- [X] T083 [US3] Stage this phase's files with `git add`, report (the volume results, the new sweep entry count N, the FR-021 evidence, the old-`.slo` result) and stop. Remind the maintainer to commit.
 
 **Checkpoint**: US3 pinned; no interface moved; thread identity shown.
 

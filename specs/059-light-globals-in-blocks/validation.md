@@ -923,6 +923,8 @@ Phase 3 (T051): the 47 shaders that move, each with its cause and the `.rslo` Co
 
 Starting tree: 785 entries, 785 passed (T012, section 3). The closing runs add the new entries.
 
+Phase 5 (T077): the `# BEGIN spec 059` block adds **N = 68** entries (every probe scene of `light-globals-probes.cmake`: 36 from Phase 4 and 32 from Phase 5), so the sweep is 785 + 68 = **853** (`ctest -N -L '^determinism-sweep$'`: 853). `git diff tests/visual/determinism-scenes.cmake` is pure additions (0 removed lines). The 68 new entries pass at `-t:1`, default, `-t:2`, `-t:4` and `-P:2`, bit-identical (`~/.claude/bin/cpujob s059-sweep-new ctest -R DeterminismSweep_lightglobals- -j2`: 68 of 68). `-L '^determinism$'` (169 tests, `-j2`): 169 of 169. The CLAUDE.md count (785 to 853) is updated at Phase 6.
+
 ## 7a. Starting outputs and their manifest (T011)
 
 After the everyday run (T010) and the sweep (T012) the files they wrote under `build/tests/` were copied to `build/start-tree/outputs/` with `rsync` (kept the relative layout, skipped `CMakeFiles/`), and the manifest was written with `compare_outputs.sh --make build/start-tree/outputs.sha256 build/start-tree/outputs`: 2912 files, 126 MB, no file left out (a find of the same extensions over `build/tests` finds 2912 as well). The manifest checked against the live `build/tests/<dir>` directories right after the copy: `compared 2912 manifest entries, 0 differences`.
@@ -943,7 +945,12 @@ Starting values (T006, read from the merged tree at the base):
 | `SLO_FORMAT_MINOR_BASE` | 0 | `src/common/sloFormat.h:47` |
 | exported `op_*`/`rsl_*` symbols | 261, listed in `build/start-tree/op_symbols.txt` | T006 |
 
-T079 compares against these.
+T079 compares against these. Result on the rebuilt tree (Phase 5, T079):
+
+- `git diff --stat 1e4c5b47 HEAD` over `src/common/rsloFormat.h`, `src/common/sloFormat.h`, `rendererServices.h`, `serviceTypes.h`, `tracer.h`, `shaderGlobals.h`: empty (none changed).
+- `kRendererServicesVersion` still `{2, 6, 1}`; `RSLO_FORMAT` 2.0.x, `SLO_FORMAT` 2.1.x, `SLO_FORMAT_MINOR_BASE` 0: unchanged.
+- The sorted `op_*`/`rsl_*` symbols exported by the rebuilt `libRSLRuntime` (`nm -gU`, 261 of them, `build/t5-op-symbols.txt`) equal `build/start-tree/op_symbols.txt`: `diff` empty (no entry added, none removed).
+- Old `.slo` (T080, T081): `tools/old_slo_check.sh` renders the 27 `.slo` scenes of the `lightsource-two-*` and `Shadow236_*` families twice, once with the rebuilt shaders and once with the starting tree's `.slo` of the 10 shaders those scenes name (`build/start-tree/slo-flat/`: `distantlight`, `matte`, `lightsource_light`, `lightsource_surface`, `shadow_{afterloop,nolight,readsL,sumcl}_surface`, `shadow_{prelight,maxdist}_light`) first on `SHADERS`, and compares the float TIFFs with `cmp`: **27 of 27 identical**, no basename collision. Mutation check (`--mutation-check`, the old `lightsource_surface.slo` replaced by one compiled from `sum += 2 * kk`): `DIFFERENT lightsource-two-slo-reyes`, "mutation detected", exit 0.
 
 ## 9. macOS and Linux results
 
@@ -1192,3 +1199,33 @@ Small-input tests (scratch root of five sources: `shaders/matte.sl`, `shaders/pl
 | unknown option | exit 2 |
 
 The full run (about 650 compiles) is T009 and goes through cpujob.
+
+
+## 13. Phase 5: volume `illuminance` (T073 to T083)
+
+Shaders: `tests/visual/shaders/lg_light_solar_cl.sl` (a solar light of Cl `c`, optional `__category`), `lg_volume_illum.sl`, `lg_volume_illum_cat.sl` and `lg_volume_cone.sl` (each sums `Cl * length(L)`; `length(L)` is 1 on a pass because a solar light's saved `L` is `-normalize(L)`). `gen_scenes.py` writes 16 volume scenes in both formats (32 probes, `LightGlobals_volume-*`): Interior and Exterior steps of a traced ray on spec 056's tilted-mirror geometry (3 hiders each, lights Cl 1 at world level, 2 in the mirror's block and 4 in the hit object's block), an Atmosphere (3 hiders; lights 1 and 2), the category form `illuminance("a", P)` and `("-a", P)`, the cone forms `(P, N, PI/4)` and `(P, N, PI/2)` in an Exterior step and in an Atmosphere, and a no-light control.
+
+Closed forms and measured values (all 32 volume probes exact to 1e-6, first run, `.rslo` and `.slo`, `-L 'light_globals|volume'`: 264 of 264 passed with the earlier phases' probes; no probe missed its closed form):
+
+| Scene family | Closed form | Measured |
+|---|---|---|
+| Exterior, Interior (raytrace, reyes, zbuffer) | target colour + 3 (lights 1 + 2; the hit object's light 4 never runs) | (3.2, 3.6, 3.4) |
+| Atmosphere (3 hiders) | surface colour + 3 (the surface's lights) | (3.2, 3.6, 3.4) |
+| category `"a"` / `"-a"` (Exterior) | + 1 / + 2 | as stated |
+| cone `PI/4`, Exterior | + 0 (N is 0 in the step: no light selected) | target colour |
+| cone `PI/2`, Exterior | + 3 (single-precision `PI/2` is a hair above pi/2, so every light is selected: a rounding artefact pinned as measured) | + 3 |
+| cone `PI/4` and `PI/2`, Atmosphere | + 3 (N is the surface's, lights on its normal axis) | + 3 |
+| no light on the spawning surface | colour passes through (the body does not run) | target colour |
+
+Red evidence (T075): `build/start-tree/oshader` refuses `lg_volume_illum.sl`: `Variable "Cl" is not valid in this shader type` (and `L`, `Function "length" is not found`, `Confused by earlier errors`); the rebuilt oshader compiles all four, both formats.
+
+Mutations (T076), each reverted (`cmp` with the saved file identical, no `MUTATION` text left) and the tree rebuilt green (264 of 264):
+
+| Mutation | Failing probes |
+|---|---|
+| (a) `if (currentShadingState->volumeSegment) return;` after the lighting gate in `iterateLights` | 18 (every Interior/Exterior probe in both formats, the two category and the PI/2 Exterior probes) |
+| (b) the `L` copy dropped in `enterLight` and in `ILLUMINATION_COPYIN` (the first attempt did not compile under `-Werror`, fixed with `(void)` uses) | 28 (those 18 plus all the Atmosphere probes, both formats) |
+
+`closuremode` `closures` observation (not specified by this spec): with `Option "shade" "closuremode" ["closures"]` (and `both`, and with a `Bxdf "diffuse"` governing) the volume `illuminance` still adds the lights: the Atmosphere and Exterior pixels stay (3.2, 3.6, 3.4). In these scenes the surface is `constant`, which does not emit closures, so IR-017 renders it as colour and the surface step (and its lighting gate) is not taken; whether a closure-capable surface's volume step would be gated was not measured, since no shipped shader is closure-capable (spec 035 FR-017). Reported as a finding, not changed.
+
+Old-`.slo` and FR-021 evidence: section 8. Architecture check: `-L architecture` 45 of 45.
