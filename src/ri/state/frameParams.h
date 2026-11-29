@@ -37,6 +37,7 @@
 
 #include "common/algebra.h"
 #include "common/sampling.h"
+#include "stateVocabulary.h" // CameraHitShading
 
 namespace openrender {
 
@@ -58,6 +59,7 @@ namespace openrender {
             float dSampledx, dSampledy; // samples per screen unit (dPixeldx * pixelXsamples, renderer.cpp:417-418): the scale of the lens scatter and its bounds
             float aperture, focaldistance, invFocaldistance, focallength, fstop;
             FrameCameraMotion camera;
+            CameraHitShading cameraHits; // Option "shadingrate" "camerahits" at RiWorldBegin (spec 054): how a raytrace camera hit is shaded
     };
 
     // Installed by the renderer core for the length of a frame; nullptr uninstalls.

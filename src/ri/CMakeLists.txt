@@ -59,6 +59,7 @@ set(ri_sources
 	state/attributes.cpp
 	state/camera.cpp
 	state/frameParams.cpp
+	state/frameShadingTime.cpp
 	geometry/blobby.cpp
 	geometry/blobbyField.cpp
 	geometry/blobbyPolygonize.cpp
@@ -81,6 +82,8 @@ set(ri_sources
 	hiders/hider.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
+	hiders/gridShading.cpp
+	hiders/cellShading.cpp
 	hiders/areaLights.cpp
 	geometry/curves.cpp
 	geometry/bsplinePatchgrid.cpp
@@ -165,6 +168,7 @@ set(ri_sources
 	geometry/subdivisionHierarchical.cpp
 	geometry/subdivisionLoop.cpp
 	geometry/patchLayout.cpp
+	geometry/cellMap.cpp
 	geometry/surface.cpp
 	texture/texmake.cpp
 	texture/texture.cpp
@@ -427,6 +431,8 @@ list(REMOVE_ITEM ribVector_sources
     hiders/hider.cpp
     hiders/hiderRegistry.cpp
     hiders/shadingProducer.cpp
+    hiders/gridShading.cpp
+    hiders/cellShading.cpp
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp

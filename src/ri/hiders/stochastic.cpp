@@ -39,6 +39,7 @@
 #include "common/random.h"
 #include "sampler.h"
 #include "state/frameParams.h"
+#include "state/frameShadingTime.h"
 #include "stochastic.h"
 #include "hiderAbi.hpp"
 #include "hiderRegistry.h"

@@ -96,6 +96,11 @@ class CStats {
         int numRasterGridsRendered;
         int numRasterQuadsRendered;
 
+        // Camera-hit cell shading (spec 054): grids shaded for camera hits, hits that fell back to per-hit shading, surfaces whose layout was captured
+        atomic_int32 numCellGridsShaded;
+        atomic_int32 numCellFallbackHits;
+        atomic_int32 numCellLayouts;
+
         int numSplits; // The stats that come from CPatch
         int numVsplits, numUsplits, numUVsplits;
 

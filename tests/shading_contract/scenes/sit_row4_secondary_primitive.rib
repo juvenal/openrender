@@ -1,6 +1,8 @@
 ##RenderMan RIB-Structure 1.0
 # Spec 026 Situations scene (tests/shading_contract): row 4: secondary hits of a mirror on a floor, specularhitmode "primitive"
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: ShadingContract_ProducerSituations requires its per-hit camera batch
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Option "shaderformat" "default" ["rslo"]
 Option "sampling" "sampler" ["sobol"]

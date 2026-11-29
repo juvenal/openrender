@@ -122,4 +122,31 @@ enum class EImageIOBackend : int {
     OIIO = 1
 };
 
+// How a raytrace camera hit is shaded (spec 054): Hits shades each hit on its own, Cells shades it on the REYES grid that contains it and interpolates
+// (Option "shadingrate" "camerahits"). The default is the one constant below; the flip phase changes that one line.
+enum class CameraHitShading : int {
+    Hits = 0,
+    Cells = 1
+};
+
+inline constexpr CameraHitShading kDefaultCameraHits = CameraHitShading::Cells; // the flip (spec 054 T129, maintainer 2026-11-28)
+
+// The RIB spelling: "hits" or "cells"
+inline const char *cameraHitShadingName(CameraHitShading mode) {
+    return mode == CameraHitShading::Cells ? "cells" : "hits";
+}
+
+// A value from its RIB spelling; false (and `mode` untouched) for any other string
+inline bool cameraHitShadingFromName(const char *name, CameraHitShading &mode) {
+    if (name == nullptr)
+        return false;
+    if (strcmp(name, "hits") == 0)
+        mode = CameraHitShading::Hits;
+    else if (strcmp(name, "cells") == 0)
+        mode = CameraHitShading::Cells;
+    else
+        return false;
+    return true;
+}
+
 #endif

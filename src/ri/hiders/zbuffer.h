@@ -47,6 +47,8 @@ class CZbuffer : public CReyes, public COcclusionCuller {
         void rasterEnd(float *, int);
 
     protected:
+        bool shadesOverShutter() const { return false; } // (an override: the class marks none of its overrides) zbuffer shades at time 0 in every frame (RQ5)
+
         int probeArea(int *xbound, int *ybound, int bw, int bh, int bl, int bt, float zmin) {
             return probeRect(xbound, ybound, bw, bh, bl, bt, zmin);
         }

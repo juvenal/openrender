@@ -48,6 +48,7 @@ class CPolygonMesh : public CObject {
         void intersect(IRayContext &, CRay *);
         void dice(IDicer &);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
+        int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)
 
         // Spec 057: the mesh's triangles and quads, created as a ray hit creates them, report themselves
         void collectEmitters(IRayContext &, CEmitterCollector &);

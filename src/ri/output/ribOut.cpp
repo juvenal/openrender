@@ -555,6 +555,24 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             }
         }
     }
+    else if (strcmp(name, RI_SHADINGRATE_OPTION) == 0) {
+        // Option "shadingrate" (spec 054, FR-050): written bare, read back through the standard declarations ("camerahits")
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_CAMERAHITS) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
     else if (strcmp(name, RI_SHADE) == 0) {
         // Option "shade" "closuremode" (spec 035, SC-008): written bare, read back through the pre-declared "closuremode"
         for (i = 0; i < n; i++) {

@@ -9,7 +9,7 @@ catch a real regression (verified via T013 — see below).
 
 | Scene         | Threshold | Measured worst-case | Known residual driving the gap |
 |---------------|-----------|----------------------|---------------------------------|
-| flatshade     | 20        | ~5.67                | Shading-interpolation model (D3/D4: REYES grid-interpolated shading vs. raytrace per-hit shading) — algorithmic, not closable by refactor per the audit. |
+| flatshade     | 20        | ~5.67                | Shading-interpolation model (D3/D4: REYES grid-interpolated shading vs. raytrace per-hit shading) — algorithmic, not closable by refactor per the audit. *Superseded for the default path by spec 054 (below): with `camerahits` `cells` the raytrace hider shades on REYES's grids; the wording holds for the legacy `hits` value.* |
 | dof           | 60        | ~42.5-44.7 (noise band, post-T021); 40.45 under the sampler, 5 of 5 runs (T100) | D9 DOF occlusion model (screen-space scatter vs. true lens rays) + D3/D4 shading-interpolation residual, both bounded/documented, non-closable by refactor. D2 pixel-jitter-constant drift was closed in Phase 4 (shared `CSampler`, T017/T018) but its contribution could not be isolated from run-to-run RNG noise — see T021 note below. |
 | aov           | 20 (25 before spec 039) | ~10.08; 7.25 under the sampler (T100) | Same shading-interpolation residual as flatshade, carried through the "N" AOV channel. |
 | depthdefault  | 500000    | 437495.8125           | D7: raytrace has no depth-filter modes / `zvisibilityThreshold` yet, so silhouette-edge pixels blend the ~1e30 background sentinel into an averaged z sample. Reyes cleanly separates real hits from background. Closes in Phase 6/S3; threshold re-measured/tightened in T045. |
@@ -94,6 +94,7 @@ spec's Phase 3 commit).
   **not** refactor targets per the audit (`hider-parity-audity-and-roadmap.md`)
   — they are bounded, permanent residuals. `flatshade`/`aov`'s thresholds
   are not expected to shrink much below their current measured values.
+  *(Superseded for the default path by spec 054: D3/D4 is closed by the cell path, `camerahits` `cells`, the default since 2026-11-28; see "Spec 054" below. It still describes the legacy `hits` value.)*
 
 ## T084: Option B (correlated sample table) re-measurement — mixed results
 
@@ -340,3 +341,18 @@ The soft-shadow scenes (a 0.5 x 0.5 emitter, a flagged sphere, a plane receiver,
 | `Visual_arealight-softshadow-{quad,mesh,subdiv}-{reyes,zbuffer,raytrace}` and the `-raytrace-slo` twins | 2 | 0.00 (a render against its own reference, same platform; `.rslo` against `.slo`: 0.00) | the platform difference of floating-point contraction is below one 8-bit level, so well under 2 | the render is deterministic (keyed draws), so the only expected difference is another platform's; the Linux number is reported at CHECKPOINT 6 |
 
 Neither threshold is the default 20: both are measurement-derived and 5 to 10 times tighter than it, so a missing or misplaced shadow fails them. No threshold is widened afterwards.
+
+## Spec 054 (ShadingRate in every hider; measured 2026-11-26 to 2026-11-28, macOS)
+
+With `Option "shadingrate" "string camerahits" ["cells"]` (the default since the flip) the raytrace hider shades a camera hit on the REYES grid of its surface, so
+the D3/D4 shading-interpolation residual above is closed for the default path. Block metric: the 8x8 block-average maximum difference, 0 to 255
+(`specs/054-shading-rate-all-hiders/validation.md` sections 20, 24, 25 and 28).
+
+| Test | Threshold | `hits` (legacy) | `cells` | Why the threshold |
+|---|---|---|---|---|
+| `Parity_flatshade-cells` (the matte teapot, reyes against raytrace `cells`) | 20 | 2.73 | 2.16 | kept at its `hits` twin's value by the maintainer's decision at the flip's threshold pause (T133) |
+| `Parity_aov-cells` (the `N` AOV) | 20 | 6.98 | 6.98 | the value cannot go below the floor of GitHub #210 (a static micropolygon's extra samples read the wrong corner, a REYES rasterizer defect); kept at 20 (T133) |
+| `Parity_hifreq-cells` (a `checker` surface finer than a pixel, `ShadingRate 1`) | **2** | 21.92 (a measurement, not a test) | 0.02 | lowered from 20 at T133: 0.02 at every seed, and a reseeded render moves each hider by 0.72 to 0.80, so 2 is the noise plus a margin |
+| `Parity_motion-patches-deform-cells` (a deforming bicubic patch, both hiders on `cells`) | 20 | 11.11 (`Parity_motion-patches-deform`) | 0.80 | the threshold of its `hits` twin (Phase 7's deforming-mesh fix; 64.14 before it) |
+
+No threshold was raised. The other parity tests read their scenes with the default and pass at their thresholds (`lineup.md`; the parity rows of `rerender-review/review.md` all improve or stay).

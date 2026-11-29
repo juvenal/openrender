@@ -644,6 +644,7 @@ void CRendererContext::addObject(CObject *o) {
 
     // Are we inside an open SolidBegin/SolidEnd block ?
     if (currentSolid != NULL) {
+        noteShadingTimeObject(o); // a leaf is geometry of the frame whatever the solid makes of it (spec 054)
         o->sibling = currentSolid->leafObjects;
         currentSolid->leafObjects = o;
         return;
@@ -682,6 +683,10 @@ void CRendererContext::addObject(CObject *o) {
 
     // Are we in the world block ?
     if (CRenderer::world != NULL) {
+
+        // What the frame's "static for shading" decision (spec 054) needs to know about this object, before the camera motion below
+        // gives a static object a transform chain of its own
+        noteShadingTimeObject(o);
 
         // An object created in an area light's scope is a root of that light's emitters (spec 057, FR-002): RIB order, and
         // only here: the contents of object definitions, solids and delayed expansions reach the set through their root
@@ -2250,6 +2255,31 @@ void CRendererContext::RiOptionV(const char *name, int n, const char *tokens[], 
             }
             else {
                 // An inline declaration ("int samples") is stripped and the statement is read again; a token that is already
+                // bare is unknown here (reading it again would never end)
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_SHADINGRATE_OPTION) == 0) {
+        // Option "shadingrate" "camerahits" (spec 054, FR-050): "hits" or "cells". An unknown value is CODE_RANGE and the setting is left as it
+        // was; an unknown token is CODE_BADTOKEN (never CODE_LOG: it is not forwarded to the handler)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_CAMERAHITS) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                CameraHitShading mode;
+                if (cameraHitShadingFromName(val, mode))
+                    options->cameraHits = mode;
+                else
+                    error(CODE_RANGE, "%s %s: unknown value \"%s\" (hits or cells)\n", name, tokens[i], val);
+            }
+            else {
+                // An inline declaration ("string camerahits") is stripped and the statement is read again; a token that is already
                 // bare is unknown here (reading it again would never end)
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {

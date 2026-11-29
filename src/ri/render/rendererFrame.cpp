@@ -19,9 +19,12 @@
 
 #include "rendererFrame.h"
 
+#include "delayed.h"
 #include "frameParams.h"
+#include "frameShadingTime.h"
 #include "emitterRegistry.h"
 #include "geometryFrame.h"
+#include "object.h"
 #include "renderer.h"
 
 namespace {
@@ -31,9 +34,57 @@ namespace {
     CGeometryFrame geometryFrameValue = CGeometryFrame(); // the installed geometry frame (spec 031)
     CEmitterRegistry *emitterRegistryValue = NULL;        // the frame's emitter registry (spec 057)
 
+    // The facts behind the frame's "static for shading" decision (spec 054, data-model.md section 10), gathered while the world block is read
+    struct ShadingTimeFacts {
+            bool moving;     // an object (or a transformation) with motion keys
+            bool timeShader; // a bound shader whose used parameters include time, dtime or dPdtime
+            bool procedural; // a procedural that is not expanded yet (its expansion may hold anything)
+    };
+    ShadingTimeFacts shadingTimeFacts = {false, false, false};
+    openrender::FrameShadingTime shadingTimeValue = {true, 1}; // the installed value
+
+    // One object, and what it holds: an instance holds the objects of its definition (recorded at ObjectBegin), looked at through it
+    void noteObject(const CObject *o) {
+        if (o->attributes != NULL && (o->attributes->usedParameters & (PARAMETER_TIME | PARAMETER_DTIME | PARAMETER_DPDTIME)))
+            shadingTimeFacts.timeShader = true;
+        if (o->xform != NULL && o->xform->next != NULL)
+            shadingTimeFacts.moving = true;
+        if (o->moving()) // a surface's keys, or a mesh's (a CObject that holds its primitives' vertex keys: the Phase 7 FINDING, a deforming patch mesh decided static)
+            shadingTimeFacts.moving = true;
+        else if (dynamic_cast<const CDelayedObject *>(o) != NULL) {
+            shadingTimeFacts.procedural = true;
+        }
+        else if (const CDelayedInstance *delayedInstance = dynamic_cast<const CDelayedInstance *>(o)) {
+            for (const CObject *c = delayedInstance->instance; c != NULL; c = c->sibling)
+                noteObject(c);
+        }
+    }
+
 } // namespace
 
-void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig) {
+void beginShadingTimeFacts() {
+    shadingTimeFacts = {false, false, false};
+}
+
+void noteShadingTimeObject(const CObject *o) {
+    noteObject(o);
+}
+
+// Decided once per frame, by the renderer core, after the world block is read and before the render threads start. A closed shutter clears
+// OPTIONS_FLAGS_SAMPLEMOTION (CRenderer::beginFrame), so the one test covers "the shutter is closed" and "motion sampling is off".
+void installFrameShadingTime() {
+    const bool sampleMotion = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0;
+    const bool staticFrame = !sampleMotion || (!CRenderer::cameraHasMotion && !shadingTimeFacts.moving && !shadingTimeFacts.timeShader && !shadingTimeFacts.procedural);
+    shadingTimeValue.staticForShading = staticFrame;
+    shadingTimeValue.numTimes = staticFrame ? 1 : openrender::kFrameTimeStrata + 1;
+    openrender::installFrameShadingTime(&shadingTimeValue);
+}
+
+void uninstallFrameShadingTime() {
+    openrender::installFrameShadingTime(NULL);
+}
+
+void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfig, CameraHitShading cameraHits) {
     openrender::FrameParams &f = frameValue;
 
     f.sampling = samplingConfig;
@@ -67,6 +118,8 @@ void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfi
     f.camera.hasRotation = CRenderer::cameraHasRotation;
     f.camera.rotationOnly = CRenderer::cameraRotationOnly;
 
+    f.cameraHits = cameraHits; // Option "shadingrate" "camerahits" at RiWorldBegin (spec 054)
+
     openrender::installFrameParams(&frameValue);
 
     delete frameCameraObject;
@@ -95,6 +148,20 @@ void beginGeometryFrame() {
     g.lens.invFocaldistance = CRenderer::invFocaldistance;
     g.lens.focallength = CRenderer::focallength;
     g.lens.fstop = CRenderer::fstop;
+
+    // The viewing frustum's side planes (spec 054), as beginClipping() left them
+    g.leftX = CRenderer::leftX;
+    g.leftZ = CRenderer::leftZ;
+    g.leftD = CRenderer::leftD;
+    g.rightX = CRenderer::rightX;
+    g.rightZ = CRenderer::rightZ;
+    g.rightD = CRenderer::rightD;
+    g.topY = CRenderer::topY;
+    g.topZ = CRenderer::topZ;
+    g.topD = CRenderer::topD;
+    g.bottomY = CRenderer::bottomY;
+    g.bottomZ = CRenderer::bottomZ;
+    g.bottomD = CRenderer::bottomD;
 
     installGeometryFrame(&geometryFrameValue);
 }

@@ -6,6 +6,8 @@
 # floor; the glossy sphere itself is invisible to specular rays, or a reflected ray would hit it and
 # spawn @SAMPLES@ rays again, depth after depth.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: the convergence bars measure PixelSamples supersampling the per-hit shading
+Option "shadingrate" "camerahits" ["hits"]
 Option "sampling" "sampler" ["@SAMPLER@"]
 Option "sampling" "seed" [@SEED@]
 Option "shaderformat" "default" ["rslo"]

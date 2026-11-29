@@ -115,6 +115,13 @@ add_subdirectory(arealight)             # spec 057: area-light geometry (every t
 # hand), then back OFF.
 option(OPENRENDER_035_RED_TESTS "Spec 035: configure the closure tests that are red until their phase" OFF)
 add_subdirectory(closures)              # spec 035: closure tree, registry, BSDF table (label closures)
+
+# Spec 054 (ShadingRate in every hider): the same red-first convention. A new compiled test that cannot compile yet lives in its own
+# executable inside `if(OPENRENDER_054_RED_TESTS)` in tests/cellshading/CMakeLists.txt; the option is ON only in a red-evidence configure
+# (and by hand), then back OFF.
+option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that are red until their phase (build failures are their red evidence)" OFF)
+
+add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 # Permanent: registers the opt-in Link_PackageStaticConsumer (label link-package). It builds and installs a second
 # copy of the tree, so it is not part of the everyday run; the final phase runs it with this option ON.

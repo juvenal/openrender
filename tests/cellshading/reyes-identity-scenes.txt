@@ -1,0 +1,55 @@
+# Spec 054 (tasks.md T026): the scenes CellShade_ReyesByteIdentical renders (reyes and zbuffer; about 50 covering the
+# primitive kinds, motion blur, depth of field, CSG, displacement, subdivision, blobbies, points, trims, matte, AOVs,
+# transparency and shading interpolation). Their output hashes were recorded BEFORE the Phase 1 refactor, one file per
+# platform: tests/cellshading/reference/<platform>/reyes-hashes.sha256 (oracle.py --emit-reference). A plain list: one
+# path per line, relative to the repository root.
+# Since the flip (T129) every line carries the marker `hits`: reyes_identity.py prepends Option "shadingrate" "camerahits" ["hits"] to the
+# scene, so the hashes recorded before the Phase 1 refactor stay the refactor's guard (the scenes that are not static for shading change with cells).
+examples/rib/polygon.rib hits
+examples/rib/general-polygon.rib hits
+examples/rib/cubes.rib hits
+examples/rib/quadrics-a.rib hits
+examples/rib/quadrics-b.rib hits
+examples/rib/colorcube.rib hits
+examples/rib/csg-cone-sphere.rib hits
+examples/rib/motion-1-reyes.rib hits
+examples/rib/motion-2-reyes.rib hits
+examples/rib/tests/subdiv-facevarying-seam-reyes.rib hits
+examples/rib/tests/nupatch-vase-trimmed-hole.rib hits
+examples/rib/tests/nupatch-vase-untrimmed.rib hits
+examples/rib/tests/teapot-matte-reyes.rib hits
+examples/rib/tests/teapot-full-metal-reyes.rib hits
+examples/rib/tests/teapot-motion-reyes.rib hits
+examples/rib/tests/blobby-tube-reyes.rib hits
+examples/rib/tests/blobby-tube-zbuffer.rib hits
+examples/rib/tests/blobby-motion-translate-reyes.rib hits
+examples/rib/tests/blobby-motion-grow-zbuffer.rib hits
+examples/rib/tests/csg-hero-displaced-reyes.rib hits
+examples/rib/tests/csg-coincident-union-zbuffer.rib hits
+examples/rib/tests/csg-motion-torus-solid-reyes.rib hits
+examples/rib/tests/torus-reyes.rib hits
+examples/rib/tests/torus-partial-reyes.rib hits
+examples/rib/tests/camerahitmode-primitive-disk-reyes.rib hits
+examples/rib/tests/camerahitmode-primitive-points-zbuffer.rib hits
+examples/rib/tests/points-shaded-zbuffer.rib hits
+examples/rib/tests/camera-motion-small+dof-reyes.rib hits
+examples/rib/tests/dof-shading-rate-focusfactor-reyes.rib hits
+examples/rib/tests/dof-shading-rate-default-zbuffer.rib hits
+examples/rib/tests/dof-shading-rate-scoped-reyes.rib hits
+examples/rib/tests/shading-interpolation-aov-reyes.rib hits
+examples/rib/tests/shading-interpolation-constant-zbuffer.rib hits
+examples/rib/tests/shading-interpolation-motion-aov-reyes.rib hits
+examples/rib/tests/shading-interpolation-opacity-reyes.rib hits
+examples/rib/tests/coverage-alpha-sides2-tjunction-reyes.rib hits
+examples/rib/tests/depth-analytic-mid-reyes.rib hits
+examples/rib/tests/cell-perf-displaced-reyes.rib hits
+examples/rib/tests/arealight-emittermotion-moving-reyes.rib hits
+examples/rib/tests/sampling-displace-sphere.rib hits
+examples/rib/tests/atmosphere-fog-reyes.rib hits
+examples/rib/tests/blobby-solid-texture-bent-reyes.rib hits
+examples/rib/tests/sphere-gather-reyes.rib hits
+examples/rib/tests/sphere-random-reyes.rib hits
+examples/rib/tests/transmission-dest-past-end-reyes.rib hits
+tests/shading_contract/scenes/sit_row8_displace.rib hits
+examples/rib/subdiv-sharp-crease.rib hits
+examples/rib/subdiv-geometry-samples.rib hits

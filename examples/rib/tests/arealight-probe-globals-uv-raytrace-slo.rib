@@ -5,6 +5,7 @@
 # Cl = (u, v, 0) of the sampled point: A * mean(u, v) = (2, 2) with sampling noise; blue exactly 0. The receiver's own (u, v) at pixel (0, 0) is (0.0625, 0.0625 or 0.9375): far from 2.
 # Probed at pixel (0, 0).
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Option "shaderformat" "default" ["slo"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1

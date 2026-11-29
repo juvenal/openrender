@@ -1,5 +1,7 @@
 ##RenderMan RIB-Structure 1.0
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: Visual_photon-parity's threshold (1) is the per-hit image's
+Option "shadingrate" "camerahits" ["hits"]
 
 # spec 024 (FR-012) parity test scene, variant "rslo".
 # Frame 1: photon pass. The three light shaders are pinned to "rslo": point

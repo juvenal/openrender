@@ -1,0 +1,25 @@
+##RenderMan RIB-Structure 1.0
+# Spec 054 characterisation scene (tasks.md T019): the same patch moving in depth only (an orthographic image does not shift), so the moving rasterizer path runs with equal positions.
+version 3.03
+Hider "reyes"
+Option "shaderformat" "default" ["rslo"]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "moving-aov-corner-rgba.tif" "file" "rgba"
+Display "+moving-aov-corner-s.tif" "file" "varying float s"
+Display "+moving-aov-corner-t.tif" "file" "varying float t"
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Format 64 64 1
+Clipping 0.1 100
+Shutter 0 1
+MotionBegin [0 1]
+  Translate 0 0 1
+  Translate 0 0 1.5
+MotionEnd
+WorldBegin
+  ShadingRate 16
+  Surface "cell_aov_surface"
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd

@@ -63,6 +63,10 @@ namespace {
         RiOption(RI_LIMITS, RI_NUMTHREADS, &threads, RI_NULL);
         RiOption(RI_SHADERFORMAT, "default", &formatName, RI_NULL);
         RiHider(hider, RI_NULL);
+        if (std::string(hider) == "raytrace") { // spec 054 (the flip): pinned to per-hit camera hits; spec 058 (#267) adds the cells coverage of the closure path
+            RtString hitsMode = (RtString) "hits";
+            RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
+        }
         RiFormat(kSize, kSize, 1);
         RiPixelSamples(1, 1);
         RiPixelFilter(RiBoxFilter, 1, 1);

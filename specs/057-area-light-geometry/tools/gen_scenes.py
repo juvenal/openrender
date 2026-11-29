@@ -31,6 +31,61 @@ OUT_RIB = os.path.join(ROOT, "examples", "rib", "tests")
 OUT_CMAKE = os.path.join(ROOT, "tests", "visual", "arealight-probes.cmake")
 
 files = {}      # path -> text
+
+# Spec 054 (Q17, Phase 7): the probe scenes whose tests assert hand-computed pixel values pin the per-hit camera-hit shading, so that their values
+# and tolerances are unchanged when the default becomes "cells". The one line goes after `version`; every other byte is what this generator wrote before
+PIN_HITS_LINE = 'Option "shadingrate" "camerahits" ["hits"]'
+PIN_HITS = {
+    # the partners of arealight-controls-samples-64{,-slo} in AreaLight_Controls_Render_Pairs (pinned with it, so each pair renders on one path)
+    "arealight-controls-precedence-light",
+    "arealight-controls-precedence-light-slo",
+    "arealight-controls-precedence-object",
+    "arealight-controls-precedence-object-slo",
+    "arealight-controls-off-receiver",
+    "arealight-controls-off-receiver-slo",
+    "arealight-controls-samples-64",
+    "arealight-controls-samples-64-slo",
+    "arealight-emitterbound-both-raytrace",
+    "arealight-emittergrazing-flagged-raytrace",
+    "arealight-emittergrazing-unflagged-raytrace",
+    "arealight-illuminate-on",
+    "arealight-probe-blobby-raytrace",
+    "arealight-probe-blobby-raytrace-slo",
+    "arealight-probe-constant-raytrace",
+    "arealight-probe-constant-raytrace-slo",
+    "arealight-probe-disk-raytrace",
+    "arealight-probe-disk-raytrace-slo",
+    "arealight-probe-globals-p-raytrace",
+    "arealight-probe-globals-p-raytrace-slo",
+    "arealight-probe-globals-st-raytrace",
+    "arealight-probe-globals-st-raytrace-slo",
+    "arealight-probe-globals-uv-raytrace",
+    "arealight-probe-globals-uv-raytrace-slo",
+    "arealight-probe-occluded-unflagged-raytrace",
+    "arealight-probe-occluded-unflagged-raytrace-slo",
+    "arealight-probe-patch-raytrace",
+    "arealight-probe-patch-raytrace-slo",
+    "arealight-probe-quad-n256-raytrace",
+    "arealight-probe-quad-n256-raytrace-slo",
+    "arealight-probe-quad-raytrace",
+    "arealight-probe-quad-raytrace-slo",
+    "arealight-probe-sphere-raytrace",
+    "arealight-probe-sphere-raytrace-slo",
+    "arealight-softshadow-mesh-raytrace",
+    "arealight-softshadow-mesh-raytrace-slo",
+    "arealight-softshadow-quad-raytrace",
+    "arealight-softshadow-quad-raytrace-slo",
+    "arealight-softshadow-subdiv-raytrace",
+    "arealight-softshadow-subdiv-raytrace-slo",
+}
+
+
+def pin_hits(path, text):
+    name = os.path.basename(path)[:-4] if path.endswith(".rib") else None
+    if name not in PIN_HITS:
+        return text
+    return text.replace("version 3.03\n", "version 3.03\n" + PIN_HITS_LINE + "\n", 1)
+
 probes = []     # (test, scene, x, y, tol, channels or None, values)
 
 
@@ -895,6 +950,7 @@ def main():
 
     changed = 0
     for path, text in sorted(files.items()):
+        text = pin_hits(path, text)
         old = open(path).read() if os.path.exists(path) else None
         if old != text:
             changed += 1

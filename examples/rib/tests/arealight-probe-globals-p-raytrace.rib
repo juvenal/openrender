@@ -5,6 +5,7 @@
 # Cl = the light-surface P: the receiver sums A * mean(P_sample) = A * centroid = (12, 8, 8); x is exact (the quad is in x = 3), y and z carry sampling noise. The receiver's own P has x near 0, so a classic run reads about (0, ., 16).
 # Probed at pixel (0, 0).
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

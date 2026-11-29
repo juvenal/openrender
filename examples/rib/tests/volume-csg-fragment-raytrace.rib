@@ -9,6 +9,7 @@
 # polygon at z = 3 (x >= 1.7) after 2.0000: the exterior fog applies to that segment, like any surface:
 #   (0.160653, 0.481959, 0.596735) (tolerance 0.0001).
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1
