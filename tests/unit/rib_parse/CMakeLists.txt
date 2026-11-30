@@ -87,3 +87,14 @@ add_test(NAME ColorSamples_RibParse COMMAND test_colorsamples rib)
 add_test(NAME ColorSamples_RibOut COMMAND test_colorsamples ribout)
 set_tests_properties(ColorSamples_Convert ColorSamples_RibParse ColorSamples_RibOut PROPERTIES TIMEOUT 60
     LABELS "rib_parse;unit;colorsamples" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+
+# GitHub #207: an attribute call inside ObjectBegin-ObjectEnd is refused (RISpec 3.2 section 5.10), RiBasis, RiTrimCurve, transforms,
+# primitives and Motion blocks are not.
+add_executable(test_object_block_attributes test_object_block_attributes.cpp)
+target_compile_features(test_object_block_attributes PRIVATE cxx_std_20)
+target_include_directories(test_object_block_attributes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_object_block_attributes PRIVATE ribRender openrendercommon)
+add_test(NAME ObjectBlockAttributes_CApi COMMAND test_object_block_attributes capi)
+add_test(NAME ObjectBlockAttributes_Rib COMMAND test_object_block_attributes rib)
+set_tests_properties(ObjectBlockAttributes_CApi ObjectBlockAttributes_Rib PROPERTIES TIMEOUT 60
+    LABELS "rib_parse;unit;object_block_attributes" ENVIRONMENT "${SAMPLING_OPTION_ENV}")

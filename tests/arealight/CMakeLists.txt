@@ -216,6 +216,10 @@ foreach(_sfx "" "-slo")
               ${_c}/arealight-controls-fast-16${_sfx}.rib|${_c}/arealight-controls-samples-4${_sfx}.rib
               ${_c}/arealight-controls-fast-object${_sfx}.rib|${_c}/arealight-controls-samples-4${_sfx}.rib
         EXPECT_EQUAL LABELS "arealight")
+    # an -slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then (GitHub #281)
+    if("${_sfx}" STREQUAL "-slo" AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(AreaLight_Controls_Render_Pairs${_sfx} PROPERTIES DISABLED TRUE)
+    endif()
 endforeach()
 
 # AreaLight_Controls_Parse: tokens, errors, read-back, the writer round trip (moved out of the red block by T087)

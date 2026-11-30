@@ -223,6 +223,10 @@ macro(add_visual_test SCENE_NAME RIB_FILE OUTPUT_TIF REF_TIF)
     # is covered automatically.
     if("${SCENE_NAME}" MATCHES "-slo$")
         list(APPEND OPENRENDER_SLO_VISUAL_TESTS Visual_${SCENE_NAME})
+        # the list is consumed once, below; a scene registered after that point (an included file) is gated here instead (GitHub #281)
+        if(NOT OPENRENDER_HAVE_LLVM)
+            set_tests_properties(Visual_${SCENE_NAME} PROPERTIES DISABLED TRUE)
+        endif()
     endif()
 endmacro()
 
@@ -1662,6 +1666,10 @@ function(add_determinism_sweep NAME RIB)
         LABELS      "${DETERMINISM_SWEEP_LABELS}"
         ENVIRONMENT "${VISUAL_ENV}"
         DEPENDS     orender)
+    # an -slo scene without the JIT would silently run the interpreter: disabled then (GitHub #281)
+    if(("${NAME}" MATCHES "-slo$" OR "${RIB}" MATCHES "-slo\\.rib$") AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(DeterminismSweep_${NAME} PROPERTIES DISABLED TRUE)
+    endif()
 endfunction()
 
 # --- Depth accuracy (fix/raytrace-midpoint-depth, GitHub #47 and #49). Three
@@ -4046,6 +4054,10 @@ foreach(_format rslo slo)
             LABELS      "visual;regression;sampling"
             ENVIRONMENT "${VISUAL_ENV}"
             DEPENDS     orender)
+        # an slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then (GitHub #281)
+        if(_format STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+            set_tests_properties(SamplingOption_RslQuery_${_case}_${_format} PROPERTIES DISABLED TRUE)
+        endif()
     endforeach()
 endforeach()
 
@@ -4206,6 +4218,10 @@ foreach(_format rslo slo)
         WORKING_DIRECTORY ${_phase6_dir})
     set_tests_properties(SamplingJitParity_RandomProbe_${_format} PROPERTIES TIMEOUT 120
         LABELS "visual;regression;sampling" RESOURCE_LOCK sampling_phase6_scratch ENVIRONMENT "${VISUAL_ENV}" DEPENDS orender)
+    # an slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then (GitHub #281)
+    if(_format STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(SamplingJitParity_RandomProbeReyes_${_format} SamplingJitParity_RandomProbe_${_format} PROPERTIES DISABLED TRUE)
+    endif()
 endforeach()
 
 foreach(_n 2 3)
@@ -4489,6 +4505,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/camerahitmode-scenes.cmake)
 # --- A light's __category from the RIB (GitHub #199), in a file of its own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightcategory-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightsource-scenes.cmake)
+
+# --- the -slo gates of the three macro-registered probe families (GitHub #281) ---
+include(${CMAKE_CURRENT_SOURCE_DIR}/slo-gate-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/shadow-nolight-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/msgout-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/round-scenes.cmake)

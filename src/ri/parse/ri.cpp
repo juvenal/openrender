@@ -89,8 +89,8 @@ const unsigned int VALID_OPTION_BLOCKS = RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK
 // This is the blocks that attributes can be changed
 const unsigned int VALID_ATTRIBUTE_BLOCKS = RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ARCHIVE_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_OBJECT_BLOCK | RENDERMAN_MOTION_BLOCK | RENDERMAN_RESOURCE_BLOCK;
 // Spec 035: the Bxdf statement is checked with its own mask, the attribute blocks without ObjectBegin (Q-R4): RISpec 3.2 section 5.10 allows no
-// shader or attribute assignment inside an object definition, so check() refuses it there as any out-of-block request. RiSurface and
-// RiAttribute keep VALID_ATTRIBUTE_BLOCKS (an older deviation, not 035's).
+// shader or attribute assignment inside an object definition, so check() refuses it there as any out-of-block request. Every other attribute
+// call is refused there too since GitHub #207, through checkAttribute() and the object depth, which also covers a block nested in the object.
 const unsigned int VALID_BXDF_BLOCKS = VALID_ATTRIBUTE_BLOCKS & ~RENDERMAN_OBJECT_BLOCK;
 
 // This is the blocks that xforms can be changed
@@ -116,6 +116,7 @@ static int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd 
 static int currentBlock = 0;
 static int allowedCommands = RENDERMAN_ALL_BLOCKS;
 static int archiveNesting = 0;
+static int objectDepth = 0; // > 0 between RiObjectBegin and RiObjectEnd, whatever blocks the object contains (GitHub #207)
 
 CRiInterface *renderMan = NULL;      // This variable is exported for error reporting
 
@@ -184,6 +185,17 @@ static inline int check(const char *fun, int scope) {
     }
 
     return TRUE;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	checkAttribute
+// Description			:	check() for an attribute call: RISpec 3.2 section 5.10 allows none inside an Object block (RiBasis and
+//							RiTrimCurve, which use check(), are the exceptions). Inside one it is refused as an out-of-scope request,
+//							however deep in blocks the object contains it sits
+// Return Value			:	TRUE if the command should be ignored
+// Comments				:
+static inline int checkAttribute(const char *fun, int scope) {
+    return check(fun, objectDepth > 0 ? 0 : scope);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -265,6 +277,7 @@ static void RiInit() {
     tokens = new RtToken[mTokens];
     values = new RtPointer[mTokens];
     currentBlock = RENDERMAN_BLOCK;
+    objectDepth = 0;
     initialized = TRUE;
 }
 
@@ -929,7 +942,7 @@ RiOptionV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
 
 EXTERN(RtVoid)
 RiAttributeBegin(void) {
-    if (check("RiAttributeBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_RESOURCE_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
+    if (checkAttribute("RiAttributeBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_RESOURCE_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
         return;
 
     renderMan->RiAttributeBegin();
@@ -955,7 +968,7 @@ RiAttributeEnd(void) {
 
 EXTERN(RtVoid)
 RiColor(RtColor Cs) {
-    if (check("RiColor", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiColor", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiColor(Cs);
@@ -963,7 +976,7 @@ RiColor(RtColor Cs) {
 
 EXTERN(RtVoid)
 RiOpacity(RtColor Cs) {
-    if (check("RiOpacity", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiOpacity", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiOpacity(Cs);
@@ -971,7 +984,7 @@ RiOpacity(RtColor Cs) {
 
 EXTERN(RtVoid)
 RiTextureCoordinates(RtFloat s1, RtFloat t1, RtFloat s2, RtFloat t2, RtFloat s3, RtFloat t3, RtFloat s4, RtFloat t4) {
-    if (check("RiTextureCoordinates", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiTextureCoordinates", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiTextureCoordinates(s1, t1, s2, t2, s3, t3, s4, t4);
@@ -992,7 +1005,7 @@ RiLightSource(const char *name, ...) {
 
 EXTERN(RtLightHandle)
 RiLightSourceV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiLightSource", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiLightSource", VALID_ATTRIBUTE_BLOCKS))
         return NULL;
 
     return (RtLightHandle)renderMan->RiLightSourceV(name, n, tokens, params);
@@ -1013,7 +1026,7 @@ RiAreaLightSource(const char *name, ...) {
 
 EXTERN(RtLightHandle)
 RiAreaLightSourceV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiAreaLightSource", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiAreaLightSource", VALID_ATTRIBUTE_BLOCKS))
         return NULL;
 
     return (RtLightHandle)renderMan->RiAreaLightSourceV(name, n, tokens, params);
@@ -1021,7 +1034,7 @@ RiAreaLightSourceV(const char *name, RtInt n, RtToken tokens[], RtPointer params
 
 EXTERN(RtVoid)
 RiIlluminate(RtLightHandle light, RtBoolean onoff) {
-    if (check("RiIlluminate", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiIlluminate", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiIlluminate(light, onoff);
@@ -1039,7 +1052,7 @@ RiSurface(const char *name, ...) {
 
 EXTERN(RtVoid)
 RiSurfaceV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiSurface", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiSurface", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiSurfaceV(name, n, tokens, params);
@@ -1057,7 +1070,7 @@ RiBxdf(RtToken name, RtToken handle, ...) {
 
 EXTERN(RtVoid)
 RiBxdfV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiBxdf", VALID_BXDF_BLOCKS))
+    if (checkAttribute("RiBxdf", VALID_BXDF_BLOCKS))
         return;
 
     renderMan->RiBxdfV(name, handle, n, tokens, params);
@@ -1075,7 +1088,7 @@ RiAtmosphere(const char *name, ...) {
 
 EXTERN(RtVoid)
 RiAtmosphereV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiAtmosphere", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiAtmosphere", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiAtmosphereV(name, n, tokens, params);
@@ -1093,7 +1106,7 @@ RiInterior(const char *name, ...) {
 
 EXTERN(RtVoid)
 RiInteriorV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiInterior", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiInterior", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiInteriorV(name, n, tokens, params);
@@ -1111,7 +1124,7 @@ RiExterior(const char *name, ...) {
 
 EXTERN(RtVoid)
 RiExteriorV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiExterior", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiExterior", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiExteriorV(name, n, tokens, params);
@@ -1119,7 +1132,7 @@ RiExteriorV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
 
 EXTERN(RtVoid)
 RiShadingRate(RtFloat size) {
-    if (check("RiShadingRate", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiShadingRate", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiShadingRate(size);
@@ -1127,7 +1140,7 @@ RiShadingRate(RtFloat size) {
 
 EXTERN(RtVoid)
 RiShadingInterpolation(RtToken type) {
-    if (check("RiShadingInterpolation", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiShadingInterpolation", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiShadingInterpolation(type);
@@ -1135,7 +1148,7 @@ RiShadingInterpolation(RtToken type) {
 
 EXTERN(RtVoid)
 RiMatte(RtBoolean onoff) {
-    if (check("RiMatte", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiMatte", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiMatte(onoff);
@@ -1143,7 +1156,7 @@ RiMatte(RtBoolean onoff) {
 
 EXTERN(RtVoid)
 RiBound(RtBound bound) {
-    if (check("RiBound", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiBound", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiBound(bound);
@@ -1151,7 +1164,7 @@ RiBound(RtBound bound) {
 
 EXTERN(RtVoid)
 RiDetail(RtBound bound) {
-    if (check("RiDetail", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiDetail", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiDetail(bound);
@@ -1159,7 +1172,7 @@ RiDetail(RtBound bound) {
 
 EXTERN(RtVoid)
 RiDetailRange(RtFloat minvis, RtFloat lowtran, RtFloat uptran, RtFloat maxvis) {
-    if (check("RiDetailRange", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiDetailRange", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiDetailRange(minvis, lowtran, uptran, maxvis);
@@ -1167,7 +1180,7 @@ RiDetailRange(RtFloat minvis, RtFloat lowtran, RtFloat uptran, RtFloat maxvis) {
 
 EXTERN(RtVoid)
 RiGeometricApproximation(RtToken type, RtFloat value) {
-    if (check("RiGeometricApproximation", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiGeometricApproximation", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiGeometricApproximation(type, value);
@@ -1175,7 +1188,7 @@ RiGeometricApproximation(RtToken type, RtFloat value) {
 
 EXTERN(RtVoid)
 RiGeometricRepresentation(RtToken type) {
-    if (check("RiGeometricRepresentation", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiGeometricRepresentation", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiGeometricRepresentation(type);
@@ -1183,7 +1196,7 @@ RiGeometricRepresentation(RtToken type) {
 
 EXTERN(RtVoid)
 RiOrientation(RtToken orientation) {
-    if (check("RiOrientation", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiOrientation", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiOrientation(orientation);
@@ -1191,7 +1204,7 @@ RiOrientation(RtToken orientation) {
 
 EXTERN(RtVoid)
 RiReverseOrientation(void) {
-    if (check("RiReverseOrientation", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiReverseOrientation", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiReverseOrientation();
@@ -1199,7 +1212,7 @@ RiReverseOrientation(void) {
 
 EXTERN(RtVoid)
 RiSides(RtInt nsides) {
-    if (check("RiSides", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiSides", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiSides(nsides);
@@ -1301,7 +1314,7 @@ EXTERN(RtVoid)
 RiDisplacementV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
 
     // We treat displacement as an attribute, not an xform
-    if (check("RiDisplacement", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiDisplacement", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiDisplacementV(name, n, tokens, params);
@@ -1369,7 +1382,7 @@ RiAttribute(const char *name, ...) {
 
 EXTERN(RtVoid)
 RiAttributeV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]) {
-    if (check("RiAttribute", VALID_ATTRIBUTE_BLOCKS))
+    if (checkAttribute("RiAttribute", VALID_ATTRIBUTE_BLOCKS))
         return;
 
     renderMan->RiAttributeV(name, n, tokens, params);
@@ -1931,6 +1944,7 @@ RiObjectBegin(void) {
 
     blocks.push(currentBlock);
     currentBlock = RENDERMAN_OBJECT_BLOCK;
+    objectDepth++;
 
     return (RtObjectHandle)renderMan->RiObjectBegin();
 }
@@ -1947,6 +1961,7 @@ RiObjectEnd(void) {
 
     renderMan->RiObjectEnd();
 
+    objectDepth--;
     currentBlock = blocks.pop();
 }
 
@@ -1978,7 +1993,7 @@ RiMotionBegin(RtInt N, ...) {
 
 EXTERN(RtVoid)
 RiMotionBeginV(RtInt N, RtFloat times[]) {
-    if (check("RiMotionBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_RESOURCE_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
+    if (check("RiMotionBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_WORLD_BLOCK | RENDERMAN_ATTRIBUTE_BLOCK | RENDERMAN_XFORM_BLOCK | RENDERMAN_SOLID_PRIMITIVE_BLOCK | RENDERMAN_OBJECT_BLOCK | RENDERMAN_RESOURCE_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
         return;
 
     renderMan->RiMotionBeginV(N, times);

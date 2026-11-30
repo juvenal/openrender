@@ -7,7 +7,7 @@
  *   ColorSamples  Bxdf_ColorSamples: a color parameter under ColorSamples with n != 3 is converted to RGB as RiColor's are, through
  *                 COptions::convertColor (RISpec 4.1.3); read back through the built tree
  *   ObjectBlock   Bxdf_ObjectBlock: Bxdf inside ObjectBegin/ObjectEnd is refused by check() through VALID_BXDF_BLOCKS (Q-R4); Surface and
- *                 Attribute there behave as today
+ *                 Attribute there are refused the same way since GitHub #207
  *   Refusals      Bxdf_Refusals: an unknown name, "sl:"/"osl:" and a refused MAJOR each give a diagnostic naming the reason and the name; the
  *                 binding is unchanged; no instance key is pending and shaderOrdinal has not advanced (US4 AS3, FR-016: observed as a later
  *                 random()-drawing Surface that renders byte for byte as the control)
@@ -155,11 +155,15 @@ namespace {
         CL_CHECK(anyDiagnosticNaming("Bad scope", "RiBxdf"));
         CL_CHECK(currentName() == "diffuse"); // the binding is unchanged
         g_diagnostics.clear();
-        RiSurface("null", RI_NULL); // Surface and Attribute inside ObjectBegin behave as today (Q-R4)
+        RiSurface("null", RI_NULL); // Surface and Attribute are refused inside ObjectBegin as well (RISpec 3.2 section 5.10, GitHub #207)
+        CL_CHECK(diagnosticsWithCode(RIE_NESTING) == 1);
+        CL_CHECK(anyDiagnosticNaming("Bad scope", "RiSurface"));
+        g_diagnostics.clear();
         RtString format = const_cast<RtString>("rslo");
         RiAttribute(RI_SHADE, "shaderformat", &format, RI_NULL);
-        CL_CHECK(g_diagnostics.empty());
-        CL_CHECK(attributes()->governingMaterial() == EMaterialBinding::Surface);
+        CL_CHECK(diagnosticsWithCode(RIE_NESTING) == 1);
+        CL_CHECK(anyDiagnosticNaming("Bad scope", "RiAttribute"));
+        CL_CHECK(attributes()->governingMaterial() == EMaterialBinding::Bxdf); // the Bxdf bound before the block still governs
         RiObjectEnd();
         (void)object;
         // outside the block the same statement is accepted

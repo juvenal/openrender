@@ -274,6 +274,39 @@ set_tests_properties(LibShader_IlluminationOperands PROPERTIES
 message(STATUS "  - LibShader_IlluminationOperands (illuminate/solar operand forms in the JIT emitter)")
 
 # ---------------------------------------------------------------------------
+# test_unresolved_operand_emitter -- an operand that does not resolve fails the
+# JIT emit (GitHub #237). Same approach as test_illumination_emitter: hand-built
+# IRModules through emitLLVMBitcode(); a positive control per row, then the
+# result and each operand replaced in turn by a name that resolves to nothing.
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_unresolved_operand_emitter test_unresolved_operand_emitter.cpp)
+
+target_compile_features(test_libshader_unresolved_operand_emitter PRIVATE cxx_std_20)
+
+target_include_directories(test_libshader_unresolved_operand_emitter PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/libshader/compiler   # llvmEmitter.h, ir.h, rslo.h
+    ${CMAKE_BINARY_DIR}/src/libshader/compiler   # Flex/Bison generated headers
+    ${CMAKE_SOURCE_DIR}/src                      # common/, logging.h
+)
+
+target_link_libraries(test_libshader_unresolved_operand_emitter PRIVATE
+    libRSLCompile_internal
+    openrendercommon
+)
+
+add_test(NAME LibShader_UnresolvedOperands
+    COMMAND test_libshader_unresolved_operand_emitter
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+set_tests_properties(LibShader_UnresolvedOperands PROPERTIES
+    TIMEOUT 120
+    LABELS  "libshader;compiler;unit"
+)
+
+message(STATUS "  - LibShader_UnresolvedOperands (an unresolved operand fails the JIT emit)")
+
+# ---------------------------------------------------------------------------
 # test_paramlist_emitter -- optional parameter lists of trace()/transmission()/
 # occlusion()/indirectdiffuse() in the JIT emitter (GitHub #55). Same approach
 # as test_illumination_emitter: a list with a resolvable pair reaches the
