@@ -11,8 +11,10 @@ Projection "perspective" "fov" [38]
 Clipping 0.1 1000
 Translate 0 0 9
 Option "statistics" "endofframe" [2]
+# Set before ObjectBegin: a CSG leaf keeps the attributes current where the object is defined, and RISpec 3.2 section 5.10
+# allows no attribute inside an Object block.
+Surface "plastic" "float Ks" [0.88] "float roughness" [0.05]
 ObjectBegin "hero"
-    Surface "plastic" "float Ks" [0.88] "float roughness" [0.05]
     SolidBegin "difference"
         SolidBegin "primitive"
             Sphere 1.50 -1.50 1.50 360

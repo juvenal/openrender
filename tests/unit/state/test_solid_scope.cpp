@@ -5,9 +5,11 @@
  *
  * Description:
  *   GitHub #235: RISpec 3.2 section 4 says every begin-end pair except TransformBegin-End and MotionBegin-End
- *   implicitly saves and restores attributes. SolidBegin/SolidEnd and ObjectBegin/ObjectEnd did not: a colour
- *   or opacity set inside the block was still current after it. Reads the current attributes through the
- *   renderer context, as State_LightOrder does.
+ *   implicitly saves and restores attributes. SolidBegin/SolidEnd did not: a colour or opacity set inside the
+ *   block was still current after it. Reads the current attributes through the renderer context, as
+ *   State_LightOrder does. ObjectBegin/ObjectEnd also restore them, but RISpec 3.2 section 5.10 allows no
+ *   attribute call inside an Object block (GitHub #207), so there is nothing to observe there; see
+ *   ObjectBlockAttributes_* for the refusal.
  *
  *   Red before the fix: every "after" case reads the block's value instead of the outer one.
  *
@@ -63,7 +65,7 @@ static void setOpacity(float v) {
 }
 
 int main() {
-    printf("State_SolidObjectScope (GitHub #235)\n");
+    printf("State_SolidScope (GitHub #235)\n");
 
     RiBegin(RI_NULL);
     RiWorldBegin();
@@ -96,21 +98,6 @@ int main() {
     expectColor("after the second nested primitive: the union's own colour", 0, 1, 0);
     RiSolidEnd();
     expectColor("after the outer SolidEnd: colour restored", 0, 0, 1);
-
-    // A retained object
-    RtObjectHandle h = RiObjectBegin();
-    setColor(1, 0, 0);
-    setOpacity(0.25f);
-    expectColor("inside ObjectBegin", 1, 0, 0);
-    RiSphere(1.0f, -1.0f, 1.0f, 360.0f, RI_NULL);
-    RiObjectEnd();
-    expectColor("after ObjectEnd: colour restored", 0, 0, 1);
-    expectOpacity("after ObjectEnd: opacity restored", 1);
-
-    // An instance takes the attributes current at the instance, and changes none
-    setColor(0, 1, 1);
-    RiObjectInstance(h);
-    expectColor("after ObjectInstance: the instance-time colour is still current", 0, 1, 1);
 
     RiWorldEnd();
     RiEnd();
