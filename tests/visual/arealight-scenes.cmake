@@ -23,7 +23,7 @@ macro(add_arealight_probe TEST SCENE X Y TOL)
         WORKING_DIRECTORY ${_scratch})
     set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "arealight;shading_parity" ENVIRONMENT "${_arealight_env}" DEPENDS orender)
     # an -slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then
-    if(SCENE MATCHES "-slo$" AND NOT OPENRENDER_HAVE_LLVM)
+    if("${SCENE}" MATCHES "-slo$" AND NOT OPENRENDER_HAVE_LLVM)
         set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
     endif()
 endmacro()
