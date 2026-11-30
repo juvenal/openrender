@@ -1,6 +1,7 @@
 ##RenderMan RIB-Structure 1.0
 # Spec 026 Situations scene (tests/shading_contract): row 3: a raytrace camera hit, specularhitmode "shader" (the default)
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Option "shaderformat" "default" ["rslo"]
 Option "sampling" "sampler" ["sobol"]

@@ -6,6 +6,7 @@
 # else branch never runs. Exterior fog (distance 4, background (0.1, 0.3, 0.9)) attenuates the hit's Ci before it is recorded.
 # Probe pixel (5,4), RGB: (0.2, 0.6, 0.4) (tolerance 1e-05).
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

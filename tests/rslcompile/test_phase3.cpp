@@ -371,7 +371,7 @@ namespace {
             printf("Compiler_Bytes137 %s: %zu items (%zu shaders), %zu of %zu routes equal\n", extOf(f), items.size(), names.size(), good, items.size() * 4);
         }
         orRslcSessionDestroy(s);
-        EXPECT(compared > 1000);
+        EXPECT(compared > 500 * formats.size());
     }
 
     // ---- samename -----------------------------------------------------------------------------------------------------------------

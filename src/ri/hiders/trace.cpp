@@ -26,12 +26,15 @@
 ////////////////////////////////////////////////////////////////////////
 #include <math.h>
 
+#include "cellShading.h"
 #include "common/memory.h"
+#include "geometryFrame.h"
 #include "hider.h"
 #include "options.h"
 #include "points.h"
 #include "renderer.h"
 #include "shading.h"
+#include "state/frameParams.h"
 #include "common/stats.h"
 
 ///////////////////////////////////////////////////////////////////////
@@ -207,7 +210,13 @@ void CHider::traceGroups(CRayBundle *bundle) {
                             shadingGroups->object->stableId, (uint64_t)context.rayDepth(), (uint64_t)chunkIndex);
                         context.currentShadingState->pointKeysFromRays = TRUE;
 
-                        shadingGroups->object->shade(*this, numShading, shadingGroups->rays);
+                        // The raytrace hider's camera hits are shaded on the REYES grids of the surface (spec 054, contracts/cell-shading.md section 3)
+                        // when the frame asks for it; every other bundle and every other frame takes the per-hit path, unchanged.
+                        // The cell shading of a frame that samples motion shades the time strata (CCellShader, kCellTimeStrata)
+                        if (bundle == cellBundle && cellShader != nullptr && openrender::frameParams().cameraHits == CameraHitShading::Cells)
+                            cellShader->shadeHits(*this, shadingGroups->object, numShading, shadingGroups->rays, varying);
+                        else
+                            shadingGroups->object->shade(*this, numShading, shadingGroups->rays);
 
                         context.currentShadingState->pointKeysFromRays = FALSE;
                         chunkIndex++;

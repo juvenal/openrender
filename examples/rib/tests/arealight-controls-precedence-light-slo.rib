@@ -3,6 +3,7 @@
 # AreaLight_Controls_Render (light over scene): Option samples 4, the light's scope samples 64, the receiver sets nothing:
 # the image is byte-identical to arealight-controls-samples-64.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Option "shaderformat" "default" ["slo"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1

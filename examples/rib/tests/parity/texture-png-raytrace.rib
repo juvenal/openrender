@@ -9,6 +9,8 @@
 # rendering correctly, regardless of source format (confirmed with a
 # plain TIFF-sourced bake too); filed as a separate GitHub issue.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: TextureTile_RenderByteIdentical compares the per-hit render byte for byte
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Display "texture-png-raytrace.tif" "file" "rgba"
 Projection "perspective"

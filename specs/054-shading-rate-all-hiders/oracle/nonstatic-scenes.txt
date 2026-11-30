@@ -1,0 +1,37 @@
+# The expected-change list of spec 054 Phase 5 (tasks.md T095; oracle.py --check <label> --case C --expected-change oracle/nonstatic-scenes.txt, or --scenes for the list alone).
+# The reyes scenes that are NOT static for shading: with `Option "shadingrate" "camerahits" ["cells"]` they may differ from `hits` (REYES shades them at the 17 strata). Source: shutter-scenes.md
+# (T015: an open shutter) minus its two open-shutter static controls (arealight-emittermotion-static0-reyes, blobby-motion-still-reyes: nothing moves, no shader reads `time`, so they stay
+# byte-identical). Every reyes and zbuffer scene NOT on this list must be identical with `cells` (FR-061); zbuffer scenes never differ (RQ5) and are not listed.
+# A line ending in `must-differ` must differ: its shaders see the shutter time through the emitter's motion (the receiver is lit by a moving emitter), so equal strata cannot hide the change.
+# The other scenes may come out byte-equal, because the strata blend equal values of a time-independent shader.
+
+examples/rib/motion-1-reyes.rib
+examples/rib/motion-2-reyes.rib
+examples/rib/motion-3-reyes.rib
+examples/rib/tests/arealight-emittermotion-moving-reyes.rib must-differ   # the moving emitter lights the receiver over the shutter (NQ8)
+examples/rib/tests/arealight-emittermotion-threads-reyes.rib must-differ   # the moving emitter lights the receiver over the shutter (NQ8)
+examples/rib/tests/blobby-motion-grow-reyes.rib
+examples/rib/tests/blobby-motion-translate-reyes.rib
+examples/rib/tests/camera-motion-huge-reyes.rib
+examples/rib/tests/camera-motion-small+dof-reyes.rib
+examples/rib/tests/camera-motion-small-reyes.rib
+examples/rib/tests/csg-motion-torus-nosolid-reyes.rib
+examples/rib/tests/csg-motion-torus-solid-reyes.rib
+examples/rib/tests/motion-1-reyes.rib
+examples/rib/tests/motion-2-reyes.rib
+examples/rib/tests/motion-3-reyes.rib
+examples/rib/tests/parity/dof-motion-reyes.rib
+examples/rib/tests/parity/motion-patches-deform-reyes.rib
+examples/rib/tests/parity/motion-patches-translate-reyes.rib
+examples/rib/tests/parity/motion-polygons-deform-reyes.rib
+examples/rib/tests/parity/motion-polygons-translate-reyes.rib
+examples/rib/tests/parity/motion-quadrics-deform-reyes.rib
+examples/rib/tests/parity/motion-quadrics-translate-reyes.rib
+examples/rib/tests/parity/motion-subdiv-rotate-reyes.rib
+examples/rib/tests/parity/motion-subdiv-translate-reyes.rib
+examples/rib/tests/shading-interpolation-motion-aov-reyes.rib
+examples/rib/tests/shading-interpolation-motion-opacity-reyes.rib
+examples/rib/tests/shading-interpolation-motion-reyes.rib
+examples/rib/tests/teapot-motion-reyes.rib
+examples/rib/tests/cell-strata-motion-reyes.rib must-differ   # Phase 5's own scenes (cell_probe_surface draws a keyed random() per stratum)
+examples/rib/tests/cell-strata-constant-reyes.rib must-differ

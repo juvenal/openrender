@@ -35,3 +35,46 @@ Where:
 - MB - Motion Blur
 - DOF - Depth Of Field
 - LOD - Level Of Detail
+
+## ShadingRate and PixelSamples
+
+`ShadingRate` and `PixelSamples` are one pair of controls with one meaning on every hider. `ShadingRate` is the area, in pixels, that one shading evaluation covers: the `reyes` and `zbuffer` hiders dice every surface into micropolygon grids of that size and shade the grid vertices, and the `raytrace` hider shades the camera hits the same way (see below). `PixelSamples` is the number of visibility samples per pixel and nothing else: raising it gives smoother edges and better depth of field and motion blur, but it does **not** shade more finely on any hider. A procedural pattern that is finer than the shading rate aliases on every hider; the cure is a smaller `ShadingRate`, not more `PixelSamples`. (Until the camera hits of the raytrace hider were cell-shaded, the raytrace hider shaded every hit separately, so `PixelSamples` did supersample shading there: that is the `hits` value of the option below.)
+
+## Shading the camera hits of the raytrace hider
+
+```rib
+Option "shadingrate" "string camerahits" ["cells"]   # the default
+Option "shadingrate" "string camerahits" ["hits"]    # the legacy value
+```
+
+| Value | What the raytrace hider does with a camera hit |
+|-------|-----------------------------------------------|
+| `cells` (default) | The hit is shaded on the surface's REYES grid (a *cell*): the grid the `reyes` hider would dice for that surface at the same `ShadingRate`, shaded once, with the same sample identities, and interpolated at the hit's parameters. The shading, the filter width (the square root of `ShadingRate` pixels) and the derivatives are REYES's, so the two hiders agree on what a pixel shows. |
+| `hits` | The starting behaviour, kept for one release: every hit is shaded at its own point, with a footprint of one pixel, and `ShadingRate` is ignored. |
+
+The option is read when the world block begins (`WorldBegin`), is scoped like the other options and is written back by the RIB writer. A token other than `camerahits` reports `Unknown shadingrate option: <token>` and a value other than `cells` or `hits` reports `shadingrate camerahits: unknown value "<value>" (hits or cells)`; in both cases the setting is left as it was. Only camera hits are affected: reflections, refractions, shadows, gather and the other secondary rays keep their own footprints. The `reyes` and `zbuffer` hiders ignore the option.
+
+A hit that no cell can serve is shaded as a `hits` hit, with the footprint of `ShadingRate` (the square root of it times the pixel): an implicit surface (no two-dimensional parameter space), a DSO object, a procedural that does not resolve to dicable surfaces, and a hit on a part of a surface that REYES would cull (a lens ray at the border of the frame). The end-of-frame statistics count them: `Cell grids: <shaded> (shaded) <layouts> (layouts) <fallback hits> (fallback hits)`.
+
+## When a surface is shaded in time
+
+A frame is **static for shading** when the shutter is closed or motion sampling is off, or when nothing in the frame changes with the shutter time: there is no camera motion, no moving object (an object with a moving transformation, or a primitive whose vertices or parameters carry motion keys), no bound shader (displacement, surface, atmosphere, interior, exterior or any bound light) that reads `time`, `dtime` or `dPdtime`, and no procedural that has not been expanded. The decision is made once, before rendering, from what the scene declares, and it is conservative: a shader that merely calls `shadow()`, `environment()`, `visibility()` or `transmission()` counts as reading the time, and a frame that is not provably static is not static. A classic light source has no motion in this renderer; a bound area light moves with its emitter, which is an object like any other.
+
+- In a static frame every hider shades each surface once, at time 0. The images are the ones the renderer made before the option existed.
+- In a frame that is not static, the `reyes` hider (and the `raytrace` hider with `cells`) shades each surface at 17 times, 0, 1/16, 2/16 ... 1, with the same parameters and the same sample identities on both hiders, and a pixel at time *t* blends the two shadings that bound it. A light, an occluder or a shader that moves over the shutter therefore reaches a static surface on both hiders (GitHub #196, fixed by this change). With `hits` the `reyes` hider keeps shading a surface at times 0 and 1 only, and the raytrace hider shades each ray at the ray's own time.
+- The `zbuffer` hider shades at time 0 in every frame. It does no motion blur, and RISpec 3.2 section 6 says a renderer that does not support motion blur uses the values at the start of the shutter.
+
+## Known limits
+
+- RISpec 3.2 section 4.2.8, `ShadingInterpolation "constant"`: the `cells` value gives a pixel the value of its quad's first corner, as `reyes` and `zbuffer` do (GitHub #204). The hits that fall back to per-hit shading (above) and every hit under the legacy `hits` value are shaded per hit, so `"constant"` has no effect on them.
+- With `cells`, a camera hit shades the whole grid of its cell, and that grid can include vertices no camera ray sees: the far side of a closed surface at its silhouette, and back-facing vertices. A surface shader that traces from every point (a mirror that calls `trace()` or `gather()` on `faceforward(N, I)`) traces from those vertices too; there the normal faces inward, the reflected rays hit the inside of the same object, whose hits trace again, down to the ray-depth limit (`Option "trace" "maxdepth"`). The image is unaffected (those vertices contribute nothing to a visible pixel), but the cost can be large: on the 4 by 4 pixel scenes of the trace-request replay, 12 `gather()` requests became about 5 million. The `reyes` hider shades the same vertices and has always paid the same cost. Use `hits` for such a scene, or a smaller `maxdepth` (GitHub #279, open).
+- A point shaded at a time later than shutter open still reads the `"object"`, `"shader"`, `"light"` and named coordinate systems, and the spaces of its parameter defaults, at shutter open (GitHub #278). A pattern computed in object or shader space on a moving object therefore stays in place on the screen instead of blurring with the motion, on the `raytrace` hider and with `cells` on `reyes`; `reyes` with `hits` shades a moving surface at time 0 only, so its pattern blurs. The lighting of the moving surface is right on every path that shades at the sample's time.
+- The raytrace hider does not intersect points and curves (GitHub #195); that is unchanged and outside this option.
+- The tessellation the raytrace hider uses to intersect a surface still comes from the ray footprint, not from `ShadingRate`; only the shading of the camera hits follows `ShadingRate`.
+- In a frame that is not static, shading takes up to 17 times as many evaluations per surface; measured on the test scenes the whole render costs 1.0 to 1.6 times as much for the `reyes` hider, and 11 times for one 0.09 s area-light scene (`perf-phase5.md` of spec 054).
+
+How close the two hiders are is measured by the parity tests: with `cells` the flat-shaded teapot differs from the `reyes` image by 2.2 on the 8 by 8 block-average metric (`Parity_flatshade-cells`, `hits`: 2.7), and a pattern finer than a pixel at `ShadingRate 1` by 0.02 (`Parity_hifreq-cells`; with `hits` 21.9). See `DEVNOTES_DETAILS/HIDER_PARITY.md`.
+
+### Implementation notes
+
+The cell layout and the hit-to-cell mapping are in `src/ri/geometry/cellMap.h` and `src/ri/hiders/cellShading.h`; both hiders shade a grid at a time stratum through `shadeGridStratum` (`src/ri/hiders/gridShading.cpp`); the static-for-shading decision is `frameShadingTime` (`src/ri/state/frameShadingTime.h`), decided by the renderer core before the render threads start. The tests are `-L cellshading`.

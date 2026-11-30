@@ -195,6 +195,7 @@ RtToken RI_STATISTICS = "statistics";
 RtToken RI_VISIBILITY = "visibility";
 RtToken RI_SHADE = "shade";
 RtToken RI_SHADERFORMAT = "shaderformat";
+RtToken RI_CLOSUREMODE = "closuremode"; // spec 035: Option / Attribute "shade" "closuremode"
 RtToken RI_BLOBBY = "blobby";
 RtToken RI_BLOBBYTOLERANCE = "tolerance";
 RtToken RI_BLOBBYOPCODEORDER = "opcodeorder";
@@ -326,6 +327,12 @@ RtToken RI_SEED = "seed";
 // Area lights (spec 057)
 RtToken RI_AREALIGHT = "arealight";
 RtToken RI_SAMPLES = "samples";
+
+// Camera-hit shading (spec 054)
+RtToken RI_SHADINGRATE_OPTION = "shadingrate";
+RtToken RI_CAMERAHITS = "camerahits";
+RtToken RI_HITS = "hits";
+RtToken RI_CELLS = "cells";
 
 // Integrator (spec 030)
 RtToken RI_INTEGRATOR = "integrator";

@@ -118,6 +118,7 @@ class CReyes : public CHider, public IDicer {
         class CRasterGrid : public CRasterObject {
             public:
                 float *vertices;                              // Array of vertices
+                bool hasStrata;                               // The vertices carry the inner time strata (spec 054, Phase 5): 15 more Ci, Oi and extra-sample slots per vertex
                 int *bounds;                                  // The bound of the primitive (4 numbers per primitive)
                 int *quadStratumBounds;                       // Per-quad bounds per time stratum (4*timeStrata numbers per quad; NULL unless a moving quad grid)
                 int stratumBounds[RASTER_MAX_TIME_STRATA][4]; // Grid-level bounds per time stratum (moving quad grids only)
@@ -245,6 +246,9 @@ class CReyes : public CHider, public IDicer {
         void renderingLoop() override;
         bool rasterizes() const override { return true; }
 
+        // Spec 054, Phase 5: sizes the vertex records for the frame's time strata (called once per frame, before the render threads start)
+        void prepareToRender() override;
+
         // The following functions must be overriden by the child rasterizer
         virtual void rasterBegin(int, int, int, int, int) = 0;
         virtual void rasterDrawPrimitives(CRasterGrid *) = 0;
@@ -270,6 +274,10 @@ class CReyes : public CHider, public IDicer {
 
         static int extraPrimitiveFlags; // These are the extra primitive flags
         static int numVertexSamples;    // The number of samples per pixel
+        static bool strataFrame;        // The frame shades its grids at the 17 time strata (Phase 5): the vertex records hold the 15 inner ones
+
+        // TRUE for the rasterizers that shade over the shutter (reyes, stochastic); zbuffer keeps shading at time 0 in every frame (RQ5)
+        virtual bool shadesOverShutter() const { return true; }
 
         void shadeGrid(CRasterGrid *, int); // Called by the child to force the shading of a grid
 
@@ -282,6 +290,8 @@ class CReyes : public CHider, public IDicer {
         static void applySnaps(const CRasterGrid *, float *, int); // Draw a grid's snapped vertices there
         void copyPoints(int, float **, float *, int);  // Data movement (copy P only)
         void copySamples(int, float **, float *, int); // Data movement (copy the color + opacity + extra samples)
+        void copySamplesTo(int, float **, float *, int, int, int); // The same to a vertex record's offsets of Ci, Oi and the extra samples
+        void shadeStrata(CRasterGrid *grid);           // Shade a strata grid at the 15 inner strata and the last one
 
         void insertObject(CRasterObject *object); // Add an object into the system
         void insertGrid(CRasterGrid *, int);      // Insert a grid into the correct bucket

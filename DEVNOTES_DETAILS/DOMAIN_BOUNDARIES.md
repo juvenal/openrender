@@ -321,8 +321,10 @@ request. Run `ctest -L architecture` locally before review.
   from `src/libshader/tests/*` and 39 from the tools; the registry's earlier 36 counted the tool edges
   without the two `ri.h` edges of `orender.cpp` and `otexmake.cpp`, which makes 37 now):
   - `sloinfo.cpp` included Shading internals (3 edges); since spec 033 it includes only `libshader/include/openrender/ShaderMetadata.h` (1 edge:
-    the metadata API of `libRSLInfo`), and `Sloinfo_MetadataApiOnly` scans it. `oshader.cpp` includes 3 headers of its **own compiler**
-    (`llvmEmitter.h`, `opcodes.h`, `rslo.h` in `src/libshader/compiler/`): nothing of `oshader` is spec 033's; spec 043 owns the compiler library;
+    the metadata API of `libRSLInfo`), and `Sloinfo_MetadataApiOnly` scans it. `oshader.cpp` included 3 headers of its **own compiler**
+    (`llvmEmitter.h`, `opcodes.h`, `rslo.h` in `src/libshader/compiler/`); since spec 043 (2026-11-29) it includes one, the compiler library's public header
+    `src/libshader/compiler/public/RSLCompile.h` (1 edge, which archcheck reports as `CONSUMER src/oshader/oshader.cpp -> .../RSLCompile.h`), and links `libRSLCompile` and
+    `libRIBCommon` only (`Oshader_PublicApiOnly`);
   - `precomp.cpp` includes one Hiders header, `rasterFlags.h` (the `RASTER_*` constants, no other
     content; it used to include `reyes.h` and the renderer core's `renderer.h`);
   - `libribpreview` includes 15 Geometry headers, 4 Graphics State headers (`pl.h`, `attributes.h`,
@@ -333,7 +335,7 @@ request. Run `ctest -L architecture` locally before review.
     nothing in Hiders, and the viewer's adapters (`pointCloudView`, `brickMapView`, `irradianceCacheView`,
     `photonMapView`) reach Texturing (4).
 - **Size**: 37 consumer-reach edges from the tools before spec 033 (39 listed with the two `ri.h` edges); 35 (37) after it, 69 `CONSUMER` edges in all
-  (71 before; `sloinfo` 3 to 1); open: the preview (`libribpreview`) and the data viewer; reported, never failing, no allowlist lines.
+  (71 before; `sloinfo` 3 to 1); 68 on the tree of spec 043's second sync (archcheck, 2026-11-29: `oshader` 3 to 1); open: the preview (`libribpreview`) and the data viewer; reported, never failing, no allowlist lines.
 - **Direction**: tools use public APIs: a shader-metadata API from Shading (033), one display ABI
   definition (037). Spec 038 did not add `RiMake*` for precomputation (the earlier Direction): it cut
   `precomp` off the hider class and the renderer core by moving the constants into `rasterFlags.h`.
@@ -802,6 +804,9 @@ request. Run `ctest -L architecture` locally before review.
   path holds no Scene Interface, renderer or shading-engine directory (`Compiler_IncludeBoundary`). No
   allowlist line was involved (0 before, 0 after). `ShadeopAbi_Jit_*`, `LibShader_GateHardening` and
   `LibShader_OpcodeCoverage` guard the DSO path.
+- **Note** (spec 043, 2026-11-29): the public library the Direction names exists: `libRSLCompile` with the C API `RSLCompile.h` and the C++ wrapper `RSLCompile.hpp`
+  (`DEVNOTES_DETAILS/COMPILER_LIBRARY.md`). The compiler still includes no Scene Interface, renderer or shading-engine header (`Compiler_IncludeBoundary`), the library
+  adds no allowlist line, and its one outside consumer, `oshader`, reaches it through the public header alone (DB-024, `Oshader_PublicApiOnly`). The entry stays Resolved by spec 038.
 
 ### DB-010 — The hiders' GI caches use Texturing
 
@@ -1045,6 +1050,14 @@ request. Run `ctest -L architecture` locally before review.
   `src/procedures` and `src/common` for the backend names. A third backend (`ShadingSystem_ThirdBackend`) registers with no edit to those domains.
 
 ## Specs that moved no entry
+
+- **Spec 054 (ShadingRate in every hider), 2026-11**: resolves no DB entry and adds no allowlist line. It deleted one DB-011 line: `CReyes::inFrustum` now calls Geometry's `inFrustum(const CGeometryFrame &, ...)`
+  instead of `CRenderer::inFrustrum`, so `src/ri/hiders/reyes.cpp -> CRenderer::inFrustrum` is gone (167 to 166 lines); the Hiders `CRenderer::` metric went 489/69 to 488/68 and
+  TOTAL 491/71 to 490/70 in `metrics-baseline.txt` (this phase's own delta). Everything new reads Graphics State and Geometry only: `src/ri/state/frameShadingTime.{h,cpp}` includes nothing,
+  `src/ri/geometry/cellMap.{h,cpp}` includes no Hiders, Shading or core header, the Hiders' `cellShading.{h,cpp}` reaches the renderer through the hider that owns the context, and the
+  core's `frameShadingTime` decision (`render/rendererFrame.cpp`) references no hider (`CHider::prepareToRender()` is a virtual of the base). Evidence: `ctest -L architecture` (45 of 45 on macOS and on Linux).
+  Phase 7 (2026-11-28) adds no edge either: `CObject::moving()` became a virtual of Geometry's base class (the meshes that hold vertex motion keys answer it), which the core's decision calls; the
+  allowlist, the residual list and the metrics baseline are unchanged by it.
 
 - **Spec 040 (GI determinism), 2026-11-17**: resolves no DB entry, adds no allowlist line (`git diff 278b0394 -- tests/architecture/allowlist.txt` adds
   nothing) and no include or link edge. Texturing's stores (`irradianceCache`, `irradianceStore.h`, `photonStore`) still include only Texturing and Infra headers

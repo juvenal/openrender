@@ -187,10 +187,12 @@ void CRibOut::RiDeclare(const char *name, const char *type) {
 }
 
 void CRibOut::RiFrameBegin(int number) {
+    savedColorSamples = colorSamples;
     out("FrameBegin %d\n", number);
 }
 
 void CRibOut::RiFrameEnd(void) {
+    colorSamples = savedColorSamples;
     out("FrameEnd\n");
 }
 
@@ -319,6 +321,9 @@ void CRibOut::RiIntegratorV(const char *name, int n, const char *tokens[], const
 
 void CRibOut::RiColorSamples(int N, float *nRGB, float *RGBn) {
     int i;
+
+    if (N >= 1)
+        colorSamples = N;
 
     out("ColorSamples [ ");
 
@@ -550,6 +555,42 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             }
         }
     }
+    else if (strcmp(name, RI_SHADINGRATE_OPTION) == 0) {
+        // Option "shadingrate" (spec 054, FR-050): written bare, read back through the standard declarations ("camerahits")
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_CAMERAHITS) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_SHADE) == 0) {
+        // Option "shade" "closuremode" (spec 035, SC-008): written bare, read back through the pre-declared "closuremode"
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_CLOSUREMODE) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
     else if (strcmp(name, RI_RIB) == 0) {
         for (i = 0; i < n; i++) {
             if (strcmp(tokens[i], RI_COMPRESSION) == 0) {
@@ -595,12 +636,19 @@ void CRibOut::RiAttributeEnd(void) {
     delete old;
 }
 
+// A Color or Opacity has as many floats as the ColorSamples count (3 by default)
 void CRibOut::RiColor(float *Cs) {
-    out("Color [%g %g %g]\n", Cs[0], Cs[1], Cs[2]);
+    out("Color [");
+    for (int i = 0; i < colorSamples; i++)
+        out(i == 0 ? "%g" : " %g", Cs[i]);
+    out("]\n");
 }
 
 void CRibOut::RiOpacity(float *Cs) {
-    out("Opacity [%g %g %g]\n", Cs[0], Cs[1], Cs[2]);
+    out("Opacity [");
+    for (int i = 0; i < colorSamples; i++)
+        out(i == 0 ? "%g" : " %g", Cs[i]);
+    out("]\n");
 }
 
 void CRibOut::RiTextureCoordinates(float s1, float t1, float s2, float t2, float s3, float t3, float s4, float t4) {
@@ -650,6 +698,15 @@ void CRibOut::RiIlluminate(const void *light, int onoff) {
 
 void CRibOut::RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) {
     out("Surface \"%s\" ", name);
+    writePL(n, tokens, params);
+}
+
+// Spec 035: Bxdf "name" "handle" <pl>, the handle left out when there is none, at the call's position (a Surface/Bxdf order survives a round trip)
+void CRibOut::RiBxdfV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) {
+    if (handle != NULL)
+        out("Bxdf \"%s\" \"%s\" ", name, handle);
+    else
+        out("Bxdf \"%s\" ", name);
     writePL(n, tokens, params);
 }
 
@@ -1026,6 +1083,10 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             else if (strcmp(tokens[i], RI_SPECULARHITMODE) == 0) {
                 const char *val = ((const char **)params[i])[0];
                 out("Attribute \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+            }
+            else if (strcmp(tokens[i], RI_CLOSUREMODE) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 035, SC-008
+                out("Attribute \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
             }
             else {
                 CVariable var;

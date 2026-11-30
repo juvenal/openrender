@@ -53,6 +53,7 @@
 #include "proceduralModules.h"
 #include "emitterRegistry.h"
 #include "hider.h"
+#include "libshader/closures/closureFrame.h"
 #include "hiderAbi.hpp"
 #include "hiderRegistry.h"
 #include "renderer.h"
@@ -183,6 +184,9 @@ void CRenderer::endRenderer() {
     // Last: nothing above may look up a renderer service after this
     rendererShadingServicesShutdown();
 }
+
+// The frame's closure object (spec 035): made in beginFrame() before the hider-creation loop, deleted in endFrame()
+static openrender::shading::ClosureFrame *s_closureFrame = nullptr;
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	copyOptions
@@ -818,13 +822,20 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // The frame's shutter, raster, lens and camera-motion values, as one immutable value in Graphics
     // State's slot, and the frame's camera (spec 028). Before the contexts exist: no thread reads yet.
-    beginFrameParams(samplingConfig);
+    beginFrameParams(samplingConfig, o->cameraHits);
+    beginShadingTimeFacts(); // spec 054: the facts of the "static for shading" decision, from this frame's world block only
 
     // Start the contexts: one hider per render thread, built by the resolved hider's table. A refused frame (an unsupported
     // hider and integrator pair, an integrator that could not be configured) builds none: contexts stays NULL, no render
     // thread runs and every reader of contexts is null-safe (research R8).
     numActiveThreads = numThreads;
     contexts = NULL;
+
+    // The frame's closure object (spec 035): the scene mode and the once-per-frame diagnostics. Made before the hider-creation loop, set on
+    // every context next to the sampling configuration, deleted in endFrame() on every path (a refused frame has no context to set it on).
+    delete s_closureFrame;
+    s_closureFrame = new openrender::shading::ClosureFrame(static_cast<openrender::shading::ClosureMode>(o->closureMode));
+
     if (!frameTransport().refused) {
         contexts = new CHider *[numThreads];
         for (i = 0; i < numThreads; i++)
@@ -852,6 +863,7 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
             }
 
             contexts[i]->shadingContext().setSamplingConfig(samplingConfig);
+            contexts[i]->shadingContext().setClosureFrame(s_closureFrame);
             contexts[i]->shadingContext().updateState();
         }
 
@@ -1032,6 +1044,10 @@ void CRenderer::endFrame() {
     if (endofframe > 0)
         stats.printStats(endofframe);
 
+    // The frame's closure object goes with the contexts that read it (null-safe: it is made on every path of beginFrame())
+    delete s_closureFrame;
+    s_closureFrame = nullptr;
+
     // The frame's transport slot goes last: nothing reads it any more (spec 030)
     endFrameTransport();
 }
@@ -1124,6 +1140,15 @@ void CRenderer::renderFrame() {
         }
     }
 
+    // The frame's "static for shading" decision (spec 054): once, here on the main thread, after the world block is read and before any
+    // render thread exists; uninstalled when the threads are joined
+    installFrameShadingTime();
+    if (contexts != NULL) {
+        for (int c = 0; c < numThreads; c++)
+            if (contexts[c] != NULL)
+                contexts[c]->prepareToRender();
+    }
+
     // Make sure we have a bounding hierarchy
     movvv(root->bmin, worldBmin);
     movvv(root->bmax, worldBmax);
@@ -1176,4 +1201,7 @@ void CRenderer::renderFrame() {
             osWaitThread(threads[i]);
         }
     }
+
+    // No render thread is left to read the frame's shading times (spec 054)
+    uninstallFrameShadingTime();
 }

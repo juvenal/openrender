@@ -6,6 +6,7 @@
 # probe ray past each opaque hit; under the sobol sampler that ray draws nothing
 # any other value depends on, so the two colour outputs are bit-identical.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 Option "sampling" "sampler" ["sobol"]
 Option "hider" "depthfilter" "midpoint"

@@ -3,6 +3,8 @@
 # (the default). The occluder above the sphere is the implicit plug-in fixture of tests/plugins/implicit (a unit sphere field). The case
 # that renders this scene sets Option "searchpath" "procedural" to SHADING_CONTRACT_IMPLICIT_DIR (the directory of good.dsply) first.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: ShadingContract_ProducerSituations requires its per-hit camera batch
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Option "shaderformat" "default" ["rslo"]
 Option "sampling" "sampler" ["sobol"]

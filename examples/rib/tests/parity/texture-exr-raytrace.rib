@@ -9,6 +9,8 @@
 # keyed on channel count (3-channel, no alpha), not the 8-bit case GitHub
 # issue #18 originally described; single-channel sidesteps it here too.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: TextureTile_RenderByteIdentical compares the per-hit render byte for byte
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Display "texture-exr-raytrace.tif" "file" "rgba"
 Projection "perspective"

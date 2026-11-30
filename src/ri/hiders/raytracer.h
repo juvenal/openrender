@@ -28,9 +28,11 @@
 #ifndef RAYTRACER_H
 #define RAYTRACER_H
 
+#include <memory>
 #include <vector>
 
 #include "camera.h"
+#include "cellShading.h"
 #include "common/global.h"
 #include "compositor.h"
 #include "hider.h"
@@ -153,6 +155,10 @@ class CRaytracer : public CHider {
         // The main hider interface
         void renderingLoop() override;
 
+        // The frame's cell shader, shared by every raytrace thread (spec 054): camera hits are shaded through it when the frame asks for cells
+        // setLayout: this is the frame's first hider, which gives the shader the channel layout
+        void attachCellShader(const std::shared_ptr<CCellShader> &shader, bool setLayout);
+
     protected:
         // Sampling functions
         void sample(int, int, int, int);
@@ -161,6 +167,7 @@ class CRaytracer : public CHider {
         void splatSamples(CPrimaryRay *, int, int, int, int, int);
 
         CPrimaryBundle primaryBundle;
+        std::shared_ptr<CCellShader> cellShaderOwner; // the last raytrace hider of the frame to go deletes it, in endFrame, before the surfaces
 
         const openrender::ICamera &camera; // The frame's camera
 

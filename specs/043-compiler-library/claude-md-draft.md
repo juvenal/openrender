@@ -1,7 +1,9 @@
 # CLAUDE.md draft for spec 043 (the maintainer applies it; no task edits `CLAUDE.md`)
 
-The gotcha number is 51 (master has 48 from #236, spec 035 takes 49, spec 054 takes 50); the final number is fixed at merge. Every change below is an
-addition or an amendment of an existing paragraph; "was" lines show the text they replace.
+Rebased on master's CLAUDE.md as of the second sync (master f2239f76: gotchas 1 to 50, the 847-entry determinism sweep, the `-L closures`, `-L closuremode`, `-L bxdf` and `-L cellshading` lines). The gotcha number is 51 (48 is #236, 49 spec 035, 50 spec 054);
+the final number is fixed at merge. Every change below is an addition or an amendment of an existing paragraph; "was" lines show the text they replace. Nothing of master's gotchas 46 and 47 or of the REYES-versus-sampling paragraph is touched.
+
+Reconciliation note (coordinator, 2026-11-29): spec 059 also edits `CLAUDE.md` in its own worktree (gotchas 12, 36, 46 and 48, the sweep count 915, new Active Technologies and Recent Changes entries; it adds no gotcha). This draft does not copy any of that text and does not touch the sweep line. Two places can collide at merge time, whichever spec lands first: section 7 (the end of Active Technologies) and section 8, which goes first in Recent Changes; both are additions, so the reconciliation is to keep both entries.
 
 ## 1. Repository layout (the `libshader/compiler/` line)
 
@@ -61,20 +63,20 @@ variable). The one `rslo` name the compiler keeps is the `thread_local` `CScript
    `tests/rslcompile/consumer/` four ways, the loader's own list asserted to name only DESTDIR images) and, opt-in, `Compiler_PackageConsumerFHS` (a scratch tree with the opposite layout). See
    `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`.
 
-## 6. Testing section: two lines for the list
+## 6. Testing section: two lines for the list (after the `-L cellshading` line; the everyday full run grows by the `rslcompile` tests, no other line of the section changes)
 
 ```bash
 ctest --test-dir build -L rslcompile                    # spec 043: oshader's characterised output, the bytes of the 137 shaders, the API contract, concurrency, detection, metadata, the package consumer, Compiler_DocPaths
 ctest --test-dir build -L '^rslcompile-package$'        # opt-in (configure with -DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON): the consumer from a scratch second tree with the layout opposite to the build tree's
 ```
 
-## 7. Active Technologies entry
+## 7. Active Technologies entry (after spec 054's)
 
 - C++20 and C17 (`RSLCompile.h` is strict C17), CMake >=3.19, `-Werror`; no new dependencies: `libRSLCompile` (the public C API and C++20 wrapper over the compiler, one internal compile lock, the `rslc`
   parser prefix and an export list, failure as a value, compile-time metadata), `oshader` as a front end over it, the installed package and the out-of-tree consumer (043-compiler-library)
 - Storage: N/A; memory only (the `oshader` transcript and help references and the 137-shader byte references are recorded files) (043-compiler-library)
 
-## 8. Recent Changes entry
+## 8. Recent Changes entry (first, above spec 054's)
 
 - 043-compiler-library: the shader compiler is a library: `libRSLCompile` (formerly `libshader_compiler`, the old names for one release) with a public C API (`RSLCompile.h`,
   compiler API 1.0.0) and a C++20 wrapper; compile from a path or memory to a path or memory, failure as a value (no `exit`, no stdout or stderr, no environment), diagnostics as records whose text is

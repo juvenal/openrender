@@ -6,6 +6,8 @@
 # "raytrace" sentinel mirror.sl special-cases -- that value bypasses
 # environment() lookups entirely in favor of ray-traced reflections.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: TextureTile_RenderByteIdentical compares the per-hit render byte for byte
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Display "env-raytrace.tif" "file" "rgba"
 Projection "perspective"

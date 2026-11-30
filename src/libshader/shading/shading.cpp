@@ -34,6 +34,8 @@
 
 #include "areaLightControls.h"
 #include "bundles.h"
+#include "closureFrame.h"
+#include "closureStep.h"
 #include "common/diagnostics.h"
 #include "include/logging.hpp"
 #include "common/memory.h"
@@ -61,6 +63,7 @@ using namespace openrender::shading;
 // nullptr until setDefaultServices() is called (standalone libshader mode).
 CRendererServices *CShadingContext::s_defaultServices = nullptr;
 openrender::shading::IIrradianceSampler *CShadingContext::s_defaultIrradianceSampler = nullptr;
+openrender::shading::IClosureConsumer *CShadingContext::s_defaultClosureConsumer = nullptr;
 
 // George's extrapolated derivative extensions
 #define USE_EXTRAPOLATED_DERIV
@@ -1088,6 +1091,7 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     const CSurface *savedSurface;
     ObjectHandle savedObject;
     const CAttributes *savedAttributes;
+    openrender::shading::SurfaceStepPlan plan; // spec 035: the color path unless the attribute or the scene mode says otherwise
 
     assert(uVertices > 0);
     assert(vVertices > 0);
@@ -1194,6 +1198,13 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
             }
         }
 
+        // Spec 035, the closure surface step. The inline fast test: when neither the attribute nor the scene mode says anything the code below
+        // runs as it always did, with no call; otherwise planSurfaceStep() decides the plan (and ORs the geometry a consumer needs into
+        // usedParameters, only when it builds trees). A governing Bxdf is the third term: it replaces the surface that runs (IR-026) or runs none.
+        if (currentAttributes->closureMode != EClosureMode::Unset || (closureFrameObject != nullptr && closureFrameObject->sceneMode() != openrender::shading::ClosureMode::Unset) ||
+            currentAttributes->governingMaterial() == EMaterialBinding::Bxdf)
+            plan = openrender::shading::planSurfaceStep(*this, *currentAttributes, surface, g, usedParameters);
+
         // Prepare the used parameters by the shaders
         usedParameters |= currentAttributes->usedParameters | (currentShadingState->services ? currentShadingState->services->additionalParameters() : 0u);
 
@@ -1286,7 +1297,15 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     memBegin(shaderStateMemory);
 
     // Allocate the caches for the shaders being executed
-    if (surface != NULL)
+    // Spec 035: while a Bxdf governs the surface that runs is the substitute, but displacement and atmosphere shaders that pass messages read
+    // the Surface of the slot (RISpec 3.2 section 15.8): its locals are prepared, not run, in ACCESSOR_SURFACE and the substitute gets its own
+    float **substituteLocals = NULL;
+    if (plan.messageSurface != NULL) {
+        if (surface != NULL)
+            substituteLocals = libshader::groupPrepare(surface, shaderStateMemory, varying, numVertices);
+        locals[ACCESSOR_SURFACE] = libshader::groupPrepare(plan.messageSurface, shaderStateMemory, varying, numVertices);
+    }
+    else if (surface != NULL)
         locals[ACCESSOR_SURFACE] = libshader::groupPrepare(surface, shaderStateMemory, varying, numVertices);
     if (displacement != NULL)
         locals[ACCESSOR_DISPLACEMENT] = libshader::groupPrepare(displacement, shaderStateMemory, varying, numVertices);
@@ -1518,6 +1537,12 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         complete(numVertices, varying, usedParameters, currentAttributes, svc);
     }
 
+    // L, Cl and Ol are defined only inside illuminance (RISpec 3.2, table 12.1): outside it they read as zero, not as what the last point's
+    // lights left in the buffers (GitHub #236). Illuminance writes them for every point it runs a light for.
+    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_OL], 0, sizeof(float) * 3 * numVertices);
+
     // Save the memory here
     memBegin(threadMemory);
 
@@ -1551,9 +1576,15 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     if (displaceOnly == FALSE) {
 
         // Is there a surface shader ?
-        if (surface != NULL) {
+        if (plan.buildTrees) {
+            // spec 035: both / closures, or a Bxdf with a consumer (no surface runs, `surface` is null)
+            if (surface != NULL)
+                numShaded += numVertices;
+            openrender::shading::runSurfaceStep(*this, plan, surface, locals[ACCESSOR_SURFACE], threadMemory);
+        }
+        else if (surface != NULL) {
             numShaded += numVertices;
-            libshader::groupExecute(*this, surface, locals[ACCESSOR_SURFACE]);
+            libshader::groupExecute(*this, surface, plan.messageSurface != NULL ? substituteLocals : locals[ACCESSOR_SURFACE]);
         }
         else {
             // No surface shader eh, make up a color
@@ -1612,6 +1643,10 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         for (i = numVertices; i > 0; i--, opacity += 3)
             movvv(opacity, so);
     }
+
+    // Spec 035: hand the batch's closure trees to the consumer, before the batch's arena is released (a no-op without a plan that delivers)
+    if (plan.buildTrees)
+        openrender::shading::deliverClosures(*this, plan, g, threadMemory);
 
     // Restore the thread memory
     memEnd(threadMemory);
@@ -1681,6 +1716,7 @@ CShadingState *CShadingContext::newState() {
         newState->stats = &stats;
         newState->services = svc;
         newState->diffuseReady = FALSE;
+        newState->lightingSuppressed = 0;
         newState->pointKeys = new openrender::sampling::SampleKey[mgs * 3]();
         bytes += mgs * 3 * sizeof(openrender::sampling::SampleKey);
         newState->batchKey = 0;
@@ -2045,6 +2081,15 @@ inline bool hookSkippedByIf(const CShadingState *ss, int numActive) {
     return numActive == 0 && ss->numActive != 0;
 }
 
+// L and Cl of the shading state before a light runs (GitHub #236). A light's L is defined only inside illuminate/solar and its Cl
+// defaults to black (RISpec 3.2, section 12.2 and table 12.2), but the buffers hold whatever the last light or point left in them: a
+// light that reads L before its illuminate block (shadow("raytrace") does) or never sets Cl would see that. The light writes both
+// before anything of its own reads them, so a run that does is unchanged.
+inline void clearLightGlobals(float *const *varying, int numVertices) {
+    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+}
+
 } // namespace
 
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int inShadow, float **varying, CShaderInstance *cInstance) {
@@ -2052,6 +2097,11 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
 }
 
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance) {
+    // The lighting gate (spec 035, FR-019): a `closures` surface runs no light, classic or bound. Return before touching `lights`,
+    // `lightsExecuted` or the lighting cache.
+    if (lightingGateClosed())
+        return;
+
     CShadingState *ss = currentShadingState;
     int curLightingValid = ss->lightsExecuted;
     int runCat = abs(saveCat);
@@ -2117,6 +2167,7 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
                         iterateBoundAreaLight(light, areaInfo, numVertices, varying);
                     }
                     else {
+                        clearLightGlobals(varying, numVertices);
                         memBegin(shaderStateMemory);
                         ss->currentLightInstance = light;
                         ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices);
@@ -2198,6 +2249,7 @@ void CShadingContext::iterateBoundAreaLight(CShaderInstance *light, const openre
 
         // Run the light shader 0-D over the sampled points; the receiver's table and dimension come back at once
         CShadedLight *head = ss->lights;
+        clearLightGlobals(composite, numVertices); // the receiver's L and Cl: only the nine light-surface globals are replaced
         memBegin(shaderStateMemory);
         ss->varying = composite;
         ss->shadingDim = SHADING_0D;
@@ -2288,7 +2340,7 @@ void CShadingContext::callAmbient(float *result) {
                 Cl[0] = Cl[1] = Cl[2] = 0.0f;
             }
         }
-        if (!inShadow) {
+        if (!inShadow && !lightingGateClosed()) { // spec 035: the shared ambient gate check
             // The ambient lights run under this call's tags, like the others (GitHub #100)
             int numActive, numPassive;
             countsFromTags(tags, n, numActive, numPassive);
@@ -2296,6 +2348,7 @@ void CShadingContext::callAmbient(float *result) {
             for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
+                    clearLightGlobals(varying, n);
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, n);
@@ -2507,11 +2560,12 @@ void CShadingContext::prepareAmbient() {
                 Cl[0] = Cl[1] = Cl[2] = 0.0f;
             }
         }
-        if (!inShadow) {
+        if (!inShadow && !lightingGateClosed()) { // spec 035: the shared ambient gate check
             CShaderInstance *cInst = ss->currentShaderInstance;
             for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
+                    clearLightGlobals(ss->varying, ss->numVertices);
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, ss->varying, ss->numVertices);
@@ -3497,6 +3551,22 @@ void CShadingContext::jitTexture(float *dst, int sd, const char *name, bool colo
     }
 }
 
+bool CShadingContext::shadowLightState() {
+    const CShadingState *ss = currentShadingState;
+    if (ss != nullptr) {
+        if (ss->currentLight != nullptr)
+            return true; // inside a surface's illuminance loop: L is the loop's light
+        const CShaderInstance *running = ss->currentShaderInstance;
+        const CShader *description = running != nullptr ? running->shaderDescription() : nullptr;
+        if (description != nullptr && description->type == SL_LIGHTSOURCE)
+            return true; // inside a light: the photon hider runs lights outside iterateLights, so the shader's type is the test
+    }
+    static std::atomic<bool> s_warned{false};
+    if (!s_warned.exchange(true))
+        warning(CODE_BADTOKEN, "shadow(\"raytrace\") outside a light shader and outside illuminance has no light direction: it returns 0 (not shadowed)\n");
+    return false;
+}
+
 void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                                      const TJitParamList &pl, uint32_t callSite) {
     if (!name)
@@ -3541,6 +3611,19 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
     }
     else {
         memset(dDdu, 0, numVertices * 6 * sizeof(float));
+    }
+
+    // A traced shadow() with no light to trace toward answers 0 and builds no ray, reads no L (GitHub #236)
+    if (traced && shadow && !shadowLightState()) {
+        for (int v = 0; v < numRealVertices; ++v) {
+            if (tags && tags[v])
+                continue;
+            float *res = JIT_IDX(dst, sd, v);
+            res[0] = 0.0f;
+            if (color)
+                res[1] = res[2] = 0.0f;
+        }
+        return;
     }
 
     CTraceLocation *raysBase = nullptr;
@@ -3684,7 +3767,7 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
 void CShadingContext::jitTraceBatch(float *dst, int sd, const float *P, int sP,
                                     const float *D, int sD, const float *du, const float *dv,
                                     const float *Nrm, const float *time, int n, const int *tags,
-                                    const TJitParamList &pl, int probeOnly, bool isReflection, bool wantBoolean, uint32_t callSite) {
+                                    const TJitParamList &pl, int probeOnly, bool isReflection, uint32_t callSite) {
     const int numRealVertices = currentShadingState->numRealVertices;
     if (numRealVertices <= 0)
         return;
@@ -3765,7 +3848,7 @@ void CShadingContext::jitTraceBatch(float *dst, int sd, const float *P, int sP,
             traceTransmission(numRays, rays, probeOnly);
         for (int i = 0; i < numRays; i++, rays++) {
             if (sd == 1)
-                *rays->res = wantBoolean ? (rays->t < C_INFINITY ? 1.0f : 0.0f) : rays->t;
+                *rays->res = rays->t; // visibility(): the fraction unoccluded (traceTransmission's probe); trace(): the hit distance
             else
                 movvv(rays->res, rays->C);
         }
@@ -3801,25 +3884,25 @@ void CShadingContext::jitTraceBatch(float *dst, int sd, const float *P, int sP,
 void CShadingContext::jitVisibility(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                                     const float *du, const float *dv, const float *Nrm, const float *time,
                                     int n, const int *tags, const TJitParamList &pl, uint32_t callSite) {
-    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/TRUE, /*isReflection=*/false, /*wantBoolean=*/true, callSite);
+    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/TRUE, /*isReflection=*/false, callSite);
 }
 
 void CShadingContext::jitTransmission(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                                       const float *du, const float *dv, const float *Nrm, const float *time,
                                       int n, const int *tags, const TJitParamList &pl, uint32_t callSite) {
-    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/FALSE, /*isReflection=*/false, /*wantBoolean=*/false, callSite);
+    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/FALSE, /*isReflection=*/false, callSite);
 }
 
 void CShadingContext::jitTraceF(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                                 const float *du, const float *dv, const float *Nrm, const float *time,
                                 int n, const int *tags, const TJitParamList &pl, uint32_t callSite) {
-    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/TRUE, /*isReflection=*/true, /*wantBoolean=*/false, callSite);
+    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/TRUE, /*isReflection=*/true, callSite);
 }
 
 void CShadingContext::jitTraceC(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                                 const float *du, const float *dv, const float *Nrm, const float *time,
                                 int n, const int *tags, const TJitParamList &pl, uint32_t callSite) {
-    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/FALSE, /*isReflection=*/true, /*wantBoolean=*/false, callSite);
+    jitTraceBatch(dst, sd, P, sP, D, sD, du, dv, Nrm, time, n, tags, pl, /*probeOnly=*/FALSE, /*isReflection=*/true, callSite);
 }
 
 // =========================================================================
@@ -4840,6 +4923,22 @@ void CShadingContext::jitDebug(int n, const int *tags) {
 // wrappers share the exact same computation while each keeps its own control flow.
 bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &numActive, int &numPassive, const float *normalN, const float *time) {
     const int numRealVertices = currentShadingState->numRealVertices;
+
+    // The lighting gate (spec 035, FR-019), the other half of gatherHeaderBegin's: a sample count of 0 still runs the first iteration (the
+    // loop control is at the end of the body: gatherEndAdvance), so with the gate closed every active point takes the miss path with no
+    // ray traced: the body runs for no point and the else for all of them, which is gather() with every ray missed.
+    if (lightingGateClosed()) {
+        int numMisses = 0;
+        for (int i = 0; i < numRealVertices; ++i) {
+            if (tags[i] == 0)
+                ++numMisses;
+            ++tags[i];
+        }
+        numActive -= numMisses;
+        numPassive += numMisses;
+        lastGather->numMisses = numMisses;
+        return numActive == 0;
+    }
     CGatherRay *raysBase = lastGather->raysBase;
     CGatherRay **rays = (CGatherRay **)lastGather->raysStorage;
     const float temp = 1 / (float)(lastGather->numSamples);
@@ -4976,6 +5075,10 @@ bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, i
 // caller passes an already-bound CGatherLookup and fills the returned bundle's
 // outputs/nonShadeOutputs arrays (pre-allocated here) itself.
 CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut) {
+    // The lighting gate (spec 035, FR-019): the sample count becomes 0, so the body and the else run zero times, as gather(..., 0) does
+    if (lightingGateClosed())
+        samplesCount = 0;
+
     const int numVertices = currentShadingState->numVertices;
     CShadingScratch *scratch = &(currentShadingState->scratch);
 

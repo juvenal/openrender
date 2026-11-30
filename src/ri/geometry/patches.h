@@ -57,6 +57,9 @@ class CBilinearPatch : public CSurface {
         void sample(int, int, float **, float ***, unsigned int &) const;
         void interpolate(int, float **, float ***) const;
 
+        // Spec 054 (GitHub #224): the analytic intersection reports the patch mesh's global parameter (u * uMult + uOrg), sample() reads the patch's local one
+        void hitParameters(const CRay &, float &, float &) const;
+
         // Spec 057 phase 10: the exact quad sampler when the four corners are planar (and the patch claims no trim), else the tessellated table
         void collectEmitters(IRayContext &, CEmitterCollector &out);
 
@@ -171,6 +174,7 @@ class CPatchMesh : public CObject {
         void intersect(IRayContext &, CRay *);
         void dice(IDicer &rasterizer);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
+        int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)
 
         // Raw control-cage data for non-shading consumers (e.g. orender-wire's
         // wireframe extractor), which has no dicer to dice() through.
@@ -261,6 +265,7 @@ class CNURBSPatchMesh : public CObject {
         void intersect(IRayContext &, CRay *);
         void dice(IDicer &rasterizer);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
+        int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)
 
         // Raw control-cage data for non-shading consumers (e.g. orender-wire's
         // wireframe extractor), which has no dicer to dice() through.

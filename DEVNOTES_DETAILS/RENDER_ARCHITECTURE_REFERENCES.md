@@ -809,14 +809,14 @@ with the same meaning in every hider. Measured on master (2026-10-15):
 `rendererContext.cpp:2323`), so samples inside a micropolygon get
 interpolated values, not one flat value.
 
-054's design: camera hits are grouped per object per bucket; the hit region
-is diced with `estimateDicing`, its vertices shaded through the grid path,
-and each hit interpolates at its (u,v). Footprint √ShadingRate pixels. Cells
-larger than a pixel (ShadingRate > 1) need no cross-pixel bookkeeping because
-the grid lives on the object. Raytrace intersection tessellation is unchanged
-(displacement detail under raytrace stays a separate, later question).
-To verify at plan: bucket-independent dicing, cost for sparsely hit objects.
-Deferred REYES per-sample shading (§8.2) becomes a performance option only.
+054's design **as built** (spec 054, 2026-11): the raytrace hider shades a camera hit on the REYES grid of its surface, a *cell*. The layout of a surface (the leaves REYES would dice, with their divisions) is built once
+per frame by `dice()` against a capture dicer (`CCellDicer`) in an isolated shading state; each (leaf, time stratum) is shaded once, under a lock, through the one function REYES's own grid
+shading uses (`CHider::shadeGridVertices`, and for the 17 time strata `shadeGridStratum`), and a hit finds its cell from its surface parameters (`hitParameters`, `geometry/cellMap.h`) and interpolates the vertex outputs
+(bilinear, or the first corner under `ShadingInterpolation "constant"`). The filter footprint is `sqrt(ShadingRate)` pixels on every path. This replaced the sketch above (hits grouped per bucket and diced with `estimateDicing`):
+the layout lives on the surface, not on the bucket, so no cross-pixel bookkeeping and no bucket dependence were needed, and a sparsely hit object shades no more grids than REYES dices (`CellShade_SparseLargeObject`).
+Kinds with no dicing interface (implicit surfaces, DSO objects) and hits outside the layout fall back to per-hit shading with the footprint of `ShadingRate` (counted: `numCellFallbackHits`). The legacy `hits` value of
+`Option "shadingrate" "camerahits"` keeps one-hit-one-shading for one release. A frame that is not static for shading is shaded at 17 time strata (`frameShadingTime()`, decided once per frame), on the cells and on REYES.
+Raytrace intersection tessellation is unchanged (displacement detail under raytrace stays a separate, later question). Deferred REYES per-sample shading (§8.2) remains a performance option only.
 
 ### 8.2 Visibility buffer — ADAPT (chat 2a §7.2)
 
@@ -1053,7 +1053,7 @@ New-spec numbers (041–055) are provisional, confirmed at `specify`; the plan f
 | 030 hider/integrator registry | §1, §5.1–§5.3, §9, D2, D4, D8, D21, D28, D30 |
 | 033 shading-system-backends | §5.4 (`IShadingService`), D25 |
 | 034 shader-networks | D9, §11.1 |
-| 035 material interface + closure model | §2, §9, D13–D19 |
+| 035 material interface + closure model | §2, §9, D13–D19. Built: the closure tree and registry (closure ABI 1.0.0), the BSDF table and shared math, `closuremode`, the `Bxdf` statement and four built-in Bxdfs (Bxdf interface 1.0.0), IR-017/018/026. Moved to 036 (closure-capable surfaces, the `sl:` Bxdfs), 041 (the consumer) and 042 (IR-017, IR-018 and IR-026 retire with the integrator selection); see `DEVNOTES_DETAILS/CLOSURES.md` |
 | 036 RSL 2.0 layer 5 (closures) | §2.3, §2.7, §2.9, §3.1–§3.2, D14–D16 |
 | 037 plugin-abi-semver | §9, D7, D22 |
 | 039 sampling-foundation | §2.6 (`Sample2D`), §4.3, §8.1 |

@@ -575,3 +575,77 @@ Yes, by design and unchanged since before this spec. The test returns 77 (CTest 
 * Written: `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` (the developer guide), `docs/site/content/manual/reference/compiler-library.md` (the Hugo page), a "Compiler library (spec 043)" section of `DEVNOTES_DETAILS/OSHADER_UPDATES.md`, a "Versioned interfaces that are not plug-in families" section and the two new headers in the installed list of `DEVNOTES_DETAILS/PLUGIN_ABI.md`, `man/oshader.1` (`-std=`, `--diagnostics=json`, an EXIT STATUS section with 0, 1, 2, 3 and 255, `PPINC` and `OPENRENDER_DUMP_IR`), the `DEVNOTES.md` status row, `NEWS.md`, `ChangeLog.md` (both dated 2026-11-26 from the system clock) and `INSTALL.md`.
 * Not yet done of T130: `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` (DB-024's `oshader` edge count and the DB-019 note need archcheck's report, which is read on the tree after sync 2).
 * `specs/043-compiler-library/claude-md-draft.md` is written (gotcha 51; the numbers and the reference-change log in it are re-read in T137 and T138 after the closing runs, so T138 is not ticked).
+
+### T126, T127: sync 2 (no-commit merge of master f2239f76, in the working tree before this phase continued)
+
+* Brought in: specs 035 and 054 and the merges for GitHub #230, #235, #268, #269, #236, #234, #169 and #156 (722 files). The merge diff has **no change under `src/libshader/compiler/`, `src/oshader/`, `scriptFunctions.h`, `scriptOpcodes.h` or `shaders.sha256`**, so nothing was regenerated and no reference was captured: `LibShader_CompilerTableDrift`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_NoExitGrep` and `Compiler_NoExitCorpus` all pass on the merged tree (macOS). Conflicts the coordinator resolved keeping both sides: `NEWS.md`, `DEVNOTES.md`, `tests/CMakeLists.txt` (rslcompile next to closures and cellshading), `.specify/feature.json` (kept at 043). `CLAUDE.md` is master's (gotchas 1 to 50, sweep 847 entries); `claude-md-draft.md` is rebased on it (gotcha 51).
+* The base for the closing validation is therefore master f2239f76 plus the Phase 0 to 7 work of this branch.
+
+### T132: macOS build and the label runs after sync 2 (swap gate of 1 GiB checked before every job by a script, `-j4`)
+
+* `cmake --build build --config Release -j4`: exit 0, no compiler error; the 23 warnings are the linker notes that were there before the spec.
+* `-L architecture`: 47 of 47; `-L rslcompile`: 38 of 38 (`Compiler_DocPaths` and `Compiler_PackageConsumer` among them); `-L link`: 10 of 10; `-L plugin_abi`: 72 of 72; `-L libshader`: 30 of 30; the byte guards (`ShaderCompilerImmutability`, `Shaders_BytesUnchanged`, `Compiler_Bytes137`) pass.
+* archcheck (`-L architecture -V`): 2779 edges (1935 include, 844 link), 68 `CONSUMER` edges; `oshader` has one, `src/oshader/oshader.cpp -> src/libshader/compiler/public/RSLCompile.h`, down from 3 (DB-024 and DB-019 are updated in `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md`; no allowlist line was added or removed, `tests/architecture/allowlist.txt` is unchanged).
+
+### T134: macOS, the everyday run and the sweep (after sync 2)
+
+* `ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4`: **2286 of 2286 passed** (330 s), one test not run by its own rule (`LibShader_Format_rslo_lower_minor`, skipped by design: the supported `.rslo` minor is 0). Master's known intermittents did not recur; no new failure.
+* `ctest --test-dir build -L '^determinism-sweep$' -j2`: **847 of 847 passed** (619 s).
+
+### T133: the no-JIT check (SC-010; case (a): #16 and #201 are on the synced tree, the whole JIT-off tree is built)
+
+* macOS: `cmake -B build-nojit -S . -DOPENRENDER_ENABLE_JIT=OFF`, `cmake --build build-nojit -j4`: exit 0, no error (the new files are warning-clean with the JIT off, `-Werror` is on). `ctest --test-dir build-nojit -L rslcompile -j4`: **37 of 38**. `Compiler_Capabilities` reports no `slo` and passes; `Compiler_CapabilitiesStatic`, `Oshader_Transcript` (its `--jit` case against the no-JIT variant of the reference) and `Compiler_PackageConsumer` (the whole tree is built, so it runs) pass.
+* The one failure, on both platforms (Linux: GCC 13, `-DINSTALL_SELFCONTAINED=OFF`, `-j2`, the same 37 of 38): **`Compiler_Bytes137`**, `tests/rslcompile/test_phase3.cpp:374`: `EXPECT(compared > 1000)`. The count of compared routes is 556 of 556 (139 items x 4 routes, `.rslo` only): every route of the `.rslo` is byte-equal, and the test fails only because its coverage floor of 1000 assumes both formats (1,104 routes with the JIT). The floor is a defect of the test's expectation for a build with one format, not of the library. This is a change to an approved test; **it was submitted for approval and approved by the maintainer** (applied 2026-11-29): replace `EXPECT(compared > 1000)` by `EXPECT(compared > 500 * formats.size())` (the per-format floor stays 500, the JIT build still needs more than 1000, the no-JIT build more than 500; nothing is widened for a build that compares both formats). Applied exactly as approved (`EXPECT(compared > 500 * formats.size());` in place of `EXPECT(compared > 1000);`, `tests/rslcompile/test_phase3.cpp:374`); see "T133 and T135 after the approved test change" below.
+
+### T135: Linux (Ubuntu 24.04, GCC 13 `-Werror`, `-j2`, tree `openrender-043`, FHS; the tree was synced after sync 2)
+
+* `cmake --build build --config Release -j2`: exit 0, no error and no warning.
+* `-L architecture`: 47 of 47; `-L rslcompile`: 38 of 38; `-L link`: 10 of 10.
+* The everyday run `-LE 'determinism-sweep|gi_determinism_long' -j2`: **2285 of 2287 passed**, one skipped by its own rule (`LibShader_Format_rslo_lower_minor`); the two failures are `TextureTile_RenderByteIdentical` (GitHub #45, the expected Linux failure) and `Visual_sphere-texture3d-bake3d-reyes`, a segmentation fault of the intermittent texture3d `bake3d` crash (GitHub #122). The second one, re-run alone five times (`ctest -R '^Visual_sphere-texture3d-bake3d-reyes$'`), passed five times of five, so it is the known intermittent. No new failure. (`Total Test time` 978 s; the first attempt of this run was typed with a quoting error, rc 127, and ran nothing.)
+* The sweep `-L '^determinism-sweep$' -j2`: **847 of 847 passed** (1591 s).
+* The opt-in opposite-layout run on Linux (the build tree is FHS, so the scratch tree is the self-contained layout; the test keeps the name `Compiler_PackageConsumerFHS`): `-DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON`, `ctest -L '^rslcompile-package$' -j2`: passed, **722 s**; the option is back to OFF.
+* The no-JIT tree: see T133 (37 of 38, `Compiler_Bytes137`).
+
+### T136: the opt-in opposite-layout run after sync 2
+
+Sync 2 touched `src/ri/CMakeLists.txt` and `src/libshader/shading/CMakeLists.txt` (the install and the package), so the macOS run was repeated on the synced tree: `-DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON`, `ctest -L '^rslcompile-package$'`: **passed, 201 s** (the FHS scratch tree against the self-contained build tree), the option back to OFF. Phase 7's own edits touched documents only; `Compiler_PackageConsumer` (everyday layout) passes on both platforms on the synced tree. The Linux opposite-layout run is above.
+
+### T137: the success criteria
+
+Commands are ctest labels or names on the synced tree (`build`); "mac" is macOS (Apple clang, `-j4`), "linux" is Ubuntu 24.04, GCC 13 `-Werror`, `-j2`. The mutation column points at the phase section that records each test's mutation runs (the full list is in those sections; Phase 7 repeated none except `Compiler_DocPaths`).
+
+| SC | Test(s) and command | macOS | Linux | Mutation runs |
+|---|---|---|---|---|
+| SC-001 bytes, 137 shaders x 2 formats | `Compiler_Bytes137` (path and memory, in and out, equal to `oshader`, to `ShaderCompilerImmutability`'s reference and to `Shaders_BytesUnchanged`'s line); `-L rslcompile` | rslo 139 items, 556 of 556 routes; slo 137 items, 548 of 548 | the same | recorded in the Phase 1 and Phase 3 sections |
+| SC-002 consumer, installed package | `Compiler_PackageConsumer` (the build tree's layout, four ways, C17 and C++20, `.rslo` and `.slo`) and `Compiler_PackageConsumerFHS` (the opposite layout) | both pass (16 s; 201 s) | both pass (19 s; 722 s) | `-DMUTATE=empty-libdir`, `wrong-header`: both fail (Phase 6) |
+| SC-003 architecture | `-L architecture`; `Oshader_PublicApiOnly` | 47 of 47; allowlist unchanged; `oshader` 3 edges to 1 (the public header) | 47 of 47 | recorded in the Phase 4 section |
+| SC-004 order independence | `Compiler_OrderIndependence` | 411 of 411 equal per format | the same | recorded in the Phase 3 section |
+| SC-005 metadata | `Compiler_MetadataEqualsReader` (137 x 2 and two synthetic shaders, bit for bit), `Compiler_MetadataMirror` | 276 objects, 0 differences | the same | a dropped default and a member added to one side: both red (Phase 5) |
+| SC-006 no exit | `Compiler_NoExitCorpus`, `Compiler_NoExitGrep`, `Compiler_OutOfMemory` | pass | pass | recorded in the Phase 2 and Phase 3 sections |
+| SC-007 `oshader` unchanged | `Oshader_Transcript`, `Oshader_StdOption`, `Oshader_StdOptionRsl2`, `Oshader_DiagnosticsJson`, `Oshader_PreprocessExit2` | pass | pass | recorded in the Phase 0 and Phase 4 sections |
+| SC-008 memory | `Compiler_RepeatMemory`, `Compiler_RepeatMemoryFailing` | growth 224 KB (success), 32 KB (failing), against the 32,768 KB limit | 4 KB, 60 KB, against 66,560 KB | recorded in the Phase 3 section |
+| SC-009 API version and docs | `Compiler_ApiVersion`, `Compiler_DocPaths` | pass | pass | version 1.1.0 in a document; a nonexistent path: red (Phase 7) |
+| SC-010 JIT and no JIT | `Compiler_Capabilities`, `Compiler_CapabilitiesStatic`; the no-JIT tree | JIT on reports `slo`; JIT off reports none: no-JIT tree 38 of 38 after the approved per-format floor (T133) | the same: 38 of 38 | the first no-JIT run failed `Compiler_Bytes137`'s coverage floor (37 of 38); fixed by the approved per-format floor |
+| SC-011 names | `Link_RenameAliases`, `Link_InfoRuntimeNotCoLinked`, `Link_CompilerCoLink`, `Link_CompilerStaticCoLink`; `-L link` | 10 of 10 | 10 of 10 | `Link_CompilerCoLink` with `/usr/bin/true`: all four problems named, rc 1 (Phase 2) |
+| SC-012 nothing disabled, nothing widened | the everyday run `-LE 'determinism-sweep|gi_determinism_long'`; the sweep | 2286 of 2286; sweep 847 of 847 | 2285 of 2287 (#45 and the intermittent #122, which passed 5 of 5 alone); sweep 847 of 847 | no threshold, no test list changed; the reference log below |
+| SC-013 RISpec B.4 | `Compiler_PreprocessErrorsFail`, `Oshader_PreprocessExit2`, `Oshader_Transcript` | pass | pass | recorded in the Phase 4 section |
+
+The mutation rows other than those of Phases 5, 6 and 7 are as recorded in the phase sections above; none was repeated in Phase 7.
+
+**Reference-change log (SC-012, FR-030):** exactly the three recorded reviewed changes, each applied as proposed and approved: `src/libshader/tests/reference/macos/oshader_help.txt` (the two new option lines, in the no-argument and `--help` text, T092) and the `Oshader_Transcript` references for the two FR-032 cases (a missing `#include` and a `#error`: exit 0 to exit 2, no object, no "compiled" line), `tests/rslcompile/reference/macos/oshader_transcript.txt` (T093) and the Linux one (T099). No threshold was widened, no test disabled, no other reference changed or re-captured; `shaders.sha256` and `tests/shaders/references` are master's.
+
+**Test inventory added by spec 043** (besides the labels above): `PluginAbi_QuietVerdict`, `Common_ThreadDiagnosticSink`, `Compiler_ShadeopMessagesCaptured`, `Oshader_StdOption`, `Oshader_StdOptionRsl2` (a new test; `Oshader_StdOption` is unchanged), `Oshader_DiagnosticsJson`, `Compiler_OutOfMemory` (confirmed by the maintainer on 2026-11-23), `Oshader_PreprocessExit2`, `Compiler_RepeatMemoryFailing`, `Compiler_ApiStructSize`, `Compiler_NoGit`, `Compiler_Detection`, `Compiler_Rsl2Refused`, `Compiler_ForceRsl1`, `Compiler_MetadataEqualsReader`, `Compiler_MetadataMirror`, `Compiler_PackageConsumer`, `Compiler_PackageConsumerFHS` (opt-in), `Compiler_DocPaths`, and the `PluginAbi_InstallList` uniqueness rule. Approved tests changed for their stated purpose: `Compiler_CxxWrapper` (`detect()` answers a level, Phase 5), the four vacuous-pass checks retargeted at `libRSLCompile_internal` (T047a).
+
+**Interim items of Phases 2 and 3 and their removal:** `oshader` as an adapter over `ppRun` linking `libRSLCompile_internal` (Phase 2): removed in Phase 4 (it links `libRSLCompile` and `libRIBCommon` only, `Oshader_PublicApiOnly`); the interim pipeline's `tmpfile()` and `<out>.rslc-tmp` (Phase 2): removed in Phase 3 (memory streams, an atomic write in the final directory); the preprocessor's own `PPINC` and `/usr/include` (Phase 2): removed in Phase 3, `oshader` reads `PPINC`; memory input and output, detection and the metadata accessors answering `UNSUPPORTED` (Phase 2): implemented in Phases 3 and 5. Nothing interim remains in the tree.
+
+**SC-008 against the maintainer's number:** the limits (32,768 KB macOS, 66,560 KB Linux, `RSLC_REPEAT_GROWTH_KB`) are two times today's `oshader` growth (16 MB and 32 MB); the library's measured growth is 224 KB and 4 KB for 1,000 successful compiles and 32 and 60 KB for 1,000 failing ones, two orders of magnitude under, so the limits could be lowered; none was raised or lowered by this spec.
+
+### T133 and T135 after the approved test change (2026-11-29)
+
+The floor of `Compiler_Bytes137` is now per format: `EXPECT(compared > 500 * formats.size());`. With the JIT the test still requires more than 1000 compared routes (1,104 are compared); without it more than 500 (556). Approved by the maintainer on 2026-11-29, applied as written, nothing else of the test changed.
+
+* macOS (swap gate before each job, `-j4`): main tree rebuilt, `-L rslcompile` **38 of 38** (`Compiler_Bytes137` passes, JIT floor 1000); the no-JIT tree rebuilt, `-L rslcompile` **38 of 38** (`Compiler_Bytes137` passes, floor 500).
+* Linux (GCC 13 `-Werror`, `-j2`, tree `openrender-043`, synced): main tree rebuilt, `-L rslcompile` **38 of 38** (17 s); the no-JIT tree (`-DINSTALL_SELFCONTAINED=OFF -DOPENRENDER_ENABLE_JIT=OFF`) rebuilt, `-L rslcompile` **38 of 38** (15 s), `Compiler_PackageConsumer` included (case (a), the whole tree).
+* The change is logged in the reference-change log below as "test floor made per format (approved)": it is a test expectation, not a reference, a threshold of an image comparison or a disabled test.
+
+**Reference-change log, addition:** `tests/rslcompile/test_phase3.cpp:374`, test floor made per format (approved 2026-11-29): `compared > 1000` becomes `compared > 500 * formats.size()`. The JIT build's requirement is unchanged (more than 1000 routes); a build with one format requires more than 500.

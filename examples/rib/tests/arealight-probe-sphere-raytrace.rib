@@ -9,6 +9,7 @@
 #   pixel (1, 2): expected 0.559753880, tolerance 0.041273567 (4 sigma_1 / sqrt(8192), sigma_1 = 0.933914222)
 #   pixel (6, 5): expected 1.314523346, tolerance 0.105145751 (4 sigma_1 / sqrt(8192), sigma_1 = 2.379176753)
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

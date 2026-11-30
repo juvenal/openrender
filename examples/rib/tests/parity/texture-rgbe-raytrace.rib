@@ -7,6 +7,8 @@
 # on fix/texmake-photometric-tag) -- now registered via add_parity_test in
 # tests/visual/CMakeLists.txt.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: TextureTile_RenderByteIdentical compares the per-hit render byte for byte
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Display "texture-rgbe-raytrace.tif" "file" "rgba"
 Projection "perspective"

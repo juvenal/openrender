@@ -11,6 +11,7 @@
 # Expected, RGB (tolerance 0.0001 for fog, 1e-05 for a pass-through colour):
 #   hit pixel (5,4): (0.2, 0.6, 0.4)
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Option "shaderformat" "default" ["slo"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1

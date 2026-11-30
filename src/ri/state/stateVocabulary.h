@@ -53,6 +53,42 @@ enum class EAreaLightMode : uint8_t {
     Off
 };
 
+// The closure mode of the "closuremode" attribute and option (spec 035, FR-017). Unset means "no value at this level" (the next level
+// decides); the effective mode of an object is the attribute's, else the frame's scene mode, else Color. Must equal the mirror in
+// libshader/closures/closureMode.h (ClosureMode there); State_ClosureModeVocabularyMirror compares the two value for value.
+enum class EClosureMode : uint8_t {
+    Unset = 0,
+    Color = 1,
+    Both = 2,
+    Closures = 3
+};
+
+// The RIB spelling of a mode: "color", "both" or "closures"; nullptr for Unset (nothing to read back)
+inline const char *closureModeName(EClosureMode mode) {
+    switch (mode) {
+        case EClosureMode::Color: return "color";
+        case EClosureMode::Both: return "both";
+        case EClosureMode::Closures: return "closures";
+        case EClosureMode::Unset: break;
+    }
+    return nullptr;
+}
+
+// A mode from its RIB spelling; false (and `mode` untouched) for any other string. Unset has no spelling: it is the absence of the statement
+inline bool closureModeFromName(const char *name, EClosureMode &mode) {
+    if (name == nullptr)
+        return false;
+    if (strcmp(name, "color") == 0)
+        mode = EClosureMode::Color;
+    else if (strcmp(name, "both") == 0)
+        mode = EClosureMode::Both;
+    else if (strcmp(name, "closures") == 0)
+        mode = EClosureMode::Closures;
+    else
+        return false;
+    return true;
+}
+
 // The RIB spelling of a mode: "full", "fast" or "off"; nullptr for Unset (nothing to read back)
 inline const char *areaLightModeName(EAreaLightMode mode) {
     switch (mode) {
@@ -85,5 +121,32 @@ enum class EImageIOBackend : int {
     Legacy = 0,
     OIIO = 1
 };
+
+// How a raytrace camera hit is shaded (spec 054): Hits shades each hit on its own, Cells shades it on the REYES grid that contains it and interpolates
+// (Option "shadingrate" "camerahits"). The default is the one constant below; the flip phase changes that one line.
+enum class CameraHitShading : int {
+    Hits = 0,
+    Cells = 1
+};
+
+inline constexpr CameraHitShading kDefaultCameraHits = CameraHitShading::Cells; // the flip (spec 054 T129, maintainer 2026-11-28)
+
+// The RIB spelling: "hits" or "cells"
+inline const char *cameraHitShadingName(CameraHitShading mode) {
+    return mode == CameraHitShading::Cells ? "cells" : "hits";
+}
+
+// A value from its RIB spelling; false (and `mode` untouched) for any other string
+inline bool cameraHitShadingFromName(const char *name, CameraHitShading &mode) {
+    if (name == nullptr)
+        return false;
+    if (strcmp(name, "hits") == 0)
+        mode = CameraHitShading::Hits;
+    else if (strcmp(name, "cells") == 0)
+        mode = CameraHitShading::Cells;
+    else
+        return false;
+    return true;
+}
 
 #endif

@@ -93,6 +93,18 @@ The Option selects the library that decodes sources and bakes textures from that
 `MakeLatLongEnvironment`, `MakeCubeFaceEnvironment`) wins over it; `Display ... "oiio"` is the display driver. An unknown value reports
 `Unknown image backend "<name>" (expected "legacy" or "oiio")` and keeps the previous one. See [IMAGE_IO.md](IMAGE_IO.md).
 
+## Option "shadingrate" (spec 054)
+
+```
+Option "shadingrate" "string camerahits" [ "cells" ]   # default: a raytrace camera hit is shaded on its surface's REYES grid
+Option "shadingrate" "string camerahits" [ "hits" ]    # the legacy value, kept for one release: every hit shaded at its own point
+```
+
+The Option is read when the world block begins (`RiWorldBegin`, into `FrameParams::cameraHits`), is scoped like any option, round-trips through `ribOut` (written as
+the bare statement) and both spellings of the token declare it (`"string camerahits"` inline, or `camerahits` as a pre-declared parameter of `shadingrate`). A misspelt
+token is `CODE_BADTOKEN` (`Unknown shadingrate option: <token>`), an unknown value `CODE_RANGE` (`shadingrate camerahits: unknown value "<v>" (hits or cells)`); the
+setting is unchanged after either. Only the raytrace hider reads it. User documentation: `docs/site/content/manual/reference/hiders.md`.
+
 ## AreaLightSource and bound area lights (spec 057)
 
 `AreaLightSource name handle ...` makes a light and **binds** every primitive created while it is current: the geometry in its
@@ -137,8 +149,46 @@ AttributeEnd
   solid's region). The others (points, curves, implicit surfaces, DSO objects) are reported once per light and stay ordinary geometry. Displacement is not applied to an emitter.
   A bound light with no emitting geometry contributes nothing (one warning).
 - **Motion.** An emitter inside `MotionBegin` is sampled at the shutter time of the point being shaded (assumption A8). The raytrace hider gives every
-  pixel sample its own time, so a moving emitter is blurred there; reyes and zbuffer shade a surface once per key pose of that surface (`reyes.cpp`:
-  time 0, and time 1 for a moving grid), so a static receiver sees a moving emitter at its shutter-open pose (GitHub #196; `AreaLight_EmitterMotion`,
-  `AreaLight_EmitterMotion_GridTime`).
+  pixel sample its own time, so a moving emitter is blurred there. A frame with a moving emitter is not static for shading (`frameShadingTime()`, spec 054): with
+  `Option "shadingrate" "camerahits" "cells"` reyes and the raytrace cells shade every surface of the frame at 17 times, k / 16, so a static receiver sees the
+  emitter at every pose of the shutter on both (GitHub #196; `AreaLight_EmitterMotion_ShutterIntegrated`, `AreaLightProbe_EmitterMotion-reyes-cells_*`). With `hits`
+  reyes still shades a surface at the key poses of that surface only (time 0, and time 1 for a moving grid), so a static receiver sees a moving emitter at its
+  shutter-open pose (`AreaLight_EmitterMotion_GridTime`), and zbuffer always does (it shades at time 0 in every frame).
 - **Photons.** `Hider "photon"` emits a bound light's photons from points of its emitters, along the emitter's normal side; the
   photon map is not a parity subject.
+
+## `Bxdf` and `closuremode` (spec 035)
+
+```rib
+Option "shade" "string closuremode" [ "both" ]          # the scene's mode: color (the default), both or closures
+WorldBegin
+    AttributeBegin
+        Attribute "shade" "closuremode" [ "closures" ]   # the object's mode wins over the scene's
+        Bxdf "plastic" "float roughness" [ 0.2 ] "color specularcolor" [ 1 1 1 ]
+        Sphere 1 -1 1 360
+    AttributeEnd
+    Bxdf "dielectric" "glass1" "float ior" [ 1.5 ]       # an optional second string is the handle
+    Sphere 1 -1 1 360
+WorldEnd
+```
+
+- **`Bxdf "name" ["handle"] <parameter list>`** binds one of the built-in Bxdfs (`diffuse`, `plastic`, `conductor`, `dielectric`) in the
+  current attribute block. Of `Surface` and `Bxdf`, the one bound **last** governs the block; `AttributeEnd` brings back the enclosing
+  choice. The handle is optional. Without one, a first parameter whose value is a bare string must be written in brackets
+  (`"string x" ["y"]`), or the parser reads it as the handle (the `LightSource` rule). The statement draws nothing: it takes no instance key,
+  so no later shader's random stream changes.
+- **Not valid inside `ObjectBegin`/`ObjectEnd`** (RISpec 3.2 section 5.10: no shader assignment in an object definition): the statement is
+  refused as any out-of-block request, and `Surface` and `Attribute` there behave as before. An instance takes the binding current at
+  `ObjectInstance`.
+- **Names.** `sl:` and `osl:` are reserved for RSL 2.0 and OSL Bxdfs (specs 036, 049); an unknown name, a refused interface MAJOR and a
+  refusing parameter (a negative `plastic` `ior`, a `dielectric` `ior` of 0 or less) are errors that name the reason and leave the
+  binding unchanged. An unknown parameter (`Ka` is not a parameter) is skipped with an error; an out-of-range one is clamped with a
+  `CODE_RANGE` message. A `color` parameter follows `ColorSamples`.
+- **`Option`/`Attribute "shade" "string closuremode"`** takes `color` (today's behaviour), `both` or `closures`; a bad value is a
+  `CODE_RANGE` error and the previous value stays. The attribute wins over the option. A block, a `SolidBegin` and an `ObjectBegin` save and
+  restore it like any attribute.
+- **Interim behaviour** (until specs 036, 041 and 042). Shipped shaders are not closure capable, so under `both` or `closures` a surface
+  renders as `color`, with one warning per (shader, mode) per frame. A governing Bxdf with no consumer renders the default surface (the one
+  `WorldBegin` binds; the no-shader path when a `Surface` was given before `WorldBegin`), never a user `Surface`, with one warning per Bxdf
+  name per frame. See `CLOSURES.md`.
+- `ribOut` writes both statements at their positions; the Python and Lua helpers write `Bxdf` (see `BINDINGS_GUIDE.md`).

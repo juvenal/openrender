@@ -23,6 +23,7 @@
 #include <cstring>
 
 #include "emitterRegistry.h"
+#include "frameParams.h"
 #include "hiderIrradianceSampler.h"
 #include "rendererFrame.h"
 #include "rendererServicesImpl.h"
@@ -198,6 +199,9 @@ namespace {
     // not found (it inherits the next level)
     const char *const attributesAreaLightSamples = "arealight:samples";
     const char *const attributesAreaLightMode = "arealight:mode";
+
+    // Camera-hit shading (spec 054): option("shadingrate:camerahits"), the value the frame in progress was started with
+    const char *const optionsShadingRateCameraHits = "shadingrate:camerahits";
 
     const char *const attributesUser = "user:";
 
@@ -406,6 +410,9 @@ void CRendererServicesImpl::getAttribute(const openrender::shading::AttributeReq
                 if (const CEmitterRegistry *registry = frameEmitters())
                     if (const char *mode = areaLightModeName(registry->sceneMode()))
                         setModeName(answer, mode);
+            }
+            else if (strcmp(name, optionsShadingRateCameraHits) == 0) {
+                setModeName(answer, cameraHitShadingName(openrender::frameParams().cameraHits));
             }
             else if (strncmp(name, attributesUser, strlen(attributesUser)) == 0) {
                 CVariable *var;
