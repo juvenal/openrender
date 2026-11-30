@@ -144,8 +144,8 @@ static void test_syntax_error() {
 // ---------------------------------------------------------------------------
 // Test 4: successive compile() calls in the same process must not leak
 // flex's cached input-buffer state between files. CScriptContext::compile()
-// used to reassign the global `rsloin` (FILE*) without calling flex's own
-// rslorestart(), so a second compile() could still be scanning left-over
+// used to reassign the global `rslcin` (FILE*) without calling flex's own
+// rslcrestart(), so a second compile() could still be scanning left-over
 // bytes buffered from a PREVIOUS file whose parse ended early (e.g. on a
 // syntax error) -- producing parse errors that quote content from a
 // different source entirely. Found while adding GitHub #5's regression

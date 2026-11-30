@@ -240,7 +240,7 @@ add_test(NAME SceneInterface_ActiveContextAssignments
 # requirements the compile line carries but the target's INCLUDE_DIRECTORIES property does not).
 add_test(NAME Compiler_IncludeBoundary
     COMMAND ${CMAKE_COMMAND} ${OR038_COMMON}
-        "-DINCLUDE_DIRS=$<TARGET_PROPERTY:libshader_compiler_obj,INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:openrendercommon,INTERFACE_INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:openrendershadeop,INTERFACE_INCLUDE_DIRECTORIES>"
+        "-DINCLUDE_DIRS=$<TARGET_PROPERTY:libRSLCompile_core_obj,INCLUDE_DIRECTORIES>;$<$<TARGET_EXISTS:libRSLCompile_slo_obj>:$<TARGET_PROPERTY:libRSLCompile_slo_obj,INCLUDE_DIRECTORIES>>;$<TARGET_PROPERTY:openrendercommon,INTERFACE_INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:openrendershadeop,INTERFACE_INCLUDE_DIRECTORIES>"
         -DCOMPILER_DIR=${CMAKE_SOURCE_DIR}/src/libshader/compiler
         -DCOMPILER_BINARY_DIR=${CMAKE_BINARY_DIR}/src/libshader/compiler
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_compiler_include_boundary.cmake)

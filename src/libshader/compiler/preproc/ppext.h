@@ -29,6 +29,14 @@
  *	pp1.c
  */
 extern int preprocess(char *inFile, FILE *outFile, int argc, char **argv);
+/* Spec 043: the entry the compiler library uses. Runs preprocess() with fatal(), usage() and out_of_memory() ending the run
+ * through a longjmp instead of exit(), reports the error and warning counts, and releases the run's state (ppReset). Returns 0
+ * when the run completed (errors may have been counted), or the exit status the preprocessor ended it with (1: a fatal error). */
+extern void ppReset(void);
+extern void ppFreeMacros(void);
+extern void ppReport(int kind, const char *file, unsigned line, const char *message, const char *text);
+extern _Noreturn void ppAbort(int status);
+extern void rslcLegacyReport(int kind, const char *text); /* api/diagnostics.cpp: prints text and a newline */
 extern char *getnext(char *cp, int *argc, char ***argv, int swvalid);
 extern void init(void);
 extern _Noreturn void usage(int v);

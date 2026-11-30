@@ -1,0 +1,26 @@
+# Compiler_NoExitGrep allow-list (spec 043, tasks.md T069): "<file glob> | <regex>[ | optional]", matched against the ORIGINAL text of a
+# line (never a line number); the glob is matched against the path relative to the scan root. An entry whose file exists and which
+# matches nothing is stale and fails the test, unless it is marked optional.
+
+# flex's skeleton (lex.rslc.cpp, generated): the default streams of a lexer whose input the library always sets, and the fatal-error
+# handler that rslo.l's YY_FATAL_ERROR override never calls (kept alive by one function pointer, rslo.l)
+lex.rslc.cpp | yyin = stdin;
+lex.rslc.cpp | yyout = stdout;
+lex.rslc.cpp | fprintf\( stderr, "%s\\n", msg \)
+lex.rslc.cpp | exit\( YY_EXIT_FAILURE \)
+
+# bison's skeleton (rslc_generated.cpp, generated): the YYDEBUG tracing, compiled out (YYDEBUG is 0)
+rslc_generated.cpp | YYFPRINTF \(stderr
+rslc_generated.cpp | YYDPRINTF \(\(stderr
+rslc_generated.cpp | yy_symbol_print \(stderr
+
+# the one legacy text-rendering helper (api/diagnostics.cpp): internal, unexported, called only by the internal default sink and by the
+# preprocessor's legacy fallback; nothing in the shared library's exports reaches it
+api/diagnostics.cpp | FILE \*stream = .*(stdout|stderr)
+
+# the preprocessor writes the preprocessed text to the stream the caller handed to ppRun (Output), never to stdout
+preproc/pp3.c | putc\(.*, Output\)
+preproc/pp4.c | putc\(.*Output\)
+
+# the legacy helper's own stream writes (the second is the preprocessor's legacy fallback, rslcLegacyReport)
+api/diagnostics.cpp | (fputs|fputc)\(.*stream\)

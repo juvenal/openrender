@@ -21,12 +21,16 @@ set_tests_properties(Common_VariableDeclarations PROPERTIES TIMEOUT 60 LABELS "c
 # time; a target that is not built (openexr without OpenEXR, the platform's
 # other framebuffer flavour) expands to an empty entry the script skips.
 set(_common_images "")
-foreach(_t ribRender ribVector ribOut libshader_shading libshader_compiler libshader_runtime
+foreach(_t ribRender ribVector ribOut libshader_shading libRSLCompile libshader_runtime
            file framebuffer rgbe openexr
            orender oshader otexmake precomp sloinfo test_common_variables
            test_common_diagnostics test_common_crosslib test_common_crosslib_static)
     list(APPEND _common_images "$<$<TARGET_EXISTS:${_t}>:$<TARGET_FILE:${_t}>>")
 endforeach()
+# spec 043: libRSLCompile exports only orRslc*, so it cannot show a second definer; the compiler's own objects are read in the
+# internal archive (hidden definitions, read with nm -gUm on macOS). The target always exists: no TARGET_EXISTS guard, a missing
+# one fails the generate step instead of dropping out of the scan.
+list(APPEND _common_images "$<TARGET_FILE:libRSLCompile_internal>")
 add_test(NAME Common_StateOwnership
     COMMAND ${CMAKE_COMMAND}
         "-DIMAGES=${_common_images}"
@@ -138,3 +142,19 @@ target_include_directories(test_common_process_escapes PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(test_common_process_escapes PRIVATE openrendercommon)
 add_test(NAME Common_ProcessEscapes COMMAND test_common_process_escapes)
 set_tests_properties(Common_ProcessEscapes PROPERTIES TIMEOUT 60 LABELS "common;unit")
+
+# --- Spec 043 (Phase 2, T048/T049): the quiet version check and the thread-local diagnostic sink ----------------------------------
+# Written red first (compile failure: EPluginReport and installThreadDiagnosticSink did not exist); T051 made them green.
+add_executable(test_plugin_quiet_verdict test_plugin_quiet_verdict.cpp)
+target_compile_features(test_plugin_quiet_verdict PRIVATE cxx_std_20)
+target_include_directories(test_plugin_quiet_verdict PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_plugin_quiet_verdict PRIVATE openrendercommon)
+add_test(NAME PluginAbi_QuietVerdict COMMAND test_plugin_quiet_verdict)
+set_tests_properties(PluginAbi_QuietVerdict PROPERTIES TIMEOUT 60 LABELS "plugin_abi;common;unit")
+
+add_executable(test_thread_diagnostic_sink test_thread_diagnostic_sink.cpp)
+target_compile_features(test_thread_diagnostic_sink PRIVATE cxx_std_20)
+target_include_directories(test_thread_diagnostic_sink PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_thread_diagnostic_sink PRIVATE openrendercommon Threads::Threads)
+add_test(NAME Common_ThreadDiagnosticSink COMMAND test_thread_diagnostic_sink)
+set_tests_properties(Common_ThreadDiagnosticSink PROPERTIES TIMEOUT 60 LABELS "common;unit")

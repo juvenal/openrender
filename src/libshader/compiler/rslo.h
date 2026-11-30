@@ -82,6 +82,18 @@ class CFunction;          // CFunction class
 class CFunctionPrototype; // A function prototype
 class CScriptContext;     // The main shader context. Holds everything
 
+namespace rslcapi {
+    class IDiagSink;    // api/diagnostics.h
+    struct SShaderFacts; // api/metadata.h
+}
+
+// Thrown by CScriptContext::fatal() (spec 043, FR-019): the compile is over, no object exists, and the caller's next compile
+// starts clean. It replaces the exit(-1) the compiler used to end the process with. Carries nothing: the diagnostic was recorded.
+struct CCompileAbort {};
+
+// The lexer's fatal error (flex's YY_FATAL_ERROR is overridden to call this): records a diagnostic and throws CCompileAbort.
+[[noreturn]] void rslcLexFatal(const char *message);
+
 // Bit position definitions for the settings field of the CScriptContext
 constexpr int COMPILER_SUPPRESS_WARNINGS = 1;
 constexpr int COMPILER_SUPPRESS_ERRORS = 2;
@@ -314,6 +326,8 @@ class CScriptContext {
         CFunctionPrototype *addBuiltInFunction(const char *, const char *, int, int nonuniform = FALSE);
         void addGlobalVariable(const char *, int, int);
         int compile(FILE *, char *outName = nullptr); // All mighty compile function
+        void construct(int settings);                 // The constructor's work (a failure there releases what was built: destroyMembers)
+        void destroyMembers();                        // The destructor's work, null-safe
 
         // The following two functions are
         // used to search the context for a function
@@ -335,20 +349,38 @@ class CScriptContext {
 
         CFunction *popFunction(); // Pop the topmost function in the function stack
 
-        void uniformParameters();        // Make all the parameters uniform
-        void restoreParameters();        // Restore all the parameters to their original types
-        void generateCode(const char *); // Prints the generated code into a stream
+        void uniformParameters();                 // Make all the parameters uniform
+        void restoreParameters();                 // Restore all the parameters to their original types
+        void generateCode(const char *);          // Prints the generated code into a file (nothing is created when the compile has errors)
+        void generateCode(FILE *);                // Prints the generated code into a stream the caller owns (ignored when emitJIT: the IR is retained)
+        int compileToStream(FILE *in, FILE *out); // compile(), writing the .rslo text to `out`; FALSE (nothing written) on errors
+        bool prepareCode();                       // The checks and the variable collection that precede the output; false when the compile has errors
+        void writeCode(FILE *out);                // The output proper (generateCode's second half)
 
         void enumerateDso(const char *); // Find a DSO and add it into the library
 
         void error(const char *, ...);              // Compiler error
         void warning(const char *, ...);            // Compiler warning
-        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error
-        void fatalbailout();                        // Fatal compiler error, standard error message
+        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error: records the diagnostic and throws CCompileAbort
+        [[noreturn]] void fatalbailout();           // Fatal compiler error, standard error message
+
+        // The same with the diagnostic category named (OrRslcCategory: OR_RSLC_CATEGORY_SYNTAX for the lexer and parser, ...IO for
+        // a file that cannot be written); error() and warning() are the semantic ones.
+        void errorCat(int category, const char *, ...);
+        void warningCat(int category, const char *, ...);
 
         void desire(int); // Desire a particular type
         int undesire();   // Return back to the previous desired type
         int desired();    // Return the desired type
+
+        // Where diagnostics go (spec 043). nullptr is the legacy sink, which prints each record as the compiler always did, so every
+        // internal user keeps its output; the API installs a collector.
+        rslcapi::IDiagSink *diagSink = nullptr;
+        // FR-032: the preprocessor reported an error. The source is still parsed (every diagnostic is produced) but no object is written.
+        bool suppressObject = false;
+        // Record the IR pass trace (OR_RSLC_FLAG_DUMP_IR); the OPENRENDER_DUMP_IR environment variable still turns it on until
+        // Phase 3 removes the environment read.
+        bool dumpIR = false;
 
         int compileError;       // The number of compiler errors
         int compileWarning;     // The number of compiler warnings
@@ -414,6 +446,10 @@ class CScriptContext {
         // the optimized IRModule in lastCompiledModule so the caller can emit .slo.
         bool emitJIT = false;
         std::unique_ptr<IRModule> lastCompiledModule; // populated when emitJIT == true
+
+        // Spec 043 (FR-022): when set, writeCode() records the shader's parameters here at the moment it prints the .rslo "#!parameters:" section, the
+        // state both formats describe (a later pass makes the parameters uniform and restores them, so the facts are not read from the finished context).
+        rslcapi::SShaderFacts *factsOut = nullptr;
 };
 
 // thread_local: each compiler thread owns its own context pointer.

@@ -13,7 +13,8 @@
 #     openRender::RSLInfo         shader metadata and the .rslo inspection reader, rslo.h
 #                                 (formerly shader_runtime, kept as an alias for one release);
 #                                 never linked into a program together with RSLRuntime
-#     openRender::shader_compiler RSL compiler
+#     openRender::RSLCompile      RSL compiler library (spec 043; formerly shader_compiler,
+#                                 kept as an alias for one release)
 #     openRender::RIBShadeop      shader DSO operands (spec 037): scanning, the
 #                                 version check, the declaration parser and the
 #                                 per-thread state of shadeop modules; the
@@ -27,7 +28,8 @@
 #            Threads@OPENRENDER_CONFIG_OPENEXR_NOTE@)
 #     openRender::RIBRender_static, RIBVector_static, RIBOut_static,
 #     RSLInfo_static (formerly shader_runtime_static, kept as an alias),
-#     shader_compiler_static, RIBShadeop_static, and
+#     RSLCompile_static (.rslo only; links the shared RIBCommon and RIBShadeop;
+#     formerly shader_compiler_static, kept as an alias), RIBShadeop_static, and
 #     openRender::RIBCommon_static (the common archive the fully static
 #     archives depend on; linked automatically, exactly once).
 #     RIBRender_static links the SHARED openRender::RIBCommon instead, because
@@ -56,6 +58,10 @@ if(NOT TARGET openRender::shader_shading AND TARGET openRender::RSLRuntime)
 endif()
 if(NOT TARGET openRender::shader_runtime AND TARGET openRender::RSLInfo)
     add_library(openRender::shader_runtime ALIAS openRender::RSLInfo)
+endif()
+# spec 043: the compiler library
+if(NOT TARGET openRender::shader_compiler AND TARGET openRender::RSLCompile)
+    add_library(openRender::shader_compiler ALIAS openRender::RSLCompile)
 endif()
 
 # ---- Static component ------------------------------------------------------
@@ -92,6 +98,10 @@ else()
     # The old name of RSLInfo_static, kept for one release (it exists only with the Static component)
     if(NOT TARGET openRender::shader_runtime_static AND TARGET openRender::RSLInfo_static)
         add_library(openRender::shader_runtime_static ALIAS openRender::RSLInfo_static)
+    endif()
+    # The old name of RSLCompile_static (spec 043)
+    if(NOT TARGET openRender::shader_compiler_static AND TARGET openRender::RSLCompile_static)
+        add_library(openRender::shader_compiler_static ALIAS openRender::RSLCompile_static)
     endif()
 endif()
 unset(_openRender_static_missing)

@@ -1,0 +1,17 @@
+Proposed change of the approved test tests/rslcompile/test_cxx_wrapper.cpp (Compiler_CxxWrapper), lines 58-63. NOT APPLIED: it awaits the
+maintainer's approval. The Phase 2 test asserted the placeholder that its own comment names ("memory input and output are Phase 3");
+Phase 3 makes the memory compile work, so the placeholder assertion is the one thing in that test that flips. Nothing else of the test changes;
+detect stays a refusal until Phase 5.
+
+--- a/tests/rslcompile/test_cxx_wrapper.cpp
++++ b/tests/rslcompile/test_cxx_wrapper.cpp
+@@
+-    // memory input and output are Phase 3: a refusal as a value, never an exception
++    // memory input and output (Phase 3): the object is in the result; language detection is a refusal as a value until Phase 5
+     Result memory = session.compileMemory("surface s() { Ci = 1; Oi = 1; }", "mem.sl");
+-    EXPECT(memory.status() == OR_STATUS_UNSUPPORTED);
+-    EXPECT(memory.object().empty());
++    EXPECT(memory.status() == OR_STATUS_OK);
++    EXPECT(!memory.object().empty());
+     auto detected = session.detect("surface s() { Ci = 1; Oi = 1; }", "mem.sl");
+     EXPECT(detected.second.status() == OR_STATUS_UNSUPPORTED);

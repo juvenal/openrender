@@ -1,0 +1,10 @@
+# Linux version script of libRSLCompile (spec 043, FR-026): the same list as exports.txt. Hidden visibility and --exclude-libs hide the
+# compiler's own code and the static LLVM archives, but libstdc++ marks its templates visible, so the weak std:: instantiations the
+# compiler uses (hash tables, strings) would still be exported; only the C API is global here, everything else is local
+# (Compiler_SymbolTable). This is the fallback research R4 names for hidden visibility alone.
+{
+    global:
+        orRslc*;
+    local:
+        *;
+};

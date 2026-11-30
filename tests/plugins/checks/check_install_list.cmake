@@ -10,6 +10,9 @@
 #   * DISPLAY_PLUGIN_GUIDE.md names only headers of the list in its #include lines (by the file name an
 #     installed header has, with no directory in front of it);
 #   * file_base.h is in neither document: it is an in-tree helper of the in-tree file drivers (FR-026).
+# Spec 043 (FR-004, tasks T115): no two installed headers share a file name ignoring case (every header is included by file name alone, and a
+# case-insensitive file system installs "RSLO.h" over "rslo.h"); the compiler's public header may never share the inspection API's name rslo.h.
+# -DMUTATE_DUP=<name> appends a name to the list (the mutation run: -DMUTATE_DUP=RSLO.h must fail).
 # Red on the starting tree: src/libshader/runtime installs rslo.h and src/display/file installs file_base.h, which the
 # list does not name; INSTALL_ARTIFACTS.md names file_base.h and lacks orplugin.h and orplugin.hpp; the guide
 # includes ri/dsply.h and file/file_base.h.
@@ -17,6 +20,20 @@ cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in script mode, whatever the
 
 string(REPLACE "|" ";" _list "${HEADERS}")
 set(_failures "")
+
+# --- one file name, once, ignoring case ---
+set(_unique_names ${_list})
+if(MUTATE_DUP)
+    list(APPEND _unique_names "${MUTATE_DUP}")
+endif()
+set(_seen_lower "")
+foreach(_n IN LISTS _unique_names)
+    string(TOLOWER "${_n}" _lower)
+    if(_lower IN_LIST _seen_lower)
+        list(APPEND _failures "the installed header list names ${_n} twice (file names are compared ignoring case, and rslo.h is the inspection API's)")
+    endif()
+    list(APPEND _seen_lower "${_lower}")
+endforeach()
 
 # --- the install rules ---
 # not "${SOURCE_DIR}/CMakeLists.txt" in GLOB_RECURSE: that recurses into the build directories, where the nested

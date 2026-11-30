@@ -205,10 +205,12 @@ void pragmsg(int dummy, int no_flag, const char *name) {
     (void)no_flag;
     (void)name;
     char msgbuf[MESSAGEBUFSIZE];
+    char text[MESSAGEBUFSIZE + FILENAMESIZE + 48];
+    const char *file = Filelevel >= 0 && Filestack[Filelevel] != NULL ? Filestack[Filelevel]->f_name : Mainfile;
+    const char *message = readline(msgbuf, MESSAGEBUFSIZE, GT_STR, FALSE);
 
-    printf("%s(%u): MESSAGE: %s\n",
-           Filestack[Filelevel >= 0 ? Filelevel : 0]->f_name, LLine,
-           readline(msgbuf, MESSAGEBUFSIZE, GT_STR, FALSE));
+    snprintf(text, sizeof(text), "%s(%u): MESSAGE: %s", file, (unsigned)LLine, message);
+    ppReport(PPK_MESSAGE, file, (unsigned)LLine, message, text);
 }
 
 /************************************************************************/
