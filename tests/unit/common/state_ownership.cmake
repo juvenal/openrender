@@ -9,6 +9,11 @@
 #   Linux : nm -D --defined-only <image>; in an executable, a definition backed
 #           by an R_*_COPY relocation (PIE copy of library data) is a
 #           reference, not a definition.
+#   A static archive (spec 043, libRSLCompile_internal: the compiler's objects, compiled with hidden
+#   visibility, which a shared image would not export) is read with `nm -gUm` on macOS (it also lists
+#   "private external" definitions) and `nm -g --defined-only` on Linux (which lists hidden globals).
+#
+# An image from which nm reads no symbol at all is a FATAL_ERROR, never a pass (CLAUDE.md gotcha 43).
 #
 # Usage: cmake -DIMAGES=<a;b;...> -DCOMMON=<libRIBCommon> -DOWNED=<file>
 #              [-DTOKENS_FROM=<ri.h>] [-DEXCLUDE=<a;b;...>] -P state_ownership.cmake
@@ -58,17 +63,32 @@ foreach(image IN LISTS IMAGES)
     if(NOT EXISTS "${image}")
         message(FATAL_ERROR "state_ownership: image not built: ${image}")
     endif()
-    if(CMAKE_HOST_APPLE)
+    set(is_archive FALSE)
+    if(image MATCHES "\\.a$")
+        set(is_archive TRUE)
+    endif()
+    if(CMAKE_HOST_APPLE AND is_archive)
+        execute_process(COMMAND nm -gUm "${image}" OUTPUT_VARIABLE out ERROR_QUIET RESULT_VARIABLE rc)
+        # "<addr> (<segment>,<section>) [weak ][private ]external <name>" -> "<addr> T <name>", read as a definition below
+        string(REGEX REPLACE "([0-9a-fA-F]+) \\([^)]*\\) (weak )?(private )?external " "\\1 T " out "${out}")
+    elseif(CMAKE_HOST_APPLE)
         execute_process(COMMAND nm -gU "${image}" OUTPUT_VARIABLE out ERROR_QUIET RESULT_VARIABLE rc)
+    elseif(is_archive)
+        execute_process(COMMAND nm -g --defined-only "${image}" OUTPUT_VARIABLE out ERROR_QUIET RESULT_VARIABLE rc)
     else()
         execute_process(COMMAND nm -D --defined-only "${image}" OUTPUT_VARIABLE out ERROR_QUIET RESULT_VARIABLE rc)
     endif()
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "state_ownership: nm failed on ${image}")
     endif()
+    string(REGEX MATCHALL "(^|\n)[0-9a-fA-F]+ [A-Za-z] [^\n]+" nm_symbol_lines "${out}")
+    list(LENGTH nm_symbol_lines nm_symbol_count)
+    if(nm_symbol_count EQUAL 0)
+        message(FATAL_ERROR "state_ownership: nm read no symbol from ${image}: an empty input proves nothing")
+    endif()
 
     set(copies "")
-    if(NOT CMAKE_HOST_APPLE)
+    if(NOT CMAKE_HOST_APPLE AND NOT is_archive)
         execute_process(COMMAND readelf -rW "${image}" OUTPUT_VARIABLE rel ERROR_QUIET)
         # "<offset> <info> R_X86_64_COPY <value> <name>[@VERSION] + <addend>":
         # take the name after the value; the line's last field is the addend.

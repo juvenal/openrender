@@ -1,0 +1,10 @@
+### oshader -d debug -o <SCRATCH>/out.rslo shaders/cel.sl (SHADERS_INCLUDE=shaders/includes): exit 0
+--- stdout
+--- stderr
+Compiling cel.sl
+... compiled out.rslo
+### ORENDER_INSTR_LEVEL=debug oshader -d debug -o <SCRATCH>/out.rslo shaders/cel.sl (SHADERS_INCLUDE=shaders/includes): exit 0
+--- stdout
+--- stderr
+Compiling cel.sl
+... compiled out.rslo

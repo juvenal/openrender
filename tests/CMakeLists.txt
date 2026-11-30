@@ -110,6 +110,8 @@ add_subdirectory(unit/registry)         # spec 030: hider and integrator registr
 option(OPENRENDER_057_RED_TESTS "Spec 057: configure arealight tests that are red until their phase (none is behind this option now)" OFF)
 
 add_subdirectory(arealight)             # spec 057: area-light geometry (every test registered; nothing is behind OPENRENDER_057_RED_TESTS now)
+add_subdirectory(rslcompile)            # spec 043: the shader compiler library (Phase 0: the oshader transcript guard and its captures)
+
 # Spec 035 (closure tree and BSDF): the same red-first convention. A new compiled test that cannot compile yet lives in its own executable
 # inside `if(OPENRENDER_035_RED_TESTS)` in tests/closures/CMakeLists.txt; the option is ON only in a red-evidence configure (and by
 # hand), then back OFF.

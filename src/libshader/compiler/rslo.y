@@ -72,10 +72,11 @@
 #include	"common/global.h"
 #include	"common/os.h"
 #include	"opcodes.h"
+#include	"public/RSLCompile.h"
 #include	"rslo.h"
 
-	void				rsloerror(const char *);			// Forward definition for stupid yacc
-	int					rslolex(void );					// Forward definition for stupid yacc
+	void				rslcerror(const char *);			// Forward definition for stupid yacc
+	int					rslclex(void );					// Forward definition for stupid yacc
 														
 //////////////////////////////////////////////////////////////////////////
 // Here's the only global CVariable
@@ -2823,64 +2824,86 @@ rsloFunctionCallParameters:
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wnull-dereference"
-#include	"lex.rslo.cpp"
+#include	"lex.rslc.cpp"
 #pragma GCC diagnostic pop
 
 
 
-int	CScriptContext::compile(FILE *in,char *outName) {
+// Parses the source (the scanner reads `in`) and tells whether code is to be generated: no error, no preprocessor error (FR-032).
+// The scanner's buffer is released before returning, whether the parse succeeds, fails or is ended by a fatal error (the exception unwinds
+// through here), so the next compile in the process starts clean (spec 043, FR-019; gotcha 20's precedent).
+static bool	parseSource(CScriptContext *self, FILE *in) {
 
-	rslo = this;
+	rslo = self;
 
-	rsloin	=	in;
+	rslcin	=	in;
 
 	// flex's generated scanner caches its input buffer across calls in the
 	// same process (rslo* are non-reentrant globals, not CScriptContext
-	// members) -- a bare `rsloin = in;` reassignment does not discard it.
+	// members) -- a bare `rslcin = in;` reassignment does not discard it.
 	// Without this, a second compile() call in one process can still be
 	// scanning left-over bytes buffered from a PREVIOUS file (e.g. one
 	// whose parse ended early on error), producing parse errors that quote
-	// content from a different source entirely. rslorestart() is flex's
+	// content from a different source entirely. rslcrestart() is flex's
 	// own reset for exactly this: it (re)creates the current buffer if
 	// needed and reinitializes it from `in`, discarding any stale bytes.
-	rslorestart(in);
+	rslcrestart(in);
 
-	rsloparse();
+	struct SLexRelease {
+		~SLexRelease() { rslclex_destroy(); }
+	} lexRelease;
+
+	rslcparse();
 
 	// Must have exactly one main shader function
 	if (!rslo->shaderType)
 		rslo->error("Shader file missing main shader body\n");
 
-	if (compileError == 0) {
-		char		*tmp;
+	// FR-032: a preprocessor error fails the compile; the source was parsed to the end so every diagnostic exists, but no object is written
+	return self->compileError == 0 && !self->suppressObject;
+}
 
-		if (outName == nullptr) {
-			// If there's no compile error, dump the compiled code
-			tmp	=	new char[strlen(rslo->shaderName)+6];
+int	CScriptContext::compile(FILE *in,char *outName) {
+	if (!parseSource(this, in))
+		return FALSE;
 
-			strcpy(tmp,rslo->shaderName);
-			if (rslo->legacyRSLObjectExt)
-				strcat(tmp,".sdr");
-			else
-				strcat(tmp,".rslo");
-		} else {
-			tmp	=	outName;
-		}
+	char		*tmp;
 
-		rslo->generateCode(tmp);
+	if (outName == nullptr) {
+		// If there's no compile error, dump the compiled code
+		tmp	=	new char[strlen(rslo->shaderName)+6];
 
-		if (tmp != outName) delete [] tmp;
-
-		return TRUE;
+		strcpy(tmp,rslo->shaderName);
+		if (rslo->legacyRSLObjectExt)
+			strcat(tmp,".sdr");
+		else
+			strcat(tmp,".rslo");
+	} else {
+		tmp	=	outName;
 	}
-	return FALSE;
+
+	rslo->generateCode(tmp);
+
+	if (tmp != outName) delete [] tmp;
+
+	return TRUE;
+}
+
+// The stream entry (spec 043): the same compile, the .rslo text to a stream the caller owns; no file is named or created.
+int	CScriptContext::compileToStream(FILE *in,FILE *out) {
+	if (!parseSource(this, in))
+		return FALSE;
+
+	rslo->generateCode(out);
+
+	return TRUE;
 }
 
 
-void	rsloerror(const char *) {
-	if (rslotext && rslotext[0])
-		rslo->error("Parse error before '%s'\n",rslotext);
+void	rslcerror(const char *) {
+	if (rslctext && rslctext[0])
+		rslo->errorCat(OR_RSLC_CATEGORY_SYNTAX, "Parse error before '%s'\n",rslctext);
 	else
-		rslo->error("Parse error\n");
+		rslo->errorCat(OR_RSLC_CATEGORY_SYNTAX, "Parse error\n");
 }
 

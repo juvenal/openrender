@@ -95,6 +95,11 @@ class CDiagnosticSink {
 // previously installed one, which the caller restores when it is done.
 CDiagnosticSink *installDiagnosticSink(CDiagnosticSink *sink);
 
+// Installs a sink for the CALLING THREAD only (spec 043, O-10) and returns the thread's previous one. A diagnostic raised on this thread
+// goes to the thread's sink before the process sink; other threads are unaffected; nullptr restores the process sink for this thread.
+// For a library that must capture the messages of one compile without taking over the process.
+CDiagnosticSink *installThreadDiagnosticSink(CDiagnosticSink *sink);
+
 // The default rules, those of RiErrorPrint: severe -> stderr then exit(-1);
 // error -> stderr; warning -> stdout; info -> stdout only at INFO verbosity
 // or more.

@@ -33,9 +33,23 @@ foreach(_lib IN LISTS _libs)
     # -g: external symbols only. Both macOS and GNU nm print "<address> <type> <name>"; the
     # address column is blank for undefined symbols, so a line with a type letter in that
     # position and a name containing SYMBOL is a definition when the type is not U.
-    execute_process(COMMAND "${NM}" -g "${_lib}" RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    # A static archive (spec 043: libRSLCompile_internal) holds hidden definitions, which macOS `nm -g` omits: read it with
+    # `nm -gUm` ("<addr> (<segment>,<section>) [weak ][private ]external <name>") and fold that into the "<addr> T <name>" form.
+    if(CMAKE_HOST_APPLE AND _lib MATCHES "\\.a$")
+        execute_process(COMMAND "${NM}" -gUm "${_lib}" RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+        string(REGEX REPLACE "([0-9a-fA-F]+) \\([^)]*\\) (weak )?(private )?external " "\\1 T " _out "${_out}")
+    else()
+        execute_process(COMMAND "${NM}" -g "${_lib}" RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    endif()
     if(NOT _rc EQUAL 0)
         message(FATAL_ERROR "PRECONDITION: nm failed on ${_lib}: ${_err}")
+    endif()
+    # an nm output without a symbol proves nothing: it would let the check pass for a library it read nothing from (gotcha 43)
+    # (an archive's "<member>.o:" header lines are not symbols: count the symbol lines, defined or undefined)
+    string(REGEX MATCHALL "(^|\n) *([0-9a-fA-F]+ )?[A-Za-z] [^\n]+" _symbol_lines "${_out}")
+    list(LENGTH _symbol_lines _symbol_count)
+    if(_symbol_count EQUAL 0)
+        message(FATAL_ERROR "PRECONDITION: nm read no symbol from ${_lib}")
     endif()
     string(REGEX MATCHALL "[0-9a-fA-F]+ [TtSsDdBbWw] [^\n]*${SYMBOL}[^\n]*" _hits "${_out}")
     list(LENGTH _hits _count)

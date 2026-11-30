@@ -233,13 +233,22 @@ unstable: a breaking change steps MINOR and says so in the header's table. Their
 
 ## Installing
 
-The public headers (`ri.h`, `ptcapi.h`, `rslo.h`, the four family headers, `orplugin.h`
+The public headers (`ri.h`, `ptcapi.h`, `rslo.h`, `RSLCompile.h`, `RSLCompile.hpp`, the four family headers, `orplugin.h`
 and `orplugin.hpp`) install into the layout's include directory: `<ORENDERHOME>/include`
 for the self-contained layout, the `openRender` subdirectory of the system include
 directory for the FHS layout. One CMake list, `OPENRENDER_PUBLIC_HEADERS`
 (`CMake/openRenderPublicHeaders.cmake`), is the source of both the install rules and the
 checks; `INSTALL_ARTIFACTS.md` is compared with it by `PluginAbi_InstallList`. The
 in-tree helper `CFileOutputBase` is not installed.
+
+## Versioned interfaces that are not plug-in families
+
+The shader compiler's C API (`RSLCompile.h`, spec 043) is versioned the same way and with the same macros
+(`OR_ABI_VERSION`, compiler API 1.0.0, a version-history table in its header comment), but it is not a plug-in family:
+nothing loads a module through it, `checkPluginVersion` does not decide anything about it, and the version a caller
+passes to `orRslcSessionCreate` is checked by the library itself (a supported MAJOR, a newer MINOR with one warning).
+Its rules and its history are in `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`; `Compiler_DocPaths` compares the documents
+with the header.
 
 ## Checks
 

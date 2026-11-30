@@ -15,7 +15,7 @@ target_include_directories(test_libshader_compiler PRIVATE
 )
 
 target_link_libraries(test_libshader_compiler PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -69,7 +69,7 @@ target_include_directories(test_libshader_atmosphere_debug_builtins PRIVATE
 )
 
 target_link_libraries(test_libshader_atmosphere_debug_builtins PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -177,7 +177,7 @@ target_include_directories(test_libshader_opcode_coverage PRIVATE
 )
 
 target_link_libraries(test_libshader_opcode_coverage PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -201,7 +201,7 @@ message(STATUS "  - LibShader_OpcodeCoverage (JIT/.rslo opcode-parity coverage g
 # became structurally unsatisfiable once this spec's own US4 finished --
 # every mnemonic in kAllFunctionMnemonics gained a dispatch case, leaving
 # no real RSL builtin left to serve as a negative fixture. Now links
-# libshader_compiler directly and drives emitLLVMBitcode() with a
+# libRSLCompile_internal directly and drives emitLLVMBitcode() with a
 # hand-built IRModule containing a synthetic, guaranteed-never-real
 # opcode -- tests isHandledOpcode()'s actual contract, not a proxy for
 # it, and can never go stale as coverage grows. See test_gate_hardening.cpp's
@@ -219,7 +219,7 @@ target_include_directories(test_libshader_gate_hardening PRIVATE
 )
 
 target_link_libraries(test_libshader_gate_hardening PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -257,7 +257,7 @@ target_include_directories(test_libshader_illumination_emitter PRIVATE
 )
 
 target_link_libraries(test_libshader_illumination_emitter PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -292,7 +292,7 @@ target_include_directories(test_libshader_paramlist_emitter PRIVATE
 )
 
 target_link_libraries(test_libshader_paramlist_emitter PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -336,7 +336,7 @@ target_include_directories(test_libshader_used_parameters_table PRIVATE
 )
 
 target_link_libraries(test_libshader_used_parameters_table PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -367,7 +367,7 @@ target_include_directories(test_libshader_used_parameters_gating PRIVATE
 )
 
 target_link_libraries(test_libshader_used_parameters_gating PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -443,7 +443,7 @@ target_include_directories(test_libshader_light_loop_passes PRIVATE
 )
 
 target_link_libraries(test_libshader_light_loop_passes PRIVATE
-    libshader_compiler
+    libRSLCompile_internal
     openrendercommon
 )
 
@@ -478,7 +478,7 @@ if(OPENRENDER_HAVE_LLVM)
         ${CMAKE_SOURCE_DIR}/src)
     target_include_directories(test_libshader_call_sites SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
     target_compile_definitions(test_libshader_call_sites PRIVATE ${LLVM_DEFINITIONS})
-    target_link_libraries(test_libshader_call_sites PRIVATE libshader_compiler openrendercommon ${_call_sites_llvm_libs})
+    target_link_libraries(test_libshader_call_sites PRIVATE libRSLCompile_internal openrendercommon ${_call_sites_llvm_libs})
 
     foreach(_case ordinals random_not_pure)
         if(_case STREQUAL "ordinals")
@@ -601,7 +601,7 @@ if(OPENRENDER_HAVE_LLVM)
         ${CMAKE_SOURCE_DIR}/src/libshader/shading    # scriptFunctions.h / scriptOpcodes.h (this test is a consumer)
     )
     target_link_libraries(test_libshader_compiler_table_drift PRIVATE
-        libshader_compiler
+        libRSLCompile_internal
         openrendercommon
     )
     add_test(NAME LibShader_CompilerTableDrift COMMAND test_libshader_compiler_table_drift)

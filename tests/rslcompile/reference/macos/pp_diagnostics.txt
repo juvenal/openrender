@@ -1,0 +1,79 @@
+### error-directive: exit 0
+--- stdout
+--- stderr
+Compiling error-directive.sl
+error-directive.sl(2) Error: pp fixture: deliberate error
+... compiled errordirective.rslo
+--- files
+bf461207dd9656d100aac51477b020086d28fde0fde7a151f9d3189e71af8bae  errordirective.rslo
+### missing-include: exit 0
+--- stdout
+--- stderr
+Compiling missing-include.sl
+missing-include.sl(2) Error: Failed to open include file "nosuch.h"
+... compiled missinginclude.rslo
+--- files
+7dfb2187de848ad364a2217c1d17f5fd408b695cfe07cf7b2845deb728242e0d  missinginclude.rslo
+### invalid-directive: exit 0
+--- stdout
+--- stderr
+Compiling invalid-directive.sl
+invalid-directive.sl(2) Error: Invalid directive "#foo bar"
+... compiled invaliddirective.rslo
+--- files
+044c0b19decc4aba8802139cffdb94b2a1be8fa5f744b251d0b47caf9df25b08  invaliddirective.rslo
+### unterminated-if: exit 0
+--- stdout
+--- stderr
+Compiling unterminated-if.sl
+(9) Error: Unterminated #if
+... compiled unterminatedif.rslo
+--- files
+7a8a2b613ac86c62470f0e18ce37f6365696d67882bc467cc8a0e2b9ec45e565  unterminatedif.rslo
+### invalid-redefinition: exit 0
+--- stdout
+--- stderr
+Compiling invalid-redefinition.sl
+invalid-redefinition.sl(3) Error: Invalid redefinition of symbol "VALUE"
+... compiled invalidredefinition.rslo
+--- files
+200b27109f242dfe28ecbf1042ed12f21ed6ecf9cfcbc52e2522a2681cd51f6b  invalidredefinition.rslo
+### warnings-only: exit 0
+--- stdout
+--- stderr
+Compiling warnings-only.sl
+warnings-only.sl(2) Warning: "/*" found in comment
+warnings-only.sl(6) Warning: Too many arguments for "ONE"
+... compiled warningsonly.rslo
+--- files
+090224c69c7a3792195e91acc5b0a3f7acca4103fa76d41d4290389f47c801df  warningsonly.rslo
+### missing-include-and-parse-error: exit 3
+--- stdout
+--- stderr
+Compiling missing-include-and-parse-error.sl
+missing-include-and-parse-error.sl(2) Error: Failed to open include file "nosuch.h"
+missing-include-and-parse-error.sl(5) Error: Function "nosuchfunction" is not found
+--- files
+### error-and-syntax-error: exit 3
+--- stdout
+--- stderr
+Compiling error-and-syntax-error.sl
+error-and-syntax-error.sl(2) Error: pp fixture: error before a syntax error
+error-and-syntax-error.sl(6) Error: Parse error before 'Oi'
+--- files
+### error-and-class-shader: exit 3
+--- stdout
+--- stderr
+Compiling error-and-class-shader.sl
+error-and-class-shader.sl(2) Error: pp fixture: error before a class shader
+error-and-class-shader.sl(3) Error: Parse error before 'class'
+error-and-class-shader.sl(3) Error: Shader file missing main shader body
+--- files
+### skipped-group: exit 0
+--- stdout
+--- stderr
+Compiling skipped-group.sl
+skipped-group.sl(7) Error: Invalid directive "# 5"
+... compiled skippedgroup.rslo
+--- files
+24b86e25760f9a0afb77d1e21071e165d546e49532cb8eddf922e5b5cad056fb  skippedgroup.rslo

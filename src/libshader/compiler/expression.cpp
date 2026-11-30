@@ -163,6 +163,35 @@ inline void getContainer(FILE *out, CVariable *dest, CVariable *src) {
 // Description			:	Generate uniform 2 varying conversion
 // Return Value			:	-
 // Comments				:
+// The name getConversion() prints for a type in "Unable to cast".
+static const char *conversionTypeName(int type) {
+    if (type & SLC_STRING)
+        return "string";
+    if (type & SLC_FLOAT)
+        return "float";
+    if (type & SLC_VECTOR)
+        return "vector";
+    if (type & SLC_MATRIX)
+        return "matrix";
+    return "none";
+}
+
+// True when getConversion(type, e) converts e rather than failing. A failing getConversion deletes e, which code generation's caller
+// (an assignment, say) still owns: the fatal that follows would unwind into a destructor that deletes it again (spec 043, FR-019:
+// a fatal error ends one compile, it no longer ends the process). A type with none of the four classes is the one silent failure
+// and does not delete.
+static bool conversionPossible(int type, const CExpression *e) {
+    if (type & SLC_STRING)
+        return (e->type & SLC_STRING) != 0;
+    if (type & SLC_FLOAT)
+        return (e->type & SLC_FLOAT) != 0;
+    if (type & SLC_VECTOR)
+        return (e->type & (SLC_VECTOR | SLC_FLOAT)) != 0;
+    if (type & SLC_MATRIX)
+        return (e->type & (SLC_MATRIX | SLC_FLOAT | SLC_VECTOR)) != 0;
+    return true;
+}
+
 inline void getContainer(FILE *out, CVariable *dest, CExpression *src) {
     if (dest->type & SLC_UNIFORM) {
         if (src->type & SLC_UNIFORM) {
@@ -178,6 +207,11 @@ inline void getContainer(FILE *out, CVariable *dest, CExpression *src) {
             // Uniform to varying assignment
             const char *opcode = nullptr;
             CVariable *cVar;
+            if (!conversionPossible(dest->type, src)) {
+                // what getConversion() would print, without the delete (see conversionPossible)
+                rslo->error("Unable to cast %s to %s\n", conversionTypeName(src->type), conversionTypeName(dest->type));
+                rslo->fatalbailout();
+            }
             CExpression *exp = getConversion(dest->type, src);
             int allocated = FALSE;
 

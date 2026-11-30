@@ -1,0 +1,10 @@
+### jit: exit 1
+--- stdout
+--- stderr
+oshader: --jit requires LLVM support (not compiled in)
+--- files
+### jit-out: exit 1
+--- stdout
+--- stderr
+oshader: --jit requires LLVM support (not compiled in)
+--- files

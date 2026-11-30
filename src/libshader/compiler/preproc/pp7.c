@@ -80,8 +80,17 @@ void end_of_file(void) {
 /************************************************************************/
 
 void fatal(const char *s1, const char *s2) {
-    fprintf(stderr, "FATAL: %s%s\n", s1, s2);
-    exit(TRUE);
+    size_t n = strlen(s1) + strlen(s2) + 16;
+    char *message = (char *)ppMalloc(n);
+    char *text = (char *)ppMalloc(n + 8);
+    if (message != NULL && text != NULL) {
+        snprintf(message, n, "%s%s", s1, s2);
+        snprintf(text, n + 8, "FATAL: %s%s", s1, s2);
+        ppReport(PPK_FATAL, Mainfile, 0, message, text);
+    }
+    free(message);
+    free(text);
+    ppAbort(TRUE);
 }
 
 /************************************************************************/
@@ -133,16 +142,27 @@ void out_of_memory(void) {
 /************************************************************************/
 
 void prmsg(const char *s1, const char *s2, const char *s3) {
+    const char *file = Filelevel >= 0 && Filestack[Filelevel] != NULL ? Filestack[Filelevel]->f_name : Mainfile;
+    const int kind = (s1[0] == 'W') ? PPK_WARNING : PPK_ERROR;
+    size_t n = strlen(file) + strlen(s1) + strlen(s2) + strlen(s3) + 48;
+    char *message = (char *)ppMalloc(n);
+    char *text = (char *)ppMalloc(n);
+    if (message == NULL || text == NULL) {
+        free(message);
+        free(text);
+        return;
+    }
     if (s3[0] == 0) {
-        fprintf(stderr, "%s(%u) %s%s\n",
-                Filestack[Filelevel >= 0 ? Filelevel : 0]->f_name,
-                LLine, s1, s2);
+        snprintf(message, n, "%s", s2);
+        snprintf(text, n, "%s(%u) %s%s", file, (unsigned)LLine, s1, s2);
     }
     else {
-        fprintf(stderr, "%s(%u) %s%s \"%s\"\n",
-                Filestack[Filelevel >= 0 ? Filelevel : 0]->f_name,
-                LLine, s1, s2, s3);
+        snprintf(message, n, "%s \"%s\"", s2, s3);
+        snprintf(text, n, "%s(%u) %s%s \"%s\"", file, (unsigned)LLine, s1, s2, s3);
     }
+    ppReport(kind, file, (unsigned)LLine, message, text);
+    free(message);
+    free(text);
 }
 
 /************************************************************************/
@@ -154,5 +174,44 @@ void prmsg(const char *s1, const char *s2, const char *s3) {
 /************************************************************************/
 
 void warning(const char *s1, const char *s2) {
+    Warnings++; /* Count the warning */
     prmsg("Warning: ", s1, s2);
+}
+
+/************************************************************************/
+/*									*/
+/*	ppReport, ppAbort, ppSetReportHook (spec 043)			*/
+/*									*/
+/*	Every message goes through ppReport(): the hook the caller	*/
+/*	installed receives it; with none, the legacy text is printed.	*/
+/*	ppAbort() ends the run with a longjmp to ppRun(), or exit().	*/
+/*									*/
+/************************************************************************/
+
+int (*ppAllocFailHook)(void) = NULL;
+
+void *ppMalloc(size_t size) {
+    if (ppAllocFailHook != NULL && ppAllocFailHook() != 0)
+        return NULL;
+    return malloc(size);
+}
+
+void ppSetReportHook(PPReportFn hook, void *user) {
+    ReportHook = hook;
+    ReportUser = user;
+}
+
+void ppReport(int kind, const char *file, unsigned line, const char *message, const char *text) {
+    if (ReportHook != NULL)
+        ReportHook(ReportUser, kind, file, line, message, text);
+    else
+        rslcLegacyReport(kind, text);
+}
+
+_Noreturn void ppAbort(int status) {
+    AbortStatus = status;
+    if (AbortJump != NULL)
+        longjmp(*AbortJump, 1);
+    /* Unreachable: every entry of the library runs under ppRun(), which arms AbortJump. The library never ends the process (FR-019). */
+    __builtin_trap();
 }

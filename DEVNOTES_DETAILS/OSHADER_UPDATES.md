@@ -433,3 +433,28 @@ Full implementation of `RiImager` per RI Spec 3.2. The imager executes per pixel
 
 **Key files**: `src/ri/imager.h`, `src/ri/imager.cpp`, `src/ri/rendererDisplay.cpp`, `src/ri/rendererContext.cpp`, `src/ri/renderer.h`, `src/ri/reyes.cpp`, `src/ri/raytracer.cpp`, `src/ri/rib.y`  
 **Full spec**: `specs/005-imager-shader-support/` (spec.md, plan.md, research.md, tasks.md)
+
+---
+
+## Compiler library (spec 043)
+
+`oshader` is no longer the compiler: it is a command-line front end over `libRSLCompile` and its public C API
+(`RSLCompile.h`, compiler API 1.0.0). The compiler's sources moved behind that API and into the library
+(`src/libshader/compiler/`), failure is a value (a fatal error of the preprocessor or of the compiler ends the call, no
+longer the process), and the library reads no environment variable: `oshader` itself reads `SHADERS_INCLUDE`, `PPINC`
+and `OPENRENDER_DUMP_IR` and passes the result as options. What `oshader` prints, and the objects it writes, are
+unchanged for every source with no preprocessor error (the output of 40-odd invocations is characterised by
+`Oshader_Transcript`, the bytes of the 137 shaders in each format by `Compiler_Bytes137`).
+
+Changes a user of `oshader` sees:
+
+- `-std=auto|rsl1|rsl2` (default `auto`): a source that uses an RSL 2.0 construct (a `struct` definition, a `class`
+  shader, a `public` or `private` method, a resizable local array) is refused with `RSL 2.0 not supported by this
+  library version: <construct>` and exit status 3; `-std=rsl1` forces the RSL 1 front end.
+- `--diagnostics=json`: one JSON object per diagnostic on stderr (severity, category, source, line, column, message).
+- A preprocessor error (`#error`, a missing `#include`, an invalid directive) now fails the compile as RISpec 3.2
+  Appendix B.4 asks: no object is written, no "compiled" line is printed, and the exit status is 2. The parser still
+  runs, so a source with preprocessor and parse errors reports both and exits 2.
+- The preprocessor no longer reads `PPINC` itself (`oshader` does) and its debug traces are gone.
+
+The full account is `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`.
