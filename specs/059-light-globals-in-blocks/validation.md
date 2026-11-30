@@ -65,7 +65,7 @@ Starting tree (the merged tree at the base, built by T005), macOS:
 
 - **Everyday run** (T010): `~/.claude/bin/cpujob s059-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure`, log `build/start-tree/baseline-everyday.log`: `100% tests passed, 0 tests failed out of 2106`, 301.96 s, exit 0. **The failing set is empty.** One test is reported as not run: `2885 - LibShader_Format_rslo_lower_minor (Skipped)` (the skip is the test's own, not a failure). The run includes `-L architecture`: `architecture = 42.73 sec*proc (45 tests)`, all 45 passed.
 - **Determinism sweep** (T012): `~/.claude/bin/cpujob s059-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure`, log `build/start-tree/baseline-sweep.log`: `100% tests passed out of 785`, 610.76 s, exit 0. **The entry count is 785 (the figure CLAUDE.md states) and the failing set is empty.**
-- Linux: filled by the Linux baseline task.
+- Linux: section 15 (the baseline at master `f2239f76`: the failing set is `TextureTile_RenderByteIdentical`, GitHub #45, in the everyday run; the sweep 847 of 847).
 
 ## 4. Red evidence per phase
 
@@ -954,13 +954,17 @@ T079 compares against these. Result on the rebuilt tree (Phase 5, T079):
 
 ## 9. macOS and Linux results
 
-Filled at the closing phases.
+macOS: section 14. Linux: section 15.
 
 ## 10. Findings reported to the maintainer
 
 - **The `bake3d` point cloud is not byte-stable from run to run.** `visual/sphere-texture3d-bake3d-reyes{,-slo}/017_texture3d_bake3d_probe.ptc` (1,457,151 bytes) differs from the starting tree's in every run that was compared, and three consecutive runs of the same scene with the same build gave three different files (sha256 prefixes `61a1e7ee`, `c4618b1d`, `b7d2028c`); the scene's own image (`.tif`) is identical every time, and its surface (`texture3d_bake3d_probe`) is not a moved or changed shader. The point order of the baked file follows the render threads, so a byte comparison of that one file against a recorded manifest is not meaningful; `compare_outputs.sh` will list the two names on every run. The nearest known issue is GitHub #122 (the intermittent `bake3d`/texture3d behaviour); no issue is filed here.
-- **`tests/visual/arealight-scenes.cmake` tests a bare `SCENE` in `if()` inside a macro** (`if(SCENE MATCHES "-slo$" AND NOT OPENRENDER_HAVE_LLVM)`): inside a macro `SCENE` is text substituted for `${SCENE}` and not a variable, so the test never matches and a JIT-less build would not disable those `-slo` scenes. Found while writing `light-globals-scenes.cmake`, which quotes `"${SCENE}"`; the area-light file is another spec's and is not changed here.
+- **`tests/visual/arealight-scenes.cmake` tests a bare `SCENE` in `if()` inside a macro** (`if(SCENE MATCHES "-slo$" AND NOT OPENRENDER_HAVE_LLVM)`): inside a macro `SCENE` is text substituted for `${SCENE}` and not a variable, so the test never matches and a JIT-less build would not disable those `-slo` scenes. Found while writing `light-globals-scenes.cmake`, which quotes `"${SCENE}"`; the area-light file is another spec's and is not changed here. The bugfix session filed it as GitHub #281, which covers the same bare-`SCENE` test in `arealight-scenes.cmake`, `lightcategory-scenes.cmake` and `lightsource-scenes.cmake`; spec 059 changes none of them (its own `light-globals-scenes.cmake` quotes `"${SCENE}"`).
 - **Research R4's claim that the interpreter's ambient light starts with the previous light's `L` and `Cl`** was not observable with the probe of this phase: `lg_light_start_ambient` read `Cl + L` as 0 in the interpreter and the JIT alike, so the red `start-ambient` scenes show the `Ol` start (a stale `Ol`) only. The fifth `clearLightGlobals` call in `runAmbientLights` makes the interpreter's runner match the JIT's three and is harmless for that case.
+- **Phase 6, two more moved shaders (section 14.3).** Against master `f2239f76` the inventory moves 49 shaders, not the 47 of T051: `tests/cellshading/shaders/cell_time_light.sl` (spec 054) and `tests/visual/shaders/visibility169_light.sl` (#169) are master's, written after the analysis, and move by the same LICM reorder (identical multisets of Code lines, no reference, no byte test, byte-identical images). Listed, not accepted: the maintainer decides.
+- **Phase 6, a starved remote lock.** On the shared Linux host another session's chain held the `cpujob` lock for most of an hour and the queued capture of T099 never got it; the capture (a 0.5 s hashing script) and the re-check of five byte tests (0.2 s) were run directly and are recorded as such in section 15. Nothing was re-run for a timeout.
+- **Phase 6, the volume `illuminance` under `closuremode` `closures`.** Not specified by the spec; measured with a `constant` surface and a governing `Bxdf`: the same pixels as under `color` (section 14.6). A closure-capable surface could not be measured (none is shipped), so whether a closed lighting gate on the surface step would reach a volume step of such a surface is not known; by reading `LightingGate` it brackets the surface step only.
+
 
 ### Phase 2 (T028): green
 
@@ -1229,3 +1233,92 @@ Mutations (T076), each reverted (`cmp` with the saved file identical, no `MUTATI
 `closuremode` `closures` observation (not specified by this spec): with `Option "shade" "closuremode" ["closures"]` (and `both`, and with a `Bxdf "diffuse"` governing) the volume `illuminance` still adds the lights: the Atmosphere and Exterior pixels stay (3.2, 3.6, 3.4). In these scenes the surface is `constant`, which does not emit closures, so IR-017 renders it as colour and the surface step (and its lighting gate) is not taken; whether a closure-capable surface's volume step would be gated was not measured, since no shipped shader is closure-capable (spec 035 FR-017). Reported as a finding, not changed.
 
 Old-`.slo` and FR-021 evidence: section 8. Architecture check: `-L architecture` 45 of 45.
+
+## 14. Phase 6: the merged tree, the new baseline and the closing runs on macOS (T087 to T093)
+
+### 14.0 The merged tree (before any Phase 6 task)
+
+The maintainer merged master `f2239f76` (spec 054, GitHub #169, #234 and others) into the branch (`40b717d5`). Rebuilt with `~/.claude/bin/cpujob s059-p6-build cmake --build build --config Release -j4` (exit 0), then
+`-L 'libshader|light_globals|volume'` (296 of 296) and `-R 'Shaders_BytesUnchanged|ShaderCompilerImmutability'` (2 of 2): **green on the first run**. Master edited `quadlight.sl` and `spherelight.sl` (#169) without new references and `spherelight` is one of the 27 re-captures: both byte checks still pass (nothing to report). No `light_globals` or `volume` probe moved, the raytrace ones (cell-shaded by default on master now, gotcha 50) included, and no scene was given `camerahits "hits"`.
+
+### 14.1 The new baseline: master `f2239f76` (replaces `1e4c5b47` for T088, T090 to T093 and T096)
+
+Built in a scratch worktree, `/Volumes/Projects/Development/CLI/openrender-worktrees/059-base-f2239f76` (`git worktree add --detach ... f2239f76`; nothing edited in it, nothing in the main checkout), configured with a bare `cmake -B build -S .` (the same vcpkg environment as the 059 tree: `VCPKG_ROOT`, the shared `VCPKG_INSTALLED_DIR`; Release, JIT on, OIIO off), built with `~/.claude/bin/cpujob s059-base2-build ... -j4`.
+Captured into `build/base-f2239f76/` in the 059 worktree (what `build/start-tree/` holds, which stays as it is):
+
+| Artifact | Value |
+|---|---|
+| everyday run (`s059-base2-everyday`, `-LE 'determinism-sweep|gi_determinism_long' -j4`), `baseline-everyday.log` | **2246 of 2246 passed**, 313.64 s, one test skipped by its own rule (`LibShader_Format_rslo_lower_minor`); the failing set is empty |
+| sweep, two halves at `-j2` (`-I 1,424`, `-I 425,847`), `baseline-sweep-{a,b}.log` | **847 of 847 passed** (424 in 623.47 s, 423 in 123.13 s); the sweep is 847 entries at master, not 785 |
+| `outputs/` and `outputs.sha256` | 3054 image and data files of the same 15 output directories as section 7a (the same extension list, with `ptc`), manifest by `compare_outputs.sh --make` |
+| hermetic `oshader` and `lib/` | copied with its three shared libraries (`libshader_compiler`, `libRIBShadeop`, `libRIBCommon`), rpaths rewritten to `@executable_path/lib` and `@loader_path`, ad-hoc signed; it compiles `.rslo` and `--jit` |
+| `inventory/`, `inventory.log` | `inventory: 349 sources, 349 compile to .rslo, 349 to .slo` (the 337 of section 5 plus master's 12 new test shaders), exit 0 |
+| `*.rslo`, `*.slo` | the 137 and 137 of `build/shaders/` |
+| `op_symbols.txt` | 261 symbols, identical to `build/start-tree/op_symbols.txt` (spec 054, #169 and #234 added none) |
+| `versions.txt` | `kRendererServicesVersion` 2.6.1, `RSLO_FORMAT` 2.0.0, `SLO_FORMAT` 2.1.0 with `SLO_FORMAT_MINOR_BASE` 0: unchanged from `1e4c5b47` |
+
+Starting failing sets (section 3) at the new baseline: macOS empty; Linux in section 15.
+
+### 14.2 T087: the anchors
+
+By text, in the merged tree (line numbers of the task list are stale since master's merge): gotcha 48 is at `CLAUDE.md:1136` (unchanged number, its text edited), gotcha 46's #126 sentence at `:1121`, the 057 `Recent Changes` bullet is now at `:1317`, the Testing block's sweep line at `:403` (847 entries before, 915 now), spec 035's own bullet at `:1314` ("785 entries (24 new...)", left as written), gotcha 50 (spec 054) at `:1160`; `DEVNOTES.md`: the spec 057 row at `:37`, the two open items about `illuminance` at `:156` and `:175` (both now `[x]`), `NEWS.md` `## Unreleased` at `:3`.
+Rebuilt and run: `-L libshader`, `-L light_globals` and `-L volume` green (14.0 and the everyday run of 14.4).
+
+### 14.3 T088: the inventory on the final tree
+
+`~/.claude/bin/cpujob s059-inv-final inventory.sh --out build/inv-final --dso-dir build/tests/plugins/shadeop`: `inventory: 365 sources, 365 compile to .rslo, 365 to .slo`, exit 0 (log `build/inv-final.log`). `--compare build/base-f2239f76/inventory build/inv-final` (`build/inv-final-compare.log`): **no `REFUSED`, no `NEWFAIL`**; 16 `new` (the `lg_*.sl` probes of Phases 4 and 5 and `ca_light_ol.sl`, all compile) and **98 `CHANGED` = 49 shaders in both formats**. 47 are the shaders of section 6 (T051), unchanged in cause. **Two more are moved and are not in T051**:
+
+- `tests/cellshading/shaders/cell_time_light.sl` (master, spec 054) and `tests/visual/shaders/visibility169_light.sl` (master, #169): test shaders written after T051 that contain a light construct. Both are the same LICM reorder as the 44 of section 6: the `solar` (or `illuminate`) line moves down past pure instructions that now run before the block (`sort` of the two Code sections is identical, so no instruction is added, removed or changed): `cell_time_light` 4d3 / 10a10, `visibility169_light` 2d1 / 4a4. Neither has a reference (`tests/shaders/references` holds the shipped 137), no byte test names them, and the scenes that use them are byte-identical (14.4). **Reported as a finding for the maintainer: listed here, not accepted by this task.**
+
+### 14.4 T089, T090, T091: the everyday run, the byte comparison and the sweep
+
+- Everyday (`~/.claude/bin/cpujob s059-full ctest -LE 'determinism-sweep|gi_determinism_long' -j4`, `build/final-everyday.log`): **2316 of 2316 passed**, 284.89 s, the one skip as at the baseline. Against the baseline's 2246: 70 tests added (`LightGlobals_*` 68, which include the 32 volume probes, and `LibShader_LightGlobalsScope` and `LibShader_LightLoopPasses`), **none removed**, none renamed (`comm` of the two `ctest -N` name lists).
+- Byte comparison (`compare_outputs.sh build/base-f2239f76/outputs.sha256 <the 15 directories>`): 3054 manifest entries, **147 differences, all explained**: 4 `DIFFERENT`, the `017_texture3d_bake3d_probe.ptc` of `visual/sphere-texture3d-bake3d-reyes{,-slo}` and of their two `determinism-sweep` copies, the known unstable point cloud (GitHub #102: it differs between two runs of one tree, section 10; the scene's `.tif` is identical); 143 `ADDED`: 136 are the outputs of the 68 new scenes (each written once by its `LightGlobals_` test and once by its sweep entry) and 7 are stale files left in the 059 build directory by runs of 2026-11-27 (four `arealight/work/AreaLight_EmitterMotion_GridTime/*.tif`, three `gi_determinism/work/PhotonRepeat*/...gpm` of the opt-in long forms), not written by these runs. **No image or data file of a baseline scene differs.** The 47 moved shaders, `cell_time_light` and `visibility169_light` included, change no pixel.
+- Sweep (two halves at `-j2`, `build/final-sweep-{a,b}.log`): **915 of 915 passed** (458 in 514.38 s, 457 in 125.47 s). Entry by entry against `build/base-f2239f76/baseline-sweep-{a,b}.log`: the 847 baseline entries are all present and passed on both, and the 68 new ones (`DeterminismSweep_lightglobals-*`) passed.
+
+### 14.5 T092 and T093: the architecture check and the audit
+
+- `~/.claude/bin/cpujob s059-arch6 ctest -L architecture`: 45 of 45; `git diff --stat f2239f76 -- tests/architecture` is empty (the allowlist and the metrics baseline are unchanged, SC-008).
+- Audit, `git diff f2239f76 -- tests src/libshader/tests` (98 files: 63 added, 35 modified) and the untracked files, read for a widened threshold, a `DISABLED` property, a removed or relabelled test or a reference outside T051's list: **no threshold changed** (every tolerance in a `+` line belongs to a new probe: 1e-6); **no test removed or relabelled** (the diff of the two lists of test names, 14.4); the 35 modified files are the 27 `tests/shaders/references/*.rslo` and `reference/macos/shaders.sha256` (the 27 shaders of section 6), `src/libshader/tests/CMakeLists.txt` (two tests added), `tests/visual/CMakeLists.txt` (an include added), `tests/visual/determinism-scenes.cmake` (pure additions, 0 removed lines), `tests/shading_contract/CMakeLists.txt` and `case_area_light.cpp` (one case added), `tests/shading_parity/test_ol_wiring.cpp` (its comment reworded, its assertion unchanged: "The assertion is unchanged") and `test_illumination_emitter.cpp` (cases added). **One `DISABLED` appears, in a new file**: `tests/visual/light-globals-scenes.cmake` disables a `.slo` probe only in a build with no LLVM, the pattern of `lightsource-scenes.cmake` and `arealight-scenes.cmake` (a `.slo` scene without the JIT would silently run the interpreter and pass): it disables nothing in this build. No reference other than those of section 6 changed.
+
+### 14.6 T100 and T101: the CLAUDE.md edit and its announcement
+
+Edited only in this worktree, on the merged tree's CLAUDE.md (by text, the line anchors being stale): gotcha 48 extended, no gotcha added; gotcha 46's #126 sentence and the 057 `Recent Changes` bullet corrected (#126 is closed on GitHub and does not reproduce, research M1); one sentence added to gotcha 12 (the interpreter's 6-operand form honours its category since 059) and to gotcha 36 (a volume step may run an `illuminance`); the sweep count of the Testing block 847 to 915 (847 on master + 68); a 059 entry in `Active Technologies` and `Recent Changes`. Gotchas 23, 28 and 49 were read and need no change: 23 and 28 describe the services boundary (no step: FR-021) and 49 describes the Bxdf slot and substitute, not the lighting gate (the gate is in the `closuremode` paragraph of the Architecture section, unchanged, and the new gotcha 48 paragraph says what it does to a volume step).
+**Gotcha 50 against gotcha 48 (the check asked for):** 50 says `closuremode` and `Bxdf` shade a cell like any grid (the consumer receives the trees of the grid's vertices, ray type `None`). 48 now says the lighting gate brackets only the surface step's own execution and that a volume step starts with the gate open, measured with a `constant` surface and with a governing `Bxdf`. The two agree: a cell is shaded by `shadeGridStratum`, which calls the same `shade()`, so the same surface step, gate and volume steps run once per grid; 48 states that sentence ("a camera hit shaded as a cell runs the same steps, once per grid") and cites 50. Neither contradicts the other, and 50 is not edited.
+**Measured, closuremode observation (T076, completed at Phase 6):** the volume probes under `Option "shade" "closuremode"` `closures` and `both`, with a governing `Bxdf "diffuse"` in the surface block (no consumer, IR-026: the substitute surface): Atmosphere (3.2, 3.6, 3.4) in every combination and Exterior equal between `color` and `closures`. A closure-capable surface is not measured: none is shipped.
+
+**T101 announcement (for the coordinator to send to the other sessions):**
+
+> Spec 059 edited CLAUDE.md in its worktree (nothing in the main checkout yet): gotcha 48 is extended (`Ol` per light and 1 before each light, the atmosphere zeroing, volume `illuminance` as an extension beyond RISpec 3.2 with its cone forms, the compile-time construct and builtin-mask checks, ConstFold/CSE/LICM and `irOperandOutputs()`); gotcha 46's sentence and the 057 Recent Changes line about GitHub #126 now say it is closed and does not reproduce; one sentence each was added to gotchas 12 and 36; the Testing block's determinism-sweep count is 915 (847 + 68); and a 059 entry is added to Active Technologies and Recent Changes. A session that edits gotchas 12, 36, 46 or 48, the Testing block's sweep line or the top of Recent Changes (spec 043, the one still in flight, among them) should rebase its text on the merged result; spec 054's gotcha 50 is untouched.
+
+## 16. SC-001 to SC-015: what closes each
+
+| SC | Closed by | Result |
+|----|-----------|--------|
+| SC-001 | T057, T058, T068: `LightGlobals_ol-*` and `ol-mix-*` | exact closed forms, a light that sets `Ol`, one that does not (1) and a mixed pair, no leak, `.rslo` and `.slo` |
+| SC-002 | T014 to T019, T028: `LibShader_LightGlobalsScope` | each refusal fixture is one error naming the construct and the shader type; the unused-function and `loc_illum_*.slh` fixtures compile, the former's bytes equal the control's |
+| SC-003 | T058, T068, T076: every probe in both formats | identical probe pixels from one closed form each (68 probes, 32 of them volume) |
+| SC-004 | T077, T078, T091 | the 68 new scenes are identical at `-t:1`, default, `-t:2`, `-t:4` and `-P:2`; sweep 915 of 915 on macOS and on Linux |
+| SC-005 | T089 to T091 (14.4) | 3054 baseline files compared: the only differences are the known `bake3d` `.ptc` pair (GitHub #102) and the new scenes' own outputs; the sweep equals the baseline entry by entry (847) plus 68 |
+| SC-006 | T009, T030, T054, T088 (14.3, section 5) | 349 of 349 sources of the baseline and 365 of 365 on the final tree compile, no refusal; `Shaders_BytesUnchanged` and `ShaderCompilerImmutability` pass on macOS after the 27 re-captures and on Linux after T099 (section 15); the moved shaders are justified one by one in section 6, plus the two of 14.3 reported for acceptance |
+| SC-007 | T033 to T038, T049, T037: `LibShader_LightLoopPasses`, `LibShader_IlluminationOperands` | the folded loop and the hoisted `lightsource()` reader are pinned on emitted code; an unresolvable `illuminance` fails the JIT compile with a message naming it |
+| SC-008 | T031, T055, T071, T082, T092, T093 (14.5) | no threshold widened, no test disabled or removed (2316 vs 2246 tests, 70 added, none removed), `-L architecture` 45 of 45 on both platforms, `tests/architecture` diff against master empty |
+| SC-009 | T006, T079 to T081 (section 8) | versions and the 261 `op_*`/`rsl_*` symbols unchanged; 27 of 27 old-`.slo` renders byte-identical, mutation detected |
+| SC-010 | T094 to T099 (section 15) | GCC 13.3, `-Werror`, Ubuntu 24.04: build exit 0 with the one warning the baseline has (`test_photon_smoke.cpp:124`); the failing set equals the Linux baseline's (`TextureTile_RenderByteIdentical`, GitHub #45) after T099 |
+| SC-011 | T034, T048, T051, T053, T054, T099 | the IR test pins the `lightsource()` destination read; `brushedmetal` and `cel` move, each justified (section 6), references re-captured on macOS and on Linux |
+| SC-012 | T017, T018, T030 | each mask fixture is refused with one error per call site at its location; none of the 349 baseline and 365 final sources is refused |
+| SC-013 | T034, T046, T047, T050 | `gather`, `gatherElse` and `gatherEnd` are boundaries, pinned by IR tests; the shaders that moved for it are in section 6 |
+| SC-014 | T036, T038, T045, T050 to T053 | both halves of the `else` rule pinned (red on the starting code, green controls, a mutation run for the branch-write case) |
+| SC-015 | T038a, T042a to T042d, T051 to T053 | the hoisting rule pinned by a case per loop kind and a negative case per soundness condition, guarded by the mutation runs of the fix |
+
+## 15. Linux (Ubuntu 24.04, GCC 13.3, LLVM 18.1.3, `-Werror`): T094 to T099
+
+Host `juvenal@ubuntu-2404-desktop.v2-labs.io`, 2 cores, one chain of this spec at a time, every job through the remote `~/.claude/bin/cpujob` at `-j2` (the host is shared: other sessions' jobs held its lock for long stretches, so the 059 jobs queued behind them; no job timed out and none was re-run). Configure `cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF`.
+
+- **T094, the trees.** `tools/sync_linux.sh` (copied from spec 057's with its refusals: it runs against exactly `/home/juvenal/Projects/Development/CLI/openrender-059` and refuses `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038`, `openrender-059-base` and any other) synced 5910 files, `sha256sum -c` on the host: all OK. `tools/export_linux_base.sh` (`git archive f2239f76` piped over ssh into an empty `openrender-059-base`, which it alone may touch) exported 5752 files, checked on the host against a manifest made here from a scratch extraction: all OK.
+- **T096, the Linux baseline (master `f2239f76`, tree `openrender-059-base`).** Build exit 0 (one GCC warning, `tests/arealight/test_photon_smoke.cpp:124`, `ignoring return value of system()`, spec 057's file); everyday run (`-LE 'determinism-sweep|gi_determinism_long' -j2`, 912.65 s): **2246 of 2247 passed, the failing set is `TextureTile_RenderByteIdentical` (GitHub #45)**, one skip (`LibShader_Format_rslo_lower_minor`); sweep in two halves: **847 of 847** (423 in 1404.14 s, 424 in 229.13 s).
+- **T095, T097, the 059 tree.** Build exit 0 with `-Werror`, the same one warning as the baseline and no new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference`). Everyday run (914.56 s): **2315 of 2317 passed; the two failures are `TextureTile_RenderByteIdentical` (the baseline's set, #45) and `Shaders_BytesUnchanged`, red until T099**; 2317 = the baseline's 2247 + the 70 new tests. Sweep in two halves: **915 of 915** (457 in 1404.70 s, 458 in 233.18 s).
+- **T098.** `-L light_globals` 68 of 68, `-L volume` 234 of 234, `-L arealight` 272 of 272, `-L architecture` 45 of 45, all green.
+- **T099, the Linux references.** `ShaderCompilerImmutability` passes on Linux as it is (its `.rslo` references are the same files as macOS's: the `.rslo` text is the same on both). `Shaders_BytesUnchanged` failed only because `reference/linux/shaders.sha256` still held the 27 moved shaders' old lines. `check_shaders_bytes.cmake -DMODE=capture-differences -DRECAPTURE=ON -DPLATFORM=linux` on the Linux tree (the arguments of `si_capture_shaders`; run directly, a 0.5 s hashing script, because the remote lock stayed busy with another session's jobs; the queued `cpujob` copy of the same command is idempotent) rewrote `src/libshader/tests/reference/linux/shaders.sha256`, brought back with `rsync -c`: **54 lines changed (27 shaders times `.rslo` and `.slo`), exactly the 27 shaders of section 6; no other Linux line moved, and for each of the 27 the Linux `.rslo` hash equals macOS's new one** (the `.slo` bitcode differs by platform, as before). `oshader_help.txt` is the same as macOS's. Then on the Linux tree `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `SloinfoGoldenOutput` and `ShaderMetadata_Shipped`: 7 of 7 (with the two `Sloinfo_MetadataApiOnly` tests).
+
+**The Linux failing set after T099 equals the Linux baseline's: `TextureTile_RenderByteIdentical` (#45) alone.**

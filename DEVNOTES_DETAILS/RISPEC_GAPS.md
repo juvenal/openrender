@@ -246,6 +246,16 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
 
 ---
 
+- [~] **`illuminance` in volume shaders and the volume and light masks of the lighting builtins (spec 059; extensions beyond RISpec 3.2).**
+  §12.3 defines `illuminance` for surface shaders and §15.6 ties `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` to a
+  surface's `illuminance`; neither says a volume shader may use them. openRender accepts `illuminance` in `Interior`, `Exterior` and `Atmosphere`
+  shaders and the six builtins in volume shaders (the masks are the fourth argument of `addBuiltInFunction` in `src/libshader/compiler/rslo.cpp`), running the lights of the surface
+  the volume belongs to (CLAUDE.md gotcha 48; `LightGlobals_volume-*`). An Interior or Exterior step has `N` = 0, so a cone form below pi/2 selects no
+  light there (`illuminance(P)` is the form to use); an Atmosphere has the surface's `N`. `Du`, `Dv` and `Deriv` are accepted in light shaders as well
+  (§15.1 states no restriction). Not RISpec: a program written to the specification alone never reaches these, and one that uses them is not portable.
+  The category rule of §13.3 (a category selects, a leading `-` excludes) is now applied by the interpreter's 6-operand `illuminance` as well, and a light's
+  `Ol` is opaque by default and per light (§12.2, table 12.1). Not diagnosed: a use of `L`, `Cl` or `Ol` outside a block (GitHub #271).
+
 ## How to re-check this file
 
 Statuses rot silently, and three of the entries above were wrong for a year
@@ -263,4 +273,4 @@ line that decides it, so the check is mechanical:
 Last verified against the source: **2026-08-29** (branch
 `015-blobby-implicit-surfaces`); the Volume Shading entry **2026-11-10**
 (branch `056-volume-shader-segments`); the Area Light Sources entry
-**2026-11-21** (branch `057-area-light-geometry`).
+**2026-11-21** (branch `057-area-light-geometry`); the volume `illuminance` entry **2026-11-29** (branch `059-light-globals-in-blocks`).
