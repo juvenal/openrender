@@ -54,7 +54,7 @@ macro(add_lightcategory_probe NAME R G B)
     set_tests_properties(LightCategory_${NAME} PROPERTIES
         TIMEOUT 120 LABELS "visual;regression;shading_parity" ENVIRONMENT "${_lc_env}" DEPENDS orender)
     # an -slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then
-    if(NAME MATCHES "-slo-" AND NOT OPENRENDER_HAVE_LLVM)
+    if("${NAME}" MATCHES "-slo-" AND NOT OPENRENDER_HAVE_LLVM)
         set_tests_properties(LightCategory_${NAME} PROPERTIES DISABLED TRUE)
     endif()
 endmacro()
