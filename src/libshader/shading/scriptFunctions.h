@@ -57,6 +57,15 @@
     operand(0, res, float *); \
     operand(1, op, float *);
 
+// The matrix of a coordinate system at the vertex being shaded (GitHub #278): a macro that looked the system up with a CSpaceCursor replaces the
+// shutter-open pointer by the cursor's when the system moves. idx is the macro's own vertex counter
+#define SPACE_FROM(__sp, __idx, __m) \
+    if ((__sp).moving)               \
+        (__m) = (__sp).from(__idx);
+#define SPACE_TO(__sp, __idx, __m) \
+    if ((__sp).moving)             \
+        (__m) = (__sp).to(__idx);
+
 #define FUN2EXPR_UPDATE(__rs, __op1s) \
     res += __rs;                      \
     op += __op1s;

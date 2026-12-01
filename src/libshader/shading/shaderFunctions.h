@@ -548,11 +548,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define TRANSFORM1EXPR mulmp(res, to, op2);
+#define TRANSFORM1EXPR SPACE_TO(sp1, spIdx, to) mulmp(res, to, op2);
 
-#define TRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define TRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // transform "p=SSp"
@@ -568,14 +570,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define TRANSFORM2EXPR       \
+    SPACE_FROM(sp1, spIdx, from1) \
+    SPACE_TO(sp2, spIdx, to2)     \
     mulmp(vtmp, from1, op3); \
     mulmp(res, to2, vtmp);
 
-#define TRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define TRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // transform "p=mp"
@@ -595,11 +601,16 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define TRANSFORM4EXPR      \
+    SPACE_FROM(sp1, spIdx, from) \
     mulmp(vtmp, from, op3); \
     mulmp(res, op2, vtmp);
+
+#define TRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 1, 16, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=Sp
@@ -612,11 +623,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define VTRANSFORM1EXPR mulmv(res, to, op2);
+#define VTRANSFORM1EXPR SPACE_TO(sp1, spIdx, to) mulmv(res, to, op2);
 
-#define VTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define VTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=Sp
@@ -629,11 +642,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define NTRANSFORM1EXPR mulmn(res, from, op2);
+#define NTRANSFORM1EXPR SPACE_FROM(sp1, spIdx, from) mulmn(res, from, op2);
 
-#define NTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define NTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=SSp"
@@ -649,14 +664,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define VTRANSFORM2EXPR      \
+    SPACE_FROM(sp1, spIdx, from1) \
+    SPACE_TO(sp2, spIdx, to2)     \
     mulmv(vtmp, from1, op3); \
     mulmv(res, to2, vtmp);
 
-#define VTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define VTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=SSp"
@@ -672,14 +691,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define NTRANSFORM2EXPR    \
+    SPACE_TO(sp1, spIdx, to1)       \
+    SPACE_FROM(sp2, spIdx, from2)   \
     mulmn(vtmp, to1, op3); \
     mulmn(res, from2, vtmp);
 
-#define NTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define NTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=mp"
@@ -706,13 +729,16 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define VTRANSFORM4EXPR     \
+    SPACE_FROM(sp1, spIdx, from) \
     mulmv(vtmp, from, op3); \
     mulmv(res, op2, vtmp);
 
-#define VTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3);
+#define VTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=Smp"
@@ -729,19 +755,22 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define NTRANSFORM4EXPR   \
+    SPACE_TO(sp1, spIdx, to)      \
     invertm(mtmp, op2);   \
     mulmn(vtmp, to, op3); \
     mulmn(res, mtmp, vtmp);
 
-#define NTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3);
+#define NTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3); ++spIdx;
 
 DEFFUNC(Transform1, "transform", "p=Sp", TRANSFORM1EXPR_PRE, TRANSFORM1EXPR, TRANSFORM1EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(Transform2, "transform", "p=SSp", TRANSFORM2EXPR_PRE, TRANSFORM2EXPR, TRANSFORM2EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(Transform3, "transform", "p=mp", FUN3EXPR_PRE, TRANSFORM3EXPR, FUN3EXPR_UPDATE(3, 16, 3), NULL_EXPR, 0)
-DEFFUNC(Transform4, "transform", "p=Smp", TRANSFORM4EXPR_PRE, TRANSFORM4EXPR, FUN4EXPR_UPDATE(3, 1, 16, 3), NULL_EXPR, 0)
+DEFFUNC(Transform4, "transform", "p=Smp", TRANSFORM4EXPR_PRE, TRANSFORM4EXPR, TRANSFORM4EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform1, "vtransform", "v=Sv", VTRANSFORM1EXPR_PRE, VTRANSFORM1EXPR, VTRANSFORM1EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform2, "vtransform", "v=SSv", VTRANSFORM2EXPR_PRE, VTRANSFORM2EXPR, VTRANSFORM2EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform3, "vtransform", "v=mv", FUN3EXPR_PRE, VTRANSFORM3EXPR, FUN3EXPR_UPDATE(3, 16, 3), NULL_EXPR, 0)
