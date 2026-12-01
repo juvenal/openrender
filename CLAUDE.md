@@ -1383,7 +1383,7 @@ not in the agent definitions.
   loops and operand-written outputs: they now share `irOperandOutputs()`, treat the light constructs and `gather` as boundaries, balance `else`, and LICM hoists loop-invariant pure instructions. 49 shaders' bytes moved (27 shipped; `brushedmetal` and `cel`
   now honour `__nonspecular` and `__nondiffuse`), their macOS references re-captured one by one, every image and data file byte-identical to the starting tree. No services, `.rslo`/`.slo` format or `op_*` step. The determinism sweep is 915 entries (68 new).
   GitHub #126 does not reproduce (closed on GitHub). Filed and untouched: #271 (no diagnostic for a use outside a block), #273 (the light cache's `costheta` pointer comparison), #274 (`solar(axis, angle)` ignores its angle), #275 (the dead `rsl_illuminance_*`
-  functions); #237 (a builtin whose operand does not resolve is skipped silently, in general) is as it was, apart from `illuminance`. See `specs/059-light-globals-in-blocks/`.
+  functions); #237 (a builtin whose operand does not resolve was skipped silently, in general) was fixed on master while 059 was open; 059 adds `illuminance`'s own checks. See `specs/059-light-globals-in-blocks/`.
 - 043-compiler-library: the shader compiler is a library: `libRSLCompile` (formerly `libshader_compiler`, the old names for one release) with a public C API (`RSLCompile.h`,
   compiler API 1.0.0) and a C++20 wrapper; compile from a path or memory to a path or memory, failure as a value (no `exit`, no stdout or stderr, no environment), diagnostics as records whose text is
   `oshader`'s line, language detection (RSL 2.0 is detected and refused), compile-time metadata equal to the readers', one internal compile lock, the `rslc` parser prefix and an export list so the
