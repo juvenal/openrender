@@ -1,0 +1,8 @@
+/* spec 059 fixture: a function with illuminate that no shader calls */
+color unused_illuminate_helper()
+{
+    color C = 0;
+    extern point P;
+    illuminate(P) { C = color(1, 1, 1); }
+    return C;
+}

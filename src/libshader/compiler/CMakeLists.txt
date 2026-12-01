@@ -57,6 +57,7 @@ set(compiler_core_sources
     rsloEmitter.cpp
     preproc/pp_all.c
     passes/passManager.cpp
+    passes/irOutputs.cpp
     passes/passDCE.cpp
     passes/passUniformLifting.cpp
     passes/passConstFold.cpp

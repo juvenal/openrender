@@ -16,6 +16,7 @@
  */
 
 #include "passConstFold.h"
+#include "irOutputs.h"
 
 #include <cmath>
 #include <cstdio>
@@ -279,6 +280,25 @@ std::string CConstFoldPass::fmtDouble(double v) {
 }
 
 // -------------------------------------------------------------------------
+// Control-flow boundaries (spec 059, FR-015, FR-024, FR-025)
+// -------------------------------------------------------------------------
+
+namespace {
+    // Opens a nesting level: a loop, a conditional, a light construct or a gather.
+    bool isOpenBoundary(const std::string &op) {
+        return op == "forbegin" || op == "if" || op == "illuminance" || op == "illuminate" || op == "solar" || op == "gather";
+    }
+
+    // Closes a nesting level.
+    bool isCloseBoundary(const std::string &op) {
+        return op == "forend" || op == "endif" || op == "endilluminance" || op == "endilluminate" || op == "endsolar" || op == "gatherEnd";
+    }
+
+    // A boundary inside a level: it flushes what the construct assigns and adds nothing to the depth.
+    bool isFlushOnlyBoundary(const std::string &op) { return op == "else" || op == "gatherElse"; }
+} // namespace
+
+// -------------------------------------------------------------------------
 // foldFn: one forward sweep over an IRFunction
 // -------------------------------------------------------------------------
 
@@ -300,15 +320,26 @@ bool CConstFoldPass::foldFn(IRFunction &fn,
         int depth = 0; // counts both loop and conditional nesting
         for (const IRBlock &blk : fn.blocks) {
             for (const IRInstr &instr : blk.instrs) {
-                if (instr.opcode == "forbegin" || instr.opcode == "if" || instr.opcode == "else") {
+                // `else` is a boundary inside the same nesting level: it adds nothing to the depth (spec 059,
+                // FR-025, ruling Q6). It used to count +1 with no matching -1, so every if/else/endif left the
+                // depth one too high and everything assigned after it was treated as control-flow assigned.
+                //
+                // The light constructs (illuminance, illuminate, solar) and gather are boundaries of the same kind
+                // (spec 059, FR-015, FR-024): a value assigned inside one is not a known constant before it, in it
+                // or after it. gatherElse, like else, is a boundary inside the same level.
+                if (isOpenBoundary(instr.opcode)) {
                     ++depth;
                 }
-                else if (instr.opcode == "forend" || instr.opcode == "endif") {
+                else if (isCloseBoundary(instr.opcode)) {
                     if (depth > 0)
                         --depth;
                 }
-                else if (depth > 0 && instr.hasResult()) {
-                    cfAssignedVars.insert(instr.result);
+                else if (depth > 0) {
+                    if (instr.hasResult())
+                        cfAssignedVars.insert(instr.result);
+                    // a value written through an operand counts as assigned inside the construct too (FR-022)
+                    for (const std::string &out : irOperandOutputs(instr))
+                        cfAssignedVars.insert(out);
                 }
             }
         }
@@ -320,11 +351,17 @@ bool CConstFoldPass::foldFn(IRFunction &fn,
             // variables assigned inside control-flow blocks from the constant
             // map.  This prevents incorrect propagation of a value set in one
             // branch across the if/else/endif or loop boundary.
-            if (instr.opcode == "forbegin" || instr.opcode == "forend" || instr.opcode == "if" || instr.opcode == "else" || instr.opcode == "endif") {
+            if (isOpenBoundary(instr.opcode) || isCloseBoundary(instr.opcode) || isFlushOnlyBoundary(instr.opcode)) {
                 for (const std::string &v : cfAssignedVars)
                     constMap.erase(v);
                 continue;
             }
+
+            // A value the instruction writes through an operand (the destination of lightsource(), the value
+            // operands of gather(), occlusion() and the message builtins) is no longer a known constant, even
+            // when the instruction has no result of its own (spec 059, FR-022, research R9 and R10).
+            for (const std::string &out : irOperandOutputs(instr))
+                constMap.erase(out);
 
             if (!instr.hasResult())
                 continue;

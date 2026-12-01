@@ -819,8 +819,6 @@ void CScriptContext::construct(int s) {
     actualParameterStack = new CList<CList<CExpression *> *>;
     actualParameters = new CList<CExpression *>;
 
-    requiredShaderContext = SLC_GENERIC | SLC_SURFACE | SLC_LIGHT | SLC_DISPLACEMENT | SLC_TRANSFORMATION | SLC_IMAGER | SLC_VOLUME;
-
     // The built-in functions
     addBuiltInFunction("degrees", "f=f", 0);
     addBuiltInFunction("radians", "f=f", 0);
@@ -865,21 +863,21 @@ void CScriptContext::construct(int s) {
     addBuiltInFunction("smoothstep", "f=fff", 0);
     addBuiltInFunction("filterstep", "f=ff!", 0);
     addBuiltInFunction("filterstep", "f=fff!", 0);
-    addBuiltInFunction("Du", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "f=ff", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=cf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=vf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=pf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=nf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
+    addBuiltInFunction("Du", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "f=ff", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=cf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=vf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=pf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=nf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
     addBuiltInFunction("random", "f=", 0, TRUE);
     addBuiltInFunction("random", "v=", 0, TRUE);
     addBuiltInFunction("random", "n=", 0, TRUE);
@@ -1015,13 +1013,13 @@ void CScriptContext::construct(int s) {
     addBuiltInFunction("translate", "m=mp", 0);
     addBuiltInFunction("rotate", "m=mfv", 0);
     addBuiltInFunction("scale", "m=mp", 0);
-    addBuiltInFunction("ambient", "c=", SLC_SURFACE, TRUE);
-    addBuiltInFunction("clearlighting", "o=", SLC_SURFACE, 0);
-    addBuiltInFunction("diffuse", "c=n", SLC_SURFACE, TRUE);
-    addBuiltInFunction("diffuse", "c=pnf", SLC_SURFACE, TRUE);
-    addBuiltInFunction("specular", "c=nvf", SLC_SURFACE, TRUE);
-    addBuiltInFunction("specularbrdf", "c=vnvf", SLC_SURFACE);
-    addBuiltInFunction("phong", "c=nvf", SLC_SURFACE, TRUE);
+    addBuiltInFunction("ambient", "c=", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("clearlighting", "o=", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("diffuse", "c=n", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("diffuse", "c=pnf", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("specular", "c=nvf", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("specularbrdf", "c=vnvf", 0);
+    addBuiltInFunction("phong", "c=nvf", SLC_SURFACE | SLC_VOLUME, TRUE);
     addBuiltInFunction("trace", "c=pv!", 0, TRUE);
     addBuiltInFunction("trace", "f=pv", 0, TRUE);
     addBuiltInFunction("visibility", "f=pp", 0, TRUE);
@@ -1055,13 +1053,13 @@ void CScriptContext::construct(int s) {
     addBuiltInFunction("atmosphere", "f=SN", 0);
     addBuiltInFunction("atmosphere", "f=SS", 0);
     addBuiltInFunction("atmosphere", "f=SM", 0);
-    addBuiltInFunction("lightsource", "f=SF", 0, 0);
-    addBuiltInFunction("lightsource", "f=SV", 0, 0);
-    addBuiltInFunction("lightsource", "f=SN", 0, 0);
-    addBuiltInFunction("lightsource", "f=SP", 0, 0);
-    addBuiltInFunction("lightsource", "f=SC", 0, 0);
-    addBuiltInFunction("lightsource", "f=SS", 0, 0);
-    addBuiltInFunction("lightsource", "f=SM", 0, 0);
+    addBuiltInFunction("lightsource", "f=SF", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SV", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SN", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SP", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SC", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SS", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SM", SLC_SURFACE | SLC_VOLUME, 0);
     addBuiltInFunction("incident", "f=SF", 0);
     addBuiltInFunction("incident", "f=SV", 0);
     addBuiltInFunction("incident", "f=SN", 0);
@@ -1173,7 +1171,7 @@ void CScriptContext::construct(int s) {
     addGlobalVariable("N", SLC_VECTOR | SLC_VNORMAL, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("Ng", SLC_VECTOR | SLC_VNORMAL, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("I", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
-    addGlobalVariable("L", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_LIGHT);
+    addGlobalVariable("L", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("E", SLC_VECTOR | SLC_VPOINT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("dPdu", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("dPdv", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
@@ -1181,8 +1179,8 @@ void CScriptContext::construct(int s) {
     addGlobalVariable("Oi", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_VOLUME | SLC_IMAGER);
     addGlobalVariable("Cs", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_DISPLACEMENT);
     addGlobalVariable("Ci", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_VOLUME | SLC_IMAGER);
-    addGlobalVariable("Cl", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT);
-    addGlobalVariable("Ol", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT);
+    addGlobalVariable("Cl", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
+    addGlobalVariable("Ol", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("u", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("v", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("du", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
@@ -1335,6 +1333,27 @@ CVariable *CScriptContext::getVariable(const char *vn) {
         if (scopeIt != globalVarScope.end() && shaderType != 0 && !(scopeIt->second & shaderType)) {
             error("Variable \"%s\" is not valid in this shader type\n", vn);
             return nullptr;
+        }
+
+        // A function defined before the shader body is parsed while the shader type is still unknown
+        // (shaderType == 0), so a reference to a scope-restricted global (or to an extern standing for one)
+        // cannot be checked here: record it on the function, to be checked when the function is inlined into a
+        // shader (CFuncallExpression::getCode). Block and loop pseudo-functions are skipped: the record
+        // belongs to the named function around them. A function that is never called is never checked.
+        if (scopeIt != globalVarScope.end() && shaderType == 0 && (v->type & (SLC_GLOBAL | SLC_EXTERN))) {
+            CFunction *owner = lastFunction;
+            while (owner != nullptr && owner->parent != nullptr &&
+                   (strcmp(owner->symbolName, constantBlockName) == 0 || strcmp(owner->symbolName, constantLoopName) == 0))
+                owner = owner->parent;
+
+            if (owner != nullptr && owner != rootFunction) {
+                CScopedGlobalRead read{vn, currentLocation()};
+                bool known = false;
+                for (const CScopedGlobalRead &r : owner->scopedReads)
+                    known = known || (r.name == read.name && r.where.file == read.where.file && r.where.line == read.where.line);
+                if (!known)
+                    owner->scopedReads.push_back(std::move(read));
+            }
         }
     }
 
@@ -1562,10 +1581,6 @@ void CScriptContext::restoreParameters() {
 // Return Value			:
 // Comments				:
 bool CScriptContext::prepareCode() {
-    if (!(requiredShaderContext & shaderType)) {
-        CScriptContext::error("The shader uses some functions or constructs that are not defined for its type\n");
-    }
-
     if (compileError != 0)
         return false;
 
@@ -1854,6 +1869,101 @@ void CScriptContext::errorCat(int category, const char *mes, ...) {
     va_start(args, mes);
     compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, (OrRslcCategory)category, "Error", mes, args);
     va_end(args);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	errorAt(const CSourceLocation &,char *,...)
+// Description			:	Print an error message at a recorded position instead of the lexer's
+// Return Value			:
+// Comments				:	The checks made at code generation (a construct in the wrong shader type, a global or a
+//							builtin that the shader type does not have) report where the offending source is, which
+//							is not where the lexer stands once the whole file is parsed
+void CScriptContext::errorAt(const CSourceLocation &where, const char *mes, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, mes);
+    vsnprintf(text, sizeof(text), mes, args);
+    va_end(args);
+
+    char *savedFile = sourceFile;
+    const int savedLine = lineNo;
+
+    sourceFile = const_cast<char *>(where.file.c_str());
+    lineNo = where.line;
+    error("%s", text);
+    sourceFile = savedFile;
+    lineNo = savedLine;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	currentLocation
+// Description			:	The lexer's position now (the file is copied: the lexer frees its name at every #line)
+// Return Value			:
+// Comments				:
+CSourceLocation CScriptContext::currentLocation() const {
+    CSourceLocation where;
+    where.file = (sourceFile != nullptr ? sourceFile : "");
+    where.line = lineNo;
+    return where;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	markConstructLocation
+// Description			:	Record the lexer's position for a light construct's keyword
+// Return Value			:	The index to give to constructLocation() when the construct's node is built
+// Comments				:
+int CScriptContext::markConstructLocation() {
+    constructLocations.push_back(currentLocation());
+    return (int)constructLocations.size() - 1;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	shaderTypeName, shaderTypeWithArticle, shaderMaskText
+// Description			:	The shader types as the messages of the construct, global and builtin checks spell them
+// Return Value			:
+// Comments				:
+const char *shaderTypeName(int shaderType) {
+    switch (shaderType) {
+        case SLC_SURFACE:
+            return "surface";
+        case SLC_LIGHT:
+            return "light";
+        case SLC_DISPLACEMENT:
+            return "displacement";
+        case SLC_VOLUME:
+            return "volume";
+        case SLC_TRANSFORMATION:
+            return "transformation";
+        case SLC_IMAGER:
+            return "imager";
+        default:
+            return "generic";
+    }
+}
+
+std::string shaderTypeWithArticle(int shaderType) {
+    const char *name = shaderTypeName(shaderType);
+    const bool vowel = (name[0] == 'a' || name[0] == 'e' || name[0] == 'i' || name[0] == 'o' || name[0] == 'u');
+    return std::string(vowel ? "an " : "a ") + name;
+}
+
+std::string shaderMaskText(int mask) {
+    static const int order[] = {SLC_SURFACE, SLC_LIGHT, SLC_DISPLACEMENT, SLC_VOLUME, SLC_TRANSFORMATION, SLC_IMAGER, SLC_GENERIC};
+    std::vector<const char *> names;
+    for (int type : order)
+        if (mask & type)
+            names.push_back(shaderTypeName(type));
+
+    std::string text;
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i > 0)
+            text += (i + 1 == names.size()) ? " and " : ", ";
+        text += names[i];
+    }
+    return text;
 }
 
 ///////////////////////////////////////////////////////////////////////

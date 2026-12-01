@@ -169,6 +169,7 @@ namespace {
             std::vector<float> ci;                          // 3 floats per point
             std::vector<const CShaderInstance *> entryOf;   // the light of each pushed entry, list order
             std::vector<std::vector<float>> entryCl, entryL; // per entry, 3 floats per point
+            std::vector<std::vector<float>> entryOl;         // per entry, the saved Ol, 3 floats per point (spec 059)
             bool varyingsUnchanged = true;
             bool lightSideNHolds = true;
             EShadingDim dimBefore = SHADING_0D, dimAfter = SHADING_0D;
@@ -220,6 +221,7 @@ namespace {
             r.entryOf.push_back(l->instance);
             r.entryL.emplace_back(l->savedState[0], l->savedState[0] + 3 * kVertices);
             r.entryCl.emplace_back(l->savedState[1], l->savedState[1] + 3 * kVertices);
+            r.entryOl.emplace_back(l->savedOl, l->savedOl + 3 * kVertices);
         }
         size_t at = 0;
         for (int var : kSnapshot) {
@@ -416,6 +418,36 @@ int caseAreaLight(bool jit) {
         CT_EXPECT(r.lightSideNHolds);
     }
 
+    // ---- (2b) a bound light that sets Ol: the saved Ol of every entry is the value it set, for n in {1, 3, 16}, and is not scaled (FR-013) -----------------
+    for (int n : {1, 3, 16}) {
+        CProgrammableShaderInstance *light = loadConst(s, "ca_light_ol", 1.0f, 1.0f, 1.0f);
+        CT_EXPECT(light != nullptr);
+        CAttributes *attributes = new CAttributes();
+        attributes->addLight(light);
+        CAreaDouble sampler;
+        sampler.bound = identityOf(light);
+        sampler.info.bound = true;
+        sampler.info.sceneSamples = n;
+        sampler.info.sceneMode = AreaLightMode::Full;
+        sampler.info.totalArea = 4.0;
+        sampler.pdf = kPdfWithZero;
+        tracer.expectedExclude = identityOf(light);
+        tracer.blocked = never;
+        const SRun r = runSurface(s, ctx, sum, attributes, &sampler);
+        const std::vector<int> mine = entriesOf(r, light);
+        CT_EXPECT(static_cast<int>(mine.size()) == n);
+        const float want[3] = {0.25f, 0.5f, 0.75f};
+        for (int e : mine)
+            for (int i = 0; i < kVertices; i++)
+                for (int c = 0; c < 3; c++) {
+                    const float ol = r.entryOl[e][3 * i + c];
+                    if (kPdfWithZero[i] > 0.0f)
+                        CT_EXPECT(ol == want[c]);          // the run happened: the value the light set, exactly
+                    else
+                        CT_EXPECT(ol == want[c] || ol == 1.0f); // no point: whatever the run left, never a scaled value
+                }
+    }
+
     // ---- (3) the exact scale V / (n pdfA), L unscaled, one entry per sample; (4) pdfA == 0 gives 0; (8) the draws ----------------
     CProgrammableShaderInstance *constLight = loadConst(s, "ca_light_const", 1.0f, 2.0f, 3.0f);
     CT_EXPECT(constLight != nullptr);
@@ -456,6 +488,11 @@ int caseAreaLight(bool jit) {
                     CT_EXPECT(cl0 == 0.0f || std::fabs(cl0 - 1.0f / (n * kPdfWithZero[i])) <= 1e-6f * (1.0f + cl0));
             }
         }
+        // Ol (FR-013): the light sets none, so each run starts with Ol = 1 and saves it as it is: 1 in every vertex and component of every entry,
+        // never scaled by V / (n pdfA)
+        for (int e : mine)
+            for (int v = 0; v < 3 * kVertices; v++)
+                CT_EXPECT(r.entryOl[e][v] == 1.0f);
         // L is the light's own, unscaled: Ps - P(emitter) for every sample, once per sample
         for (int i = 0; i < kVertices; i++)
             for (int k = 0; k < n; k++) {

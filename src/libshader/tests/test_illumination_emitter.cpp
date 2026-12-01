@@ -21,6 +21,16 @@
 //     (`illuminate __no_such_var__ #!L1`, `solar __no_such_var__ 0 #!L1`) make
 //     emitLLVMBitcode() return false, write no .slo, and log a diagnostic that
 //     names the mnemonic.
+//
+// Spec 059 (FR-014, US6.3, SC-007, research R8) adds `illuminance`, which the emitter
+// used to skip silently (its body then ran once, unmasked) when an operand did not
+// resolve:
+//   - Positive controls for the four forms CIlluminationLoop::getCode writes (operand counts
+//     3: P, 4: P and category, 5: P, N and angle, 6: all four; the labels sit between): each
+//     compiles, writes a .slo and calls op_illuminance_begin_v2 (3, 5) or _v3 (4, 6).
+//   - An `illuminance` whose P does not resolve, one with 2 operands and one with 7:
+//     emitLLVMBitcode() returns false, writes no .slo, and the message names `illuminance`
+//     (and, for the unresolved P, the operand).
 
 #define LOGGING_IMPLEMENTATION
 #include "ir.h"
@@ -109,6 +119,49 @@ static IRModule buildModule(const std::string &mnemonic, const std::vector<std::
     return mod;
 }
 
+// A surface module with one illuminance construct: `illuminance <operands...>`, then the exit
+// label's block holding `endilluminance`, then `return`. Operand 4 of the 3-operand form (and
+// the like) is whichever label sits where CIlluminationLoop::getCode writes it; the exit
+// label is `exitLabel`.
+static IRModule buildIlluminance(const std::vector<std::string> &operands, const std::string &exitLabel) {
+    IRModule mod;
+    mod.shaderType = "surface";
+    mod.version = "1.0.0";
+
+    IRVarInfo p;
+    p.cName = "P_local";
+    p.symbolName = "P_local";
+    p.slcType = SLC_UNIFORM | SLC_VECTOR | SLC_VPOINT;
+    p.numItems = 1;
+    p.defaultValue = "";
+    mod.addVar(p);
+
+    IRVarInfo n;
+    n.cName = "N_local";
+    n.symbolName = "N_local";
+    n.slcType = SLC_UNIFORM | SLC_VECTOR | SLC_VNORMAL;
+    n.numItems = 1;
+    n.defaultValue = "";
+    mod.addVar(n);
+
+    IRInstr begin;
+    begin.opcode = "illuminance";
+    for (const std::string &op : operands)
+        begin.operands.push_back(IROperand{op});
+    mod.codeFn.append(begin);
+
+    mod.codeFn.beginBlock(exitLabel);
+    IRInstr end;
+    end.opcode = "endilluminance";
+    mod.codeFn.append(end);
+
+    IRInstr ret;
+    ret.opcode = "return";
+    mod.codeFn.append(ret);
+
+    return mod;
+}
+
 // Redirects stderr to `path` for the duration of `fn` (the emitter reports with
 // fprintf(stderr, ...)), then restores it and returns whatever `fn` returned.
 template <typename Fn>
@@ -186,6 +239,72 @@ int main() {
         EXPECT_TRUE(diag.find("solar") != std::string::npos,
                     "the diagnostic must name the mnemonic 'solar'");
         if (diag.find("solar") == std::string::npos)
+            fprintf(stderr, "stderr was:\n%s\n", diag.c_str());
+        remove(slo.c_str());
+    }
+
+    // ---- illuminance: positive controls for the four operand forms
+    {
+        struct Form {
+                const char *name;
+                std::vector<std::string> operands;
+                const char *expectedCall;
+        };
+        const Form forms[] = {
+            {"3 operands (P)", {"P_local", "#!L1", "#!L2"}, "op_illuminance_begin_v2"},
+            {"4 operands (category, P)", {"P_local", "#!L1", "#!L2", "\"lights\""}, "op_illuminance_begin_v3"},
+            {"5 operands (P, N, angle)", {"P_local", "N_local", "3.14159", "#!L1", "#!L2"}, "op_illuminance_begin_v2"},
+            {"6 operands (category, P, N, angle)", {"P_local", "N_local", "3.14159", "#!L1", "#!L2", "\"lights\""}, "op_illuminance_begin_v3"},
+        };
+        for (const Form &f : forms) {
+            const std::string slo = "illumination_illuminance_form.slo";
+            IRModule mod = buildIlluminance(f.operands, "#!L2");
+            bool ok = emit(mod, slo, diag);
+            const std::string what = std::string("illuminance, ") + f.name;
+            EXPECT_TRUE(ok, (what + ": must compile").c_str());
+            EXPECT_TRUE(fileExists(slo), (what + ": must write a .slo").c_str());
+            EXPECT_TRUE(fileContains(slo, f.expectedCall), (what + ": must call " + f.expectedCall).c_str());
+            EXPECT_TRUE(fileContains(slo, "op_illuminance_next"), (what + ": must close its loop with op_illuminance_next").c_str());
+            remove(slo.c_str());
+        }
+    }
+
+    // ---- illuminance: operands the emitter cannot use fail the emit instead of being skipped
+    {
+        const std::string slo = "illumination_bad_illuminance_p.slo";
+        IRModule mod = buildIlluminance({"__no_such_var__", "#!L1", "#!L2"}, "#!L2");
+        bool ok = emit(mod, slo, diag);
+        EXPECT_TRUE(!ok, "illuminance with an unresolvable P must fail to compile");
+        EXPECT_TRUE(!fileExists(slo), "a failed illuminance must not write a .slo");
+        EXPECT_TRUE(diag.find("illuminance") != std::string::npos,
+                    "the diagnostic must name the mnemonic 'illuminance'");
+        EXPECT_TRUE(diag.find("__no_such_var__") != std::string::npos,
+                    "the diagnostic must name the operand that did not resolve");
+        if (diag.find("illuminance") == std::string::npos)
+            fprintf(stderr, "stderr was:\n%s\n", diag.c_str());
+        remove(slo.c_str());
+    }
+    {
+        const std::string slo = "illumination_bad_illuminance_two.slo";
+        IRModule mod = buildIlluminance({"P_local", "#!L2"}, "#!L2");
+        bool ok = emit(mod, slo, diag);
+        EXPECT_TRUE(!ok, "illuminance with 2 operands must fail to compile");
+        EXPECT_TRUE(!fileExists(slo), "an illuminance with 2 operands must not write a .slo");
+        EXPECT_TRUE(diag.find("illuminance") != std::string::npos,
+                    "the diagnostic of a 2-operand illuminance must name the mnemonic 'illuminance'");
+        if (diag.find("illuminance") == std::string::npos)
+            fprintf(stderr, "stderr was:\n%s\n", diag.c_str());
+        remove(slo.c_str());
+    }
+    {
+        const std::string slo = "illumination_bad_illuminance_seven.slo";
+        IRModule mod = buildIlluminance({"P_local", "N_local", "3.14159", "#!L1", "#!L2", "\"lights\"", "P_local"}, "#!L2");
+        bool ok = emit(mod, slo, diag);
+        EXPECT_TRUE(!ok, "illuminance with 7 operands must fail to compile");
+        EXPECT_TRUE(!fileExists(slo), "an illuminance with 7 operands must not write a .slo");
+        EXPECT_TRUE(diag.find("illuminance") != std::string::npos,
+                    "the diagnostic of a 7-operand illuminance must name the mnemonic 'illuminance'");
+        if (diag.find("illuminance") == std::string::npos)
             fprintf(stderr, "stderr was:\n%s\n", diag.c_str());
         remove(slo.c_str());
     }

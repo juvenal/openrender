@@ -20,9 +20,9 @@ uniform	vector	temporary_3
 #!Code:
 	subvv  temporary_0 to from
 	vfromf  temporary_1 0
-	solar temporary_0 temporary_1 #!Label2
 	vfromf  temporary_3 intensity
 	mulvv  temporary_2 temporary_3 lightcolor
+	solar temporary_0 temporary_1 #!Label2
 	vuvector  Cl temporary_2
 #!Label2:
 	endsolar

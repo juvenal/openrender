@@ -4518,6 +4518,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/callsite-last-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/dlo-uv-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/visibility-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/zerodir-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/light-globals-scenes.cmake)
 
 # --- Equal-depth ties (spec 039, Phase 7, T084c) ---------------------------------------------
 # Two coincident opaque triangles of different colour: every sample of the overlap receives two

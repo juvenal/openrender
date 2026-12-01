@@ -234,6 +234,9 @@
 %type<code>			rsloUnmatchedGatherStatement
 %type<code>			rsloIlluminanceStatement
 %type<code>			rsloUnmatchedIlluminanceStatement
+%type<integer>		rsloIlluminanceStartStatement
+%type<integer>		rsloIlluminateStartStatement
+%type<integer>		rsloSolarStartStatement
 %type<code>			rsloIlluminateStatement
 %type<code>			rsloUnmatchedIlluminateStatement
 %type<code>			rsloSolarStatement
@@ -1881,9 +1884,10 @@ rsloUnmatchedGatherStatement:
 rsloIlluminanceStartStatement:
 		SL_ILLUMINANCE
 		{
-			(void)rslo->newFunction(constantLoopName);
+			// The keyword's position, for the shader-type check made at code generation
+			$$	=	rslo->markConstructLocation();
 
-			rslo->requiredShaderContext	|=	SLC_SURFACE;
+			(void)rslo->newFunction(constantLoopName);
 		}
 
 rsloIlluminanceStatement:
@@ -1895,7 +1899,7 @@ rsloIlluminanceStatement:
 		{
 			(void)rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5);
+			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
 
 		}
 		;
@@ -1909,26 +1913,32 @@ rsloUnmatchedIlluminanceStatement:
 		{
 			(void)rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5);
+			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
 		}
 
 		;
 
 		////////////////////////////////////////////////
 		// Illuminate statement
-rsloIlluminateStatement:
+rsloIlluminateStartStatement:
 		SL_ILLUMINATE
+		{
+			// The keyword's position, for the shader-type check made at code generation
+			$$	=	rslo->markConstructLocation();
+		}
+		;
+
+rsloIlluminateStatement:
+		rsloIlluminateStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,nullptr,nullptr,$5);
+			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,nullptr,nullptr,$5,rslo->constructLocation($1));
 		}
 	|
-		SL_ILLUMINATE
+		rsloIlluminateStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_COMMA
@@ -1938,25 +1948,21 @@ rsloIlluminateStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,$5,$7,$9);
+			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,$5,$7,$9,rslo->constructLocation($1));
 		}
 		;
 
 rsloUnmatchedIlluminateStatement:
-		SL_ILLUMINATE
+		rsloIlluminateStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,nullptr,nullptr,$5);
+			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,nullptr,nullptr,$5,rslo->constructLocation($1));
 		}
 	|
-		SL_ILLUMINATE
+		rsloIlluminateStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_COMMA
@@ -1966,26 +1972,30 @@ rsloUnmatchedIlluminateStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,$5,$7,$9);
+			$$	=	new CIlluminateSolar(opcodeIlluminate,opcodeEndIlluminate,$3,$5,$7,$9,rslo->constructLocation($1));
 		}
 		;
 
 		////////////////////////////////////////////////
 		// Solar statement
-rsloSolarStatement:
+rsloSolarStartStatement:
 		SL_SOLAR
+		{
+			// The keyword's position, for the shader-type check made at code generation
+			$$	=	rslo->markConstructLocation();
+		}
+		;
+
+rsloSolarStatement:
+		rsloSolarStartStatement
 		SL_OPEN_PARANTHESIS
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,nullptr,nullptr,nullptr,$4);
+			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,nullptr,nullptr,nullptr,$4,rslo->constructLocation($1));
 		}
 	|
-		SL_SOLAR
+		rsloSolarStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_COMMA
@@ -1993,24 +2003,20 @@ rsloSolarStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,$3,$5,nullptr,$7);
+			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,$3,$5,nullptr,$7,rslo->constructLocation($1));
 		}
 		;
 
 rsloUnmatchedSolarStatement:
-		SL_SOLAR
+		rsloSolarStartStatement
 		SL_OPEN_PARANTHESIS
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,nullptr,nullptr,nullptr,$4);
+			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,nullptr,nullptr,nullptr,$4,rslo->constructLocation($1));
 		}
 	|
-		SL_SOLAR
+		rsloSolarStartStatement
 		SL_OPEN_PARANTHESIS
 		rsloAritmeticExpression
 		SL_COMMA
@@ -2018,9 +2024,7 @@ rsloUnmatchedSolarStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			rslo->requiredShaderContext	|=	SLC_LIGHT;
-
-			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,$3,$5,nullptr,$7);
+			$$	=	new CIlluminateSolar(opcodeSolar,opcodeEndSolar,$3,$5,nullptr,$7,rslo->constructLocation($1));
 		}
 		;
 

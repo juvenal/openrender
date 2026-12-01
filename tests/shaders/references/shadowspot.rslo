@@ -38,6 +38,7 @@ varying	vector	temporary_7
 	cos	("f=f")  cosoutside coneangle
 	subff  temporary_1 coneangle conedeltaangle
 	cos	("f=f")  cosinside temporary_1
+	vuvector  temporary_7 lightcolor
 	illuminate from axis coneangle #!Label4
 	vuvector  temporary_3 axis
 	dot  temporary_2 L temporary_3
@@ -63,7 +64,6 @@ varying	vector	temporary_7
 	vufloat  temporary_4 intensity
 	mulff  temporary_2 atten temporary_4
 	vfromf  temporary_3 temporary_2
-	vuvector  temporary_7 lightcolor
 	mulvv  Cl temporary_3 temporary_7
 #!Label4:
 	endilluminate

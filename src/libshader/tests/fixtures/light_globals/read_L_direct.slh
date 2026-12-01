@@ -1,0 +1,5 @@
+/* spec 059 fixture: a function reading L with no extern declaration */
+vector read_L_direct()
+{
+    return L;
+}

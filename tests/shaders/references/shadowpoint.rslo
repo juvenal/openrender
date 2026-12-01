@@ -71,8 +71,8 @@ varying	float	temporary_18
 	endilluminate
 #!Label18:
 	else #!Label17
-	illuminate from #!Label20
 	vfromf  temporary_14 0 0 0
+	illuminate from #!Label20
 	pfrom  temporary_0 "world" temporary_14
 	vuvector  temporary_12 temporary_0
 	addvv  temporary_11 L temporary_12

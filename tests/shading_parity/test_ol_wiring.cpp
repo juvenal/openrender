@@ -1,20 +1,19 @@
 /**
  * tests/shading_parity/test_ol_wiring.cpp
  *
- * User Story 4 / T024 (spec 014-jit-shading-parity).
+ * User Story 4 / T024 (spec 014-jit-shading-parity), reworded by spec 059.
  *
- * research.md D7b determined that `Ol` (light opacity) has zero runtime
- * consumers in EITHER backend -- it is accepted by the compiler (a valid RSL
- * global) but never read/written by CShadedLight::savedState, execute.cpp,
- * or shading.cpp's ambient-accumulation call sites, identically on both
- * sides. There is therefore no saved-state/accumulation behavior to compare
- * differentially (no such runtime path exists to diverge). The one Ol-related
- * property that IS backend-comparable is the compiler-computed
- * usedParameters PARAMETER_OL bit itself (wired by Phase 1/D1's general
- * global-reference scan, same mechanism as every other RSL global) -- this
- * test pins that bit via the same differential-oracle harness used by
- * test_used_parameters_oracle.cpp (D6 tier 3), for a light shader that
- * assigns Ol.
+ * Spec 014's research.md D7b found `Ol` (light opacity) without a runtime consumer in
+ * either backend: the compiler accepted it as an RSL global, but nothing saved it per light
+ * or read it back. Spec 059 gave it one (FR-007 to FR-009): a light starts with Ol = (1, 1, 1),
+ * each light's Ol is saved in CShadedLight::savedOl at the end of its illuminate or solar
+ * block and copied into the surface's Ol on that light's illuminance pass, in the interpreter
+ * and in the JIT alike. That behaviour is pinned by closed-form pixel probes
+ * (tests/visual/light-globals-scenes.cmake) and by the shading contract's area-light case, not
+ * here: this test keeps the one property that needs the differential-oracle harness of
+ * test_used_parameters_oracle.cpp (D6 tier 3), the compiler-computed usedParameters
+ * PARAMETER_OL bit itself (wired by Phase 1/D1's general global-reference scan, same mechanism
+ * as every other RSL global), for a light shader that assigns Ol. The assertion is unchanged.
  */
 
 #include <cassert>

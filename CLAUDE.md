@@ -406,7 +406,7 @@ ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run ph
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (169): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (847 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (915 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
 ctest --test-dir build -L arealight -j4              # spec 057: area-light geometry (AreaSampling_*, the closed-form AreaLightProbe_*, AreaLight_ThreadIdentity*, soft-shadow Parity_/Visual_ scenes, AreaLight_QuadlightAgreement{,-slo}, AreaLight_PhotonSmoke, AreaLight_DocPaths; 200 tests, 80 of the sweep's entries carry a Determinism name too)
 ctest --test-dir build -L closures                      # spec 035: the tree, the registry, the BSDF numerics, the modes, the Bxdf statement and Bxdfs, Closure_DocPaths (125 tests)
@@ -633,7 +633,7 @@ not in the agent definitions.
    (`printf()`, above). See `specs/017-jit-builtin-function-coverage/`
    for the full inventory and verification detail.
    A `.slo` `illuminance()` honours its category argument (GitHub #200) through `op_illuminance_begin_v3`, emitted only for the 4- and 6-operand forms; a `.slo` compiled
-   before that from a category form still calls `_v2` and runs every light until it is recompiled. `rsl_run_lights` and `rsl_run_category_lights` are gone.
+   before that from a category form still calls `_v2` and runs every light until it is recompiled. `rsl_run_lights` and `rsl_run_category_lights` are gone. Since spec 059 the interpreter's 6-operand `illuminance(category, P, axis, angle)` honours its category too (it used to run every light).
 13. **CSG is spatial trimming through a generic region hook (spec 021).**
    Every leaf of a solid's operand carries a `CRegionPredicate`
    (`CObject::region`, `object.h`), inherited by mesh children through
@@ -978,7 +978,7 @@ not in the agent definitions.
    which is why `iterateLights` snapshots `N` into `lightSideN` first. `shadeVolumeSegments()` runs the shader in a state
    taken from the free list, with `shadingDim` 0-D, `volumeSegment` set, the spawning surface as the shaded object and every
    global zero except `P` (the segment's end point), `I` (the segment's vector, never normalised, always finite), `Ci`, `Oi` and
-   `time`; it changes colour and opacity only (a hit's position, normal, identity, tags and the non-colour gather outputs are
+   `time`; it may run an `illuminance` over the spawning surface's lights (spec 059, an extension beyond RISpec 3.2: gotcha 48), whose `L`, `Cl` and `Ol` are then the light's, and it changes colour and opacity only (a hit's position, normal, identity, tags and the non-colour gather outputs are
    never touched), and a `gather()` miss stays a miss (only `surface:Ci`/`surface:Oi` record the step). Rays traced from
    inside the step carry no volume (`volumeSegment`). A miss with no finite `maxdist`, destination or segment limit ends where
    the ray leaves the frame's world bound, which is in camera space; `trace()` still ignores `maxdist` (GitHub #98). Its points
@@ -1130,7 +1130,7 @@ not in the agent definitions.
    `"string mode"`: object over light over scene, `off` at any level wins, `fast` = max(1, ceil(n / 4)), default 16 and `full`) resolve in `areaLightControls.h`.
    The photon hider (`photon.cpp`) draws one emitter point per photon through `CHider::sampleEmitters`, writes them into the light's globals, ignores the hook
    operands for a bound light (the hook hands only the first element, GitHub #68) and multiplies the power by the total area; a classic light keeps the hook path.
-   The `al_surface_*` receivers of `tests/arealight/shaders` run as `.rslo` because a `.slo` surface that uses `illuminance(P)` alone gathers no light (GitHub #126).
+   The `al_surface_*` receivers of `tests/arealight/shaders` run as `.rslo`: they were written when GitHub #126 (a `.slo` surface that uses `illuminance(P)` alone gathers no light) was believed open; #126 is closed on GitHub and does not reproduce on master (spec 059, research M1), and the receivers were left as they were.
    A light's `__nondiffuse`/`__nonspecular` are honoured for a bound light exactly as for a classic one. Under the JIT they are honoured as well (GitHub #197): the `.slo` loader marks a writable parameter as a mutable one, `jitIlluminateEnd` and `jitSolarEnd` save each such output variable into the light's `savedState[2 + i]` (read from the executing light's locals, `CShadingState::currentLocals`), and `callDiffuse` reads `__nondiffuse` as `callSpecular` reads `__nonspecular`; contract cases (11) and (11b, a solar light) assert the scaling in both formats.
    `quadlight.sl` and `spherelight.sl` are deprecated by their header comments (compiled bytes unchanged: `Shaders_BytesUnchanged`). Gotchas 10 and 11 are not
    needed for a bound light.
@@ -1150,9 +1150,34 @@ not in the agent definitions.
    `CShadingContext::shadowLightState()` first: true while the executing shader is a light (its `shaderDescription()->type`, not `lightSideN`, because the photon hider runs lights
    outside `iterateLights`) or `currentLight` is set (a surface inside its loop); otherwise the call answers 0 (not shadowed), builds no ray, reads no `L` and warns once, in the
    interpreter (`SHADOWEXPR_PRE`/`SHADOWEXPR`) and in `jitEnvironment`. Reads of the globals themselves outside their scope are defined too: `shade()` zeroes `L`, `Cl` and `Ol` of the
-   state before the shader runs, and `iterateLights`, `iterateBoundAreaLight` and both ambient loops zero `L` and `Cl` before each light runs (a light's `Cl` defaults to black). Not done: the
-   photon hider's own light runs (photon.cpp) are not cleared (their begin hooks write `L`), and oshader gives no diagnostic (the `loc_illum_*.slh` functions read `L` and `Cl` through `extern`
-   from inside illuminance, so a lexical check would flag them). `Shadow236_*` (`-L shadow236`) pins it.
+   state before the shader runs, and `iterateLights`, `iterateBoundAreaLight` and the three ambient runners (the interpreter's `runAmbientLights`, the JIT's `callAmbient` and `prepareAmbient`) start each light with `L` = 0,
+   `Cl` = 0 and `Ol` = (1, 1, 1) (a light's `Cl` defaults to black, its `Ol` to opaque, RISpec 3.2 section 12.2). Not done: the photon hider's own light runs (photon.cpp) are not cleared (their begin hooks write `L`).
+   **Spec 059 (L, Cl and Ol in light blocks), what it adds:**
+   - *`Ol` is per light.* The `Ol` a light holds at the end of its `illuminate`/`solar` block is kept with its other saved values (`CShadedLight::savedOl`, `shading.h`; `savedState[0]` is -`L`, `[1]` is `Cl`, `[2 + i]` the parameters, so the layout
+     `lightsource()`, `__nondiffuse` and `__nonspecular` read is untouched and an old `.slo` runs unchanged) and is copied into the surface's or volume's `Ol` on **that light's** `illuminance` pass, with its `L` and `Cl`
+     (`enterLight`, `ILLUMINATION_COPYIN`, shared by both opcode families and the JIT's `jitIlluminanceBegin`): one light's `Ol` never reaches the next pass. A bound area light's `Ol` starts at 1 and is not scaled by the `V / (n p_A)` weight.
+   - *The state after a loop is what it is (no restore).* `L`, `Cl` and `Ol` read 0 until the first light runs in the shading call, then hold the last light's values (`Ol` defaulting to 1); nothing restores them at the loop exit.
+   - *The atmosphere starts clean.* `shade()`'s zeroing is not enough there (the atmosphere runs in the shaded surface's own state, which may hold a light's values): `zeroLightGlobals` zeroes `L`, `Cl` and `Ol` before an `Atmosphere` shader runs.
+   - *Volume `illuminance` is an extension beyond RISpec 3.2 (section 12.3 and 13.3 define it for surfaces).* An `Interior` or `Exterior` step (gotcha 36) runs the lights of the **spawning** surface (its attributes' light sources, never the hit object's: with
+     lights Cl 1 at world level, 2 in the spawning surface's block and 4 in the hit object's, a `Ci += Cl * length(L)` body adds 3), an `Atmosphere` those of the shaded surface; with none the body does not run. The cone forms read the state's
+     `N`: in an Interior or Exterior step `N` is 0, so `illuminance(P, N, PI/4)` selects no light and `illuminance(P, N, PI/2)` selects every light (the single-precision `PI/2` is a hair above pi/2: a rounding artefact, pinned as measured); an Atmosphere has the
+     surface's `N` and works as the surface does. **`illuminance(P)` is the recommended form in an Interior or Exterior shader.** Alongside it the lighting builtins `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` are valid in
+     volume shaders (an extension beyond section 15.6, which ties them to a surface's `illuminance`), and `Du`, `Dv` and `Deriv` are valid in light shaders (section 15.1 states no restriction). Pinned by `-L volume` (`LightGlobals_volume-*`, 32 probes, `.rslo`
+     and `.slo`, three hiders). Under `closuremode` `closures` (spec 035) the lighting gate brackets only the surface step's own execution (`LightingGate`, `closureStep.cpp`), and a volume step's state starts with the gate open: measured with a
+     `constant` surface and with a governing `Bxdf` (substitute surface, IR-026) the Atmosphere and Exterior pixels are the same under `color` and `closures`; a closure-capable surface is not measured (none is shipped). A camera hit shaded as a cell
+     (gotcha 50) runs the same steps, once per grid.
+   - *The compiler checks the constructs, at code generation* (when the construct's code is generated into the shader, so a function that is never called from the shader does not trip the check and the shader's bytes do not change): `illuminance` is refused outside
+     surface and volume shaders, `illuminate` and `solar` outside light shaders, one error that names the construct and the shader type; the shader-type scope of a global read is evaluated when a function that reads it is inlined (a displacement calling a header
+     function that reads `L` is refused); and a builtin whose shader-type mask excludes the shader's type is refused, one error per call site at its file and line (a mask of 0 is no restriction: `bake3d`, `texture3d`, the DSO operands, the message-passing builtins). Not checked: the
+     nesting of the constructs and a use of `L`, `Cl` or `Ol` outside a block, which stays legal and silent (the `loc_illum_*.slh` functions read them through `extern` from inside `illuminance`); GitHub #271 holds a diagnostic for them.
+     The emitter fails loudly (a hard error naming the construct) for an `illuminance` whose operands it cannot resolve or whose operand count the construct does not allow, as it did for `illuminate` and `solar`: a malformed form no longer runs its body once, unmasked.
+     The interpreter's `illuminance(category, P, axis, angle)` honours its category, as the `.slo` form does (gotcha 12).
+   - *The optimizer treats a light loop as a loop.* `illuminance`, `illuminate`, `solar` (and `gather`, `gatherElse`, `gatherEnd`) are control-flow boundaries of ConstFold; its `else` flushes what the construct assigned and adds nothing to the depth, so a variable written
+     nowhere inside an `if`/`else` or a light construct folds after it (the cause of a few folds that now happen) and one written inside never does. The variables a builtin writes through an operand (the destination of `lightsource()`, `textureinfo()`, `gather` outputs and the rest) come from one list,
+     `irOperandOutputs()` (`passes/irOutputs.h`), shared by ConstFold, CSE, LICM and UniformLifting, so a read after the call is never replaced by the value from before it and a reader is never hoisted out of the loop or merged across it. LICM hoists a loop-invariant pure
+     instruction out of a light construct or a `for`/`while` body (FR-026). Effects: `brushedmetal` and `cel` now honour a light's `__nonspecular` and `__nondiffuse` (visible only with lights that declare them); 49 shaders' bytes moved (27 shipped, their references re-captured one by one, and 22 test shaders, among them two of master's written after the analysis, `cell_time_light` and `visibility169_light`:
+     `validation.md` section 6 of the spec), every image byte-identical. No services, format or `op_*` step (`kRendererServicesVersion`, `.rslo` 2.0 and `.slo` 2.1 unchanged).
+   `Shadow236_*` (`-L shadow236`) pins the #236 part; `LightGlobals_*` (`-L light_globals`, 68 probes) and `LibShader_LightGlobalsScope`, `LibShader_LightLoopPasses`, `LibShader_IlluminationOperands` pin 059.
 
 49. **The Bxdf slot holds a `CBxdfInstance`, never a shader; the Bxdf step is declarative; the substitute is the world's default surface (spec 035).**
    Read the slot with `bxdfInstanceOf()` (`bxdfInstance.h`), a checked cast that answers `nullptr` for any other object (a State double, an RSL
@@ -1346,7 +1371,19 @@ not in the agent definitions.
   parser prefix and an export list, failure as a value, compile-time metadata), `oshader` as a front end over it, the installed package and the out-of-tree consumer (043-compiler-library)
 - Storage: N/A; memory only (the `oshader` transcript and help references and the 137-shader byte references are recorded files) (043-compiler-library)
 
+- C++20, CMake ≥3.19, `-Werror`; no new dependencies: the shader compiler checks `illuminance`, `illuminate`, `solar` and the shader-type builtin masks at code generation, ConstFold, CSE, LICM and UniformLifting share
+  `irOperandOutputs()`, Shading keeps each light's `Ol` (`CShadedLight::savedOl`) and starts every light with `L` = 0, `Cl` = 0, `Ol` = 1, `illuminance` runs in volume shaders; no services, format or `op_*` step (059-light-globals-in-blocks)
+- Storage: N/A; memory only; the probe scenes are generated files (`specs/059-light-globals-in-blocks/tools/gen_scenes.py`) (059-light-globals-in-blocks)
+
 ## Recent Changes
+- 059-light-globals-in-blocks: `L`, `Cl` and `Ol` in light blocks (a follow-up of #236): `Ol` is 1 before each light at the five run sites and is kept per light and seen on that light's `illuminance` pass
+  (`CShadedLight::savedOl`; the parameter layout and every old `.slo` are untouched); an atmosphere starts with `L`, `Cl`, `Ol` at 0; `illuminance` runs in `Interior`, `Exterior` and `Atmosphere` shaders (an extension beyond RISpec 3.2, with
+  `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` valid there, and `Du`, `Dv`, `Deriv` valid in lights); the interpreter's category-and-cone `illuminance` honours its category. The compiler refuses a misplaced
+  `illuminance`, `illuminate`, `solar` or builtin, and a function reading a global its shader type lacks, at code generation (the dead check is replaced); the emitter fails loudly for a malformed `illuminance`. ConstFold, CSE and LICM were unsound around light
+  loops and operand-written outputs: they now share `irOperandOutputs()`, treat the light constructs and `gather` as boundaries, balance `else`, and LICM hoists loop-invariant pure instructions. 49 shaders' bytes moved (27 shipped; `brushedmetal` and `cel`
+  now honour `__nonspecular` and `__nondiffuse`), their macOS references re-captured one by one, every image and data file byte-identical to the starting tree. No services, `.rslo`/`.slo` format or `op_*` step. The determinism sweep is 915 entries (68 new).
+  GitHub #126 does not reproduce (closed on GitHub). Filed and untouched: #271 (no diagnostic for a use outside a block), #273 (the light cache's `costheta` pointer comparison), #274 (`solar(axis, angle)` ignores its angle), #275 (the dead `rsl_illuminance_*`
+  functions); #237 (a builtin whose operand does not resolve was skipped silently, in general) was fixed on master while 059 was open; 059 adds `illuminance`'s own checks. See `specs/059-light-globals-in-blocks/`.
 - 043-compiler-library: the shader compiler is a library: `libRSLCompile` (formerly `libshader_compiler`, the old names for one release) with a public C API (`RSLCompile.h`,
   compiler API 1.0.0) and a C++20 wrapper; compile from a path or memory to a path or memory, failure as a value (no `exit`, no stdout or stderr, no environment), diagnostics as records whose text is
   `oshader`'s line, language detection (RSL 2.0 is detected and refused), compile-time metadata equal to the readers', one internal compile lock, the `rslc` parser prefix and an export list so the
@@ -1376,7 +1413,7 @@ not in the agent definitions.
   "arealight"` (`samples`, `mode`); only objects with `Attribute "visibility" "int transmission" [1]` shadow a bound light. `quadlight.sl` and `spherelight.sl` are deprecated by
   header comments (bytes unchanged); the old and the new quad form differ by 4.45 on the 8 x 8 block metric (threshold 8). A failed light statement no longer leaves its instance key
   pending (`LightKey_NoLeakAcrossFailedLight`). `kRendererServicesVersion` 2.6.0. With no `AreaLightSource` every image is byte-identical to the starting tree; no threshold was widened and
-  no reference re-captured. The determinism sweep is 761 entries (143 new). Open and untouched: GitHub #126 (a JIT surface using `illuminance(P)` gathers no light). See `specs/057-area-light-geometry/`.
+  no reference re-captured. The determinism sweep is 761 entries (143 new). GitHub #126 (a JIT surface using `illuminance(P)` gathers no light) was listed as open here; it is closed on GitHub and does not reproduce (spec 059, research M1). See `specs/057-area-light-geometry/`.
 - 048-oiio-image-io: an optional OpenImageIO backend for image input and output (`OPENRENDER_ENABLE_OIIO`, off by default; constitution 1.5.0 adds the Image I/O
   utility library `libRIBImageIO`). `Option "imageio" "backend"`, the per-call `"imageio"` parameter and `otexmake -imageio` select OpenImageIO to decode source images and to
   bake textures (tags and samples equal to the legacy bake, except 16-bit 3+ channel and 5+ channel textures, which the legacy writer keeps with a message); the `oiio` display

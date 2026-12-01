@@ -20,10 +20,10 @@ varying	float	temporary_6
 	pfrom  from "shader" temporary_0
 	return            
 #!Code:
+	vufloat  temporary_6 intensity
 	illuminate from #!Label2
 	vuvector  temporary_5 from
 	visibility	("f=pp")  temporary_4 Ps temporary_5 0
-	vufloat  temporary_6 intensity
 	mulff  temporary_3 temporary_4 temporary_6
 	vfromf  temporary_2 temporary_3
 	vuvector  temporary_5 lightcolor

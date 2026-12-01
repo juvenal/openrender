@@ -73,6 +73,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // Forward definitions
 class CSymbol;            // CSymbol class
@@ -229,6 +230,18 @@ class CParameter : public CVariable {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CScopedGlobalRead
+// Description			:	A reference, made inside a user function, to a global built-in variable that is valid
+//							only in some shader types (L, Cl, Ol, ...), or to an extern that stands for one.
+//							The shader type is not known while a function defined before the shader body is
+//							parsed, so the reference is recorded on the function and checked when the function is
+//							inlined (CFuncallExpression::getCode).
+struct CScopedGlobalRead {
+        std::string name;
+        CSourceLocation where;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CFunction
 // Description			:	This class holds the code and the environment belonging to a user defined function
 // Comments				:	The function class holds a list of parameters to itself,
@@ -268,6 +281,12 @@ class CFunction : public CSymbol {
         CList<CFunction *> *functions;   // List of functions
         char *funcName;                  // Name of the function
         CFunction *parent;               // Parent function (in static scope)
+
+        // References to scope-restricted globals made while the shader type was not known yet (see
+        // CScopedGlobalRead), and whether they were checked already (a function is checked once, at its
+        // first inlining)
+        std::vector<CScopedGlobalRead> scopedReads;
+        bool scopedReadsChecked = false;
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -359,10 +378,11 @@ class CScriptContext {
 
         void enumerateDso(const char *); // Find a DSO and add it into the library
 
-        void error(const char *, ...);              // Compiler error
-        void warning(const char *, ...);            // Compiler warning
-        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error: records the diagnostic and throws CCompileAbort
-        [[noreturn]] void fatalbailout();           // Fatal compiler error, standard error message
+        void error(const char *, ...);                            // Compiler error
+        void errorAt(const CSourceLocation &, const char *, ...); // Compiler error at a recorded position (not the lexer's)
+        void warning(const char *, ...);                          // Compiler warning
+        [[noreturn]] void fatal(const char *, ...);               // Fatal compiler error: records the diagnostic and throws CCompileAbort
+        [[noreturn]] void fatalbailout();                         // Fatal compiler error, standard error message
 
         // The same with the diagnostic category named (OrRslcCategory: OR_RSLC_CATEGORY_SYNTAX for the lexer and parser, ...IO for
         // a file that cannot be written); error() and warning() are the semantic ones.
@@ -432,10 +452,12 @@ class CScriptContext {
         CList<CList<CExpression *> *> *actualParameterStack;
         CList<CExpression *> *actualParameters;
 
-        int requiredShaderContext; // This holds the shader types that the code expects
-                                   // For example, is the code has an illuminate statement, the
-                                   // SLC_LIGHT_SOURCE field will be on
-                                   // Compilation flags
+        // The positions of the light constructs' keywords, recorded by the grammar's start rules and read by
+        // the node that is built at the end of the construct (spec 059)
+        std::vector<CSourceLocation> constructLocations;
+        int markConstructLocation();             // Record the lexer's position, return its index
+        CSourceLocation currentLocation() const; // The lexer's position now
+        const CSourceLocation &constructLocation(int i) const { return constructLocations[i]; }
 
         // Maps each global built-in variable name to the bitmask of shader types
         // in which it is valid (SLC_SURFACE, SLC_LIGHT, etc.).  Zero means valid
@@ -457,5 +479,12 @@ class CScriptContext {
 // CScriptContext::compile().
 extern thread_local CScriptContext *rslo;
 extern void addDSO(char *, char *);
+
+// The names of the shader types in the messages of the construct, global and builtin checks (spec 059):
+// shaderTypeName(SLC_DISPLACEMENT) is "displacement"; shaderTypeWithArticle() is "a displacement" or "an imager";
+// shaderMaskText(SLC_SURFACE | SLC_VOLUME) is "surface and volume" (a list reads "a, b and c").
+const char *shaderTypeName(int shaderType);
+std::string shaderTypeWithArticle(int shaderType);
+std::string shaderMaskText(int mask);
 
 #endif

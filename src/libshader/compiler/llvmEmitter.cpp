@@ -833,7 +833,8 @@ static bool emitFunction(const IRFunction &irFn,
     //     if (!operandsOk(ins, minOperands, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
     //         return false;
     // and the three helpers below, which return nothing, set operandFailure, which is read after the opcode chain.
-    // Not covered, deliberately: the illuminance branch's malformed-body skip and the texture/environment/shadow branch.
+    // The illuminance branch makes its own checks (spec 059: a hard error for 3 to 6 operands that do not resolve; it never
+    // emits the body unmasked). Not covered, deliberately: the texture/environment/shadow branch.
     // -----------------------------------------------------------------------
     bool operandFailure = false;
     auto operandsOk = [&](const IRInstr &ins, size_t minOperands,
@@ -1511,6 +1512,15 @@ static bool emitFunction(const IRFunction &irFn,
                 // interpreter's ILLUMINATION1EXPR_PRE does (GitHub #126). The 4- and 6-operand
                 // forms carry the category string, which op_illuminance_begin_v3 takes (GitHub #200);
                 // the 3- and 5-operand forms keep op_illuminance_begin_v2, so their bytes do not move.
+                // Any other operand count is refused before an operand is read, as is an operand that does not
+                // resolve (below): the body is never emitted unmasked (spec 059, FR-014; GitHub #237 is the general case).
+                if (ins.operands.size() < 3 || ins.operands.size() > 6) {
+                    emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminance' do not resolve "
+                            "(expected 3 to 6 operands, got %zu)\n",
+                            std::string(func->getName()).c_str(), ins.operands.size());
+                    return false;
+                }
                 const bool shortForm = ins.operands.size() == 3 || ins.operands.size() == 4;
                 llvm::Value *P, *N, *ang;
                 int sp, sn, sa;
@@ -1571,8 +1581,15 @@ static bool emitFunction(const IRFunction &irFn,
                 llvm::BasicBlock *exitBB = nullptr;
 
                 if (!P || !N || !ang || exitLabel.empty()) {
-                    // Malformed — skip body entirely (stub behaviour)
-                    continue;
+                    // Malformed: name what did not resolve, as 'illuminate' and 'solar' do.
+                    const char *what = !P ? "P" : (!N ? "N" : (!ang ? "angle" : "exit label"));
+                    const size_t at = !P ? 0 : (!N ? 1 : (!ang ? 2 : (shortForm ? 2 : 4)));
+                    emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminance' do not resolve "
+                            "(%s operand '%s' does not resolve)\n",
+                            std::string(func->getName()).c_str(), what,
+                            at < ins.operands.size() ? ins.operands[at].token.c_str() : "");
+                    return false;
                 }
 
                 bodyBB = llvm::BasicBlock::Create(ctx, "illum_body", func);

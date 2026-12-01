@@ -24,6 +24,7 @@ if(NOT FAMILIES)
         "SamplingOption=^SamplingOption_RslQuery_.*_slo$"
         "SamplingJitParity=^SamplingJitParity_RandomProbe.*_slo$"
         "GiDet=^GiDet_.*_slo$"
+        "LightGlobals=^LightGlobals_.*-slo$"
         "DeterminismSweep=^DeterminismSweep_.*-slo$")
 endif()
 # Allowed to stay enabled without the JIT, with the reason:

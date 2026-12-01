@@ -16,8 +16,8 @@ varying	float	temporary_4
 	pfrom  from "shader" temporary_0
 	return            
 #!Code:
-	illuminate from #!Label2
 	vfromf  temporary_2 intensity
+	illuminate from #!Label2
 	mulvv  temporary_0 temporary_2 lightcolor
 	vuvector  temporary_1 temporary_0
 	dot  temporary_4 L L

@@ -29,6 +29,7 @@ varying	vector	temporary_13
 	vufloat  sum 0
 	vufloat  freq 4.0
 	moveff  i sum
+	vufloat  temporary_4 0.5
 	forbegin #!Label4 #!Label5 #!Label6
 #!Label4:
 	vufloat  temporary_1 6
@@ -36,7 +37,6 @@ varying	vector	temporary_13
 	for temporary_0
 	vufloat  temporary_2 1
 	divff  temporary_1 temporary_2 freq
-	vufloat  temporary_4 0.5
 	vfromf  temporary_7 freq
 	mulvv  temporary_6 temporary_7 P
 	noise	("f=p")  temporary_5 temporary_6
