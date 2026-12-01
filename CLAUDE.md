@@ -668,9 +668,9 @@ not in the agent definitions.
 17. **Geometry never calls the renderer core: use `CGeometryHost`.**
    `instantiate()` hands its output to `addObject()`, which the renderer
    core owns, so a solid captures its per-instance leaves and procedural expansions through the Geometry-owned `CGeometryHost` (`geometry/geometryHost.h`: `capture()`, `expand` for a delayed object or instance,
-   `findCoordinateSystem`, `releaseAtFrameEnd()`/`frameEnded()`), implemented and registered by `CRendererContext`, and reports the objects it creates to an `IObjectSink` (`geometry/objectSink.h`, which the core
-   implements). Never reach `CRenderer`/`CRendererContext` from Geometry (Principle VIII; the registered violations live in `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md`, DB-004: three lines, all in
-   `blobbyRepeller.cpp`). The instance state holds a reference to every captured object until `endFrameResources()` runs in `CRenderer::endFrame()` before `root->destroy()`: REYES consumes objects by refcount,
+   `findCoordinateSystem`, `locateTextureFile` for a file a primitive reads, `releaseAtFrameEnd()`/`frameEnded()`), implemented and registered by `CRendererContext`, and reports the objects it creates to an `IObjectSink` (`geometry/objectSink.h`, which the core
+   implements). Never reach `CRenderer`/`CRendererContext` from Geometry (Principle VIII): DB-004 is Resolved (GitHub #27, the last use was `blobbyRepeller.cpp`'s depth-file lookup, now `geometryLocateTextureFile()`, which
+   takes the name as written when no host is installed), and `Geometry_NoHiderShadingNames` has no exception left. The instance state holds a reference to every captured object until `endFrameResources()` runs in `CRenderer::endFrame()` before `root->destroy()`: REYES consumes objects by refcount,
    while raytracing frees the hierarchy regardless of it.
 18. **Captured CSG leaves carry absolute transforms.** A leaf recorded inside
    a solid block holds the full current transform, so the definition

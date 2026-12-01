@@ -47,12 +47,11 @@ set_tests_properties(Blobby_RibOutRoundTrip PROPERTIES
     ENVIRONMENT "SHADERS=${CMAKE_SOURCE_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}"
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests/unit/blobby)
 
-# The repeller reads a depth file through CRenderer::locateFile, so it needs
-# the same search paths the renderer resolves at startup. Note that %TEXTURES%
-# is expanded when COptions is constructed, which never happens in a unit test
-# -- locateFile here resolves a name relative to the working directory or
-# takes it as given, so the depth-file fixture is passed as an absolute path
-# built from the source tree rather than found on a search path.
+# The repeller finds its depth file through the Geometry host (GitHub #27). No
+# host is installed here (no RiBegin), so a name is taken as written: relative
+# to the working directory or absolute. The depth-file fixture is passed as an
+# absolute path built from the source tree, and the host case installs a double
+# that maps a name onto it.
 add_blobby_test(test_blobby_motion               test_motion.cpp               Blobby_Motion)
 add_blobby_test(test_blobby_repeller             test_repeller.cpp             Blobby_Repeller)
 target_compile_definitions(test_blobby_repeller PRIVATE

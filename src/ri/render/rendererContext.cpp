@@ -493,6 +493,16 @@ int CRendererContext::findCoordinateSystem(const char *name, const float *&from,
     return CRenderer::findCoordinateSystem(name, from, to, system);
 }
 
+///////////////////////////////////////////////////////////////////////
+// Class				:	CRendererContext
+// Method				:	locateTextureFile
+// Description			:	CGeometryHost: a file a primitive reads, found on the texture path (GitHub #27)
+// Return Value			:	FALSE if it is not found
+// Comments				:	The search the blobby repeller made itself before #27: no normalization
+int CRendererContext::locateTextureFile(char *result, const char *name) {
+    return CRenderer::locateFile(result, name, CRenderer::texturePath);
+}
+
 // Collects the objects an instantiate() call creates (capture() below)
 class CCaptureHolder : public CObject {
     public:

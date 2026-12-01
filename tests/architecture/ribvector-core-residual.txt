@@ -11,7 +11,7 @@
 # fails on it). Specs 029-031 delete lines as Geometry and Hiders stop needing them.
 #
 # file                                                   needed by
-src/ri/render/rendererFileSearch.cpp                     src/ri/geometry/blobbyRepeller.cpp (CRenderer::locateFile)
+src/ri/render/rendererFileSearch.cpp                     no ribVector file since GitHub #27 (blobbyRepeller.cpp asks the Geometry host); still exported by libRIBVector (CRenderer::locateFile), to be dropped with the next ribVector sweep
 src/ri/render/rendererNetwork.cpp                        src/ri/render/rendererFileSearch.cpp
 src/ri/render/rendererMutexes.cpp                        src/ri/render/rendererFileSearch.cpp
-src/ri/render/rendererStatics.cpp                        Geometry (blobbyRepeller.cpp), Hiders (compositor.cpp), src/ri/dataviewer/dataLoad.cpp (CRenderer::worldBmin/worldBmax), src/ri/render/photonMap.h (inline CRenderer::fromWorld/toWorld)
+src/ri/render/rendererStatics.cpp                        Hiders (compositor.cpp), src/ri/dataviewer/dataLoad.cpp (CRenderer::worldBmin/worldBmax), src/ri/render/photonMap.h (inline CRenderer::fromWorld/toWorld)

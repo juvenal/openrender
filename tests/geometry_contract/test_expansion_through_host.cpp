@@ -48,6 +48,7 @@ namespace {
             CObject *expand(const CObject *, CAttributes *) override { return nullptr; }
             void releaseAtFrameEnd(CFrameResource *) override {}
             int findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &) override { return FALSE; }
+            int locateTextureFile(char *, const char *) override { return FALSE; }
 
             void expandDelayedObject(CDelayedObject *object) override {
                 std::lock_guard<std::mutex> lock(mutex);

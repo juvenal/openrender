@@ -10,7 +10,8 @@
  *   -- getShader/getPhotonMap/getCache/getTexture3d, needing the shading
  *   system's shader backends and the shader types --
  *   are full-pipeline-only and stay excluded from ribVector) because
- *   locateFile() itself is genuinely needed broadly: blobbyRepeller.cpp,
+ *   locateFile() itself is genuinely needed broadly: the Geometry host's
+ *   locateTextureFile (blobbyRepeller.cpp's depth file, GitHub #27),
  *   texmake.cpp, texture.cpp, brickmap.cpp all call it directly, and the
  *   RIB grammar (rib_generated.cpp, via RiReadArchiveV's archive-path
  *   search) calls it too -- none of that is full-pipeline-specific, so

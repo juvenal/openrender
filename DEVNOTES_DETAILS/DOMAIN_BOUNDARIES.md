@@ -118,89 +118,6 @@ request. Run `ctest -L architecture` locally before review.
 
 ## Open
 
-### DB-004 — Geometry depends on the renderer core and on Scene Interface
-
-- **Rule**: the renderer-core rule ("no domain MAY depend on the renderer core"); the
-  allowed-dependency table (Geometry may depend only on Graphics State and Geometric Procedures, not
-  on Scene Interface); and 2 (an upward capability must be inverted through an interface the lower
-  domain owns).
-- **Tracking**: [#27](https://github.com/juvenal/openrender/issues/27)
-- **Evidence**:
-  - 17 files under `src/ri/geometry/` include `renderer.h`/`rendererContext.h` and use 16 distinct
-    renderer-core symbols (`grep` over `src/ri/geometry/*.{h,cpp}` at `e83d005d`; spec 031 corrected the earlier 19 files and 24 symbols).
-  - Frame and camera parameters (after spec 028; `invShutterTime` (24 uses), `relRotQ` (4),
-    `toWorld` and `cameraHasRotation` are gone from this list):
-    - `CRenderer::numThreads` (9), `maxGridSize` (9), `maxEyeSplits` (3), `flags` (3)
-    - `dPixeldx`/`dPixeldy` (3 each), `projection`, `imagePlane` (2 each)
-    - `inFrustrum`, `raytracingFlags` (1 each), and the dicing reads `pixelLeft`, `pixelTop`,
-      `invFocaldistance`, `cocFactorPixels` (spec 031's)
-  - Locks: `CRenderer::tesselateMutex` (5), `CRenderer::delayedMutex` (4).
-  - Upward calls into the scene context, for lazy instancing and procedurals:
-    `CRenderer::context->processDelayedObject` and `processDelayedInstance` (1 each at `e83d005d`; there is no `processDelayedSolid`).
-  - Services: `CRenderer::retrieveVariable` (5), `locateFile`, `texturePath`,
-    `findCoordinateSystem` (`environmentLoad` is Texturing's, not a Geometry use).
-  - Related: `src/ri/render/geometryDispatch.cpp` implements Geometry methods (`CObject::dice`,
-    `CSurface::dice`, `CDelayedObject::intersect`, and others) from the renderer directory.
-  - Scene Interface: Geometry's base-class contract
-    `CObject::instantiate(CAttributes *, CXform *, CRiInterface *)` (pure virtual, `object.h:77`)
-    takes the Scene Interface class `CRiInterface`. 27 files under `src/ri/geometry/` reference it,
-    and `riInterface.h` is included by `object.cpp`, `subdivisionCreator.cpp` and
-    `subdivisionLoop.cpp`. The only use is reporting created objects through
-    `CRiInterface::addObject()`: 25 call sites across 10 files (14 in `quadrics.cpp`).
-- **Direction**: invert through interfaces Geometry owns and the renderer core implements:
-  - a frame/camera-parameters interface (or pass these values through the dice/intersect context)
-  - a host interface for locks and for capturing instantiated or expanded objects, replacing the
-    `processDelayed*` calls
-  - service interfaces for file, texture and coordinate-system lookups
-  - a Geometry-owned object sink in `instantiate()` in place of `CRiInterface` (its only use is
-    `addObject()`), implemented by the renderer core and the RIB/preview back-ends
-- **Measured by the architecture check** (spec 028, macOS): 52 edges allowlisted under DB-004
-  (65 when spec 022 measured it).
-  - 28 includes: `renderer.h` (17), `rendererContext.h` (9), `riInterface.h` (2).
-  - 24 link references to `CRenderer` members (37 before spec 028).
-  - Geometry's other cross-domain edges are registered elsewhere, so they are not counted
-    here: diagnostics, RI tokens and `rendererc.h` were under DB-016 (41 edges, resolved by
-    spec 023); symbols defined by
-    `geometryDispatch.cpp`/`geometryDispatchStub.cpp` under DB-017; Shading and Hiders
-    coupling under DB-006; the data viewer under DB-025.
-- **History**: spec 021 (deferred CSG) resolves solids and procedural operands through a new
-  Geometry-owned host interface rather than extending `processDelayed*`/`delayedMutex`; the
-  existing uses remain.
-  - Spec 028, 2026-10-29: the intersection-time motion and camera-rotation reads moved into the
-    Geometry-owned `geometry/motion.h`, which reads the per-frame `FrameParams` installed by the
-    renderer core (`state/frameParams.h`). 13 allowlist lines were deleted: the 6 link lines
-    `dlobject.cpp` and `quadrics.cpp -> CRenderer::cameraHasRotation/relRotQ/toWorld`, and the 7
-    `-> CRenderer::invShutterTime` lines of `quadrics.cpp`, `patches.cpp`, `polygons.cpp`,
-    `curves.cpp`, `points.cpp`, `patchgrid.cpp` and `bsplinePatchgrid.cpp`. The Geometry
-    `CRenderer::` metric fell from 78 to 48 references and 19 to 15 members.
-  - Evidence for spec 031 or a follow-up (decision Q4): after spec 028 these files still include
-    `renderer.h` or `rendererContext.h` but name no `CRenderer` or `CRendererContext` member
-    (`grep -E '\bCRenderer(Context)?\b'` finds nothing): `curves.cpp`, `dlobject.cpp`,
-    `implicitSurface.cpp`, `objectMisc.h`, `patches.cpp`, `patchgrid.cpp`, `points.cpp`,
-    `polygons.cpp`, `quadrics.cpp`, `subdivision.cpp` and `subdivisionCreator.cpp`. The include
-    lines stay valid allowlist lines; spec 028 removes no include.
-  - Spec 038 (2026-11-04), no allowlist change: `libRIBVector` (the geometry-only library) compiles
-    only the Core files pinned in `tests/architecture/ribvector-core-residual.txt`
-    (`SceneInterface_RibVectorResidual`; the list may only shrink). Those that belong to this entry:
-    `render/rendererDeclarations.cpp` (needed by `geometry/blobby.cpp`: `CRenderer::retrieveVariable`),
-    `render/rendererFileSearch.cpp` (needed by `geometry/blobbyRepeller.cpp`: `CRenderer::locateFile`)
-    and the two files that file needs, `render/rendererNetwork.cpp` and `render/rendererMutexes.cpp`,
-    and `render/rendererStatics.cpp` (the `CRenderer` statics Geometry's `object.cpp` and
-    `blobbyRepeller.cpp` read; also Hiders' and the data viewer's, below). Spec 038 also took
-    `render/rendererClipping.cpp` and `render/resource.cpp` out of `libRIBVector`.
-  - Spec 031, 2026-11-11: 52 allowlist lines to 3, all of them `blobbyRepeller.cpp`'s (its `renderer.h` include, `CRenderer::locateFile`
-    and `CRenderer::texturePath`, spec 038's residual). The frame limits and constants (`numThreads`, `maxGridSize`, `maxEyeSplits`,
-    `flags`, `raytracingFlags`, `projection`, the pixel and image-plane values, `clipMin`, and the lens, a `LensModel`) are a
-    Geometry-owned value, `CGeometryFrame` (`geometry/geometryFrame.h`), that the renderer core builds from its own statics and installs
-    once per frame after the hider contexts exist; the delayed-object and delayed-instance expansion and the coordinate-system lookup go
-    through `CGeometryHost` (`expandDelayedObject`, `expandDelayedInstance`, `findCoordinateSystem`, implemented by `CRendererContext`); the
-    variable lookup of `blobby.cpp` is `CDeclarations::find`; `instantiate()` reports through the Geometry-owned `IObjectSink` (header
-    `geometry/objectSink.h`, implemented by `CRiInterface`), so `riInterface.h` and `rendererContext.h` are no longer included; the
-    tessellation lock is Geometry's own (`surface.cpp`) and `CRenderer::tesselateMutex` is deleted; `render/geometryDispatch.cpp` is gone,
-    its bodies live in their classes' files, and no Geometry file includes `renderer.h`, `rendererContext.h`, `riInterface.h`, `shading.h`,
-    `shader.h` or `reyes.h` (`Geometry_NoHiderShadingNames`). The Geometry `CRenderer::` metric fell from 48 to 2 references and 15 to
-    2 members. The entry stays Open for those three lines.
-
 ### DB-011 — Hiders read renderer-core state (`CRenderer`)
 
 - **Rules**: the renderer-core rule (no domain may depend on the renderer core).
@@ -1048,6 +965,100 @@ request. Run `ctest -L architecture` locally before review.
   (`CShaderSearchPathResolver`, the bind host `CRendererContext::registerLight`/`takeInstanceKey`, `ShaderGroupBuilder`). `src/ri/render/init.cpp` is gone,
   `OPENRENDER_HAVE_LLVM` does not appear under `src/ri`, and `Shading_CoreNoBackendNames` (with its fixture run) scans `src/ri`, `src/display`, `src/shadeop`,
   `src/procedures` and `src/common` for the backend names. A third backend (`ShadingSystem_ThirdBackend`) registers with no edit to those domains.
+
+### DB-004 — Geometry depends on the renderer core and on Scene Interface
+
+- **Rule**: the renderer-core rule ("no domain MAY depend on the renderer core"); the
+  allowed-dependency table (Geometry may depend only on Graphics State and Geometric Procedures, not
+  on Scene Interface); and 2 (an upward capability must be inverted through an interface the lower
+  domain owns).
+- **Tracking**: [#27](https://github.com/juvenal/openrender/issues/27)
+- **Evidence**:
+  - 17 files under `src/ri/geometry/` include `renderer.h`/`rendererContext.h` and use 16 distinct
+    renderer-core symbols (`grep` over `src/ri/geometry/*.{h,cpp}` at `e83d005d`; spec 031 corrected the earlier 19 files and 24 symbols).
+  - Frame and camera parameters (after spec 028; `invShutterTime` (24 uses), `relRotQ` (4),
+    `toWorld` and `cameraHasRotation` are gone from this list):
+    - `CRenderer::numThreads` (9), `maxGridSize` (9), `maxEyeSplits` (3), `flags` (3)
+    - `dPixeldx`/`dPixeldy` (3 each), `projection`, `imagePlane` (2 each)
+    - `inFrustrum`, `raytracingFlags` (1 each), and the dicing reads `pixelLeft`, `pixelTop`,
+      `invFocaldistance`, `cocFactorPixels` (spec 031's)
+  - Locks: `CRenderer::tesselateMutex` (5), `CRenderer::delayedMutex` (4).
+  - Upward calls into the scene context, for lazy instancing and procedurals:
+    `CRenderer::context->processDelayedObject` and `processDelayedInstance` (1 each at `e83d005d`; there is no `processDelayedSolid`).
+  - Services: `CRenderer::retrieveVariable` (5), `locateFile`, `texturePath`,
+    `findCoordinateSystem` (`environmentLoad` is Texturing's, not a Geometry use).
+  - Related: `src/ri/render/geometryDispatch.cpp` implements Geometry methods (`CObject::dice`,
+    `CSurface::dice`, `CDelayedObject::intersect`, and others) from the renderer directory.
+  - Scene Interface: Geometry's base-class contract
+    `CObject::instantiate(CAttributes *, CXform *, CRiInterface *)` (pure virtual, `object.h:77`)
+    takes the Scene Interface class `CRiInterface`. 27 files under `src/ri/geometry/` reference it,
+    and `riInterface.h` is included by `object.cpp`, `subdivisionCreator.cpp` and
+    `subdivisionLoop.cpp`. The only use is reporting created objects through
+    `CRiInterface::addObject()`: 25 call sites across 10 files (14 in `quadrics.cpp`).
+- **Direction**: invert through interfaces Geometry owns and the renderer core implements:
+  - a frame/camera-parameters interface (or pass these values through the dice/intersect context)
+  - a host interface for locks and for capturing instantiated or expanded objects, replacing the
+    `processDelayed*` calls
+  - service interfaces for file, texture and coordinate-system lookups
+  - a Geometry-owned object sink in `instantiate()` in place of `CRiInterface` (its only use is
+    `addObject()`), implemented by the renderer core and the RIB/preview back-ends
+- **Measured by the architecture check** (spec 028, macOS): 52 edges allowlisted under DB-004
+  (65 when spec 022 measured it).
+  - 28 includes: `renderer.h` (17), `rendererContext.h` (9), `riInterface.h` (2).
+  - 24 link references to `CRenderer` members (37 before spec 028).
+  - Geometry's other cross-domain edges are registered elsewhere, so they are not counted
+    here: diagnostics, RI tokens and `rendererc.h` were under DB-016 (41 edges, resolved by
+    spec 023); symbols defined by
+    `geometryDispatch.cpp`/`geometryDispatchStub.cpp` under DB-017; Shading and Hiders
+    coupling under DB-006; the data viewer under DB-025.
+- **History**: spec 021 (deferred CSG) resolves solids and procedural operands through a new
+  Geometry-owned host interface rather than extending `processDelayed*`/`delayedMutex`; the
+  existing uses remain.
+  - Spec 028, 2026-10-29: the intersection-time motion and camera-rotation reads moved into the
+    Geometry-owned `geometry/motion.h`, which reads the per-frame `FrameParams` installed by the
+    renderer core (`state/frameParams.h`). 13 allowlist lines were deleted: the 6 link lines
+    `dlobject.cpp` and `quadrics.cpp -> CRenderer::cameraHasRotation/relRotQ/toWorld`, and the 7
+    `-> CRenderer::invShutterTime` lines of `quadrics.cpp`, `patches.cpp`, `polygons.cpp`,
+    `curves.cpp`, `points.cpp`, `patchgrid.cpp` and `bsplinePatchgrid.cpp`. The Geometry
+    `CRenderer::` metric fell from 78 to 48 references and 19 to 15 members.
+  - Evidence for spec 031 or a follow-up (decision Q4): after spec 028 these files still include
+    `renderer.h` or `rendererContext.h` but name no `CRenderer` or `CRendererContext` member
+    (`grep -E '\bCRenderer(Context)?\b'` finds nothing): `curves.cpp`, `dlobject.cpp`,
+    `implicitSurface.cpp`, `objectMisc.h`, `patches.cpp`, `patchgrid.cpp`, `points.cpp`,
+    `polygons.cpp`, `quadrics.cpp`, `subdivision.cpp` and `subdivisionCreator.cpp`. The include
+    lines stay valid allowlist lines; spec 028 removes no include.
+  - Spec 038 (2026-11-04), no allowlist change: `libRIBVector` (the geometry-only library) compiles
+    only the Core files pinned in `tests/architecture/ribvector-core-residual.txt`
+    (`SceneInterface_RibVectorResidual`; the list may only shrink). Those that belong to this entry:
+    `render/rendererDeclarations.cpp` (needed by `geometry/blobby.cpp`: `CRenderer::retrieveVariable`),
+    `render/rendererFileSearch.cpp` (needed by `geometry/blobbyRepeller.cpp`: `CRenderer::locateFile`)
+    and the two files that file needs, `render/rendererNetwork.cpp` and `render/rendererMutexes.cpp`,
+    and `render/rendererStatics.cpp` (the `CRenderer` statics Geometry's `object.cpp` and
+    `blobbyRepeller.cpp` read; also Hiders' and the data viewer's, below). Spec 038 also took
+    `render/rendererClipping.cpp` and `render/resource.cpp` out of `libRIBVector`.
+  - Spec 031, 2026-11-11: 52 allowlist lines to 3, all of them `blobbyRepeller.cpp`'s (its `renderer.h` include, `CRenderer::locateFile`
+    and `CRenderer::texturePath`, spec 038's residual). The frame limits and constants (`numThreads`, `maxGridSize`, `maxEyeSplits`,
+    `flags`, `raytracingFlags`, `projection`, the pixel and image-plane values, `clipMin`, and the lens, a `LensModel`) are a
+    Geometry-owned value, `CGeometryFrame` (`geometry/geometryFrame.h`), that the renderer core builds from its own statics and installs
+    once per frame after the hider contexts exist; the delayed-object and delayed-instance expansion and the coordinate-system lookup go
+    through `CGeometryHost` (`expandDelayedObject`, `expandDelayedInstance`, `findCoordinateSystem`, implemented by `CRendererContext`); the
+    variable lookup of `blobby.cpp` is `CDeclarations::find`; `instantiate()` reports through the Geometry-owned `IObjectSink` (header
+    `geometry/objectSink.h`, implemented by `CRiInterface`), so `riInterface.h` and `rendererContext.h` are no longer included; the
+    tessellation lock is Geometry's own (`surface.cpp`) and `CRenderer::tesselateMutex` is deleted; `render/geometryDispatch.cpp` is gone,
+    its bodies live in their classes' files, and no Geometry file includes `renderer.h`, `rendererContext.h`, `riInterface.h`, `shading.h`,
+    `shader.h` or `reyes.h` (`Geometry_NoHiderShadingNames`). The Geometry `CRenderer::` metric fell from 48 to 2 references and 15 to
+    2 members. The entry stayed Open for those three lines.
+- **Resolved** by the fix of GitHub #27, 2026-12-01 (branch `fix/27-geometry-file-lookup-host`): the depth-file lookup of
+  `blobbyRepeller.cpp`, the last of the three lines, goes through the Geometry host. `CGeometryHost::locateTextureFile(result, name)`
+  (`geometry/geometryHost.h`) is implemented by `CRendererContext` with the search the repeller made itself
+  (`CRenderer::locateFile(result, name, CRenderer::texturePath)`, no normalization), and `geometryLocateTextureFile()`
+  (`geometryHost.cpp`) asks the installed host or, with none installed (the preview, a unit test), takes the name as written if
+  that file exists, which is what the old call found with no renderer frame. The three allowlist lines are deleted, the
+  exception of `Geometry_NoHiderShadingNames` for `blobbyRepeller.cpp` is gone (no file under `src/ri/geometry/` names the
+  renderer core), and the Geometry `CRenderer::` metric is 0. `Blobby_Repeller`'s
+  `the_depth_file_is_found_through_the_geometry_host` pins the routing (it failed on master: the direct call cannot see the
+  host's mapping). No image or file changes.
+
 
 ## Specs that moved no entry
 
