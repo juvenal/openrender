@@ -1,0 +1,23 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #195 (points and curves on the raytrace hider), tests/raytrace_points_curves: do not widen the probes' tolerances.
+version 3.03
+Hider "raytrace" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "pc-shadow-none.tif" "file" "rgba"
+Format 8 8 1
+Projection "orthographic"
+Clipping 0.1 100
+WorldBegin
+  LightSource "pc_trans_light" 1
+  AttributeBegin
+    Surface "matte"
+    Polygon "P" [-1 -1 4  1 -1 4  1 1 4  -1 1 4]
+  AttributeEnd
+  AttributeBegin
+
+    Surface "matte"
+
+  AttributeEnd
+WorldEnd

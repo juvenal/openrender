@@ -45,9 +45,10 @@ class CPoints : public CSurface {
         // Comments				:
         class CPointBase : public CRefCounter {
             public:
-                CPointBase() { osCreateMutex(mutex); }
+                CPointBase() : radius(NULL) { osCreateMutex(mutex); }
                 ~CPointBase() {
                     variables->detach();
+                    delete[] radius;
                     if (parameters != NULL)
                         delete parameters;
                     if (vertex != NULL)
@@ -59,6 +60,7 @@ class CPoints : public CSurface {
                 CParameter *parameters; // The parameters for the points
                 CVertexData *variables; // The vertex data
                 float maxSize;          // The maximum size of the point in camera space
+                float *radius;          // Ray tracing (GitHub #195): the camera-space radius of each point at the two shutter keys, 2 per point (key 1 = key 0 when static); set by prep()
                 TMutex mutex;           // Holds the synchronization object
         };
 
@@ -69,7 +71,7 @@ class CPoints : public CSurface {
         int honorsRegion() const { return FALSE; } // Encloses no volume (spec 021)
 
         // Object interface
-        void intersect(IRayContext &, CRay *) {}
+        void intersect(IRayContext &, CRay *);
         void dice(IDicer &);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
 
@@ -77,6 +79,7 @@ class CPoints : public CSurface {
         void sample(int, int, float **, float ***, unsigned int &) const;
         int moving() const { return (pl != NULL ? (pl->data1 != NULL) : base->variables->moving); }
         void interpolate(int, float **, float ***) const;
+        void shade(IRayContext &, int, CRay **); // Shade ray hits: a ray-facing disc hit is shaded as a 0-D point (GitHub #195)
 
         // Raw vertex data for non-shading consumers (e.g. orender-wire's
         // wireframe extractor), which has no dicer to dice() through.
@@ -92,6 +95,12 @@ class CPoints : public CSurface {
 
     private:
         void prep();
+        void prepLocked();                    // prep() with base->mutex held
+        void buildHitLeaves(IRayContext &);      // Build the ray-tracing leaves (kPointsPerLeaf points each) as children, once
+        void sampleHits(int, float **, float ***, unsigned int &) const;
+
+        // A ray-tracing leaf: a few points that a ray tests as discs facing it (GitHub #195); its u is the point's index in `points`
+        bool hitLeaf;
 
         int numPoints; // The number of points
         CPl *pl;       // The parameter list

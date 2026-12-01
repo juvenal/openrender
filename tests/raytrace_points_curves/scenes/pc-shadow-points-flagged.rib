@@ -1,0 +1,25 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #195 (points and curves on the raytrace hider), tests/raytrace_points_curves: do not widen the probes' tolerances.
+# The occluder is invisible to the camera (it overlaps the receiver's pixels), so only the light's transmission() probe sees it.
+version 3.03
+Hider "raytrace" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "pc-shadow-points-flagged.tif" "file" "rgba"
+Format 8 8 1
+Projection "orthographic"
+Clipping 0.1 100
+WorldBegin
+  LightSource "pc_trans_light" 1
+  AttributeBegin
+    Surface "matte"
+    Polygon "P" [-1 -1 4  1 -1 4  1 1 4  -1 1 4]
+  AttributeEnd
+  AttributeBegin
+    Attribute "visibility" "string transmission" ["opaque"]
+    Attribute "visibility" "int camera" [0]
+    Surface "matte"
+    Points "P" [1.5 0 3] "constantwidth" [3]
+  AttributeEnd
+WorldEnd

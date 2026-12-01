@@ -24,7 +24,11 @@
 //  Description			:	Points primitive
 //
 ////////////////////////////////////////////////////////////////////////
+#include <algorithm>
+#include <cstdint>
 #include <math.h>
+#include <utility>
+#include <vector>
 
 #include "common/memory.h"
 #include "motion.h"
@@ -45,6 +49,7 @@ CPoints::CPoints(CAttributes *a, CXform *x, CPl *pl, int np) : CSurface(a, x) {
     this->numPoints = np;
     this->pl = pl;
     this->points = NULL;
+    hitLeaf = false;
 
     // Find the maximum size we'll have
     const float expansion = (float)pow((double)fabs(determinantm(xform->from)), 1.0 / 3.0);
@@ -150,6 +155,7 @@ CPoints::CPoints(CAttributes *a, CXform *x, CPointBase *b, int np, const float *
     atomicIncrement(stats.numGprims);
 
     pl = NULL;
+    hitLeaf = false;
     base = b;
     base->attach();
 
@@ -197,6 +203,11 @@ CPoints::~CPoints() {
 // Return Value			:	-
 // Comments				:
 void CPoints::sample(int start [[maybe_unused]], int numVertices [[maybe_unused]], float **varying, float ***locals, unsigned int &usedParameters) const {
+    if (hitLeaf) {
+        sampleHits(numVertices, varying, locals, usedParameters);
+        return;
+    }
+
     CVertexData *variables = base->variables;
     const int vertexSize = variables->vertexSize;
     float *vertexData = (float *)alloca(numPoints * vertexSize * sizeof(float));
@@ -288,14 +299,22 @@ void CPoints::instantiate(CAttributes *a, CXform *x, IObjectSink *c) const {
 // Return Value			:	-
 // Comments				:
 void CPoints::prep() {
-
     assert(base != NULL);
 
     osLock(base->mutex);
-    if (children != NULL) {
-        osUnlock(base->mutex);
+    prepLocked();
+    osUnlock(base->mutex);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPoints
+// Method				:	prepLocked
+// Description			:	Prepare the points; base->mutex is held and a second call finds the work done
+// Return Value			:	-
+// Comments				:
+void CPoints::prepLocked() {
+    if (pl == NULL)
         return;
-    }
 
     int i;
     const CVertexData *variables;
@@ -305,7 +324,7 @@ void CPoints::prep() {
 
     pl->transform(xform);
 
-    // Transform the size variable
+    // Transform the size variable (each loop has an index of its own: the parameter found must still index parameters[] for the second key)
     const float expansion = (float)pow((double)fabs(determinantm(xform->from)), 1.0 / 3.0);
     for (i = 0; i < pl->numParameters; i++) {
         const CVariable *cVar = pl->parameters[i].variable;
@@ -313,15 +332,15 @@ void CPoints::prep() {
         if (cVar->entry == VARIABLE_WIDTH) {
             float *vertex = pl->data0 + pl->parameters[i].index;
 
-            for (i = 0; i < numPoints; i++) {
-                vertex[i] *= expansion;
+            for (int k = 0; k < numPoints; k++) {
+                vertex[k] *= expansion;
             }
 
             if (pl->data1 != NULL) {
                 vertex = pl->data1 + pl->parameters[i].index;
 
-                for (i = 0; i < numPoints; i++) {
-                    vertex[i] *= expansion;
+                for (int k = 0; k < numPoints; k++) {
+                    vertex[k] *= expansion;
                 }
             }
 
@@ -338,6 +357,26 @@ void CPoints::prep() {
                 vertex[0] *= expansion;
             }
 
+            break;
+        }
+    }
+
+    // The radius a ray tests (GitHub #195), as the rasterizer sizes a point: half the width, 0.5 when the point has none
+    base->radius = new float[2 * numPoints];
+    for (i = 0; i < 2 * numPoints; i++)
+        base->radius[i] = 0.5f;
+    for (i = 0; i < pl->numParameters; i++) {
+        const CVariable *cVar = pl->parameters[i].variable;
+
+        if ((cVar->entry == VARIABLE_WIDTH) || (cVar->entry == VARIABLE_CONSTANTWIDTH)) {
+            const int step = (cVar->entry == VARIABLE_WIDTH) ? 1 : 0;
+            const float *k0 = pl->data0 + pl->parameters[i].index;
+            const float *k1 = (pl->data1 != NULL) ? pl->data1 + pl->parameters[i].index : k0;
+
+            for (int k = 0; k < numPoints; k++) {
+                base->radius[2 * k] = k0[k * step] * 0.5f;
+                base->radius[2 * k + 1] = k1[k * step] * 0.5f;
+            }
             break;
         }
     }
@@ -364,8 +403,6 @@ void CPoints::prep() {
     // trash the pl, it's now in the vertex and parameters
     delete pl;
     pl = NULL;
-
-    osUnlock(base->mutex);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -498,4 +535,275 @@ void CPoints::dice(IDicer &dicer) {
 
         memEnd(dicer.rayContext().scratch());
     }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Ray tracing (GitHub #195)
+//
+// A point is seen by a ray as a disc of the point's diameter that faces the ray: the ray hits it when it passes within the radius of the
+// point's centre, at the distance of the centre's projection onto the ray. That is the disc a camera ray sees on the rasterizers (the plane
+// through the centre, for the orthographic camera exactly) and it blocks a shadow or secondary ray from any direction, as a sphere would.
+// RISpec 3.2 section 5.5: a particle has an apparent diameter and is shaded once, with no derivative information.
+///////////////////////////////////////////////////////////////////////
+
+// The number of points one ray-tracing leaf tests: the leaves are the hierarchy's nodes (CObject::cluster)
+static const int kPointsPerLeaf = 8;
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPoints
+// Method				:	buildHitLeaves
+// Description			:	Prepare the points and split them into the leaves a ray tests, once
+// Return Value			:	-
+// Comments				:	Thread safe: everything happens under the base's mutex, and a leaf's children are published by setChildren()
+void CPoints::buildHitLeaves(IRayContext &) {
+    osLock(base->mutex);
+    if (children != NULL) {
+        osUnlock(base->mutex);
+        return;
+    }
+
+    prepLocked();
+
+    const CVertexData *variables = base->variables;
+    const int vertexSize = variables->vertexSize;
+    CObject *allChildren = NULL;
+
+    // The points go into leaves in Morton order of their shutter-open positions, so a leaf's bound is small whatever order the primitive
+    // lists them in (a leaf of eight points that are far apart would defeat the hierarchy); ties keep the primitive's order
+    std::vector<const float *> ordered(points, points + numPoints);
+    {
+        vector lo, hi;
+        initv(lo, C_INFINITY, C_INFINITY, C_INFINITY);
+        initv(hi, -C_INFINITY, -C_INFINITY, -C_INFINITY);
+        for (int i = 0; i < numPoints; i++)
+            addBox(lo, hi, points[i]);
+
+        auto spread = [](uint64_t v) { // 21 bits -> every third bit
+            v &= 0x1fffff;
+            v = (v | v << 32) & 0x1f00000000ffffULL;
+            v = (v | v << 16) & 0x1f0000ff0000ffULL;
+            v = (v | v << 8) & 0x100f00f00f00f00fULL;
+            v = (v | v << 4) & 0x10c30c30c30c30c3ULL;
+            v = (v | v << 2) & 0x1249249249249249ULL;
+            return v;
+        };
+        std::vector<std::pair<uint64_t, int>> keyed(numPoints);
+        for (int i = 0; i < numPoints; i++) {
+            uint64_t code = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                const double extent = (double)hi[axis] - (double)lo[axis];
+                const double t = (extent > 0) ? ((double)points[i][axis] - (double)lo[axis]) / extent : 0.0;
+                code |= spread((uint64_t)(t * 2097151.0)) << axis;
+            }
+            keyed[i] = {code, i};
+        }
+        std::sort(keyed.begin(), keyed.end());
+        for (int i = 0; i < numPoints; i++)
+            ordered[i] = points[keyed[i].second];
+    }
+
+    for (int first = 0; first < numPoints; first += kPointsPerLeaf) {
+        const int count = std::min(kPointsPerLeaf, numPoints - first);
+        CPoints *leaf = new CPoints(attributes, xform, base, count, ordered.data() + first);
+
+        leaf->hitLeaf = true;
+
+        // The leaf's bound holds the shutter-open points (the constructor); a moving point's close position belongs in it too
+        if (variables->moving) {
+            for (int i = 0; i < count; i++) {
+                vector key1;
+                movvv(key1, leaf->points[i] + vertexSize);
+                addBox(leaf->bmin, leaf->bmax, key1);
+            }
+            subvf(leaf->bmin, base->maxSize);
+            addvf(leaf->bmax, base->maxSize);
+        }
+
+        leaf->sibling = allChildren;
+        allChildren = leaf;
+    }
+
+    setChildren(allChildren);
+    osUnlock(base->mutex);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPoints
+// Method				:	intersect
+// Description			:	See object.h
+// Return Value			:	-
+// Comments				:	The points primitive itself only builds its leaves; a leaf tests its points
+void CPoints::intersect(IRayContext &context, CRay *cRay) {
+
+    if (!hitLeaf) {
+        if (children == NULL && numPoints > 0)
+            buildHitLeaves(context);
+        return;
+    }
+
+    // The gates of CSurface::intersect: the ray's flags against the attributes', the emitter of the light being probed, the LOD importance
+    if (!(cRay->flags & attributes->flags))
+        return;
+
+    if (attributes->areaLight != nullptr && attributes->areaLight == context.excludedEmitter())
+        return;
+
+    if (attributes->flags & ATTRIBUTES_FLAGS_LOD) {
+        const float importance = attributes->lodImportance;
+        if (importance >= 0) {
+            if (cRay->jimp > importance)
+                return;
+        }
+        else {
+            if ((1 - cRay->jimp) >= -importance)
+                return;
+        }
+    }
+
+    const CVertexData *variables = base->variables;
+    const int vertexSize = variables->vertexSize;
+    const int recordSize = variables->moving ? 2 * vertexSize : vertexSize;
+
+    int hit = -1;
+    double hitT = cRay->t;
+
+    for (int i = 0; i < numPoints; i++) {
+        const float *record = points[i];
+        const int index = (int)((record - base->vertex) / recordSize);
+        vector centre;
+        float radius;
+
+        if (variables->moving) {
+            openrender::motion::atTimeV(centre, record, record + vertexSize, cRay->time);
+            radius = (float)openrender::motion::atTimeD(base->radius[2 * index], base->radius[2 * index + 1], cRay->time);
+        }
+        else {
+            movvv(centre, record);
+            radius = base->radius[2 * index];
+        }
+
+        const double wx = (double)centre[0] - (double)cRay->from[0];
+        const double wy = (double)centre[1] - (double)cRay->from[1];
+        const double wz = (double)centre[2] - (double)cRay->from[2];
+        const double tc = wx * (double)cRay->dir[0] + wy * (double)cRay->dir[1] + wz * (double)cRay->dir[2];
+
+        if (!((tc > (double)cRay->tmin) && (tc < hitT)))
+            continue;
+
+        const double perp2 = wx * wx + wy * wy + wz * wz - tc * tc;
+
+        if (perp2 <= (double)radius * (double)radius) {
+            hit = i;
+            hitT = tc;
+        }
+    }
+
+    if (hit >= 0) {
+        cRay->t = (float)hitT;
+        cRay->object = this;
+        cRay->u = (float)hit;
+        cRay->v = 0;
+        initv(cRay->N, -cRay->dir[0], -cRay->dir[1], -cRay->dir[2]);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPoints
+// Method				:	shade
+// Description			:	Shade the ray hits
+// Return Value			:	-
+// Comments				:	A point has no parametrisation and no derivatives: it is shaded as a 0-D point set, like a DSO object's hit (GitHub #234).
+//							The hit's u carries the point's index in this leaf to sample(); sample() resets u and v to 0.
+void CPoints::shade(IRayContext &context, int numRays, CRay **rays) {
+    assert(hitLeaf);
+
+    float **varying = context.varyings();
+    float *u = varying[VARIABLE_U];
+    float *v = varying[VARIABLE_V];
+    float *time = varying[VARIABLE_TIME];
+    float *I = varying[VARIABLE_I];
+    float *du = varying[VARIABLE_DU];
+    float *dv = varying[VARIABLE_DV];
+
+    for (int i = numRays; i > 0; i--) {
+        const CRay *cRay = *rays++;
+
+        *u++ = cRay->u;
+        *v++ = 0;
+        *time++ = cRay->time;
+        *du++ = 0;
+        *dv++ = 0;
+        mulvf(I, cRay->dir, cRay->t);
+        I += 3;
+    }
+
+    context.shade(this, numRays, 1, SHADING_0D, 0);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPoints
+// Method				:	sampleHits
+// Description			:	sample() of a ray-tracing leaf: the hit points, at the rays' times
+// Return Value			:	-
+// Comments				:	varying[VARIABLE_U] holds each hit's point index (set by shade())
+void CPoints::sampleHits(int numVertices, float **varying, float ***locals, unsigned int &usedParameters) const {
+    CVertexData *variables = base->variables;
+    const int vertexSize = variables->vertexSize;
+    std::vector<float> vertexData((size_t)numVertices * vertexSize);
+    float *dst = vertexData.data();
+    float *u = varying[VARIABLE_U];
+    float *v = varying[VARIABLE_V];
+    const float *time = varying[VARIABLE_TIME];
+
+    std::vector<int> hitIndex(numVertices);
+
+    for (int k = 0; k < numVertices; k++, dst += vertexSize) {
+        hitIndex[k] = (int)(u[k] + 0.5f);
+        const float *record = points[hitIndex[k]];
+
+        if (variables->moving) {
+            for (int f = 0; f < vertexSize; f++)
+                dst[f] = (float)openrender::motion::atTimeD(record[f], record[f + vertexSize], time[k]);
+        }
+        else {
+            memcpy(dst, record, vertexSize * sizeof(float));
+        }
+    }
+
+    // A point has no parametrisation
+    for (int k = 0; k < numVertices; k++) {
+        u[k] = 0;
+        v[k] = 0;
+    }
+
+    // The normal faces the camera, as it does on the rasterizers
+    if (usedParameters & PARAMETER_NG) {
+        float *N = varying[VARIABLE_NG];
+
+        for (int k = numVertices; k > 0; --k, N += 3)
+            initv(N, 0, 0, -1);
+    }
+
+    if (usedParameters & PARAMETER_DPDTIME) {
+        float *dest = varying[VARIABLE_DPDTIME];
+
+        for (int k = 0; k < numVertices; ++k, dest += 3) {
+            if (variables->moving) {
+                const float *record = points[hitIndex[k]];
+                subvv(dest, record + vertexSize, record);
+                openrender::motion::toShutterRate(dest);
+            }
+            else
+                initv(dest, 0, 0, 0);
+        }
+    }
+
+    if (usedParameters & PARAMETER_DPDU)
+        memset(varying[VARIABLE_DPDU], 0, 3 * numVertices * sizeof(float));
+    if (usedParameters & PARAMETER_DPDV)
+        memset(varying[VARIABLE_DPDV], 0, 3 * numVertices * sizeof(float));
+
+    variables->dispatch(vertexData.data(), 0, numVertices, varying, locals);
+
+    usedParameters &= ~(PARAMETER_NG | PARAMETER_DPDTIME | PARAMETER_DPDU | PARAMETER_DPDV | variables->parameters);
 }

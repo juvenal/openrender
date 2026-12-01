@@ -77,7 +77,7 @@ void CCellDicer::drawGrid(CSurface *surface, int udiv, int vdiv, float umin, flo
     layout.add(leaf);
 }
 
-// Points are never hit (GitHub #195)
+// A point has no two-dimensional parameter space, so it has no cell: a point hit is shaded per hit (CCellShader::shadeHits's fallback, CPoints::shade, GitHub #195)
 void CCellDicer::drawPoints(CSurface *, int) {
 }
 
