@@ -39,6 +39,7 @@
 #include "libshader/shading/pointSource.h"
 #include "libshader/shading/rendererServices.h"
 #include "libshader/shading/shaderGlobals.h"
+#include "libshader/shading/spaceCursor.h"
 #include "libshader/shading/tracer.h"
 #include "common/random.h"
 #include "common/sampling.h"
@@ -220,6 +221,9 @@ class CShadingState {
         int volumeSegment;              // TRUE while the state runs a segment step (shadeVolumeSegments): the three trace builtins attach no volume shader to rays built in it
         const float *lightSideN;        // During iterateLights' light loop: a snapshot of the surface's N, one vector per vertex (lightSideNStore); null otherwise
         float *lightSideNStore;         // The buffer lightSideN points into, allocated with the state like Ns (mgs * 9 floats)
+        const float *shutterFraction;   // The 0..1 shutter fraction of each vertex (GitHub #278): varying[VARIABLE_TIME] itself, or the copy complete() took before it
+                                        // range-corrected `time`; null for a state that was not completed (the imager): a moving space reads its shutter-open key
+        float *shutterFractionStore;    // The buffer that copy lives in (mgs * 3 floats)
 
         // Spec 035 (the lighting gate, FR-019): non-zero while a `closures` surface runs through executeClosures. Set and cleared only by the
         // surface step (closureStep.cpp, an RAII guard); read at the four funnels of closuremode.md through CShadingContext::lightingGateClosed()
@@ -845,7 +849,7 @@ class CShadingContext final {
         // illuminance loop (RISpec 3.2, tables 12.1 and 12.2; GitHub #236). True then; otherwise false, with one warning: the caller
         // answers 0 (not shadowed), builds no ray and reads no L. Both backends ask it.
         bool shadowLightState();
-        void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type);
+        void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type, CSpaceCursor *cursor = nullptr);
 
         // visibility()/transmission()/trace() (spec 017-jit-builtin-function-coverage,
         // US1): byte-faithful transcriptions of TRANSMISSIONEXPR*/VISIBILITYEXPR_POST/
@@ -1277,6 +1281,9 @@ class CShadingContext final {
         // Some misc shading functions
         void findCoordinateSystem(const char *, const float *&, const float *&);
         void findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &);
+        // As above (a null cursor is the four-argument form), and the cursor that reads the system at each vertex's shutter fraction (GitHub #278). cursor.moving says whether
+        // from and to (the shutter-open key) must be replaced by cursor.from(i) and cursor.to(i)
+        void findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &, CSpaceCursor *);
 
         // Per-context caches of the keyed draws (spec 039, T114). Each thread has its own
         // context, so none is shared. They change no value, only how often it is hashed:

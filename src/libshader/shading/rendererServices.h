@@ -82,6 +82,14 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.7.0  GitHub #278. Additive within 2.x (the fields are trailing and default to null):
+    //          Added:    MatrixAnswer::from1 and to1, the shutter-close key of a system that moves (null otherwise), and
+    //                    MatrixRequest::scratch, 32 floats the implementer may use for a key it synthesizes. getMatrix() answers
+    //                    key 0 exactly as before; Shading blends the two keys at each point's shutter fraction
+    //                    (from(t) = from * (1 - t) + from1 * t, the model of Geometry's atTime) and takes the inverse for to(t), so
+    //                    a pattern in "object", "shader", "light", "world" or a named space moves with the space at the time the
+    //                    point is shaded. MatrixRequest::time stays unused. A bind-time request answers no second key. An
+    //                    implementer or double that answers no key 1 keeps today's behaviour.
     //   2.6.1  GitHub #115. A bug fix only; no member, struct or enumerator changed:
     //          Fixed:    getMessage's Light source (lightsource()) applies RISpec 3.2 section 15.8's same-type rule exactly (a float is
     //                    1 float, a triple 3, a matrix 16, a string one char *) and answers TypeMismatch otherwise, like the other
@@ -177,7 +185,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 6, 1};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 7, 0};
 
     class ITracer; // tracer.h
 
