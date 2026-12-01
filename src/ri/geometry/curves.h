@@ -124,7 +124,7 @@ class CCurveMesh : public CObject {
         int honorsRegion() const { return FALSE; } // Encloses no volume (spec 021)
 
         // Object interface
-        void intersect(IRayContext &, CRay *) {}
+        void intersect(IRayContext &, CRay *);
         void dice(IDicer &rasterizer);
         void instantiate(CAttributes *, CXform *, IObjectSink *) const;
         int moving() const { return pl->data1 != NULL; } // the vertices' motion keys (spec 054)

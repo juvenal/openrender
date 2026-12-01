@@ -707,6 +707,18 @@ void CCurveMesh::instantiate(CAttributes *a, CXform *x, IObjectSink *c) const {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCurveMesh
+// Method				:	intersect
+// Description			:	Intersect with a ray
+// Return Value			:	-
+// Comments				:	Like CPolygonMesh: the first ray builds the curves, which intersect themselves (GitHub #195)
+void CCurveMesh::intersect(IRayContext &context, CRay *) {
+
+    if (children == NULL)
+        create(context);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCurveMesh
 // Method				:	dice
 // Description			:	Dice the primitive
 // Return Value			:	-

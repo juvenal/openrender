@@ -1,0 +1,28 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #195 (points and curves on the raytrace hider), tests/raytrace_points_curves: a Points with motion and a varying width under a scale.
+# CPoints::prep() scaled the shutter-close widths through parameters[numPoints] (a loop variable reused): the close key was never scaled.
+# Three coincident static points (the reused index is numPoints, so it reads parameters[3], past the 2 entries; one point would read the width entry by luck)
+# One static point (0, 0, 3 in camera space) whose varying diameter goes 2 -> 6 over the shutter (the Scale 2 doubles both); the pixel at x = 2.5,
+# y = 0.5 (distance 2.55) is inside the disc only after t = 0.775, so it is covered by about 0.22 of the samples; with the close key unscaled
+# the radius never exceeds 1.5 and the pixel stays empty.
+version 3.03
+Hider "reyes" "jitter" [0]
+PixelSamples 8 8
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "pc-points-motion-width.tif" "file" "rgba"
+Format 8 8 1
+Projection "orthographic"
+ScreenWindow -4 4 -4 4
+Clipping 0.1 100
+Shutter 0 1
+WorldBegin
+  AttributeBegin
+    Scale 2 2 2
+    Surface "constant"
+    MotionBegin [0 1]
+      Points "P" [0 0 1.5  0 0 1.5  0 0 1.5] "varying float width" [1 1 1]
+      Points "P" [0 0 1.5  0 0 1.5  0 0 1.5] "varying float width" [3 3 3]
+    MotionEnd
+  AttributeEnd
+WorldEnd
