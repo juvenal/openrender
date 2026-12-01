@@ -42,9 +42,7 @@ and on cells. `CObject::moving()` (a virtual, default false) answers for them no
 (`hits`: 11.11), and `ShadingTime_StaticDecision` covers every deforming kind. (2) A cell's grid includes vertices no camera ray sees (the far side at a silhouette, back-facing vertices);
 a shader that traces from every point traces from those too, inward, to the ray-depth limit (the trace-request replay's 12 `gather()` requests became about 5 million). REYES shades the
 same vertices; the cost is a known limit of the cell path, GitHub #279, open (`specs/054-shading-rate-all-hiders/issue-draft-hidden-vertices.md`, the text it was filed from).
-(3) **GitHub #278 (open)**: a point shaded at time t reads its coordinate systems at shutter open (`getMatrix` answers `xform->from`, Shading passes time 0, one
-request per call). With the strata (reyes `cells`) and on raytrace a pattern in object or shader space does not blur with the motion while the silhouette does; reyes `hits` shades at time
-0 only and blurs it. `Visual_teapot-motion-reyes`'s reference was re-rendered with `cells` at the flip and must be re-rendered again when #278 is fixed (spec 054 `validation.md` sections 25 and 26).
+(3) **GitHub #278**: a point shaded at time t now reads its coordinate systems at t: `getMatrix` answers the shutter-open key and, for a system that moves, the shutter-close key (services 2.7.0), and Shading blends them at each point's own shutter fraction (`CSpaceCursor`, `spaceCursor.h`), for the interpreter and the JIT, on every hider. Open limits: a parameter default written in a named space is converted once at bind; an all-uniform instruction is evaluated at the first point's time; a rotating camera is read along the chord. `ShutterSpace_*` (`-L cellshading`) pins it; `Visual_teapot-motion-reyes` and `-raytrace` have to be re-rendered (the marble now moves with the teapot).
 
 ## Possible Optimization
 

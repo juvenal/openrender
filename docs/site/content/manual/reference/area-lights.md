@@ -92,8 +92,8 @@ An object blocks a bound area light's samples only if it carries `Attribute "vis
 `transmission()`, `visibility()` and ray-traced `shadow()` use everywhere else. `transmission` 0 is the opt-out. Nothing else is
 needed, and nothing in a scene that was written without area lights changes. The emitters of the light never block their own
 samples (the exclusion is by the light's identity, so it holds at grazing angles and on curved emitters). A primitive of a kind
-that cannot emit, inside the block, is not one of the light's emitters and is not excluded by identity. (Points and curves cast
-no shadow on any light's probe on the raytrace hider, because that hider does not intersect them at all; GitHub #195.)
+that cannot emit, inside the block, is not one of the light's emitters and is not excluded by identity. (Points and curves are intersected by the raytrace
+hider like any other primitive since GitHub #195: a flagged one blocks the light's samples, and one inside the block is excluded from its own light by identity, as an emitter is.)
 
 The shadow test is a binary probe: there is no attenuation by a volume shader along the sample ray.
 

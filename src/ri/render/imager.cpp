@@ -85,6 +85,7 @@ static void executeChunk(CShaderInstance &shader,
     state->currentObject = openrender::shading::ObjectHandle{};
     state->currentAttributes = nullptr;
     state->postShader = nullptr;
+    state->shutterFraction = nullptr; // no shutter fraction: a moving space reads its shutter-open key
     std::memset(state->tags, 0, chunkLen * 3 * sizeof(int));
 
     ctx->currentShadingState = state;

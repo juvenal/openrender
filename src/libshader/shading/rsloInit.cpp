@@ -66,7 +66,7 @@
 #define debugFunction(a)
 #define illuminateBegin(a, b, c, d, e, f)
 // The named coordinate systems of the parameter defaults: the services answer, as a bind-time request (GitHub #134)
-#define findCoordinateSystem(name, from, to, kind) libshader::bindCoordinateSystem((name), currentShaderInstance, (from), (to), (kind))
+#define findCoordinateSystem(name, from, to, kind, ...) libshader::bindCoordinateSystem((name), currentShaderInstance, (from), (to), (kind))
 // The shared opcode/builtin bodies included below allocate from threadMemory,
 // a CShadingContext member when they run while shading. Shader init code runs
 // outside any shading context, so here they allocate from the process-wide

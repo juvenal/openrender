@@ -140,9 +140,9 @@ AttributeEnd
   radiance. A bound light does not light its own emitter primitives, and its emitters never block its samples (exclusion by the
   emitter set's identity, in the three intersection gates of `surface.cpp`, reached by the polygon, quadric, patch and subdivision
   intersectors). A primitive of an unsupported kind inside the scope (points, curves, implicit surfaces, DSO objects) is not one of
-  the light's emitters and does not pass through those gates; the raytrace hider does not intersect points and curves (GitHub #195), so they cast no
-  shadow on any light's probe, area or classic, inside the scope or outside it (scratch renders, validation.md section 34), and
-  only implicit surfaces and DSO objects could be seen blocking their own light (not rendered). A blobby emits, through the
+  the light's emitters and does not pass through those gates; the raytrace hider intersects points and curves since GitHub #195 (points are ray-facing discs,
+  curves tessellated ribbons), and a points primitive passes the same emitter gate as the other kinds (the identity test in `CPoints::intersect`), so
+  a flagged one outside the scope blocks the light and one inside it does not block its own light; only implicit surfaces and DSO objects could be seen blocking their own light (not rendered). A blobby emits, through the
   polygon mesh `RiBlobby` derives from it (`AreaLightProbe_BlobbyIrradiance_*`).
 - **Supported kinds.** Polygons, polygon meshes, subdivision surfaces and blobbies (a derived mesh); the seven quadrics; bilinear and bicubic patches, patch
   meshes and NURBS patches with trims; the leaves of procedurals, delayed archives, instances and CSG solids (whole, without the

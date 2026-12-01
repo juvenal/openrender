@@ -77,7 +77,7 @@ const char *rayLabelGather = "gather";
 // Description			:	This function fills in the missing data (not filled by the object) from attributes
 // Return Value			:
 // Comments				:	Thread safe
-inline void complete(int num, float **varying, unsigned int usedParameters, const CAttributes *attributes1, const CAttributes *attributes2, CRendererServices *svc) {
+inline void complete(int num, float **varying, unsigned int usedParameters, const CAttributes *attributes1, const CAttributes *attributes2, CRendererServices *svc, float *fractionStore, const float *&fraction) {
     int i;
 
     if (usedParameters & PARAMETER_ALPHA) {
@@ -232,11 +232,15 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
     // Finally, range-correct time
     // Note: It is important this is last, as before this we assume a 0-1
     // range for time.  After this we must never use time assuing 0-1 range
+    // The coordinate systems are read at the 0..1 fraction (GitHub #278): keep it where the rescale below cannot reach it
+    fraction = varying[VARIABLE_TIME];
     if (usedParameters & (PARAMETER_TIME | PARAMETER_DTIME)) {
 
         varying[VARIABLE_DTIME][0] = svc ? (svc->shutterClose() - svc->shutterOpen()) : 0.f;
 
         float *time = varying[VARIABLE_TIME];
+        memcpy(fractionStore, time, num * sizeof(float));
+        fraction = fractionStore;
         const float idtime = svc ? svc->invShutterTime() : 1.0f;
         const float t0 = svc ? svc->shutterOpen() : 0.0f;
 
@@ -252,7 +256,7 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
 // Description			:	This function fills in the missing data (not filled by the object) from attributes
 // Return Value			:
 // Comments				:	Thread safe
-inline void complete(int num, float **varying, unsigned int usedParameters, const CAttributes *attributes, CRendererServices *svc) {
+inline void complete(int num, float **varying, unsigned int usedParameters, const CAttributes *attributes, CRendererServices *svc, float *fractionStore, const float *&fraction) {
     int i;
 
     if (usedParameters & PARAMETER_ALPHA) {
@@ -371,11 +375,15 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
     // Finally, range-correct time
     // Note: It is important this is last, as before this we assume a 0-1
     // range for time.  After this we must never use time assuing 0-1 range
+    // The coordinate systems are read at the 0..1 fraction (GitHub #278): keep it where the rescale below cannot reach it
+    fraction = varying[VARIABLE_TIME];
     if (usedParameters & (PARAMETER_TIME | PARAMETER_DTIME)) {
 
         varying[VARIABLE_DTIME][0] = svc ? (svc->shutterClose() - svc->shutterOpen()) : 0.f;
 
         float *time = varying[VARIABLE_TIME];
+        memcpy(fractionStore, time, num * sizeof(float));
+        fraction = fractionStore;
         const float idtime = svc ? svc->invShutterTime() : 1.0f;
         const float t0 = svc ? svc->shutterOpen() : 0.0f;
 
@@ -593,6 +601,7 @@ bool CShadingContext::enterRayLevel(const CRayBundle &bundle, int maxRayDepth, C
     currentShadingState = freeStates;
     freeStates = currentShadingState->next;
     currentShadingState->postShader = bundle.postShader;
+    currentShadingState->shutterFraction = nullptr; // set by the shade() that completes the state
     return true;
 }
 
@@ -739,6 +748,7 @@ void CShadingContext::shadeVolumeSegments(CShaderInstance *volume, const CSegmen
             time[i] = ray->time;
             ss->pointKeys[i] = ray->key;
         }
+        ss->shutterFraction = time; // a ray's time is the 0..1 fraction (GitHub #278)
 
         // The points carry their rays' identities (spec 039), so the step is the same whichever thread runs it
         ss->pointKeysFromRays = TRUE;
@@ -1538,10 +1548,10 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     // Fill in the uninitialized variables from the attributes
     CRendererServices *svc = currentShadingState->services;
     if (currentAttributes->next != NULL) {
-        complete(numVertices, varying, usedParameters, currentAttributes, currentAttributes->next, svc);
+        complete(numVertices, varying, usedParameters, currentAttributes, currentAttributes->next, svc, currentShadingState->shutterFractionStore, currentShadingState->shutterFraction);
     }
     else {
-        complete(numVertices, varying, usedParameters, currentAttributes, svc);
+        complete(numVertices, varying, usedParameters, currentAttributes, svc, currentShadingState->shutterFractionStore, currentShadingState->shutterFraction);
     }
 
     // L, Cl and Ol are defined only inside illuminance (RISpec 3.2, table 12.1): outside it they read as zero, not as what the last point's
@@ -1714,6 +1724,9 @@ CShadingState *CShadingContext::newState() {
         newState->lightSideNStore = new float[mgs * 9]; // numVertices can be 3 * mgs (the derivative-offset tail), like Ns
         bytes += mgs * 9 * sizeof(float);
         newState->lightSideN = nullptr;
+        newState->shutterFractionStore = new float[mgs * 3]; // like Ns: numVertices can be 3 * mgs
+        bytes += mgs * 3 * sizeof(float);
+        newState->shutterFraction = nullptr;
         newState->volumeSegment = FALSE;
         newState->alights = NULL;
         newState->freeLights = NULL;
@@ -1767,6 +1780,7 @@ CShadingState *CShadingContext::newState() {
     else {
         CShadingState *newState = freeStates;
         freeStates = newState->next;
+        newState->shutterFraction = nullptr;
 
         return newState;
     }
@@ -1806,6 +1820,7 @@ void CShadingContext::freeState(CShadingState *cState) {
     delete[] cState->lightingTags;
     delete[] cState->Ns;
     delete[] cState->lightSideNStore;
+    delete[] cState->shutterFractionStore;
     delete[] cState->pointKeys;
     delete cState->callSiteOccurrence;
     vertexMemory -= cState->allocatedBytes;
@@ -3258,7 +3273,21 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
 // Return Value			:	-
 // Comments				:
 void CShadingContext::findCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &cSystem) {
+    findCoordinateSystem(name, from, to, cSystem, nullptr);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadingContext
+// Method				:	findCoordinateSystem
+// Description			:	Locate a coordinate system and, with a cursor, how it moves over the shutter (GitHub #278)
+// Return Value			:	-
+// Comments				:	from and to are the shutter-open key, as always. When the renderer answers a second key and the points have
+//							times, cursor->moving is set and cursor->from(i) and cursor->to(i) are the matrices at vertex i's time
+void CShadingContext::findCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &cSystem, CSpaceCursor *cursor) {
     using namespace openrender::shading;
+
+    if (cursor != nullptr)
+        cursor->moving = false;
 
     // One "service unavailable" warning per process for this kind of lookup (the pattern of serviceLookup.cpp);
     // the per-lookup "Unknown coordinate system" warning below stays
@@ -3271,7 +3300,9 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
                                     objectHandle(),
                                     shaderHandle(currentShadingState->currentShaderInstance),
                                     shaderHandle(currentShadingState->currentLightInstance),
-                                    0.0f};
+                                    0.0f,
+                                    EMatrixPhase::Shade,
+                                    cursor != nullptr ? cursor->keyScratch : nullptr};
         answer = svc->getMatrix(request);
     }
 
@@ -3302,6 +3333,14 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
                     // The matrices are the renderer's (from/to for the colour names are as it returned them)
                     from = answer.from;
                     to = answer.to;
+                    if (cursor != nullptr) {
+                        cursor->from0 = answer.from;
+                        cursor->to0 = answer.to;
+                        cursor->from1 = answer.from1;
+                        cursor->to1 = answer.to1;
+                        cursor->fraction = currentShadingState->shutterFraction;
+                        cursor->moving = answer.from1 != nullptr && answer.to1 != nullptr && cursor->fraction != nullptr;
+                    }
                     return;
                 default:
                     break;
@@ -3400,10 +3439,10 @@ void CShadingContext::jitDepth(float *dst, int sd, const float *P, int sp, int n
     }
 }
 
-void CShadingContext::jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type) {
+void CShadingContext::jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type, CSpaceCursor *cursor) {
     from = nullptr;
     to = nullptr;
-    findCoordinateSystem(name, from, to, type);
+    findCoordinateSystem(name, from, to, type, cursor);
 }
 
 // =========================================================================

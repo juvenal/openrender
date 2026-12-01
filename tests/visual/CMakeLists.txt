@@ -1293,12 +1293,14 @@ add_visual_test(motion-3-raytrace
 # --- Teapot motion ---
 # Spec 054 (the flip, 2026-11-28): the reference was re-rendered with camera hits on cells (the default), approved by the maintainer. A rotating
 # teapot: its lighting over the shutter is the time-varying shading of GitHub #196 (the reyes strata; reyes with `hits` shaded it at time 0 only), and
-# its blue_marble pattern not blurring with the rotation is GitHub #278 (coordinate systems taken at shutter open). RE-RENDER THIS REFERENCE WHEN #278
-# IS FIXED. Before and after: specs/054-shading-rate-all-hiders/rerendered-references.md.
+# its blue_marble pattern not blurring with the rotation was GitHub #278 (coordinate systems taken at shutter open). Re-rendered again for #278 (2026-12-01,
+# approved by the maintainer): the object-space pattern now blurs with the motion (it was 23.84 against the previous reference, threshold 20 unchanged).
+# The raytrace twin below was re-rendered for the same reason (25.86). Earlier: specs/054-shading-rate-all-hiders/rerendered-references.md.
 add_visual_test(teapot-motion-reyes
     examples/rib/tests/teapot-motion-reyes.rib
     teapot-motion-reyes.tif  teapot-motion-reyes.tif)
 
+# Re-rendered for GitHub #278 (2026-12-01, approved): the object-space marble now blurs with the rotation, as on the reyes twin above.
 add_visual_test(teapot-motion-raytrace
     examples/rib/tests/teapot-motion-raytrace.rib
     teapot-motion-raytrace.tif  teapot-motion-raytrace.tif)
