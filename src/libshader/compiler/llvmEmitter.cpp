@@ -833,7 +833,8 @@ static bool emitFunction(const IRFunction &irFn,
     //     if (!operandsOk(ins, minOperands, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
     //         return false;
     // and the three helpers below, which return nothing, set operandFailure, which is read after the opcode chain.
-    // Not covered, deliberately: the illuminance branch's malformed-body skip and the texture/environment/shadow branch.
+    // The illuminance branch makes its own checks (spec 059: a hard error for 3 to 6 operands that do not resolve; it never
+    // emits the body unmasked). Not covered, deliberately: the texture/environment/shadow branch.
     // -----------------------------------------------------------------------
     bool operandFailure = false;
     auto operandsOk = [&](const IRInstr &ins, size_t minOperands,
