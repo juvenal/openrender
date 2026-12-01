@@ -26,11 +26,11 @@
  * raster flag does (so a reflection traced from a REYES grid is Secondary, not row 1). Three scenes show it: a REYES frame
  * with a reflection hit under each specularhitmode, and an implicit-surface shadow hit.
  *
- * Rows 6 and 7 (implicit-surface and DSO-object hits; row 6's present behaviour is an oddity, O5 #119,
+ * Rows 6 and 7 (the 0-D ray hit, and DSO-object hits; since #119 an implicit-surface hit is shaded 2-D and is not row 6 any more, so row 6's inputs below pin the classifier,
  * and row 7 is kept classify-only as decided in B8, although the DLO vertex count was fixed by #129,
  * was #116; since #234 a DSO-object hit is shaded 0-D, so the 2-D inputs of row 7 below pin the classifier, not the dlo path) and rows 10 to 14 (no shade()) are asserted from classifyShading() alone (B8). The seven
- * oddities of research R13 that remain are asserted as oddities (documented, not fixed): 3 an
- * implicit-surface hit is 0-D (no derivatives, no hit mode); 4 diffusehitmode is parsed and never read;
+ * oddities of research R13 that remain are asserted as oddities (documented, not fixed): 3 (fixed by #119 for an implicit surface; a 0-D
+ * hit, a DSO object's or a point's, still has no hit mode); 4 diffusehitmode is parsed and never read;
  * 5 the atmosphere runs only at depth 0 and never on a matte object; 6 a shaded transmission hit skips
  * the displacement shader. GitHub #117 fixed R13's oddities 1, 2 and 7: every camera hit (a REYES grid, 0-D points or a
  * raytrace camera hit) reads camerahitmode, the shaders always run and "primitive" only replaces Oi with the attribute
@@ -298,7 +298,7 @@ namespace {
             s.transmissionHitMode = 'p';
             return s;
         };
-        // Row 6: an implicit-surface ray hit is 0-D: a secondary hit has no hit mode (oddity 3); depth 0 -> Camera (camerahitmode,
+        // Row 6: a 0-D ray hit (a DSO object's, a point's; an implicit surface's since #119 is 2-D): a secondary hit has no hit mode (oddity 3); depth 0 -> Camera (camerahitmode,
         // "primitive" in this situation: #117), deeper -> Secondary, in shadow -> Shadow
         {
             auto c0 = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, false, false));
