@@ -10,7 +10,8 @@
  *     1  (GitHub #117: not an oddity any more) camerahitmode applies after the shaders, to every camera hit: REYES grids,
  *        0-D points and raytrace camera hits alike; "primitive" overwrites Oi with the attribute opacity
  *     2  (fixed by #117) a raytrace camera hit now reads camerahitmode, not specularhitmode
- *     3  an implicit-surface ray hit is shaded as SHADING_0D: no derivatives, no hit mode (O5 #119)
+ *     3  (fixed by #119) an implicit-surface ray hit is shaded 2-D, with a local tangent frame and the ray's footprint, so the
+ *        derivatives and specularhitmode apply; the 0-D ray hits are the DSO objects' (#234) and the points' (#195)
  *     4  diffusehitmode is parsed and never read (rendererContext.cpp:3701-3704)
  *     5  the atmosphere runs only at depth 0 and never on a matte object (shading.cpp:1361, :933-936)
  *     6  a shaded transmission hit skips the displacement shader
@@ -99,11 +100,13 @@ namespace libshader {
         //          specularhitmode)
         //   row 4: a secondary hit (depth >= 1, not in shadow), also one traced from a REYES grid, reads specularhitmode;
         //          diffusehitmode is never read (oddity 4)
-        //   row 6: an implicit-surface hit is SHADING_0D (implicitSurface.cpp:258): no hit mode (oddity 3)
+        //   row 6: an implicit-surface hit is SHADING_2D since #119 (implicitSurface.cpp) and takes rows 3 and 4; the 0-D shape of this
+        //          row is the DSO objects' and the points'
         //   row 7: a DSO-object hit (dlobject.cpp) is SHADING_0D since #234 (its interface has no parametrisation, so its u, v and
         //          derivatives are defined as 0): classified as row 6, specularhitmode does not apply to it
         c.rayType = (s.rayDepth == 0) ? RayType::Camera : RayType::Secondary;
-        // depth 0 is the camera's: camerahitmode at every dimension (GitHub #117). Deeper: specularhitmode, 2-D only (oddity 3)
+        // depth 0 is the camera's: camerahitmode at every dimension (GitHub #117). Deeper: specularhitmode, 2-D only (a 0-D hit, a DSO
+        // object's or a point's, reads none)
         if (s.rayDepth == 0)
             c.hitMode = modeOf(s.cameraHitMode);
         else

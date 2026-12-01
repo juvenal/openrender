@@ -4516,6 +4516,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/round-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/atan2-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/callsite-last-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/dlo-uv-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/implicit-hit-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/visibility-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/zerodir-scenes.cmake)
 
