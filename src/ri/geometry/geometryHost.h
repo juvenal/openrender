@@ -89,11 +89,20 @@ class CGeometryHost {
 
         // The named coordinate system's matrices, as the renderer's named-system lookup answers. FALSE if unknown.
         virtual int findCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &system) = 0;
+
+        // A file a primitive reads while the scene is built (the blobby repeller's depth map, GitHub #27), found as the
+        // renderer finds a texture: on the texture search path, with the renderer's network mapping. `result` holds
+        // OS_MAX_PATH_LENGTH characters. FALSE if it is not found.
+        virtual int locateTextureFile(char *result, const char *name) = 0;
 };
 
 // Registration hook: the host installs itself (NULL uninstalls). Geometry
 // that needs the host when none is installed resolves to nothing.
 void setGeometryHost(CGeometryHost *host);
 CGeometryHost *geometryHost();
+
+// The installed host's locateTextureFile; with no host (a program without a renderer, such as the preview), the
+// name as written, if that file exists. `result` holds OS_MAX_PATH_LENGTH characters.
+int geometryLocateTextureFile(char *result, const char *name);
 
 #endif // GEOMETRYHOST_H

@@ -68,6 +68,7 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         void expandDelayedObject(CDelayedObject *object) override;
         void expandDelayedInstance(CDelayedInstance *instance) override;
         int findCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &system) override;
+        int locateTextureFile(char *result, const char *name) override;
 
         // Rendering of the frame is over: hand every pending frame resource
         // its frameEnded() call (CRenderer::endFrame, before the hierarchy goes)

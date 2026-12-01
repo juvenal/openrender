@@ -77,11 +77,15 @@
 # Merged with specs 032, 030 and 056 (2026-11-12): Geometry stays 2 / 2; Hiders 489 references and 69 members and TOTAL 491 and 71 are archcheck's figures for the fully built merged tree (031's own reductions,
 # 495 and 72, and spec 030's and 032's, are all in it).
 # Spec 054 phase 1 (2026-11-24): CReyes::inFrustum reads Geometry's frustum planes (CGeometryFrame) instead of CRenderer::inFrustrum, this phase's own delta only: Hiders 489 -> 488 references and 69 -> 68 members, TOTAL 491 -> 490 and 71 -> 70 (archcheck reports fewer on this tree: an older gap of 3 references, outside 054).
+# GitHub #27 (2026-12-01): blobbyRepeller.cpp finds its depth file through CGeometryHost::locateTextureFile instead of
+# CRenderer::locateFile and CRenderer::texturePath, this change's own delta only: Geometry 2 -> 0 references and 2 -> 0 members,
+# TOTAL 490 -> 488 and 70 -> 68. archcheck reports Hiders 497 and TOTAL 497 references on this tree (master 792e7054 + #27): the 9
+# Hiders references above 488 came in on master before #27 and are left for whoever adds them to record.
 
-Geometry            2     2
+Geometry            0     0
 Hiders            488    68
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             490    70
+TOTAL             488    68
