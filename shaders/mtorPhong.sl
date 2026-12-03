@@ -16,8 +16,8 @@ mtorPhong (float refractiveIndex = 1,
            float cosPower = 10) {
 
     normal Nf = faceforward(normalize(N), I);
-    Ci = Cs * (ambientColor + diffuseCoeff * diffuse(Nf)) +
-         incandescence + specularColor * specular(Nf, -normalize(I), 1 / cosPower);
+
     Oi = Os;
-    Ci *= Oi;
+    Ci = Os * (Cs * (ambientColor + diffuseCoeff * diffuse(Nf)) +
+         incandescence + specularColor * specular(Nf, -normalize(I), 1 / cosPower));
 }

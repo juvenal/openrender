@@ -16,10 +16,11 @@ varying	vector	temporary_2
 varying	vector	temporary_3
 varying	vector	temporary_4
 varying	vector	temporary_5
-uniform	vector	temporary_6
-varying	vector	temporary_7
+varying	vector	temporary_6
+uniform	vector	temporary_7
 varying	vector	temporary_8
-uniform	vector	temporary_9
+varying	vector	temporary_9
+uniform	vector	temporary_10
 #!Init:
 	return            
 #!Code:
@@ -33,25 +34,25 @@ uniform	vector	temporary_9
 	endif
 	normalize	("v=v")  temporary_2 N
 	faceforward	("v=vv")  Nf temporary_2 I
-	vfromf  temporary_6 Ka
-	vuvector  temporary_5 temporary_6
-	ambient	("c=")  temporary_7
-	mulvv  temporary_4 temporary_5 temporary_7
-	vfromf  temporary_6 Kd
-	vuvector  temporary_7 temporary_6
-	diffuse	("c=n")  temporary_8 Nf
-	mulvv  temporary_5 temporary_7 temporary_8
-	addvv  temporary_3 temporary_4 temporary_5
-	mulvv  temporary_2 Ci temporary_3
-	vfromf  temporary_9 Ks
-	mulvv  temporary_6 specularcolor temporary_9
-	vuvector  temporary_4 temporary_6
-	normalize	("v=v")  temporary_8 I
-	negv  temporary_7 temporary_8
-	vufloat  temporary_0 roughness
-	specular	("c=nvf")  temporary_5 Nf temporary_7 temporary_0
-	mulvv  temporary_3 temporary_4 temporary_5
-	addvv  Ci temporary_2 temporary_3
 	movevv  Oi Os
-	mulvv  Ci Ci Oi
+	vfromf  temporary_7 Ka
+	vuvector  temporary_6 temporary_7
+	ambient	("c=")  temporary_8
+	mulvv  temporary_5 temporary_6 temporary_8
+	vfromf  temporary_7 Kd
+	vuvector  temporary_8 temporary_7
+	diffuse	("c=n")  temporary_9 Nf
+	mulvv  temporary_6 temporary_8 temporary_9
+	addvv  temporary_4 temporary_5 temporary_6
+	mulvv  temporary_3 Ci temporary_4
+	vfromf  temporary_10 Ks
+	mulvv  temporary_7 specularcolor temporary_10
+	vuvector  temporary_5 temporary_7
+	normalize	("v=v")  temporary_9 I
+	negv  temporary_8 temporary_9
+	vufloat  temporary_0 roughness
+	specular	("c=nvf")  temporary_6 Nf temporary_8 temporary_0
+	mulvv  temporary_4 temporary_5 temporary_6
+	addvv  temporary_2 temporary_3 temporary_4
+	mulvv  Ci Os temporary_2
 	return

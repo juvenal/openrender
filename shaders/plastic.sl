@@ -12,8 +12,8 @@ plastic (float Ka = 1,
          color specularcolor = 1) {
 
     normal Nf = faceforward (normalize(N), I);
-    Ci = Cs * (Ka * ambient() + Kd * diffuse(Nf)) +
-         specularcolor * Ks * specular(Nf, -normalize(I), roughness);
+
     Oi = Os;
-    Ci *= Oi;
+    Ci = Os * (Cs * (Ka * ambient() + Kd * diffuse(Nf)) +
+         specularcolor * Ks * specular(Nf, -normalize(I), roughness));
 }

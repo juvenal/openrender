@@ -16,7 +16,6 @@ paintedmatte (float Ka = 1,
         Ci *= texture(texname);
     }
 
-    Ci = Ci * (Ka * ambient() + Kd * diffuse(Nf));
     Oi = Os;
-    Ci *= Oi;
+    Ci = Os * (Ci * (Ka * ambient() + Kd * diffuse(Nf)));
 }
