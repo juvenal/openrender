@@ -12,7 +12,7 @@
  * SETMCOMPEXP/MCOMPEXP) were fixed in lockstep -- not covered by this
  * process-local test, but exercised end-to-end (both backends, same
  * reference image) by the sphere-setcomp-reyes/-slo visual tests via
- * shaders/setcomp_probe.sl.
+ * tests/shaders/probes/setcomp_probe.sl.
  *
  * op_mcomp/op_setmcomp are pure free functions (no CShadingContext
  * state), so this needs no renderer/shading-context setup at all.

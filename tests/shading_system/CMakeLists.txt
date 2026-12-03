@@ -111,6 +111,7 @@ if(OPENRENDER_HAVE_LLVM)
     # Enabled in Phase 8
     or033_test(ShaderMetadata_Shipped
         COMMAND $<TARGET_FILE:test_shading_system_metadata_shipped> ${CMAKE_BINARY_DIR}/shaders ${CMAKE_SOURCE_DIR}/tests/shaders/references/sloinfo137 rslo,slo
+            ${OPENRENDER_PROBE_SHADER_DIR}
         LABELS "libshader;shading_system")
 else()
     # Enabled in Phase 5 (JIT-less trees)

@@ -4,7 +4,7 @@
 //
 // The typed defaults are compared bit for bit; a failed compile has OR_RSLC_METADATA_NO_SHADER and nothing half filled.
 //
-// Usage: test_metadata --shaders=<dir> --includes=<dir> --work=<scratch dir>
+// Usage: test_metadata --shaders=<dir> [--test-shaders=<dir>] --includes=<dir> --work=<scratch dir>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -104,18 +104,26 @@ int main(int argc, char **argv) {
         }
     const std::string shaders = arg("shaders"), includes = arg("includes"), work = arg("work");
     mkdir(work.c_str(), 0777);
+    // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 137 together
+    std::vector<std::string> corpus = {shaders};
+    if (args.find("test-shaders") != args.end())
+        corpus.push_back(arg("test-shaders"));
     std::vector<std::string> names;
-    if (DIR *d = opendir(shaders.c_str())) {
-        while (dirent *e = readdir(d)) {
-            const std::string n = e->d_name;
-            if (n.size() > 3 && n.compare(n.size() - 3, 3, ".sl") == 0)
-                names.push_back(n.substr(0, n.size() - 3));
+    std::map<std::string, std::string> dirOf;
+    for (const std::string &dir : corpus)
+        if (DIR *d = opendir(dir.c_str())) {
+            while (dirent *e = readdir(d)) {
+                const std::string n = e->d_name;
+                if (n.size() > 3 && n.compare(n.size() - 3, 3, ".sl") == 0) {
+                    names.push_back(n.substr(0, n.size() - 3));
+                    dirOf[names.back()] = dir;
+                }
+            }
+            closedir(d);
         }
-        closedir(d);
-    }
     std::sort(names.begin(), names.end());
     if (names.size() != 137) {
-        fprintf(stderr, "%zu shaders under %s (expected 137)\n", names.size(), shaders.c_str());
+        fprintf(stderr, "%zu shaders under %s and --test-shaders (expected 137)\n", names.size(), shaders.c_str());
         return 2;
     }
 
@@ -132,17 +140,18 @@ int main(int argc, char **argv) {
     OrRslcSession *session = nullptr;
     if (orRslcSessionCreate(&desc, &session) != OR_STATUS_OK)
         return 2;
-    const char *dirs[] = {includes.c_str(), shaders.c_str()};
     size_t compared = 0;
     for (OrRslcFormat f : formats) {
         const char *ext = f == OR_RSLC_FORMAT_SLO ? "slo" : "rslo";
         for (const std::string &n : names) {
+            const std::string &dir = dirOf[n];
+            const char *dirs[] = {includes.c_str(), dir.c_str()};
             OrRslcOptions opt{};
             opt.structSize = sizeof(opt);
             opt.includeDirs = dirs;
             opt.numIncludeDirs = 2;
             opt.format = f;
-            const std::string source = shaders + "/" + n + ".sl", object = work + "/" + n + "." + ext;
+            const std::string source = dir + "/" + n + ".sl", object = work + "/" + n + "." + ext;
             OrRslcInput in{};
             in.structSize = sizeof(in);
             in.kind = OR_RSLC_INPUT_PATH;
@@ -173,6 +182,7 @@ int main(int argc, char **argv) {
         }
     }
     // the parameter forms the shipped shaders may not cover (fixtures/metadata)
+    const char *dirs[] = {includes.c_str(), shaders.c_str()};
     if (args.count("extra") != 0) {
         for (OrRslcFormat f : formats) {
             const char *ext = f == OR_RSLC_FORMAT_SLO ? "slo" : "rslo";

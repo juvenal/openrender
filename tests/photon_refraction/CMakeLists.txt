@@ -6,7 +6,7 @@ target_compile_features(test_photon_refraction PRIVATE cxx_std_20)
 
 set(PR_DISPLAY_PATH "$<TARGET_FILE_DIR:file>")
 set(PR_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home"
     "DISPLAYS=${PR_DISPLAY_PATH}"
     "GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry")

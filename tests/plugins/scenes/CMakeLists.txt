@@ -71,7 +71,7 @@ or_plugin_add_test(ProceduresAbi_MissingSymbol 120
         -DWORKROOT=${OR_PLUGIN_BIN}/scenes/work/missing ${_missing_common})
 set_tests_properties(ProceduresAbi_MissingSymbol PROPERTIES ENVIRONMENT "${OR_PLUGIN_RENDER_ENV}")
 
-set(_env ${CMAKE_COMMAND} -E env "SHADERS=${CMAKE_BINARY_DIR}/shaders" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(_env ${CMAKE_COMMAND} -E env "SHADERS=${OPENRENDER_TEST_SHADERPATH}" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
 or_plugin_capture(ProceduresAbi_MissingSymbol
     OFFICIAL ${_env} ${CMAKE_COMMAND} -DMODE=capture -DRECAPTURE=${OR037_RECAPTURE} -DREF=${_missing_ref}
         -DWORKROOT=${OR_PLUGIN_BIN}/scenes/capture_work/missing ${_missing_common}

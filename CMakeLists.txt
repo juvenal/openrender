@@ -708,6 +708,14 @@ install(FILES ${geometry_rib_files} DESTINATION ${OPENRENDER_GEOMETRYDIR})
 # Enable testing support
 enable_testing()
 
+# The shaders the tests and checks load (GitHub #290). shaders/ holds only the shipped shader library; the probes and
+# fixtures written for tests live in tests/shaders/probes/ and are compiled by tests/shaders/probes/CMakeLists.txt into
+# OPENRENDER_PROBE_SHADER_DIR, built with the tree and never installed. A test that renders with the shipped shaders
+# sets SHADERS=${OPENRENDER_TEST_SHADERPATH}: the shipped build directory first, then the probes.
+set(OPENRENDER_PROBE_SHADER_SOURCE_DIR ${CMAKE_SOURCE_DIR}/tests/shaders/probes)
+set(OPENRENDER_PROBE_SHADER_DIR ${CMAKE_BINARY_DIR}/tests/shaders/probes)
+set(OPENRENDER_TEST_SHADERPATH "${CMAKE_BINARY_DIR}/shaders:${OPENRENDER_PROBE_SHADER_DIR}")
+
 # Add test subdirectory
 add_subdirectory(tests)
 

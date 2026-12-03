@@ -988,7 +988,7 @@ static bool emitFunction(const IRFunction &irFn,
     //     forbids this pairing outright: a uniform-classified instruction
     //     lexically inside a VARYING conditional must execute exactly once
     //     unconditionally, ignoring the enclosing mask entirely -- see
-    //     shaders/uniform_in_conditional_probe.sl's contract).
+    //     tests/shaders/probes/uniform_in_conditional_probe.sl's contract).
     //   - passing the real (numVerts, tags) and letting the op's own
     //     `for (i) if (ACTIVE(tags,i))` loop run is wrong the other way for
     //     a non-idempotent op (e.g. `bias = bias + 1`): every active vertex

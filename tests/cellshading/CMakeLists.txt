@@ -23,7 +23,7 @@ set(CELL_INCLUDES
     ${CMAKE_SOURCE_DIR}/tests/geometry_contract ${CMAKE_SOURCE_DIR}/tests/unit/csg)
 set(CELL_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 # The shader path also lists the visual and arealight suites' test shaders (a scene of theirs binds them). GEOMETRIES and TEXTURES are the visual suite's (tests/visual/CMakeLists.txt): a scene may name a geometry file or a texture that lives beside the scenes
-set(CELL_ENV "SHADERS=${CELL_SHADER_DIR}:${CMAKE_BINARY_DIR}/tests/visual/shaders:${CMAKE_BINARY_DIR}/tests/arealight/shaders:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry;TEXTURES=${CMAKE_SOURCE_DIR}/examples/rib/tests:${CMAKE_SOURCE_DIR}/tests/unit/image_input/fixtures:${CMAKE_SOURCE_DIR}/tests/unit/texture_tile/fixtures")
+set(CELL_ENV "SHADERS=${CELL_SHADER_DIR}:${CMAKE_BINARY_DIR}/tests/visual/shaders:${CMAKE_BINARY_DIR}/tests/arealight/shaders:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry;TEXTURES=${CMAKE_SOURCE_DIR}/examples/rib/tests:${CMAKE_SOURCE_DIR}/tests/unit/image_input/fixtures:${CMAKE_SOURCE_DIR}/tests/unit/texture_tile/fixtures")
 file(MAKE_DIRECTORY ${CELL_SHADER_DIR})
 
 # cell_executable(<target> <source>...): a test program that links the renderer (the Phase 1 tests and later)

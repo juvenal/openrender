@@ -5,9 +5,10 @@
 # every shipped shader in both formats. Phase 8 moves sloinfo onto the metadata API and the listing must not change.
 #
 # Usage:
-#   test_sloinfo_output137.sh <sloinfo> <shaders build dir> <reference dir> <platform> <jit: ON|OFF>
+#   test_sloinfo_output137.sh <sloinfo> <shaders build dir> <reference dir> <platform> <jit: ON|OFF> [<test shaders build dir>]
 #
-# For each <name>.rslo of the build tree's shaders/ (137 of them) the script runs `sloinfo --rslo`, and with the JIT
+# For each <name>.rslo of the build tree's shaders/ and, when given, of the test shaders' build directory (59 + 78 = 137 since
+# GitHub #290, listed together in the order of their file names) the script runs `sloinfo --rslo`, and with the JIT
 # `sloinfo --slo` on the matching .slo, and records "### <format> <name>", the exit code, the standard output and the
 # standard error (the directory name replaced by <shaders>). The record of each format is compared with
 # <reference dir>/<format>.txt; a platform whose output differs bit for bit from the other's keeps its own copy in
@@ -22,9 +23,20 @@ SHADERS="${2:?}"
 REFDIR="${3:?}"
 PLATFORM="${4:?}"
 JIT="${5:?}"
+PROBES="${6:-}"
 
 [ -x "$SLOINFO" ] || { echo "FAIL: no sloinfo at $SLOINFO"; exit 1; }
 [ -d "$SHADERS" ] || { echo "FAIL: no shaders directory $SHADERS"; exit 1; }
+[ -z "$PROBES" ] || [ -d "$PROBES" ] || { echo "FAIL: no test shaders directory $PROBES"; exit 1; }
+
+# "<file name> <directory>" for every .rslo of the directories, in the order of the file names
+listing() {
+    for d in "$SHADERS" $PROBES; do
+        for f in "$d"/*.rslo; do
+            [ -f "$f" ] && echo "$(basename "$f") $d"
+        done
+    done | sort
+}
 
 failed=0
 formats="rslo"
@@ -33,9 +45,9 @@ formats="rslo"
 for fmt in $formats; do
     out="$(mktemp)"
     count=0
-    for f in $(ls "$SHADERS"/*.rslo | sort); do
-        name="$(basename "$f" .rslo)"
-        target="$SHADERS/$name.$fmt"
+    while read -r file dir; do
+        name="$(basename "$file" .rslo)"
+        target="$dir/$name.$fmt"
         [ -f "$target" ] || { echo "FAIL: $target does not exist"; failed=1; continue; }
         o="$(mktemp)"; e="$(mktemp)"
         "$SLOINFO" "--$fmt" "$target" > "$o" 2> "$e"
@@ -44,13 +56,13 @@ for fmt in $formats; do
             echo "### $fmt $name"
             echo "exit $rc"
             echo "stdout:"
-            sed "s#$SHADERS#<shaders>#g" "$o"
+            sed "s#$dir#<shaders>#g" "$o"
             echo "stderr:"
-            sed "s#$SHADERS#<shaders>#g" "$e"
+            sed "s#$dir#<shaders>#g" "$e"
         } >> "$out"
         rm -f "$o" "$e"
         count=$((count + 1))
-    done
+    done < <(listing)
     echo "$fmt: $count shaders listed"
     if [ "$count" -ne 137 ]; then
         echo "FAIL: expected 137 shaders, found $count"

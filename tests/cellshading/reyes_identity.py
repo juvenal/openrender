@@ -59,7 +59,8 @@ def render(orender, source, build, scene, pin_hits=False):
             before.update(os.path.relpath(os.path.join(dp, x), scratch) for x in dn + fn)
         env = dict(os.environ)
         shaders = [os.path.join(build, "tests", t, "shaders") for t in ("arealight", "visual", "shading_contract", "shading_system", "plugins/shadeop", "cellshading")]
-        env["SHADERS"] = ":".join([d for d in shaders if os.path.isdir(d)] + [os.path.join(build, "shaders")])
+        # the shipped library, then the test-only shaders moved out of it (GitHub #290), as OPENRENDER_TEST_SHADERPATH orders them
+        env["SHADERS"] = ":".join([d for d in shaders if os.path.isdir(d)] + [os.path.join(build, "shaders"), os.path.join(build, "tests", "shaders", "probes")])
         env["ORENDERHOME"] = os.path.join(build, "tests", "visual", "_home")
         disp = [os.path.join(build, "src", "display", d) for d in ("file", "rgbe", "framebuffer", "openexr")]
         env["DISPLAYS"] = ":".join(d for d in disp if os.path.isdir(d))

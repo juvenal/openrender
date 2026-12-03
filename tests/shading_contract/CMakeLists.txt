@@ -96,7 +96,7 @@ add_custom_target(shading_contract_replay_shaders DEPENDS ${_replay_shader_outpu
 add_dependencies(shading_contract_replay_shaders openrender_shaders)
 
 set(SHADING_CONTRACT_ENV
-    "SHADERS=${SHADING_CONTRACT_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${SHADING_CONTRACT_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${CMAKE_SOURCE_DIR}"
     "DISPLAYS=$<TARGET_FILE_DIR:file>"
     "SHADING_CONTRACT_REPLAY_DIR=${CMAKE_CURRENT_SOURCE_DIR}/replay"
