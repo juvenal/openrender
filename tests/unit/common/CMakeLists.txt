@@ -59,7 +59,7 @@ endforeach()
 
 # FR-008 / FR-015: one sink shared across libraries (cases 0-3), against the
 # shared libRIBRender ...
-set(_crosslib_env "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(_crosslib_env "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 add_executable(test_common_crosslib test_common_crosslib.cpp)
 target_compile_features(test_common_crosslib PRIVATE cxx_std_20)
 target_include_directories(test_common_crosslib PRIVATE ${CMAKE_SOURCE_DIR}/src)

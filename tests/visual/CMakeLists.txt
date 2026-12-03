@@ -143,7 +143,7 @@ endif()
 # and no dependency on the gitignored openrender/ deploy tree, whose objects
 # also carried whichever platform produced them.
 set(VISUAL_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${VISUAL_RC_HOME}"
     "DISPLAYS=${VISUAL_DISPLAY_PATH}"
     "GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry"
@@ -693,7 +693,7 @@ add_visual_test(sphere-occlusion-reyes-slo
 # Ray-origin self-hits (fix/ray-origin-self-hit): a lone sphere's gather()
 # and occlusion() rays must all miss, a convex surface not seeing itself, so
 # the image is exactly black and the threshold is 0 (any self-hit saturates
-# its sample; see shaders/ray_self_hit_probe.sl). Before the fix, origins
+# its sample; see tests/shaders/probes/ray_self_hit_probe.sl). Before the fix, origins
 # jittered along a grid edge's secant dPdu started inside the sphere, and
 # occlusion() built its hemisphere on that dPdu.
 add_visual_test(sphere-ray-self-hit-reyes
@@ -755,7 +755,7 @@ add_visual_test(sphere-shadername-reyes-slo
 # clearlighting() (T062/T073): forces a full light-loop re-execution
 # between two diffuse() calls; deterministic light source (distantlight)
 # so this mainly proves memory safety of the JIT wrapper, not the exact
-# cache-bypass semantic (see shaders/debug_clearlighting_probe.sl header).
+# cache-bypass semantic (see tests/shaders/probes/debug_clearlighting_probe.sl header).
 # debug() is exercised by this same probe file's comment but not callable
 # from RSL yet (GitHub issue #5, a compiler-registration gap) -- its JIT
 # side (jitDebug/op_debug) is implemented ahead of that fix regardless.
@@ -770,7 +770,7 @@ add_visual_test(sphere-clearlighting-reyes-slo
 # texture3d()/bake3d() (T058/T067/T068): reuses US1's occlusion/
 # indirectdiffuse point-cloud architecture; only the base positional
 # arguments are supported (no user-bound channels), so both calls just
-# report their fixed success flag -- see shaders/texture3d_bake3d_probe.sl
+# report their fixed success flag -- see tests/shaders/probes/texture3d_bake3d_probe.sl
 # header for the full scoping rationale. Writes a small .ptc point-cloud
 # file into the CWD at render time (017_texture3d_bake3d_probe.ptc,
 # gitignored/untracked, harmless to regenerate on every run).
@@ -810,7 +810,7 @@ add_visual_test(sphere-pnoise-reyes-slo
 # unrelated, separately-filed fatal-warning bug (GitHub issue #7). Uses a
 # sentinel-preset-then-overwrite pattern to still distinguish "correctly
 # computed not-found" from "opcode silently no-op'd" -- see
-# shaders/textureinfo_probe.sl header for the full rationale.
+# tests/shaders/probes/textureinfo_probe.sl header for the full rationale.
 add_visual_test(sphere-textureinfo-reyes
     examples/rib/tests/sphere-textureinfo-reyes.rib
     sphere-textureinfo-reyes.tif  sphere-textureinfo-reyes.tif)
@@ -836,7 +836,7 @@ add_visual_test(sphere-deriv-reyes-slo
 # no shipped callers today.
 
 # ptlined() (T027/T032): pure geometry, exercises all 3 branches of
-# PTLINEDEXP -- see shaders/ptlined_probe.sl header for the important
+# PTLINEDEXP -- see tests/shaders/probes/ptlined_probe.sl header for the important
 # caveat that ptlined() is not true segment-clamped distance in general.
 add_visual_test(sphere-ptlined-reyes
     examples/rib/tests/sphere-ptlined-reyes.rib
@@ -884,7 +884,7 @@ add_visual_test(sphere-rayinfo-reyes-slo
 # equivalence test rather than needing a real fixture file (same
 # rationale as textureinfo's own nonexistent-file probe, GitHub issue
 # #7). Sentinel-preset-then-overwrite pattern distinguishes "correctly
-# computed" from "silently skipped" -- see shaders/photonmap_probe.sl.
+# computed" from "silently skipped" -- see tests/shaders/probes/photonmap_probe.sl.
 add_visual_test(sphere-photonmap-reyes
     examples/rib/tests/sphere-photonmap-reyes.rib
     sphere-photonmap-reyes.tif  sphere-photonmap-reyes.tif  12)
@@ -1877,7 +1877,7 @@ unset(DLO_PLUGIN)
 # signal (measured ~2.7/255 for both-displaced vs ~2.6/255 for the pre-fix
 # one-side-disabled bug -- the metric could not tell the two apart).
 # Switched to "bump_lowfreq" (single-octave, large-period noise, see
-# shaders/bump_lowfreq.sl) so the two grids converge to nearly the same
+# tests/shaders/probes/bump_lowfreq.sl) so the two grids converge to nearly the same
 # displaced surface; residual diff is now dominated by ordinary silhouette
 # antialiasing (measured MaxBlockAvgDiff ~2.3-2.7/255, 48-53/1200 blocks
 # fail across repeated runs -- some run-to-run jitter is expected from
@@ -3444,7 +3444,7 @@ add_parity_test(blobby-carved-colour-reyes-zbuffer
 # Blobby implicit surfaces, US5 -- per-blob reference space (T071/T072)
 # ---------------------------------------------------------------------------
 # Three blobs in a straight chain under a solid stripe pattern read in a
-# per-blob reference space (`vertex mpoint Pref`, shaders/blobbyref.sl).
+# per-blob reference space (`vertex mpoint Pref`, tests/shaders/probes/blobbyref.sl).
 # Each blob's reference matrix places it at its rest position in a space
 # the three share.
 add_visual_test(blobby-solid-texture-straight-reyes
@@ -4032,7 +4032,7 @@ endif()
 
 # --- Spec 039, Phase 3: RSL option("sampling:sampler") / option("sampling:seed") ---
 # A probe shader encodes the two query results in its colour (see
-# shaders/sampling_option_probe.sl) and test_pixel_probe reads the centre pixel
+# tests/shaders/probes/sampling_option_probe.sl) and test_pixel_probe reads the centre pixel
 # back exactly, under the interpreter (.rslo) and the LLVM JIT (.slo).
 #   pmj02, seed -7:  R 1 (found, "pmj02"), G 1 (found), B (-7 + 1000) / 2000
 #   no option:       R 0.5 (found, not "pmj02": the internal default), G 1, B 0.5
@@ -4128,7 +4128,7 @@ endforeach()
 # scenes under examples/rib/tests/sampling-*.rib.in are templates: the
 # generated copies live in the build tree.
 #
-#   SamplingJitParity_<function>: shaders/sampling_jit_probe.sl fills Ci with
+#   SamplingJitParity_<function>: tests/shaders/probes/sampling_jit_probe.sl fills Ci with
 #     one stochastic value (random(), trace(), transmission(), visibility(),
 #     occlusion(), indirectdiffuse() or gather()). The same scene under the
 #     interpreter (.rslo) and the LLVM JIT (.slo), under sobol, must be
@@ -4392,7 +4392,7 @@ set_tests_properties(Sampling_FrameReproducible Sampling_FrameReproducible_contr
 #     grids differently, so its point keys (object, u, v) and its P differ (GitHub #72, a
 #     recorded limitation of spec 039).
 #   Sampling_CropConsistent_raytrace_position: the same scene, jitter on, with
-#     shaders/sampling_position_probe.sl (Ci = P): each pixel's rays must start from the same
+#     tests/shaders/probes/sampling_position_probe.sl (Ci = P): each pixel's rays must start from the same
 #     raster position in a crop as in the full frame, to the last bit (T124).
 add_executable(test_crop_compare test_crop_compare.cpp)
 target_link_libraries(test_crop_compare PRIVATE TIFF::TIFF)
@@ -4555,13 +4555,13 @@ set_property(TEST Sampling_ThreadSweep_quadlight Sampling_ThreadSweep_sphere-ran
 # jitOcclusionBatch applied COcclusionLookup::init()'s defaults, so a call that passed any
 # parameter rendered differently from the interpreter (.rslo), with no diagnostic. The scenes are
 # generated from examples/rib/tests/jit-paramlist-probe.rib.in; the probes are
-# shaders/jit_pl_trace_probe.sl (red trace, green transmission, blue gather + a plain trace) and
-# shaders/jit_pl_occlusion_probe.sl (red occlusion, green indirectdiffuse, blue the
+# tests/shaders/probes/jit_pl_trace_probe.sl (red trace, green transmission, blue gather + a plain trace) and
+# tests/shaders/probes/jit_pl_occlusion_probe.sl (red occlusion, green indirectdiffuse, blue the
 # "environmentdir" channel). Every value of a parameter list is a shader parameter set in the
 # RIB, so a case changes a value without moving a call site.
 #   ShadingParity_JitPL_<probe>_<case>: the case under .rslo and .slo, bit-identical.
 #   ShadingParity_JitPLLabel_explicit: trace(..., "label", "pl55"), seen by the hit shader
-#     (shaders/jit_pl_label_probe.sl shades a hit by its ray's label).
+#     (tests/shaders/probes/jit_pl_label_probe.sl shades a hit by its ray's label).
 #   ShadingParity_JitPLLabel_stale: the base scene. The plain trace() after the gather() must
 #     carry the default label "", not the "gather" label the gather() left in the shading scratch.
 #   ShadingParity_JitPLEngaged_<probe>_<case>_<format>: the control. The base scene against the
@@ -4652,8 +4652,8 @@ endforeach()
 # parameter list (the emitter passes only the positional operands), request a point or zero-width
 # lookup and leave the options to whatever an earlier call put in the scratch (research R10, R22).
 # The same mechanism as the #55 table above: scenes generated from examples/rib/tests/
-# jit-texture-probe.rib.in, probes shaders/jit_pl_texture_probe.sl (red texture() color, green
-# texture()[1] float, blue the eight-coordinate form) and shaders/jit_pl_envshadow_probe.sl (red
+# jit-texture-probe.rib.in, probes tests/shaders/probes/jit_pl_texture_probe.sl (red texture() color, green
+# texture()[1] float, blue the eight-coordinate form) and tests/shaders/probes/jit_pl_envshadow_probe.sl (red
 # environment() color, green environment() float, blue shadow()); every value of a parameter list is a
 # shader parameter set in the RIB, and the map names are parameters too.
 #   ShadingParity_JitPL_<probe>_<case>: the case under .rslo and .slo, bit-identical.
@@ -4756,7 +4756,7 @@ endforeach()
 # The JIT's callSpecular normalized in float, ignored each light's __nonspecular, read the roughness of
 # the first point only and had guards of its own; it now calls the interpreter's per-point term
 # (libshader::specularAccumulate, specularTerm.h). Scenes generated from examples/rib/tests/
-# jit-specular-probe.rib.in, probe shaders/jit_specular_probe.sl (Ci = specular() alone), one
+# jit-specular-probe.rib.in, probe tests/shaders/probes/jit_specular_probe.sl (Ci = specular() alone), one
 # distantlight plus the case's extra light.
 #   ShadingParity_JitSpecular_<case>: the case under .rslo and .slo, bit-identical.
 #   ShadingParity_JitSpecularEngaged_<control>_<format>: two cases, same format, must differ: the second

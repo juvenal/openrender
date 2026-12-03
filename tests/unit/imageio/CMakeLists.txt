@@ -31,7 +31,7 @@ if(HAVE_OPENEXR)
     set(IMAGEIO_DISPLAY_PATH "${IMAGEIO_DISPLAY_PATH}:$<TARGET_FILE_DIR:openexr>")
 endif()
 set(IMAGEIO_RENDER_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home"
     "DISPLAYS=${IMAGEIO_DISPLAY_PATH}"
     "IMAGEIO_FIXTURES_DIR=${IMAGEIO_FIXTURES_DIR}")
@@ -185,7 +185,7 @@ if(HAVE_OIIO)
     endif()
     # orender finds the drivers through DISPLAYS: the legacy ones and the oiio directory (ImageIO_DisplayParity renders with both)
     set(IMAGEIO_DISPLAY_RENDER_ENV
-        "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+        "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
         "ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home"
         "DISPLAYS=${IMAGEIO_DISPLAY_PATH}:$<TARGET_FILE_DIR:oiio>"
         ${IMAGEIO_DISPLAY_MODULES})

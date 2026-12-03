@@ -43,6 +43,6 @@ potwood (float ringscale = 10;
 
     /* shade using r to vary shininess */
     Oi = Os;
-    Ci = Oi * Ci * (Ka * ambient() + Kd * diffuse(NN)) +
+    Ci = Os * Ci * (Ka * ambient() + Kd * diffuse(NN)) +
          (0.3 * r + 0.7) * Ks * specular(NN, V, roughness);
 }

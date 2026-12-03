@@ -4,9 +4,10 @@
 # Shader compiler immutability test.
 #
 # Usage:
-#   test_shader_compile.sh <oshader> <shaders_dir> <references_dir>
+#   test_shader_compile.sh <oshader> <shaders_dir> <references_dir> [<test_shaders_dir>]
 #
-# For each .sl file in <shaders_dir>, compiles it with oshader and compares
+# For each .sl file in <shaders_dir> and, when given, in <test_shaders_dir> (tests/shaders/probes since GitHub #290;
+# its shaders compile with <shaders_dir>/includes too), compiles it with oshader and compares
 # the resulting .rslo against the reference copy in <references_dir>.
 # Exits 0 if all compiled outputs match their references, non-zero otherwise.
 #
@@ -25,6 +26,7 @@ set -euo pipefail
 OSHADER="${1:?Usage: $0 <oshader> <shaders_dir> <references_dir>}"
 SHADERS_DIR="${2:?}"
 REFERENCES_DIR="${3:?}"
+TEST_SHADERS_DIR="${4:-}"
 INCLUDES_DIR="${SHADERS_DIR}/includes"
 
 # Working directory (set by CTest) is CMAKE_BINARY_DIR/tests/shaders
@@ -34,7 +36,7 @@ mkdir -p "$SCRATCH"
 
 echo "Shader compiler immutability test"
 echo "  oshader:    $OSHADER"
-echo "  shaders:    $SHADERS_DIR"
+echo "  shaders:    $SHADERS_DIR${TEST_SHADERS_DIR:+ $TEST_SHADERS_DIR}"
 echo "  references: $REFERENCES_DIR"
 echo "  scratch:    $SCRATCH"
 echo ""
@@ -43,7 +45,7 @@ passed=0
 failed=0
 missing_ref=0
 
-for sl in "$SHADERS_DIR"/*.sl; do
+for sl in "$SHADERS_DIR"/*.sl ${TEST_SHADERS_DIR:+"$TEST_SHADERS_DIR"/*.sl}; do
     base=$(basename "$sl" .sl)
     out="$SCRATCH/${base}.rslo"
     ref="$REFERENCES_DIR/${base}.rslo"

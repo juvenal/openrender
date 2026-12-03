@@ -15,7 +15,7 @@ add_test(NAME State_LightOrder COMMAND test_state_light_order)
 set_tests_properties(State_LightOrder PROPERTIES
     TIMEOUT 60
     LABELS "state"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}"
 )
 
 # GitHub #235: SolidBegin-End saves and restores the attributes (RISpec 3.2 section 4).
@@ -30,7 +30,7 @@ add_test(NAME State_SolidScope COMMAND test_state_solid_scope)
 set_tests_properties(State_SolidScope PROPERTIES
     TIMEOUT 60
     LABELS "state"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}"
 )
 
 # ---------------------------------------------------------------------------

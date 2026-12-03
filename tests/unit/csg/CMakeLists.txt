@@ -32,7 +32,7 @@ function(add_csg_unit_test NAME SOURCE)
     target_link_libraries(${_target} PRIVATE ribRender openrendercommon)
     add_test(NAME ${NAME} COMMAND ${_target})
     set_tests_properties(${NAME} PROPERTIES TIMEOUT 120 LABELS "csg;unit"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 endfunction()
 
 # Classification and boundary-rule suites (spec 021; the first six keep the

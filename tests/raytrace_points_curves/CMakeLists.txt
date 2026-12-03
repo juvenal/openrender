@@ -6,7 +6,7 @@
 # does not shadow, a flagged one does. Label: points_curves.
 set(PC_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${PC_SHADER_DIR})
-set(PC_ENV "SHADERS=${PC_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+set(PC_ENV "SHADERS=${PC_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 add_custom_command(
     OUTPUT ${PC_SHADER_DIR}/pc_trans_light.rslo

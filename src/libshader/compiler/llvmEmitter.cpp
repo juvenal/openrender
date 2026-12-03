@@ -988,7 +988,7 @@ static bool emitFunction(const IRFunction &irFn,
     //     forbids this pairing outright: a uniform-classified instruction
     //     lexically inside a VARYING conditional must execute exactly once
     //     unconditionally, ignoring the enclosing mask entirely -- see
-    //     shaders/uniform_in_conditional_probe.sl's contract).
+    //     tests/shaders/probes/uniform_in_conditional_probe.sl's contract).
     //   - passing the real (numVerts, tags) and letting the op's own
     //     `for (i) if (ACTIVE(tags,i))` loop run is wrong the other way for
     //     a non-idempotent op (e.g. `bias = bias + 1`): every active vertex
@@ -2734,11 +2734,11 @@ static bool emitFunction(const IRFunction &irFn,
                 const std::string &tokA = ins.operands[0].token;
                 const std::string &tokB = ins.operands[1].token;
 
-                // Look up variables; they resolve to char** locals. Track each
-                // operand's stride (0=uniform, 1=varying) so op_seql/op_sneql
-                // can advance per-vertex instead of always reading slot 0 —
-                // needed when an operand is a varying string (e.g. the result
-                // of a usfroma extraction), not just a uniform.
+                // Operands are char** locals. Track each operand's stride (0=uniform, 1=varying) so
+                // op_seql/op_sneql can advance per-vertex instead of always reading slot 0 -- needed when an
+                // operand is a varying string (e.g. the result of a usfroma extraction), not just a uniform.
+                // A quoted token is a string literal, unescaped as the .rslo loader does (allocLiteral); any other
+                // token that is not a variable is an unresolved operand (GitHub #283), never the text of its name.
                 VarDesc descA, descB;
                 llvm::Value *ptrA = nullptr, *ptrB = nullptr;
                 int strideA = 0, strideB = 0;
@@ -2746,30 +2746,16 @@ static bool emitFunction(const IRFunction &irFn,
                     ptrA = loadVarPtr(descA);
                     strideA = descA.stride;
                 }
+                else if (ins.operands[0].isQuoted())
+                    ptrA = allocLiteral(tokA).first;
                 if (resolveVar(tokB, descB)) {
                     ptrB = loadVarPtr(descB);
                     strideB = descB.stride;
                 }
-
-                // If not found, embed as a string literal constant (uniform).
-                auto makeStrLit = [&](const std::string &tok) -> llvm::Value * {
-                    std::string s = tok;
-                    if (s.size() >= 2 && s.front() == '"')
-                        s = s.substr(1, s.size() - 2);
-                    // Store char* in a local alloca so we have a char**.
-                    llvm::Value *sptr = B.CreateGlobalString(s, "strlit");
-                    llvm::Value *alloca = B.CreateAlloca(ptrTy, nullptr, "strlit_pp");
-                    B.CreateStore(sptr, alloca);
-                    return alloca;
-                };
-                if (!ptrA) {
-                    ptrA = makeStrLit(tokA);
-                    strideA = 0;
-                }
-                if (!ptrB) {
-                    ptrB = makeStrLit(tokB);
-                    strideB = 0;
-                }
+                else if (ins.operands[1].isQuoted())
+                    ptrB = allocLiteral(tokB).first;
+                if (!operandsOk(ins, 0, {{"a", ptrA != nullptr}, {"b", ptrB != nullptr}}))
+                    return false;
 
                 const char *fnName = (op == "sneql") ? "op_sneql" : "op_seql"; // seql and match both alias op_seql
                 // (float* dst, int sd, const char* const* a, int sa, const char* const* b, int sb, int n, const int* tags)
@@ -2789,7 +2775,7 @@ static bool emitFunction(const IRFunction &irFn,
             // parallel runtime stack arrays (operand char** pointers,
             // strides) the same way "spline" builds its knot-pointer
             // array, but ALSO resolves each operand's stride via
-            // resolveVar/loadVarPtr with a string-literal fallback,
+            // resolveVar/loadVarPtr, or a quoted literal (GitHub #283),
             // mirroring "seql"/"sneql"/"match" above -- unlike spline,
             // which ignores stride entirely (uniform-only knots).
             else if (op == "concat") {
@@ -2800,16 +2786,6 @@ static bool emitFunction(const IRFunction &irFn,
                 auto *strideArrTy = llvm::ArrayType::get(i32Ty, numOperands);
                 auto *ptrArr = B.CreateAlloca(ptrArrTy, nullptr, "concat_ops");
                 auto *strideArr = B.CreateAlloca(strideArrTy, nullptr, "concat_strides");
-
-                auto makeStrLit = [&](const std::string &tok) -> llvm::Value * {
-                    std::string s = tok;
-                    if (s.size() >= 2 && s.front() == '"')
-                        s = s.substr(1, s.size() - 2);
-                    llvm::Value *sptr = B.CreateGlobalString(s, "strlit");
-                    llvm::Value *alloca = B.CreateAlloca(ptrTy, nullptr, "strlit_pp");
-                    B.CreateStore(sptr, alloca);
-                    return alloca;
-                };
 
                 // Resolve every operand once; track strides locally so the
                 // uniform-vs-varying check below (collapseArgs's own logic,
@@ -2826,10 +2802,10 @@ static bool emitFunction(const IRFunction &irFn,
                         ptr = loadVarPtr(desc);
                         stride = desc.stride;
                     }
-                    if (!ptr) {
-                        ptr = makeStrLit(tok);
-                        stride = 0;
-                    }
+                    else if (ins.operands[k].isQuoted())
+                        ptr = allocLiteral(tok).first; // a literal, unescaped as the .rslo loader does
+                    if (!operandsOk(ins, 0, {{"operand", ptr != nullptr}}))
+                        return false;
                     allUniform = allUniform && (stride == 0);
                     auto *pGep = B.CreateGEP(ptrArrTy, ptrArr, {B.getInt32(0), B.getInt32(k)});
                     B.CreateStore(ptr, pGep);
