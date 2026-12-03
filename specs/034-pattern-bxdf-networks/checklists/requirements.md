@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain (Q1 to Q3 answered 2026-12-02)
+- [x] No [NEEDS CLARIFICATION] markers remain (Q1 to Q7 answered 2026-12-02)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria avoid implementation detail
@@ -32,4 +32,4 @@
 ## Notes
 
 - The RIS spellings were confirmed 2026-12-02 against Pixar's RenderMan 24 and 25 Writing Patterns pages; the points those pages do not cover are flagged in Clarifications.
-- Q1 to Q3 resolved. Four non-blocking questions (A3 conversions, per-point ior, Pattern before WorldBegin, string references) await the maintainer.
+- Q1 to Q7 resolved (the four non-blocking questions on conversions, per-point ior, pre-world statements and string references included); no question is open.
