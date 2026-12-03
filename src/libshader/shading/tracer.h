@@ -43,7 +43,11 @@ namespace openrender::shading {
         public:
             virtual ~ITracer() = default;
 
-            // Trace one ray and do not shade it.
+            // Trace one ray and do not shade it. This is the probe entry Shading uses (the float trace(), visibility(), the probes of
+            // occlusion() and indirectdiffuse(), occluded()): the depth rule of traceBundle applies to it too (GitHub #288). When the
+            // context is at the maximum ray depth (Option "trace" "maxdepth", compared with the context's ray depth as for a bundle), a
+            // tracer that owns the scene refuses the probe: nothing is traced, ray->object is nullptr and t is unchanged (a miss). A tracer
+            // double with no depth rule may trace it.
             // In (set by the caller):
             //   from, dir      origin and direction; dir must be of unit length;
             //   t              the maximum distance to look for a hit; tmin the bias (the ray starts at tmin);

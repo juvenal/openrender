@@ -1,0 +1,41 @@
+# GitHub #288: render a scene with orender -x 3 and check the statistics it prints.
+#   cmake -DORENDER=<exe> -DMODE=total|samples_equal -DRIB=<rib> [-DEXPECT=<n>] [-DRIB2=<rib>] -P probe_maxdepth_check.cmake
+# MODE=total          "Total Traced" of RIB equals EXPECT
+# MODE=samples_equal  the occlusion samples taken ("Num Samples: ..., N (occlusion)") of RIB equal those of RIB2 (the same scene with the
+#                     cache off: every lookup samples)
+# The environment (SHADERS, ORENDERHOME, DISPLAYS) is the visual suite's, set by CTest.
+if(NOT ORENDER OR NOT MODE OR NOT RIB)
+    message(FATAL_ERROR "probe_maxdepth_check.cmake needs ORENDER, MODE and RIB")
+endif()
+
+function(_render rib out_total out_samples)
+    execute_process(COMMAND ${ORENDER} -x 3 ${rib} RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _out)
+    if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR "orender exited ${_rc} on ${rib}:\n${_out}")
+    endif()
+    if(NOT _out MATCHES "Total Traced: ([0-9]+)")
+        message(FATAL_ERROR "no 'Total Traced' line for ${rib}:\n${_out}")
+    endif()
+    set(${out_total} ${CMAKE_MATCH_1} PARENT_SCOPE)
+    if(_out MATCHES "Num Samples: [0-9]+ \\(indirectdiffuse\\), ([0-9]+) \\(occlusion\\)")
+        set(${out_samples} ${CMAKE_MATCH_1} PARENT_SCOPE)
+    else()
+        set(${out_samples} "none" PARENT_SCOPE)
+    endif()
+endfunction()
+
+_render(${RIB} _total _samples)
+if(MODE STREQUAL "total")
+    message("${RIB}: Total Traced ${_total} (expected ${EXPECT})")
+    if(NOT _total EQUAL EXPECT)
+        message(FATAL_ERROR "Total Traced ${_total}, expected ${EXPECT}")
+    endif()
+elseif(MODE STREQUAL "samples_equal")
+    _render(${RIB2} _total2 _samples2)
+    message("${RIB}: occlusion samples ${_samples}; ${RIB2}: ${_samples2}")
+    if(_samples STREQUAL "none" OR NOT _samples STREQUAL _samples2)
+        message(FATAL_ERROR "occlusion samples ${_samples} (cache on) differ from ${_samples2} (cache off): the cache kept records from refused probes")
+    endif()
+else()
+    message(FATAL_ERROR "unknown MODE ${MODE}")
+endif()

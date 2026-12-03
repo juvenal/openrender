@@ -75,7 +75,7 @@ void CHider::traceGroups(CRayBundle *bundle) {
         }
 
         ray->t = t;
-        traceRay(context, ray);
+        traceRayImpl(context, ray);
     }
 
     // The transparency pass loop
@@ -246,7 +246,7 @@ void CHider::traceGroups(CRayBundle *bundle) {
 
                 cRay->tmin = cRay->t + C_EPSILON;
                 cRay->t = bundle->continuationLimit(cRay);
-                traceRay(context, cRay);
+                traceRayImpl(context, cRay);
             }
 
             // Increment the traced ray counter
@@ -301,8 +301,31 @@ bool CHider::occluded(CShadingContext &ctx, CRay *ray, const CShaderGroupRefTarg
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
+// Method				:	probeRefused
+// Description			:	Is a single-ray probe made now past the maximum ray depth ?
+// Return Value			:	TRUE if the context is at or past Option "trace" "maxdepth"
+// Comments				:	The rule enterRayLevel() applies to a bundle (GitHub #288)
+bool CHider::probeRefused(const CShadingContext &ctx) { return ctx.rayDepth() >= CRenderer::maxRayDepth; }
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CHider
 // Method				:	traceRay
-// Description			:	Trace a single ray (ITracer; the former CShadingContext::trace(CRay *))
+// Description			:	Trace a single ray for Shading (ITracer; the former CShadingContext::trace(CRay *))
+// Return Value			:	-
+// Comments				:	Past the maximum ray depth the probe is refused: a miss, nothing traced or counted (GitHub #288), as a refused bundle is.
+//							The inputs are those of traceRayImpl()
+void CHider::traceRay(CShadingContext &ctx, CRay *ray) {
+    if (probeRefused(ctx)) {
+        ray->object = NULL;
+        return;
+    }
+    traceRayImpl(ctx, ray);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CHider
+// Method				:	traceRayImpl
+// Description			:	Trace a single ray, with no depth rule
 // Return Value			:	-
 // Comments				:	Assume the following fields of CRay have been set:
 //							1. from
@@ -310,7 +333,7 @@ bool CHider::occluded(CShadingContext &ctx, CRay *ray, const CShaderGroupRefTarg
 //							3. t
 //							4. tmin
 //							5. flags
-void CHider::traceRay(CShadingContext &ctx, CRay *ray) {
+void CHider::traceRayImpl(CShadingContext &ctx, CRay *ray) {
     assert(&ctx == &context);
     (void)ctx;
 
