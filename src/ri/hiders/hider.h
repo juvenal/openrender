@@ -85,6 +85,11 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         void traceRay(CShadingContext &ctx, CRay *ray) override;
         void traceBundle(CShadingContext &ctx, CRayBundle *bundle) override;
 
+        // GitHub #288: the depth rule of a single-ray probe (what Shading's traceRay() and occluded() ask for). A probe made while the context is
+        // at or past Option "trace" "maxdepth" is refused, as a bundle is by enterRayLevel(): traceRay() answers a miss and counts nothing.
+        // The irradiance sampler asks the same question to know that a sample's probes were refused (it then keeps no cache record).
+        static bool probeRefused(const CShadingContext &ctx);
+
         // Spec 057, services 2.6.0: one occlusion probe that ignores the primitives of `excludeLight`'s own scope (IRayContext's
         // emitterExclusion is set for the length of the trace); no shading, no volume step. The one code path of all three camera hiders.
         bool occluded(CShadingContext &ctx, CRay *ray, const CShaderGroupRefTarget *excludeLight) override;
@@ -96,6 +101,10 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
                             float *pdfA) override;
 
     protected:
+        // The body of traceRay() with no depth rule: the camera's depth probe, the photon bounce and the continuation of a bundle's own rays
+        // (the bundle was admitted by enterRayLevel()) call this one (GitHub #288)
+        void traceRayImpl(CShadingContext &ctx, CRay *ray);
+
         friend class CCellShader; // the raytrace cell shader and its capture dicer shade grids and probe through the producer (spec 054)
         friend class CCellDicer;
 

@@ -31,6 +31,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "../support/ribTextCompare.h"
 #include "frameParams.h"
 #include "options.h"
 #include "renderer.h"
@@ -215,7 +216,7 @@ static void roundtrip() {
     CHECK(parseWithRenderer(written, v) && v == CameraHitShading::Cells, "the written text re-parses to cells");
     CHECK(parseWithRenderer(writtenInline, v) && v == CameraHitShading::Cells, "and so does the inline one");
     parseIntoWriter(written, again);
-    CHECK(slurp(again) == slurp(written), "writing what it wrote gives the same text");
+    CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(slurp(written)), "writing what it wrote gives the same text");
 
     for (const std::string &p : {declared, inlined, written, writtenInline, again})
         unlink(p.c_str());
