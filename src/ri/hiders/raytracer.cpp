@@ -705,7 +705,7 @@ void CRaytracer::probeDepth(CPrimaryRay *rays, int numShading) {
 
         cRay->tmin = cRay->t + C_EPSILON;
         cRay->t = C_INFINITY;
-        traceRay(context, (CRay *)cRay);
+        traceRayImpl(context, (CRay *)cRay);
 
         const float zold = (cRay->object != NULL) ? cameraDepth(cRay, cRay->t) : CRenderer::clipMax;
         cRay->depthProbe = false;

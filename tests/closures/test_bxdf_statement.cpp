@@ -41,6 +41,7 @@
 #include "rendererContext.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../support/ribTextCompare.h"
 
 using namespace clbx;
 using namespace bxtree;
@@ -441,7 +442,7 @@ namespace {
                 CL_CHECK(text.find("Bxdf \"" + c.expected.name + "\" \"\"") == std::string::npos); // no handle is written for a null one
             CL_CHECK(parseWithRenderer(written) == c.expected);
             parseIntoWriter(written, again);
-            CL_CHECK(slurp(again) == text); // the writer's output is stable
+            CL_CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(text)); // the writer's output is stable
             for (const std::string &p : {in, written, again})
                 unlink(p.c_str());
         }
