@@ -56,7 +56,7 @@ add_test(NAME Link_StaticConsumer
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_static_consumer.cmake
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_StaticConsumer)
 set_tests_properties(Link_StaticConsumer PROPERTIES TIMEOUT 300 LABELS "link"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 # ---- Spec 030: Link_StaticConsumerRegistries (FR-006, SC-008, research R13) -------------------------------------
 # A sibling of the approved Link_StaticConsumer, which stays byte-for-byte as it is: the same plain static link, and the
@@ -76,7 +76,7 @@ add_test(NAME Link_StaticConsumerRegistries
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_static_consumer_registries.cmake
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_StaticConsumerRegistries)
 set_tests_properties(Link_StaticConsumerRegistries PROPERTIES TIMEOUT 300 LABELS "link"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 # ---- T-L4 ------------------------------------------------------------------------------------------------------
 # Opt-in: configures, builds and installs a scratch copy of this tree (CMAKE_INSTALL_PREFIX=<scratch>, so GitHub #23 is

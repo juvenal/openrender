@@ -23,7 +23,6 @@ varying	float	temporary_9
 	normalize	("v=v")  temporary_0 N
 	faceforward	("v=vv")  Nf temporary_0 I
 	movevv  Oi Os
-	mulvv  temporary_0 Os Cs
 	vfromf  temporary_4 Ka
 	vuvector  temporary_3 temporary_4
 	ambient	("c=")  temporary_5
@@ -36,5 +35,6 @@ varying	float	temporary_9
 	specular	("c=nvf")  temporary_6 Nf temporary_7 temporary_9
 	mulvv  temporary_3 temporary_5 temporary_6
 	addvv  temporary_1 temporary_2 temporary_3
-	mulvv  Ci temporary_0 temporary_1
+	mulvv  temporary_0 Cs temporary_1
+	mulvv  Ci Os temporary_0
 	return

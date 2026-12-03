@@ -15,8 +15,8 @@ grows (FR-033, SC-003 part b).
   `occlusion-raytrace`, `glossy-raytrace`, `glossy-mirror-raytrace` (knob `samples`, the sample count of
   the shading-side integral; they never vary `PixelSamples`). Bars: `render` for the DOF scenes,
   occlusion and the two single-integral scenes, `nonworse` for motion blur, `gain` for
-  `arealight-raytrace` and `glossy-raytrace` (see below). The area light and the glossy mirror use `shaders/convergence_arealight.sl` and
-  `shaders/convergence_glossy.sl`.
+  `arealight-raytrace` and `glossy-raytrace` (see below). The area light and the glossy mirror use `tests/shaders/probes/convergence_arealight.sl` and
+  `tests/shaders/probes/convergence_glossy.sl`.
 - `reference/*.tif` are the checked-in references.
 
 ## Why there are two area-light and two glossy scenes

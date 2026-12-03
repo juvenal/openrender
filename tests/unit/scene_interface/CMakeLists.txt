@@ -21,7 +21,7 @@ set(SI_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
     ${CMAKE_CURRENT_SOURCE_DIR})
 # ORENDERHOME is the source root, which has no .orenderrc, so no renderer default leaks into these sessions.
-set(SI_ENV "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(SI_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 set(SI_REFERENCE ${CMAKE_CURRENT_SOURCE_DIR}/reference)
 set(SI_WORK ${CMAKE_CURRENT_BINARY_DIR}/work)
 

@@ -19,32 +19,33 @@ varying	vector	temporary_2
 varying	vector	temporary_3
 varying	vector	temporary_4
 varying	vector	temporary_5
-uniform	vector	temporary_6
-varying	vector	temporary_7
-varying	float	temporary_8
-uniform	float	temporary_9
+varying	vector	temporary_6
+uniform	vector	temporary_7
+varying	vector	temporary_8
+varying	float	temporary_9
+uniform	float	temporary_10
 #!Init:
 	return            
 #!Code:
 	normalize	("v=v")  temporary_0 N
 	faceforward	("v=vv")  Nf temporary_0 I
-	vuvector  temporary_3 ambientColor
-	vfromf  temporary_6 diffuseCoeff
-	vuvector  temporary_5 temporary_6
-	diffuse	("c=n")  temporary_7 Nf
-	mulvv  temporary_4 temporary_5 temporary_7
-	addvv  temporary_2 temporary_3 temporary_4
-	mulvv  temporary_1 Cs temporary_2
-	vuvector  temporary_2 incandescence
-	addvv  temporary_0 temporary_1 temporary_2
-	vuvector  temporary_2 specularColor
-	normalize	("v=v")  temporary_5 I
-	negv  temporary_4 temporary_5
-	divff  temporary_9 1 cosPower
-	vufloat  temporary_8 temporary_9
-	specular	("c=nvf")  temporary_3 Nf temporary_4 temporary_8
-	mulvv  temporary_1 temporary_2 temporary_3
-	addvv  Ci temporary_0 temporary_1
 	movevv  Oi Os
-	mulvv  Ci Ci Oi
+	vuvector  temporary_4 ambientColor
+	vfromf  temporary_7 diffuseCoeff
+	vuvector  temporary_6 temporary_7
+	diffuse	("c=n")  temporary_8 Nf
+	mulvv  temporary_5 temporary_6 temporary_8
+	addvv  temporary_3 temporary_4 temporary_5
+	mulvv  temporary_2 Cs temporary_3
+	vuvector  temporary_3 incandescence
+	addvv  temporary_1 temporary_2 temporary_3
+	vuvector  temporary_3 specularColor
+	normalize	("v=v")  temporary_6 I
+	negv  temporary_5 temporary_6
+	divff  temporary_10 1 cosPower
+	vufloat  temporary_9 temporary_10
+	specular	("c=nvf")  temporary_4 Nf temporary_5 temporary_9
+	mulvv  temporary_2 temporary_3 temporary_4
+	addvv  temporary_0 temporary_1 temporary_2
+	mulvv  Ci Os temporary_0
 	return

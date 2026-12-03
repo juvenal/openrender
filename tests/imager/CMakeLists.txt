@@ -19,7 +19,7 @@ add_test(NAME ImagerOptionTests COMMAND test_imager_options)
 set_tests_properties(ImagerOptionTests PROPERTIES
     TIMEOUT 30
     LABELS "imager;unit;options"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
 )
 
 # Unit test: WorldBegin guard (Tests 4–5b)
@@ -39,7 +39,7 @@ set_tests_properties(ImagerGuardTests PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/guard
     TIMEOUT 30
     LABELS "imager;unit;guard"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
 )
 
 # Unit test: CImagerExecutor (Tests 6–9, including P and ncomps/time/dtime)
@@ -54,7 +54,7 @@ add_test(NAME ImagerExecutionTests COMMAND test_imager_execution)
 set_tests_properties(ImagerExecutionTests PROPERTIES
     TIMEOUT 30
     LABELS "imager;unit;execution"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_DISPLAY_PATH}"
 )
 
 add_subdirectory(integration)

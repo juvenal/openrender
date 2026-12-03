@@ -10,6 +10,8 @@
  *   argv[1]  the build tree's shaders directory (137 .rslo and, with the JIT, 137 .slo)
  *   argv[2]  tests/shaders/references/sloinfo137
  *   argv[3]  the formats to check: "rslo" or "rslo,slo"
+ *   argv[4]  optional: the test-only shaders' build directory (GitHub #290 moved 78 of the 137 out of shaders/); a shader not in
+ *            argv[1] is read from it
  *
  * Red on the starting tree: libshader/include/openrender/ShaderMetadata.h does not exist (a build failure).
  */
@@ -88,18 +90,20 @@ namespace {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 4) {
-        fprintf(stderr, "usage: %s <shaders dir> <sloinfo137 dir> <rslo|rslo,slo>\n", argv[0]);
+    if (argc != 4 && argc != 5) {
+        fprintf(stderr, "usage: %s <shaders dir> <sloinfo137 dir> <rslo|rslo,slo> [<test shaders dir>]\n", argv[0]);
         return 2;
     }
-    const std::string shaders = argv[1], references = argv[2], formats = argv[3];
+    const std::string shaders = argv[1], references = argv[2], formats = argv[3], testShaders = argc == 5 ? argv[4] : "";
     for (const char *format : {"rslo", "slo"}) {
         if (formats.find(format) == std::string::npos)
             continue;
         const std::map<std::string, SListed> listed = readListing(references + "/" + format + ".txt");
         EXPECT(listed.size() == 137);
         for (const auto &entry : listed) {
-            const std::string path = shaders + "/" + entry.first + "." + format;
+            std::string path = shaders + "/" + entry.first + "." + format;
+            if (!testShaders.empty() && !std::ifstream(path).good())
+                path = testShaders + "/" + entry.first + "." + format;
             const ShaderMetadata m = describeShaderFile(path.c_str(), format, nullptr);
             EXPECT(m.status == EMetadataStatus::Found);
             if (m.status != EMetadataStatus::Found) {

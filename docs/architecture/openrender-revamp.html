@@ -212,7 +212,7 @@ svg .pill-t { fill: var(--surface); font-family: var(--mono); font-size: 8px; fo
 .chart-key i { display: inline-block; width: 14px; height: 8px; margin-right: 6px; vertical-align: middle; }
 .meter { display: grid; gap: 8px; }
 .meter .m { height: 22px; display: flex; border: 1px solid var(--line); }
-.meter .m .gone { background: var(--good); width: 78.9%; }
+.meter .m .gone { background: var(--good); width: 79.3%; }
 .meter .m .left { background: var(--bad-soft); flex: 1; border-left: 2px solid var(--bad); }
 .meter .ml { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); gap: 12px; flex-wrap: wrap; }
 .done-list { display: grid; gap: 0; border-top: 1px solid var(--line); }
@@ -268,7 +268,7 @@ a { color: var(--accent); }
   <header class="hero">
     <div class="hero-grid">
       <div>
-        <div class="eyebrow">openRender · architecture brief · 30 November 2026</div>
+        <div class="eyebrow">openRender · architecture brief · 1 December 2026</div>
         <h1>One renderer, <em>ten clean domains</em>.</h1>
         <p class="lede">openRender is a RenderMan-compliant renderer with a twenty-year Pixie lineage. Its revamp splits a tightly knotted codebase into independent, swappable parts. The goal is a modern, physically based renderer that still renders every classic RenderMan scene the way it always has.</p>
       </div>
@@ -279,7 +279,7 @@ a { color: var(--accent); }
     </div>
 
     <div class="stats">
-      <div class="stat"><b>79%</b><span>of known boundary violations removed (686 → 145 forbidden dependency edges)</span></div>
+      <div class="stat"><b>79%</b><span>of known boundary violations removed (686 → 142 forbidden dependency edges)</span></div>
       <div class="stat"><b>12 → 0</b><span>symbols the shading library borrows from the core at load time; it now links on its own</span></div>
       <div class="stat"><b>22 / 36</b><span>roadmap specs merged; the shader compiler as a library (043) is the latest</span></div>
       <div class="stat"><b>0</b><span>images changed by accident. Six specs changed images on purpose: 027, 039, 040, 056, 054's shading rate, and 031's depth-of-field fix.</span></div>
@@ -377,11 +377,11 @@ a { color: var(--accent); }
       <!-- NOW -->
       <article class="snap">
         <header>
-          <span class="when">Now · master, 30 November 2026</span>
+          <span class="when">Now · master, 1 December 2026</span>
           <h3>Hiders and shading apart, the core next</h3>
         </header>
         <div class="diagram">
-          <svg viewBox="0 0 380 446" role="img" aria-label="Now: Scene, State, Texturing, Display, plug-ins and Shading are separated; hiders own a shading context and are chosen through a registry; hiders and geometry still depend on the core">
+          <svg viewBox="0 0 380 446" role="img" aria-label="Now: Scene, State, Texturing, Display, plug-ins and Shading are separated; hiders own a shading context and are chosen through a registry; only the hiders still depend on the core">
             <defs>
               <marker id="nb" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="ah-bad"/></marker>
               <marker id="nc" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="ah-clean"/></marker>
@@ -394,7 +394,7 @@ a { color: var(--accent); }
             <!-- remaining violations -->
             <path class="e-bad-thick" d="M240,176 C240,190 232,202 226,210" marker-end="url(#nb)"/>
             <text class="t-tag fill-bad" x="246" y="197">142 lines</text>
-            <path class="e-bad" d="M95,312 C100,292 130,282 150,276" marker-end="url(#nb)"/>
+            <path class="e-wire" d="M95,312 C100,292 130,282 150,276"/>
             <path class="e-clean" d="M214,176 C205,215 150,250 150,310" marker-end="url(#nc)"/>
             <!-- clean interfaces -->
             <path class="e-clean" d="M330,176 C340,230 335,280 320,310" marker-end="url(#nc)"/>
@@ -434,10 +434,10 @@ a { color: var(--accent); }
 
             <rect class="box" x="120" y="212" width="140" height="64" rx="4"/>
             <text class="t-title" x="132" y="232">Renderer core</text>
-            <text class="t-sub" x="132" y="249">490 references (was 813)</text>
+            <text class="t-sub" x="132" y="249">488 references (was 813)</text>
             <text class="t-sub" x="132" y="263">nearly all from Hiders</text>
 
-            <rect class="box-warm" x="10" y="312" width="170" height="58" rx="3"/>
+            <rect class="box-good" x="10" y="312" width="170" height="58" rx="3"/>
             <text class="t-title" x="20" y="332">Geometry</text>
             <text class="t-sub" x="20" y="347">own interfaces, one lens · 031</text>
             <text class="t-sub" x="20" y="360">no core lines left (DB-004, #27)</text>
@@ -453,7 +453,7 @@ a { color: var(--accent); }
           </svg>
         </div>
         <div class="caption">
-          <p>Most of the boundary work is done. The parser, the graphics state, texturing, displays and plug-ins stand on their own, and shading is now a self-contained library (<span class="mono">libRSLRuntime</span>) that reaches the renderer only through one versioned interface. Spec 029 cut the knot between hiders and shading: each hider now owns a shading context instead of being one. Spec 032 made the GI caches passive storage in texturing, and spec 056 gave every surface working volume shaders. Spec 030 put hiders and integrators behind registries, so the core no longer names a hider. Spec 031 gave geometry its own interfaces, which the hiders implement, and one lens model shared by Reyes and the raytracer; geometry has three core references left. Spec 033 moved shader loading, caching and the choice of format into shading, behind pluggable backends, so the core no longer names the interpreter or the JIT. Spec 040 made global illumination deterministic: the photon map and the irradiance cache come out the same at any thread or process count. Spec 048 added OpenImageIO as an optional image backend in <span class="mono">libRIBImageIO</span>, the first utility library: only texturing and the displays may use it, and it is not an eleventh domain. Spec 035 added the closure tree, a BSDF table and built-in Bxdfs inside shading. Spec 054 gave ShadingRate one meaning on every hider: the raytracer shades its camera hits on the same grids as Reyes. Spec 043 turned the shader compiler into a library with a public C API (<span class="mono">libRSLCompile</span>), and <span class="mono">oshader</span> is now only a front end over it. What remains is mostly the hiders' direct reads of the renderer core.</p>
+          <p>Most of the boundary work is done. The parser, the graphics state, texturing, displays and plug-ins stand on their own, and shading is now a self-contained library (<span class="mono">libRSLRuntime</span>) that reaches the renderer only through one versioned interface. Spec 029 cut the knot between hiders and shading: each hider now owns a shading context instead of being one. Spec 032 made the GI caches passive storage in texturing, and spec 056 gave every surface working volume shaders. Spec 030 put hiders and integrators behind registries, so the core no longer names a hider. Spec 031 gave geometry its own interfaces, which the hiders implement, and one lens model shared by Reyes and the raytracer; geometry has three core references left. Spec 033 moved shader loading, caching and the choice of format into shading, behind pluggable backends, so the core no longer names the interpreter or the JIT. Spec 040 made global illumination deterministic: the photon map and the irradiance cache come out the same at any thread or process count. Spec 048 added OpenImageIO as an optional image backend in <span class="mono">libRIBImageIO</span>, the first utility library: only texturing and the displays may use it, and it is not an eleventh domain. Spec 035 added the closure tree, a BSDF table and built-in Bxdfs inside shading. Spec 054 gave ShadingRate one meaning on every hider: the raytracer shades its camera hits on the same grids as Reyes. Spec 043 turned the shader compiler into a library with a public C API (<span class="mono">libRSLCompile</span>), and <span class="mono">oshader</span> is now only a front end over it. Spec 059 defined the light globals in every light block and lets volume shaders gather light, and with #27 geometry no longer reaches the core at all. What remains is mostly the hiders' direct reads of the renderer core.</p>
         </div>
       </article>
 
@@ -598,18 +598,18 @@ a { color: var(--accent); }
           <div class="bars">
             <div class="bar-row"><span class="lbl">Hiders</span><div class="track"><span class="was" style="width:98%"></span><span class="is" style="width:81.3%"></span></div><span class="val">588 → 488</span></div>
             <div class="bar-row"><span class="lbl">Texturing</span><div class="track"><span class="was" style="width:17.3%"></span><span class="zero"></span></div><span class="val">104 → 0</span></div>
-            <div class="bar-row"><span class="lbl">Geometry</span><div class="track"><span class="was" style="width:12.7%"></span><span class="is" style="width:0.4%"></span></div><span class="val">76 → 2</span></div>
+            <div class="bar-row"><span class="lbl">Geometry</span><div class="track"><span class="was" style="width:12.7%"></span><span class="zero"></span></div><span class="val">76 → 0</span></div>
             <div class="bar-row"><span class="lbl">Scene</span><div class="track"><span class="was" style="width:3.2%"></span><span class="zero"></span></div><span class="val">19 → 0</span></div>
             <div class="bar-row"><span class="lbl">Shading</span><div class="track"><span class="was" style="width:2.7%"></span><span class="zero"></span></div><span class="val">16 → 0</span></div>
             <div class="bar-row"><span class="lbl">Infra</span><div class="track"><span class="was" style="width:1.7%"></span><span class="zero"></span></div><span class="val">10 → 0</span></div>
           </div>
           <div class="axis-row"><span></span><span class="ticks"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500</span><span>600</span></span><span></span></div>
-          <p style="font-size:.9rem;color:var(--muted)">Four domains no longer reference the central object at all. Geometry is down to two. The hiders account for almost all of the references left, and they are the next target.</p>
+          <p style="font-size:.9rem;color:var(--muted)">Five domains no longer reference the central object at all. The hiders account for every reference left, and they are the next target.</p>
         </div>
         <div class="chart meter">
           <h3>Known violations, as dependency edges</h3>
-          <div class="m" role="img" aria-label="541 of 686 edges retired"><span class="gone"></span><span class="left"></span></div>
-          <div class="ml"><span>541 retired</span><span>145 remain · 5 registry entries open, 21 resolved</span></div>
+          <div class="m" role="img" aria-label="544 of 686 edges retired"><span class="gone"></span><span class="left"></span></div>
+          <div class="ml"><span>544 retired</span><span>142 remain · 4 registry entries open, 22 resolved</span></div>
         </div>
       </div>
       <div style="min-width:0">
@@ -656,7 +656,7 @@ a { color: var(--accent); }
         <div class="stop done"><span class="dot"></span><span class="id">030 · 056 · 033</span><span class="nm">Registries · volumes · backends</span><span class="ds">hider and integrator registry; Interior/Exterior shaders; pluggable shader backends; all merged</span></div>
         <div class="stop done"><span class="dot"></span><span class="id">057</span><span class="nm">Area lights</span><span class="ds">lights bound to geometry (merged)</span></div>
         <div class="stop done"><span class="dot"></span><span class="id">035 · 054</span><span class="nm">Materials · shading rate</span><span class="ds">closures, BSDF table, built-in Bxdfs; one meaning of ShadingRate (merged)</span></div>
-        <div class="stop now"><span class="dot"></span><span class="id">058 · next</span><span class="nm">Camera ray type</span><span class="ds">every camera hit typed at its source</span></div>
+        <div class="stop now"><span class="dot"></span><span class="id">058 · 060 · now</span><span class="nm">Camera ray type · shadow()</span><span class="ds">every camera hit typed at its source; one traced shadow() for every shader type (in progress)</span></div>
         <div class="stop"><span class="dot"></span><span class="id">041</span><span class="nm">Lights</span><span class="ds">light service</span></div>
         <div class="stop mile"><span class="dot"></span><span class="id">042 · milestone</span><span class="nm">Direct integrator: PBR</span><span class="ds">on reyes, zbuffer and raytrace</span></div>
         <div class="stop"><span class="dot"></span><span class="id">044–047 · 036</span><span class="nm">RSL 2.0</span><span class="ds">structs, class shaders, co-shaders, plausible shading, closures</span></div>
@@ -670,7 +670,7 @@ a { color: var(--accent); }
         <ul>
           <li><b>031</b> geometry stops naming hiders; link-time substitution tricks deleted (merged)</li>
           <li><b>032 → 040 → 053</b> GI caches split out (merged), made deterministic (merged), then extended to new materials</li>
-          <li><b>034</b> shader networks: pattern nodes wired into materials</li>
+          <li><b>034</b> shader networks: pattern nodes wired into materials (in progress)</li>
           <li><b>043</b> shader compiler as a versioned library, needed before RSL 2.0 (merged)</li>
           <li><b>048</b> OpenImageIO as an image backend, ahead of OSL (merged)</li>
         </ul>
@@ -695,10 +695,10 @@ a { color: var(--accent); }
       <h2>Gains, in terms a studio would notice</h2>
     </div>
     <div class="gains">
-      <div class="gain"><span class="k">Replaceable parts</span><h3>Swap a module without touching the rest</h3><p>Each domain sits behind an interface, so a hider, shading backend or integrator can be replaced alone. A build check guards the separation.</p><span class="ev">evidence: 539 forbidden edges already removed</span></div>
+      <div class="gain"><span class="k">Replaceable parts</span><h3>Swap a module without touching the rest</h3><p>Each domain sits behind an interface, so a hider, shading backend or integrator can be replaced alone. A build check guards the separation.</p><span class="ev">evidence: 544 forbidden edges already removed</span></div>
       <div class="gain"><span class="k">Physically based</span><h3>Modern light transport</h3><p>Direct lighting with real materials first, then a full path tracer. The same scene description drives both.</p><span class="ev">042 milestone · 050 path tracer</span></div>
       <div class="gain"><span class="k">Standards</span><h3>OSL next to RSL</h3><p>Industry-standard Open Shading Language shaders run as a peer backend. Existing RSL shaders and RIB files keep working.</p><span class="ev">049 · classic default kept identical</span></div>
-      <div class="gain"><span class="k">Reproducibility</span><h3>Same input, same image</h3><p>Renders are bit-identical at any thread or process count. Spec 039 did it for sampling, and spec 040 extended it to the GI caches.</p><span class="ev">847 sweep entries across thread and process counts</span></div>
+      <div class="gain"><span class="k">Reproducibility</span><h3>Same input, same image</h3><p>Renders are bit-identical at any thread or process count. Spec 039 did it for sampling, and spec 040 extended it to the GI caches.</p><span class="ev">915 sweep entries across thread and process counts</span></div>
       <div class="gain"><span class="k">Ecosystem</span><h3>Safe third-party plug-ins</h3><p>Every plug-in type gets a semantic version and a C function table. Incompatible modules are rejected with a message instead of crashing.</p><span class="ev">037 done · 051 extends it to every type</span></div>
       <div class="gain"><span class="k">Spec completeness</span><h3>The RenderMan gaps closed</h3><p>Volume shaders now act on every ray, area lights are bound to real geometry, with soft shadows on every camera hider, and ShadingRate means the same on every hider, ahead of PBR.</p><span class="ev">056, 057 and 054 merged</span></div>
     </div>
@@ -725,10 +725,10 @@ a { color: var(--accent); }
       <div class="risk"><span class="sev med">Medium</span><div><h3>A long, strictly ordered critical path</h3><p>Six stops remain on the road to the path tracer, and each one depends on the stop before. A slip early on, especially in 058, pushes back everything after it.</p></div><p class="mit"><b>Guard</b>Two items in flight at once. The off-path specs (034, 043, 048) fill idle capacity, and each spec is a mergeable slice that delivers value alone.</p></div>
       <div class="risk"><span class="sev med">Medium</span><div><h3>Specs that pass alone can break together</h3><p>Specs 029 and 038 each passed on their own. Together, a static program lost its renderer, because 038 removed a reference that the link had reached it through by accident.</p></div><p class="mit"><b>Guard</b>Each spec is checked again on the merged tree, on both platforms, before it reaches master. That run caught this one, and the link tests now assert that a renderer registered.</p></div>
       <div class="risk"><span class="sev med">Medium</span><div><h3>An unexplained crash in the GI code</h3><p>One texture3d/bake3d scene segfaults now and then on Linux under load, on master too (#122). Its cause is not established yet. The photon pass crash with more than one thread (#164) was fixed by spec 040.</p></div><p class="mit"><b>Guard</b>Filed at the top priority with backtraces and failure rates. The next step is a thread-sanitizer or symbolized run of the point-cloud code.</p></div>
-      <div class="risk"><span class="sev med">Medium</span><div><h3>Interpreter and JIT can disagree</h3><p>The same shader can still give different results in its two forms. The known cases, a guarded uniform assignment that ran regardless of its condition (#8) and light message passing (#115), are fixed, but the JIT emitter can still skip a builtin without a diagnostic when an operand does not resolve (#237).</p></div><p class="mit"><b>Guard</b>Parity suites run every shader both ways. #237 is queued now that the compiler is a library (043).</p></div>
+      <div class="risk"><span class="sev med">Medium</span><div><h3>Interpreter and JIT can disagree</h3><p>The same shader can still give different results in its two forms. The known cases, a guarded uniform assignment that ran regardless of its condition (#8), light message passing (#115), a builtin the JIT emitter skipped without a diagnostic when an operand did not resolve (#237) and an unresolved operand of a string comparison that was embedded as a string (#283), are fixed.</p></div><p class="mit"><b>Guard</b>Parity suites run every shader both ways, and the emitter now fails on an operand it cannot resolve.</p></div>
       <div class="risk"><span class="sev med">Medium</span><div><h3>Bit-exact output is fragile</h3><p>Regrouping one expression, or letting compilers fuse multiply-adds differently, changes the last bit of an image. A tidy refactor can look like a regression.</p></div><p class="mit"><b>Guard</b>Each call site keeps its exact arithmetic, and recorded replays catch any drift. A red replay means code moved; it is never a reason to widen a tolerance.</p></div>
       <div class="risk"><span class="sev med">Medium</span><div><h3>OSL brings heavy dependencies</h3><p>OpenImageIO 3, an LLVM 18 floor and CMake 3.23 come with it, and the legacy image codecs are removed. Building LLVM from source takes nearly two hours.</p></div><p class="mit"><b>Guard</b>OpenImageIO lands first as an optional backend (048). A hands-on spike precedes the OSL backend, and vcpkg caches the vendored toolchain.</p></div>
-      <div class="risk"><span class="sev low">Watch</span><div><h3>Some images will change on purpose</h3><p>A direct integrator cannot reproduce full global transport. Correct volume shading already changed two CSG interior scenes (056), the shared lens five Reyes depth-of-field images (031), and shading across the shutter one motion-blurred Reyes image (054), all re-rendered on purpose.</p></div><p class="mit"><b>Guard</b>Like is compared with like. Each intended change gets a documented re-render, and the classic default stays identical.</p></div>
+      <div class="risk"><span class="sev low">Watch</span><div><h3>Some images will change on purpose</h3><p>A direct integrator cannot reproduce full global transport. Correct volume shading already changed two CSG interior scenes (056), the shared lens five Reyes depth-of-field images (031), shading across the shutter one motion-blurred Reyes image (054), and coordinate systems read at each point's shutter time two motion-blurred teapots (#278), all re-rendered on purpose.</p></div><p class="mit"><b>Guard</b>Like is compared with like. Each intended change gets a documented re-render, and the classic default stays identical.</p></div>
       <div class="risk"><span class="sev low">Watch</span><div><h3>The boundary check runs in CI only on release tags</h3><p>Between releases it relies on discipline: the check runs locally before every review.</p></div><p class="mit"><b>Guard</b>Every phase report includes a passing architecture run. Running it in CI on every push is a cheap step that remains open.</p></div>
     </div>
   </div>
@@ -737,8 +737,8 @@ a { color: var(--accent); }
 <footer>
   <div class="wrap">
     <div>
-      <p><b>Sources.</b> The constitution's domain rules (Principle VIII). The domain-boundary registry and its build check (allowlist and core-usage baseline at spec 022's merge compared with master <span class="mono">1aa28aa0</span>). The roadmap plan for specs 022–057. The render-architecture decision record (D1–D30). DEVNOTES. The "before" snapshot describes the tree before spec 021 began (early October 2026), which had no automated boundary check. Its first measurement, at spec 022, is used as the baseline.</p>
-      <p><b>Definitions.</b> A "violation" counts as one forbidden dependency edge (an include or a link-time symbol), so one design flaw can account for many edges. "Merged" means on master as of 30 November 2026.</p>
+      <p><b>Sources.</b> The constitution's domain rules (Principle VIII). The domain-boundary registry and its build check (allowlist and core-usage baseline at spec 022's merge compared with master <span class="mono">2a2f9d15</span>). The roadmap plan for specs 022–057. The render-architecture decision record (D1–D30). DEVNOTES. The "before" snapshot describes the tree before spec 021 began (early October 2026), which had no automated boundary check. Its first measurement, at spec 022, is used as the baseline.</p>
+      <p><b>Definitions.</b> A "violation" counts as one forbidden dependency edge (an include or a link-time symbol), so one design flaw can account for many edges. "Merged" means on master as of 1 December 2026.</p>
     </div>
   </div>
 </footer>

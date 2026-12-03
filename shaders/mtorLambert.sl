@@ -13,7 +13,7 @@ mtorLambert(float refractiveIndex = 1,
                   glowIntensity = 0) {
 
     normal Nf = faceforward(normalize(N), I);
-    Ci = Cs * (diffuseCoeff * diffuse(Nf)) + incandescence + ambientColor * ambient();
+
     Oi = Os;
-    Ci *= Oi;
+    Ci = Os * (Cs * (diffuseCoeff * diffuse(Nf)) + incandescence + ambientColor * ambient());
 }

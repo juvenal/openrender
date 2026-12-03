@@ -24,7 +24,7 @@ target_include_directories(test_texture3d_channels PRIVATE
     ${CMAKE_BINARY_DIR})
 target_compile_features(test_texture3d_channels PRIVATE cxx_std_20)
 
-set(_env ${CMAKE_COMMAND} -E env "SHADERS=${CMAKE_BINARY_DIR}/shaders" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(_env ${CMAKE_COMMAND} -E env "SHADERS=${OPENRENDER_TEST_SHADERPATH}" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
 foreach(_mode session nosession unknown)
     if(_mode STREQUAL "session")
         set(_test Texture3dChannels_Session)

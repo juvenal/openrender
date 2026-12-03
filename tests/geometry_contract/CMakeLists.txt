@@ -27,7 +27,7 @@ function(contract_program name source test_name flavour)
     endif()
     add_test(NAME ${test_name} COMMAND ${name})
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 60 LABELS "geometry_contract;unit"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 endfunction()
 
 # Enabled in Phase 3 (the interfaces exist from there on)
