@@ -90,4 +90,4 @@ add_test(NAME Display_RgbeBytes
 set_tests_properties(Display_RgbeBytes PROPERTIES
     TIMEOUT 60
     LABELS "image_input;unit"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:rgbe>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:rgbe>")

@@ -1,6 +1,6 @@
 ##RenderMan RIB-Structure 1.0
 # Spec 039, T076a (OcclusionSampler_*): occlusion() takes its hemisphere directions from the
-# sampler by sample index. A floor point is shaded by shaders/sampling_occlusion_probe.sl, run as
+# sampler by sample index. A floor point is shaded by tests/shaders/probes/sampling_occlusion_probe.sl, run as
 # @FORMAT@. 100 units above it a disc of radius 100 tan(30 degrees) blocks the directions within
 # 30 degrees of the normal. The shading rays map the sampler's point (u, v) to a direction with
 # sin(theta)^2 = u, so that cap is the strip u < 1/4 of the unit square. A (0,2) net of n points

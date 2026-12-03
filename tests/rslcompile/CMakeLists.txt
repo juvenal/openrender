@@ -217,10 +217,11 @@ endif()
 rslc_executable(rslc_test_phase3 test_phase3.cpp)
 target_include_directories(rslc_test_phase3 PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLC_ORPLUGIN_DIR})
 target_link_libraries(rslc_test_phase3 PRIVATE libRSLCompile Threads::Threads)
-add_dependencies(rslc_test_phase3 openrender_shaders plugin_shadeop_probe)
+add_dependencies(rslc_test_phase3 openrender_shaders openrender_probe_shaders plugin_shadeop_probe)
 
 set(RSLC_PHASE3_ARGS
     --shaders=${CMAKE_SOURCE_DIR}/shaders --includes=${CMAKE_SOURCE_DIR}/shaders/includes --objects=${RSLC_SHADER_BUILD_DIR}
+    --test-shaders=${OPENRENDER_PROBE_SHADER_SOURCE_DIR} --test-objects=${OPENRENDER_PROBE_SHADER_DIR}
     --references=${CMAKE_SOURCE_DIR}/tests/shaders/references
     --hashes=${CMAKE_SOURCE_DIR}/src/libshader/tests/reference/${RSLC_PLATFORM}/shaders.sha256
     --probe=${CMAKE_SOURCE_DIR}/tests/plugins/shadeop/probe.sl --probe-two=${CMAKE_SOURCE_DIR}/tests/plugins/shadeop/probe_two.sl
@@ -267,7 +268,7 @@ rslc_test(Oshader_PreprocessExit2
 rslc_executable(rslc_test_language test_language.cpp)
 target_include_directories(rslc_test_language PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLC_ORPLUGIN_DIR})
 target_link_libraries(rslc_test_language PRIVATE libRSLCompile)
-set(RSLC_LANGUAGE_ARGS --shaders=${CMAKE_SOURCE_DIR}/shaders --includes=${CMAKE_SOURCE_DIR}/shaders/includes
+set(RSLC_LANGUAGE_ARGS --shaders=${CMAKE_SOURCE_DIR}/shaders --test-shaders=${OPENRENDER_PROBE_SHADER_SOURCE_DIR} --includes=${CMAKE_SOURCE_DIR}/shaders/includes
     --fixtures=${CMAKE_CURRENT_SOURCE_DIR}/fixtures --rsl2=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rsl2)
 rslc_test(Compiler_Detection EXECUTABLE rslc_test_language ARGS detection ${RSLC_LANGUAGE_ARGS} TIMEOUT 600 LABELS "rslcompile_language")
 rslc_test(Compiler_Rsl2Refused EXECUTABLE rslc_test_language ARGS refused ${RSLC_LANGUAGE_ARGS} TIMEOUT 300 LABELS "rslcompile_language")
@@ -278,7 +279,7 @@ rslc_executable(rslc_test_metadata test_metadata.cpp)
 target_include_directories(rslc_test_metadata PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(rslc_test_metadata PRIVATE libRSLCompile libRSLInfo openrendercommon)
 rslc_test(Compiler_MetadataEqualsReader EXECUTABLE rslc_test_metadata
-    ARGS --shaders=${CMAKE_SOURCE_DIR}/shaders --includes=${CMAKE_SOURCE_DIR}/shaders/includes --work=${RSLC_WORK_ROOT}/Compiler_MetadataEqualsReader/objects --extra=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/metadata
+    ARGS --shaders=${CMAKE_SOURCE_DIR}/shaders --test-shaders=${OPENRENDER_PROBE_SHADER_SOURCE_DIR} --includes=${CMAKE_SOURCE_DIR}/shaders/includes --work=${RSLC_WORK_ROOT}/Compiler_MetadataEqualsReader/objects --extra=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/metadata
     TIMEOUT 900 LABELS "rslcompile_metadata")
 rslc_test(Compiler_MetadataMirror LABELS "rslcompile_metadata"
     COMMAND ${CMAKE_COMMAND} "-DINTERNAL_HEADER=${CMAKE_SOURCE_DIR}/src/libshader/include/openrender/ShaderMetadata.h"

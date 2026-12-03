@@ -2,7 +2,7 @@
 #
 # Shader compiler immutability test.
 #
-# Compiles every .sl file in shaders/ with the current oshader binary and
+# Compiles every .sl file in shaders/ and tests/shaders/probes/ (GitHub #290) with the current oshader binary and
 # diffs the output against reference .rslo files in references/.
 #
 # Failure means: the compiled output changed unexpectedly.
@@ -13,6 +13,7 @@ add_test(NAME ShaderCompilerImmutability
         $<TARGET_FILE:oshader>
         ${CMAKE_SOURCE_DIR}/shaders
         ${CMAKE_CURRENT_SOURCE_DIR}/references
+        ${OPENRENDER_PROBE_SHADER_SOURCE_DIR}
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests/shaders
 )
 
@@ -62,6 +63,7 @@ add_test(NAME Sloinfo_Output137
         ${CMAKE_CURRENT_SOURCE_DIR}/references/sloinfo137
         ${_sloinfo137_platform}
         ${_sloinfo137_jit}
+        ${OPENRENDER_PROBE_SHADER_DIR}
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests/shaders
 )
 set_tests_properties(Sloinfo_Output137 PROPERTIES
@@ -71,6 +73,9 @@ set_tests_properties(Sloinfo_Output137 PROPERTIES
 )
 
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/tests/shaders)
+
+# The test-only shaders (GitHub #290), compiled into OPENRENDER_PROBE_SHADER_DIR.
+add_subdirectory(probes)
 
 message(STATUS "  - ShaderCompilerImmutability (compile all shaders, diff vs references)")
 message(STATUS "  - SloinfoGoldenOutput (sloinfo name + no internal vars in output)")

@@ -118,7 +118,7 @@ endfunction()
 # paths, Format and PixelSamples and never uses '&' (the compiled-in defaults point at the
 # gitignored deploy tree).
 set(OR_PLUGIN_RENDER_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${CMAKE_SOURCE_DIR}")
 
 # The display driver directories the in-tree drivers are built into, as a search-path string that
@@ -183,7 +183,7 @@ function(or_plugin_scene_set)
     string(REPLACE ";" "|" _scenes "${A_SCENES}")
     string(REPLACE ";" "|" _gamma "${A_GAMMA}")
     set(_script ${OR_PLUGIN_ROOT}/display_baseline/run_scenes.cmake)
-    set(_env ${CMAKE_COMMAND} -E env "SHADERS=${CMAKE_BINARY_DIR}/shaders" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
+    set(_env ${CMAKE_COMMAND} -E env "SHADERS=${OPENRENDER_TEST_SHADERPATH}" "ORENDERHOME=${CMAKE_SOURCE_DIR}")
     set(_common
         -DORENDER=$<TARGET_FILE:orender>
         -DTOOL=$<TARGET_FILE:plugin_abi_pixel_compare>

@@ -103,7 +103,7 @@ set(SCENE_PROBE_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture ${CMAKE_SOURCE_DIR}/src/ri/output
     ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR})
-set(SCENE_PROBE_ENV "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+set(SCENE_PROBE_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 # add_scene_probe_test(<target> <source> <ctest prefix> <case>...)
 function(add_scene_probe_test target source prefix)

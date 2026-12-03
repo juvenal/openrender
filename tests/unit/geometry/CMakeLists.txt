@@ -21,4 +21,4 @@ target_include_directories(test_geometry_degenerate_fix_offset PRIVATE ${GEOMETR
 target_link_libraries(test_geometry_degenerate_fix_offset PRIVATE ribRender openrendercommon)
 add_test(NAME Geometry_DegenerateFixOffset COMMAND test_geometry_degenerate_fix_offset)
 set_tests_properties(Geometry_DegenerateFixOffset PROPERTIES TIMEOUT 120 LABELS "geometry;unit"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")

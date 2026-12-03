@@ -176,7 +176,7 @@ This file tracks known defects and implementation gaps in openRender. Open items
       `shaders/jit_pl_{trace,occlusion}_probe.sl`, scenes from `examples/rib/tests/jit-paramlist-probe.rib.in`),
       `ShadingParity_JitPLEngaged_*` (the same call site with two values must differ, so a parity test cannot
       pass with both backends ignoring the parameter), `ShadingParity_JitPLLabel_{explicit,stale}` (the hit
-      shader `shaders/jit_pl_label_probe.sl` shades by ray label), `ShadingParity_JitPLDiagnostics` and
+      shader `tests/shaders/probes/jit_pl_label_probe.sl` shades by ray label), `ShadingParity_JitPLDiagnostics` and
       `LibShader_ParamListOperands`. Before the fix 28 of these 40 tests failed (every
       parity, `.slo` Engaged, Label, Diagnostics and emitter case) and the 12 controls passed (the 11 `.rslo`
       Engaged tests, and `ShadingParity_JitPLEngaged_trace_gather_slo`, as gather already honoured its list);
@@ -306,7 +306,7 @@ This file tracks known defects and implementation gaps in openRender. Open items
       (the front transparent, the back added) in 20/20 runs per format; after it, 20/20 pass. The `Ci` half is
       guarded by `ShaderDefaults_VolumeCi_rslo` and `_slo` (scenes
       `examples/rib/tests/sphere-volume-ci-default-reyes-{rslo,slo}.rib`, also in the sweep): the new
-      `shaders/empty_surface_probe.sl` (reference `tests/shaders/references/empty_surface_probe.rslo`) writes
+      `tests/shaders/probes/empty_surface_probe.sl` (reference `tests/shaders/references/empty_surface_probe.rslo`) writes
       neither `Ci` nor `Oi` (`Surface "null"` binds no shader at all), with `Color` 0.2 0.4 0.6, `Opacity` 1,
       the same Interior/Exterior shader, which references `Ci` (without a referencing shader the `Cs` default
       was always filled), and no displacement shader; `test_pixel_probe` requires RGBA = 0.2 0.4 0.6 1. With
@@ -764,7 +764,7 @@ This file tracks known defects and implementation gaps in openRender. Open items
       extra `i32` argument). A related latent bug surfaced by the same repro and fixed alongside it:
       `rendererFiles.cpp`'s `parseSloShader` `fillSize` lambda under-sized `string`-typed `.slo` parameter
       buffers — added `sloElemByteSize(t)`. Originally discovered during `specs/011-jit-opcode-parity`
-      array-move-opcode testing and worked around by removing the exercise from `shaders/array_ops_probe.sl`;
+      array-move-opcode testing and worked around by removing the exercise from `tests/shaders/probes/array_ops_probe.sl`;
       this spec applied the real fix under FR-009's controlled-effort discipline. Verified via new
       `Visual_sphere-usfroma-reyes`/`Visual_sphere-usfroma-reyes-slo` regression scenes
       (`tests/visual/CMakeLists.txt`) exercising the exact crashing pattern under both backends, plus the full

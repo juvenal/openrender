@@ -1,6 +1,6 @@
 ##RenderMan RIB-Structure 1.0
 # Spec 039, T103 (Sampling_FrameReproducible): two frames of a jittered, depth-of-field render
-# with random() shading (shaders/random_probe.sl), each writing its own float image.
+# with random() shading (tests/shaders/probes/random_probe.sl), each writing its own float image.
 # The camera and shading draws are keyed by the frame number, so frame 2 rendered alone
 # (orender -f 2) must be bit-identical to frame 2 of the full render: nothing in frame 2 may
 # depend on frame 1 having been rendered first.

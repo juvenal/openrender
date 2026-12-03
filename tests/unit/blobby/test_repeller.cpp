@@ -232,14 +232,14 @@ TEST(a_file_that_is_not_a_depth_image_is_diagnosed_and_contributes_nothing) {
 
     // A real file that is not a depth map at all. The failure has to be a
     // diagnostic, not a wild read of whatever the header happened to say.
-    CBlobbyRepeller repeller("blobbyref.sl", NULL, 2.0f, 0.05f, 0.6f, 0.4f);
+    CBlobbyRepeller repeller("plastic.sl", NULL, 2.0f, 0.05f, 0.6f, 0.4f);
 
     ASSERT(!repeller.isValid());
 
     // locateFile *succeeds* here and logs the resolution, so a bare
     // "something was printed" check would pass without the opcode ever
     // rejecting the file. Name the rejection.
-    ASSERT(diagnosticMentions("blobbyref.sl"));
+    ASSERT(diagnosticMentions("plastic.sl"));
     ASSERT(diagnosticMentions("contribute nothing"));
 
     float g[3];

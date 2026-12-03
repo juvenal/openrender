@@ -173,11 +173,16 @@ namespace {
     void modeDetection() {
         // zero false positives over the shipped corpus
         size_t checked = 0;
-        for (const std::string &n : listDir(arg("shaders"), ".sl")) {
-            SRun r = run(arg("shaders") + "/" + n, OR_RSLC_LANGUAGE_AUTO, true);
-            ++checked;
-            EXPECT_MSG(r.status == OR_STATUS_OK && r.level == OR_RSLC_LANGUAGE_RSL1, "%s: status %d, level %d (a shipped shader is RSL 1)", n.c_str(), (int)r.status, (int)r.level);
-        }
+        // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 137 together
+        std::vector<std::string> corpus = {arg("shaders")};
+        if (args.find("test-shaders") != args.end())
+            corpus.push_back(arg("test-shaders"));
+        for (const std::string &dir : corpus)
+            for (const std::string &n : listDir(dir, ".sl")) {
+                SRun r = run(dir + "/" + n, OR_RSLC_LANGUAGE_AUTO, true);
+                ++checked;
+                EXPECT_MSG(r.status == OR_STATUS_OK && r.level == OR_RSLC_LANGUAGE_RSL1, "%s: status %d, level %d (a shipped shader is RSL 1)", n.c_str(), (int)r.status, (int)r.level);
+            }
         EXPECT_MSG(checked == 137, "%zu shaders", checked);
         size_t headers = 0;
         for (const std::string &n : listDir(arg("includes"), ".slh")) {

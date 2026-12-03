@@ -22,7 +22,7 @@ set(AL_INCLUDES
     # the Geometry-only tests reuse the contract fixtures (spec 031) and the CSG session helper (spec 021)
     ${CMAKE_SOURCE_DIR}/tests/geometry_contract ${CMAKE_SOURCE_DIR}/tests/unit/csg)
 set(AL_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-set(AL_ENV "SHADERS=${AL_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+set(AL_ENV "SHADERS=${AL_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 file(MAKE_DIRECTORY ${AL_SHADER_DIR})
 
 find_program(AL_PYTHON NAMES python3 python)
