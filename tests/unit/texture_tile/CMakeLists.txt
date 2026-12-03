@@ -32,7 +32,7 @@ if(HAVE_OPENEXR)
     set(TEXTURE_TILE_DISPLAY_PATH "${TEXTURE_TILE_DISPLAY_PATH}:$<TARGET_FILE_DIR:openexr>")
 endif()
 set(TEXTURE_TILE_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${TEXTURE_TILE_RC_HOME}"
     "DISPLAYS=${TEXTURE_TILE_DISPLAY_PATH}"
     # tests/unit/image_input/fixtures is also searched -- spec 020's

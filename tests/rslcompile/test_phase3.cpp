@@ -259,11 +259,27 @@ namespace {
         return orRslcCapabilities(&c) == OR_STATUS_OK && (c.formats & (1u << OR_RSLC_FORMAT_SLO)) != 0;
     }
 
+    // The 137 shaders: the shipped library (--shaders, --objects) and the test-only shaders moved out of it by GitHub #290
+    // (--test-shaders, --test-objects; optional). A name is in one of the two directories.
+    bool isTestShader(const std::string &n) {
+        if (args.find("test-shaders") == args.end())
+            return false;
+        std::ifstream f(arg("test-shaders") + "/" + n + ".sl");
+        return f.good();
+    }
+    std::string sourceOf(const std::string &n) { return (isTestShader(n) ? arg("test-shaders") : arg("shaders")) + "/" + n + ".sl"; }
+    std::string objectDirOf(const std::string &n) { return isTestShader(n) ? arg("test-objects") : arg("objects"); }
+
     std::vector<std::string> shaderNames() {
         std::vector<std::string> names;
-        for (const std::string &f : listDir(arg("shaders")))
-            if (f.size() > 3 && f.compare(f.size() - 3, 3, ".sl") == 0)
-                names.push_back(f.substr(0, f.size() - 3));
+        std::vector<std::string> dirs = {arg("shaders")};
+        if (args.find("test-shaders") != args.end())
+            dirs.push_back(arg("test-shaders"));
+        for (const std::string &d : dirs)
+            for (const std::string &f : listDir(d))
+                if (f.size() > 3 && f.compare(f.size() - 3, 3, ".sl") == 0)
+                    names.push_back(f.substr(0, f.size() - 3));
+        std::sort(names.begin(), names.end());
         return names;
     }
 
@@ -314,9 +330,9 @@ namespace {
             for (const std::string &n : names) {
                 SItem it;
                 it.label = n;
-                it.source = std::string(arg("shaders")) + "/" + n + ".sl";
+                it.source = sourceOf(n);
                 it.objectName = n + "." + extOf(f);
-                it.oshaderObject = std::string(arg("objects")) + "/" + it.objectName;
+                it.oshaderObject = objectDirOf(n) + "/" + it.objectName;
                 if (f == OR_RSLC_FORMAT_RSLO)
                     it.reference = std::string(arg("references")) + "/" + n + ".rslo";
                 it.opts = shaderOptions(f);
@@ -417,9 +433,9 @@ namespace {
             std::map<std::string, std::string> fresh, sources;
             for (const std::string &n : names) {
                 bool ok = false;
-                fresh[n] = readFile(std::string(arg("objects")) + "/" + n + "." + extOf(f), &ok);
+                fresh[n] = readFile(objectDirOf(n) + "/" + n + "." + extOf(f), &ok);
                 EXPECT(ok);
-                sources[n] = readFile(std::string(arg("shaders")) + "/" + n + ".sl");
+                sources[n] = readFile(sourceOf(n));
             }
             std::vector<std::vector<std::string>> orders(3, names);
             std::reverse(orders[1].begin(), orders[1].end());
@@ -571,7 +587,7 @@ namespace {
         if (getenv("RSLC_TEST_ROUTE") == nullptr || strcmp(getenv("RSLC_TEST_ROUTE"), "path") != 0)
             return compileOne(s, o, "", source, name + ".sl", "");
         const std::string out = "conc-" + tag + "-" + name + "." + extOf(o.format);
-        SRun r = compileOne(s, o, std::string(arg("shaders")) + "/" + name + ".sl", "", "", out);
+        SRun r = compileOne(s, o, sourceOf(name), "", "", out);
         remove(out.c_str());
         return r;
     }
@@ -605,7 +621,7 @@ namespace {
             formats.push_back(OR_RSLC_FORMAT_SLO);
         std::map<std::string, std::string> sources;
         for (const std::string &n : names)
-            sources[n] = readFile(std::string(arg("shaders")) + "/" + n + ".sl");
+            sources[n] = readFile(sourceOf(n));
         for (OrRslcFormat f : formats) {
             // serial run: bytes and records per shader
             std::map<std::string, std::string> serial;

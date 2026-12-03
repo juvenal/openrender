@@ -24,7 +24,7 @@ glass (float eta = 1.5,
     fresnel(In, Nf, (In.N < 0 ? 1/eta : eta), Kr, Kt, R, T);
 
     if (I.N < 0) {
-        Ci = Ks*specular(Nf, -In, roughness);
+        Ci = Ks * specular(Nf, -In, roughness);
     }
 
     // Trace the reflection / refraction

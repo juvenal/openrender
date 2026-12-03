@@ -13,5 +13,5 @@ metal (float Ka = 1,
 
     Nf = faceforward(normalize(N), I) ;
     Oi = Os;
-    Ci = Os * Cs * (Ka * ambient() + Ks * specular(Nf, normalize(-I), roughness));
+    Ci = Os * (Cs * (Ka * ambient() + Ks * specular(Nf, normalize(-I), roughness)));
 }

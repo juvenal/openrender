@@ -14,7 +14,7 @@ target_include_directories(test_photon_map_frame_release PRIVATE
 target_link_libraries(test_photon_map_frame_release PRIVATE ribRender openrendercommon)
 add_test(NAME photonmap_FrameCacheRelease COMMAND test_photon_map_frame_release)
 set_tests_properties(photonmap_FrameCacheRelease PROPERTIES TIMEOUT 60 LABELS "photon;unit;regression"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 
 # photonmap_TwoFrameSession: frame 1 a photon pass that writes the map, frame
 # 2 a raytrace frame that reads it, in one RiBegin/RiEnd session.
@@ -35,4 +35,4 @@ add_test(NAME photonmap_ObjectDefinitionRelease COMMAND test_photon_map_sessions
 add_test(NAME photonmap_ObjectDefinitionHoldsMap COMMAND test_photon_map_sessions objectdef-holds)
 set_tests_properties(photonmap_TwoFrameSession photonmap_ObjectDefinitionRelease photonmap_ObjectDefinitionHoldsMap PROPERTIES
     TIMEOUT 120 LABELS "photon;unit;regression"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")

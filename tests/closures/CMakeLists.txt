@@ -41,7 +41,7 @@ function(cl_test name exe)
     file(MAKE_DIRECTORY ${work})
     add_test(NAME ${name} COMMAND ${exe} ${ARG_ARGS} WORKING_DIRECTORY ${work})
     set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "closures;${ARG_LABELS}"
-        ENVIRONMENT "SHADERS=${CL_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+        ENVIRONMENT "SHADERS=${CL_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 endfunction()
 
 # cl_shader(<name>): compiles tests/closures/shaders/<name>.sl into ${CL_SHADER_DIR}: <name>.rslo always, <name>.slo with the JIT
@@ -254,7 +254,7 @@ WorldEnd
         COMMAND test_depth_determinism --configs "||-P:2" --outputs mode.tif $<TARGET_FILE:orender> ${scene}
         WORKING_DIRECTORY ${work})
     set_tests_properties(Closure_Network_Loopback_${mode} PROPERTIES TIMEOUT 360 LABELS "closures;closuremode"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>" DEPENDS orender)
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>" DEPENDS orender)
 endforeach()
 
 # ---- Phase 4 tests (T081 to T084): written red first (their red evidence is the build failure of each target, in validation.md "Phase 4");
@@ -343,7 +343,7 @@ add_test(NAME Closure_Network_LoopbackBxdf
     COMMAND test_depth_determinism --configs "||-P:2" --outputs bxdf.tif $<TARGET_FILE:orender> ${bxdf_scene}
     WORKING_DIRECTORY ${work})
 set_tests_properties(Closure_Network_LoopbackBxdf PROPERTIES TIMEOUT 360 LABELS "closures;closuremode;bxdf"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>" DEPENDS orender)
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>" DEPENDS orender)
 # Phase 5 (T102, T111): Closure_DocPaths. The versions the closure guide quotes equal the headers' macros, the RIB and bindings guides and the site page
 # name the statements, every repository path the guide names exists.
 add_test(NAME Closure_DocPaths COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)

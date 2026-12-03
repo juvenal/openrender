@@ -105,14 +105,22 @@ disposable, gitignored deploy tree only refreshed by `cmake --install`
 inside it.
 
 **Where the compiled shaders actually live:** `${CMAKE_BINARY_DIR}/shaders/` —
-137 `.rslo` (+ 137 `.slo` when the JIT is on), produced by `shaders/CMakeLists.txt`
+59 `.rslo` (+ 59 `.slo` when the JIT is on), produced by `shaders/CMakeLists.txt`
 as a **build** step. The tracked `shaders/` tree holds only `.sl` sources and
 `includes/`; compiled objects never land next to them. `cmake --install` copies
 the build-tree objects into the deploy tree — it no longer compiles anything.
-A new `.sl` under `shaders/` also needs a reference for each of the two characterization
-checks that glob every shipped shader: `tests/shaders/references/<name>.rslo` (`ShaderCompilerImmutability`) and the lines
-for its `.rslo` and `.slo` in `src/libshader/tests/reference/{macos,linux}/shaders.sha256` (`Shaders_BytesUnchanged`;
-captured on each platform with `check_shaders_bytes.cmake` and `-DRECAPTURE=ON`).
+
+**`shaders/` is the shipped library only; test shaders go in `tests/shaders/probes/` (GitHub #290).** The 78 probes and
+fixtures written for tests live there, are compiled the same way into `${CMAKE_BINARY_DIR}/tests/shaders/probes`
+(`OPENRENDER_PROBE_SHADER_DIR`, target `openrender_probe_shaders`) and are never installed. A test that renders sets
+`SHADERS=${OPENRENDER_TEST_SHADERPATH}` (the shipped build directory, then the probes), never the raw
+`${CMAKE_BINARY_DIR}/shaders`, or a probe silently fails to load. A suite's own shaders (`tests/visual/shaders`,
+`tests/arealight/shaders`, ...) are unchanged. The 137-shader checks read both directories, so "137" is 59 shipped + 78 test:
+a new `.sl` in either needs a reference for each check that globs them: `tests/shaders/references/<name>.rslo`
+(`ShaderCompilerImmutability`), the lines for its `.rslo` and `.slo` in `src/libshader/tests/reference/{macos,linux}/shaders.sha256`
+(`Shaders_BytesUnchanged`; captured on each platform with `check_shaders_bytes.cmake` and `-DRECAPTURE=ON`) and its
+`sloinfo` record in `tests/shaders/references/sloinfo137/` (`Sloinfo_Output137`, `ShaderMetadata_Shipped`), and the count
+of 137 in `Compiler_Bytes137`, `Compiler_Detection` and `Compiler_MetadataEqualsReader` moves with it.
 
 So `cmake --build && ctest -L visual` works from a clean clone, with no install
 step and no dependency on the gitignored `openrender/` deploy tree. Verified by
@@ -171,7 +179,7 @@ alternative to `-I` but is no longer required as a workaround.
 ├── examples/rib/          Example + test RIB scenes
 ├── geometry/              Geometry examples
 ├── man/                   Manual pages
-├── shaders/               Default RSL shaders
+├── shaders/               Default RSL shaders (the shipped library only; test shaders: tests/shaders/probes/)
 ├── specs/NNN-feature/      Spec-kit feature specs (see Dev Workflow below)
 ├── src/
 │   ├── common/             Infrastructure → libRIBCommon (shared + static): algebra/math, diagnostics,

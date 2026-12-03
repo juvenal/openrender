@@ -54,7 +54,7 @@ add_dependencies(motion_replay implicit_moving_sphere dlo_sphere)
 # has no .orenderrc. tests/visual's .orenderrc sets a Display and Format, so RiWorldEnd would try
 # to open the file display, and a failed display load followed by another RiBegin/RiEnd cycle in
 # the same process crashes (GitHub #2); this tool runs one session per scene in one process.
-set(MOTION_REPLAY_ENV "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(MOTION_REPLAY_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 
 # Recording writes ONLY into the build tree, so running it on a later tree cannot overwrite the
 # tracked replay file (contracts/replay-format.md rule 2). Copying the result to

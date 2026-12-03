@@ -9,24 +9,25 @@ varying	vector	Nf
 varying	vector	temporary_0
 varying	vector	temporary_1
 varying	vector	temporary_2
-uniform	vector	temporary_3
-varying	vector	temporary_4
+varying	vector	temporary_3
+uniform	vector	temporary_4
 varying	vector	temporary_5
+varying	vector	temporary_6
 #!Init:
 	return            
 #!Code:
 	normalize	("v=v")  temporary_0 N
 	faceforward	("v=vv")  Nf temporary_0 I
-	vfromf  temporary_3 Ka
-	vuvector  temporary_2 temporary_3
-	ambient	("c=")  temporary_4
-	mulvv  temporary_1 temporary_2 temporary_4
-	vfromf  temporary_3 Kd
-	vuvector  temporary_4 temporary_3
-	diffuse	("c=n")  temporary_5 Nf
-	mulvv  temporary_2 temporary_4 temporary_5
-	addvv  temporary_0 temporary_1 temporary_2
-	mulvv  Ci Cs temporary_0
 	movevv  Oi Os
-	mulvv  Ci Ci Oi
+	vfromf  temporary_4 Ka
+	vuvector  temporary_3 temporary_4
+	ambient	("c=")  temporary_5
+	mulvv  temporary_2 temporary_3 temporary_5
+	vfromf  temporary_4 Kd
+	vuvector  temporary_5 temporary_4
+	diffuse	("c=n")  temporary_6 Nf
+	mulvv  temporary_3 temporary_5 temporary_6
+	addvv  temporary_1 temporary_2 temporary_3
+	mulvv  temporary_0 Cs temporary_1
+	mulvv  Ci Os temporary_0
 	return
