@@ -2,7 +2,7 @@
 
 **Input**: `specs/058-camera-ray-type/` (spec.md with FR-001 to FR-015 and SC-001 to SC-008, plan.md with decisions D1 to D6 approved 2026-12-03, research.md R1 to R13, data-model.md, contracts/{classification,services-version,document-amendments}.md, quickstart.md, checklists/requirements.md).
 
-**Branch / worktree**: `058-camera-ray-type`, `/Volumes/Projects/Development/CLI/openrender-worktrees/058-camera-ray-type` (called `$WT` below). Starting tree: the plan commit `40353d1d` (master `030623ab` merged at `92c58b89`). Every path is relative to `$WT` unless it starts with `/`. Line numbers are those of the starting tree; re-locate by text if one moved.
+**Branch / worktree**: `058-camera-ray-type`, `/Volumes/Projects/Development/CLI/openrender-worktrees/058-camera-ray-type` (called `$WT` below). Starting tree: master `12e96f07` merged at `20f1edd5` (#284 and #288 included) plus the spec's documents; no source edit precedes T001. Every path is relative to `$WT` unless it starts with `/`. Line numbers are those of the starting tree; re-locate by text if one moved.
 
 **Tests**: requested (constitution Principle III, FR-014): every new test is written and seen red on the starting tree before the source change that turns it green; a test that is green on arrival gets its failure-capability evidence from a deliberate mutation, reverted before the phase ends.
 
@@ -58,7 +58,7 @@
 
 **Purpose**: a built starting tree, the byte oracle and the sweep recorded on it, the pre-change failing sets on macOS and Linux, and the Linux tree. **Visible change**: none.
 
-- [ ] T001 Confirm the starting state: `git status --short` clean, `git log -1` is `40353d1d`, branch `058-camera-ray-type`; `diff CLAUDE.md /Volumes/Projects/Development/CLI/openrender/CLAUDE.md` is empty (recorded: the worktree copy was followed). Create `specs/058-camera-ray-type/validation.md` with a header (spec, starting commit, date, platform, tool versions) and an empty section per phase. Do not touch the main checkout.
+- [ ] T001 Confirm the starting state: `git status --short` clean, master `12e96f07` is an ancestor of `HEAD` (`git merge-base --is-ancestor 12e96f07 HEAD`), branch `058-camera-ray-type`; `diff CLAUDE.md /Volumes/Projects/Development/CLI/openrender/CLAUDE.md` is empty (recorded: the worktree copy was followed). Create `specs/058-camera-ray-type/validation.md` with a header (spec, starting commit, date, platform, tool versions) and an empty section per phase. Do not touch the main checkout.
 - [ ] T002 Configure the build tree (none exists in the worktree): `~/.claude/bin/cpujob 058-configure cmake -B build -S .` from `$WT` (vcpkg is auto-detected from `VCPKG_ROOT`; `VCPKG_INSTALLED_DIR` is shared; a manifest configure may build ports, so split on exit 124 and re-run). Ask the coordinator first.
 - [ ] T003 Build the starting tree: `~/.claude/bin/cpujob 058-base-build cmake --build build --config Release -j4 > build/058-base-build.log 2>&1` (background; incremental, so a re-run after exit 124 resumes). This is also the build of the red runs of Phase 2. Record success in `validation.md`.
 - [ ] T004 [P] Copy the oracle (research R9): `cp specs/054-shading-rate-all-hiders/tools/oracle.py specs/058-camera-ray-type/tools/oracle.py` and `mkdir -p specs/058-camera-ray-type/oracle && cp specs/054-shading-rate-all-hiders/oracle/excluded-scenes.txt specs/058-camera-ray-type/oracle/`. In the copy only: point `SPEC` (line 44) at `specs/058-camera-ray-type`, change the scratch prefix `054-oracle-` (line 209) and the docstring's spec number to 058, and keep `ROOT` (four `dirname`s from `specs/058-camera-ray-type/tools/` still reaches `$WT`). No other change; the tool must not call git. Nothing is written into spec 054's directory.
@@ -200,7 +200,7 @@
 ## Phase 7: Closing
 
 - [ ] T080 Complete `specs/058-camera-ray-type/validation.md`: the SC-001 to SC-008 table with the evidence for each (the plan's "Validation" table), the D1 to D6 decisions as applied, the approval table, the baselines and results on both platforms, the mutation runs, the optional Debug run's outcome (or "skipped"), the shared-file hunks for spec 060's rebase (`situation.cpp`, `situation.h`, `shadingProducer.cpp`, `rendererServices.h`, `shading.cpp`), and the open items (none new filed; GitHub #279, #210 untouched). No merge hash, no post-merge step (FR-015).
-- [ ] T081 Stage everything that belongs to the spec: `git add src tests specs/058-camera-ray-type specs/029-hider-shading-separation specs/035-closure-tree-bsdf DEVNOTES.md DEVNOTES_DETAILS NEWS.md` (and `CLAUDE.md` if T069 ran). Do not stage `build/`. `git status --short` shows no untracked file belonging to the spec and `git log -1` is still `40353d1d`: nothing is committed.
+- [ ] T081 Stage everything that belongs to the spec: `git add src tests specs/058-camera-ray-type specs/029-hider-shading-separation specs/035-closure-tree-bsdf DEVNOTES.md DEVNOTES_DETAILS NEWS.md` (and `CLAUDE.md` if T069 ran). Do not stage `build/`. `git status --short` shows no untracked file belonging to the spec and the agent has committed nothing.
 - [ ] T082 Report to the coordinator: phases done, files changed, results of both platforms, the CLAUDE.md state, open questions; the maintainer commits.
 
 **Checkpoint 7**: the maintainer's final review before committing.

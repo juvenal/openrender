@@ -43,7 +43,7 @@ namespace libshader {
    rendered matrix `ShadingContract_CameraRayType_*` shows reyes, zbuffer and raytrace giving one label for one origin.
 3. **Origin dependence (SC-007, US4 AS3).** A `CameraVisibility` grid (`displaceOnly` 0) is `Camera`/`Full`; a `Displacement` grid with
    `displaceOnly` TRUE or 3 is `None`/`DisplaceOnly` or `DisplaceEstimate`.
-4. **The default (FR-006).** `classifyShading(ShadingSituation{...})` with `origin` left at its default is `None`, `Shade`, `Full` for
+4. **The default (FR-006).** `classifyShading(ShadingSituation{...})` with `origin` left at its default is `None`, `Shade`, `Full`, with the transport from the hook, for
    every shape, depth, shadow state, hook state and hit mode with `displaceOnly == 0`.
 5. **Unchanged rows (FR-004, SC-003).** For `origin == TracedRay` and `dim` `SHADING_2D` or `SHADING_0D` (a ray hit is never a grid),
    every (depth, shadow, hook, hit modes) gives the same `ShadingClass` as the function at the starting tree with

@@ -81,7 +81,8 @@ away:
    `Displacement` cannot).
 2. `transport` from the hook (unchanged).
 3. `origin == None` or `origin == Displacement` (the latter only reachable with `displaceOnly == 0`, a contract violation the producer
-   asserts against): `None`, `Shade`, `Full`. The no-ray batch.
+   asserts against): `None`, `Shade`, transport from the hook (rule 2: `Radiance`, or `Importance` with the hook on), `Full`. The
+   no-ray batch.
 4. Photon emission (hook on, 0-D, depth 0, not in a shadow) **for a traced ray only**: `Photon`, `Shade`, `Importance` (row 10).
 5. In a shadow: `Shadow`, `hitMode` from `transmissionhitmode` at every dimension (rows 5, 6; unchanged).
 6. `CameraVisibility`: `Camera`, `hitMode` from `camerahitmode` (rows 1 and 2, the change).

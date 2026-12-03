@@ -36,7 +36,7 @@ A situation built with `{}` or declared without braces has `origin == None`, whi
 ## 3. `classifyShading()` (changed)
 
 The full input-output table is the contract [contracts/classification.md](contracts/classification.md). In short: the passes from
-`displaceOnly`; then `None` for the no-ray origins; then photon emission (traced ray only), shadow, `CameraVisibility` -> `Camera`,
+`displaceOnly`; then `None`, `Shade`, `Full` with the transport from the hook for the no-ray origins; then photon emission (traced ray only), shadow, `CameraVisibility` -> `Camera`,
 `TracedRay` -> `Camera` at depth 0, `Secondary` deeper. Its inputs no longer include the hider kind; the dimension is read only by the
 photon row and by the secondary hit's hit-mode rule (a 0-D hit reads none), never to decide camera-ness (FR-005).
 
@@ -98,8 +98,11 @@ cell's keys (spec 054); only the label changes.
 | 9 | displacement bound or grid-size estimate, the cell layout capture | displacement | `None` | `None` | `Shade` | Radiance | DisplaceEstimate |
 | 10 | photon emission (reached by doubles only) | traced ray | `Photon` | `Photon` | `Shade` | Importance | Full |
 | 11 | a photon hits a surface | (no shading) | | | | | |
-| 12 | the imager | (no classified batch) | `None` (default) | `None` (default) | | | |
+| 12 | the imager | none (it builds no classified batch) | `None` (default) | `None` (default) | `Shade` | from the hook | Full |
 | 13 | probe rays | (no shading) | | | | | |
-| 14 | a bare execution | none (default) | `None` | `None` | `Shade` | Radiance | Full |
+| 14 | a bare execution | none (default) | `None` | `None` | `Shade` | from the hook | Full |
+
+"From the hook": `Importance` when the illumination hook is on, `Radiance` otherwise; outside a photon frame the hook is off, so rows 12 and 14 are
+`Radiance` in practice (contract [classification.md](contracts/classification.md), rule 3).
 
 The volume steps (`Interior`, `Exterior`) and the `Atmosphere` run without a classification and are out of scope (spec, Assumptions).

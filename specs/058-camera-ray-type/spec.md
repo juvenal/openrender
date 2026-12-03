@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Planned (specify, clarify, plan and tasks done; analyze next)
 
-**Input**: GitHub issue #267, "Spec 058: the camera ray type at the source (ShaderGlobals::rayType is Camera in every camera hider)". Its dependencies, spec 035 (#41) and spec 054 (#94), are merged on the starting tree (master `80f69ded`). It blocks spec 042 (#81).
+**Input**: GitHub issue #267, "Spec 058: the camera ray type at the source (ShaderGlobals::rayType is Camera in every camera hider)". Its dependencies, spec 035 (#41) and spec 054 (#94), are merged on the starting tree. The spec was written on master `80f69ded`; the worktree is now based on master `12e96f07` (merged as `20f1edd5`), which includes #284 and #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s gate, `4fac0c86`). It blocks spec 042 (#81).
 
 ## Measured starting point
 
@@ -169,7 +169,7 @@ The documents that describe the interim rule and the old rows are corrected in t
 
 **Tests and process**
 
-- **FR-013**: The approved tests that pin the old rows MUST change only with the maintainer's approval, each listed with its old and new expectation before it is edited: `tests/shading_contract/case_situations.cpp` (the classification table), `case_producer_situations.cpp` (`sit_row1_camera_shaded`, `sit_row1_camera_primitive` and `sit_row2_points`), `case_globals_double.cpp` (the "camera grid (row 1)" batch), and `tests/closures/test_mode_step.cpp` and `test_mode_det.cpp` (the `ClosureMode_Both_*` and `ClosureDet_HiderParity` expectations). The maintainer approved these five edits on 2026-12-02 (each `None` to `Camera`). The two doubles at `case_point_source.cpp` that use `None` for a batch are checked by the plan and changed only if they describe a camera situation. No threshold is widened and no test is disabled.
+- **FR-013**: The approved tests that pin the old rows MUST change only with the maintainer's approval, each listed with its old and new expectation before it is edited: `tests/shading_contract/case_situations.cpp` (the classification table), `case_producer_situations.cpp` (`sit_row1_camera_shaded`, `sit_row1_camera_primitive` and `sit_row2_points`), `case_globals_double.cpp` (the "camera grid (row 1)" batch), and `tests/closures/test_mode_step.cpp` and `test_mode_det.cpp` (the `ClosureMode_Both_*` and `ClosureDet_HiderParity` expectations). The maintainer approved these five edits on 2026-12-02 (each `None` to `Camera`). The two doubles at `case_point_source.cpp` that use `None` for a batch describe camera situations (plan, D2, approved 2026-12-03) and move to `Camera`. The added assertions and inputs of D1 (approved 2026-12-03) are made in the same files: `case_situations.cpp`'s expectation edits come with the other test edits (T015), and its input edits, which use `BatchOrigin`, come with the source change at T034; the new classify-only test `ShadingContract_OriginClassification`, which also needs `BatchOrigin`, is registered behind the `OPENRENDER_058_RED_TESTS` CMake option (default OFF) until the source change removes the guard (T026, T045), so the tree stays buildable while it is red. No threshold is widened and no test is disabled.
 - **FR-014**: The spec MUST add tests for the new behaviour: every camera hider by every camera-hit setting by three shading rates reports `Camera` for the batches of a surface the camera sees (including points, curves and the per-hit fallbacks); the no-ray situations report `None`; the classification gives one answer for one origin across shapes and hider kinds; and a producer that states no origin reports `None`.
 - **FR-015**: No requirement or task of this spec may depend on a merge: no merge-commit hash, no post-merge step. The issue closes through a `Closes #267` line the maintainer writes in the merge message.
 
