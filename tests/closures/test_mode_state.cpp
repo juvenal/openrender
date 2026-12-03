@@ -35,6 +35,7 @@
 #include "riInterface.h"
 #include "rib.h"
 #include "stateVocabulary.h"
+#include "../support/ribTextCompare.h"
 
 using namespace clmode;
 using openrender::shading::ClosureFrame;
@@ -320,7 +321,7 @@ namespace {
         CL_CHECK(parseWithRenderer(written) == expected);
         CL_CHECK(parseWithRenderer(writtenInline) == expected);
         parseIntoWriter(written, again); // the writer's output is stable
-        CL_CHECK(slurp(again) == slurp(written));
+        CL_CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(slurp(written)));
         for (const std::string &p : {declared, inlined, written, writtenInline, again})
             unlink(p.c_str());
         rmdir(dir.c_str());
