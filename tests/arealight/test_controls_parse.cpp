@@ -45,6 +45,7 @@
 #include "rib.h"
 
 #include "registry_probe.h"
+#include "../support/ribTextCompare.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -338,7 +339,7 @@ static void writer() {
     CHECK(parseWithRenderer(written) == expected, "the written text re-parses to the same settings");
     CHECK(parseWithRenderer(writtenInline) == expected, "and so does the inline one");
     parseIntoWriter(written, again);
-    CHECK(slurp(again) == slurp(written), "writing what it wrote gives the same text");
+    CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(slurp(written)), "writing what it wrote gives the same text");
 
     // 4. AreaLightSource: both statements written, in order, with consecutive handle numbers
     parseIntoWriter(lights, writtenLights);
@@ -354,7 +355,7 @@ static void writer() {
     }
     CHECK(text.find("intensity") != std::string::npos && text.find("50") != std::string::npos, "the light's parameter is written");
     parseIntoWriter(writtenLights, again);
-    CHECK(slurp(again) == text, "the lights scene round trip is stable");
+    CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(text), "the lights scene round trip is stable");
 
     for (const std::string &p : {declared, inlined, written, writtenInline, lights, writtenLights, again})
         unlink(p.c_str());
