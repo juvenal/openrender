@@ -14,8 +14,8 @@ O-1 primitive variables bind to the terminal layer only; O-2 a connected `ior` a
 O-4 test shaders live in `tests/networks/shaders/`, never in `tests/shaders/probes/`; O-5 a parameter given twice in one statement refuses the statement; O-6 a second
 `shader()`/`node()` call in one builder group is `CODE_BUG`.
 
-**Base**: the starting tree of every comparison is the branch before its first source edit: HEAD `db6b743f` (the plan commit) is master's `030623ab` merged as `428b889e` plus the
-`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 428b889e HEAD -- . ':(exclude)specs'` is empty. T001 checks that. No task merges anything.
+**Base**: the starting tree of every comparison is the branch before its first source edit: master's `12e96f07` (#284 and #288 included) merged as `08e21f06` plus the
+`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 08e21f06 HEAD -- . ':(exclude)specs'` is empty. T001 checks that. No task merges anything.
 
 **Tests**: requested by the spec (SC-001 to SC-008) and by constitution Principle III. Every behaviour change has its test written first and seen red on the starting code
 (the red-first convention of specs 035, 054 and 057: a test that cannot compile yet lives in its own executable inside `if(OPENRENDER_034_RED_TESTS)`, default OFF; the task
@@ -77,7 +77,7 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 
 **Pause**: the maintainer reviews the baseline numbers and the skeleton.
 
-- [ ] T001 Confirm the base. `git merge-base --is-ancestor 428b889e HEAD` succeeds and `git diff --stat 428b889e HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
+- [ ] T001 Confirm the base. `git merge-base --is-ancestor 08e21f06 HEAD` succeeds and `git diff --stat 08e21f06 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
   plus the spec artifacts). Record `git rev-parse master`: master has moved past `030623ab` (`74bd9bba` holds fix 284, which makes the writer round-trip tests ignore the `##CreationDate` line;
   the branch does not have it). Say so in `validation.md` and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test must not compare
   `##CreationDate` either (it is written to pass with or without master's fix). Create `specs/034-pattern-bxdf-networks/validation.md` with empty sections: base and master drift; clang-format
@@ -442,7 +442,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T097 Timing (SC-007): write `specs/034-pattern-bxdf-networks/perf.md` comparing the `Visual_*` wall times of `build/p6-everyday.log` with `build/start-tree/visual-times.txt` (one run each, through `cpujob`), the
   `Network_Lazy_*` observer counts (zero runs for an unread node) and the sweep's added time for the 33 entries (measured, not estimated: K-8). A test more than 10 percent slower than its baseline is re-run alone before
   it is called a regression; a real one is a finding.
-- [ ] T098 Audit (SC-008, FR-021): `git diff 428b889e -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
+- [ ] T098 Audit (SC-008, FR-021): `git diff 08e21f06 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
   `tests/architecture/{allowlist,metrics-baseline}.txt`; the only changed expectations are `ShadingSystem_GroupOneLayer` (FR-010, O-6) and `Bxdf_Layout_*` (FR-014). Record the result.
 - [ ] T099 [US5] Linux validation (GCC 13 `-Werror`, remote `cpujob -j2`, one chain at a time): sync with `tools/sync_linux.sh`, build (`s034-lx-build`, LONG, any new GCC warning fixed in the source and never
   suppressed: array-bounds, sign-compare, `-Wnull-dereference` near `llvmEmitter.cpp` are the known kinds), `-L networks`, `-L 'bxdf|closures'`, `-L architecture`, the 33 new sweep entries and `Parity_network-`.
@@ -490,7 +490,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T111 Quickstart validation: follow `quickstart.md` sections 1 to 5 once (the build, the `networks`, `bxdf|closures` and `architecture` labels, the chain3 render by hand through `~/.claude/bin/cpujob s034-render build/src/orender/orender
   examples/rib/tests/network-chain3-raytrace.rib` with the render environment of Conventions: red channel `2s`, the `-slo` and `mixed` images identical, then the six refusals one by one each printing one diagnostic, the
   ribOut round trip and the sweep and parity commands). Record in `validation.md` any line of the quickstart that needed correcting and correct the file.
-- [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 428b889e`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
+- [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 08e21f06`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
   and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.7.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
   SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them).
 - [ ] T113 Final `~/.claude/bin/cpujob s034-arch7 ctest --test-dir build -L architecture -j4 --output-on-failure`; stage everything of the spec with `git add` (never commit); report with the numbers of

@@ -56,7 +56,7 @@ interprets it (spec 025 FR-015). Shading turns it back with `patternNodeOf()` (a
 | `surface()`, `displacement()` | a plain instance, or a `CShaderGroup` (with references) |
 | `bxdf()` | a `CBxdfInstance` (its network, if any, is inside it) |
 | `atmosphere()`, `interior()`, `exterior()`, lights, imager (`COptions`) | a plain instance only (references refused: Q2) |
-| `usedParameters` | the hook's answer: the union over every layer of every slot's group (FR-016, FR-017) |
+| `usedParameters` | the hook's answer: the union over every layer of every slot's group (FR-016, FR-017); a Bxdf's network counts only while a closure consumer is installed (FR-017) |
 
 ## Shading (`src/libshader/shading/`, `src/libshader/closures/`, `libRSLRuntime`)
 

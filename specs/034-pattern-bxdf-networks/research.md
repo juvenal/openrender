@@ -28,7 +28,7 @@ sites read directly (`parameters`, `flags`, `data`, `xform`, `instanceKey`) are 
 A binding with no reference is not a group: it stays the plain instance (FR-010's "group of one layer is its instance").
 
 **Rationale**: every shading, hook and services site converts the slot with `shaderInstanceOf()` first (`shading.cpp:1180-1346`, `shaderParameters.cpp`,
-`rendererShadingServices.cpp:497` `selectMessageInstance`, `closureStep.cpp:53`). A facade gives FR-016's union, FR-017 (through
+`rendererShadingServices.cpp:497` `selectMessageInstance`, `closureStep.cpp:53`). A facade gives FR-016's union, FR-017 for the shader slots (the Bxdf slot's network counts only with a consumer: R12) (through
 `CAttributes::usedParameters`, read by `rendererFrame.cpp:48`) and FR-018 (message passing and `shadername()` read the terminal) with no caller changed,
 which is the seam spec 033's contract promised ("no caller of the builder or of the run helpers changes"). Returning the terminal's locals from `prepare()`
 keeps the primitive-variable dispatch (`pl.cpp` writes `locals[accessor][entry]`) and the `ACCESSOR_SURFACE` message reads exactly as they are.
@@ -215,7 +215,7 @@ after `create`; the strings point into the RIB parser's arena, which is rewound 
 the merged value list (the statement's literals, and the connected values read from the node outputs at that point, clamped) to `buildPoint`. With no
 consumer installed, `planSurfaceStep` returns the IR-026 plan before any of this (FR-015): the nodes never run. `usedShaderParameters` adds the network's
 `usedParameters` only when `CShadingContext::defaultClosureConsumer() != nullptr`, mirroring the `PARAMETER_CS | PARAMETER_OS` term at
-`shaderParameters.cpp:46-47`: without a consumer the hook's answer is exactly the no-reference answer, which keeps IR-026's byte identity (spec 035 risk R-4:
+`shaderParameters.cpp:46-47` (FR-017 as narrowed at plan): without a consumer the hook's answer is exactly the no-reference answer, which keeps IR-026's byte identity (spec 035 risk R-4:
 an extra derivative bit would change `du`/`dv`) and the frame's "static for shading" decision.
 
 ### R13. Builder API (spec 033's seam, given a body)

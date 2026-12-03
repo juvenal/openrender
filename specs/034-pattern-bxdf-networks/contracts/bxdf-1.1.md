@@ -76,7 +76,7 @@ for each real point i:
 
 ## Hooks
 
-`usedShaderParameters()` ORs `bxdf->network->usedParameters` into its answer **only** when `CShadingContext::defaultClosureConsumer() != nullptr`, next to the existing
+`usedShaderParameters()` ORs `bxdf->network->usedParameters` into its answer (FR-017 as narrowed at plan) **only** when `CShadingContext::defaultClosureConsumer() != nullptr`, next to the existing
 `PARAMETER_CS | PARAMETER_OS` term. Without a consumer the answer equals that of the same Bxdf without references, so IR-026's substitute renders byte for byte
 as before (spec 035 risk R-4) and the frame's "static for shading" decision is unchanged.
 

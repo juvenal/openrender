@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft (clarify stage 2026-12-02: all questions answered; ready for plan)
+**Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; next stage: analyze)
 
-**Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, base master `80f69ded`.
+**Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, created on master `80f69ded`; current base master `12e96f07` (merged into the branch at `08e21f06`), which includes #284 and #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s depth gate). The "Measured starting point" below was read on `80f69ded`.
 
 ## Sources and decision IDs
 
@@ -191,7 +191,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 - **Volume segments (spec 056).** `Interior`/`Exterior` shaders take no `reference` parameters (Clarifications, Q2); a node's `trace()` calls behave as in any surface shader.
 - **Spec 054 cells and `camerahits "hits"`.** A network runs once per shaded grid, whether a REYES grid, a z-buffer grid, a raytrace cell or a per-hit fallback.
 - **Spec 058 (camera-hit ray type) and spec 060 (`shadow()`), in parallel.** If 058 changes the ray type a camera hit carries, a node reads the same `ShaderGlobals` as its consumer; this spec adds no ray-type rule. If 060 changes `shadow()`, a node that calls it follows. Recorded, not resolved.
-- **`PARAMETER_*` flags.** The union over every layer decides which globals a batch computes and whether the frame is static for shading (FR-017).
+- **`PARAMETER_*` flags.** The union over every layer decides which globals a batch computes and whether the frame is static for shading (FR-017); a Bxdf's nodes count only while a closure consumer is installed.
 
 ## Requirements *(mandatory)*
 
@@ -227,7 +227,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 **Parameter hooks, messages and identity**
 
 - **FR-016**: `usedShaderParameters` MUST take the union of `usedParameters` over every layer of every slot's group (the precondition of spec 025's hook contract is replaced). `findShaderParameter` MUST find a parameter by name in the terminal layer only, so primitive variables bind to the terminal layer and never to a node: a node parameter's entry belongs to the node's own frame, and the primitive-variable dispatch writes into the terminal's (corrected at plan, 2026-12-03, maintainer decision O-1; RIS reaches primvars from patterns through a primvar node).
-- **FR-017**: The frame's "static for shading" decision (spec 054) and the set of globals a batch computes MUST use the union of FR-016. A node that reads `time`, `dtime` or `dPdtime` MUST make the frame non-static and be shaded at the time strata like its consumer.
+- **FR-017**: The frame's "static for shading" decision (spec 054) and the set of globals a batch computes MUST use the union of FR-016. A node that reads `time`, `dtime` or `dPdtime` MUST make the frame non-static and be shaded at the time strata like its consumer. The nodes of a `Bxdf` count in that union only while a closure consumer is installed: with none they never run (FR-015), and the union MUST equal that of the same `Bxdf` without references, so IR-026's substitute renders byte for byte as before and the frame's decision is unchanged (narrowed at plan, 2026-12-03).
 - **FR-018**: The existing message-passing builtins and `shadername(type)` MUST read the terminal layer only and be unchanged for a group of one layer and for any group (US5.4). `kRendererServicesVersion` MUST NOT change unless the plan finds a services change, which would be a recorded MINOR step.
 
 **Lazy layers (trailing, P3)**

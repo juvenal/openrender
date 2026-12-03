@@ -6,11 +6,12 @@ Implements FR-016 to FR-018 and US5.4. Research R1, R6, R12. Replaces the precon
 ## `libshader::usedShaderParameters(const CAttributes &)`
 
 Unchanged code for the shader slots: `shaderInstanceOf(slot)->requiredParameters()`, which a `CShaderGroup` answers as the union over its terminal and every node.
-One addition for the Bxdf slot (contracts/bxdf-1.1.md "Hooks"). Consequences:
+One addition for the Bxdf slot (contracts/bxdf-1.1.md "Hooks"): the Bxdf's network bits are added **only while a closure consumer is installed** (FR-017 as narrowed
+at plan); with none the answer equals that of the same Bxdf without references. Consequences:
 
 - the globals a batch computes include every global any layer reads (US2.7);
 - `rendererFrame.cpp:48`'s "static for shading" test sees a node reading `time`, `dtime` or `dPdtime` (FR-017), so the frame is shaded at 17 strata (spec 054)
-  and the node runs at each stratum like its consumer;
+  and the node runs at each stratum like its consumer; a Bxdf's node does so only with a consumer installed;
 - `displaceOnly` passes take `displacement->requiredParameters()`, the union, unchanged code.
 
 ## `libshader::findShaderParameter(const CAttributes &, const char *)`
