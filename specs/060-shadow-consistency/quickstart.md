@@ -36,6 +36,7 @@ For #148 (R12) a second, Debug, JIT-off tree:
 | 11 | #148 (FR-029) | `ctest --test-dir build-debug -R 'ShadingContract_Situations|ShadingContract_NestedShadow' --output-on-failure` | no abort; the outer call's remaining hits are shadow hits |
 | 12 | Pinned bytes (SC-004) | `ctest --test-dir build -R 'Shaders_BytesUnchanged|ShaderCompilerImmutability|Compiler_Bytes137|Sloinfo_Output137'` | pass; the only re-captured lines are `jit_pl_envshadow_probe`'s; the 137-shader set is unchanged (the new test shaders are suite-local, Q5) |
 | 13 | Volume and determinism (SC-006) | `ctest --test-dir build -L volume -j4` then `ctest --test-dir build -L '^determinism-sweep$' -j2` | pass; the sweep has 915 + the new entries |
+| 13b | The depth gate (#288, research R17) | `ctest --test-dir build -L probe_depth --output-on-failure` | the 8 `ProbeDepth_*` tests pass unchanged; a traced `shadow()` at `maxdepth` answers 0 |
 | 14 | Architecture (FR-033) | `ctest --test-dir build -L architecture -j4` | pass, allowlist unchanged |
 | 15 | Everyday run (SC-009) | `ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4` | the starting tree's known failures only, by name; repeated on Linux (Ubuntu 24.04, GCC 13, `-Werror`, `-j2`) |
 
@@ -43,7 +44,7 @@ Each of 1 to 15 is wrapped as `~/.claude/bin/cpujob 060-<scenario> ctest ...`.
 
 ## The image-change review (SC-006, FR-011, FR-025)
 
-1. On the starting tree (`0f4692e4`, before any change), run spec 054's oracle over its 925 scenes and keep its records
+1. On the starting tree (this branch with master's #288 merged, before any 060 source change), run spec 054's oracle over its 925 scenes and keep its records
    (`specs/054-shading-rate-all-hiders/tools/oracle.py`; the records go under `specs/060-shadow-consistency/tools/oracle-before/`).
 2. After each implementation phase, run it again and diff. Every scene that differs is listed in `validation.md` with its cause
    (decision 1, 2, 3, 6, #274, #104) and its measured difference (8 x 8 block metric and pixel count).

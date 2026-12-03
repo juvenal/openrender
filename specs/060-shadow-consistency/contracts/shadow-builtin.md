@@ -34,7 +34,8 @@ color shadow(string name[channel]; point P1, P2, P3, P4 [, parameterlist])   # n
 | Same, a distant light | `Ps + L * D_w`, past the world bound | the state's `N` |
 | Any shader outside every light state (a surface outside `illuminance`, after it, with no lights; a light outside its block) | none: the call answers 0 (both forms), builds no ray, reads no `L`, warns once | n/a |
 
-The origin is always the argument point (FR-006), so an argument offset along `N` moves the origin and not the far end. Inside `illuminance`, `Ps`
+The rays are traced as bundles (`transmission()`'s mechanism, rayintro), limited by `Option "trace" "maxdepth"`: a call made at the maximum ray
+depth traces nothing and answers 0 (every ray a miss), as `transmission()` answers full transmission. The origin is always the argument point (FR-006), so an argument offset along `N` moves the origin and not the far end. Inside `illuminance`, `Ps`
 is the loop's position argument. A light's call outside its `illuminate`/`solar` block reads the `L` the light starts with (0), so its ray has no
 length (unchanged; #236 (b)).
 

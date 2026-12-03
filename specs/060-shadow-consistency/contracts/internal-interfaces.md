@@ -23,7 +23,8 @@ struct SShaderParameterHooks {
 
 | Item | Contract |
 |---|---|
-| `libshader::shadowEndpoints` (`shading/shadowRay.{h,cpp}`) | given the state, the call's points and `L`, returns the side (`Light`, `Receiver`, `None`) and fills the far ends; one function for both backends |
+| `libshader::shadowEndpoints` (`shading/shadowRay.{h,cpp}`) | given the state, the call's points and `L`, returns the side (`Light`, `Receiver`, `None`) and fills the far ends; one function for both backends; traces nothing |
+| Ray rule (after #288) | every ray a traced `shadow()` makes goes to `traceTransmission`, which shoots bundles through `libshader::traceBundle` (gated by `enterRayLevel()` at `maxdepth`); any single-ray probe 060 might add calls the gated `libshader::traceRay`/`ITracer::traceRay` or `occluded`, never `CHider::traceRayImpl` (Hiders, protected, ungated). `ITracer` and `tracer.h` are not edited; `kRendererServicesVersion` stays 2.7.0 |
 | `libshader::solarDirection` (`shading/solarCone.h`) | given `axis`, `angle`, the receiver's `Ns`, `costheta` and `D_w`, gives `L` (contracts/solar.md); one function for the four `solar` entry points |
 | `CShadedLight::distant` | `true` only for an entry saved by the end of a `solar` block |
 | `CShader::timeGlobals`, `CShader::deprecationWarned` | data-model section 5 |

@@ -1,6 +1,7 @@
 # Research: shadow() Consistent with the RISpec, Pixar's Ray-Tracing Note and Pixie (spec 060)
 
-**Date**: 2026-12-03. **Tree read**: worktree `060-shadow-consistency` at `0f4692e4` (master `030623ab` merged: #290, #283, the Os fold).
+**Date**: 2026-12-03. **Tree read**: worktree `060-shadow-consistency` at `0f4692e4` (master `030623ab` merged: #290, #283, the Os fold), re-read the same day after
+master `12e96f07` (#288, the probe-depth gate) was merged in: R17 and F1 record what that changed.
 Everything below comes from reading that tree and the sources named in the spec. Nothing was built or run for this stage; every item marked
 **measure** is a task of the implement stage, run through `~/.claude/bin/cpujob`.
 
@@ -24,8 +25,11 @@ below records what was chosen, why, and what else was weighed.
 - **F1. Where the traced ray is built.** Interpreter: `SHADOWEXPR_PRE`/`SHADOWEXPR`/`SHADOWEXPR_POST` (`src/libshader/shading/shaderFunctions.h`
   1984-2096) on top of `ENVIRONMENTEXPR_PRE`; JIT: `CShadingContext::jitEnvironment` (`shading.cpp` ~3632), reached from `op_shadow_{f,c}_v3`.
   Both set the origin `rays->P` to the argument point `D` and the far end `rays->D` to `D - L`, and both feed `traceTransmission`
-  (`executeMisc.cpp` ~696), which samples between the two points, applies `rays->bias` at both ends and splits the rays into the Exterior
-  and Interior bundles by `dot(dir, rays->sideN)`.
+  (`executeMisc.cpp` ~696) with `probeOnly` false, which samples between the two points, applies `rays->bias` at both ends and splits the rays
+  into the Exterior and Interior bundles by `dot(dir, rays->sideN)`, shot with `libshader::traceBundle`. A traced `shadow()` and
+  `transmission()` are therefore bundle traces, gated at `Option "trace" "maxdepth"` by `enterRayLevel()`; a refused bundle's rays are all
+  misses (`CTransmissionBundle::postShade` adds the full multiplier), so the call answers 0. Only `visibility()` (`traceTransmission` with
+  `probeOnly` true) and the float `trace()` are single-ray probes (`libshader::traceRay`), gated since #288 by `CHider::traceRay`.
 - **F2. `Ps` inside a surface's `illuminance` is the light's position minus `L`.** `iterateLights` (`shading.cpp` ~2126) copies the
   `illuminance` position into the state's `varying[VARIABLE_PS]` before it runs any light (the lighting cache compares against it), and the
   light saves `-L` at the end of its block. So, in the surface, `Ps + L` is the light's position for a point light, the sampled emitter point
@@ -371,6 +375,20 @@ the first time, deprecations), `references/renderman-rispec.md` (Volume Shading 
 volume statements. The interior-and-exterior page's lines 30 and 40 are worded in `specs/060-shadow-consistency/docs-handoff.md` for the docs
 session (no edit of another branch, no task depending on its merge). `CLAUDE.md` gotchas 25, 36, 48, 50, `DEVNOTES.md`, spec 059's text: a
 draft in `specs/060-shadow-consistency/claude-md-draft.md` applied in the docs phase (spec 056/057 practice).
+
+### R17. The maximum ray depth (after #288)
+
+**Facts (merged tree).** #288 made `CHider::traceRay`, the `ITracer` probe entry, refuse a probe while the context's ray depth is at or past
+`Option "trace" "maxdepth"` (a miss, nothing traced or counted), moved the ungated body to the protected `CHider::traceRayImpl` (used by the
+bundle's continuation rays in `traceGroups`, `CRaytracer::probeDepth` and the photon bounce), added `CHider::probeRefused()`, made the
+irradiance sampler keep no cache record for a refused sample, and rewrote the `ITracer::traceRay` comment in `tracer.h`;
+`kRendererServicesVersion` is still 2.7.0 (`rendererServices.h`). Nothing in the `shadow()` code changed.
+
+**Decision.** No step of the design moves: the traced `shadow()` (both forms, both sides) is a bundle trace through `traceTransmission`, gated by
+`enterRayLevel()`, before and after #288; R1's helper computes end points and traces nothing. The rule for the implement stage: every ray 060
+adds goes through `traceTransmission`/`libshader::traceBundle`, or, for a single-ray probe (none is planned), through the gated
+`libshader::traceRay`/`ITracer::traceRay`/`occluded`; never through `CHider::traceRayImpl`. A traced `shadow()` called at the maximum depth answers
+0 (all misses), which the contract states. `-L probe_depth` (8 tests) is a guard of every phase; 060 changes none of the calls it covers.
 
 ## Measurements for the implement stage (none run at plan time)
 

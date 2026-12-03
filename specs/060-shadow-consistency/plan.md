@@ -3,7 +3,7 @@
 **Branch**: `060-shadow-consistency` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/060-shadow-consistency/spec.md` (GitHub #286), clarified 2026-12-01 (the maintainer's seven
-decisions) and 2026-12-02 (clarify answers). Tree: the worktree at `0f4692e4` (master `030623ab` merged: #290's test-shader split, #283, the Os
+decisions) and 2026-12-02 (clarify answers). Tree: the worktree with master `12e96f07` merged (#288's probe-depth gate; before it #290's test-shader split, #283, the Os
 fold of eight surface shaders). Folds in #276, #274, #271 (its `shadow()` half only), #148, #104, #256, #265; #279 is an overlap.
 
 ## Summary
@@ -36,6 +36,14 @@ One `shadow()` for every shader type, in `.rslo` and `.slo`, on every camera hid
 - **Documents**: the site's `shadow()` pages, the volume statements, `CLAUDE.md` gotchas 25, 36, 48, 50, `DEVNOTES.md`, spec 059's text;
   the interior-and-exterior page's wording handed to the docs session. R16.
 
+- **Every ray 060 adds is depth-limited (design rule, after #288).** A traced `shadow()` (one-point and four-point, light side and receiver
+  side) builds `CTraceLocation`s and hands them to `traceTransmission`, which shoots them as bundles through `libshader::traceBundle`; the
+  bundle path is gated by `enterRayLevel()` at `Option "trace" "maxdepth"`, and a refused bundle answers every ray as a miss, so the call
+  answers 0 (unshadowed), unchanged. `shadowEndpoints` computes points and traces nothing. Any ray code 060 adds that does not go through a
+  bundle (none is planned) must call the gated `libshader::traceRay`/`ITracer::traceRay` (or `occluded`), never `CHider::traceRayImpl`, the
+  ungated body that only the bundle's continuation rays, the camera depth probe and the photon bounce use (it is a protected Hiders member,
+  out of Shading's reach in any case). R17.
+
 No services-version step, no edit of `situation.cpp` or `shadingProducer.cpp`: no shared file with spec 058 (R15).
 
 ## Technical Context
@@ -55,8 +63,9 @@ references, the oracle records under `specs/060-shadow-consistency/tools/`. The 
 - `libshader`/`rslcompile` (the compiler warning, the no-new-warning sweep, table drift, the emitter shape checks);
 - `cellshading` (`ShadingTime_*` stratum counts, both formats), `shading_parity` (the `envshadow` probe), `closures`/`closuremode` (the gate
   probe), `shading_contract` (#148's nested test, the trace replay), `imageio`/`texture_tile` (tiled read, content test, refusal fixtures);
-- `volume`, `determinism-sweep` (new entries: the surface-side and solar-length scenes, 3 hiders x 2 formats), `architecture`, and the
-  pinned-byte checks as guards.
+- `volume`, `determinism-sweep` (new entries: the surface-side and solar-length scenes, 3 hiders x 2 formats; 915 entries on the merged tree,
+  #288 added none), `architecture`, `probe_depth` (#288's 8 `ProbeDepth_*` tests: `visibility()`, the float `trace()` and the occlusion
+  probes at maxdepth 0, 1, 2 in both formats; 060 changes none of those calls, so they must stay green unchanged), and the pinned-byte checks as guards.
 
 **Target Platform**: macOS (Apple Silicon, vcpkg), Linux (Ubuntu 24.04, GCC 13, `-Werror`).
 
@@ -255,9 +264,12 @@ entries and `textureOptions()`; whichever spec merges second re-runs its own pro
 - **Volume side flip**: a receiver-side traced ray now leaves toward the light, so a scene with `Interior`/`Exterior` and such a call changes; none
   is known; the sweep and `-L volume` measure it.
 - **#279 cost**: a receiver-side traced `shadow()` with `cells` traces from hidden cell vertices too; measured (M8), workaround documented, not fixed.
-- **#288 (bug-fix session)**: the fix of single-ray probes that ignore `Option "trace" "maxdepth"` may change `libshader::traceRay`,
-  `CHider::traceRay` and `CHider::occluded`, on the probe path next to the traced `shadow()` rays; the plan will be readjusted against master
-  after #288 merges.
+- **#288 (merged, settled)**: `CHider::traceRay` (the `ITracer` probe entry: `visibility()`, the float `trace()`, the `occlusion()`/
+  `indirectdiffuse()` probes, `occluded()`) now refuses a probe at `maxdepth` like a bundle, with the ungated body in the protected
+  `CHider::traceRayImpl` and the question in `CHider::probeRefused()`; `tracer.h` changed a comment only and `kRendererServicesVersion` is
+  still 2.7.0. A traced `shadow()` and `transmission()` never used that path (they go through `traceTransmission`'s bundles, gated by
+  `enterRayLevel()` before and after #288), so no step of this plan changes; the design rule above keeps it so. A bound area light's
+  visibility probe (`occluded()`, spec 057) is now refused at `maxdepth`, which 060 does not touch. Guard: `-L probe_depth`.
 - **Cross-backend light state**: `distant` and the `solar` direction are written by the light's backend and read by the receiver's; the mixed-format
   cases (R13b) are the guard, since single-format probes cannot see a drift.
 - **The whole-sphere test in R4** reads the receiver's `costheta`, which the two backends produce differently for the axis-less `illuminance(P)`
