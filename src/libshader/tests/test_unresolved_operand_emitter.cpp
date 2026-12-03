@@ -11,8 +11,9 @@
 //     point in it (so a row cannot pass for a reason other than the operand);
 //   - then the destination and each operand in turn is replaced by a name that resolves to nothing: the emit must fail,
 //     write no .slo and log a diagnostic naming the mnemonic and the unresolved token.
-// seql/sneql/match and concat are not in the table: a name that is not a variable is, by design, embedded there as a string
-// literal, so no operand of theirs is unresolved.
+// seql/sneql/match and concat (GitHub #283) take string operands: a quoted token is a string literal and compiles, an
+// unquoted token that is not a variable is an unresolved operand like any other (it used to be embedded as the text of the
+// name). Their rows hold a literal as written, so the negative pass also replaces a literal by an unresolved name.
 // Operands that are not looked up as variables (a space or format name read as text) are marked in `textual`.
 
 #define LOGGING_IMPLEMENTATION
@@ -163,6 +164,14 @@ int main() {
         {"printf",     {"f0"},                   "op_printf"},
         {"if",         {"f0"},                   "op_if_update", {}, false},
         {"spline",     {"f0", "f1", "f2", "f3"}, "op_spline"},
+        // string operands (GitHub #283): variables, and a quoted literal in either position
+        {"seql",       {"f0", "f1"},             "op_seql"},
+        {"seql",       {"f0", "\"abc\""},        "op_seql"},
+        {"seql",       {"\"abc\"", "f0"},        "op_seql"},
+        {"sneql",      {"f0", "\"abc\""},        "op_sneql"},
+        {"match",      {"\"abc\"", "f0"},        "op_seql"},
+        {"concat",     {"f0"},                   "op_concat"},
+        {"concat",     {"f0", "\"-\"", "f1", "\"!\""}, "op_concat"},
     };
     // clang-format on
 
@@ -207,6 +216,25 @@ int main() {
             EXPECT_TRUE(!fileExists(slo), m2);
             EXPECT_TRUE(diag.find(std::string("'") + row.mnemonic + "'") != std::string::npos, m3);
             EXPECT_TRUE(diag.find(kBad) != std::string::npos, m4);
+            remove(slo.c_str());
+        }
+    }
+
+    // GitHub #283: an unquoted numeric token is not a string literal either. allocLiteral() would make a float of it, so the
+    // string branches must test for the quotes before they ask it.
+    for (const char *mnemonic : {"seql", "sneql", "match", "concat"}) {
+        for (int pos = 0; pos < 2; ++pos) {
+            Row row(mnemonic, {"f0", "f1"}, "");
+            row.operands[pos] = "2.5";
+            IRModule mod = buildModule(row, -2);
+            std::string diag;
+            const std::string slo = "unresolved_operand.slo";
+            bool ok = emit(mod, slo, diag);
+            std::string where = std::string(mnemonic) + " numeric operand " + std::to_string(pos);
+            std::string m1 = where + ": an unquoted number must fail the emit";
+            std::string m2 = where + ": the diagnostic must name the token (stderr: " + diag + ")";
+            EXPECT_TRUE(!ok, m1);
+            EXPECT_TRUE(diag.find("2.5") != std::string::npos, m2);
             remove(slo.c_str());
         }
     }

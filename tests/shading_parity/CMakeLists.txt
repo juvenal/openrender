@@ -80,6 +80,18 @@ set_tests_properties(ShadingParity_PrintfJit PROPERTIES
     ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
 )
 
+# GitHub #283: a string literal that is an operand of seql, sneql, match or concat is unescaped under .slo as the .rslo
+# loader unescapes it. Compiles one fixture to both formats, renders each through orender and compares the printed flags.
+add_executable(test_shading_parity_string_literal_escapes test_string_literal_escapes.cpp)
+target_link_libraries(test_shading_parity_string_literal_escapes PRIVATE openrender_common_flags)
+target_compile_features(test_shading_parity_string_literal_escapes PRIVATE cxx_std_20)
+add_test(NAME ShadingParity_StringLiteralEscapes COMMAND test_shading_parity_string_literal_escapes)
+set_tests_properties(ShadingParity_StringLiteralEscapes PROPERTIES
+    TIMEOUT 60
+    LABELS "shading_parity"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
+)
+
 # GitHub #8 (root cause) / #6 (a symptom of #8, not a separate bug):
 # collapseArgs's uniform fast path discarded the real per-vertex tags
 # array for any uniform-classified instruction, so a uniform assignment
