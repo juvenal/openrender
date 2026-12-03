@@ -27,6 +27,7 @@
 
 #include "common/portable_io.h"
 #include "common/diagnostics.h"
+#include "hider.h"
 #include "hiderIrradianceSampler.h"
 #include "common/memory.h"
 #include "photonMapAccess.h"
@@ -552,9 +553,12 @@ void CIrradianceSampler::sample(CShadingContext &ctx, const float *cacheFrom, co
     out.C[5] = envdir[1];
     out.C[6] = envdir[2];
 
-    // Should we save it ?
+    // Should we save it ? Not when the probes were refused at the maximum ray depth (GitHub #288): every one of them reported a miss, so the
+    // sample is the unoccluded value this call is told, and a record of it would answer later lookups from shallower depths. The call still
+    // gets the value (out.C); irradianceLookup() inserts only what is kept. The refusal is the depth of the context, the same for every point
+    // of the call, so the records stay a function of the call alone (spec 040)
     out.keep = false;
-    if ((scratch->occlusionParams.maxError != 0) && (coverage < 1 - C_EPSILON)) {
+    if (!CHider::probeRefused(ctx) && (scratch->occlusionParams.maxError != 0) && (coverage < 1 - C_EPSILON)) {
         out.keep = true;
 
         // Compute the gradients of the illumination

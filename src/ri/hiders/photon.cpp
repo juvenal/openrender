@@ -634,7 +634,7 @@ processBounce:;
 
     // Trace the ray in the scene
     numTracedPhotons++;
-    traceRay(context, &ray);
+    traceRayImpl(context, &ray);
 
     // Do we have an intersection ?
     if (ray.object != NULL) {
