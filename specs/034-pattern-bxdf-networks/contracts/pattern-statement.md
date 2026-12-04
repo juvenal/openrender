@@ -38,8 +38,8 @@ forwards to `renderMan->RiPatternV(name, handle, n, tokens, params)`.
 3. `handle` null or empty: `error(CODE_BADTOKEN, "RiPattern \"%s\": the handle is empty; a reference could never name it, the statement is refused\n", name)`, return.
 4. Split the parameter list into literals and references (contracts/reference-parameters.md "Split"). A malformed reference refuses the statement.
 5. `ShaderGroupBuilder group(*CRenderer::shadingSystem); group.begin();` then one `group.connect(handle_i, output_i, nullptr, parameter_i, declaredType_i)` per reference.
-6. `group.node(request, currentAttributes, currentXform, *this, nLiterals, literalTokens, literalValues)` with `request.type = kAnyShaderType`. `node()` refuses, with one
-   diagnostic and no key:
+6. `group.node(request, currentAttributes, currentXform, *this, nLiterals, literalTokens, literalValues)` with `request.type = kAnyShaderType`. `node()` checks everything below on
+   the `find()` description, before `bind()` (the node rules first, then the reference checks), and refuses, with one diagnostic and no key:
    - a shader that is not found (today's `CODE_NOSHADER` text from the shading system);
    - a shader whose type is not surface: `error(CODE_NOSHADER, "RiPattern \"%s\" \"%s\": shader \"%s\" is a %s shader; a pattern node must be a surface shader whose output parameters are its results\n", ...)`;
    - a parameter that is a declared global variable: `error(CODE_CONSISTENCY, "RiPattern \"%s\" \"%s\": parameter \"%s\" of shader \"%s\" has the name and type of a declared global variable; a pattern node may not write a global, rename the parameter\n", ...)` (R4);
@@ -50,6 +50,9 @@ forwards to `renderMan->RiPatternV(name, handle, n, tokens, params)`.
 
 The node takes exactly one instance key, in `ShadingSystem::bind()` (FR-008). `pendingInstanceKey` is never set by `Pattern` (its handle is not a light handle), so
 a following light computes its own key (US4.6).
+
+Inherited, not changed (FR-021): the key is the statement's ordinal, and `RiWorldBegin` resets the ordinal to 0 when there is no `FrameBegin`, so a pre-world node and the first world shader
+share ordinal 0 and an instance key (a pre-world `Displacement` does the same today). `Network_Keys_PreWorldSharesOrdinal` pins it; tasks.md T113 drafts an issue for the maintainer.
 
 ## Python and Lua (`src/python/prman.py`, `src/lua/prman.lua`)
 

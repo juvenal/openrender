@@ -13,7 +13,8 @@ Implements FR-002, FR-009, US4. Research R7 to R9.
 
 `int parseReference(CVariable *, const char *declaration)` (new, `variable.h`, same grammar) answers `container = CONTAINER_REFERENCE`, `type` = the target type,
 `numItems` = n or 1, `numFloats = 1`. No class keyword may be combined with `reference` (`"reference varying color x"` does not parse). `parseVariable()` refuses
-the keyword (FALSE, as for any unknown word), so the new class never reaches an existing call site. `CONTAINER_REFERENCE` is appended to `EVariableClass` (no
+a `reference` declaration (FALSE, as for any unknown word: the scanner recognises `reference` as a keyword only while `parseReference()` runs, so under `parseVariable()` a parameter named
+`reference`, `"float reference"`, parses exactly as today), so the new class never reaches an existing call site. `CONTAINER_REFERENCE` is appended to `EVariableClass` (no
 existing value moves).
 
 ### Who accepts it

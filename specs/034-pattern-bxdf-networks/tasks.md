@@ -15,7 +15,9 @@ O-4 test shaders live in `tests/networks/shaders/`, never in `tests/shaders/prob
 `shader()`/`node()` call in one builder group is `CODE_BUG`.
 
 **Base**: the starting tree of every comparison is the branch before its first source edit: master's `12e96f07` (#284 and #288 included) merged as `08e21f06` plus the
-`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 08e21f06 HEAD -- . ':(exclude)specs'` is empty. T001 checks that. No task merges anything.
+`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 08e21f06 HEAD -- . ':(exclude)specs'` is empty. T001 checks that. No task merges anything. Master has moved since (#291 and
+later): if the coordinator merges a later master before Phase 1 starts, the coordinator replaces `08e21f06` by that merge commit in this paragraph, T001, T098 and T112 (one edit), and T001
+checks the new base the same way; the agent never merges.
 
 **Tests**: requested by the spec (SC-001 to SC-008) and by constitution Principle III. Every behaviour change has its test written first and seen red on the starting code
 (the red-first convention of specs 035, 054 and 057: a test that cannot compile yet lives in its own executable inside `if(OPENRENDER_034_RED_TESTS)`, default OFF; the task
@@ -48,9 +50,9 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 - **No git in tests or builds.** Nothing a test, a build step or a spec-local tool runs calls git; lists come from `file(GLOB)` or explicit lists. The agent may use `git status`,
   `git diff`, `git log` to look and `git add` to stage.
 - **Formatting**: `clang-format` with the repo's `.clang-format` on an edited file only if T002 recorded it clean before the edit; never reformat a file that was not clean.
-- **No threshold is widened, no test disabled, no reference re-captured.** A task that changes an expected value or a reference names the maintainer approval it rests on. Two
-  expectations change in this spec and both are named where they occur: `ShadingSystem_GroupOneLayer` (FR-010, O-6; T045) and the `Bxdf_Layout_*` offsets (FR-014, contracts/bxdf-1.1.md;
-  T074). `tests/architecture/allowlist.txt` and `tests/architecture/metrics-baseline.txt` are not edited (SC-008); a result that seems to need it is a PAUSE.
+- **No threshold is widened, no test disabled, no reference re-captured.** A task that changes an expected value or a reference names the maintainer approval it rests on. Three
+  expectations change in this spec and all are named where they occur: `ShadingSystem_GroupOneLayer` (FR-010, O-6; T045), the `Bxdf_Layout_*` offsets (FR-014, contracts/bxdf-1.1.md;
+  T074) and the newer-minor case of `Bxdf_Registry_*` in `tests/closures/test_bxdf_registry.cpp` (a table of 1.1.0 is no longer newer than the host, so the case uses 1.2.0; T074). `tests/architecture/allowlist.txt` and `tests/architecture/metrics-baseline.txt` are not edited (SC-008); a result that seems to need it is a PAUSE.
 - **Hooks**: the optional `speckit.git.commit` hooks (before and after tasks, before and after implement) are declined. Nothing is committed, merged or pushed by an agent; `git add`
   is allowed. Each phase ends with `git add` of its files, `ctest --test-dir build -L architecture` (through `cpujob`), a report and a stop. The maintainer commits.
 - **No closing keyword** (fix, close, resolve) is written next to an issue number in any file this spec touches; issues close only through the maintainer's merge message.
@@ -67,7 +69,7 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 `ctest -L networks` about 95 tests: `Reference_*` (grammar, 8), `Network_Refusal_*` (declare, attribute, option, primitive, split, resolve, shape, shader type, six statements, about 22),
 `Pattern_*` (grammar, scope, ribOut round trip, bindings x2, preview, net client, about 14), `NetworkProbe_*` (closed forms and equalities, about 25), `Network_Formats_*` (6),
 `Network_Lazy_*` (3), `Network_Isolation_*` (3), hooks and messages (5), identity, keys and assembly (about 8), `NetworkBxdf_*` (about 14), `Network_DocPaths` (1). Also: `Parity_network-*` (6),
-`Bxdf_Layout_*` and `ShadingSystem_GroupOneLayer` (changed), and 33 `DeterminismSweep_network-*` entries (30 plus 3 mixed-format).
+`Bxdf_Layout_*`, `Bxdf_Registry_*` (newer-minor case) and `ShadingSystem_GroupOneLayer` (changed), and 33 `DeterminismSweep_network-*` entries (30 plus 3 mixed-format).
 
 ---
 
@@ -78,13 +80,14 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 **Pause**: the maintainer reviews the baseline numbers and the skeleton.
 
 - [ ] T001 Confirm the base. `git merge-base --is-ancestor 08e21f06 HEAD` succeeds and `git diff --stat 08e21f06 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
-  plus the spec artifacts). Record `git rev-parse master`: master has moved past `030623ab` (`74bd9bba` holds fix 284, which makes the writer round-trip tests ignore the `##CreationDate` line;
-  the branch does not have it). Say so in `validation.md` and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test must not compare
-  `##CreationDate` either (it is written to pass with or without master's fix). Create `specs/034-pattern-bxdf-networks/validation.md` with empty sections: base and master drift; clang-format
-  table; baseline failing sets (macOS, Linux); starting numbers (shader hashes, versions, sweep count, oracle scene count); red evidence per phase; the two expectation changes with their
+  plus the spec artifacts). Record `git rev-parse HEAD` and `git rev-parse master` in `validation.md`: the branch holds master `12e96f07` (merged as `08e21f06`; #284's fix, which makes the writer
+  round-trip tests ignore the `##CreationDate` line, and #288 are in it), and master may have moved since (#291 and later: the coordinator merges it before Phase 1 if the maintainer wants it, see the Base
+  paragraph). Say which base the run uses and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test ignores `##CreationDate` as the writer tests
+  of #284 do. Create `specs/034-pattern-bxdf-networks/validation.md` with empty sections: base and master drift; clang-format
+  table; baseline failing sets (macOS, Linux); starting numbers (shader hashes, versions, sweep count, oracle scene count); red evidence per phase; the three expectation changes with their
   approvals; sweep entry counts; byte-identity evidence; macOS and Linux results; perf; findings reported to the maintainer.
-- [ ] T002 [P] Record in `validation.md` the clang-format status (`clang-format --dry-run -Werror` on the unedited HEAD file) of every file the plan edits: `src/common/{rendererc.h,variable.h,variable.cpp}` (and
-  `variable.l`/`variable.y`: not clang-formatted, note only), `src/ri/parse/{rib.l,rib.y,ri.h,ri.cpp,riInterface.h,riInterface.cpp}`, `src/ri/output/ribOut.{h,cpp}`, `src/ri/state/patternTable.h`,
+- [ ] T002 [P] Record in `validation.md` the clang-format status (`clang-format --dry-run -Werror` on the unedited HEAD file) of every file the plan edits: `src/common/{rendererc.h,variable.h}` (and
+  `variable.l`/`variable.y`: not clang-formatted, note only; there is no `variable.cpp`: the entry points are in the generated `variable.y`), `src/ri/parse/{rib.l,rib.y,ri.h,ri.cpp,riInterface.h,riInterface.cpp}`, `src/ri/output/ribOut.{h,cpp}`, `src/ri/state/patternTable.h`,
   `src/ri/render/rendererContext.{h,cpp}`, `src/libshader/shading/{shaderGroup.h,shaderGroup.cpp,shaderRefs.h,shading.h,shading.cpp,shaderParameters.cpp,CMakeLists.txt}`,
   `src/libshader/closures/{bxdfAbi.h,builtinBxdfs.cpp,bxdfInstance.h,closureStep.cpp}`, `src/python/prman.py`, `src/lua/prman.lua`, `tests/shading_system/test_group_one_layer.cpp`,
   `tests/closures/{bxdf_layout_c17.c,test_bxdf_layout.cpp}`. A file not clean is edited by hand in its own style.
@@ -104,7 +107,7 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
   `~/.claude/bin/cpujob s034-oracle-rec python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034 --jobs 2 --resume build/start-tree/oracle-rec.ckpt > build/start-tree/oracle-rec.log 2>&1`.
   The record is `specs/054-shading-rate-all-hiders/oracle/start-034-macos.json` (the tool's own directory; staged as 034's evidence). Write the scene list the record holds, one path per line, to
   `specs/034-pattern-bxdf-networks/oracle/start-scenes.txt`; record the count (925 at spec 054) and fail if the record or the list is empty (a check that reads nothing passes: gotcha 43).
-  This replaces quickstart.md's detached `034-start` worktree: the oracle derives its root from its own location, and this tree equals the starting tree until T028, so one record serves.
+  No detached starting-tree worktree is used (quickstart.md and contracts/checks-and-tests.md say so too): the oracle derives its root from its own location, and this tree equals the starting tree until T028, so one record serves.
 - [ ] T008 Linux sync script: copy `specs/054-shading-rate-all-hiders/tools/sync_linux.sh` to `specs/034-pattern-bxdf-networks/tools/sync_linux.sh` with `R=.../openrender-034`, `SNAP=build/sync-034`,
   the `case` guards naming `*/openrender-034` as the only accepted tree and refusing every other (`openrender`, `openrender-029`, `openrender-038`, `cellar`, `shrimp`, another spec's), the host key alias as
   in Conventions (do not copy 056's or 057's scripts: they use the bare hostname). It is a deployment tool run by hand, never by a test or a build. The coordinator confirms the host and the tree;
@@ -139,7 +142,8 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
   shader of the new directory compiles in both formats and the seven checks stay green with their counts unchanged (O-4's reason, measured). Record it.
 - [ ] T017 Write `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (not run yet: the scenes would change the oracle's corpus; they are generated in Phase 4, after T007 and T011). It writes the probe,
   derivative, isolation, displacement, parity and sweep scenes of contracts/checks-and-tests.md into `examples/rib/tests/network-*.rib`: a unit `Patch "bilinear"` facing the camera, `PixelFilter "box" 1 1`,
-  64 x 64, one sample per pixel, `ShadingRate` finer than a pixel (spec 054), with the scenes `network-{chain2,chain3,fanout,twooutput,displace}-{reyes,zbuffer,raytrace}{,-slo}`,
+  64 x 64, one sample per pixel, `ShadingRate` finer than a pixel (spec 054), a float display (`Quantize "rgba" 0 0 0 0`, a float TIFF, as the sweep's `FLOAT` entries need) so that a closed form
+  above 1 (chain3's `2s`) is not clamped, with the scenes `network-{chain2,chain3,fanout,twooutput,displace}-{reyes,zbuffer,raytrace}{,-slo}`,
   `network-mixed-{reyes,zbuffer,raytrace}` (each layer's format chosen through distinct node names, GitHub #167), `network-broadcast-*`, `network-isolation-*`, `network-deriv-*` and
   `network-deriv-local-*` (reyes, zbuffer, raytrace cells, raytrace `camerahits "hits"`), `network-displace-local-*`. The header comment of each says it is generated. `gen_scenes.py --check` re-generates in memory
   and compares with the files on disk (a generator that is out of date fails; gotcha 21's rule).
@@ -169,7 +173,9 @@ parses and ignores `Pattern` until Phase 3 (the base `RiPatternV` ignores it, as
 - [ ] T021 [P] Write `tests/networks/test_reference_grammar.cpp` (links `openrendercommon` only): `Reference_Grammar_Accepts` (`parseReference` of `reference float|color|point|vector|normal|matrix <name>` answers
   `container == CONTAINER_REFERENCE`, the target `type`, `numItems` 1, `numFloats` 1: data-model.md `CVariable.container`, `CVariable.type`, `CVariable.numItems`, `CVariable.numFloats`),
   `Reference_Grammar_ParsesForLaterRefusal` (`reference string x` and `reference float[2] x` parse), `Reference_Grammar_Refuses` (`reference struct`, `reference bxdf`, `reference varying color x`, `reference` with no type),
-  `Reference_ParseVariableRefuses` (`parseVariable()` answers FALSE for every `reference ...`, and still parses every class it parsed: a table of the existing declarations), `Reference_EnumAppended`
+  `Reference_ParseVariableRefuses` (`parseVariable()` answers FALSE for every `reference ...`, and still parses every class it parsed: a table of the existing declarations, which includes
+  a parameter literally named `reference`: `"float reference"` and `"uniform color reference"` keep parsing, because `reference` is a keyword only in `parseReference()` mode, R7; and `parseReference()` of
+  `"reference float reference"` answers the parameter name `reference`), `Reference_EnumAppended`
   (`CONTAINER_UNIFORM` to `CONTAINER_CONSTANT` keep their values 0 to 4 and `CONTAINER_REFERENCE` is 5: data-model.md `EVariableClass`). Label `common` as well.
 - [ ] T022 [P] Write `tests/networks/test_reference_sites.cpp`: `Network_Refusal_Declare`, `_Attribute`, `_Option`, `_DisplayChannel`, `_Hider` pin today's "not declared" text for a `reference` declaration at
   each existing call site (green on arrival: characterisation, K-6; shown red by a scratch flip), and `Network_Refusal_Primitive` pins the new wording of `parameterListCheck` ("a reference parameter is accepted
@@ -179,13 +185,16 @@ parses and ignores `Pattern` until Phase 3 (the base `RiPatternV` ignores it, as
   never as `%g %g %g`).
 - [ ] T024 [P] [US1] Bindings tests modelled on `tests/python/test_prman_bxdf.py` and `tests/lua/test_prman_bxdf.lua`: `tests/python/test_prman_pattern.py` and `tests/lua/test_prman_pattern.lua` (`Pattern(name, handle,
   parameterlist)` writes the statement; a reference entry `{"reference color Kd": "chk:Cout"}` writes `"reference color Kd" ["chk:Cout"]`; a missing or empty handle raises at the call, `ValueError` and `error()`),
-  registered as `Pattern_Bindings_python` and `Pattern_Bindings_lua` the way spec 035 registered its two (skipped, not failed, where the interpreter is absent, with the same message).
+  registered as `Pattern_Bindings_python` and `Pattern_Bindings_lua` the way spec 035 registered its two (skipped, not failed, where the interpreter is absent, with the same message). Both write the same
+  scene (a `Pattern`, a `Bxdf` and a `Surface` with a reference entry) to a file, and a third check, `Pattern_Bindings_SameText` (skipped unless both interpreters exist), compares the two files byte for byte
+  (SC-005: "the Python and Lua helpers produce the same RIB text").
 - [ ] T025 [P] [US1] Write `tests/networks/test_pattern_preview.cpp`: `Pattern_PreviewIgnores` (a scene with `Pattern` read through the preview back-end `"preview"` produces the same wireframe as the same scene
   without it and no diagnostic), modelled on `tests/preview/test_arealight_preview.cpp`.
-- [ ] T026 Red evidence (ask the coordinator first): configure `-DOPENRENDER_034_RED_TESTS=ON`, build the red executables one by one (`~/.claude/bin/cpujob s034-p2-red cmake --build build --target <exe> -j4`) and run
+- [ ] T026 Red evidence (ask the coordinator first): configure `-DOPENRENDER_034_RED_TESTS=ON` (`~/.claude/bin/cpujob s034-p2-cfg cmake -B build -S . -DOPENRENDER_034_RED_TESTS=ON`; every configure and reconfigure
+  of this spec is a `cpujob` job), build the red executables one by one (`~/.claude/bin/cpujob s034-p2-red cmake --build build --target <exe> -j4`) and run
   `-R 'Reference_|Pattern_|Network_Refusal_Primitive|Network_Refusal_Declare'`. Expected red: every `Pattern_*` and `Reference_*` test (the missing symbol or the parse error), `Network_Refusal_Primitive`;
   expected green: `Network_Refusal_Declare`, `_Attribute`, `_Option`, `_DisplayChannel`, `_Hider` and the existing-class half of `Reference_ParseVariableRefuses`. Record each failing assertion in `validation.md`,
-  then reconfigure with the option OFF.
+  then reconfigure with the option OFF (`cpujob s034-p2-cfg0 cmake -B build -S . -DOPENRENDER_034_RED_TESTS=OFF`).
 - [ ] T027 Inventory before the first edit (light greps, recorded in `validation.md`): every `parseVariable(` call site (67 expected: R7; a different count is reported), every `switch` over a variable container, and every file that
   names `RiBxdfV`/`RiBxdf`. T028 and T032 work from this list.
 
@@ -194,7 +203,8 @@ parses and ignores `Pattern` until Phase 3 (the base `RiPatternV` ignores it, as
 - [ ] T028 Infra: `src/common/rendererc.h` appends `CONTAINER_REFERENCE` after `CONTAINER_CONSTANT` (data-model.md `EVariableClass`); no RI token is added, so `Common_VocabularyConsistency` stays green.
   Before building, grep every `switch` over a container (`switch (.*container`, `->container`, `.container`) in `src/` and list them in `validation.md`: the plan (K-6) says none can meet the new value,
   and the `-Wswitch` result of the build (macOS here, GCC 13 in T037) is the check. A warning is fixed with an explicit `CONTAINER_REFERENCE` case that reports `CODE_BUG`, never with a suppression.
-- [ ] T029 Infra: `src/common/variable.l`, `variable.y`, `variable.h` (and `variable.cpp` if the entry points live there): the keyword `reference` (token `VAR_REFERENCE`), the rule `reference <type> <name>` and
+- [ ] T029 Infra: `src/common/variable.l`, `variable.y`, `variable.h` (there is no `variable.cpp`; the entry points are in `variable.y`): the keyword `reference` (token `VAR_REFERENCE`), **recognised by the scanner only while `parseReference()` runs** (a
+  scanner flag set and cleared by that entry point; in `parseVariable()` mode the word lexes as an ordinary identifier, so a parameter named `reference` parses exactly as today: FR-021), the rule `reference <type> <name>` and
   `reference <type>[n] <name>` filling data-model.md `CVariable.container`, `CVariable.type`, `CVariable.numItems`, `CVariable.numFloats` (1), and the new entry point `int parseReference(CVariable *, const char *)`
   (declared in `variable.h`); `parseVariable()` refuses the keyword and answers FALSE as for any unknown word, so none of the 67 call sites changes (R7). A class keyword combined with `reference`
   does not parse; `struct` and `bxdf` do not parse. flex and bison are mandatory; a new grammar conflict fails the build (the `%expect` check).
@@ -238,25 +248,33 @@ exists only from Phase 4, and a valid connection must never be silently dropped.
 
 - [ ] T040 [P] [US1] `tests/networks/test_pattern_scope.cpp`: `Pattern_Scope_Exit` (US1.1: a node defined in `AttributeBegin` is not found after `AttributeEnd`, and an outer node of the same handle is again the one found),
   `Pattern_Scope_RedefineReplaces` (a same-scope redefinition replaces the entry in place), `Pattern_Scope_NestedShadows` (spec 025's rules kept), `Pattern_Scope_BeforeWorldBegin` (a pre-world `Pattern` is kept
-  through `WorldBegin`, as a `Bxdf` is, FR-003), `Pattern_NetClient` (a `-P:N` client returns without effect, FR-004, modelled on `tests/arealight/test_binding_noframe.cpp`). Nodes without references only;
-  the consumer-side cases of US1.2 and US1.3 need a group and are in Phase 4 (T057).
+  through `WorldBegin`, as a `Bxdf` is, FR-003), `Pattern_NetClient` (a `-P:N` client returns without effect, FR-004, modelled on `tests/arealight/test_binding_noframe.cpp`), and the two cases of FR-003's last
+  sentence that need no group: `Pattern_Scope_PreWorldBxdfAndDisplacementKept` (a pre-world `Bxdf` and a pre-world `Displacement` without references are still bound after `WorldBegin`: characterisation, green on
+  arrival) and `Pattern_Scope_PreWorldSurfaceDropped` (a pre-world `Surface` is replaced by the default surface at `WorldBegin`, as today: characterisation, green on arrival; its variant with references is T057's).
+  Nodes without references only; the consumer-side cases of US1.2 and US1.3 need a group and are in Phase 4 (T057).
 - [ ] T041 [P] [US4] `tests/networks/test_refusal_split.cpp`: `Network_Refusal_Split_*`, one test per row 1 to 5 of contracts/reference-parameters.md "Split" (type outside the six, array, not exactly one string, no
   colon or empty handle or empty output with the split at the last colon, the same parameter twice as two references or as a reference and a literal: O-5) on all four statements, plus `Network_Refusal_EmptyHandle` and
   `Network_Refusal_MissingName`. Each asserts the diagnostic fragment, that the previous binding is unchanged, and that the instance-key sequence of the following statements is unchanged.
 - [ ] T042 [P] [US4] `tests/networks/test_refusal_resolve.cpp`: `Network_Refusal_Resolve_*`, rows 6 to 13 of contracts/reference-parameters.md and US1.4, US1.5, US4.1, US4.2: a handle never defined, defined in a closed scope,
-  defined later; an unknown output (the diagnostic lists the node's real outputs, or says it has none); a consumer parameter that does not exist, is an `output`, an array or `STORAGE_GLOBAL`; a declared type that
+  defined later, and US4.7's cycle cases (`Pattern "a" "a" "reference float x" ["a:f"]` with no earlier `a`: unresolved, never a separate error; with an earlier `a` the reference resolves to that earlier node,
+  not to itself); an unknown output (the diagnostic lists the node's real outputs, or says it has none); a consumer parameter that does not exist, is an `output`, an array or `STORAGE_GLOBAL`; a declared type that
   differs from the parameter's; `float` into `color` and `point`, `point` into `vector`, `matrix` into `color` refused naming both types; a `varying` output into `nw_surface_uniform`'s `uniform` parameter refused saying it
   must be declared `varying`. Same three assertions per case (diagnostic, binding unchanged, keys unchanged). The accepted `color`/point-like pair needs a group and is in T057.
 - [ ] T043 [P] [US4] `tests/networks/test_refusal_types.cpp`: `Network_Refusal_ShaderType_*`: a `reference` given to `LightSource`, `AreaLightSource`, `Atmosphere`, `Interior`, `Exterior` and `Imager` is refused with
   `CODE_INCAPABLE` naming the shader type (six tests), the lights' failure exit clears `pendingInstanceKey`; a `Pattern` naming a light, displacement, atmosphere or imager shader is refused naming the type;
-  `nw_aov` is refused (R4) naming the parameter; `Pattern` inside `ObjectBegin` is refused; a consumer or node shader that is not found behaves as today (the shading system's diagnostic; `Pattern` defines nothing).
+  `nw_aov` is refused (R4) naming the parameter (each of the node-type and `nw_aov` refusals asserts the key sequence unchanged: the node rules run on the `find()` description before `bind()`, M1, T048);
+  `Pattern` inside `ObjectBegin` is refused; a consumer or node shader that is not found behaves as today (the shading system's diagnostic; `Pattern` defines nothing).
 - [ ] T044 [P] [US4] `tests/networks/test_keys.cpp`: `Network_Keys_FailedPatternThenLight` (US4.6, the `LightKey_NoLeakAcrossFailedLight` rule extended: a failed `Pattern` then a good `LightSource` with a handle takes its own
-  key), `Network_Keys_OnePerNode` (a good `Pattern` takes exactly one key at its statement, FR-008; two nodes take two, in statement order), `Network_Keys_RefusedTakesNone`. The existing `LightKey_*`, `Bxdf_NoKey` and
+  key), `Network_Keys_OnePerNode` (a good `Pattern` takes exactly one key at its statement, FR-008; two nodes take two, in statement order), `Network_Keys_RefusedTakesNone` (every refusal class, the node-rule refusals included: a `Pattern` naming a light, displacement, atmosphere or imager
+  shader and `nw_aov` take no key and leave the sequence of the following statements as it was: `node()` checks its rules before `bind()`), and `Network_Keys_PreWorldSharesOrdinal` (inherited behaviour,
+  pinned, not a requirement: with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0 (`rendererContext.cpp`), so a pre-world `Pattern` node takes ordinal 0 and the first world shader takes ordinal 0
+  again: the two instances carry the same key, as a pre-world `Displacement` and the first world shader do today; with a `FrameBegin` the ordinals continue and the keys differ. Green on arrival: a
+  characterisation, shown red by a scratch flip. Changing it would move every scene's keys, which FR-021 forbids; T113 drafts the issue). The existing `LightKey_*`, `Bxdf_NoKey` and
   spec 039's key tests are run unchanged in T051.
 - [ ] T045 [US4] Change the expectation of `tests/shading_system/test_group_one_layer.cpp` (`ShadingSystem_GroupOneLayer`) to the new builder contract: `connect()` now has the five-argument form (`declaredType`) and stages
   a connection, `connect()` with a `toLayer` other than null or `""` is `CODE_BUG`, a second `shader()` in one `begin()`/`end()` is `CODE_BUG` (contracts/shader-group.md), and the "not supported before spec 034"
   text is gone. **Rests on spec.md FR-010 and maintainer decision O-6 (2026-12-03).** The test is not disabled and no threshold moves; show the diff in the checkpoint report. The positive multi-layer cases are T057's.
-- [ ] T046 Red evidence: build the red executables, run `-R 'Pattern_Scope_|Pattern_NetClient|Network_Refusal_|Network_Keys_|ShadingSystem_GroupOneLayer'`. Expected red: everything that needs `RiPatternV` in the core, the split,
+- [ ] T046 Red evidence (configure with the red option ON and, afterwards, OFF as T026 does, each through `cpujob`): build the red executables, run `-R 'Pattern_Scope_|Pattern_NetClient|Network_Refusal_|Network_Keys_|ShadingSystem_GroupOneLayer'`. Expected red: everything that needs `RiPatternV` in the core, the split,
   the builder checks and the new `connect()`; expected green: `Network_Refusal_ShaderType` rows for lights where today's code already ignores an unknown declaration (record which). Record each failure.
 
 ### Implementation
@@ -266,7 +284,8 @@ exists only from Phase 4, and a valid connection must never be silently dropped.
 - [ ] T048 [US4] `src/libshader/shading/shaderGroup.{h,cpp}`: `SStagedReference`, the new `connect(fromLayer, fromParameter, toLayer, toParameter, declaredType)` (stages; `false` and `CODE_BUG` only for a `toLayer` that names
   something else), the second `shader()`/`node()` as `CODE_BUG` (O-6), `shader()` finding the description through `ShadingSystem::find()` (no instance, no key) and checking every staged reference in the order
   of rows 6 to 13 (R5, R9; one diagnostic naming the statement, the consumer, the parameter, the handle and the reason; the colour/point-like pair is accepted with its one `CODE_CONSISTENCY` warning:
-  data-model.md `SEdge.pair`), `node()` adding the node rules (type `SL_SURFACE`, no `STORAGE_GLOBAL` parameter: R4). A refusal returns before `bind()`: the previous binding, `pendingInstanceKey` and the key sequence
+  data-model.md `SEdge.pair`), `node()` adding the node rules (type `SL_SURFACE`, no `STORAGE_GLOBAL` parameter: R4), **checked on the same `find()` description, before `bind()`, in the same pass as the reference checks** (the
+  node rules come first, then rows 6 to 13; `bind()` is never called for a statement a node rule refuses, so no key is taken: FR-008, M1). A refusal returns before `bind()`: the previous binding, `pendingInstanceKey` and the key sequence
   are untouched. When every check passes the builder refuses with the interim `CODE_INCAPABLE` text (assembly lands in Phase 4; nothing is loaded, bound or keyed), never dropping a connection.
 - [ ] T049 [US4] `src/ri/render/rendererContext.{h,cpp}`: the one split helper (`parseReference()` first, then literals in order; rows 1 to 5 of "Split"), `RiPatternV` (steps 1 to 8 of contracts/pattern-statement.md: net
   client, empty name, empty handle, split, builder, `node()`, `end()`, `getAttributes(TRUE)->patterns.define(handle, ShaderGroupRef::adopt(node))`), `RiSurfaceV` and `RiDisplacementV` (no reference: today's `getShader()` path
@@ -308,7 +327,12 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   (a binding with no reference is not a `CShaderGroup` and takes the old path: FR-010, R16 item 3; green on arrival), `Network_Identity_OneKeyPerNode` and `Network_Identity_SharedNode` (a node read by two consumers in
   two blocks has one identity and one key: US2.2, FR-012), `Network_Conversion_ColorPointLike` (both directions accepted, the three floats copied as they are, exactly one `CODE_CONSISTENCY` warning per connection,
   US4.1a), `Network_Container_Rule` (data-model.md `SConnection.sourceUniform` and `SConnection.destUniform`: varying to varying, uniform to varying broadcast, uniform to uniform; `numFloats` 1, 3 and 16 for
-  float, colour and matrix: `nw_matrix` into `nw_surface_m`), `Network_Scope_ConsumerKeepsNode` (US1.2: the surface keeps working after the node's scope ends) and `Network_Scope_RedefineAfterBind` (US1.3).
+  float, colour and matrix: `nw_matrix` into `nw_surface_m`), `Network_Scope_ConsumerKeepsNode` (US1.2: the surface keeps working after the node's scope ends) and `Network_Scope_RedefineAfterBind` (US1.3), plus the four cases of M6:
+  `Network_Scope_PreWorldSurfaceWithReferencesDropped` (FR-003: a pre-world `Surface` with references is accepted, its group is dropped at `WorldBegin` and the default surface renders, as for a pre-world
+  `Surface` without them), `Network_Scope_PreWorldDisplacementAndBxdfWithReferencesKept` (a pre-world `Displacement` with references keeps its group through `WorldBegin`; the `Bxdf` half waits for Phase 5 and is
+  registered in T075), `Network_Scope_SurfaceInObjectBlock` (a `Surface` inside `ObjectBegin` resolves its references against the scope at its own statement: a node defined before `ObjectBegin` is reachable, a
+  `Pattern` inside it is refused) and `Network_Scope_InstanceAndArchiveKeepGroup` (a group bound inside an object definition and inside a read archive stays alive, with its nodes, until the last
+  `ObjectInstance` or holder lets go, after the scope that defined the nodes has ended).
 - [ ] T058 [P] [US6] `tests/networks/test_lazy.cpp` with the observer seam `setNetworkRunObserver` (data-model.md helpers): `Network_Lazy_UnreadNodeNeverRuns` (US6.1), `Network_Lazy_ReadOnlyByUnreadNever` (US6.2),
   `Network_Lazy_ReadNodeRunsOncePerBatch` (US6.3, and its outputs equal an eager run's), asserting execution counts per batch and the real vertex count `numVertices` of a ray hit's tripled batch.
 - [ ] T059 [P] [US2] `tests/networks/test_isolation.cpp`: `Network_Isolation_EveryGlobal` (`nw_globals` writes every global of the fixed list: the terminal sees the batch as without the node, node B does not see node A's
@@ -316,12 +340,15 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   and touch neither `lightsExecuted` nor the light cache) and `Network_Gate_Nesting` (K-3: a node run inside a `closures` surface step does not reopen the gate; `LightingGate` saves and restores).
 - [ ] T060 [P] [US5] `tests/networks/test_hooks.cpp`: `Network_UsedParameters_Union` (FR-016: the union over every layer; a node reading `P`, `s` or `dPdu` makes the batch compute it, US2.7),
   `Network_StaticForShading_Time` (FR-017: a node reading `time` makes the frame non-static and is shaded at the strata like its consumer; the same scene without it is static),
-  `Network_PrimvarsBindTerminal` (O-1: a primitive variable named like a node parameter and like a terminal parameter: the terminal's takes it, the node keeps its value), `Network_MessagesReadTerminal`
+  `Network_PrimvarsBindTerminal` (O-1: a primitive variable named like a node parameter and like a terminal parameter: the terminal's takes it, the node keeps its value; and a primitive variable named like a **connected** terminal parameter: the connection wins, because the connection copy runs after the primitive-variable
+  dispatch, and the primitive variable is not an error), `Network_MessagesReadTerminal`
   (`surface()`, `displacement()`, `incident()`/`opposite()`, `shadername("surface")` from a displacement and an atmosphere read the terminal, `.rslo` and `.slo`: US5.4, FR-018) and `Network_SitesTakeGroup` (K-1: every
   site that reads a slot, with a group in it: `shade()` surface and displacement, `displaceOnly` with message passing, the two closure sites, the volume step and the imager, which never hold a group).
-- [ ] T061 [P] [US5] `Network_Random_Identity` (US5.3, FR-022): two objects sharing a node with `random()` see the same values, and adding an unrelated shader to the scene does not change them; the
+- [ ] T061 [P] [US5] `Network_Random_Identity` (US5.3, FR-022): two objects sharing a node with `random()` see the same values, and an unrelated shader added **after the node** (later in the statement order) does not change them. The node's key is its statement ordinal
+  (`takeInstanceKey()`, `shaderOrdinal`), so a shader added *before* the node moves its ordinal and its stream by design: the test asserts independence of the other shaders' draws, not of their number
+  ahead of it (US5.3); the
   thread-count identity at 1, 2 and 4 is the sweep's (Phase 6) and `Network_ThreadIdentity_<hider>` (3) renders the chain3 probe at `-t:1` and `-t:4` byte-identical with `render_pair.cmake`.
-- [ ] T062 Red evidence for the phase: build the red executables and run `-R 'NetworkProbe_|Network_Formats_|Network_Assembly_|Network_Identity_|Network_Conversion_|Network_Container_|Network_Scope_|Network_Lazy_|Network_Isolation_|Network_Gate_|Network_UsedParameters_|Network_StaticForShading_|Network_PrimvarsBindTerminal|Network_MessagesReadTerminal|Network_SitesTakeGroup|Network_Random_|Network_ThreadIdentity_'`.
+- [ ] T062 Red evidence for the phase (the red-option configure and reconfigure as in T026, through `cpujob`): build the red executables and run `-R 'NetworkProbe_|Network_Formats_|Network_Assembly_|Network_Identity_|Network_Conversion_|Network_Container_|Network_Scope_|Network_Lazy_|Network_Isolation_|Network_Gate_|Network_UsedParameters_|Network_StaticForShading_|Network_PrimvarsBindTerminal|Network_MessagesReadTerminal|Network_SitesTakeGroup|Network_Random_|Network_ThreadIdentity_'`.
   Expected red: all of them except `Network_NoReferenceIsPlainInstance` and the characterisation halves; record each. (The scene-based tests are red because the interim refusal binds nothing.)
 
 ### Implementation
@@ -335,7 +362,8 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   "not supported before spec 034" text, and `setNetworkRunObserver` (null in production).
 - [ ] T065 [US2] `src/libshader/shading/shading.{h,cpp}`: `CShadingContext::runShaderNetwork(const CShaderNetwork &, float **terminalLocals)` (R2, R3: node locals from `shaderStateMemory` with `numRealVertices`, a composite
   `ss->varying` swapped around each node's `execute()`, the gate closed, the connection copies after each layer by the container rule, the observer once per layer; a node's draws keyed by its own instance:
-  `ss->currentShaderInstance` is the layer while it runs), and `LightingGate` moved from `closureStep.cpp`'s anonymous namespace into `shading.h`, saving and restoring the previous `lightingSuppressed`
+  `ss->currentShaderInstance` is the layer while it runs; the backends set it and `currentLocals` and do not restore them, so `runShaderNetwork` saves both on entry and restores them on every exit, which
+  matters on the Bxdf path where no terminal runs after the nodes: L7), and `LightingGate` moved from `closureStep.cpp`'s anonymous namespace into `shading.h`, saving and restoring the previous `lightingSuppressed`
   (nesting-safe, K-3). `src/libshader/closures/closureStep.cpp` uses that class and takes `terminalOf(surface)` at its two backend-reaching calls (`emitsClosures`, `executeClosures`), running the network into the
   terminal's locals before `executeClosures`. `shade()`'s call sites are not edited (K-7); `runShaderNetwork` is its own member.
 - [ ] T066 [US2] Renderer core: `RiSurfaceV`/`RiDisplacementV` bind the group `end()` returns (`bindSurface`/`bindDisplacement` through `ShaderGroupRef`), and a `Pattern` node with references is stored as a
@@ -371,11 +399,15 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 
 - [ ] T074 [US3] Change the expectations of `tests/closures/bxdf_layout_c17.c` and `tests/closures/test_bxdf_layout.cpp` (`Bxdf_Layout_C17`, `Bxdf_Layout_*`) to the 1.1.0 layout: the offsets of `connectable` and `buildPoint`
   after `build`, the table size, `OR_BXDF_ABI_VERSION` 1.1.0 and the guard `structSize >= offsetof(OrBxdfTable, buildPoint) + sizeof(buildPoint)`. **Rests on spec.md FR-014 and contracts/bxdf-1.1.md (plan
-  decision R11, with O-2 for the exclusive minimum, approved 2026-12-03).** `OrBxdfParam` and `OrBxdfPoint` offsets must be unchanged (an assertion). Not disabled, no threshold; the diff goes to the checkpoint report.
+  decision R11, with O-2 for the exclusive minimum, approved 2026-12-03).** `OrBxdfParam` and `OrBxdfPoint` offsets must be unchanged (an assertion). Not disabled, no threshold; the diff goes to the checkpoint report. **Third expectation change, same approval basis (the version step
+  of FR-014):** the newer-minor case of `tests/closures/test_bxdf_registry.cpp` (`p4_newer_minor`, `OR_ABI_VERSION(1, 1, 0)`, "a newer MINOR of the supported MAJOR loads with a warning") uses
+  `OR_ABI_VERSION(1, 2, 0)`, because the host is 1.1.0 from T080 and a 1.1.0 table is no longer newer; the case's assertions are otherwise unchanged and it is not disabled. Its diff goes to the report
+  with the other two, and `validation.md` records all three.
 - [ ] T075 [P] [US3] `tests/networks/test_bxdf_trees.cpp` with the test consumer (`tests/closures/bxdf_support.h`, `bxdf_tree_support.h`): `NetworkBxdf_PerPointTrees_rslo` and `_slo` (a connected float and a connected colour
   of each built-in: the tree's weight or parameter block holds the node's closed-form value at each point, US3.1), `NetworkBxdf_FormatsHashEqual` (the trees hash-identical across `.rslo`, `.slo` and mixed, and across
   1, 2 and 4 threads: SC-006), `NetworkBxdf_NoReferenceTreesUnchanged` (US3.2: byte for byte the starting trees; green on arrival), `NetworkBxdf_ColorSamplesLiteralOnly` (O-3: a literal colour is converted by
-  `ColorSamples`, a connected colour is used exactly as computed).
+  `ColorSamples`, a connected colour is used exactly as computed), `Network_Scope_PreWorldBxdfWithReferencesKept` (M6: a pre-world `Bxdf` with references is kept through `WorldBegin` with its network) and
+  `NetworkBxdf_NodesRunOncePerBatch` (FR-015: with a consumer installed the observer counts each node once per batch, before the trees are built).
 - [ ] T076 [P] [US3] `tests/networks/test_bxdf_clamp.cpp`: `NetworkBxdf_ClampOncePerFrame` (a connected value outside `[minValue, maxValue]` at several points is clamped as a literal is and one `CODE_RANGE`
   warning is given per (Bxdf, parameter) per frame, key `SBxdfConnection.warnKey`), `NetworkBxdf_ClampOncePerFrame_Ior` (`ior` is `OR_BXDF_REFUSE` for a literal and clamps per point when connected: the frame is
   never refused, Q5), `NetworkBxdf_IorExclusiveMin` (O-2: data-model.md `SBxdfConnection.exclusiveMin` and `OrBxdfTable.connectable`: a value at or below 0 becomes `nextafterf(0, 1)`; `create` still refuses a literal 0).
@@ -387,7 +419,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   zbuffer and raytrace and both formats, and no node runs: the observer count is 0), `NetworkBxdf_ModesNotGated` (US3.5: under `closuremode` `both` and `closures` with a consumer the nodes run and are not suppressed by the
   surface step's gate while their own light loops see no light), `Network_UsedParameters_BxdfConsumerOnly` (the network's bits are in `usedShaderParameters` only when `defaultClosureConsumer() != nullptr`: R12; with none
   the answer equals the same Bxdf without references, so the frame's static-for-shading decision is unchanged).
-- [ ] T079 Red evidence: build the red executables, run `-R 'NetworkBxdf_|Network_UsedParameters_BxdfConsumerOnly|Bxdf_Layout'`. Expected red: all but the characterisation halves; record each.
+- [ ] T079 Red evidence (the red-option configure and reconfigure as in T026, through `cpujob`): build the red executables, run `-R 'NetworkBxdf_|Network_UsedParameters_BxdfConsumerOnly|Network_Scope_PreWorldBxdf|Bxdf_Layout|Bxdf_Registry'`. Expected red: all but the characterisation halves; record each.
 
 ### Implementation
 
@@ -426,7 +458,8 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   compares two scenes), at the default `VISUAL_THRESHOLD` and `VISUAL_ENV` with `tests/networks/shaders` in front of the shader path; `ShadingRate` finer than the pattern (spec 054). No threshold is passed.
 - [ ] T091 [US5] The 33 sweep entries in `tests/visual/determinism-scenes.cmake` between `# BEGIN spec 034` and `# END spec 034` after spec 059's block: 30 `add_determinism_sweep(network-{chain2,chain3,fanout,twooutput,displace}-
   {reyes,zbuffer,raytrace}{,-slo} ...)` and 3 `network-mixed-{reyes,zbuffer,raytrace}`, each `FLOAT`, and an environment block that puts `tests/networks/shaders`'s build directory in front of
-  `OPENRENDER_TEST_SHADERPATH` for those tests only (as the area-light and light-globals blocks do at their filter lines); no other entry is touched. Count with the `add_determinism_sweep(` calls: 915 + 33 = 948.
+  `OPENRENDER_TEST_SHADERPATH` for those tests only (as the area-light and light-globals blocks do at their filter lines); no other entry is touched. The count is not the number of `add_determinism_sweep(` lines of the file (855 on the starting tree: foreach loops expand the rest, so the file does not show 915); it is
+  the number of `DeterminismSweep_*` tests `ctest -N` lists, 915 + 33 = 948 (T006 records the 915, T092 the 948).
 - [ ] T092 Build and register-check: `~/.claude/bin/cpujob s034-p6-b cmake --build build --config Release -j4`, then `ctest --test-dir build -N -R 'Parity_network-|DeterminismSweep_network-'` (through `cpujob`): 6 parity tests
   and 33 sweep tests (the default `determinism` label carries none of the 33 unless the file says so: record which).
 - [ ] T093 **(LONG)** New entries first, after the swap check: `~/.claude/bin/cpujob s034-p6-par ctest --test-dir build -R 'Parity_network-' -j4 --output-on-failure`, then `~/.claude/bin/cpujob s034-p6-sweepnew ctest
@@ -443,7 +476,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   `Network_Lazy_*` observer counts (zero runs for an unread node) and the sweep's added time for the 33 entries (measured, not estimated: K-8). A test more than 10 percent slower than its baseline is re-run alone before
   it is called a regression; a real one is a finding.
 - [ ] T098 Audit (SC-008, FR-021): `git diff 08e21f06 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
-  `tests/architecture/{allowlist,metrics-baseline}.txt`; the only changed expectations are `ShadingSystem_GroupOneLayer` (FR-010, O-6) and `Bxdf_Layout_*` (FR-014). Record the result.
+  `tests/architecture/{allowlist,metrics-baseline}.txt`; the only changed expectations are `ShadingSystem_GroupOneLayer` (FR-010, O-6), `Bxdf_Layout_*` (FR-014) and the newer-minor case of `Bxdf_Registry_*` (1.1.0 becomes 1.2.0, T074). Record the result.
 - [ ] T099 [US5] Linux validation (GCC 13 `-Werror`, remote `cpujob -j2`, one chain at a time): sync with `tools/sync_linux.sh`, build (`s034-lx-build`, LONG, any new GCC warning fixed in the source and never
   suppressed: array-bounds, sign-compare, `-Wnull-dereference` near `llvmEmitter.cpp` are the known kinds), `-L networks`, `-L 'bxdf|closures'`, `-L architecture`, the 33 new sweep entries and `Parity_network-`.
 - [ ] T100 **(LONG)** Linux everyday run and sweep, remote, `-j2`: `-LE 'determinism-sweep|gi_determinism_long'` then `-L '^determinism-sweep$'`; the failing sets equal T010's (GitHub #45 `TextureTile_RenderByteIdentical` known),
@@ -469,9 +502,11 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T105 [P] `docs/site/content/manual/reference/patterns.md` (new) and its link in `docs/site/content/manual/_index.md`; the 1.1.0 section of `docs/site/content/manual/reference/closures.md` beyond T085's row.
   Pixar is not named on the site except as the source of the RIS spellings the spec already cites.
 - [ ] T106 [P] `DEVNOTES_DETAILS/CLOSURES.md`: connected Bxdf parameters, the 1.1.0 table members, the clamp and the per-frame warning, `ColorSamples` for literals only, the IR-026 no-consumer rule; `DEVNOTES.md`: the status
-  table row for spec 034 and the open items (cross-layer `getmessage`/`setmessage`, split by Clarifications Q3; the RSL 2.0 pattern type; `reference bxdf` and struct connections).
+  table row for spec 034 and the open items (cross-layer `getmessage`/`setmessage`, split by Clarifications Q3, which needs a later spec of its own: the row says so and names no spec number; the RSL 2.0 pattern type;
+  `reference bxdf` and struct connections).
 - [ ] T107 Registry and old notes: `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` DB-018 is **narrowed**, with "spec 034" and the date of the task (the shader-group part done; `getmessage`/`setmessage` across layers stays open and keeps
-  its remaining text); DB-018 has no allowlist line, so none is deleted. No entry becomes Resolved in this spec. Close the "Spec 034 must revisit" notes with a one-line "closed by spec 034" in
+  its remaining text, with "(spec 034)" in that text (`DOMAIN_BOUNDARIES.md` DB-018, "Still open: group-layer messages and `setmessage` (spec 034)" and the line below it) reworded to "a later spec": the
+  messages are no longer 034's); DB-018 has no allowlist line, so none is deleted. No entry becomes Resolved in this spec. Close the "Spec 034 must revisit" notes with a one-line "closed by spec 034" in
   `specs/025-graphics-state-handles/contracts/shader-parameter-hooks.md`, `specs/025-graphics-state-handles/contracts/attribute-scope.md` and `specs/033-shading-system-backends/contracts/shader-group.md`, and in the
   comments of `src/libshader/shading/shaderGroup.h` and `src/ri/state/patternTable.h` if T047 and T064 left any.
 - [ ] T108 **PAUSE (needs the maintainer's authorization at implement time): CLAUDE.md edits.** The agent writes the proposed text as a diff of `CLAUDE.md` of this worktree into
@@ -481,7 +516,9 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   instance still true with no reference; with references it is a `CShaderGroup` facade over the terminal, `connect()` and a second layer accepted through `connect()` only); **a new gotcha 52** (networks:
   `CONTAINER_REFERENCE` reached only through `parseReference()`; the reference resolves at its own statement; the checks and the colour/point-like pair; a node's private copy of the globals and the closed,
   nesting-safe `LightingGate`; `runShaderNetwork` per batch; primitive variables bind to the terminal only (O-1); the Bxdf 1.1.0 members, the per-point clamp, `nextafterf(0, 1)` (O-2), `ColorSamples` for literals
-  only (O-3), `connectable`; no consumer means no node runs; the test shaders' directory (O-4); a parameter given twice refused (O-5); GitHub #167 for mixed-format scenes). Also in that diff: the Testing block gains
+  only (O-3), `connectable`; no consumer means no node runs; the test shaders' directory (O-4); a parameter given twice refused (O-5); GitHub #167 for mixed-format scenes; a connection beats a primitive
+  variable of the same name; `runShaderNetwork` restores `currentShaderInstance` and `currentLocals`; `reference` is a keyword only in `parseReference()` mode; and the inherited key sharing of a pre-world node with
+  the first world shader when there is no `FrameBegin`, with a pointer to the issue T113 drafts). Also in that diff: the Testing block gains
   `ctest --test-dir build -L networks` and the `-L '^determinism-sweep$'` entry count moves 915 to 948; the Closure model section and gotcha 49 name Bxdf interface 1.1.0; the Active Technologies and Recent Changes entries
   for 034; and the `Repository layout` line for `src/libshader/shading/` names `shaderNetwork.{h,cpp}`. **Once authorized:** apply the diff to this worktree's `CLAUDE.md` only, and write the 3 to 5 line announcement of the edit in `validation.md` (gotchas 24, 40, 41 edited, gotcha 52 added, the sweep count and Testing line, the 034 entries) for the coordinator to relay to the other sessions (specs 058 and 060 rebase their `CLAUDE.md` text over it).
 - [ ] T109 [P] `NEWS.md` "Unreleased": one entry for spec 034 (the `Pattern` statement and `reference` parameters; the Bxdf interface 1.1.0; nothing changes for scenes without them). Not in the plan's file list; earlier specs
@@ -492,8 +529,16 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   ribOut round trip and the sweep and parity commands). Record in `validation.md` any line of the quickstart that needed correcting and correct the file.
 - [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 08e21f06`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
   and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.7.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
-  SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them).
-- [ ] T113 Final `~/.claude/bin/cpujob s034-arch7 ctest --test-dir build -L architecture -j4 --output-on-failure`; stage everything of the spec with `git add` (never commit); report with the numbers of
+  SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them). The list also says that issue #40 asks for `getmessage`/`setmessage` across layers
+  ("may trail") and for DB-018 to be resolved, and that this spec only narrows DB-018 (Clarifications Q3): whether #40 closes at the merge, or stays open for the later messages spec, is the maintainer's
+  call when the merge message is written; no task closes it or files a replacement.
+- [ ] T113 Draft the issue for the inherited key sharing of T044 (`Network_Keys_PreWorldSharesOrdinal`), in `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md` (a draft for the
+  maintainer to file: an agent never files it). First `gh issue list --search "shaderOrdinal"` and `--search "instance key"` and name any existing issue it duplicates or relates to (the rule: search before
+  filing). Content: the symptom (with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the first world shader take the same
+  instance key and therefore correlated `random()` and noise streams), the measured evidence from T044's test (the two keys), why 034 does not change it (FR-021: every key of every scene would move), and the
+  options (number pre-world instances in a separate ordinal range, or stop resetting at `WorldBegin`, each with its byte-identity cost and a re-capture of the references that would move). No closing keyword
+  and no merge hash in the draft. Report its path in the final report.
+- [ ] T114 Final `~/.claude/bin/cpujob s034-arch7 ctest --test-dir build -L architecture -j4 --output-on-failure`; stage everything of the spec with `git add` (never commit); report with the numbers of
   `validation.md`, and stop. Remind the maintainer to commit and to write the merge message (the line that closes this spec's own issue is the maintainer's; the file edits carry none).
 
 **Checkpoint**: documented, registry narrowed, validated on macOS and Linux; waiting for the maintainer.

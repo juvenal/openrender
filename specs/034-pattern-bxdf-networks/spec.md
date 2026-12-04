@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; next stage: analyze)
+**Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; analyze done 2026-12-04 and its findings applied to the artifacts; next stage: implement)
 
 **Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, created on master `80f69ded`; current base master `12e96f07` (merged into the branch at `08e21f06`), which includes #284 and #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s depth gate). The "Measured starting point" below was read on `80f69ded`.
 
@@ -47,7 +47,7 @@ A scene author writes pattern nodes (RSL shaders that compute named outputs), co
 
 ### Session 2026-12-02
 
-- Q1: What is a pattern node? -> A: An ordinary RSL shader whose `output` parameters are its results. No compiler change, no new shader type, no new keyword; the 137 shipped shaders' `.rslo` and `.slo` stay byte-identical. A dedicated `pattern` shader type is RSL 2.0's work (specs 044 to 047).
+- Q1: What is a pattern node? -> A: An ordinary RSL shader whose `output` parameters are its results. No compiler change, no new shader type, no new keyword; the 137 checked shaders' (59 shipped and 78 test shaders) `.rslo` and `.slo` stay byte-identical. A dedicated `pattern` shader type is RSL 2.0's work (specs 044 to 047).
 - Q2: Which statements accept `reference` parameters? -> A: `Bxdf`, `Surface` and `Displacement`. `Surface` is included so that a network changes a visible image before spec 042 (with a governing Bxdf and no consumer, IR-026 renders the substitute surface, so a Bxdf-only network would show nothing testable). Lights, `Atmosphere`, `Interior`, `Exterior` and `Imager` take none.
 - Q3: Do `getmessage` and `setmessage` across layers belong in this spec? -> A: No. They are out of scope and split to a later spec (the Out of scope list names them). This spec narrows DB-018 and keeps its remaining text. Per-lane lazy evaluation stays excluded (A8).
 - Q4: Which implicit type conversions does a connection allow? -> A: One pair, in both directions: `color` and a point-like type (`point`, `vector`, `normal`). The three floats are copied as they are, and the statement gets one warning per connection ("implicit conversion between color and point-like type, may not give the desired result"), as PRMan's R10050 does. Every other pair of types must match exactly and is refused at its statement, as PRMan's R10041 (invalid or mismatched reference) does; so `float` into `color` or `point`, and `point` into `vector`, are refused. Later extensions, out of scope: any other conversion (`float` to `color`/`point`, `float` to `int` and the like), struct connections with member-subset matching, and `reference bxdf` (Bxdf composition).
@@ -148,13 +148,13 @@ A maintainer upgrading a scene library needs the guarantee that nothing changes 
 
 **Why this priority**: the project's standing byte-identity rule, and the determinism rule of specs 039 and 040.
 
-**Independent Test**: the byte-identity oracle over the scene corpus and the 137 shaders; the determinism sweep entries added for network scenes.
+**Independent Test**: the byte-identity oracle over the scene corpus and the 137 checked shaders (59 shipped and 78 test shaders, since GitHub #290); the determinism sweep entries added for network scenes.
 
 **Acceptance Scenarios**:
 
 1. **Given** any scene with no `Pattern` and no `reference` parameter, **When** rendered, **Then** every image, cache and photon file, instance key, sample stream and shader byte is identical to the starting tree.
 2. **Given** a scene with a network, **When** rendered at any thread count, in any of the three formats mixes, under each camera hider, **Then** repeated runs are byte-identical per hider and format.
-3. **Given** a node that calls `random()` or a noise function, **When** two objects share it, **Then** both see the same values, and a node's draws are keyed by its own identity (spec 039), unaffected by the other shaders in the scene.
+3. **Given** a node that calls `random()` or a noise function, **When** two objects share it, **Then** both see the same values, and a node's draws are keyed by its own identity (spec 039), unaffected by the draws of the other shaders in the scene. The identity is the node's statement ordinal (`takeInstanceKey()`): a shader added after the node (later in the statement order) leaves the node's values unchanged, a shader added before it moves the ordinal, and with it the node's stream, by design.
 4. **Given** the existing message-passing builtins (`surface()`, `displacement()`, `incident()`, `opposite()`, `lightsource()`) and `shadername("surface")`, **When** a `Surface` has upstream nodes, **Then** they read the **terminal** layer (the statement's own shader), unchanged.
 
 ---
@@ -191,6 +191,8 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 - **Volume segments (spec 056).** `Interior`/`Exterior` shaders take no `reference` parameters (Clarifications, Q2); a node's `trace()` calls behave as in any surface shader.
 - **Spec 054 cells and `camerahits "hits"`.** A network runs once per shaded grid, whether a REYES grid, a z-buffer grid, a raytrace cell or a per-hit fallback.
 - **Spec 058 (camera-hit ray type) and spec 060 (`shadow()`), in parallel.** If 058 changes the ray type a camera hit carries, a node reads the same `ShaderGlobals` as its consumer; this spec adds no ray-type rule. If 060 changes `shadow()`, a node that calls it follows. Recorded, not resolved.
+- **A pre-world `Pattern` and the instance ordinal (inherited behaviour, recorded at analyze, 2026-12-04; not a requirement and not changed here).** With no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0 (`rendererContext.cpp`), so a `Pattern` node defined before `WorldBegin` takes ordinal 0 and the first world shader takes ordinal 0 again: the two instances carry the same instance key, hence the same `random()` and noise streams. A pre-world `Displacement` and the first world shader do the same today. With a `FrameBegin` the ordinals continue and the keys differ. Changing the rule would move the keys, and so the images, of existing scenes (FR-021), so this spec pins it with a characterisation test (`Network_Keys_PreWorldSharesOrdinal`) and drafts an issue (T113) for the maintainer to file.
+- **A primitive variable and a connection on one terminal parameter.** The connection wins: it is copied into the terminal's parameter after the primitive-variable dispatch has written it, and the primitive variable is not an error (FR-016).
 - **`PARAMETER_*` flags.** The union over every layer decides which globals a batch computes and whether the frame is static for shading (FR-017); a Bxdf's nodes count only while a closure consumer is installed.
 
 ## Requirements *(mandatory)*
@@ -209,7 +211,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 
 - **FR-006**: A `Pattern` statement MUST load its shader through the shading system by the ordinary format precedence, set its parameters, resolve its own `reference` parameters (FR-009) and, on success, define the node in the current scope's table under the handle. Graphics State MUST NOT interpret the node (spec 025 FR-015); the resolving domain turns the opaque handle back into its own type.
 - **FR-007**: A node's shader MUST be an ordinary surface-type RSL shader whose `output` parameters are its results (Clarifications, Q1; no new shader type or keyword); any other type MUST be refused. A node's results are its `output` parameters; its `Ci`, `Oi` and every light, `illuminance` and GI call are not results. While a node runs, the lighting work behaves as if no light were active (the gate of spec 035, FR-019).
-- **FR-008**: Each successful `Pattern` MUST take one instance key at its statement, as any bound shader does, and a refused statement MUST take none and leave no pending key. A scene with no `Pattern` MUST take exactly the keys it takes today (FR-021).
+- **FR-008**: Each successful `Pattern` MUST take one instance key at its statement, as any bound shader does, and a refused statement MUST take none and leave no pending key. The checks that can refuse a `Pattern` (the node rules of FR-007 and the reference checks of FR-009) MUST all run before the shader is bound, so no key is taken for a refused statement. A scene with no `Pattern` MUST take exactly the keys it takes today (FR-021). The key is the statement's ordinal as for any shader: with no `FrameBegin` a pre-world node shares ordinal 0, and so its key, with the first world shader (inherited, Edge Cases; not changed here).
 
 **Connections and group assembly (Shading)**
 
@@ -226,7 +228,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 
 **Parameter hooks, messages and identity**
 
-- **FR-016**: `usedShaderParameters` MUST take the union of `usedParameters` over every layer of every slot's group (the precondition of spec 025's hook contract is replaced). `findShaderParameter` MUST find a parameter by name in the terminal layer only, so primitive variables bind to the terminal layer and never to a node: a node parameter's entry belongs to the node's own frame, and the primitive-variable dispatch writes into the terminal's (corrected at plan, 2026-12-03, maintainer decision O-1; RIS reaches primvars from patterns through a primvar node).
+- **FR-016**: `usedShaderParameters` MUST take the union of `usedParameters` over every layer of every slot's group (the precondition of spec 025's hook contract is replaced). `findShaderParameter` MUST find a parameter by name in the terminal layer only, so primitive variables bind to the terminal layer and never to a node: a node parameter's entry belongs to the node's own frame, and the primitive-variable dispatch writes into the terminal's (corrected at plan, 2026-12-03, maintainer decision O-1; RIS reaches primvars from patterns through a primvar node). A terminal parameter that is also fed by a connection takes the connection: the connection copy runs after the primitive-variable dispatch (analyze L6, 2026-12-04).
 - **FR-017**: The frame's "static for shading" decision (spec 054) and the set of globals a batch computes MUST use the union of FR-016. A node that reads `time`, `dtime` or `dPdtime` MUST make the frame non-static and be shaded at the time strata like its consumer. The nodes of a `Bxdf` count in that union only while a closure consumer is installed: with none they never run (FR-015), and the union MUST equal that of the same `Bxdf` without references, so IR-026's substitute renders byte for byte as before and the frame's decision is unchanged (narrowed at plan, 2026-12-03).
 - **FR-018**: The existing message-passing builtins and `shadername(type)` MUST read the terminal layer only and be unchanged for a group of one layer and for any group (US5.4). `kRendererServicesVersion` MUST NOT change unless the plan finds a services change, which would be a recorded MINOR step.
 
@@ -237,7 +239,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 
 **Identity, determinism and tests**
 
-- **FR-021**: With no `Pattern` statement and no `reference` parameter in a scene, every image, cache and photon file, instance key and sample stream, and the bytes of all 137 shipped shaders in both formats, MUST equal the starting tree's. No threshold is widened and no test disabled.
+- **FR-021**: With no `Pattern` statement and no `reference` parameter in a scene, every image, cache and photon file, instance key and sample stream, and the bytes of all 137 checked shaders (59 shipped and 78 test shaders, GitHub #290) in both formats, MUST equal the starting tree's. No threshold is widened and no test disabled.
 - **FR-022**: A node's own random and noise draws MUST come from its own instance identity (spec 039), so a render is byte-identical at any thread count, under `-P:N`, and independent of the other shaders in the scene.
 - **FR-023**: Network scenes MUST be added to the parity set (reyes, zbuffer, raytrace) and the determinism sweep, each under `.rslo` and `.slo`, with probe scenes whose result is hand-computed from the chain.
 - **FR-024**: Test shaders (patterns with `output` parameters and consumers with `varying` parameters) MUST live in the suite-local directory `tests/networks/shaders/`, as the area-light and closure tests' do, and not in `tests/shaders/probes/`, which the 137-shader checks read (corrected at plan, 2026-12-03, maintainer decision O-4); no shipped shader is added or changed by this spec.
@@ -257,7 +259,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 
 ### Measurable Outcomes
 
-- **SC-001**: With no `Pattern` or `reference` in a scene, the byte-identity oracle (every scene of the corpus, the cache and photon files, the instance keys and the 137 shaders in both formats) matches the starting tree on macOS and Linux with no reference re-captured and no threshold widened.
+- **SC-001**: With no `Pattern` or `reference` in a scene, the byte-identity oracle (every scene of the corpus, the cache and photon files, the instance keys and the 137 checked shaders in both formats) matches the starting tree on macOS and Linux with no reference re-captured and no threshold widened.
 - **SC-002**: For each probe network (a chain of two, a chain of three, a node feeding two parameters, a node feeding two objects, a two-output node), the rendered pixel values equal the hand-computed values, and the `.rslo`, `.slo` and mixed-format images are identical to one another.
 - **SC-003**: Every network probe is byte-identical at 1, 2 and 4 threads for each hider and agrees across reyes, zbuffer and raytrace under the existing 8 x 8 block metric at the parity set's thresholds, none of them widened for these scenes.
 - **SC-004**: Every refusal in User Story 4 and in FR-009 is diagnosed with the statement, parameter, handle and reason, leaves the binding as it was and leaves the instance-key sequence of the rest of the scene unchanged, in 100 percent of the table of bad scenes.

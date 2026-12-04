@@ -6,9 +6,8 @@ watches). Never run a test binary directly. Paths are relative to the worktree r
 ## Prerequisites
 
 - The worktree `openrender-worktrees/034-pattern-bxdf-networks`, configured once: `cmake -B build -S .` (vcpkg detected from `VCPKG_ROOT`).
-- For the identity proof: a detached worktree of the starting tree `428b889e` under `openrender-worktrees/` (for example `034-start`, created by the maintainer
-  or the coordinator; never the main checkout) with its own `build/`. `oracle.py` derives its root and `build/` from its own location, so each tree runs its own
-  copy of the tool.
+- For the identity proof: no second worktree. The starting tree is this worktree before its first source edit (`08e21f06`, master `12e96f07` merged, plus the spec artifacts only):
+  record the oracle first (tasks.md T007), then check at the end. `oracle.py` derives its root and `build/` from its own location.
 
 ## 1. Build
 
@@ -72,9 +71,9 @@ Refusals to try (each prints one diagnostic and leaves the previous binding in p
 ## 6. Byte identity (long: background, logs to a file)
 
 ```bash
-# in the 034-start worktree: record every file of every scene of the starting tree
+# in this worktree, before the first source edit (T007): record every file of every scene of the starting tree
 ~/.claude/bin/cpujob 034-oracle-rec python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034 --jobs 2
-# copy its oracle/start-034-<platform>.json into this tree's oracle/ directory, then check the starting tree's scene list only
+# the record is written to specs/054-shading-rate-all-hiders/oracle/start-034-<platform>.json; at the end, check the starting tree's scene list only
 # (--scenes: the list of scenes the record holds; the new network-* scenes are not part of the identity claim)
 ~/.claude/bin/cpujob 034-oracle-chk python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --check start-034 --case A --scenes <start-scene-list> --jobs 2
 ~/.claude/bin/cpujob 034-everyday ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure

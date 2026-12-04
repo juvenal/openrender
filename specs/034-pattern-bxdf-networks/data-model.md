@@ -21,7 +21,7 @@ Every entity below belongs to one domain, and the domain is named. Exact signatu
 | `numFloats` | 1 (one string value) |
 | `name` | the parameter name |
 
-`parseReference(&var, "reference color Kd")` (new, `variable.h`) answers it; `parseVariable()` refuses the `reference` keyword as it refuses any unknown word, so
+`parseReference(&var, "reference color Kd")` (new, `variable.h`) answers it; `parseVariable()` refuses a `reference` declaration as it refuses any unknown word (the scanner recognises `reference` as a keyword only while `parseReference()` runs; under `parseVariable()` it is an ordinary identifier, so `reference color Kd` fails where a type is expected, and a parameter named `reference`, `"float reference"`, parses exactly as today), so
 `Declare`, `Attribute`, `Option`, primitives and every other existing call site report "not declared" exactly as today.
 
 ## Scene Interface (`src/ri/parse/`, `src/ri/output/`)
@@ -137,14 +137,14 @@ State: the staged connections (`SStagedReference`: handle, output, destination p
 | `begin()` | clears the staged list and the terminal |
 | `connect(from, output, to, parameter, declaredType)` | stages; `to` must be null or empty (the layer bound next); resolution and checks happen in `shader()`/`node()` |
 | `shader(request, ...)` | `find()`; check every staged reference (R9); on any refusal: one diagnostic, return false, nothing keyed; else `bind()`, `setParameters(literals)` |
-| `node(request, ...)` | as `shader()` with `request.type = kAnyShaderType`, then the node rules: type `SL_SURFACE`, no `STORAGE_GLOBAL` parameter (R4) |
+| `node(request, ...)` | as `shader()` with `request.type = kAnyShaderType`, **with** the node rules checked on the `find()` description in the same pass, before `bind()`: type `SL_SURFACE`, no `STORAGE_GLOBAL` parameter (R4); a refusal takes no key |
 | `end()` | `CShaderGroup` if connections were staged and resolved, else the instance; `nullptr` if nothing was bound |
 
 ### CShadingContext (extended)
 
 | Member | Notes |
 |---|---|
-| `float ***runShaderNetwork(const CShaderNetwork &, float **terminalLocals)` | allocates node locals from `shaderStateMemory` with `numRealVertices`; per layer: composite varying (the standard-global copy), `LightingGate`, `layer->execute()`, restore, then copy every connection out of that layer into node locals or `terminalLocals` (`destLayer == kTerminal`; null for a Bxdf network); the observer fires once per layer run; returns the per-layer locals (valid until `shade()`'s `memEnd`), which `runBxdfStep` reads |
+| `float ***runShaderNetwork(const CShaderNetwork &, float **terminalLocals)` | allocates node locals from `shaderStateMemory` with `numRealVertices`; per layer: composite varying (the standard-global copy), `LightingGate`, `layer->execute()`, restore, then copy every connection out of that layer into node locals or `terminalLocals` (`destLayer == kTerminal`; null for a Bxdf network); the observer fires once per layer run; saves `currentShaderInstance` and `currentLocals` on entry and restores them on every exit; returns the per-layer locals (valid until `shade()`'s `memEnd`), which `runBxdfStep` reads |
 | `LightingGate` (moved from `closureStep.cpp`) | RAII; saves the previous `lightingSuppressed` and restores it (nesting-safe) |
 
 ### CBxdfInstance (`closures/bxdfInstance.h`, extended)

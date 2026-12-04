@@ -61,7 +61,7 @@ composite of the referenced globals per node per batch, one copy per connection 
 **Constraints**: byte identity (FR-021); determinism at any thread count, under `-P:N`, across hiders (FR-022); no new allowlist line and no new include or link
 edge (SC-008); no threshold widened, no test disabled, no reference re-captured; no git in tests or builds; RISpec 3.2 where it defines behaviour (the table below).
 
-**Scale/Scope**: about 4 new source files (`shaderNetwork.{h,cpp}`, `tests/networks/*`), about 25 modified files (Project Structure), about 90 new tests, 33 sweep
+**Scale/Scope**: about 4 new source files (`shaderNetwork.{h,cpp}`, `tests/networks/*`), about 25 modified files (Project Structure), about 95 new tests (tasks.md's inventory), 33 sweep
 entries, about 20 test shaders.
 
 All NEEDS CLARIFICATION items are resolved in [research.md](research.md). The six questions the plan put to the maintainer (O-1 to O-6) were approved as
@@ -106,7 +106,7 @@ recommended on 2026-12-03 and are recorded under Maintainer decisions.
 | 5 | Message-passing builtins read the bound shader (the terminal) | section 15.8 | Conforms, unchanged |
 | 6 | A node's lights, `illuminance`, `ambient`, `diffuse` see no light | sections 12.3, 15.6 (defined for the surface being shaded) | Extension rule for nodes (FR-007) |
 | 7 | `varying matrix` connections | section 11 (matrix is a shading-language type with uniform/varying classes) | Conforms, measured (M1) |
-| 8 | `Du`/`Dv`/`Deriv` of a connected parameter equal those of a local varying | section 15.3 | Conforms (nodes run over every vertex) |
+| 8 | `Du`/`Dv`/`Deriv` of a connected parameter equal those of a local varying | section 15.1 (the derivative functions: the section the project's own notes cite for `Du`, `Dv`, `Deriv`, CLAUDE.md gotcha 48; this row said 15.3 until analyze, and the PDF should be rechecked once) | Conforms (nodes run over every vertex) |
 | 9 | ribOut writes `Pattern` in statement order | section 2.2 (bytestream: one request per keyword) | Conforms; `Pattern` is an extension keyword |
 
 ## Project Structure
@@ -203,6 +203,9 @@ Modified:
 | K-6 | `CONTAINER_REFERENCE` reaches a `switch (container)` with a `CODE_BUG` default | only `parseReference()` produces it and only the split and ribOut's writer call it; `Network_Refusal_Primitive`, `_Declare`, `_Attribute`, `_Option` pin today's "not declared" at the other sites |
 | K-7 | Spec 058 or 060 merges first and touches `shade()` | rebase; `runShaderNetwork` is a separate member, the `shade()` sites are not edited |
 | K-8 | The sweep grows by 33 entries (time) | probe scenes are small (64 x 64, one sample per pixel); the added time is measured in phase 6 and recorded in `perf.md` (not estimated here) |
+| K-9 | With no `FrameBegin`, a pre-world `Pattern` node and the first world shader share instance ordinal 0 and so an instance key (`RiWorldBegin` resets `shaderOrdinal`; a pre-world `Displacement` does the same today) | inherited, not changed (FR-021): pinned by `Network_Keys_PreWorldSharesOrdinal` (T044); T113 drafts an issue for the maintainer |
+| K-10 | A newer-minor registry test case no longer tests a newer minor once the host is 1.1.0 | `Bxdf_Registry_*`'s case uses 1.2.0, the third named expectation change (T074) |
+| K-11 | `reference` becomes a keyword of the variable grammar and breaks a parameter named `reference` | the scanner recognises it only in `parseReference()` mode (T029); `Reference_ParseVariableRefuses` includes `"float reference"` |
 
 ## Maintainer decisions (2026-12-03: O-1 to O-6 approved as recommended)
 

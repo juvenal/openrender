@@ -15,9 +15,11 @@ namespace openrender::shading {
             // something else (CODE_BUG).
             bool connect(const char *fromLayer, const char *fromParameter, const char *toLayer, const char *toParameter, EVariableType declaredType);
             // find(); check each staged connection (contracts/reference-parameters.md #6 to #13); on refusal: one diagnostic, false, nothing keyed.
-            // Then bind() and setParameters(np, tokens, values) with the literals only.
+            // Then bind() and setParameters(np, tokens, values) with the literals only. Every check that can refuse runs before bind().
             bool shader(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host, int np, const char **tokens, const void **values);
-            // A pattern node: shader() plus the node rules (surface type, no STORAGE_GLOBAL parameter). request.type is kAnyShaderType.
+            // A pattern node: shader() plus the node rules (surface type, no STORAGE_GLOBAL parameter). request.type is kAnyShaderType, so bind() does not
+            // check the type: the node rules are checked on the find() description first, in the same pass and before bind(), so a refused Pattern
+            // takes no key (FR-008; the node rules come before the reference checks).
             bool node(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host, int np, const char **tokens, const void **values);
             // A CShaderGroup (one reference) when connections were staged, else the bound instance; nullptr if nothing was bound
             CShaderInstance *end();
@@ -60,6 +62,7 @@ lazy at the group level). A Bxdf's network is assembled the same way with `T = n
 
 ```text
 runShaderNetwork(network, terminalLocals):            // returns nodeLocals
+    saved = (ss->currentShaderInstance, ss->currentLocals)   // restored on every exit: the backends set both and restore neither
     n0 = numRealVertices; nv = numVertices
     nodeLocals[i] = layers[i]->prepare(shaderStateMemory, varying, n0)         // defaults copied for 3 * n0 vertices
     for i in order:
@@ -70,7 +73,8 @@ runShaderNetwork(network, terminalLocals):            // returns nodeLocals
         observer(layers[i], nv) if installed
         for c in connections with sourceLayer == i:
             dest = (c.destLayer == kTerminal) ? terminalLocals[c.destEntry] : nodeLocals[c.destLayer][c.destEntry]   // kTerminal never occurs with terminalLocals null
-            copy per the container rule (contracts/reference-parameters.md)
+            copy per the container rule (contracts/reference-parameters.md)   // a connection overwrites what the primitive-variable dispatch wrote into the terminal's parameter
+    (ss->currentShaderInstance, ss->currentLocals) = saved
 then CShaderGroup::execute calls terminal->execute(context, locals)
 ```
 

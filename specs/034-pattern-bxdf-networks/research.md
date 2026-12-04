@@ -1,6 +1,6 @@
 # Research: RIS-style Pattern and Bxdf shader networks for RSL (spec 034)
 
-**Date**: 2026-12-03. **Base**: worktree `034-pattern-bxdf-networks` at `428b889e` (master `030623ab` merged). Everything below was found by reading the
+**Date**: 2026-12-03. **Base**: worktree `034-pattern-bxdf-networks` at `428b889e` (master `030623ab` merged) when this was written; since the analyze stage (2026-12-04) the base is `08e21f06`, which merges master `12e96f07` (#284 and #288 included; the line numbers below were rechecked against it and still hold). Everything below was found by reading the
 source unless a measurement is named. One measurement was made (M1); nothing was built or rendered in the worktree.
 
 Each entry: **Decision**, **Rationale**, **Alternatives considered**. Entries marked **[maintainer, approved]** were open questions O-1 to O-6, approved by the maintainer as recommended on 2026-12-03 (plan.md "Maintainer decisions").
@@ -69,7 +69,8 @@ values; it swaps `ss->varying` for it around the node's `execute()` and restores
 `.slo` metadata records a global the shader only writes was not verified, and a fixed list makes the question irrelevant. Cost: about 60 floats per vertex per node
 per batch, only in scenes with networks; restricting the copy to the node's `usedParameters` is a later optimisation once the `.slo` side is checked. The lighting gate
 (`CShadingState::lightingSuppressed`, spec 035 FR-019) is closed around every node run by `LightingGate`, which moves from `closureStep.cpp`'s anonymous namespace to
-`shading.h` and **saves and restores the previous value** (a node run inside a `closures` surface step must not reopen the gate).
+`shading.h` and **saves and restores the previous value** (a node run inside a `closures` surface step must not reopen the gate). `runShaderNetwork` also saves `currentShaderInstance`
+and `currentLocals` of the state on entry and restores them on every exit: the backends set both and restore neither, and on the Bxdf path no terminal runs after the nodes to overwrite them (analyze L7).
 
 **Rationale**: the RSL compiler declares no global read-only in a surface shader (`rslo.cpp:1169-1196`: `P`, `N`, `Ng`, `I`, `E`, `dPdu`, `dPdv`, `Cs`, `Os`, `Ci`,
 `Oi`, `u`, `v`, `du`, `dv`, `s`, `t`, `time`, `alpha`, ... are all writable), so a node can write any of them. FR-007 and A10 make the node's `Ci` and `Oi`
@@ -96,7 +97,8 @@ scene needs); allow it and document the AOV write (contradicts FR-007). Rejected
 ### R5. References are validated against the description before any key is taken
 
 **Decision**: the builder resolves and checks every staged reference against `ShadingSystem::find()`'s `CShader` (no instance, no key) before it calls
-`ShadingSystem::bind()` (which takes the key). A refused consumer statement returns before `bindSurface`/`bindDisplacement`/`bindBxdf`, so the previous
+`ShadingSystem::bind()` (which takes the key). The node rules of `node()` (type surface, no `STORAGE_GLOBAL` parameter: R4) are checked on the same `find()` description in the same pass, before
+`bind()`: a `Pattern` that a node rule refuses takes no key either (analyze M1, FR-008). A refused consumer statement returns before `bindSurface`/`bindDisplacement`/`bindBxdf`, so the previous
 binding is unchanged (US1.4) and `pendingInstanceKey` is untouched. Today's "shader not found" path (which binds null) is unchanged.
 
 **Rationale**: FR-008 and FR-009 (no key on refusal) and the `LightKey_NoLeakAcrossFailedLight` rule; byte identity of every scene without references.
@@ -119,7 +121,8 @@ terminal layer only; `findShaderParameter` does not search the nodes).**
 
 ### R7. `reference` is an inline-declaration class in `libRIBCommon`'s variable grammar: `CONTAINER_REFERENCE`
 
-**Decision**: `variable.l` gains the keyword `reference` (token `VAR_REFERENCE`); `variable.y` accepts `reference <type> <name>` and `reference <type>[n] <name>`
+**Decision**: `variable.l` gains the keyword `reference` (token `VAR_REFERENCE`), **recognised only while `parseReference()` runs** (a scanner flag that entry point sets and clears; under `parseVariable()` the word is an
+ordinary identifier, so a parameter named `reference` still parses as today: FR-021, analyze L2); `variable.y` accepts `reference <type> <name>` and `reference <type>[n] <name>`
 and sets `container = CONTAINER_REFERENCE`, `type` = the declared target type, `numItems` = n (1 without brackets), `numFloats = 1` (the value is one
 string). `EVariableClass` (`common/rendererc.h`) gains `CONTAINER_REFERENCE` **after** `CONTAINER_CONSTANT`, so no existing value moves (the inspection
 library's `rslo.h` has its own enum and is untouched, gotcha 42). `CVariable`'s layout is unchanged. No RI token is added (`uniform`, `varying` are not RI
@@ -204,6 +207,9 @@ Connected colours are **not** passed through `COptions::convertColor`: a connect
 conversion applies to RIB literals (RISpec 3.2 section 4.1.3). US3.1's "ColorSamples for a colour" is read as "a literal is converted, a connected value
 is already converted" (**O-3, approved by the maintainer 2026-12-03**: `ColorSamples` converts literals only).
 
+The step is visible in one more existing test: `tests/closures/test_bxdf_registry.cpp` registers a `p4_newer_minor` table at `OR_ABI_VERSION(1, 1, 0)` to test "a newer MINOR of the supported MAJOR loads
+with a warning"; with the host at 1.1.0 that table is the host's own version, so the case moves to `(1, 2, 0)` (the third expectation change, tasks.md T074; analyze M4).
+
 **Alternatives considered**: build per-point data with `create`/`destroy` per point (no ABI change, but FR-014 asks for an interface step, and `create`
 allocates); a per-point override pointer array in `OrBxdfPoint` (makes every table read overrides even without references). Rejected.
 
@@ -230,7 +236,7 @@ class ShaderGroupBuilder {
     bool connect(const char *fromLayer, const char *fromParameter, const char *toLayer, const char *toParameter, EVariableType declaredType);
     // Bind the terminal: find(), check the staged connections against the description (no key on refusal), bind(), setParameters(literals)
     bool shader(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host, int np, const char **tokens, const void **values);
-    // A Pattern node: as shader(), plus the node rules (surface type, no STORAGE_GLOBAL parameter: R4); request.type is kAnyShaderType
+    // A Pattern node: as shader(), plus the node rules (surface type, no STORAGE_GLOBAL parameter: R4), checked on the find() description before bind(); request.type is kAnyShaderType
     bool node(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host, int np, const char **tokens, const void **values);
     // The bound group: a CShaderGroup when connections were staged, else the plain instance; nullptr if nothing was bound
     CShaderInstance *end();
@@ -269,8 +275,8 @@ departs from it for this reason; **O-4, approved by the maintainer 2026-12-03**.
 
 ### R16. Byte identity is proven by four independent checks
 
-**Decision**: (1) spec 054's byte oracle (`specs/054-shading-rate-all-hiders/tools/oracle.py`, `--record` on a build of the starting tree `428b889e`, `--check` on the
-branch, every file of every scene of `examples/rib`, `examples/rib/tests`, the GI and contract scenes; long: a task at `-j2`, never in the plan stage);
+**Decision**: (1) spec 054's byte oracle (`specs/054-shading-rate-all-hiders/tools/oracle.py`, `--record` on a build of this worktree before its first source edit (the starting tree: `08e21f06`, plus spec artifacts only; tasks.md T007, not a detached worktree), `--check` on the
+finished branch, every file of every scene of `examples/rib`, `examples/rib/tests`, the GI and contract scenes; long: a task at `-j2`, never in the plan stage);
 (2) the 137-shader byte checks unchanged (no compiler change); (3) the instance-key tests (`LightKey_*`, `Bxdf_NoKey`, spec 039's key tests) unchanged, plus a new
 `Network_NoReferenceIsPlainInstance` that asserts a binding with no reference is not a `CShaderGroup` and that `groupPrepare`/`groupExecute` take the old path;
 (4) the everyday suite and the full determinism sweep (915 entries) green with no reference re-captured and no threshold widened. On Linux the sweep and the
@@ -280,7 +286,10 @@ everyday set run in the spec's own tree over ssh (project memory "GCC 13 -Werror
 
 **Decision**: nothing new draws except the nodes' own shaders, which draw from their own instance key (FR-022, spec 039); groups add no sampler state. The order
 of node runs is fixed by the group (R10). Instance keys of nodes come from the statement order (the core's `shaderOrdinal`), so `-P:N` servers, which parse the RIB
-themselves, take the same keys. The sweep entries (R18) run at the default configurations (`-t:1`, default, `-t:2`, `-t:4`, `-P:2`).
+themselves, take the same keys. A node's identity is therefore its statement ordinal: a shader added after the node does not move it, a shader added before does (US5.3 says "draws", not "ordinal").
+**Inherited and not changed (analyze M2, 2026-12-04):** `RiWorldBegin` resets `shaderOrdinal` to 0 when there is no `FrameBegin` (`currentOptions->frame < 0`), so a pre-world `Pattern` node takes
+ordinal 0 and the first world shader takes ordinal 0 again, hence the same key and correlated `random()`/noise streams; a pre-world `Displacement` already does this. With a `FrameBegin` the ordinals
+continue. A fix would move the keys of existing scenes (FR-021), so 034 pins it with `Network_Keys_PreWorldSharesOrdinal` and drafts an issue (T113). The sweep entries (R18) run at the default configurations (`-t:1`, default, `-t:2`, `-t:4`, `-P:2`).
 
 ### R18. Test and scene inventory (counts are targets; tasks.md fixes them)
 

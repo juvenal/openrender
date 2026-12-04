@@ -18,7 +18,8 @@ at plan); with none the answer equals that of the same Bxdf without references. 
 
 **Unchanged**: the displacement, surface and atmosphere slots' parameter lists, which for a group are the terminal's (`CShaderGroup::parameters` aliases the
 terminal's). Node parameters are not searched (R6). Primitive variables therefore bind to the terminal layer only; a primitive variable named like a node
-parameter changes nothing in the node. **O-1, approved 2026-12-03; spec.md FR-016 was corrected to say so.**
+parameter changes nothing in the node. **O-1, approved 2026-12-03; spec.md FR-016 was corrected to say so.** A terminal parameter that a primitive variable names and a connection feeds takes the
+connection (the connection copy runs after the primitive-variable dispatch; no error; `Network_PrimvarsBindTerminal`).
 
 ## Messages and shader names (FR-018)
 
