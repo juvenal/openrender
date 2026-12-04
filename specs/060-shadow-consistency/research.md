@@ -400,7 +400,7 @@ adds goes through `traceTransmission`/`libshader::traceBundle`, or, for a single
 | M4 | Determinism | `ctest -L '^determinism-sweep$' -j2` (915 + new entries) and `-L volume` | SC-006 |
 | M5 | The trace replay | `ctest -R ShadingContract_TraceReplay_` (spec 026, `tests/shading_contract/replay/`): expect `replay_shadow`'s shape 2 to move (origin, far end, bias), shape 1 to stay | approval of the re-record (`ShadingContract_TraceReplayRecord`) |
 | M6 | #256's map | `MakeShadow` on the #256 reproduction after the change, `cmp` against the map baked from a strip copy of the same depth file | FR-027 (Q4) |
-| M7 | #148 on the starting tree | a Debug, JIT-off tree, `ShadingContract_Situations` and the new nested test | R12 |
+| M7 | #148 on the starting tree | a Debug, JIT-off tree, `ShadingContract_Situations` and the new nested tests `ShadingContract_NestedTransmission` and `ShadingContract_NestedShadow` | R12 |
 | M8 | #279's shadow-ray share | the end-of-frame ray statistics (`numTransmissionRays`) of a cell-shaded scene with a `shadow()` light, `cells` against `hits` | the validation record (spec Assumptions) |
 | M9 | New warnings | `oshader` over every shipped and test shader before and after, diff of stderr | US4-4; the two named exceptions (Q2) |
 | M10 | Pinned bytes | `Shaders_BytesUnchanged`, `ShaderCompilerImmutability` after each phase | SC-004 |
