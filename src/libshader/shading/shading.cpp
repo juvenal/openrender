@@ -188,7 +188,7 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
         memcpy(varying[VARIABLE_N], varying[VARIABLE_NG], 3 * num * sizeof(float));
         float *nPtr = varying[VARIABLE_N];
         for (int k = 0; k < num; k++, nPtr += 3) {
-            if (nPtr[0] * nPtr[0] + nPtr[1] * nPtr[1] + nPtr[2] * nPtr[2] < C_EPSILON * C_EPSILON) {
+            if (isZerovf(nPtr)) {
                 info(CODE_MATH, "Degenerate surface normal (zero Ng) at vertex %d; using default (0,1,0)\n", k);
                 nPtr[0] = 0.0f;
                 nPtr[1] = 1.0f;
@@ -341,7 +341,7 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
         memcpy(varying[VARIABLE_N], varying[VARIABLE_NG], 3 * num * sizeof(float));
         float *nPtr = varying[VARIABLE_N];
         for (int k = 0; k < num; k++, nPtr += 3) {
-            if (nPtr[0] * nPtr[0] + nPtr[1] * nPtr[1] + nPtr[2] * nPtr[2] < C_EPSILON * C_EPSILON) {
+            if (isZerovf(nPtr)) {
                 info(CODE_MATH, "Degenerate surface normal (zero Ng) at vertex %d; using default (0,1,0)\n", k);
                 nPtr[0] = 0.0f;
                 nPtr[1] = 1.0f;
@@ -1275,7 +1275,7 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
                 {
                     float *nPtr = varying[VARIABLE_N];
                     for (int k = 0; k < numVertices; k++, nPtr += 3) {
-                        if (nPtr[0] * nPtr[0] + nPtr[1] * nPtr[1] + nPtr[2] * nPtr[2] < C_EPSILON * C_EPSILON) {
+                        if (isZerovf(nPtr)) {
                             info(CODE_MATH, "Degenerate surface normal (zero Ng) at vertex %d; using default (0,1,0)\n", k);
                             nPtr[0] = 0.0f;
                             nPtr[1] = 1.0f;
