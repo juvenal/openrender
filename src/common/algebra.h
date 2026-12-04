@@ -170,4 +170,10 @@ inline void normalizevf(float *v) {
     v[2] = (float)(v[2] * l);
 }
 
+// True when all three components are exactly zero: the one Ng that has no direction. A length test against an absolute epsilon is not
+// scale-free (|dPdu x dPdv|^2 grows with the fourth power of the size), so every normal of a small object would pass it (GitHub #291).
+inline bool isZerovf(const float *v) {
+    return v[0] == 0.0f && v[1] == 0.0f && v[2] == 0.0f;
+}
+
 #endif
