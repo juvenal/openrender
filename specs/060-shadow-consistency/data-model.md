@@ -39,12 +39,16 @@ Every allocation and recycle site writes it (`ralloc` does not zero): research R
 | Form | Direction `u` | `L` |
 |---|---|---|
 | `solar(axis, 0)` | `axis` | `axis * (dot(R,R) * 2^k)`, the smallest `k >= 0` with `|L| >= D_w` (bit-identical to today where `k = 0`) |
-| `solar(axis, angle > 0)` | the direction in the cone of half-angle `angle` around `axis` closest to `-normalize(Ns)` | `u * D_w` |
-| `solar()` / zero-length axis | `-normalize(Ns)` (the receiver's axis; the placeholder (0, 0, 1) of the axis-less `illuminance(P)` gives (0, 0, -1)) | `u * D_w` |
+| `solar(axis, angle > 0)`, `solar()` and a zero-length axis (`angle` PI, placeholder axis `(0, 0, 1)`) | `u`, by the precedence below | `u * D_w` |
 
 `D_w` = length of the world bound's diagonal (`rendererWorldBmax - rendererWorldBmin`), 1 when it is zero. The receiver's `illuminance` cone test
-runs on the chosen `L`, as today. One helper (`solarDirection`, `solarCone.h`) for the four entry points. The receiver's cone counts as the whole
-sphere when `costheta <= -1 + 1e-6` (the interpreter's axis-less form passes -1 exactly, the JIT `cosf((float)PI)`): never an exact comparison.
+runs on the chosen `L`, as today. One helper (`solarDirection`, `solarCone.h`) for the four entry points. Precedence for `u` (`a = normalize(axis)`, `t = -normalize(Ns)` for a non-zero `Ns`; the same as research R4 and contracts/solar.md):
+
+1. `angle <= 0`: `u = a`.
+2. `Ns` exactly `(0, 0, 0)` (a volume step): `u = a`, every angle.
+3. The receiver's cone is the whole sphere and `angle < PI`: `u = a`. The cone counts as the whole sphere when `costheta <= -1 + 1e-6` (the interpreter's axis-less form passes -1 exactly, the JIT `cosf((float)PI)`): never an exact comparison.
+4. `angle >= PI` (`solar()` included): `u = t`.
+5. `0 < angle < PI`: `u = t` when `t` is inside the cone around `a`, else `a` turned toward `t` by `angle` on their great circle (`u = a` when `t = -a`).
 
 ## 4. `CShadowLookup` and the scratch (Shading; R6, R7)
 

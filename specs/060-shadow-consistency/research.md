@@ -1,7 +1,7 @@
 # Research: shadow() Consistent with the RISpec, Pixar's Ray-Tracing Note and Pixie (spec 060)
 
 **Date**: 2026-12-03. **Tree read**: worktree `060-shadow-consistency` at `0f4692e4` (master `030623ab` merged: #290, #283, the Os fold), re-read the same day after
-master `12e96f07` (#288, the probe-depth gate) was merged in: R17 and F1 record what that changed.
+master `12e96f07` (#288, the probe-depth gate) was merged in: R17 and F1 record what that changed. Re-read on 2026-12-04 after master `13f58c75` (#291, the scale-free `Ng` fallback) was merged in: it changes nothing this research relies on (its edits to `shading.cpp` are line-for-line in `complete()` and `shade()`, and none is in a function 060 edits).
 Everything below comes from reading that tree and the sources named in the spec. Nothing was built or run for this stage; every item marked
 **measure** is a task of the implement stage, run through `~/.claude/bin/cpujob`.
 
@@ -88,6 +88,8 @@ surface-side ray and a light-side ray over the same geometry get the same footpr
 light loop, else the state's `N` (spec 056, gotcha 36); for a receiver-side ray it is therefore the surface's `N` and the volume of the side
 the corrected ray leaves into attenuates it.
 
+`shadowEndpoints` replaces `CShadingContext::shadowLightState()` (callers: `SHADOWEXPR_PRE` and `jitEnvironment`). The side `None` is #236's answer unchanged: 0, no ray, no read of `L`, and the warning with its present text and its once-per-process flag, which move into `shadowRay.cpp`; the member is removed.
+
 **Why.** F2 makes `Ps ± L` the light's position on both sides with no new state for point and area lights; F3 forces the shader-type test
 first; one helper keeps the backends from drifting (the pattern of `specularTerm.h`). A light passing its own `Ps` sees the same ray as today,
 to the bit (`Ps - L` equals `D - L` when `D` is `Ps`).
@@ -129,7 +131,7 @@ as long as the world bound's diagonal `D_w`**; its exact length is not part of t
 **Why.** It satisfies FR-008 (always reaches, any scale, any axis) with the smallest image footprint: only light-side traced shadows in scenes
 where the old vector fell short change (the defect itself), and the volume segments of a solar shadow ray change only there.
 
-**The claim is tested, not assumed.** A phase-3 unit test (`Solar_PowerOfTwoBitIdentity`) runs both save paths (`normalizev` of the interpreter's
+**The claim is tested, not assumed.** A phase-4 unit test (`Solar_PowerOfTwoBitIdentity`) runs both save paths (`normalizev` of the interpreter's
 `SOLAREND_PRE` and `jitSolarEnd`'s `1/sqrtf` loop) over oblique axes (random directions, short and long), world bounds from 1e-3 to 1e4 and every
 `k` the rule produces, and compares the saved vector bit for bit with the one the old `axis * dot(R, R)` gives. A failure there stops the work
 and goes back to the maintainer with the alternative below.
@@ -144,14 +146,13 @@ comparison in scenes with an oblique distant light; also moves the volume miss s
 takes **the direction inside the light's cone closest to the receiver's preferred direction** `t = -normalize(Ns)` (the direction that lights
 the receiver head-on; `Ns`, `costheta` are the receiver's `illuminance` axis and cone, already in the state):
 
-1. `angle <= 0` (or the receiver's cone is the whole sphere, or `|Ns| = 0` as in a volume step): `u = normalize(axis)`
-   (the angle-0 path keeps today's vector, R3). "Whole sphere" is `costheta <= -1 + 1e-6`, never an exact comparison: the interpreter's
-   axis-less `illuminance(P)` passes `N = (0, 0, 1)` and `costheta = -1` exactly, the JIT passes the same `N` and the angle
-   `(float)PI` (`llvmEmitter.cpp`, the short form) whose `cosf` must not decide the branch by its last bit.
-2. Else, with `a = normalize(axis)`: if `acos(dot(a, t)) <= angle`, `u = t`; else `u` is `a` turned toward `t` by `angle` on their great
-   circle (`u = cos(angle) a + sin(angle) p`, `p = normalize(t - dot(t, a) a)`); if `t = -a` (no great circle), `u = a`.
-3. `solar()` is `solar(any, PI)`: `u = t`, or `(0, 0, -1)`-based `t` from the placeholder axis of the axis-less `illuminance(P)`
-   (`Ns = (0, 0, 1)`) when the receiver gives no axis.
+Let `a = normalize(axis)` (the placeholder axis `(0, 0, 1)` for `solar()` and for a zero-length axis, both with `angle := PI`) and `t = -normalize(Ns)` when `Ns` is not exactly `(0, 0, 0)`. One precedence, the same in contracts/solar.md and data-model.md section 3:
+
+1. `angle <= 0`: `u = a` (the angle-0 path keeps today's vector, R3).
+2. `Ns` is exactly `(0, 0, 0)` (a volume step, spec 059: `N` is 0 there): `u = a`, for every angle.
+3. The receiver's cone is the whole sphere and `angle < PI`: `u = a`. "Whole sphere" is `costheta <= -1 + 1e-6`, never an exact comparison: the interpreter's axis-less `illuminance(P)` passes `N = (0, 0, 1)` and `costheta = -1` exactly, the JIT the same `N` and the angle `(float)PI` (`llvmEmitter.cpp`, the short form) whose `cosf` must not decide the branch by its last bit.
+4. `angle >= PI` (and so `solar()`): `u = t`; with the axis-less `illuminance(P)` placeholder `Ns = (0, 0, 1)` that is `(0, 0, -1)`.
+5. `0 < angle < PI`: if `acos(dot(a, t)) <= angle`, `u = t`; else `u` is `a` turned toward `t` by `angle` on their great circle (`u = cos(angle) a + sin(angle) p`, `p = normalize(t - dot(t, a) a)`); if `t = -a` (no great circle), `u = a`.
 
 The receiver's `illuminance` cone test then runs on the chosen `L` as today. One helper (`libshader::solarDirection`, `solarCone.h`) serves
 `SOLAR1EXPR_PRE`, `SOLAR2EXPR_PRE`, `jitSolar0Begin`, `jitSolarBegin`. `solar(D, 0)` and `solar(D, PI)` then differ on a receiver whose normal is
@@ -162,6 +163,8 @@ perpendicular to `D`: 0 and full head-on light (SC-002). The hook path (photon e
 
 **Alternatives.** (a) Always `u = a` with the cone only as a gate (light the point only if `t` is inside the cone): a wide cone would add no
 light, contradicting SC-002. (b) Sample the cone per point: a stochastic light where RISpec has none, and a new key site; rejected.
+
+**The light cache (GitHub #273).** The direction now depends on the receiver's `Ns` and `costheta`, and the lighting cache in `iterateLights` compares `costheta` through the pointer it stored (#273, open, not fixed here). A stale cached light would give a wrong `L` silently, so the mixed cases carry a two-loop case with different cone angles (T056); a red result is reported to the maintainer.
 
 **Inventory (FR-010).** Shipped `solar` users: `distantlight`, `shadowdistant`, `raydistant`, `windowlight`, `mtorDirectionalLight` (two
 blocks): all angle 0, none reads `L` inside the block (`windowlight` reads `Ps`, `raydistant` passes `Ps - dir` to `transmission()`). Test lights:
@@ -288,7 +291,9 @@ status stays success and no byte changes (the warning is not part of the object)
 and `shadow_afterloop_surface.sl` (#236). They will print the new warning, which contradicts US4-4/SC-004 ("no new warning on any test
 shader"). Decision (approved, Q2): they are the named exceptions; the test that runs `oshader` over the shipped and test shaders names them,
 and add one assertion that each prints exactly this warning. Nothing pins their `oshader` output today (their compile is a custom command
-with no transcript reference).
+with no transcript reference). They print the warning once per call site, and each has two traced calls on separate lines (the float and the colour form), so two warnings each (`shadow_nolight_surface.sl` lines 7 and 8, `shadow_afterloop_surface.sl` lines 8 and 9); the assertion counts those four.
+
+**A third shader (analyze finding H1).** `tests/closures/shaders/cl_gate_probe.sl` (`r_shadow = shadow("raytrace", P)` outside `illuminance`) would print the warning too. It is not an exception: R13 moves its redefinition (the call inside `illuminance`) to the end of Phase 3, before the warning exists, so no unnamed shader warns. `jit_pl_envshadow_probe` passes its map name as a parameter, so it never warns (US4-5).
 
 ### R10. #104: one family per kind
 
@@ -329,7 +334,7 @@ this spec (the save/restore already exists, so a failure would point elsewhere).
   0 and 1 only (environment keeps `"bias"`, R6) and a new case `raytrace_tracebias` sets `Attribute "trace" "bias"` and engages 2. Its `.rslo`
   reference and its `.rslo`/`.slo` lines in `shaders.sha256` are re-captured on each platform, and its `sloinfo137` lines if the parameter
   list changes (it need not).
-- **`cl_gate_probe`** (`tests/closures/shaders/`, not pinned): `r_shadow` moves inside an `illuminance` loop; the closure gate test's scene gets a
+- **`cl_gate_probe`** (`tests/closures/shaders/`, not pinned; redefined at the end of Phase 3, before the compiler warning of R9 exists): `r_shadow` moves inside an `illuminance` loop; the closure gate test's scene gets a
   light whose traced shadow is non-zero at the probe point, so "not gated" is distinguishable from "gated".
 - **Mutation runs (SC-008)**: each probe is run once with the traced call forced to answer 0 (a local patch, never staged) and must fail.
 

@@ -3,7 +3,7 @@
 **Branch**: `060-shadow-consistency` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/060-shadow-consistency/spec.md` (GitHub #286), clarified 2026-12-01 (the maintainer's seven
-decisions) and 2026-12-02 (clarify answers). Tree: the worktree with master `12e96f07` merged (#288's probe-depth gate; before it #290's test-shader split, #283, the Os
+decisions) and 2026-12-02 (clarify answers). Tree: the worktree with master `13f58c75` merged (#291's scale-free `Ng` fallback; before it #288's probe-depth gate, #290's test-shader split, #283, the Os
 fold of eight surface shaders). Folds in #276, #274, #271 (its `shadow()` half only), #148, #104, #256, #265; #279 is an overlap.
 
 ## Summary
@@ -58,7 +58,7 @@ references, the oracle records under `specs/060-shadow-consistency/oracle/`. The
 137-shader set and its references do not change.
 
 **Testing**: ctest, in existing labels where they fit:
-- `shadow276` (the ported 40 probes, rewritten; they are raytrace and reyes x two formats and do not include `hits` variants, which 060 adds on the raytrace cases) and a new selection label `shadow060` (offset, volume, solar cone,
+- `shadow276` (the ported 40 probes, rewritten; they are raytrace and reyes x two formats and do not include `hits` variants, which 060 adds on the raytrace cases, and no zbuffer variants, which 060 adds on the `surface_*` and `solarcone` cases) and a new selection label `shadow060` (offset, volume, solar cone,
   parameter matrix, four-point, deprecations, maps, same-name), all `test_pixel_probe` exact pixels against hand-computed values;
 - `libshader`/`rslcompile` (the compiler warning, the no-new-warning sweep, table drift, the emitter shape checks);
 - `cellshading` (`ShadingTime_*` stratum counts, both formats), `shading_parity` (the `envshadow` probe), `closures`/`closuremode` (the gate
@@ -92,7 +92,7 @@ tests; 10 documentation files.
 - **II. Language**: C++20 only; no extension.
 - **III. TDD**: every user story starts from failing probes: the ported `Shadow276_*` set is red on the starting tree (M1); the static-frame
   stratum counts, the parameter matrix, the four-point form, the compiler warning, the map tests and the same-name test are written red first.
-  #148's test is expected green on the starting tree and is recorded as a verification, not a fix (spec US7-4).
+  #148's test is expected green on the starting tree and is recorded as a verification, not a fix (spec US7-4). "User approved" is met by the maintainer's approval of tasks.md, which lists every test, and by the pause at the end of each phase, as in specs 035, 040, 054 and 057 (decision at the analyze stage, 2026-12-04); no extra pause sits between a phase's red evidence and its implementation.
 - **IV. CLI**: `oshader` keeps its exit codes (a warning is exit 0) and prints the new warning in its text and JSON diagnostics.
 - **V. Dependencies**: none added.
 - **VI. Platforms**: macOS and Linux validation (SC-009).
@@ -147,7 +147,7 @@ specs/060-shadow-consistency/
 
 ```text
 src/libshader/shading/
-├── shadowRay.h, shadowRay.cpp      # new: shadowEndpoints() (R1)
+├── shadowRay.h, shadowRay.cpp      # new: shadowEndpoints() (R1); takes over shadowLightState()'s #236 answer, warning and once-flag (the member is removed)
 ├── solarCone.h                     # new: solarDirection() (R3, R4)
 ├── shaderFunctions.h               # SHADOWEXPR*: the helper, CShadowLookup, traced bias, deprecation; Shadow{Float,Color}4 rows (R8)
 ├── shaderOpcodes.h                 # SOLAR1/SOLAR2 begin through solarDirection; ILLUMINATEEND/SOLAREND write `distant`
@@ -205,7 +205,7 @@ Each phase ends with `ctest -L architecture`, the pinned-byte checks and the ora
 1b. **Foundational (tests only)**: the suite `tests/shadow/` (Q5) and the red-tests option `OPENRENDER_060_RED_TESTS`; the `Shadow276_*` material ported and run red (M1); #148's nested tests
    (`ShadingContract_NestedTransmission`, `ShadingContract_NestedShadow`) run on the starting production code in the Debug JIT-off tree (M7).
 2. **US1 the far end** (R1, R2): `shadowRay`, `CShadedLight::distant`, both backends; `Shadow276_*` green; the offset and volume probes; the
-   area-light and distant-light receiver cases; the mixed-format cases (`Shadow060_mix_*`, R13b). Trace replay measured (M5).
+   area-light and distant-light receiver cases; the mixed-format cases (`Shadow060_mix_*`, R13b). Trace replay measured (M5). `cl_gate_probe` is redefined at the end of this step (R13), so the compiler warning of step 5 meets no unnamed shader (analyze finding H1).
 3. **US2 solar** (R3, R4): `solarCone.h` in the four entries; `Solar_PowerOfTwoBitIdentity` written first; the `solarlen_*` cases, the cone
    parity scene; `-L volume`.
 4. **US3 parameters and forms** (R6, R7, R8): `CShadowLookup`, `CTraceLookup`'s names, the `TextureOpt` blur fields, the traced bias, the
@@ -214,7 +214,7 @@ Each phase ends with `ctest -L architecture`, the pinned-byte checks and the ora
 6. **US5 static frames** (R5): `CShader::timeGlobals` (both loaders), the emitter node, the hook member, `CAttributes`, `noteObject`; the stratum
    tests; the oracle diff names any scene that became static.
 7. **US6 maps** (R10, R11): families, tiled read, content test, failed-read handling; M6.
-8. **US7 probes** (R12, R13): `jit_pl_envshadow_probe` (re-captured on each platform after approval), `cl_gate_probe`, mutation runs; the #148
+8. **US7 probes** (R12, R13): `jit_pl_envshadow_probe` (re-captured on each platform after approval), the mutation runs of both probes; the #148
    record.
 9. **US8 documents** (R16): the site pages, the page images measured before and after (the docs session re-renders a moved one), `docs-handoff.md`, `claude-md-draft.md` drafted, authorized by the maintainer, then applied.
 10. **Validation**: the determinism sweep (`-j2`), `-L volume`, the everyday run, `-L architecture`, then Linux (ssh, remote `cpujob -j2`, a
@@ -228,7 +228,7 @@ Each phase ends with `ctest -L architecture`, the pinned-byte checks and the ora
 | The 10 test shaders (5 ported, 5 new) | suite-local (Q5) | no reference in the 137-shader set; compiled per test | none of the pinned checks sees them |
 | `.slo` of unpinned test shaders that name `time` (`cell_time_*`, `cell_space_surface`, `cv_globals`, `cm_bind_*`, `sit_marker`, `implicit_hit_time`, `probe_init`) | the `timeglobals` node (R5) | moves; not pinned | listed in `validation.md` |
 | `builtinTables.cpp` | four-point rows | regenerated | `LibShader_CompilerTableDrift` |
-| Spec 026 trace replay, `replay_shadow` shape 2 | FR-006 (argument `Ps + offset`) and decision 2 (`"bias", 0.03`) | moves | `ShadingContract_TraceReplay_*`; re-recorded after approval |
+| Spec 026 trace replay, `replay_shadow` shape 2 | FR-006 (the far end is `Ps - L`, not `D - L`; the origin is the argument point, as before) and decision 2 (`"bias", 0.03`) | moves | `ShadingContract_TraceReplay_*`; re-recorded after approval |
 | `ShadingParity_JitPL_envshadow_raytrace_*` | decision 7 (the scene gains a light and an occluder; `raytrace_bias`'s engaged list) | redefined | the cases' own parity checks |
 | `ClosureMode_Gate_*` | decision 7 | redefined | its own checks |
 | `Shadow276_*` | decision 1 (surface cases inverted) | redefined | hand-computed pixels |
@@ -237,7 +237,7 @@ Each phase ends with `ctest -L architecture`, the pinned-byte checks and the ora
 | Images lit by `solar(axis, angle > 0)` or `solar()` on the camera path | #274 | none (inventory: all angle 0; `solar()` only in the photon tests, under the hook) | oracle |
 | Scenes with an `Interior`/`Exterior` shader and a receiver calling a traced `shadow()` | decision 1 (the side follows the corrected direction) | none known (no shipped surface calls it) | oracle, `-L volume`, sweep |
 | `MakeShadow` output of the #256 reproduction | R11 | equal to the map made from the same depth data read as strips (Q4) | `cmp` against that map |
-| The four site page images (`raytraced-shadow-opaque`, `raytraced-shadow-opacity`, `soft-shadow-1-sample`, `soft-shadow-64-samples`) | FR-006 (they pass `Ps`, so probably unchanged) | measured before and after; a moved one is reported to the docs session, which re-renders it | SHA-256 of a render of each page's scene (tasks T015, T143) |
+| The four site page images (`raytraced-shadow-opaque`, `raytraced-shadow-opacity`, `soft-shadow-1-sample`, `soft-shadow-64-samples`) | FR-006 (they pass `Ps`, so probably unchanged) | measured before and after; a moved one is reported to the docs session, which re-renders it | SHA-256 of a render of each page's scene (tasks T015, T146) |
 | Everything else | | byte-identical | oracle (925 scenes), pinned-byte checks |
 
 **FR-006 inventory (lights passing a point other than `Ps`)**, from a grep of every `.sl`/`.slh` under `shaders/`, `tests/`, `examples/`,
@@ -267,6 +267,7 @@ entries and `textureOptions()`; whichever spec merges second re-runs its own pro
 - **Volume side flip**: a receiver-side traced ray now leaves toward the light, so a scene with `Interior`/`Exterior` and such a call changes; none
   is known; the sweep and `-L volume` measure it.
 - **#279 cost**: a receiver-side traced `shadow()` with `cells` traces from hidden cell vertices too; measured (M8), workaround documented, not fixed.
+- **The light cache and #273**: the `solar` direction now depends on the receiver's `Ns` and `costheta`, and GitHub #273 (the light cache compares `costheta` through an old pointer) is open, so a stale cached light would give a wrong `L` silently. 060 does not fix #273. `Shadow060_mix_solarcone_*` carries a two-loop case with different cone angles (T056); a red result there is reported, never worked around by a tolerance.
 - **#288 (merged, settled)**: `CHider::traceRay` (the `ITracer` probe entry: `visibility()`, the float `trace()`, the `occlusion()`/
   `indirectdiffuse()` probes, `occluded()`) now refuses a probe at `maxdepth` like a bundle, with the ungated body in the protected
   `CHider::traceRayImpl` and the question in `CHider::probeRefused()`; `tracer.h` changed a comment only and `kRendererServicesVersion` is
@@ -287,7 +288,7 @@ entries and `textureOptions()`; whichever spec merges second re-runs its own pro
 - **Q1 (R3, R4)**: `L` inside `solar(axis, 0)` is today's vector lengthened by powers of two until it is at least the world-bound diagonal (bit-identical
   where it already reached); a cone takes the direction closest to the receiver's head-on direction; `solar()` with no arguments is a cone of PI.
 - **Q2 (R9)**: `shadow_nolight_surface.sl` and `shadow_afterloop_surface.sl` (#236) are named exceptions to the new compiler warning, and a test
-  asserts that each prints it.
+  asserts that each prints it once per call site (two warnings each: lines 7 and 8, lines 8 and 9). `cl_gate_probe.sl` is not an exception: it is moved inside `illuminance` at the end of Phase 3 (analyze finding H1).
 - **Q3 (R5)**: the `.slo` format records 2.2.0 only for a module that carries the `openrender.shader.timeglobals` node; every other module keeps its
   bytes and its recorded version.
 - **Q4 (R11)**: #256's `MakeShadow` output is compared with the map made from the same depth data read as strips.
@@ -299,10 +300,19 @@ No question is open.
 
 ## Maintainer decisions at the tasks stage (2026-12-04, all as recommended)
 
-- Red tests behind `OPENRENDER_060_RED_TESTS` until their phase's green run; the trace replay re-recorded twice (after the far end, after the ignored `"bias"`); the Linux baseline and then the final tree in the one tree `openrender-060`.
-- `test_libshader_compiler_table_drift --emit` runs through `cpujob` after the maintainer confirms (a named exception to "never run a test binary directly").
-- No OIIO-on tree; `otexmake`'s exit status unchanged (#172 and #174 named only); the fix/276 shaders copied read-only with SHA-256s; helper extraction into `solarCone.h` allowed; the `.slo` compatibility rule a pure function.
-- Document fixes: SC-004 limited to the 59 shipped shaders and the 78 probes (test shaders naming `time` move to `.slo` 2.2.0); `"sampleBase"` per research F5; the spec's base is `12e96f07`; the shader count is 5 ported plus 5 new; the 40 `Shadow276_*` probes exclude the `hits` variants; the oracle records live in `oracle/`; the page-image step; the nested test names. Master has moved on (#291) and is not merged.
+- D1 to D3: red tests behind `OPENRENDER_060_RED_TESTS` until their phase's green run; the trace replay re-recorded twice (after the far end, after the ignored `"bias"`); the Linux baseline and then the final tree in the one tree `openrender-060`.
+- D4: `test_libshader_compiler_table_drift --emit` runs through `cpujob` after the maintainer confirms (a named exception to "never run a test binary directly").
+- D5 to D7, D9, D10: no OIIO-on tree; `otexmake`'s exit status unchanged (#172 and #174 named only); the fix/276 shaders copied read-only with SHA-256s; helper extraction into `solarCone.h` allowed; the `.slo` compatibility rule a pure function.
+- D8, document fixes: SC-004 limited to the 59 shipped shaders and the 78 probes (test shaders naming `time` move to `.slo` 2.2.0); `"sampleBase"` per research F5; the spec's base is master `13f58c75`; the shader count is 5 ported plus 5 new; the 40 `Shadow276_*` probes exclude the `hits` variants; the oracle records live in `oracle/`; the page-image step; the nested test names.
+
+## Maintainer decisions at the analyze stage (2026-12-04, all as recommended)
+
+- **A1**: the base is master `13f58c75`; T001 checks ancestry and an empty source diff against it and records the baseline hash that T162 and T164 read; `-L smallscale` joins the guard lists.
+- **H1**: `cl_gate_probe`'s redefinition moves to the end of Phase 3, so the compiler warning of Phase 6 meets no unnamed shader; **H2**: the two #236 exceptions print one warning per call site, two each.
+- **H3**: the Linux baseline export keeps `specs/` except `specs/060-shadow-consistency`; `.specify/` stays out.
+- **H4**: approving tasks.md satisfies Constitution III's "User approved" (Constitution Check above); no extra pauses.
+- **M1**: one precedence for the `solar` direction (research R4); a zero `Ns` (a volume step) takes `axis`.
+- **M2 to M6**: the R17 grep repeats at the Phase 5 gate and the final audit (it bans only `traceRayImpl`); a four-point `maxdepth` case; a confirmation pause before the `--emit` run; a test that cannot compile yet lives in its own guarded executable; #273 recorded with a two-loop case; zbuffer joins the `surface_*` and `solarcone` pixel cases. **L1 to L3**: D8 named, three wording fixes, `shadowLightState()` removed, `oshader_all.py` a light job.
 
 ## Complexity Tracking
 

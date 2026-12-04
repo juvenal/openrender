@@ -9,8 +9,15 @@ definition where RISpec leaves it open (approved by the maintainer, Q1, 2026-12-
 | Form | `L`'s direction | `L`'s length |
 |---|---|---|
 | `solar(axis, 0)` | `axis` | at least `D_w`; equal to today's `|axis| * D_w^2` whenever that already is at least `D_w` |
-| `solar(axis, angle)`, `0 < angle < PI` | the direction inside the cone of half-angle `angle` around `axis` closest to the receiver's head-on direction `-normalize(Ns)`; `axis` when the receiver's `illuminance` cone is the whole sphere or its axis is zero | `D_w` |
-| `solar(axis, angle >= PI)`, `solar()`, zero-length `axis` | `-normalize(Ns)` (the receiver's `illuminance` axis; (0, 0, -1) under the axis-less `illuminance(P)`) | `D_w` |
+| `solar(axis, angle)`, `angle > 0`; `solar()` and a zero-length `axis` are `angle` PI with the placeholder axis `(0, 0, 1)` | `u`, by the precedence below | `D_w` |
+
+Precedence for `u` (`a = normalize(axis)`, `t = -normalize(Ns)` for a non-zero `Ns`, `Ns` the receiver's `illuminance` axis; the same in research R4 and data-model.md section 3):
+
+1. `angle <= 0`: `u = a`.
+2. `Ns` is exactly `(0, 0, 0)` (a volume step, spec 059): `u = a`, for every angle.
+3. The receiver's `illuminance` cone is the whole sphere and `angle < PI`: `u = a`.
+4. `angle >= PI` (`solar()` included): `u = t`; under the axis-less `illuminance(P)` that is `(0, 0, -1)`.
+5. `0 < angle < PI`: `u = t` when `t` is inside the cone around `a`, else `a` turned toward `t` by `angle` on their great circle (`u = a` when `t = -a`).
 
 `D_w` is the length of the frame's world-bound diagonal (1 for an empty bound). `L` points from the light toward the receiver, as everywhere in a
 light. A shader must not rely on `L`'s exact length inside `solar`; it may rely on `Ps - L` lying past the world bound.

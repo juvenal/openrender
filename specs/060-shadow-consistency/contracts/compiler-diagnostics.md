@@ -33,5 +33,5 @@ format and in `--diagnostics=json`.
 ## Known shaders that print it
 
 `tests/visual/shaders/shadow_nolight_surface.sl` and `shadow_afterloop_surface.sl` (#236's tests of the misplaced call, by design): the named exceptions
-(approved, Q2). `Compiler_NoNewShadowWarnings` asserts that each of the two prints this warning exactly once and that every shipped shader and every
-other test shader prints nothing new (M9).
+(approved, Q2). Each has two traced calls on separate lines (the float and the colour form), so each prints the warning once per call site: two each, lines 7 and 8 and lines 8 and 9, four in all. `Compiler_NoNewShadowWarnings` asserts exactly those four and that every shipped shader and every
+other test shader prints nothing new (M9). `tests/closures/shaders/cl_gate_probe.sl` is not an exception: it is moved inside `illuminance` at the end of Phase 3, before this warning exists.
