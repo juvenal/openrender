@@ -2,7 +2,7 @@
 
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-03
 
-Everything below was read from the source of the worktree on master `12e96f07`; nothing was built or run for this
+Everything below was read from the source of the worktree on master `13f58c75`; nothing was built or run for this
 stage. No question of the spec is open; the items below are the design questions the plan had to settle, each with its decision,
 its reason and the alternatives considered.
 

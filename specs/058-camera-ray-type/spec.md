@@ -6,11 +6,11 @@
 
 **Status**: Planned (specify, clarify, plan and tasks done; analyze next)
 
-**Input**: GitHub issue #267, "Spec 058: the camera ray type at the source (ShaderGlobals::rayType is Camera in every camera hider)". Its dependencies, spec 035 (#41) and spec 054 (#94), are merged on the starting tree. The starting tree is master `12e96f07`, which includes #284 and #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s gate, `4fac0c86`). It blocks spec 042 (#81).
+**Input**: GitHub issue #267, "Spec 058: the camera ray type at the source (ShaderGlobals::rayType is Camera in every camera hider)". Its dependencies, spec 035 (#41) and spec 054 (#94), are merged on the starting tree. The starting tree is master `13f58c75`, which includes #284, #288 and #291 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s gate, `4fac0c86`). It blocks spec 042 (#81).
 
 ## Measured starting point
 
-Read from the source and re-checked on master `12e96f07` (GitHub #119 and #290 are in it); nothing was built or run for this stage. Neither changes a row of the situation table. An implicit-surface ray hit is shaded 2-D with a local tangent frame since #119, but it still has no cell and still falls back to per-hit shading, so it is a row 3 hit as before. The 78 test-only shaders moved out of `shaders/` (#290); this spec names test shaders, not their directory.
+Read from the source and re-checked on master `13f58c75` (GitHub #119, #290 and #291 are in it); nothing was built or run for this stage. Neither changes a row of the situation table. An implicit-surface ray hit is shaded 2-D with a local tangent frame since #119, but it still has no cell and still falls back to per-hit shading, so it is a row 3 hit as before. The 78 test-only shaders moved out of `shaders/` (#290); this spec names test shaders, not their directory.
 
 - **The label depends on the hider and on the batch's shape, not on where the batch came from.** `classifyShading()` (`src/libshader/shading/situation.cpp`) decides the ray type of a shading batch from five things the producer hands it: the batch's dimension, the displacement-pass flag, the shadow flag, the ray depth, and whether the frame's hider rasterises. A camera hit gets one of three labels:
   - row 1, a `SHADING_2D_GRID` batch (a REYES or z-buffer grid, and since spec 054 a raytrace camera hit shaded on its cell): `RayType::None`;

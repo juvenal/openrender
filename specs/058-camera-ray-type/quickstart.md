@@ -57,6 +57,7 @@ Expected: `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-
 ```bash
 ~/.claude/bin/cpujob 058-build cmake --build build --config Release -j4
 ~/.claude/bin/cpujob 058-label ctest --test-dir build -R 'ShadingContract_|ClosureMode_|ClosureDet_|CameraRayType_' -j4 --output-on-failure
+~/.claude/bin/cpujob 058-label-small ctest --test-dir build -L smallscale -j4 --output-on-failure   # #291's 10 SmallScale_* tests
 ```
 
 Expected: every test passes; the five approved files and `case_point_source.cpp` (D2) are the only edited expectations

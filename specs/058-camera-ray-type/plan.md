@@ -3,7 +3,7 @@
 **Branch**: `058-camera-ray-type` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/058-camera-ray-type/spec.md` (clarified 2026-12-02, no question open). GitHub #267. Starting
-tree: master `12e96f07` (#284 and #288 included).
+tree: master `13f58c75` (#284, #288 and #291 included).
 
 ## Summary
 
