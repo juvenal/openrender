@@ -1,6 +1,6 @@
 # Research: RIS-style Pattern and Bxdf shader networks for RSL (spec 034)
 
-**Date**: 2026-12-03. **Base**: worktree `034-pattern-bxdf-networks` at `428b889e` (master `030623ab` merged) when this was written; since the analyze stage (2026-12-04) the base is `08e21f06`, which merges master `12e96f07` (#284 and #288 included; the line numbers below were rechecked against it and still hold). Everything below was found by reading the
+**Date**: 2026-12-03. **Base**: worktree `034-pattern-bxdf-networks` at `428b889e` (master `030623ab` merged) when this was written; since the analyze stage (2026-12-04) the comparison base is master `13f58c75` (#284, #288 and #291 included; the tree outside `specs/` equals it, and the `src/` line numbers below were rechecked against it and still hold: #291 edited `shading.cpp` line for line at 191, 344 and 1278). Everything below was found by reading the
 source unless a measurement is named. One measurement was made (M1); nothing was built or rendered in the worktree.
 
 Each entry: **Decision**, **Rationale**, **Alternatives considered**. Entries marked **[maintainer, approved]** were open questions O-1 to O-6, approved by the maintainer as recommended on 2026-12-03 (plan.md "Maintainer decisions").
@@ -275,7 +275,7 @@ departs from it for this reason; **O-4, approved by the maintainer 2026-12-03**.
 
 ### R16. Byte identity is proven by four independent checks
 
-**Decision**: (1) spec 054's byte oracle (`specs/054-shading-rate-all-hiders/tools/oracle.py`, `--record` on a build of this worktree before its first source edit (the starting tree: `08e21f06`, plus spec artifacts only; tasks.md T007, not a detached worktree), `--check` on the
+**Decision**: (1) spec 054's byte oracle (`specs/054-shading-rate-all-hiders/tools/oracle.py`, `--record` on a build of this worktree before its first source edit (the starting tree: master `13f58c75`, plus spec artifacts only; tasks.md T007, not a detached worktree), `--check` on the
 finished branch, every file of every scene of `examples/rib`, `examples/rib/tests`, the GI and contract scenes; long: a task at `-j2`, never in the plan stage);
 (2) the 137-shader byte checks unchanged (no compiler change); (3) the instance-key tests (`LightKey_*`, `Bxdf_NoKey`, spec 039's key tests) unchanged, plus a new
 `Network_NoReferenceIsPlainInstance` that asserts a binding with no reference is not a `CShaderGroup` and that `groupPrepare`/`groupExecute` take the old path;

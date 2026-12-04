@@ -14,10 +14,9 @@ O-1 primitive variables bind to the terminal layer only; O-2 a connected `ior` a
 O-4 test shaders live in `tests/networks/shaders/`, never in `tests/shaders/probes/`; O-5 a parameter given twice in one statement refuses the statement; O-6 a second
 `shader()`/`node()` call in one builder group is `CODE_BUG`.
 
-**Base**: the starting tree of every comparison is the branch before its first source edit: master's `12e96f07` (#284 and #288 included) merged as `08e21f06` plus the
-`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 08e21f06 HEAD -- . ':(exclude)specs'` is empty. T001 checks that. No task merges anything. Master has moved since (#291 and
-later): if the coordinator merges a later master before Phase 1 starts, the coordinator replaces `08e21f06` by that merge commit in this paragraph, T001, T098 and T112 (one edit), and T001
-checks the new base the same way; the agent never merges.
+**Base**: the starting tree of every comparison is the branch before its first source edit: master `13f58c75` (#284, #288 and #291 included) plus the
+`specs/034-pattern-bxdf-networks/` artifacts, so `git diff 13f58c75 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the maintainer's merge commits bring master in; the comparison base is
+master's `13f58c75`, not a merge hash). T001 checks that. No task merges anything.
 
 **Tests**: requested by the spec (SC-001 to SC-008) and by constitution Principle III. Every behaviour change has its test written first and seen red on the starting code
 (the red-first convention of specs 035, 054 and 057: a test that cannot compile yet lives in its own executable inside `if(OPENRENDER_034_RED_TESTS)`, default OFF; the task
@@ -79,10 +78,10 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 
 **Pause**: the maintainer reviews the baseline numbers and the skeleton.
 
-- [ ] T001 Confirm the base. `git merge-base --is-ancestor 08e21f06 HEAD` succeeds and `git diff --stat 08e21f06 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
-  plus the spec artifacts). Record `git rev-parse HEAD` and `git rev-parse master` in `validation.md`: the branch holds master `12e96f07` (merged as `08e21f06`; #284's fix, which makes the writer
-  round-trip tests ignore the `##CreationDate` line, and #288 are in it), and master may have moved since (#291 and later: the coordinator merges it before Phase 1 if the maintainer wants it, see the Base
-  paragraph). Say which base the run uses and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test ignores `##CreationDate` as the writer tests
+- [ ] T001 Confirm the base. `git merge-base --is-ancestor 13f58c75 HEAD` succeeds and `git diff --stat 13f58c75 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
+  plus the spec artifacts). Record `13f58c75` as the base hash, with `git rev-parse HEAD` and `git rev-parse master`, in `validation.md`: T098 and T112 diff against that hash. The branch holds master
+  `13f58c75`: #284's fix (the writer round-trip tests ignore the `##CreationDate` line), #288 and #291 (`shade()`'s `N` fallback and the `smallscale` tests, which the everyday set runs) are in it. If master has moved
+  past `13f58c75` when the run starts, say so in `validation.md` and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test ignores `##CreationDate` as the writer tests
   of #284 do. Create `specs/034-pattern-bxdf-networks/validation.md` with empty sections: base and master drift; clang-format
   table; baseline failing sets (macOS, Linux); starting numbers (shader hashes, versions, sweep count, oracle scene count); red evidence per phase; the three expectation changes with their
   approvals; sweep entry counts; byte-identity evidence; macOS and Linux results; perf; findings reported to the maintainer.
@@ -99,7 +98,7 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
   record in `validation.md` `kRendererServicesVersion` (2.7.0 expected), `OR_BXDF_ABI_VERSION` (1.0.0), the closure ABI (1.0.0), `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` (`src/common/rsloFormat.h`,
   `sloFormat.h`) and the count of `.rslo` and `.slo` files (59 shipped each plus the probes' under `build/tests/shaders/probes`).
 - [ ] T005 **(LONG)** Starting-tree everyday run, in the background, after the swap check: `~/.claude/bin/cpujob s034-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4
-  --output-on-failure > build/start-tree/baseline-everyday.log 2>&1` (split by label if it exits 124). Record the failing set (not "all green"), the `-L architecture` result, and write each `Visual_*`
+  --output-on-failure > build/start-tree/baseline-everyday.log 2>&1` (split by label if it exits 124). Record the failing set (not "all green"), the `-L architecture` result, the ten `SmallScale_*` tests of #291 (label `smallscale`, included in this everyday run by the `-LE` filter; the sweep stays 915 entries: #291 added none), and write each `Visual_*`
   test's wall time to `build/start-tree/visual-times.txt` (the "before" of `perf.md`, SC-007).
 - [ ] T006 **(LONG)** Starting-tree sweep baseline: `~/.claude/bin/cpujob s034-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/start-tree/baseline-sweep.log 2>&1`.
   Record the entry count (915 expected: the figure CLAUDE.md states; the plan's 948 is this plus 33) and the failing set.
@@ -293,7 +292,7 @@ exists only from Phase 4, and a valid connection must never be silently dropped.
   (`RiLightSourceV`, `RiAreaLightSourceV`, `RiAtmosphereV`, `RiInteriorV`, `RiExteriorV`, `RiImagerV`: contracts/reference-parameters.md "Who accepts it"; the lights' failure exits clear `pendingInstanceKey`).
 - [ ] T050 Add the new sources to `src/libshader/shading/CMakeLists.txt` only where a file was added (none yet), move the Phase 3 tests out of the red block, build and run `-R 'Pattern_|Network_Refusal_|Network_Keys_|ShadingSystem_'`
   (`~/.claude/bin/cpujob s034-p3-t ...`): green.
-- [ ] T051 Regression of the statements: `~/.claude/bin/cpujob s034-p3-reg ctest --test-dir build -L 'bxdf|closures|state|shading_system|shading_parity|common' -j4 --output-on-failure` and the key tests by name
+- [ ] T051 Regression of the statements: `~/.claude/bin/cpujob s034-p3-reg ctest --test-dir build -L 'bxdf|closures|state|shading_system|shading_parity|common|smallscale' -j4 --output-on-failure` and the key tests by name
   (`-R 'LightKey_|Bxdf_NoKey|Bxdf_Refusals|SamplingKey'`): green and equal to T005's set.
 - [ ] T052 Architecture: `~/.claude/bin/cpujob s034-arch3 ctest --test-dir build -L architecture -j4 --output-on-failure`: no allowlist line added or removed, the Principle VIII table unchanged (Shading reads Graphics State's
   `CAttributes::patterns`: allowed, `attributes.h` is already included by `shaderParameters.cpp`).
@@ -374,7 +373,7 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   stays 2.7.0 (R19); the `shadername()` and message-passing reads see the terminal.
 - [ ] T068 Move the Phase 4 tests out of the red block, build (`~/.claude/bin/cpujob s034-p4-b cmake --build build --config Release -j4`) and run `-L networks` (`s034-p4-t`, `-j4`): green. A format-mix or
   `.slo` probe that fails on a JIT defect (GitHub #8 and kin, K-5) is reported against the existing issue after `gh issue list --search`; the probe is not bent around it and no tolerance is added.
-- [ ] T069 Regression of the shading core: `~/.claude/bin/cpujob s034-p4-reg ctest --test-dir build -L 'shading_system|shading_parity|shading_contract|closures|bxdf|closuremode|link|cellshading|volume|arealight|light_globals|texture_only|state' -j4 --output-on-failure`
+- [ ] T069 Regression of the shading core: `~/.claude/bin/cpujob s034-p4-reg ctest --test-dir build -L 'shading_system|shading_parity|shading_contract|closures|bxdf|closuremode|link|cellshading|volume|arealight|light_globals|texture_only|state|smallscale' -j4 --output-on-failure`
   (LONG if it exceeds 10 minutes): equal to T005's set.
 - [ ] T070 Early byte-identity signal: **(LONG)** after the swap check, `~/.claude/bin/cpujob s034-p4-oracle python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --check start-034 --case A --scenes
   specs/034-pattern-bxdf-networks/oracle/start-scenes.txt --sample 120 --jobs 2`: zero differences (the scene list is the record's, not the directory's, so the new `network-*` scenes are not part of the claim;
@@ -439,7 +438,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T085 The two documents `Closure_DocPaths` reads change with the header, in this phase and not in Phase 7, or the check is red at this checkpoint: `DEVNOTES_DETAILS/CLOSURES.md` states "Bxdf interface version 1.1.0"
   (one line; its other prose waits for Phase 7) and `docs/site/content/manual/reference/closures.md` (the version row), so that `Closure_DocPaths` compares equal with `OR_BXDF_ABI_VERSION`.
 - [ ] T086 Move the Phase 5 tests out of the red block, build, run `-L 'networks|bxdf|closures|closuremode'` at `-j4`: green, `Closure_DocPaths` and `Bxdf_Layout_*` included.
-- [ ] T087 Regression and early identity: `-L 'shading_system|shading_parity|state|link|architecture'`, the key tests by name, and **(LONG)** the sampled oracle again (T070's command, `--sample 120`).
+- [ ] T087 Regression and early identity: `-L 'shading_system|shading_parity|state|link|architecture|smallscale'`, the key tests by name, and **(LONG)** the sampled oracle again (T070's command, `--sample 120`).
 - [ ] T088 Architecture: `~/.claude/bin/cpujob s034-arch5 ctest --test-dir build -L architecture -j4 --output-on-failure` (closures stay inside Shading; nothing new).
 - [ ] T089 Stage, record evidence (including the `Bxdf_Layout_*` diff and its approval), report, stop.
 
@@ -475,7 +474,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T097 Timing (SC-007): write `specs/034-pattern-bxdf-networks/perf.md` comparing the `Visual_*` wall times of `build/p6-everyday.log` with `build/start-tree/visual-times.txt` (one run each, through `cpujob`), the
   `Network_Lazy_*` observer counts (zero runs for an unread node) and the sweep's added time for the 33 entries (measured, not estimated: K-8). A test more than 10 percent slower than its baseline is re-run alone before
   it is called a regression; a real one is a finding.
-- [ ] T098 Audit (SC-008, FR-021): `git diff 08e21f06 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
+- [ ] T098 Audit (SC-008, FR-021): `git diff 13f58c75 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
   `tests/architecture/{allowlist,metrics-baseline}.txt`; the only changed expectations are `ShadingSystem_GroupOneLayer` (FR-010, O-6), `Bxdf_Layout_*` (FR-014) and the newer-minor case of `Bxdf_Registry_*` (1.1.0 becomes 1.2.0, T074). Record the result.
 - [ ] T099 [US5] Linux validation (GCC 13 `-Werror`, remote `cpujob -j2`, one chain at a time): sync with `tools/sync_linux.sh`, build (`s034-lx-build`, LONG, any new GCC warning fixed in the source and never
   suppressed: array-bounds, sign-compare, `-Wnull-dereference` near `llvmEmitter.cpp` are the known kinds), `-L networks`, `-L 'bxdf|closures'`, `-L architecture`, the 33 new sweep entries and `Parity_network-`.
@@ -527,7 +526,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 - [ ] T111 Quickstart validation: follow `quickstart.md` sections 1 to 5 once (the build, the `networks`, `bxdf|closures` and `architecture` labels, the chain3 render by hand through `~/.claude/bin/cpujob s034-render build/src/orender/orender
   examples/rib/tests/network-chain3-raytrace.rib` with the render environment of Conventions: red channel `2s`, the `-slo` and `mixed` images identical, then the six refusals one by one each printing one diagnostic, the
   ribOut round trip and the sweep and parity commands). Record in `validation.md` any line of the quickstart that needed correcting and correct the file.
-- [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 08e21f06`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
+- [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 13f58c75`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
   and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.7.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
   SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them). The list also says that issue #40 asks for `getmessage`/`setmessage` across layers
   ("may trail") and for DB-018 to be resolved, and that this spec only narrows DB-018 (Clarifications Q3): whether #40 closes at the merge, or stays open for the later messages spec, is the maintainer's

@@ -6,7 +6,7 @@
 
 **Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; analyze done 2026-12-04 and its findings applied to the artifacts; next stage: implement)
 
-**Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, created on master `80f69ded`; current base master `12e96f07` (merged into the branch at `08e21f06`), which includes #284 and #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s depth gate). The "Measured starting point" below was read on `80f69ded`.
+**Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, created on master `80f69ded`; current base master `13f58c75` (merged into the branch), which includes #284, #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s depth gate) and #291 (`shade()`'s `N` fallback is the geometric normal, line-for-line edits in `shading.cpp`, `areaLights.cpp` and `algebra.h`, and ten `SmallScale_*` tests, label `smallscale`). The "Measured starting point" below was read on `80f69ded`.
 
 ## Sources and decision IDs
 

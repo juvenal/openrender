@@ -6,7 +6,7 @@ watches). Never run a test binary directly. Paths are relative to the worktree r
 ## Prerequisites
 
 - The worktree `openrender-worktrees/034-pattern-bxdf-networks`, configured once: `cmake -B build -S .` (vcpkg detected from `VCPKG_ROOT`).
-- For the identity proof: no second worktree. The starting tree is this worktree before its first source edit (`08e21f06`, master `12e96f07` merged, plus the spec artifacts only):
+- For the identity proof: no second worktree. The starting tree is this worktree before its first source edit (master `13f58c75`, plus the spec artifacts only):
   record the oracle first (tasks.md T007), then check at the end. `oracle.py` derives its root and `build/` from its own location.
 
 ## 1. Build

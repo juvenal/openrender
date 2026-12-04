@@ -61,7 +61,7 @@ of `s` there (or an equality with a reference render):
 
 ## The byte-identity proof (SC-001, FR-021)
 
-1. **Oracle**: `python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034` in this worktree before its first source edit (the starting tree is `08e21f06` plus the
+1. **Oracle**: `python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034` in this worktree before its first source edit (the starting tree is master `13f58c75` plus the
    spec artifacts: tasks.md T007; no detached worktree is needed, the tool derives its root from its own path), then, on the finished branch, `--check start-034 --case A --scenes <the
    record's scene list>`: every file of every scene identical. Long: a task run at `--jobs 2` through `cpujob` in the
    background, watched by the coordinator.
