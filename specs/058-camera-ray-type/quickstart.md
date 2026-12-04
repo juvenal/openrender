@@ -25,26 +25,32 @@ Expected: `oracle/base-macos.json` lists every scene with its status and the SHA
 
 Red comes in two kinds, which cannot be shown from one build (under `-Werror` one target that does not compile stops `cmake --build`):
 
-- **Compile-red**: the targets that use `BatchOrigin` (`test_shading_contract_origin_classification`, its own executable, and the
-  edited `case_situations.cpp`'s program) do not build on the unmodified source. Shown by building those targets alone:
+- **Compile-red**: the targets that use `BatchOrigin` do not build on the unmodified source. There are two. The new
+  `test_shading_contract_origin_classification` (its own executable) is registered only with `-DOPENRENDER_058_RED_TESTS=ON`
+  (default OFF, so the tree stays buildable), and `case_situations.cpp`'s program fails to build once its input edits are made
+  (tasks T034, the first task of the source phase). Shown by building each target alone:
 
 ```bash
-~/.claude/bin/cpujob 058-red-compile cmake --build build --config Release -j4 --target test_shading_contract_origin_classification
+~/.claude/bin/cpujob 058-red-compile cmake -S . -B build -DOPENRENDER_058_RED_TESTS=ON
+~/.claude/bin/cpujob 058-red-compile-build cmake --build build --config Release -j4 --target test_shading_contract_origin_classification
+~/.claude/bin/cpujob 058-red-compile-off cmake -S . -B build -DOPENRENDER_058_RED_TESTS=OFF
+# at T034, after the input edits of case_situations.cpp (the source still unmodified):
+~/.claude/bin/cpujob 058-red-sit-build cmake --build build --config Release -j4 --target test_shading_contract_situations
 ```
 
-- **Runtime-red**: the targets that compile on the unmodified source and fail with `None`. Built and run with the compile-red sources
-  not yet added to the build (or before the `case_situations.cpp` input edit):
+- **Runtime-red**: the targets that compile on the unmodified source and fail with `None`. In Phase 2 the option is OFF and
+  `case_situations.cpp` has only its expectation edits (T015), so its program compiles and is runtime-red like the others:
 
 ```bash
-~/.claude/bin/cpujob 058-red-build cmake --build build --config Release -j4 --target test_shading_contract_camera_ray_type test_mode_step
-~/.claude/bin/cpujob 058-red ctest --test-dir build -R 'ShadingContract_CameraRayType|ClosureMode_RayType|CameraRayType_SourceScan|ShadingContract_ProducerSituations|ClosureMode_Both|ClosureDet_HiderParity' -j4 --output-on-failure
+~/.claude/bin/cpujob 058-red-build cmake --build build --config Release -j4 --target test_shading_contract_camera_ray_type test_shading_contract_producer_situations test_shading_contract_situations test_shading_contract_point_source test_mode_step test_mode_det   # plus the target of case_globals_double.cpp (tasks T028)
+~/.claude/bin/cpujob 058-red ctest --test-dir build -R 'ShadingContract_CameraRayType|ClosureMode_RayType|CameraRayType_SourceScan|ShadingContract_ProducerSituations|ShadingContract_Situations|ClosureMode_Both|ClosureDet_HiderParity|ShadingContract_PointSource' -j4 --output-on-failure
 ```
 
 Expected: `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-cells-slo,reyes-threads}` fail (camera batches report
 `None`); `_raytrace-hits` passes (its camera hits are shaded per hit and are `Camera` already);
-`ClosureMode_RayType_raytrace-cells` fails (`None`); the edited `ProducerSituations`, `ClosureMode_Both_{reyes,zbuffer}` and
+`ClosureMode_RayType_raytrace-cells` fails (`None`); the edited `ProducerSituations`, `Situations`, `ClosureMode_Both_{reyes,zbuffer}` and
 `ClosureDet_HiderParity` fail (they now expect `Camera`); `CameraRayType_SourceScan` fails (two matches in `shading.cpp`) and its
-`_Fixture` run passes (it is `WILL_FAIL`).
+`_Fixture` run passes (it is `WILL_FAIL`); the two point-source tests pass (documentary edits).
 
 ## 2. After the change: the label
 
@@ -79,9 +85,9 @@ everyday run. Expected: the same results as on macOS (the label is platform-inde
 ## 5. The documents (SC-006)
 
 ```bash
-grep -rnE 'None` on a grid|None on a grid|None for a grid|`Camera` and `None` together|rasterised grid or point|ray type `None`' \
+grep -rnE 'None` on a grid|None on a grid|None for a grid|`Camera` and `None` together|rasterised grid or point|ray type `None`|None for a rasterised grid|spec 058 \(the camera-hit|filed and open: #267|gotcha 49 and #267' \
   src tests DEVNOTES.md DEVNOTES_DETAILS CLAUDE.md NEWS.md docs \
-  specs/029-hider-shading-separation/contracts specs/035-closure-tree-bsdf/contracts
+  specs/029-hider-shading-separation/contracts specs/029-hider-shading-separation/data-model.md specs/035-closure-tree-bsdf/contracts
 ```
 
 Expected: no statement of the old rule except inside the 2.8.0 history entry and the dated "amended by spec 058" lines (the merged

@@ -2,7 +2,7 @@
 
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-03
 
-Everything below was read from the source of the worktree at `92c58b89` (master `030623ab`); nothing was built or run for this
+Everything below was read from the source of the worktree on master `12e96f07`; nothing was built or run for this
 stage. No question of the spec is open; the items below are the design questions the plan had to settle, each with its decision,
 its reason and the alternatives considered.
 
@@ -194,8 +194,9 @@ labels take `SHADEBRANCH_FULL`, so the test's outcome cannot change). Approved 2
    shipped displacement shader; the passes), a moving patch in a `MotionBegin` block with an open shutter (the frame is then not
    static for shading, so reyes and the cells shade 17 time strata and every stratum's batch is asserted `Camera`; zbuffer shades time
    0 only, gotcha 50; the edge case "Motion blur and the 17 time strata") and the polygon mesh under `camerahitmode "primitive"`, for
-   which every camera batch must report `branch == SHADEBRANCH_CAMERA_PRIMITIVE` (US2 AS5, FR-007: no oracle scene sets a hit-mode
-   attribute, so the byte oracle cannot measure the `:1655` change on cell batches; this case does). For every batch with pass `Full`,
+   which every camera batch must report `branch == SHADEBRANCH_CAMERA_PRIMITIVE` (US2 AS5, FR-007: this case measures the observer branch,
+   `shading.cpp:1138`. The oracle's `examples/rib/tests/camerahitmode-*` scenes set `Attribute "shade" "string camerahitmode"`, so the byte
+   oracle measures the `:1655` opacity overwrite, `camerahitmode-primitive-disk-raytrace` on cell batches under the default `cells`). For every batch with pass `Full`,
    depth 0, outside a shadow: `rayType == Camera` (SC-001). For every displacement batch: `None` (SC-002; under `raytrace-cells` that
    includes the layout capture's estimate). Each (setting, primitive) cell that draws must report at least one camera batch (a test that
    reads nothing must fail, gotcha 43); the cells that cannot draw are named and must report none: implicit and DSO under reyes and
@@ -203,13 +204,13 @@ labels take `SHADEBRANCH_FULL`, so the test's outcome cannot change). Approved 2
    archive, 16 x 16 pixels; shipped shaders only, so no new `.sl` and no change to the 137-shader references. Red on the starting
    tree for every setting except `raytrace-hits` (whose per-hit camera hits are `Camera` already; its points and the fallbacks too);
    the `camerahitmode "primitive"` case is green before and after (the branch is the same), which is its point.
-3. **`ClosureMode_RayType_raytrace-cells`** (`tests/closures`, label `closuremode`): the cells coverage of the closure path that
+3. **`ClosureMode_RayType_raytrace-cells`** (`tests/closures`, labels `closuremode` and `camera_ray_type`): the cells coverage of the closure path that
    spec 054 promised to this spec (the `hits` pins of `mode_support.h`, `bxdf_support.h` and `test_harness.cpp` say "spec 058 (#267)
    adds the cells coverage"). A raytrace session with `camerahits "cells"`, a capable surface under `both` and the consumer double:
    `rayTypes` is exactly `{Camera}` and `trees > 0`; the `hits` pins stay as they are, and the three comments are reworded to name
    this test. Red on the starting tree (`None`). Its scene adds a `cameraHits` field to `clmode::SScene` (default `hits`, so every
    existing scene is unchanged).
-4. **`CameraRayType_SourceScan`** (CMake script, label `shading_contract`, not `architecture`, so `-L architecture` keeps its
+4. **`CameraRayType_SourceScan`** (CMake script, labels `shading_contract` and `camera_ray_type`, not `architecture`, so `-L architecture` keeps its
    meaning of Principle VIII checks): scans `src/` for a test of the form `rayType == RayType::None || ... RayType::Camera` (either order, either spelling of
    the enumerator) and fails on a match; an unreadable or empty file list is a `FATAL_ERROR`; a `CameraRayType_SourceScan_Fixture`
    run over a fixture file containing the old test is registered `WILL_FAIL` (gotcha 43's mutation run). Measures SC-006's code half.
@@ -268,6 +269,7 @@ alone. This spec's edits in the shared files are confined to:
 | `src/ri/hiders/shadingProducer.cpp` | one new parameter, one assignment, the `rasterHider` line removed |
 | `src/libshader/shading/rendererServices.h` | the constant and one history block on top (not edited by 060) |
 | `src/libshader/shading/shading.cpp` | the two `None || Camera` lines only (`:1138`, `:1655`) |
+| `tests/shading_contract/CMakeLists.txt`, `case_producer_situations.cpp` | the new registrations and the approved expectation edits (likely shared with 060's probes) |
 
 Whichever spec merges second rebases these hunks; none of them overlaps a shadow-rule line today.
 

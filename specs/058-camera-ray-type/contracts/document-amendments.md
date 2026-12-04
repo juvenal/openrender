@@ -51,6 +51,14 @@ per-hit hits alike (spec 058); `None` is a batch with no ray."
 - **Gotcha 50**, last item: "(ray type `None`, no ray identity, once per (cell, time stratum))" becomes "(ray type `Camera`, no ray
   identity, once per (cell, time stratum))", and "see gotcha 49 and #267" becomes "see gotcha 49".
 - Recent Changes and Active Technologies: one entry each for 058.
+- **Spec 035's Recent Changes entry** (`CLAUDE.md:1416`): "filed and open: #267 (the ray type of a camera hit)" is reworded to say that
+  spec 058 addresses it (no closing keyword next to the issue number; the maintainer writes the `Closes` line in the merge message).
+- **The Testing list**: one line for `ctest --test-dir build -L camera_ray_type` (spec 058: the origin classification, the camera
+  ray type matrix, the closure cells coverage and the source scan; 10 tests, 9 without the JIT).
+
+## `DEVNOTES_DETAILS/CLOSURES.md`, "Left to later specs" (line 229)
+
+The list "... and spec 058 (the camera-hit ray type)" loses 058, and the sentence says that spec 058 made the camera-hit label uniform.
 
 ## Code comments
 

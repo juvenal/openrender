@@ -3,7 +3,7 @@
 **Branch**: `058-camera-ray-type` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/058-camera-ray-type/spec.md` (clarified 2026-12-02, no question open). GitHub #267. Starting
-tree: master `030623ab` (worktree `92c58b89`).
+tree: master `12e96f07` (#284 and #288 included).
 
 ## Summary
 
@@ -39,7 +39,7 @@ on the new tests (also labelled with their family's label)
 widened, no test disabled; no new include or link edge outside Principle VIII's table (FR-008); no task depends on the merge (FR-015)
 
 **Scale/Scope**: 11 source files (all in Shading and Hiders), 6 test files edited (the 5 of 2026-12-02 and `case_point_source.cpp`, D2), 4 new tests (10 ctest
-entries), 2 merged-spec contracts and spec 029's data model amended (D3), 6 documents
+entries, all labelled `camera_ray_type`; 9 without the JIT), 2 merged-spec contracts and spec 029's data model amended (D3), 6 documents
 
 ## Constitution Check
 
@@ -146,7 +146,7 @@ and `data-model.md` (D3), spec 035's `contracts/consumer-and-backend.md`, `DEVNO
 |---|---|
 | SC-001 | `ShadingContract_CameraRayType_*`: zero camera batches reporting `None` in every cell (the moving patch's 17 strata included); at least one camera batch wherever the primitive draws |
 | SC-002 | the same matrix (displacement batches, the cells' layout capture), `OriginClassification` (the default), `case_globals_double` rows 8, 9, 14 |
-| SC-003 | `ShadingContract_Situations` and `_ProducerSituations` (rows 3 to 7 and 10 unchanged), `OriginClassification` invariant 5; the matrix's `camerahitmode "primitive"` case (the camera-primitive branch on every path) |
+| SC-003 | `ShadingContract_Situations` and `_ProducerSituations` (rows 3 to 7 and 10 unchanged), `OriginClassification` invariant 5; the matrix's `camerahitmode "primitive"` case (the camera-primitive branch, `shading.cpp:1138`, on every path) and the oracle's `camerahitmode-*` scenes (the opacity overwrite, `:1655`) |
 | SC-004 | the oracle, case A, recorded before the first source edit and checked after, macOS and Linux; the determinism sweep (entry count and results) |
 | SC-005 | the diff of `tests/`: only the files of R7 change an expected value; no threshold or `DISABLED` property touched |
 | SC-006 | `CameraRayType_SourceScan` (code); the document search of [quickstart.md](quickstart.md) step 5, scope as defined in research R12 |
@@ -172,7 +172,7 @@ Spec 060 (`060-shadow-consistency`) runs in parallel and shares `situation.cpp` 
 one member added, one removed), `shadingProducer.cpp` (one parameter, one assignment, two asserts, one line removed),
 `rendererServices.h` (the constant and one history block on top), `shading.cpp` (two lines). Whichever spec merges second rebases the
 `situation.cpp` and `shadingProducer.cpp` hunks and its test references (060's probes shade through cells and per hit, so its receivers
-meet the `Camera` label). Spec 060 does not step `kRendererServicesVersion` (its plan, confirmed 2026-12-03): this spec takes 2.8.0
+meet the `Camera` label). The test files `tests/shading_contract/CMakeLists.txt` and `case_producer_situations.cpp` are likely shared as well: the same rebase rule. Spec 060 does not step `kRendererServicesVersion` (its plan, confirmed 2026-12-03): this spec takes 2.8.0
 whatever the merge order, and `rendererServices.h` is not shared.
 
 ## Risks
