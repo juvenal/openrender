@@ -1,0 +1,23 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #285 (the parameter defaults of cell_space_default_surface, the same frame as space-camera-reyes-cells-slo): a static plane under a camera that translates by (2, 0, 0) over the shutter (world -> camera moves by (-2, 0, 0)), orthographic, one pixel covering x in [-1, 1].
+# Pixel: G, B = time average of the origin of the shader space and of the world (the plane's space moves +1 under object motion, the world +-1 per the frame; see shutterspace.cmake); R is the "object" default, left at 10 (a separate issue, #292).
+version 3.03
+Option "shaderformat" "default" ["slo"]
+Option "shadingrate" "string camerahits" ["cells"]
+Hider "reyes"
+PixelSamples 16 16
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "space-default-camera-reyes-cells-slo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+Shutter 0 1
+MotionBegin [0 1]
+  Translate 0 0 5
+  Translate -2 0 5
+MotionEnd
+WorldBegin
+  Surface "cell_space_default_surface"
+  Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]
+WorldEnd

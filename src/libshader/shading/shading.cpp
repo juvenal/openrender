@@ -1558,6 +1558,23 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     // lights left in the buffers (GitHub #236). Illuminance writes them for every point it runs a light for.
     zeroLightGlobals(varying, numVertices);
 
+    // A parameter default that reads a moving coordinate system has the value it has at each point's shutter fraction (GitHub #285): prepare()
+    // copied the shutter-open one, and the fractions are only known now. Nothing happens for a shader whose init read no moving system.
+    if (currentShadingState->shutterFraction != nullptr) {
+        const float *const fraction = currentShadingState->shutterFraction;
+        if (plan.messageSurface != NULL) {
+            if (surface != NULL)
+                libshader::groupRefreshMovingDefaults(surface, substituteLocals, numVertices, fraction);
+            libshader::groupRefreshMovingDefaults(plan.messageSurface, locals[ACCESSOR_SURFACE], numVertices, fraction);
+        }
+        else if (surface != NULL)
+            libshader::groupRefreshMovingDefaults(surface, locals[ACCESSOR_SURFACE], numVertices, fraction);
+        if (displacement != NULL)
+            libshader::groupRefreshMovingDefaults(displacement, locals[ACCESSOR_DISPLACEMENT], numVertices, fraction);
+        if (atmosphere != NULL)
+            libshader::groupRefreshMovingDefaults(atmosphere, locals[ACCESSOR_ATMOSPHERE], numVertices, fraction);
+    }
+
     // Save the memory here
     memBegin(threadMemory);
 
@@ -2198,6 +2215,7 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
                         memBegin(shaderStateMemory);
                         ss->currentLightInstance = light;
                         ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices);
+                        light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], numVertices, ss->shutterFraction); // GitHub #285
                         light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
                         memEnd(shaderStateMemory);
                     }

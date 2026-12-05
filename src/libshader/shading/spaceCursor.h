@@ -34,6 +34,9 @@ class CSpaceCursor {
         // True when the system has a second key and the points have times: from(i)/to(i) may differ from the shutter-open matrices
         bool moving = false;
 
+        // Forget the cached blends (a cursor that is given new keys)
+        void reset() { fromAt = toAt = -1.0f; }
+
         // The matrices of the point i (the vertex index of the shading call)
         const float *from(int i) {
             const float t = fraction[i];
