@@ -68,6 +68,10 @@ namespace libshader {
         return shaderInstanceOf(group)->prepare(memory, varying, numVertices);
     }
 
+    void groupRefreshMovingDefaults(const CShaderGroupRefTarget *group, float **locals, int numVertices, const float *fraction) {
+        shaderInstanceOf(group)->refreshMovingDefaults(locals, numVertices, fraction);
+    }
+
     void groupExecute(CShadingContext &context, const CShaderGroupRefTarget *group, float **locals) {
         shaderInstanceOf(group)->execute(&context, locals);
     }
