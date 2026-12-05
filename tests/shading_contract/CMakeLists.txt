@@ -43,6 +43,8 @@ set(_contract_shader_names
     cm_mm_real_msg_surface cm_mm_real_msg_displacement cm_mm_real_msg_atmosphere cm_mm_real_msg_incident cm_mm_real_msg_opposite cm_nullobject_msg
     cm_matrices cm_trace cm_transmission cm_visibility cm_gather cm_occlusion cm_indirect cm_env cm_shadow
     sit_marker sit_mirror sit_transmit sit_displace sit_photon_light
+    # spec 060 (GitHub #148): the twin of sit_transmit for a traced shadow()
+    sit_traced_shadow
     # spec 056: the volume segment step (contract-only shaders; they touch neither shader manifest)
     cv_segment cv_segment_p cv_globals cv_nested cv_counter cv_overfog
     cv_surface_trace cv_surface_transmission cv_surface_gather cv_surface_environment cv_surface_visibility
@@ -204,6 +206,13 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS)
     target_include_directories(test_shading_contract_situations PRIVATE ${SHADING_CONTRACT_INCLUDES})
     target_link_libraries(test_shading_contract_situations PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
     add_dependencies(test_shading_contract_situations shading_contract_replay_shaders)
+    # spec 060 (GitHub #148): a shadow hit whose shader casts a transmission ray of its own, through transmission() and through a traced shadow()
+    add_executable(test_shading_contract_nested_shadow nested_shadow_main.cpp case_nested_shadow.cpp)
+    target_compile_features(test_shading_contract_nested_shadow PRIVATE cxx_std_20)
+    target_compile_definitions(test_shading_contract_nested_shadow PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
+    target_include_directories(test_shading_contract_nested_shadow PRIVATE ${SHADING_CONTRACT_INCLUDES})
+    target_link_libraries(test_shading_contract_nested_shadow PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
+    add_dependencies(test_shading_contract_nested_shadow shading_contract_replay_shaders)
 endif()
 
 # contract_program(<var> <program>): the command that runs a program. With the option ON it is the target;
@@ -336,6 +345,24 @@ else()
 endif()
 set_tests_properties(ShadingContract_Situations PROPERTIES TIMEOUT 300 LABELS "shading_contract"
     ENVIRONMENT "${SHADING_CONTRACT_ENV}")
+
+# Spec 060 (GitHub #148, FR-029): a shader run on a shadow hit with transmissionhitmode "shader" that calls transmission(), and one that calls a traced
+# shadow(), run without an abort and the outer call's remaining hits are shadow hits. The program runs one case per argument, in a child process.
+foreach(_nested transmission shadow)
+    string(SUBSTRING ${_nested} 0 1 _nested_first)
+    string(TOUPPER ${_nested_first} _nested_first)
+    string(SUBSTRING ${_nested} 1 -1 _nested_rest)
+    set(_nested_test ShadingContract_Nested${_nested_first}${_nested_rest})
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    if(OPENRENDER_SHADING_CONTRACT_TESTS)
+        add_test(NAME ${_nested_test} COMMAND $<TARGET_FILE:test_shading_contract_nested_shadow> ${_nested}
+                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    else()
+        add_test(NAME ${_nested_test} COMMAND ${CMAKE_COMMAND} -E true
+                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    endif()
+    set_tests_properties(${_nested_test} PROPERTIES TIMEOUT 300 LABELS "shading_contract" ENVIRONMENT "${SHADING_CONTRACT_ENV}")
+endforeach()
 
 # ---------------------------------------------------------------------------
 # Spec 029 (hider / shading separation): the new contract programs, written before the interfaces they use exist.

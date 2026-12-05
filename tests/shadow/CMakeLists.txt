@@ -1,0 +1,106 @@
+# Spec 060 (one traced shadow() for every shader type, GitHub #286): the suite of its probes, as spec 034's tests/networks/ is for patterns.
+#
+# Everything the spec's scenes need lives here: the test shaders (tests/shadow/shaders/), compiled into the build tree for both formats, and
+# the generated scenes (tests/shadow/scenes/*.rib, written with their expected pixels by specs/060-shadow-consistency/tools/gen_scenes.py,
+# which also writes shadow276-probes.cmake). Nothing is added to shaders/ or tests/shaders/probes/, so the 137-shader set, its references and
+# Shaders_BytesUnchanged do not change (research R14).
+#
+# The shaders are compiled into one directory per format, ${CMAKE_BINARY_DIR}/tests/shadow/shaders/<dir>, that holds every shader in one
+# format only; a test puts its directory first on SHADERS:
+#   rslo            every shader as .rslo        (the scenes whose name ends in _rslo)
+#   slo             every shader as .slo         (the scenes whose name ends in _slo, which say Option "shaderformat" "default" ["slo"])
+#   mix-slolight    the lights as .slo, the receivers as .rslo
+#   mix-rslolight   the lights as .rslo, the receivers as .slo
+# A shader name is in one format only in a test's directory: the first format loaded for a name serves every later request in the
+# process (gotcha 40, GitHub #167), and a per-test directory is the way to put a LightSource and a Surface in different formats.
+#
+# Red-first (Principle III, maintainer decision D1): a test that is red on the production code of its phase is registered behind
+# OPENRENDER_060_RED_TESTS (tests/CMakeLists.txt) until the phase that makes it green removes its family from SHADOW_GUARDED_FAMILIES
+# below; the option is ON only in a red-evidence configure. The option and this list are deleted at the end of the spec (T138).
+
+set(SHADOW_DIR ${CMAKE_BINARY_DIR}/tests/shadow)
+set(SHADOW_SHADER_DIR ${SHADOW_DIR}/shaders)
+set(SHADOW_SCRATCH ${SHADOW_DIR}/scratch)
+file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
+
+# the families of generated probes that wait for their phase behind OPENRENDER_060_RED_TESTS (T023): surface and trans until Phase 3,
+# solarlen until Phase 4
+set(SHADOW_GUARDED_FAMILIES surface trans solarlen)
+
+# lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
+set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light)
+set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface)
+
+set(_shadow_outputs "")
+# shadow_compile(<directory name> <shader> <rslo|slo>)
+macro(shadow_compile DIRNAME NAME FMT)
+    file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR}/${DIRNAME})
+    set(_shadow_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NAME}.sl)
+    if(NOT EXISTS ${_shadow_sl})
+        set(_shadow_sl ${CMAKE_SOURCE_DIR}/tests/visual/shaders/${NAME}.sl)
+    endif()
+    set(_shadow_jit "")
+    if("${FMT}" STREQUAL "slo")
+        set(_shadow_jit -DJIT=ON)
+    endif()
+    add_custom_command(
+        OUTPUT ${SHADOW_SHADER_DIR}/${DIRNAME}/${NAME}.${FMT}
+        COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_shadow_sl}
+                -DOUT=${SHADOW_SHADER_DIR}/${DIRNAME}/${NAME}.${FMT}
+                -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes ${_shadow_jit}
+                -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        DEPENDS ${_shadow_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        WORKING_DIRECTORY ${SHADOW_SHADER_DIR}/${DIRNAME}
+        COMMENT ""
+        VERBATIM)
+    list(APPEND _shadow_outputs ${SHADOW_SHADER_DIR}/${DIRNAME}/${NAME}.${FMT})
+endmacro()
+
+foreach(_shadow_name ${SHADOW_LIGHTS} ${SHADOW_RECEIVERS})
+    shadow_compile(rslo ${_shadow_name} rslo)
+endforeach()
+if(OPENRENDER_HAVE_LLVM)
+    foreach(_shadow_name ${SHADOW_LIGHTS} ${SHADOW_RECEIVERS})
+        shadow_compile(slo ${_shadow_name} slo)
+    endforeach()
+    foreach(_shadow_name ${SHADOW_LIGHTS})
+        shadow_compile(mix-slolight ${_shadow_name} slo)
+        shadow_compile(mix-rslolight ${_shadow_name} rslo)
+    endforeach()
+    foreach(_shadow_name ${SHADOW_RECEIVERS})
+        shadow_compile(mix-slolight ${_shadow_name} rslo)
+        shadow_compile(mix-rslolight ${_shadow_name} slo)
+    endforeach()
+endif()
+add_custom_target(shadow060_shaders ALL DEPENDS ${_shadow_outputs})
+add_dependencies(shadow060_shaders openrender_shaders)
+
+# The environment of the visual suite (tests/visual/CMakeLists.txt VISUAL_ENV) with the test's shader directory first on SHADERS. ORENDERHOME is
+# the visual suite's hermetic home (its .orenderrc: the search paths and the default Format and PixelSamples; every scene here sets its own).
+set(SHADOW_ENV_COMMON
+    "ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home"
+    "DISPLAYS=$<TARGET_FILE_DIR:file>:$<TARGET_FILE_DIR:rgbe>:$<TARGET_FILE_DIR:framebuffer>"
+    "GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry")
+
+# shadow_register_probe(<test> <scene> <directory name> <labels> <x> <y> <tolerance> <value>...): one pixel of a float scene, read back exactly
+function(shadow_register_probe TEST SCENE DIRNAME LABELS X Y TOL)
+    add_test(NAME ${TEST}
+        COMMAND test_pixel_probe $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE}.rib ${SCENE}.tif ${X} ${Y} ${TOL} ${ARGN}
+        WORKING_DIRECTORY ${SHADOW_SCRATCH})
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "${LABELS}" DEPENDS orender
+        ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
+    # a scene that needs the JIT would silently run the interpreter, a guaranteed pass: disabled then
+    if(NOT OPENRENDER_HAVE_LLVM AND ("${SCENE}" MATCHES "_slo$" OR "${DIRNAME}" MATCHES "^(slo|mix-)"))
+        set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
+    endif()
+endfunction()
+
+# shadow276_probe(<family> <test> <scene> <format> <v0> <v1> <v2>): a fix/276 probe at pixel (4, 4), tolerance 1e-6 (the generated calls of
+# shadow276-probes.cmake); registered only when its family is not guarded or the red option is ON
+function(shadow276_probe FAMILY TEST SCENE FORMAT V0 V1 V2)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    shadow_register_probe(${TEST} ${SCENE} ${FORMAT} "visual;regression;shading_parity;shadow276" 4 4 0.000001 ${V0} ${V1} ${V2})
+endfunction()
+include(${CMAKE_CURRENT_SOURCE_DIR}/shadow276-probes.cmake)

@@ -197,15 +197,51 @@ compiler warning (19 `ld:` linker messages only, as in the Release tree). `build
 
 ## Red evidence per phase
 
-(Phase 2 onward.)
+### Phase 2: the red-tests convention (T020)
+
+`OPENRENDER_060_RED_TESTS` (default OFF, `tests/CMakeLists.txt`, next to the other specs' options, before `add_subdirectory(shadow)`; maintainer decision D1, M4 of the analyze stage).
+A test that is red on the production code of its phase is registered behind it: a family of generated probes by listing it in `SHADOW_GUARDED_FAMILIES` in `tests/shadow/CMakeLists.txt`
+(now `surface trans solarlen`; the phase that makes a family green removes its name, T061 for the last), or, for a test that cannot compile until its production header or member exists
+(the unit tests of T034, T054 and T105), in its own executable inside `if(OPENRENDER_060_RED_TESTS)`, where "red" means "not built yet" and is recorded as such, so a red-evidence build never
+fails for the other tests. The option is ON only in a phase's red-evidence configure (and by hand) and OFF for its green run; it and the list are deleted at T138. With the option OFF
+the committed tree registers none of the 144 `Shadow276_*` probes (`ctest -N -L shadow276`: 0 tests).
+
+### Phase 2, M1: the `Shadow276_*` probes on the starting production code (T024)
+
+`~/.claude/bin/cpujob s060-m1-config cmake -B build -S . -DOPENRENDER_060_RED_TESTS=ON`, `~/.claude/bin/cpujob s060-m1-build cmake --build build -j4` (exit 0), `~/.claude/bin/cpujob s060-m1 ctest --test-dir build -L shadow276 -j4 --output-on-failure`:
+**144 tests, 48 pass, 96 fail** (log `build/m1.log`). The 144 are the 18 cases of `tools/gen_scenes.py` x four hider tags (`raytrace` with `camerahits` "cells", `raytracehits`, `reyes`, `zbuffer`) x `rslo`/`slo`;
+the 40 fix/276 probes are the unit-less `surface_*`, `trans_*` and `solarlen_*` cases with the tags `raytrace` and `reyes`, the other 104 are 060's (the `hits` and `zbuffer` variants and the
+`_u05`, `_u15`, `_u10` distances of SC-001). Every case gives the same result on all eight (tag, format) variants (12 red and 6 green cases, 8 tests each). Test name = `Shadow276_<case>_<tag>_<format>`.
+
+| Case (x 8 variants) | Result on the starting tree | Failure line (all variants) | Approval |
+|---|---|---|---|
+| `surface_pt_tow`, `surface_pt_tow_u05`, `surface_pt_tow_u10` | red | `channel 0: got 0.000000, want 1.000000`, channel 1 the same | approved: as predicted (the ray runs to `Ps - L`, the mirror of the light) |
+| `surface_sol_tow`, `surface_sol_tow_u15`, `surface_sol_tow_u10` | red | `channel 0: got 0.000000, want 1.000000`, channel 1 the same | approved: as predicted |
+| `solarlen_small`, `solarlen_short` | red | `channel 0..2: got 1.000000, want 0.000000` | approved: as predicted |
+| `surface_pt_away`, `surface_pt_away_u05`, `surface_pt_away_u10` | red | `channel 0: got 1.000000, want 0.000000`, channel 1 the same | approved: as predicted (maintainer); Phase 3 turns them green with the rest |
+| `surface_sol_away` (0.5 units) | red | `channel 0: got 1.000000, want 0.000000`, channel 1 the same | approved: as predicted (maintainer); Phase 3 turns them green with the rest |
+| `surface_sol_away_u15`, `surface_sol_away_u10` | green | | the far-side controls (the mirror ray of a distant light is 1 unit long and misses them) |
+| `trans_pt_tow`, `trans_pt_away` | green | | as predicted |
+| `solarlen_large`, `solarlen_smallaway` | green | | as predicted (the repro scene's long ray, the far-side control) |
+
+Channel 2 (the number of lights over 4) is right in every case: the `illuminance` loop ran.
+
+**Note (for the pause): the away cases whose occluder lies within reach of the mirrored ray are red too.** tasks.md T024 names the toward-the-light `surface_*` cases and the short `solarlen_*` cases as red and
+`trans_*` and the far-side controls as green; it does not say what the `surface_*` away cases do. On the starting tree a surface's traced `shadow()` runs to `Ps - L`, the mirror point of the light
+(spec.md, "Surface, inside illuminance", and #276: "objects behind the surface cast shadows"), so an occluder on the far side that the mirrored ray reaches shadows the point: answer 1, expected 0 under
+decision 1. That is the half of the defect that made 16 of the original 40 probes fail on the master of 2026-11-22 (their away cases expected 0 as well). The pattern is exactly the mirror's reach:
+a point light's `|L|` is 3 (or 12 for the 10-unit case), so every away occluder is reached and the three `surface_pt_away*` are red; a distant light's saved `L` is one unit long, so only the 0.5 occluder is
+reached (`surface_sol_away` red) and 1.5 and 10 units are not (green). Reported as a difference from the literal list; no case is red or green for a reason other than the mirror. The maintainer accepted it: these reds are the documented half of #276 (spec.md line 64) and Phase 3 must turn them green with the rest.
+
+### Phase 2, M7: #148 on the starting tree (T025, T026): see "#148 record"
 
 ## Moved-image and moved-reference lists
 
-(none yet: Phase 1 changes no source, test or reference.)
+(none: Phases 1 and 2 change no source file and no reference.)
 
 ## New sweep entries and counts
 
-Starting tree: 915 entries. (Later phases.)
+Starting tree: 915 entries. (Phase 2 adds none: the 144 `Shadow276_*` probes are `shadow276`-labelled tests, not sweep entries.)
 
 ## M1 to M10 results
 
@@ -213,7 +249,26 @@ Starting tree: 915 entries. (Later phases.)
 
 ## #148 record
 
-(Phase 9.)
+(Phase 9 writes the final record; Phase 2 measured the starting tree.)
+
+Tests written at T025: `ShadingContract_NestedTransmission` and `ShadingContract_NestedShadow` (`tests/shading_contract/case_nested_shadow.cpp`, `nested_shadow_main.cpp`, program
+`test_shading_contract_nested_shadow`; scenes `sit_nested_transmission.rib` and `sit_nested_shadow.rib`; the shader `sit_traced_shadow.sl`, the twin of `sit_transmit` whose hit shader calls a traced
+`shadow()` inside `illuminance`). Each renders its scene in a child process on a shadow hit with `transmissionhitmode` "shader" and requires: the child exits 0 (an assert aborts it), at least one report at ray depth >= 1,
+every report at depth >= 1 in a shadow, and for the traced shadow that `sit_traced_shadow` ran on a hit.
+
+Release `build`, starting production code (`~/.claude/bin/cpujob s060-m7r ctest --test-dir build -R 'ShadingContract_Situations|ShadingContract_NestedTransmission|ShadingContract_NestedShadow'`): 3 of 3 pass.
+`sit_nested_transmission`: 14 reports, 12 at depth >= 1, 0 of them outside a shadow, 26 markers at depth >= 1, exit 0. `sit_nested_shadow`: 18 reports, 16 at depth >= 1, 0 outside a shadow, 20 markers at depth >= 1, exit 0.
+
+**Debug JIT-off tree `build-debug` (T026): not as predicted, stopped here.** `~/.claude/bin/cpujob s060-m7 ctest --test-dir build-debug -R 'ShadingContract_Situations|ShadingContract_NestedTransmission|ShadingContract_NestedShadow' --output-on-failure`:
+all three fail, every child exits by `Assertion failed: (numXforms == 0), function check, file stats.cpp, line 278.` (`CStats::check()`, run at the end of `RiEnd`), a Debug-only leak check that has nothing to do with `inShadow`.
+The renders themselves complete identically to the Release run (the same 14/12/26 and 18/16/20 counts, no `inShadow` assert, every deep report in a shadow); the abort comes after, at the shutdown accounting.
+It is not caused by the new tests: `ShadingContract_Situations`, an existing test, fails the same way on every one of its scenes, and a Debug run of the whole `shading_contract` label (`s060-m7-diag`, log `build-debug/m7-diag.log`)
+fails 15 of 59 (the 8 `ShadingContract_TraceReplay_*`, `TraceReplayRecord`, `Situations`, the two nested tests, `HiderTracer_PerContext`, `ProducerSituations`, `VolumeSegmentsInterp`: every in-process `RiBegin`/`RiEnd` test), 48
+occurrences of the same `numXforms == 0` assert. So a Debug JIT-off build cannot give #148's evidence as a clean pass on the starting tree; this is a pre-existing Debug failure (a leaked transformation count), outside spec 060's scope.
+tasks.md T026 says to stop and report if either test fails; the maintainer decided: **accepted**. #148 counts as verified fixed on the starting tree, on the evidence of the Release pass
+(`s060-m7r`, 3 of 3) and of Debug renders that complete with identical counts and no `inShadow` assert (the commit that fixed it is named at T134). The Debug abort
+`Assertion failed: (numXforms == 0)` (`CStats::check`, `src/common/stats.cpp:278`) is pre-existing and unrelated to #148; the 15 of 59 `shading_contract` tests that fail on it in Debug are listed above.
+The coordinator is filing it as a new issue, a sibling of #17 (issue number: TBD). No task for the leak is added to this spec. T026 is closed.
 
 ## #279 shadow-ray share (M8)
 
@@ -238,3 +293,40 @@ Starting tree: 915 entries. (Later phases.)
 `~/.claude/bin/cpujob s060-p1-arch ctest --test-dir build -L architecture -j4 --output-on-failure` at the end of Phase 1: 47 of 47 pass (no production file or test changed).
 Staged: `validation.md`, `tools/` (the scripts, the oracle copy, `m9-before.json`, `page-scenes/`, `page-images-before.sha256`), `oracle/` (`before-macos.json`, `excluded-scenes.txt`) and `tasks.md`.
 T005 is closed (see its section). T018: the coordinator reviewed the Phase 1 baselines: they match the plan and the `oracle.py` deviation (the four lightglobals shader directories) is approved, under the maintainer's round-4 implement autonomy.
+
+## Phase 2: the suite `tests/shadow/`, the ported fix/276 material, the generator
+
+- `tests/shadow/CMakeLists.txt` (added to `tests/CMakeLists.txt` as `add_subdirectory(shadow)` after the option `OPENRENDER_060_RED_TESTS`): `shadow_compile(<dir> <shader> <rslo|slo>)` into
+  `${CMAKE_BINARY_DIR}/tests/shadow/shaders/{rslo,slo,mix-slolight,mix-rslolight}` (one format per directory name; the mixed directories hold the lights in one format and the receivers in the
+  other), target `shadow060_shaders`; each test's `SHADERS` is its directory, then `${OPENRENDER_TEST_SHADERPATH}`; the environment is the visual suite's (its hermetic `ORENDERHOME`);
+  labels `visual;regression;shading_parity;shadow276` (and `shadow060` for the later families). Nothing was added to `shaders/` or `tests/shaders/probes/`: the 137-shader set and its references do not change
+  (the pinned-byte checks below are unchanged). The receiver `shadow_sumcl_surface.sl` is spec 059's (GitHub #236) from `tests/visual/shaders/`, compiled here from there, not copied.
+- Ported read-only from `../fix-276-surface-shadow-direction` (D7; nothing there was edited). SHA-256 of every source file as found (unstaged in that worktree):
+
+```
+7a850da3896f1644a5d16310c2b18f3cb03501a689228ffcf49fe04652230fa7  tests/visual/shaders/shadow_flat_point.sl
+47e10341b0c9c39b8c8487bd47ba9410c9d7bd92c4040c258d9fb5e84d381c2d  tests/visual/shaders/shadow_flat_solar.sl
+355885b671aec000a61fd82d31306031adcef24f5a110a25e66e0f5e8918ed68  tests/visual/shaders/shadow_solar_light.sl
+8e0c7bd357933caa1f892b5edfeef5d730a5f593bf52601a47469aafedc091f8  tests/visual/shaders/shadow_surface_probe.sl
+6fcde1956ad51182b002c3aa32f4d77670fa7715fac3c172d3a8c6ed3696fb49  tests/visual/shaders/shadow_surface_trans_probe.sl
+63b2afcc0401156c9035e182e953035512c64ec3b1b2bf80ce3bd84d7266b2cf  tests/visual/shadow-surface-scenes.cmake
+a7ba8c35e974aeb4fec647821996dea49b552755f524028280cd7d2d88fd64fd  git diff tests/visual/CMakeLists.txt (the one include line; not applied: the suite replaces it)
+```
+
+  The five shaders were copied byte for byte into `tests/shadow/shaders/` (the same five hashes); then the header comment of `shadow_surface_probe.sl` alone was rewritten for decision 1 (its code is unchanged).
+  `shadow-surface-scenes.cmake` (which generated its RIBs at configure time) is replaced by `tools/gen_scenes.py`, which writes the scenes into `tests/shadow/scenes/` and the probe registrations into
+  `tests/shadow/shadow276-probes.cmake`; both are checked in (`gen_scenes.py --check` for a diff).
+- `tools/gen_scenes.py` (standard library, `python3 -I`): 18 cases x 4 hider tags x 2 formats = **144 probes** (the 40 fix/276 ones plus 104), 144 scenes and the one cmake file. Each probe's expected pixel is computed from
+  the scene's geometry (a segment from the probed surface point against the occluder disk; the point is the one under pixel (4, 4)), never from a render. The `surface_*` expectations are re-derived under decision 1
+  (1 toward the light, 0 away from it, 0.5, 1.5 and 10 units, point and distant light, `.rslo` and `.slo`, raytrace `cells` and `hits`, reyes, zbuffer); `trans_*` and `solarlen_*` carry over.
+  A point light stands at -3, or at -(units + 2) when the occluder is farther than that. The generator gets one function per later scene family, added by the phase that needs it.
+- Where the probes are registered: all 144 sit behind `OPENRENDER_060_RED_TESTS` for now (`surface` and `trans` until Phase 3, `solarlen` until Phase 4), as T023 says; `trans_*` is green on the starting tree.
+
+## Phase 2 gate (T027)
+
+With `OPENRENDER_060_RED_TESTS` back OFF (`~/.claude/bin/cpujob s060-p2-config cmake -B build -S . -DOPENRENDER_060_RED_TESTS=OFF`): G1 `-L architecture` 47 of 47; G2 the pinned-byte checks 5 of 5; G3 `-L 'probe_depth|shadow236'`
+42 of 42 (8 + 34), every result equal to T010's. `ctest -N -L shadow276` lists 0 tests. Only tests, test shaders and tooling changed; no production file.
+
+## Phase 2 review (T028)
+
+The coordinator reviewed Phase 2 (the red set of T024, #148's result of T026, the shape of the suite) and the maintainer approved it, with the two decisions recorded above (T024 away-case reds; T026 accepted).
