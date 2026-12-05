@@ -1,0 +1,3570 @@
+{
+ "shaders/ambientindirect.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/ambientindirect.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/ambientlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/ambientlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/ambientocclusion.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/ambientocclusion.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/arealight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/arealight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/background.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/background.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/basictrace.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/basictrace.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/blue_marble.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/blue_marble.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/brushedmetal.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/brushedmetal.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/cel.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/cel.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/checker.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/checker.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/clouds.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/clouds.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/constant.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/constant.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/defaultlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/defaultlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/defaultsurface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/defaultsurface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/dented.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/dented.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/depthcue.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/depthcue.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/distantlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/distantlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/easysurface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/easysurface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/emboss.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/emboss.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/eroded.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/eroded.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/finite.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/finite.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/fog.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/fog.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/glass.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/glass.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/granite.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/granite.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/matte.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/matte.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/metal.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/metal.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mirror.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mirror.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorDirectionalLight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorDirectionalLight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorLambert.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorLambert.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorPhong.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/mtorPhong.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/normdir.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/normdir.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/null.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/null.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/paintedmatte.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/paintedmatte.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/paintedplastic.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/paintedplastic.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/plastic.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/plastic.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/pointlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/pointlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/potwood.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/potwood.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/quadlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/quadlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/rayarea.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/rayarea.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/raydistant.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/raydistant.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/raypoint.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/raypoint.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/round.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/round.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/screen.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/screen.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowarea.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowarea.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowdistant.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowdistant.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowpoint.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowpoint.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowspot.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shadowspot.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shinymetal.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shinymetal.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shinyplastic.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/shinyplastic.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/show_st.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/show_st.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/show_xyz.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/show_xyz.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/somewood.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/somewood.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/spherelight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/spherelight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/spotlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/spotlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/supertexmap.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/supertexmap.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/uberlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/uberlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/windowhighlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/windowhighlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/windowlight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/windowlight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/wood.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "shaders/wood.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_constant.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_constant.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_facing.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_facing.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_n.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_n.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_p.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_p.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_st.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_st.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_uv.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_light_uv.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_random_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_random_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_check.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_check.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_lightsum.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_lightsum.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_matte.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_matte.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_matte_n.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/arealight/shaders/al_surface_matte_n.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_aov_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_aov_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_deriv_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_deriv_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_mirror_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_mirror_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_p_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_p_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_probe_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_probe_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_default_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_default_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_default_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_default_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_light_probe_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_light_probe_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_space_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_time_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_time_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_time_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_time_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_uv_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_uv_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_width_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/cellshading/shaders/cell_width_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_count_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_count_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_cutout.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_cutout.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_deriv.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_deriv.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_gate_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_gate_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_lit.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_lit.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_msg_disp.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_msg_disp.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_msg_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_msg_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_probe_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_probe_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_random.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/closures/shaders/cl_random.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/gi_determinism/shaders/indirectdiffuse_probe_256.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/gi_determinism/shaders/indirectdiffuse_probe_256.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/gi_determinism/shaders/occlusion_probe_256.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/gi_determinism/shaders/occlusion_probe_256.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/array_ops.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/array_ops.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/comparison_logic.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/comparison_logic.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/gather.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/gather.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/matrix_ops.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/libshader/triage/matrix_ops.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/link/static_compiler_colink_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/link/static_compiler_colink_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/plugins/shadeop/probe.sl|rslo": {
+  "output": "tests/plugins/shadeop/probe.sl(7) Error: Function \"probe_add\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe.sl|slo": {
+  "output": "tests/plugins/shadeop/probe.sl(7) Error: Function \"probe_add\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_args.sl|rslo": {
+  "output": "tests/plugins/shadeop/probe_args.sl(10) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_args.sl(11) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_args.sl(12) Error: Function \"jit_len\" is not found\ntests/plugins/shadeop/probe_args.sl(15) Error: Function \"jit_mix\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_args.sl|slo": {
+  "output": "tests/plugins/shadeop/probe_args.sl(10) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_args.sl(11) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_args.sl(12) Error: Function \"jit_len\" is not found\ntests/plugins/shadeop/probe_args.sl(15) Error: Function \"jit_mix\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_init.sl|rslo": {
+  "output": "tests/plugins/shadeop/probe_init.sl(5) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_init.sl(5) Error: Can not assign to uniform variable scale",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_init.sl|slo": {
+  "output": "tests/plugins/shadeop/probe_init.sl(5) Error: Function \"jit_mix\" is not found\ntests/plugins/shadeop/probe_init.sl(5) Error: Can not assign to uniform variable scale",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_two.sl|rslo": {
+  "output": "tests/plugins/shadeop/probe_two.sl(8) Error: Function \"probe_add\" is not found\ntests/plugins/shadeop/probe_two.sl(9) Error: Function \"probe_mul\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_two.sl|slo": {
+  "output": "tests/plugins/shadeop/probe_two.sl(8) Error: Function \"probe_add\" is not found\ntests/plugins/shadeop/probe_two.sl(9) Error: Function \"probe_mul\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_void.sl|rslo": {
+  "output": "tests/plugins/shadeop/probe_void.sl(9) Error: Function \"jit_record\" is not found\ntests/plugins/shadeop/probe_void.sl(10) Error: Function \"jit_record\" is not found\ntests/plugins/shadeop/probe_void.sl(12) Error: Function \"jit_record\" is not found",
+  "status": 3
+ },
+ "tests/plugins/shadeop/probe_void.sl|slo": {
+  "output": "tests/plugins/shadeop/probe_void.sl(9) Error: Function \"jit_record\" is not found\ntests/plugins/shadeop/probe_void.sl(10) Error: Function \"jit_record\" is not found\ntests/plugins/shadeop/probe_void.sl(12) Error: Function \"jit_record\" is not found",
+  "status": 3
+ },
+ "tests/raytrace_points_curves/shaders/pc_trans_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/raytrace_points_curves/shaders/pc_trans_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/clean.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/clean.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/clean2.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/clean2.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/defd.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/defd.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/err.sl|rslo": {
+  "output": "tests/rslcompile/corpus/err.sl(4) Error: Identifier \"undefinedvar\" is not found\ntests/rslcompile/corpus/err.sl(4) Error: Unable to cast none to float",
+  "status": 3
+ },
+ "tests/rslcompile/corpus/err.sl|slo": {
+  "output": "tests/rslcompile/corpus/err.sl(4) Error: Identifier \"undefinedvar\" is not found\ntests/rslcompile/corpus/err.sl(4) Error: Unable to cast none to float",
+  "status": 3
+ },
+ "tests/rslcompile/corpus/fatal.sl|rslo": {
+  "output": "tests/rslcompile/corpus/fatal.sl(4) Error: Parse error before ')'\ntests/rslcompile/corpus/fatal.sl(4) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/corpus/fatal.sl|slo": {
+  "output": "tests/rslcompile/corpus/fatal.sl(4) Error: Parse error before ')'\ntests/rslcompile/corpus/fatal.sl(4) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/corpus/hasherr.sl|rslo": {
+  "output": "tests/rslcompile/corpus/hasherr.sl(2) Error: this is a deliberate error",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/hasherr.sl|slo": {
+  "output": "tests/rslcompile/corpus/hasherr.sl(2) Error: this is a deliberate error",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/missinc.sl|rslo": {
+  "output": "tests/rslcompile/corpus/missinc.sl(2) Error: Failed to open include file \"nosuch.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/missinc.sl|slo": {
+  "output": "tests/rslcompile/corpus/missinc.sl(2) Error: Failed to open include file \"nosuch.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/parse.sl|rslo": {
+  "output": "tests/rslcompile/corpus/parse.sl(5) Error: Parse error before 'Oi'",
+  "status": 3
+ },
+ "tests/rslcompile/corpus/parse.sl|slo": {
+  "output": "tests/rslcompile/corpus/parse.sl(5) Error: Parse error before 'Oi'",
+  "status": 3
+ },
+ "tests/rslcompile/corpus/tiny.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/tiny.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/useinc.sl|rslo": {
+  "output": "tests/rslcompile/corpus/useinc.sl(2) Error: Failed to open include file \"h.h\"\ntests/rslcompile/corpus/useinc.sl(5) Error: Identifier \"KDEF\" is not found\ntests/rslcompile/corpus/useinc.sl(5) Error: Function \"half\" is not found",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/useinc.sl|slo": {
+  "output": "tests/rslcompile/corpus/useinc.sl(2) Error: Failed to open include file \"h.h\"\ntests/rslcompile/corpus/useinc.sl(5) Error: Identifier \"KDEF\" is not found\ntests/rslcompile/corpus/useinc.sl(5) Error: Function \"half\" is not found",
+  "status": 2
+ },
+ "tests/rslcompile/corpus/warn.sl|rslo": {
+  "output": "tests/rslcompile/corpus/warn.sl(6) Warning: Shader was not expecting a return statement",
+  "status": 0
+ },
+ "tests/rslcompile/corpus/warn.sl|slo": {
+  "output": "tests/rslcompile/corpus/warn.sl(6) Warning: Shader was not expecting a return statement",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/bad/bad-directive.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/bad-directive.sl(1) Error: Invalid directive \"#frobnicate now\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/bad-directive.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/bad-directive.sl(1) Error: Invalid directive \"#frobnicate now\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/class-shader.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/class-shader.sl(1) Error: RSL 2.0 not supported by this library version: a class shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/class-shader.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/class-shader.sl(1) Error: RSL 2.0 not supported by this library version: a class shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/confused-unary-string.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/confused-unary-string.sl(2) Error: Unable to cast string to float\ntests/rslcompile/fixtures/bad/confused-unary-string.sl(2) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/confused-unary-string.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/confused-unary-string.sl(2) Error: Unable to cast string to float\ntests/rslcompile/fixtures/bad/confused-unary-string.sl(2) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/eof-in-define.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/eof-in-define.sl(2) Error: Parse error\ntests/rslcompile/fixtures/bad/eof-in-define.sl(2) Error: Shader file missing main shader body",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/eof-in-define.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/eof-in-define.sl(2) Error: Parse error\ntests/rslcompile/fixtures/bad/eof-in-define.sl(2) Error: Shader file missing main shader body",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/eof-in-macro-call.sl|rslo": {
+  "output": "FATAL: Unexpected end of file",
+  "status": 1
+ },
+ "tests/rslcompile/fixtures/bad/eof-in-macro-call.sl|slo": {
+  "output": "FATAL: Unexpected end of file",
+  "status": 1
+ },
+ "tests/rslcompile/fixtures/bad/error-directive.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/error-directive.sl(1) Error: stop here",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/error-directive.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/error-directive.sl(1) Error: stop here",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/include-cycle.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/cycle-b.h(1) Error: Too many include files",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/include-cycle.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/cycle-b.h(1) Error: Too many include files",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/missing-include.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/missing-include.sl(1) Error: Failed to open include file \"does-not-exist.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/missing-include.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/missing-include.sl(1) Error: Failed to open include file \"does-not-exist.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/no-body.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/no-body.sl(2) Error: Parse error",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/no-body.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/no-body.sl(2) Error: Parse error",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/no-shader.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/no-shader.sl(1) Error: Parse error before ';'\ntests/rslcompile/fixtures/bad/no-shader.sl(1) Error: Shader file missing main shader body",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/no-shader.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/no-shader.sl(1) Error: Parse error before ';'\ntests/rslcompile/fixtures/bad/no-shader.sl(1) Error: Shader file missing main shader body",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/parse-fatal.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/parse-fatal.sl(3) Error: Parse error before ')'\ntests/rslcompile/fixtures/bad/parse-fatal.sl(3) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/parse-fatal.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/parse-fatal.sl(3) Error: Parse error before ')'\ntests/rslcompile/fixtures/bad/parse-fatal.sl(3) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/pushback-overflow.sl|rslo": {
+  "output": "FATAL: Pushback buffer overflow",
+  "status": 1
+ },
+ "tests/rslcompile/fixtures/bad/pushback-overflow.sl|slo": {
+  "output": "FATAL: Pushback buffer overflow",
+  "status": 1
+ },
+ "tests/rslcompile/fixtures/bad/stray-characters.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader\ntests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader\ntests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/stray-characters.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader\ntests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader\ntests/rslcompile/fixtures/bad/stray-characters.sl(1) Error: Stray '@' in shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/string-arithmetic.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/string-arithmetic.sl(1) Error: This operation is not defined on strings\ntests/rslcompile/fixtures/bad/string-arithmetic.sl(1) Error: Can not assign varying to uniform b",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/string-arithmetic.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/string-arithmetic.sl(1) Error: This operation is not defined on strings\ntests/rslcompile/fixtures/bad/string-arithmetic.sl(1) Error: Can not assign varying to uniform b",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/two-shaders.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/two-shaders.sl(2) Error: Shader file contains multiple shaders",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/two-shaders.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/two-shaders.sl(2) Error: Shader file contains multiple shaders",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/undefined-function.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/undefined-function.sl(1) Error: Function \"nosuchfunction\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/undefined-function.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/undefined-function.sl(1) Error: Function \"nosuchfunction\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/undefined-variable.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/undefined-variable.sl(1) Error: Identifier \"nosuchvariable\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/undefined-variable.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/undefined-variable.sl(1) Error: Identifier \"nosuchvariable\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-comment.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-comment.sl(7) Error: Comment extends to end of file\ntests/rslcompile/fixtures/bad/unterminated-comment.sl(3) Error: Parse error",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-comment.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-comment.sl(7) Error: Comment extends to end of file\ntests/rslcompile/fixtures/bad/unterminated-comment.sl(3) Error: Parse error",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-if.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-if.sl(4) Error: Unterminated #if",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-if.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-if.sl(4) Error: Unterminated #if",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-string.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Stray '\"' in shader\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Identifier \"never\" is not found\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Can not assign to uniform variable s\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Parse error before 'closed'\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/unterminated-string.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Stray '\"' in shader\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Identifier \"never\" is not found\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Can not assign to uniform variable s\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Parse error before 'closed'\ntests/rslcompile/fixtures/bad/unterminated-string.sl(3) Error: Confused by earlier errors, bailing out",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl(2) Warning: Identifier expected as return value\ntests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl(2) Error: Varying to uniform assignment",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl|slo": {
+  "output": "tests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl(2) Warning: Identifier expected as return value\ntests/rslcompile/fixtures/bad/varying-to-uniform-fatal.sl(2) Error: Varying to uniform assignment",
+  "status": 255
+ },
+ "tests/rslcompile/fixtures/diag/clean.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/diag/clean.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/diag/two_records.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/diag/two_records.sl(4) Warning: Shader was not expecting a return statement\ntests/rslcompile/fixtures/diag/two_records.sl(12) Error: Identifier \"undefinedsymbol\" is not found\ntests/rslcompile/fixtures/diag/two_records.sl(12) Error: Unable to cast none to float",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/diag/two_records.sl|slo": {
+  "output": "tests/rslcompile/fixtures/diag/two_records.sl(4) Warning: Shader was not expecting a return statement\ntests/rslcompile/fixtures/diag/two_records.sl(12) Error: Identifier \"undefinedsymbol\" is not found\ntests/rslcompile/fixtures/diag/two_records.sl(12) Error: Unable to cast none to float",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/diag/uses_shadeop.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/diag/uses_shadeop.sl(3) Error: Function \"probe_add\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/diag/uses_shadeop.sl|slo": {
+  "output": "tests/rslcompile/fixtures/diag/uses_shadeop.sl(3) Error: Function \"probe_add\" is not found",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/metadata/forms-light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/metadata/forms-light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/metadata/forms.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/metadata/forms.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/pp/error-and-class-shader.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/error-and-class-shader.sl(2) Error: pp fixture: error before a class shader\ntests/rslcompile/fixtures/pp/error-and-class-shader.sl(3) Error: Parse error before 'class'\ntests/rslcompile/fixtures/pp/error-and-class-shader.sl(3) Error: Shader file missing main shader body",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/error-and-class-shader.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/error-and-class-shader.sl(2) Error: pp fixture: error before a class shader\ntests/rslcompile/fixtures/pp/error-and-class-shader.sl(3) Error: Parse error before 'class'\ntests/rslcompile/fixtures/pp/error-and-class-shader.sl(3) Error: Shader file missing main shader body",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/error-and-syntax-error.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/error-and-syntax-error.sl(2) Error: pp fixture: error before a syntax error\ntests/rslcompile/fixtures/pp/error-and-syntax-error.sl(6) Error: Parse error before 'Oi'",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/error-and-syntax-error.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/error-and-syntax-error.sl(2) Error: pp fixture: error before a syntax error\ntests/rslcompile/fixtures/pp/error-and-syntax-error.sl(6) Error: Parse error before 'Oi'",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/error-directive.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/error-directive.sl(2) Error: pp fixture: deliberate error",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/error-directive.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/error-directive.sl(2) Error: pp fixture: deliberate error",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/invalid-directive.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/invalid-directive.sl(2) Error: Invalid directive \"#foo bar\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/invalid-directive.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/invalid-directive.sl(2) Error: Invalid directive \"#foo bar\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/invalid-redefinition.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/invalid-redefinition.sl(3) Error: Invalid redefinition of symbol \"VALUE\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/invalid-redefinition.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/invalid-redefinition.sl(3) Error: Invalid redefinition of symbol \"VALUE\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl(2) Error: Failed to open include file \"nosuch.h\"\ntests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl(5) Error: Function \"nosuchfunction\" is not found",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl(2) Error: Failed to open include file \"nosuch.h\"\ntests/rslcompile/fixtures/pp/missing-include-and-parse-error.sl(5) Error: Function \"nosuchfunction\" is not found",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/missing-include.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/missing-include.sl(2) Error: Failed to open include file \"nosuch.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/missing-include.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/missing-include.sl(2) Error: Failed to open include file \"nosuch.h\"",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/skipped-group.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/pp/skipped-group.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/pp/unterminated-if.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/unterminated-if.sl(9) Error: Unterminated #if",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/unterminated-if.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/unterminated-if.sl(9) Error: Unterminated #if",
+  "status": 2
+ },
+ "tests/rslcompile/fixtures/pp/warnings-only.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/pp/warnings-only.sl(2) Warning: \"/*\" found in comment\ntests/rslcompile/fixtures/pp/warnings-only.sl(6) Warning: Too many arguments for \"ONE\"",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/pp/warnings-only.sl|slo": {
+  "output": "tests/rslcompile/fixtures/pp/warnings-only.sl(2) Warning: \"/*\" found in comment\ntests/rslcompile/fixtures/pp/warnings-only.sl(6) Warning: Too many arguments for \"ONE\"",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/class.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/class.sl(3) Error: RSL 2.0 not supported by this library version: a class shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/class.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/class.sl(3) Error: RSL 2.0 not supported by this library version: a class shader",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/include-struct.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/rsl2_header.h(2) Error: RSL 2.0 not supported by this library version: a struct definition",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/include-struct.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/rsl2_header.h(2) Error: RSL 2.0 not supported by this library version: a struct definition",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/method.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/method.sl(3) Error: RSL 2.0 not supported by this library version: a public/private shader method",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/method.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/method.sl(3) Error: RSL 2.0 not supported by this library version: a public/private shader method",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-comment-string.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-comment-string.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-formal-array.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/nm-formal-array.sl(3) Error: Parse error before ']'",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-formal-array.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/nm-formal-array.sl(3) Error: Parse error before ']'",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-shader-name.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-shader-name.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-user-functions.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/nm-user-functions.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/rslcompile/fixtures/rsl2/resizable.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/resizable.sl(4) Error: RSL 2.0 not supported by this library version: a resizable array",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/resizable.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/resizable.sl(4) Error: RSL 2.0 not supported by this library version: a resizable array",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/struct.sl|rslo": {
+  "output": "tests/rslcompile/fixtures/rsl2/struct.sl(4) Error: RSL 2.0 not supported by this library version: a struct definition",
+  "status": 3
+ },
+ "tests/rslcompile/fixtures/rsl2/struct.sl|slo": {
+  "output": "tests/rslcompile/fixtures/rsl2/struct.sl(4) Error: RSL 2.0 not supported by this library version: a struct definition",
+  "status": 3
+ },
+ "tests/shaderformat/fixtures/fmtp_green.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaderformat/fixtures/fmtp_green.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaderformat/fixtures/fmtp_red.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaderformat/fixtures/fmtp_red.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/array_ops_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/array_ops_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/blobbyref.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/blobbyref.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/bump_lowfreq.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/bump_lowfreq.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_bake_area.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_bake_area.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_indirectdiffuse_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_indirectdiffuse_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_occlusion_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/char_occlusion_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/comp_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/comp_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/comparison_logic_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/comparison_logic_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/concat_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/concat_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/convergence_arealight.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/convergence_arealight.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/convergence_glossy.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/convergence_glossy.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/debug_clearlighting_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/debug_clearlighting_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/degrees_round_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/degrees_round_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/deriv_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/deriv_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/determinant_distance_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/determinant_distance_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/empty_surface_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/empty_surface_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/format_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/format_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/gather_named_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/gather_named_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/incident_opposite_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/incident_opposite_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/indirectdiffuse_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/indirectdiffuse_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_nonspecular_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_nonspecular_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_nonspecular_uniform_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_nonspecular_uniform_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_envshadow_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_envshadow_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_label_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_label_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_occlusion_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_occlusion_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_texture_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_texture_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_trace_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_pl_trace_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_specular_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/jit_specular_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/match_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/match_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/matrix_ops_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/matrix_ops_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/matrixbuilder_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/matrixbuilder_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/min_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/min_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/occlusion_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/occlusion_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/param_query_displacement.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/param_query_displacement.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/param_query_volume.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/param_query_volume.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/parity_never_ci_oi.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/parity_never_ci_oi.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/phong_specularbrdf_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/phong_specularbrdf_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/photonmap_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/photonmap_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/photonparity_view.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/photonparity_view.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/pnoise_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/pnoise_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/ptlined_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/ptlined_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/random_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/random_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/ray_self_hit_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/ray_self_hit_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/raydepth_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/raydepth_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/rayinfo_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/rayinfo_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/raylabel_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/raylabel_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/refract_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/refract_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_displace_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_displace_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_independence_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_independence_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_instance_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_instance_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_instance_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_instance_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_jit_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_jit_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_occlusion_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_occlusion_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_option_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_option_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_position_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_position_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_random_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/sampling_random_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/scene_state_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/scene_state_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/setcomp_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/setcomp_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/shader_parameter_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/shader_parameter_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/shadername_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/shadername_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/show_ctransform.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/show_ctransform.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/show_st_hsv.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/show_st_hsv.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/solar0_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/solar0_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/step_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/step_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/texture3d_bake3d_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/texture3d_bake3d_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/textureinfo_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/textureinfo_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/trace_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/trace_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/transmission_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/transmission_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/uniform_in_conditional_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/uniform_in_conditional_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/usfroma_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/usfroma_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/uvgradient.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/uvgradient.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/visibility_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/visibility_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_gather_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_gather_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_random_fog.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_random_fog.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_reflect_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_reflect_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_shadow_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_shadow_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_through_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_through_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_transmission_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/probes/volume_transmission_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/test_materials.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shaders/test_materials.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_environment.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_environment.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_gather.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_gather.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_indirectdiffuse.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_indirectdiffuse.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_occlusion.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_occlusion.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_shadow.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_shadow.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_trace.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_trace.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_transmission.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_transmission.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_visibility.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/replay/shaders/replay_visibility.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_cat.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_cat.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_const.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_const.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_encode.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_encode.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nd_ns.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nd_ns.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nondiffuse.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nondiffuse.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nondiffuse_uniform.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nondiffuse_uniform.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nonspecular.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nonspecular.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nonspecular_uniform.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_nonspecular_uniform.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_ol.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_ol.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_solar_nondiffuse.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_solar_nondiffuse.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_solar_nonspecular.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_solar_nonspecular.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_writen.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_light_writen.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_diffuse.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_diffuse.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_specular.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_specular.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_sum.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_sum.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_sum_cat.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/ca_surface_sum_cat.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_atmosphere.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_atmosphere.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_attribute.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_attribute.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_bind_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_bind_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_bind_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_bind_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_displacement.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_displacement.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_env.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_env.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_gather.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_gather.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_illuminate1.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_illuminate1.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_illuminate3.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_illuminate3.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_solar0.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_solar0.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_solar2.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_hook_solar2.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_incident.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_incident.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_indirect.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_indirect.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_big.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_big.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_noloop.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_noloop.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_str.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_lightsource_str.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_all.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_all.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_a.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_a.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_b.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_b.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_out.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_light_out.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_float.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_float.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_matrix.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_matrix.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_string.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_string.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_vector.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_mm_vector.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_output.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_ls_output.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_matrices.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_matrices.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_attribute.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_attribute.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_atmosphere.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_atmosphere.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_displacement.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_displacement.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_incident.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_incident.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_opposite.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_opposite.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_msg_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_option.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_option.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_atmosphere.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_atmosphere.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_displacement.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_displacement.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_incident.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_incident.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_opposite.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_opposite.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_real_msg_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_rendererinfo.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_mm_rendererinfo.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_novar_varying.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_novar_varying.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_nullobject.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_nullobject.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_nullobject_msg.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_nullobject_msg.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_occlusion.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_occlusion.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_opposite.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_opposite.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_option.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_option.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_photon.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_photon.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_displacement.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_displacement.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light_big.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light_big.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light_str.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_light_str.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_volume.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_producer_volume.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_rendererinfo.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_rendererinfo.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_shadername.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_shadername.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_shadow.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_shadow.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_standalone.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_standalone.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_str_far.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_str_far.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_trace.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_trace.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_transmission.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_transmission.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_visibility.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cm_visibility.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_counter.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_counter.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_globals.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_globals.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_incident_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_incident_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_nested.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_nested.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_overfog.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_overfog.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_segment.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_segment.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_segment_p.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_segment_p.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_environment.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_environment.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_gather.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_gather.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_indirect.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_indirect.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_occlusion.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_occlusion.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_trace.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_trace.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_transmission.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_transmission.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_visibility.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/cv_surface_visibility.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_displace.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_displace.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_marker.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_marker.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_mirror.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_mirror.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_photon_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_photon_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_traced_shadow.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_traced_shadow.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_transmit.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_contract/shaders/sit_transmit.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_bake3d.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_bake3d.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_c.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_c.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_c_pl.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_c_pl.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_f.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_env_f.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_shadow_f.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_shadow_f.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_shadow_f_pl.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_shadow_f_pl.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c8_pl.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c8_pl.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c_pl.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_c_pl.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_f.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_tex_f.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_texture3d.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_texture3d.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_textureinfo.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_parity/texture_substitute_textureinfo.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/cm_nosuch.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/cm_nosuch.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_gi.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_gi.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_random.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_random.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_texture.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_last_texture.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_string_array.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shading_system/shaders/ss_string_array.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_area_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_area_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_flat_point.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_flat_point.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_flat_solar.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_flat_solar.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_footprint_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_footprint_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_footprint_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_footprint_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_offset_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_offset_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_solar_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_solar_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_surface_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_surface_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_surface_trans_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_surface_trans_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_volume_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_volume_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_volume_trace_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/shadow/shaders/shadow_volume_trace_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/atan2_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/atan2_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/camerahitmode_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/camerahitmode_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_environment_after.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_environment_after.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_environment_last.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_environment_last.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_random_last.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_random_last.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_shadow_after.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_shadow_after.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_shadow_last.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_shadow_last.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_after.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_after.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_last.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_last.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_last0.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_texture_last0.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_trace_after.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_trace_after.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_trace_last.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/cl_trace_last.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_deriv.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_deriv.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_mirror.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_mirror.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_width.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_width.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_width_marked.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/dlo_uv_width_marked.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_deriv.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_deriv.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_marked.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_marked.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_mirror.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_mirror.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_time.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_time.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_width.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/implicit_hit_width.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/jit_param_finish_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/jit_param_finish_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/jit_phong_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/jit_phong_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_atmosphere_reads.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_atmosphere_reads.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_a.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_a.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_b.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_b.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_unset.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_ol_unset.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_solar_cl.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_solar_cl.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start_ambient.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start_ambient.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start_area.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_light_start_area.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_area_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_area_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_cat_cone.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_cat_cone.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_ol_sum.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_ol_sum.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_start_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_surface_start_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_cone.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_cone.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_illum.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_illum.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_illum_cat.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lg_volume_illum_cat.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_light_a.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_light_a.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightcategory_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightsource_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightsource_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightsource_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/lightsource_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/logbase_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/logbase_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/logone_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/logone_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_atmos.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_atmos.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_atmos_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_atmos_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_disp.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_disp.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_disp_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_disp_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_inc_b.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_inc_b.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_scene_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_scene_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_surf_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_surf_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_surf_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_surf_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_vol.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/msgout_vol.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/orient_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/orient_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/probe_depth_mix.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/probe_depth_mix.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/probe_depth_occ.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/probe_depth_occ.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/rotatep_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/rotatep_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/round_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/round_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_afterloop_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_afterloop_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_maxdist_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_maxdist_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_nolight_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_nolight_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_prelight_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_prelight_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_readsL_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_readsL_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_sumcl_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/shadow_sumcl_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/transmission_destination_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/transmission_destination_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/visibility169_light.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/visibility169_light.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/visibility169_surface.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/visibility169_surface.sl|slo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/zerodir156_probe.sl|rslo": {
+  "output": "",
+  "status": 0
+ },
+ "tests/visual/shaders/zerodir156_probe.sl|slo": {
+  "output": "",
+  "status": 0
+ }
+}

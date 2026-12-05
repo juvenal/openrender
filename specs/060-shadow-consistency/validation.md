@@ -67,7 +67,7 @@ Read-only, run by the coordinator at 22:25 host time (the host was unreachable f
 returned `ls: cannot access '/home/juvenal/Projects/Development/CLI/openrender-060': No such file or directory`. The tree is absent, as predicted. Nothing on the host was created,
 changed or deleted, and `openrender`, `openrender-029` and `openrender-038` were not touched.
 
-## Starting-tree artifacts (T008) and the M9 "before" compile (T009)
+## Starting-tree artifacts (T008) and the M9 "before" compile (T009) (taken on master 13f58c75)
 
 `build/start-tree/` (untracked, under `build/`): the 59 `.slo` and 59 `.rslo` of `build/shaders/`, a copy of `build/src/oshader/oshader`
 (the reference compiler for T092 and the compiler tests), `op_symbols.txt` (261 exported `op_*`/`rsl_*` symbols of `libRSLRuntime.dylib`, from
@@ -113,7 +113,7 @@ Against plan.md's inventory:
   the string literals "raytrace" and "shadow", so it stays silent there; T093 confirms it.
   The shadow-map calls in surface shaders outside `illuminance` (`cl_shadow_after`, `cl_shadow_last`, `texture_substitute_shadow_f{,_pl}`) are not traced and not listed.
 
-## Baseline failing sets (T010 to T012), macOS, starting tree
+## Baseline failing sets (T010 to T012), macOS, starting tree (taken on master 13f58c75)
 
 All through `~/.claude/bin/cpujob s060-base-<x> ctest --test-dir build ... --output-on-failure`; logs in `build/baseline-logs/` (untracked).
 
@@ -143,7 +143,7 @@ Everyday run (T011): `-LE 'determinism-sweep|gi_determinism_long'` lists 2449 te
 Determinism sweep (T012): `-L '^determinism-sweep$'` lists 915 entries (the expected count), run as `-I 1,320`, `321,640`, `641,960` at `-j2` (320, 320 and 275 entries,
 397 s, 170 s and 100 s): **915 of 915 pass**. The failing set is empty.
 
-## Spec 054's oracle on the starting tree (T013, case A, M3)
+## Spec 054's oracle on the starting tree (T013, case A, M3) (taken on master 13f58c75)
 
 Records live under `specs/060-shadow-consistency/oracle/`, not `tools/oracle-before/`: `oracle/before-macos.json` (the record), `oracle/excluded-scenes.txt` (a copy of spec 054's).
 The tool is `tools/oracle.py`, a copy of spec 054's (nothing under `specs/054-shading-rate-all-hiders/` is edited).
@@ -483,3 +483,28 @@ Moved images: none. Moved references: `tests/shading_contract/replay/macos.txt` 
 Phase 3 changed no pinned shader, no compiler file and no `.rslo`/`.slo` format: G2 is unchanged, as the plan says (the compiler is untouched).
 
 - T053 (pause): reviewed by the coordinator on 2026-12-05 under the maintainer's round-4 implement autonomy. Every result matched its prediction; no image moved; the one re-captured reference (tests/shading_contract/replay/macos.txt, T048) moved exactly as T046 predicted. Approved.
+
+## Re-baseline on e1d623b0 (the master sync, merge commit ef5b0723; services 2.8.0)
+
+Every earlier baseline row of this file ("Baseline failing sets", the oracle `before`, the M9 `before` compile, the page-image and sweep counts of Phases 1 to 3) was taken on master `13f58c75` (services 2.7.0).
+Master `e1d623b0` (#285, `kRendererServicesVersion` 2.8.0, `MatrixRequest`/`CSpaceCursor` shutter keys, `groupRefreshMovingDefaults` in `shade()` and `light->refreshMovingDefaults` in `iterateLights`) was merged into the branch
+after Phase 3 was committed (5aa679a9) and the oracle diff of Phase 3 (`before` against `after-p3`, both on `13f58c75`, no scene moved) had run; the merge is `ef5b0723`. The tree now measured is that merge.
+
+**Swap gate.** The maintainer lowered the Mac swap gate to 512 MB free for every job until the end of round 4. The drivers of this re-baseline used 1 GiB until 06:10, when the gate shut (free swap 515 to 796 MB), and 512 MB afterwards
+(a driver that reads `vm.swapusage` itself, since `swapcheck.sh` does not go below 1 GiB). The sync gate of Step A and the first four everyday chunks ran at 1 GiB.
+
+**Step A (the merge tree, uncommitted at the time; all through `cpujob`):** Release build exit 0, no compiler error, no first-party warning; `-L architecture` 47/47; `-R ShutterSpace` 40/40; `-L 'shadow276|shadow060'` 184/184;
+`-R ShadingContract_` 93/93; `-L light_globals` 68/68; `-L closuremode` 59/59. The merged `shading.cpp` carries both sets of edits: the four `distant` writes of Phase 3 and #285's `groupRefreshMovingDefaults` calls in `shade()` and
+`light->refreshMovingDefaults` in `iterateLights`; `shadowLightState` is gone from `src`.
+
+**Step B (the merge commit `ef5b0723`):**
+
+| Baseline | Command | Result |
+|---|---|---|
+| Everyday run | `-LE 'determinism-sweep\|gi_determinism_long'`, `-I` chunks of 500 at `-j4` | 2660 tests listed (13f58c75: 2449; +112 `Shadow276_*`, +72 `Shadow060_*`, +3 (the unit test and the two nested tests), +24 of #285), run in six chunks (501, 500, 500, 500, 500, 160 runs: one boundary test is counted twice, as in Phase 1), **all pass, failing set empty** (the #45 and `ShadingContract_RealAnswers*` failures did not recur) |
+| Determinism sweep | `-L '^determinism-sweep$'`, `-I 1,320`, `321,640`, `641,960` at `-j2` | **933 entries** (915 + 18 of Phase 3: 320, 320, 293), **all pass**, failing set empty |
+| M9 compile | `specs/060-shadow-consistency/tools/oshader_all.py` with the merged `build/src/oshader/oshader`, `tools/m9-after-merge.json` | 892 compiles (446 sources; the 862 of `13f58c75` plus the 30 of the 15 new test shaders: Phase 2 and 3's `tests/shadow` and `sit_traced_shadow`, #285's three `cell_space_*`), 96 fail (the same 96 keys as `m9-before.json`: the negative fixtures and the shadeop probes), the same 4 compiles with output; **no shader present in both files changed its status or its output** |
+| Oracle | `oracle.py --record after-merge --jobs 2` (224 s), then `oracle.py --diff after-p3 after-merge` | 1040 scenes recorded (reyes 475, raytrace 392, zbuffer 156, photon 17), **0 scenes moved** against `after-p3`; the same 14 scenes exit 255 as in `before` and `after-p3` (`oracle/after-merge-macos.json`) |
+
+The oracle `before` (on `13f58c75` without 060's edits) is no longer reproducible on this branch; it stays the base of the Phase 3 comparison above and `after-merge` is the base of the later phases (`--check`/`--diff` of Phases 4 to 10 compare against it).
+#285 changed no reference or example scene, which the oracle confirms. The `-L architecture` result (47/47) is the one of Step A, on the same tree. No Linux run belongs to this re-baseline (T164 is after Phase 10's last code change).
