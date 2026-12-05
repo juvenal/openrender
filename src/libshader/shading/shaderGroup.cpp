@@ -19,6 +19,7 @@
 #include "shaderGroup.h"
 
 #include <assert.h>
+#include <stddef.h>
 #include <string.h>
 
 #include <atomic>
@@ -67,6 +68,68 @@ namespace openrender::shading {
 
         std::atomic<NetworkRunObserver> g_networkRunObserver{nullptr};
 
+        // Rows 6 and 7 of contracts/reference-parameters.md, shared by a shader's references and a Bxdf's: the handle resolves in this block now, and the node has that
+        // output. `at` names the statement
+        bool resolveNodeOutput(const std::string &at, const std::string &handle, const std::string &outputName, const std::string &parameter, CAttributes *attributes,
+                               CShaderInstance *&source, const CVariable *&output) {
+            // 6: the handle resolves in this block now (a forward reference, a closed scope and a cycle all fail here)
+            const ShaderGroupRef *entry = attributes->patterns.lookup(handle.c_str());
+            source = entry != nullptr ? patternNodeOf(*entry) : nullptr;
+            if (source == nullptr) {
+                error(CODE_BADHANDLE, "%s: parameter \"%s\": no pattern node \"%s\" is defined in this scope at this statement\n", at.c_str(), parameter.c_str(), handle.c_str());
+                return false;
+            }
+
+            // 7: the node has that output
+            // The parameter list is the loader's, last declared first: the outputs are listed in the shader's own order
+            output = nullptr;
+            std::vector<const char *> outputNames;
+            for (const CVariable *p = source->parameters; p != nullptr; p = p->next) {
+                if (p->storage != STORAGE_MUTABLEPARAMETER)
+                    continue;
+                outputNames.insert(outputNames.begin(), p->name);
+                if (output == nullptr && outputName == p->name && p->numItems == 1)
+                    output = p;
+            }
+            std::string outputs;
+            for (const char *name : outputNames)
+                outputs += (outputs.empty() ? "" : ", ") + std::string(name);
+            if (output == nullptr) {
+                if (outputs.empty())
+                    error(CODE_BADTOKEN, "%s: node \"%s\" (shader \"%s\") has no output parameters\n", at.c_str(), handle.c_str(), source->getName());
+                else
+                    error(CODE_BADTOKEN, "%s: node \"%s\" (shader \"%s\") has no output \"%s\"; its outputs are: %s\n", at.c_str(), handle.c_str(), source->getName(),
+                          outputName.c_str(), outputs.c_str());
+                return false;
+            }
+            return true;
+        }
+
+        // The depth first closure of one referenced node (contracts/shader-group.md "Assembly"): a group's layers are already in dependency order, its edges are
+        // copied as they are (endpoints are instances), and its own terminal becomes an ordinary layer
+        void addNodeClosure(CShaderInstance *node, std::vector<CShaderInstance *> &layers, std::vector<SEdge> &edges) {
+            auto addLayer = [&layers](CShaderInstance *layer) {
+                for (const CShaderInstance *l : layers)
+                    if (l == layer)
+                        return;
+                layers.push_back(layer);
+            };
+            if (CShaderGroup *group = dynamic_cast<CShaderGroup *>(node)) {
+                for (CShaderInstance *layer : group->network().layers)
+                    addLayer(layer);
+                for (const SEdge &e : group->network().edges) {
+                    bool known = false;
+                    for (const SEdge &x : edges)
+                        known = known || x == e;
+                    if (!known)
+                        edges.push_back(e);
+                }
+                addLayer(group->terminal());
+            }
+            else
+                addLayer(node);
+        }
+
     } // namespace
 
     const char *variableTypeName(EVariableType type) {
@@ -101,6 +164,93 @@ namespace openrender::shading {
     CShaderInstance *terminalOf(CShaderInstance *instance) {
         CShaderGroup *group = dynamic_cast<CShaderGroup *>(instance);
         return group != nullptr ? group->terminal() : instance;
+    }
+
+    bool buildBxdfNetwork(const OrBxdfTable &table, const std::string &at, CAttributes *attributes, const std::vector<SBxdfReference> &references,
+                          std::shared_ptr<const CShaderNetwork> &network, std::vector<SBxdfConnection> &connections) {
+        // a table older than 1.1.0 (its structSize does not cover buildPoint) or with no buildPoint takes no connection
+        const bool tableCan = table.header.structSize >= offsetof(OrBxdfTable, buildPoint) + sizeof(table.buildPoint) && table.buildPoint != nullptr;
+        struct SResolved {
+                CShaderInstance *source;
+                const CVariable *output;
+                int param;
+                bool exclusiveMin;
+        };
+        std::vector<SResolved> resolved;
+        for (const SBxdfReference &r : references) {
+            CShaderInstance *source = nullptr;
+            const CVariable *output = nullptr;
+            // 6 and 7
+            if (!resolveNodeOutput(at, r.handle, r.output, r.parameter, attributes, source, output))
+                return false;
+
+            // 8: the table has the parameter
+            int index = -1;
+            for (int p = 0; p < table.numParams; ++p)
+                if (r.parameter == table.params[p].name)
+                    index = p;
+            if (index < 0) {
+                error(CODE_BADTOKEN, "%s: Bxdf \"%s\" has no parameter \"%s\"\n", at.c_str(), table.name, r.parameter.c_str());
+                return false;
+            }
+            const OrBxdfParam &param = table.params[index];
+
+            // 10: the table can take a connection, and the parameter is a float or a colour (an integer and a string never are)
+            const unsigned char how = tableCan && table.connectable != nullptr ? table.connectable[index] : 0;
+            if (how == 0 || param.type == OR_BXDF_INT || param.type == OR_BXDF_STRING) {
+                const char *why = !tableCan ? "the table is older than interface 1.1.0 or has no buildPoint"
+                                            : (how == 0 ? "the table does not allow it" : "an integer or string parameter is never connectable");
+                error(CODE_INCAPABLE, "%s: parameter \"%s\" of Bxdf \"%s\" cannot be connected (%s)\n", at.c_str(), param.name, table.name, why);
+                return false;
+            }
+
+            // 11: the declaration agrees with the parameter (OR_BXDF_FLOAT is a float, OR_BXDF_COLOR a color)
+            const EVariableType paramType = param.type == OR_BXDF_COLOR ? TYPE_COLOR : TYPE_FLOAT;
+            if (r.declaredType != paramType) {
+                error(CODE_BADTOKEN, "%s: declared reference %s but parameter \"%s\" of \"%s\" is %s\n", at.c_str(), variableTypeName(r.declaredType), param.name, table.name,
+                      variableTypeName(paramType));
+                return false;
+            }
+
+            // 12: the output's type: equal, or the colour / point-like pair (accepted, with one warning)
+            if (output->type != paramType) {
+                if (!isConversionPair(output->type, paramType)) {
+                    error(CODE_BADTOKEN, "%s: output \"%s\" of \"%s\" is %s, parameter \"%s\" of \"%s\" is %s: the types must match\n", at.c_str(), r.output.c_str(),
+                          r.handle.c_str(), variableTypeName(output->type), param.name, table.name, variableTypeName(paramType));
+                    return false;
+                }
+                warning(CODE_CONSISTENCY,
+                        "%s: implicit conversion between %s output \"%s\" of \"%s\" and %s parameter \"%s\": the three values are copied as they are and may not give the desired result\n",
+                        at.c_str(), variableTypeName(output->type), r.output.c_str(), r.handle.c_str(), variableTypeName(paramType), param.name);
+            }
+            // 13 does not apply: a Bxdf parameter is per point whatever the output's container
+            resolved.push_back({source, output, index, how == 2});
+        }
+
+        std::vector<CShaderInstance *> layers;
+        std::vector<SEdge> edges;
+        for (const SResolved &r : resolved)
+            addNodeClosure(r.source, layers, edges);
+        auto layerIndex = [&layers](const CShaderInstance *layer) {
+            for (size_t i = 0; i < layers.size(); ++i)
+                if (layers[i] == layer)
+                    return (int)i;
+            return -2;
+        };
+        std::vector<SBxdfConnection> made;
+        for (const SResolved &r : resolved) {
+            SBxdfConnection c;
+            c.param = r.param;
+            c.sourceLayer = layerIndex(terminalOf(r.source));
+            c.sourceEntry = r.output->entry;
+            c.sourceUniform = r.output->container == CONTAINER_UNIFORM || r.output->container == CONTAINER_CONSTANT;
+            c.numFloats = r.output->numFloats;
+            c.exclusiveMin = r.exclusiveMin;
+            made.push_back(c);
+        }
+        network = std::make_shared<const CShaderNetwork>(nullptr, std::move(layers), std::move(edges));
+        connections = std::move(made);
+        return true;
     }
 
     void setNetworkRunObserver(NetworkRunObserver observer) {
@@ -231,37 +381,11 @@ namespace openrender::shading {
         const std::string at = where(request);
         resolved.clear();
         for (const SStagedReference &r : staged) {
-            // 6: the handle resolves in this block now (a forward reference, a closed scope and a cycle all fail here)
-            const ShaderGroupRef *entry = attributes->patterns.lookup(r.handle.c_str());
-            CShaderInstance *source = entry != nullptr ? patternNodeOf(*entry) : nullptr;
-            if (source == nullptr) {
-                error(CODE_BADHANDLE, "%s: parameter \"%s\": no pattern node \"%s\" is defined in this scope at this statement\n", at.c_str(), r.parameter.c_str(),
-                      r.handle.c_str());
-                return false;
-            }
-
-            // 7: the node has that output
-            // The parameter list is the loader's, last declared first: the outputs are listed in the shader's own order
+            // 6 and 7: the handle resolves in this block now, and the node has that output
+            CShaderInstance *source = nullptr;
             const CVariable *output = nullptr;
-            std::vector<const char *> outputNames;
-            for (const CVariable *p = source->parameters; p != nullptr; p = p->next) {
-                if (p->storage != STORAGE_MUTABLEPARAMETER)
-                    continue;
-                outputNames.insert(outputNames.begin(), p->name);
-                if (output == nullptr && r.output == p->name && p->numItems == 1)
-                    output = p;
-            }
-            std::string outputs;
-            for (const char *name : outputNames)
-                outputs += (outputs.empty() ? "" : ", ") + std::string(name);
-            if (output == nullptr) {
-                if (outputs.empty())
-                    error(CODE_BADTOKEN, "%s: node \"%s\" (shader \"%s\") has no output parameters\n", at.c_str(), r.handle.c_str(), source->getName());
-                else
-                    error(CODE_BADTOKEN, "%s: node \"%s\" (shader \"%s\") has no output \"%s\"; its outputs are: %s\n", at.c_str(), r.handle.c_str(), source->getName(),
-                          r.output.c_str(), outputs.c_str());
+            if (!resolveNodeOutput(at, r.handle, r.output, r.parameter, attributes, source, output))
                 return false;
-            }
 
             // 8 and 9: the consumer has the parameter and it can be fed
             const CVariable *parameter = findParameter(description->parameters, r.parameter.c_str());
@@ -330,32 +454,14 @@ namespace openrender::shading {
     CShaderInstance *ShaderGroupBuilder::assemble(CShaderInstance *terminal, const std::vector<SResolvedReference> &references) {
         std::vector<CShaderInstance *> layers;
         std::vector<SEdge> edges;
-        auto addLayer = [&layers](CShaderInstance *layer) {
-            for (const CShaderInstance *l : layers)
-                if (l == layer)
-                    return;
-            layers.push_back(layer);
-        };
-        auto addEdge = [&edges](const SEdge &edge) {
-            for (const SEdge &e : edges)
-                if (e == edge)
-                    return;
-            edges.push_back(edge);
-        };
         for (const SResolvedReference &r : references) {
-            if (CShaderGroup *node = dynamic_cast<CShaderGroup *>(r.source)) {
-                // a node that is itself a group: its layers are already in dependency order, its edges are copied as they are (endpoints are instances), and its
-                // own terminal becomes an ordinary layer of this network
-                for (CShaderInstance *layer : node->network().layers)
-                    addLayer(layer);
-                for (const SEdge &e : node->network().edges)
-                    addEdge(e);
-                addLayer(node->terminal());
-            }
-            else
-                addLayer(r.source);
-            CShaderInstance *const source = terminalOf(r.source);
-            addEdge({source, r.output, terminal, findParameter(terminal->parameters, r.parameter.c_str()), r.pair});
+            addNodeClosure(r.source, layers, edges);
+            const SEdge edge{terminalOf(r.source), r.output, terminal, findParameter(terminal->parameters, r.parameter.c_str()), r.pair};
+            bool known = false;
+            for (const SEdge &e : edges)
+                known = known || e == edge;
+            if (!known)
+                edges.push_back(edge);
         }
         auto network = std::make_shared<const CShaderNetwork>(terminal, std::move(layers), std::move(edges));
         return new CShaderGroup(terminal, std::move(network));

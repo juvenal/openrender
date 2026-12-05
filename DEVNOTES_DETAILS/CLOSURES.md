@@ -17,7 +17,7 @@ Two interface versions, each defined by the history table of its header (`src/li
 | Interface | Version | Header macro |
 |---|---|---|
 | closure ABI version 1.0.0 | the node layout, the registry entry, the eight built-in parameter blocks, the BSDF table's conventions | `OR_CLOSURE_ABI_VERSION` |
-| Bxdf interface version 1.0.0 | the Bxdf table, its typed parameters, the point record, the allocator | `OR_BXDF_ABI_VERSION` |
+| Bxdf interface version 1.1.0 | the Bxdf table, its typed parameters, the point record, the allocator, and (1.1.0, spec 034) the per-point values of connected parameters | `OR_BXDF_ABI_VERSION` |
 
 Both start at 1.0.0 (the path-tracing milestone is new; the "MAJOR 2" rule of `hiderAbi.h` and `kRendererServicesVersion` covers
 interfaces that predate it) and are unstable (1.x) until the milestone closes. They move independently of the RSL language version and of

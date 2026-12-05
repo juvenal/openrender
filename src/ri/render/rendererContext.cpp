@@ -2858,14 +2858,15 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
         return;
     }
 
-    // Spec 034: a Bxdf with reference parameters. The split and its refusals work now; a Bxdf network exists from Phase 5, so every valid one is refused
-    if (firstReferenceToken(n, tokens) >= 0) {
-        SReferenceSplit split;
-        const std::string at = statementWhere("RiBxdf", name, nullptr);
-        if (splitReferences(at, n, tokens, params, split))
-            error(CODE_INCAPABLE, "%s: a Bxdf with reference parameters is not available yet (spec 034, Phase 5); the statement is refused\n", at.c_str());
+    // Spec 034 (contracts/bxdf-1.1.md 2a): split the references from the literals; a split refusal refuses the statement. What follows reads the literals only
+    SReferenceSplit split;
+    const std::string at = statementWhere("RiBxdf", name, nullptr);
+    const bool hasReferences = firstReferenceToken(n, tokens) >= 0;
+    if (hasReferences && !splitReferences(at, n, tokens, params, split))
         return;
-    }
+    const int numLiterals = hasReferences ? (int)split.tokens.size() : n;
+    const char *const *literalTokens = hasReferences ? split.tokens.data() : tokens;
+    const void *const *literalParams = hasReferences ? split.values.data() : params;
 
     // 2. The name
     const SBxdfLookup found = findBxdf(name);
@@ -2898,14 +2899,14 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
 
     COptions *options = getOptions(TRUE);
     bool refused = false;
-    for (int i = 0; i < n; i++) {
-        CVariable *cVar = CRenderer::retrieveVariable(tokens[i]);
+    for (int i = 0; i < numLiterals; i++) {
+        CVariable *cVar = CRenderer::retrieveVariable(literalTokens[i]);
         CVariable tVar;
         if (cVar == NULL)
-            if (parseVariable(&tVar, NULL, tokens[i]) == TRUE)
+            if (parseVariable(&tVar, NULL, literalTokens[i]) == TRUE)
                 cVar = &tVar;
         if (cVar == NULL) {
-            error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is not declared; the parameter is skipped\n", tokens[i], name);
+            error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is not declared; the parameter is skipped\n", literalTokens[i], name);
             continue;
         }
 
@@ -2929,9 +2930,9 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
         switch (param.type) {
             case OR_BXDF_FLOAT:
                 if (cVar->type == TYPE_FLOAT)
-                    dest[0] = ((const float *)params[i])[0];
+                    dest[0] = ((const float *)literalParams[i])[0];
                 else if (cVar->type == TYPE_INTEGER)
-                    dest[0] = (float)((const int *)params[i])[0];
+                    dest[0] = (float)((const int *)literalParams[i])[0];
                 else {
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is a float; the parameter is skipped\n", param.name, name);
                     continue;
@@ -2939,9 +2940,9 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                 break;
             case OR_BXDF_INT:
                 if (cVar->type == TYPE_INTEGER)
-                    dest[0] = (float)((const int *)params[i])[0];
+                    dest[0] = (float)((const int *)literalParams[i])[0];
                 else if (cVar->type == TYPE_FLOAT)
-                    dest[0] = (float)(int)((const float *)params[i])[0];
+                    dest[0] = (float)(int)((const float *)literalParams[i])[0];
                 else {
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is an integer; the parameter is skipped\n", param.name, name);
                     continue;
@@ -2954,7 +2955,7 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                 }
                 {
                     vector converted; // from the current ColorSamples count, as RiColor's (RISpec 3.2 section 4.1.3)
-                    options->convertColor(converted, (const float *)params[i]);
+                    options->convertColor(converted, (const float *)literalParams[i]);
                     movvv(dest, converted);
                 }
                 channels = 3;
@@ -2964,7 +2965,7 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is a string; the parameter is skipped\n", param.name, name);
                     continue;
                 }
-                strings[(size_t)p] = ((const char *const *)params[i])[0];
+                strings[(size_t)p] = ((const char *const *)literalParams[i])[0];
                 continue;
         }
 
@@ -2989,7 +2990,18 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
     if (refused)
         return;
 
-    // 4. The table's data (NULL refuses; the table may say why)
+    // 3a. The references: resolved against the table and the pattern table of this block, the nodes' network assembled; a refusal binds nothing
+    std::shared_ptr<const CShaderNetwork> network;
+    std::vector<SBxdfConnection> connections;
+    if (hasReferences) {
+        std::vector<SBxdfReference> references;
+        for (const SReferenceSplit::SRef &r : split.references)
+            references.push_back({r.handle, r.output, r.parameter, r.type});
+        if (!buildBxdfNetwork(*table, at, getAttributes(TRUE), references, network, connections))
+            return;
+    }
+
+    // 4. The table's data (NULL refuses; the table may say why; a connected parameter's value here is its default)
     SBxdfCreateReport report;
     OrBxdfDiagnostics diagnostics = {&report, bxdfCreateReport};
     OrBxdfData *data = table->create(values.data(), &diagnostics);
@@ -3003,6 +3015,28 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
     //    Surface was given, defaultsurface could not load, or no WorldBegin yet: RiWorldBegin hands it over lazily, B2). Never a user Surface.
     CBxdfInstance *instance = new CBxdfInstance(table, data, handle);
     instance->substituteSurface = worldDefaultSurface;
+    if (hasReferences) {
+        // The statement's values are copied out of the RIB parser's arena, which the next statement rewinds (gotcha 40): the numbers, the strings and the pointer
+        // array a string parameter's value is the address of. Nothing is resized after this, so the pointers in `values` stay valid for the life of the instance
+        instance->network = network;
+        instance->connections = connections;
+        instance->numbers = numbers;
+        instance->strings.assign((size_t)numParams, std::string());
+        instance->stringPointers.assign((size_t)numParams, "");
+        instance->values.assign((size_t)numParams, nullptr);
+        for (int p = 0; p < numParams; p++) {
+            if (table->params[p].type == OR_BXDF_STRING) {
+                instance->strings[(size_t)p] = strings[(size_t)p];
+                instance->stringPointers[(size_t)p] = instance->strings[(size_t)p].c_str();
+                instance->values[(size_t)p] = &instance->stringPointers[(size_t)p];
+            }
+            else
+                instance->values[(size_t)p] = &instance->numbers[(size_t)p * 3];
+        }
+        const std::string owner = instance->handle.empty() ? "@" + std::to_string((uintptr_t)instance) : instance->handle;
+        for (SBxdfConnection &c : instance->connections)
+            c.warnKey = "bxdfclamp:" + owner + ":" + table->params[c.param].name;
+    }
 
     // 6. Bind: the last-bound record becomes Bxdf (D5)
     getAttributes(TRUE)->bindBxdf(ShaderGroupRef::adopt(instance));

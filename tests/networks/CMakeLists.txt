@@ -482,3 +482,38 @@ function(nw_phase4_in_process_tests)
 endfunction()
 # T068: the group API exists, so the Phase 4 in-process tests are registered unconditionally
 nw_phase4_in_process_tests()
+
+# ---- Phase 5: the Bxdf takes per-point values (tasks.md T074 to T089) -------------------------------------------------------------------------------
+# Red-first: the four programs lived in the red block until T086 moved them out. They link the shading library and read a tree consumer's trees in-process
+# (bxdf_net_support.h); the test shaders are the Phase 4 nodes. Labels: networks plus bxdf and closures (the Bxdf and closure suites run them too).
+function(nw_phase5_tests)
+    nw_executable(test_bxdf_trees test_bxdf_trees.cpp)
+    nw_test(NetworkBxdf_PerPointTrees_rslo test_bxdf_trees LABELS "bxdf;closures" TIMEOUT 300 ARGS PerPointTrees rslo)
+    if(OPENRENDER_HAVE_LLVM)
+        nw_test(NetworkBxdf_PerPointTrees_slo test_bxdf_trees LABELS "bxdf;closures" TIMEOUT 300 ARGS PerPointTrees slo)
+        nw_test(NetworkBxdf_FormatsHashEqual test_bxdf_trees LABELS "bxdf;closures" TIMEOUT 600 ARGS FormatsHashEqual)
+    endif()
+    nw_test(NetworkBxdf_NoReferenceTreesUnchanged test_bxdf_trees LABELS "bxdf;closures" ARGS NoReferenceTrees)
+    nw_test(NetworkBxdf_ColorSamplesLiteralOnly test_bxdf_trees LABELS "bxdf;closures" ARGS ColorSamples)
+    nw_test(Network_Scope_PreWorldBxdfWithReferencesKept test_bxdf_trees LABELS "bxdf;state" ARGS PreWorld)
+    nw_test(NetworkBxdf_NodesRunOncePerBatch test_bxdf_trees LABELS "bxdf;closures" ARGS NodesOncePerBatch)
+
+    nw_executable(test_bxdf_clamp test_bxdf_clamp.cpp)
+    foreach(spec "ClampOncePerFrame:NetworkBxdf_ClampOncePerFrame" "ClampOncePerFrameIor:NetworkBxdf_ClampOncePerFrame_Ior" "IorExclusiveMin:NetworkBxdf_IorExclusiveMin")
+        string(REPLACE ":" ";" parts ${spec})
+        list(GET parts 0 section)
+        list(GET parts 1 tname)
+        nw_test(${tname} test_bxdf_clamp LABELS "bxdf;closures" ARGS ${section})
+    endforeach()
+
+    nw_executable(test_bxdf_refusals test_bxdf_refusals.cpp)
+    nw_test(NetworkBxdf_Refusals test_bxdf_refusals LABELS "bxdf;closures" ARGS Refusals)
+    nw_test(NetworkBxdf_StatementOwnsItsValues test_bxdf_refusals LABELS "bxdf;closures" ARGS OwnsValues)
+
+    nw_executable(test_bxdf_ir026 test_bxdf_ir026.cpp)
+    nw_test(NetworkBxdf_NoConsumerIR026Identity test_bxdf_ir026 LABELS "bxdf;closures;shading_parity" TIMEOUT 600 ARGS NoConsumer)
+    nw_test(NetworkBxdf_ModesNotGated test_bxdf_ir026 LABELS "bxdf;closures;closuremode" TIMEOUT 300 ARGS ModesNotGated)
+    nw_test(Network_UsedParameters_BxdfConsumerOnly test_bxdf_ir026 LABELS "bxdf;closures;state" ARGS UsedParameters)
+endfunction()
+# T086: the Bxdf interface and the network exist, so the Phase 5 programs are registered unconditionally
+nw_phase5_tests()

@@ -32,6 +32,7 @@
 
 #include "common/memory.h"
 #include "common/variable.h" // EVariableType
+#include "libshader/closures/bxdfInstance.h" // SBxdfConnection
 #include "shader.h" // CShaderInstance: the base of CShaderGroup
 #include "shaderNetwork.h"
 #include "shadingSystem.h"
@@ -110,6 +111,19 @@ namespace openrender::shading {
             std::string statement, handle;
             Failure failed;
     };
+
+    // A reference parameter of a Bxdf statement after the split: "<handle>:<output>" feeding the table parameter `parameter`, declared as `declaredType`
+    struct SBxdfReference {
+            std::string handle, output, parameter;
+            EVariableType declaredType;
+    };
+
+    // Spec 034 (contracts/bxdf-1.1.md, reference-parameters.md rows 6 to 13): resolve a Bxdf statement's references against `table` and the pattern table of
+    // `attributes`, in the statement's order, and assemble the network of the nodes they read (a network with no terminal: its connections feed the Bxdf's own
+    // parameters, per point). Returns false with one diagnostic and nothing built on the first failure. `at` names the statement for the diagnostics. The
+    // connections carry no warnKey: the caller (which knows the instance) sets it
+    bool buildBxdfNetwork(const OrBxdfTable &table, const std::string &at, CAttributes *attributes, const std::vector<SBxdfReference> &references,
+                          std::shared_ptr<const CShaderNetwork> &network, std::vector<SBxdfConnection> &connections);
 
     // The terminal of a group, or the instance itself (a plain instance is a group of one layer)
     CShaderInstance *terminalOf(CShaderInstance *instance);

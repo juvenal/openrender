@@ -14,11 +14,12 @@
  *   Types       Network_Refusal_Resolve_Types      row 12: float into color and point, point into vector, matrix into color, refused naming both types
  *   Uniform     Network_Refusal_Resolve_Uniform    row 13: a varying output into a uniform parameter ("must be declared varying")
  *   Interim     Network_Refusal_Resolve_Interim    a connection that passes every check is accepted since Phase 4 (a group is bound, a node with references is defined); a
- *                                                  Bxdf with a reference is still refused with the interim CODE_INCAPABLE until Phase 5 (amended 2026-12-05 at implement,
- *                                                  T064: the interim refusal of the other three statements is removed)
+ *                                                  Bxdf with a reference binds a network since Phase 5 (amended 2026-12-05 at implement, T064 and T083: the interim refusal of
+ *                                                  the four statements is removed)
  *
  * Red on the starting code: the core does not check a reference (Surface and Displacement pass the parameter on, Pattern is ignored).
  */
+#include "bxdfInstance.h"
 #include "nw_support.h"
 #include "shaderGroup.h"
 
@@ -149,8 +150,16 @@ namespace {
             NW_CHECK(diags().empty());
             NW_CHECK(dynamic_cast<CShaderGroup *>(node("n1")) != nullptr);
         }
-        // the Bxdf waits for Phase 5
-        expectRefused("valid, bxdf", kNodes, "Bxdf \"diffuse\" \"reference float x\" [\"a:f\"]\n", "not available yet", RIE_INCAPABLE);
+        // and so does a Bxdf, since Phase 5 (amended 2026-12-05 at implement, T083: this case pinned the interim refusal of the Bxdf statement)
+        {
+            Session s;
+            s.rib(kNodes);
+            diags().clear();
+            s.rib("Bxdf \"diffuse\" \"reference float Kd\" [\"a:f\"]\n");
+            NW_CHECK(diags().empty());
+            const openrender::shading::CBxdfInstance *b = openrender::shading::bxdfInstanceOf(attrs()->bxdf());
+            NW_CHECK(b != nullptr && b->network != nullptr && b->connections.size() == 1);
+        }
     }
 
 } // namespace

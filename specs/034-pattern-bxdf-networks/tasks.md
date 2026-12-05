@@ -396,51 +396,51 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 
 ### Tests first
 
-- [ ] T074 [US3] Change the expectations of `tests/closures/bxdf_layout_c17.c` and `tests/closures/test_bxdf_layout.cpp` (`Bxdf_Layout_C17`, `Bxdf_Layout_*`) to the 1.1.0 layout: the offsets of `connectable` and `buildPoint`
+- [X] T074 [US3] Change the expectations of `tests/closures/bxdf_layout_c17.c` and `tests/closures/test_bxdf_layout.cpp` (`Bxdf_Layout_C17`, `Bxdf_Layout_*`) to the 1.1.0 layout: the offsets of `connectable` and `buildPoint`
   after `build`, the table size, `OR_BXDF_ABI_VERSION` 1.1.0 and the guard `structSize >= offsetof(OrBxdfTable, buildPoint) + sizeof(buildPoint)`. **Rests on spec.md FR-014 and contracts/bxdf-1.1.md (plan
   decision R11, with O-2 for the exclusive minimum, approved 2026-12-03).** `OrBxdfParam` and `OrBxdfPoint` offsets must be unchanged (an assertion). Not disabled, no threshold; the diff goes to the checkpoint report. **Third expectation change, same approval basis (the version step
   of FR-014):** the newer-minor case of `tests/closures/test_bxdf_registry.cpp` (`p4_newer_minor`, `OR_ABI_VERSION(1, 1, 0)`, "a newer MINOR of the supported MAJOR loads with a warning") uses
   `OR_ABI_VERSION(1, 2, 0)`, because the host is 1.1.0 from T080 and a 1.1.0 table is no longer newer; the case's assertions are otherwise unchanged and it is not disabled. Its diff goes to the report
   with the other two, and `validation.md` records all three.
-- [ ] T075 [P] [US3] `tests/networks/test_bxdf_trees.cpp` with the test consumer (`tests/closures/bxdf_support.h`, `bxdf_tree_support.h`): `NetworkBxdf_PerPointTrees_rslo` and `_slo` (a connected float and a connected colour
+- [X] T075 [P] [US3] `tests/networks/test_bxdf_trees.cpp` with the test consumer (`tests/closures/bxdf_support.h`, `bxdf_tree_support.h`): `NetworkBxdf_PerPointTrees_rslo` and `_slo` (a connected float and a connected colour
   of each built-in: the tree's weight or parameter block holds the node's closed-form value at each point, US3.1), `NetworkBxdf_FormatsHashEqual` (the trees hash-identical across `.rslo`, `.slo` and mixed, and across
   1, 2 and 4 threads: SC-006), `NetworkBxdf_NoReferenceTreesUnchanged` (US3.2: byte for byte the starting trees; green on arrival), `NetworkBxdf_ColorSamplesLiteralOnly` (O-3: a literal colour is converted by
   `ColorSamples`, a connected colour is used exactly as computed), `Network_Scope_PreWorldBxdfWithReferencesKept` (M6: a pre-world `Bxdf` with references is kept through `WorldBegin` with its network) and
   `NetworkBxdf_NodesRunOncePerBatch` (FR-015: with a consumer installed the observer counts each node once per batch, before the trees are built).
-- [ ] T076 [P] [US3] `tests/networks/test_bxdf_clamp.cpp`: `NetworkBxdf_ClampOncePerFrame` (a connected value outside `[minValue, maxValue]` at several points is clamped as a literal is and one `CODE_RANGE`
+- [X] T076 [P] [US3] `tests/networks/test_bxdf_clamp.cpp`: `NetworkBxdf_ClampOncePerFrame` (a connected value outside `[minValue, maxValue]` at several points is clamped as a literal is and one `CODE_RANGE`
   warning is given per (Bxdf, parameter) per frame, key `SBxdfConnection.warnKey`), `NetworkBxdf_ClampOncePerFrame_Ior` (`ior` is `OR_BXDF_REFUSE` for a literal and clamps per point when connected: the frame is
   never refused, Q5), `NetworkBxdf_IorExclusiveMin` (O-2: data-model.md `SBxdfConnection.exclusiveMin` and `OrBxdfTable.connectable`: a value at or below 0 becomes `nextafterf(0, 1)`; `create` still refuses a literal 0).
-- [ ] T077 [P] [US3] `tests/networks/test_bxdf_refusals.cpp`: `NetworkBxdf_Refusals` (a 1.0.0 table with a smaller `structSize`, a table with a NULL `buildPoint`, `connectable[p] == 0`, an `OR_BXDF_INT` and an
+- [X] T077 [P] [US3] `tests/networks/test_bxdf_refusals.cpp`: `NetworkBxdf_Refusals` (a 1.0.0 table with a smaller `structSize`, a table with a NULL `buildPoint`, `connectable[p] == 0`, an `OR_BXDF_INT` and an
   `OR_BXDF_STRING` parameter, the type pairs of R9: each `CODE_INCAPABLE` or `CODE_BADTOKEN` per contracts/reference-parameters.md rows 10 to 13, the statement refused, nothing bound, no key), and
   `NetworkBxdf_StatementOwnsItsValues` (the strings and numbers `RiBxdfV` keeps are copies: a later statement rewinds the RIB parser's arena, gotcha 40; data-model.md `CBxdfInstance.numbers`,
   `CBxdfInstance.strings`, `CBxdfInstance.stringPointers`, `CBxdfInstance.values`).
-- [ ] T078 [P] [US3] `tests/networks/test_bxdf_ir026.cpp`: `NetworkBxdf_NoConsumerIR026Identity` (US3.4, FR-015, K-4: with no consumer the scene with `reference` parameters renders the same image as without them, on reyes,
+- [X] T078 [P] [US3] `tests/networks/test_bxdf_ir026.cpp`: `NetworkBxdf_NoConsumerIR026Identity` (US3.4, FR-015, K-4: with no consumer the scene with `reference` parameters renders the same image as without them, on reyes,
   zbuffer and raytrace and both formats, and no node runs: the observer count is 0), `NetworkBxdf_ModesNotGated` (US3.5: under `closuremode` `both` and `closures` with a consumer the nodes run and are not suppressed by the
   surface step's gate while their own light loops see no light), `Network_UsedParameters_BxdfConsumerOnly` (the network's bits are in `usedShaderParameters` only when `defaultClosureConsumer() != nullptr`: R12; with none
   the answer equals the same Bxdf without references, so the frame's static-for-shading decision is unchanged).
-- [ ] T079 Red evidence (the red-option configure and reconfigure as in T026, through `cpujob`): build the red executables, run `-R 'NetworkBxdf_|Network_UsedParameters_BxdfConsumerOnly|Network_Scope_PreWorldBxdf|Bxdf_Layout|Bxdf_Registry'`. Expected red: all but the characterisation halves; record each.
+- [X] T079 Red evidence (the red-option configure and reconfigure as in T026, through `cpujob`): build the red executables, run `-R 'NetworkBxdf_|Network_UsedParameters_BxdfConsumerOnly|Network_Scope_PreWorldBxdf|Bxdf_Layout|Bxdf_Registry'`. Expected red: all but the characterisation halves; record each.
 
 ### Implementation
 
-- [ ] T080 [US3] `src/libshader/closures/bxdfAbi.h` (strict C17): `OR_BXDF_ABI_VERSION` 1.1.0, the trailing members `connectable` (0, 1, 2) and `buildPoint` as in contracts/bxdf-1.1.md, and the history row `| 1.1.0 | Spec 034. ... |`
+- [X] T080 [US3] `src/libshader/closures/bxdfAbi.h` (strict C17): `OR_BXDF_ABI_VERSION` 1.1.0, the trailing members `connectable` (0, 1, 2) and `buildPoint` as in contracts/bxdf-1.1.md, and the history row `| 1.1.0 | Spec 034. ... |`
   (the header's table is the single source of the numbers). `Bxdf_Layout_C17` compiles it as C.
-- [ ] T081 [US3] `src/libshader/closures/builtinBxdfs.cpp`: the four built-ins set `structSize = sizeof(OrBxdfTable)`, `connectable` 1 for every float and colour parameter and 2 for `dielectric`'s `ior`
+- [X] T081 [US3] `src/libshader/closures/builtinBxdfs.cpp`: the four built-ins set `structSize = sizeof(OrBxdfTable)`, `connectable` 1 for every float and colour parameter and 2 for `dielectric`'s `ior`
   (`OrBxdfTable.connectable`), and a `buildPoint` that assembles the same private data from `values` and calls the same lobe functions as `build`, so equal values give bit-identical trees.
-- [ ] T082 [US3] `src/libshader/closures/bxdfInstance.h`: `CBxdfInstance` gains `network` (null without references), `connections` (data-model.md `SBxdfConnection.param`, `.sourceLayer`, `.sourceEntry`,
+- [X] T082 [US3] `src/libshader/closures/bxdfInstance.h`: `CBxdfInstance` gains `network` (null without references), `connections` (data-model.md `SBxdfConnection.param`, `.sourceLayer`, `.sourceEntry`,
   `.sourceUniform`, `.numFloats`, `.exclusiveMin`, `.warnKey`) and the owned value copies (`numbers`, `strings`, `stringPointers`, `values`), filled only when the statement has references.
-- [ ] T083 [US3] `buildBxdfNetwork(table, attributes, refs, connections)` (in `shaderGroup.{h,cpp}` or `shaderNetwork.cpp`): checks rows 6 to 13 against the table (a `OR_BXDF_COLOR` parameter counts as `color`, `OR_BXDF_FLOAT` as
+- [X] T083 [US3] `buildBxdfNetwork(table, attributes, refs, connections)` (in `shaderGroup.{h,cpp}` or `shaderNetwork.cpp`): checks rows 6 to 13 against the table (a `OR_BXDF_COLOR` parameter counts as `color`, `OR_BXDF_FLOAT` as
   `float`; `connectable == 0` refuses), assembles the network with `T = nullptr` as in contracts/shader-group.md, and returns `nullptr` with the diagnostic on refusal. `CRendererContext::RiBxdfV` (steps 2a, 3a, 5 of
   contracts/bxdf-1.1.md) calls it, copies the statement's typed values out of the arena, and the interim refusal of T049 is deleted; the statement still never calls `takeInstanceKey()`.
-- [ ] T084 [US3] `src/libshader/closures/closureStep.cpp` `runBxdfStep`: `runShaderNetwork(*network, nullptr)` before the build loop, per real point the merged value list, the clamp per channel to `[minValue, maxValue]` for
+- [X] T084 [US3] `src/libshader/closures/closureStep.cpp` `runBxdfStep`: `runShaderNetwork(*network, nullptr)` before the build loop, per real point the merged value list, the clamp per channel to `[minValue, maxValue]` for
   `CLAMP` and `REFUSE` parameters alike, `exclusiveMin` to `nextafterf(minValue, +inf)`, the `CODE_RANGE` warning through `ClosureFrame::firstInFrame(warnKey)`, `table->buildPoint`; a Bxdf with no connection
   calls `build` exactly as today. `planSurfaceStep` is unchanged (no consumer: IR-026's plan, the network never runs). `src/libshader/shading/shaderParameters.cpp`: the Bxdf network's `usedParameters` are ORed in only
   when `CShadingContext::defaultClosureConsumer() != nullptr`, next to the existing `PARAMETER_CS | PARAMETER_OS` term.
-- [ ] T085 The two documents `Closure_DocPaths` reads change with the header, in this phase and not in Phase 7, or the check is red at this checkpoint: `DEVNOTES_DETAILS/CLOSURES.md` states "Bxdf interface version 1.1.0"
+- [X] T085 The two documents `Closure_DocPaths` reads change with the header, in this phase and not in Phase 7, or the check is red at this checkpoint: `DEVNOTES_DETAILS/CLOSURES.md` states "Bxdf interface version 1.1.0"
   (one line; its other prose waits for Phase 7) and `docs/site/content/manual/reference/closures.md` (the version row), so that `Closure_DocPaths` compares equal with `OR_BXDF_ABI_VERSION`.
-- [ ] T086 Move the Phase 5 tests out of the red block, build, run `-L 'networks|bxdf|closures|closuremode'` at `-j4`: green, `Closure_DocPaths` and `Bxdf_Layout_*` included.
-- [ ] T087 Regression and early identity: `-L 'shading_system|shading_parity|state|link|architecture|smallscale'`, the key tests by name, and **(LONG)** the sampled oracle again (T070's command, `--sample 120`).
-- [ ] T088 Architecture: `~/.claude/bin/cpujob s034-arch5 ctest --test-dir build -L architecture -j4 --output-on-failure` (closures stay inside Shading; nothing new).
-- [ ] T089 Stage, record evidence (including the `Bxdf_Layout_*` diff and its approval), report, stop.
+- [X] T086 Move the Phase 5 tests out of the red block, build, run `-L 'networks|bxdf|closures|closuremode'` at `-j4`: green, `Closure_DocPaths` and `Bxdf_Layout_*` included.
+- [X] T087 Regression and early identity: `-L 'shading_system|shading_parity|state|link|architecture|smallscale'`, the key tests by name, and **(LONG)** the sampled oracle again (T070's command, `--sample 120`).
+- [X] T088 Architecture: `~/.claude/bin/cpujob s034-arch5 ctest --test-dir build -L architecture -j4 --output-on-failure` (closures stay inside Shading; nothing new).
+- [X] T089 Stage, record evidence (including the `Bxdf_Layout_*` diff and its approval), report, stop.
 
 **Checkpoint**: a Bxdf's parameters come from patterns; per-point trees match the closed forms on both formats; no consumer means IR-026 exactly as before; Bxdf interface 1.1.0.
 

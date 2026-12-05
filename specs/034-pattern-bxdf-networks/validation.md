@@ -490,6 +490,55 @@ Findings of this phase:
   `Network_Scope_InstanceAndArchiveKeepGroup` covers the group an object holds (bound before `ObjectBegin`, kept after the node's scope ended, released with the session). Amended in tasks.md T057 with the dated note.
 - **F9 (a pre-existing JIT quirk found by `Network_Isolation_EveryGlobal`, handled in the scratch copy, not fixed).** The renderer declares `ncomps` (and `dtime`) as `global uniform float`, but the compiler lets a shader read `ncomps` as a varying one (`SLC_FLOAT`, no `SLC_UNIFORM`), and a `.slo` module then reads one value per point from a four-byte buffer: the reads past it return whatever follows
   the allocation (zero in the real batch by luck, other bytes in a fresh scratch copy: 384 pixels differed by 1.8e-6 in the `.slo` pair only, `.rslo` equal). The scratch copy of a global is therefore sized for `numVertices` points whatever the container and zero-filled past the declared data, which is deterministic and equals what the plain batch reads. The out-of-bounds read of a plain `.slo` shader is
-  the older defect; not filed by this phase (to search the tracker before filing: `gh issue list --search ncomps`).
+  the older defect, filed by the maintainer as **GitHub #296** (2026-12-05).
 - **F10.** `Network_Isolation_GlobalList` and `Network_PrimvarsBindTerminal_Live` passed on the starting code (a static guard of the shader text and the control of the primitive-variable probes): reported with the red evidence, neither is a defect.
 - T071, Linux (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034`, sync 6353 files verified, remote `cpujob -j2`; `free -m` before the test job in `build/p4-lx-free.txt` on the host: 2.2 GB free, 3.2 GB available): build **exit 0, no warning** (`build/p4-lx-build.log`); `ctest -L 'networks|architecture' -j2` **199 of 199** (`build/p4-lx-run.log`).
+
+## 15. Phase 5 evidence
+
+### Phase 5 red evidence on the starting code (T079; configure `-DOPENRENDER_034_RED_TESTS=ON`, `cpujob s034-p5-cfg`, jobs through `build/p2-gate.sh` at the 512 MB gate; logs in `build/p4/p5-*`)
+
+Built alone (`build/p4/p5-red-build.sh`, `s034-p5-red-b`):
+
+| Executable | Result | First error |
+|---|---|---|
+| `test_bxdf_layout` (`Bxdf_Layout`, T074) | does not compile | `bxdf_layout_c17.c:10:16: error: static assertion failed ... OR_ABI_VERSION(1, 1, 0)` and `:14:16 ... sizeof(struct OrBxdfTable) == 72` |
+| `test_bxdf_trees` (7 tests) | does not compile | `test_bxdf_trees.cpp:169:47: error: no member named 'network' in 'openrender::shading::CBxdfInstance'` |
+| `test_bxdf_refusals` (2 tests) | does not compile | `test_bxdf_refusals.cpp:45:49: error: no member named 'buildPoint' in 'OrBxdfTable'` |
+| `test_bxdf_clamp` (3), `test_bxdf_ir026` (3), `test_bxdf_registry` | compile | their red evidence is a failing run, below |
+
+`ctest -R 'NetworkBxdf_ClampOncePerFrame|NetworkBxdf_IorExclusiveMin|NetworkBxdf_NoConsumerIR026Identity|NetworkBxdf_ModesNotGated|Network_UsedParameters_BxdfConsumerOnly|Bxdf_Registry' -j4` (`build/p4/p5-red-run.log`): **10 tests, 6 failed, 4 passed**, each failure the interim refusal of a Bxdf with a reference
+(`errors() == 0` fails, no point is ever delivered, no clamp warning): `NetworkBxdf_ClampOncePerFrame` (`test_bxdf_clamp.cpp:27: CHECK failed: r.errors() == 0 && r.points.size() > 100`), `NetworkBxdf_ClampOncePerFrame_Ior` (`:62`), `NetworkBxdf_IorExclusiveMin` (`:80`),
+`Network_UsedParameters_BxdfConsumerOnly` (`test_bxdf_ir026.cpp:74: CHECK failed: diags().empty()`), `NetworkBxdf_ModesNotGated` (`:52`), `NetworkBxdf_NoConsumerIR026Identity` (`:40`): **approved: as predicted.**
+The 4 that passed are the `Bxdf_Registry_*` tests, with the T074 third expectation change applied (`p4_newer_minor` at 1.2.0): a table of a newer MINOR than the 1.0.0 host loads with a warning, so the changed case is green on the starting code as well as after it, as the task says its other assertions are unchanged.
+The 8 tests of `test_bxdf_trees` and `test_bxdf_refusals` are red by build failure (their programs name the new members).
+
+### Phase 5 green and the other results (T080 to T088; configure OFF, every macOS job through `build/p2-gate.sh` at the 512 MB gate)
+
+What was built: `bxdfAbi.h` 1.1.0 (`connectable` and `buildPoint` after `build`, the history row, `offsetof(OrBxdfTable, buildPoint) + sizeof(buildPoint)` is the guard); the four built-ins set both (`connectable` 1 for every float and colour, 2 for `dielectric`'s `ior`; each `buildPoint` assembles the same private data
+from `values` on the stack and calls the same `*Build` function, so equal values give bit-identical trees); the registry's size rule is now `offsetof(build) + sizeof(build)` (a 1.0.0 table, which ends after `build`, still registers: before it demanded `sizeof(OrBxdfTable)`, which would have refused every 1.0.0
+table the moment the struct grew); `CBxdfInstance` gains `network`, `connections` (`SBxdfConnection`), `numbers`, `strings`, `stringPointers`, `values` (filled only for a statement with references); `buildBxdfNetwork` (in `shaderGroup.{h,cpp}`: rows 6 to 12 against the table, `CODE_INCAPABLE` for a table that cannot take a connection or an
+integer or string parameter, the colour and point-like pair accepted with one warning, the network assembled with no terminal, the nodes' closure shared with the builder's `assemble()`); `RiBxdfV` splits, reads the literals of the split, resolves, creates, and keeps owned copies of the statement's values; `runBxdfStep` runs the network once per batch, then per
+point merges the statement's values with the nodes' (clamped per channel, `ior` too, exclusive minimum to `nextafterf(min, +inf)`, one `CODE_RANGE` warning per (Bxdf, parameter) per frame through `ClosureFrame::firstInFrame(warnKey)`) and calls `buildPoint`; a Bxdf with no connection calls `build` exactly as before;
+`usedShaderParameters()` ORs the network's bits only with a consumer installed. `kRendererServicesVersion` stays 2.8.0; no `.rslo`/`.slo` format or `op_*` step; `planSurfaceStep` is unchanged.
+
+Results:
+- `ctest -L 'networks|bxdf|closures|closuremode' -j4` (`s034-p5-t3`, `build/p4/p5-green2.log`): **293 of 293** (the 293 include `Bxdf_Layout`, `Bxdf_Registry_*` and `Closure_DocPaths`). Before it, one green run failed 3 on my tests (below).
+- T087, the regression set `-L 'networks|bxdf|closures|closuremode|shading_system|shading_parity|state|link|architecture|smallscale'` after the final formatting build (`s034-p5-final`, `build/p4/p5-final-run.log`): **1166 of 1166**; the key tests by name (`LightKey_NoLeakAcrossFailedLight`, `Bxdf_NoKey`, `Bxdf_Refusals` and kin) are inside it and pass.
+- T087, the sampled oracle again (`--check start-034 --case A --sample 120 --jobs 2`, `build/p4/p5-oracle-run.log`): **120 renders, 0 differing**.
+- T088, `-L architecture`: 47 of 47 (inside the 1166 above); no allowlist line and no `metrics-baseline.txt` line touched.
+
+The three expectation changes of T074 (approval basis: spec.md FR-014 and contracts/bxdf-1.1.md, plan decision R11 with O-2, approved 2026-12-03; no test disabled, no threshold moved):
+1. `Bxdf_Layout` (`tests/closures/test_bxdf_layout.cpp`): `sizeof(OrBxdfTable) == 56` became `72`, and the new offsets `connectable == 56`, `buildPoint == 64`, with the assertion that the two end the table; `OR_BXDF_ABI_VERSION == OR_ABI_VERSION(1, 0, 0)` became `(1, 1, 0)`; the `OrBxdfParam` (48 bytes, offsets 12, 32, 40) and `OrBxdfPoint` (108 bytes, offsets 84, 96) assertions are untouched.
+2. `Bxdf_Layout_C17` (`tests/closures/bxdf_layout_c17.c`): the same three changes in strict C17, two new reporting functions (`bx_c17_offsetof_table_connectable`, `..._buildPoint`) that the C++ side compares.
+3. `Bxdf_Registry_Registration` (`tests/closures/test_bxdf_registry.cpp`): `p4_newer_minor` is `OR_ABI_VERSION(1, 2, 0)` (the host is 1.1.0); its assertions are otherwise unchanged. It passes on the starting tree too (the host was 1.0.0 there), so it is not red evidence.
+Beyond the three, one more Phase 3 expectation changed, as T083 deletes the interim refusal it pinned: `Network_Refusal_Resolve_Interim`'s last case (`Bxdf "diffuse" "reference float x" ["a:f"]`, a statement that is also a valid connection of nothing: `x` is no parameter of `diffuse`) now has the valid form `"reference float Kd"` and asserts that a network is bound with no diagnostic.
+
+Findings and test-authoring notes of this phase:
+- **F11 (T085).** The Hugo page `docs/site/content/manual/reference/closures.md` has no version row (it states no Bxdf interface version at all); `Closure_DocPaths` reads only `DEVNOTES_DETAILS/CLOSURES.md` for it, so the phase edits that one line (1.0.0 to 1.1.0 and its meaning). The page's other prose waits for Phase 7.
+- A closed form of 0 gives a tree with no lobe: `closureFlatten` drops a zero weight, so at u = 0 (where `s = 0`) a Bxdf whose `Kd`, `Ks` and the like are `s` has an empty lobe list; `NetworkBxdf_PerPointTrees_*` accepts that and nothing else at those 72 points.
+- Two of my first versions were wrong, not the code: the per-point test expected a lobe where the weight is 0 (above), and `Network_Refusal_Resolve_Interim` named a parameter `x` that `diffuse` does not have (the new row 8 check refuses it, correctly).
+- `NetworkBxdf_FormatsHashEqual` (`.rslo`, `.slo`, a mix, 1, 2 and 4 threads on reyes and on per-hit raytrace): the trees are bit for bit equal.
+- Last macOS run after the final include fix (`s034-p5-t4`, `build/p4/p5-green3.log`): `-L 'networks|bxdf|closures|closuremode|architecture'` **340 of 340** (the 1166 of the broader set above ran before the one-line include change, which touches two test files only).
+- Linux (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034`, sync 6358 files verified, remote `cpujob -j2`): the first build failed on a missing `#include <functional>` in `bxdf_net_support.h` and `test_bxdf_trees.cpp` (clang had it transitively, GCC does not: fixed in the source, gotcha 4a's class); after the fix the build is **exit 0, no warning** and `-L 'networks|bxdf|closures|closuremode|architecture' -j2` is **340 of 340**.
+  (One sync and one remote job were lost to a transient `Can't assign requested address` on the ssh connection and re-run; nothing was run on a stale tree: the second run printed `grep -c 'include <functional>'` = 1 on the host before building.)
