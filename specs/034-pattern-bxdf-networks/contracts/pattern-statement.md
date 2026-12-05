@@ -51,8 +51,8 @@ forwards to `renderMan->RiPatternV(name, handle, n, tokens, params)`.
 The node takes exactly one instance key, in `ShadingSystem::bind()` (FR-008). `pendingInstanceKey` is never set by `Pattern` (its handle is not a light handle), so
 a following light computes its own key (US4.6).
 
-Inherited, not changed (FR-021): the key is the statement's ordinal, and `RiWorldBegin` resets the ordinal to 0 when there is no `FrameBegin`, so a pre-world node and the first world shader
-share ordinal 0 and an instance key (a pre-world `Displacement` does the same today). `Network_Keys_PreWorldSharesOrdinal` pins it; tasks.md T113 drafts an issue for the maintainer.
+Inherited, not changed (FR-021): the key is the statement's ordinal, and `RiWorldBegin` resets the ordinal to 0 when there is no `FrameBegin`, so a pre-world node and the world's default surface
+(bound by `RiWorldBegin` next) share ordinal 0 and an instance key (corrected 2026-12-05 at implement: measured, a pre-world node shares ordinal 0 with the world's default surface, not with the first user shader) (a pre-world `Displacement` does the same today). `Network_Keys_PreWorldSharesOrdinal` pins it; tasks.md T113 drafts an issue for the maintainer.
 
 ## Python and Lua (`src/python/prman.py`, `src/lua/prman.lua`)
 

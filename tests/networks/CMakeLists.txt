@@ -164,7 +164,7 @@ endfunction()
 foreach(_nw_name
         nw_s nw_square nw_scale nw_two nw_uniform nw_time nw_random nw_color nw_point nw_matrix nw_aov            # nodes
         nw_globals nw_light nw_disp nw_atmos nw_imager                                                              # isolation and non-surface nodes
-        nw_surface_f nw_surface_c nw_surface_m nw_surface_uniform nw_surface_point nw_surface_deriv                # consumers
+        nw_surface_f nw_surface_c nw_surface_m nw_surface_uniform nw_surface_point nw_surface_deriv nw_surface_array # consumers
         nw_surface_local nw_displace nw_displace_local)
     nw_shader(${_nw_name})
 endforeach()
@@ -261,8 +261,40 @@ add_test(NAME Pattern_PreviewIgnores COMMAND test_pattern_preview ${CMAKE_CURREN
 set_tests_properties(Pattern_PreviewIgnores PROPERTIES TIMEOUT 60 LABELS "networks;preview"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" ENVIRONMENT "${NW_ENV}")
 
-# ---- red-first tests (Phase 3 onward) ----------------------------------------------------------------------------------------------
+# ---- Phase 3: scope, the split and the refusals -----------------------------------------------------------------------------------------
+# Red-first (tasks.md T040 to T046): they were defined inside the red block until T050 moved them out. Every program is in-process (a renderer session read
+# through the archive reader).
+nw_executable(test_pattern_scope test_pattern_scope.cpp)
+foreach(section Exit RedefineReplaces NestedShadows BeforeWorldBegin PreWorldBxdfAndDisplacementKept PreWorldSurfaceKept)
+    nw_test(Pattern_Scope_${section} test_pattern_scope LABELS state ARGS ${section})
+endforeach()
+nw_test(Pattern_NetClient test_pattern_scope LABELS state ARGS NetClient)
+
+nw_executable(test_refusal_split test_refusal_split.cpp)
+foreach(section Type Array OneString Form Twice)
+    nw_test(Network_Refusal_Split_${section} test_refusal_split LABELS scene_interface ARGS ${section})
+endforeach()
+nw_test(Network_Refusal_EmptyHandle test_refusal_split LABELS scene_interface ARGS EmptyHandle)
+nw_test(Network_Refusal_BadHandle test_refusal_split LABELS scene_interface ARGS BadHandle)
+nw_test(Network_Refusal_MissingName test_refusal_split LABELS scene_interface ARGS MissingName)
+
+nw_executable(test_refusal_resolve test_refusal_resolve.cpp)
+foreach(section Handle Output Parameter Declared Types Uniform Interim)
+    nw_test(Network_Refusal_Resolve_${section} test_refusal_resolve LABELS scene_interface ARGS ${section})
+endforeach()
+
+nw_executable(test_refusal_types test_refusal_types.cpp)
+foreach(section Light AreaLight Atmosphere Interior Exterior Imager NodeType Aov ObjectBlock NotFound)
+    nw_test(Network_Refusal_ShaderType_${section} test_refusal_types LABELS scene_interface ARGS ${section})
+endforeach()
+
+nw_executable(test_keys test_keys.cpp)
+foreach(section FailedPatternThenLight OnePerNode RefusedTakesNone PreWorldSharesOrdinal)
+    nw_test(Network_Keys_${section} test_keys LABELS state ARGS ${section})
+endforeach()
+
+# ---- red-first tests (Phase 4 onward) ----------------------------------------------------------------------------------------------
 # A test that cannot compile yet is defined here, in its own executable; the task that creates its API moves it out of the block.
-# Nothing is behind the option after Phase 2: T030 and T035 moved every test of this phase out.
+# Nothing is behind the option after Phase 3: T030, T035 and T050 moved every test of Phases 2 and 3 out.
 if(OPENRENDER_034_RED_TESTS)
 endif()

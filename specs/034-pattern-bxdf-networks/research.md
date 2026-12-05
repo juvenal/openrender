@@ -288,7 +288,7 @@ everyday set run in the spec's own tree over ssh (project memory "GCC 13 -Werror
 of node runs is fixed by the group (R10). Instance keys of nodes come from the statement order (the core's `shaderOrdinal`), so `-P:N` servers, which parse the RIB
 themselves, take the same keys. A node's identity is therefore its statement ordinal: a shader added after the node does not move it, a shader added before does (US5.3 says "draws", not "ordinal").
 **Inherited and not changed (analyze M2, 2026-12-04):** `RiWorldBegin` resets `shaderOrdinal` to 0 when there is no `FrameBegin` (`currentOptions->frame < 0`), so a pre-world `Pattern` node takes
-ordinal 0 and the first world shader takes ordinal 0 again, hence the same key and correlated `random()`/noise streams; a pre-world `Displacement` already does this. With a `FrameBegin` the ordinals
+ordinal 0 and the world's default surface takes ordinal 0 again (the first user shader gets 2) (corrected 2026-12-05 at implement: measured, a pre-world node shares ordinal 0 with the world's default surface, not with the first user shader), hence the same key and correlated `random()`/noise streams; a pre-world `Displacement` already does this. With a `FrameBegin` the ordinals
 continue. A fix would move the keys of existing scenes (FR-021), so 034 pins it with `Network_Keys_PreWorldSharesOrdinal` and drafts an issue (T113). The sweep entries (R18) run at the default configurations (`-t:1`, default, `-t:2`, `-t:4`, `-P:2`).
 
 ### R18. Test and scene inventory (counts are targets; tasks.md fixes them)

@@ -20,8 +20,15 @@
  *   the Ri calls drive them.
  *
  *   State never interprets a node (FR-015) and writes no diagnostic: lookup()
- *   of an undefined handle simply returns nullptr. Nothing in spec 025
- *   consumes the table.
+ *   of an undefined handle simply returns nullptr. Spec 034 consumes the table:
+ *   the renderer core's Pattern statement defines a node under its handle in
+ *   the current block, and a reference parameter of Pattern, Bxdf, Surface or
+ *   Displacement looks the handle up in the block it is read in, so a
+ *   redefinition replaces the entry in place (a group built earlier holds its
+ *   own reference to the node it resolved), an inner definition shadows the
+ *   outer one until its block ends, and a pre-world definition is kept
+ *   through WorldBegin as a Bxdf is. Spec 025's note that spec 034 must
+ *   revisit these rules is closed: they hold as written.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>

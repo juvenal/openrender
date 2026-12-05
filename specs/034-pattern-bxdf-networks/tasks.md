@@ -245,58 +245,58 @@ exists only from Phase 4, and a valid connection must never be silently dropped.
 
 ### Tests first
 
-- [ ] T040 [P] [US1] `tests/networks/test_pattern_scope.cpp`: `Pattern_Scope_Exit` (US1.1: a node defined in `AttributeBegin` is not found after `AttributeEnd`, and an outer node of the same handle is again the one found),
+- [X] T040 [P] [US1] `tests/networks/test_pattern_scope.cpp`: `Pattern_Scope_Exit` (US1.1: a node defined in `AttributeBegin` is not found after `AttributeEnd`, and an outer node of the same handle is again the one found),
   `Pattern_Scope_RedefineReplaces` (a same-scope redefinition replaces the entry in place), `Pattern_Scope_NestedShadows` (spec 025's rules kept), `Pattern_Scope_BeforeWorldBegin` (a pre-world `Pattern` is kept
   through `WorldBegin`, as a `Bxdf` is, FR-003), `Pattern_NetClient` (a `-P:N` client returns without effect, FR-004, modelled on `tests/arealight/test_binding_noframe.cpp`), and the two cases of FR-003's last
   sentence that need no group: `Pattern_Scope_PreWorldBxdfAndDisplacementKept` (a pre-world `Bxdf` and a pre-world `Displacement` without references are still bound after `WorldBegin`: characterisation, green on
-  arrival) and `Pattern_Scope_PreWorldSurfaceDropped` (a pre-world `Surface` is replaced by the default surface at `WorldBegin`, as today: characterisation, green on arrival; its variant with references is T057's).
+  arrival) and `Pattern_Scope_PreWorldSurfaceKept` (a pre-world `Surface` is kept through `WorldBegin`, as today: characterisation, green on arrival; its variant with references is T057's) (corrected 2026-12-05 at implement: measured, a pre-world Surface is kept).
   Nodes without references only; the consumer-side cases of US1.2 and US1.3 need a group and are in Phase 4 (T057).
-- [ ] T041 [P] [US4] `tests/networks/test_refusal_split.cpp`: `Network_Refusal_Split_*`, one test per row 1 to 5 of contracts/reference-parameters.md "Split" (type outside the six, array, not exactly one string, no
+- [X] T041 [P] [US4] `tests/networks/test_refusal_split.cpp`: `Network_Refusal_Split_*`, one test per row 1 to 5 of contracts/reference-parameters.md "Split" (type outside the six, array, not exactly one string, no
   colon or empty handle or empty output with the split at the last colon, the same parameter twice as two references or as a reference and a literal: O-5) on all four statements, plus `Network_Refusal_EmptyHandle` and
   `Network_Refusal_MissingName`. Each asserts the diagnostic fragment, that the previous binding is unchanged, and that the instance-key sequence of the following statements is unchanged.
-- [ ] T042 [P] [US4] `tests/networks/test_refusal_resolve.cpp`: `Network_Refusal_Resolve_*`, rows 6 to 13 of contracts/reference-parameters.md and US1.4, US1.5, US4.1, US4.2: a handle never defined, defined in a closed scope,
+- [X] T042 [P] [US4] `tests/networks/test_refusal_resolve.cpp`: `Network_Refusal_Resolve_*`, rows 6 to 13 of contracts/reference-parameters.md and US1.4, US1.5, US4.1, US4.2: a handle never defined, defined in a closed scope,
   defined later, and US4.7's cycle cases (`Pattern "a" "a" "reference float x" ["a:f"]` with no earlier `a`: unresolved, never a separate error; with an earlier `a` the reference resolves to that earlier node,
   not to itself); an unknown output (the diagnostic lists the node's real outputs, or says it has none); a consumer parameter that does not exist, is an `output`, an array or `STORAGE_GLOBAL`; a declared type that
   differs from the parameter's; `float` into `color` and `point`, `point` into `vector`, `matrix` into `color` refused naming both types; a `varying` output into `nw_surface_uniform`'s `uniform` parameter refused saying it
   must be declared `varying`. Same three assertions per case (diagnostic, binding unchanged, keys unchanged). The accepted `color`/point-like pair needs a group and is in T057.
-- [ ] T043 [P] [US4] `tests/networks/test_refusal_types.cpp`: `Network_Refusal_ShaderType_*`: a `reference` given to `LightSource`, `AreaLightSource`, `Atmosphere`, `Interior`, `Exterior` and `Imager` is refused with
+- [X] T043 [P] [US4] `tests/networks/test_refusal_types.cpp`: `Network_Refusal_ShaderType_*`: a `reference` given to `LightSource`, `AreaLightSource`, `Atmosphere`, `Interior`, `Exterior` and `Imager` is refused with
   `CODE_INCAPABLE` naming the shader type (six tests), the lights' failure exit clears `pendingInstanceKey`; a `Pattern` naming a light, displacement, atmosphere or imager shader is refused naming the type;
   `nw_aov` is refused (R4) naming the parameter (each of the node-type and `nw_aov` refusals asserts the key sequence unchanged: the node rules run on the `find()` description before `bind()`, M1, T048);
   `Pattern` inside `ObjectBegin` is refused; a consumer or node shader that is not found behaves as today (the shading system's diagnostic; `Pattern` defines nothing).
-- [ ] T044 [P] [US4] `tests/networks/test_keys.cpp`: `Network_Keys_FailedPatternThenLight` (US4.6, the `LightKey_NoLeakAcrossFailedLight` rule extended: a failed `Pattern` then a good `LightSource` with a handle takes its own
+- [X] T044 [P] [US4] `tests/networks/test_keys.cpp`: `Network_Keys_FailedPatternThenLight` (US4.6, the `LightKey_NoLeakAcrossFailedLight` rule extended: a failed `Pattern` then a good `LightSource` with a handle takes its own
   key), `Network_Keys_OnePerNode` (a good `Pattern` takes exactly one key at its statement, FR-008; two nodes take two, in statement order), `Network_Keys_RefusedTakesNone` (every refusal class, the node-rule refusals included: a `Pattern` naming a light, displacement, atmosphere or imager
   shader and `nw_aov` take no key and leave the sequence of the following statements as it was: `node()` checks its rules before `bind()`), and `Network_Keys_PreWorldSharesOrdinal` (inherited behaviour,
-  pinned, not a requirement: with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0 (`rendererContext.cpp`), so a pre-world `Pattern` node takes ordinal 0 and the first world shader takes ordinal 0
-  again: the two instances carry the same key, as a pre-world `Displacement` and the first world shader do today; with a `FrameBegin` the ordinals continue and the keys differ. Green on arrival: a
-  characterisation, shown red by a scratch flip. Changing it would move every scene's keys, which FR-021 forbids; T113 drafts the issue). The existing `LightKey_*`, `Bxdf_NoKey` and
+  pinned, not a requirement: with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0 (`rendererContext.cpp`), so a pre-world `Pattern` node takes ordinal 0 and the world's default surface (bound by `RiWorldBegin` next) takes ordinal 0
+  again: the two instances carry the same key, as a pre-world `Displacement` and the default surface do today; the default light takes 1 and the first user shader 2; with a `FrameBegin` the ordinals continue and the keys differ. (corrected 2026-12-05 at implement: measured, a pre-world node shares ordinal 0 with the world's default surface, not with the first user shader) Red on the starting code (no `Pattern` defines a node yet) and green with T049: a
+  characterisation of what the code does, shown red by that, not by a scratch flip. Changing it would move every scene's keys, which FR-021 forbids; T113 drafts the issue). The existing `LightKey_*`, `Bxdf_NoKey` and
   spec 039's key tests are run unchanged in T051.
-- [ ] T045 [US4] Change the expectation of `tests/shading_system/test_group_one_layer.cpp` (`ShadingSystem_GroupOneLayer`) to the new builder contract: `connect()` now has the five-argument form (`declaredType`) and stages
+- [X] T045 [US4] Change the expectation of `tests/shading_system/test_group_one_layer.cpp` (`ShadingSystem_GroupOneLayer`) to the new builder contract: `connect()` now has the five-argument form (`declaredType`) and stages
   a connection, `connect()` with a `toLayer` other than null or `""` is `CODE_BUG`, a second `shader()` in one `begin()`/`end()` is `CODE_BUG` (contracts/shader-group.md), and the "not supported before spec 034"
   text is gone. **Rests on spec.md FR-010 and maintainer decision O-6 (2026-12-03).** The test is not disabled and no threshold moves; show the diff in the checkpoint report. The positive multi-layer cases are T057's.
-- [ ] T046 Red evidence (configure with the red option ON and, afterwards, OFF as T026 does, each through `cpujob`): build the red executables, run `-R 'Pattern_Scope_|Pattern_NetClient|Network_Refusal_|Network_Keys_|ShadingSystem_GroupOneLayer'`. Expected red: everything that needs `RiPatternV` in the core, the split,
+- [X] T046 Red evidence (configure with the red option ON and, afterwards, OFF as T026 does, each through `cpujob`): build the red executables, run `-R 'Pattern_Scope_|Pattern_NetClient|Network_Refusal_|Network_Keys_|ShadingSystem_GroupOneLayer'`. Expected red: everything that needs `RiPatternV` in the core, the split,
   the builder checks and the new `connect()`; expected green: `Network_Refusal_ShaderType` rows for lights where today's code already ignores an unknown declaration (record which). Record each failure.
 
 ### Implementation
 
-- [ ] T047 [US1] `src/libshader/shading/shaderRefs.h`: `patternNodeOf(const ShaderGroupRef &)`, a checked cast answering `nullptr` for anything that is not a `CShaderInstance` (a `CBxdfInstance` included); `src/ri/state/patternTable.h`
+- [X] T047 [US1] `src/libshader/shading/shaderRefs.h`: `patternNodeOf(const ShaderGroupRef &)`, a checked cast answering `nullptr` for anything that is not a `CShaderInstance` (a `CBxdfInstance` included); `src/ri/state/patternTable.h`
   gets comments only (034 consumes the table; redefinition and shadowing rules confirmed, spec 025's "Spec 034 must revisit" note closed in the header).
-- [ ] T048 [US4] `src/libshader/shading/shaderGroup.{h,cpp}`: `SStagedReference`, the new `connect(fromLayer, fromParameter, toLayer, toParameter, declaredType)` (stages; `false` and `CODE_BUG` only for a `toLayer` that names
+- [X] T048 [US4] `src/libshader/shading/shaderGroup.{h,cpp}`: `SStagedReference`, the new `connect(fromLayer, fromParameter, toLayer, toParameter, declaredType)` (stages; `false` and `CODE_BUG` only for a `toLayer` that names
   something else), the second `shader()`/`node()` as `CODE_BUG` (O-6), `shader()` finding the description through `ShadingSystem::find()` (no instance, no key) and checking every staged reference in the order
   of rows 6 to 13 (R5, R9; one diagnostic naming the statement, the consumer, the parameter, the handle and the reason; the colour/point-like pair is accepted with its one `CODE_CONSISTENCY` warning:
   data-model.md `SEdge.pair`), `node()` adding the node rules (type `SL_SURFACE`, no `STORAGE_GLOBAL` parameter: R4), **checked on the same `find()` description, before `bind()`, in the same pass as the reference checks** (the
   node rules come first, then rows 6 to 13; `bind()` is never called for a statement a node rule refuses, so no key is taken: FR-008, M1). A refusal returns before `bind()`: the previous binding, `pendingInstanceKey` and the key sequence
   are untouched. When every check passes the builder refuses with the interim `CODE_INCAPABLE` text (assembly lands in Phase 4; nothing is loaded, bound or keyed), never dropping a connection.
-- [ ] T049 [US4] `src/ri/render/rendererContext.{h,cpp}`: the one split helper (`parseReference()` first, then literals in order; rows 1 to 5 of "Split"), `RiPatternV` (steps 1 to 8 of contracts/pattern-statement.md: net
+- [X] T049 [US4] `src/ri/render/rendererContext.{h,cpp}`: the one split helper (`parseReference()` first, then literals in order; rows 1 to 5 of "Split"), `RiPatternV` (steps 1 to 8 of contracts/pattern-statement.md: net
   client, empty name, empty handle, split, builder, `node()`, `end()`, `getAttributes(TRUE)->patterns.define(handle, ShaderGroupRef::adopt(node))`), `RiSurfaceV` and `RiDisplacementV` (no reference: today's `getShader()` path
   exactly, byte for byte; with references: the builder), `RiBxdfV` (split and its refusals now; every Bxdf with a reference is refused with the interim `CODE_INCAPABLE` until Phase 5) and the six refusing statements
   (`RiLightSourceV`, `RiAreaLightSourceV`, `RiAtmosphereV`, `RiInteriorV`, `RiExteriorV`, `RiImagerV`: contracts/reference-parameters.md "Who accepts it"; the lights' failure exits clear `pendingInstanceKey`).
-- [ ] T050 Add the new sources to `src/libshader/shading/CMakeLists.txt` only where a file was added (none yet), move the Phase 3 tests out of the red block, build and run `-R 'Pattern_|Network_Refusal_|Network_Keys_|ShadingSystem_'`
+- [X] T050 Add the new sources to `src/libshader/shading/CMakeLists.txt` only where a file was added (none yet), move the Phase 3 tests out of the red block, build and run `-R 'Pattern_|Network_Refusal_|Network_Keys_|ShadingSystem_'`
   (`~/.claude/bin/cpujob s034-p3-t ...`): green.
-- [ ] T051 Regression of the statements: `~/.claude/bin/cpujob s034-p3-reg ctest --test-dir build -L 'bxdf|closures|state|shading_system|shading_parity|common|smallscale' -j4 --output-on-failure` and the key tests by name
+- [X] T051 Regression of the statements: `~/.claude/bin/cpujob s034-p3-reg ctest --test-dir build -L 'bxdf|closures|state|shading_system|shading_parity|common|smallscale' -j4 --output-on-failure` and the key tests by name
   (`-R 'LightKey_|Bxdf_NoKey|Bxdf_Refusals|SamplingKey'`): green and equal to T005's set.
-- [ ] T052 Architecture: `~/.claude/bin/cpujob s034-arch3 ctest --test-dir build -L architecture -j4 --output-on-failure`: no allowlist line added or removed, the Principle VIII table unchanged (Shading reads Graphics State's
+- [X] T052 Architecture: `~/.claude/bin/cpujob s034-arch3 ctest --test-dir build -L architecture -j4 --output-on-failure`: no allowlist line added or removed, the Principle VIII table unchanged (Shading reads Graphics State's
   `CAttributes::patterns`: allowed, `attributes.h` is already included by `shaderParameters.cpp`).
-- [ ] T053 Stage, record evidence (including the `ShadingSystem_GroupOneLayer` diff and its approval) in `validation.md`, report, stop.
+- [X] T053 Stage, record evidence (including the `ShadingSystem_GroupOneLayer` diff and its approval) in `validation.md`, report, stop.
 
 **Checkpoint**: `Pattern` nodes (without references) live in the scope table; every refusal of US4 is tested; a valid reference is refused as an interim, never dropped; no scene without `Pattern` or `reference` changed.
 
@@ -327,8 +327,8 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   two blocks has one identity and one key: US2.2, FR-012), `Network_Conversion_ColorPointLike` (both directions accepted, the three floats copied as they are, exactly one `CODE_CONSISTENCY` warning per connection,
   US4.1a), `Network_Container_Rule` (data-model.md `SConnection.sourceUniform` and `SConnection.destUniform`: varying to varying, uniform to varying broadcast, uniform to uniform; `numFloats` 1, 3 and 16 for
   float, colour and matrix: `nw_matrix` into `nw_surface_m`), `Network_Scope_ConsumerKeepsNode` (US1.2: the surface keeps working after the node's scope ends) and `Network_Scope_RedefineAfterBind` (US1.3), plus the four cases of M6:
-  `Network_Scope_PreWorldSurfaceWithReferencesDropped` (FR-003: a pre-world `Surface` with references is accepted, its group is dropped at `WorldBegin` and the default surface renders, as for a pre-world
-  `Surface` without them), `Network_Scope_PreWorldDisplacementAndBxdfWithReferencesKept` (a pre-world `Displacement` with references keeps its group through `WorldBegin`; the `Bxdf` half waits for Phase 5 and is
+  `Network_Scope_PreWorldSurfaceWithReferencesKept` (FR-003: a pre-world `Surface` with references is accepted and its group is kept through `WorldBegin` and renders, as a pre-world
+  `Surface` without them is kept) (corrected 2026-12-05 at implement: measured, a pre-world Surface is kept), `Network_Scope_PreWorldDisplacementAndBxdfWithReferencesKept` (a pre-world `Displacement` with references keeps its group through `WorldBegin`; the `Bxdf` half waits for Phase 5 and is
   registered in T075), `Network_Scope_SurfaceInObjectBlock` (a `Surface` inside `ObjectBegin` resolves its references against the scope at its own statement: a node defined before `ObjectBegin` is reachable, a
   `Pattern` inside it is refused) and `Network_Scope_InstanceAndArchiveKeepGroup` (a group bound inside an object definition and inside a read archive stays alive, with its nodes, until the last
   `ObjectInstance` or holder lets go, after the scope that defined the nodes has ended).
@@ -517,7 +517,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   nesting-safe `LightingGate`; `runShaderNetwork` per batch; primitive variables bind to the terminal only (O-1); the Bxdf 1.1.0 members, the per-point clamp, `nextafterf(0, 1)` (O-2), `ColorSamples` for literals
   only (O-3), `connectable`; no consumer means no node runs; the test shaders' directory (O-4); a parameter given twice refused (O-5); GitHub #167 for mixed-format scenes; a connection beats a primitive
   variable of the same name; `runShaderNetwork` restores `currentShaderInstance` and `currentLocals`; `reference` is a keyword only in `parseReference()` mode; and the inherited key sharing of a pre-world node with
-  the first world shader when there is no `FrameBegin`, with a pointer to the issue T113 drafts). Also in that diff: the Testing block gains
+  the world's default surface when there is no `FrameBegin`, with a pointer to the issue T113 drafts). Also in that diff: the Testing block gains
   `ctest --test-dir build -L networks` and the `-L '^determinism-sweep$'` entry count moves 915 to 948; the Closure model section and gotcha 49 name Bxdf interface 1.1.0; the Active Technologies and Recent Changes entries
   for 034; and the `Repository layout` line for `src/libshader/shading/` names `shaderNetwork.{h,cpp}`. **Once authorized:** apply the diff to this worktree's `CLAUDE.md` only, and write the 3 to 5 line announcement of the edit in `validation.md` (gotchas 24, 40, 41 edited, gotcha 52 added, the sweep count and Testing line, the 034 entries) for the coordinator to relay to the other sessions (specs 058 and 060 rebase their `CLAUDE.md` text over it).
 - [ ] T109 [P] `NEWS.md` "Unreleased": one entry for spec 034 (the `Pattern` statement and `reference` parameters; the Bxdf interface 1.1.0; nothing changes for scenes without them). Not in the plan's file list; earlier specs
@@ -533,7 +533,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   call when the merge message is written; no task closes it or files a replacement.
 - [ ] T113 Draft the issue for the inherited key sharing of T044 (`Network_Keys_PreWorldSharesOrdinal`), in `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md` (a draft for the
   maintainer to file: an agent never files it). First `gh issue list --search "shaderOrdinal"` and `--search "instance key"` and name any existing issue it duplicates or relates to (the rule: search before
-  filing). Content: the symptom (with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the first world shader take the same
+  filing). Content: the symptom (with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the world's default surface (the first user shader's key is ordinal 2), the two take the same
   instance key and therefore correlated `random()` and noise streams), the measured evidence from T044's test (the two keys), why 034 does not change it (FR-021: every key of every scene would move), and the
   options (number pre-world instances in a separate ordinal range, or stop resetting at `WorldBegin`, each with its byte-identity cost and a re-capture of the references that would move). No closing keyword
   and no merge hash in the draft. Report its path in the final report.

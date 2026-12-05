@@ -124,6 +124,7 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         void RiIlluminate(const void *light, int onoff) override;
         void RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) override;
         void RiBxdfV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) override; // spec 035
+        void RiPatternV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) override; // spec 034
         void RiAtmosphereV(const char *name, int n, const char *tokens[], const void *params[]) override;
         void RiInteriorV(const char *name, int n, const char *tokens[], const void *params[]) override;
         void RiExteriorV(const char *name, int n, const char *tokens[], const void *params[]) override;
@@ -226,6 +227,12 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         COptions *getOptions() override;                                                  // Get the active Options
         void getBasisSteps(int &uStep, int &vStep) override;                              // Get the active basis step sizes
         CShaderInstance *getShader(const char *, int, int, const char **, const void **); // Load a shader
+        // Spec 034: a Surface, Displacement or Pattern whose parameter list holds reference parameters (or a Pattern node, `asNode`). The references are
+        // split from the literals (contracts/reference-parameters.md "Split") and the builder checks them before it binds. nullptr: nothing was bound, and
+        // `refused` says whether a check refused the statement (the previous binding stays) or the shader was not found (as getShader(), a Surface then
+        // binds nothing)
+        CShaderInstance *getShaderWithReferences(const char *statement, const char *name, const char *handle, int type, bool asNode, int n, const char **tokens, const void **params,
+                                                 bool &refused);
 
         // Delayed object junk
         void processDelayedObject(CDelayedObject *, void (*subdivisionFunction)(void *, float), void *, const float *, const float *);

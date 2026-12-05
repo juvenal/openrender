@@ -101,7 +101,7 @@ recommended on 2026-12-03 and are recorded under Maintainer decisions.
 |---|---|---|---|
 | 1 | `Pattern` and `reference` parameters | not defined (Pixar RIS RIB, spec Sources) | Extension; RIS spelling |
 | 2 | `Pattern` refused inside `ObjectBegin` | section 5.10: no shader or attribute statement in an object definition | Conforms (as `Bxdf`, #207) |
-| 3 | A pre-world `Surface` with references is dropped at `WorldBegin` | section 4.2.4 (default surface at `WorldBegin`, as today) | Conforms, unchanged rule |
+| 3 | A pre-world `Surface` with references is kept through `WorldBegin`, as a pre-world `Surface` without them is (corrected 2026-12-05 at implement: measured, a pre-world Surface is kept) | section 4.2.4 (the default surface is bound only when no `Surface` is, as today) | Conforms, unchanged rule |
 | 4 | Literal colours converted by `ColorSamples`; connected colours used as computed | section 4.1.3 governs RIB colour values | Conforms (O-3, approved) |
 | 5 | Message-passing builtins read the bound shader (the terminal) | section 15.8 | Conforms, unchanged |
 | 6 | A node's lights, `illuminance`, `ambient`, `diffuse` see no light | sections 12.3, 15.6 (defined for the surface being shaded) | Extension rule for nodes (FR-007) |
@@ -203,7 +203,7 @@ Modified:
 | K-6 | `CONTAINER_REFERENCE` reaches a `switch (container)` with a `CODE_BUG` default | only `parseReference()` produces it and only the split and ribOut's writer call it; `Network_Refusal_Primitive`, `_Declare`, `_Attribute`, `_Option` pin today's "not declared" at the other sites |
 | K-7 | Spec 058 or 060 merges first and touches `shade()` | rebase; `runShaderNetwork` is a separate member, the `shade()` sites are not edited |
 | K-8 | The sweep grows by 33 entries (time) | probe scenes are small (64 x 64, one sample per pixel); the added time is measured in phase 6 and recorded in `perf.md` (not estimated here) |
-| K-9 | With no `FrameBegin`, a pre-world `Pattern` node and the first world shader share instance ordinal 0 and so an instance key (`RiWorldBegin` resets `shaderOrdinal`; a pre-world `Displacement` does the same today) | inherited, not changed (FR-021): pinned by `Network_Keys_PreWorldSharesOrdinal` (T044); T113 drafts an issue for the maintainer |
+| K-9 | With no `FrameBegin`, a pre-world `Pattern` node and the world's default surface share instance ordinal 0 and so an instance key (corrected 2026-12-05 at implement: measured, a pre-world node shares ordinal 0 with the world's default surface, not with the first user shader) (`RiWorldBegin` resets `shaderOrdinal`; a pre-world `Displacement` does the same today) | inherited, not changed (FR-021): pinned by `Network_Keys_PreWorldSharesOrdinal` (T044); T113 drafts an issue for the maintainer |
 | K-10 | A newer-minor registry test case no longer tests a newer minor once the host is 1.1.0 | `Bxdf_Registry_*`'s case uses 1.2.0, the third named expectation change (T074) |
 | K-11 | `reference` becomes a keyword of the variable grammar and breaks a parameter named `reference` | the scanner recognises it only in `parseReference()` mode (T029); `Reference_ParseVariableRefuses` includes `"float reference"` |
 

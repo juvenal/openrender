@@ -152,6 +152,88 @@ Test organisation, one deviation from the task text: T021 lists `Reference_Parse
 cannot compile on the starting tree, while T026 expects the existing-class half green; so the parseVariable half is its own program (`test_reference_parsevariable.cpp`, green on arrival) and the
 `parseReference` name check is in `Reference_Grammar_Accepts` (`{"reference float reference", TYPE_FLOAT, "reference"}`).
 
+### Phase 3 (T046: red evidence on the starting code, configure `-DOPENRENDER_034_RED_TESTS=ON`)
+
+Configured with the option ON (`cpujob s034-p3-cfg`), `networks_shaders` rebuilt (the two new consumer shaders), each red executable built alone, and the set run with
+`cpujob s034-p3-red-run ctest -R '^(Pattern_Scope_|Pattern_NetClient|Network_Refusal_(Split_|EmptyHandle|BadHandle|MissingName|Resolve_|ShaderType_)|Network_Keys_)' -j4 --output-on-failure`
+(`build/p3/red-run.log`): **36 tests, 35 failed and 1 passed on the starting code**, every one as tasks.md T046 predicts (the core ignores `Pattern`, does not split or check a reference, and the builder has no checks):
+**approved: as predicted**, except the one deviation listed below the table. First failing line of each test:
+
+| Test | Result | First failing assertion |
+|---|---|---|
+| `Network_Keys_FailedPatternThenLight` | failed | `test_keys.cpp:50: CHECK failed: lightKeyAfter("Pattern \"nw_s\" \"a\"\nLightSource \"distantlight\"\n") == ordinalKey(static_cast<uint64_t>(base + 1))` |
+| `Network_Keys_OnePerNode` | failed | `test_keys.cpp:59: CHECK failed: a != nullptr && b != nullptr` |
+| `Network_Keys_PreWorldSharesOrdinal` | failed | `test_keys.cpp:114: CHECK failed: pre != nullptr && pre->instanceKey == ordinalKey(0)` |
+| `Network_Keys_RefusedTakesNone` | failed | `test_keys.cpp:97: CHECK failed: !r.diag.empty()` |
+| `Network_Refusal_BadHandle` | failed | `white space: expected a diagnostic with "is not a valid name" (code 41); got:` |
+| `Network_Refusal_EmptyHandle` | failed | `empty handle: expected a diagnostic with "the handle is empty" (code 41); got:` |
+| `Network_Refusal_MissingName` | failed | `missing name: expected a diagnostic with "the shader name is missing" (code 41); got:` |
+| `Network_Refusal_Resolve_Declared` | failed | `declared color, parameter float: expected a diagnostic with "declared reference color but parameter "Kd" of "nw_surface_f" is float" (code 41); got:` |
+| `Network_Refusal_Resolve_Handle` | failed | `never defined: expected a diagnostic with "no pattern node "zz" is defined in this scope at this statement" (code 44); got:` |
+| `Network_Refusal_Resolve_Interim` | failed | `valid, float: expected a diagnostic with "not available yet" (code 11); got:` |
+| `Network_Refusal_Resolve_Output` | failed | `unknown output: expected a diagnostic with "node "a" (shader "nw_s") has no output "nope"; its outputs are: f" (code 41); got:` |
+| `Network_Refusal_Resolve_Parameter` | failed | `no such parameter: expected a diagnostic with "shader "nw_surface_f" has no parameter "nonesuch"" (code 41); got:` |
+| `Network_Refusal_Resolve_Types` | failed | `float into color: expected a diagnostic with "output "f" of "a" is float, parameter "Kd" of "nw_surface_c" is color" (code 41); got:` |
+| `Network_Refusal_Resolve_Uniform` | failed | `varying into uniform: expected a diagnostic with "output "f" of "a" is varying; parameter "Kd" of "nw_surface_uniform" is uniform and must be declared varying to be conne` |
+| `Network_Refusal_ShaderType_Aov` | failed | `aov: expected a diagnostic with "parameter "aov_f" of shader "nw_aov" has the name and type of a declared global variable" (code 43); got:` |
+| `Network_Refusal_ShaderType_AreaLight` | failed | `AreaLightSource "arealight": expected a diagnostic with "a light shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_Atmosphere` | failed | `Atmosphere "fog": expected a diagnostic with "an atmosphere shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_Exterior` | failed | `Exterior "fog": expected a diagnostic with "an exterior shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_Imager` | failed | `Imager "background": expected a diagnostic with "an imager shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_Interior` | failed | `Interior "fog": expected a diagnostic with "an interior shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_Light` | failed | `LightSource "distantlight": expected a diagnostic with "a light shader takes no reference parameters" (code 11); got:` |
+| `Network_Refusal_ShaderType_NodeType` | failed | `light: expected a diagnostic with "shader "nw_light" is a light shader; a pattern node must be a surface shader" (code 45); got:` |
+| `Network_Refusal_ShaderType_NotFound` | failed | `pattern not found: expected a diagnostic with "Failed to find shader "no_such_node_shader"" (code 45); got:` |
+| `Network_Refusal_ShaderType_ObjectBlock` | failed | `test_refusal_types.cpp:64: CHECK failed: node("n1") != nullptr` |
+| `Network_Refusal_Split_Array` | failed | `row 2 Pattern: expected a diagnostic with "is an array; arrays cannot be connected" (code 41); got:` |
+| `Network_Refusal_Split_Form` | failed | `row 4 no colon Pattern: expected a diagnostic with ""nocolon" is not of the form handle:output" (code 41); got:` |
+| `Network_Refusal_Split_OneString` | failed | `row 3 two strings Pattern: expected a diagnostic with "takes one string "handle:output"" (code 41); got:` |
+| `Network_Refusal_Split_Twice` | failed | `row 5 two references Pattern: expected a diagnostic with "is given twice" (code 41); got:` |
+| `Network_Refusal_Split_Type` | failed | `row 1 Pattern: expected a diagnostic with "has type string; accepted: float, color, point, vector, normal, matrix" (code 41); got:` |
+| `Pattern_NetClient` | failed | `test_pattern_scope.cpp:95: CHECK failed: node("a") != nullptr` |
+| `Pattern_Scope_BeforeWorldBegin` | failed | `test_pattern_scope.cpp:75: CHECK failed: pre != nullptr` |
+| `Pattern_Scope_Exit` | failed | `test_pattern_scope.cpp:29: CHECK failed: outer != nullptr` |
+| `Pattern_Scope_NestedShadows` | failed | `test_pattern_scope.cpp:62: CHECK failed: node("a") != nullptr && node("a") != outerA` |
+| `Pattern_Scope_PreWorldBxdfAndDisplacementKept` | Passed |  |
+| `Pattern_Scope_PreWorldSurfaceDropped` (renamed `_PreWorldSurfaceKept`, see deviation 1) | failed | `test_pattern_scope.cpp:119: CHECK failed: after != nullptr && std::strcmp(after->getName(), "defaultsurface") == 0` |
+| `Pattern_Scope_RedefineReplaces` | failed | `test_pattern_scope.cpp:48: CHECK failed: first != nullptr && second != nullptr && first != second` |
+
+- `Pattern_Scope_PreWorldBxdfAndDisplacementKept` passed, as predicted (green on arrival).
+- **Deviation 1, `Pattern_Scope_PreWorldSurfaceDropped` failed although T040 predicts green on arrival.** Measured on the starting code (a probe line printing the name): after `Surface "nw_surface_f"` before `WorldBegin`,
+  the surface bound after `RiWorldBegin()` is still `nw_surface_f`. `RiWorldBegin` binds the defaultsurface only when no Surface is bound (`if (!currentAttributes->surface())`), and its `attributeBegin()` copies the pre-world
+  binding. A pre-world Surface is therefore **kept** today, not "replaced by the default surface at `WorldBegin`" as spec.md FR-003 (last sentence), clarification Q6, plan.md row 3 and tasks.md T040 and T057 say. Reported to the
+  coordinator for a maintainer decision. **Decided by the maintainer, 2026-12-05: correct the spec; a pre-world Surface, with or without references, is kept through `WorldBegin` as today, no code change.** Amended, each with the dated note
+  "(corrected 2026-12-05 at implement: measured, a pre-world Surface is kept)": spec.md FR-003 (last sentence) and clarification Q6, plan.md row 3, tasks.md T040 and T057. The test is renamed `Pattern_Scope_PreWorldSurfaceKept`
+  (T057's `Network_Scope_PreWorldSurfaceWithReferencesDropped` is now `..._Kept`) and pins the kept behaviour: it is green on the starting code.
+- **Deviation 2, `Network_Keys_PreWorldSharesOrdinal`** is described as "green on arrival", but with no `Pattern` in the core there is no pre-world node, so it is red on the starting code and goes green with T049. What it pins is that the pre-world
+  node shares ordinal 0 with the world's **default surface** (the first two ordinals of a world belong to the default surface and default light, so the first user shader gets 2), not with "the first world shader" as FR-021's wording said. **Decided by the maintainer, 2026-12-05: pin the measured behaviour and fix the wording** (spec.md Edge Cases and FR-008, plan.md K-9, research.md, contracts/pattern-statement.md, tasks.md T044 and T113's issue draft now say "the world's default surface", each with a dated note); `Network_Keys_PreWorldSharesOrdinal` stays as written.
+- **T045, `ShadingSystem_GroupOneLayer`:** `test_shading_system_group_one_layer` fails to compile on the starting code, as predicted (`test_group_one_layer.cpp:67:54: error: too many arguments to function` for the five-argument `connect`;
+  the same at `:68`). The ctest entry would still run the previous binary, so it is not part of the run above. Diff of the expectation (approval: spec.md FR-010 and maintainer decision O-6, 2026-12-03; no test disabled, no threshold moved):
+  `connect()` four arguments and "CODE_INCAPABLE ... not supported before spec 034" (x3) became `connect()` five arguments with `CODE_BUG` for a toLayer other than null, `CODE_BUG` for a second `shader()` in one group, a check that neither takes a key or loads, and a check that the old text is gone.
+- Test-authoring defects found while building (mine, not predictions): a `const` on `getName` in two sources (fixed); a `sed -i` that silently did nothing on macOS (replaced by a script).
+
+### Phase 3 green (T050 to T052; configure OFF, every job through `build/p2-gate.sh` at the 512 MB gate)
+
+`cpujob s034-p3-t ctest -R 'Pattern_|Network_Refusal_|Network_Keys_|ShadingSystem_|Reference_'`: **67 of 67 passed** (the 36 red tests of the table above are green, `ShadingSystem_GroupOneLayer` passes with its new expectation). After the formatting of the
+new sources: `-L networks` **58 of 58**; the regression labels `-L 'bxdf|closures|state|shading_system|shading_parity|common|smallscale'` **979 of 979**; the key tests by name (`LightKey_|Bxdf_NoKey|Bxdf_Refusals|SamplingKey`) 3 of 3;
+`-L architecture` **47 of 47** (no allowlist or metrics line touched; Shading reads Graphics State's `CAttributes::patterns`, an allowed edge); the everyday set in four `-I` ranges (801 / 800 / 800 / 131 = **2532 results = the re-baselined
+2496 plus the 36 new `networks` tests, every one passing**; the failing set is empty, so no scene without `Pattern` or `reference` changed). Linux (GCC 13 `-Werror`, remote `cpujob -j2`, sync 6210 files): build exit 0, no warning;
+`-L 'networks|common|architecture|shading_system|bxdf'` **173 of 173**.
+
+What was implemented: `patternNodeOf()` (shaderRefs.h) and the closed note of spec 025 in patternTable.h (T047); `ShaderGroupBuilder` (shaderGroup.{h,cpp}): `SStagedReference`, the five-argument `connect()` that stages (CODE_BUG for a toLayer other than
+null), the second `shader()`/`node()` as CODE_BUG, `find()` on the description before `bind()`, the node rules (surface type, no parameter that is a declared global) and rows 6 to 13 in order, the colour/point-like pair accepted with its one
+warning, and the interim CODE_INCAPABLE ("not available yet") when every check passes; `failure()` tells the caller whether a shader was not found (a Surface then binds nothing, as before) or a check refused it (the previous binding stays) (T048).
+rendererContext.{h,cpp}: the split helper (rows 1 to 5), `getShaderWithReferences()`, `RiPatternV` (steps 1 to 8 and the F3 handle rule: not empty, no white space, not a type or class keyword: one error, no node, no key), `RiSurfaceV` and `RiDisplacementV`
+(no reference: today's `getShader()` path unchanged; with references: the builder), `RiBxdfV` (split and refusals, every valid Bxdf with a reference is refused with the interim error until Phase 5) and the six refusing statements (T049). rib.y: the
+row 3 check (`referenceValuesCheck`: the RIB reader is the only layer that knows how many values a reference was given) in the Pattern, Surface, Displacement and Bxdf rules, and `parameterListCheck` now takes a kind: a primitive gets the new wording,
+Hider, Option and Attribute keep "not declared", and the Imager lets a reference through so the core can refuse it with the shader type in the message.
+
+Findings and corrections found while making the tests green (all in tests or in the rules above, none in the spec text beyond the two maintainer decisions):
+- An AOV parameter is a `STORAGE_GLOBAL` parameter only when a variable of that name and type is declared global: `Declare "aov_f" "global varying float"` (a `DisplayChannel` statement does not declare it); the three tests that need R4 use that declaration.
+- The loader keeps a shader's parameters last-declared-first; the "its outputs are: ..." list is put back in declaration order.
+- A light statement needs its handle (a number or a string) before its parameter list, so the six `ShaderType_` tests give the lights one.
+- The Imager statement reached `parameterListCheck` and was refused there with "not declared" before the core could name the shader type (the `kShader` kind above).
+
 ## 5a. Phase 2: inventory and implementation notes
 
 **T027, the inventory before the first source edit** (light greps):
@@ -280,3 +362,6 @@ Oracle against the `13f58c75` records, scene by scene (the old records are kept 
 the same 14 scenes exit 255 (the 14 of spec 054's baseline; the `lightglobals-*` fix of the oracle's SHADERS list is kept), and **no scene's output file changed on either platform** (0 of 1038). The briefing expected the oracle to record
 #285's image changes; there are none in the corpus. Probable reason (not checked scene by scene): #285 changes only a parameter default written in a named space on an object that moves, and the oracle's scenes (`examples/rib`, `examples/rib/tests`,
 `tests/gi_determinism/scenes`, `tests/shading_contract/scenes`) have none; #285's own scenes (the 24 new `ShutterSpace` tests) are rendered by the tests, not by the oracle's corpus. Nothing else moved: shader bytes (`op_symbols.txt`, the 137-shader checks inside the everyday set) and every image are as before.
+- **Swap gate lowered (maintainer decision, relayed by the coordinator, 2026-12-05).** The Mac swap gate is **512 MB free** for every job until the end of round 4 (it was 1 GiB). `build/p2-gate.sh` takes the reading
+  itself (`sysctl vm.swapusage`, once a minute, up to 20 minutes, then it refuses with exit 99), because spec 054's `swapcheck.sh` refuses a threshold below 1024 and is not edited. Every Phase 3 job after the decision went
+  through it at 512 MB; the readings are in `build/p2-red/swap-readings.txt`. Before it, the 1 GiB gate refused three of this phase's jobs after the full 20-minute wait (free swap 770 to 900 MB).
