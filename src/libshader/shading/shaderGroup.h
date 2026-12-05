@@ -59,6 +59,10 @@ namespace libshader {
     // Allocate the group's locals for numVertices points from memory and copy the parameter defaults
     float **groupPrepare(const CShaderGroupRefTarget *group, CMemPage *&memory, float **varying, int numVertices);
 
+    // GitHub #285: after the batch's complete(), give the defaults of a group that read a moving coordinate system the value they have at each
+    // point's shutter fraction (CShaderInstance::refreshMovingDefaults); nothing for a group that did not
+    void groupRefreshMovingDefaults(const CShaderGroupRefTarget *group, float **locals, int numVertices, const float *fraction);
+
     // Run the group for the context's current batch
     void groupExecute(CShadingContext &context, const CShaderGroupRefTarget *group, float **locals);
 

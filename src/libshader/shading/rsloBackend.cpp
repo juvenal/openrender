@@ -41,6 +41,11 @@ namespace {
                 libshader::initialiseRsloInstance(static_cast<CProgrammableShaderInstance &>(instance));
             }
 
+            bool initialiseAt(CShaderInstance &instance, const SInitRerun &rerun) const override {
+                libshader::initialiseRsloInstance(static_cast<CProgrammableShaderInstance &>(instance), &rerun);
+                return true;
+            }
+
             void execute(CShadingContext &context, CShaderInstance &instance, float **locals) const override {
                 context.interpret(static_cast<CProgrammableShaderInstance *>(&instance), locals);
             }

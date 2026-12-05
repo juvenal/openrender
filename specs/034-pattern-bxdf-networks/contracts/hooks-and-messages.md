@@ -25,7 +25,7 @@ connection (the connection copy runs after the primitive-variable dispatch; no e
 
 `selectMessageInstance()` (`rendererShadingServices.cpp`) gets the slot's group; `getParameter`/`getParameterShape` delegate to the terminal, and the value read
 per point comes from `ss->locals[ACCESSOR_*]`, which is the terminal's locals (R1). `shadername("surface")` asks `getShaderName`, which reads `getName()`: the
-terminal's name. Nothing in `CRendererServices` changes; `kRendererServicesVersion` stays 2.7.0.
+terminal's name. Nothing in `CRendererServices` changes; `kRendererServicesVersion` stays 2.8.0.
 
 ## Tests
 

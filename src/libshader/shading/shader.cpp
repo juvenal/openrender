@@ -25,6 +25,7 @@
 //  Description			:	Implementation
 //
 ////////////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -318,6 +319,7 @@ int CProgrammableShaderInstance::setParameter(const char *param, const void *val
     for (cParameter = parameters; cParameter != NULL; cParameter = cParameter->next) {
 
         if (strcmp(param, cParameter->name) == 0) {
+            setByStatement.push_back(cParameter); // the value is the statement's (refreshMovingDefaults leaves it alone, GitHub #285)
             switch (cParameter->type) {
                 case TYPE_FLOAT:
                 {
@@ -778,6 +780,79 @@ float **CProgrammableShaderInstance::prepare(CMemPage *&namedMemory, float **var
     // locals by the loop above, so nothing extra is needed here.
 
     return (float **)locals;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CProgrammableShaderInstance
+// Method				:	refreshMovingDefaults
+// Description			:	Give the defaults that read a moving coordinate system the value they have at each point's time (GitHub #285)
+// Return Value			:	-
+// Comments				:	The bind-time init computed the defaults at shutter open and prepare() copied them to every point. For an instance
+//							that bind marked (a lookup in its init answered a second key) the init runs again, on this thread, into scratch for
+//							each distinct shutter fraction and the point takes the result: a varying parameter at its own point's time, a
+//							uniform one at the first point's (the rule of an all-uniform instruction, GitHub #278). A parameter a RIB
+//							statement gave a value for and a string keep what prepare() put there. A point at fraction 0 already holds the
+//							shutter-open default, so a batch with no other time (every point of a frame static for shading) costs nothing.
+void CProgrammableShaderInstance::refreshMovingDefaults(float **locals, int numVertices, const float *fraction) {
+    if (!movingDefaults || fraction == nullptr || numVertices <= 0)
+        return;
+
+    bool anyTime = false;
+    for (int i = 0; i < numVertices && !anyTime; i++)
+        anyTime = fraction[i] != 0.0f;
+    if (!anyTime)
+        return;
+
+    const IShaderBackend *const backend = parent->backend;
+    if (backend == nullptr)
+        return;
+
+    // One scratch buffer per parameter, as large as its default, seeded with the current default (the init leaves a parameter it does not
+    // compute as it finds it)
+    std::vector<CVariable *> list;
+    std::vector<std::vector<unsigned long long>> buffers;
+    std::vector<void *> storage;
+    for (CVariable *p = parameters; p != nullptr; p = p->next) {
+        const size_t bytes = (size_t)p->numFloats * (p->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
+        buffers.emplace_back((bytes + sizeof(unsigned long long) - 1) / sizeof(unsigned long long) + 1, 0ull);
+        if (p->defaultValue != nullptr)
+            memcpy(buffers.back().data(), p->defaultValue, bytes);
+        storage.push_back(buffers.back().data());
+        list.push_back(p);
+    }
+
+    float lastTime = -1.0f;
+    for (int i = 0; i < numVertices; i++) {
+        const float t = fraction[i];
+        if (t == 0.0f)
+            continue; // holds the shutter-open default already
+        if (t != lastTime) {
+            const SInitRerun rerun = {t, storage.data()};
+            if (!backend->initialiseAt(*this, rerun))
+                return;
+            lastTime = t;
+        }
+
+        // A parameter's results at the time of point i
+        for (size_t k = 0; k < list.size(); k++) {
+            const CVariable *p = list[k];
+            if (p->type == TYPE_STRING || p->storage != STORAGE_PARAMETER || p->numFloats <= 0)
+                continue;
+            if (std::find(setByStatement.begin(), setByStatement.end(), p) != setByStatement.end())
+                continue;
+
+            const bool uniform = (p->container == CONTAINER_UNIFORM) || (p->container == CONTAINER_CONSTANT);
+            if (uniform) {
+                if (i != 0)
+                    continue; // one value, at the first point's time
+                if (fraction[0] == 0.0f)
+                    continue;
+                memcpy(locals[p->entry], storage[k], (size_t)p->numFloats * sizeof(float));
+            }
+            else
+                memcpy((float *)locals[p->entry] + (size_t)i * p->numFloats, storage[k], (size_t)p->numFloats * sizeof(float));
+        }
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////

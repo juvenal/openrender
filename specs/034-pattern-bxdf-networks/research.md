@@ -308,7 +308,7 @@ continue. A fix would move the keys of existing scenes (FR-021), so 034 pins it 
 
 ### R19. No services, closure-ABI, `.rslo`/`.slo` format or compiler step
 
-`kRendererServicesVersion` stays 2.7.0 (no member changes: the group is behind `shaderInstanceOf()` and the network run is inside Shading). The closure ABI stays
+`kRendererServicesVersion` stays 2.8.0 (no member changes: the group is behind `shaderInstanceOf()` and the network run is inside Shading). The closure ABI stays
 1.0.0 (trees unchanged, D17). No compiler change, no new builtin (FR-020 withdrawn), so `.rslo` 2.0 and `.slo` 2.1 and the 137 shaders' bytes are unchanged.
 The only versioned interface that steps is the Bxdf table, 1.0.0 to 1.1.0 (R11). The public C API gains `RiPattern`/`RiPatternV` (an addition to `ri.h`, as spec 035
 added `RiBxdf`).

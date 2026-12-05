@@ -276,7 +276,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 - **A4**: A parameter that a connection feeds must be declared `varying` by its shader. A `uniform` output feeds a `varying` parameter by broadcast; a `varying` output into a `uniform` parameter is refused, never reduced.
 - **A5**: A reference resolves where it is written; cycles and forward references are therefore impossible and appear as "unresolved handle".
 - **A6**: Handles of `Pattern` nodes are their own namespace. They are not the handle of a `Bxdf` (spec 035), a `LightSource` or an `Attribute` name; a `Bxdf` or a `Surface` is not referenceable.
-- **A7**: The Bxdf and closure ABIs stay MAJOR 1 (spec 035 A8); the per-point parameter step is a MINOR step. Renderer services stay 2.7.0 unless the plan proves otherwise.
+- **A7**: The Bxdf and closure ABIs stay MAJOR 1 (spec 035 A8); the per-point parameter step is a MINOR step. Renderer services stay 2.8.0 unless the plan proves otherwise.
 - **A8** (Q3, answered: messages split out): "Lazy layers" means group-level: an unread node does not run, a read node runs once per batch. Per-lane deferred evaluation inside a consumer's `if` is not part of this spec (a batch runs masked; a node cannot be skipped for some lanes without changing the execution model).
 - **A9**: C++ pattern plug-ins, run-time loadable patterns and `.oso` patterns are specs 051 and 049; closure-emitting RSL and `"sl:"` Bxdfs are spec 036; the integrator that consumes trees is spec 042. None is built here.
 - **A10**: A node's `Ci` and `Oi` are discarded, so a pattern shader may share a `.sl` with a surface use; a node never lights.

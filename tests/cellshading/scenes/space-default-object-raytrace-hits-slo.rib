@@ -1,0 +1,24 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #285 (the parameter defaults of cell_space_default_surface, the same frame as space-object-raytrace-hits-slo): a plane that translates by (2, 0, 0) over the shutter, under an orthographic camera whose one pixel covers x in [-1, 1].
+# Pixel: G, B = time average of the origin of the shader space and of the world (the plane's space moves +1 under object motion, the world +-1 per the frame; see shutterspace.cmake); R is the "object" default, left at 10 (a separate issue, #292).
+version 3.03
+Option "shaderformat" "default" ["slo"]
+Option "shadingrate" "string camerahits" ["hits"]
+Hider "raytrace" "jitter" [0]
+PixelSamples 16 16
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "space-default-object-raytrace-hits-slo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+Shutter 0 1
+WorldBegin
+  Translate 0 0 5
+  MotionBegin [0 1]
+    Translate 0 0 0
+    Translate 2 0 0
+  MotionEnd
+  Surface "cell_space_default_surface"
+  Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]
+WorldEnd

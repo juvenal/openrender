@@ -71,7 +71,7 @@
 // a CShadingContext member when they run while shading. Shader init code runs
 // outside any shading context, so here they allocate from the process-wide
 // scratch arena instead (spec 023: globalArena, formerly the renderer core's global memory).
-#define threadMemory globalArena.top
+#define threadMemory initMemory // a local of initialiseRsloInstance: the global arena at bind, this thread's own for a re-run (GitHub #285)
 
 // random()/urandom() in init code (spec 039, research R3.10): no shading context and
 // no shading point, so the draws come from a local keyed stream of (shader, call site,
@@ -94,8 +94,20 @@ static void initDraw(CProgrammableShaderInstance *instance, uint32_t drawNumber,
 // Description			:	Execute the current shader's init code (the interpreter's)
 // Return Value			:	-
 // Comments				:	Run by libshader::initialiseInstance() inside arenaBegin/arenaEnd(globalArena)
-void libshader::initialiseRsloInstance(CProgrammableShaderInstance &instance) {
+void libshader::initialiseRsloInstance(CProgrammableShaderInstance &instance, const SInitRerun *rerun) {
     CProgrammableShaderInstance *currentShaderInstance = &instance;
+    // GitHub #285: the init runs at bind (rerun == nullptr: shutter open, the results land in the parameters' defaults) and again for the
+    // points of a shading call (the results land in rerun->storage and the lookups answer the systems at rerun->time). A re-run
+    // runs on a render thread, so its scratch memory is the thread's own, not the global arena the bind-time init uses.
+    libshader::BindTimeScope bindTime(rerun != nullptr ? rerun->time : 0.0f);
+    static thread_local CArena rerunArena;
+    if (rerun != nullptr && rerunArena.top == nullptr)
+        rerunArena.init();
+    CMemPage *&initMemory = rerun != nullptr ? rerunArena.top : globalArena.top;
+    // A re-run gives its scratch memory back when it ends (the bind-time init is inside the caller's arenaBegin/arenaEnd)
+    CMemPage *const savedMemoryPage = initMemory;
+    char *const savedMemory = initMemory->memory;
+    const int savedAvailable = initMemory->availableSize;
     CRsloPayload *payload = rsloPayloadOf(*instance.parent); // The interpreter's bytecode and frame layout
     uint32_t initDrawCounter = 0; // The number of random() draws this init run has made
     // At this point, the shader sends us the arrays for parameters/constants/variables/uniforms for the shader
@@ -109,7 +121,8 @@ void libshader::initialiseRsloInstance(CProgrammableShaderInstance &instance) {
     }
 //	Keep a copy of the string for the life of the instance: the result lands in a parameter default, which outlives the
 //	arena region bind() runs this init in (GitHub #192)
-#define savestring(r, n) r = (char *)currentShaderInstance->persistString(n)
+//	A re-run's strings are scratch (a string default is never replaced by the refresh)
+#define savestring(r, n) r = (rerun != nullptr) ? rstrdup((n), initMemory) : (char *)currentShaderInstance->persistString(n)
 
 //	Begin a conditional block execution
 #define beginConditional()                \
@@ -216,13 +229,14 @@ void libshader::initialiseRsloInstance(CProgrammableShaderInstance &instance) {
     }
 
     // Now go thru the parameters and replace the corresponding variables with their default values
-    for (cParameter = currentShaderInstance->parameters; cParameter != NULL; cParameter = cParameter->next) {
+    int parameterIndex = 0;
+    for (cParameter = currentShaderInstance->parameters; cParameter != NULL; cParameter = cParameter->next, parameterIndex++) {
         assert(cParameter->defaultValue != NULL);
 
-        stuff[SL_VARYING_OPERAND][cParameter->entry] = (TCode *)cParameter->defaultValue;
+        stuff[SL_VARYING_OPERAND][cParameter->entry] = (TCode *)(rerun != nullptr ? rerun->storage[parameterIndex] : cParameter->defaultValue);
 
         // Relink the entry point to the global, we already verified the match
-        if (cParameter->storage == STORAGE_GLOBAL) {
+        if (rerun == nullptr && cParameter->storage == STORAGE_GLOBAL) {
             CVariable *cVar = libshader::lookupVariable(cParameter->name);
             cParameter->entry = cVar->entry;
         }
@@ -342,6 +356,15 @@ execEnd:
 
     assert(numActive == numVertices);
     assert(numPassive == 0);
+
+    // A lookup of the init answered a second key: the defaults are the shutter-open ones only (GitHub #285)
+    if (rerun == nullptr && bindTime.sawMovingSystem())
+        instance.movingDefaults = true;
+    if (rerun != nullptr) {
+        initMemory = savedMemoryPage;
+        initMemory->availableSize = savedAvailable;
+        initMemory->memory = savedMemory;
+    }
 
 // Undefine junk
 #undef savestring

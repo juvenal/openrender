@@ -32,7 +32,7 @@ The pieces:
 - **Bxdf**: the Bxdf interface steps to **1.1.0** (two `structSize`-guarded trailing table members: `connectable`, `buildPoint`); connected values are clamped
   per point with one warning per (Bxdf, parameter) per frame; with no consumer the nodes do not run and IR-026 renders exactly as today.
 
-**Version numbers**: Bxdf interface 1.0.0 -> **1.1.0** (MINOR, additive). Unchanged: `kRendererServicesVersion` 2.7.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo`
+**Version numbers**: Bxdf interface 1.0.0 -> **1.1.0** (MINOR, additive). Unchanged: `kRendererServicesVersion` 2.8.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo`
 2.1, every shader byte. The public C API gains `RiPattern`/`RiPatternV`.
 
 **Byte identity**: with no `Pattern` and no `reference` in a scene, no group exists and every call is today's; proven by spec 054's byte oracle, the 137-shader

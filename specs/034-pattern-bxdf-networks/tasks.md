@@ -370,7 +370,7 @@ hooks (union of `usedParameters`, terminal-only primitive variables), and lazy l
   (contracts/shader-group.md "Sites"). Volume step, imager and lights take no group (FR-013).
 - [ ] T067 [US5] Hooks: `src/libshader/shading/shaderParameters.cpp` keeps `usedShaderParameters` on `requiredParameters()` (the union, FR-016) and `findShaderParameter` on the terminal only (O-1), with the comments replaced
   (spec 025's single-instance precondition is closed); `rendererShadingServices.cpp`'s `selectMessageInstance` is read for any `static_cast` on a group and changed only if one exists. `kRendererServicesVersion`
-  stays 2.7.0 (R19); the `shadername()` and message-passing reads see the terminal.
+  stays 2.8.0 (R19); the `shadername()` and message-passing reads see the terminal.
 - [ ] T068 Move the Phase 4 tests out of the red block, build (`~/.claude/bin/cpujob s034-p4-b cmake --build build --config Release -j4`) and run `-L networks` (`s034-p4-t`, `-j4`): green. A format-mix or
   `.slo` probe that fails on a JIT defect (GitHub #8 and kin, K-5) is reported against the existing issue after `gh issue list --search`; the probe is not bent around it and no tolerance is added.
 - [ ] T069 Regression of the shading core: `~/.claude/bin/cpujob s034-p4-reg ctest --test-dir build -L 'shading_system|shading_parity|shading_contract|closures|bxdf|closuremode|link|cellshading|volume|arealight|light_globals|texture_only|state|smallscale' -j4 --output-on-failure`
@@ -527,7 +527,7 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   examples/rib/tests/network-chain3-raytrace.rib` with the render environment of Conventions: red channel `2s`, the `-slo` and `mixed` images identical, then the six refusals one by one each printing one diagnostic, the
   ribOut round trip and the sweep and parity commands). Record in `validation.md` any line of the quickstart that needed correcting and correct the file.
 - [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 13f58c75`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
-  and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.7.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
+  and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.8.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
   SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them). The list also says that issue #40 asks for `getmessage`/`setmessage` across layers
   ("may trail") and for DB-018 to be resolved, and that this spec only narrows DB-018 (Clarifications Q3): whether #40 closes at the merge, or stays open for the later messages spec, is the maintainer's
   call when the merge message is written; no task closes it or files a replacement.
