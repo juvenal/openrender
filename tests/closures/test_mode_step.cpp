@@ -93,7 +93,7 @@ namespace {
             CL_CHECK(both.realPoints == color.realPoints);
             CL_CHECK(both.warnings == 0 && color.warnings == 0);
             // the batch carries its ray type (Q11): Camera for every hider, a rasterised grid and a raytrace camera hit alike (spec 058, #267:
-            // the producer states it; the interim rule of contracts/consumer-and-backend.md, None for a grid, is gone), and no batch is None
+            // the producer states it; the interim rule of contracts/consumer-and-backend.md is gone), and no batch is None
             CL_CHECK(both.rayTypes.count((int)RayType::Camera) == 1);
             CL_CHECK(both.rayTypes.count((int)RayType::None) == 0);
             CL_CHECK(both.modes.count((int)ClosureMode::Both) == 1 && both.modes.count((int)ClosureMode::Color) == 0); // Color never reaches a consumer

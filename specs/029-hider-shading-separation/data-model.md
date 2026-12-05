@@ -79,8 +79,8 @@ record of 026) are in **bold**.
 
 | # | Situation | Ray type | Hit mode read | Transport | Pass |
 |---|---|---|---|---|---|
-| 1 | REYES/zbuffer grid (camera) | `None` | `camerahitmode`, after the shaders (`shading.cpp:1372-1380`) | Radiance | Full |
-| 2 | REYES points/curves (0-D), **depth 0** | `None` | none | Radiance | Full |
+| 1 | REYES/zbuffer grid (camera) | `Camera` | `camerahitmode`, after the shaders (`shading.cpp:1372-1380`) | Radiance | Full |
+| 2 | REYES points/curves (0-D), **depth 0** | `Camera` | none | Radiance | Full |
 | 3 | raytrace camera hit (2-D, depth 0) | `Camera` | `specularhitmode` (`:912`) | Radiance | Full |
 | 4 | secondary hit (2-D, depth >= 1, not in a shadow), **in any frame, raster frames included** | `Secondary` | `specularhitmode` | Radiance (**Importance under the photon hook**) | Full |
 | 5 | shaded shadow/transmission hit (**2-D or 0-D**) | `Shadow` | `transmissionhitmode` (`:883-898`), **at every dimension** | Radiance (**Importance under the photon hook**) | Full |
@@ -90,6 +90,8 @@ record of 026) are in **bold**.
 | 9 | displacement bound / grid-size estimate | `None` | none | Radiance | DisplaceEstimate |
 | 10 | photon emission (light shaders; **0-D, depth 0, not in a shadow**) | `Photon` | none | Importance | Full |
 | 11-14 | as spec 026 (no `shade()` call) | | | | |
+
+*Amended by spec 058 (2026-12-05): rows 1 and 2 are `Camera` (they were `None`): the producer states the batch's origin and a batch shaded because the camera sees it is `Camera` whatever its shape or hider.*
 
 Rule order in `classifyShading()`: rows 9, 8; row 10; row 5; row 1; row 2; rows 3/4/6/7.
 

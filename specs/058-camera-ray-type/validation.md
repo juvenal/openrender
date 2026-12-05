@@ -348,6 +348,28 @@ No job that had a complete log was repeated. Results copied back with `rsync`: `
 
 ## Phase 6
 
+The documents (2026-12-05; tree `018c3e86`, Phase 5 committed). Every job through `cpujob` with the 512 MB swap gate (free swap 0.66 to 1.14 GiB).
+
+**T068, the `CLAUDE.md` authorization.** The maintainer pre-authorized, at the start of round 4's implement stage, the `CLAUDE.md` edits that the tasks plan, in the worktree only (relayed by the coordinator, 2026-12-05). T069 was therefore applied; the draft
+(`claude-md-draft.md`, T067) is the diff of what was applied. The main checkout's `CLAUDE.md` was not touched. The nine hunks (line numbers of the edited file): the Testing list line for `-L camera_ray_type` (424); gotcha 28's opening sentence
+`CRendererServices is version 2.9.0` (863: it still said 2.7.0 after #285's merge, a stale figure on the same sentence as the version history, corrected with it) and the 2.9.0 sentence at the end of the version list (910); gotcha 35's origin sentence (970-972); gotcha 49's replacement sentence (1204);
+gotcha 50's last item, "(ray type `Camera`, ...) ... see gotcha 49" (1246); the Active Technologies bullets of 058 (1388-1391); the Recent Changes entry of 058 (1393-1399); spec 035's Recent Changes entry, "filed then: #267 ... which spec 058 addresses" (1429).
+No entry names a merge hash or puts a closing keyword next to an issue number.
+
+**Other documents** (each amended passage of a merged spec followed by `*Amended by spec 058 (2026-12-05): ...*`): `specs/029-hider-shading-separation/contracts/point-source-and-globals.md` (the producer's table row, the branch-table row, the corrected rules: camera visibility is one rule,
+the traced ray is `Camera` at depth 0, the photon rule is for a traced ray, a no-ray rule after the passes); `specs/029-hider-shading-separation/data-model.md` rows 1 and 2 (`None` to `Camera`); `specs/035-closure-tree-bsdf/contracts/consumer-and-backend.md` (the interim-rule paragraph replaced);
+`DEVNOTES_DETAILS/CLOSURES.md` (the consumer's sentence and the "Left to later specs" list); `DEVNOTES.md` (a status row); `NEWS.md` (one dated entry under Unreleased, no closing keyword). Spec 026 was not edited. The code comments were corrected with their files in Phases 2 and 3.
+
+**T076, registry.** `git diff --stat e4507479 -- DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md tests/architecture` is empty: no entry needed an edit (DB-018's Direction is not extended) and none was moved to Resolved.
+
+**T077, the SC-006 search** (the quickstart's pattern, over `src tests DEVNOTES.md DEVNOTES_DETAILS CLAUDE.md NEWS.md docs specs/029-hider-shading-separation/contracts specs/029-hider-shading-separation/data-model.md specs/035-closure-tree-bsdf/contracts`): **two hits, both allowed**:
+`src/libshader/shading/rendererServices.h:91` (inside the 2.9.0 history entry) and `specs/035-closure-tree-bsdf/contracts/consumer-and-backend.md:40` (the dated amendment line). One more hit, a comment in `tests/closures/test_mode_step.cpp` that said "None for a grid, is gone", was reworded
+to stop matching. No statement of the old rule remains. Output: `build/058-sc006-search.txt` (before the reword of the test comment).
+
+**T078, doc tests and architecture.** macOS: `cpujob 058-p6-build cmake --build build --config Release -j4` exit 0; `cpujob 058-p6-docs ctest --test-dir build -R 'DocPaths|CameraRayType_SourceScan|PluginAbi_DocPaths|ClosureMode_Both' -j4`: **10 of 10 passed**
+(`AreaLight_DocPaths`, `Compiler_DocPaths`, `PluginAbi_DocPaths`, `Cell_DocPaths`, `Closure_DocPaths`, the two scan tests and `ClosureMode_Both_*`); `cpujob 058-p6-arch ctest --test-dir build -L architecture -j4`: **47 of 47**.
+Linux (`tools/sync_linux.sh`, 6186 files, manifest verified; remote `cpujob -j2`; `/home` 6.6 GB free before and after): build exit 0 with 0 warning lines, the same doc-test command **10 of 10**, `-L architecture` **47 of 47**.
+
 ## Phase 7
 
 ## Phase 8

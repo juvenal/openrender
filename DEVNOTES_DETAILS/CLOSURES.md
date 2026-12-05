@@ -165,8 +165,7 @@ installed per context (`setClosureConsumer`) or, in a test, as the process defau
 hider, integrator, light or renderer-core type. `IShaderBackend` gains `emitsClosures()` and `executeClosures()` with default bodies; the
 `rslo` and `slo` backends answer "not capable", so they compile unchanged.
 
-The ray type of a camera hit is an interim rule too: `Camera` for a ray-traced primary and `None` for a grid batch (reyes, zbuffer), until
-spec 058 (GitHub #267).
+A camera hit's batch is `Camera` in every camera hider, grids, cells and per-hit hits alike (spec 058, GitHub #267); `None` is a batch with no ray.
 
 ## The `Bxdf` statement and the Bxdf table
 
@@ -226,7 +225,7 @@ Implemented: D13 to D19 (the closure data model, its registry, the shared BSDF m
 D28 (the surface step and the interim rules). Left to later specs: **036** (RSL 2.0 layers: capable `Surface`s, the `sl:` Bxdfs, the
 closure-emitting shaders), **041** (the direct integrator and its consumer), **042** (the integrator selection: IR-017, IR-018 and IR-026
 retire there), **049** (OSL closures through the same registry), **051** and **052** (the plug-in interfaces: these headers become public),
-and spec 058 (the camera-hit ray type). GitHub #126 (a JIT surface using `illuminance(P)` alone gathers no light) and #236 are open and
+(spec 058 made the camera-hit ray type uniform at its source, so the consumer sees `Camera` for every camera-visible batch). GitHub #126 (a JIT surface using `illuminance(P)` alone gathers no light) and #236 are open and
 not touched.
 
 ## Tests
