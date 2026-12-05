@@ -82,14 +82,14 @@ warning; US5 still frames; US6 maps; US7 the probes and #148; US8 documents. Pha
 
 **Pause**: the maintainer reviews the baseline.
 
-- [ ] T001 Confirm the starting tree: `git merge-base --is-ancestor 13f58c75 HEAD` succeeds and
+- [X] T001 Confirm the starting tree: `git merge-base --is-ancestor 13f58c75 HEAD` succeeds and
   `git diff --stat 13f58c75 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is master `13f58c75`, with #288 and #291, plus the 060 artifacts). Keep the output of `git rev-parse 13f58c75`
   and `git rev-parse HEAD` as "the baseline hash" for T002 to write into validation.md (T162 and T164 read it from there), and record `git status --short` (clean apart from `specs/060-shadow-consistency/`).
   A failed check is reported before anything else is done.
-- [ ] T002 Create `specs/060-shadow-consistency/validation.md` with empty sections: starting tree, baseline hash and overlap state; clang-format table; baseline failing sets (macOS everyday run, sweep, Linux);
+- [X] T002 Create `specs/060-shadow-consistency/validation.md` with empty sections: starting tree, baseline hash and overlap state; clang-format table; baseline failing sets (macOS everyday run, sweep, Linux);
   red evidence per phase; FR-006 and FR-010 inventories; moved-image and moved-reference lists (one subsection per scene or file, with cause and approval);
   new sweep entries and counts; M1 to M10 results; #148 record; #279 shadow-ray share (M8); Linux results; findings reported; SC-001 to SC-010 table.
-- [ ] T003 [P] Re-check the plan's anchors in this tree by name and record file and function in validation.md (read-only greps; no edit): `SHADOWEXPR_PRE`/`SHADOWEXPR`/`SHADOWEXPR_POST`
+- [X] T003 [P] Re-check the plan's anchors in this tree by name and record file and function in validation.md (read-only greps; no edit): `SHADOWEXPR_PRE`/`SHADOWEXPR`/`SHADOWEXPR_POST`
   (`src/libshader/shading/shaderFunctions.h`), `CShadingContext::jitEnvironment`, `op_shadow_f_v3`/`op_shadow_c_v3` (`shading.cpp`, `rslOps.{h,cpp}`), `traceTransmission`
   (`executeMisc.cpp`), `CShadedLight` (`shading.h`), the five light-save sites of research R2 (`saveLighting` and the ambient entry in `execute.cpp`, `ILLUMINATEEND_PRE`/`SOLAREND_PRE`
   in `shaderOpcodes.h`, `jitIlluminateEnd`/`jitSolarEnd`, the two ambient sites in `shading.cpp`, `photon.cpp`), `SOLAR1EXPR_PRE`/`SOLAR2EXPR_PRE`/`jitSolar0Begin`/`jitSolarBegin`,
@@ -98,46 +98,46 @@ warning; US5 still frames; US6 maps; US7 the probes and #148; US8 documents. Pha
   `CBuiltinExpression::getCode`, `SLO_FORMAT_MINOR` (`src/common/sloFormat.h`), the `kRendererServicesVersion` value (expect 2.7.0), and the callers of `CHider::traceRayImpl`
   (R17: bundle continuation rays, `CRaytracer::probeDepth`, the photon bounce only). Also read, without editing, spec 058's state (`git -C ../058-camera-ray-type log -1`,
   `git diff --stat master...058-camera-ray-type -- src/libshader/shading/shading.cpp src/libshader/shading/executeMisc.cpp`) for the overlap note of plan.md. A missing anchor is reported.
-- [ ] T004 [P] Record in validation.md the clang-format status of every file on the edit list, by `clang-format --dry-run -Werror` on the HEAD version of each (`rslo.y` and the
+- [X] T004 [P] Record in validation.md the clang-format status of every file on the edit list, by `clang-format --dry-run -Werror` on the HEAD version of each (`rslo.y` and the
   generated parsers are noted, not formatted). A file that is not clean is edited by hand and never reformatted.
-- [ ] T005 Linux tree check, read-only: `ssh -o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io juvenal@172.16.32.138 'ls -d /home/juvenal/Projects/Development/CLI/openrender-060'` must report the tree
+- [X] T005 Linux tree check, read-only: `ssh -o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io juvenal@172.16.32.138 'ls -d /home/juvenal/Projects/Development/CLI/openrender-060'` must report the tree
   absent. Record the answer. If the tree exists, stop and report. Nothing on the host is created, changed or deleted here, and `openrender`, `openrender-029` and `openrender-038` are never touched.
-- [ ] T006 **(heavy)** Configure the build. This worktree has no `build/`: `~/.claude/bin/cpujob s060-config cmake -B build -S . -DCMAKE_BUILD_TYPE=Release` with the shared vcpkg environment of CLAUDE.md
+- [X] T006 **(heavy)** Configure the build. This worktree has no `build/`: `~/.claude/bin/cpujob s060-config cmake -B build -S . -DCMAKE_BUILD_TYPE=Release` with the shared vcpkg environment of CLAUDE.md
   (`VCPKG_ROOT`, `VCPKG_INSTALLED_DIR` as in the maintainer's profile; the profile is never edited; the main checkout's `build/` is never configured or touched). If the variables are not set, report
   before configuring.
-- [ ] T007 **(heavy, long)** Build the starting tree in the background, log `build/start-tree-build.log`, chunked by `--target` groups from `cmake --build build --target help` (libraries, then `orender`,
+- [X] T007 **(heavy, long)** Build the starting tree in the background, log `build/start-tree-build.log`, chunked by `--target` groups from `cmake --build build --target help` (libraries, then `orender`,
   `oshader` and the CLIs, then the test executables) so no chunk reaches `CPUJOB_TIMEOUT`: `~/.claude/bin/cpujob s060-build0-<chunk> cmake --build build --target <t...> -j4`, ending with a plain
   `cmake --build build --config Release -j4`. Zero errors and zero first-party warnings; a failure is reported before going on.
-- [ ] T008 Keep the starting tree's artifacts (plain `cp` and `nm`, light commands) before any source edit: `build/start-tree/` holds `build/shaders/*.slo` and `*.rslo`, a copy of `build/src/oshader/oshader`,
+- [X] T008 Keep the starting tree's artifacts (plain `cp` and `nm`, light commands) before any source edit: `build/start-tree/` holds `build/shaders/*.slo` and `*.rslo`, a copy of `build/src/oshader/oshader`,
   the sorted exported `op_*`/`rsl_*` symbols of `libRSLRuntime` (`op_symbols.txt`), and the values of `kRendererServicesVersion` and `SLO_FORMAT_MINOR`. The copied `oshader` is the reference compiler
   of the one-off byte comparison at T092 and the "bytes equal to a compile without the check" reference of the compiler tests.
-- [ ] T009 Write `specs/060-shadow-consistency/tools/oshader_all.py` (standard library only, run as `python3 -I`, no git): compiles every `.sl` under `shaders/` and `tests/` (not `includes/`, not `build*`) with a
+- [X] T009 Write `specs/060-shadow-consistency/tools/oshader_all.py` (standard library only, run as `python3 -I`, no git): compiles every `.sl` under `shaders/` and `tests/` (not `includes/`, not `build*`) with a
   given `oshader`, `-I shaders/includes`, the shader's own directory and `tests/shaders/probes` as include paths, `.rslo` and `.slo`, into a scratch directory, and writes stderr and exit status per shader to a JSON
   file; a shader that fails for a reason other than a warning is recorded as such, not hidden. Run it with `build/start-tree/oshader` (M9 "before"): `specs/060-shadow-consistency/tools/m9-before.json`. It is a light job (about 200 compiles of a second or so each) and runs outside `cpujob`, like any single `oshader` compile; never run it alongside a build.
-- [ ] T010 **(heavy)** Record the starting tree's guards, each as `~/.claude/bin/cpujob s060-base-<x> ctest --test-dir build ... --output-on-failure`, in validation.md with the failing set by name: G1 `-L architecture`;
+- [X] T010 **(heavy)** Record the starting tree's guards, each as `~/.claude/bin/cpujob s060-base-<x> ctest --test-dir build ... --output-on-failure`, in validation.md with the failing set by name: G1 `-L architecture`;
   G2 the pinned-byte tests; G3 `-L probe_depth` and `-L shadow236`; `-L smallscale` (#291's tests); `-L volume`; `-L light_globals`; `-L arealight`; `-L cellshading`; `-L closuremode`; `-L shading_parity`; and `-R 'ShadingContract_TraceReplay_'`
   (spec 026's replay: the baseline M5 compares with).
-- [ ] T011 **(heavy)** Everyday run on the starting tree, chunked by `-I` ranges: `~/.claude/bin/cpujob s060-base-all-<n> ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -I <a>,<b> -j4 --output-on-failure`.
+- [X] T011 **(heavy)** Everyday run on the starting tree, chunked by `-I` ranges: `~/.claude/bin/cpujob s060-base-all-<n> ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -I <a>,<b> -j4 --output-on-failure`.
   Record the test count and the failing set by name (known so far: GitHub #45 `TextureTile_RenderByteIdentical`; the intermittent `ShadingContract_RealAnswersInterp_Messages`/`_MessageRequests` crashes are
   re-run alone, see CLAUDE.md). This is the "starting tree's known failures" of SC-009.
-- [ ] T012 **(heavy)** Determinism sweep on the starting tree, in chunks of at most 320 entries: `~/.claude/bin/cpujob s060-base-sweep-<n> ctest --test-dir build -L '^determinism-sweep$' -I <a>,<b> -j2 --output-on-failure`.
+- [X] T012 **(heavy)** Determinism sweep on the starting tree, in chunks of at most 320 entries: `~/.claude/bin/cpujob s060-base-sweep-<n> ctest --test-dir build -L '^determinism-sweep$' -I <a>,<b> -j2 --output-on-failure`.
   Record the entry count (915 expected: the `add_determinism_sweep(` calls of `tests/visual/determinism-scenes.cmake`) and the failing set.
-- [ ] T013 **(heavy)** Spec 054's oracle on the starting tree (M3). Copy `specs/054-shading-rate-all-hiders/tools/oracle.py` to `specs/060-shadow-consistency/tools/oracle.py` and `specs/054-shading-rate-all-hiders/oracle/excluded-scenes.txt`
+- [X] T013 **(heavy)** Spec 054's oracle on the starting tree (M3). Copy `specs/054-shading-rate-all-hiders/tools/oracle.py` to `specs/060-shadow-consistency/tools/oracle.py` and `specs/054-shading-rate-all-hiders/oracle/excluded-scenes.txt`
   to `specs/060-shadow-consistency/oracle/excluded-scenes.txt` (copies; nothing in spec 054's directory is edited), change the copy's spec-directory constant to 060 so its records land in `specs/060-shadow-consistency/oracle/`,
   and record case A: `~/.claude/bin/cpujob s060-oracle-before python3 -I specs/060-shadow-consistency/tools/oracle.py --record before --jobs 2 --resume specs/060-shadow-consistency/oracle/before.resume`
   (925 scenes expected; split with `--scenes` lists into chunks under 10 minutes; a render that times out is recorded, never hidden). Note in validation.md that records live under `oracle/`, not `tools/oracle-before/`.
-- [ ] T014 Write `specs/060-shadow-consistency/tools/inventory.py` (FR-006 and FR-010; standard library only): scans every `.sl` and `.slh` under `shaders/`, `tests/`, `examples/`, `docs/` and every generated scene
+- [X] T014 Write `specs/060-shadow-consistency/tools/inventory.py` (FR-006 and FR-010; standard library only): scans every `.sl` and `.slh` under `shaders/`, `tests/`, `examples/`, `docs/` and every generated scene
   source (`.rib.in`, `gen_scenes.py` outputs) for (a) a `shadow(` whose point argument is not `Ps` or the `P` of `illuminance(P)`, (b) a `solar` block that reads `length(L)` or `L` as a length, (c) `solar(axis, angle)`
   with a non-zero angle or `solar()` with none, (d) a traced `shadow()` call outside an `illuminance` of a non-light shader. Run it and put the output in validation.md; compare it with plan.md's inventory
   (only `tests/shading_contract/replay/shaders/replay_shadow.sl` shape 2 passes another point; every `solar` angle 0 on the camera path; `solar()` only in the photon tests). A difference is reported.
-- [ ] T015 **(heavy)** Baseline of the site page images the spec's clarify answer names (`raytraced-shadow-opaque.png`, `raytraced-shadow-opacity.png`, `soft-shadow-1-sample.png`, `soft-shadow-64-samples.png`): find the scene
+- [X] T015 **(heavy)** Baseline of the site page images the spec's clarify answer names (`raytraced-shadow-opaque.png`, `raytraced-shadow-opacity.png`, `soft-shadow-1-sample.png`, `soft-shadow-64-samples.png`): find the scene
   source of each under `docs/site/` (the scenes their pages show), render each on the starting tree with `~/.claude/bin/cpujob s060-page-before build/src/orender/orender ...` (the environment of CLAUDE.md "Running a render"),
   and write the SHA-256 of each output to `specs/060-shadow-consistency/tools/page-images-before.sha256`. If a scene source cannot be found, report it; the docs session renders what exists.
-- [ ] T016 **(heavy, long)** Debug JIT-off tree for #148 (M7): `~/.claude/bin/cpujob s060-dbg-config cmake -B build-debug -S . -DCMAKE_BUILD_TYPE=Debug -DOPENRENDER_ENABLE_JIT=OFF` (same shared vcpkg environment), then build it in the
+- [X] T016 **(heavy, long)** Debug JIT-off tree for #148 (M7): `~/.claude/bin/cpujob s060-dbg-config cmake -B build-debug -S . -DCMAKE_BUILD_TYPE=Debug -DOPENRENDER_ENABLE_JIT=OFF` (same shared vcpkg environment), then build it in the
   background, log `build-debug/build.log`, chunked by `--target` groups as T007, at `-j4`. Record the build state.
-- [ ] T017 Phase 1 gate: validation.md holds T001 to T016 (baseline failing sets, inventories, the starting-tree artifact list). Stage with `git add specs/060-shadow-consistency/validation.md
+- [X] T017 Phase 1 gate: validation.md holds T001 to T016 (baseline failing sets, inventories, the starting-tree artifact list). Stage with `git add specs/060-shadow-consistency/validation.md
   specs/060-shadow-consistency/tools specs/060-shadow-consistency/oracle`. No production file or test has changed.
-- [ ] T018 PAUSE: report the baselines (counts, failing sets, the inventory against the plan, the page-image list, anything unexpected) and wait for the maintainer's review and commit.
+- [X] T018 PAUSE: report the baselines (counts, failing sets, the inventory against the plan, the page-image list, anything unexpected) and wait for the maintainer's review and commit.
 
 **Checkpoint**: baseline recorded; waiting for the maintainer.
 

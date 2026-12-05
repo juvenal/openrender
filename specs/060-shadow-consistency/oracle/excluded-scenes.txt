@@ -1,0 +1,2 @@
+# Scenes the oracle never renders (oracle.py reads this file for every case and records the list in each record).
+# One scene path per line; the text after # is the reason.
