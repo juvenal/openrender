@@ -49,6 +49,8 @@ Evidence is written here as each task produces it. A section that is empty has n
 
 ## 3. Baseline failing sets (T005, T006, T010)
 
+> **Superseded by section 12** (re-baseline on `e1d623b0`): the rows of sections 3 and 4 were taken on `13f58c75`.
+
 **macOS** (the starting tree, `build/start-tree/*.log`, none of it tracked). The everyday command was run in four `-I` position ranges
 (`-LE 'determinism-sweep|gi_determinism_long' -I 1,800 / 801,1600 / 1601,2400 / 2401,3400 -j4`, one `cpujob` job each, labels `s034-baseline-1` to `-4`) because one job could exceed the
 2700 s limit; the ranges are disjoint and cover every position of the filtered list.
@@ -77,6 +79,8 @@ Swap readings before the long jobs (`swapcheck.sh`, `build/start-tree/swap-readi
 | byte oracle | see section 4 |
 
 ## 4. Starting numbers (T004 to T007)
+
+> **Superseded by section 12** (re-baseline on `e1d623b0`): the rows of this section were taken on `13f58c75`. The records `start-034-{macos,linux}.json` named below are now the ones of section 12.
 
 macOS starting-tree build (T003): `cmake -B build -S .` (vcpkg through `VCPKG_ROOT=/Users/juvenal/.vcpkg`, `VCPKG_INSTALLED_DIR=/Users/juvenal/.cache/vcpkg-installed/openrender`), then
 `cpujob s034-build0 cmake --build build --config Release -j4`: exit 0, no compiler warning (the only `warning` lines are ld64's "ignoring duplicate libraries" and the Swift package's
@@ -237,3 +241,42 @@ the alignment of the trailing comment of the `RiBxdfV` line); `ri.cpp`, `ribOut.
 - F5. `-Wswitch` found two switches over a container (`polygons.cpp:517` and `:1081`) where plan K-6 expected none; fixed by T028's own rule (section 5a).
 - F6. The shared `cpujob` lock was held for stretches by another session's long `blender` jobs and the machine's load average reached 52 while this phase's everyday run was going (two timeouts, re-run alone and green); the swap
   stayed within about 100 MB of the gate for hours, so every job waited at the gate.
+- **F3 resolved (maintainer decision, relayed by the coordinator).** Phase 3's core `RiPatternV` refuses a handle that is not a valid name: empty, containing whitespace, or starting with a type keyword (so
+  `float frequency`). On a refusal it reports one error, defines no node and takes no instance key. The grammar is left unchanged (T031's one rule stands). Phase 3 extends `Pattern_Grammar_MissingHandle` or adds a
+  sibling test that, once the core handles `Pattern`, asserts that no node is defined under `"float frequency"`. Until then the Phase 2 test pins what the base back-end can see (section 5a).
+- F7. #285 (services 2.8.0) adds `refreshMovingDefaults()` for an instance whose bind-time init answered a shutter-close key; a `CShaderGroup` that delegates to its terminal would not refresh its node layers. No 034 task
+  covers it. Per the coordinator, Phase 4 will start with a written proposal in this file (what to refresh, where, and the test that proves a node default in a named space follows the shutter), reported before any code.
+
+## 12. Re-baseline on e1d623b0 (merge d9ea6d82)
+
+Rule of the maintainer: each spec merges master at its next phase boundary and re-takes its baselines on the merged tree. **Base hash `e1d623b0`** (master after #285; merge commit `d9ea6d82` on this branch).
+Everything in sections 3 and 4 and the oracle rows were taken on `13f58c75` and are superseded by this section; section 9's Phase 2 rows (taken on `13f58c75` plus Phase 2) stay as the record of that commit.
+
+Starting numbers of the merged tree (T004): `kRendererServicesVersion` **2.8.0** (was 2.7.0); `OR_BXDF_ABI_VERSION` 1.0.0; closure ABI 1.0.0; `.rslo` 2.0.0; `.slo` minor 1 (base 0); 59 `.rslo` and 59 `.slo` shipped; 78 and 78 probes;
+261 `op_*`/`rsl_*` symbols, identical to the `13f58c75` list (`diff` empty). Artifacts kept in `build/start-tree/` (the old ones are in `build/start-tree-13f58c75/`).
+
+Every macOS job went through `build/p2-gate.sh` (swap 1180 to 1601 MB free at each start, the gate is 1024 MB, `build/p2-red/swap-readings.txt`); none was refused.
+
+| Run (macOS, `cpujob -j4`, sweep `-j2`) | `13f58c75` (superseded) | `e1d623b0` |
+|---|---|---|
+| everyday set listed (`ctest -N -LE 'determinism-sweep\|gi_determinism_long'`) | 2449 (before Phase 2) | **2495** = 2449 + 22 `networks` + 24 new `ShutterSpace` (#285) |
+| everyday results, four `-I` ranges | 2450 results, failing set empty | **2496 results** (801 / 800 / 800 / 95), **failing set empty**, one Skipped by design (`LibShader_Format_rslo_lower_minor`); 40 `ShutterSpace` tests in it |
+| determinism sweep | 915 entries, 915 passed | **915 entries, 915 passed** (948 s) |
+| `-L architecture` | 47 of 47 | 47 of 47 (merge gate) |
+| `Visual_*` times (`build/start-tree/visual-times.txt`) | 294 tests, 198.5 s | 294 tests, **229.3 s** (the "before" of `perf.md`; the machine was shared with other sessions' jobs, so this reading is the slower of the two) |
+| byte oracle `start-034-macos.json` | 1038 scenes (1024 `exit 0`, 14 `exit 255`) | **1038 scenes, 1024 `exit 0`, 14 `exit 255`**, the same 14 as spec 054's `sync4-macos.json`; sha256 `1f14d20bfa20570492b6f73d8b5c5a64950bd851650ff8b1befe48b201a8db77`; fresh resume file `build/rb/oracle-rec.ckpt` |
+
+Linux (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034`, remote `cpujob -j2`; `sync_linux.sh` 6203 files synced and verified; `free -m` before each job in `build/lx-free-rb.txt` on the host: 3.0 to 4.6 GB available, swap unused):
+
+| Run | `13f58c75` (superseded) | `e1d623b0` |
+|---|---|---|
+| build | exit 0, one warning in the unedited tree | exit 0, **no warning** |
+| `-L architecture` | 47 of 47 | 47 of 47 |
+| everyday results (`-I` ranges 1,500 / 501,1000 / 1001,1500 / 1501,2000 / 2001,2500 / 2501,3400) | 2451 results, one failure (`TextureTile_RenderByteIdentical`, GitHub #45) | **2497 results** (= 2451 + 46); two failures: `TextureTile_RenderByteIdentical` (#45, known) and `Visual_sphere-texture3d-bake3d-reyes` (a segmentation fault of `orender`; passed alone with its `-slo` twin, `build/lx-rb-rerun.log`, 2 of 2): the intermittent texture3d `bake3d` crash recorded in CLAUDE.md (GitHub #122), not in the `13f58c75` run and not tied to this spec's files |
+| determinism sweep | 915 entries, 915 passed (1577 s) | **915 entries, 915 passed** (1592 s) |
+| byte oracle `start-034-linux.json` | 1038 scenes, 14 `exit 255` | **1038 scenes, 1024 `exit 0`, 14 `exit 255`**; sha256 `27fb7b596d514a5bff06f5b0b1f1fd43845e9b476d76f4eda3d01fc027654ea9` (copied back with rsync `-c`, compared on both hosts) |
+
+Oracle against the `13f58c75` records, scene by scene (the old records are kept untracked as `build/start-tree/start-034-{macos,linux}.13f58c75.json`): the scene set is the same 1038 on both platforms and equal across platforms,
+the same 14 scenes exit 255 (the 14 of spec 054's baseline; the `lightglobals-*` fix of the oracle's SHADERS list is kept), and **no scene's output file changed on either platform** (0 of 1038). The briefing expected the oracle to record
+#285's image changes; there are none in the corpus. Probable reason (not checked scene by scene): #285 changes only a parameter default written in a named space on an object that moves, and the oracle's scenes (`examples/rib`, `examples/rib/tests`,
+`tests/gi_determinism/scenes`, `tests/shading_contract/scenes`) have none; #285's own scenes (the 24 new `ShutterSpace` tests) are rendered by the tests, not by the oracle's corpus. Nothing else moved: shader bytes (`op_symbols.txt`, the 137-shader checks inside the everyday set) and every image are as before.
