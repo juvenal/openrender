@@ -13,20 +13,11 @@
 #   mix-rslolight   the lights as .rslo, the receivers as .slo
 # A shader name is in one format only in a test's directory: the first format loaded for a name serves every later request in the
 # process (gotcha 40, GitHub #167), and a per-test directory is the way to put a LightSource and a Surface in different formats.
-#
-# Red-first (Principle III, maintainer decision D1): a test that is red on the production code of its phase is registered behind
-# OPENRENDER_060_RED_TESTS (tests/CMakeLists.txt) until the phase that makes it green removes its family from SHADOW_GUARDED_FAMILIES
-# below; the option is ON only in a red-evidence configure. The option and this list are deleted at the end of the spec (T138).
 
 set(SHADOW_DIR ${CMAKE_BINARY_DIR}/tests/shadow)
 set(SHADOW_SHADER_DIR ${SHADOW_DIR}/shaders)
 set(SHADOW_SCRATCH ${SHADOW_DIR}/scratch)
 file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
-
-# the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: none now. The families of Phase 3 (surface, trans, offset,
-# volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061),
-# params, tracebias, sblur and four with Phase 5 (T084); deprecated with Phase 6 (T099). makeshadow and samename with Phase 8 (T125). The list and the option are deleted at T138
-set(SHADOW_GUARDED_FAMILIES)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
 set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_offset_light shadow_footprint_light
@@ -103,21 +94,15 @@ function(shadow_register_probe TEST SCENE DIRNAME LABELS X Y TOL)
 endfunction()
 
 # shadow276_probe(<family> <test> <scene> <format> <v0> <v1> <v2>): a fix/276 probe at pixel (4, 4), tolerance 1e-6 (the generated calls of
-# shadow276-probes.cmake); registered only when its family is not guarded or the red option is ON
+# shadow276-probes.cmake)
 function(shadow276_probe FAMILY TEST SCENE FORMAT V0 V1 V2)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     shadow_register_probe(${TEST} ${SCENE} ${FORMAT} "visual;regression;shading_parity;shadow276" 4 4 0.000001 ${V0} ${V1} ${V2})
 endfunction()
 include(${CMAKE_CURRENT_SOURCE_DIR}/shadow276-probes.cmake)
 
 # shadow060_probe(<family> <test> <scene> <directory name> <tolerance> <x> <y> <value>...): a probe of the Shadow060_* families (the generated calls of
-# shadow060-probes.cmake); registered only when its family is not guarded or the red option is ON. A value list may start with --channels=i,j.
+# shadow060-probes.cmake). A value list may start with --channels=i,j.
 function(shadow060_probe FAMILY TEST SCENE DIRNAME TOL X Y)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     # NOERR (the last word of the list): the test also fails on "Unknown parameter" on stderr (a parameter a call refuses is an error that does not stop the render)
     set(_values ${ARGN})
     set(_noerr FALSE)
@@ -139,9 +124,6 @@ target_compile_features(test_pixel_pair PRIVATE cxx_std_20)
 
 # shadow060_pair(<family> <test> <equal|differ|chan01> <scene A> <scene B or -> <directory name> [--mixed] [NOERR]): a relation between images (see test_pixel_pair.cpp)
 function(shadow060_pair FAMILY TEST MODE SCENE_A SCENE_B DIRNAME)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     set(_extra ${ARGN})
     set(_noerr FALSE)
     if("NOERR" IN_LIST _extra)
@@ -172,9 +154,6 @@ function(shadow060_pair FAMILY TEST MODE SCENE_A SCENE_B DIRNAME)
 endfunction()
 # shadow060_count(<family> <test> <scene> <directory name> <needle> <n> [<needle> <n>...]): the scene's output holds each needle exactly n times (test_pixel_pair count)
 function(shadow060_count FAMILY TEST SCENE DIRNAME)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     add_test(NAME ${TEST} COMMAND test_pixel_pair count $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE}.rib ${SCENE}.tif ${ARGN} WORKING_DIRECTORY ${SHADOW_SCRATCH})
     set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender RESOURCE_LOCK "shadow060-scene-${SCENE}"
         ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
@@ -184,9 +163,6 @@ function(shadow060_count FAMILY TEST SCENE DIRNAME)
 endfunction()
 # shadow060_chaneq(<family> <test> <scene A> <channel A> <scene B> <channel B> <directory name>): channel A of scene A equals channel B of scene B at every pixel (test_pixel_pair chaneq)
 function(shadow060_chaneq FAMILY TEST SCENE_A CH_A SCENE_B CH_B DIRNAME)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     add_test(NAME ${TEST} COMMAND test_pixel_pair chaneq $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_A}.rib ${SCENE_A}.tif ${CH_A}
                                   ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_B}.rib ${SCENE_B}.tif ${CH_B} WORKING_DIRECTORY ${SHADOW_SCRATCH})
     set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender
@@ -205,9 +181,6 @@ target_compile_features(tiff_strip_copy PRIVATE cxx_std_20)
 # shadow060_makeshadow(<family> <test> <tiled|suffix|refused> <scene A> <scene B or -> <depth file or -> <strip file or -> <map A> <map B or -> <map C or -> <not-an-image file or ->):
 # the MakeShadow scenes of GitHub #256 and #265 (run_makeshadow.cmake describes the three kinds); every file is in the scratch directory
 function(shadow060_makeshadow FAMILY TEST MODE SCENE_A SCENE_B DEPTH STRIP MAP_A MAP_B MAP_C NOTIMAGE)
-    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
-        return()
-    endif()
     set(_scene_b "")
     set(_locks "shadow060-scene-${SCENE_A}")
     if(NOT "${SCENE_B}" STREQUAL "-")

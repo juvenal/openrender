@@ -1,6 +1,6 @@
 # Spec 060: the Shadow060_* probes (Phase 3 families), written by specs/060-shadow-consistency/tools/gen_scenes.py: do not edit.
 # One shadow060_probe(<family> <test> <scene> <directory name> <tolerance> <x> <y> <value>...) per probed pixel; tests/shadow/CMakeLists.txt defines the
-# function and the list of families that still wait for their phase behind OPENRENDER_060_RED_TESTS.
+# function that registers them.
 
 shadow060_probe(offset Shadow060_offset_far_raytrace_rslo offset_far_raytrace_rslo rslo 0.000001 4 4 0 0 0)
 shadow060_probe(offset Shadow060_offset_far_raytrace_slo offset_far_raytrace_slo slo 0.000001 4 4 0 0 0)

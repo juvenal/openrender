@@ -1,6 +1,6 @@
 # Spec 060: the Shadow276_* probes (GitHub #276, decision 1 of #286), written by specs/060-shadow-consistency/tools/gen_scenes.py: do not edit.
 # One shadow276_probe(<family> <test> <rib> <format> <v0> <v1> <v2>) per probed pixel; tests/shadow/CMakeLists.txt defines the function and
-# the list of families that still wait for their phase behind OPENRENDER_060_RED_TESTS.
+# the function that registers them.
 
 shadow276_probe(surface Shadow276_surface_pt_tow_raytrace_rslo surface_pt_tow_raytrace_rslo rslo 1 1 0.25)
 shadow276_probe(surface Shadow276_surface_pt_tow_raytrace_slo surface_pt_tow_raytrace_slo slo 1 1 0.25)

@@ -124,12 +124,6 @@ add_subdirectory(closures)              # spec 035: closure tree, registry, BSDF
 option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that are red until their phase (build failures are their red evidence)" OFF)
 
 add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
-# Spec 060 (one traced shadow() for every shader type): the red-first convention (maintainer decision D1). A test that is red on the production code of
-# its phase is registered behind this option in tests/shadow/CMakeLists.txt (a family of probes listed in SHADOW_GUARDED_FAMILIES) or, when it cannot
-# compile yet, in its own executable inside `if(OPENRENDER_060_RED_TESTS)`; the option is ON only in a red-evidence configure (and by hand), then back
-# OFF, and the phase that makes the tests green removes the guard. The option is deleted at the end of the spec.
-option(OPENRENDER_060_RED_TESTS "Spec 060: configure the shadow tests that are red until their phase" OFF)
-
 add_subdirectory(shadow)                # spec 060: one traced shadow() for every shader type (labels shadow276, shadow060)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)

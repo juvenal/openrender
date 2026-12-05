@@ -647,7 +647,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Spec 060 (one traced shadow() for every shader type), T034: the far end of a traced shadow() (libshader::shadowEndpoints, shading/shadowRay.{h,cpp}).
-# Written before the helper existed, as an executable of its own behind OPENRENDER_060_RED_TESTS ("red" was "does not build yet"); the guard left with
+# Written before the helper existed, as an executable of its own ("red" was "does not build yet"); registered unconditionally since
 # Phase 3 (T043), when the helper was added.
 # ---------------------------------------------------------------------------
 add_executable(test_libshader_shadow_endpoints test_shadow_endpoints.cpp)
@@ -663,7 +663,7 @@ set_tests_properties(LibShader_ShadowEndpoints PROPERTIES TIMEOUT 60 LABELS "lib
 
 # ---------------------------------------------------------------------------
 # Spec 060 (one traced shadow() for every shader type), T054: L inside `solar` (shading/solarCone.h): the power-of-two length rule (Solar_PowerOfTwoBitIdentity)
-# and the direction of the cone (Solar_ConePrecedence). Written before solarCone.h existed, each an executable of its own behind OPENRENDER_060_RED_TESTS
+# and the direction of the cone (Solar_ConePrecedence). Written before solarCone.h existed, each an executable of its own
 # ("red" was "does not build yet"); the guard left with Phase 4 (T061), when solarCone.h was added.
 # ---------------------------------------------------------------------------
 foreach(_solar_test pow2 cone)
@@ -683,7 +683,7 @@ set_tests_properties(Solar_PowerOfTwoBitIdentity Solar_ConePrecedence PROPERTIES
 # ---------------------------------------------------------------------------
 # Spec 060 (one traced shadow() for every shader type), T072: the four-point form of shadow() in the compiler. Compiler_ShadowFourPointEmitter drives the
 # JIT emitter with hand-built IR (the one- and four-point dispatch and the malformed shapes); Compiler_ShadowFourPointBits compares the bits of the compiler's
-# four 'shadow' rows. Written first, behind OPENRENDER_060_RED_TESTS; the guard left with Phase 5 (T084, T077: builtinTables.cpp regenerated).
+# four 'shadow' rows. Written first; registered unconditionally since Phase 5 (T084, T077: builtinTables.cpp regenerated).
 # ---------------------------------------------------------------------------
 if(OPENRENDER_HAVE_LLVM)
     add_executable(test_libshader_shadow_four_point test_shadow_four_point.cpp)
@@ -703,7 +703,7 @@ endif()
 # Spec 060 (one traced shadow() for every shader type), Phase 6 (US4), T092 and T093: the compiler's warning for a traced shadow() outside every illuminance
 # (contracts/compiler-diagnostics.md). Compiler_ShadowOutsideIlluminance shells out to oshader over the fixtures of fixtures/shadow_outside (the warning, its
 # place, none where there should be none, in .rslo and .slo); Compiler_NoNewShadowWarnings compiles every shipped and test shader and finds the warning on
-# exactly the two #236 shaders (two each: Q2, H2). Written first, behind OPENRENDER_060_RED_TESTS; the guard left with Phase 6 (T099).
+# exactly the two #236 shaders (two each: Q2, H2). Written first; registered unconditionally since Phase 6 (T099).
 # ---------------------------------------------------------------------------
 if(OPENRENDER_HAVE_LLVM)
     set(_shadow_outside_jit 1)

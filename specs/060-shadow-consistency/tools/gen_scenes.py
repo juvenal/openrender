@@ -796,7 +796,7 @@ def main():
     lines = [
         "# Spec 060: the Shadow276_* probes (GitHub #276, decision 1 of #286), written by specs/060-shadow-consistency/tools/gen_scenes.py: do not edit.",
         "# One shadow276_probe(<family> <test> <rib> <format> <v0> <v1> <v2>) per probed pixel; tests/shadow/CMakeLists.txt defines the function and",
-        "# the list of families that still wait for their phase behind OPENRENDER_060_RED_TESTS.",
+        "# the function that registers them.",
         "",
     ]
     n = 0
@@ -814,7 +814,7 @@ def main():
     lines060 = [
         "# Spec 060: the Shadow060_* probes (Phase 3 families), written by specs/060-shadow-consistency/tools/gen_scenes.py: do not edit.",
         "# One shadow060_probe(<family> <test> <scene> <directory name> <tolerance> <x> <y> <value>...) per probed pixel; tests/shadow/CMakeLists.txt defines the",
-        "# function and the list of families that still wait for their phase behind OPENRENDER_060_RED_TESTS.",
+        "# function that registers them.",
         "",
     ]
     n060 = 0
