@@ -202,9 +202,9 @@
 
 ## Phase 7: Closing
 
-- [ ] T080 Complete `specs/058-camera-ray-type/validation.md`: the SC-001 to SC-008 table with the evidence for each (the plan's "Validation" table), the D1 to D6 decisions as applied, the approval table, the baselines and results on both platforms, the mutation runs, the optional Debug run's outcome (or "skipped"), the shared-file hunks for spec 060's rebase (`situation.cpp`, `situation.h`, `shadingProducer.cpp`, `rendererServices.h`, `shading.cpp`, and the test files `tests/shading_contract/CMakeLists.txt` and `case_producer_situations.cpp`), the "Known coverage limits" section kept and closed, and the open items (none new filed; GitHub #279, #210 untouched). No merge hash, no post-merge step (FR-015).
-- [ ] T081 Stage everything that belongs to the spec: `git add src tests specs/058-camera-ray-type specs/029-hider-shading-separation specs/035-closure-tree-bsdf DEVNOTES.md DEVNOTES_DETAILS NEWS.md` (and `CLAUDE.md` if T069 ran). Do not stage `build/`. `git status --short` shows no untracked file belonging to the spec and the agent has committed nothing.
-- [ ] T082 Report to the coordinator: phases done, files changed, results of both platforms, the CLAUDE.md state, open questions; the maintainer commits.
+- [X] T080 Complete `specs/058-camera-ray-type/validation.md`: the SC-001 to SC-008 table with the evidence for each (the plan's "Validation" table), the D1 to D6 decisions as applied, the approval table, the baselines and results on both platforms, the mutation runs, the optional Debug run's outcome (or "skipped"), the shared-file hunks for spec 060's rebase (`situation.cpp`, `situation.h`, `shadingProducer.cpp`, `rendererServices.h`, `shading.cpp`, and the test files `tests/shading_contract/CMakeLists.txt` and `case_producer_situations.cpp`), the "Known coverage limits" section kept and closed, and the open items (none new filed; GitHub #279, #210 untouched). No merge hash, no post-merge step (FR-015).
+- [X] T081 Stage everything that belongs to the spec: `git add src tests specs/058-camera-ray-type specs/029-hider-shading-separation specs/035-closure-tree-bsdf DEVNOTES.md DEVNOTES_DETAILS NEWS.md` (and `CLAUDE.md` if T069 ran). Do not stage `build/`. `git status --short` shows no untracked file belonging to the spec and the agent has committed nothing.
+- [X] T082 Report to the coordinator: phases done, files changed, results of both platforms, the CLAUDE.md state, open questions; the maintainer commits.
 
 **Checkpoint 7**: the maintainer's final review before committing.
 

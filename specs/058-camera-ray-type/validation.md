@@ -370,11 +370,74 @@ to stop matching. No statement of the old rule remains. Output: `build/058-sc006
 (`AreaLight_DocPaths`, `Compiler_DocPaths`, `PluginAbi_DocPaths`, `Cell_DocPaths`, `Closure_DocPaths`, the two scan tests and `ClosureMode_Both_*`); `cpujob 058-p6-arch ctest --test-dir build -L architecture -j4`: **47 of 47**.
 Linux (`tools/sync_linux.sh`, 6186 files, manifest verified; remote `cpujob -j2`; `/home` 6.6 GB free before and after): build exit 0 with 0 warning lines, the same doc-test command **10 of 10**, `-L architecture` **47 of 47**.
 
-## Phase 7
+## Phase 7: Closing
 
-## Phase 8
+Final state of spec 058 (GitHub #267), 2026-12-05. Phases 1 to 6 are committed on the branch `058-camera-ray-type`; this record is the last edit of the implement stage.
+(The header's `Baseline: 13f58c75` is T001's line, the starting tree of the spec. The branch then merged master `e1d623b0`, and every baseline after Phase 1 is on that merged tree: see "Re-baseline on e1d623b0". These are
+branch-internal sync commits, not the merge of the spec into master: no merge hash and no post-merge step appear anywhere, FR-015.)
 
-## Known coverage limits (analyze stage, kept and closed at T080)
+### SC-001 to SC-008 and their evidence
+
+| SC | Result | Evidence |
+|---|---|---|
+| SC-001 (every camera batch is `Camera`) | met | `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-hits,raytrace-cells-slo,reyes-threads}`: 198 cells (6 settings x 11 scenes x 3 rates), zero camera batches reporting `None` (the test fails on one: 129 failing assertions in `red-runtime.log` on the starting tree, 0 now), at least one camera batch in every cell that draws, the moving patch at 17 strata on reyes and the cells (`green-matrix-counts.txt`); 145 of 145 on macOS and on Linux |
+| SC-002 (`None` stays `None`) | met | the same matrix: every displacement batch (the cells' layout-capture estimate included) is `None`; `ShadingContract_OriginClassification` invariant 4 (the default origin is a no-ray batch); `case_globals_double` rows 8, 9, 12, 14 |
+| SC-003 (the other rows unchanged) | met | `ShadingContract_Situations` and `_ProducerSituations` (rows 3 to 7 and 10), `OriginClassification` invariant 5 (an in-test copy of the starting classifier); the `camerahitmode "primitive"` branch is guarded by the matrix (mutation 1: 6 of 6 red) and the opacity overwrite by the oracle's `camerahitmode-*` scenes (mutation 2: 4 of 6 differ; the zbuffer pair writes no opacity) |
+| SC-004 (no image, file or hash moved) | met | the byte oracle `--check base --case A`: **0 differing of 1038 scenes on macOS and 0 of 1038 on Linux**; the 915-entry determinism sweep equals its baseline on both platforms (macOS 915 of 915; Linux the one known #122 failure, as in the baseline) |
+| SC-005 (no test weakened) | met | the approval table below; the audit of Phase 4 (T057): no `DISABLED`, threshold, tolerance or existing `TIMEOUT` changed, no reference file touched |
+| SC-006 (no document states the old rule) | met | `CameraRayType_SourceScan` (the scan of `src/`, red on the starting tree with 2 matches, green now; its fixture run is `WILL_FAIL` and passes); the document search of Phase 6: two hits, both the permitted ones (the 2.9.0 history entry and the dated amendment line) |
+| SC-007 (shape and hider independence) | met | `ShadingContract_OriginClassification` (3456 situations, invariants 1 to 3, and `ShadingSituation` has no `rasterHider`: a `requires`-expression); the matrix across reyes, zbuffer and raytrace |
+| SC-008 (the architecture) | met | `ctest -L architecture` 47 of 47 at every phase on both platforms; `git diff --stat e4507479 -- tests/architecture DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` is empty: no allowlist line, metrics baseline unchanged |
+
+### The decisions as applied
+
+- **D1** (input edits of `case_situations.cpp`; `count(None) == 0` in `test_mode_step.cpp` and `test_mode_det.cpp`; `sit_row8_displace` also requires `(Camera, Shade, Grid)`): applied as written (Phase 2 and T034).
+- **D2** (`case_point_source.cpp`'s two doubles `None` to `Camera`): applied; documentary, green before and after.
+- **D3** (spec 029's `data-model.md` rows 1 and 2 with the dated amendment line): applied (2026-12-05), together with the three amendments of spec 029's contract; spec 035's consumer contract amended too; spec 026 untouched.
+- **D4** (`ShadingSituation::rasterHider` removed): applied; the structural half of SC-007 is a `static_assert` in `case_origin_classification.cpp`.
+- **D5** (`ClosureMode_RayType_raytrace-cells`, `CameraRayType_SourceScan` and its `WILL_FAIL` fixture): applied.
+- **D6** (SC-006 scope: current documents only): applied; the merged specs' plans, validations and drafts are not searched.
+- **Services version**: 2.8.0 to 2.9.0 (a MINOR step that is breaking within 2.x), the history entry above 2.8.0; no implementer or double changed.
+
+### The approval table and the results
+
+The approval table is in "Approval table (T033)" under Phase 2 (five approved expectation edits `None` -> `Camera`, D1 and D2 additions, D5), with the Checkpoint 2 approvals (the strata-count assertion and the collapsed rows) recorded under it.
+Baselines and results: "Re-baseline on e1d623b0" (macOS oracle `5cd1c258...`, sweep 915, everyday 2473, architecture 47; Linux oracle `d86c095c...`, sweep 915 with the #122 failure, everyday 2474 with #45 and #122, architecture 47),
+Phase 4 (macOS: oracle 0 of 1038, sweep 915 of 915, everyday 2483 of 2483, architecture 47) and Phase 5 (Linux: GCC 13 `-Werror` clean, label run 145, oracle 0 of 1038, sweep 915 with only the known #122 failure, everyday 2484 with only #45, architecture 47).
+The mutation runs are under Phase 3 (T049) and Phase 2 (T031): the branch test (6 of 6 red), the opacity overwrite (4 of 6 oracle scenes differ), a REYES point call stating `None` (3 of 6 red) and the expected-value mutation of `_raytrace-hits` (red, then green).
+
+### The optional Debug run (T052): skipped
+
+Not run (the task's default; the ask-point was never raised). The two debug `assert`s of `CHider::shadeSurface()` compile out in Release and are therefore untested by the suite (plan Risk 1). The Release-effective guards are the required `origin` parameter (a missing statement does not compile) and the matrix's non-zero counts.
+
+### For spec 060's rebase (shared files; line numbers are the final ones)
+
+The hunks are small and separable (research R11); whichever spec merges second rebases them (060's probes shade through cells and per hit, so its receivers meet the `Camera` label):
+- `src/libshader/shading/situation.cpp`: `:9-10` (header comment), `:67-73` (the no-ray return and the photon rule's traced-ray condition), `:77-78`, `:92-98` and `:103` (the camera-visibility rule replaces the grid and raster rules; the shadow rule is untouched).
+- `src/libshader/shading/situation.h`: `:12-15` (header), `:28-29` (`<cstdint>`), `:34-43` (`BatchOrigin`, the comment of `ShadingSituation`), `rasterHider` removed (old `:38`), `origin` appended (`:53`).
+- `src/ri/hiders/shadingProducer.cpp`: `:19-20` (`#include <cassert>`), `:32` (the new parameter), `:35-37` (the two asserts), `:60` (`situation.origin = origin;`, the `rasterHider` line removed).
+- `src/libshader/shading/rendererServices.h`: `:85-94` (the 2.9.0 history block above 2.8.0) and `:207` (the constant `{2, 9, 0}`).
+- `src/libshader/shading/shading.cpp`: `:1138` and `:1672` (the two tests). Nothing else in the file.
+- `tests/shading_contract/CMakeLists.txt`: `:108-111` (`SHADING_CONTRACT_DLO_DIR`), `:424-428` (the two programs), `:463-476` (the six matrix registrations and the origin test), `:600-609` (the two scan tests).
+- `tests/shading_contract/case_producer_situations.cpp`: `:205-219` (`expectedRow()`: rows 1 to 3 collapsed to "depth 0, outside a shadow: Camera"), `:264-275` (the scene table: three `Camera` requirements and the extra `sit_row8_displace` tuple).
+Spec 060 does not step the services version; this spec took 2.9.0.
+
+### Known coverage limits: kept and closed
+
+Both limits of the analyze stage stand as written below and are **closed**: neither is a gap that a task left open, they are covered by construction.
+- **`-P:N`**: a server's batches are made by the same `CHider` producers as the client's and the label is computed per batch from the same inputs; `-P:N` carries images and GI records, never a batch label. No rendered `-P:N` check was made; the matrix and the oracle ran at `-t:1` and `-t:4`.
+- **The imager and a bare execution**: neither builds a classified batch; their `None` is the default of an unclassified batch, checked through the classifier's default and the fabricated batches of `case_globals_double.cpp` (rows 12 and 14).
+
+### Open items and for converge
+
+- No issue was filed by this spec. GitHub #279 (a cell's grid includes vertices no camera ray sees) and #210 (a static micropolygon's extra samples read the wrong corner) are untouched and still open. #45 (`TextureTile_RenderByteIdentical`, Linux) and #122 (the intermittent texture3d `bake3d` segmentation fault) are the known failures on Linux; the baselines carry them.
+- T052 (the Debug run of the producer asserts) was skipped; see above.
+- The oracle tool deviates from T004's "no other change": `env_for_render()` lists the four `build/tests/visual/lightglobals/*` shader directories (spec 059's scenes), maintainer-approved; without them 68 scenes exited 255 and the check compared nothing for them.
+- The moving-patch assertion counts the strata (at least 17 camera batches for the one grid) instead of the "2 distinct times" of T023: a grid batch carries no per-point time. Approved at Checkpoint 2.
+- Extra `CLAUDE.md` hunk beyond the contract's list: gotcha 28's opening sentence `CRendererServices is version 2.7.0` now says 2.9.0 (stale since #285); the coordinator kept it.
+- Staged-but-uncommitted at this record's end: this file only. The oracle records of the spec (`oracle/*.json`, sidecars, sweep and everyday lists) are committed with their phases.
+
+## Known coverage limits (analyze stage; kept and closed at T080, see Phase 7)
 
 - **-P:N (FR-002, the edge case "A -P:N network server").** No task
   renders a scene under `-P:N`. A server makes its batches with the same
