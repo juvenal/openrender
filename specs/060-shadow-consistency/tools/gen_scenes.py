@@ -14,15 +14,19 @@ Geometry shared by every Shadow276_* scene (world space; the camera sits at z = 
             centre is 0.125 of the half-window from the middle (the surface point P = (0.125 h, 0.125 h, 0) with
             h = 5 tan(fov / 2); the sign of y does not matter, the occluders are disks centred on the axis)
   occluder  a camera-invisible, transmission-visible, opaque disk of radius OCC_R in the plane z = OCC_Z (the camera sees nothing of it)
-  light     a point light at (0, 0, -d), or a distant light that shines along +z (its position is at infinity on the -z side)
+  light     a point light at (0, 0, -d), or a distant light that shines along +z (its position is at infinity on the -z side).
+            A light shader's `point from = point(0, 0, -3)` default is a point of the shader's current space, which is CAMERA space while
+            it runs: z = -3 there is world z = -8 (the camera is at world z = -5). The fix/276 point-light scenes (unit-less surface_pt_*,
+            trans_pt_*) keep that default; every scene the Phase 3 families add says the light's world position in the RIB
+            (`"point from" [0 0 -3]`, world space at the LightSource statement), so the geometry of its expected value is the world one.
 "Toward" the light is the -z side of the receiver, "away" the +z side.
 
 Cases (one probed pixel each), per hider tag x shader format:
-  surface_{pt,sol}_{tow,away}[_u05|_u15|_u10]
+  surface_{pt,sol}_{tow,away}[_u05|_u15|_u10]  (the point light of the unit-less cases is at world z = -8, see above)
         shadow_surface_probe under a flat light: Ci = (s, s, 1/4), s = 1 where the segment from P to the light end meets the
         occluder, else 0 (decision 1 of #286). The unit-less names are the fix/276 probes (occluder at 1.5 for a point light, 0.5
         for a distant one); the _uNN suffix is the occluder's distance in units (0.5, 1.5, 10) for the other distances of SC-001.
-        A point light stands at -3, or at -(units + 2) when the occluder is farther than that.
+        A point light is at -(units + 2) (world) when the occluder is farther than 3 units, else the shader's default (world -8).
   trans_pt_{tow,away}
         shadow_surface_trans_probe, transmission(P, P + L) to a point light at -3: Ci = (t, 0, 1/4), t = 0 blocked, 1 clear
   solarlen_{small,smallaway,short,large}
@@ -30,6 +34,15 @@ Cases (one probed pixel each), per hider tag x shader format:
         the occluder is toward the light inside the scene, else 1. small: a scene 0.35 across, occluder 0.2 toward; smallaway:
         the same 0.2 away (the far-side control); short: a scene 1.5 across, an axis 0.1 long, occluder 0.6 toward; large: the
         repro scene (receiver 3, occluder 1.5 toward)
+Shadow060_* families (Phase 3, one probed pixel each; tag raytrace or reyes, format rslo or slo, unless said otherwise):
+  offset_{far,origin,mid}     shadow_offset_light (a light calling shadow("raytrace", Ps + 0.5 * normalize(N))): the origin moves, the far end does not
+  volume_ext_{tow,away}       an Exterior volume shader's illuminance calls a traced shadow(): the ray ends at the light's position
+  volume_side                 a surface's traced shadow() leaves into the Interior side (toward the light): the Interior fog attenuates it, not the Exterior's
+  area_half                   a bound area light, an occluder over half the emitter: the surface's traced calls end at the sampled emitter points
+  distant_{small,big}_{tow,away}  a distant light seen from a receiver at two scales of the scene (0.2 and 150 units from the receiver)
+  footprint_edge              a light-side and a surface-side traced shadow with many samples over one occluder edge agree (channel 0 is their difference)
+  maxdepth_{surface,light}    Option "trace" "maxdepth" 0: a traced shadow() answers 0 from a surface and from a light
+  mix_<case>_<dir>            surface_{pt,sol}_{tow,away} with the lights and the receiver in different formats (the directories mix-slolight, mix-rslolight)
 Hider tags: raytrace (camerahits "cells", the default), raytracehits (camerahits "hits"), reyes, zbuffer. The 40 fix/276 probes are the
 unit-less surface_*, the trans_* and the solarlen_* cases with the tags raytrace and reyes.
 """
@@ -41,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 OUT_SCENES = os.path.join(ROOT, "tests", "shadow", "scenes")
 OUT_CMAKE = os.path.join(ROOT, "tests", "shadow", "shadow276-probes.cmake")
+OUT_CMAKE_060 = os.path.join(ROOT, "tests", "shadow", "shadow060-probes.cmake")
 
 TAGS = ["raytrace", "raytracehits", "reyes", "zbuffer"]
 FORMATS = ["rslo", "slo"]
@@ -123,11 +137,12 @@ def scene_text(name, tag, form, fov, recv_r, occ_r, occ_z, light, surface):
 
 
 def point_light(d):
-    if d == 3.0:
+    if d == 3.0:  # the shader's own default: camera-space z = -3, which is world z = -8; see the header
         return 'LightSource "shadow_flat_point" 1'
     return 'LightSource "shadow_flat_point" 1 "point from" [0 0 %s]' % fmt(-d)
 
 
+LIGHT3 = 'LightSource "%s" 1 "point from" [0 0 -3]'  # a point light at world (0, 0, -3), by the RIB parameter
 SOLAR_FLAT = 'LightSource "shadow_flat_solar" 1'
 SOLAR_TRACED = 'LightSource "shadow_solar_light" 1'
 SOLAR_TRACED_SHORT = 'LightSource "shadow_solar_light" 1 "vector dir" [0 0 0.1]'
@@ -163,6 +178,177 @@ def cases():
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------------------
+# The Shadow060_* families (Phase 3)
+# ---------------------------------------------------------------------------------------------------------------------------
+OCC_ATTRS = (
+    '    Attribute "visibility" "int camera" [0]\n'
+    '    Attribute "visibility" "int transmission" [1]\n'
+    '    Attribute "visibility" "string transmission" ["opaque"]\n'
+)
+
+
+def occluder_block(z, radius=30.0, xmin=None):
+    """A camera-invisible, transmission-visible, opaque occluder: a disk of `radius` at z, or (xmin given) a half-plane x >= xmin at z."""
+    if xmin is None:
+        geometry = "    Translate 0 0 %s\n    Disk 0 %s 360\n" % (fmt(z), fmt(radius))
+    else:
+        geometry = "    Polygon \"P\" [%s -50 %s  50 -50 %s  50 50 %s  %s 50 %s]\n" % (fmt(xmin), fmt(z), fmt(z), fmt(z), fmt(xmin), fmt(z))
+    return "  AttributeBegin\n" + OCC_ATTRS + "    Surface \"matte\"\n" + geometry + "  AttributeEnd\n"
+
+
+def build_scene(name, tag, form, fov, recv_r, light, surface, blocks, cam=5.0, clip_far=100.0, options=(), receiver_lines=(), recv_polygon=None):
+    """A receiver at z = 0 (a disk, or a polygon given as a RIB text), the camera at z = -cam, `blocks` (occluders, targets) before it."""
+    pin = (PIN_HITS_LINE + "\n") if tag == "raytracehits" else ""
+    lines = [
+        "##RenderMan RIB-Structure 1.0",
+        "# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).",
+        "version 3.03",
+        "Hider \"%s\" \"jitter\" [0]" % hider_of(tag),
+    ]
+    if pin:
+        lines.append(pin.rstrip("\n"))
+    lines += [
+        "PixelSamples 1 1",
+        "PixelFilter \"box\" 1 1",
+        "Option \"shaderformat\" \"default\" [\"%s\"]" % form,
+        "Option \"limits\" \"numthreads\" [1]",
+    ]
+    lines += list(options)
+    lines += [
+        "Quantize \"rgba\" 0 0 0 0",
+        "Display \"%s.tif\" \"file\" \"rgba\"" % name,
+        "Format 8 8 1",
+        "Projection \"perspective\" \"fov\" %s" % fmt(fov),
+        "Clipping 0.1 %s" % fmt(clip_far),
+        "Translate 0 0 %s" % fmt(cam),
+        "WorldBegin",
+    ]
+    text = "\n".join(lines) + "\n" + "".join(blocks)
+    text += "  AttributeBegin\n"
+    for l in ([light] if isinstance(light, str) else list(light)):
+        text += "    %s\n" % l
+    for l in receiver_lines:
+        text += "    %s\n" % l
+    text += "    Surface \"%s\"\n" % surface
+    text += (recv_polygon if recv_polygon is not None else "    Disk 0 %s 360\n" % fmt(recv_r))
+    text += "  AttributeEnd\nWorldEnd\n"
+    return text
+
+
+def probe_xy(fov_deg, cam):
+    h = cam * math.tan(math.radians(fov_deg) / 2.0)
+    return 0.125 * h, 0.125 * h
+
+
+def crossing_meets_disk(origin, end, z, radius=30.0):
+    """Does the segment from origin to end cross the plane z = `z` inside the disk of `radius` about the axis?"""
+    (ox, oy, oz), (ex, ey, ez) = origin, end
+    if not (min(oz, ez) < z < max(oz, ez)):
+        return False
+    t = (z - oz) / (ez - oz)
+    return math.hypot(ox + t * (ex - ox), oy + t * (ey - oy)) <= radius
+
+
+TAGS_RR = ["raytrace", "reyes"]
+SHADOW060_MIX_DIRS = ["mix-slolight", "mix-rslolight"]
+
+
+def cases060():
+    """[(family, case name, scenes: [(tag, dir name, rib form, scene text builder args...)])]: yields (family, scene name, tag, dir, text, tol, x, y, values)"""
+    out = []
+
+    def add(family, base, tags, forms, text_for, tol, values, dirs=None):
+        # text_for(name, tag, form) -> RIB text; values: a list of strings after the coordinates (kept as written)
+        for tag in tags:
+            for form in forms:
+                name = "%s_%s_%s" % (base, tag, form)
+                out.append((family, name, tag, form if dirs is None else dirs, text_for(name, tag, form), tol, values))
+
+    # offset: the light's argument is Ps + 0.5 * normalize(N) and N is +z for the disk; the light is a point light at (0, 0, -3)
+    px, py = probe_xy(30, 5.0)
+    for case, z in (("far", -2.75), ("origin", 0.75), ("mid", -1.5)):
+        origin = (px, py, 0.5)
+        shadowed = crossing_meets_disk(origin, (0.0, 0.0, -3.0), z)
+        c = 0.0 if shadowed else 1.0
+        add("offset", "offset_%s" % case, TAGS_RR, FORMATS,
+            lambda n, t, f, z=z: build_scene(n, t, f, 30, 3, LIGHT3 % "shadow_offset_light", "shadow_sumcl_surface", [occluder_block(z)]),
+            "0.000001", [fmt(c), fmt(c), fmt(c)])
+
+    # volume: a traced shadow() inside an Exterior volume shader whose segment ends at a target disk at z = 1 (the ray of the receiver goes along +z)
+    target = ("  AttributeBegin\n    Attribute \"visibility\" \"int camera\" [0]\n    Attribute \"visibility\" \"int specular\" [1]\n"
+              "    Color [0 0 0]\n    Surface \"constant\"\n    Translate 0 0 1\n    Disk 0 30 360\n  AttributeEnd\n")
+    for case, z in (("tow", -1.5), ("away", 1.5)):
+        shadowed = crossing_meets_disk((px, py, 1.0), (0.0, 0.0, -3.0), z)
+        sv = 1.0 if shadowed else 0.0
+        add("volume", "volume_ext_%s" % case, TAGS_RR, FORMATS,
+            lambda n, t, f, z=z: build_scene(n, t, f, 30, 3, LIGHT3 % "shadow_flat_point", "shadow_volume_trace_surface", [occluder_block(z), target],
+                                             receiver_lines=['Exterior "shadow_volume_probe"']),
+            "0.000001", [fmt(sv), fmt(sv), "0.25"])
+    # the side rule on the corrected direction: no occluder, a point light 3 units toward -z, the Interior fog (distance 3) on the side the corrected
+    # ray leaves into (dot(dir, N) < 0), a much denser Exterior fog on the side the mirrored ray leaves into; the segment ends at the light, the trace bias less
+    # the segment runs from the shading point under pixel (4, 4) to the light, so it is a little longer than the 3 units of the axis
+    bias, d_int, d_ext = 0.01, 3.0, 0.5
+    dist = math.sqrt(3.0 ** 2 + px ** 2 + py ** 2)
+    s_int = 1.0 - math.exp(-(dist - bias) / d_int)
+    add("volume", "volume_side", TAGS_RR, FORMATS,
+        lambda n, t, f: build_scene(n, t, f, 30, 3, LIGHT3 % "shadow_flat_point", "shadow_surface_probe", [],
+                                    receiver_lines=['Attribute "trace" "float bias" [%s]' % fmt(bias),
+                                                    'Interior "fog" "float distance" [%s] "color background" [0 0 0]' % fmt(d_int),
+                                                    'Exterior "fog" "float distance" [%s] "color background" [0 0 0]' % fmt(d_ext)]),
+        "0.005", [fmt(round(s_int, 6)), fmt(round(s_int, 6)), "0.25"])
+
+    # area: the emitter z = -3, [-1, 1]^2, facing +z; an occluder over x >= 0 at z = -1.5. A sample at x = sx crosses z = -1.5 at (px + sx) / 2.
+    frac = min(1.0, max(0.0, (1.0 + px) / 2.0))
+    # the emitter is camera-invisible: at z = -3 it would fill the frame between the camera and the receiver
+    emitter = ("  AttributeBegin\n    Attribute \"visibility\" \"int camera\" [0]\n    AreaLightSource \"arealight\" 1 \"float intensity\" [1]\n    Surface \"constant\"\n"
+               "    Polygon \"P\" [-1 -1 -3  1 -1 -3  1 1 -3  -1 1 -3] \"N\" [0 0 1  0 0 1  0 0 1  0 0 1]\n  AttributeEnd\n")
+    add("area", "area_half", TAGS_RR, FORMATS,
+        lambda n, t, f: build_scene(n, t, f, 30, 3, "Illuminate 1 1", "shadow_area_probe", [occluder_block(-1.5, xmin=0.0), emitter],
+                                    options=['Option "arealight" "int samples" [256]']),
+        "0.15", [fmt(round(frac, 6)), fmt(round(frac, 6)), "1"])
+
+    # distant: a distant light seen from a receiver, the scene 0.2 or 150 units from it
+    for scale, (cam, fov, recv, occ_r, units, far) in (("small", (5.0, 2, 0.1, 0.1, 0.2, 100.0)), ("big", (500.0, 30, 200.0, 400.0, 150.0, 2000.0))):
+        for side, z in (("tow", -units), ("away", units)):
+            qx, qy = probe_xy(fov, cam)
+            assert math.hypot(qx, qy) < recv
+            shadowed = side == "tow" and math.hypot(qx, qy) <= occ_r
+            sv = 1.0 if shadowed else 0.0
+            add("distant", "distant_%s_%s" % (scale, side), TAGS_RR, FORMATS,
+                lambda n, t, f, z=z, cam=cam, fov=fov, recv=recv, occ_r=occ_r, far=far: build_scene(
+                    n, t, f, fov, recv, SOLAR_FLAT, "shadow_surface_probe", [occluder_block(z, occ_r)], cam=cam, clip_far=far),
+                "0.000001", [fmt(sv), fmt(sv), "0.25"])
+
+    # footprint: one point light, an occluder over x >= -0.05 at z = -1.5, 1024 samples on both sides; channel 0 is |surface - light|
+    add("footprint", "footprint_edge", TAGS_RR, FORMATS,
+        lambda n, t, f: build_scene(n, t, f, 30, 3, LIGHT3 % "shadow_footprint_light", "shadow_footprint_probe", [occluder_block(-1.5, xmin=-0.05)]),
+        "0.1", ["--channels=0", "0"])
+
+    # maxdepth 0: every traced ray a shadow() makes is refused (the camera's own rays are not): it answers 0 from a surface and from a light
+    mdopt = ['Option "trace" "int maxdepth" [0]']
+    add("maxdepth", "maxdepth_surface", TAGS_RR, FORMATS,
+        lambda n, t, f: build_scene(n, t, f, 30, 3, LIGHT3 % "shadow_flat_point", "shadow_surface_probe", [occluder_block(-1.5)], options=mdopt),
+        "0.000001", ["0", "0", "0.25"])
+    add("maxdepth", "maxdepth_light", TAGS_RR, FORMATS,
+        lambda n, t, f: build_scene(n, t, f, 30, 3, SOLAR_TRACED, "shadow_sumcl_surface", [occluder_block(-0.5)], options=mdopt),
+        "0.000001", ["1", "1", "1"])
+
+    # mix: the fix/276 surface cases with the lights and the receiver in different formats; the scene's own format option is "rslo"
+    for lk, light, d in (("pt", point_light(3.0), 3.0), ("sol", SOLAR_FLAT, None)):
+        for side in ("tow", "away"):
+            units = DEFAULT_UNITS[lk]
+            z = -units if side == "tow" else units
+            end = (0.0, 0.0, -d) if d else None
+            hit = segment_meets_disk(probe_point(30, 3), end, z, 30)
+            sv = 1.0 if hit else 0.0
+            for dirname in SHADOW060_MIX_DIRS:
+                add("mix", "mix_surface_%s_%s" % (lk, side), TAGS_RR, [dirname],
+                    lambda n, t, f, z=z, light=light: build_scene(n, t, "rslo", 30, 3, light, "shadow_surface_probe", [occluder_block(z)]),
+                    "0.000001", [fmt(sv), fmt(sv), "0.25"], dirs=dirname)
+    return out
+
+
 def main():
     check = "--check" in sys.argv
     lines = [
@@ -182,6 +368,22 @@ def main():
     lines.append("")
     lines.append("# %d probes" % n)
     files[OUT_CMAKE] = "\n".join(lines) + "\n"
+
+    lines060 = [
+        "# Spec 060: the Shadow060_* probes (Phase 3 families), written by specs/060-shadow-consistency/tools/gen_scenes.py: do not edit.",
+        "# One shadow060_probe(<family> <test> <scene> <directory name> <tolerance> <x> <y> <value>...) per probed pixel; tests/shadow/CMakeLists.txt defines the",
+        "# function and the list of families that still wait for their phase behind OPENRENDER_060_RED_TESTS.",
+        "",
+    ]
+    n060 = 0
+    for (family, name, tag, dirname, text, tol, values) in cases060():
+        files[os.path.join(OUT_SCENES, name + ".rib")] = text
+        lines060.append("shadow060_probe(%s Shadow060_%s %s %s %s 4 4 %s)" % (family, name, name, dirname, tol, " ".join(values)))
+        n060 += 1
+    lines060.append("")
+    lines060.append("# %d probes" % n060)
+    files[OUT_CMAKE_060] = "\n".join(lines060) + "\n"
+    n += n060
 
     changed = []
     for path, text in sorted(files.items()):

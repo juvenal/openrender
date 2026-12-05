@@ -316,7 +316,7 @@ DEFOPCODE(Illuminate3, "illuminate", 4, ILLUMINATE3EXPR_PRE, NULL_EXPR, NULL_EXP
         const float *L = varying[VARIABLE_L];                                                                                  \
         float *Lsave = nullptr;                                                                                                \
                                                                                                                                \
-        saveLighting(Lsave);                                                                                                   \
+        saveLighting(Lsave, false);                                                                                            \
         for (int i = 0; i < numVertices; ++i, ++tags) {                                                                        \
             if (*tags) {                                                                                                       \
                 (*tags)--;                                                                                                     \
@@ -466,7 +466,7 @@ DEFOPCODE(Solar2, "solar", 3, SOLAR2EXPR_PRE, NULL_EXPR, NULL_EXPR, SOLAR2EXPR_P
         const float *L = varying[VARIABLE_L];           \
         float *Lsave = nullptr;                         \
                                                         \
-        saveLighting(Lsave);                            \
+        saveLighting(Lsave, true);                      \
         for (int i = 0; i < numVertices; ++i, ++tags) { \
             if (*tags) {                                \
                 (*tags)--;                              \

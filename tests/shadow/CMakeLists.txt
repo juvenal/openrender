@@ -23,13 +23,14 @@ set(SHADOW_SHADER_DIR ${SHADOW_DIR}/shaders)
 set(SHADOW_SCRATCH ${SHADOW_DIR}/scratch)
 file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
 
-# the families of generated probes that wait for their phase behind OPENRENDER_060_RED_TESTS (T023): surface and trans until Phase 3,
-# solarlen until Phase 4
-set(SHADOW_GUARDED_FAMILIES surface trans solarlen)
+# the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: solarlen until Phase 4 (T061). The families of
+# Phase 3 (surface, trans, offset, volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043)
+set(SHADOW_GUARDED_FAMILIES solarlen)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
-set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light)
-set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface)
+set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_offset_light shadow_footprint_light)
+set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface shadow_volume_probe shadow_volume_trace_surface
+    shadow_area_probe shadow_footprint_probe)
 
 set(_shadow_outputs "")
 # shadow_compile(<directory name> <shader> <rslo|slo>)
@@ -104,3 +105,13 @@ function(shadow276_probe FAMILY TEST SCENE FORMAT V0 V1 V2)
     shadow_register_probe(${TEST} ${SCENE} ${FORMAT} "visual;regression;shading_parity;shadow276" 4 4 0.000001 ${V0} ${V1} ${V2})
 endfunction()
 include(${CMAKE_CURRENT_SOURCE_DIR}/shadow276-probes.cmake)
+
+# shadow060_probe(<family> <test> <scene> <directory name> <tolerance> <x> <y> <value>...): a probe of the Shadow060_* families (the generated calls of
+# shadow060-probes.cmake); registered only when its family is not guarded or the red option is ON. A value list may start with --channels=i,j.
+function(shadow060_probe FAMILY TEST SCENE DIRNAME TOL X Y)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    shadow_register_probe(${TEST} ${SCENE} ${DIRNAME} "visual;regression;shading_parity;shadow060" ${X} ${Y} ${TOL} ${ARGN})
+endfunction()
+include(${CMAKE_CURRENT_SOURCE_DIR}/shadow060-probes.cmake)

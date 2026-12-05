@@ -148,6 +148,8 @@ namespace clmode {
             int size = 8;                   // the frame is size x size
             bool light = false;             // the counting light (cl_countlight, category "gate"), 0.5 in front of the object
             bool ambient = false;           // an ambient light (the shipped ambientlight)
+            bool shadowLight = false;       // spec 060 (needs `light`): a second counting light at z = 0.25, on the far side of the occluder's plane from the object,
+                                            // so a traced shadow() from the object toward it crosses the occluder (the first light, at z = 0.5, lies in that plane)
             bool occluder = false;          // a second object, a quad at z = 0.5 that camera rays do not see: it catches the rays the front object traces
             std::string occluderSurface = "cl_probe"; // its Surface wrapper
             bool noFront = false;           // no front object (a test builds every object itself in `extra`)
@@ -267,6 +269,12 @@ namespace clmode {
             RiTranslate(0, 0, 0.5f);
             RiLightSource((std::string("cl_countlight_") + scene.format).c_str(), RI_NULL);
             RiTransformEnd();
+            if (scene.shadowLight) {
+                RiTransformBegin();
+                RiTranslate(0, 0, 0.25f);
+                RiLightSource((std::string("cl_countlight_") + scene.format).c_str(), RI_NULL);
+                RiTransformEnd();
+            }
         }
         if (scene.ambient)
             RiLightSource("ambientlight", RI_NULL);

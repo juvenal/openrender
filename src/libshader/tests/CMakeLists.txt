@@ -644,3 +644,19 @@ if(OPENRENDER_HAVE_LLVM)
         TIMEOUT 30
         LABELS "libshader;compiler;unit")
 endif()
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), T034: the far end of a traced shadow() (libshader::shadowEndpoints, shading/shadowRay.{h,cpp}).
+# Written before the helper existed, as an executable of its own behind OPENRENDER_060_RED_TESTS ("red" was "does not build yet"); the guard left with
+# Phase 3 (T043), when the helper was added.
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_shadow_endpoints test_shadow_endpoints.cpp)
+target_compile_features(test_libshader_shadow_endpoints PRIVATE cxx_std_20)
+target_include_directories(test_libshader_shadow_endpoints PRIVATE
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/libshader/shading
+    ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri
+    ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/texture
+    ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/dataviewer)
+target_link_libraries(test_libshader_shadow_endpoints PRIVATE ribRender libshader_shading openrendercommon)
+add_test(NAME LibShader_ShadowEndpoints COMMAND test_libshader_shadow_endpoints)
+set_tests_properties(LibShader_ShadowEndpoints PROPERTIES TIMEOUT 60 LABELS "libshader;unit")

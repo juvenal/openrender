@@ -1983,20 +1983,23 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
 
 #define SHADOWEXPR_PRE                                                                                    \
     ENVIRONMENTEXPR_PRE("shadow", "shadow");                                                              \
-    /* A traced shadow() with no light to trace toward answers 0 and reads no L (GitHub #236) */         \
-    const bool lightState = !traced || shadowLightState();                                                \
-    const float *L = varying[VARIABLE_L];                                                                 \
+    /* Spec 060: the far end of a traced shadow() is the light's position, seen from the executing shader's side (libshader::shadowEndpoints). */ \
+    /* With no light to trace toward it answers 0 and reads no L (GitHub #236) */                         \
+    const libshader::ShadowSide shadowSideOfCall = traced ? libshader::shadowSide(currentShadingState) : libshader::ShadowSide::Light; \
+    const bool lightState = shadowSideOfCall != libshader::ShadowSide::None;                              \
     /* The side normal of the shadow ray (spec 056, research R7): inside a light loop the snapshot taken before the lights ran */ \
     const float *sideNp = currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N];     \
+    const float *farEnd = nullptr;                                                                        \
     if (traced && lightState) {                                                                           \
         float *tmp = (float *)ralloc(currentShadingState->numVertices * sizeof(float) * 9, threadMemory); \
         dPdu = tmp + currentShadingState->numVertices * 3;                                                \
         dPdv = dPdu + currentShadingState->numVertices * 3;                                               \
-        for (int v = 0; v < currentShadingState->numVertices * 3; v += 3) {                               \
-            subvv(tmp + v, D + v, L + v);                                                                 \
-        }                                                                                                 \
+        libshader::shadowFarEnds(shadowSideOfCall, currentShadingState->currentLight,                                                                 \
+                                 libshader::worldDiagonal(this->rendererWorldBmin(), this->rendererWorldBmax()), currentShadingState->numVertices,    \
+                                 varying[VARIABLE_PS], varying[VARIABLE_L], tmp);                         \
         duVector(dPdu, tmp);                                                                              \
         dvVector(dPdv, tmp);                                                                              \
+        farEnd = tmp;                                                                                     \
     }
 
 #define SHADOWEXPR(__float)                                                                     \
@@ -2014,7 +2017,7 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
         movvv(rays->sideN, sideNp);                                                             \
         mulvf(rays->dPdu, dDdu, (*du) * swidth);                                                \
         mulvf(rays->dPdv, dDdv, (*dv) * twidth);                                                \
-        subvv(rays->D, D, L);                                                                   \
+        movvv(rays->D, farEnd);                                                                 \
         mulvf(rays->dDdu, dPdu, (*du) * swidth);                                                \
         mulvf(rays->dDdv, dPdv, (*dv) * twidth);                                                \
         float largerConeAngle2;                                                                 \
@@ -2057,11 +2060,12 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
     ++dv;                      \
     ++time;                    \
     DRAW_STEP                  \
-    L += 3;                    \
     sideNp += 3;               \
     if (traced) {              \
         dPdu += 3;             \
         dPdv += 3;             \
+        if (farEnd != nullptr) \
+            farEnd += 3;       \
     }                          \
     plStep();
 

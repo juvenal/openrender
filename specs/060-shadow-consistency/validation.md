@@ -235,6 +235,47 @@ reached (`surface_sol_away` red) and 1.5 and 10 units are not (green). Reported 
 
 ### Phase 2, M7: #148 on the starting tree (T025, T026): see "#148 record"
 
+### Phase 3, T029 to T035: the red evidence of user story 1 (starting production code)
+
+The tests were written first (T029 to T034). The production edits of T036 to T041 were set aside for the red run (saved as a patch, `git checkout -- src`, re-applied afterwards), so
+the red build is the starting production code with only the new tests and test shaders: `~/.claude/bin/cpujob s060-p3-red-config cmake -B build -S . -DOPENRENDER_060_RED_TESTS=ON`,
+`~/.claude/bin/cpujob s060-p3-red-build cmake --build build -j4 -- -k` (`-k` keeps going past the one target that cannot compile, which is its red evidence):
+
+- `LibShader_ShadowEndpoints` (`src/libshader/tests/test_shadow_endpoints.cpp`, T034): **not built yet**: `test_libshader_shadow_endpoints.dir/test_shadow_endpoints.cpp.o` fails with
+  `fatal error: 'shadowRay.h' file not found`; every other target built. Approved: as predicted.
+
+`~/.claude/bin/cpujob s060-p3-red ctest --test-dir build -R 'Shadow060_(offset|volume|area|distant|footprint|maxdepth|mix)|Shadow276_(surface|trans)' -j4 --output-on-failure` (log `build/p3-red.log`):
+**184 tests, 52 pass, 132 fail.** Test name = `Shadow060_<case>_<tag>_<format>` (tag `raytrace` or `reyes`, format `rslo` or `slo`; the `mix_*` cases have the directory `mix-slolight` or `mix-rslolight`
+in the place of the format). One case = four tests (eight for `Shadow276_*`), all with the same result.
+
+| Case | Result on the starting tree | Cause | Approval |
+|---|---|---|---|
+| `Shadow060_offset_far` | red (4 of 4) | the far end is `D - L` = the light's position moved by the offset (-2.5), so an occluder at -2.75 is missed: lit, expected shadowed | approved: as predicted |
+| `Shadow060_offset_origin`, `_offset_mid` | green | the origin is the argument point already; a mid occluder is crossed either way | approved: as predicted (controls) |
+| `Shadow060_volume_ext_tow`, `_ext_away` | red (4 of 4 each) | the Exterior step's traced ray runs to the mirror of the light (`P - L`): the occluder toward the light is missed, one behind the point is hit | approved: as predicted |
+| `Shadow060_volume_side` | red (4 of 4) | the shadow ray leaves into the mirrored side: the Exterior fog (distance 0.5) attenuates it, not the Interior's (`channel 0: got 0.9975, want 0.6320` on the starting tree, see the second red run below) | approved: as predicted |
+| `Shadow060_area_half` | red (4 of 4) | see the second red run below: in the first scene version the emitter was camera-visible and filled the frame, so the pixel was the emitter's (1, 1, 1): red for that wrong reason | approved: as predicted, after the scene fix |
+| `Shadow060_distant_small_tow`, `_small_away`, `_big_tow` | red (4 of 4 each) | the saved `L` of a distant light is one unit long: the mirror ray reaches +-1 unit only (toward occluders missed, the away occluder at 0.2 hit) | approved: as predicted |
+| `Shadow060_distant_big_away` | green | the mirror ray (1 unit) does not reach 150 units | approved: as predicted (far-side control) |
+| `Shadow060_footprint_edge` | red (4 of 4) | `channel 0: got 0.977677, want 0.000000` (|surface - light|): the two sides disagree by almost the whole range | approved: as predicted |
+| `Shadow060_maxdepth_surface`, `_maxdepth_light` | green | a refused bundle answers 0 already (#288's gate) | approved: as predicted (the contract the phase must keep) |
+| `Shadow060_mix_surface_{pt,sol}_{tow,away}` (16 tests: two mix directories, two hiders) | red | the same mirror as the single-format `surface_*` cases | approved: as predicted |
+| `Shadow276_surface_*`, `Shadow276_trans_*` (144 tests of Phase 2) | as recorded at T024: 12 red cases and 6 green | | approved (maintainer, Phase 2) |
+
+**Second red run (area and volume side, after two scene corrections found at the green run).** The green run showed `Shadow060_area_half` failing with the new code too, with 1.000000 on every channel: the
+emitter polygon (z = -3, 2 x 2) was camera-visible and filled the frame between the camera and the receiver, so pixel (4, 4) was the emitter's own colour, not the receiver's (the first red run was red for that reason).
+The emitter is now `Attribute "visibility" "int camera" [0]`. `Shadow060_volume_side` failed on the two raytrace variants by 0.0033 (got 0.6342, want 0.6309, tolerance 0.001): the shading point under pixel (4, 4) is
+not on the axis, so the segment to the light is a little longer than 3 units; the expected value now uses the length from the pixel's own point, sqrt(3^2 + px^2 + py^2) = 3.0117, and the tolerance is 0.005 (the gap
+between the old and the new direction is 0.997 against 0.632). Both are corrections of my hand computation of the scene, not of a result the code gave; the red result of each was re-taken on the starting behaviour of the
+two behaviour files (HEAD's `shading.cpp` and `shaderFunctions.h`, `shading.h` with the old declaration; everything else as now; the files were restored and rebuilt afterwards, `s060-p3-areared`, log `build/p3-areared.log`):
+`Shadow060_area_half_*` 4 of 4 red (`channel 0: got 0.000000, want 0.583734`: no pass is shadowed, the mirrored ray runs away from the emitter and the occluder) and `Shadow060_volume_side_*` 4 of 4 red
+(`got 0.9975, want 0.6320`). Approved: as predicted.
+
+Two facts about the scenes found while writing them, both worth keeping: a light shader's `point from = point(0, 0, -3)` default is a point of the shader's CURRENT space, which is camera space while it
+runs, so z = -3 there is world z = -8 (the camera is at world z = -5); and a Disk's `N` is (0, 0, +2 pi) in the receiver's and in a light's `N`. The Phase 3 scenes name the light's world position in the RIB
+(`"point from" [0 0 -3]`); the 144 Phase 2 scenes keep the default (their expectations hold for either distance, and their recorded red/green set is unchanged).
+
+
 ## Moved-image and moved-reference lists
 
 (none: Phases 1 and 2 change no source file and no reference.)
@@ -268,7 +309,7 @@ occurrences of the same `numXforms == 0` assert. So a Debug JIT-off build cannot
 tasks.md T026 says to stop and report if either test fails; the maintainer decided: **accepted**. #148 counts as verified fixed on the starting tree, on the evidence of the Release pass
 (`s060-m7r`, 3 of 3) and of Debug renders that complete with identical counts and no `inShadow` assert (the commit that fixed it is named at T134). The Debug abort
 `Assertion failed: (numXforms == 0)` (`CStats::check`, `src/common/stats.cpp:278`) is pre-existing and unrelated to #148; the 15 of 59 `shading_contract` tests that fail on it in Debug are listed above.
-The coordinator is filing it as a new issue, a sibling of #17 (issue number: TBD). No task for the leak is added to this spec. T026 is closed.
+It is filed as a new issue, GitHub #295, a sibling of #17. No task for the leak is added to this spec. T026 is closed.
 
 ## #279 shadow-ray share (M8)
 
@@ -327,6 +368,118 @@ a7ba8c35e974aeb4fec647821996dea49b552755f524028280cd7d2d88fd64fd  git diff tests
 With `OPENRENDER_060_RED_TESTS` back OFF (`~/.claude/bin/cpujob s060-p2-config cmake -B build -S . -DOPENRENDER_060_RED_TESTS=OFF`): G1 `-L architecture` 47 of 47; G2 the pinned-byte checks 5 of 5; G3 `-L 'probe_depth|shadow236'`
 42 of 42 (8 + 34), every result equal to T010's. `ctest -N -L shadow276` lists 0 tests. Only tests, test shaders and tooling changed; no production file.
 
+## Phase 3 (US1): implementation, green runs and audits (in progress)
+
+Implementation (T036 to T041, Release `build`, `OPENRENDER_060_RED_TESTS=ON` for the green runs): `src/libshader/shading/shadowRay.{h,cpp}` (`decideShadowSide`, `shadowSide`, `worldDiagonal`, `shadowFarEnds`,
+`shadowEndpoints`; `libRSLRuntime`'s source list), `CShadedLight::distant` written at every save site (the interpreter's `saveLighting` with a second argument, `ILLUMINATEEND_PRE` false and `SOLAREND_PRE` true, the
+ambient entry of `execute.cpp`; `jitIlluminateEnd` false, `jitSolarEnd` true, the two ambient entries of `shading.cpp`; `photon.cpp`), `SHADOWEXPR_PRE`/`SHADOWEXPR`/`SHADOWEXPR_UPDATE` and `jitEnvironment`'s
+`shadow == true` path taking the far end from the helper (`shadowLightState()` removed from `shading.h` and `shading.cpp`; its #236 answer, warning text and once-per-process flag now live in `shadowRay.cpp`).
+The interpreter's macro cannot hold a brace-initialised callback (a comma outside parentheses would split a macro argument), so it calls `shadowSide`, `shadowFarEnds` and `duVector`/`dvVector` itself, and the JIT calls
+`shadowEndpoints` with the same two steps; both end in `traceTransmission`. `shaderFunctions.h` is included inside a function body by `scriptFunctions.h`, so `shadowRay.h` is included from `shading.h`.
+
+Green run (T042): `~/.claude/bin/cpujob s060-p3-green2 ctest --test-dir build -R 'Shadow060_|Shadow276_(surface|trans)|ShadowEndpoints|test_shadow_endpoints' -j4 --output-on-failure`, option ON: 185 tests (112 `Shadow276_*`
+surface and trans, 72 `Shadow060_*`, `LibShader_ShadowEndpoints`). The first green run (`s060-p3-green`) had 6 failures, all explained by two corrections of the scenes, not by the code (see "Second red run" above): the
+camera-visible emitter of `area_half` (4) and the length of the fog segment of `volume_side` (2, raytrace). After the corrections: **185 of 185 pass** (`.rslo` and `.slo`, raytrace `cells`, raytrace `hits` for the
+`Shadow276_*` set, reyes, zbuffer for the `Shadow276_*` set). `LibShader_ShadowEndpoints` passes.
+
+T043: the families of Phase 3 left `SHADOW_GUARDED_FAMILIES` (only `solarlen` stays) and the unit test left its red-option guard; `~/.claude/bin/cpujob s060-p3-t043` reconfigured with `-DOPENRENDER_060_RED_TESTS=OFF`, built
+(exit 0) and re-ran the selection: **185 of 185 pass with the option OFF**; `ctest -N -L shadow276` lists 112 tests (the 144 less the 32 `solarlen_*` of Phase 4) and `-L shadow060` 72.
+
+T044, R17 audit: the working diff of the phase (`git diff HEAD -- src tests`) contains no `traceRayImpl`, and no ray built outside `traceTransmission`'s bundles: the one `CTraceLocation` allocation it shows
+(`jitEnvironment`) is the existing one, moved after the side decision; the only mention of the words is the header comment of `shadowRay.h` ("traces nothing"). The callers of `CHider::traceRayImpl` in the tree are unchanged:
+`trace.cpp` (the bundle's first pass line 78, the continuation line 249, `CHider::traceRay` after its `probeRefused` gate line 322), `raytracer.cpp:708` (`CRaytracer`'s depth probe) and `photon.cpp:638` (the photon bounce).
+(The Phase 1 anchor note says `CRaytracer::probeDepth` reaches it through `CHider::traceRay`; it calls `traceRayImpl` itself at `raytracer.cpp:708`, as it did before spec 060: not 060's, not changed.) `-L probe_depth` is re-run at
+the phase gate (T052).
+One-off check (not a registered test): `build/start-tree/oshader --jit` (the starting compiler, T008) compiled `tests/shadow/shaders/shadow_surface_probe.sl` into a scratch directory (`build/t044/`) and the `surface_pt_tow`,
+`surface_sol_tow`, `surface_pt_away` and `surface_sol_away` scenes (`.slo`, raytrace and reyes) were rendered with that `.slo` first on the shader path: the pixels are (1, 1, 0.25), (1, 1, 0.25), (0, 0, 0.25) and (0, 0, 0.25)
+in every case. A `.slo` compiled before spec 060 gets the new far end under the new runtime (`op_shadow_*_v3` keep their signature).
+
+T045: the block `# BEGIN spec 060` / `# END spec 060` was added to `tests/visual/determinism-scenes.cmake`: `surface_pt_tow`, `surface_sol_tow` and `surface_sol_tow_u10` x raytrace, reyes, zbuffer x rslo, slo =
+**N = 18** new entries (`DeterminismSweep_shadow060-<scene>-<hider>-<format>`; the macro's name prefix is `DeterminismSweep_`); the sweep is 915 + 18 = 933 entries. Running them (`-R DeterminismSweep_shadow060 -j2`) waits on the swap gate.
+
+## Phase 3: T049 and T050 (the `cl_gate_probe` redefinition, FR-030, US7)
+
+T049, approved by the maintainer (through the coordinator) as proposed, all three parts: (1) `tests/closures/shaders/cl_gate_probe.sl`: `r_shadow` sums the traced `shadow("raytrace", P)` inside `illuminance(P, Nf, PI / 2)`;
+(2) `tests/closures/mode_support.h`: `SScene::shadowLight`, a second counting light at z = 0.25 (the first, at z = 0.5, lies in the occluder's plane; the second is beyond it, so the ray from the object at z = 1 crosses the occluder);
+(3) `tests/closures/test_mode_gate.cpp`: the base scene sets `shadowLight`, and `r_shadow` moves from the `open[]` list (closed equals color) to `gated[]` (0 under `closures`, positive control under color), test names kept.
+**Deviation from T050's "keep their checks", approved by the maintainer:** part (3) changes one check: with the call inside `illuminance` the closed gate keeps the loop from running, so `r_shadow` is a gated read, not an equal one.
+Prediction: color `r_shadow` mean 1.0, `closures` 0.0 with `lightRuns == 0`, every other check unchanged, in the interpreter and under the JIT. (The test also prints the two means; T051 below.)
+
 ## Phase 2 review (T028)
 
 The coordinator reviewed Phase 2 (the red set of T024, #148's result of T026, the shape of the suite) and the maintainer approved it, with the two decisions recorded above (T024 away-case reds; T026 accepted).
+
+## Phase 3 status at the swap stop
+
+`-L architecture` after the Phase 3 changes so far: 47 of 47 (`s060-p3-arch`). The swap gate stopped the heavy jobs that remain: from about 02:07 to 02:33 `vm.swapusage` showed 769 to 1018 MB free (the host's swap total
+is now 8192 MB and other sessions' jobs hold about 7.2 GB of it), never the 1 GiB the gate needs, so the waiting command was cancelled instead of running. Not yet run: T045's run of the 18 sweep entries, T046 to T048
+(the trace replay and its re-record), T051 (`ClosureMode_Gate_`, `-L closuremode`, `-L closures`) and T052 (the gate: G1, G2, G3, `-L volume`, `-L light_globals`, `-L arealight`, `-L closuremode`, `-L closures`, `-L shadow276`,
+`-L shadow060`, and the oracle `--check after-p3`/`--diff before after-p3`). T049 (the `cl_gate_probe` redefinition) waits for the coordinator's reply.
+
+## Phase 3: T051 (the gate probe), after the swap cleared
+
+`~/.claude/bin/cpujob s060-p3-build cmake --build build -j4` (exit 0), `~/.claude/bin/cpujob s060-p3-gate ctest --test-dir build -R ClosureMode_Gate_ -V`: `ClosureMode_Gate_interp` and `ClosureMode_Gate_jit` pass.
+The prediction held exactly, in both backends: `rslo: r_shadow mean 1 under color, 0 under closures (the light ran 8 times under color, 0 under closures)` and the same line for `slo`; every other check unchanged.
+`-L closuremode`: 59 of 59 pass; `-L closures`: 125 of 125 pass. The traced shadow channel engages in the interpreter and under the JIT (non-zero where the occluder stands between the object and the second light,
+and gated to 0 under `closures`). T051 is closed.
+
+## Phase 3: T045 (sweep entries) and T046 to T048 (the trace replay, M5)
+
+T045: `~/.claude/bin/cpujob s060-p3-det ctest --test-dir build -R DeterminismSweep_shadow060 -j2 --output-on-failure`: **18 of 18 pass**; the sweep is 915 + **N = 18** = 933 entries
+(`surface_pt_tow`, `surface_sol_tow`, `surface_sol_tow_u10` x raytrace, reyes, zbuffer x rslo, slo).
+
+T046: `~/.claude/bin/cpujob s060-p3-replay ctest --test-dir build -R 'ShadingContract_TraceReplay_' --output-on-failure`: 7 of 8 pass; `ShadingContract_TraceReplay_shadow` fails, as predicted. `ShadingContract_TraceReplayRecord`
+(`s060-p3-replayrec`) wrote `build/tests/shading_contract/replay-fresh.txt` (a copy: `/tmp`, not kept). Diff against `tests/shading_contract/replay/macos.txt`, line by line:
+
+- 32 of 789 lines differ, 16 in each backend's section: `@@ section scene=shadow backend=rslo` line 356 to 371 and `backend=slo` line 380 to 395, the 16 rays of the request on line 355 and 379 (`replay_shadow` shape 2: `Ps + vector(0.1, 0.2, -0.3)`,
+  `"samples" 4`, `"bias" 0.03`, `"samplecone" 0.05`, four points of four rays).
+- Shape 1 (`shadow("raytrace", Ps)`, the 4-ray requests on lines 350 and 374) is byte for byte unchanged, and so is every other builtin's section.
+- In the moved rays only `dir`, `t` and `da` differ: `from` (the origin, still the argument point), `tmin`, `time`, `flags`, `db`, `key` and `depth` are equal. The far end moved from `D - L` (the light's position plus the argument offset) to `Ps - L`
+  (the light's position): for the first ray `t` goes from 0x1.c9014ep+2 (7.14) to 0x1.b1b55cp+2 (6.89), and `da` (the footprint of the far end) changes in the sixth digit.
+- Cause: FR-006 (the origin is the argument point, the far end is the light's position, not moved by an argument offset) and FR-005 (the far end's footprint comes from the corrected end point). Exactly what T046 predicts.
+
+T047, the approval pause: the diff matches the prediction exactly (shape 2 moves in both backends in `dir`, `t` and `da` only; shape 1 and every other record stay), so under the standing authorization of this round I proceeded without stopping.
+T048: `tests/shading_contract/replay/macos.txt` was re-recorded on macOS by copying the fresh record (D2, the first of the two approved re-records; the Linux record is T167); the file's own two-line header
+("Recorded on the starting tree ... Never re-recorded from a changed tree") is written by the recorder and is left as it generates it. Re-run: `~/.claude/bin/cpujob s060-p3-replay2 ctest --test-dir build -R 'ShadingContract_TraceReplay_'`: **8 of 8 pass**.
+
+
+
+T050's edits are made and staged (`cl_gate_probe.sl`, `mode_support.h`, `test_mode_gate.cpp`); the build and run of T051 (`ClosureMode_Gate_`, `-L closuremode`, `-L closures`) are not run: from 03:12 to 04:18 the free swap
+stayed between 536 and 1018 MB (the host's swap total is 8192 MB, about 7.2 to 7.5 GB in use by other sessions' jobs), so the gate never opened and the waiting driver was cancelled at the one-hour limit the
+coordinator set. Nothing heavy ran on the Mac after the Phase 3 swap stop at 02:33 other than the 15-second architecture check (47 of 47).
+
+## Phase 3 gate (T052): what ran before the swap gate shut again (05:13)
+
+`~/.claude/bin/cpujob s060-p3-<label> ctest --test-dir build ...`, release build, red option OFF (driver `build/t052.log`, logs `build/t052-*.log`):
+
+| Gate | Command (after `ctest --test-dir build`) | Result |
+|---|---|---|
+| G1 architecture | `-L architecture -j4` | 47 of 47 pass |
+| G2 pinned bytes | `-R 'Shaders_BytesUnchanged\|ShaderCompilerImmutability\|Compiler_Bytes137\|Sloinfo_Output137\|ShaderMetadata_Shipped' -j4` | 5 of 5 pass (no compiler change: no byte moved) |
+| G3 | `-L 'probe_depth\|shadow236\|smallscale' -j4` | 52 of 52 pass (8 + 34 + 10, each equal to T010) |
+
+Earlier in the phase, with the same tree: `-L closuremode` 59 of 59 and `-L closures` 125 of 125 (T051), `Shadow276_*` surface/trans and `Shadow060_*` 185 of 185 (T043), the 8 `ShadingContract_TraceReplay_` (T048) and the 18 new sweep entries (T045).
+
+The driver stopped at `SWAPSHUT before volume` at 05:13 (free swap below 1 GiB). It was re-run at 05:15 once the gate opened (`build/t052b.log`, `--wait 180` before each step); the rest of the gate:
+
+| Gate | Command (after `ctest --test-dir build`) | Result |
+|---|---|---|
+| volume | `-L volume -j4` | 234 of 234 pass |
+| light_globals | `-L light_globals -j4` | 68 of 68 pass |
+| arealight | `-L arealight -j4` | 272 of 272 pass |
+| closuremode | `-L closuremode -j4` | 59 of 59 pass |
+| closures | `-L closures -j4` | 125 of 125 pass |
+| shadow276 and shadow060 | `-L 'shadow276\|shadow060' -j4` | 184 of 184 pass (112 + 72), option OFF |
+| cellshading | `-L cellshading -j4` | 103 of 103 pass |
+| shading_parity | `-L shading_parity -j4` | 933 of 933 pass (749 + the 184 above, which carry the label) |
+| shading contract | `-R 'ShadingContract_' -j4` | 93 of 93 pass (the trace replay on the re-recorded macOS file, the two nested tests included) |
+
+G4, the oracle (T052): `~/.claude/bin/cpujob s060-p3-oracle python3 -I specs/060-shadow-consistency/tools/oracle.py --record after-p3 --jobs 2 --resume ...` (300 s, case A, every output file hashed; the same 14 scenes exit 255 as in `before`)
+and `python3 -I specs/060-shadow-consistency/tools/oracle.py --diff before after-p3`: **no scene moved.** The only two differences are **additions**: `tests/shading_contract/scenes/sit_nested_shadow.rib` and
+`sit_nested_transmission.rib` (the #148 scenes of Phase 2 sit in the directory the oracle scans, 1038 to 1040 scenes: raytrace 390 to 392). Records: `oracle/after-p3-macos.json` (committed with `before-macos.json`).
+Both records were taken on the tree of master `13f58c75` plus 060 (the `before` without 060's edits, the `after-p3` with them), the comparison the coordinator wants before master `e1d623b0` is merged.
+Moved images: none. Moved references: `tests/shading_contract/replay/macos.txt` only (T048, approved above).
+
+Phase 3 changed no pinned shader, no compiler file and no `.rslo`/`.slo` format: G2 is unchanged, as the plan says (the compiler is untouched).
+
+- T053 (pause): reviewed by the coordinator on 2026-12-05 under the maintainer's round-4 implement autonomy. Every result matched its prediction; no image moved; the one re-captured reference (tests/shading_contract/replay/macos.txt, T048) moved exactly as T046 predicted. Approved.

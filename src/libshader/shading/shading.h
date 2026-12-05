@@ -39,6 +39,7 @@
 #include "libshader/shading/pointSource.h"
 #include "libshader/shading/rendererServices.h"
 #include "libshader/shading/shaderGlobals.h"
+#include "libshader/shading/shadowRay.h" // libshader::shadowEndpoints and its parts (spec 060): the far end of a traced shadow()
 #include "libshader/shading/spaceCursor.h"
 #include "libshader/shading/tracer.h"
 #include "common/random.h"
@@ -118,6 +119,9 @@ class CShadedLight {
         float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
                                    // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
                                    // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
+        bool distant;              // spec 060: true only for an entry saved by the end of a solar block (the light is at infinity). The receiver side of a traced
+                                   // shadow() reads it to end its ray past the world bound; false for illuminate, every ambient entry and the photon hook's.
+                                   // Written at every save site (ralloc does not zero), on fresh and on recycled entries.
         int *lightTags;            // the runtags indicating which points this light ran on
         CShaderInstance *instance; // points to the instance of light
         CShadedLight *next;        // Points to the next shaded light
@@ -849,10 +853,9 @@ class CShadingContext final {
                         int n, const int *tags, const TJitParamList &pl, uint32_t callSite);
         void jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                             const TJitParamList &pl, uint32_t callSite);
-        // A traced shadow() forms its ray from the light direction L, which exists only while a light runs or a surface is inside its
-        // illuminance loop (RISpec 3.2, tables 12.1 and 12.2; GitHub #236). True then; otherwise false, with one warning: the caller
-        // answers 0 (not shadowed), builds no ray and reads no L. Both backends ask it.
-        bool shadowLightState();
+        // A traced shadow() forms its ray toward the light, which exists only while a light runs or a surface is inside its illuminance loop
+        // (RISpec 3.2, tables 12.1 and 12.2; GitHub #236); both backends ask libshader::shadowEndpoints (shadowRay.h, spec 060) for its far end, and
+        // outside every light state the call answers 0 (not shadowed), builds no ray and reads no L, with one warning.
         void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type, CSpaceCursor *cursor = nullptr);
 
         // visibility()/transmission()/trace() (spec 017-jit-builtin-function-coverage,
