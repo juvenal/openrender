@@ -72,7 +72,7 @@ grid (REYES's grids and strata, the raytrace cells through `shadeGridStratum`) o
 No member, field or enumerator is added, removed or reordered; `RayType::None` stays 0 (FR-010). The meaning, as the header comment
 will state it:
 
-| `RayType` | Before (2.7.0) | After (2.8.0) |
+| `RayType` | Before (2.8.0) | After (2.9.0) |
 |---|---|---|
 | `None` | a rasterised grid or point, a displacement pass, the imager, a bare execution | a batch with no ray: a displacement pass, the imager, a bare execution |
 | `Camera` | a raytrace camera hit shaded per hit | every batch shaded because the camera sees it, in every camera hider and on every path (grid, point set, cell, per-hit hit) |

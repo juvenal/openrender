@@ -41,7 +41,7 @@ per-hit hits alike (spec 058); `None` is a batch with no ray."
 
 ## `CLAUDE.md` (in the worktree)
 
-- **Gotcha 28**: the version sentence for 2.8.0 ([services-version.md](services-version.md)).
+- **Gotcha 28**: the version sentence for 2.9.0 ([services-version.md](services-version.md)).
 - **Gotcha 35**: after "`shade()` branches on the batch's ray type and hit mode only, which the hider takes from `classifyShading()`",
   add: "The hider states each batch's origin (camera visibility for a REYES or z-buffer grid or point set and a raytrace cell, traced
   ray for every `IRayContext::shade` hit, displacement for every pass and probe) and the classifier never reads the hider kind or the

@@ -91,5 +91,5 @@ grep -rnE 'None` on a grid|None on a grid|None for a grid|`Camera` and `None` to
   specs/029-hider-shading-separation/contracts specs/029-hider-shading-separation/data-model.md specs/035-closure-tree-bsdf/contracts
 ```
 
-Expected: no statement of the old rule except inside the 2.8.0 history entry and the dated "amended by spec 058" lines (the merged
+Expected: no statement of the old rule except inside the 2.9.0 history entry and the dated "amended by spec 058" lines (the merged
 specs' plans, validations and drafts are out of scope: [research.md](research.md) R12). `CameraRayType_SourceScan` covers `src/`.

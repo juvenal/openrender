@@ -59,6 +59,24 @@ namespace libshader {
     // (rsloInit.cpp) and the JIT's (sloInit.cpp).
     int bindCoordinateSystem(const char *name, const CShaderInstance *instance, const float *&from, const float *&to, ECoordinateSystem &kind);
 
+    // The time of the lookups bindCoordinateSystem() answers on this thread (services 2.8.0, GitHub #285). The init section of an instance whose
+    // defaults read a moving system runs at bind (shutter open: time 0, the answer is the renderer's key 0, as always) and again, for the points of
+    // a shading call, with the 0..1 shutter fraction of the points: a lookup that answered a second key then returns the blend of the two keys
+    // (the model of CSpaceCursor: key0 * (1 - t) + key1 * t, the inverse for `to`). Lives for the scope; sawMovingSystem() says whether a lookup in it
+    // answered a second key, which the bind-time init uses to mark its instance (CProgrammableShaderInstance::movingDefaults).
+    class BindTimeScope {
+        public:
+            explicit BindTimeScope(float time);
+            ~BindTimeScope();
+            BindTimeScope(const BindTimeScope &) = delete;
+            BindTimeScope &operator=(const BindTimeScope &) = delete;
+            bool sawMovingSystem() const;
+
+        private:
+            float savedTime;
+            bool savedSaw;
+    };
+
     // Parses a "__category" string (names separated by commas, tabs or spaces) into the
     // IDs of its categories: appends each non-zero ID from lookupGlobalID() to `out`,
     // terminates the list with 0 and returns how many IDs it holds. A category whose ID

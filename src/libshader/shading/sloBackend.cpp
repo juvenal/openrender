@@ -44,6 +44,8 @@
 #include "shader.h"
 #include "shaderPayload.h"
 #include "shading.h"
+#include <deque>
+#include <string>
 #include "sloLoader.h"
 
 namespace {
@@ -55,6 +57,13 @@ namespace {
     // The bind-time store of the strings the init computes (GitHub #192): a copy that lives as long as the instance
     const char *keepInstanceString(void *instance, const char *str) {
         return static_cast<CProgrammableShaderInstance *>(instance)->persistString(str);
+    }
+
+    // A re-run's string store (GitHub #285): the strings of the run, valid until the next run on this thread
+    const char *keepRerunString(void *store, const char *str) {
+        auto *strings = static_cast<std::deque<std::string> *>(store);
+        strings->emplace_back(str != nullptr ? str : "");
+        return strings->back().c_str();
     }
 
     // The JIT init section's resolver for named spaces (GitHub #123): the same lookup the interpreter's pfrom/vfrom
@@ -76,8 +85,19 @@ namespace {
             }
 
             // The bind-time init: the JIT block of the core's former CRendererContext::init()
-            void initialise(CShaderInstance &base) const override {
-                CProgrammableShaderInstance *currentShaderInstance = static_cast<CProgrammableShaderInstance *>(&base);
+            void initialise(CShaderInstance &base) const override { runInit(static_cast<CProgrammableShaderInstance &>(base), nullptr); }
+
+            // The init again for the points of a shading call (GitHub #285): the results land in the caller's storage
+            bool initialiseAt(CShaderInstance &base, const SInitRerun &rerun) const override {
+                CProgrammableShaderInstance &instance = static_cast<CProgrammableShaderInstance &>(base);
+                if (sloPayloadOf(*instance.parent)->jitInitEntry == nullptr)
+                    return false;
+                runInit(instance, &rerun);
+                return true;
+            }
+
+            void runInit(CProgrammableShaderInstance &instance, const SInitRerun *rerun) const {
+                CProgrammableShaderInstance *currentShaderInstance = &instance;
                 CShader *currentShader = currentShaderInstance->parent;
                 CSloPayload *payload = sloPayloadOf(*currentShader);
 
@@ -85,6 +105,12 @@ namespace {
                 // Run the JIT init section here, at shader-bind time, so that op_pfrom("shader",...)
                 // uses context->getXform() which correctly reflects the shader's bind-time transform.
                 if (payload->jitInitEntry != nullptr) {
+                    // A re-run (GitHub #285) is a call from shade(), possibly from inside a running JIT function: no active context, as at bind
+                    CShadingContext *const savedCtx = libshader::activeContext();
+                    if (rerun != nullptr)
+                        libshader::setActiveContext(nullptr);
+                    libshader::BindTimeScope bindTime(rerun != nullptr ? rerun->time : 0.0f);
+
                     const CRslPayload *frame = payload;
                     const int nVars = frame->numVariables;
                     // locals: param slots point at persistent defaultValue storage so the
@@ -95,9 +121,10 @@ namespace {
                     memset(scratch, 0, nVars * 3 * sizeof(float));
                     for (int vi = 0; vi < nVars; vi++)
                         jitLocals[vi] = scratch + vi * 3;
-                    for (CVariable *v = currentShaderInstance->parameters; v; v = v->next)
+                    int parameterIndex = 0;
+                    for (CVariable *v = currentShaderInstance->parameters; v; v = v->next, parameterIndex++)
                         if (v->entry < nVars && v->defaultValue != nullptr)
-                            jitLocals[v->entry] = v->defaultValue;
+                            jitLocals[v->entry] = rerun != nullptr ? rerun->storage[parameterIndex] : v->defaultValue;
 
                     void **stuffInit[3];
                     stuffInit[SL_IMMEDIATE_OPERAND] = nullptr; // a .slo has no constant table
@@ -109,21 +136,32 @@ namespace {
                     // section can convert space-qualified parameter defaults correctly.
                     // activeContext() is null at bind time; jitSetInitXform provides the fallback.
                     // Every other named space (GitHub #123) resolves through the bind-time lookup the
-                    // interpreter's init section uses (libshader::bindCoordinateSystem).
-                    if (currentShaderInstance->xform) {
+                    // interpreter's init section uses (libshader::bindCoordinateSystem). With renderer services
+                    // installed "shader" resolves through it as well (the same matrices: the instance's transform is the current one at
+                    // bind), so that a lookup that answers a second key is seen (GitHub #285); a re-run always does, at its time.
+                    if (currentShaderInstance->xform && rerun == nullptr && CShadingContext::defaultServices() == nullptr) {
                         jitSetInitXform(currentShaderInstance->xform->from,
                                         currentShaderInstance->xform->to);
                     }
                     t_initInstance = currentShaderInstance;
                     jitSetInitCoordinateResolver(initCoordinateResolver);
-                    // concat(), format() and shadername() have no shading context here (GitHub #192)
-                    const TJitInitBinding binding = {currentShaderInstance->getName(), keepInstanceString, currentShaderInstance};
+                    // concat(), format() and shadername() have no shading context here (GitHub #192); a re-run's strings are scratch
+                    static thread_local std::deque<std::string> t_rerunStrings;
+                    if (rerun != nullptr)
+                        t_rerunStrings.clear();
+                    const TJitInitBinding binding = {currentShaderInstance->getName(), rerun != nullptr ? keepRerunString : keepInstanceString,
+                                                     rerun != nullptr ? static_cast<void *>(&t_rerunStrings) : static_cast<void *>(currentShaderInstance)};
                     jitSetInitBinding(&binding);
                     payload->jitInitEntry(1, (void ***)stuffInit, &initTag);
                     jitSetInitBinding(nullptr);
                     jitSetInitCoordinateResolver(nullptr);
                     jitSetInitXform(nullptr, nullptr);
                     t_initInstance = nullptr;
+
+                    if (rerun != nullptr)
+                        libshader::setActiveContext(savedCtx);
+                    else if (bindTime.sawMovingSystem())
+                        instance.movingDefaults = true;
                 }
             }
 

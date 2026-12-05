@@ -39,6 +39,14 @@ namespace openrender::shading {
     class ClosureTreeBuilder; // closures/closureTree.h
 }
 
+// What a backend's init is asked to do again for the points of a shading call (services 2.8.0, GitHub #285): run at the 0..1 shutter fraction
+// `time` and leave each parameter's result in `storage[k]`, the k-th parameter of the instance's list, a buffer as large as its default value, instead
+// of in the instance's own defaults
+struct SInitRerun {
+        float time;
+        void *const *storage;
+};
+
 class IShaderBackend {
     public:
         virtual ~IShaderBackend() = default;
@@ -50,6 +58,13 @@ class IShaderBackend {
         virtual CShaderInstance *instantiate(CShader *desc, CAttributes *attributes, CXform *xform) const = 0;
         // The bind-time init of the instance's parameter defaults; the caller wraps it in arenaBegin/End(globalArena)
         virtual void initialise(CShaderInstance &instance) const = 0;
+        // The init again for the points of a shading call (GitHub #285). Safe on a render thread: it touches nothing of the instance or of the
+        // process. Answers false when the backend cannot (the default: the instance keeps its shutter-open defaults)
+        virtual bool initialiseAt(CShaderInstance &instance, const SInitRerun &rerun) const {
+            (void)instance;
+            (void)rerun;
+            return false;
+        }
         // Run the instance for the context's current batch (varying, tags, lights as today)
         virtual void execute(CShadingContext &context, CShaderInstance &instance, float **locals) const = 0;
 

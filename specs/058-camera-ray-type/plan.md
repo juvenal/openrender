@@ -12,7 +12,7 @@ keeps only the batches with no ray. The producer states each batch's origin (cam
 internal member of `ShadingSituation`, at the ten `CHider::shadeSurface()` call sites (all in Hiders; Geometry untouched), and
 `classifyShading()` decides from the origin instead of guessing from the batch's shape and the hider kind (the `rasterHider` input is
 removed). `shade()`'s two `None || Camera` tests become `Camera` tests, with the same effect on every batch. `ShaderGlobals`, the
-`RayType` values, the closure and Bxdf ABIs and the shader formats are unchanged; `kRendererServicesVersion` steps 2.7.0 -> 2.8.0
+`RayType` values, the closure and Bxdf ABIs and the shader formats are unchanged; `kRendererServicesVersion` steps 2.8.0 -> 2.9.0
 (MINOR, breaking within 2.x). No image changes, by construction (research R6) and by measurement: spec 054's byte oracle (copied into
 this spec) recorded on the starting tree before the first source edit and checked after, plus the determinism sweep, on macOS and
 Linux. New tests: a classify-only contract test, a rendered matrix over every camera hider and camera-hit setting by three shading
@@ -76,8 +76,8 @@ page states a ray type (searched: `docs/` holds only the architecture brief, who
       [data-model.md](data-model.md) and [contracts/classification.md](contracts/classification.md).
 - [x] No hider-specific special case: the change **removes** one (the classifier's `rasterHider` input); the label is the same for
       every camera hider and primitive (the rendered matrix measures it).
-- [x] No plug-in interface (shadeop, procedural, display) changes. Shading's own boundary steps `kRendererServicesVersion` 2.7.0 ->
-      2.8.0, documented ([contracts/services-version.md](contracts/services-version.md)).
+- [x] No plug-in interface (shadeop, procedural, display) changes. Shading's own boundary steps `kRendererServicesVersion` 2.8.0 ->
+      2.9.0, documented ([contracts/services-version.md](contracts/services-version.md)).
 - [x] Registered violations: none touched. DB-018's Direction (the explicit ray type and hit mode) is not extended; the allowlist and
       the metrics baseline stay unchanged (SC-008, `-L architecture`).
 
@@ -99,7 +99,7 @@ The full rationale is in [research.md](research.md); the entities in [data-model
    only), shadow, camera visibility -> `Camera`, traced ray -> `Camera` at depth 0, `Secondary` deeper. Every `TracedRay` and
    `Displacement` result equals the starting tree's; rows 1 and 2 go from `None` to `Camera` (R4).
 4. **`shade()`**: the two `None || Camera` tests become `Camera` tests (R6). `ClosureBatch::rayType` follows automatically.
-5. **Services**: 2.8.0 and its history entry; the `RayType` comment (R10).
+5. **Services**: 2.9.0 and its history entry; the `RayType` comment (R10).
 
 ## Files to change
 
@@ -109,7 +109,7 @@ The full rationale is in [research.md](research.md); the entities in [data-model
 | `src/libshader/shading/situation.cpp` | the origin dispatch (rules 3, 4, 6, 7, 8); comments |
 | `src/libshader/shading/shading.cpp` | `:1138` and `:1655` only |
 | `src/libshader/shading/shaderGlobals.h` | the `RayType` comment only |
-| `src/libshader/shading/rendererServices.h` | `{2, 8, 0}` and the history entry |
+| `src/libshader/shading/rendererServices.h` | `{2, 9, 0}` and the history entry |
 | `src/ri/hiders/hider.h` | `shadeSurface()`'s parameter; `shade`/`displace` overrides state the origin; comments of `shadeGridVertices()` and `rasterizes()`; include `situation.h` |
 | `src/ri/hiders/shadingProducer.cpp` | the parameter, `situation.origin = origin`, the debug asserts; the `rasterHider` line removed |
 | `src/ri/hiders/gridShading.cpp` | the mapped origin in the one `shadeSurface()` call |
@@ -172,7 +172,7 @@ Spec 060 (`060-shadow-consistency`) runs in parallel and shares `situation.cpp` 
 one member added, one removed), `shadingProducer.cpp` (one parameter, one assignment, two asserts, one line removed),
 `rendererServices.h` (the constant and one history block on top), `shading.cpp` (two lines). Whichever spec merges second rebases the
 `situation.cpp` and `shadingProducer.cpp` hunks and its test references (060's probes shade through cells and per hit, so its receivers
-meet the `Camera` label). The test files `tests/shading_contract/CMakeLists.txt` and `case_producer_situations.cpp` are likely shared as well: the same rebase rule. Spec 060 does not step `kRendererServicesVersion` (its plan, confirmed 2026-12-03): this spec takes 2.8.0
+meet the `Camera` label). The test files `tests/shading_contract/CMakeLists.txt` and `case_producer_situations.cpp` are likely shared as well: the same rebase rule. Spec 060 does not step `kRendererServicesVersion` (its plan, confirmed 2026-12-03): this spec takes 2.9.0
 whatever the merge order, and `rendererServices.h` is not shared.
 
 ## Risks
@@ -223,7 +223,7 @@ specs/058-camera-ray-type/
 ├── quickstart.md
 ├── contracts/
 │   ├── classification.md         # classifyShading() after the change
-│   ├── services-version.md       # 2.8.0 and the RayType comment
+│   ├── services-version.md       # 2.9.0 and the RayType comment
 │   └── document-amendments.md    # what each document says after the change
 ├── checklists/requirements.md
 ├── tools/oracle.py               # (implement) copy of spec 054's oracle, SPEC pointed here

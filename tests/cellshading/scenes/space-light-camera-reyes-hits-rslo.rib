@@ -1,0 +1,24 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #285 (a light whose position is a parameter default in its own "shader" space, cell_space_default_light): a static plane and a static light under a camera that translates by (2, 0, 0) over the shutter, orthographic, one pixel covering x in [-1, 1].
+# The light sits at the world origin, which moves to x = -2 t in camera space: the pixel is the time average, -1, plus 10 = 9 (a light has no transform motion of its own in this tree).
+version 3.03
+Option "shaderformat" "default" ["rslo"]
+Option "shadingrate" "string camerahits" ["hits"]
+Hider "reyes"
+PixelSamples 16 16
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "space-light-camera-reyes-hits-rslo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+Shutter 0 1
+MotionBegin [0 1]
+  Translate 0 0 5
+  Translate -2 0 5
+MotionEnd
+WorldBegin
+  LightSource "cell_space_default_light" 1
+  Surface "cell_space_light_probe_surface"
+  Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]
+WorldEnd

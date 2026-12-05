@@ -247,14 +247,14 @@ not. The visual suite's thresholds cannot prove byte identity, so they are not t
 
 ## R10. The services version and its history entry
 
-**Decision.** `kRendererServicesVersion` 2.7.0 -> 2.8.0 (`rendererServices.h:188`), with the history entry of
+**Decision.** `kRendererServicesVersion` 2.8.0 -> 2.9.0 (`rendererServices.h:188`), with the history entry of
 [contracts/services-version.md](contracts/services-version.md): MINOR, **breaking within 2.x** for a consumer that relied on `None` for
 a grid or point batch, which now tests `Camera`; no member, field or enumerator changed; `RayType::None` keeps the value 0. The
 `ShaderGlobals` comment on `RayType` is corrected. Every implementer `static_assert`s MAJOR 2 only, so no implementer or double
-changes. Gotcha 28's version list gains the 2.8.0 sentence.
+changes. Gotcha 28's version list gains the 2.9.0 sentence.
 
 **The number does not depend on the merge order.** Spec 060 does not step `kRendererServicesVersion` (its plan, confirmed
-2026-12-03), so this spec takes 2.8.0 whether it merges before or after 060 (FR-009 as corrected).
+2026-12-03), so this spec takes 2.9.0 whether it merges before or after 060 (FR-009 as corrected).
 
 ## R11. The files spec 060 shares, and how this spec keeps out of its way
 
@@ -280,7 +280,7 @@ Whichever spec merges second rebases these hunks; none of them overlaps a shadow
 spec 029's `contracts/point-source-and-globals.md` (the producer's row for `rayType`, the branch table row "`g.rayType == None &&
 g.hitMode == Primitive`", the corrected rules 3 and 4) and spec 035's `contracts/consumer-and-backend.md` (the interim-rule paragraph),
 each change with a dated "amended by spec 058 (2026-MM-DD)" line; `DEVNOTES_DETAILS/CLOSURES.md` (the interim sentence of "The
-consumer"); `CLAUDE.md` gotchas 28 (the 2.8.0 history sentence), 35 (the classification sentence), 49 (the interim sentence) and 50
+consumer"); `CLAUDE.md` gotchas 28 (the 2.9.0 history sentence), 35 (the classification sentence), 49 (the interim sentence) and 50
 (its last item: "ray type `None`"), plus the Recent Changes and Active Technologies entries; `DEVNOTES.md` (status); `NEWS.md` (the
 entry); the test comments listed in R7 and R8.
 
