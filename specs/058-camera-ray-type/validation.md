@@ -210,6 +210,12 @@ batch ... reports Camera`, 0 of 1 passed). The line was reverted (`git checkout 
 the run repeated: **green** (1 of 1 passed). The `camerahitmode "primitive"` case is green before and after by design; its mutation evidence is T049 (it needs the
 changed source).
 
+### Checkpoint 2 approvals (maintainer, relayed 2026-12-05; Phase 2 committed as `22711d6f`)
+
+Checkpoint 2 (TEST-APPROVAL) is approved. The maintainer also approved, by name: (1) the moving-patch assertion of `case_camera_ray_type.cpp` counting the
+time strata (at least 17 camera batches for the one grid on reyes and the cells) in place of T023/T024's "more than one distinct time"; (2) the collapsed
+rows 1 to 3 of `expectedRow()` in `case_producer_situations.cpp` ("depth 0, outside a shadow, not a pass: `Camera`", the row numbers kept as labels).
+
 ### Leak check (T030)
 
 `ctest -N -L '^determinism-sweep$'`: **915 tests**, the baseline's count (the new tests carry no `determinism-sweep` label). The four oracle globs list 32 + 968 + 25 + 15 =
@@ -252,6 +258,52 @@ SC-005 check: `git diff -U0 HEAD -- tests | grep -nE 'DISABLED|TIMEOUT|threshold
 tests); no existing test's timeout, threshold, tolerance or `DISABLED` changed and none was disabled.
 
 ## Phase 3
+
+The source change (2026-12-05; tree `22711d6f`, Phase 2 committed). Every job through `cpujob` with the 512 MB swap gate (maintainer's decision, Phase 2 section)
+checked in the same command (free swap 0.78 to 1.6 GiB). `<BASE>` for this phase's `src/` diff is `22711d6f` (the Phase 2 commit): `git diff 22711d6f -- src` is the change.
+
+**T034 and its compile-red.** `case_situations.cpp` input edits made (the origin per report: `displaceOnly != 0` -> `Displacement`; depth 0, outside a shadow and a
+grid or a raster frame -> `CameraVisibility`; otherwise `TracedRay`; `classifyOnly()`'s helper states `TracedRay` and lost its `raster` argument; row 14 is classified with the
+default origin; no `rasterHider` use left). `cpujob 058-red-sit-build cmake --build build --config Release -j4 --target test_shading_contract_situations` on the unmodified source:
+exit 2, `case_situations.cpp:256:21: error: no member named 'origin' in 'libshader::ShadingSituation'`, `:256:41: error: no member named 'BatchOrigin' in namespace 'libshader'`
+(`red-compile-situations.log`).
+
+**The change: 11 files of `src/`, exactly the plan's list** (`git diff --stat 22711d6f -- src`, 82 insertions, 39 deletions): `libshader/shading/{situation.h, situation.cpp, shading.cpp,
+shaderGlobals.h, rendererServices.h}` and `ri/hiders/{hider.h, shadingProducer.cpp, gridShading.cpp, reyes.h, reyes.cpp, cellShading.cpp}`.
+- `situation.h`: `libshader::BatchOrigin`, `ShadingSituation::origin` (trailing, default `None`), `rasterHider` removed.
+- `situation.cpp`: the rules of `contracts/classification.md` in order (passes; no-ray return for `None` and `Displacement`; photon only for a traced ray; shadow; `CameraVisibility` -> `Camera`;
+  `TracedRay` -> `Camera` at depth 0, `Secondary` deeper); the grid rule and the raster rule are gone.
+- `shading.cpp`: the two `rayType == None || rayType == Camera` tests (`:1138`, `:1672` now) are `rayType == Camera`; nothing else in the file.
+- `shaderGlobals.h`: the `RayType` comment of `contracts/services-version.md`; no enumerator, member or value changed.
+- `rendererServices.h`: `kRendererServicesVersion{2, 9, 0}` and the 2.9.0 history entry above 2.8.0, "Breaking within 2.x" in so many words.
+- `hider.h`: includes `situation.h`; `shadeSurface(..., libshader::BatchOrigin origin)` (no default); `shade` states `TracedRay`, `displace` states `Displacement`; comments of `shadeSurface`, `shadeGridVertices` and `rasterizes()`.
+- `shadingProducer.cpp`: the parameter, `situation.origin = origin`, the `rasterHider` assignment removed, the two debug `assert`s (and `#include <cassert>`).
+- `gridShading.cpp`: `displaceOnly ? Displacement : CameraVisibility`. `reyes.h` and `cellShading.cpp`: the two probes state `Displacement`. `reyes.cpp`: `:802`, `:882`, `:948` state `Displacement`, `:919`, `:980` state `CameraVisibility`.
+- `tests/shading_contract/CMakeLists.txt` (T045): `OPENRENDER_058_RED_TESTS` and its two `if`s removed; the origin program and `ShadingContract_OriginClassification` are registered unconditionally; the comment in `case_origin_classification.cpp` says so.
+
+**T046 build.** `cpujob 058-build cmake --build build --config Release -j4`: exit 0, the whole tree under `-Werror`, no compile error anywhere else (no producer path was missed: Risk 1 did not occur).
+
+**T047 label run.** `cpujob 058-label ctest --test-dir build -R 'ShadingContract_|ClosureMode_|ClosureDet_|CameraRayType_|ShadingContext_|HiderTracer_|Closure_Interim' -j4 --output-on-failure`: **145 of 145 passed**.
+The Phase 2 red set is green exactly as the table predicted: the five `ShadingContract_CameraRayType_*` that were red, `_raytrace-hits` (still green), `ClosureMode_RayType_raytrace-cells`, `ShadingContract_ProducerSituations`,
+`ShadingContract_Situations`, `ClosureMode_Both_{zbuffer,reyes}`, `ClosureDet_HiderParity`, `CameraRayType_SourceScan`; `CameraRayType_SourceScan_Fixture` still passes; the point-source tests still pass;
+`ShadingContract_OriginClassification` (compile-red until now) passes. `cpujob 058-label-small ctest --test-dir build -L smallscale -j4`: 10 of 10 (#291's `SmallScale_*`).
+The matrix's per-(setting, scene) camera-batch counts at the three rates are in `green-matrix-counts.txt` (from `ctest -V`, 198 cells): non-zero in every cell that draws, and zero exactly in the six named
+cells (implicit and DSO under reyes, zbuffer and reyes-threads); no camera batch reports `None` (the test fails on one).
+
+**T048.** `ctest -N -L camera_ray_type` lists **10 tests** (the six `ShadingContract_CameraRayType_*`, `ShadingContract_OriginClassification`, `CameraRayType_SourceScan`, `CameraRayType_SourceScan_Fixture`,
+`ClosureMode_RayType_raytrace-cells`); no registration carries `DISABLED` (`grep DISABLED` over the build's `CTestTestfile.cmake` files: none; `ctest -N | grep -ci disabled` is 1, the test *named* `SloGates_JitlessDisabled`, as on the starting tree).
+
+**T049 mutation evidence** (`git diff 22711d6f -- src` saved before the first mutation; byte-identical after every revert, checked with `cmp`; after the last revert the tree was rebuilt and the label run repeated: 145 of 145).
+1. The observer branch: `shading.cpp:1138`'s test changed to `g.rayType == RayType::None && ...`; built; `-R ShadingContract_CameraRayType`: **6 of 6 red** (`reyes polygon_camerahitmode_primitive rate 0.25: a camera batch took branch 0, expected SHADEBRANCH_CAMERA_PRIMITIVE`; every setting reaches it, the per-hit ones too). `mutation1-branch.log`.
+2. The opacity overwrite: `shading.cpp:1672` changed the same way; built; `oracle.py --check base --case A --scenes <the six camerahitmode-primitive-* scenes> --jobs 2` (fresh resume file, deleted after): exit 1, **4 of 6 scenes differ** (`disk-raytrace`, `disk-reyes`, `points-raytrace`, `points-reyes`; the two zbuffer scenes write no opacity, so they cannot). `mutation2-opacity.log`.
+3. One REYES point call (`reyes.cpp:919`) stating `BatchOrigin::None`; built; matrix: **3 red** (`reyes`, `reyes-threads`, `zbuffer`: `... points ... reports None`, 3 rates each); the raytrace settings pass (their points are shaded per hit). `mutation3-points.log`.
+
+**T050 clang-format.** `clang-format --dry-run` on the pre-edit versions (`git show HEAD:<file>`) and the edited ones: `situation.cpp` and `cellShading.cpp` were clean and stay clean (0 warnings); every other edited file was
+not clean before (the same warning count after), so none was reformatted.
+
+**T051.** `cpujob 058-p3-arch ctest --test-dir build -L architecture -j4 --output-on-failure`: **47 of 47 passed**; `git diff --stat 22711d6f -- tests/architecture` is empty (no allowlist line, metrics baseline untouched).
+
+**T052 (optional Debug-build run of the producer asserts): skipped** (default; the ask-point is open). Without it the two `assert`s of `shadeSurface()` are untested by the suite (plan Risk 1); the required parameter and the matrix's counts are the Release-effective guard.
 
 ## Phase 4
 

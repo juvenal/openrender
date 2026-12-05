@@ -259,7 +259,7 @@ class CReyes : public CHider, public IDicer {
         void drawObject(CObject *) override;                                                       // Draw an object
         void drawGrid(CSurface *, int, int, float, float, float, float, const CGridSnap *) override; // Draw a grid (the snap may be NULL)
         void drawPoints(CSurface *, int) override;                                                 // Draw points (RiPoints)
-        void probe(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, 3); }
+        void probe(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, 3, libshader::BatchOrigin::Displacement); }
         int inFrustum(const float *bmin, const float *bmax) override; // Defined in reyes.cpp, where the DB-011 line for it is
 
         // Some stats

@@ -83,7 +83,7 @@ void CCellDicer::drawPoints(CSurface *, int) {
 
 // The same displacement estimate CReyes::probe makes
 void CCellDicer::probe(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) {
-    hider.shadeSurface(surface, u, v, dim, up, 3);
+    hider.shadeSurface(surface, u, v, dim, up, 3, libshader::BatchOrigin::Displacement);
 }
 
 int CCellDicer::inFrustum(const float *bmin, const float *bmax) {

@@ -23,6 +23,7 @@
 #include <functional>
 
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
+#include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)
 #include "rayContext.h"                           // IRayContext (Geometry; Hiders -> Geometry is allowed)
@@ -75,8 +76,10 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         int threadIndex() const override { return context.thread; }
         CMemPage *&scratch() override { return context.threadMemory; }
         float **varyings() override { return context.currentShadingState->varying; }
-        void shade(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, FALSE); }
-        void displace(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, TRUE); }
+        // A ray hit Geometry shades is the hit of a traced ray (the camera's own rays included: depth 0 makes it Camera); a displacement pass is a
+        // displacement (spec 058: the producer states the batch's origin, the classifier no longer infers it)
+        void shade(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, FALSE, libshader::BatchOrigin::TracedRay); }
+        void displace(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override { shadeSurface(surface, u, v, dim, up, TRUE, libshader::BatchOrigin::Displacement); }
         void *saveShadingState() override { return context.saveState(); }
         void restoreShadingState(void *state) override { context.restoreState(state); }
 
@@ -109,13 +112,18 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         friend class CCellDicer;
 
         // Shade (displaceOnly FALSE), displace (TRUE) or probe (3) the points written into the context's varyings: builds the point
-        // source and the batch description and calls context.shade(ShaderGlobals, IPointSource) (shadingProducer.cpp)
-        void shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly);
+        // source and the batch description and calls context.shade(ShaderGlobals, IPointSource) (shadingProducer.cpp). `origin` is why the
+        // batch exists, stated by the caller (spec 058, no default so every call states it): Displacement exactly when displaceOnly is non-zero;
+        // CameraVisibility for a grid or point set shaded because the camera sees the surface (never at ray depth 1 or more, nor in a shadow);
+        // TracedRay for the hit of a ray.
+        void shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly, libshader::BatchOrigin origin);
 
         // Shade, displace or probe one grid of a surface at one time (spec 054, contracts/cell-shading.md section 1; gridShading.cpp): writes
         // u = gridParam(umin, umax, udiv, i), v = gridParam(vmin, vmax, vdiv, j) and `time` for the (udiv + 1) x (vdiv + 1) vertices, row-major,
         // into the context's current varyings, runs afterParameters (REYES's coverage mask reads the varyings between the two), then
-        // shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly). After a full shading (displaceOnly FALSE) it
+        // shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly, origin). It is the one function that shades a camera
+        // grid (REYES's grids and strata, the raytrace cells) or a displacement pass of one, so it states the origin from its own flag: Displacement
+        // when displaceOnly is non-zero, CameraVisibility otherwise (spec 058). After a full shading (displaceOnly FALSE) it
         // calls the grid-shade observer, if one is installed. REYES's four grid shadings and the raytrace cell shader both go through it.
         void shadeGridVertices(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, float time, unsigned int usedParameters,
                                int displaceOnly, const std::function<void()> &afterParameters = nullptr);
@@ -128,7 +136,8 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // ray hit's (NQ3: one scheme for all the strata after the first).
         void shadeGridStratum(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, int timeIndex, bool moves);
 
-        // True for the hiders that rasterize (the frame's hider kind, which the batch's situation depends on)
+        // True for the hiders that rasterize (the frame's hider kind). The batch's situation no longer depends on it (spec 058: the producer
+        // states the origin); the grid-shade observer's report still carries it.
         virtual bool rasterizes() const { return false; }
 
         // Trace a bundle's rays, group them by object, shade, postShade/post, continue (the former CShadingContext::trace(CRayBundle *))

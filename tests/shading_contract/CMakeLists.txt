@@ -423,12 +423,9 @@ if(TARGET state_only_sources)
     or029_contract_program(test_shading_contract_area_light RENDERED SOURCES area_light_main.cpp case_area_light.cpp)
     # Spec 058 (#267): the camera ray type at the source. The matrix is rendered (it reads the producer's batches through shadeBatchObserver).
     or029_contract_program(test_shading_contract_camera_ray_type RENDERED SOURCES camera_ray_type_main.cpp case_camera_ray_type.cpp)
-    # The classify-only test reads libshader::BatchOrigin, which the starting tree does not have: it is registered only with the option ON
-    # (its red evidence is the build failure of this one target), so the tree stays buildable. The source change removes the guard.
-    option(OPENRENDER_058_RED_TESTS "spec 058 red-first test targets that need BatchOrigin" OFF)
-    if(OPENRENDER_058_RED_TESTS)
-        or029_contract_program(test_shading_contract_origin_classification SOURCES origin_classification_main.cpp case_origin_classification.cpp)
-    endif()
+    # The classify-only test of libshader::BatchOrigin and the classifier's rule table (spec 058; its red evidence was the build failure of this one
+    # target on the starting tree, behind an option the source change removed)
+    or029_contract_program(test_shading_contract_origin_classification SOURCES origin_classification_main.cpp case_origin_classification.cpp)
 endif()
 
 # add_contract_test_029(<test name> <program> <case argument> [JIT] [TIMEOUT <s>]): one CTest entry for the program; DISABLED
@@ -475,10 +472,8 @@ foreach(_setting reyes zbuffer raytrace-cells raytrace-hits raytrace-cells-slo r
         set_tests_properties(ShadingContract_CameraRayType_${_setting} PROPERTIES LABELS "shading_contract;camera_ray_type")
     endif()
 endforeach()
-if(OPENRENDER_058_RED_TESTS)
-    add_contract_test_029(ShadingContract_OriginClassification test_shading_contract_origin_classification)
-    set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
-endif()
+add_contract_test_029(ShadingContract_OriginClassification test_shading_contract_origin_classification)
+set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
 add_contract_test_029(ShadingContract_PointSourceInterp test_shading_contract_point_source CASE Interp)
 add_contract_test_029(ShadingContract_PointSourceJit test_shading_contract_point_source JIT CASE Jit)
 # Spec 056: ENABLED from the start; their red evidence on the starting tree is a failing run, not a disabled entry

@@ -22,7 +22,7 @@
  *   - invariant 6, the values: (int)RayType::None == 0 and (int)BatchOrigin::None == 0.
  *
  * Red on the starting tree: a build failure (libshader::BatchOrigin and ShadingSituation::origin do not exist). Its target is registered only with
- * -DOPENRENDER_058_RED_TESTS=ON until the source change.
+ * -DOPENRENDER_058_RED_TESTS=ON until the source change (it is registered unconditionally since).
  */
 #include <cstdio>
 #include <type_traits>

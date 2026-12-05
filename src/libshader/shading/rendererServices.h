@@ -82,6 +82,16 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.9.0  spec 058 (GitHub #267). Breaking within 2.x (allowed before spec 055, see the rule above); no member, field or enumerator
+    //          changed, RayType::None keeps the value 0 and ShaderGlobals' layout is unchanged:
+    //          Changed:  ShaderGlobals::rayType is Camera for every batch shaded because the camera sees it, in every camera hider and on
+    //                    every path: a REYES or z-buffer grid or point set, a raytrace cell (camerahits "cells") and a raytrace camera hit
+    //                    shaded per hit. It used to be None for the rasterised grids, points and cells, so a consumer had to treat None
+    //                    and Camera together as "a camera hit". None now means "no ray" only: a displacement pass, the imager, a bare
+    //                    execution. A consumer that tested None for a grid or point batch tests Camera instead; a test of
+    //                    rayType == None || rayType == Camera becomes rayType == Camera. The producer states each batch's origin
+    //                    (camera visibility, traced ray, displacement, none) to classifyShading(), an internal input; the label no longer
+    //                    depends on the batch's shape, the hider or the shading rate.
     //   2.8.0  GitHub #285. Additive within 2.x (no member, struct or enumerator changed):
     //          Changed:  a Bind request (a shader's bind-time init resolving the named space of a parameter default) answers the shutter-close key
     //                    of a system that moves too: MatrixAnswer::from1/to1, written into MatrixRequest::scratch when the renderer synthesizes it (a
@@ -194,7 +204,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 8, 0};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 9, 0};
 
     class ITracer; // tracer.h
 
