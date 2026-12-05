@@ -46,7 +46,7 @@ def hider_line(h):
     return 'Hider "%s" "jitter" [0]' % h
 
 
-def scene(name, hider, note, body, slo=False, hits=False, extra_header=()):
+def scene(name, hider, note, body, slo=False, hits=False, extra_header=(), quantize=None):
     lines = ["##RenderMan RIB-Structure 1.0", HEADER_NOTE]
     lines += ["# " + n for n in note]
     lines.append("version 3.03")
@@ -60,7 +60,7 @@ def scene(name, hider, note, body, slo=False, hits=False, extra_header=()):
         "PixelSamples 1 1",
         'PixelFilter "box" 1 1',
         "ShadingRate 0.25",
-        'Quantize "rgba" 0 0 0 0',
+        quantize or 'Quantize "rgba" 0 0 0 0',
         'Display "%s.tif" "file" "rgba"' % name,
         "Format 64 64 1",
         'Projection "orthographic"',
@@ -354,6 +354,18 @@ def sync(table, out, check, stale):
             if not check:
                 with open(path, "w") as f:
                     f.write(text)
+
+
+# --- the parity scenes (Phase 6, T090) ---------------------------------------------------------------------------------------------------------------
+# test_hider_parity reads its two images as 8-bit RGBA (TIFFReadRGBAImageOriented), which cannot read the float displays of the probes: these are the same bodies on an
+# 8-bit display (`Quantize "rgba" 255 0 255 0`, no dither), the derivative scene with an exposure of 20 so that Du, Dv and Deriv of a connected value (about 0.03) are
+# visible to the block metric. Compared as Parity_network-<family> (reyes against raytrace) and Parity_network-<family>-zbuffer (zbuffer against raytrace).
+for fam in ("chain3", "twooutput", "deriv"):
+    for h in HIDERS:
+        name = "network-parity-%s-%s" % (fam, h)
+        note = list(NOTES[fam]) + ["Phase 6 parity scene: an 8-bit display (test_hider_parity reads 8-bit images)."]
+        extra = ('Exposure 20 1',) if fam == "deriv" else ()
+        files[name + ".rib"] = scene(name, h, note, BODIES[fam](), extra_header=extra, quantize='Quantize "rgba" 255 0 255 0')
 
 
 def main(argv):

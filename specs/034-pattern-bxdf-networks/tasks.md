@@ -452,37 +452,37 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 
 **Independent test**: the oracle reports zero differences against the starting tree; the everyday set and the 948-entry sweep equal the baselines with 33 new green entries.
 
-- [ ] T090 [US5] `tests/visual/network-scenes.cmake`, included from `tests/visual/CMakeLists.txt` after the last existing `include(...)` (the layout of `light-globals-scenes.cmake`): `add_parity_test` for
+- [X] T090 [US5] `tests/visual/network-scenes.cmake` (amended 2026-12-05 at implement: the six parity tests read the 8-bit `network-parity-*` scenes written by `gen_scenes.py`; the float probe scenes cannot be read by `test_hider_parity`, validation.md section 16), included from `tests/visual/CMakeLists.txt` after the last existing `include(...)` (the layout of `light-globals-scenes.cmake`): `add_parity_test` for
   `network-chain3`, `network-twooutput` and `network-deriv`, each as reyes against raytrace and zbuffer against raytrace (six tests, `Parity_network-<scene>` and `Parity_network-<scene>-zbuffer`; the macro
   compares two scenes), at the default `VISUAL_THRESHOLD` and `VISUAL_ENV` with `tests/networks/shaders` in front of the shader path; `ShadingRate` finer than the pattern (spec 054). No threshold is passed.
-- [ ] T091 [US5] The 33 sweep entries in `tests/visual/determinism-scenes.cmake` between `# BEGIN spec 034` and `# END spec 034` after spec 059's block: 30 `add_determinism_sweep(network-{chain2,chain3,fanout,twooutput,displace}-
+- [X] T091 [US5] The 33 sweep entries in `tests/visual/determinism-scenes.cmake` between `# BEGIN spec 034` and `# END spec 034` after spec 059's block: 30 `add_determinism_sweep(network-{chain2,chain3,fanout,twooutput,displace}-
   {reyes,zbuffer,raytrace}{,-slo} ...)` and 3 `network-mixed-{reyes,zbuffer,raytrace}`, each `FLOAT`, and an environment block that puts `tests/networks/shaders`'s build directory in front of
   `OPENRENDER_TEST_SHADERPATH` for those tests only (as the area-light and light-globals blocks do at their filter lines); no other entry is touched. The count is not the number of `add_determinism_sweep(` lines of the file (855 on the starting tree: foreach loops expand the rest, so the file does not show 915); it is
   the number of `DeterminismSweep_*` tests `ctest -N` lists, 915 + 33 = 948 (T006 records the 915, T092 the 948).
-- [ ] T092 Build and register-check: `~/.claude/bin/cpujob s034-p6-b cmake --build build --config Release -j4`, then `ctest --test-dir build -N -R 'Parity_network-|DeterminismSweep_network-'` (through `cpujob`): 6 parity tests
+- [X] T092 Build and register-check: `~/.claude/bin/cpujob s034-p6-b cmake --build build --config Release -j4`, then `ctest --test-dir build -N -R 'Parity_network-|DeterminismSweep_network-'` (through `cpujob`): 6 parity tests
   and 33 sweep tests (the default `determinism` label carries none of the 33 unless the file says so: record which).
-- [ ] T093 **(LONG)** New entries first, after the swap check: `~/.claude/bin/cpujob s034-p6-par ctest --test-dir build -R 'Parity_network-' -j4 --output-on-failure`, then `~/.claude/bin/cpujob s034-p6-sweepnew ctest
+- [X] T093 **(LONG)** New entries first, after the swap check: `~/.claude/bin/cpujob s034-p6-par ctest --test-dir build -R 'Parity_network-' -j4 --output-on-failure`, then `~/.claude/bin/cpujob s034-p6-sweepnew ctest
   --test-dir build -R 'DeterminismSweep_network-' -j2 --output-on-failure`: all green at the existing thresholds. A parity failure is a finding for the maintainer; no threshold is widened.
-- [ ] T094 **(LONG)** Byte oracle on the finished tree: `~/.claude/bin/cpujob s034-oracle-chk python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --check start-034 --case A --scenes
+- [X] T094 **(LONG)** Byte oracle on the finished tree: `~/.claude/bin/cpujob s034-oracle-chk python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --check start-034 --case A --scenes
   specs/034-pattern-bxdf-networks/oracle/start-scenes.txt --jobs 2 --resume build/oracle-chk.ckpt > build/oracle-chk.log 2>&1`: zero differences over every file of every scene of the record (SC-001, FR-021);
   the number of scenes checked equals the record's (an empty check fails). Mutation check recorded once in `validation.md`: flip one byte of a copy of one rendered file and confirm the tool reports it.
-- [ ] T095 **(LONG)** Shader and key identity plus the everyday set: `~/.claude/bin/cpujob s034-p6-137 ctest --test-dir build -R 'ShaderCompilerImmutability|Shaders_BytesUnchanged|Compiler_Bytes137|Compiler_Detection|
+- [X] T095 **(LONG)** Shader and key identity plus the everyday set: `~/.claude/bin/cpujob s034-p6-137 ctest --test-dir build -R 'ShaderCompilerImmutability|Shaders_BytesUnchanged|Compiler_Bytes137|Compiler_Detection|
   Compiler_MetadataEqualsReader|ShaderMetadata_Shipped|Sloinfo_Output137|LightKey_|Bxdf_NoKey|Network_NoReferenceIsPlainInstance' -j4 --output-on-failure`, then `~/.claude/bin/cpujob s034-p6-full ctest --test-dir
   build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure > build/p6-everyday.log 2>&1`: the failing set equals T005's, nothing re-captured.
-- [ ] T096 **(LONG)** The full sweep: `~/.claude/bin/cpujob s034-p6-sweep ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/p6-sweep.log 2>&1` (split by name slices if exit 124): 948
+- [X] T096 **(LONG)** The full sweep: `~/.claude/bin/cpujob s034-p6-sweep ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/p6-sweep.log 2>&1` (split by name slices if exit 124): 948
   entries, the failing set equals T006's, the 33 new green. Record the count.
-- [ ] T097 Timing (SC-007): write `specs/034-pattern-bxdf-networks/perf.md` comparing the `Visual_*` wall times of `build/p6-everyday.log` with `build/start-tree/visual-times.txt` (one run each, through `cpujob`), the
+- [X] T097 Timing (SC-007): write `specs/034-pattern-bxdf-networks/perf.md` comparing the `Visual_*` wall times of `build/p6-everyday.log` with `build/start-tree/visual-times.txt` (one run each, through `cpujob`), the
   `Network_Lazy_*` observer counts (zero runs for an unread node) and the sweep's added time for the 33 entries (measured, not estimated: K-8). A test more than 10 percent slower than its baseline is re-run alone before
   it is called a regression; a real one is a finding.
-- [ ] T098 Audit (SC-008, FR-021): `git diff 13f58c75 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
+- [X] T098 Audit (SC-008, FR-021): `git diff 13f58c75 -- tests src/libshader/tests` and `git status --short` read for a widened threshold, a `DISABLED` property, a removed or relabelled test, an edited reference or an edited
   `tests/architecture/{allowlist,metrics-baseline}.txt`; the only changed expectations are `ShadingSystem_GroupOneLayer` (FR-010, O-6), `Bxdf_Layout_*` (FR-014) and the newer-minor case of `Bxdf_Registry_*` (1.1.0 becomes 1.2.0, T074). Record the result.
-- [ ] T099 [US5] Linux validation (GCC 13 `-Werror`, remote `cpujob -j2`, one chain at a time): sync with `tools/sync_linux.sh`, build (`s034-lx-build`, LONG, any new GCC warning fixed in the source and never
+- [X] T099 [US5] Linux validation (GCC 13 `-Werror`, remote `cpujob -j2`, one chain at a time): sync with `tools/sync_linux.sh`, build (`s034-lx-build`, LONG, any new GCC warning fixed in the source and never
   suppressed: array-bounds, sign-compare, `-Wnull-dereference` near `llvmEmitter.cpp` are the known kinds), `-L networks`, `-L 'bxdf|closures'`, `-L architecture`, the 33 new sweep entries and `Parity_network-`.
-- [ ] T100 **(LONG)** Linux everyday run and sweep, remote, `-j2`: `-LE 'determinism-sweep|gi_determinism_long'` then `-L '^determinism-sweep$'`; the failing sets equal T010's (GitHub #45 `TextureTile_RenderByteIdentical` known),
+- [X] T100 **(LONG)** Linux everyday run and sweep, remote, `-j2`: `-LE 'determinism-sweep|gi_determinism_long'` then `-L '^determinism-sweep$'`; the failing sets equal T010's (GitHub #45 `TextureTile_RenderByteIdentical` known),
   948 entries.
-- [ ] T101 **(LONG)** Linux byte oracle: `oracle.py --check start-034 ...` as T094 with the Linux record of T011 (`--scenes` the Linux scene list), `--jobs 2`, resumable; zero differences. On Linux `Shaders_BytesUnchanged` and
+- [X] T101 **(LONG)** Linux byte oracle: `oracle.py --check start-034 ...` as T094 with the Linux record of T011 (`--scenes` the Linux scene list), `--jobs 2`, resumable; zero differences. On Linux `Shaders_BytesUnchanged` and
   `ShaderCompilerImmutability` stay green with no `shaders.sha256` line moved (no shipped shader and no compiler byte changed).
-- [ ] T102 `~/.claude/bin/cpujob s034-arch6 ctest --test-dir build -L architecture -j4 --output-on-failure` on macOS (and Linux in T099): passes with no allowlist line added or removed. Stage, record every result
+- [X] T102 `~/.claude/bin/cpujob s034-arch6 ctest --test-dir build -L architecture -j4 --output-on-failure` on macOS (and Linux in T099): passes with no allowlist line added or removed. Stage, record every result
   in `validation.md` (macOS and Linux, failing sets, counts), report, stop.
 
 **Checkpoint**: parity and determinism hold for network scenes; every image, file, key and shader byte of the starting tree's corpus is identical on macOS and Linux; no reference re-captured.
