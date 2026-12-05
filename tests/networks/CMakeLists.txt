@@ -177,8 +177,92 @@ nw_shader_copy(nw_surface_f nw_surface_f_slo)
 get_property(_nw_shader_outputs GLOBAL PROPERTY NW_SHADER_OUTPUTS)
 add_custom_target(networks_shaders ALL DEPENDS ${_nw_shader_outputs})
 
-# ---- red-first tests (Phase 2 onward) ----------------------------------------------------------------------------------------------
+# ---- Phase 2: the reference class and the Pattern statement -----------------------------------------------------------------------------
+# Red-first (tasks.md T020 to T025): each executable was defined inside the red block until the task that created its API moved it out
+# (T030 moved the reference grammar and the sites; T035 moved the statement, the writer, the bindings and the preview: all registered now).
+
+# nw_plain_executable(<target> <source>): a program that links libRIBCommon only (no renderer, no shading library)
+function(nw_plain_executable target)
+    add_executable(${target} ${ARGN})
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_include_directories(${target} PRIVATE ${NW_INCLUDES})
+    target_link_libraries(${target} PRIVATE openrender_common_flags openrendercommon)
+endfunction()
+
+find_program(NW_LUA NAMES lua lua5.4 lua5.3 luajit)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/python ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/lua ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/same
+     ${CMAKE_CURRENT_BINARY_DIR}/preview_work)
+
+# T021 (moved out of the red block by T030): the reference class. test_reference_grammar needs parseReference and CONTAINER_REFERENCE;
+# test_reference_parsevariable uses nothing new (a characterisation: green on arrival)
+nw_plain_executable(test_reference_grammar test_reference_grammar.cpp)
+foreach(section Accepts:Reference_Grammar_Accepts ParsesForLater:Reference_Grammar_ParsesForLaterRefusal Refuses:Reference_Grammar_Refuses
+        EnumAppended:Reference_EnumAppended)
+    string(REPLACE ":" ";" pair ${section})
+    list(GET pair 0 sec)
+    list(GET pair 1 tname)
+    nw_test(${tname} test_reference_grammar LABELS common ARGS ${sec})
+endforeach()
+nw_plain_executable(test_reference_parsevariable test_reference_parsevariable.cpp)
+nw_test(Reference_ParseVariableRefuses test_reference_parsevariable LABELS common)
+
+# T022 (moved out by T030): what each existing call site does with a reference declaration (the five characterisations and the new primitive wording)
+nw_executable(test_reference_sites test_reference_sites.cpp)
+foreach(section Declare Attribute Option DisplayChannel Hider Primitive)
+    nw_test(Network_Refusal_${section} test_reference_sites LABELS scene_interface ARGS ${section})
+endforeach()
+
+
+# T020 (moved out of the red block by T035): the Pattern statement through a recording back-end
+nw_executable(test_pattern_statement test_pattern_statement.cpp)
+foreach(section Rib MissingHandle CApi ObjectBegin BeforeWorldBegin)
+    nw_test(Pattern_Grammar_${section} test_pattern_statement LABELS scene_interface ARGS ${section})
+endforeach()
+
+# T023 (moved out by T035): the writer
+nw_executable(test_pattern_ribout test_pattern_ribout.cpp)
+nw_test(Pattern_RibOutRoundTrip test_pattern_ribout LABELS scene_interface ARGS RoundTrip)
+nw_test(Pattern_RibOutReference test_pattern_ribout LABELS scene_interface ARGS Reference)
+
+# T024 (moved out by T035): the helpers of the two bindings (skipped, not failed, where the interpreter is absent) and their equality (SC-005)
+if(NW_PYTHON)
+    add_test(NAME Pattern_Bindings_python COMMAND ${NW_PYTHON} ${CMAKE_SOURCE_DIR}/tests/python/test_prman_pattern.py
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/python)
+    set_tests_properties(Pattern_Bindings_python PROPERTIES TIMEOUT 60 LABELS "networks;helpers"
+        ENVIRONMENT "PRMAN_PYTHON_DIR=${CMAKE_SOURCE_DIR}/src/python")
+else()
+    message(STATUS "Pattern_Bindings_python skipped: no python3 found")
+endif()
+if(NW_LUA)
+    add_test(NAME Pattern_Bindings_lua COMMAND ${NW_LUA} ${CMAKE_SOURCE_DIR}/tests/lua/test_prman_pattern.lua
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/lua)
+    set_tests_properties(Pattern_Bindings_lua PROPERTIES TIMEOUT 60 LABELS "networks;helpers"
+        ENVIRONMENT "PRMAN_LUA_DIR=${CMAKE_SOURCE_DIR}/src/lua")
+else()
+    message(STATUS "Pattern_Bindings_lua skipped: no lua interpreter found")
+endif()
+if(NW_PYTHON AND NW_LUA)
+    add_test(NAME Pattern_Bindings_SameText
+        COMMAND ${CMAKE_COMMAND} -DPYTHON=${NW_PYTHON} -DLUA=${NW_LUA} -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_bindings_same.cmake
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/same)
+    set_tests_properties(Pattern_Bindings_SameText PROPERTIES TIMEOUT 60 LABELS "networks;helpers")
+else()
+    message(STATUS "Pattern_Bindings_SameText skipped: it needs both python3 and lua")
+endif()
+
+# T025 (moved out by T035): the preview ignores Pattern (the extraction of a scene with the statements equals the one without). tests/preview links
+# ribpreview by name the same way, whatever the order in which the directories are added
+add_executable(test_pattern_preview test_pattern_preview.cpp)
+target_include_directories(test_pattern_preview PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/preview
+    ${CMAKE_SOURCE_DIR}/src/preview/libribpreview ${CMAKE_BINARY_DIR})
+target_link_libraries(test_pattern_preview PRIVATE ribpreview ribRender openrendercommon)
+target_compile_features(test_pattern_preview PRIVATE cxx_std_20)
+add_test(NAME Pattern_PreviewIgnores COMMAND test_pattern_preview ${CMAKE_CURRENT_BINARY_DIR}/preview_work)
+set_tests_properties(Pattern_PreviewIgnores PROPERTIES TIMEOUT 60 LABELS "networks;preview"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" ENVIRONMENT "${NW_ENV}")
+
+# ---- red-first tests (Phase 3 onward) ----------------------------------------------------------------------------------------------
 # A test that cannot compile yet is defined here, in its own executable; the task that creates its API moves it out of the block.
-# Nothing is behind the option in Phase 1.
+# Nothing is behind the option after Phase 2: T030 and T035 moved every test of this phase out.
 if(OPENRENDER_034_RED_TESTS)
 endif()

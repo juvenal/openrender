@@ -52,6 +52,7 @@ DisplayChannel										return RIB_DISPLAYCHANNEL;
 Hider												return RIB_HIDER;
 Integrator											return RIB_INTEGRATOR;
 Bxdf												return RIB_BXDF;
+Pattern												return RIB_PATTERN;
 ColorSamples										return RIB_COLOR_SAMPLES;
 RelativeDetail										return RIB_RELATIVE_DETAIL;
 Option												return RIB_OPTION;

@@ -643,6 +643,10 @@ void CPolygonTriangle::interpolate(int numVertices, float **varying, float ***lo
                         }
                     }
                     break;
+                case CONTAINER_REFERENCE:
+                    // a reference declaration is never a primitive variable: the parser refuses it before a mesh is built (spec 034)
+                    error(CODE_BUG, "A reference parameter reached a polygon mesh\n");
+                    break;
             }
         }
     }
@@ -1204,6 +1208,10 @@ void CPolygonQuad::interpolate(int numVertices, float **varying, float ***locals
                             }
                         }
                     }
+                    break;
+                case CONTAINER_REFERENCE:
+                    // a reference declaration is never a primitive variable: the parser refuses it before a mesh is built (spec 034)
+                    error(CODE_BUG, "A reference parameter reached a polygon mesh\n");
                     break;
             }
         }

@@ -165,71 +165,71 @@ parses and ignores `Pattern` until Phase 3 (the base `RiPatternV` ignores it, as
 
 ### Tests first (red on the starting code)
 
-- [ ] T020 [P] [US1] Write `tests/networks/test_pattern_statement.cpp` (in-process, a recording `CRiInterface` back-end and `CRiStandardSession`, as `tests/closures/test_bxdf_statement.cpp` does):
+- [X] T020 [P] [US1] Write `tests/networks/test_pattern_statement.cpp` (in-process, a recording `CRiInterface` back-end and `CRiStandardSession`, as `tests/closures/test_bxdf_statement.cpp` does):
   `Pattern_Grammar_Rib` (`Pattern "n" "h" "float f" [1]` reaches `RiPatternV` with the name, the handle and the list), `Pattern_Grammar_MissingHandle` (`Pattern "checker" "float frequency" [8]` is a syntax
   error at `[8]`), `Pattern_Grammar_CApi` (`RiPattern`/`RiPatternV`), `Pattern_Grammar_ObjectBegin` (an error inside `ObjectBegin`, RISpec 3.2 section 5.10, the `Bxdf` rule, GitHub #207, `VALID_BXDF_BLOCKS`),
   `Pattern_Grammar_BeforeWorldBegin` (valid wherever `Bxdf` is). Registered in the `OPENRENDER_034_RED_TESTS` block.
-- [ ] T021 [P] Write `tests/networks/test_reference_grammar.cpp` (links `openrendercommon` only): `Reference_Grammar_Accepts` (`parseReference` of `reference float|color|point|vector|normal|matrix <name>` answers
+- [X] T021 [P] Write `tests/networks/test_reference_grammar.cpp` (links `openrendercommon` only): `Reference_Grammar_Accepts` (`parseReference` of `reference float|color|point|vector|normal|matrix <name>` answers
   `container == CONTAINER_REFERENCE`, the target `type`, `numItems` 1, `numFloats` 1: data-model.md `CVariable.container`, `CVariable.type`, `CVariable.numItems`, `CVariable.numFloats`),
   `Reference_Grammar_ParsesForLaterRefusal` (`reference string x` and `reference float[2] x` parse), `Reference_Grammar_Refuses` (`reference struct`, `reference bxdf`, `reference varying color x`, `reference` with no type),
   `Reference_ParseVariableRefuses` (`parseVariable()` answers FALSE for every `reference ...`, and still parses every class it parsed: a table of the existing declarations, which includes
   a parameter literally named `reference`: `"float reference"` and `"uniform color reference"` keep parsing, because `reference` is a keyword only in `parseReference()` mode, R7; and `parseReference()` of
   `"reference float reference"` answers the parameter name `reference`), `Reference_EnumAppended`
   (`CONTAINER_UNIFORM` to `CONTAINER_CONSTANT` keep their values 0 to 4 and `CONTAINER_REFERENCE` is 5: data-model.md `EVariableClass`). Label `common` as well.
-- [ ] T022 [P] Write `tests/networks/test_reference_sites.cpp`: `Network_Refusal_Declare`, `_Attribute`, `_Option`, `_DisplayChannel`, `_Hider` pin today's "not declared" text for a `reference` declaration at
+- [X] T022 [P] Write `tests/networks/test_reference_sites.cpp`: `Network_Refusal_Declare`, `_Attribute`, `_Option`, `_DisplayChannel`, `_Hider` pin today's "not declared" text for a `reference` declaration at
   each existing call site (green on arrival: characterisation, K-6; shown red by a scratch flip), and `Network_Refusal_Primitive` pins the new wording of `parameterListCheck` ("a reference parameter is accepted
   only by Pattern, Bxdf, Surface and Displacement", `CODE_BADTOKEN`; red on the starting code).
-- [ ] T023 [P] [US1] Write `tests/networks/test_pattern_ribout.cpp`: `Pattern_RibOutRoundTrip` (a scene with `Pattern`, `Bxdf` and `reference` declarations, read, written by `CRibOut`, read again: the statements, handles,
+- [X] T023 [P] [US1] Write `tests/networks/test_pattern_ribout.cpp`: `Pattern_RibOutRoundTrip` (a scene with `Pattern`, `Bxdf` and `reference` declarations, read, written by `CRibOut`, read again: the statements, handles,
   declarations and their order are identical, D5; the comparison skips the `##CreationDate` line, T001) and `Pattern_RibOutReference` (both `writePL` overloads write `"reference color Kd" ["chk:Cout"]` as one string,
   never as `%g %g %g`).
-- [ ] T024 [P] [US1] Bindings tests modelled on `tests/python/test_prman_bxdf.py` and `tests/lua/test_prman_bxdf.lua`: `tests/python/test_prman_pattern.py` and `tests/lua/test_prman_pattern.lua` (`Pattern(name, handle,
+- [X] T024 [P] [US1] Bindings tests modelled on `tests/python/test_prman_bxdf.py` and `tests/lua/test_prman_bxdf.lua`: `tests/python/test_prman_pattern.py` and `tests/lua/test_prman_pattern.lua` (`Pattern(name, handle,
   parameterlist)` writes the statement; a reference entry `{"reference color Kd": "chk:Cout"}` writes `"reference color Kd" ["chk:Cout"]`; a missing or empty handle raises at the call, `ValueError` and `error()`),
   registered as `Pattern_Bindings_python` and `Pattern_Bindings_lua` the way spec 035 registered its two (skipped, not failed, where the interpreter is absent, with the same message). Both write the same
   scene (a `Pattern`, a `Bxdf` and a `Surface` with a reference entry) to a file, and a third check, `Pattern_Bindings_SameText` (skipped unless both interpreters exist), compares the two files byte for byte
   (SC-005: "the Python and Lua helpers produce the same RIB text").
-- [ ] T025 [P] [US1] Write `tests/networks/test_pattern_preview.cpp`: `Pattern_PreviewIgnores` (a scene with `Pattern` read through the preview back-end `"preview"` produces the same wireframe as the same scene
+- [X] T025 [P] [US1] Write `tests/networks/test_pattern_preview.cpp`: `Pattern_PreviewIgnores` (a scene with `Pattern` read through the preview back-end `"preview"` produces the same wireframe as the same scene
   without it and no diagnostic), modelled on `tests/preview/test_arealight_preview.cpp`.
-- [ ] T026 Red evidence (ask the coordinator first): configure `-DOPENRENDER_034_RED_TESTS=ON` (`~/.claude/bin/cpujob s034-p2-cfg cmake -B build -S . -DOPENRENDER_034_RED_TESTS=ON`; every configure and reconfigure
+- [X] T026 Red evidence (ask the coordinator first): configure `-DOPENRENDER_034_RED_TESTS=ON` (`~/.claude/bin/cpujob s034-p2-cfg cmake -B build -S . -DOPENRENDER_034_RED_TESTS=ON`; every configure and reconfigure
   of this spec is a `cpujob` job), build the red executables one by one (`~/.claude/bin/cpujob s034-p2-red cmake --build build --target <exe> -j4`) and run
   `-R 'Reference_|Pattern_|Network_Refusal_Primitive|Network_Refusal_Declare'`. Expected red: every `Pattern_*` and `Reference_*` test (the missing symbol or the parse error), `Network_Refusal_Primitive`;
   expected green: `Network_Refusal_Declare`, `_Attribute`, `_Option`, `_DisplayChannel`, `_Hider` and the existing-class half of `Reference_ParseVariableRefuses`. Record each failing assertion in `validation.md`,
   then reconfigure with the option OFF (`cpujob s034-p2-cfg0 cmake -B build -S . -DOPENRENDER_034_RED_TESTS=OFF`).
-- [ ] T027 Inventory before the first edit (light greps, recorded in `validation.md`): every `parseVariable(` call site (67 expected: R7; a different count is reported), every `switch` over a variable container, and every file that
+- [X] T027 Inventory before the first edit (light greps, recorded in `validation.md`): every `parseVariable(` call site (67 expected: R7; a different count is reported), every `switch` over a variable container, and every file that
   names `RiBxdfV`/`RiBxdf`. T028 and T032 work from this list.
 
 ### Implementation
 
-- [ ] T028 Infra: `src/common/rendererc.h` appends `CONTAINER_REFERENCE` after `CONTAINER_CONSTANT` (data-model.md `EVariableClass`); no RI token is added, so `Common_VocabularyConsistency` stays green.
+- [X] T028 Infra: `src/common/rendererc.h` appends `CONTAINER_REFERENCE` after `CONTAINER_CONSTANT` (data-model.md `EVariableClass`); no RI token is added, so `Common_VocabularyConsistency` stays green.
   Before building, grep every `switch` over a container (`switch (.*container`, `->container`, `.container`) in `src/` and list them in `validation.md`: the plan (K-6) says none can meet the new value,
   and the `-Wswitch` result of the build (macOS here, GCC 13 in T037) is the check. A warning is fixed with an explicit `CONTAINER_REFERENCE` case that reports `CODE_BUG`, never with a suppression.
-- [ ] T029 Infra: `src/common/variable.l`, `variable.y`, `variable.h` (there is no `variable.cpp`; the entry points are in `variable.y`): the keyword `reference` (token `VAR_REFERENCE`), **recognised by the scanner only while `parseReference()` runs** (a
+- [X] T029 Infra: `src/common/variable.l`, `variable.y`, `variable.h` (there is no `variable.cpp`; the entry points are in `variable.y`): the keyword `reference` (token `VAR_REFERENCE`), **recognised by the scanner only while `parseReference()` runs** (a
   scanner flag set and cleared by that entry point; in `parseVariable()` mode the word lexes as an ordinary identifier, so a parameter named `reference` parses exactly as today: FR-021), the rule `reference <type> <name>` and
   `reference <type>[n] <name>` filling data-model.md `CVariable.container`, `CVariable.type`, `CVariable.numItems`, `CVariable.numFloats` (1), and the new entry point `int parseReference(CVariable *, const char *)`
   (declared in `variable.h`); `parseVariable()` refuses the keyword and answers FALSE as for any unknown word, so none of the 67 call sites changes (R7). A class keyword combined with `reference`
   does not parse; `struct` and `bxdf` do not parse. flex and bison are mandatory; a new grammar conflict fails the build (the `%expect` check).
-- [ ] T030 Move the T021 and T022 tests out of the red block, build (`~/.claude/bin/cpujob s034-p2-b1 cmake --build build --config Release -j4`) and run `-R 'Reference_|Network_Refusal_(Declare|Attribute|Option|DisplayChannel|Hider)'`
+- [X] T030 Move the T021 and T022 tests out of the red block, build (`~/.claude/bin/cpujob s034-p2-b1 cmake --build build --config Release -j4`) and run `-R 'Reference_|Network_Refusal_(Declare|Attribute|Option|DisplayChannel|Hider)'`
   and `-L 'common|libshader|rslcompile'` (the compiler and the shader loaders call `parseVariable()` too): green, with `Network_Refusal_Primitive` still red until T031.
-- [ ] T031 [US1] Scene Interface grammar: `src/ri/parse/rib.l` (the keyword `Pattern` returns `RIB_PATTERN`) and `rib.y` (`RIB_PATTERN RIB_TEXT RIB_TEXT ribPL { RiPatternV($2, $3, ...) }`, one rule, no one-string form;
+- [X] T031 [US1] Scene Interface grammar: `src/ri/parse/rib.l` (the keyword `Pattern` returns `RIB_PATTERN`) and `rib.y` (`RIB_PATTERN RIB_TEXT RIB_TEXT ribPL { RiPatternV($2, $3, ...) }`, one rule, no one-string form;
   contracts/pattern-statement.md). `parameterListCheck` (`rib.y`) words the error for a reference: after `parseVariable()` fails it tries `parseReference()` only to give the `CODE_BADTOKEN` text of
   contracts/reference-parameters.md "Who accepts it" (primitives row).
-- [ ] T032 [US1] C API and back-ends: `src/ri/parse/ri.h` and `ri.cpp` (`RiPattern(RtToken name, RtToken handle, ...)`, `RiPatternV`, `checkAttribute("RiPattern", VALID_BXDF_BLOCKS)`), `riInterface.{h,cpp}`
+- [X] T032 [US1] C API and back-ends: `src/ri/parse/ri.h` and `ri.cpp` (`RiPattern(RtToken name, RtToken handle, ...)`, `RiPatternV`, `checkAttribute("RiPattern", VALID_BXDF_BLOCKS)`), `riInterface.{h,cpp}`
   (virtual `RiPatternV`, ignores, no diagnostic: the preview and every non-rendering back-end inherit it). Then `grep -rn "RiBxdfV\|RiBxdf\b" src tests CMake docs DEVNOTES_DETAILS` and give `RiPatternV` the same
   treatment at every other place that names `RiBxdfV` (export lists, header lists, wrappers, the bindings' C glue), recording the list in `validation.md`; a back-end that overrides `RiBxdfV` is
   recorded and decides whether `RiPatternV` is ignored on purpose.
-- [ ] T033 [US1] ribOut: `src/ri/output/ribOut.{h,cpp}` `RiPatternV` writes `Pattern "name" "handle"` and `writePL(...)` on one line in statement order (D5); both `writePL` overloads call `parseReference()`
+- [X] T033 [US1] ribOut: `src/ri/output/ribOut.{h,cpp}` `RiPatternV` writes `Pattern "name" "handle"` and `writePL(...)` on one line in statement order (D5); both `writePL` overloads call `parseReference()`
   after `parseVariable()` fails and write a `CONTAINER_REFERENCE` value as one string (the overloads switch on `type`, so `reference color` would otherwise print a `char **` as `%g %g %g`). ribOut includes no
   renderer-core header (`SceneInterface_RibOutNoCore`).
-- [ ] T034 [P] [US1] Bindings: `src/python/prman.py` `Pattern(self, name, handle, parameterlist=None)` and `src/lua/prman.lua` `Ri:Pattern(name_str, handle_str, parameterlist)`; a missing or empty handle raises at
+- [X] T034 [P] [US1] Bindings: `src/python/prman.py` `Pattern(self, name, handle, parameterlist=None)` and `src/lua/prman.lua` `Ri:Pattern(name_str, handle_str, parameterlist)`; a missing or empty handle raises at
   the call (the helper never writes a statement the parser rejects).
-- [ ] T035 Move the T020, T023, T024 and T025 tests out of the red block, build, run `-L networks` (`~/.claude/bin/cpujob s034-p2-t ctest --test-dir build -L networks -j4 --output-on-failure`): all green,
+- [X] T035 Move the T020, T023, T024 and T025 tests out of the red block, build, run `-L networks` (`~/.claude/bin/cpujob s034-p2-t ctest --test-dir build -L networks -j4 --output-on-failure`): all green,
   including `Network_Refusal_Primitive`.
-- [ ] T036 Everyday regression of the Infra change: **(LONG)** `~/.claude/bin/cpujob s034-p2-full ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure > build/p2-everyday.log 2>&1`;
+- [X] T036 Everyday regression of the Infra change: **(LONG)** `~/.claude/bin/cpujob s034-p2-full ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure > build/p2-everyday.log 2>&1`;
   the failing set equals T005's (a new failure is a regression of this phase, a vanished one is recorded).
-- [ ] T037 Linux early compile of the Infra change (recommended: GCC 13 `-Wswitch` and `-Werror` on the new enumerator): run `specs/034-pattern-bxdf-networks/tools/sync_linux.sh`, then the remote
+- [X] T037 Linux early compile of the Infra change (recommended: GCC 13 `-Wswitch` and `-Werror` on the new enumerator): run `specs/034-pattern-bxdf-networks/tools/sync_linux.sh`, then the remote
   `~/.claude/bin/cpujob s034-lx-b2 cmake --build build -j2` (LONG) and `-L 'networks|common|architecture'` at `-j2`. Any new warning is fixed in the source. (The Linux baseline tree of T009 to T011 is the same
   directory: the baseline results were recorded before this edit.)
-- [ ] T038 Architecture: `~/.claude/bin/cpujob s034-arch2 ctest --test-dir build -L architecture -j4 --output-on-failure` (no allowlist line added or removed; the `metrics-baseline.txt` result is reported, not edited).
-- [ ] T039 Stage the phase's files with `git add`, record the red and green evidence in `validation.md`, report, and stop. Remind the maintainer to commit.
+- [X] T038 Architecture: `~/.claude/bin/cpujob s034-arch2 ctest --test-dir build -L architecture -j4 --output-on-failure` (no allowlist line added or removed; the `metrics-baseline.txt` result is reported, not edited).
+- [X] T039 Stage the phase's files with `git add`, record the red and green evidence in `validation.md`, report, and stop. Remind the maintainer to commit.
 
 **Checkpoint**: `reference` parses only through `parseReference()`; `Pattern` is carried by RIB, the C API, ribOut and the bindings and ignored by the core; everyday set unchanged.
 

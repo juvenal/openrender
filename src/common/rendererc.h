@@ -76,7 +76,8 @@ typedef enum {
     CONTAINER_VERTEX,
     CONTAINER_VARYING,
     CONTAINER_FACEVARYING,
-    CONTAINER_CONSTANT
+    CONTAINER_CONSTANT,
+    CONTAINER_REFERENCE // Spec 034: an inline "reference <type> <name>" declaration; the value is one string "<handle>:<output>"
 } EVariableClass;
 
 // Possible storage classes for a variable

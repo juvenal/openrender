@@ -214,6 +214,11 @@ void CRiInterface::RiSurfaceV(const char *, int, const char *[], const void *[])
 void CRiInterface::RiBxdfV(const char *, const char *, int, const char *[], const void *[]) {
 }
 
+// The Pattern statement (spec 034): the preview and every non-rendering back-end ignore it, with no diagnostic. The renderer core ignores it too until
+// Phase 3 gives it a scope to define the node in.
+void CRiInterface::RiPatternV(const char *, const char *, int, const char *[], const void *[]) {
+}
+
 void CRiInterface::RiAtmosphereV(const char *, int, const char *[], const void *[]) {
 }
 

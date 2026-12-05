@@ -114,7 +114,71 @@ link warnings). Artifacts kept in `build/start-tree/` (not tracked): every shipp
 
 ## 5. Red evidence per phase
 
-(none yet: Phase 1 has no red test)
+### Phase 1
+
+No red test (baselines and the skeleton).
+
+### Phase 2 (T026: red evidence on the starting code, configure `-DOPENRENDER_034_RED_TESTS=ON`, then OFF again)
+
+Each executable was built alone (`cpujob s034-p2-red-<target> cmake --build build --target <exe> -j4`, logs `build/p2-red/build-*.log`) and the set run with
+`cpujob s034-p2-red-run ctest --test-dir build -R 'Reference_|Pattern_|Network_Refusal_' -j4 --output-on-failure` (`build/p2-red/run.log`). Every result is the one tasks.md
+predicts, so each red is **approved: as predicted** (the maintainer's approval of tasks.md is Constitution III's, per the coordinator's standing authorization).
+
+| Test | Result on the starting code | Failure line | Approval |
+|---|---|---|---|
+| `Reference_Grammar_Accepts`, `_ParsesForLaterRefusal`, `_Refuses`, `Reference_EnumAppended` | build failure of `test_reference_grammar` | `test_reference_grammar.cpp:38:16: error: use of undeclared identifier 'parseReference'` and `:55:37: error: use of undeclared identifier 'CONTAINER_REFERENCE'` | approved: as predicted |
+| `Pattern_Grammar_Rib`, `_MissingHandle`, `_CApi`, `_ObjectBegin`, `_BeforeWorldBegin` | build failure of `test_pattern_statement` | `test_pattern_statement.cpp:75:118: error: only virtual member functions can be marked 'override'` (`RiPatternV`), `:151:9: error: use of undeclared identifier 'RiPattern'`, `:155:9: ... 'RiPatternV'` | approved: as predicted |
+| `Network_Refusal_Primitive` | failed by assertion | `test_reference_sites.cpp:140: CHECK failed: has("Parameter \"reference float rp\" is a reference; ...")` and `:141: CHECK failed: !has("is not declared")`; the diagnostic today is `code=41 severity=2 ./reference_sites.rib (1): Parameter "reference float rp" is not declared` | approved: as predicted |
+| `Pattern_RibOutRoundTrip`, `Pattern_RibOutReference` | failed by assertion | the parser reports `RIB Parse error` at `Pattern` and the written file has no Pattern statement (`test_pattern_ribout.cpp:150: CHECK failed: text.find("\"reference color Kd\" [\"src:Cout\"]") != npos`, and the round-trip statement checks) | approved: as predicted |
+| `Pattern_Bindings_python` | failed | `AttributeError: 'Ri' object has no attribute 'Pattern'` | approved: as predicted |
+| `Pattern_Bindings_lua` | failed | `attempt to call a nil value (method 'Pattern')` | approved: as predicted |
+| `Pattern_Bindings_SameText` | failed | the Python helper test fails with the same `AttributeError` | approved: as predicted |
+| `Pattern_PreviewIgnores` | **first run passed, test corrected, then failed** | see the note below; after the correction: `FAIL: examples/rib/tests/arealight-probe-quad-raytrace.rib: the load of the copy wrote to stdout or stderr: PatternRIB Parse error` | approved: as predicted (after the correction) |
+
+Note on `Pattern_PreviewIgnores`: as first written (a copy of the area-light preview test, watching stderr only) it PASSED on the starting code, which T026 expects red. Cause: the preview's parse
+warning (`RIB Parse error`, `warning(CODE_BADFILE)`) is printed on stdout (`diagnosticsPrintDefault`: errors on stderr, warnings and info on stdout), and the extraction of the scene with the unknown statement
+equals the one without it (the parser skips the statement). The extraction comparison alone cannot be red; the "no diagnostic" check can, once it watches both streams. The test now redirects stdout and stderr to
+the capture file, and fails as above on the starting code. This is a defect of my first draft of the test, not of the code under test; recorded here because T026 predicts red.
+
+Green on arrival (characterisations, K-6; each shown red by a scratch flip of one expected value, then restored, `build/p2-red/flip-*.log`): `Reference_ParseVariableRefuses`, `Network_Refusal_Declare`, `_Attribute`,
+`_Option`, `_DisplayChannel`, `_Hider`: all six passed on the starting code (T026's prediction) and all six failed with the flip (`ctest -R` of the flipped build: 6 of 6 failed).
+What they pin: `Declare` and `DisplayChannel` with a reference declaration report nothing and declare nothing; `Attribute`, `Option` and `Hider` report `Parameter "reference float <n>" is not declared` (`CODE_BADTOKEN`).
+
+Test organisation, one deviation from the task text: T021 lists `Reference_ParseVariableRefuses` as one test that also checks `parseReference("reference float reference")`. That half needs the new API and
+cannot compile on the starting tree, while T026 expects the existing-class half green; so the parseVariable half is its own program (`test_reference_parsevariable.cpp`, green on arrival) and the
+`parseReference` name check is in `Reference_Grammar_Accepts` (`{"reference float reference", TYPE_FLOAT, "reference"}`).
+
+## 5a. Phase 2: inventory and implementation notes
+
+**T027, the inventory before the first source edit** (light greps):
+
+- `parseVariable(` call sites: **67 in `src/`** (the figure R7 expects), outside its own definition and header: `ribOut.cpp` 24, `rendererContext.cpp` 35, `rib.y` 2, `shader.cpp` 1, `blobby.cpp` 1,
+  `channelRegistry.cpp` 1, `declarations.cpp` 1, `pl.cpp` 1, `texture3d.cpp` 1. 14 more in `tests/` (81 in all): `test_mpoint.cpp` 4, `test_state_channel_registry.cpp` 3, `contract_services.h` 2,
+  `test_common_variables.cpp` 2, `table_services.h` 1, `case_messages.cpp` 1, `case_type_mismatch_real.cpp` 1. None of them changed.
+- Switches over a variable container (`switch (... container)`): `ribOut.cpp:2000` (the `numItems` macro of the second `writePL`, has a `default`), `rib.y:334` (`default`), `pl.cpp:1339` and `:1394`
+  (`default`), `polygons.cpp:517`, `:1081` and `:1937`, `rsloMetadataReader.cpp:88` (switches over `RSLO_CONTAINER_*`, the shader object's own enumerators, not `EVariableClass`).
+- Files that name `RiBxdfV`/`RiBxdf`: `src/ri/output/ribOut.{h,cpp}`, `src/ri/parse/{ri.h,ri.cpp,rib.y,riInterface.h,riInterface.cpp}`, `src/ri/render/rendererContext.{h,cpp}`, `DEVNOTES_DETAILS/BINDINGS_GUIDE.md`,
+  `DEVNOTES_DETAILS/PATH-TRACING_HIDER.md` and the tests (`tests/closures/{bxdf_support.h,test_bxdf_shading.cpp,test_bxdf_statement.cpp}`, `tests/shading_parity/{CMakeLists.txt,
+  test_shader_parameter_bxdf_governed.cpp}`, `tests/unit/rib_parse/test_object_block_attributes.cpp`). No export list, header list, wrapper or binding glue names it. Two back-ends override `RiBxdfV`:
+  `CRibOut` (writes the statement) and `CRendererContext` (binds it). `RiPatternV` got the same places: declared in `ri.h`/`ri.cpp`, virtual in `riInterface.{h,cpp}` (ignores), overridden in `CRibOut`
+  (writes it). `CRendererContext` does **not** override it: the core ignores `Pattern` on purpose until Phase 3 gives it a scope (tasks.md, Phase 2 purpose). The two documents that name `RiBxdf` are Phase 7's.
+
+**T028, the `-Wswitch` result.** Plan K-6 says no switch can meet the new enumerator; the macOS build says two do: `polygons.cpp:517` and `:1081` (the two `switch (cParameter->container)` of the polygon mesh's
+parameter copy, no `default`): `error: enumeration value 'CONTAINER_REFERENCE' not handled in switch [-Werror,-Wswitch]`. Fixed as T028 prescribes, with an explicit `case CONTAINER_REFERENCE:` that reports
+`CODE_BUG` ("A reference parameter reached a polygon mesh"), no suppression. A reference can never get there: the parser refuses it on a primitive and the parameter list of a primitive never holds one. The build
+after that is clean (no warning from first-party code). GCC 13 is T037's check.
+
+**Findings of the phase** (also in section 11):
+
+- F3. `Pattern "checker" "float frequency" [8]` is a syntax error at `[8]` as T020 requires, but bison's default reduction runs the statement's action first: the back-end sees `Pattern "checker"
+  "float frequency"` (handle `float frequency`, no parameter) and then the parser reports `RIB Parse error` at `[`. The parse error is a warning and the parse goes on, so in Phase 3 such a line would define a
+  node whose handle is the parameter's declaration text. `Pattern_Grammar_MissingHandle` pins what the task states (the error is reported, the parameter never reaches the back-end, at most one call) and not
+  "nothing reaches the back-end", which the one-rule grammar of T031 cannot give. Not fixed (the rule is the one T031 and the contract name); the maintainer may want Phase 3's `RiPatternV` to refuse a handle
+  that contains a space, or the rule to look at the next token.
+- F4. contracts/reference-parameters.md "Who accepts it" says only the primitives go through `parameterListCheck`; in `rib.y` the Imager, Hider, Option and Attribute statements go through it too (an Imager
+  "performs no parameter list checking" but calls it). The new wording ("is a reference; a reference parameter is accepted only by Pattern, Bxdf, Surface and Displacement") would have replaced the
+  "is not declared" text of Attribute, Option and Hider, which K-6 pins unchanged (the first run of `-L networks` showed exactly that: `Network_Refusal_Attribute`, `_Option` and `_Hider` failed). The check
+  now takes `bool primitive` (default true) and the four non-primitive callers pass false, so only a primitive gets the new wording and the others report "not declared" as before.
 
 ## 6. The three expectation changes and their approvals
 
@@ -130,7 +194,31 @@ link warnings). Artifacts kept in `build/start-tree/` (not tracked): every shipp
 
 ## 9. macOS and Linux results
 
-(not yet recorded)
+### Phase 2 (T030, T035 to T038)
+
+Every job below went through `build/p2-gate.sh` (the swap gate of 1 GiB, polling up to 20 minutes, then `cpujob`; the readings are in `build/p2-red/swap-readings.txt`: 1053 to 1155 MB free at each start). The one
+exception: the four small single-target builds of the red evidence (T026: `test_reference_parsevariable`, `test_reference_sites`, `test_pattern_ribout`, `test_pattern_preview`, a few seconds each) ran with 923 MB
+free, below the gate, before I had put the gate in a script; nothing since has.
+
+macOS (`build/p2/*.log`, nothing tracked):
+
+| Run | Result |
+|---|---|
+| T030 first run, `-R 'Reference_\|Network_Refusal_'` | 10 of 11 passed; `Network_Refusal_Primitive` failed until T031, as T030 predicts |
+| `-L networks` (T035), `cpujob s034-p2-networks` | **22 of 22 passed** (`Reference_Grammar_*` 3, `Reference_EnumAppended`, `Reference_ParseVariableRefuses`, `Network_Refusal_*` 6, `Pattern_Grammar_*` 5, `Pattern_RibOut*` 2, `Pattern_Bindings_python`, `_lua`, `_SameText`, `Pattern_PreviewIgnores`) |
+| `-L 'common\|libshader\|rslcompile'` (the callers of `parseVariable()`) | **98 of 98 passed** |
+| `-L architecture` (T038) | **47 of 47 passed**; no allowlist or `metrics-baseline.txt` line touched |
+| everyday set (T036), four `-I` ranges at `-j4` | 801 / 800 / 800 / 71 = **2472 results = T005's 2450 plus the 22 new tests**; the failing set equals T005's (empty) after one re-run: `ShadingParity_JitPL_trace_samples_cone` and `SloGates_JitlessDisabled` hit the 396 s timeout in range 2 (`everyday-2.log`) while the machine's load average was 52 (another session's jobs), and passed alone at 45.3 s and 35.1 s (`rerun.log`; 40.3 s in the baseline). Not a regression of this phase. `LibShader_Format_rslo_lower_minor` Skipped by design |
+| `bison` | no conflict reported by the build |
+| `-Wswitch`/`-Werror` | clean after the two explicit cases of `polygons.cpp` (section 5a) |
+
+Linux (T037; `specs/034-pattern-bxdf-networks/tools/sync_linux.sh`: 6176 files synced and verified; remote `cpujob s034-lx-b2 cmake --build build --config Release -j2`, then `cpujob s034-lx-t2 ctest -L "networks|common|architecture" -j2`):
+the GCC 13 `-Werror` build finished with no warning and no error (the earlier `test_photon_smoke.cpp` warning is in a file that was not recompiled); **91 of 91 passed**, among them the 22 `networks` tests, so
+the new enumerator meets no `-Wswitch` error on GCC either. The ssh connection was reset after the remote chain had written its logs (`build/lx-p2-build.log`, `build/lx-p2-test.log` on the host); both logs are complete.
+`free -m` before each remote job is in `build/lx-free0.txt` on the host.
+
+Formatting (T002's table): `rendererc.h`, `variable.h`, `ri.h`, `riInterface.h`, `riInterface.cpp` and `ribOut.h` were clean and are clean (`riInterface.h` was run through clang-format: the only change besides my line is
+the alignment of the trailing comment of the `RiBxdfV` line); `ri.cpp`, `ribOut.cpp` and `polygons.cpp` were not clean and were edited by hand; the new test sources were formatted.
 
 ## 10. Perf
 
@@ -144,3 +232,8 @@ link warnings). Artifacts kept in `build/start-tree/` (not tracked): every shipp
   filter, `build/tests/visual/lightglobals/{rslo,slo,mix-rslolight,mix-slolight}`, and nothing else in the file. Before re-recording, `lightglobals-ol-reyes.rib` was rendered with the oracle's own environment and
   found its shaders (exit 0). Both records were then retaken (section 4): 1038 scenes, 14 `exit 255` on each platform, the same 14 as spec 054's baseline. tasks.md is not edited beyond the [X] marks.
 - **F2.** The oracle has 1038 scenes, not the 925 that T007 quotes (spec 054's figure): T098 and T112 should expect 1038.
+- F3 and F4: see section 5a (`Pattern "checker" "float frequency" [8]` reaches the back-end as a statement with the handle `float frequency` before the syntax error is reported; contracts/reference-parameters.md
+  misses that Imager, Hider, Option and Attribute also go through `parameterListCheck`, now told apart by a `primitive` flag).
+- F5. `-Wswitch` found two switches over a container (`polygons.cpp:517` and `:1081`) where plan K-6 expected none; fixed by T028's own rule (section 5a).
+- F6. The shared `cpujob` lock was held for stretches by another session's long `blender` jobs and the machine's load average reached 52 while this phase's everyday run was going (two timeouts, re-run alone and green); the swap
+  stayed within about 100 MB of the gate for hours, so every job waited at the gate.

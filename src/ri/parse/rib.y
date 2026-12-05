@@ -210,7 +210,9 @@ static	char			*toLowerCase(char *s) {
 // Description			:	Count the number of variables in the parameter list
 // Return Value			:	TRUE if OK
 // Comments				:	(This version is used by the primitives)
-static	int		parameterListCheck() {
+//							primitive is false for the four statements that are not one but share this check (Imager, Hider, Option,
+//							Attribute): spec 034 words a reference only for a primitive, the others report "not declared" as before
+static	int		parameterListCheck(bool primitive = true) {
 	int			i;
 	CVariable	tmp;
 
@@ -236,7 +238,12 @@ static	int		parameterListCheck() {
 			} else {
 				// This isn't a globally declared variable
 				// Neither is it an inline delcaration
-				error(CODE_BADTOKEN,"Parameter \"%s\" is not declared\n",par->name);
+				if (primitive && parseReference(&tmp, par->name)) {
+					// Spec 034: a reference is only worded here; Pattern, Bxdf, Surface and Displacement take it, no primitive does
+					error(CODE_BADTOKEN,"Parameter \"%s\" is a reference; a reference parameter is accepted only by Pattern, Bxdf, Surface and Displacement\n",par->name);
+				} else {
+					error(CODE_BADTOKEN,"Parameter \"%s\" is not declared\n",par->name);
+				}
 				return FALSE;
 			}
 		} else {
@@ -669,6 +676,7 @@ static	RtErrorHandler	getErrorHandler(char *n) {
 %token	RIB_HIDER
 %token	RIB_INTEGRATOR
 %token	RIB_BXDF
+%token	RIB_PATTERN
 %token	RIB_COLOR_SAMPLES
 %token	RIB_RELATIVE_DETAIL
 %token	RIB_OPTION
@@ -1132,7 +1140,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				ribPL
 				{
 					// No parameter list checking is performed for the shaders
-					if (parameterListCheck()) {
+					if (parameterListCheck(false)) {
 						RiImagerV($2,numParameters,tokens,vals);
 					} else {
 						warning(CODE_BADTOKEN,"Imager \"%s\" not loaded due to parameter errors above; use inline type syntax, e.g. \"color bgcolor\"\n",$2);
@@ -1169,7 +1177,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(false)) {
 						RiHiderV($2,numParameters,tokens,vals);
 					}
 				}
@@ -1222,7 +1230,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(false)) {
 						RiOptionV($2,numParameters,tokens,vals);
 					}
 				}
@@ -1419,6 +1427,15 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				ribPL
 				{
 					RiBxdfV($2,NULL,numParameters,tokens,vals);
+				}
+				|
+				RIB_PATTERN
+				RIB_TEXT
+				RIB_TEXT
+				ribPL
+				{
+					// Spec 034: the handle is the mandatory second string; there is no one-string form
+					RiPatternV($2,$3,numParameters,tokens,vals);
 				}
 				|
 				RIB_ATMOSPHERE
@@ -1780,7 +1797,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(false)) {
 						RiAttributeV($2,numParameters,tokens,vals);
 					}
 				}
