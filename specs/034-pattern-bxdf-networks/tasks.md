@@ -78,78 +78,78 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 
 **Pause**: the maintainer reviews the baseline numbers and the skeleton.
 
-- [ ] T001 Confirm the base. `git merge-base --is-ancestor 13f58c75 HEAD` succeeds and `git diff --stat 13f58c75 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
+- [X] T001 Confirm the base. `git merge-base --is-ancestor 13f58c75 HEAD` succeeds and `git diff --stat 13f58c75 HEAD -- . ':(exclude)specs' ':(exclude).specify'` is empty (the branch is the starting tree
   plus the spec artifacts). Record `13f58c75` as the base hash, with `git rev-parse HEAD` and `git rev-parse master`, in `validation.md`: T098 and T112 diff against that hash. The branch holds master
   `13f58c75`: #284's fix (the writer round-trip tests ignore the `##CreationDate` line), #288 and #291 (`shade()`'s `N` fallback and the `smallscale` tests, which the everyday set runs) are in it. If master has moved
   past `13f58c75` when the run starts, say so in `validation.md` and carry on: the branch is the starting tree of every comparison, no task merges master. T023's round-trip test ignores `##CreationDate` as the writer tests
   of #284 do. Create `specs/034-pattern-bxdf-networks/validation.md` with empty sections: base and master drift; clang-format
   table; baseline failing sets (macOS, Linux); starting numbers (shader hashes, versions, sweep count, oracle scene count); red evidence per phase; the three expectation changes with their
   approvals; sweep entry counts; byte-identity evidence; macOS and Linux results; perf; findings reported to the maintainer.
-- [ ] T002 [P] Record in `validation.md` the clang-format status (`clang-format --dry-run -Werror` on the unedited HEAD file) of every file the plan edits: `src/common/{rendererc.h,variable.h}` (and
+- [X] T002 [P] Record in `validation.md` the clang-format status (`clang-format --dry-run -Werror` on the unedited HEAD file) of every file the plan edits: `src/common/{rendererc.h,variable.h}` (and
   `variable.l`/`variable.y`: not clang-formatted, note only; there is no `variable.cpp`: the entry points are in the generated `variable.y`), `src/ri/parse/{rib.l,rib.y,ri.h,ri.cpp,riInterface.h,riInterface.cpp}`, `src/ri/output/ribOut.{h,cpp}`, `src/ri/state/patternTable.h`,
   `src/ri/render/rendererContext.{h,cpp}`, `src/libshader/shading/{shaderGroup.h,shaderGroup.cpp,shaderRefs.h,shading.h,shading.cpp,shaderParameters.cpp,CMakeLists.txt}`,
   `src/libshader/closures/{bxdfAbi.h,builtinBxdfs.cpp,bxdfInstance.h,closureStep.cpp}`, `src/python/prman.py`, `src/lua/prman.lua`, `tests/shading_system/test_group_one_layer.cpp`,
   `tests/closures/{bxdf_layout_c17.c,test_bxdf_layout.cpp}`. A file not clean is edited by hand in its own style.
-- [ ] T003 Ask the coordinator, then configure and build the starting tree: `build/` is absent in this worktree. **(LONG)** Configure per CLAUDE.md (the shared vcpkg environment, `VCPKG_ROOT` and
+- [X] T003 Ask the coordinator, then configure and build the starting tree: `build/` is absent in this worktree. **(LONG)** Configure per CLAUDE.md (the shared vcpkg environment, `VCPKG_ROOT` and
   `VCPKG_INSTALLED_DIR` from the maintainer's profile): `~/.claude/bin/cpujob s034-config cmake -B build -S .`, then in the background with the log in `build/start-build.log`
   `~/.claude/bin/cpujob s034-build0 cmake --build build --config Release -j4`. It must finish with no error; a failure is reported before going on. This is the starting tree's build.
-- [ ] T004 Keep the starting tree's artifacts before any source edit, with plain `cp`, `nm` and `grep` (light commands): `mkdir -p build/start-tree && cp build/shaders/*.rslo build/shaders/*.slo
+- [X] T004 Keep the starting tree's artifacts before any source edit, with plain `cp`, `nm` and `grep` (light commands): `mkdir -p build/start-tree && cp build/shaders/*.rslo build/shaders/*.slo
   build/start-tree/`; copy `build/src/oshader/oshader` to `build/start-tree/oshader`; write the sorted exported `op_*` and `rsl_*` symbols of `libRSLRuntime` to `build/start-tree/op_symbols.txt`;
   record in `validation.md` `kRendererServicesVersion` (2.7.0 expected), `OR_BXDF_ABI_VERSION` (1.0.0), the closure ABI (1.0.0), `RSLO_FORMAT_*` and `SLO_FORMAT_MINOR*` (`src/common/rsloFormat.h`,
   `sloFormat.h`) and the count of `.rslo` and `.slo` files (59 shipped each plus the probes' under `build/tests/shaders/probes`).
-- [ ] T005 **(LONG)** Starting-tree everyday run, in the background, after the swap check: `~/.claude/bin/cpujob s034-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4
+- [X] T005 **(LONG)** Starting-tree everyday run, in the background, after the swap check: `~/.claude/bin/cpujob s034-baseline ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4
   --output-on-failure > build/start-tree/baseline-everyday.log 2>&1` (split by label if it exits 124). Record the failing set (not "all green"), the `-L architecture` result, the ten `SmallScale_*` tests of #291 (label `smallscale`, included in this everyday run by the `-LE` filter; the sweep stays 915 entries: #291 added none), and write each `Visual_*`
   test's wall time to `build/start-tree/visual-times.txt` (the "before" of `perf.md`, SC-007).
-- [ ] T006 **(LONG)** Starting-tree sweep baseline: `~/.claude/bin/cpujob s034-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/start-tree/baseline-sweep.log 2>&1`.
+- [X] T006 **(LONG)** Starting-tree sweep baseline: `~/.claude/bin/cpujob s034-sweep0 ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure > build/start-tree/baseline-sweep.log 2>&1`.
   Record the entry count (915 expected: the figure CLAUDE.md states; the plan's 948 is this plus 33) and the failing set.
-- [ ] T007 **(LONG)** Record the byte oracle on the starting tree, in this worktree (its code is the starting tree's: T001), before the network scenes exist:
+- [X] T007 **(LONG)** Record the byte oracle on the starting tree, in this worktree (its code is the starting tree's: T001), before the network scenes exist:
   `~/.claude/bin/cpujob s034-oracle-rec python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034 --jobs 2 --resume build/start-tree/oracle-rec.ckpt > build/start-tree/oracle-rec.log 2>&1`.
   The record is `specs/054-shading-rate-all-hiders/oracle/start-034-macos.json` (the tool's own directory; staged as 034's evidence). Write the scene list the record holds, one path per line, to
   `specs/034-pattern-bxdf-networks/oracle/start-scenes.txt`; record the count (925 at spec 054) and fail if the record or the list is empty (a check that reads nothing passes: gotcha 43).
   No detached starting-tree worktree is used (quickstart.md and contracts/checks-and-tests.md say so too): the oracle derives its root from its own location, and this tree equals the starting tree until T028, so one record serves.
-- [ ] T008 Linux sync script: copy `specs/054-shading-rate-all-hiders/tools/sync_linux.sh` to `specs/034-pattern-bxdf-networks/tools/sync_linux.sh` with `R=.../openrender-034`, `SNAP=build/sync-034`,
+- [X] T008 Linux sync script: copy `specs/054-shading-rate-all-hiders/tools/sync_linux.sh` to `specs/034-pattern-bxdf-networks/tools/sync_linux.sh` with `R=.../openrender-034`, `SNAP=build/sync-034`,
   the `case` guards naming `*/openrender-034` as the only accepted tree and refusing every other (`openrender`, `openrender-029`, `openrender-038`, `cellar`, `shrimp`, another spec's), the host key alias as
   in Conventions (do not copy 056's or 057's scripts: they use the bare hostname). It is a deployment tool run by hand, never by a test or a build. The coordinator confirms the host and the tree;
   Maestri is the fallback. Run it (nothing under `src/` has changed yet) and check its `sha256sum -c`.
-- [ ] T009 **(LONG)** Linux starting-tree build, remote: `ssh ${SSHO} "${H}" "cd ${R} && ~/.claude/bin/cpujob s034-lx-cfg cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF"`,
+- [X] T009 **(LONG)** Linux starting-tree build, remote: `ssh ${SSHO} "${H}" "cd ${R} && ~/.claude/bin/cpujob s034-lx-cfg cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF"`,
   then the build at `-j2` in the background with the log on the host (`s034-lx-build0`). Record `free -m` first. A GCC 13 warning in the unedited tree is recorded, not fixed.
-- [ ] T010 **(LONG)** Linux baseline failing sets of the starting tree, remote, `-j2`, one chain at a time: `-L architecture`, then the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`), then
+- [X] T010 **(LONG)** Linux baseline failing sets of the starting tree, remote, `-j2`, one chain at a time: `-L architecture`, then the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`), then
   the sweep (`-L '^determinism-sweep$'`, about 26 minutes). Record the failing sets in `validation.md` (known: GitHub #45 `TextureTile_RenderByteIdentical`).
-- [ ] T011 **(LONG)** Linux oracle record of the starting tree: on the host `python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034 --jobs 2 --resume build/oracle-rec.ckpt` through
+- [X] T011 **(LONG)** Linux oracle record of the starting tree: on the host `python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --record start-034 --jobs 2 --resume build/oracle-rec.ckpt` through
   the remote `cpujob`; copy `start-034-linux.json` back into `specs/054-shading-rate-all-hiders/oracle/` and its scene list next to T007's (verify with `sha256sum` on both sides: a copy that reports
   success is not evidence). The Linux tree is not edited before this finishes.
-- [ ] T012 Suite skeleton: `tests/networks/CMakeLists.txt` with `nw_executable(<target> <source>...)` (links `ribRender`, `libRSLRuntime`, `openrendercommon` as `cl_executable` of
+- [X] T012 Suite skeleton: `tests/networks/CMakeLists.txt` with `nw_executable(<target> <source>...)` (links `ribRender`, `libRSLRuntime`, `openrendercommon` as `cl_executable` of
   `tests/closures/CMakeLists.txt` does, includes the same `src/ri/*` and `src/libshader/*` directories), `nw_test(<name> <exe> [LABELS ...])` (label `networks` always, its own working directory under
   `build/tests/networks/work/<ctest name>`), `nw_shader(<name>)` and `nw_shader_copy(<source> <newname>)` (compile through `CMake/CompileShader.cmake` into `${CMAKE_CURRENT_BINARY_DIR}/shaders`, `.rslo`
   always and `.slo` with the JIT; the copy gives the same body a distinct name for mixed-format scenes, GitHub #167), target `networks_shaders`, `nw_render_pair_test` over a `tests/networks/render_pair.cmake`
   adapted from `tests/arealight/render_pair.cmake` (`EXPECT_EQUAL` / `EXPECT_DIFFERENT`, no git call), and the `OPENRENDER_034_RED_TESTS` option (default OFF) declared in `tests/CMakeLists.txt` next to
   spec 035's; one `add_subdirectory(networks)` line there. The 137-shader checks do not read this directory (O-4, contracts/checks-and-tests.md).
-- [ ] T013 [P] Test shaders, nodes, in `tests/networks/shaders/` (RSL 1, surface type, `output varying <type>` results; M1 measured that `varying matrix` compiles in both formats): `nw_s.sl` (`f = s`),
+- [X] T013 [P] Test shaders, nodes, in `tests/networks/shaders/` (RSL 1, surface type, `output varying <type>` results; M1 measured that `varying matrix` compiles in both formats): `nw_s.sl` (`f = s`),
   `nw_square.sl` (`f = s * s`), `nw_scale.sl` (`varying float x`, `uniform float k`; `f = k * x`), `nw_two.sl` (`f` and a colour `c`), `nw_uniform.sl` (`output uniform float f`), `nw_time.sl` (`f = time`),
   `nw_random.sl` (`f = random()`), `nw_color.sl`, `nw_point.sl` (colour and point outputs: the conversion pair), `nw_matrix.sl` (`output varying matrix m`), `nw_aov.sl` (a parameter named and typed like a
   declared AOV, the R4 refusal). Register each with `nw_shader`.
-- [ ] T014 [P] Test shaders, isolation and non-surface nodes: `nw_globals.sl` (writes `Ci`, `Oi`, `N`, `P`, `s` and every other standard global a surface shader can name, from the list of `rslo.cpp`
+- [X] T014 [P] Test shaders, isolation and non-surface nodes: `nw_globals.sl` (writes `Ci`, `Oi`, `N`, `P`, `s` and every other standard global a surface shader can name, from the list of `rslo.cpp`
   `VARIABLE_P` to `VARIABLE_ALPHA`; calls `illuminance`, `diffuse`, `ambient`, `gather`, `occlusion`; `output varying float f = s`), `nw_light.sl` (a light), `nw_disp.sl` (a displacement), plus
   `nw_atmos.sl` and `nw_imager.sl` for the node-type refusals.
-- [ ] T015 [P] Test shaders, consumers: `nw_surface_f.sl` (`varying float Kd`; `Ci = Kd; Oi = 1`), `nw_surface_c.sl` (`varying color Kd`), `nw_surface_m.sl` (`varying matrix M`, colour from a fixed point
+- [X] T015 [P] Test shaders, consumers: `nw_surface_f.sl` (`varying float Kd`; `Ci = Kd; Oi = 1`), `nw_surface_c.sl` (`varying color Kd`), `nw_surface_m.sl` (`varying matrix M`, colour from a fixed point
   transformed by it), `nw_surface_uniform.sl` (`uniform float Kd`: the varying-into-uniform refusal), `nw_surface_deriv.sl` (writes `Du(Kd)`, `Dv(Kd)` and `Deriv(Kd, s)` into `Ci`),
   `nw_surface_local.sl` (the same three expressions over a local `varying float x = s * s`: the derivative oracle of contracts/checks-and-tests.md), `nw_displace.sl` (`varying float amount`) and
   `nw_displace_local.sl` (the same displacement over a local expression: the oracle of T056's displacement probe, an addition to the contract's shader table), and a consumer with a
   `varying point` and a `varying normal` parameter for the conversion pair. The `nw_*_slo` copies come from `nw_shader_copy`, not from copied text.
-- [ ] T016 Build `networks_shaders` and prove the 137 untouched: `~/.claude/bin/cpujob s034-nwshaders cmake --build build --target networks_shaders -j4`, then `~/.claude/bin/cpujob s034-137 ctest --test-dir build -R
+- [X] T016 Build `networks_shaders` and prove the 137 untouched: `~/.claude/bin/cpujob s034-nwshaders cmake --build build --target networks_shaders -j4`, then `~/.claude/bin/cpujob s034-137 ctest --test-dir build -R
   'ShaderCompilerImmutability|Shaders_BytesUnchanged|Compiler_Bytes137|Compiler_Detection|Compiler_MetadataEqualsReader|ShaderMetadata_Shipped|Sloinfo_Output137' -j4 --output-on-failure`: every
   shader of the new directory compiles in both formats and the seven checks stay green with their counts unchanged (O-4's reason, measured). Record it.
-- [ ] T017 Write `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (not run yet: the scenes would change the oracle's corpus; they are generated in Phase 4, after T007 and T011). It writes the probe,
+- [X] T017 Write `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (not run yet: the scenes would change the oracle's corpus; they are generated in Phase 4, after T007 and T011). It writes the probe,
   derivative, isolation, displacement, parity and sweep scenes of contracts/checks-and-tests.md into `examples/rib/tests/network-*.rib`: a unit `Patch "bilinear"` facing the camera, `PixelFilter "box" 1 1`,
   64 x 64, one sample per pixel, `ShadingRate` finer than a pixel (spec 054), a float display (`Quantize "rgba" 0 0 0 0`, a float TIFF, as the sweep's `FLOAT` entries need) so that a closed form
   above 1 (chain3's `2s`) is not clamped, with the scenes `network-{chain2,chain3,fanout,twooutput,displace}-{reyes,zbuffer,raytrace}{,-slo}`,
   `network-mixed-{reyes,zbuffer,raytrace}` (each layer's format chosen through distinct node names, GitHub #167), `network-broadcast-*`, `network-isolation-*`, `network-deriv-*` and
   `network-deriv-local-*` (reyes, zbuffer, raytrace cells, raytrace `camerahits "hits"`), `network-displace-local-*`. The header comment of each says it is generated. `gen_scenes.py --check` re-generates in memory
   and compares with the files on disk (a generator that is out of date fails; gotcha 21's rule).
-- [ ] T018 Run `~/.claude/bin/cpujob s034-arch1 ctest --test-dir build -L architecture -j4 --output-on-failure`: same result as the baseline (T005). The new `tests/networks` sources are test code and add no
+- [X] T018 Run `~/.claude/bin/cpujob s034-arch1 ctest --test-dir build -L architecture -j4 --output-on-failure`: same result as the baseline (T005). The new `tests/networks` sources are test code and add no
   edge; if `archcheck` wants the directory classified, add the line to `tests/architecture/domain-map.txt` as the "Architecture check" section of `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` describes (a
   classification, not an allowlist line) and say so.
-- [ ] T019 Stage `specs/034-pattern-bxdf-networks/{validation.md,tools,oracle}`, `specs/054-shading-rate-all-hiders/oracle/start-034-*.json`, `tests/networks`, `tests/CMakeLists.txt` with `git add` (never commit).
+- [X] T019 Stage `specs/034-pattern-bxdf-networks/{validation.md,tools,oracle}`, `specs/054-shading-rate-all-hiders/oracle/start-034-*.json`, `tests/networks`, `tests/CMakeLists.txt` with `git add` (never commit).
   Report the baseline numbers (macOS and Linux failing sets, sweep count, oracle scene count, the 137 result) and stop. Remind the maintainer to commit.
 
 **Checkpoint**: baselines recorded on both platforms; skeleton and shaders compile; no production file changed; architecture as baseline.
