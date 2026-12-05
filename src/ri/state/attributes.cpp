@@ -71,6 +71,7 @@ CAttributes::CAttributes() {
     atomicIncrement(stats.numAttributes);
 
     usedParameters = 0;
+    timeGlobals = 0;
 
     initv(surfaceColor, 1, 1, 1);
     initv(surfaceOpacity, 1, 1, 1);
@@ -430,6 +431,7 @@ void CAttributes::checkParameters() {
     const SShaderParameterHooks *hooks = shaderParameterHooks();
 
     usedParameters = hooks != NULL ? hooks->usedParameters(*this) : 0;
+    timeGlobals = hooks != NULL && hooks->timeGlobals != NULL ? hooks->timeGlobals(*this) : 0;
 }
 
 ///////////////////////////////////////////////////////////////////////

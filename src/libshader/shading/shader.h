@@ -139,6 +139,11 @@ class CShader : public CFileResource {
 
         int usedParameters;
 
+        // Spec 060 (US5): only the PARAMETER_TIME, PARAMETER_DTIME and PARAMETER_DPDTIME bits that come from the shader reading the
+        // global `time`, `dtime` or `dPdtime` itself, never from a builtin's own row (shadow(), environment(), transmission() and
+        // visibility() set the bits in usedParameters because their rays carry a time; a frame that only calls them is still).
+        unsigned int timeGlobals;
+
         unsigned int flags; // shadows of parent data (to support hcShaders)
         CShaderData *data;  // Additional data (owned by CShader)
 
@@ -181,6 +186,8 @@ class CShaderInstance : public CShaderGroupRefTarget {
         }
         virtual void execute(CShadingContext *, float **) = 0;
         virtual unsigned int requiredParameters() = 0;
+        // The time bits of requiredParameters() that are a global read (CShader::timeGlobals); 0 for an instance with no description
+        virtual unsigned int timeGlobals() const { return 0; }
         virtual const char *getName() = 0;
         virtual float **prepare(CMemPage *&, float **, int) = 0;
         // GitHub #285 (services 2.8.0): after prepare() and the batch's complete(), the defaults of an instance whose init read a moving
@@ -238,6 +245,7 @@ class CProgrammableShaderInstance : public CShaderInstance {
         bool getParameterShape(const char *, EVariableType &, int &) const;
         void execute(CShadingContext *, float **);                   // Execute the shader
         unsigned int requiredParameters();
+        unsigned int timeGlobals() const { return parent->timeGlobals; }
         const char *getName();
         float **prepare(CMemPage *&, float **, int);
         void refreshMovingDefaults(float **locals, int numVertices, const float *fraction);

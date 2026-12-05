@@ -31,6 +31,7 @@
 #include "shaderPayload.h"
 #include "libshader/shading/sloMetadata.h"
 #include "rslo_code.h" // SL_VARYING_OPERAND
+#include "timeGlobals.h"  // libshader::sloTimeGlobals
 #include "shader.h"    // CShader, SL_SURFACE, SL_LIGHTSOURCE, …
 #include "common/variable.h"  // CVariable, EVariableType, EVariableStorage
 #include "common/global.h"    // allocate_untyped
@@ -288,6 +289,7 @@ CShader *parseSloShader(const char *shaderName, const char *sloPath) {
             payload->strings[j] = defaultStrings[j];
     }
     sh->usedParameters = info.usedParameters;
+    sh->timeGlobals = libshader::sloTimeGlobals(info.hasTimeGlobalsNode, info.timeGlobalsNode, info.usedParameters, info.declaresTimeBuiltin);
     sh->flags = 0;
     sh->data = nullptr;
 

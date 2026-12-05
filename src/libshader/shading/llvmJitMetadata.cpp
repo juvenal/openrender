@@ -157,6 +157,32 @@ bool CLLVMJitEngine::extractMetadataFromModule(const llvm::Module &mod, SLOShade
         }
     }
 
+    // Spec 060: the time bits a global read gave (format 2.2.0), or, for a module without the node, whether it declares one of the
+    // builtins whose ray carries a time (the compatibility rule is libshader::sloTimeGlobals)
+    if (const llvm::MDNode *tgNode = getFirst("openrender.shader.timeglobals")) {
+        const std::string ts = mdStr(tgNode, 0);
+        info.hasTimeGlobalsNode = true;
+        try {
+            info.timeGlobalsNode = ts.empty() ? 0u : static_cast<unsigned>(std::stoul(ts));
+        }
+        catch (...) {
+            info.timeGlobalsNode = 0;
+        }
+    }
+    else {
+        // (rfind(prefix, 0): LLVM 15's StringRef has startswith, 16 and later starts_with)
+        for (const llvm::Function &f : mod) {
+            if (!f.isDeclaration())
+                continue;
+            const std::string n = f.getName().str();
+            if (n.rfind("op_shadow", 0) == 0 || n.rfind("op_environment", 0) == 0 || n.rfind("op_transmission", 0) == 0 ||
+                n.rfind("op_visibility", 0) == 0) {
+                info.declaresTimeBuiltin = true;
+                break;
+            }
+        }
+    }
+
     // Confirm this is really a JIT-callable shader: a defined (not merely
     // declared) function named `info.name` with the entry signature
     // void(i32 numVertices, ptr stuff, ptr tags) — the exact lookup the

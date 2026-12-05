@@ -726,3 +726,20 @@ set_tests_properties(Compiler_NoNewShadowWarnings PROPERTIES
     TIMEOUT 900
     LABELS  "libshader;compiler;unit"
     ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;SOURCE_ROOT=${CMAKE_SOURCE_DIR};SKIP_LIST=${CMAKE_CURRENT_SOURCE_DIR}/reference/oshader_all_skip.txt;HAVE_JIT=${_shadow_outside_jit}")
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), Phase 7 (US5), T106: Compiler_TimeGlobalsNode. `oshader --jit` writes openrender.shader.timeglobals only for a
+# module whose IR names time, dtime or dPdtime, records 2.2.0 for it and 2.0.0 for the others, and no pinned shader gains the node.
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_libshader_time_globals_node test_time_globals_node.cpp)
+    target_compile_features(test_libshader_time_globals_node PRIVATE cxx_std_20)
+    target_include_directories(test_libshader_time_globals_node PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(test_libshader_time_globals_node SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_compile_definitions(test_libshader_time_globals_node PRIVATE ${LLVM_DEFINITIONS})
+    target_link_libraries(test_libshader_time_globals_node PRIVATE openrendercommon ${_call_sites_llvm_libs})
+    add_dependencies(test_libshader_time_globals_node oshader)
+    add_test(NAME Compiler_TimeGlobalsNode COMMAND test_libshader_time_globals_node)
+    set_tests_properties(Compiler_TimeGlobalsNode PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit"
+        ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/time_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHADER_DIRS=${CMAKE_BINARY_DIR}/shaders:${OPENRENDER_PROBE_SHADER_DIR}")
+endif()

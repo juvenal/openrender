@@ -378,5 +378,13 @@ shadow060_probe(four Shadow060_four_maxdepth_light_raytrace_rslo four_maxdepth_l
 shadow060_probe(four Shadow060_four_maxdepth_light_raytrace_slo four_maxdepth_light_raytrace_slo slo 0.000001 4 4 1 1 1 NOERR)
 shadow060_probe(four Shadow060_four_maxdepth_light_reyes_rslo four_maxdepth_light_reyes_rslo rslo 0.000001 4 4 1 1 1 NOERR)
 shadow060_probe(four Shadow060_four_maxdepth_light_reyes_slo four_maxdepth_light_reyes_slo slo 0.000001 4 4 1 1 1 NOERR)
+shadow060_probe(still Shadow060_still_surface_raytrace_rslo still_surface_raytrace_rslo rslo 0.000001 4 4 1 1 0.25 NOERR)
+shadow060_probe(still Shadow060_still_surface_raytrace_slo still_surface_raytrace_slo slo 0.000001 4 4 1 1 0.25 NOERR)
+shadow060_probe(still Shadow060_still_surface_reyes_rslo still_surface_reyes_rslo rslo 0.000001 4 4 1 1 0.25 NOERR)
+shadow060_probe(still Shadow060_still_surface_reyes_slo still_surface_reyes_slo slo 0.000001 4 4 1 1 0.25 NOERR)
+shadow060_probe(still Shadow060_still_light_raytrace_rslo still_light_raytrace_rslo rslo 0.000001 4 4 0 0 0 NOERR)
+shadow060_probe(still Shadow060_still_light_raytrace_slo still_light_raytrace_slo slo 0.000001 4 4 0 0 0 NOERR)
+shadow060_probe(still Shadow060_still_light_reyes_rslo still_light_reyes_rslo rslo 0.000001 4 4 0 0 0 NOERR)
+shadow060_probe(still Shadow060_still_light_reyes_slo still_light_reyes_slo slo 0.000001 4 4 0 0 0 NOERR)
 
-# 376 probes and pairs
+# 384 probes and pairs

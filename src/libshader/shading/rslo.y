@@ -202,6 +202,7 @@ static	TRSLObjectFunction		functions[]	=	{
 				char					currentPrototype[64];	// Holds the prototype being parsed
 				int						currentArgument;		// The current argument number
 				unsigned int			usedParameters;			// Used parameters by this shader
+				unsigned int			timeGlobals;			// The time bits of usedParameters that a global operand gave (spec 060), never a builtin's row
 				TCode					*currentOpcodePlace;	// Points to the code that should holds the opcode
 				TArgument				*currentArgumentPlace;	// Points to the current argument that should hold the argument
 				int						hasPendingFloat;		// Pass 2: a one-float constant operand whose TArgument is not written yet (see takeCallSite)
@@ -547,6 +548,7 @@ static	TRSLObjectFunction		functions[]	=	{
 
 												if (var != NULL) {
 													currentData.usedParameters										|=	var->usageMarker;
+													currentData.timeGlobals											|=	var->usageMarker & (PARAMETER_TIME | PARAMETER_DTIME | PARAMETER_DPDTIME);
 
 													assert(var->entry < 65536);
 													assert(var->numFloats < 256);
@@ -2398,6 +2400,7 @@ CShader	*shaderCreate(const char *shaderName) {
 	cShader->backend					=	&rsloBackend();
 
 	cShader->usedParameters				=	currentData.usedParameters;
+	cShader->timeGlobals				=	currentData.timeGlobals;
 
 	cShader->type						=	currentData.shaderType;
 

@@ -133,6 +133,15 @@ cell_shader(cell_deriv_surface)
 cell_shader(cell_mirror_surface)
 cell_shader(cell_time_surface)
 cell_shader(cell_time_light)
+cell_shader(cell_shadow_surface)
+cell_shader(cell_env_surface)
+cell_shader(cell_transmission_surface)
+cell_shader(cell_visibility_surface)
+cell_shader(cell_dtime_surface)
+cell_shader(cell_dpdtime_surface)
+cell_shader(cell_shadow_light)
+cell_shader(cell_transmission_light)
+cell_shader(cell_visibility_light)
 cell_shader(cell_space_surface)
 cell_shader(cell_space_default_surface)
 cell_shader(cell_space_default_light)
@@ -292,6 +301,14 @@ cell_test(ShadingTime_StaticDecision test_cell_static_decision LABELS state TIME
 
 if(OPENRENDER_054_RED_TESTS)
     # (empty: the Phase 5 tests have moved out)
+endif()
+
+# ShadingTime_ShadowStill_<format> (spec 060, Phase 7, T104): a shader that only calls shadow(), environment(), transmission() or visibility() does not make a still
+# frame non-static for shading; an explicit read of time, dtime or dPdtime and any motion still do.
+cell_executable(test_cell_shadow_still test_shadow_still.cpp)
+cell_test(ShadingTime_ShadowStill_rslo test_cell_shadow_still LABELS state TIMEOUT 600 ARGS rslo)
+if(OPENRENDER_HAVE_LLVM)
+    cell_test(ShadingTime_ShadowStill_slo test_cell_shadow_still LABELS state TIMEOUT 600 ARGS slo)
 endif()
 
 # ---- Phase 6 (tasks.md T111, T112): the documents and the parity measurement of the cell path (inert: no source or reference changes) ----

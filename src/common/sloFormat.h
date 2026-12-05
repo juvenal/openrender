@@ -27,6 +27,10 @@
  *          which take the call-site ordinal as a last argument. A MAJOR change.
  *     2.1  spec 038: DSO shadeop calls (`op_dso_call`, the `openrender.shader.shadeops`
  *          slots). A MINOR change: a module without a DSO call still records 2.0.
+ *     2.2  spec 060: the named metadata `openrender.shader.timeglobals`, the time bits a shader's own read of `time`,
+ *          `dtime` or `dPdtime` gave (not a builtin's row), which the renderer reads to decide that a frame is still. A
+ *          MINOR change, written only for a module that reads one of the three: every other module records what it did
+ *          (2.1 with a DSO call, 2.0 without). A module with the node records 2.2 whether or not it calls a DSO operand.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -42,9 +46,13 @@
 #include "common/formatVersion.h"
 
 #define SLO_FORMAT_MAJOR 2
-#define SLO_FORMAT_MINOR 1
+#define SLO_FORMAT_MINOR 2
 // What a module that uses none of the MINOR additions records (spec 038).
 #define SLO_FORMAT_MINOR_BASE 0
+// What a module that calls a DSO operand records (spec 038).
+#define SLO_FORMAT_MINOR_DSO 1
+// What a module with the openrender.shader.timeglobals node records (spec 060).
+#define SLO_FORMAT_MINOR_TIMEGLOBALS 2
 #define SLO_FORMAT_PATCH 0
 
 // Named metadata node that holds the version.

@@ -53,11 +53,17 @@ struct SLOShaderInfo {
         std::string typeName; // "surface", "light", "displacement", "volume", "imager"
         int version;
         unsigned int usedParameters;      // PARAMETER_* bitmask (see rendererc.h)
+        // Spec 060: the node `openrender.shader.timeglobals` (format 2.2.0): the time bits a global read gave. Without it (an older module)
+        // `declaresTimeBuiltin` says whether the module declares op_shadow*, op_environment*, op_transmission* or op_visibility*
+        // (libshader::sloTimeGlobals decides from the three).
+        bool hasTimeGlobalsNode;
+        unsigned int timeGlobalsNode;
+        bool declaresTimeBuiltin;
         std::vector<SLOParamInfo> params; // shader parameters
         std::vector<SLOParamInfo> vars;   // local variables (temporaries)
         bool hasJitEntry;                 // true if the module defines a callable
                                           // JIT entry function matching `name`
 
-        SLOShaderInfo() : version(1), usedParameters(0), hasJitEntry(false) {}
+        SLOShaderInfo() : version(1), usedParameters(0), hasTimeGlobalsNode(false), timeGlobalsNode(0), declaresTimeBuiltin(false), hasJitEntry(false) {}
         bool valid() const { return !name.empty() && !typeName.empty(); }
 };

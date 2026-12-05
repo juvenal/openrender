@@ -713,6 +713,15 @@ def cases060_p5():
             scene("four", "four_maxdepth_light", tag, form, lambda n, t, f: build_scene(
                 n, t, f, 30, 3, four_light("0.4", "0.6", "0.1", "0"), "shadow_sumcl_surface", [cent], options=mdopt))
             probe("four", "four_maxdepth_light", tag, form, "0.000001", ["1", "1", "1"])
+    # --- still (Phase 7, US5): a frame whose only time-carrying shaders are a builtin's caller has an open shutter and nothing moves, so it is static for shading and is shaded
+    # once (it used to be shaded at 17 time strata); the image is the one of the same scene with a closed shutter (a surface's traced shadow() and a light's)
+    still = ("Shutter 0 1",)
+    traced("still", "still_surface", "shadow_params_probe", "", [full], ["1", "1", "0.25"], options=still)
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            scene("still", "still_light", tag, form, lambda n, t, f: build_scene(
+                n, t, f, 30, 3, four_light("0.4", "0.6", "0.1", "0"), "shadow_sumcl_surface", [cent], options=still))
+            probe("still", "still_light", tag, form, "0.000001", ["0"] * 3)
     return scenes, cmake
 
 

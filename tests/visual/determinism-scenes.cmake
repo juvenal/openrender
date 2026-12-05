@@ -1094,6 +1094,16 @@ foreach(_s060_scene params_accept_trace params_samplebase1 params_samplecone1 fo
         endforeach()
     endforeach()
 endforeach()
+# Phase 7 (US5): the still frames: an open shutter, nothing moving, a surface's traced shadow() and a light's. A frame with no explicit read of time is shaded once now (it was
+# shaded at 17 time strata), so these scenes pin that the one shading is the same at any thread count
+foreach(_s060_scene still_surface still_light)
+    foreach(_s060_hider raytrace reyes)
+        foreach(_s060_fmt rslo slo)
+            set(_s060_base ${_s060_scene}_${_s060_hider}_${_s060_fmt})
+            add_determinism_sweep(shadow060-${_s060_scene}-${_s060_hider}-${_s060_fmt} tests/shadow/scenes/${_s060_base}.rib ${_s060_base}.tif FLOAT)
+        endforeach()
+    endforeach()
+endforeach()
 get_directory_property(_s060_sweep_tests TESTS)
 list(FILTER _s060_sweep_tests INCLUDE REGEX "^DeterminismSweep_shadow060-")
 foreach(_s060_t IN LISTS _s060_sweep_tests)
