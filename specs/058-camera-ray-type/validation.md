@@ -326,6 +326,26 @@ Nothing else moved, macOS (2026-12-05; tree `b96ac436` = the Phase 1 to 3 commit
 
 ## Phase 5
 
+Linux validation (2026-12-05; tree `openrender-058` synced from `5dcd60b1`; Ubuntu 24.04, GCC 13 `-Werror`, 2 cores; every job through the host's `cpujob` at `-j2`, one chain at a time; only `${R}` touched).
+`/home` free space: 6.9 GB before the sync, 6.8 to 6.9 GB after it and the build, 6.6 GB at the end (never near the 2 GB limit).
+
+| Task | Command (label) | Result | Against the Linux baseline (`oracle/*-base-linux.*`, T011 and T012) |
+|---|---|---|---|
+| T060 | `tools/sync_linux.sh` | 6186 files synced, `sha256sum -c` passed; no file retired | |
+| T061 | `cmake -B build -S .`, then `cmake --build build --config Release -j2` (`058-linux-build`) | both exit 0; **0 lines match `warning:` or `error:`** in the log: GCC 13 `-Werror` clean | |
+| T062 | `ctest -R 'ShadingContract_\|ClosureMode_\|ClosureDet_\|CameraRayType_\|ShadingContext_\|HiderTracer_\|Closure_Interim' -j2` (`058-linux-label`), then `-L smallscale -j2` (`058-linux-label-small`) | **145 of 145 passed; 10 of 10 passed**; `ctest -N -L camera_ray_type` lists 10 tests, no `DISABLED` | same 145 and 10 as macOS |
+| T063 | `oracle.py --check base --case A --jobs 2 --resume build/058-oracle-check.resume` (`058-linux-oracle-check`, fresh resume file, deleted after) | exit 0, 374 s, `checked 1038 renders (1038 scenes) against base: 0 differing` | zero differences against `oracle/base-linux.json` |
+| T064 | `ctest -L '^determinism-sweep$' -j2 --output-junit 058-p5-sweep.xml` (`058-linux-sweep`, one job, 1591 s: it fits 2700 s, so no slices) | 915 entries, **1 failed**: `DeterminismSweep_sphere-texture3d-bake3d-reyes` (`Segmentation fault (core dumped)` in the run) | the same 915 names as `oracle/sweep-base-linux.txt` and the **same single failure** as the baseline (#122, the intermittent texture3d `bake3d` crash); run alone 5 of 5 passed |
+| T065 | `ctest -LE 'determinism-sweep\|gi_determinism_long' -j2 --output-junit 058-p5-everyday.xml` (`058-linux-full`, 980 s) | **2484 tests, 1 failed**: `TextureTile_RenderByteIdentical` (#45; fails alone 3 of 3: reproducible) | the baseline had 2474 tests and 2 failures (#45 and `Visual_sphere-texture3d-bake3d-reyes-slo`, #122). The difference: **10 added tests, all passing, none removed**; the #122 `-slo` crash did not recur this time (intermittent, so one failure fewer, inside the known set). The skipped test (`LibShader_Format_rslo_lower_minor`, exit code 77) is skipped in both |
+| T065 | `ctest -L architecture -j2` (`058-linux-arch`) | **47 of 47 passed** | allowlist and metrics baseline unchanged (nothing under `tests/architecture/` changed) |
+
+The ten added tests are the same ten as on macOS (`CameraRayType_SourceScan`, `CameraRayType_SourceScan_Fixture`, `ClosureMode_RayType_raytrace-cells`, `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-hits,raytrace-cells-slo,reyes-threads}`,
+`ShadingContract_OriginClassification`). The Linux results equal the macOS ones: the label is platform-independent. The only failures are the known #45 and #122; no other test, scene or count differs from the Linux baseline.
+
+**A network outage during T065.** The ssh session of the everyday run reset ("Connection reset by peer") and the host was unreachable for a while. The remote `cpujob` job itself survived and finished with a complete log (2484 tests, junit XML written);
+the architecture step that was chained after it in the same ssh command did not run (no log existed). After the host answered again, `cpujob --status` on it said `free`, and I ran only what had not finished: the architecture check, and the #45 re-runs.
+No job that had a complete log was repeated. Results copied back with `rsync`: `build/058-linux-p5/058-p5-{sweep,everyday}.xml` (under the ignored `build/`).
+
 ## Phase 6
 
 ## Phase 7
