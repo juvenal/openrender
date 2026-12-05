@@ -25,7 +25,7 @@ file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
 
 # the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: none now. The families of Phase 3 (surface, trans, offset,
 # volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061),
-# params, tracebias, sblur and four with Phase 5 (T084). The list and the option are deleted at T138
+# params, tracebias, sblur and four with Phase 5 (T084); deprecated with Phase 6 (T099). The list and the option are deleted at T138
 set(SHADOW_GUARDED_FAMILIES)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
@@ -33,7 +33,7 @@ set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_
     shadow_cone_light shadow_four_light)
 set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface shadow_volume_probe shadow_volume_trace_surface
     shadow_area_probe shadow_footprint_probe shadow_cone_surface shadow_cone_twoloop shadow_cone_volume shadow_cone_volume_n
-    shadow_params_probe shadow_bias_probe shadow_blur_probe shadow_blur_ctl shadow_four_probe shadow_four_map_probe)
+    shadow_params_probe shadow_bias_probe shadow_blur_probe shadow_blur_ctl shadow_four_probe shadow_four_map_probe shadow_deprecated_probe shadow_deprecated_twin)
 
 set(_shadow_outputs "")
 # shadow_compile(<directory name> <shader> <rslo|slo>)
@@ -91,7 +91,9 @@ function(shadow_register_probe TEST SCENE DIRNAME LABELS X Y TOL)
     add_test(NAME ${TEST}
         COMMAND test_pixel_probe $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE}.rib ${SCENE}.tif ${X} ${Y} ${TOL} ${ARGN}
         WORKING_DIRECTORY ${SHADOW_SCRATCH})
-    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "${LABELS}" DEPENDS orender
+    # tests that render one scene write one output file in the shared scratch directory: they run one at a time (spec 060, Phase 6: a pair or a count test of a scene
+    # that a probe also reads raced it at -j4)
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "${LABELS}" DEPENDS orender RESOURCE_LOCK "shadow060-scene-${SCENE}"
         ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
     # a scene that needs the JIT would silently run the interpreter, a guaranteed pass: disabled then
     if(NOT OPENRENDER_HAVE_LLVM AND ("${SCENE}" MATCHES "_slo$" OR "${DIRNAME}" MATCHES "^(slo|mix-)"))
@@ -154,11 +156,27 @@ function(shadow060_pair FAMILY TEST MODE SCENE_A SCENE_B DIRNAME)
     else()
         add_test(NAME ${TEST} COMMAND test_pixel_pair ${MODE} $<TARGET_FILE:orender> ${_scenes} ${_extra} WORKING_DIRECTORY ${SHADOW_SCRATCH})
     endif()
-    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender
+    set(_locks "shadow060-scene-${SCENE_A}")
+    if(NOT "${SCENE_B}" STREQUAL "-")
+        list(APPEND _locks "shadow060-scene-${SCENE_B}")
+    endif()
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender RESOURCE_LOCK "${_locks}"
         ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
     if(_noerr)
         set_tests_properties(${TEST} PROPERTIES FAIL_REGULAR_EXPRESSION "Unknown parameter")
     endif()
+    if(NOT OPENRENDER_HAVE_LLVM AND "${DIRNAME}" MATCHES "^(slo|mix-)")
+        set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
+    endif()
+endfunction()
+# shadow060_count(<family> <test> <scene> <directory name> <needle> <n> [<needle> <n>...]): the scene's output holds each needle exactly n times (test_pixel_pair count)
+function(shadow060_count FAMILY TEST SCENE DIRNAME)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    add_test(NAME ${TEST} COMMAND test_pixel_pair count $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE}.rib ${SCENE}.tif ${ARGN} WORKING_DIRECTORY ${SHADOW_SCRATCH})
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender RESOURCE_LOCK "shadow060-scene-${SCENE}"
+        ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
     if(NOT OPENRENDER_HAVE_LLVM AND "${DIRNAME}" MATCHES "^(slo|mix-)")
         set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
     endif()

@@ -1987,6 +1987,8 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
     /* With no light to trace toward it answers 0 and reads no L (GitHub #236) */                         \
     const libshader::ShadowSide shadowSideOfCall = traced ? libshader::shadowSide(currentShadingState) : libshader::ShadowSide::Light; \
     const bool lightState = shadowSideOfCall != libshader::ShadowSide::None;                              \
+    if (traced && strcmp(*op1, "shadow") == 0)                                                            \
+        libshader::warnDeprecatedShadowName(currentShadingState);                                         \
     /* The side normal of the shadow ray (spec 056, research R7): inside a light loop the snapshot taken before the lights ran */ \
     const float *sideNp = currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N];     \
     const float *farEnd = nullptr;                                                                        \
@@ -2147,6 +2149,8 @@ DEFSHORTFUNC(ShadowColor, "shadow", "c=SFp!", SHADOWEXPR_PRE, SHADOWEXPR(FALSE),
     /* The far end of a traced call, from the light the call is under (the same decision as the one-point form) */               \
     const libshader::ShadowSide shadowSideOfCall = traced ? libshader::shadowSide(currentShadingState) : libshader::ShadowSide::Light; \
     const bool lightState = shadowSideOfCall != libshader::ShadowSide::None;                                                     \
+    if (traced && strcmp(*op1, "shadow") == 0)                                                                                   \
+        libshader::warnDeprecatedShadowName(currentShadingState);                                                                \
     const float *sideNp = currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N];    \
     const float *farEnd = nullptr, *farDu = nullptr, *farDv = nullptr;                                                           \
     if (traced && lightState) {                                                                                                  \

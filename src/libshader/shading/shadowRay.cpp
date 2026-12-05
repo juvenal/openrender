@@ -53,6 +53,13 @@ namespace libshader {
         return side;
     }
 
+    void warnDeprecatedShadowName(const CShadingState *state) {
+        const CShaderInstance *running = state != nullptr ? state->currentShaderInstance : nullptr;
+        const CShader *description = running != nullptr ? running->shaderDescription() : nullptr;
+        if (description == nullptr || description->firstDeprecation(CShader::DEPRECATED_SHADOW_NAME))
+            warning(CODE_BADTOKEN, "shadow(\"shadow\", ...) is deprecated: use \"raytrace\" (shader %s)\n", running != nullptr ? const_cast<CShaderInstance *>(running)->getName() : "?");
+    }
+
     float worldDiagonal(const float *boundMin, const float *boundMax) {
         if (boundMin == nullptr || boundMax == nullptr)
             return 1.0f;

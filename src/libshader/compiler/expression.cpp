@@ -1385,6 +1385,19 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         rslo->errorAt(where, "Function \"%s\" is valid only in %s shaders, not in %s shader\n", function->symbolName, shaderMaskText(function->compatibleShaders).c_str(), shaderTypeWithArticle(rslo->shaderType).c_str());
     }
 
+    // FR-020, FR-021: a traced shadow() (a string literal "raytrace" or "shadow" for its name) in a shader that is not a light, outside every illuminance body on
+    // the inlining path, answers 0: it has no light to trace toward. Warn once for the call, at its position; the compile succeeds and the object does not change.
+    // A variable for the name never warns (the name is a run-time value), nor does a map name, nor a call inside illuminance or in a light.
+    if (rslo->collectingVariables && !tracedReported && rslo->illuminanceDepth == 0 && rslo->shaderType != SLC_LIGHT && strcmp(function->symbolName, "shadow") == 0 &&
+        arguments != nullptr && arguments->numItems > 0) {
+        const CConstantTerminalExpression *name = dynamic_cast<const CConstantTerminalExpression *>((*arguments)[0]);
+        if (name != nullptr && (name->type & SLC_STRING) && (strcmp(name->constant, "\"raytrace\"") == 0 || strcmp(name->constant, "\"shadow\"") == 0)) {
+            tracedReported = true;
+            rslo->warningAt(where, "shadow(%s) outside illuminance in %s shader answers 0: call it inside illuminance or from a light\n", name->constant,
+                            shaderTypeWithArticle(rslo->shaderType).c_str());
+        }
+    }
+
     char **op;
     CVariable **c;
     int nParameters;
@@ -2559,8 +2572,11 @@ void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, "%s:\n", beginLabel);
 
-    if (body != nullptr)
+    if (body != nullptr) {
+        ++rslo->illuminanceDepth; // spec 060, FR-021: a traced shadow() inside the body has a light to trace toward
         body->getCode(out, nullptr);
+        --rslo->illuminanceDepth;
+    }
 
     out_printf(out, "%s:\n", endLabel);
 

@@ -727,3 +727,42 @@ The sweep is 981 entries. R17: no `traceRayImpl` in the staged diff of `src` and
 
 **G4 (final tree, after the table and the replay):** `s060-p5f-oracle` `oracle.py --record after-p5 --jobs 2` (1040 scenes, exit 0; the same 14 scenes exit 255 as in every earlier record) and `oracle.py --diff after-p4 after-p5`: **0 scenes moved**. Record: `oracle/after-p5-macos.json` (re-recorded on the final tree).
 Moved images: none. Moved references: `tests/shading_contract/replay/macos.txt` (T087, approved), and the two test expectations above. T090: this section is the US3 report.
+
+
+## Phase 6 (US4): deprecated spellings and the compiler warning (T091 to T103)
+
+Worktree HEAD 120f4fec (Phase 5 committed); the oracle base is `oracle/after-p5-macos.json`. Release `build`; swap gate 512 MB inline. The option `OPENRENDER_060_RED_TESTS` was ON for the red run and OFF for the final runs.
+
+**Tests (T091 to T093).**
+- `Shadow060_deprecated_{warn,none,same,dep}_{raytrace,reyes}_{rslo,slo}` (16): `shadow_deprecated_probe.sl` calls `shadow(name, P, "samples", 4, "sampleBase", 1)` twice (float and colour) inside `illuminance` with the name parameter "shadow"; its twin `shadow_deprecated_twin.sl` says "raytrace" and "samplebase". `warn` counts the two messages in orender's output (exactly once each), `none` counts the word "deprecated" in the twin's (0), `same` compares the two images byte for byte, `dep` reads the probe's pixel. New driver mode `test_pixel_pair count` (stdout and stderr of one render, each needle exactly n times).
+- `Compiler_ShadowOutsideIlluminance` (`test_shadow_outside_illuminance.cpp`, 13 fixtures in `src/libshader/tests/fixtures/shadow_outside/`): the warning on a literal "raytrace" or "shadow" outside `illuminance` in a surface, volume, displacement and imager shader (message, file and line, exit 0, the object written, `--diagnostics=json` severity warning), on the four-point form, on a function called inside and outside (one warning, at the call's own line) and on two calls of one shader (two, at their lines); none inside `illuminance`, in a light, with a variable or a map name for the name, for a function called only inside or never called. `.rslo` and `.slo`.
+- `Compiler_NoNewShadowWarnings` (`test_no_new_shadow_warnings.cpp`): compiles every `.sl` of `shaders/` and `tests/` (920 compiles in a JIT build) with `oshader_all.py`'s include paths, requires exit 0 for every shader that compiled on the starting tree (the 96 that did not are the named skip list `reference/oshader_all_skip.txt`, generated from `tools/m9-before.json`) and the warning exactly twice on `shadow_nolight_surface.sl` and `shadow_afterloop_surface.sl` per format (H2), nowhere else.
+- The message says "in a surface shader" / "in an imager shader": contracts/compiler-diagnostics.md wrote "a <type>", which is "a imager"; the article agrees with the word (`shaderTypeWithArticle`), the contract file was corrected.
+
+**Test infrastructure found on the way (not a Phase 6 prediction).** The first red run had pair, count and probe tests of one scene fail with `TIFFReadScanline failed` because they ran at `-j4` over the same output file in the shared scratch directory (the three kinds of test of one scene); a latent race of Phase 5's pairs too. Every test of `tests/shadow` now holds a `RESOURCE_LOCK` named for its scene(s). Phase 5's results were not changed by it.
+
+**Red evidence (T094), on the starting production code** (option ON, `s060-p6-redbuild`, `s060-p6-red2`; 18 tests): predicted and found.
+
+| Test | Result | Failure |
+|---|---|---|
+| `Shadow060_deprecated_warn_*` (4) | red | `"shadow(\"shadow\", ...) is deprecated ..." 0 time(s), want 1` and the same for `"sampleBase"` |
+| `Shadow060_deprecated_{none,same,dep}_*` (12) | green | expected controls: the two spellings already work and print nothing |
+| `Compiler_ShadowOutsideIlluminance` | red | no warning on any warning fixture (`expected 1 warning(s) ...`); the quiet fixtures pass |
+| `Compiler_NoNewShadowWarnings` | red | 824 compiles (the 4 failing checks are exactly the two named shaders in both formats: `expected 2 warning(s), found 0`); no shader failed to compile |
+Approved: as predicted.
+
+**Implementation (T095 to T098).**
+- `shader.h`: `CShader::deprecationWarned` (`mutable std::atomic<unsigned>`) and `firstDeprecation(bit)` (`fetch_or`: once per shader description across threads, call sites and points).
+- `shaderPl.cpp`: `CTraceLookup::bind` warns on `"sampleBase"` once per shader (`"sampleBase" is deprecated: use "samplebase" (shader <name>)`); it serves `trace()`, `transmission()`, `environment()`, `shadow()` and `shadow()`'s four-point form; `occlusion()`, `indirectdiffuse()` and `gather()` spell `samplebase` only and are unchanged. `shadowRay.{h,cpp}`: `warnDeprecatedShadowName`, called from `SHADOWEXPR_PRE`, `SHADOWEXPR4_PRE`, `jitEnvironment` and `jitShadow4` when the traced name is "shadow" (`shadow("shadow", ...) is deprecated: use "raytrace" (shader <name>)`); behaviour unchanged.
+- Compiler: `CScriptContext::illuminanceDepth`, `warningAt` (as `errorAt`, a warning at a recorded position), `CIlluminationLoop::getCode` counts its body, `CBuiltinExpression::getCode` warns in the collecting traversal (literal name, not a light, depth 0, once per call node). No byte of any object moves.
+
+**Green and M9 (T099).** Option ON: the 18 tests pass (the first run had one test-table error of mine, the missing article of one fixture's row; fixed). Guards removed (`SHADOW_GUARDED_FAMILIES` empty, the two compiler tests unconditional), reconfigured OFF, rebuilt, 18 of 18 pass.
+`oshader_all.py` with the new `oshader` (`tools/m9-after.json`): 920 compiles, the same 96 fail; against `m9-before.json` **4 compiles differ**, exactly the two named shaders in both formats (`shadow_nolight_surface.sl` lines 7 and 8, `shadow_afterloop_surface.sl` lines 8 and 9, the new warning on each), the 58 compiles of shaders added since all succeed with no output, nothing else changed.
+One-off byte guard: `surface_outside.sl` and `surface_two_calls.sl` compiled by `build/start-tree/oshader` and by the new `oshader`, `.rslo` and `.slo`: `cmp` identical (4 of 4).
+
+**T100, T101.** The probes that spell `sampleBase` (`jit_pl_trace_probe`, `convergence_arealight`) now print the warning once per shader. `-L shading_parity` (1293) and `-R Convergence` (9) were run: no test checks a stderr for emptiness, none failed because of the warning. No expectation changed (T101: none found).
+**Known flake seen in the shading_parity runs (not caused by Phase 6).** In 4 of 10 runs of `-R JitPL` at `-j4` (and in the first full `-L shading_parity` run) one `ShadingParity_JitPL*` test failed, a different one each time (`JitPL_envshadow_bias`; `JitPLEngaged_envshadow_samples_slo`, `orender failed with exit code 10` on `jittex-envshadow-base-slo.rib`); 4 of 4 runs at `-j1`, 12 of 12 runs of `-R JitPL_envshadow` and the next full `-L shading_parity` run (1293 of 1293) pass. These tests render scenes that Phase 6 does not touch (no `shadow("shadow")`, no `sampleBase`; they share their output tifs, `remove()`d by each test, across concurrent cases). Raised to the coordinator, not changed.
+
+**Phase 6 gate (T102), option OFF, working tree** (`s060-p6f-<label>`; swap gate 512 MB inline): G1 `-L architecture` **47 of 47**; G2 the five pinned-byte tests **5 of 5** (no compiled byte moved because of the warning; `Compiler_Bytes137` and `Sloinfo_Output137` included); G3 `-L 'probe_depth|shadow236|smallscale'` **52 of 52**;
+`-L rslcompile` **38 of 38**; `-L libshader` **40 of 40** (one skipped as before; the two new compiler tests included); `-L 'shadow276|shadow060'` **520 of 520** (144 + 376); `-L shading_parity` **1293 of 1293** (second run; see the flake note above); `-R Convergence` 9 of 9.
+G4: `oracle.py --record after-p6 --jobs 2` (1040 scenes, the same 14 exit-255 scenes) and `oracle.py --diff after-p5 after-p6`: **0 scenes moved**. Record `oracle/after-p6-macos.json`. No reference or threshold moved. R17: `git diff --cached -- src tests | grep -c traceRayImpl`: 0 (Phase 6 adds no ray). The sweep is unchanged at 981 entries. T103: this section is the US4 report.

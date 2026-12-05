@@ -660,6 +660,21 @@ def cases060_p5():
             cmake.append("shadow060_probe(sblur Shadow060_sblur_base_%s_%s %s %s %s 4 4 %s)" % (
                 tag, form, ctl["E"], form, "0.00001", SBLUR_BASE.get((tag, form), "0.5 0.5 0.25")))
 
+
+    # --- deprecated (Phase 6, US4, FR-019): the map name "shadow" and "sampleBase" keep working and warn once per shader; the twin shader says "raytrace" and "samplebase"
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            names = {}
+            for key, shader in (("dep", "shadow_deprecated_probe"), ("twin", "shadow_deprecated_twin")):
+                names[key] = scene("deprecated", "deprecated_%s" % key, tag, form, lambda n, t, f, shader=shader: build_scene(
+                    n, t, f, 30, 3, traced_light, shader, [full]))
+            cmake.append("shadow060_count(deprecated Shadow060_deprecated_warn_%s_%s %s %s "
+                         "\"shadow(\\\"shadow\\\", ...) is deprecated: use \\\"raytrace\\\" (shader shadow_deprecated_probe)\" 1 "
+                         "\"\\\"sampleBase\\\" is deprecated: use \\\"samplebase\\\" (shader shadow_deprecated_probe)\" 1)" % (tag, form, names["dep"], form))
+            cmake.append("shadow060_count(deprecated Shadow060_deprecated_none_%s_%s %s %s \"deprecated\" 0)" % (tag, form, names["twin"], form))
+            pair("deprecated", "deprecated_same_%s_%s" % (tag, form), "equal", names["dep"], names["twin"], form)
+            probe("deprecated", "deprecated_dep", tag, form, "0.000001", ["1", "1", "0.25"], noerr=False)
+
     # --- four: the four-point form
     for tag in TAGS_RR:
         for form in FORMATS:

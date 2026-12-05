@@ -1900,6 +1900,29 @@ void CScriptContext::errorAt(const CSourceLocation &where, const char *mes, ...)
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CScriptContext
+// Method				:	warningAt(const CSourceLocation &,char *,...)
+// Description			:	Print a warning at a recorded position instead of the lexer's
+// Return Value			:
+// Comments				:	As errorAt(): a check made at code generation reports where the source is, not where the lexer stands. The compile succeeds
+void CScriptContext::warningAt(const CSourceLocation &where, const char *mes, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, mes);
+    vsnprintf(text, sizeof(text), mes, args);
+    va_end(args);
+
+    char *savedFile = sourceFile;
+    const int savedLine = lineNo;
+
+    sourceFile = const_cast<char *>(where.file.c_str());
+    lineNo = where.line;
+    warning("%s", text);
+    sourceFile = savedFile;
+    lineNo = savedLine;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
 // Method				:	currentLocation
 // Description			:	The lexer's position now (the file is copied: the lexer frees its name at every #line)
 // Return Value			:

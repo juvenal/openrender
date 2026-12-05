@@ -3634,6 +3634,8 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
 
     // Traced when it names "raytrace" or this shader's own kind, decided by the name alone as the interpreter does
     const bool traced = (strcmp(name, "raytrace") == 0) || (strcmp(name, shadow ? "shadow" : "reflection") == 0);
+    if (traced && shadow && strcmp(name, "shadow") == 0)
+        libshader::warnDeprecatedShadowName(currentShadingState); // the old name still traces (spec 060, FR-019)
     TextureHandle *tex = nullptr;
     CTextureSystem *texSys = nullptr;
     TexturePerthread *texPt = nullptr;
@@ -3811,6 +3813,8 @@ void CShadingContext::jitShadow4(float *dst, int sd, const char *name, bool colo
     CShadingScratch *scratch = &(currentShadingState->scratch);
 
     const bool traced = (strcmp(name, "raytrace") == 0) || (strcmp(name, "shadow") == 0);
+    if (traced && strcmp(name, "shadow") == 0)
+        libshader::warnDeprecatedShadowName(currentShadingState);
     TextureHandle *tex = nullptr;
     CTextureSystem *texSys = nullptr;
     TexturePerthread *texPt = nullptr;

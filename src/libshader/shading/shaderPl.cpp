@@ -238,6 +238,12 @@ void CTraceLookup::bind(const char *name, int &opIndex, int step, void *data, CS
         add(name, opIndex, step, data, offsetof(CShadingScratch, traceParams.coneAngle));
     }
     else if (strcmp(name, "samplebase") == 0 || strcmp(name, "sampleBase") == 0) {
+        // "sampleBase" is the old spelling (spec 060, FR-019): it keeps working and says so once per shader description
+        if (name[6] == 'B') {
+            const CShader *description = shader != nullptr ? shader->shaderDescription() : nullptr;
+            if (description == nullptr || description->firstDeprecation(CShader::DEPRECATED_SAMPLEBASE))
+                warning(CODE_BADTOKEN, "\"sampleBase\" is deprecated: use \"samplebase\" (shader %s)\n", shader != nullptr ? shader->getName() : "?");
+        }
         add(name, opIndex, step, data, offsetof(CShadingScratch, traceParams.sampleBase));
     }
     else if (strcmp(name, "minsamples") == 0 || strcmp(name, "subset") == 0 || strcmp(name, "hitmode") == 0 || strcmp(name, "hitsides") == 0) {

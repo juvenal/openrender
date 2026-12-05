@@ -334,6 +334,22 @@ shadow060_pair(sblur Shadow060_sblur_eq_reyes_slo equal sblur_A_reyes_slo sblur_
 shadow060_pair(sblur Shadow060_sblur_zero_reyes_slo equal sblur_C_reyes_slo sblur_D_reyes_slo slo NOERR)
 shadow060_pair(sblur Shadow060_sblur_ctl_reyes_slo differ sblur_E_reyes_slo sblur_F_reyes_slo slo)
 shadow060_probe(sblur Shadow060_sblur_base_reyes_slo sblur_E_reyes_slo slo 0.00001 4 4 0.199349 0.199349 0.25)
+shadow060_count(deprecated Shadow060_deprecated_warn_raytrace_rslo deprecated_dep_raytrace_rslo rslo "shadow(\"shadow\", ...) is deprecated: use \"raytrace\" (shader shadow_deprecated_probe)" 1 "\"sampleBase\" is deprecated: use \"samplebase\" (shader shadow_deprecated_probe)" 1)
+shadow060_count(deprecated Shadow060_deprecated_none_raytrace_rslo deprecated_twin_raytrace_rslo rslo "deprecated" 0)
+shadow060_pair(deprecated Shadow060_deprecated_same_raytrace_rslo equal deprecated_dep_raytrace_rslo deprecated_twin_raytrace_rslo rslo)
+shadow060_probe(deprecated Shadow060_deprecated_dep_raytrace_rslo deprecated_dep_raytrace_rslo rslo 0.000001 4 4 1 1 0.25)
+shadow060_count(deprecated Shadow060_deprecated_warn_raytrace_slo deprecated_dep_raytrace_slo slo "shadow(\"shadow\", ...) is deprecated: use \"raytrace\" (shader shadow_deprecated_probe)" 1 "\"sampleBase\" is deprecated: use \"samplebase\" (shader shadow_deprecated_probe)" 1)
+shadow060_count(deprecated Shadow060_deprecated_none_raytrace_slo deprecated_twin_raytrace_slo slo "deprecated" 0)
+shadow060_pair(deprecated Shadow060_deprecated_same_raytrace_slo equal deprecated_dep_raytrace_slo deprecated_twin_raytrace_slo slo)
+shadow060_probe(deprecated Shadow060_deprecated_dep_raytrace_slo deprecated_dep_raytrace_slo slo 0.000001 4 4 1 1 0.25)
+shadow060_count(deprecated Shadow060_deprecated_warn_reyes_rslo deprecated_dep_reyes_rslo rslo "shadow(\"shadow\", ...) is deprecated: use \"raytrace\" (shader shadow_deprecated_probe)" 1 "\"sampleBase\" is deprecated: use \"samplebase\" (shader shadow_deprecated_probe)" 1)
+shadow060_count(deprecated Shadow060_deprecated_none_reyes_rslo deprecated_twin_reyes_rslo rslo "deprecated" 0)
+shadow060_pair(deprecated Shadow060_deprecated_same_reyes_rslo equal deprecated_dep_reyes_rslo deprecated_twin_reyes_rslo rslo)
+shadow060_probe(deprecated Shadow060_deprecated_dep_reyes_rslo deprecated_dep_reyes_rslo rslo 0.000001 4 4 1 1 0.25)
+shadow060_count(deprecated Shadow060_deprecated_warn_reyes_slo deprecated_dep_reyes_slo slo "shadow(\"shadow\", ...) is deprecated: use \"raytrace\" (shader shadow_deprecated_probe)" 1 "\"sampleBase\" is deprecated: use \"samplebase\" (shader shadow_deprecated_probe)" 1)
+shadow060_count(deprecated Shadow060_deprecated_none_reyes_slo deprecated_twin_reyes_slo slo "deprecated" 0)
+shadow060_pair(deprecated Shadow060_deprecated_same_reyes_slo equal deprecated_dep_reyes_slo deprecated_twin_reyes_slo slo)
+shadow060_probe(deprecated Shadow060_deprecated_dep_reyes_slo deprecated_dep_reyes_slo slo 0.000001 4 4 1 1 0.25)
 shadow060_pair(four Shadow060_four_map_raytrace_rslo chan01 four_map_raytrace_rslo - rslo --mixed)
 shadow060_pair(four Shadow060_four_map_raytrace_slo chan01 four_map_raytrace_slo - slo --mixed)
 shadow060_pair(four Shadow060_four_map_reyes_rslo chan01 four_map_reyes_rslo - rslo --mixed)
@@ -363,4 +379,4 @@ shadow060_probe(four Shadow060_four_maxdepth_light_raytrace_slo four_maxdepth_li
 shadow060_probe(four Shadow060_four_maxdepth_light_reyes_rslo four_maxdepth_light_reyes_rslo rslo 0.000001 4 4 1 1 1 NOERR)
 shadow060_probe(four Shadow060_four_maxdepth_light_reyes_slo four_maxdepth_light_reyes_slo slo 0.000001 4 4 1 1 1 NOERR)
 
-# 360 probes and pairs
+# 376 probes and pairs

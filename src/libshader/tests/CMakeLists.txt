@@ -698,3 +698,31 @@ if(OPENRENDER_HAVE_LLVM)
     add_test(NAME Compiler_ShadowFourPointBits COMMAND test_libshader_shadow_four_point bits WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(Compiler_ShadowFourPointBits PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit")
 endif()
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), Phase 6 (US4), T092 and T093: the compiler's warning for a traced shadow() outside every illuminance
+# (contracts/compiler-diagnostics.md). Compiler_ShadowOutsideIlluminance shells out to oshader over the fixtures of fixtures/shadow_outside (the warning, its
+# place, none where there should be none, in .rslo and .slo); Compiler_NoNewShadowWarnings compiles every shipped and test shader and finds the warning on
+# exactly the two #236 shaders (two each: Q2, H2). Written first, behind OPENRENDER_060_RED_TESTS; the guard left with Phase 6 (T099).
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    set(_shadow_outside_jit 1)
+else()
+    set(_shadow_outside_jit 0)
+endif()
+add_executable(test_libshader_shadow_outside_illuminance test_shadow_outside_illuminance.cpp)
+target_compile_features(test_libshader_shadow_outside_illuminance PRIVATE cxx_std_20)
+add_dependencies(test_libshader_shadow_outside_illuminance oshader)
+add_test(NAME Compiler_ShadowOutsideIlluminance COMMAND test_libshader_shadow_outside_illuminance)
+set_tests_properties(Compiler_ShadowOutsideIlluminance PROPERTIES
+    TIMEOUT 120
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/shadow_outside;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;HAVE_JIT=${_shadow_outside_jit}")
+add_executable(test_libshader_no_new_shadow_warnings test_no_new_shadow_warnings.cpp)
+target_compile_features(test_libshader_no_new_shadow_warnings PRIVATE cxx_std_20)
+add_dependencies(test_libshader_no_new_shadow_warnings oshader)
+add_test(NAME Compiler_NoNewShadowWarnings COMMAND test_libshader_no_new_shadow_warnings)
+set_tests_properties(Compiler_NoNewShadowWarnings PROPERTIES
+    TIMEOUT 900
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;SOURCE_ROOT=${CMAKE_SOURCE_DIR};SKIP_LIST=${CMAKE_CURRENT_SOURCE_DIR}/reference/oshader_all_skip.txt;HAVE_JIT=${_shadow_outside_jit}")

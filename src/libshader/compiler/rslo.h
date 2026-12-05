@@ -380,6 +380,7 @@ class CScriptContext {
 
         void error(const char *, ...);                            // Compiler error
         void errorAt(const CSourceLocation &, const char *, ...); // Compiler error at a recorded position (not the lexer's)
+        void warningAt(const CSourceLocation &, const char *, ...); // Compiler warning at a recorded position (spec 060, FR-020)
         void warning(const char *, ...);                          // Compiler warning
         [[noreturn]] void fatal(const char *, ...);               // Fatal compiler error: records the diagnostic and throws CCompileAbort
         [[noreturn]] void fatalbailout();                         // Fatal compiler error, standard error message
@@ -429,6 +430,9 @@ class CScriptContext {
         // (formerly "passNo == 0") that populates the variables list before
         // code is emitted.  false during actual code emission.
         bool collectingVariables;
+        // The number of illuminance bodies the code being generated is inside (spec 060, FR-021): incremented by CIlluminationLoop::getCode around its body. Functions are
+        // inlined at their call sites, so the depth follows calls: a function called only inside illuminance is always at depth 1 or more
+        int illuminanceDepth = 0;
         int lineNo;          // The current line no
         int statementLineNo; // The line number we started parsing
         char *sourceFile;    // The current source file

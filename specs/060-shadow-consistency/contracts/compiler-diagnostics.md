@@ -16,7 +16,7 @@ Once per call site (source file and line) per compile. A function containing the
 ## What it says
 
 ```
-<file>:<line>: warning: shadow("raytrace") outside illuminance in a <surface|volume|displacement|imager> shader answers 0: call it inside illuminance or from a light
+<file>:<line>: warning: shadow("raytrace") outside illuminance in <a surface|a volume|a displacement|an imager> shader answers 0: call it inside illuminance or from a light
 ```
 
 `<file>:<line>` is the `shadow()` call's position (as spec 059's `errorAt`), the quoted name is the literal written (`"raytrace"` or

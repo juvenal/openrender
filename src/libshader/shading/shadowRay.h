@@ -45,6 +45,9 @@ namespace libshader {
     // The side for the shader that is running in `state`. Side None warns once per process, with #236's text.
     ShadowSide shadowSide(const CShadingState *state);
 
+    // The deprecated map name "shadow" of a traced call (spec 060, FR-019): one warning per shader description, naming the shader and the replacement. The call still traces.
+    void warnDeprecatedShadowName(const CShadingState *state);
+
     // The length of the world bound's diagonal (D_w), 1 for an empty (or absent) bound.
     float worldDiagonal(const float *boundMin, const float *boundMax);
 

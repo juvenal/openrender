@@ -10,6 +10,7 @@
  *   test_pixel_pair differ <orender> <ribA> <tifA> <ribB> <tifB>   at least one pixel or channel differs
  *   test_pixel_pair chan01 <orender> <ribA> <tifA> [--mixed]       channel 0 equals channel 1 exactly at every pixel; with --mixed channel 0 also
  *                                                                  holds a value at or below 0.001 and one at or above 0.999 (the test engaged)
+ *   test_pixel_pair count  <orender> <ribA> <tifA> <needle> <n>... the scene renders, and its stdout and stderr hold each needle exactly n times
  *
  * Every scene must write a 32-bit float TIFF (Quantize ... 0 0 0 0).
  */
@@ -58,6 +59,40 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         return 0;
+    }
+    if (mode == "count") {
+        if (argc < 7 || (argc - 5) % 2 != 0) {
+            fprintf(stderr, "  count needs pairs of <needle> <n>\n");
+            return 2;
+        }
+        const std::string log = std::string(argv[4]) + ".log";
+        remove(argv[4]);
+        const std::string command = std::string("\"") + argv[2] + "\" \"" + argv[3] + "\" > \"" + log + "\" 2>&1";
+        if (system(command.c_str()) != 0) {
+            fprintf(stderr, "  orender failed\n");
+            return 2;
+        }
+        std::string text;
+        if (FILE *f = fopen(log.c_str(), "rb")) {
+            char buf[4096];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+                text.append(buf, n);
+            fclose(f);
+        }
+        int failures = 0;
+        for (int a = 5; a + 1 < argc; a += 2) {
+            const std::string needle = argv[a];
+            const int want = atoi(argv[a + 1]);
+            int got = 0;
+            for (size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + needle.size()))
+                ++got;
+            printf("  \"%s\": %d time(s), want %d%s\n", needle.c_str(), got, want, got == want ? "" : "  FAIL");
+            failures += got == want ? 0 : 1;
+        }
+        if (failures != 0)
+            printf("%s\n", text.c_str());
+        return failures == 0 ? 0 : 1;
     }
     if ((mode != "equal" && mode != "differ") || argc < 7) {
         fprintf(stderr, "  unknown mode or missing arguments\n");
