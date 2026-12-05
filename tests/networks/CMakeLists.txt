@@ -517,3 +517,9 @@ function(nw_phase5_tests)
 endfunction()
 # T086: the Bxdf interface and the network exist, so the Phase 5 programs are registered unconditionally
 nw_phase5_tests()
+
+# ---- Phase 7: the documentation (tasks.md T103) ----------------------------------------------------------------------------------------------------
+# Network_DocPaths: the RIB and bindings guides name Pattern and the connection string, the site page exists and is linked, the closure guide names the connected
+# Bxdf parameters, every repository path of the new documentation exists. A cmake -P script over the pages, no git and no build tree.
+add_test(NAME Network_DocPaths COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+set_tests_properties(Network_DocPaths PROPERTIES TIMEOUT 60 LABELS "networks;docs")

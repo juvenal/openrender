@@ -50,6 +50,7 @@ Detailed documentation about openRender's features:
 - [Raytraced Shadows and Reflections](reference/raytraced-shadows-and-reflections/)
 - [Area Lights](reference/area-lights/)
 - [Closures, Bxdf and closuremode](reference/closures/)
+- [Patterns and connected parameters](reference/patterns/)
 - [Hardcoded Shaders](reference/hardcoded-shaders/)
 - [Shader Library](reference/shader-library/)
 - [Version Management](reference/version-management/)

@@ -7,8 +7,8 @@
  *   The group-shaped API of the shading engine's shaders (spec 033, FR-011, FR-012, contracts/shader-group.md). Every binding the
  *   renderer makes is a group of one layer, built through ShaderGroupBuilder, and shade(), the volume step and the imager run a
  *   group through groupPrepare()/groupExecute(). A group of one layer IS its layer's instance (P-Q5): the group handle the slots
- *   hold, the light handle and shaderInstanceOf() are unchanged. Spec 034 replaces "the instance is the group" with a group
- *   object of several layers behind this API, and gives connect() a body; no caller changes when it does.
+ *   hold, the light handle and shaderInstanceOf() are unchanged. Spec 034 replaced "the instance is the group" with a group
+ *   object of several layers behind this API (CShaderGroup, below), gave connect() a body, and no caller changed.
  *
  *   Spec 034 (contracts/shader-group.md, contracts/reference-parameters.md): connect() stages a reference, shader() and node() check every staged
  *   reference against the pattern table and the shader's description (find(): no instance, no key) before bind(), and end() assembles what they

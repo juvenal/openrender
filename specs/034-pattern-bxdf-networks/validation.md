@@ -329,9 +329,9 @@ the alignment of the trailing comment of the `RiBxdfV` line); `ri.cpp`, `ribOut.
 - F7. #285 (services 2.8.0) adds `refreshMovingDefaults()` for an instance whose bind-time init answered a shutter-close key; a `CShaderGroup` that delegates to its terminal would not refresh its node layers. No 034 task
   covers it. Per the coordinator, Phase 4 will start with a written proposal in this file (what to refresh, where, and the test that proves a node default in a named space follows the shutter), reported before any code.
 
-## 12. Re-baseline on e1d623b0 (merge d9ea6d82)
+## 12. Re-baseline on e1d623b0 (master merged into the branch)
 
-Rule of the maintainer: each spec merges master at its next phase boundary and re-takes its baselines on the merged tree. **Base hash `e1d623b0`** (master after #285; merge commit `d9ea6d82` on this branch).
+Rule of the maintainer: each spec merges master at its next phase boundary and re-takes its baselines on the merged tree. **Base hash `e1d623b0`** (master after #285, merged into this branch).
 Everything in sections 3 and 4 and the oracle rows were taken on `13f58c75` and are superseded by this section; section 9's Phase 2 rows (taken on `13f58c75` plus Phase 2) stay as the record of that commit.
 
 Starting numbers of the merged tree (T004): `kRendererServicesVersion` **2.8.0** (was 2.7.0); `OR_BXDF_ABI_VERSION` 1.0.0; closure ABI 1.0.0; `.rslo` 2.0.0; `.slo` minor 1 (base 0); 59 `.rslo` and 59 `.slo` shipped; 78 and 78 probes;
@@ -570,3 +570,43 @@ The `tests/networks` expectations that changed inside this spec (all dated notes
 - The full sweep (`-L '^determinism-sweep$' -j2`, `build/p6/linux-sweep.log`): **948 of 948 passed**, the 33 new green.
 - The byte oracle (`oracle.py --check start-034 --case A --scenes specs/034-pattern-bxdf-networks/oracle/start-scenes-linux.txt --jobs 2`, `build/p6/linux-oracle.log`): **1038 renders (1038 scenes), 0 differing** against `start-034-linux.json`.
 (Two script mistakes of mine, no effect on results: the first Linux driver passed its ctest commands to ssh unquoted, so the `-L 'a|b'` runs exited 127 without running; they were re-run with the command quoted as one string.)
+
+## 17. Phase 7 evidence (documentation and registry)
+
+**T103, red first.** `tests/networks/check_doc_paths.cmake` and `Network_DocPaths` (label `networks;docs`, a `cmake -P` script over the maintained pages: no git, no build tree). Before the documents existed the script failed with nine lines
+(`RIB_GUIDE.md does not name Pattern`, no connection string, no `## `Pattern`` section, `BINDINGS_GUIDE.md` without `Pattern`, `patterns.md` missing, `_index.md` without the link, `CLOSURES.md` without `connectable`, `buildPoint` and the connected-parameters section): approved: as predicted.
+**T104 to T106, T109, the documents.** `DEVNOTES_DETAILS/RIB_GUIDE.md` (a `## `Pattern` and `reference` parameters (spec 034)` section), `BINDINGS_GUIDE.md` (the helpers), `CLOSURES.md` (`## Connected Bxdf parameters (spec 034)`: the 1.1.0 members, the clamp and the per-frame warning,
+`ColorSamples` for literals only, the IR-026 no-consumer rule), `docs/site/content/manual/reference/patterns.md` (new; F11's site page belongs here) linked from `_index.md` and the 1.1.0 section of `reference/closures.md`, the `DEVNOTES.md` status row (the open items, named with no spec number: messages across layers,
+the RSL 2.0 pattern type, `reference bxdf` and struct connections) and `NEWS.md` "Unreleased" (one entry, no closing keyword). Written from the spec, no Pixar text copied; the site names RenderMan's RIS only as the source of the spellings.
+**T107, the registry and the old notes.** `DOMAIN_BOUNDARIES.md` DB-018 is **narrowed by spec 034 (2026-12-05)** (the shader-group part done; the Tracking line says "narrowed"); its two remaining mentions of "spec 034" for `getmessage`/`setmessage` across layers read "a later spec"; DB-018 has no allowlist line, so none is deleted; no entry became Resolved.
+"Closed by spec 034" lines: `specs/025-graphics-state-handles/contracts/shader-parameter-hooks.md`, `.../attribute-scope.md`, `specs/033-shading-system-backends/contracts/shader-group.md`, and the opening comment of `src/libshader/shading/shaderGroup.h`
+(`patternTable.h` already said it, T047).
+**T108, the CLAUDE.md edits.** Authorization: the maintainer pre-authorized the CLAUDE.md edits that tasks.md plans for round-4 implement (relayed by the coordinator at the start of Phase 7); applied to **this worktree's `CLAUDE.md` only, never the main checkout's**. The diff is kept in
+`specs/034-pattern-bxdf-networks/tools/proposed/CLAUDE.md.diff` (8 hunks). For the coordinator to relay to the other sessions (specs 058 and 060 rebase their `CLAUDE.md` text over it):
+> Spec 034's CLAUDE.md edit (worktree only): gotchas 24 (the pattern table holds `ShaderGroupRef` nodes, `patternNodeOf()` is the checked cast), 40 (the builder's bodies: `connect()` stages, a second `shader()`/`node()` is `CODE_BUG`, `node()` for `Pattern`, checks before any key, `terminalOf()`) and 41 (a binding with no reference is still the plain
+> instance; with references a `CShaderGroup` facade) are extended; a **new gotcha 52** (networks: `parseReference()`, scope, the checks, the private copy of the globals and the nesting-safe `LightingGate`, `runShaderNetwork`, the Bxdf 1.1.0 per-point values, the inherited pre-world key sharing) comes before "Active Technologies".
+> Also: the repository-layout line of `src/libshader/shading/`, the Closure model paragraph and gotcha 49 (Bxdf interface 1.1.0), the Testing block (`-L networks`; the sweep count 915 to 948), and the 034 entries of Active Technologies and Recent Changes. A session that adds a gotcha 52 of its own renumbers.
+**T110.** `ctest -R 'Network_DocPaths|Closure_DocPaths|PluginAbi_DocPaths|AreaLight_DocPaths|Compiler_DocPaths|Cell_DocPaths'` (`s034-doc`): **6 of 6** (macOS, after the documents and CLAUDE.md); `-L architecture` **47 of 47**; `-L 'networks|bxdf|closures'` **293 of 293** (`Network_DocPaths` included).
+**T111, the quickstart.** Sections 1 to 5 followed once: the build; the `networks`, `bxdf|closures` and `architecture` labels (above); the chain3 render by hand through `cpujob` with the render environment (`network-chain3-raytrace.rib` and its `-slo` twin exit 0; for the byte comparison the `reyes` scenes: `network-chain3-reyes`, `-reyes-slo` and `network-mixed-reyes` are
+**byte-identical** (`cmake -E compare_files`), the red channel `2s` is `NetworkProbe_chain3_*`'s closed-form check); the six refusals each print **one** diagnostic and exit 255 (`build/p7/q/quick.log`: no node `zz`; the unknown output `g` lists `f`; varying into uniform; float into colour; `Bad scope for "RiPattern"` in `ObjectBegin`; the empty handle); the ribOut round trip and the Python/Lua helpers (`Pattern_RibOutRoundTrip`,
+`Pattern_Bindings_*`) and the sweep and parity commands ran in Phase 6. Corrected in `quickstart.md`: the section 3 scene's patch is the generated scene's (`[0 0 2  1 0 2  0 1 2  1 1 2]`), the expectation names the tests that check the red channel and the byte comparison, and the `ObjectBegin` refusal's actual message.
+**T112, the closing audit.** (a) The lines this spec added since the re-baselined base (`git diff --cached e1d623b0 -U0`) contain **no closing keyword next to an issue number** (a search for fix/close/resolve and their forms followed by `#NN`) and **no merge-commit hash** of this spec's merge; two mentions of a past merge of master into the branch (`d9ea6d82`) in this file were reworded to "master merged into this branch"; the base hashes `13f58c75` and `e1d623b0` are master's own commits, comparison bases, not merge hashes; no task has a post-merge step. (b) Unchanged, checked against the base: `kRendererServicesVersion` 2.8.0 (`rendererServices.h` not in the diff), closure ABI 1.0.0 (`closureAbi.h` not in the diff), `.rslo` 2.0 and `.slo` 2.1 (`src/libshader/compiler`, `src/libshader/tests/reference` and `shaders/` not in the diff), the 137 shaders' bytes
+(`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137` green on macOS and on Linux in Phase 6); Bxdf interface **1.1.0**.
+
+| SC | Closed by | Result |
+|---|---|---|
+| SC-001 | T094, T101, T095, T096, T100 | the byte oracle: 1038 scenes, 0 differing, macOS and Linux; the everyday set, the 948-entry sweep and the 137-shader checks equal the baselines; no reference re-captured, no threshold widened |
+| SC-002 | `NetworkProbe_*` (25), `Network_Formats_*` (6), `NetworkBxdf_PerPointTrees_*` | the pixels equal the hand-computed values (worst deviation 3.2e-6); `.rslo`, `.slo` and mixed are identical |
+| SC-003 | `Network_ThreadIdentity_*`, the 33 `DeterminismSweep_network-*` entries, `Parity_network-*` | byte-identical at 1 and 4 threads and across the sweep's configurations; the six parity pairs agree (block difference 0.00 at the default threshold 20) |
+| SC-004 | `Network_Refusal_*`, `Network_Keys_*` | every refusal diagnosed, the binding unchanged, the key sequence unchanged |
+| SC-005 | `Pattern_RibOutRoundTrip`, `Pattern_Bindings_*`, `Pattern_Bindings_SameText` | the round trip and the helpers' text |
+| SC-006 | `NetworkBxdf_PerPointTrees_{rslo,slo}`, `NetworkBxdf_FormatsHashEqual` | the trees hold the closed forms and are hash-identical across formats, mixes and 1, 2 and 4 threads |
+| SC-007 | `perf.md` (T097), `Network_Lazy_*` | the `Visual_*` set 0.85 of the baseline, no test over the rule; an unread node runs 0 times |
+| SC-008 | T072, T088, T102, T107 | `-L architecture` 47 of 47 with no allowlist or metrics line touched; DB-018 narrowed in this spec |
+
+**Findings (for the maintainer; none is filed by an agent).**
+- **GitHub #296** (the `ncomps` uniform global read past its four-byte buffer by a `.slo` shader), found by `Network_Isolation_EveryGlobal` in Phase 4, filed by the maintainer; the network run works around it for its own scratch copies (sized for the batch, zero past the declared data).
+- **JIT defects: none new.** The probe networks and the Bxdf trees are bit-identical between `.rslo`, `.slo` and mixed; no tolerance was added.
+- **Inherited key sharing** (a pre-world instance and the world's default surface share an instance key with no `FrameBegin`): draft in `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md` for the maintainer to file (searches: no duplicate).
+- **Issue #40** asks for `getmessage`/`setmessage` across layers ("may trail") and for DB-018 to be resolved. This spec only **narrows** DB-018 (Clarifications Q3: those messages are a later spec). Whether #40 closes at the merge or stays open for that later spec is the maintainer's call when the merge message is written; no task closes it or files a replacement.
+- **Converge notes.** `tasks.md` amendments of this implement run (dated notes in the file): the F7 refresh, T057's object-block premise, T090's 8-bit parity scenes, T085's missing version row; the parity deriv scene saturates its Deriv term (a weaker check than the probe's bit-for-bit pair).

@@ -34,7 +34,7 @@ WorldBegin
     Pattern "nw_s" "a"
     Pattern "nw_scale" "b" "uniform float k" [2] "reference float x" ["a:f"]
     Surface "nw_surface_f" "reference float Kd" ["b:f"]
-    Patch "bilinear" "P" [-1 -1 0  1 -1 0  -1 1 0  1 1 0]
+    Patch "bilinear" "P" [0 0 2  1 0 2  0 1 2  1 1 2]
   AttributeEnd
 WorldEnd
 ```
@@ -45,14 +45,14 @@ ORENDERHOME="$(pwd)" DISPLAYS="$(pwd)/build/src/display/file" \
 ~/.claude/bin/cpujob 034-render build/src/orender/orender examples/rib/tests/network-chain3-raytrace.rib
 ```
 
-Expected: the image's red channel equals `2s` at every pixel centre. Repeat with the `-slo` scene and the `mixed` scene: the three images are identical.
+Expected: the image's red channel equals `2s` at every pixel centre (`NetworkProbe_chain3_<hider>` checks it against the closed form; the render writes `network-chain3-raytrace.tif` in the working directory). Repeat with the `-slo` scene and the `mixed` scene (use the `reyes` scenes for the byte comparison: the `-slo` and `mixed` images equal the `.rslo` one bit for bit under one hider): `Network_Formats_chain3`, `Network_Formats_chain3_mixed`.
 
 Refusals to try (each prints one diagnostic and leaves the previous binding in place):
 - `Surface "nw_surface_f" "reference float Kd" ["zz:f"]` (no node `zz` in scope);
 - `Surface "nw_surface_f" "reference float Kd" ["a:g"]` (lists `a`'s outputs);
 - `Surface "nw_surface_uniform" "reference float Kd" ["a:f"]` (must be declared varying);
 - `Surface "nw_surface_c" "reference color Kd" ["a:f"]` (float into color);
-- `ObjectBegin 1 Pattern "nw_s" "x" ObjectEnd` (RISpec 3.2 section 5.10);
+- `ObjectBegin 1 Pattern "nw_s" "x" ObjectEnd` (RISpec 3.2 section 5.10; the message is `Bad scope for "RiPattern"`);
 - `Pattern "nw_s" ""` (empty handle).
 
 ## 4. Round trip and bindings

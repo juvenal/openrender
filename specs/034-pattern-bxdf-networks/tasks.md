@@ -493,22 +493,22 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
 
 **Purpose**: the documents, the registry move, and the closing validation. Documentation is written after the code so that every statement in it is checked.
 
-- [ ] T103 `tests/networks/check_doc_paths.cmake` and `Network_DocPaths` (a `cmake -P` script over the maintained pages, no git, no build tree; the kind of `Closure_DocPaths` and `AreaLight_DocPaths`): it fails unless
+- [X] T103 `tests/networks/check_doc_paths.cmake` and `Network_DocPaths` (a `cmake -P` script over the maintained pages, no git, no build tree; the kind of `Closure_DocPaths` and `AreaLight_DocPaths`): it fails unless
   `DEVNOTES_DETAILS/RIB_GUIDE.md` names `Pattern` and the connection string, `DEVNOTES_DETAILS/BINDINGS_GUIDE.md` names `Pattern`, `docs/site/content/manual/reference/patterns.md` exists and names `Pattern` and `reference`,
   `docs/site/content/manual/_index.md` links `reference/patterns`, and every backticked repository path in the new documentation exists. Red first.
-- [ ] T104 [P] `DEVNOTES_DETAILS/RIB_GUIDE.md`: the `Pattern` statement, the mandatory handle, the `"reference <type> <name>" ["handle:output"]` connection string, the scope rule (a reference resolves at its own statement),
+- [X] T104 [P] `DEVNOTES_DETAILS/RIB_GUIDE.md`: the `Pattern` statement, the mandatory handle, the `"reference <type> <name>" ["handle:output"]` connection string, the scope rule (a reference resolves at its own statement),
   the accepted types and the `color`/point-like conversion, the refusals; and `DEVNOTES_DETAILS/BINDINGS_GUIDE.md`: the Python and Lua helpers. Rewrite from the spec; no Pixar text is copied.
-- [ ] T105 [P] `docs/site/content/manual/reference/patterns.md` (new) and its link in `docs/site/content/manual/_index.md`; the 1.1.0 section of `docs/site/content/manual/reference/closures.md` beyond T085's row.
+- [X] T105 [P] `docs/site/content/manual/reference/patterns.md` (new) and its link in `docs/site/content/manual/_index.md`; the 1.1.0 section of `docs/site/content/manual/reference/closures.md` beyond T085's row.
   Pixar is not named on the site except as the source of the RIS spellings the spec already cites.
-- [ ] T106 [P] `DEVNOTES_DETAILS/CLOSURES.md`: connected Bxdf parameters, the 1.1.0 table members, the clamp and the per-frame warning, `ColorSamples` for literals only, the IR-026 no-consumer rule; `DEVNOTES.md`: the status
+- [X] T106 [P] `DEVNOTES_DETAILS/CLOSURES.md`: connected Bxdf parameters, the 1.1.0 table members, the clamp and the per-frame warning, `ColorSamples` for literals only, the IR-026 no-consumer rule; `DEVNOTES.md`: the status
   table row for spec 034 and the open items (cross-layer `getmessage`/`setmessage`, split by Clarifications Q3, which needs a later spec of its own: the row says so and names no spec number; the RSL 2.0 pattern type;
   `reference bxdf` and struct connections).
-- [ ] T107 Registry and old notes: `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` DB-018 is **narrowed**, with "spec 034" and the date of the task (the shader-group part done; `getmessage`/`setmessage` across layers stays open and keeps
+- [X] T107 Registry and old notes: `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` DB-018 is **narrowed**, with "spec 034" and the date of the task (the shader-group part done; `getmessage`/`setmessage` across layers stays open and keeps
   its remaining text, with "(spec 034)" in that text (`DOMAIN_BOUNDARIES.md` DB-018, "Still open: group-layer messages and `setmessage` (spec 034)" and the line below it) reworded to "a later spec": the
   messages are no longer 034's); DB-018 has no allowlist line, so none is deleted. No entry becomes Resolved in this spec. Close the "Spec 034 must revisit" notes with a one-line "closed by spec 034" in
   `specs/025-graphics-state-handles/contracts/shader-parameter-hooks.md`, `specs/025-graphics-state-handles/contracts/attribute-scope.md` and `specs/033-shading-system-backends/contracts/shader-group.md`, and in the
   comments of `src/libshader/shading/shaderGroup.h` and `src/ri/state/patternTable.h` if T047 and T064 left any.
-- [ ] T108 **PAUSE (needs the maintainer's authorization at implement time): CLAUDE.md edits.** The agent writes the proposed text as a diff of `CLAUDE.md` of this worktree into
+- [X] T108 **PAUSE (needs the maintainer's authorization at implement time): CLAUDE.md edits.** (authorized by the maintainer for round-4 implement, relayed by the coordinator at the start of Phase 7; applied 2026-12-05 to this worktree's CLAUDE.md only) The agent writes the proposed text as a diff of `CLAUDE.md` of this worktree into
   `specs/034-pattern-bxdf-networks/tools/proposed/CLAUDE.md.diff` and asks; it does not apply it until the maintainer says so in this session, and it never edits the main checkout's copy. One task, all in
   this worktree's `CLAUDE.md`: **gotcha 24** (the pattern table note: Graphics State holds nodes as `ShaderGroupRef`, `patternNodeOf()` is the checked cast; spec 025's `forEach`-contract notes closed);
   **gotcha 40** (the builder has bodies: `connect()` stages, a second `shader()`/`node()` is `CODE_BUG`, `node()` for `Pattern`, checks before any key, `terminalOf()`); **gotcha 41** (a group of one layer is its
@@ -520,24 +520,24 @@ values, clamps per point and warns once per (Bxdf, parameter) per frame; with no
   the world's default surface when there is no `FrameBegin`, with a pointer to the issue T113 drafts). Also in that diff: the Testing block gains
   `ctest --test-dir build -L networks` and the `-L '^determinism-sweep$'` entry count moves 915 to 948; the Closure model section and gotcha 49 name Bxdf interface 1.1.0; the Active Technologies and Recent Changes entries
   for 034; and the `Repository layout` line for `src/libshader/shading/` names `shaderNetwork.{h,cpp}`. **Once authorized:** apply the diff to this worktree's `CLAUDE.md` only, and write the 3 to 5 line announcement of the edit in `validation.md` (gotchas 24, 40, 41 edited, gotcha 52 added, the sweep count and Testing line, the 034 entries) for the coordinator to relay to the other sessions (specs 058 and 060 rebase their `CLAUDE.md` text over it).
-- [ ] T109 [P] `NEWS.md` "Unreleased": one entry for spec 034 (the `Pattern` statement and `reference` parameters; the Bxdf interface 1.1.0; nothing changes for scenes without them). Not in the plan's file list; earlier specs
+- [X] T109 [P] `NEWS.md` "Unreleased": one entry for spec 034 (the `Pattern` statement and `reference` parameters; the Bxdf interface 1.1.0; nothing changes for scenes without them). Not in the plan's file list; earlier specs
   (043, 059) kept it, so it is included: drop it if the maintainer does not want it. No closing keyword next to an issue number.
-- [ ] T110 `~/.claude/bin/cpujob s034-doc ctest --test-dir build -R 'Network_DocPaths|Closure_DocPaths|PluginAbi_DocPaths|AreaLight_DocPaths|Compiler_DocPaths|Cell_DocPaths' -j4 --output-on-failure`: green.
-- [ ] T111 Quickstart validation: follow `quickstart.md` sections 1 to 5 once (the build, the `networks`, `bxdf|closures` and `architecture` labels, the chain3 render by hand through `~/.claude/bin/cpujob s034-render build/src/orender/orender
+- [X] T110 `~/.claude/bin/cpujob s034-doc ctest --test-dir build -R 'Network_DocPaths|Closure_DocPaths|PluginAbi_DocPaths|AreaLight_DocPaths|Compiler_DocPaths|Cell_DocPaths' -j4 --output-on-failure`: green.
+- [X] T111 Quickstart validation: follow `quickstart.md` sections 1 to 5 once (the build, the `networks`, `bxdf|closures` and `architecture` labels, the chain3 render by hand through `~/.claude/bin/cpujob s034-render build/src/orender/orender
   examples/rib/tests/network-chain3-raytrace.rib` with the render environment of Conventions: red channel `2s`, the `-slo` and `mixed` images identical, then the six refusals one by one each printing one diagnostic, the
   ribOut round trip and the sweep and parity commands). Record in `validation.md` any line of the quickstart that needed correcting and correct the file.
-- [ ] T112 Closing audit: grep every file this spec touched (`git diff --name-only 13f58c75`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
+- [X] T112 Closing audit: grep every file this spec touched (`git diff --name-only 13f58c75`, plus untracked) for a closing keyword next to an issue number (`fix|fixes|close|closes|resolve|resolves ... #NN`, any case)
   and for a merge hash or a post-merge step; none may remain. Confirm `kRendererServicesVersion` 2.8.0, the closure ABI 1.0.0, `.rslo` 2.0, `.slo` 2.1 and the 137 shaders' bytes unchanged, Bxdf interface 1.1.0, and write the SC-001 to
   SC-008 table in `validation.md` with the task or result that closes each, and the findings list (JIT defects found, issues to file after `gh issue list --search`: the maintainer files them). The list also says that issue #40 asks for `getmessage`/`setmessage` across layers
   ("may trail") and for DB-018 to be resolved, and that this spec only narrows DB-018 (Clarifications Q3): whether #40 closes at the merge, or stays open for the later messages spec, is the maintainer's
   call when the merge message is written; no task closes it or files a replacement.
-- [ ] T113 Draft the issue for the inherited key sharing of T044 (`Network_Keys_PreWorldSharesOrdinal`), in `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md` (a draft for the
+- [X] T113 Draft the issue for the inherited key sharing of T044 (`Network_Keys_PreWorldSharesOrdinal`), in `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md` (a draft for the
   maintainer to file: an agent never files it). First `gh issue list --search "shaderOrdinal"` and `--search "instance key"` and name any existing issue it duplicates or relates to (the rule: search before
   filing). Content: the symptom (with no `FrameBegin`, `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the world's default surface (the first user shader's key is ordinal 2), the two take the same
   instance key and therefore correlated `random()` and noise streams), the measured evidence from T044's test (the two keys), why 034 does not change it (FR-021: every key of every scene would move), and the
   options (number pre-world instances in a separate ordinal range, or stop resetting at `WorldBegin`, each with its byte-identity cost and a re-capture of the references that would move). No closing keyword
   and no merge hash in the draft. Report its path in the final report.
-- [ ] T114 Final `~/.claude/bin/cpujob s034-arch7 ctest --test-dir build -L architecture -j4 --output-on-failure`; stage everything of the spec with `git add` (never commit); report with the numbers of
+- [X] T114 Final `~/.claude/bin/cpujob s034-arch7 ctest --test-dir build -L architecture -j4 --output-on-failure`; stage everything of the spec with `git add` (never commit); report with the numbers of
   `validation.md`, and stop. Remind the maintainer to commit and to write the merge message (the line that closes this spec's own issue is the maintainer's; the file edits carry none).
 
 **Checkpoint**: documented, registry narrowed, validated on macOS and Linux; waiting for the maintainer.

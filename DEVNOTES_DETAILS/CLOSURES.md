@@ -220,6 +220,31 @@ trees come from `table->build`, `Ci` is 0 and `Oi` is `Os`.
 section 15.8: the shader attached to the primitive), although that Surface does not run. In the full pass `shade()` prepares the slot
 Surface's locals for the message and runs the substitute with its own (`Closure_Bxdf_MessagePassing`).
 
+## Connected Bxdf parameters (spec 034)
+
+A `Bxdf` statement takes `reference` parameters (`Bxdf "plastic" "reference float Kd" ["a:f"] "reference color specularcolor" ["c:c"]`: `RIB_GUIDE.md`, the nodes are `Pattern`
+statements). Bxdf interface version 1.1.0 is what makes it possible, and nothing else of the interface moves (`OrBxdfParam` and `OrBxdfPoint` keep their layout):
+
+- **The table.** `src/libshader/closures/bxdfAbi.h` appends two members after `build`, read only when `header.structSize` covers them (`offsetof(OrBxdfTable, buildPoint) + sizeof(buildPoint)`):
+  `connectable`, `numParams` bytes or NULL (0 the parameter cannot be connected, 1 it can, 2 it can and its minimum is exclusive), and `buildPoint`, which is `build` with this point's values (one entry
+  per parameter in table order, typed and range-handled by the host, never NULL). A 1.0.0 table keeps working and takes literals only; a connection to it is a `CODE_INCAPABLE` error ("cannot be
+  connected"), as it is for a table with no `buildPoint`, a parameter with `connectable` 0 and an `OR_BXDF_INT` or `OR_BXDF_STRING` parameter, whatever `connectable` says. The registry accepts a table that ends after `build`.
+  The four built-ins (`src/libshader/closures/builtinBxdfs.cpp`) say 1 for every float and colour parameter and 2 for `dielectric`'s `ior`; each `buildPoint` assembles the same private data from `values`
+  and calls the same lobe function as `build`, so equal values give bit-identical trees.
+- **The instance.** `CBxdfInstance` (`src/libshader/closures/bxdfInstance.h`) holds `network` (the nodes the connections read; null without references), `connections` (`SBxdfConnection`: the table parameter,
+  the source layer and output, `exclusiveMin`, the per-frame `warnKey`) and its own copies of what the statement said (`numbers`, `strings`, `stringPointers`, `values`: the RIB parser's arena is rewound after
+  every statement). `buildBxdfNetwork` (`src/libshader/shading/shaderGroup.cpp`) checks the references against the table and assembles the network; `RiBxdfV` (`src/ri/render/rendererContext.cpp`)
+  never takes an instance key.
+- **The step.** `runBxdfStep` (`src/libshader/closures/closureStep.cpp`) runs the network once per batch, then builds each point's tree from that point's values: a connected value is clamped per channel to
+  `[minValue, maxValue]` as a literal is, **`ior` included** (a literal below its range refuses the statement; a connected one clamps per point and the frame is never refused), a value at or below an exclusive
+  minimum becomes `nextafterf(minValue, +inf)` (a connected `dielectric` `ior` at or below 0 becomes `nextafterf(0, 1)`; `create` still refuses a literal 0), and one `CODE_RANGE` warning per (Bxdf,
+  parameter) per frame names the first value that moved. A Bxdf with no connection calls `build`, as before. A connected colour is used exactly as the node computed it: `ColorSamples` converts RIB literals only.
+  A tree with a zero weight has no lobe there (`closureFlatten` drops it).
+- **No consumer, no node.** The network's `usedParameters` join the batch's only while a closure consumer is installed (`usedShaderParameters()`, `src/libshader/shading/shaderParameters.cpp`), and
+  `planSurfaceStep` is unchanged: with no consumer IR-026's substitute surface renders, the nodes never run, and the image, the used parameters and the frame's "static for shading" decision are those of the same
+  scene without the references. The nodes run behind the lighting gate whatever the mode: their own light loops see no light.
+- **Tests.** `ctest -L networks` (`tests/networks/test_bxdf_trees.cpp`, `test_bxdf_clamp.cpp`, `test_bxdf_refusals.cpp`, `test_bxdf_ir026.cpp`), `Bxdf_Layout` and `Bxdf_Registry_*` (`tests/closures/`).
+
 ## Decisions implemented, and what is left
 
 Implemented: D13 to D19 (the closure data model, its registry, the shared BSDF math), D22 (the version moves independently) and part of
