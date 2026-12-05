@@ -31,6 +31,8 @@
 
 namespace libshader {
 
+    // The union over every layer of every slot's group (spec 034, FR-016, FR-017): requiredParameters() of a CShaderGroup is its terminal's and its network's, so
+    // a node that reads P, s or dPdu makes the batch compute it though the terminal never does. The single-instance precondition of spec 025 is closed.
     unsigned int usedShaderParameters(const CAttributes &attributes) {
         unsigned int used = 0;
 
@@ -63,6 +65,8 @@ namespace libshader {
         return used;
     }
 
+    // A primitive variable binds to the TERMINAL's parameters only (spec 034, O-1): a CShaderGroup aliases its terminal's parameter list, so this loop
+    // reaches the terminal of a group and never a node's own parameters. The connection copy of the network then runs after the dispatch and wins over it.
     CVariable *findShaderParameter(const CAttributes &attributes, const char *name) {
         CVariable *cParameter;
 

@@ -58,13 +58,14 @@ lazy at the group level). A Bxdf's network is assembled the same way with `T = n
 
 ## Run (`libshader::groupPrepare`/`groupExecute`, `CShaderGroup`, `CShadingContext::runShaderNetwork`)
 
-`groupPrepare(group)` returns the terminal's locals (`CShaderGroup::prepare` forwards). `groupExecute(group, locals)` calls `CShaderGroup::execute`:
+`groupPrepare(group)` returns the terminal's locals (`CShaderGroup::prepare` forwards); `groupRefreshMovingDefaults(group, ...)` reaches the terminal the same way. `groupExecute(group, locals)` calls `CShaderGroup::execute`:
 
 ```text
 runShaderNetwork(network, terminalLocals):            // returns nodeLocals
     saved = (ss->currentShaderInstance, ss->currentLocals)   // restored on every exit: the backends set both and restore neither
     n0 = numRealVertices; nv = numVertices
     nodeLocals[i] = layers[i]->prepare(shaderStateMemory, varying, n0)         // defaults copied for 3 * n0 vertices
+    for i in order: layers[i]->refreshMovingDefaults(nodeLocals[i], nv, ss->shutterFraction)   // GitHub #285 (amended 2026-12-05 at implement, F7: #285 moving defaults)
     for i in order:
         composite = copy of ss->varying; for g in the standard-global list: composite[g] = scratch copy of varying[g] (data-model.md)
         swap ss->varying = composite
@@ -78,6 +79,7 @@ runShaderNetwork(network, terminalLocals):            // returns nodeLocals
 then CShaderGroup::execute calls terminal->execute(context, locals)
 ```
 
+- A node's defaults written in a moving named space follow the shutter like a plain shader's (GitHub #285, services 2.8.0) (amended 2026-12-05 at implement, F7: #285 moving defaults): `shade()`'s refresh reaches the terminal through `CShaderGroup::refreshMovingDefaults` (it forwards to the terminal: the base body is a no-op, so the override is required), and the node layers, whose locals exist only inside `runShaderNetwork`, are refreshed there with the state's `numVertices` and `shutterFraction` (read from the state, not from the composite varying), each by its own backend; a connection copy then overwrites a connected parameter as it overwrites a default. No new API, no services step.
 - Every layer runs over every vertex of the batch, the derivative vertices of a ray hit included (US2.5): `nv` is the state's current count.
 - The composite (R3: a fixed list of the standard globals a surface shader can name, copied for every node) makes every global write of a node invisible to the batch, to the other nodes and to the terminal: `Ci`, `Oi`, `N`, `P`, ... are not results (FR-007, A10).
 - `LightingGate` saves and restores the previous `lightingSuppressed` (it moves to `shading.h`; `closureStep.cpp` uses the same class). With it closed, `illuminance`

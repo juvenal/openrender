@@ -365,3 +365,131 @@ the same 14 scenes exit 255 (the 14 of spec 054's baseline; the `lightglobals-*`
 - **Swap gate lowered (maintainer decision, relayed by the coordinator, 2026-12-05).** The Mac swap gate is **512 MB free** for every job until the end of round 4 (it was 1 GiB). `build/p2-gate.sh` takes the reading
   itself (`sysctl vm.swapusage`, once a minute, up to 20 minutes, then it refuses with exit 99), because spec 054's `swapcheck.sh` refuses a threshold below 1024 and is not edited. Every Phase 3 job after the decision went
   through it at 512 MB; the readings are in `build/p2-red/swap-readings.txt`. Before it, the 1 GiB gate refused three of this phase's jobs after the full 20-minute wait (free swap 770 to 900 MB).
+
+## 13. F7: refreshing a node layer's moving defaults (proposal of 2026-12-05, written before any Phase 4 code; awaiting the maintainer's decision)
+
+**Finding.** #285 (services 2.8.0) marks an instance whose bind-time init answered a second (shutter-close) key (`CProgrammableShaderInstance::movingDefaults`) and, after `complete()`, `shade()` calls
+`libshader::groupRefreshMovingDefaults(group, locals, numVertices, ss->shutterFraction)` for the surface, the displacement, the atmosphere and the message-passing surface, and `iterateLights` calls
+`light->refreshMovingDefaults(...)`. The call re-runs the instance's own backend init (`IShaderBackend::initialiseAt`, `SInitRerun`) at each distinct shutter fraction and overwrites its varying defaults per point
+(a uniform one at the first point's time; a parameter a RIB statement set, and every string, are left alone). A default written in a named space (`point "world" (0,0,0)`) therefore follows the space.
+
+A Phase 4 group has two kinds of layer, and the plan covers neither:
+
+1. **The terminal.** `shade()`'s five existing calls reach it through `CShaderGroup`. contracts/shader-group.md says "every virtual delegates to the terminal except `execute()` and `requiredParameters()`", but
+   `refreshMovingDefaults` is a virtual added after that sentence was written, and `CShaderInstance`'s base body is a **no-op**: a facade that forgets to override it silently gives the terminal no refresh, with
+   no compile error and no diagnostic. So the override is a task of its own.
+2. **The node layers.** Their locals do not exist when `shade()` runs its refresh: `runShaderNetwork` allocates them (`layers[i]->prepare(shaderStateMemory, varying, n0)`) inside `execute()`, after `shade()`'s refresh
+   block. Nothing in `shade()` can refresh them. Without a change, a node whose default is written in a moving named space reads the shutter-open value for every point while the same default on a plain
+   Surface is correct: the network would render differently from the single shader it is supposed to equal (US2, SC-001's equalities, the intent of #285).
+
+**Proposal (no new API, no services step, `kRendererServicesVersion` stays 2.8.0, `shade()`'s call sites untouched per K-7).**
+
+- **What.** Each layer of the network, terminal included, gets exactly the refresh a plain instance gets: `layer->refreshMovingDefaults(locals, count, fraction)`, the same virtual `groupRefreshMovingDefaults` forwards to.
+  Nothing new is computed: the node's `movingDefaults` flag is set by `ShadingSystem::bind()`'s init when the Pattern statement binds it (each node is a `CProgrammableShaderInstance` made by `bind()`, so it carries its own flag, its
+  own `setByStatement` from `setParameters()`, and its own backend: a `.rslo` node and a `.slo` terminal each re-run their own init).
+- **Where, the terminal.** `CShaderGroup::refreshMovingDefaults` (T064) is `terminal->refreshMovingDefaults(...)`. `groupRefreshMovingDefaults(group, ...)` is then correct for a group with no change to
+  `shaderGroup.cpp`'s free function: it forwards to the instance, which for a group is the facade. The contract's list of delegating virtuals gains `refreshMovingDefaults` and `getParameterShape`'s neighbours are re-read for
+  the same omission (T067 reads the other virtuals added since spec 033).
+- **Where, the nodes.** In `runShaderNetwork` (T065), right after the loop that prepares `nodeLocals[i]` and before the first layer executes (the connection copies, which run after each layer, then overwrite a refreshed value
+  of a parameter that is connected, as they overwrite a default today):
+
+  ```text
+  for i in order:  layers[i]->refreshMovingDefaults(nodeLocals[i], nv, ss->shutterFraction)
+  ```
+
+  with `nv` = the state's current `numVertices` (the count after derivative expansion: it is what `shade()` passes, `complete()` fills `shutterFraction` for it, and `prepare(..., n0)` sized the locals for `3 * n0`),
+  and `ss->shutterFraction` read from the **state**, not from the composite varying (a node that writes `time` writes the composite's scratch copy; `shutterFraction` is either the batch's own `time` buffer or `complete()`'s copy,
+  both outside what a node can write). A null `shutterFraction` (a state that was not completed: the imager, which holds no group) and a batch whose points are all at fraction 0 (every point of a frame static for shading) return
+  at once, as for a plain instance; an instance with `movingDefaults` false returns before looking at anything. A node that never runs (US6, unread) is never refreshed. The Bxdf path (Phase 5) calls the same
+  `runShaderNetwork`, so its nodes are covered with no further edit.
+- **Safety.** The refresh writes only the node's locals and a scratch buffer of the call, reads the instance's immutable fields, and each backend's re-run is thread-safe by #285's contract (rslo: a `thread_local` arena;
+  slo: the active context is cleared for its duration and restored, which also covers a `shade()` that runs inside a JIT function). A shared node (two consumers, two objects, two threads) is therefore safe.
+- **Cost.** A scene with no moving named space: one virtual call returning on a flag per layer per batch. No change at all for a binding with no reference (the plain instance's path).
+- **Not needed.** Lights, Interior, Exterior, Imager and Atmosphere take no group (FR-013): `iterateLights` and the volume step are unchanged. `displaceOnly` with message passing prepares the surface's group without running it:
+  the terminal's facade refresh is the existing call, no node runs, nothing to refresh.
+
+**Tests (red first, in the T054 to T062 block; the scenes come from `gen_scenes.py`, the checker is `test_pixel_probe` as for `ShutterSpaceDefault_*`, tolerance 0.2 as theirs).** The scenes copy
+`tests/cellshading/scenes/space-default-{object,camera}-*.rib` (a one-pixel orthographic frame, the transform or camera motion before the `Surface`), with the `Pattern` placed exactly where the `Surface` was so the node's "shader" space
+is the same space, and a new node shader `tests/networks/shaders/nw_space_default.sl` (`varying point Pobject/Pshader/Pworld = point "<space>" (0,0,0); output varying color c = color(Pobject[0] + 10, Pshader[0] + 10, Pworld[0] + 10)`)
+feeding `nw_surface_c`'s `Kd`. The expected pixel is `ShutterSpaceDefault_*`'s, because the quantity and the frame are the same: object motion (10, 11, 10), camera motion (10, 9, 9) (R is the "object" default: #292 leaves it at 10;
+if a node differs there, that is a stop-and-report).
+
+| Test | Count | What it proves |
+|---|---|---|
+| `NetworkShutterSpace_node_{object,camera}_{reyes-cells,reyes-hits,raytrace-cells,raytrace-hits}_{rslo,slo}` | 16 | a node's default in a moving named space follows the shutter, every camera hider and mode, both formats |
+| `NetworkShutterSpace_terminal_camera_{4 modes}_{rslo,slo}` | 8 | the terminal's own defaults still refresh through the facade (`terminal` = `nw_space_default_surface`, fed by an unrelated `nw_s` node on a dummy parameter); red if `CShaderGroup` forgets the override |
+| `NetworkShutterSpace_mixed_camera_{reyes-cells,raytrace-hits}_{rslo-node-slo-terminal,slo-node-rslo-terminal}` | 4 | each layer re-runs its own backend's init |
+
+28 tests, label `networks;shading_parity;visual` (the `cellshading` label stays #285's). The everyday set grows by 28, the determinism sweep is unchanged (these are probes, not sweep entries).
+
+**Red evidence, in two steps (both predicted here; each counts as approved if it comes out exactly so).**
+1. On the starting code every one of the 28 fails because the Pattern with a reference is refused (interim `CODE_INCAPABLE`: no image, or the plain default surface).
+2. After the group, `runShaderNetwork` and the facade exist (T063 to T066) but **before** the node refresh line is added, the 16 node tests and the 4 mixed tests fail by the value alone: G and B read the shutter-open default
+   (about 10 where the closed form says 9 or 11, by `ShutterSpaceDefault_*`'s own unfixed readings), the 8 terminal tests pass (the facade delegates). Then the one `runShaderNetwork` loop above turns them green. If instead the 8
+   terminal tests are red at step 2, the facade did not delegate: fix that first.
+
+**Edits this proposal asks the maintainer to approve (documents only until then; no code, no tasks.md edit beyond marks):**
+(a) contracts/shader-group.md "Run" pseudo-code gets the refresh loop and its Facade list gains `refreshMovingDefaults`; data-model.md's `CShaderGroup` table the same; (b) tasks.md: T054 gets the 28 scenes (`gen_scenes.py`) and the
+shader `nw_space_default.sl`, T055 the registration, T064 the facade override, T065 the loop, T062's expected-red list the `NetworkShutterSpace_` prefix and T067 the "read the virtuals added since spec 033" sentence; the test
+inventory line `about 95` becomes about 123. (c) Nothing else of the spec moves: no FR, no threshold, no reference.
+
+**Alternative considered and rejected:** refreshing a node's defaults at `groupPrepare` time. The node locals do not exist then (they are allocated per batch inside `runShaderNetwork`), and making them exist earlier would
+allocate every layer's locals for batches that never run the network (a displaceOnly pass with message passing).
+
+**Decision (maintainer, relayed by the coordinator, 2026-12-05): approved in full.** Design as proposed (the facade forwards `refreshMovingDefaults` to the terminal; the node-layer refresh loop in `runShaderNetwork`), the document edits (a) and (b) with a dated note on each, and all 28 `NetworkShutterSpace_*` tests. Stop rule: if a node's R channel differs from a plain Surface's, stop and report, do not adjust it. Build and test jobs need no further approval (standing authorization through `cpujob` with the 512 MB swap gate in the same command).
+
+## 14. Phase 4 evidence
+
+### Phase 4 red evidence on the starting code (T062; configure `-DOPENRENDER_034_RED_TESTS=ON`, `cpujob s034-p4-cfg`, then jobs through `build/p2-gate.sh` at the 512 MB gate; logs in `build/p4/`)
+
+Built alone (`build/p4/red-build.sh`, `s034-p4-red-b`): the four in-process executables do not compile on the starting code, as predicted:
+
+| Executable | Tests it carries | First error |
+|---|---|---|
+| `test_assembly` | 13 (`Network_Assembly_*`, `Network_Identity_*`, `Network_Conversion_*`, `Network_Container_*`, `Network_Scope_*`) | `test_assembly.cpp:29:10: fatal error: 'shaderNetwork.h' file not found` |
+| `test_lazy` | 3 (`Network_Lazy_*`) | `test_lazy.cpp:38:9: error: use of undeclared identifier 'setNetworkRunObserver'` |
+| `test_isolation` | 2 (`Network_Gate_Nesting`, `Network_Isolation_GlobalTable`) | `test_isolation.cpp:17:10: fatal error: 'shaderNetwork.h' file not found` |
+| `test_hooks` | 5 (`Network_UsedParameters_Union`, `_StaticForShading_Time`, `_PrimvarsBindTerminal`, `_MessagesReadTerminal`, `_SitesTakeGroup`) | `test_hooks.cpp:29:10: fatal error: 'shaderNetwork.h' file not found` |
+
+approved: as predicted. (A test-authoring defect of mine, found in the same log and fixed before the run below: `getName()` is not `const`, in `test_lazy.cpp:31` and `test_assembly.cpp`.)
+
+The scene tests (`cpujob s034-p4-red-run ctest -R '^(NetworkProbe_|Network_Formats_|Network_Isolation_GlobalList|Network_Isolation_EveryGlobal|Network_Isolation_LightsAndGI|Network_Random_|Network_ThreadIdentity_|Network_PrimvarsBindTerminal_|NetworkShutterSpace_|Network_NoReferenceIsPlainInstance)' -j4`, `build/p4/red-run.log`): **71 tests, 68 failed, 3 passed**.
+Every failure is the interim refusal, `RiSurface "<name>": shader networks are not available yet (spec 034, Phase 4) ...` followed by `orender failed with exit code 65280` (the scene exits 255): approved: as predicted.
+Counts of the 68: `NetworkProbe_` 25 (chain2, chain3, fanout, twooutput, broadcast on three hiders = 15, deriv 4, isolation 3, displace 3), `Network_Formats_` 6, `Network_Isolation_EveryGlobal` and `_LightsAndGI` 2, `Network_Random_Identity` and `_IdentityMovesBefore` 2,
+`Network_ThreadIdentity_` 3, `Network_PrimvarsBindTerminal_ConnectionWins` and `_NodeKeeps` 2, `NetworkShutterSpace_` 28 (16 node, 8 terminal, 4 mixed).
+The 3 that passed, all characterisations or static guards with no behaviour to be red (the brief's rule "a red test that passes" is reported for each, none is a defect of the tests):
+`Network_NoReferenceIsPlainInstance` (T057: green on arrival, by design), `Network_PrimvarsBindTerminal_Live` (the control of the primitive-variable probes: a primitive variable `Kd` reaches an unconnected `Kd`, which must be live today) and
+`Network_Isolation_GlobalList` (a cmake check that the two isolation shaders name every global of the compiler's list: a text guard, the compiler's 25 non-light globals, green on arrival).
+
+### Phase 4 red evidence, step 2 of the F7 prediction (T062; the group, `runShaderNetwork` and the facade built, the node refresh loop NOT yet added)
+
+`cpujob s034-p4-t1 ctest -L networks -j4` (`build/p4/step2-run.log`, 152 tests): of the 28 `NetworkShutterSpace_*` tests the **16 `node` and the 4 `mixed` fail by value alone and the 8 `terminal` pass**, exactly the two-step prediction of section 13:
+no `orender failed`, every failing image reads the shutter-open default. Object motion, the 8 `node_object_*` tests: `channel 0: got 10, want 10; channel 1: got 10, want 11  FAIL; channel 2: got 10, want 10` (R equal to a plain Surface's: the #292 stop rule did not trigger).
+Camera motion, the 8 `node_camera_*` and the 4 `mixed_*` tests: `channel 0: got 10, want 10; channel 1: got 10, want 9  FAIL; channel 2: got 10, want 9  FAIL`. The 8 `terminal_camera_*` tests passed, so the facade's `refreshMovingDefaults` forwards to the terminal.
+**approved: as predicted.** Then the one `runShaderNetwork` loop (`layer->refreshMovingDefaults(nodeLocals[i], numVertices, ss->shutterFraction)`) was added (see the green record below).
+
+### Phase 4 green and the other results (T063 to T072; configure OFF, every macOS job through `build/p2-gate.sh` at the 512 MB gate, readings in `build/p2-red/swap-readings.txt`)
+
+What was built: `shaderNetwork.{h,cpp}` (`CShaderNetwork`, `SEdge`, `SConnection`, `kTerminal`, the standard-global table `standardGlobals()` P to DPDTIME as the renderer declares them); `CShaderGroup` and the builder's `end()`/`assemble()` in `shaderGroup.{h,cpp}` (the interim refusal and its text removed;
+`terminalOf`, `setNetworkRunObserver`); `CShadingContext::runShaderNetwork` and the nesting-safe `LightingGate` in `shading.{h,cpp}`; `closureStep.cpp` asks `emitsClosures` and runs `executeClosures` on `terminalOf(surface)` after running the network; the two hook comments (`shaderParameters.cpp`) and the statement comment
+(`rendererContext.cpp`). `kRendererServicesVersion` stays 2.8.0; no `.rslo`/`.slo` format or `op_*` step; `rendererShadingServices.cpp`'s `selectMessageInstance` is a `shaderInstanceOf` `static_cast` that the group's forwarding virtuals serve (read for any cast of a group to a programmable instance: the two in `shading.cpp` act on `ss->currentShaderInstance`, which is a layer or the terminal, never the group): not changed.
+
+Results:
+- `ctest -L networks -j4` (`cpujob s034-p4-t3`, `build/p4/green2-run.log`): 150 of 152 on the first full run after the group worked, the 2 left being my test defects (an object name local to its archive; the per-hit batch is not tripled unless a terminal takes derivatives), fixed; final run with the architecture label (`s034-p4-fin`, `build/p4/final-run.log`): **199 of 199** (152 `networks`, 47 `architecture`).
+- The regression set of T069 plus `networks` and `architecture` (`s034-p4-reg`, `build/p4/reg-run.log`): `shading_system|shading_parity|shading_contract|closures|bxdf|closuremode|link|cellshading|volume|arealight|light_globals|texture_only|state|smallscale|networks|architecture`: **1557 of 1557** passed.
+- T070, the early byte-identity signal (`cpujob s034-p4-oracle python3 -I specs/054-shading-rate-all-hiders/tools/oracle.py --check start-034 --case A --scenes specs/034-pattern-bxdf-networks/oracle/start-scenes.txt --sample 120 --jobs 2`, `build/p4/oracle-run.log`): **120 renders, 0 differing**. The oracle's corpus is the start list, not the directory, so the generated `network-*` scenes are not in the claim.
+- T072, `-L architecture`: 47 of 47; no allowlist line and no `metrics-baseline.txt` line touched; the new `shaderNetwork.{h,cpp}` are classified by their directory.
+- The `nw_*` probes (`NetworkProbe_<probe>_<hider>`, 15, tolerance an absolute 2e-3 per channel, written in `probe_check.cpp`) and the 28 `NetworkShutterSpace_*` tests pass; the measured worst deviations (`ctest -V`, all three hiders): chain2 1.6e-6, chain3, fanout and twooutput 3.2e-6, broadcast 0, against the tolerance 2e-3 (three orders of margin; never widened).
+
+Expectation changes (each mandated by the removal of the interim refusal, T064; no threshold widened, no test disabled): `Network_Refusal_Resolve_Interim` pinned the interim `CODE_INCAPABLE` for the four statements that bind now; it asserts that each binds a group (a Surface float and colour, a Displacement, a Pattern node) with no diagnostic,
+and keeps the Bxdf case (refused until T075). `Network_Refusal_Resolve_Handle`'s last case (a self-reference that resolves to the earlier node) asserted the interim refusal; it asserts the new node is a group over the earlier one. `Network_Keys_RefusedTakesNone` lost its case "valid but interim" (a valid statement is not a refusal; `Network_Identity_OneKeyPerNode`
+covers its key). `ShadingSystem_GroupOneLayer` is unchanged (its Phase 3 form already expected the O-6 behaviour).
+
+Findings of this phase:
+- **F8 (premise of T057, corrected, like the two of Phase 3).** `Network_Scope_SurfaceInObjectBlock` as written (a Surface with references inside `ObjectBegin` resolves its references) cannot be: the parser refuses every Surface inside an object definition, "Bad scope for RiSurface" (`checkAttribute` in `ri.cpp`, RISpec 3.2 section 5.10), with or without references. The test pins that refusal for a Surface with references and for a Pattern;
+  `Network_Scope_InstanceAndArchiveKeepGroup` covers the group an object holds (bound before `ObjectBegin`, kept after the node's scope ended, released with the session). Amended in tasks.md T057 with the dated note.
+- **F9 (a pre-existing JIT quirk found by `Network_Isolation_EveryGlobal`, handled in the scratch copy, not fixed).** The renderer declares `ncomps` (and `dtime`) as `global uniform float`, but the compiler lets a shader read `ncomps` as a varying one (`SLC_FLOAT`, no `SLC_UNIFORM`), and a `.slo` module then reads one value per point from a four-byte buffer: the reads past it return whatever follows
+  the allocation (zero in the real batch by luck, other bytes in a fresh scratch copy: 384 pixels differed by 1.8e-6 in the `.slo` pair only, `.rslo` equal). The scratch copy of a global is therefore sized for `numVertices` points whatever the container and zero-filled past the declared data, which is deterministic and equals what the plain batch reads. The out-of-bounds read of a plain `.slo` shader is
+  the older defect; not filed by this phase (to search the tracker before filing: `gh issue list --search ncomps`).
+- **F10.** `Network_Isolation_GlobalList` and `Network_PrimvarsBindTerminal_Live` passed on the starting code (a static guard of the shader text and the control of the primitive-variable probes): reported with the red evidence, neither is a defect.
+- T071, Linux (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034`, sync 6353 files verified, remote `cpujob -j2`; `free -m` before the test job in `build/p4-lx-free.txt` on the host: 2.2 GB free, 3.2 GB available): build **exit 0, no warning** (`build/p4-lx-build.log`); `ctest -L 'networks|architecture' -j2` **199 of 199** (`build/p4-lx-run.log`).

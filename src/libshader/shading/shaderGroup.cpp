@@ -4,8 +4,9 @@
  * File: shaderGroup.cpp
  *
  * Description:
- *   ShaderGroupBuilder and the group run helpers (spec 033, contracts/shader-group.md). With one layer, which is its own group
- *   (P-Q5), the run helpers make the calls the sites made before: prepare() and execute() of the layer's instance.
+ *   ShaderGroupBuilder, CShaderGroup and the group run helpers (spec 033, spec 034, contracts/shader-group.md). With one layer, which is its own group
+ *   (P-Q5), the run helpers make the calls the sites made before: prepare() and execute() of the layer's instance. With references (spec 034) end()
+ *   assembles a CShaderGroup: the terminal behind the network of the nodes it reads.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -17,7 +18,11 @@
  */
 #include "shaderGroup.h"
 
+#include <assert.h>
 #include <string.h>
+
+#include <atomic>
+#include <memory>
 
 #include "common/diagnostics.h"
 #include "shaderRefs.h"
@@ -60,6 +65,8 @@ namespace openrender::shading {
             return nullptr;
         }
 
+        std::atomic<NetworkRunObserver> g_networkRunObserver{nullptr};
+
     } // namespace
 
     const char *variableTypeName(EVariableType type) {
@@ -91,11 +98,25 @@ namespace openrender::shading {
         }
     }
 
+    CShaderInstance *terminalOf(CShaderInstance *instance) {
+        CShaderGroup *group = dynamic_cast<CShaderGroup *>(instance);
+        return group != nullptr ? group->terminal() : instance;
+    }
+
+    void setNetworkRunObserver(NetworkRunObserver observer) {
+        g_networkRunObserver.store(observer);
+    }
+
+    NetworkRunObserver networkRunObserver() {
+        return g_networkRunObserver.load();
+    }
+
     void ShaderGroupBuilder::begin(const char *statementName, const char *handleName) {
         // A layer an earlier group bound and never ended is dropped, not detached: a light is already in the frame's light list
         // (no extra reference), so releasing it here would leave that entry dangling. The renderer always ends what it begins.
         instance = nullptr;
         staged.clear();
+        resolved.clear();
         statement = statementName != nullptr ? statementName : "";
         handle = handleName != nullptr ? handleName : "";
         failed = Failure::None;
@@ -172,18 +193,11 @@ namespace openrender::shading {
             return false;
         }
         if (!checkReferences(description, request, attributes)) {
+            resolved.clear();
             failed = Failure::Refused;
             return false;
         }
-        if (!staged.empty()) {
-            // Every check passed, but the group that would hold the connections exists only from Phase 4: refuse rather than drop a connection
-            error(CODE_INCAPABLE, "%s: shader networks are not available yet (spec 034, Phase 4); the references of this statement check out but nothing can assemble them, the statement is refused\n",
-                  where(request).c_str());
-            failed = Failure::Refused;
-            return false;
-        }
-
-        // A node with no reference: bound as any shader is, with its one key
+        // A node, or a statement whose references all checked out: bound as any shader is, with its one key (the references are assembled by end())
         CShaderInstance *layer = system.bind(request, attributes, xform, host);
         if (layer == nullptr) {
             failed = Failure::NotBound;
@@ -215,6 +229,7 @@ namespace openrender::shading {
     // Rows 6 to 13 of contracts/reference-parameters.md, in order, for each staged reference in statement order: the first failure is the one reported
     bool ShaderGroupBuilder::checkReferences(const CShader *description, const ShaderRequest &request, CAttributes *attributes) {
         const std::string at = where(request);
+        resolved.clear();
         for (const SStagedReference &r : staged) {
             // 6: the handle resolves in this block now (a forward reference, a closed scope and a cycle all fail here)
             const ShaderGroupRef *entry = attributes->patterns.lookup(r.handle.c_str());
@@ -291,8 +306,10 @@ namespace openrender::shading {
             if (output->container != CONTAINER_UNIFORM && parameter->container == CONTAINER_UNIFORM) {
                 error(CODE_BADTOKEN, "%s: output \"%s\" of \"%s\" is varying; parameter \"%s\" of \"%s\" is uniform and must be declared varying to be connected\n", at.c_str(),
                       r.output.c_str(), r.handle.c_str(), r.parameter.c_str(), request.name);
+                resolved.clear();
                 return false;
             }
+            resolved.push_back({source, output, r.parameter, output->type != parameter->type ? SEdge::Pair::ColorPointLike : SEdge::Pair::Exact});
         }
         return true;
     }
@@ -300,8 +317,48 @@ namespace openrender::shading {
     CShaderInstance *ShaderGroupBuilder::end() {
         CShaderInstance *group = instance;
         instance = nullptr; // handed to the caller with its one reference
+        std::vector<SResolvedReference> references;
+        references.swap(resolved);
         staged.clear();
-        return group;
+        if (group == nullptr || references.empty())
+            return group; // no reference: the plain instance, as in spec 033
+        return assemble(group, references);
+    }
+
+    // contracts/shader-group.md "Assembly": the transitive closure of the referenced nodes, depth first in statement order, each instance once; the edges
+    // deduplicated; the group takes over the terminal's reference
+    CShaderInstance *ShaderGroupBuilder::assemble(CShaderInstance *terminal, const std::vector<SResolvedReference> &references) {
+        std::vector<CShaderInstance *> layers;
+        std::vector<SEdge> edges;
+        auto addLayer = [&layers](CShaderInstance *layer) {
+            for (const CShaderInstance *l : layers)
+                if (l == layer)
+                    return;
+            layers.push_back(layer);
+        };
+        auto addEdge = [&edges](const SEdge &edge) {
+            for (const SEdge &e : edges)
+                if (e == edge)
+                    return;
+            edges.push_back(edge);
+        };
+        for (const SResolvedReference &r : references) {
+            if (CShaderGroup *node = dynamic_cast<CShaderGroup *>(r.source)) {
+                // a node that is itself a group: its layers are already in dependency order, its edges are copied as they are (endpoints are instances), and its
+                // own terminal becomes an ordinary layer of this network
+                for (CShaderInstance *layer : node->network().layers)
+                    addLayer(layer);
+                for (const SEdge &e : node->network().edges)
+                    addEdge(e);
+                addLayer(node->terminal());
+            }
+            else
+                addLayer(r.source);
+            CShaderInstance *const source = terminalOf(r.source);
+            addEdge({source, r.output, terminal, findParameter(terminal->parameters, r.parameter.c_str()), r.pair});
+        }
+        auto network = std::make_shared<const CShaderNetwork>(terminal, std::move(layers), std::move(edges));
+        return new CShaderGroup(terminal, std::move(network));
     }
 
 } // namespace openrender::shading
@@ -321,3 +378,31 @@ namespace libshader {
     }
 
 } // namespace libshader
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShaderGroup
+// Description			:	The terminal behind its network (spec 034, R1)
+// Comments				:	The group is the terminal's identity: it copies the terminal's flags, data and instance key, aliases its parameter list and shares its
+//							transform, and takes no key of its own. It counts as one more shader instance, as any instance does.
+CShaderGroup::CShaderGroup(CShaderInstance *terminal, std::shared_ptr<const openrender::shading::CShaderNetwork> network)
+    : CShaderInstance(nullptr, terminal->xform), terminalInstance(terminal), networkOf(std::move(network)) {
+    flags = terminal->flags;
+    data = terminal->data;
+    instanceKey = terminal->instanceKey;
+    parameters = terminal->parameters; // aliased, not owned: a primitive variable, a message and shadername() reach the terminal (O-1, FR-018)
+}
+
+CShaderGroup::~CShaderGroup() {
+    parameters = nullptr;
+    networkOf.reset(); // releases the layers it holds before the terminal goes
+    terminalInstance->detach();
+}
+
+void CShaderGroup::illuminate(CShadingContext *, float **) {
+    assert(false && "a light never has references (FR-013)");
+}
+
+void CShaderGroup::execute(CShadingContext *context, float **locals) {
+    context->runShaderNetwork(*networkOf, locals);
+    terminalInstance->execute(context, locals);
+}

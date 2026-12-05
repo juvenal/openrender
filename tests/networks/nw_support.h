@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -179,6 +180,53 @@ namespace nwt {
         NW_CHECK(r.nextKey == control.nextKey);                // the key sequence of the following statements is unchanged
         NW_CHECK(r.nodes == control.nodes);                    // no node was defined
         NW_CHECK(!r.handleDefined);
+    }
+
+    // ---- whole frames (Phase 4): one session that reads a complete frame (the statements, WorldBegin, WorldEnd) through the archive reader ----------------
+
+    // The text of one frame: the options, a 32 x 32 orthographic camera over the unit square at z = 2, and `world` between WorldBegin and WorldEnd. `hider` is
+    // "reyes", "zbuffer", "raytrace" or "raytrace-hits" (the raytrace hider shading each camera hit per hit, the derivative-vertices path); `format` is
+    // "rslo", "slo" or "" (the scene's own choice)
+    inline std::string frameText(const std::string &hider, const std::string &display, const std::string &world, const std::string &format = "rslo",
+                                 const std::string &beforeWorld = "") {
+        std::string t = "version 3.03\n";
+        if (!format.empty())
+            t += "Option \"shaderformat\" \"default\" [\"" + format + "\"]\n";
+        if (hider == "raytrace-hits")
+            t += "Option \"shadingrate\" \"string camerahits\" [\"hits\"]\nHider \"raytrace\" \"jitter\" [0]\n";
+        else if (hider == "raytrace")
+            t += "Option \"shadingrate\" \"string camerahits\" [\"cells\"]\nHider \"raytrace\" \"jitter\" [0]\n";
+        else
+            t += "Hider \"" + hider + "\" \"jitter\" [0]\n";
+        t += "Display \"" + display + "\" \"file\" \"rgba\"\nFormat 32 32 1\nPixelSamples 1 1\nPixelFilter \"box\" 1 1\nShadingRate 0.25\n";
+        t += "Quantize \"rgba\" 0 0 0 0\nProjection \"orthographic\"\nScreenWindow 0 1 0 1\nClipping 0.1 100\n" + beforeWorld;
+        t += "WorldBegin\n" + world + "WorldEnd\n";
+        return t;
+    }
+
+    // Renders `text` (a complete frame) with `threads` render threads in a session of its own; the diagnostics are captured
+    inline void renderFrame(const std::string &text, int threads = 1) {
+        diags().clear();
+        {
+            std::ofstream f("nw_frame.rib");
+            f << text;
+        }
+        RiBegin(RI_NULL);
+        RiErrorHandler(capture);
+        RiOption(RI_LIMITS, RI_NUMTHREADS, &threads, RI_NULL);
+        RiReadArchive(const_cast<RtString>("nw_frame.rib"), nullptr, RI_NULL);
+        RiEnd();
+        unlink("nw_frame.rib");
+    }
+
+    // The bytes of a file ("" when it does not exist)
+    inline std::string fileBytes(const char *path) {
+        std::ifstream f(path, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    }
+
+    inline const char *kUnitPatch() {
+        return "  Patch \"bilinear\" \"P\" [0 0 2  1 0 2  0 1 2  1 1 2]\n";
     }
 
 } // namespace nwt

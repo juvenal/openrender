@@ -29,6 +29,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 OUT_RIB = os.path.join(ROOT, "examples", "rib", "tests")
+OUT_SPACE = os.path.join(ROOT, "tests", "networks", "scenes")  # the NetworkShutterSpace_ scenes (F7, GitHub #285 through a network)
 
 HIDERS = ["reyes", "zbuffer", "raytrace"]
 FAMILIES = ["chain2", "chain3", "fanout", "twooutput", "displace"]
@@ -143,6 +144,50 @@ def body_deriv_local():
     return block('Surface "nw_surface_local"', FULL)
 
 
+LIGHT = 'LightSource "distantlight" 1 "float intensity" [1] "point from" [0 0 0] "point to" [0 0 1]'
+
+
+def body_every_a():
+    # Network_Isolation_EveryGlobal: nw_writeall (writes every standard global) -> nw_readall (a checksum of every global) -> Kd
+    return block('Pattern "nw_writeall" "a"', 'Pattern "nw_readall" "b" "reference float x" ["a:f"]',
+                 'Surface "nw_surface_f" "reference float Kd" ["b:f"]', FULL)
+
+
+def body_every_b():
+    # the control: nw_readall alone (nw_writeall never ran)
+    return block('Pattern "nw_readall" "b"', 'Surface "nw_surface_f" "reference float Kd" ["b:f"]', FULL)
+
+
+def body_lit_a():
+    # Network_Isolation_LightsAndGI: nw_globals (illuminance, ambient, diffuse, gather, occlusion) -> Kd of a lit terminal
+    return flat(LIGHT, block('Pattern "nw_globals" "g"', 'Surface "nw_surface_lit" "reference float Kd" ["g:f"]', FULL))
+
+
+def body_lit_b():
+    # the control: nw_s (f = s, as nw_globals reports) -> the same lit terminal
+    return flat(LIGHT, block('Pattern "nw_s" "a"', 'Surface "nw_surface_lit" "reference float Kd" ["a:f"]', FULL))
+
+
+def _random_scene(before="", after=""):
+    return flat('Pattern "nw_random" "r"' if not before else [before, 'Pattern "nw_random" "r"'], after if after else [],
+                block('Surface "nw_surface_f" "reference float Kd" ["r:f"]', LEFT),
+                block('Surface "nw_surface_f" "reference float Kd" ["r:f"]', RIGHT))
+
+
+def body_random_a():
+    return _random_scene()
+
+
+def body_random_b():
+    # an unrelated shader added AFTER the node: the node's stream does not move
+    return _random_scene(after='Pattern "nw_s" "z"')
+
+
+def body_random_c():
+    # an unrelated shader added BEFORE the node: its ordinal, and with it the stream, move by design
+    return _random_scene(before='Pattern "nw_s" "z"')
+
+
 def body_mixed():
     # nw_s (rslo) -> nw_scale_slo (slo) -> nw_surface_f (rslo): each statement's format is the attribute in force at it
     return block('Attribute "shade" "shaderformat" ["rslo"]',
@@ -169,6 +214,14 @@ NOTES = {
     "deriv": ["NetworkProbe_Deriv: nw_square -> Kd of nw_surface_deriv, which writes Du(Kd), Dv(Kd) and Deriv(Kd, s) into Ci.",
               "Oracle: network-deriv-local (nw_surface_local, the same expressions over a local s * s): bit for bit."],
     "deriv-local": ["The derivative oracle of network-deriv: nw_surface_local, Du, Dv and Deriv of a local varying float x = s * s."],
+    "every-a": ["Network_Isolation_EveryGlobal: nw_writeall -> nw_readall(x) -> Kd. Expected: bit for bit network-every-b (nw_readall alone)."],
+    "every-b": ["The control of network-every-a: nw_readall alone -> Kd."],
+    "lit-a": ["Network_Isolation_LightsAndGI: nw_globals (light loops, gather, occlusion) -> Kd of nw_surface_lit under a distant light.",
+              "Expected: bit for bit network-lit-b (nw_s -> the same terminal): the node sees no light and leaves the terminal's lights alone."],
+    "lit-b": ["The control of network-lit-a: nw_s -> Kd of nw_surface_lit."],
+    "random-a": ["Network_Random_Identity: one nw_random node (random()) read by two consumers in two objects."],
+    "random-b": ["Network_Random_Identity: network-random-a with an unrelated Pattern added after the node. Expected: bit for bit network-random-a."],
+    "random-c": ["Network_Random_Identity: network-random-a with an unrelated Pattern added before the node (its ordinal moves). Expected: different from network-random-a."],
     "mixed": ["Network_Formats_Mixed: nw_s (rslo) -> nw_scale_slo (slo) -> nw_surface_f (rslo). Expected Ci = 2 s, as chain3."],
 }
 
@@ -176,6 +229,8 @@ BODIES = {
     "chain2": body_chain2, "chain3": body_chain3, "fanout": body_fanout, "twooutput": body_twooutput, "displace": body_displace,
     "displace-local": body_displace_local, "broadcast": body_broadcast, "isolation": body_isolation,
     "deriv": body_deriv, "deriv-local": body_deriv_local, "mixed": body_mixed,
+    "every-a": body_every_a, "every-b": body_every_b, "lit-a": body_lit_a, "lit-b": body_lit_b,
+    "random-a": body_random_a, "random-b": body_random_b, "random-c": body_random_c,
 }
 
 # the sweep and the probes: every family on every camera hider, in both formats; mixed has no -slo twin (its formats are in the scene)
@@ -205,16 +260,90 @@ for fam in ("deriv", "deriv-local"):
 for h in HIDERS:
     add("mixed", h, False)
 
+# the isolation and identity scenes: every hider in .rslo, and reyes in .slo
+for fam in ("every-a", "every-b", "lit-a", "lit-b", "random-a", "random-b", "random-c"):
+    for h in HIDERS:
+        add(fam, h, False)
+    add(fam, "reyes", True)
 
-def main(argv):
-    check = "--check" in argv
-    out = OUT_RIB
-    if "--out" in argv:
-        out = os.path.abspath(argv[argv.index("--out") + 1])
+
+# --- the NetworkShutterSpace_ scenes (F7) ---------------------------------------------------------------------------------------------
+# The frames of tests/cellshading/scenes/space-default-*.rib (GitHub #285): one orthographic pixel covering x in [-1, 1]; a plane (object motion) or
+# the camera (camera motion) sweeps 2 units over the shutter. The Pattern stands where #285's Surface stood, so the "shader" space of the node is the
+# same space and the expected pixels are those of ShutterSpaceDefault_*: object motion (10, 11, 10), camera motion (10, 9, 9).
+SPACE_MODES = ["reyes-cells", "reyes-hits", "raytrace-cells", "raytrace-hits"]
+PLANE = "Polygon \"P\" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]"
+
+
+def space_scene(name, motion, mode, note, body, fmt=None):
+    hider = "reyes" if mode.startswith("reyes") else "raytrace"
+    cells = "cells" if mode.endswith("cells") else "hits"
+    lines = ["##RenderMan RIB-Structure 1.0", HEADER_NOTE]
+    lines += ["# " + n for n in note]
+    lines.append("version 3.03")
+    if fmt is not None:
+        lines.append('Option "shaderformat" "default" ["%s"]' % fmt)
+    lines += ['Option "shadingrate" "string camerahits" ["%s"]' % cells,
+              'Hider "reyes"' if hider == "reyes" else 'Hider "raytrace" "jitter" [0]',
+              "PixelSamples 16 16", 'PixelFilter "box" 1 1', 'Quantize "rgba" 0 0 0 0',
+              'Display "%s.tif" "file" "rgba"' % name, "Format 1 1 1", 'Projection "orthographic"', "Clipping 0.1 100", "Shutter 0 1"]
+    if motion == "camera":
+        lines += ["MotionBegin [0 1]", "  Translate 0 0 5", "  Translate -2 0 5", "MotionEnd"]
+    lines.append("WorldBegin")
+    if motion == "object":
+        lines += ["  Translate 0 0 5", "  MotionBegin [0 1]", "    Translate 0 0 0", "    Translate 2 0 0", "  MotionEnd"]
+    lines += ["  " + b for b in body]
+    lines.append("WorldEnd")
+    return "\n".join(lines) + "\n"
+
+
+SPACE_NOTE = ["F7 (GitHub #285 through a network): %s. Expected pixel (R, G, B) = %s (the time average, as ShutterSpaceDefault_%s)."]
+space_files = {}
+for motion, want in (("object", "(10, 11, 10)"), ("camera", "(10, 9, 9)")):
+    for mode in SPACE_MODES:
+        for fmt in ("rslo", "slo"):
+            name = "space-node-%s-%s-%s" % (motion, mode, fmt)
+            body = ['Pattern "nw_space_default" "n"', 'Surface "nw_surface_c" "reference color Kd" ["n:c"]', PLANE]
+            space_files[name + ".rib"] = space_scene(name, motion, mode, [SPACE_NOTE[0] % ("the node's defaults in object, shader and world space feed Kd", want, motion)], body, fmt)
+for mode in SPACE_MODES:
+    for fmt in ("rslo", "slo"):
+        name = "space-terminal-camera-%s-%s" % (mode, fmt)
+        body = ['Pattern "nw_s" "a"', 'Surface "nw_space_default_surface" "reference float unused" ["a:f"]', PLANE]
+        space_files[name + ".rib"] = space_scene(name, "camera", mode, [SPACE_NOTE[0] % ("the terminal's own defaults, fed by an unrelated node", "(10, 9, 9)", "camera")], body, fmt)
+for mode in ("reyes-cells", "raytrace-hits"):
+    for a, b in (("rslo", "slo"), ("slo", "rslo")):
+        name = "space-mixed-camera-%s-%s-node-%s-terminal" % (mode, a, b)
+        body = ['Attribute "shade" "shaderformat" ["%s"]' % a, 'Pattern "nw_space_default" "n"',
+                'Attribute "shade" "shaderformat" ["%s"]' % b, 'Surface "nw_surface_c" "reference color Kd" ["n:c"]', PLANE]
+        space_files[name + ".rib"] = space_scene(name, "camera", mode, [SPACE_NOTE[0] % ("a %s node feeding a %s terminal: each layer re-runs its own backend's init" % (a, b), "(10, 9, 9)", "camera")], body)
+
+
+# --- the primitive-variable probes (O-1; Network_PrimvarsBindTerminal_*): one pixel, the patch of the other scenes, a primitive variable on it ------------
+def primvar_scene(name, note, body):
+    lines = ["##RenderMan RIB-Structure 1.0", HEADER_NOTE, "# " + note, "version 3.03", 'Hider "reyes" "jitter" [0]', "PixelSamples 1 1", 'PixelFilter "box" 1 1',
+             "ShadingRate 0.25", 'Quantize "rgba" 0 0 0 0', 'Display "%s.tif" "file" "rgba"' % name, "Format 1 1 1", 'Projection "orthographic"',
+             "ScreenWindow 0 1 0 1", "Clipping 0.1 100", "WorldBegin"]
+    lines += ["  " + b for b in body]
+    lines.append("WorldEnd")
+    return "\n".join(lines) + "\n"
+
+
+KD_PRIMVAR = 'Patch "bilinear" "P" [0 0 2  1 0 2  0 1 2  1 1 2] "varying float Kd" [0.9 0.9 0.9 0.9]'
+space_files["primvar-live.rib"] = primvar_scene("primvar-live", "control: a primitive variable Kd of 0.9 reaches an unconnected Kd (expected pixel 0.9).",
+                                                ['Surface "nw_surface_f"', KD_PRIMVAR])
+space_files["primvar-connection-wins.rib"] = primvar_scene(
+    "primvar-connection-wins", "the connection copy runs after the primitive-variable dispatch: Kd is connected to a node's 0.25 and the primitive variable Kd of 0.9 loses (expected pixel 0.25).",
+    ['Pattern "nw_uniform" "u" "uniform float f" [0.25]', 'Surface "nw_surface_f" "reference float Kd" ["u:f"]', KD_PRIMVAR])
+space_files["primvar-node-keeps.rib"] = primvar_scene(
+    "primvar-node-keeps", "O-1: a primitive variable named like a node's parameter (k) does not reach the node: nw_s -> nw_scale(k = 2) -> Kd stays 2 s = 1 at s = 0.5 (expected pixel 1).",
+    ['Pattern "nw_s" "a"', 'Pattern "nw_scale" "b" "uniform float k" [2] "reference float x" ["a:f"]', 'Surface "nw_surface_f" "reference float Kd" ["b:f"]',
+     'Patch "bilinear" "P" [0 0 2  1 0 2  0 1 2  1 1 2] "uniform float k" [100]'])
+
+
+def sync(table, out, check, stale):
     if not check:
         os.makedirs(out, exist_ok=True)
-    stale = []
-    for fname, text in sorted(files.items()):
+    for fname, text in sorted(table.items()):
         path = os.path.join(out, fname)
         old = None
         if os.path.exists(path):
@@ -225,13 +354,26 @@ def main(argv):
             if not check:
                 with open(path, "w") as f:
                     f.write(text)
+
+
+def main(argv):
+    check = "--check" in argv
+    out = OUT_RIB
+    out_space = OUT_SPACE
+    if "--out" in argv:
+        out = os.path.abspath(argv[argv.index("--out") + 1])
+        out_space = os.path.join(out, "space")
+    stale = []
+    sync(files, out, check, stale)
+    sync(space_files, out_space, check, stale)
+    total = len(files) + len(space_files)
     if check:
         if stale:
-            print("gen_scenes.py: %d of %d scene(s) out of date or missing, first: %s" % (len(stale), len(files), stale[0]))
+            print("gen_scenes.py: %d of %d scene(s) out of date or missing, first: %s" % (len(stale), total, stale[0]))
             return 1
-        print("gen_scenes.py: %d scenes match" % len(files))
+        print("gen_scenes.py: %d scenes match" % total)
         return 0
-    print("gen_scenes.py: wrote %d of %d scenes (%d unchanged)" % (len(stale), len(files), len(files) - len(stale)))
+    print("gen_scenes.py: wrote %d of %d scenes (%d unchanged)" % (len(stale), total, total - len(stale)))
     return 0
 
 

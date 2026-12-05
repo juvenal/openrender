@@ -115,6 +115,7 @@ the `.slo` metadata recording a global the shader only writes.
 | `prepare(mem, varying, n)` | `terminal->prepare(mem, varying, n)` (the terminal's own locals) |
 | `requiredParameters()` | `terminal->requiredParameters() | network->usedParameters` |
 | `getParameter`, `getParameterShape`, `getName`, `shaderDescription`, `setParameters` | the terminal's |
+| `refreshMovingDefaults(locals, n, fraction)` | `terminal->refreshMovingDefaults(...)` (amended 2026-12-05 at implement, F7: #285 moving defaults): the base body is a no-op, so a facade that does not override it gives the terminal no refresh; the node layers are refreshed by `runShaderNetwork` |
 | `illuminate` | unreachable (a light never has references): `assert(false)` and nothing |
 | `terminal()` | the terminal instance (`terminalOf()` uses it) |
 
@@ -144,7 +145,7 @@ State: the staged connections (`SStagedReference`: handle, output, destination p
 
 | Member | Notes |
 |---|---|
-| `float ***runShaderNetwork(const CShaderNetwork &, float **terminalLocals)` | allocates node locals from `shaderStateMemory` with `numRealVertices`; per layer: composite varying (the standard-global copy), `LightingGate`, `layer->execute()`, restore, then copy every connection out of that layer into node locals or `terminalLocals` (`destLayer == kTerminal`; null for a Bxdf network); the observer fires once per layer run; saves `currentShaderInstance` and `currentLocals` on entry and restores them on every exit; returns the per-layer locals (valid until `shade()`'s `memEnd`), which `runBxdfStep` reads |
+| `float ***runShaderNetwork(const CShaderNetwork &, float **terminalLocals)` | allocates node locals from `shaderStateMemory` with `numRealVertices`; per layer: composite varying (the standard-global copy), `LightingGate`, `layer->execute()`, restore, then copy every connection out of that layer into node locals or `terminalLocals` (`destLayer == kTerminal`; null for a Bxdf network); the observer fires once per layer run; after preparing the node locals and before the first layer runs, `layer->refreshMovingDefaults(nodeLocals[i], numVertices, shutterFraction)` for every layer (amended 2026-12-05 at implement, F7: #285 moving defaults); saves `currentShaderInstance` and `currentLocals` on entry and restores them on every exit; returns the per-layer locals (valid until `shade()`'s `memEnd`), which `runBxdfStep` reads |
 | `LightingGate` (moved from `closureStep.cpp`) | RAII; saves the previous `lightingSuppressed` and restores it (nesting-safe) |
 
 ### CBxdfInstance (`closures/bxdfInstance.h`, extended)

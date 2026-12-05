@@ -2815,7 +2815,7 @@ void CRendererContext::RiPatternV(const char *name, const char *handle, int n, c
         return;
     }
 
-    // 4. to 7. the split, the builder and its node rules; an interim refusal while no group can hold a reference (Phase 4)
+    // 4. to 7. the split, the builder and its node rules; a node with references is a group (R10)
     CAttributes *attributes = getAttributes(TRUE);
     bool refused = false;
     CShaderInstance *node = getShaderWithReferences("RiPattern", name, handle, openrender::shading::kAnyShaderType, true, n, tokens, params, refused);

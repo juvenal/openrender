@@ -26,6 +26,7 @@
 #include "common/memory.h"
 #include "common/rendererc.h"
 #include "libshader/shading/shader.h"
+#include "libshader/shading/shaderGroup.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shaderBackend.h"
 #include "libshader/shading/shading.h"
@@ -80,8 +81,10 @@ namespace openrender::shading {
         ClosureFrame &reportFrame = frame != nullptr ? const_cast<ClosureFrame &>(*frame) : ClosureFrame::fallback();
 
         // IR-017: a surface that cannot emit closures renders as color
-        const IShaderBackend *backend = surface->shaderDescription()->backend;
-        if (!backend->emitsClosures(*surface)) {
+        // A group of several layers is asked through its terminal, the statement's own shader (spec 034, contracts/shader-group.md "Sites")
+        CShaderInstance *const terminal = terminalOf(surface);
+        const IShaderBackend *backend = terminal->shaderDescription()->backend;
+        if (!backend->emitsClosures(*terminal)) {
             interimSurfaceNotClosureCapable(reportFrame, surface->getName(), effective);
             return plan;
         }
@@ -107,25 +110,6 @@ namespace openrender::shading {
     }
 
     namespace {
-
-        // Opens the lighting gate on every exit from the execution it brackets
-        class LightingGate {
-            public:
-                explicit LightingGate(CShadingState *state, bool close) : state_(state), closed_(close) {
-                    if (closed_)
-                        state_->lightingSuppressed = 1;
-                }
-                ~LightingGate() {
-                    if (closed_)
-                        state_->lightingSuppressed = 0;
-                }
-                LightingGate(const LightingGate &) = delete;
-                LightingGate &operator=(const LightingGate &) = delete;
-
-            private:
-                CShadingState *state_;
-                bool closed_;
-        };
 
         // The batch arena as the allocator a Bxdf's `build` writes through
         void *arenaAllocate(void *context, size_t size, size_t align) {
@@ -182,8 +166,12 @@ namespace openrender::shading {
         }
 
         {
+            // The nodes of a group run first, into the terminal's locals, behind a gate of their own (nesting-safe: the gate this step closes stays closed)
+            if (CShaderGroup *group = dynamic_cast<CShaderGroup *>(surface))
+                context.runShaderNetwork(group->network(), locals);
+            CShaderInstance *const terminal = terminalOf(surface);
             LightingGate gate(state, plan.suppressLighting);
-            surface->shaderDescription()->backend->executeClosures(context, *surface, locals, *plan.builder);
+            terminal->shaderDescription()->backend->executeClosures(context, *terminal, locals, *plan.builder);
         }
 
         // `closures` writes no colour: Ci = 0; Oi stays what the shader wrote (Q-R5)

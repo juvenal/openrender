@@ -52,6 +52,7 @@ set(shading_sources
     shaderParameters.cpp
     shaderPl.cpp
     shaderGroup.cpp
+    shaderNetwork.cpp
     shading.cpp
     shadingSystem.cpp
     situation.cpp

@@ -13,11 +13,14 @@
  *   Declared    Network_Refusal_Resolve_Declared   row 11: the declared type differs from the parameter's
  *   Types       Network_Refusal_Resolve_Types      row 12: float into color and point, point into vector, matrix into color, refused naming both types
  *   Uniform     Network_Refusal_Resolve_Uniform    row 13: a varying output into a uniform parameter ("must be declared varying")
- *   Interim     Network_Refusal_Resolve_Interim    a connection that passes every check is refused with the interim CODE_INCAPABLE, nothing bound or keyed
+ *   Interim     Network_Refusal_Resolve_Interim    a connection that passes every check is accepted since Phase 4 (a group is bound, a node with references is defined); a
+ *                                                  Bxdf with a reference is still refused with the interim CODE_INCAPABLE until Phase 5 (amended 2026-12-05 at implement,
+ *                                                  T064: the interim refusal of the other three statements is removed)
  *
  * Red on the starting code: the core does not check a reference (Surface and Displacement pass the parameter on, Pattern is ignored).
  */
 #include "nw_support.h"
+#include "shaderGroup.h"
 
 using namespace nwt;
 
@@ -55,8 +58,8 @@ namespace {
         // US4.7, a cycle with no earlier node: unresolved, never a separate error (the statement is refused: nothing defined, no key)
         expectRefused("self reference", "", "Pattern \"nw_scale\" \"a\" \"reference float x\" [\"a:f\"]\n",
                       "no pattern node \"a\" is defined in this scope at this statement", RIE_BADHANDLE, "a");
-        // with an earlier node of that handle the reference resolves to the EARLIER node, never to itself: every check passes, so the statement meets the
-        // interim refusal of this phase, and the earlier node is still the one defined
+        // with an earlier node of that handle the reference resolves to the EARLIER node, never to itself: every check passes, the statement defines a node
+        // that is a group over the earlier one, and replaces the entry (amended 2026-12-05 at implement, T064: this case pinned the interim refusal of Phase 3)
         {
             Session s;
             RiPattern("nw_s", "a", RI_NULL);
@@ -64,8 +67,10 @@ namespace {
             diags().clear();
             s.rib("Pattern \"nw_scale\" \"a\" \"reference float x\" [\"a:f\"]\n");
             NW_CHECK(!has(diags(), "no pattern node"));
-            NW_CHECK(countCode(diags(), RIE_INCAPABLE) == 1);
-            NW_CHECK(node("a") == earlier && earlier != nullptr);
+            NW_CHECK(diags().empty());
+            CShaderGroup *later = dynamic_cast<CShaderGroup *>(node("a"));
+            NW_CHECK(earlier != nullptr && later != nullptr);
+            NW_CHECK(later != nullptr && later->network().layers.size() == 1 && later->network().layers[0] == earlier);
         }
     }
 
@@ -111,11 +116,40 @@ namespace {
     }
 
     void sectionInterim() {
-        // a valid connection (a float output into a varying float parameter) passes rows 6 to 13 and is refused only because no group exists yet
-        surface("valid, float", kNodes, "\"reference float Kd\" [\"a:f\"]", "not available yet", RIE_INCAPABLE);
-        surface("valid, color", kNodes, "\"reference color Kd\" [\"c:c\"]", "not available yet", RIE_INCAPABLE, "nw_surface_c");
-        expectRefused("valid, displacement", kNodes, "Displacement \"nw_displace\" \"reference float amount\" [\"a:f\"]\n", "not available yet", RIE_INCAPABLE);
-        expectRefused("valid, pattern", kNodes, "Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"a:f\"]\n", "not available yet", RIE_INCAPABLE, "n1");
+        // a valid connection passes rows 6 to 13 and binds a group (Phase 4)
+        for (const char *shader : {"nw_surface_f"}) {
+            Session s;
+            s.rib(kNodes);
+            diags().clear();
+            s.rib(std::string("Surface \"") + shader + "\" \"reference float Kd\" [\"a:f\"]\n");
+            NW_CHECK(diags().empty());
+            NW_CHECK(dynamic_cast<CShaderGroup *>(instanceOf(attrs()->surface())) != nullptr);
+        }
+        {
+            Session s;
+            s.rib(kNodes);
+            diags().clear();
+            s.rib("Surface \"nw_surface_c\" \"reference color Kd\" [\"c:c\"]\n");
+            NW_CHECK(diags().empty());
+            NW_CHECK(dynamic_cast<CShaderGroup *>(instanceOf(attrs()->surface())) != nullptr);
+        }
+        {
+            Session s;
+            s.rib(kNodes);
+            diags().clear();
+            s.rib("Displacement \"nw_displace\" \"reference float amount\" [\"a:f\"]\n");
+            NW_CHECK(diags().empty());
+            NW_CHECK(dynamic_cast<CShaderGroup *>(instanceOf(attrs()->displacement())) != nullptr);
+        }
+        {
+            Session s;
+            s.rib(kNodes);
+            diags().clear();
+            s.rib("Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"a:f\"]\n");
+            NW_CHECK(diags().empty());
+            NW_CHECK(dynamic_cast<CShaderGroup *>(node("n1")) != nullptr);
+        }
+        // the Bxdf waits for Phase 5
         expectRefused("valid, bxdf", kNodes, "Bxdf \"diffuse\" \"reference float x\" [\"a:f\"]\n", "not available yet", RIE_INCAPABLE);
     }
 

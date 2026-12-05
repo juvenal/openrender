@@ -1,0 +1,45 @@
+# Spec 034, Phase 4 (T059), Network_Isolation_GlobalList: the test shaders of the isolation test name every global of the compiler's list.
+#
+#   cmake -DCOMPILER_SOURCE=<src/libshader/compiler/rslo.cpp> -DSHADER_DIR=<tests/networks/shaders> -P check_global_list.cmake
+#
+# The compiler's list is the addGlobalVariable("<name>", ...) calls of rslo.cpp, minus the globals only a light shader can name (SLC_LIGHT alone: Ps).
+# nw_writeall.sl must write and nw_readall.sl must read each of the others: a global added to the compiler fails this test until both shaders name it, so
+# the isolation test (a node that writes every global, and one that reads every global) cannot go stale. No git call.
+foreach(v COMPILER_SOURCE SHADER_DIR)
+    if(NOT DEFINED ${v})
+        message(FATAL_ERROR "check_global_list.cmake: ${v} is not set")
+    endif()
+endforeach()
+file(STRINGS "${COMPILER_SOURCE}" lines REGEX "addGlobalVariable\\(\"")
+set(names "")
+foreach(line IN LISTS lines)
+    if(line MATCHES "addGlobalVariable\\(\"([A-Za-z0-9_]+)\", [^,]+, ([^)]*)\\)")
+        set(name "${CMAKE_MATCH_1}")
+        set(kinds "${CMAKE_MATCH_2}")
+        if(kinds STREQUAL "SLC_LIGHT")
+            continue()
+        endif()
+        list(APPEND names "${name}")
+    endif()
+endforeach()
+list(LENGTH names count)
+if(count LESS 20)
+    message(FATAL_ERROR "check_global_list.cmake: read only ${count} globals from ${COMPILER_SOURCE}; the parse is wrong")
+endif()
+file(READ "${SHADER_DIR}/nw_writeall.sl" writer)
+file(READ "${SHADER_DIR}/nw_readall.sl" reader)
+set(missing "")
+foreach(name IN LISTS names)
+    # a write is `name =` (at a word start), a read is the name as a word in an expression
+    if(NOT writer MATCHES "(^|[^A-Za-z0-9_])${name}[ ]*=[^=]")
+        list(APPEND missing "nw_writeall.sl does not write ${name}")
+    endif()
+    if(NOT reader MATCHES "(^|[^A-Za-z0-9_])${name}([^A-Za-z0-9_]|$)")
+        list(APPEND missing "nw_readall.sl does not read ${name}")
+    endif()
+endforeach()
+if(missing)
+    string(REPLACE ";" "\n  " text "${missing}")
+    message(FATAL_ERROR "the compiler's global list has a name the isolation shaders do not cover:\n  ${text}")
+endif()
+message(STATUS "Network_Isolation_GlobalList: ${count} globals, each written by nw_writeall and read by nw_readall")

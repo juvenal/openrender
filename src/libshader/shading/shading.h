@@ -381,6 +381,35 @@ class CRayBundle {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	LightingGate
+// Description			:	Closes the lighting gate (CShadingState::lightingSuppressed) for the scope it brackets, on every exit from it
+// Comments				:	Spec 035 made it for a `closures` surface step; spec 034 moved it here for the nodes of a shader group, which always run behind it
+//							(a node sees no light, FR-007). It saves the state it found and restores that, so a node run inside a step that already closed the
+//							gate leaves it closed (nesting-safe, K-3). With `close` false it does nothing.
+namespace openrender::shading {
+    class CShaderNetwork; // shaderNetwork.h
+
+    class LightingGate {
+        public:
+            LightingGate(CShadingState *state, bool close) : state_(state), closed_(close), previous_(state->lightingSuppressed) {
+                if (closed_)
+                    state_->lightingSuppressed = 1;
+            }
+            ~LightingGate() {
+                if (closed_)
+                    state_->lightingSuppressed = previous_;
+            }
+            LightingGate(const LightingGate &) = delete;
+            LightingGate &operator=(const LightingGate &) = delete;
+
+        private:
+            CShadingState *state_;
+            bool closed_;
+            int previous_;
+    };
+} // namespace openrender::shading
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	TObjectHash
 // Description			:	Holds an object hash root
 // Comments				:
@@ -467,6 +496,11 @@ class CShadingContext final {
         void execute(CShaderInstance *, float **);
         // The interpreter's loop: runs the bytecode of an .rslo instance (the interpreter backend's execute). No JIT code lives here.
         void interpret(CProgrammableShaderInstance *, float **);
+        // Spec 034 (contracts/shader-group.md "Run"): run the nodes of a shader group's network for the current batch, in dependency order, each behind the
+        // lighting gate and over a composite copy of the standard globals, and copy each node's outputs into the parameters they feed (a node's, or the
+        // group's terminal's in `terminalLocals`, null for a network with no terminal). Returns the node locals of every layer, valid until the memory
+        // checkpoint of shade() is released. The caller then runs the terminal.
+        float ***runShaderNetwork(const openrender::shading::CShaderNetwork &network, float **terminalLocals);
 
         // ---- Tracing (spec 029): the context traces nothing itself. The hider that owns it is its tracer (an ITracer, tracer.h) and
         // installs itself here; the trace calls of the shading builtins reach it through libshader::traceRay/traceBundle.

@@ -45,6 +45,7 @@
 #include "shaderPl.h"
 #include "shaderPayload.h"
 #include "shaderGroup.h"
+#include "shaderNetwork.h"
 #include "rslOps.h" // libshader::concatStrings/formatStrings
 #include "shaderRefs.h"
 #include "shading.h"
@@ -1694,6 +1695,94 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     currentShadingState->currentObject = savedObject;
     currentShadingState->currentAttributes = savedAttributes;
 }
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadingContext
+// Method				:	runShaderNetwork
+// Description			:	Run the nodes of a shader group (spec 034, contracts/shader-group.md "Run", R2, R3)
+// Return Value			:	The node locals of every layer
+// Comments				:	Every node runs over every vertex of the batch, the derivative vertices of a ray hit included (the state's numVertices), behind the lighting
+//							gate and over a composite copy of the standard globals: a global a node writes lands in a scratch copy, so neither the batch, nor another
+//							node, nor the terminal sees it, and only the node's own output parameters are its result. The copy of each connection out of a node
+//							runs right after the node, so it overwrites what the primitive-variable dispatch put in a connected parameter of the terminal.
+//							The backends set currentShaderInstance and currentLocals and restore neither, so both are saved here and restored on every exit (on
+//							the Bxdf path no terminal runs after the nodes to set them again: L7). The defaults of a node that read a moving coordinate system
+//							are refreshed with the state's own shutter fractions (GitHub #285, F7): the node locals exist only here, after shade()'s refresh.
+float ***CShadingContext::runShaderNetwork(const openrender::shading::CShaderNetwork &network, float **terminalLocals) {
+    using namespace openrender::shading;
+    CShadingState *const ss = currentShadingState;
+    CShaderInstance *const savedInstance = ss->currentShaderInstance;
+    float **const savedLocals = ss->currentLocals;
+    float **const savedVarying = ss->varying;
+    const int numRealVertices = ss->numRealVertices;
+    const int numVertices = ss->numVertices;
+    const int numLayers = (int)network.layers.size();
+
+    // The locals of every node, with the defaults, for the real vertices (prepare() sizes them for three times as many: the derivative vertices)
+    float ***const nodeLocals = (float ***)ralloc(sizeof(float **) * (numLayers > 0 ? numLayers : 1), shaderStateMemory);
+    for (int i = 0; i < numLayers; ++i)
+        nodeLocals[i] = network.layers[i]->prepare(shaderStateMemory, savedVarying, numRealVertices);
+    for (int i = 0; i < numLayers; ++i)
+        network.layers[i]->refreshMovingDefaults(nodeLocals[i], numVertices, ss->shutterFraction);
+
+    // The composite table: the batch's own buffers, except the standard globals, which are scratch copies refilled before each node
+    const std::vector<SStandardGlobal> &globals = standardGlobals(*ss->services);
+    float **const composite = (float **)ralloc(sizeof(float *) * ss->numVaryings, shaderStateMemory);
+    memcpy(composite, savedVarying, sizeof(float *) * ss->numVaryings);
+    // A scratch buffer is sized for numVertices points whatever the declared container: the compiler lets a shader read a uniform global (`ncomps`, `dtime`)
+    // as a varying one, and a JIT module then reads one value per point from the buffer; the points past the declared data read zero, not the neighbour of a
+    // four-byte allocation
+    std::vector<float *> scratch(globals.size(), nullptr);
+    std::vector<size_t> bytes(globals.size(), 0);      // what is copied from the batch
+    std::vector<size_t> allocated(globals.size(), 0);  // what the scratch holds
+    for (size_t g = 0; g < globals.size(); ++g) {
+        bytes[g] = sizeof(float) * (size_t)(globals[g].uniform ? globals[g].numFloats : globals[g].numFloats * numVertices);
+        allocated[g] = sizeof(float) * (size_t)globals[g].numFloats * (size_t)(numVertices > 0 ? numVertices : 1);
+        scratch[g] = (float *)ralloc((int)allocated[g], shaderStateMemory);
+        composite[globals[g].variable] = scratch[g];
+    }
+
+    NetworkRunObserver observer = networkRunObserver();
+    for (int i = 0; i < numLayers; ++i) {
+        for (size_t g = 0; g < globals.size(); ++g) {
+            memcpy(scratch[g], savedVarying[globals[g].variable], bytes[g]);
+            if (allocated[g] > bytes[g])
+                memset((char *)scratch[g] + bytes[g], 0, allocated[g] - bytes[g]);
+        }
+
+        ss->varying = composite;
+        {
+            LightingGate gate(ss, true);
+            network.layers[i]->execute(this, nodeLocals[i]);
+        }
+        ss->varying = savedVarying;
+
+        if (observer != nullptr)
+            observer(network.layers[i], numVertices);
+
+        // The connections out of this node: per the container rule, numVertices being the state's current count
+        for (const SConnection &c : network.connections) {
+            if (c.sourceLayer != i)
+                continue;
+            const float *const source = nodeLocals[i][c.sourceEntry];
+            float *const dest = (c.destLayer == kTerminal) ? terminalLocals[c.destEntry] : nodeLocals[c.destLayer][c.destEntry];
+            if (c.destUniform) {
+                memcpy(dest, source, sizeof(float) * (size_t)c.numFloats); // uniform to uniform
+            }
+            else if (c.sourceUniform) {
+                for (int v = 0; v < numVertices; ++v) // uniform to varying: broadcast
+                    memcpy(dest + (size_t)v * c.numFloats, source, sizeof(float) * (size_t)c.numFloats);
+            }
+            else
+                memcpy(dest, source, sizeof(float) * (size_t)c.numFloats * (size_t)numVertices); // varying to varying
+        }
+    }
+
+    ss->currentShaderInstance = savedInstance;
+    ss->currentLocals = savedLocals;
+    return nodeLocals;
+}
+
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CShadingContext

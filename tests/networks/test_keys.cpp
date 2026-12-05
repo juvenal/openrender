@@ -77,7 +77,6 @@ namespace {
             {"split: no colon", "Pattern \"nw_s\" \"a\"\n", "Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"nocolon\"]\n"},
             {"unresolved", "", "Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"nowhere:f\"]\n"},
             {"unknown output", "Pattern \"nw_s\" \"a\"\n", "Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"a:nope\"]\n"},
-            {"valid but interim", "Pattern \"nw_s\" \"a\"\n", "Pattern \"nw_scale\" \"n1\" \"reference float x\" [\"a:f\"]\n"},
             {"a light shader", "", "Pattern \"nw_light\" \"n1\"\n"},
             {"a displacement shader", "", "Pattern \"nw_disp\" \"n1\"\n"},
             {"an atmosphere shader", "", "Pattern \"nw_atmos\" \"n1\"\n"},
