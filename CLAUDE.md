@@ -414,8 +414,9 @@ ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run ph
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (169): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (915 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (995 entries, 915 + the 80 of spec 060; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
+ctest --test-dir build -L shadow060 -j4                # spec 060: the traced shadow() from every shader type, solar, parameters, deprecations, MakeShadow and same-name, the still frame (Shadow060_*, 421 tests; `-L shadow276` is the fix-276 half, 144)
 ctest --test-dir build -L arealight -j4              # spec 057: area-light geometry (AreaSampling_*, the closed-form AreaLightProbe_*, AreaLight_ThreadIdentity*, soft-shadow Parity_/Visual_ scenes, AreaLight_QuadlightAgreement{,-slo}, AreaLight_PhotonSmoke, AreaLight_DocPaths; 200 tests, 80 of the sweep's entries carry a Determinism name too)
 ctest --test-dir build -L closures                      # spec 035: the tree, the registry, the BSDF numerics, the modes, the Bxdf statement and Bxdfs, Closure_DocPaths (125 tests)
 ctest --test-dir build -L closuremode                   # spec 035: closuremode as a statement and as state, the plan and the interim rules, the lighting gate, the area-light and photon cases, ClosureDet_* (59 tests)
@@ -786,8 +787,13 @@ not in the agent definitions.
    outside a renderer must call `globalArena.init()` first (`RiBegin` does it):
    synthesizing an unbaked PNG/EXR/RGBE source decodes into it, behind a
    process-wide function-local mutex in `texture.cpp`. `environment()` and `shadow()`
-   trace **by name** (`"raytrace"` or the shader's own `"reflection"`/`"shadow"`),
-   never because a handle is missing. Under the JIT, `texture()`, `environment()` and
+   trace **by name** (`environment()`: `"raytrace"` or `"reflection"`; `shadow()`: `"raytrace"`, and the deprecated `"shadow"`, which warns once per shader, spec 060),
+   never because a handle is missing. Since spec 060 (GitHub #104) the system keeps **one name family per kind**: `handle(name, Texture)` searches and inserts the texture family,
+   `handle(name, Environment)` the environment family (environments, shadow and deep shadow maps), so one file name used by `texture()` and by `shadow()` holds one object of each kind in either order;
+   a name that cannot give the kind asked for is the existing `Failed open ...` error with a substitute of that kind, and `Info` answers a real object of either family (environments first), else loads an
+   environment, then a texture, into the family of what it loaded (a substitute left by a failed lookup is its answer only when nothing loads). `MakeShadow` reads the tiled TIFF the `"shadow"` display's in-place bake
+   leaves under the display's name (`CTiffImageInput::readImage` reads tiles), takes a TIFF by its header for a suffix `sourceFormat()` does not know (a `.z` depth file; a known suffix is never second-guessed), and the
+   `texmake.cpp` bakes write nothing for a failed `readImage` (`readSourceImage()`: one `Failed to read the source image` error). Under the JIT, `texture()`, `environment()` and
    `shadow()` bind their optional parameter lists with
    `jitParameterList<CTextureLookup/CEnvironmentLookup>` and build their footprint
    with the helpers the interpreter's macros call (`libshader::textureCorners`,
@@ -859,7 +865,7 @@ not in the agent definitions.
    second check.
 
 28. **Shading's boundary is one versioned interface; the tracer is the hider that owns the context (specs 026, 029).**
-   `CRendererServices` is version 2.7.0 (`kRendererServicesVersion`, `rendererServices.h`, with
+   `CRendererServices` is version 2.8.0 (`kRendererServicesVersion`, `rendererServices.h`, with
    `serviceTypes.h`, `tracer.h` and `shaderGlobals.h`; `getPhotonMap` returns `IPhotonLookup *`; `getCache` answers only irradiance caches
    (Core's `getCache` answers `nullptr` for a name registered as another 3D kind, #104), and Shading converts the answer with `irradianceStoreOf()`; the headers document
    every member, so read them before writing an implementer or a double). The attribute, option and renderer-info
@@ -906,7 +912,7 @@ not in the agent definitions.
    warning). No double or implementer changes to compile.) It is 2.5.0 since spec 040 (a MINOR step that is breaking within 2.x: `IPhotonStore`'s
    `resetPhotons`, `balancePhotons`, `isModifying`, `setModifying` and `storePhoton` are replaced by `storePhotonForFrame` and `writePhotons`;
    `CIrradianceStore::lookupCached` takes an accept function and a batch view in place of a draw callback, `insertRecord` is replaced by
-   `addPending` and `clampAgainstFixed`). It is 2.6.0 since spec 057 (a MINOR step, non-breaking for implementers and doubles: `ITracer::occluded(context, ray, excludeLight)` with a default body, and `areaLightSampler.h`: `AreaLightMode`, `AreaLightInfo`, `IAreaLightSampler`, installed on a context with `CShadingContext::setAreaLightSampler()`; a context with no sampler runs every light as a classic light). It is 2.6.1 since GitHub #115 (a PATCH step, no member changed: the Light source of `getMessage` applies RISpec's exact same-type rule and can answer `TypeMismatch`; both backends ask with `wantVariable` true and the call's expected type). It is 2.7.0 since GitHub #278 (a MINOR step, additive: `MatrixAnswer::from1`/`to1`, the shutter-close key of a space that moves, null when it does not, and a trailing `MatrixRequest::scratch` for a key the renderer synthesizes under camera motion; key 0 is answered as before and a bind-time request gets no key 1; Shading blends the two keys at each point's shutter fraction, `key0 * (1 - t) + key1 * t`, with the inverse for `to`, through `CSpaceCursor` in `spaceCursor.h`, saved before `complete()` range-corrects `time`). It is 2.8.0 since GitHub #285 (a MINOR step, additive: a Bind-phase `getMatrix` request also answers the shutter-close key (`from1`/`to1`, the synthesized one in `scratch`) for "shader", "current", "world" and named systems, not for "object" or "light"; `libshader::BindTimeScope` makes `bindCoordinateSystem` blend the keys at a time; the bind-time init marks an instance whose lookups answered a key 1 (`CProgrammableShaderInstance::movingDefaults`) and `shade()` and `iterateLights` call `refreshMovingDefaults()` after `complete()`, which runs the init again through `IShaderBackend::initialiseAt` per distinct shutter fraction into thread-private scratch).
+   `addPending` and `clampAgainstFixed`). It is 2.6.0 since spec 057 (a MINOR step, non-breaking for implementers and doubles: `ITracer::occluded(context, ray, excludeLight)` with a default body, and `areaLightSampler.h`: `AreaLightMode`, `AreaLightInfo`, `IAreaLightSampler`, installed on a context with `CShadingContext::setAreaLightSampler()`; a context with no sampler runs every light as a classic light). It is 2.6.1 since GitHub #115 (a PATCH step, no member changed: the Light source of `getMessage` applies RISpec's exact same-type rule and can answer `TypeMismatch`; both backends ask with `wantVariable` true and the call's expected type). It is 2.7.0 since GitHub #278 (a MINOR step, additive: `MatrixAnswer::from1`/`to1`, the shutter-close key of a space that moves, null when it does not, and a trailing `MatrixRequest::scratch` for a key the renderer synthesizes under camera motion; key 0 is answered as before and a bind-time request gets no key 1; Shading blends the two keys at each point's shutter fraction, `key0 * (1 - t) + key1 * t`, with the inverse for `to`, through `CSpaceCursor` in `spaceCursor.h`, saved before `complete()` range-corrects `time`). It is 2.8.0 since GitHub #285 (a MINOR step, additive: a Bind-phase `getMatrix` request also answers the shutter-close key (`from1`/`to1`, the synthesized one in `scratch`) for "shader", "current", "world" and named systems, not for "object" or "light"; `libshader::BindTimeScope` makes `bindCoordinateSystem` blend the keys at a time; the bind-time init marks an instance whose lookups answered a key 1 (`CProgrammableShaderInstance::movingDefaults`) and `shade()` and `iterateLights` call `refreshMovingDefaults()` after `complete()`, which runs the init again through `IShaderBackend::initialiseAt` per distinct shutter fraction into thread-private scratch). Spec 060 changes no member of the interface: `kRendererServicesVersion` is still 2.8.0.
 29. **The active RI context is installed explicitly (spec 038).** `CRiInterface`'s constructor assigns nothing:
    not `renderMan`, not the diagnostic sink. `riInstallContext(ctx)` makes it the active one (and attaches the
    diagnostics), `riUninstallContext(ctx)` / the destructor of an installed context hands both back to the
@@ -950,7 +956,8 @@ not in the agent definitions.
    `@"<shader>.shadeops"` and the metadata `openrender.shader.shadeops`; the loader binds each slot on every
    load (`CLLVMJitEngine::bindShadeops`, resolved with `getDSO`) because the operands belong to the renderer
    session while the compiled module outlives it. Only such a module records the `.slo` format 2.1.0
-   (`SLO_FORMAT_MINOR`); every other module records `SLO_FORMAT_MINOR_BASE` (2.0.0), so shipped `.slo` keep
+   (`SLO_FORMAT_MINOR_DSO`); a module that carries the named metadata `openrender.shader.timeglobals` (spec 060, gotcha 50: written only when the shader names `time`, `dtime` or `dPdtime`) records 2.2.0
+   (`SLO_FORMAT_MINOR_TIMEGLOBALS`, `SLO_FORMAT_MINOR` is 2); every other module records `SLO_FORMAT_MINOR_BASE` (2.0.0), so shipped `.slo` keep
    their bytes. A missing operand makes the loader warn and return `nullptr`, so `ShadingSystem` falls back to the
    next format (the `.rslo`). The interpreter's void-DSO row (`DSO_VOID`) steps its argument pointers as `char **`: they are
    byte steps.
@@ -983,7 +990,8 @@ not in the agent definitions.
    same rule for all of them (`CTraceLocation::sideN`; the gather split is in `gatherSample`). Because it is the *global* `N`,
    a shader that rewrites `N` before tracing, for instance `N = faceforward(N, I)`, flips the side; this was accepted and is
    documented, not a bug. A light that writes its own normal into `N` (an area light does) would break a light's `shadow()`,
-   which is why `iterateLights` snapshots `N` into `lightSideN` first. `shadeVolumeSegments()` runs the shader in a state
+   which is why `iterateLights` snapshots `N` into `lightSideN` first. A traced `shadow()` called by a surface or a volume shader inside `illuminance` (spec 060) takes its side the same way from the state's `N` (not `lightSideN`: it is the
+   receiver's own call), and its ray ends at the light's position, so its last segment ends there (`Ps + L`; a distant light's `Ps + L * D_w`, a bound area light's sampled emitter point). `shadeVolumeSegments()` runs the shader in a state
    taken from the free list, with `shadingDim` 0-D, `volumeSegment` set, the spawning surface as the shaded object and every
    global zero except `P` (the segment's end point), `I` (the segment's vector, never normalised, always finite), `Ci`, `Oi` and
    `time`; it may run an `illuminance` over the spawning surface's lights (spec 059, an extension beyond RISpec 3.2: gotcha 48), whose `L`, `Cl` and `Ol` are then the light's, and it changes colour and opacity only (a hit's position, normal, identity, tags and the non-colour gather outputs are
@@ -1154,10 +1162,11 @@ not in the agent definitions.
    `ShadingInterpolation_*` (`-L shading_interpolation`) pins it per rasterizer variant.
 
 48. **`L`, `Cl` and `Ol` are defined only inside illuminance or illuminate, and a traced `shadow()` needs a light (GitHub #236).** RISpec 3.2 tables 12.1 and 12.2 define `L` (and a surface's
-   `Cl`, `Ol`) only inside `illuminance` (surfaces) and `illuminate`/`solar` (lights). A traced `shadow("raytrace"|"shadow", P)` forms its ray from `Ps` and `L`, so it asks
-   `CShadingContext::shadowLightState()` first: true while the executing shader is a light (its `shaderDescription()->type`, not `lightSideN`, because the photon hider runs lights
-   outside `iterateLights`) or `currentLight` is set (a surface inside its loop); otherwise the call answers 0 (not shadowed), builds no ray, reads no `L` and warns once, in the
-   interpreter (`SHADOWEXPR_PRE`/`SHADOWEXPR`) and in `jitEnvironment`. Reads of the globals themselves outside their scope are defined too: `shade()` zeroes `L`, `Cl` and `Ol` of the
+   `Cl`, `Ol`) only inside `illuminance` (surfaces) and `illuminate`/`solar` (lights). A traced `shadow("raytrace"|"shadow", P)` forms its ray from its argument point `P` to the light's position, for every shader type (spec 060, GitHub #276, #286), through one
+   helper both backends call, `libshader::shadowSide`/`shadowEndpoints` (`shadowRay.{h,cpp}`; `shadowLightState()` is gone): the side is `Light` while the executing shader is a light (its `shaderDescription()->type`, not `lightSideN`,
+   because the photon hider runs lights outside `iterateLights`; far end `Ps - L`), `Receiver` while `currentLight` is set (a surface or a volume shader inside `illuminance`; far end `Ps + L`, the light's saved
+   `-L`, `CShadedLight::distant` marking a solar light, whose far end is `Ps + L * D_w` past the world bound, a bound area light's `L` being its sampled emitter point), and `None` otherwise: the call answers 0 (not
+   shadowed), builds no ray, reads no `L` and warns once (its #236 answer and once-warning live in `shadowSide`), in the interpreter (`SHADOWEXPR_PRE`/`SHADOWEXPR`) and in `jitEnvironment`. Reads of the globals themselves outside their scope are defined too: `shade()` zeroes `L`, `Cl` and `Ol` of the
    state before the shader runs, and `iterateLights`, `iterateBoundAreaLight` and the three ambient runners (the interpreter's `runAmbientLights`, the JIT's `callAmbient` and `prepareAmbient`) start each light with `L` = 0,
    `Cl` = 0 and `Ol` = (1, 1, 1) (a light's `Cl` defaults to black, its `Ol` to opaque, RISpec 3.2 section 12.2). Not done: the photon hider's own light runs (photon.cpp) are not cleared (their begin hooks write `L`).
    **Spec 059 (L, Cl and Ol in light blocks), what it adds:**
@@ -1185,7 +1194,20 @@ not in the agent definitions.
      `irOperandOutputs()` (`passes/irOutputs.h`), shared by ConstFold, CSE, LICM and UniformLifting, so a read after the call is never replaced by the value from before it and a reader is never hoisted out of the loop or merged across it. LICM hoists a loop-invariant pure
      instruction out of a light construct or a `for`/`while` body (FR-026). Effects: `brushedmetal` and `cel` now honour a light's `__nonspecular` and `__nondiffuse` (visible only with lights that declare them); 49 shaders' bytes moved (27 shipped, their references re-captured one by one, and 22 test shaders, among them two of master's written after the analysis, `cell_time_light` and `visibility169_light`:
      `validation.md` section 6 of the spec), every image byte-identical. No services, format or `op_*` step (`kRendererServicesVersion`, `.rslo` 2.0 and `.slo` 2.1 unchanged).
-   `Shadow236_*` (`-L shadow236`) pins the #236 part; `LightGlobals_*` (`-L light_globals`, 68 probes) and `LibShader_LightGlobalsScope`, `LibShader_LightLoopPasses`, `LibShader_IlluminationOperands` pin 059.
+   **Spec 060 (one traced shadow() for every shader type), what it adds:**
+   - *The origin is the argument, the end is the light.* Both ends are computed from the argument and the light state, never from a clamp: an argument offset along `N` moves the origin and not the end (FR-006). The footprint
+     and the volume side come from the corrected end point (`lightSideN` for a light, the state's `N` for a receiver). A call made at `Option "trace" "maxdepth"` traces nothing and answers 0. Every ray goes through
+     `traceTransmission`'s bundles (never `traceRayImpl`: R17).
+   - *`L` inside `solar` has a defined length.* `solar(axis, 0)`: `L` along `axis`, at least `D_w` long (`D_w` is the world-bound diagonal, 1 for an empty bound); `solar(axis, angle > 0)` and `solar()` (the cone of PI around
+     the placeholder axis `(0, 0, 1)`): `L` is `D_w` long, along the direction in the cone nearest the receiver's `illuminance` axis (`solarCone.h`; contracts/solar.md of the spec, openRender's own definition where RISpec 3.2 leaves it open).
+     A shader must not rely on the exact length, only on `Ps - L` lying past the world bound.
+   - *Parameters.* Both forms accept every RISpec Table 15.2 parameter and the traced parameters of `transmission()` (`sblur`, `tblur`, `samplebase`, `minsamples`, `subset`, `hitmode`, `hitsides` included); a parameter a form does not use is ignored,
+     never an "Unknown parameter" error. On a traced call `"bias"` is ignored and `Attribute "trace" "bias"` applies; on a map call `"bias"` is the depth bias. `"sampleBase"` and the map name `"shadow"` are deprecated (a warning once per
+     shader; `CShader::deprecationWarned`). The four-point form `shadow(name, P1, P2, P3, P4)` exists for maps (the region filter) and for a traced call (a ray from the centroid, the points' extent as the footprint).
+   - *The compiler warns, and changes no byte.* `oshader` warns once per call site, with file and line, for a literal `"raytrace"` or `"shadow"` in a shader that is not a light, outside every `illuminance` after inlining (`CScriptContext::illuminanceDepth`);
+     `shadow_nolight_surface` and `shadow_afterloop_surface` are the two named test shaders that print it (two each). The `L`, `Cl` and `Ol` half of #271 is not done and #271 stays open.
+   - *Pinned shader.* `jit_pl_envshadow_probe` calls the traced form inside `illuminance(P)` (its `.rslo` and `.slo` bytes and references moved); `cl_gate_probe`'s `r_shadow` does too. The mutation run that forces `shadowSide` to `None` fails both probes.
+   `Shadow236_*` (`-L shadow236`) pins the #236 part; `LightGlobals_*` (`-L light_globals`, 68 probes) and `LibShader_LightGlobalsScope`, `LibShader_LightLoopPasses`, `LibShader_IlluminationOperands` pin 059; `Shadow060_*` and `Shadow276_*` (`-L shadow060`, `-L shadow276`), `ShadowEndpoints`, `Solar_*` and `Compiler_Shadow*` pin 060.
 
 49. **The Bxdf slot holds a `CBxdfInstance`, never a shader; the Bxdf step is declarative; the substitute is the world's default surface (spec 035).**
    Read the slot with `bxdfInstanceOf()` (`bxdfInstance.h`), a checked cast that answers `nullptr` for any other object (a State double, an RSL
@@ -1220,8 +1242,10 @@ not in the agent definitions.
      have no global two-dimensional parameter space (an implicit-surface hit is shaded per hit, 2-D, on a local tangent frame since #119, so its derivatives use this footprint; since #234 a DSO ray hit is shaded 0-D with u, v, du, dv, dPdu and dPdv zero and the ray's time), and a hit outside the grids the frustum keeps (a lens ray at the border) has no leaf.
    - *Static for shading.* `openrender::frameShadingTime()` (`state/frameShadingTime.h`: `{staticForShading, numTimes}`, default `{true, 1}`, `kFrameTimeStrata = 16`) is decided **once**, by the renderer core in `CRenderer::renderFrame()` on the main thread after the world
      block is read and before any render thread starts, and uninstalled when they are joined; nothing decides it during rendering. It is static when the shutter is closed or motion sampling is off (`OPTIONS_FLAGS_SAMPLEMOTION`), or when the frame has no camera
-     motion, no moving object or transform, no bound shader (displacement, surface, atmosphere, interior, exterior, any bound light) whose `usedParameters` include `PARAMETER_TIME`, `DTIME` or `DPDTIME` (so a shader that calls `shadow()`, `environment()`,
-     `visibility()` or `transmission()` counts: the test over-approximates) and no unexpanded procedural. The facts are `rendererFrame.cpp`'s: `noteShadingTimeObject()` from `CRendererContext::addObject` for every world-block object and solid leaf (an instance is
+     motion, no moving object or transform, no bound shader (displacement, surface, atmosphere, interior, exterior, any bound light) that reads `time`, `dtime` or `dPdtime` as a global: the decision reads `CAttributes::timeGlobals` (spec 060, FR-023: the time bits a shader
+     got from a global operand, `CShader::timeGlobals`, filled by the `.rslo` loader from the operands it resolves and by the `.slo` loader from the node `openrender.shader.timeglobals`, gotcha 33, through the third member of `SShaderParameterHooks`; a module with no node and none of
+     `op_shadow*`, `op_environment*`, `op_transmission*`, `op_visibility*` declared takes its stored mask's time bits as reads, one that declares one is taken as not reading), not `usedParameters`: a shader that only calls `shadow()`, `environment()`, `visibility()` or `transmission()` no longer makes a still frame
+     non-static, though those builtins still set the time bits of `usedParameters` (which the pinned bytes keep) and no unexpanded procedural. The facts are `rendererFrame.cpp`'s: `noteShadingTimeObject()` from `CRendererContext::addObject` for every world-block object and solid leaf (an instance is
      looked at through its recorded definition), cleared at each frame's begin. A classic light has no motion in this tree (it reads only `xform->from`); a bound area light moves with its emitter. On a `-P:N` server the value stays the default: its facts are gathered on the client.
    - *REYES strata.* In a frame that is not static, with `cells`, on a rasterizer that shades over the shutter (`CReyes::shadesOverShutter()`: reyes and stochastic yes, `CZbuffer` no), `CReyes::prepareToRender()` (a `CHider` virtual the core calls after
      installing the value) widens every vertex record by 15 compact slots of `6 + E` floats (Ci, Oi, extra samples; `CRasterGrid::hasStrata`), every 2-D grid takes `RASTER_MOVING` (a grid that does not move copies its positions to the second stage instead of shading
@@ -1383,7 +1407,17 @@ not in the agent definitions.
   `irOperandOutputs()`, Shading keeps each light's `Ol` (`CShadedLight::savedOl`) and starts every light with `L` = 0, `Cl` = 0, `Ol` = 1, `illuminance` runs in volume shaders; no services, format or `op_*` step (059-light-globals-in-blocks)
 - Storage: N/A; memory only; the probe scenes are generated files (`specs/059-light-globals-in-blocks/tools/gen_scenes.py`) (059-light-globals-in-blocks)
 
+- C++20, CMake >=3.19, `-Werror`; no new dependencies: one traced `shadow()` from every shader type (`libshader::shadowEndpoints`, `CShadedLight::distant`), a defined `L` inside `solar`, `shadow()`'s whole parameter set and four-point form, the deprecation warnings, the `timeGlobals` static-frame decision (`.slo` format 2.2.0),
+  one texture-system family per kind and `MakeShadow` reading tiled TIFFs by content; `kRendererServicesVersion` stays 2.8.0 (060-shadow-consistency)
+- Storage: N/A; memory only; the probe scenes are generated files (`specs/060-shadow-consistency/tools/gen_scenes.py`) (060-shadow-consistency)
+
 ## Recent Changes
+- 060-shadow-consistency: one traced `shadow()` for every shader type (GitHub #286, folding #276, #274, #148, #104, #256 and #265; #271 for its shadow half only). A traced `shadow("raytrace", P)` runs from its argument point to the light's position in a light, in a surface or a volume shader inside
+  `illuminance` (the end is `Ps + L`; past the world bound for a distant light, the sampled emitter for a bound area light), and answers 0 with a warning once outside every light state; both backends call `libshader::shadowEndpoints` (`shadowLightState()` is gone). `solar` has a defined `L` length and cone. The traced form
+  accepts every Table 15.2 and `transmission()` parameter, ignores the call's `"bias"` (`Attribute "trace" "bias"` applies), and has a four-point form; `"shadow"` and `"sampleBase"` are deprecated (a warning once per shader) and `oshader` warns for a traced call outside `illuminance` in a non-light shader.
+  A frame whose only time-carrying shaders call `shadow()`, `environment()`, `transmission()` or `visibility()` is static for shading (`CAttributes::timeGlobals`; `.slo` format 2.2.0 with the node `openrender.shader.timeglobals`); the `.rslo` and `.slo` of such shaders keep their bytes. The texture system keeps one family per kind (#104), `MakeShadow` reads the
+  tiled TIFF a depth display bakes and a TIFF depth file under any name (#256, #265), a failed read writes nothing. `jit_pl_envshadow_probe` (re-captured) and `cl_gate_probe` call the traced form where it traces; #148 was verified fixed by `ba7a51ca`. `kRendererServicesVersion` stays 2.8.0. Moved references, one by one with approval: the trace
+  replay, `jit_pl_envshadow_probe`, `ShaderFormat_Precedence`'s format text and the test expectations named in the spec's validation. The determinism sweep is 995 entries (80 new). Filed and open: #271 (the `L`/`Cl`/`Ol` half), #279, #174, #172, #295, #297. See `specs/060-shadow-consistency/`.
 - 059-light-globals-in-blocks: `L`, `Cl` and `Ol` in light blocks (a follow-up of #236): `Ol` is 1 before each light at the five run sites and is kept per light and seen on that light's `illuminance` pass
   (`CShadedLight::savedOl`; the parameter layout and every old `.slo` are untouched); an atmosphere starts with `L`, `Cl`, `Ol` at 0; `illuminance` runs in `Interior`, `Exterior` and `Atmosphere` shaders (an extension beyond RISpec 3.2, with
   `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` valid there, and `Du`, `Dv`, `Deriv` valid in lights); the interpreter's category-and-cone `illuminance` honours its category. The compiler refuses a misplaced

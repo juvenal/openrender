@@ -231,7 +231,7 @@ rule is the same for every surface, and a solid's fragments simply follow it:
   into the material or the cut-away reads `Interior`. A side with no shader attenuates nothing.
 - The shader runs once for each stretch of the ray (a segment): from its origin to a hit, to the point where it passes
   through a transparent surface (a new segment then starts, with the same shader), or, for a ray that hits nothing, to
-  its `maxdist`, to the light or destination of a `transmission()`/`shadow()`, or to the edge of the scene's bounds.
+  its `maxdist`, to the light or destination of a `transmission()`/`shadow()` (for a traced `shadow()` from a surface, inside `illuminance`, the light's position; for a distant light a point beyond the scene's bound), or to the edge of the scene's bounds.
   The shader sees `I` as the segment's vector, `P` as its end point, and `Ci`/`Oi` as the colour and opacity the ray
   would otherwise return; it changes colour and opacity only. `fog` works as written.
 - A camera ray has no spawning surface, so the camera's own view of a solid carries no `Interior`/`Exterior` fog; the fog
