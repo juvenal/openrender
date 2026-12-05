@@ -307,6 +307,23 @@ not clean before (the same warning count after), so none was reformatted.
 
 ## Phase 4
 
+Nothing else moved, macOS (2026-12-05; tree `b96ac436` = the Phase 1 to 3 commits on the merge `e4507479` of master `e1d623b0`; no edit since). Every job through `cpujob` with the 512 MB swap gate
+(free swap 0.83 to 1.3 GiB). Baselines compared: the macOS records of the "Re-baseline on e1d623b0" section (oracle sha256 `5cd1c258...`, sweep 915, everyday 2473, architecture 47).
+
+| Task | Command | Result | Against the baseline |
+|---|---|---|---|
+| T054 | `cpujob 058-oracle-check python3 -I specs/058-camera-ray-type/tools/oracle.py --check base --case A --jobs 2 --resume build/058-oracle-check.resume` (fresh resume file, deleted after) | exit 0, 232 s, `checked 1038 renders (1038 scenes) against base: 0 differing` | 1038 scenes, as T005's second record: **0 differing outputs, no "new" scene** (the eleven new archives are in none of the oracle's globs); the same 14 scenes at `exit 255` |
+| T055 | `cpujob 058-sweep ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure --output-junit 058-sweep.xml` | 915 of 915 passed, 644 s | the (name, status) list is identical to `oracle/sweep-base-macos.txt` (915 entries, no entry added or removed, every state the same) |
+| T056 | `cpujob 058-full ctest --test-dir build -LE 'determinism-sweep\|gi_determinism_long' -j4 --output-on-failure --output-junit 058-full.xml` | **2483 of 2483 passed**, 336 s | the baseline run had 2473: the difference is exactly **10 added tests, all passing**, none removed, no status changed: `CameraRayType_SourceScan`, `CameraRayType_SourceScan_Fixture`, `ClosureMode_RayType_raytrace-cells`, `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-hits,raytrace-cells-slo,reyes-threads}`, `ShadingContract_OriginClassification`. The 10 `SmallScale_*` passed; the one skipped test of the baseline (`LibShader_Format_rslo_lower_minor`, exit code 77) is skipped in both. The edited tests (`ProducerSituations`, `Situations`, `ClosureMode_Both_*`, `ClosureDet_HiderParity`, ...) pass |
+| T058 | `cpujob 058-p4-arch ctest --test-dir build -L architecture -j4 --output-on-failure` | 47 of 47 passed | `git diff --stat e4507479 -- tests/architecture` is empty: no allowlist line, metrics baseline unchanged |
+
+**T057, the SC-005 audit** (`git diff` against `e4507479`, the merge that starts 058): `git diff --stat e4507479 -- tests` lists 29 files, 942 insertions and 54 deletions; each edited existing test is a row of the Phase 2 approval table
+(T033) plus the pre-approved T034 input edits of `case_situations.cpp` (the rest are new files). `git diff -U0 e4507479 -- tests | grep -E 'DISABLED|TIMEOUT|THRESHOLD|threshold|tolerance'` matches only the new tests' own registrations
+(the six matrix tests' `TIMEOUT 900`, the two scan tests' `TIMEOUT 120`); no existing test's timeout, threshold, tolerance or `DISABLED` changed and no test was disabled. No reference file changed:
+`git diff --stat e4507479 -- 'tests/**/reference*' tests/shaders/references` is empty and no `.sha256`, reference or baseline file appears in the diff.
+
+**Result.** Zero differing oracle outputs, the sweep and the everyday set equal to the baseline (the everyday differences are the ten new passing tests), the architecture check green and unchanged. Nothing differed from the prediction.
+
 ## Phase 5
 
 ## Phase 6
