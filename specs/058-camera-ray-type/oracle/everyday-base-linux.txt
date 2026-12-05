@@ -1,0 +1,7 @@
+everyday baseline Linux (Ubuntu 24.04, GCC 13 -Werror) on e4507479 (merge of master e1d623b0), tree openrender-058, ctest -LE 'determinism-sweep|gi_determinism_long' -j2: 2474 tests (macOS 2473; Linux also registers IPCDisplayTests), 2 failed, 1 skipped.
+Failing set:
+  TextureTile_RenderByteIdentical        known (#45); fails alone 3 of 3, reproducible
+  Visual_sphere-texture3d-bake3d-reyes-slo  known intermittent crash (#122, texture3d bake3d, "Segmentation fault (core dumped)" in the run); passes alone 3 of 3
+Skipped (SKIP_RETURN_CODE=77, not a failure): LibShader_Format_rslo_lower_minor
+Architecture: ctest -L architecture -j2: 47 of 47 passed.
+Determinism sweep: 915 entries, 1 failed: DeterminismSweep_sphere-texture3d-bake3d-reyes (#122, segmentation fault in the run; passes alone 5 of 5). See sweep-base-linux.txt.

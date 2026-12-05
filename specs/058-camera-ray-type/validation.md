@@ -93,16 +93,63 @@ after the sync (98 MB tree); 6.7 GB at 76% of the build and 7.1 GB after it
   tree is built at the starting tree `275b1103` (no 058 source edit).
 - Only `${R}` was touched; no other tree of the host.
 
-### Where Phase 1 stopped (coordinator instruction, 2026-12-05)
+### Re-baseline on e1d623b0 (supersedes every 275b1103 row above)
 
-Master moved to `e1d623b0` (#285, services 2.8.0). The maintainer wants each spec
-to merge master at its next phase boundary and re-take its baselines on the merged
-tree, so **T011 (Linux oracle) and T012 (Linux failing sets) were not run on the
-old base, and T013 is not complete**: the macOS baselines above and the Linux
-tree are recorded; the Linux baselines, and the macOS ones, are to be re-taken on
-the merged tree (the coordinator's re-baseline brief follows the merge). The
-architecture check run before this report: `ctest --test-dir build -L architecture`
-47 of 47 passed.
+Master moved to `e1d623b0` (GitHub #285; services 2.8.0) after the rows above
+were taken. The maintainer's rule is that each spec merges master at its phase
+boundary and re-takes its baselines on the merged tree, so the macOS and Linux
+baselines below were taken on the merge commit `e4507479` (HEAD `88b6c9a1` plus
+master `e1d623b0`; `src/` and `tests/` otherwise as master). **Base: `e1d623b0`.
+Services version at the start of 058: 2.8.0; 058 steps it to 2.9.0** (the
+planned step in tasks, plan and contracts was renumbered from 2.8.0 to 2.9.0 at
+the merge). **The macOS rows of the "Phase 1" table and the Linux tree built on
+`275b1103` are superseded**: the 275b1103 numbers (oracle sha256
+`3de2b2e3...`, sweep 915, everyday 2449, architecture 47) stay above only as
+history. Every run went through `cpujob` (macOS `-j4`, `-j2` for the sweep and
+the oracle; Linux `-j2`) with the swap gate checked (free 1.09 to 1.65 GiB).
+
+macOS (Darwin 27.2.0, arm64, Apple clang 21), tree `e4507479`:
+
+| Baseline | Command | Result |
+|---|---|---|
+| build | `cmake --build build --config Release -j4` (the tree was already built at the merge) | exit 0, nothing to rebuild |
+| oracle | `oracle.py --record base --jobs 2 --resume build/058-oracle-base3.resume` (fresh file, `oracle/base-macos.json` overwritten) | exit 0; 1038 scenes (reyes 475, raytrace 390, zbuffer 156, photon 17); **14 scenes `exit 255`, the same 14 as before and as spec 054's**; sha256 `5cd1c258379924f4140aace1a7df10b3c2bf5411465ae060a8dc27e3aff38b88`; sidecar names HEAD `e45074791546566b16d38bd6f9897dd9ea7555e8` |
+| sweep | `ctest -L '^determinism-sweep$' -j2` | 915 of 915 passed, 829 s; same 915 names as the 275b1103 run |
+| everyday | `ctest -LE 'determinism-sweep\|gi_determinism_long' -j4` | **2473 of 2473 passed**, 415 s (2449 + #285's 24 new tests); 10 `SmallScale_*` passed; 40 tests match `ShutterSpace` |
+| architecture | `ctest -L architecture -j4` | 47 of 47 passed |
+
+**The oracle recorded no image change from #285**: every one of the 1038 scenes
+has exactly the same output file hashes as in the 275b1103 record (0 moved, no
+scene added or removed; the JSON differs only in its recorded timings, hence the
+new sha256). The expectation that #285's image changes would show was not met:
+#285 changes the bind-time init of a parameter default written in a named space
+under shutter motion, and no scene of the oracle's set (examples, GI and
+shading-contract scenes) exercises that; its own 24 tests carry their scenes.
+Reported to the coordinator; the baseline stands as the starting point of 058's
+inertness check.
+
+Linux (Ubuntu 24.04, GCC 13 `-Werror`, tree `${R}` = `/home/juvenal/Projects/Development/CLI/openrender-058`, 2 cores):
+
+| Baseline | Command | Result |
+|---|---|---|
+| sync | `tools/sync_linux.sh` | 6164 files synced, `sha256sum -c` passed; no retired file to remove; remote `oracle.py` byte-identical to the local one (sha256 `fbd76775...`) |
+| configure and build | `cmake -B build -S .`, `cmake --build build --config Release -j2` through the host's `cpujob` | both exit 0 |
+| oracle (T011) | `oracle.py --record base --jobs 2 --resume build/058-oracle-base-linux.resume` on the host (fresh resume), `oracle/base-linux.json` copied back | exit 0; 1038 scenes (same split); **the same 14 scenes `exit 255`** (also the set of the macOS record); sha256 `d86c095cf17943f8830fc62db07f5db41420955446b959e2ce265bb78187e8a9`; sidecar `oracle/base-linux.commit.txt` |
+| architecture (T012) | `ctest -L architecture -j2` | 47 of 47 passed |
+| everyday (T012) | `ctest -LE 'determinism-sweep\|gi_determinism_long' -j2` | 2474 tests (Linux registers `IPCDisplayTests`, macOS does not), 956 s; 2 failed, 1 skipped (`LibShader_Format_rslo_lower_minor`, exit code 77) |
+| sweep (T012) | `ctest -L '^determinism-sweep$' -j2` | 915 entries, 1589 s; 1 failed |
+
+Linux failing sets, each re-run alone (T012): `TextureTile_RenderByteIdentical`
+fails alone 3 of 3 (known, #45; the reproducible one);
+`Visual_sphere-texture3d-bake3d-reyes-slo` (everyday) and
+`DeterminismSweep_sphere-texture3d-bake3d-reyes` (sweep) each crashed in the full
+run with `Segmentation fault (core dumped)` and pass alone 3 of 3 and 5 of 5
+(known, #122, the intermittent texture3d `bake3d` crash). `Registry_IntegratorImageIdentity`
+(#163) did not recur. Files: `oracle/{everyday,sweep}-base-linux.txt`. `/home` on
+the host: 6.9 to 7.1 GB free before and after every step (never below 2 GB);
+the tree is 315 MB plus the build.
+
+T011, T012 and T013 are done on the merged tree; Phase 1 closes with this record.
 
 ## Phase 2
 

@@ -1,0 +1,3 @@
+commit: e45074791546566b16d38bd6f9897dd9ea7555e8
+scenes: 1038 (reyes 475, raytrace 390, zbuffer 156, photon 17); 14 with a non-zero status (all exit 255, the same 14 as macOS); Linux (Ubuntu 24.04, GCC 13), tree openrender-058 synced from e4507479 (merge of master e1d623b0)
+sha256: d86c095cf17943f8830fc62db07f5db41420955446b959e2ce265bb78187e8a9  specs/058-camera-ray-type/oracle/base-linux.json
