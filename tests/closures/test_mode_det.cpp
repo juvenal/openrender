@@ -5,8 +5,8 @@
  *   HiderParity              ClosureDet_HiderParity (C1, FR-022): a flat, constant-attribute object under a capable cldbl Surface whose
  *                            tree depends on Cs alone (cl_capconst) is shaded by reyes, zbuffer and raytrace: the SET of distinct tree
  *                            hashes is identical across the three hiders. The same wrapper kind on an occluder that only secondary rays
- *                            reach gives the same hash through a different ray type (the front object's batches are Camera for raytrace and
- *                            None for the grid hiders, the interim rule; the occluder's are Secondary) and, for reyes, a different batch
+ *                            reach gives the same hash through a different ray type (the front object's batches are Camera for every
+ *                            hider, spec 058 (#267); the occluder's are Secondary) and, for reyes, a different batch
  *                            shape (a grid for the front object, a span for the occluder; raytrace shades every hit as a span): the same
  *                            input gives the same tree through a grid and a span batch (FR-022; the grid-versus-span section of ClosureDet_HiderParity)
  *
@@ -74,9 +74,10 @@ namespace {
             // the occluder must be shaded as `both` too: the scene-wide option
             s.optionMode = "both";
             const SRun r = render(s);
-            // the front object's hits: a camera ray's for raytrace, a rasterised grid's (ray type None, the interim rule of
-            // contracts/consumer-and-backend.md) for reyes; the occluder's: secondary
-            CL_CHECK(r.rayTypes.count((int)(std::string(hider) == "raytrace" ? RayType::Camera : RayType::None)) == 1);
+            // the front object's hits: Camera for raytrace (a camera ray's) and for reyes (a rasterised grid's: spec 058, #267 states the
+            // type at the producer, the interim None is gone); the occluder's: secondary; none is None
+            CL_CHECK(r.rayTypes.count((int)RayType::Camera) == 1);
+            CL_CHECK(r.rayTypes.count((int)RayType::None) == 0);
             CL_CHECK(r.rayTypes.count((int)RayType::Secondary) == 1);
             CL_CHECK(!r.secondaryHashes.empty());
             const std::set<uint64_t> secondary(r.secondaryHashes.begin(), r.secondaryHashes.end());

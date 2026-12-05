@@ -105,7 +105,10 @@ set(SHADING_CONTRACT_ENV
     "SHADING_CONTRACT_SCENES=${CMAKE_CURRENT_SOURCE_DIR}/scenes"
     # spec 029: the directory of the implicit-surface plug-in fixture (tests/plugins/implicit, good.dsply) that the
     # implicit-shadow scene loads through the procedural search path
-    "SHADING_CONTRACT_IMPLICIT_DIR=${CMAKE_BINARY_DIR}/tests/plugins/implicit/good")
+    "SHADING_CONTRACT_IMPLICIT_DIR=${CMAKE_BINARY_DIR}/tests/plugins/implicit/good"
+    # spec 058: the directory of the DSO-object plug-in fixture (tests/plugins/dlo, good.dsply, a unit sphere) that the camera-ray-type matrix's
+    # DSO scene loads through the procedural search path
+    "SHADING_CONTRACT_DLO_DIR=${CMAKE_BINARY_DIR}/tests/plugins/dlo/good")
 
 # ---------------------------------------------------------------------------
 # The replay: the recorder and the checker. Both render in process (one Ri session per child process,
@@ -418,6 +421,14 @@ if(TARGET state_only_sources)
     or029_contract_program(test_shading_contract_message_side SOURCES message_side_main.cpp case_message_side.cpp)
     # Spec 057: the bound-light branch of iterateLights with a double sampler and tracer (moved out of the red block by T074)
     or029_contract_program(test_shading_contract_area_light RENDERED SOURCES area_light_main.cpp case_area_light.cpp)
+    # Spec 058 (#267): the camera ray type at the source. The matrix is rendered (it reads the producer's batches through shadeBatchObserver).
+    or029_contract_program(test_shading_contract_camera_ray_type RENDERED SOURCES camera_ray_type_main.cpp case_camera_ray_type.cpp)
+    # The classify-only test reads libshader::BatchOrigin, which the starting tree does not have: it is registered only with the option ON
+    # (its red evidence is the build failure of this one target), so the tree stays buildable. The source change removes the guard.
+    option(OPENRENDER_058_RED_TESTS "spec 058 red-first test targets that need BatchOrigin" OFF)
+    if(OPENRENDER_058_RED_TESTS)
+        or029_contract_program(test_shading_contract_origin_classification SOURCES origin_classification_main.cpp case_origin_classification.cpp)
+    endif()
 endif()
 
 # add_contract_test_029(<test name> <program> <case argument> [JIT] [TIMEOUT <s>]): one CTest entry for the program; DISABLED
@@ -452,6 +463,22 @@ add_contract_test_029(ShadingContract_IlluminationHookInterfaceJit test_shading_
 add_contract_test_029(HiderTracer_PerContext test_shading_contract_hider_tracer)
 add_contract_test_029(ShadingContract_RayLevel test_shading_contract_ray_level)
 add_contract_test_029(ShadingContract_ProducerSituations test_shading_contract_producer_situations TIMEOUT 600)
+# Spec 058 (#267): the camera ray type matrix, one setting per test (3 rates x 11 scenes, a child process each). ENABLED from the start; the red
+# evidence on the starting tree is a failing run, not a disabled entry.
+foreach(_setting reyes zbuffer raytrace-cells raytrace-hits raytrace-cells-slo reyes-threads)
+    if(_setting STREQUAL "raytrace-cells-slo")
+        add_contract_test_029(ShadingContract_CameraRayType_${_setting} test_shading_contract_camera_ray_type JIT CASE ${_setting} TIMEOUT 900)
+    else()
+        add_contract_test_029(ShadingContract_CameraRayType_${_setting} test_shading_contract_camera_ray_type CASE ${_setting} TIMEOUT 900)
+    endif()
+    if(TEST ShadingContract_CameraRayType_${_setting})
+        set_tests_properties(ShadingContract_CameraRayType_${_setting} PROPERTIES LABELS "shading_contract;camera_ray_type")
+    endif()
+endforeach()
+if(OPENRENDER_058_RED_TESTS)
+    add_contract_test_029(ShadingContract_OriginClassification test_shading_contract_origin_classification)
+    set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
+endif()
 add_contract_test_029(ShadingContract_PointSourceInterp test_shading_contract_point_source CASE Interp)
 add_contract_test_029(ShadingContract_PointSourceJit test_shading_contract_point_source JIT CASE Jit)
 # Spec 056: ENABLED from the start; their red evidence on the starting tree is a failing run, not a disabled entry
@@ -575,3 +602,13 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS AND OPENRENDER_HAVE_LLVM)
         ENVIRONMENT ${SHADING_CONTRACT_ENV}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/ShadingContract_ShadernameNoServices)
 endif()
+
+# Spec 058 (#267): the source scan. After the change no code decides "a camera batch" by `rayType == None || rayType == Camera`: the producer
+# states the type. The scan reads src/ (an empty file list is a FATAL_ERROR); the fixture run holds the old test and must make the same script
+# fail (WILL_FAIL), so the scan is shown able to fail. Not labelled `architecture`: that label keeps its meaning of constitution Principle VIII checks.
+add_test(NAME CameraRayType_SourceScan
+    COMMAND ${CMAKE_COMMAND} -DSCAN_DIR=${CMAKE_SOURCE_DIR}/src -P ${CMAKE_CURRENT_SOURCE_DIR}/check_camera_ray_type.cmake)
+add_test(NAME CameraRayType_SourceScan_Fixture
+    COMMAND ${CMAKE_COMMAND} -DFIXTURE=ON -DSCAN_DIR=${CMAKE_CURRENT_SOURCE_DIR}/camera_ray_type_fixture -P ${CMAKE_CURRENT_SOURCE_DIR}/check_camera_ray_type.cmake)
+set_tests_properties(CameraRayType_SourceScan CameraRayType_SourceScan_Fixture PROPERTIES TIMEOUT 120 LABELS "shading_contract;camera_ray_type")
+set_tests_properties(CameraRayType_SourceScan_Fixture PROPERTIES WILL_FAIL TRUE)

@@ -215,6 +215,9 @@ foreach(hider raytrace zbuffer reyes)
     cl_test(Closure_Interim_IR018_${hider} test_mode_step LABELS closuremode ARGS IR018_${hider})
 endforeach()
 cl_test(Closure_Interim_Precedence test_mode_step LABELS closuremode ARGS Precedence)
+# spec 058 (#267): the raytrace hider's cell-shaded camera hits reach the consumer as Camera batches (the `hits` pins of the other
+# closure tests stay; this is the cells coverage they point to)
+cl_test(ClosureMode_RayType_raytrace-cells test_mode_step LABELS closuremode camera_ray_type ARGS RayType_raytrace-cells)
 
 # the gate (both formats), the determinism of the trees, the area light and the photon pass
 cl_executable(test_mode_gate test_mode_gate.cpp cldbl_backend.cpp)

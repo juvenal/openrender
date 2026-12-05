@@ -255,8 +255,8 @@ int caseShaderGlobalsDouble() {
     const SFields bare = {false, false, false, false, false, false, false};
     const SFields displacement = {true, false, true, true, false, true, false};
 
-    // Row 1: a REYES grid, camera
-    batches.push_back(make("camera grid (row 1)", BatchShape::Grid, 12, 4, 3, false, RayType::None, HitMode::Shade, TransportMode::Radiance, ShadingPass::Full, rasterFull, false));
+    // Row 1: a REYES grid, camera (spec 058: the type is Camera; the double fabricates its own batch, so this is documentary)
+    batches.push_back(make("camera grid (row 1)", BatchShape::Grid, 12, 4, 3, false, RayType::Camera, HitMode::Shade, TransportMode::Radiance, ShadingPass::Full, rasterFull, false));
     // Row 3: camera ray hits, under each hit mode, with the derivative tail
     batches.push_back(make("camera ray hit, hitmode shade (row 3)", BatchShape::Span, 5, 0, 0, true, RayType::Camera, HitMode::Shade, TransportMode::Radiance, ShadingPass::Full, rayHit, false));
     batches.push_back(make("camera ray hit, hitmode primitive (row 3)", BatchShape::Span, 5, 0, 0, true, RayType::Camera, HitMode::Primitive, TransportMode::Radiance, ShadingPass::Full, rayHit, false));

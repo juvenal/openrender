@@ -1,0 +1,21 @@
+##RenderMan RIB-Structure 1.0
+# Spec 058 (#267) matrix scene: a bilinear patch that moves across an open shutter (17 time strata on reyes and the cells). The hider, ShadingRate, camerahits, shader format, thread count and the procedural search path
+# are set in process by case_camera_ray_type.cpp around this archive; the scene is 16 x 16, one sample per pixel, shipped shaders only.
+version 3.03
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Format 16 16 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Shutter 0 1
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+  Surface "matte"
+    MotionBegin [0 1]
+      Translate -0.3 0 0
+      Translate 0.3 0 0
+    MotionEnd
+    Patch "bilinear" "P" [-0.8 -0.8 0  0.8 -0.8 0  -0.8 0.8 0  0.8 0.8 0]
+  AttributeEnd
+WorldEnd

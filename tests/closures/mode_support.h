@@ -143,6 +143,8 @@ namespace clmode {
             std::string optionMode;         // Option "shade" "closuremode"; "" = no statement
             std::string attributeMode;      // Attribute "shade" "closuremode" on the front object; "" = no statement
             std::string cameraHitMode;      // Attribute "shade" "camerahitmode" on the front object; "" = no statement
+            std::string cameraHits = "hits"; // Option "shadingrate" "camerahits" of a raytrace session: "hits" (per-hit camera shading, the pin of every scene
+                                             // before spec 058) or "cells" (the raytrace hider's camera hits shaded on REYES grids; the default of the renderer)
             float opacity = 1.0f;           // the object's Os
             int threads = 1;
             int size = 8;                   // the frame is size x size
@@ -250,8 +252,8 @@ namespace clmode {
             RiOption(RI_SHADE, RI_CLOSUREMODE, &m, RI_NULL);
         }
         RiHider(scene.hider.c_str(), RI_NULL);
-        if (std::string(scene.hider) == "raytrace") { // spec 054 (the flip): pinned to per-hit camera hits; spec 058 (#267) adds the cells coverage of the closure path
-            RtString hitsMode = (RtString) "hits";
+        if (std::string(scene.hider) == "raytrace") { // spec 054 (the flip): pinned to per-hit camera hits unless a scene asks for "cells" (ClosureMode_RayType_raytrace-cells, spec 058, #267)
+            RtString hitsMode = (RtString)scene.cameraHits.c_str();
             RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
         }
         RiFormat(scene.size, scene.size, 1);

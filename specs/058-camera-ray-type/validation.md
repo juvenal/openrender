@@ -153,6 +153,104 @@ T011, T012 and T013 are done on the merged tree; Phase 1 closes with this record
 
 ## Phase 2
 
+Tests first, red (2026-12-05; tree `e4507479` plus the Phase 2 tests; no `src/` edit).
+
+**Swap gate decision (maintainer, relayed 2026-12-05).** The Mac swap gate is lowered from 1 GiB to **512 MB free** for every job until the end of
+round 4. Every Phase 2 job checked it in the same command as the job (free swap at the jobs: 0.79 to 1.4 GiB). One earlier command of this phase
+(`cmake --build ... --target test_shading_contract_camera_ray_type`, label `058-red-build`) ran without the check at 788 MB, under the old 1 GiB
+rule; it failed at once with "No rule to make target" (the tree had not been reconfigured), so it did no CPU work. Reported to the coordinator.
+
+### Red evidence (T028, T029, T031)
+
+Build: `cmake -B build -S .` (reconfigure), then
+`cpujob 058-red-build cmake --build build --config Release -j4 --target test_shading_contract_camera_ray_type test_shading_contract_producer_situations test_shading_contract_situations test_shading_contract_point_source test_shading_contract_standalone test_mode_step test_mode_det`
+(the first try stopped on a `-Wcomment` error in my own header comment of `case_camera_ray_type.cpp`, fixed; second try exit 0).
+
+Run: `cpujob 058-red ctest --test-dir build -R 'ShadingContract_CameraRayType|ClosureMode_RayType|CameraRayType_SourceScan|ShadingContract_ProducerSituations|ShadingContract_Situations|ClosureMode_Both|ClosureDet_HiderParity|ShadingContract_PointSource|ShadingContract_ShaderGlobalsDouble' -j1 --output-on-failure`
+(log: `specs/058-camera-ray-type/red-runtime.log`): **18 tests, 12 failed, 6 passed**, exactly the table of tasks.md:
+
+| Test | Result | Failure line (each is the stated reason: a camera batch reports `None`, or the scan finds the old test) |
+|---|---|---|
+| `ShadingContract_CameraRayType_reyes` | red | `reyes polygon_mesh rate 0.25: a camera batch (full pass, depth 0, no shadow) reports None`; `FAIL: wrongCamera == 0` (case_camera_ray_type.cpp:247); 9 of the 11 scenes (not implicit, not dso) |
+| `..._zbuffer` | red | same, 9 scenes |
+| `..._raytrace-cells` | red | same for 8 scenes (the points scene is shaded per hit under `cells`, as `Camera` already; implicit and DSO have no cell: per-hit fallback, `Camera`) |
+| `..._raytrace-cells-slo` | red | same as `raytrace-cells`, under the JIT |
+| `..._reyes-threads` | red | same as `reyes`, `-t:4` |
+| `..._raytrace-hits` | **passed** (green on arrival) | mutation evidence below |
+| `ClosureMode_RayType_raytrace-cells` | red | `test_mode_step.cpp:78: check: r.rayTypes.size() == 1 && r.rayTypes.count((int)RayType::Camera) == 1` |
+| `ShadingContract_ProducerSituations` | red | `row 1: producer filled None/0/0/0, expected Camera/0/0/0` (43 batches) and `missing batch: Camera/0/shape 0` (case_producer_situations.cpp:237, :251) |
+| `ShadingContract_Situations` | red | `row 1: classified None/0/0/0, expected Camera/0/0/0` (44 reports, case_situations.cpp:259) and row 14 `c.rayType == RayType::None` (:340, the starting classifier says Camera) |
+| `ClosureMode_Both_zbuffer`, `ClosureMode_Both_reyes` | red | `test_mode_step.cpp:97: both.rayTypes.count(Camera) == 1` and `:98: ... count(None) == 0` |
+| `ClosureMode_Both_raytrace` | passed | its hits are per-hit camera hits: `Camera` already |
+| `ClosureDet_HiderParity` | red | `test_mode_det.cpp:79`, `:80` (the same two checks) |
+| `CameraRayType_SourceScan` | red | `the old camera test ... remains in: src/libshader/shading/shading.cpp (2 match(es) ...)` |
+| `CameraRayType_SourceScan_Fixture` (`WILL_FAIL`) | passed | the script fails over the fixture, as it must |
+| `ShadingContract_PointSourceInterp`, `..._PointSourceJit`, `ShadingContract_ShaderGlobalsDouble` | passed | documentary edits (D2, and the approved `case_globals_double.cpp` edit): green before and after |
+
+Nothing else failed in any matrix log: the only assertion that failed is `wrongCamera == 0` (129 lines). So on the starting tree the other assertions
+already hold and stay as guards: the displacement batches are all `None` (SC-002), implicit and DSO under reyes and zbuffer report no batch at all, every
+other cell reports at least one camera batch, the displaced scene reports displacement batches, the moving patch has 17 camera batches per grid on reyes
+and the cells (one per time stratum), and the `camerahitmode "primitive"` scene takes `SHADEBRANCH_CAMERA_PRIMITIVE` on every camera batch (green on
+arrival, by design).
+
+One departure from the task text, in my own new test: the moving-patch assertion first read "the camera batches carry more than one time"; the batch
+has no per-point time for a grid (`ShaderGlobals::time` absent, printed -1), so it failed for a second reason. It now counts the strata
+(`camera >= 17` for the one grid, which reyes and the cells meet: 17 Full batches at rate 1). Not an approved test: it is this spec's own.
+
+**Compile-red (T029, `red-compile.log`).** `cmake -S . -B build -DOPENRENDER_058_RED_TESTS=ON`, then
+`cpujob 058-red-compile-build cmake --build build --config Release -j4 --target test_shading_contract_origin_classification`: exit 2,
+`case_origin_classification.cpp:35:18: error: no member named 'BatchOrigin' in namespace 'libshader'`, `:63:15: error: no member named 'origin' in 'libshader::ShadingSituation'`,
+and the invariant 2 `static_assert` (`ShadingSituation must not carry the hider kind`) fails too (the member `rasterHider` exists). Reconfigured with the option OFF
+(same tree); `ctest -N -L camera_ray_type` then lists the nine tests of this phase (the six `ShadingContract_CameraRayType_*`, the two `CameraRayType_SourceScan*`
+and `ClosureMode_RayType_raytrace-cells`), none `DISABLED` and no placeholder; `ShadingContract_OriginClassification` is absent until T045.
+
+**Mutation evidence for the green-on-arrival test (T031, `red-mutation-hits.log`).** In `case_camera_ray_type.cpp` the expected camera type was changed to
+`Secondary` (one line), the target built and `-R ShadingContract_CameraRayType_raytrace-hits` run: **red** (`raytrace-hits polygon_mesh rate 0.25: a camera
+batch ... reports Camera`, 0 of 1 passed). The line was reverted (`git checkout --`; byte-identical to the saved copy, `git diff` empty), the target rebuilt and
+the run repeated: **green** (1 of 1 passed). The `camerahitmode "primitive"` case is green before and after by design; its mutation evidence is T049 (it needs the
+changed source).
+
+### Leak check (T030)
+
+`ctest -N -L '^determinism-sweep$'`: **915 tests**, the baseline's count (the new tests carry no `determinism-sweep` label). The four oracle globs list 32 + 968 + 25 + 15 =
+1040 files; two of them (`tests/gi_determinism/scenes/repeat-point{,-slo}.rib`) are templates with an `@NAME@` placeholder that the oracle skips, so the oracle sees **1038
+scenes, the baseline's count**, and the eleven new archives (in `tests/shading_contract/scenes/camera_ray_type/`, a subdirectory) are in none of the globs.
+
+### Phase 2 tree (T032)
+
+`cpujob 058-p2-build cmake --build build --config Release -j4` (option OFF): exit 0, no error or warning line. `cpujob 058-p2-arch ctest --test-dir build -L architecture -j4 --output-on-failure`: **47 of 47 passed** (allowlist and metrics baseline untouched; nothing under `tests/architecture/`).
+
+### Approval table (T033; Checkpoint 2, TEST-APPROVAL)
+
+Edits of existing tests (file: edit; approval):
+
+| File | Line(s) | Old | New | Approval |
+|---|---|---|---|---|
+| `tests/shading_contract/case_producer_situations.cpp` | `expectedRow()` | rows 1 and 2: `None`; rows 3/4 `Camera`/`Secondary` | depth 0, outside a shadow, not a pass: `Camera` (rows 1 to 3 kept as labels); depth >= 1: `Secondary` | 2026-12-02 |
+| same | scene table | `sit_row1_camera_shaded`, `sit_row1_camera_primitive`, `sit_row2_points`: required `None` | required `Camera` | 2026-12-02 |
+| same | scene table | `sit_row8_displace` requires `(None, Shade, Grid)` | keeps it and also requires `(Camera, Shade, Grid)` | D1 |
+| `tests/shading_contract/case_situations.cpp` | `expectedRow()` | rows 1 and 2 expect `None` | expect `Camera` | 2026-12-02 |
+| same | `classifyOnly()` row 14 | `pass == Full && transport == Radiance` | also `rayType == None` | D1 |
+| `tests/shading_contract/case_globals_double.cpp` | 259 | the "camera grid (row 1)" batch is `RayType::None` | `RayType::Camera` (documentary; green before and after) | 2026-12-02 |
+| `tests/shading_contract/case_point_source.cpp` | 177, 196 | `g.rayType = RayType::None` (the grid, the 0-D point set) | `RayType::Camera` (documentary; green before and after) | D2 |
+| `tests/closures/test_mode_step.cpp` | `sectionBoth()` | `hider == "raytrace" ? Camera : None` | `Camera` for every hider, plus `count(None) == 0`; comment rewritten | 2026-12-02, D1 |
+| `tests/closures/test_mode_det.cpp` | header, `:77-80` | same ternary | `Camera` for every hider, plus `count(None) == 0`; header and comment rewritten | 2026-12-02, D1 |
+| `tests/closures/mode_support.h` | `SScene`, the raytrace pin | no field; pin `"hits"` | `cameraHits` field (default `"hits"`, so every existing scene is unchanged), applied at the pin; comment names the new test | D5 |
+| `tests/closures/bxdf_support.h`, `tests/closures/test_harness.cpp` | the pin comment | "spec 058 (#267) adds the cells coverage" | names `ClosureMode_RayType_raytrace-cells`; the `"hits"` pins unchanged | D5 |
+| `tests/closures/test_mode_step.cpp`, `tests/closures/CMakeLists.txt` | new section and `cl_test` | none | `RayType_raytrace-cells` section; `ClosureMode_RayType_raytrace-cells` (labels `closuremode camera_ray_type`) | D5 |
+| `tests/shading_contract/CMakeLists.txt`, `cases_029.h` | | | `SHADING_CONTRACT_DLO_DIR`; the matrix program and six tests (`TIMEOUT 900`); the option-guarded origin test; the two scan tests; declarations | this spec's own new registrations |
+
+Planned for Phase 3 (T034, pre-approved, D1; not made yet): `case_situations.cpp`'s input edits: `checkScene()` states per report the origin the scene's producer
+states (`displaceOnly != 0` -> `Displacement`; depth 0, outside a shadow and a grid or a raster frame -> `CameraVisibility`; otherwise `TracedRay`), and `classifyOnly()`'s
+`situation(...)` helper states `TracedRay` and loses its `raster` argument. No expected value changes.
+
+New tests and their red kind: `ShadingContract_CameraRayType_{reyes,zbuffer,raytrace-cells,raytrace-cells-slo,reyes-threads}` runtime-red; `_raytrace-hits` green on arrival (mutation evidence
+above); `ClosureMode_RayType_raytrace-cells` runtime-red; `CameraRayType_SourceScan` runtime-red; `CameraRayType_SourceScan_Fixture` (`WILL_FAIL`) passes; `ShadingContract_OriginClassification` compile-red
+(behind `OPENRENDER_058_RED_TESTS`).
+
+SC-005 check: `git diff -U0 HEAD -- tests | grep -nE 'DISABLED|TIMEOUT|threshold|tolerance'` matches only the new registrations' own `TIMEOUT` (900 for the matrix tests, 120 for the two scan
+tests); no existing test's timeout, threshold, tolerance or `DISABLED` changed and none was disabled.
+
 ## Phase 3
 
 ## Phase 4

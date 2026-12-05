@@ -213,10 +213,12 @@ namespace {
             return {5, c};
         }
         if (r.dim == (int)SHADING_2D_GRID) {
+            c.rayType = RayType::Camera; // spec 058 (#267): a grid the camera sees is a camera batch, not None
             c.hitMode = mode(s.cameraMode);
             return {1, c};
         }
         if (s.rasterHider && r.dim == (int)SHADING_0D && r.rayDepth == 0) {
+            c.rayType = RayType::Camera; // spec 058 (#267), as for a grid
             c.hitMode = mode(s.cameraMode); // 0-D points read camerahitmode, as grids do (#117)
             return {2, c};
         }
@@ -331,10 +333,11 @@ namespace {
             auto c = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, true, false));
             CT_EXPECT(c.rayType == RayType::Photon && c.transport == TransportMode::Importance && c.hitMode == HitMode::Shade && c.pass == ShadingPass::Full);
         }
-        // Row 14: the RSLShading::shade() facade, a bare execution: no ray, Full
+        // Row 14: the RSLShading::shade() facade, a bare execution: no ray, Full (spec 058: and its ray type is None)
         {
             auto c = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 0, false, false));
             CT_EXPECT(c.pass == ShadingPass::Full && c.transport == TransportMode::Radiance);
+            CT_EXPECT(c.rayType == RayType::None);
         }
         // Rows 11 to 13 have no shading call (photon hits run no shader; the imager and the probe rays do not
         // call shade()): there is nothing to classify, and the table says so
