@@ -163,7 +163,8 @@ namespace openrender::shading {
 
     // Where a getMatrix() request comes from (services 2.4.0). Shade: a shader running for a batch of points (the answer
     // Shading substitutes the executing object, shader and light into). Bind: a shader's bind-time init resolving the named space
-    // of a parameter default (GitHub #134); the implementer answers it with its raw named-system lookup and Shading takes it as is.
+    // of a parameter default (GitHub #134); the implementer answers it with its raw named-system lookup and, since 2.8.0, the second key of a
+    // system that moves (GitHub #285); Shading takes it as is at shutter open and blends the keys when it runs the init again for points at a time.
     enum class EMatrixPhase : uint8_t { Shade, Bind };
 
     struct MatrixRequest {
@@ -191,7 +192,7 @@ namespace openrender::shading {
             const float *from = nullptr;
             const float *to = nullptr;
             // The same two matrices at shutter close (2.7.0), when the system moves (an object, shader or light with transform motion, or any
-            // camera-attached-to-world system under camera motion); null otherwise, and always null for a Bind request. `from`/`to` are the
+            // camera-attached-to-world system under camera motion); null otherwise (a Bind request answers it since 2.8.0, except for "object" and "light"). `from`/`to` are the
             // shutter-open key. Shading blends the keys per point: from(t) = from * (1 - t) + from1 * t, to(t) its inverse
             const float *from1 = nullptr;
             const float *to1 = nullptr;
