@@ -11,6 +11,7 @@
  *   test_pixel_pair chan01 <orender> <ribA> <tifA> [--mixed]       channel 0 equals channel 1 exactly at every pixel; with --mixed channel 0 also
  *                                                                  holds a value at or below 0.001 and one at or above 0.999 (the test engaged)
  *   test_pixel_pair count  <orender> <ribA> <tifA> <needle> <n>... the scene renders, and its stdout and stderr hold each needle exactly n times
+ *   test_pixel_pair chaneq <orender> <ribA> <tifA> <chA> <ribB> <tifB> <chB>   channel chA of every pixel of A equals channel chB of B exactly
  *
  * Every scene must write a 32-bit float TIFF (Quantize ... 0 0 0 0).
  */
@@ -59,6 +60,30 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         return 0;
+    }
+    if (mode == "chaneq") {
+        if (argc < 9) {
+            fprintf(stderr, "  chaneq needs <ribA> <tifA> <chA> <ribB> <tifB> <chB>\n");
+            return 2;
+        }
+        const unsigned chA = (unsigned)atoi(argv[5]), chB = (unsigned)atoi(argv[8]);
+        if (!render(argv[2], argv[3], argv[4], a) || !render(argv[2], argv[6], argv[7], b))
+            return 2;
+        if (a.width != b.width || a.height != b.height || chA >= a.channels || chB >= b.channels) {
+            fprintf(stderr, "  the two images have different sizes or too few channels\n");
+            return 2;
+        }
+        size_t differing = 0;
+        float largest = 0;
+        for (size_t p = 0; p < (size_t)a.width * a.height; ++p) {
+            const float x = a.z[p * a.channels + chA], y = b.z[p * b.channels + chB];
+            if (x != y) {
+                ++differing;
+                largest = std::fmax(largest, std::fabs(x - y));
+            }
+        }
+        printf("  %zu of %u pixels differ between channel %u of A and channel %u of B (largest difference %.6f)\n", differing, a.width * a.height, chA, chB, (double)largest);
+        return differing == 0 ? 0 : 1;
     }
     if (mode == "count") {
         if (argc < 7 || (argc - 5) % 2 != 0) {

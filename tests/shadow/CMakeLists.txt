@@ -25,7 +25,7 @@ file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
 
 # the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: none now. The families of Phase 3 (surface, trans, offset,
 # volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061),
-# params, tracebias, sblur and four with Phase 5 (T084); deprecated with Phase 6 (T099). The list and the option are deleted at T138
+# params, tracebias, sblur and four with Phase 5 (T084); deprecated with Phase 6 (T099). makeshadow and samename with Phase 8 (T125). The list and the option are deleted at T138
 set(SHADOW_GUARDED_FAMILIES)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
@@ -33,7 +33,8 @@ set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_
     shadow_cone_light shadow_four_light)
 set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface shadow_volume_probe shadow_volume_trace_surface
     shadow_area_probe shadow_footprint_probe shadow_cone_surface shadow_cone_twoloop shadow_cone_volume shadow_cone_volume_n
-    shadow_params_probe shadow_bias_probe shadow_blur_probe shadow_blur_ctl shadow_four_probe shadow_four_map_probe shadow_deprecated_probe shadow_deprecated_twin)
+    shadow_params_probe shadow_bias_probe shadow_blur_probe shadow_blur_ctl shadow_four_probe shadow_four_map_probe shadow_deprecated_probe shadow_deprecated_twin
+    shadow_samename_ab shadow_samename_ba shadow_samename_shd shadow_samename_tex)
 
 set(_shadow_outputs "")
 # shadow_compile(<directory name> <shader> <rslo|slo>)
@@ -180,5 +181,44 @@ function(shadow060_count FAMILY TEST SCENE DIRNAME)
     if(NOT OPENRENDER_HAVE_LLVM AND "${DIRNAME}" MATCHES "^(slo|mix-)")
         set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
     endif()
+endfunction()
+# shadow060_chaneq(<family> <test> <scene A> <channel A> <scene B> <channel B> <directory name>): channel A of scene A equals channel B of scene B at every pixel (test_pixel_pair chaneq)
+function(shadow060_chaneq FAMILY TEST SCENE_A CH_A SCENE_B CH_B DIRNAME)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    add_test(NAME ${TEST} COMMAND test_pixel_pair chaneq $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_A}.rib ${SCENE_A}.tif ${CH_A}
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_B}.rib ${SCENE_B}.tif ${CH_B} WORKING_DIRECTORY ${SHADOW_SCRATCH})
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender
+        RESOURCE_LOCK "shadow060-scene-${SCENE_A};shadow060-scene-${SCENE_B}"
+        ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
+    if(NOT OPENRENDER_HAVE_LLVM AND "${DIRNAME}" MATCHES "^(slo|mix-)")
+        set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
+    endif()
+endfunction()
+
+# The strip copy of a TIFF for the MakeShadow scenes of Phase 8 (libtiff only: the reference the tiled read is compared with is not made by the code under test)
+add_executable(tiff_strip_copy tiff_strip_copy.cpp)
+target_link_libraries(tiff_strip_copy PRIVATE TIFF::TIFF)
+target_compile_features(tiff_strip_copy PRIVATE cxx_std_20)
+
+# shadow060_makeshadow(<family> <test> <tiled|suffix|refused> <scene A> <scene B or -> <depth file or -> <strip file or -> <map A> <map B or -> <map C or -> <not-an-image file or ->):
+# the MakeShadow scenes of GitHub #256 and #265 (run_makeshadow.cmake describes the three kinds); every file is in the scratch directory
+function(shadow060_makeshadow FAMILY TEST MODE SCENE_A SCENE_B DEPTH STRIP MAP_A MAP_B MAP_C NOTIMAGE)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    set(_scene_b "")
+    set(_locks "shadow060-scene-${SCENE_A}")
+    if(NOT "${SCENE_B}" STREQUAL "-")
+        set(_scene_b ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_B}.rib)
+        list(APPEND _locks "shadow060-scene-${SCENE_B}")
+    endif()
+    add_test(NAME ${TEST} COMMAND ${CMAKE_COMMAND} -DMODE=${MODE} -DORENDER=$<TARGET_FILE:orender> -DOTEXMAKE=$<TARGET_FILE:otexmake> -DSTRIPCOPY=$<TARGET_FILE:tiff_strip_copy>
+                                  -DSCENE_A=${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_A}.rib -DSCENE_B=${_scene_b} -DWORKDIR=${SHADOW_SCRATCH}
+                                  -DDEPTH=${DEPTH} -DSTRIP=${STRIP} -DMAP_A=${MAP_A} -DMAP_B=${MAP_B} -DMAP_C=${MAP_C} -DNOTIMAGE=${NOTIMAGE}
+                                  -P ${CMAKE_CURRENT_SOURCE_DIR}/run_makeshadow.cmake)
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shadow060" DEPENDS orender RESOURCE_LOCK "${_locks}"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
 endfunction()
 include(${CMAKE_CURRENT_SOURCE_DIR}/shadow060-probes.cmake)

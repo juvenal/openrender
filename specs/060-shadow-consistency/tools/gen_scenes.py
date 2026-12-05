@@ -725,6 +725,67 @@ def cases060_p5():
     return scenes, cmake
 
 
+def cases060_p8():
+    """[(family, scene name, tag, form, RIB text)] and the CMake lines of the tests for the Phase 8 families (US6): the MakeShadow scenes of GitHub #256 and #265 and
+    the same-name scenes of GitHub #104."""
+    scenes = []
+    cmake = []
+    header = ["##RenderMan RIB-Structure 1.0", "# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).", "version 3.03"]
+    tags3 = ["raytrace", "reyes", "zbuffer"]
+
+    def depth_frame(tag, display):
+        return (
+            "FrameBegin 1\n"
+            "Hider \"%s\" \"jitter\" [0]\n"
+            "Option \"limits\" \"numthreads\" [1]\n"
+            "Format 64 64 1\n"
+            "PixelSamples 1 1\n"
+            "PixelFilter \"box\" 1 1\n"
+            "Display \"%s\" \"shadow\" \"z\"\n"
+            "Projection \"perspective\" \"fov\" 90\n"
+            "Translate 0 -1 5\n"
+            "WorldBegin\n"
+            "  Polygon \"P\" [-5 0 -5  -5 0 5  5 0 5  5 0 -5]\n"
+            "WorldEnd\n"
+            "FrameEnd\n"
+        ) % (hider_of(tag), display)
+
+    # --- #256: MakeShadow reads the tiled TIFF a "shadow" display writes, and the map equals the one made from a strip copy of the same depth data
+    for tag in tags3:
+        a = "makeshadow_256_%s" % tag
+        b = "makeshadow_256_%s_strip" % tag
+        scenes.append(("makeshadow", a, tag, "", "\n".join(header) + "\n" + depth_frame(tag, a + "-depth.tif") + "MakeShadow \"%s-depth.tif\" \"%s-a.shd\"\n" % (a, a)))
+        scenes.append(("makeshadow", b, tag, "", "\n".join(header) + "\n" + "MakeShadow \"%s-strip.tif\" \"%s-b.shd\"\n" % (a, a)))
+        cmake.append("shadow060_makeshadow(makeshadow Shadow060_%s tiled %s %s %s-depth.tif %s-strip.tif %s-a.shd %s-b.shd - -)" % (a, a, b, a, a, a, a))
+
+    # --- #265: a depth file under a .z name is recognised by its content, by MakeShadow (and the display's own bake) and by otexmake
+    for tag in tags3:
+        a = "makeshadow_265_%s" % tag
+        scenes.append(("makeshadow", a, tag, "", "\n".join(header) + "\n" + depth_frame(tag, a + "-depth.z") + "MakeShadow \"%s-depth.z\" \"%s-a.shd\"\n" % (a, a)))
+        cmake.append("shadow060_makeshadow(makeshadow Shadow060_%s suffix %s - %s-depth.z - %s-a.shd - %s-c.shd -)" % (a, a, a, a, a))
+    # a file that holds no image keeps the refusal, once, from MakeShadow and from otexmake
+    r = "makeshadow_265_refused"
+    scenes.append(("makeshadow", r, "none", "", "\n".join(header) + "\n" + "MakeShadow \"makeshadow_265_notimage.z\" \"%s-a.shd\"\n" % r))
+    cmake.append("shadow060_makeshadow(makeshadow Shadow060_%s refused %s - - - %s-a.shd - %s-c.shd makeshadow_265_notimage.z)" % (r, r, r, r))
+
+    # --- #104: one file name used by texture() and by shadow(), in both orders, and each alone as the control. The shadow map the scene makes is both a texture and a shadow map.
+    for tag in tags3:
+        for form in FORMATS:
+            names = {}
+            for variant, surface in (("ab", "shadow_samename_ab"), ("ba", "shadow_samename_ba"), ("shd", "shadow_samename_shd"), ("tex", "shadow_samename_tex")):
+                name = "samename_%s_%s_%s" % (variant, tag, form)
+                names[variant] = name
+                mapname = name + "_map"
+                scenes.append(("samename", name, tag, form, build_scene(name, tag, form, 30, 3, LIGHT3 % "shadow_flat_point", surface, [], surface_params='"string map" ["%s.sm"]' % mapname,
+                                                                          map_frame=map_frame_text(mapname))))
+            cmake.append("shadow060_pair(samename Shadow060_samename_order_%s_%s equal %s %s %s)" % (tag, form, names["ab"], names["ba"], form))
+            cmake.append("shadow060_chaneq(samename Shadow060_samename_shadow_ab_%s_%s %s 0 %s 0 %s)" % (tag, form, names["ab"], names["shd"], form))
+            cmake.append("shadow060_chaneq(samename Shadow060_samename_shadow_ba_%s_%s %s 0 %s 0 %s)" % (tag, form, names["ba"], names["shd"], form))
+            cmake.append("shadow060_chaneq(samename Shadow060_samename_texture_ab_%s_%s %s 1 %s 1 %s)" % (tag, form, names["ab"], names["tex"], form))
+            cmake.append("shadow060_chaneq(samename Shadow060_samename_texture_ba_%s_%s %s 1 %s 1 %s)" % (tag, form, names["ba"], names["tex"], form))
+    return scenes, cmake
+
+
 # The pixel (4, 4) of sblur_A (blur 0.1, sblur and tblur not given) on the starting tree, per hider and format, read from the red run (validation.md)
 SBLUR_BASE = {("raytrace", "rslo"): "0.481578 0.481578 0.25", ("raytrace", "slo"): "0.481578 0.481578 0.25",
               ("reyes", "rslo"): "0.199349 0.199349 0.25", ("reyes", "slo"): "0.199349 0.199349 0.25"}
@@ -766,6 +827,11 @@ def main():
         files[os.path.join(OUT_SCENES, name + ".rib")] = text
     lines060 += cmake5
     n060 += len(cmake5)
+    scenes8, cmake8 = cases060_p8()
+    for (family, name, tag, form, text) in scenes8:
+        files[os.path.join(OUT_SCENES, name + ".rib")] = text
+    lines060 += cmake8
+    n060 += len(cmake8)
     lines060.append("")
     lines060.append("# %d probes and pairs" % n060)
     files[OUT_CMAKE_060] = "\n".join(lines060) + "\n"

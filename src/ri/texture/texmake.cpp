@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include "texmake.h"
+#include <stdio.h> // remove()
 #include "common/algebra.h"
 #include "common/diagnostics.h"
 #include "imageInput.h"
@@ -599,6 +600,20 @@ static bool selectImageBackend(int numParams, const char **params, const void **
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	readSourceImage
+// Description			:	Read a source image that was opened, and say so once when it cannot be read
+// Return Value			:	TRUE if the whole image was read
+// Comments				:	Spec 060 (GitHub #256): a failed read used to be ignored and the bake wrote whatever the buffer held. The caller writes no
+//							output for a FALSE. The reader's own diagnostic (the scanline, the tile) comes first; this one names the file.
+static bool readSourceImage(CImageInput *imageInput, const char *inputFileName, void *data) {
+    if (imageInput->readImage(data))
+        return true;
+
+    error(CODE_SYSTEM, "Failed to read the source image \"%s\"\n", inputFileName);
+    return false;
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	makeTexture
 // Description			:	Create an image pyramid from input
 // Return Value			:
@@ -645,12 +660,12 @@ void makeTexture(const char *input, const char *output, const CTextureFileResolv
 
                 // Read the texture
                 data = ralloc(pixelSizeFromInfo(imageInfo) * width * height, globalArena);
-                imageInput->readImage(data);
+                const bool readOk = readSourceImage(imageInput, inputFileName, data);
                 imageInput->close();
                 delete imageInput;
 
                 // Write the made texture
-                CBakeSink *sink = openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples));
+                CBakeSink *sink = readOk ? openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples)) : NULL;
                 if (sink != NULL) {
                     snprintf(modes, sizeof(modes), "%s,%s", smode, tmode);
 
@@ -731,13 +746,13 @@ void makeSideEnvironment(const char *input, const char *output, const CTextureFi
 
                 // Read the data
                 data = ralloc(pixelSizeFromInfo(imageInfo) * width * height, globalArena);
-                imageInput->readImage(data);
+                const bool readOk = readSourceImage(imageInput, inputFileName, data);
 
                 // Close the input
                 imageInput->close();
                 delete imageInput;
 
-                CBakeSink *sink = openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples));
+                CBakeSink *sink = readOk ? openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples)) : NULL;
                 if (sink != NULL) {
                     // Write the texture data
                     sink->setTextureFormat(TIFF_SHADOW);
@@ -748,7 +763,7 @@ void makeSideEnvironment(const char *input, const char *output, const CTextureFi
                     sink->close();
                     delete sink;
                 }
-                else {
+                else if (readOk) {
                     error(CODE_SYSTEM, "Failed to create \"%s\" for writing\n", output);
                 }
 
@@ -831,6 +846,8 @@ void makeCubicEnvironment(const char *px, const char *py, const char *pz, const 
             float filterWidth = fwidth;
             float filterHeight = fheight;
 
+            bool failedRead = false;
+
             if (sink != NULL) {
                 sink->setTextureFormat(TIFF_CUBIC_ENVIRONMENT);
 
@@ -865,19 +882,27 @@ void makeCubicEnvironment(const char *px, const char *py, const char *pz, const 
 
                         // Read the data
                         data = ralloc(pixelSizeFromInfo(faceInfo) * width * height, globalArena);
-                        faceInput->readImage(data);
+                        const bool faceOk = readSourceImage(faceInput, inputFileName, data);
                         faceInput->close();
                         delete faceInput;
 
-                        // Write the data
-                        appendTexture(*sink, width, height, numSamples, bitspersample, filter, filterWidth, filterHeight, tileSize, data, smode, tmode, resizeMode);
+                        // Write the data (a face that could not be read was reported by readSourceImage(); the map is not written, so the file the sink began is removed below)
+                        if (faceOk)
+                            appendTexture(*sink, width, height, numSamples, bitspersample, filter, filterWidth, filterHeight, tileSize, data, smode, tmode, resizeMode);
+                        else
+                            failedRead = true;
 
                         arenaEnd(globalArena);
+
+                        if (failedRead)
+                            break;
                     }
                 }
 
                 sink->close();
                 delete sink;
+                if (failedRead)
+                    remove(output);
             }
         }
         else {
@@ -934,11 +959,11 @@ void makeSphericalEnvironment(const char *input, const char *output, const CText
 
                 // Read the texture
                 data = ralloc(pixelSizeFromInfo(imageInfo) * width * height, globalArena);
-                imageInput->readImage(data);
+                const bool readOk = readSourceImage(imageInput, inputFileName, data);
                 imageInput->close();
                 delete imageInput;
 
-                CBakeSink *sink = openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples));
+                CBakeSink *sink = readOk ? openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples)) : NULL;
                 if (sink != NULL) {
                     snprintf(modes, sizeof(modes), "%s,%s", smode, tmode);
 
@@ -1004,11 +1029,11 @@ void makeCylindericalEnvironment(const char *input, const char *output, const CT
             arenaBegin(globalArena);
 
             data = ralloc(pixelSizeFromInfo(imageInfo) * width * height, globalArena);
-            imageInput->readImage(data);
+            const bool readOk = readSourceImage(imageInput, inputFileName, data);
             imageInput->close();
             delete imageInput;
 
-            CBakeSink *sink = openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples));
+            CBakeSink *sink = readOk ? openBakeSink(output, gateBakeBackend(imageBackend, output, bitspersample, numSamples)) : NULL;
             if (sink != NULL) {
                 snprintf(modes, sizeof(modes), "%s,%s", smode, tmode);
 

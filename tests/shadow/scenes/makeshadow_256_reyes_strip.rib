@@ -1,0 +1,4 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+MakeShadow "makeshadow_256_reyes-strip.tif" "makeshadow_256_reyes-b.shd"
