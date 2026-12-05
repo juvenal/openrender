@@ -508,3 +508,99 @@ after Phase 3 was committed (5aa679a9) and the oracle diff of Phase 3 (`before` 
 
 The oracle `before` (on `13f58c75` without 060's edits) is no longer reproducible on this branch; it stays the base of the Phase 3 comparison above and `after-merge` is the base of the later phases (`--check`/`--diff` of Phases 4 to 10 compare against it).
 #285 changed no reference or example scene, which the oracle confirms. The `-L architecture` result (47/47) is the one of Step A, on the same tree. No Linux run belongs to this re-baseline (T164 is after Phase 10's last code change).
+
+
+## Phase 4 (US2): the length of `L` inside `solar` and the `solar` cone (T054 to T066)
+
+Worktree HEAD c5470b74 (Phases 1 to 3 committed, master e1d623b0 merged); the oracle base is `oracle/after-merge-macos.json`. The swap gate was 512 MB free (inline `vm.swapusage`, 20-minute wait); it never shut.
+Release `build`, `OPENRENDER_060_RED_TESTS` ON for the red and the first green run, OFF for the final green run.
+
+**Red evidence (T057), on the starting production code** (`s060-p4-redbuild`, `cmake --build build -j4 -- -k`, then `s060-p4-red ctest -R 'Shadow060_(mix_)?solarcone|Shadow276_solarlen' -j4`; logs `build/p4-red-build.log`, `build/p4-red.log`):
+
+- `Solar_PowerOfTwoBitIdentity` and `Solar_ConePrecedence`: not built yet, as predicted: `test_solar_pow2.cpp:22:10: fatal error: 'solarCone.h' file not found` and the same for `test_solar_cone.cpp:13:10`
+  (approved: as predicted, tasks.md T054 "expected red until `solarCone.h` exists").
+- 208 probes registered (176 new `Shadow060_*solarcone*` and the 32 `Shadow276_solarlen_*`): **126 fail, 82 pass**. Per case (red variants of the variants run: 6 = three hiders x two formats, 4 = raytrace and reyes x two formats or mix directories, 8 = the four
+  `Shadow276_` tags x two formats):
+
+| Case | Red | Failure (all variants unless noted) | Approval |
+|---|---|---|---|
+| `Shadow276_solarlen_small`, `_short` | 8/8 each | `channel 0..2: got 1.000000, want 0.000000` (the old `L` falls short of the occluder) | approved: as predicted (tasks.md T057, the `solarlen_*` cases) |
+| `solarcone_perp_pi`, `_perp_mid60`, `_perp_mid30`, `_inside_mid`, `_behind_pi` (and `mix_solarcone_` of `perp_pi`, `perp_mid60`, `perp_mid30`, `behind_pi`) | 6/6 (mix 4/4) | the angle is ignored: `got 0.000000, want 1.000000` (`perp_pi`, `inside_mid`, `behind_pi`), `want 0.866025` (`perp_mid60`), `want 0.500000` (`perp_mid30`) | approved: as predicted (the cone, #274) |
+| `solarcone_noargs_tow`, `solarcone_zeroaxis`, `solarcone_pi_behind_away`, `solarcone_wsphere_pi_away`, `solarcone_wsphere_pi_tow` (and `mix_solarcone_wsphere_pi_tow`) | 6/6 (mix 4/4) | the traced end of `solar()` is `Ps - Ps` and a zero axis gives `L = 0` (saved direction NaN, weight 0); `solar(axis, PI)` takes the axis, not the head-on direction | approved: as predicted |
+| `solarcone_noargs`, `solarcone_noargs_away` | 2/6 (raytrace, both formats; reyes and zbuffer pass) | `got 0.998426, want 1.000000`: `L = Ps` weights the diffuse term by `Nf . normalize(-Ps)`, which is 0.9984 at this pixel on the raytrace hider | approved: as predicted (a defined head-on direction, FR-009; it is hider-dependent today, which is part of the defect) |
+| `solarcone_twoloop` (and mix) | 6/6 (mix 4/4) | `channel 2: got 0.000000, want 0.250000` (loop A, cone PI/4, does not see the light), loops A and B otherwise (0, 1) | approved: as predicted (the cone direction) |
+| `solarcone_vol_p_{tow,away}`, `solarcone_vol_pi_{tow,away}` | 4/4 each | the traced ray runs toward -z (`Ps - L`, `L` along the axis, or `L = Ps`), the expected ray runs toward +z | approved: as predicted |
+| green already on the starting code (controls): `perp_0`, `inside_0`, `behind_0`, `behind_mid`, `pi_tow`, `pi_away`, `pi_behind_tow`, `zeroaxis_tow`, `wsphere_mid` (and mix `wsphere_mid`), `Shadow276_solarlen_large`, `_smallaway` | 0 | | expected: angle-0 controls, far-side controls and cases whose answer the old direction happens to give; `pi_*_tow`/`away`, `pi_behind_tow` and `zeroaxis_tow` are green by the `Nf . L` weight (0 for a light behind or NaN) rather than by the traced shadow, which the green run then measures properly |
+
+**Open item raised to the coordinator, resolved 2026-12-05 (see "Phase 4 re-capture and the cone-form volume case" below) (T055 volume case).** tasks.md T055 says that in an `Exterior` step `illuminance(P)` gives `Ns` exactly zero, so `solar()` and `solar(axis, PI)` take the axis (rule 2). The code says otherwise: the axis-less
+form passes `N = (0, 0, 1)` and `costheta = -1` (interpreter `ILLUMINATION1EXPR_PRE`; JIT `llvmEmitter.cpp` short form `illum_N` = (0, 0, 1), angle `3.14159265358979`) in a volume step as everywhere, so `Ns = (0, 0, 1)` and `solar()` / `solar(axis, PI)` land on rule 4 (`u = t = (0, 0, -1)`),
+as contracts/solar.md's own rule 4 line says ("under the axis-less `illuminance(P)` that is `(0, 0, -1)`"). Only the cone forms (`illuminance(P, N, PI/2)`) read the volume step's global `N`, which is 0 (gotcha 48), and are the only way to reach rule 2 there. The
+registered `solarcone_vol_p_*` and `solarcone_vol_pi_*` cases therefore test rule 4 (`illuminance(P)`); the rule 2 volume case (a cone-form volume receiver, `illuminance(P, N, PI/2)`) is **not registered**: swapping the form is the coordinator's decision. The helper implements rule 2 and
+`Solar_ConePrecedence` tests it (`Ns` = 0 gives the axis for every angle).
+
+**Implementation (T058, T059).** New `src/libshader/shading/solarCone.h` (header-only; included from `shading.h` after `shadowRay.h`): `solarWorld` (`d2 = dot(R, R)` by the old expression and `D_w` from `worldDiagonal`; both 1 for an absent, empty or non-finite bound), `solarAxisVector` (`L = axis * (d2 * 2^k)`,
+the doubling capped at k = 126 and skipped for a zero, NaN or infinite length), `solarVector` (the five rules; a zero-length, NaN or infinite axis is `solar()`; `angle >= (float)PI` is compared in float; the whole-sphere test is `costheta <= -1 + 1e-6`; `Ns` and `L` per point), and the two save expressions
+`solarSaveInterpreter` (`mulvf(Lsave, L, -1); normalizev(Lsave)`, SOLAREND_PRE's statements, double `1 / sqrt`, no guard) and `solarSaveJit` (jitSolarEnd's float `1.f / sqrtf` behind `lenSq > 0`), each with its own statement shape (gotcha 26; D9 helper extraction). Call sites:
+`SOLAR1EXPR_PRE`, `SOLAR2EXPR_PRE` and `SOLAREND_PRE` in `shaderOpcodes.h` (`SOLAR2` reads the angle per point and steps `thetaf` by `stepTheta`; `SOLAR1` changes `L` only: no cone gate, no count change; both illumination-hook branches untouched), `jitSolarBegin`, `jitSolar0Begin` and `jitSolarEnd` in `shading.cpp` (the JIT's old
+`bmin && bmax` guard became `solarWorld`'s absent-bound case). `shaderOpcodes.h` and `shading.cpp` are not clang-format clean (T004): edited by hand in their own style, not reformatted. No services, `.rslo`/`.slo` format or `op_*` step.
+
+**Green (T060, T061).** With the option ON (`s060-p4-green`): **394 of 394** (`Solar_PowerOfTwoBitIdentity`, `Solar_ConePrecedence`, the 248 `Shadow060_*`, the 144 `Shadow276_*`). `Solar_PowerOfTwoBitIdentity` passes: 3600 axes (nine world extents 1e-3 to 1e4, 400 random oblique boxes and axes of length 1e-3 to 1e3 each), 1718 of them needing k > 0 (largest k 23), the saved
+`normalize(-L)` bit for bit the old one on both save paths, `L` bit for bit the old vector where k = 0. So the fallback of research R3 is not needed and no oblique-light image can move through the length rule. The #273 two-loop case (`solarcone_twoloop`, `mix_solarcone_twoloop`) is **green** in both formats and every hider: each loop sees the light its own cone makes
+(expected (loop A, loop B) = (0, 1) with loop A's light counted: the traced ray follows the cone's direction for A and the axis for the whole-sphere B); this case does not reproduce #273 as red, which stays open and untouched.
+T061: the guard left (`SHADOW_GUARDED_FAMILIES` is empty, the two unit tests are registered unconditionally); reconfigured with the option OFF (`s060-p4-cfgoff`), rebuilt (`s060-p4-buildoff`, exit 0), `s060-p4-greenoff ctest -R 'Solar_|Shadow060_|Shadow276_|DeterminismSweep_shadow060' -j4`: **436 of 436 pass** with the option OFF.
+`ctest -N -L shadow276`: 144 tests; `-L shadow060`: 248.
+
+**T062, sweep entries.** `solarlen_small`, `solarlen_short`, `solarcone_perp_mid60`, `solarcone_noargs_tow` x raytrace, reyes, zbuffer x rslo, slo added to the spec 060 block of `tests/visual/determinism-scenes.cmake`: **24 new entries**, 18 + 24 = **42** `DeterminismSweep_shadow060-*` (the sweep is 915 + 42 = **957** entries), all 42 pass.
+
+**Inventory (T064).** `inventory.py --summary` after the change: no `solar` block reads `L` (b); `solar()` with no argument (c): `solar0_light` (photon tests and `Visual_solar0`, see below), `cm_hook_solar0` (hook), and the new `shadow_cone_light`; non-zero angle: `cm_hook_solar2` (hook) and `shadow_cone_light`. Every shipped light and every test light on the camera path other than `solar0_light` has angle 0 and reads no `L`: no
+image effect through the length rule. (d): the four #236 call sites and `jit_pl_envshadow_probe`; `cl_gate_probe` is gone from the list (Phase 3).
+
+**Unpredicted moved reference (T063, T065): `Visual_solar0` and `Visual_solar0-slo`.** Both fail after the change (`s060-p4-solar`: `FAIL: 180 block(s) exceed threshold 20. Worst avg diff=168.66 on channel B at block (0,11)`, 300 blocks, identical in both formats). They render
+`examples/rib/tests/solar0.rib` and `solar0-slo.rib`, a **camera-path** raytrace scene lit only by `tests/shaders/probes/solar0_light.sl` (`solar()` with no arguments), compared with `tests/visual/references/solar0.tif` (a spec 024 JIT/interpreter parity scene). The inventory (research R4, T014: "`solar0_light` is
+used by the photon tests only") missed it: its `Visual_` tests run on the camera path, where `solar()`'s `L = Ps` (a light direction from the camera origin, today) is replaced by contracts/solar.md's defined direction (a cone of PI: the receiver's head-on direction, `u = -normalize(Ns)`, `D_w` long). The oracle shows exactly
+these two scenes moved and no other (below); `PhotonSolar0_*`, `Visual_photon-solar0-*` and `DeterminismSweep_solar0*` (the hook path and the same scene under the sweep's own comparison) are unchanged and green. **No reference was re-captured and no threshold was touched**; T065 is the approval pause for these two (one scene at a time, cause: FR-009, `solar()` is now a cone of PI).
+
+**Phase 4 gate (T066), tree = the working tree on top of c5470b74, option OFF** (driver `build/p4-gate.sh`, each step `cpujob s060-p4-<label>`, swap gate 512 MB inline, logs `build/p4-<label>.log`):
+
+| Gate | Command (after `ctest --test-dir build`) | Result |
+|---|---|---|
+| G1 | `-L architecture -j4` | 47 of 47 pass |
+| G2 | `-R 'Shaders_BytesUnchanged\|ShaderCompilerImmutability\|Compiler_Bytes137\|Sloinfo_Output137\|ShaderMetadata_Shipped'` | 5 of 5 (no compiler or shader change) |
+| G3 | `-L 'probe_depth\|shadow236\|smallscale'` | 52 of 52 |
+| solar tests | `-R 'Visual_solar0\|PhotonSolar0\|Visual_photon-solar0\|VisualSetup_photon-solar0\|DeterminismSweep_solar0'` | 12 of 14: `Visual_solar0`, `Visual_solar0-slo` fail (above); `PhotonSolar0_{rslo,slo}`, `Visual_photon-solar0-{alone,after-distant}{,-slo}`, `DeterminismSweep_solar0{,-slo}` and the `VisualSetup_` clean steps pass |
+| volume | `-L volume` | 234 of 234 |
+| light_globals | `-L light_globals` | 68 of 68 |
+| arealight | `-L arealight` | 272 of 272 |
+| closuremode, closures | `-L closuremode`, `-L closures` | 59 of 59, 125 of 125 |
+| shading contract | `-R ShadingContract_` | 93 of 93 |
+| cellshading | `-L cellshading` | 127 of 127 |
+| shadow276, shadow060 | `-L 'shadow276\|shadow060'` | 392 of 392 (144 + 248) |
+| libshader | `-L libshader` | 36 of 36 (the two new unit tests included) |
+
+G4, the oracle: `s060-p4-oracle python3 -I specs/060-shadow-consistency/tools/oracle.py --record after-p4 --jobs 2 --resume build/p4-oracle.ckpt` (1040 scenes, exit 0, the same 14 scenes exit 255 as in `before`, `after-p3` and `after-merge`), then `oracle.py --diff after-merge after-p4`:
+**2 scenes moved**: `examples/rib/tests/solar0.rib` (`solar0.tif`) and `examples/rib/tests/solar0-slo.rib` (`solar0-slo.tif`), the two scenes above. Every other scene and every other output file (the photon `solar0` scenes, `shading_contract/scenes`, the GI scenes) is byte-identical to `after-merge`. Record: `oracle/after-p4-macos.json`.
+The length rule moved nothing (`Solar_PowerOfTwoBitIdentity`, and no scene with an angle-0 `solar` moved); the cone moved only `solar()`'s two scenes.
+
+**R17 audit (T044's rule).** `git diff --cached | grep traceRayImpl`: no match. Phase 4 adds no ray: the light's own traced `shadow()` of the new scenes goes through the existing `traceTransmission` bundles.
+
+**Resolved 2026-12-05:** T065, T066, T067 and the rule 2 volume case of T055, below. The Linux run is T167.
+
+## Phase 4 re-capture and the cone-form volume case (T055, T065 to T067; maintainer decisions of 2026-12-05)
+
+**T065, the two references (approved by the maintainer, 2026-12-05, through the coordinator).** `Visual_solar0` and `Visual_solar0-slo` read one shared reference, `examples/rib/tests/references/solar0.tif`. Procedure (the visual suite's own render path, as spec 054's `rerender.py`):
+`s060-p4c-solar0 ctest -R '^Visual_solar0$' -V` rendered `build/tests/visual/solar0/solar0.tif` and failed against the old reference, `MaxBlockAvgDiff: 168.66 (threshold: 20)  FailBlocks: 180` (the same for `-slo`, measured earlier in the solar step); that image was copied over the reference (sha256 of the old reference
+`fdd25519...`, of the new `169807e3...`), and `Visual_solar0` was re-run: **pass, 0.00**; then `Visual_solar0-slo` against the same file: **pass, 0.00** (the interpreter's and the JIT's images are identical, as the scene's spec 024 purpose requires). Cause: no-argument `solar()` is now a cone of PI (FR-009: the receiver's head-on direction at the world diagonal's length, not `L = Ps`).
+No threshold was touched. Recorded in `rerendered-references.md` (new, this spec). The inventory had listed `solar0_light` as photon-only; it is also the light of these two camera-path scenes.
+
+**T055, the cone-form volume case (maintainer decision, 2026-12-05).** `tests/shadow/shaders/shadow_cone_volume_n.sl` (an Exterior volume whose `illuminance(P, N, PI / 2)` reads the step's global `N`, exactly zero: gotcha 48) and the generated cases `solarcone_vol_n_{tow,away}` (a traced `solar(axis, PI)`) and `solarcone_vol_n0_{tow,away}`
+(a traced `solar()`, the placeholder axis; `tow` puts the occluder 8 units toward the light, behind the camera), 4 cases x raytrace `cells`, reyes, zbuffer x rslo, slo = **24 tests** (`Shadow060_solarcone_vol_n*`; `gen_scenes.py` computes the expectation with its rule 2: `u = a`). The `illuminance(P)` volume cases (`solarcone_vol_p*`, `solarcone_vol_pi*`) stay and test rule 4.
+Measured on the final code: **24 of 24 pass**. Measured on the starting solar code (HEAD's `shaderOpcodes.h` and `shading.cpp` swapped in for one build, then restored byte for byte from copies; `s060-p4b-oldcode`): **6 of 24 fail, as the table predicted**: `solarcone_vol_n0_tow` in every hider and format
+(`solar()` ended at `Ps - Ps`, i.e. at the camera origin 5 units behind the receiver plane, short of the occluder 8 units out), and 18 pass: `vol_n_tow`, `vol_n_away` and `vol_n0_away` (`solar(axis, PI)` already took the axis at the old length, and `solar()`'s old end point is on the correct side for the far-side occluder).
+Approved: as predicted. After restoring the final files `s060-p4b-restored` ran `Shadow060_solarcone_vol_n` and `Solar_`: 26 of 26. The working tree equals the staged `src/` (`git diff -- src` empty).
+
+**tasks.md corrections (dated 2026-12-05):** T055's text carries the `illuminance(P)` versus cone-form note; every `Determinism_shadow060` selector now reads `DeterminismSweep_shadow060` (7 places) with a note in the conventions list.
+
+**T066, the Phase 4 gate on the final tree** (option OFF; `build/p4-gate.sh`, `s060-p4-<label>`; swap gate 512 MB inline): G1 `-L architecture` **47 of 47**; G2 the pinned bytes **5 of 5**; G3 `-L 'probe_depth|shadow236|smallscale'` **52 of 52**; solar tests (`Visual_solar0`, `Visual_solar0-slo`, `PhotonSolar0_*`, `Visual_photon-solar0-*`, `DeterminismSweep_solar0*`, setups) **14 of 14**;
+`-L volume` 234; `-L light_globals` 68; `-L arealight` 272; `-L closuremode` 59; `-L closures` 125; `ShadingContract_` 93; `-L cellshading` 127; **`-L 'shadow276|shadow060'` 416 of 416** (144 + 272: the 248 of before and the 24 new); `-L libshader` 36. Everything passes. The 42 `DeterminismSweep_shadow060-*` entries were run at T062 on the same production code (the sweep list did not change in this round).
+G4: the oracle was re-recorded on the final tree (`s060-p4-oracle2`, 1040 scenes, exit 0, the same 14 exit-255 scenes) and `oracle.py --diff after-merge after-p4`: **2 scenes moved, exactly the two re-captured ones**: `examples/rib/tests/solar0.rib` (`solar0.tif`) and `solar0-slo.rib` (`solar0-slo.tif`). The oracle scans `examples/rib`, `examples/rib/tests`, `tests/gi_determinism/scenes` and `tests/shading_contract/scenes`, so the new
+generated scenes of `tests/shadow/scenes` (200 new files in Phase 4: 176 + 24) are not in its set and show as neither moved nor added. R17: no `traceRayImpl` in the staged diff. The final sweep count is 915 + 42 = 957.

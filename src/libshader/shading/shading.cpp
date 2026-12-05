@@ -2866,7 +2866,7 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
 // -----------------------------------------------------------------------
 // CShadingContext::jitSolarBegin
 // Mirrors SOLAR2EXPR_PRE for the JIT directional-light path.
-// Sets L = Nf * worldRadius for each active vertex, then gates vertices
+// Sets L for each active vertex (libshader::solarVector, spec 060: the length rule for angle 0, the cone otherwise), then gates vertices
 // where Ns·L > -costheta*|L| (back-facing relative to the light direction).
 void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf, int st, int *tags, int n, int *numActive, int *numPassive) {
     CShadingState *ss = currentShadingState;
@@ -2880,13 +2880,8 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
         return;
     }
 
-    const float *bmin = rendererWorldBmin();
-    const float *bmax = rendererWorldBmax();
-    float worldRadius = 1.f;
-    if (bmin && bmax) {
-        float R[3] = {bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]};
-        worldRadius = R[0] * R[0] + R[1] * R[1] + R[2] * R[2];
-    }
+    // spec 060: L by the length rule and the cone precedence of solarCone.h (the angle is read per point), the same helper as the interpreter's
+    const libshader::SolarWorld world = libshader::solarWorld(rendererWorldBmin(), rendererWorldBmax());
 
     float *L = ss->varying[VARIABLE_L];
     const float *Ns = ss->Ns;
@@ -2897,10 +2892,7 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
             (*tags)++;
         }
         else {
-            const float *nfi = Nf + sf * i;
-            L[0] = nfi[0] * worldRadius;
-            L[1] = nfi[1] * worldRadius;
-            L[2] = nfi[2] * worldRadius;
+            libshader::solarVector(Nf + sf * i, *(thetaf + st * i), Ns, *costheta, world, L);
             const float lLen = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
             const float dot = Ns[0] * L[0] + Ns[1] * L[1] + Ns[2] * L[2];
             if (dot > -(*costheta) * lLen) {
@@ -2930,17 +2922,19 @@ void CShadingContext::jitSolar0Begin(int *tags, int n, int *numActive, int * /*n
         return;
     }
 
-    const float *Ps = ss->varying[VARIABLE_PS];
+    // spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before
+    const libshader::SolarWorld world = libshader::solarWorld(rendererWorldBmin(), rendererWorldBmax());
+    const float noNs[3] = {0.f, 0.f, 0.f};
+    const float *Ns = ss->Ns;
+    const float *costheta = ss->costheta;
     float *L = ss->varying[VARIABLE_L];
 
-    for (int i = 0; i < n; ++i, ++tags, L += 3, Ps += 3) {
+    for (int i = 0; i < n; ++i, ++tags, L += 3, Ns += 3) {
         if (*tags) {
             (*tags)++;
         }
         else {
-            L[0] = Ps[0];
-            L[1] = Ps[1];
-            L[2] = Ps[2];
+            libshader::solarVector(nullptr, 0.f, costheta ? Ns : noNs, costheta ? costheta[i] : 0.f, world, L);
         }
     }
 }
@@ -2999,18 +2993,8 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
         float *Ls = cLight->savedState[0];
         const int *lt = cLight->lightTags;
         for (int i = 0; i < numVertices; ++i, L += 3, Ls += 3, ++lt) {
-            if (*lt == 0) {
-                Ls[0] = -L[0];
-                Ls[1] = -L[1];
-                Ls[2] = -L[2];
-                const float lenSq = Ls[0] * Ls[0] + Ls[1] * Ls[1] + Ls[2] * Ls[2];
-                if (lenSq > 0.f) {
-                    const float inv = 1.f / sqrtf(lenSq);
-                    Ls[0] *= inv;
-                    Ls[1] *= inv;
-                    Ls[2] *= inv;
-                }
-            }
+            if (*lt == 0)
+                libshader::solarSaveJit(L, Ls);
         }
     }
 

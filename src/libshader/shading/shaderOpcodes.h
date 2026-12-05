@@ -370,7 +370,11 @@ DEFOPCODE(EndIlluminate, "endilluminate", 0, ILLUMINATEEND_PRE, NULL_EXPR, NULL_
             ihook->solarBegin(NULL, NULL);               \
     }                                                   \
     else {                                              \
-        const float *Ps = varying[VARIABLE_PS];         \
+        /* spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before */ \
+        const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
+        const float noNs[3] = {0, 0, 0};                \
+        const float *Ns = currentShadingState->Ns;      \
+        const float *costheta = currentShadingState->costheta; \
         float *L = varying[VARIABLE_L];                 \
                                                         \
         for (int i = numVertices; i > 0; --i, ++tags) { \
@@ -378,11 +382,13 @@ DEFOPCODE(EndIlluminate, "endilluminate", 0, ILLUMINATEEND_PRE, NULL_EXPR, NULL_
                 (*tags)++;                              \
             }                                           \
             else {                                      \
-                movvv(L, Ps);                           \
+                libshader::solarVector(NULL, 0, costheta ? Ns : noNs, costheta ? *costheta : 0, world, L); \
             }                                           \
                                                         \
             L += 3;                                     \
-            Ps += 3;                                    \
+            Ns += 3;                                    \
+            if (costheta)                               \
+                ++costheta;                             \
         }                                               \
     }
 
@@ -411,22 +417,18 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
                               hookOperand(thetaf, stepTheta, tags, numVertices)); \
     }                                                                   \
     else {                                                              \
-        vector R;                                                       \
-        float worldRadius;                                              \
         float *L = varying[VARIABLE_L];                                 \
         const float *Ns = currentShadingState->Ns;                      \
         const float *costheta = currentShadingState->costheta;          \
-                                                                        \
-        subvv(R, this->rendererWorldBmax(), this->rendererWorldBmin()); \
-        worldRadius = dotvv(R, R);                                      \
+        /* spec 060: L by the length rule and the cone precedence of solarCone.h; the angle is read per point */ \
+        const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
                                                                         \
         for (int i = numVertices; i > 0; --i, ++tags) {                 \
             if (*tags) {                                                \
                 (*tags)++;                                              \
             }                                                           \
             else {                                                      \
-                movvv(L, Nf);                                           \
-                mulvf(L, worldRadius);                                  \
+                libshader::solarVector(Nf, *thetaf, Ns, *costheta, world, L); \
                 if (dotvv(Ns, L) > -(*costheta) * lengthv(L)) {         \
                     (*tags)++;                                          \
                     --numActive;                                        \
@@ -434,6 +436,7 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
                 }                                                       \
             }                                                           \
             Nf += stepN;                                                \
+            thetaf += stepTheta;                                        \
             L += 3;                                                     \
             Ns += 3;                                                    \
             ++costheta;                                                 \
@@ -476,8 +479,7 @@ DEFOPCODE(Solar2, "solar", 3, SOLAR2EXPR_PRE, NULL_EXPR, NULL_EXPR, SOLAR2EXPR_P
                 }                                       \
             }                                           \
             else {                                      \
-                mulvf(Lsave, L, -1);                    \
-                normalizev(Lsave);                      \
+                libshader::solarSaveInterpreter(L, Lsave); \
             }                                           \
             L += 3;                                     \
             Lsave += 3;                                 \

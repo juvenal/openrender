@@ -40,6 +40,7 @@
 #include "libshader/shading/rendererServices.h"
 #include "libshader/shading/shaderGlobals.h"
 #include "libshader/shading/shadowRay.h" // libshader::shadowEndpoints and its parts (spec 060): the far end of a traced shadow()
+#include "libshader/shading/solarCone.h" // libshader::solarVector and the two saves of the end of solar (spec 060): L inside a solar block
 #include "libshader/shading/spaceCursor.h"
 #include "libshader/shading/tracer.h"
 #include "common/random.h"
@@ -773,12 +774,12 @@ class CShadingContext final {
         void jitIlluminateEnd(int *tags, int n, int *numActive, int *numPassive);
 
         // ---> JIT solar/endsolar (directional light shaders with LLVM .slo path)
-        // jitSolarBegin: set L = Nf * worldRadius for each active vertex, gate
-        //   back-facing vertices (Ns·L > -costheta*|L|) as passive.
-        //   Nf[sf*i] is the normalized direction; thetaf[st*i] is the cone angle.
+        // jitSolarBegin: set L for each active vertex (libshader::solarVector, spec 060: axis * dot(R, R) * 2^k for angle 0, a direction of the
+        //   cone times the world diagonal otherwise), gate back-facing vertices (Ns·L > -costheta*|L|) as passive.
+        //   Nf[sf*i] is the axis; thetaf[st*i] is the cone angle.
         void jitSolarBegin(const float *Nf, int sf, const float *thetaf, int st, int *tags, int n, int *numActive, int *numPassive);
         // jitSolar0Begin: solar() with no arguments. With the illumination hook active it
-        // calls solarBegin(NULL, NULL); otherwise L = Ps for each active vertex (no culling).
+        // calls solarBegin(NULL, NULL); otherwise L is a cone of PI about the receiver's head-on direction, D_w long (spec 060; no culling).
         void jitSolar0Begin(int *tags, int n, int *numActive, int *numPassive);
         // jitSolarEnd: save (-normalize(L), Cl) into a CShadedLight, restore tags.
         void jitSolarEnd(int *tags, int n, int *numActive, int *numPassive);

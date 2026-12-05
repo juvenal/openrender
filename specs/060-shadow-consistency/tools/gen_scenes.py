@@ -43,6 +43,15 @@ Shadow060_* families (Phase 3, one probed pixel each; tag raytrace or reyes, for
   footprint_edge              a light-side and a surface-side traced shadow with many samples over one occluder edge agree (channel 0 is their difference)
   maxdepth_{surface,light}    Option "trace" "maxdepth" 0: a traced shadow() answers 0 from a surface and from a light
   mix_<case>_<dir>            surface_{pt,sol}_{tow,away} with the lights and the receiver in different formats (the directories mix-slolight, mix-rslolight)
+Phase 4 (US2, FR-008 to FR-011, #274), one probed pixel each; tags raytrace, reyes, zbuffer (the volume ones raytrace and reyes), formats rslo and slo:
+  solarcone_<case>            shadow_cone_light (solar(dir, angle), or solar() with form 1, traced or not) over shadow_cone_surface (illuminance(P, Nf, PI/2),
+                              Ci = sum of Cl * max(0, Nf . L)), the sumcl receiver for the whole-sphere cases, or shadow_cone_twoloop (two loops of different
+                              cones, GitHub #273); the expected value is computed from the five rules of contracts/solar.md (solar_direction() below)
+  solarcone_vol_p{,i}_{tow,away}  an Exterior volume's illuminance(P) runs a traced solar() / solar(axis, PI): the axis-less form passes N = (0, 0, 1) and a
+                              whole-sphere cone, so L is rule 4's (0, 0, -1) * D_w
+  solarcone_vol_n{,0}_{tow,away}  the cone form illuminance(P, N, PI/2) of an Exterior volume reads the step's global N, exactly zero: rule 2, L is the axis
+                              (the placeholder (0, 0, 1) for solar()), on all three hiders (vol_n0_tow puts the occluder 8 units toward the light, behind the camera)
+  mix_solarcone_<case>        the same cases with the lights and the receiver in different formats (the directories mix-slolight, mix-rslolight)
 Hider tags: raytrace (camerahits "cells", the default), raytracehits (camerahits "hits"), reyes, zbuffer. The 40 fix/276 probes are the
 unit-less surface_*, the trans_* and the solarlen_* cases with the tags raytrace and reyes.
 """
@@ -346,7 +355,152 @@ def cases060():
                 add("mix", "mix_surface_%s_%s" % (lk, side), TAGS_RR, [dirname],
                     lambda n, t, f, z=z, light=light: build_scene(n, t, "rslo", 30, 3, light, "shadow_surface_probe", [occluder_block(z)]),
                     "0.000001", [fmt(sv), fmt(sv), "0.25"], dirs=dirname)
+
+    # solarcone (Phase 4): the cone and the length of L inside solar, camera hiders raytrace, reyes and zbuffer; the mixed-format subset in two directories
+    for (case, light, surface, occ_z, expect) in cone_cases():
+        blocks = [occluder_block(occ_z)] if occ_z is not None else []
+        values = ["%.6f" % v for v in expect]
+        add("solarcone", "solarcone_%s" % case, ["raytrace", "reyes", "zbuffer"], FORMATS,
+            lambda n, t, f, light=light, surface=surface, blocks=blocks: build_scene(n, t, f, 30, 3, light, surface, blocks), "0.00002", values)
+        if case in MIX_CONE_CASES:
+            for dirname in SHADOW060_MIX_DIRS:
+                add("mix_solarcone", "mix_solarcone_%s" % case, TAGS_RR, [dirname],
+                    lambda n, t, f, light=light, surface=surface, blocks=blocks: build_scene(n, t, "rslo", 30, 3, light, surface, blocks),
+                    "0.00002", values, dirs=dirname)
+    # the Exterior volume step: illuminance(P) passes N = (0, 0, 1) and the whole-sphere cone (both backends), so solar() and solar(axis, PI) are rule 4's
+    # (0, 0, -1) and the traced ray runs from the segment's end point (z = 1) toward +z
+    px, py = probe_xy(30, 5.0)
+    target = ("  AttributeBegin\n    Attribute \"visibility\" \"int camera\" [0]\n    Attribute \"visibility\" \"int specular\" [1]\n"
+              "    Color [0 0 0]\n    Surface \"constant\"\n    Translate 0 0 1\n    Disk 0 30 360\n  AttributeEnd\n")
+    for name, light, axis, angle in (("vol_p", cone_light((0, 0, 1), 0.0, 1, 1), None, 0.0), ("vol_pi", cone_light((0, 0, 1), PI_F, 0, 1), (0, 0, 1), PI_F)):
+        u = solar_direction(axis, angle, (0.0, 0.0, 1.0), True)
+        for side, z in (("tow", -1.5), ("away", 1.5)):
+            c = traced_cl((px, py, 1.0), u, z)
+            add("solarcone", "solarcone_%s_%s" % (name, side), TAGS_RR, FORMATS,
+                lambda n, t, f, z=z, light=light: build_scene(n, t, f, 30, 3, light, "shadow_volume_trace_surface", [occluder_block(z), target],
+                                                              receiver_lines=['Exterior "shadow_cone_volume"']),
+                "0.00002", ["%.6f" % c, "%.6f" % c, "0.25"])
+    # the cone form illuminance(P, N, PI / 2) of a volume shader reads the step's global N, which is exactly zero: rule 2, L is the axis (the placeholder
+    # (0, 0, 1) for solar()), whatever the angle; the traced ray runs from the segment's end point (z = 1) along -u. All three camera hiders, both formats
+    for name, light, axis, angle, cases_z in (
+            ("vol_n", cone_light((0, 0, 1), PI_F, 0, 1), (0, 0, 1), PI_F, (("tow", -1.5), ("away", 1.5))),
+            ("vol_n0", cone_light((0, 0, 1), 0.0, 1, 1), None, 0.0, (("tow", -8.0), ("away", 1.5)))):
+        u = solar_direction(axis, angle, (0.0, 0.0, 0.0), False)
+        for side, z in cases_z:
+            c = traced_cl((px, py, 1.0), u, z)
+            add("solarcone", "solarcone_%s_%s" % (name, side), ["raytrace", "reyes", "zbuffer"], FORMATS,
+                lambda n, t, f, z=z, light=light: build_scene(n, t, f, 30, 3, light, "shadow_volume_trace_surface", [occluder_block(z), target],
+                                                              receiver_lines=['Exterior "shadow_cone_volume_n"']),
+                "0.00002", ["%.6f" % c, "%.6f" % c, "0.25"])
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# The Shadow060_solarcone_* families (Phase 4): the direction of L inside solar, from the five rules of contracts/solar.md
+# ---------------------------------------------------------------------------------------------------------------------------
+PI_F = 3.14159265  # the float PI of an RSL shader and of a RIB value: >= PI of the rule
+HALF_PI = math.pi / 2
+FAR = 1000.0  # a far end beyond every occluder of these scenes (D_w is about 85 or more; the occluders are within 8 units)
+FACING = (0.0, 0.0, -1.0)  # the receiver's Nf: the disk faces the camera, which looks along +z
+
+
+def v_norm(v):
+    n = math.sqrt(sum(c * c for c in v))
+    return tuple(c / n for c in v)
+
+
+def v_dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def solar_direction(axis, angle, ns, whole_sphere):
+    """The unit direction u of L inside solar(axis, angle) (axis None: solar()), by the five rules; ns is the receiver's illuminance axis (a zero vector: a volume step)."""
+    if axis is None or all(c == 0 for c in axis):
+        a, angle = (0.0, 0.0, 1.0), PI_F  # solar() and a zero-length axis: a cone of PI about the placeholder axis
+    else:
+        a = v_norm(axis)
+    if angle <= 0:
+        return a  # rule 1
+    if all(c == 0 for c in ns):
+        return a  # rule 2
+    if whole_sphere and angle < PI_F:
+        return a  # rule 3
+    t = tuple(-c for c in v_norm(ns))
+    if angle >= PI_F:
+        return t  # rule 4
+    cos_at = max(-1.0, min(1.0, v_dot(a, t)))
+    if math.acos(cos_at) <= angle:
+        return t  # rule 5, t inside the cone
+    p = tuple(tc - cos_at * ac for tc, ac in zip(t, a))
+    if math.sqrt(v_dot(p, p)) < 1e-9:
+        return a  # t = -a: no great circle
+    p = v_norm(p)
+    return tuple(math.cos(angle) * ac + math.sin(angle) * pc for ac, pc in zip(a, p))
+
+
+def cone_light(dir_, angle, form=0, traced=0):
+    return ('LightSource "shadow_cone_light" 1 "vector dir" [%s %s %s] "float angle" [%s] "float form" [%d] "float traced" [%d]'
+            % (fmt(dir_[0]), fmt(dir_[1]), fmt(dir_[2]), "%.8g" % angle, form, traced))
+
+
+def traced_cl(origin, u, occ_z):
+    """Cl of shadow_cone_light with traced 1: 1 - shadow, the ray from origin to origin - u * FAR against the occluder disk at occ_z (None: no occluder)"""
+    if occ_z is None:
+        return 1.0
+    end = tuple(p - FAR * c for p, c in zip(origin, u))
+    return 0.0 if crossing_meets_disk(origin, end, occ_z) else 1.0
+
+
+def cone_cases():
+    """[(case, light statement, receiver surface, occluder z or None, expected values)] for the solarcone and mix_solarcone cases"""
+    px, py = probe_xy(30, 5.0)
+    P = (px, py, 0.0)
+    out = []
+
+    def surface_case(name, dir_, angle, form=0, traced=0, occ_z=None):
+        axis = None if form == 1 else dir_
+        u = solar_direction(axis, angle, FACING, False)
+        weight = max(0.0, v_dot((0.0, 0.0, 1.0), u))  # Nf . normalize(-L) = dot(t, u), t = +z for the receiver facing -z
+        c = (traced_cl(P, u, occ_z) if traced else 1.0) * weight
+        out.append((name, cone_light(dir_, angle, form, traced), "shadow_cone_surface", occ_z, (c, c, c)))
+
+    # SC-002 and the cone: a flat light over the hemisphere receiver (weights from the rules)
+    surface_case("perp_0", (1, 0, 0), 0.0)
+    surface_case("perp_pi", (1, 0, 0), PI_F)
+    surface_case("perp_mid60", (1, 0, 0), math.pi / 3)
+    surface_case("perp_mid30", (1, 0, 0), math.pi / 6)
+    surface_case("inside_0", (0.5, 0, 0.8660254), 0.0)
+    surface_case("inside_mid", (0.5, 0, 0.8660254), math.pi / 3)
+    surface_case("behind_0", (0, 0, -1), 0.0)
+    surface_case("behind_pi", (0, 0, -1), PI_F)
+    surface_case("behind_mid", (0, 0, -1), HALF_PI)
+    surface_case("zeroaxis", (0, 0, 0), 0.0)
+    surface_case("noargs", (0, 0, 1), 0.0, form=1)
+    # the light's own traced shadow ends past the bound along -u (US2-3): the occluder 8 units toward the light (behind the camera), or on the far side
+    surface_case("noargs_tow", (0, 0, 1), 0.0, form=1, traced=1, occ_z=-8.0)
+    surface_case("noargs_away", (0, 0, 1), 0.0, form=1, traced=1, occ_z=1.5)
+    surface_case("zeroaxis_tow", (0, 0, 0), 0.0, traced=1, occ_z=-8.0)
+    surface_case("pi_tow", (0, 0, 1), PI_F, traced=1, occ_z=-1.5)
+    surface_case("pi_away", (0, 0, 1), PI_F, traced=1, occ_z=1.5)
+    surface_case("pi_behind_tow", (0, 0, -1), PI_F, traced=1, occ_z=-1.5)
+    surface_case("pi_behind_away", (0, 0, -1), PI_F, traced=1, occ_z=1.5)
+    # whole-sphere receivers (the axis-less illuminance(P): N = (0, 0, 1), costheta -1): angle < PI is the axis, PI is (0, 0, -1)
+    for name, angle, z in (("wsphere_mid", math.pi / 3, -1.0), ("wsphere_pi_tow", PI_F, -1.0), ("wsphere_pi_away", PI_F, 1.0)):
+        dir_ = (0.0, 0.6, 0.8)
+        c = traced_cl(P, solar_direction(dir_, angle, (0.0, 0.0, 1.0), True), z)
+        out.append((name, cone_light(dir_, angle, 0, 1), "shadow_sumcl_surface", z, (c, c, c)))
+    # GitHub #273: two loops, cone PI/4 (loop A, lit when t is within it) and PI (loop B, the whole sphere); the traced light's ray follows the direction each
+    # loop's own cone makes
+    dir_, angle, z = (1.0, 0.0, 0.0), math.pi / 3, -1.0
+    ua = solar_direction(dir_, angle, FACING, False)
+    a_lit = v_dot((0.0, 0.0, 1.0), ua) >= math.cos(math.pi / 4)
+    ca = traced_cl(P, ua, z) if a_lit else 0.0
+    cb = traced_cl(P, solar_direction(dir_, angle, FACING, True), z)
+    out.append(("twoloop", cone_light(dir_, angle, 0, 1), "shadow_cone_twoloop", z, (ca, cb, 0.25 if a_lit else 0.0)))
+    return out
+
+
+MIX_CONE_CASES = ("perp_pi", "perp_mid60", "perp_mid30", "behind_pi", "wsphere_mid", "wsphere_pi_tow", "twoloop")
 
 
 def main():

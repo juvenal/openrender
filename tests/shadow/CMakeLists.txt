@@ -23,14 +23,16 @@ set(SHADOW_SHADER_DIR ${SHADOW_DIR}/shaders)
 set(SHADOW_SCRATCH ${SHADOW_DIR}/scratch)
 file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
 
-# the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: solarlen until Phase 4 (T061). The families of
-# Phase 3 (surface, trans, offset, volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043)
-set(SHADOW_GUARDED_FAMILIES solarlen)
+# the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: none now. The families of Phase 3 (surface, trans, offset,
+# volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061).
+# The list and the option are deleted at T138
+set(SHADOW_GUARDED_FAMILIES)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
-set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_offset_light shadow_footprint_light)
+set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_offset_light shadow_footprint_light
+    shadow_cone_light)
 set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface shadow_volume_probe shadow_volume_trace_surface
-    shadow_area_probe shadow_footprint_probe)
+    shadow_area_probe shadow_footprint_probe shadow_cone_surface shadow_cone_twoloop shadow_cone_volume shadow_cone_volume_n)
 
 set(_shadow_outputs "")
 # shadow_compile(<directory name> <shader> <rslo|slo>)
