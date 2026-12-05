@@ -604,3 +604,126 @@ Approved: as predicted. After restoring the final files `s060-p4b-restored` ran 
 `-L volume` 234; `-L light_globals` 68; `-L arealight` 272; `-L closuremode` 59; `-L closures` 125; `ShadingContract_` 93; `-L cellshading` 127; **`-L 'shadow276|shadow060'` 416 of 416** (144 + 272: the 248 of before and the 24 new); `-L libshader` 36. Everything passes. The 42 `DeterminismSweep_shadow060-*` entries were run at T062 on the same production code (the sweep list did not change in this round).
 G4: the oracle was re-recorded on the final tree (`s060-p4-oracle2`, 1040 scenes, exit 0, the same 14 exit-255 scenes) and `oracle.py --diff after-merge after-p4`: **2 scenes moved, exactly the two re-captured ones**: `examples/rib/tests/solar0.rib` (`solar0.tif`) and `solar0-slo.rib` (`solar0-slo.tif`). The oracle scans `examples/rib`, `examples/rib/tests`, `tests/gi_determinism/scenes` and `tests/shading_contract/scenes`, so the new
 generated scenes of `tests/shadow/scenes` (200 new files in Phase 4: 176 + 24) are not in its set and show as neither moved nor added. R17: no `traceRayImpl` in the staged diff. The final sweep count is 915 + 42 = 957.
+
+
+## Phase 5 (US3): every standard parameter and every form is accepted (T068 to T090)
+
+Worktree HEAD 60e151fe (Phases 1 to 4 committed, master e1d623b0 merged); the oracle base is `oracle/after-p4-macos.json`. Release `build`; the swap gate was 512 MB free (inline `vm.swapusage`). Not run on the Mac before this section: nothing of Phase 5.
+
+**No existing test makes a shadow map at test time.** The grep of `tests/` and `examples/rib/` for `MakeShadow`/`"shadow"` displays found only the depth-file fixtures of spec 015 and the deep-shadow fixture of the texture tile tests, so
+the `Shadow060_*` probes that need a map build their own, the shape of #256's reproduction in one RIB: frame 1 renders a `"shadow"` display (`<scene>_map.tif`, 64 x 64, a 90 degree view from the point light at world (0, 0, -3)) and
+`MakeShadow` writes `<scene>_map.sm`, frame 2 is the probe. The depth file is named `.tif` (not `.z`: GitHub #265) and every scene's map has the scene's own name (the scratch directory is shared at `-j4`). MakeShadow's reading of the
+tiled file prints #256's scanline messages until Phase 8: the tests that check stderr fail on the text "Unknown parameter" only.
+
+**Predictions, written before the red run (T073).** `Shadow060_params_*` use one call that names every parameter at once (`shadow_params_probe.sl`): blur, width, swidth, twidth, samples, bias, filter, fill, samplecone, sampleBase and maxdist
+and label already bind today (`CEnvironmentLookup`/`CTraceLookup::bind`); `sblur`, `tblur`, `samplebase`, `minsamples`, `subset`, `hitmode` and `hitsides` do not. So **every** `Shadow060_params_*` test is red on the starting code, by the
+text "Unknown parameter" on stderr (the pixel itself is as expected: the refused names are ignored and the rest of the list works), and no `params` test is a green control; the effects of `maxdist`, `samplebase`, `samplecone` hold
+already and are re-pinned when the names are accepted. `Shadow060_tracebias_*`: the traced call with a `"bias"` of 100 and the default attribute is red (the call's bias reaches the ray: 0, expected 1), the call with 0 and `Attribute "trace" "bias"` 2
+is red (the call's bias wins: 1, expected 0); the call with 0 and the default attribute and the call with 100 and attribute 2 are green controls (both answer what the new rule answers); the two map-call cases (`tracebias_map_c001`, `_c100`)
+are green controls (the map's depth bias works today). `Shadow060_sblur_*`: `eq`, `zero` and `base` are red by "Unknown parameter" (and, for `zero`, by the image: the ignored `sblur` 0 leaves the blur on), `ctl` (blur has an effect at the probed edge) is a green control.
+`Shadow060_four_*` and `Compiler_ShadowFourPoint*`: red because the four-point call does not compile (`oshader`: no overload, in `.rslo` and `.slo`), or, for the unit tests, because the emitter calls the one-point entry and the table has two rows.
+
+**Correction of the predictions (found by the first red run).** orender exits with -1 (`orender failed with exit code 65280`) for any `error()`: "Unknown parameter" is one, and so are #256's TIFF scanline messages. A map made with a `"shadow"` display and
+read by `MakeShadow` therefore fails every test that uses it until Phase 8 (the first red run showed `tracebias_map_*` failing for that reason, not the predicted one: a test bug). The scenes use `Display "<scene>_map.tif" "zfile" "z"`:
+the zfile driver writes a strip TIFF, `MakeShadow` reads it with no message and writes the map. (`.z` as the file name is #265's refusal, measured: `Unsupported or unrecognized source image format`.) The fixes of the generator after that run:
+`sblur_ctl` is a pair of the new control shader `shadow_blur_ctl` (no `sblur`/`tblur` in its call), because a pair with the refused names cannot render on the starting tree; the `base` probe reads that shader's scene; the effects of `samplebase`
+and `samplecone` are `differ` pairs and not probes (the pixel of a footprint at an edge is interpolated from the grid's vertices, so no single point's geometry gives its value: the first green run showed 0.71 and 0 where a point analysis said 1); the
+four-point traced scenes put their points in world space, independent of the shading point, for the same reason.
+
+**Red evidence (T073), on the starting production code** (`s060-p5-redbuild2`: `cmake --build build -j4 -- -k`, option ON; then `s060-p5-red2`/`s060-p5-redv`: `ctest -R 'Shadow060_(params|tracebias|sblur|four)|Compiler_ShadowFourPoint' -j4`; logs `build/p5-red-build2.log`, `build/p5-red2.log`, `build/p5-red-v.log`).
+The build failed only on the four-point shaders (`shadow_four_probe`, `shadow_four_light`, `shadow_four_map_probe`, `.rslo` and `.slo`: `Error: Function "shadow" is not found`), as predicted. 98 tests registered (96 probes and pairs, the 2 unit tests), later 99 with the control family: **20 pass, the rest fail**.
+
+| Group | Result on the starting code | Failure | Approval |
+|---|---|---|---|
+| `Shadow060_params_*` (28: accept trace, accept map, maxdist, the samplebase and samplecone pairs, x 4 variants) | red | `Unknown parameter: "sblur"`, `"tblur"`, `"samplebase"`, `"minsamples"`, `"subset"`, `"hitmode"`, `"hitsides"` (seven errors, once per call site and format) and orender's exit -1 | approved: as predicted (the seven refused names) |
+| `Shadow060_tracebias_c100_adef_*`, `_c0_a2_*` (8) | red | `channel 0: got 0.000000, want 1.000000` (the call's bias 100 reaches the ray) and `got 1.000000, want 0.000000` (a call's bias 0 beats the attribute 2) | approved: as predicted |
+| `Shadow060_tracebias_c0_adef_*`, `_c100_a2_*` (8) | green | | expected controls |
+| `Shadow060_tracebias_map_c001_*`, `_c100_*` (8) | green | | expected controls (the map's depth bias works today; the first red run had them red for the exit-code reason above, a test bug fixed before this run) |
+| `Shadow060_sblur_eq_*`, `_zero_*` (8) | red | `Unknown parameter: "sblur"` / `"tblur"` | approved: as predicted |
+| `Shadow060_sblur_ctl_*` (4), `_base_*` (4) | green (base after its value was recorded) | | expected controls; the base value is the starting tree's pixel (4, 4): 0.481578 raytrace and 0.199349 reyes, identical in `.rslo` and `.slo` (red run `s060-p5-base`) |
+| `Shadow060_four_*` (28) | red | `Failed to find shader "shadow_four_probe"` (and `_light`, `_map_probe`): the shader does not compile | approved: as predicted |
+| `Compiler_ShadowFourPointEmitter` | red | the emitter marshals a four-point call as a one-point call with a parameter list: `the parameter list of 'shadow' ends in a name with no value` | approved: as predicted. (The positive controls took point variables only after this run, with a check that the operands are points; the file was refined before T079, not re-run red.) |
+| `Compiler_ShadowFourPointBits` | red | `the compiler's table must hold four 'shadow' rows ... it holds 2` | approved: as predicted |
+
+**Implementation (T074 to T075, T078 to T083).** `rslo.cpp`: `shadow` gains `f=SFpppp!` and `c=SFpppp!`. `shaderFunctions.h`: `ENVIRONMENTEXPR_PRE` takes the lookup class (`CEnvironmentLookup` for `environment()`, `CShadowLookup` for `shadow()`),
+and the rows `ShadowFloat4`/`ShadowColor4` (`SHADOWEXPR4_*`: `plBegin(CShadowLookup, 7)`, the four points as the map's corners, the centroid and the extent for a traced call, the side, the far end and its footprint from `shadowSide`/`shadowFarEnds`,
+so a call outside every light still answers 0, and `traceTransmission` for the rays) with the one-point rows' bits. `shaderPl.{h,cpp}`: `CShadowLookup`; `CTraceLookup::bind` accepts `samplebase` (and keeps `sampleBase`) and accepts and ignores
+`minsamples`, `subset`, `hitmode`, `hitsides`; every texture-family init sets `textureParams.bias`, `sblur`, `tblur`. `shading.{h,cpp}`: `jitShadow4`, `jitEnvironment` takes `CShadowLookup` for `shadow`, `textureOptions()` fills `bias`, `sblur`, `tblur`.
+`rslOps.{h,cpp}`: `op_shadow4_f`, `op_shadow4_c`. `llvmEmitter.cpp`: the `shadow` branch takes the form from the prototype (a run of `p` after `SF`, as `texture()` does, not from the operand count): one point as before, exactly four with four point-typed operands
+(`itemBytes` 12) to `op_shadow4_{f,c}`, anything else (two, three or five points, a short operand list, a non-point operand) fails the compile naming `'shadow'`. `textureSystem.h`: `TextureOpt::sblur`, `tblur`; `texture.cpp`: the shadow-map and deep-shadow lookups jitter `s` by `sblur` and `t` by `tblur`
+(the draws `r[2]`, `r[3]` are taken as before: no extra draw).
+**Design notes.** (1) "not given" is encoded in the scratch, not by the attribute's value: `textureParams.bias` is NaN and `sblur`/`tblur` are -1 after every init, and `textureOptions()` resolves them (`bias`: the trace bias, `sblur`/`tblur`: `blur`). data-model section 4
+makes the default the attribute's value; the effect for `shadow()` is the same, and `environment()` (whose `"bias"` binds `traceParams.bias`, unchanged and out of scope) keeps handing its map lookup that value, which a default equal to the attribute would have changed
+for an `environment()` that names a shadow map with a `"bias"`. (2) The emitter's dispatch is by prototype, as the emitter's own comment on the texture forms says, and checks the operands too.
+
+**Green (T084), on the working tree** (Release `build`; `s060-p5-build`, `s060-p5-build2`). With the option ON, `-R 'Shadow060_(params|tracebias|sblur|four)|Compiler_ShadowFourPoint|LibShader_CompilerTableDrift'`: 89 of 91 pass; the two that do not are
+`LibShader_CompilerTableDrift` and `Compiler_ShadowFourPointBits`, both waiting for the regenerated `builtinTables.cpp` (T077). (`LibShader_UsedParametersTable` compares the same two tables and fails for the same reason: `row 305: compiler 'filterstep' != expected 'shadow'`;
+it is not named in tasks.md, and the regenerated table makes it green.) The first green run had 12 probe failures, all of my expectations and not of the code (a point analysis of a footprint at a half plane's edge, see the correction above); fixed in the generator, then 89 of 91.
+Guards removed: `SHADOW_GUARDED_FAMILIES` is empty; the four-point shaders compile unconditionally; `Compiler_ShadowFourPointEmitter` is registered unconditionally (LLVM builds); `Compiler_ShadowFourPointBits` stays inside the red-option guard until T077.
+Reconfigured OFF (`s060-p5-cfgoff`), rebuilt (exit 0, no compiler warning of first-party code), `-R 'Shadow060_|Shadow276_|Compiler_ShadowFourPoint|LibShader_CompilerTableDrift|ShadowEndpoints|Solar_' -j4`: **508 of 509 pass**; the one failure is `LibShader_CompilerTableDrift`.
+`ctest -N -L shadow060`: 360 tests (272 + 88 new); `-L shadow276`: 144. The 88: params 20, tracebias 24, sblur 16, four 28.
+The eight sblur results hold byte for byte in `.rslo` and `.slo`, raytrace and reyes: `sblur_eq` (A = B), `sblur_zero` (C = D), the control differs (E, F), the base pixel is the starting tree's.
+
+**T085.** `-R 'Visual_.*(shadow|environ|tsm)|Parity_.*(shadow|environ)|JitPL|Shadow236|Texmake|ImageInput'`: 135 of 136 pass. The one failure is **not predicted** and is reported, not changed:
+`ShadingParity_JitPLDiagnostics` (`tests/shading_parity/test_jit_paramlist_diagnostics.cpp`) pins that `trace(..., "samplebase", 2)` prints `Unknown parameter: "samplebase"` ("trace() rejects the occlusion() spelling"). Research R7 and the contract make `samplebase` a name of
+`CTraceLookup` (`trace()`, `transmission()`, `environment()`), so `trace()` accepts it now: `0 time(s) -- WRONG, expected 1`, in both formats. A pinned expectation has to change (PAUSE): the proposed change keeps the test's meaning, "trace() rejects a parameter that is
+only occlusion()'s": `"samplebase", 2` becomes `"maxerror", 2` in the fixture shader and `Unknown parameter: "maxerror"` in the check (the label "trace() rejects the occlusion() spelling" stays). Not made. The map images of every other existing shadow, environment and texture test are unchanged
+(`ShadingParity_JitPL_envshadow_*` included, with `environment()`'s `"bias"` unchanged).
+
+**T086, T087.** `ctest -R ShadingContract_TraceReplay_`: 7 of 8; `ShadingContract_TraceReplay_shadow` fails, as predicted. `ShadingContract_TraceReplayRecord` (`s060-p5-replayrec`) wrote `build/tests/shading_contract/replay-fresh.txt`; against `tests/shading_contract/replay/macos.txt`: 32 of 789 lines differ (the 16 rays of
+`replay_shadow` shape 2 in each backend's section, lines 356 to 371 and 380 to 395), and only in `t` and `tmin`: `tmin` 0x1.eb851ep-6 (0.03, the call's `"bias"`) becomes 0x1.47ae14p-7 (0.01, the attribute's) and `t` grows by 0.02 (the first ray 0x1.b1b55cp+2 to 0x1.b2fd0ap+2). `from`, `dir`, `da`, `db`, `time`, `flags`, `key`, `depth`
+are byte for byte equal, shape 1 and every other builtin's section too. Cause: decision 2 (a traced call's `"bias"` never reaches the ray). Exactly what T086 predicts. **The re-record was not made**: the copy of `replay-fresh.txt` over the reference was denied by the permission classifier of this session
+(an overwrite of a recorded reference), so `tests/shading_contract/replay/macos.txt` is unchanged and `ShadingContract_TraceReplay_shadow` is red until the coordinator copies the fresh record (`cp build/tests/shading_contract/replay-fresh.txt tests/shading_contract/replay/macos.txt`, the D2 re-record; the Linux record is T167).
+
+**T088.** `tests/visual/determinism-scenes.cmake`, spec 060 block: `params_accept_trace`, `params_samplebase1`, `params_samplecone1`, `four_extent`, `four_light_extent` and `four_map` x raytrace, reyes x rslo, slo = **24 new entries** (the scenes of these families have no zbuffer variant); the sweep is 957 + 24 = **981** entries,
+`DeterminismSweep_shadow060-*` 66. `ctest -R 'DeterminismSweep_shadow060-(params|four)' -j2`: **24 of 24 pass** (`four_map` included: its own map frame runs in the sweep entry's working directory).
+
+**Gate (T089), working tree, option OFF, before the table is regenerated** (`s060-p5-<label>`; swap gate 512 MB inline): G1 `-L architecture` **47 of 47**; G2 the five pinned-byte tests **5 of 5**; G3 `-L 'probe_depth|shadow236|smallscale'` **52 of 52**; `-L rslcompile` **38 of 38**; `-L 'shadow276|shadow060'` **504 of 504**
+(144 + 360); `-L libshader` 35 of 37 (the two table tests, above; one skipped as before). G4: `oracle.py --record after-p5 --jobs 2` (`s060-p5-oracle`; 1040 scenes; the same 14 scenes exit 255 as in every earlier record) and `oracle.py --diff after-p4 after-p5`: **0 scenes moved**; no output file of any scene changed.
+Record: `oracle/after-p5-macos.json`. G2 and the oracle are to be repeated after the table is regenerated (the compiler is rebuilt then: `builtinTables.cpp` adds two rows with the one-point rows' bits, so no stored mask should move).
+**R17 audit.** `git diff --cached -- src tests | grep -c traceRayImpl`: 0. Every ray of the four-point path goes to `traceTransmission`'s bundles (`SHADOWEXPR_POST`, `jitShadow4`); no single-ray probe was added.
+
+**Left for T076 and after.** T076 (the maintainer's confirmation to run `test_libshader_compiler_table_drift --emit`) is the stop of this report. Its request: the binary is
+`/Volumes/Projects/Development/CLI/openrender-worktrees/060-shadow-consistency/build/src/libshader/tests/test_libshader_compiler_table_drift` (rebuilt after T075, so it carries the four engine rows); `~/.claude/bin/cpujob` writes nothing to stdout, so
+`~/.claude/bin/cpujob s060-table-emit <binary> --emit > build/builtinTables.emit.cpp` is safe; diff it against `src/libshader/compiler/builtinTables.cpp` (expected: two more `shadow` rows in each table, `{"shadow", PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE}`, `"shadow"`), and only then copy it over.
+After T077: `LibShader_CompilerTableDrift`, `LibShader_UsedParametersTable` and `Compiler_ShadowFourPointBits` (remove its guard) green; G2 and the oracle again; T087 (the replay), the decision on `ShadingParity_JitPLDiagnostics`, `git add`, T090.
+
+**Wider run (T089, `s060-p5-wide`):** `-L 'shading_parity|texture_tile|texture_only|volume|light_globals|closuremode|cellshading'`, 1631 tests: **1629 pass, 2 fail**: `ShadingParity_JitPLDiagnostics` (above, Phase 5's `samplebase`) and
+`ShadingParity_IlluminationHook`, which is **not Phase 5's**: its `solar0` case asserts that `solar()` with no arguments sets `L = Ps` at every active point (`tests/shading_parity/test_illumination_hook.cpp:369-370`, `rsloOk`/`sloOk`, `.rslo` and `.slo`), which is the rule Phase 4 replaced (FR-009: a cone of PI, `L` the receiver's head-on direction at the world diagonal's length).
+The Phase 4 gate did not run this label (its list was `-L 'shadow276|shadow060'`, `-L closures`, `-R ShadingContract_` and the others above), so the failure was not seen; it is reported for the same kind of decision (a pinned expectation changes, PAUSE) and not changed: the proposed change makes the `solar0` check read the new
+direction (`-normalize(Ns) * D_w` for the probe's points, in the helper's own words: `libshader::solarVector`) and keeps the hook-on and hook-off structure of the test. Every other test of the label passes.
+
+## Phase 5 closing (maintainer decisions of 2026-12-05, through the coordinator)
+
+**T076, T077 (approved).** `~/.claude/bin/cpujob s060-table-emit build/src/libshader/tests/test_libshader_compiler_table_drift --emit > build/builtinTables.emit.cpp` (the binary rebuilt after T075), exit 0, 770 lines.
+`diff src/libshader/compiler/builtinTables.cpp build/builtinTables.emit.cpp` was exactly the predicted one: two more `{"shadow", PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE}` rows after line 327 and two more `"shadow"` names after line 749, nothing else.
+Copied over (the `Compiler_ShadowFourPointBits` guard left with it). `LibShader_CompilerTableDrift`, `LibShader_UsedParametersTable` and `Compiler_ShadowFourPointBits` are green.
+
+**T087 (approved).** `cp build/tests/shading_contract/replay-fresh.txt tests/shading_contract/replay/macos.txt` (the 32 lines of the diff recorded above: `tmin` and `t` of the 16 rays of `replay_shadow` shape 2 per backend), then `-R ShadingContract_TraceReplay_`: 8 of 8 pass. (The Linux record is T167.)
+
+**Test expectations changed (maintainer-approved, 2026-12-05).**
+- `ShadingParity_JitPLDiagnostics` (`tests/shading_parity/test_jit_paramlist_diagnostics.cpp`): the fixture's `trace(P, R, "bogus55", 1, "samplebase", 2)` is `"maxerror", 2` and the check expects `Unknown parameter: "maxerror"`; the test's meaning (trace() rejects a parameter that is only occlusion()'s) is kept. Cause: `CTraceLookup` accepts `samplebase` (research R7).
+- `ShadingParity_IlluminationHook`, case `solar0` (`tests/shading_parity/test_illumination_hook.cpp`): the hook-off check expected `L = Ps` at every point; it now expects the cone of PI of FR-009 (contracts/solar.md rule 4): `L = -normalize(Ns) * D_w` = (0, 0, -1) at every point (`Ns` = (0, 0, 1), an empty world bound: D_w 1), in `.rslo` and `.slo`. A Phase 4 miss: the Phase 4 gate did not run `-L shading_parity`.
+- From now on **`-L shading_parity` is part of every remaining phase gate** (Phases 6 to 11 and T162).
+
+**T068 (coverage accepted).** The effects asserted for the parameters: `maxdist` (a probe), `samplebase` and `samplecone` (`differ` pairs of images). `label` has no pixel effect and is tested as accepted only (no `Unknown parameter`, both formats, both hiders); `samples` is exercised by the 1024-sample cases
+(`four_extent`, `four_light_extent`, the sblur and footprint scenes), with no analytic expectation of its own. tasks.md T068 carries a dated note.
+
+**Final gate (T089), option OFF, tree = the working tree, `s060-p5f-<label>`, swap gate 512 MB inline:**
+
+| Gate | Command (after `ctest --test-dir build`) | Result |
+|---|---|---|
+| G1 | `-L architecture -j4` | 47 of 47 |
+| G2 | `-R 'Shaders_BytesUnchanged\|ShaderCompilerImmutability\|Compiler_Bytes137\|Sloinfo_Output137\|ShaderMetadata_Shipped'` (after the table was regenerated) | 5 of 5: no stored mask or byte moved |
+| G3 | `-L 'probe_depth\|shadow236\|smallscale'` | 52 of 52 |
+| rslcompile | `-L rslcompile` | 38 of 38 |
+| libshader | `-L libshader` | 38 of 38 (the two table tests and the bits test included) |
+| shadow | `-L 'shadow276\|shadow060'` | 504 of 504 (144 + 360) |
+| shading_parity | `-L shading_parity` | 1277 of 1277 |
+| wider | `-R 'Shadow060_\|Shadow276_\|Compiler_ShadowFourPoint\|LibShader_\|ShadingContract_\|ShadingParity_JitPLDiagnostics\|ShadingParity_IlluminationHook\|Solar_\|ShadowEndpoints'` | 638 of 638 (one skipped as before) |
+
+Earlier in the phase (same code, before the table): the label run `shading_parity|texture_tile|texture_only|volume|light_globals|closuremode|cellshading` passed 1629 of 1631 (the two failures are the two tests above), and the 24 new sweep entries passed.
+The sweep is 981 entries. R17: no `traceRayImpl` in the staged diff of `src` and `tests`.
+
+**G4 (final tree, after the table and the replay):** `s060-p5f-oracle` `oracle.py --record after-p5 --jobs 2` (1040 scenes, exit 0; the same 14 scenes exit 255 as in every earlier record) and `oracle.py --diff after-p4 after-p5`: **0 scenes moved**. Record: `oracle/after-p5-macos.json` (re-recorded on the final tree).
+Moved images: none. Moved references: `tests/shading_contract/replay/macos.txt` (T087, approved), and the two test expectations above. T090: this section is the US3 report.

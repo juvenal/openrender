@@ -1,0 +1,28 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+Hider "reyes" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["slo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "four_centroid_reyes_slo.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+    Attribute "visibility" "int camera" [0]
+    Attribute "visibility" "int transmission" [1]
+    Attribute "visibility" "string transmission" ["opaque"]
+    Surface "matte"
+    Polygon "P" [0.14 -50 -1.5  50 -50 -1.5  50 50 -1.5  0.14 50 -1.5]
+  AttributeEnd
+  AttributeBegin
+    LightSource "shadow_flat_point" 1 "point from" [0 0 -3]
+    Surface "shadow_four_probe" "float cx" [0.4] "float cy" [0.17] "float ex" [0.6] "float ey" [0.1] "float samplebase" [0]
+    Disk 0 3 360
+  AttributeEnd
+WorldEnd

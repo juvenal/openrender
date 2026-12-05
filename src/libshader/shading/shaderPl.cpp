@@ -24,6 +24,8 @@
 //  Description			:	Implementation
 //
 ////////////////////////////////////////////////////////////////////////
+#include <limits>
+
 #include "shaderPl.h"
 #include "attributes.h"
 #include "bundles.h"
@@ -98,6 +100,15 @@ void CPLLookup::add(const char *name, int opIndex, int step, void *data, size_t 
     if (data == NULL)         \
     warning(CODE_CONSISTENCY, "\"%s\" parameter was expected to be uniform\n", __name)
 
+// The values of the texture block that mean "not given" (spec 060): a shadow() call's "bias" is the map's depth bias only when it gave one, else the lookup takes the
+// trace bias as it always did, and a negative "sblur" or "tblur" is the value of "blur". Every init that sets the texture block sets them (textureOptions() reads
+// them for every lookup of the family), so no lookup sees an indeterminate value.
+static void initShadowTextureParams(CShadingScratch *scratch) {
+    scratch->textureParams.bias = std::numeric_limits<float>::quiet_NaN();
+    scratch->textureParams.sblur = -1;
+    scratch->textureParams.tblur = -1;
+}
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CTextureLookup
 // Method				:	CTextureLookup
@@ -170,6 +181,7 @@ void CTextureLookup::init(CShadingScratch *scratch, const CAttributes *) {
     scratch->textureParams.twidth = 1;
     scratch->textureParams.fill = 0;
     scratch->textureParams.samples = 1;
+    initShadowTextureParams(scratch);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -186,6 +198,7 @@ void CTextureLookup::staticInit(CShadingScratch *scratch) {
     scratch->textureParams.twidth = 1;
     scratch->textureParams.fill = 0;
     scratch->textureParams.samples = 1;
+    initShadowTextureParams(scratch);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -224,8 +237,12 @@ void CTraceLookup::bind(const char *name, int &opIndex, int step, void *data, CS
     else if (strcmp(name, "samplecone") == 0) {
         add(name, opIndex, step, data, offsetof(CShadingScratch, traceParams.coneAngle));
     }
-    else if (strcmp(name, "sampleBase") == 0) {
+    else if (strcmp(name, "samplebase") == 0 || strcmp(name, "sampleBase") == 0) {
         add(name, opIndex, step, data, offsetof(CShadingScratch, traceParams.sampleBase));
+    }
+    else if (strcmp(name, "minsamples") == 0 || strcmp(name, "subset") == 0 || strcmp(name, "hitmode") == 0 || strcmp(name, "hitsides") == 0) {
+        // RISpec 3.3 parameters of transmission() that this renderer accepts and ignores (spec 060, FR-013): no adaptive sampling, no trace groups, the hit mode is
+        // the transmissionhitmode attribute's, and a traced ray makes no one-sided hit test
     }
     else if (strcmp(name, "maxdist") == 0) {
         add(name, opIndex, step, data, offsetof(CShadingScratch, traceParams.maxDist));
@@ -330,7 +347,57 @@ void CEnvironmentLookup::init(CShadingScratch *scratch, const CAttributes *attri
     scratch->textureParams.swidth = 1;
     scratch->textureParams.twidth = 1;
     scratch->textureParams.fill = 0;
+    initShadowTextureParams(scratch);
     CTraceLookup::init(scratch, attributes);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadowLookup
+// Method				:	CShadowLookup
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:
+CShadowLookup::CShadowLookup() {
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadowLookup
+// Method				:	~CShadowLookup
+// Description			:	Dtor
+// Return Value			:	-
+// Comments				:
+CShadowLookup::~CShadowLookup() {
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadowLookup
+// Method				:	bind
+// Description			:	Bind a shadow() parameter
+// Return Value			:	-
+// Comments				:	Every parameter of RISpec 3.2 Table 15.2 and of transmission() is accepted. "bias" is the depth bias of the map's comparison and never reaches
+//							the rays of a traced call (they take the attribute's trace bias, rayintro); "sblur" and "tblur" are the blur of one direction of a map
+void CShadowLookup::bind(const char *name, int &opIndex, int step, void *data, CShaderInstance *shader) {
+    if (strcmp(name, "bias") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.bias));
+    }
+    else if (strcmp(name, "sblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.sblur));
+    }
+    else if (strcmp(name, "tblur") == 0) {
+        add(name, opIndex, step, data, offsetof(CShadingScratch, textureParams.tblur));
+    }
+    else
+        CEnvironmentLookup::bind(name, opIndex, step, data, shader);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadowLookup
+// Method				:	init
+// Description			:	Initialize the scratch for this lookup
+// Return Value			:	-
+// Comments				:
+void CShadowLookup::init(CShadingScratch *scratch, const CAttributes *attributes) {
+    CEnvironmentLookup::init(scratch, attributes);
 }
 
 ///////////////////////////////////////////////////////////////////////

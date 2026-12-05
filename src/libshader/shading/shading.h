@@ -143,6 +143,11 @@ struct CShadingScratch {
                 float twidth;
                 float fill;
                 float samples;
+                // Spec 060 (shadow lookups): "bias" of a shadow() call and the blur of one direction. A NaN bias is "not given" (textureOptions() hands the
+                // lookup the trace bias, as it always did); an sblur or tblur below 0 is "not given" (the value of blur applies). Every texture-family init sets them.
+                float bias;
+                float sblur;
+                float tblur;
         } textureParams;
 
         // Photonmap parameters
@@ -854,6 +859,9 @@ class CShadingContext final {
                         int n, const int *tags, const TJitParamList &pl, uint32_t callSite);
         void jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                             const TJitParamList &pl, uint32_t callSite);
+        // shadow() with four points (spec 060, FR-017): the four operands and their strides in two arrays, the interpreter's SHADOWEXPR4 over the call site's list
+        void jitShadow4(float *dst, int sd, const char *name, bool color, const float *const *P4, const int *sP4, int n, const int *tags, const TJitParamList &pl,
+                        uint32_t callSite);
         // A traced shadow() forms its ray toward the light, which exists only while a light runs or a surface is inside its illuminance loop
         // (RISpec 3.2, tables 12.1 and 12.2; GitHub #236); both backends ask libshader::shadowEndpoints (shadowRay.h, spec 060) for its far end, and
         // outside every light state the call answers 0 (not shadowed), builds no ray and reads no L, with one warning.

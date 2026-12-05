@@ -24,15 +24,16 @@ set(SHADOW_SCRATCH ${SHADOW_DIR}/scratch)
 file(MAKE_DIRECTORY ${SHADOW_SHADER_DIR} ${SHADOW_SCRATCH})
 
 # the families of generated probes that still wait for their phase behind OPENRENDER_060_RED_TESTS: none now. The families of Phase 3 (surface, trans, offset,
-# volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061).
-# The list and the option are deleted at T138
+# volume, area, distant, footprint, maxdepth, mix) left the list when their phase went green (T043), solarlen, solarcone and mix_solarcone with Phase 4 (T061),
+# params, tracebias, sblur and four with Phase 5 (T084). The list and the option are deleted at T138
 set(SHADOW_GUARDED_FAMILIES)
 
 # lights, and everything else (surfaces); shadow_sumcl_surface is spec 059's (GitHub #236) receiver of tests/visual, compiled here from there
 set(SHADOW_LIGHTS shadow_flat_point shadow_flat_solar shadow_solar_light shadow_offset_light shadow_footprint_light
-    shadow_cone_light)
+    shadow_cone_light shadow_four_light)
 set(SHADOW_RECEIVERS shadow_surface_probe shadow_surface_trans_probe shadow_sumcl_surface shadow_volume_probe shadow_volume_trace_surface
-    shadow_area_probe shadow_footprint_probe shadow_cone_surface shadow_cone_twoloop shadow_cone_volume shadow_cone_volume_n)
+    shadow_area_probe shadow_footprint_probe shadow_cone_surface shadow_cone_twoloop shadow_cone_volume shadow_cone_volume_n
+    shadow_params_probe shadow_bias_probe shadow_blur_probe shadow_blur_ctl shadow_four_probe shadow_four_map_probe)
 
 set(_shadow_outputs "")
 # shadow_compile(<directory name> <shader> <rslo|slo>)
@@ -114,6 +115,52 @@ function(shadow060_probe FAMILY TEST SCENE DIRNAME TOL X Y)
     if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
         return()
     endif()
-    shadow_register_probe(${TEST} ${SCENE} ${DIRNAME} "visual;regression;shading_parity;shadow060" ${X} ${Y} ${TOL} ${ARGN})
+    # NOERR (the last word of the list): the test also fails on "Unknown parameter" on stderr (a parameter a call refuses is an error that does not stop the render)
+    set(_values ${ARGN})
+    set(_noerr FALSE)
+    if("NOERR" IN_LIST _values)
+        list(REMOVE_ITEM _values NOERR)
+        set(_noerr TRUE)
+    endif()
+    shadow_register_probe(${TEST} ${SCENE} ${DIRNAME} "visual;regression;shading_parity;shadow060" ${X} ${Y} ${TOL} ${_values})
+    if(_noerr)
+        set_tests_properties(${TEST} PROPERTIES FAIL_REGULAR_EXPRESSION "Unknown parameter")
+    endif()
+endfunction()
+
+# The whole-image comparison driver (test_pixel_pair.cpp): two renders equal or different, or two channels of one render equal
+add_executable(test_pixel_pair test_pixel_pair.cpp)
+target_include_directories(test_pixel_pair PRIVATE ${CMAKE_SOURCE_DIR}/tests/visual)
+target_link_libraries(test_pixel_pair PRIVATE TIFF::TIFF)
+target_compile_features(test_pixel_pair PRIVATE cxx_std_20)
+
+# shadow060_pair(<family> <test> <equal|differ|chan01> <scene A> <scene B or -> <directory name> [--mixed] [NOERR]): a relation between images (see test_pixel_pair.cpp)
+function(shadow060_pair FAMILY TEST MODE SCENE_A SCENE_B DIRNAME)
+    if("${FAMILY}" IN_LIST SHADOW_GUARDED_FAMILIES AND NOT OPENRENDER_060_RED_TESTS)
+        return()
+    endif()
+    set(_extra ${ARGN})
+    set(_noerr FALSE)
+    if("NOERR" IN_LIST _extra)
+        list(REMOVE_ITEM _extra NOERR)
+        set(_noerr TRUE)
+    endif()
+    set(_scenes ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_A}.rib ${SCENE_A}.tif)
+    if(NOT "${SCENE_B}" STREQUAL "-")
+        list(APPEND _scenes ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${SCENE_B}.rib ${SCENE_B}.tif)
+    endif()
+    if("${MODE}" STREQUAL "chan01")
+        add_test(NAME ${TEST} COMMAND test_pixel_pair chan01 $<TARGET_FILE:orender> ${_scenes} ${_extra} WORKING_DIRECTORY ${SHADOW_SCRATCH})
+    else()
+        add_test(NAME ${TEST} COMMAND test_pixel_pair ${MODE} $<TARGET_FILE:orender> ${_scenes} ${_extra} WORKING_DIRECTORY ${SHADOW_SCRATCH})
+    endif()
+    set_tests_properties(${TEST} PROPERTIES TIMEOUT 120 LABELS "visual;regression;shading_parity;shadow060" DEPENDS orender
+        ENVIRONMENT "SHADERS=${SHADOW_SHADER_DIR}/${DIRNAME}:${OPENRENDER_TEST_SHADERPATH};${SHADOW_ENV_COMMON}")
+    if(_noerr)
+        set_tests_properties(${TEST} PROPERTIES FAIL_REGULAR_EXPRESSION "Unknown parameter")
+    endif()
+    if(NOT OPENRENDER_HAVE_LLVM AND "${DIRNAME}" MATCHES "^(slo|mix-)")
+        set_tests_properties(${TEST} PROPERTIES DISABLED TRUE)
+    endif()
 endfunction()
 include(${CMAKE_CURRENT_SOURCE_DIR}/shadow060-probes.cmake)

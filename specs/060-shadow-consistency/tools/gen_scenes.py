@@ -52,6 +52,19 @@ Phase 4 (US2, FR-008 to FR-011, #274), one probed pixel each; tags raytrace, rey
   solarcone_vol_n{,0}_{tow,away}  the cone form illuminance(P, N, PI/2) of an Exterior volume reads the step's global N, exactly zero: rule 2, L is the axis
                               (the placeholder (0, 0, 1) for solar()), on all three hiders (vol_n0_tow puts the occluder 8 units toward the light, behind the camera)
   mix_solarcone_<case>        the same cases with the lights and the receiver in different formats (the directories mix-slolight, mix-rslolight)
+Phase 5 (US3, FR-012 to FR-018, decisions 2 and 4), one probed pixel each unless it is a pair (two renders compared by tests/shadow/test_pixel_pair.cpp); tags raytrace and
+reyes, formats rslo and slo:
+  params_accept_{trace,map}   shadow_params_probe: one call naming every parameter of Table 15.2 and transmission(), one- and colour-form, traced or against a map; no "Unknown parameter"
+  params_maxdist              the ray ends before the occluder: not shadowed
+  params_samplebase{0,1}, params_samplecone{0,1}   the two scenes of a pair differ only in the value: the images differ (a footprint, a cone)
+  tracebias_c{0,100}_a{def,2}  a traced shadow_bias_probe: the call's "bias" never reaches the ray, Attribute "trace" "bias" does
+  tracebias_map_c{001,100}     the same call against a shadow map: "bias" is the depth bias of the comparison
+  sblur_{A,B,C,D}              a map lookup at a shadow edge with "blur" and/or "sblur" "tblur": A = B and C = D byte for byte, E (the control shader, no sblur/tblur) at its starting-tree value
+  four_map                     the four-point map form equals the one-point form on its own corners (channel 0 = channel 1 at every pixel)
+  four_{centroid,extent}       shadow_four_probe: a traced four-point call, the centroid as the origin, the extent as the footprint (points in world space)
+  four_light_{centroid,extent}, four_maxdepth_{surface,light}   the same from a light, and at Option "trace" "maxdepth" 0
+A map scene is two frames: frame 1 renders a "zfile" display from the light and MakeShadow reads it (the zfile driver writes a strip TIFF; a "shadow" display's tiled file is
+GitHub #256's), frame 2 is the probe.
 Hider tags: raytrace (camerahits "cells", the default), raytracehits (camerahits "hits"), reyes, zbuffer. The 40 fix/276 probes are the
 unit-less surface_*, the trans_* and the solarlen_* cases with the tags raytrace and reyes.
 """
@@ -206,8 +219,11 @@ def occluder_block(z, radius=30.0, xmin=None):
     return "  AttributeBegin\n" + OCC_ATTRS + "    Surface \"matte\"\n" + geometry + "  AttributeEnd\n"
 
 
-def build_scene(name, tag, form, fov, recv_r, light, surface, blocks, cam=5.0, clip_far=100.0, options=(), receiver_lines=(), recv_polygon=None):
-    """A receiver at z = 0 (a disk, or a polygon given as a RIB text), the camera at z = -cam, `blocks` (occluders, targets) before it."""
+def build_scene(name, tag, form, fov, recv_r, light, surface, blocks, cam=5.0, clip_far=100.0, options=(), receiver_lines=(), recv_polygon=None,
+                surface_params="", map_frame=""):
+    """A receiver at z = 0 (a disk, or a polygon given as a RIB text), the camera at z = -cam, `blocks` (occluders, targets) before it.
+    `surface_params` is the RIB text that follows the receiver's Surface name; `map_frame` (a frame that renders a shadow map and a MakeShadow) puts the
+    scene in a second frame, after it."""
     pin = (PIN_HITS_LINE + "\n") if tag == "raytracehits" else ""
     lines = [
         "##RenderMan RIB-Structure 1.0",
@@ -239,9 +255,13 @@ def build_scene(name, tag, form, fov, recv_r, light, surface, blocks, cam=5.0, c
         text += "    %s\n" % l
     for l in receiver_lines:
         text += "    %s\n" % l
-    text += "    Surface \"%s\"\n" % surface
+    text += "    Surface \"%s\"%s\n" % (surface, (" " + surface_params) if surface_params else "")
     text += (recv_polygon if recv_polygon is not None else "    Disk 0 %s 360\n" % fmt(recv_r))
     text += "  AttributeEnd\nWorldEnd\n"
+    if map_frame:
+        # everything from the Hider statement on is the second frame; the lines before it (the structure comments, the version) stay global
+        at = text.index("Hider ")
+        text = text[:at] + map_frame + "FrameBegin 2\n" + text[at:] + "FrameEnd\n"
     return text
 
 
@@ -503,6 +523,189 @@ def cone_cases():
 MIX_CONE_CASES = ("perp_pi", "perp_mid60", "perp_mid30", "behind_pi", "wsphere_mid", "wsphere_pi_tow", "twoloop")
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# The Shadow060_params, tracebias, sblur and four families (Phase 5, US3): every standard parameter and every form is accepted
+# ---------------------------------------------------------------------------------------------------------------------------
+PX, PY = probe_xy(30, 5.0)  # the shading point under pixel (4, 4) of an 8 x 8 frame at 30 degrees, camera 5 units away: x = y = 0.1675
+LIGHT_Z = -3.0              # the point light of LIGHT3 and the camera of every shadow map, in world space
+OCC_Z = -1.5                # the occluder: halfway between the receiver and the light
+
+
+def map_frame_text(mapname, xmin=None, radius=30.0, z=OCC_Z):
+    """The frame that renders the shadow map of a scene (seen from the light, looking along +z, a 90 degree view of 64 x 64 samples) and the MakeShadow that
+    reads it. The occluder is the camera-visible half plane x >= xmin (or a disk of `radius`) at depth z; the receiver is not in the map. The depth file is
+    named .tif: the zfile driver writes a strip TIFF (a "shadow" display writes the tiled one that GitHub #256 reports scanline errors on, errors that make
+    orender exit non-zero) and a name MakeShadow does not recognise (a .z, GitHub #265) is refused. Phase 8 reads both of those."""
+    if xmin is None:
+        geometry = "    Translate 0 0 %s\n    Disk 0 %s 360\n" % (fmt(z), fmt(radius))
+    else:
+        geometry = "    Polygon \"P\" [%s -50 %s  50 -50 %s  50 50 %s  %s 50 %s]\n" % (fmt(xmin), fmt(z), fmt(z), fmt(z), fmt(xmin), fmt(z))
+    return (
+        "FrameBegin 1\n"
+        "  Format 64 64 1\n"
+        "  PixelSamples 1 1\n"
+        "  PixelFilter \"box\" 1 1\n"
+        "  Display \"%s.tif\" \"zfile\" \"z\"\n"
+        "  Projection \"perspective\" \"fov\" 90\n"
+        "  Clipping 0.1 100\n"
+        "  Translate 0 0 %s\n"
+        "  WorldBegin\n"
+        "  AttributeBegin\n"
+        "    Surface \"matte\"\n"
+        "%s"
+        "  AttributeEnd\n"
+        "  WorldEnd\n"
+        "FrameEnd\n"
+        "MakeShadow \"%s.tif\" \"%s.sm\"\n"
+    ) % (mapname, fmt(-LIGHT_Z), geometry, mapname, mapname)
+
+
+def cases060_p5():
+    """[(family, scene name, tag, directory name, RIB text)] and the CMake lines of the tests (probes and pairs) for the Phase 5 families."""
+    scenes = []
+    cmake = []
+
+    def scene(family, base, tag, form, text_for):
+        name = "%s_%s_%s" % (base, tag, form)
+        scenes.append((family, name, tag, form, text_for(name, tag, form)))
+        return name
+
+    def probe(family, base, tag, form, tol, values, noerr=True):
+        name = "%s_%s_%s" % (base, tag, form)
+        cmake.append("shadow060_probe(%s Shadow060_%s %s %s %s 4 4 %s%s)" % (family, name, name, form, tol, " ".join(values), " NOERR" if noerr else ""))
+
+    def pair(family, test, mode, a, b, form, flags=""):
+        cmake.append("shadow060_pair(%s Shadow060_%s %s %s %s %s%s)" % (family, test, mode, a, b if b else "-", form, (" " + flags) if flags else ""))
+
+    traced_light = LIGHT3 % "shadow_flat_point"
+
+    def traced(family, base, surface, params, blocks, expect, tol="0.000001", options=(), light=traced_light, receiver_lines=()):
+        for tag in TAGS_RR:
+            for form in FORMATS:
+                scene(family, base, tag, form, lambda n, t, f: build_scene(n, t, f, 30, 3, light, surface, blocks, options=options,
+                                                                              receiver_lines=receiver_lines, surface_params=params))
+                probe(family, base, tag, form, tol, expect)
+
+    # --- params: the whole list at once is accepted (no "Unknown parameter"), and the knobs that have an effect have it
+    full = occluder_block(OCC_Z)
+    traced("params", "params_accept_trace", "shadow_params_probe", "", [full], ["1", "1", "0.25"])
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            base = "params_accept_map"
+            mapname = "%s_%s_%s_map" % (base, tag, form)
+            scene("params", base, tag, form, lambda n, t, f, m=mapname: build_scene(
+                n, t, f, 30, 3, traced_light, "shadow_params_probe", [], surface_params='"string map" ["%s.sm"]' % m, map_frame=map_frame_text(m)))
+            probe("params", base, tag, form, "0.000001", ["1", "1", "0.25"])
+    # maxdist 0.5 ends the ray before the occluder (1.67 along it); present meaning, a control
+    traced("params", "params_maxdist", "shadow_params_probe", '"float maxdist" [0.5]', [full], ["0", "0", "0.25"])
+    # samplebase and samplecone have an effect: two scenes that differ only in the value give different images. The image of a half plane's edge under a ray footprint (the
+    # origin jitter of samplebase, or the cone of samplecone) is not a number the geometry of one pixel gives (the pixel is interpolated from the grid's vertices), so the test
+    # compares the two renders (test_pixel_pair differ); samples 256 makes every vertex's value an estimate
+    half = occluder_block(OCC_Z, xmin=0.05)
+    disk = occluder_block(OCC_Z, radius=0.15)
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            for case, blocks, p0, p1 in (("samplebase", [half], '"float samples" [256] "float samplebase" [0]', '"float samples" [256] "float samplebase" [1]'),
+                                         ("samplecone", [disk], '"float samples" [256] "float samplebase" [0]', '"float samples" [256] "float samplebase" [0] "float samplecone" [0.1]')):
+                ab = []
+                for k, params in enumerate((p0, p1)):
+                    ab.append(scene("params", "params_%s%d" % (case, k), tag, form, lambda n, t, f, params=params, blocks=blocks: build_scene(
+                        n, t, f, 30, 3, traced_light, "shadow_params_probe", blocks, surface_params=params)))
+                pair("params", "params_%s_%s_%s" % (case, tag, form), "differ", ab[0], ab[1], form, "NOERR")
+
+    # --- tracebias: a traced call's "bias" has no effect and Attribute "trace" "bias" has (decision 2, FR-014)
+    attr2 = ['Attribute "trace" "float bias" [2]']
+    for call in ("0", "100"):
+        traced("tracebias", "tracebias_c%s_adef" % call, "shadow_bias_probe", '"float cbias" [%s]' % call, [full], ["1", "1", "0.25"])
+        # an attribute bias of 2 starts every ray beyond the occluder (at 1.67): not shadowed, whatever the call says
+        traced("tracebias", "tracebias_c%s_a2" % call, "shadow_bias_probe", '"float cbias" [%s]' % call, [full], ["0", "0", "0.25"], receiver_lines=attr2)
+    # a map call's "bias" is the depth bias of the comparison: 0.01 leaves the receiver (depth 3) behind the occluder (depth 1.5); 100 puts it in front
+    for cb, want in (("0.01", "1"), ("100", "0")):
+        for tag in TAGS_RR:
+            for form in FORMATS:
+                base = "tracebias_map_c%s" % cb.replace(".", "")
+                mapname = "%s_%s_%s_map" % (base, tag, form)
+                scene("tracebias", base, tag, form, lambda n, t, f, m=mapname, cb=cb: build_scene(
+                    n, t, f, 30, 3, traced_light, "shadow_bias_probe", [], surface_params='"string map" ["%s.sm"] "float cbias" [%s]' % (m, cb),
+                    map_frame=map_frame_text(m)))
+                probe("tracebias", base, tag, form, "0.000001", [want, want, "0.25"])
+
+    # --- sblur and tblur: the blur of one direction of a shadow map lookup (the shadow edge, at x = 0.17 on the receiver, runs through the probed point)
+    edge_xmin = 0.085
+    b = 0.1
+    variants = {"A": (b, -1, -1), "B": (0, b, b), "C": (b, 0, 0), "D": (0, -1, -1)}
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            names = {}
+            for key, (blur, sb, tb) in variants.items():
+                base = "sblur_%s" % key
+                mapname = "%s_%s_%s_map" % (base, tag, form)
+                names[key] = scene("sblur", base, tag, form, lambda n, t, f, m=mapname, blur=blur, sb=sb, tb=tb: build_scene(
+                    n, t, f, 30, 3, traced_light, "shadow_blur_probe", [],
+                    surface_params='"string map" ["%s.sm"] "float blur" [%s] "float sblur" [%s] "float tblur" [%s]' % (m, fmt(blur), fmt(sb), fmt(tb)),
+                    map_frame=map_frame_text(m, xmin=edge_xmin)))
+            pair("sblur", "sblur_eq_%s_%s" % (tag, form), "equal", names["A"], names["B"], form, "NOERR")
+            pair("sblur", "sblur_zero_%s_%s" % (tag, form), "equal", names["C"], names["D"], form, "NOERR")
+            # the control shader (no "sblur", no "tblur": it runs on the starting tree): its pixel (4, 4) with a blur of 0.1 is the starting tree's, and a blur of 0
+            # gives another image (the blur has an effect at this edge). The value is the starting tree's pixel, read from its red run (validation.md, Phase 5)
+            ctl = {}
+            for key, blur in (("E", b), ("F", 0)):
+                base = "sblur_%s" % key
+                mapname = "%s_%s_%s_map" % (base, tag, form)
+                ctl[key] = scene("sblur", base, tag, form, lambda n, t, f, m=mapname, blur=blur: build_scene(
+                    n, t, f, 30, 3, traced_light, "shadow_blur_ctl", [], surface_params='"string map" ["%s.sm"] "float blur" [%s]' % (m, fmt(blur)),
+                    map_frame=map_frame_text(m, xmin=edge_xmin)))
+            pair("sblur", "sblur_ctl_%s_%s" % (tag, form), "differ", ctl["E"], ctl["F"], form)
+            cmake.append("shadow060_probe(sblur Shadow060_sblur_base_%s_%s %s %s %s 4 4 %s)" % (
+                tag, form, ctl["E"], form, "0.00001", SBLUR_BASE.get((tag, form), "0.5 0.5 0.25")))
+
+    # --- four: the four-point form
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            base = "four_map"
+            mapname = "%s_%s_%s_map" % (base, tag, form)
+            n4 = scene("four", base, tag, form, lambda n, t, f, m=mapname: build_scene(
+                n, t, f, 30, 3, traced_light, "shadow_four_map_probe", [], surface_params='"string map" ["%s.sm"]' % m,
+                map_frame=map_frame_text(m, xmin=edge_xmin)))
+            pair("four", "four_map_%s_%s" % (tag, form), "chan01", n4, None, form, "--mixed")
+    # The four points are in world space, whatever the shading point is (the pixel is interpolated from the grid's vertices, so a value that depended on the vertex would
+    # not be the pixel's): every vertex traces the same rays. The point light is at (0, 0, -3), the occluder the half plane x >= 0.14 at z = -1.5, so a ray from (x, y, 0)
+    # crosses its plane at x / 2: blocked where x >= 0.28.
+    # The origin of a traced call is the centroid of the four points, not one of them: a rectangle 0.6 wide centred at x = 0.4, whose first corner is at x = 0.1 (not
+    # blocked) and whose centroid is at 0.4 (blocked), with samplebase 0 (no origin jitter)
+    cent = occluder_block(OCC_Z, xmin=0.14)
+    traced("four", "four_centroid", "shadow_four_probe", '"float cx" [0.4] "float cy" [0.17] "float ex" [0.6] "float ey" [0.1] "float samplebase" [0]', [cent], ["1", "1", "1"])
+    # The extent of the four points is the origin footprint: a rectangle 0.5 wide centred at x = 0.17 puts the origins uniformly over x = 0.17 +- 0.25, the rays cross at
+    # (x + o) / 2, and the fraction blocked is (0.25 - (0.28 - 0.17)) / 0.5
+    frac = (0.25 - (0.28 - 0.17)) / 0.5
+    traced("four", "four_extent", "shadow_four_probe", '"float cx" [0.17] "float cy" [0.17] "float ex" [0.5] "float samples" [1024]', [cent], [fmt(round(frac, 6))] * 3, tol="0.07")
+    # from a light: the same two cases, Cl is 1 - shadow, summed by shadow_sumcl_surface
+    def four_light(cx, ex, ey, samplebase):
+        return ('LightSource "shadow_four_light" 1 "point from" [0 0 -3] "float cx" [%s] "float cy" [0.17] "float ex" [%s] "float ey" [%s] "float samples" [%s] '
+                '"float samplebase" [%s]' % (cx, ex, ey, "1024" if ex == "0.5" else "1", samplebase))
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            for base, light, want, tol in (("four_light_centroid", four_light("0.4", "0.6", "0.1", "0"), "0", "0.000001"),
+                                           ("four_light_extent", four_light("0.17", "0.5", "0", "1"), fmt(round(1 - frac, 6)), "0.07")):
+                scene("four", base, tag, form, lambda n, t, f, light=light: build_scene(n, t, f, 30, 3, light, "shadow_sumcl_surface", [cent]))
+                probe("four", base, tag, form, tol, [want] * 3)
+    # Option "trace" "maxdepth" 0: a traced call made at the maximum depth traces nothing and answers 0, from a surface and from a light, float and colour
+    mdopt = ['Option "trace" "int maxdepth" [0]']
+    traced("four", "four_maxdepth_surface", "shadow_four_probe", '"float cx" [0.4] "float cy" [0.17] "float ex" [0.6] "float ey" [0.1]', [cent], ["0", "0", "0"], options=mdopt)
+    for tag in TAGS_RR:
+        for form in FORMATS:
+            scene("four", "four_maxdepth_light", tag, form, lambda n, t, f: build_scene(
+                n, t, f, 30, 3, four_light("0.4", "0.6", "0.1", "0"), "shadow_sumcl_surface", [cent], options=mdopt))
+            probe("four", "four_maxdepth_light", tag, form, "0.000001", ["1", "1", "1"])
+    return scenes, cmake
+
+
+# The pixel (4, 4) of sblur_A (blur 0.1, sblur and tblur not given) on the starting tree, per hider and format, read from the red run (validation.md)
+SBLUR_BASE = {("raytrace", "rslo"): "0.481578 0.481578 0.25", ("raytrace", "slo"): "0.481578 0.481578 0.25",
+              ("reyes", "rslo"): "0.199349 0.199349 0.25", ("reyes", "slo"): "0.199349 0.199349 0.25"}
+
+
 def main():
     check = "--check" in sys.argv
     lines = [
@@ -534,8 +737,13 @@ def main():
         files[os.path.join(OUT_SCENES, name + ".rib")] = text
         lines060.append("shadow060_probe(%s Shadow060_%s %s %s %s 4 4 %s)" % (family, name, name, dirname, tol, " ".join(values)))
         n060 += 1
+    scenes5, cmake5 = cases060_p5()
+    for (family, name, tag, form, text) in scenes5:
+        files[os.path.join(OUT_SCENES, name + ".rib")] = text
+    lines060 += cmake5
+    n060 += len(cmake5)
     lines060.append("")
-    lines060.append("# %d probes" % n060)
+    lines060.append("# %d probes and pairs" % n060)
     files[OUT_CMAKE_060] = "\n".join(lines060) + "\n"
     n += n060
 

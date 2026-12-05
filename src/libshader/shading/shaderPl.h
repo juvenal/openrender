@@ -131,6 +131,20 @@ class CEnvironmentLookup : public CTraceLookup {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CShadowLookup
+// Description			:	The parameter list of shadow() (spec 060, FR-012 to FR-015)
+// Comments				:	An environment lookup that also binds "sblur" and "tblur", and whose "bias" is the map's depth bias: it reaches the
+//							shadow-map comparison only, a traced call always takes the attribute's trace bias (rayintro)
+class CShadowLookup : public CEnvironmentLookup {
+    public:
+        CShadowLookup();
+        ~CShadowLookup();
+
+        void bind(const char *name, int &opIndex, int step, void *data, CShaderInstance *shader);
+        void init(CShadingScratch *scratch, const CAttributes *attributes);
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CPhotonMapLookup
 // Description			:	This class encapsulates an environment lookup
 // Comments				:

@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include <atomic>
+#include <cmath>
 #include <math.h>
 #include <new>
 #include <stdarg.h>
@@ -818,8 +819,11 @@ TextureOpt CShadingContext::textureOptions() const {
     opt.fill = sc.textureParams.fill;
     opt.samples = sc.textureParams.samples;
     opt.traceSamples = sc.traceParams.samples;
-    opt.bias = sc.traceParams.bias;
+    // A shadow() call's own "bias" (spec 060, FR-014) when it gave one; every other lookup, as before, takes the trace bias of its list ("bias" of environment())
+    opt.bias = std::isnan(sc.textureParams.bias) ? sc.traceParams.bias : sc.textureParams.bias;
     opt.stream = {sampling.backend, drawCursor, drawCursorDim};
+    opt.sblur = sc.textureParams.sblur >= 0 ? sc.textureParams.sblur : sc.textureParams.blur;
+    opt.tblur = sc.textureParams.tblur >= 0 ? sc.textureParams.tblur : sc.textureParams.blur;
     return opt;
 }
 
@@ -3624,7 +3628,8 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
                                      const TJitParamList &pl, uint32_t callSite) {
     if (!name)
         return;
-    CEnvironmentLookup *lookup = jitParameterList<CEnvironmentLookup>(pl, callSite);
+    // shadow() has its own list (spec 060): "sblur", "tblur", and a "bias" that is the map's depth bias and never a traced ray's
+    CEnvironmentLookup *lookup = shadow ? static_cast<CEnvironmentLookup *>(jitParameterList<CShadowLookup>(pl, callSite)) : jitParameterList<CEnvironmentLookup>(pl, callSite);
     CShadingScratch *scratch = &(currentShadingState->scratch);
 
     // Traced when it names "raytrace" or this shader's own kind, decided by the name alone as the interpreter does
@@ -3781,6 +3786,152 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
     }
 
     // The derivative-offset tail repeats each real vertex's result, as for the trace builtins
+    if (n > numRealVertices) {
+        const int comps = color ? 3 : 1;
+        for (int i = 0; i < numRealVertices; ++i) {
+            const float *src = JIT_IDX(dst, sd, i);
+            float *tailDu = JIT_IDX(dst, sd, numRealVertices + i);
+            float *tailDv = JIT_IDX(dst, sd, 2 * numRealVertices + i);
+            for (int k = 0; k < comps; ++k) {
+                tailDu[k] = src[k];
+                tailDv[k] = src[k];
+            }
+        }
+    }
+}
+
+// shadow() with four points under the JIT (spec 060, FR-017, decision 4): the interpreter's SHADOWEXPR4 (shaderFunctions.h) over the call site's TJitParamList. A
+// map takes the four points as the lookup's corners; a traced call starts at their centroid, with the extent of the points as its origin footprint, and takes its
+// far end, the far end's footprint and the side from the same libshader::shadowEndpoints as the one-point form, so a call outside every light answers 0 here too.
+void CShadingContext::jitShadow4(float *dst, int sd, const char *name, bool color, const float *const *P4, const int *sP4, int n, const int *tags, const TJitParamList &pl,
+                                 uint32_t callSite) {
+    if (!name)
+        return;
+    CShadowLookup *lookup = jitParameterList<CShadowLookup>(pl, callSite);
+    CShadingScratch *scratch = &(currentShadingState->scratch);
+
+    const bool traced = (strcmp(name, "raytrace") == 0) || (strcmp(name, "shadow") == 0);
+    TextureHandle *tex = nullptr;
+    CTextureSystem *texSys = nullptr;
+    TexturePerthread *texPt = nullptr;
+    if (!traced) {
+        tex = lookup->map;
+        if (tex == nullptr)
+            lookup->map = tex = libshader::textureHandle(this, name, ETextureKind::Environment, "shadow");
+        texSys = libshader::textureSystemOf(this);
+        texPt = texSys ? texSys->perthread(thread) : nullptr;
+    }
+
+    const int numVertices = currentShadingState->numVertices;
+    const int numRealVertices = currentShadingState->numRealVertices;
+    const float *const *varying = currentShadingState->varying;
+    const float *du = varying[VARIABLE_DU];
+    const float *dv = varying[VARIABLE_DV];
+    const float *time = varying[VARIABLE_TIME];
+    const float swidth = (scratch->textureParams.width == 0 ? scratch->textureParams.swidth : scratch->textureParams.width);
+    const float twidth = (scratch->textureParams.width == 0 ? scratch->textureParams.twidth : scratch->textureParams.width);
+    scratch->textureParams.filter = lookup->filter;
+
+    CTraceLocation *raysBase = nullptr;
+    CTraceLocation *rays = nullptr;
+    int numRays = 0;
+    float *shadowFar = nullptr, *shadowDPdu = nullptr, *shadowDPdv = nullptr;
+    if (traced) {
+        float *tmp = (float *)ralloc(numVertices * sizeof(float) * 9, threadMemory);
+        shadowFar = tmp;
+        shadowDPdu = tmp + numVertices * 3;
+        shadowDPdv = shadowDPdu + numVertices * 3;
+        const libshader::GridDerivative gridDu{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->duVector(dest, src); }, this};
+        const libshader::GridDerivative gridDv{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->dvVector(dest, src); }, this};
+        if (libshader::shadowEndpoints(currentShadingState, libshader::worldDiagonal(rendererWorldBmin(), rendererWorldBmax()), shadowFar, shadowDPdu, shadowDPdv, gridDu, gridDv) ==
+            libshader::ShadowSide::None) {
+            for (int v = 0; v < numRealVertices; ++v) {
+                if (tags && tags[v])
+                    continue;
+                float *res = JIT_IDX(dst, sd, v);
+                res[0] = 0.0f;
+                if (color)
+                    res[1] = res[2] = 0.0f;
+            }
+            return;
+        }
+        raysBase = rays = (CTraceLocation *)ralloc(numVertices * sizeof(CTraceLocation), threadMemory);
+    }
+
+    uint32_t *drawCounts = drawCounters(callSite);
+    for (int v = 0; v < numRealVertices; ++v) {
+        if (tags && tags[v])
+            continue;
+        jitParameterListReady(lookup, pl, v);
+        const float *p0 = JIT_IDX(P4[0], sP4[0], v);
+        const float *p1 = JIT_IDX(P4[1], sP4[1], v);
+        const float *p2 = JIT_IDX(P4[2], sP4[2], v);
+        const float *p3 = JIT_IDX(P4[3], sP4[3], v);
+        float *res = JIT_IDX(dst, sd, v);
+
+        if (traced) {
+            vector ex1, ex2;
+            rays->res = res;
+            // The origin is the centroid of the four points, and the origin footprint is their extent (the points carry it: no du or dv)
+            addvv(rays->P, p0, p1);
+            addvv(rays->P, p2);
+            addvv(rays->P, p3);
+            mulvf(rays->P, 0.25f);
+            initv(rays->N, 0, 0, 0); // Ps need not lie on the shaded surface: no origin guard
+            movvv(rays->sideN, (currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N]) + v * 3);
+            subvv(ex1, p1, p0);
+            subvv(ex2, p3, p2);
+            addvv(ex1, ex2);
+            mulvf(rays->dPdu, ex1, 0.5f * swidth);
+            subvv(ex1, p2, p0);
+            subvv(ex2, p3, p1);
+            addvv(ex1, ex2);
+            mulvf(rays->dPdv, ex1, 0.5f * twidth);
+            movvv(rays->D, shadowFar + v * 3);
+            mulvf(rays->dDdu, shadowDPdu + v * 3, du[v] * swidth);
+            mulvf(rays->dDdv, shadowDPdv + v * 3, dv[v] * twidth);
+            rays->coneAngle = (scratch->textureParams.blur > scratch->traceParams.coneAngle) ? scratch->textureParams.blur : scratch->traceParams.coneAngle;
+            rays->numSamples = (int)scratch->traceParams.samples;
+            rays->bias = scratch->traceParams.bias;
+            rays->sampleBase = scratch->traceParams.sampleBase;
+            rays->maxDist = scratch->traceParams.maxDist;
+            rays->time = time[v];
+            bindLocationDraws(rays, v, drawCounts, callSite);
+            ++rays;
+            ++numRays;
+        }
+        else {
+            bindDraws(v, drawCounts, callSite, 1);
+            TextureOpt opt = textureOptions();
+            vector color3;
+            if (tex)
+                texSys->environment(tex, opt, texPt, p0, p1, p2, p3, color3);
+            else
+                initv(color3, opt.fill);
+            commitTextureDraws(opt);
+            if (color)
+                movvv(res, color3);
+            else
+                res[0] = (color3[0] + color3[1] + color3[2]) / 3.0f;
+        }
+    }
+
+    if (traced && numRays > 0) {
+        rays = raysBase;
+        traceTransmission(numRays, rays, FALSE);
+        for (int i = 0; i < numRays; ++i, ++rays) {
+            if (color) {
+                rays->res[0] = 1 - rays->C[0];
+                rays->res[1] = 1 - rays->C[1];
+                rays->res[2] = 1 - rays->C[2];
+            }
+            else {
+                *(rays->res) = 1 - (rays->C[0] + rays->C[1] + rays->C[2]) / 3.0f;
+            }
+        }
+    }
+
+    // The derivative-offset tail repeats each real vertex's result, as for the other lookups
     if (n > numRealVertices) {
         const int comps = color ? 3 : 1;
         for (int i = 0; i < numRealVertices; ++i) {

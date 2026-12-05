@@ -3011,8 +3011,52 @@ static bool emitFunction(const IRFunction &irFn,
                                           pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
                     }
                 }
+                else if (op == "shadow" && rhs.size() >= 6 && rhs.compare(0, 2, "SF") == 0 && rhs.compare(2, 4, "pppp") == 0) {
+                    // shadow() with four points (spec 060, FR-017): name channel P1 P2 P3 P4 [params...]. The form comes from the prototype, as texture()'s does: a run
+                    // of 'p' after "SF" (the parameter list that follows starts with an 'S'). The four operands are two arrays, pointers and strides, as the
+                    // eight-coordinate texture() takes its coordinates, and the entry is op_shadow4_{f,c}. Anything other than exactly four points fails the compile
+                    size_t numPoints = 0;
+                    while (rhs.size() > 2 + numPoints && rhs[2 + numPoints] == 'p')
+                        numPoints++;
+                    if (numPoints != 4 || ins.operands.size() < 2 + numPoints) {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
+                    auto *arrPtrTy = llvm::ArrayType::get(ptrTy, 4);
+                    auto *arrI32Ty = llvm::ArrayType::get(i32Ty, 4);
+                    llvm::Value *pointPtrs = B.CreateAlloca(arrPtrTy, nullptr, "shadow4_points");
+                    llvm::Value *pointStrides = B.CreateAlloca(arrI32Ty, nullptr, "shadow4_strides");
+                    for (int k = 0; k < 4; k++) {
+                        VarDesc pointDesc;
+                        const std::string &pointTok = ins.operands[2 + k].token;
+                        if (!resolveVar(pointTok, pointDesc) || pointDesc.itemBytes != (int)(3 * sizeof(float))) {
+                            emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s': operand %d ('%s') is not a point variable\n",
+                                           std::string(func->getName()).c_str(), ins.proto.c_str(), k + 1, pointTok.c_str());
+                            return false;
+                        }
+                        B.CreateStore(loadVarPtr(pointDesc), B.CreateGEP(arrPtrTy, pointPtrs, {B.getInt32(0), B.getInt32(k)}));
+                        B.CreateStore(B.getInt32(pointDesc.stride), B.CreateGEP(arrI32Ty, pointStrides, {B.getInt32(0), B.getInt32(k)}));
+                    }
+                    ParamListArgs pl;
+                    if (!emitParamList(ins, 2 + numPoints, pl))
+                        return false;
+                    auto *ty = llvm::FunctionType::get(voidTy,
+                                                       {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, ptrTy,
+                                                        ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, i32Ty},
+                                                       false);
+                    auto *fn = declareOp(mod, isColor ? "op_shadow4_c" : "op_shadow4_f", ty);
+                    B.CreateCall(fn, {dst, dstStride, namePP, chan, pointPtrs, pointStrides, numVerts, tags,
+                                      pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
+                }
                 else {
                     // environment(): name channel D; shadow(): name channel Ps (operand 2 in both)
+                    // A shadow() whose prototype names two, three or more than four points is not a form that exists: fail the compile naming the call
+                    if (op == "shadow" && rhs.size() > 3 && rhs.compare(0, 2, "SF") == 0 && rhs[2] == 'p' && rhs[3] == 'p') {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
                     auto [D, sD] = getVar(ins, 2);
                     if (!D)
                         continue;

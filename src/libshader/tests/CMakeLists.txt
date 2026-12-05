@@ -679,3 +679,22 @@ endforeach()
 add_test(NAME Solar_PowerOfTwoBitIdentity COMMAND test_libshader_solar_pow2)
 add_test(NAME Solar_ConePrecedence COMMAND test_libshader_solar_cone)
 set_tests_properties(Solar_PowerOfTwoBitIdentity Solar_ConePrecedence PROPERTIES TIMEOUT 60 LABELS "libshader;unit")
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), T072: the four-point form of shadow() in the compiler. Compiler_ShadowFourPointEmitter drives the
+# JIT emitter with hand-built IR (the one- and four-point dispatch and the malformed shapes); Compiler_ShadowFourPointBits compares the bits of the compiler's
+# four 'shadow' rows. Written first, behind OPENRENDER_060_RED_TESTS; the guard left with Phase 5 (T084, T077: builtinTables.cpp regenerated).
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_libshader_shadow_four_point test_shadow_four_point.cpp)
+    target_compile_features(test_libshader_shadow_four_point PRIVATE cxx_std_20)
+    target_include_directories(test_libshader_shadow_four_point PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/libshader/compiler   # llvmEmitter.h, ir.h, rslo.h
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler   # Flex/Bison generated headers
+        ${CMAKE_SOURCE_DIR}/src)                     # common/, logging.h
+    target_link_libraries(test_libshader_shadow_four_point PRIVATE libRSLCompile_internal openrendercommon)
+    add_test(NAME Compiler_ShadowFourPointEmitter COMMAND test_libshader_shadow_four_point emitter WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(Compiler_ShadowFourPointEmitter PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit")
+    add_test(NAME Compiler_ShadowFourPointBits COMMAND test_libshader_shadow_four_point bits WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(Compiler_ShadowFourPointBits PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit")
+endif()

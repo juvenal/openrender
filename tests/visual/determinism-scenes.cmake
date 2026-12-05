@@ -1083,6 +1083,17 @@ foreach(_s060_scene surface_pt_tow surface_sol_tow surface_sol_tow_u10 solarlen_
         endforeach()
     endforeach()
 endforeach()
+# Phase 5 (US3): the parameter and four-point scenes, raytrace and reyes (the scenes of these families have no zbuffer variant): a call naming every parameter, the
+# samplebase and samplecone scenes (a footprint over a half plane's edge and a cone over a disk's), the four-point traced form from a surface and from a light
+# (the extent as the footprint), and the four-point map form (a two-frame scene: the shadow map is made by the scene itself, in the sweep's own working directory)
+foreach(_s060_scene params_accept_trace params_samplebase1 params_samplecone1 four_extent four_light_extent four_map)
+    foreach(_s060_hider raytrace reyes)
+        foreach(_s060_fmt rslo slo)
+            set(_s060_base ${_s060_scene}_${_s060_hider}_${_s060_fmt})
+            add_determinism_sweep(shadow060-${_s060_scene}-${_s060_hider}-${_s060_fmt} tests/shadow/scenes/${_s060_base}.rib ${_s060_base}.tif FLOAT)
+        endforeach()
+    endforeach()
+endforeach()
 get_directory_property(_s060_sweep_tests TESTS)
 list(FILTER _s060_sweep_tests INCLUDE REGEX "^DeterminismSweep_shadow060-")
 foreach(_s060_t IN LISTS _s060_sweep_tests)

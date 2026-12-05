@@ -1133,6 +1133,8 @@ void CScriptContext::construct(int s) {
     addBuiltInFunction("environment", "f=SFv!", 0);
     addBuiltInFunction("shadow", "f=SFp!", 0);
     addBuiltInFunction("shadow", "c=SFp!", 0);
+    addBuiltInFunction("shadow", "f=SFpppp!", 0); // the four-point form (spec 060, FR-017): the region's four corners, or the origin's centroid and extent
+    addBuiltInFunction("shadow", "c=SFpppp!", 0);
     addBuiltInFunction("photonmap", "c=Spn!", 0);
     addBuiltInFunction("photonmap", "c=Sp!", 0);
     addBuiltInFunction("indirectdiffuse", "c=pnf!", 0);

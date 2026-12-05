@@ -2158,6 +2158,22 @@ void op_shadow_c_v3(float *dst, int sd, const char *const *namepp, const float *
     environmentLookupOp(dst, sd, namepp, true, true, Ps, sPs, n, tags, pl, callSite);
 }
 
+void op_shadow4_f(float *dst, int sd, const char *const *namepp, const float *, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_ARGS) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx || !namepp || !namepp[0])
+        return;
+    const CShadingContext::TJitParamList pl = {names, values, steps, isVarying, numPairs};
+    ctx->jitShadow4(dst, sd, namepp[0], false, P, sP, n, tags, pl, callSite);
+}
+
+void op_shadow4_c(float *dst, int sd, const char *const *namepp, const float *, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_ARGS) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx || !namepp || !namepp[0])
+        return;
+    const CShadingContext::TJitParamList pl = {names, values, steps, isVarying, numPairs};
+    ctx->jitShadow4(dst, sd, namepp[0], true, P, sP, n, tags, pl, callSite);
+}
+
 void op_visibility_v3(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                 const float *du, const float *dv, const float *N, const float *time,
                 int n, const int *tags, const char *const *names, void *const *values, const int *steps, const int *isVarying, int numPairs, uint32_t callSite) {
