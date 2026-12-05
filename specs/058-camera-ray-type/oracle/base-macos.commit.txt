@@ -1,0 +1,3 @@
+commit: 275b1103658f4c9337f7896f4fcb97ee2e12044d
+scenes: 1038 (reyes 475, raytrace 390, zbuffer 156, photon 17); 14 with a non-zero status (all exit 255, exactly the 14 of spec 054's baseline); second record, with the lightglobals shader directories on SHADERS (the first record had 82)
+sha256: 3de2b2e3e500497d9b105ac0526314ea3bc3ab9390dfcbb0b918c306af91ec49  specs/058-camera-ray-type/oracle/base-macos.json

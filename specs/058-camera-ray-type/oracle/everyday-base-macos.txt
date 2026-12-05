@@ -1,0 +1,1 @@
+everyday baseline macOS: 2449 tests, 0 failing (junit build/build/058-everyday-base.xml (ctest resolves --output-junit against the test dir); 10 SmallScale_* passed)
