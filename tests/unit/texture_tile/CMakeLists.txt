@@ -266,3 +266,6 @@ add_texture_system_test(TextureSystem_StreamCursor test_texture_system_stream_cu
 add_dependencies(test_texture_system_stream_cursor orender)
 set_tests_properties(TextureSystem_StreamCursor PROPERTIES
     ENVIRONMENT "${TEXTURE_TILE_ENV};ORENDER_BIN=$<TARGET_FILE:orender>")
+
+# TextureSystem_OneChannelPixel (GitHub #297): a one-channel tiled texture's pixel lookup reads no more than its one sample per pixel
+add_texture_system_test(TextureSystem_OneChannelPixel test_texture_system_one_channel test_texture_system_one_channel.cpp ENABLED)
