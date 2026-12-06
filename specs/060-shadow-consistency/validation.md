@@ -278,19 +278,44 @@ runs, so z = -3 there is world z = -8 (the camera is at world z = -5); and a Dis
 
 ## Moved-image and moved-reference lists
 
-(none: Phases 1 and 2 change no source file and no reference.)
+Final, from the oracle (`before` against `final`: 4 differences, listed) and from `git diff 13f58c75 HEAD` of every reference (T162). Each row was approved one at a time by the maintainer before it was written.
+
+| What moved | Cause | Approval |
+|---|---|---|
+| `examples/rib/tests/references/solar0.tif` (`solar0.rib`, `solar0-slo.rib` in the oracle) | #274, FR-009: `solar(axis, angle)` lights by the cone (the one image of the oracle that moves) | Phase 4, 2026-12-05 (`rerendered-references.md`) |
+| `tests/shading_contract/replay/macos.txt` (32 lines, `replay_shadow` shape 2) | FR-006, FR-005: the far end is the light's position, not displaced by the argument offset | T046 to T048 (first record), T087 (second record: the traced bias and the parameter binder), 2026-12-05 |
+| `tests/shading_contract/replay/linux.txt` (the same 32 lines) | the same | T167, 2026-12-05 |
+| `tests/shaders/references/jit_pl_envshadow_probe.rslo` and its two lines of `src/libshader/tests/reference/macos/shaders.sha256` | FR-030, decision 7: the probe calls `shadow()` inside `illuminance(P)` | T135, 2026-12-05 |
+| the same shader's two lines of `src/libshader/tests/reference/linux/shaders.sha256` | the same | T167, 2026-12-05 |
+| `tests/shaderformat/reference/{macos,linux}/precedence.txt` (two lines each) | the loader prints its supported `.slo` format: `SLO_FORMAT_MINOR` 1 to 2 (Q3) | 2026-12-05 |
+| `src/libshader/compiler/builtinTables.cpp` (two `shadow` rows, two names: not a reference but a generated, drift-tested file) | the four-point form (T076, T077) | 2026-12-05 |
+| test expectations: `ShadingParity_JitPLDiagnostics` (`"maxerror"`), `ShadingParity_IlluminationHook` case `solar0` (the cone of PI), `ClosureMode_Gate_*` (`r_shadow` is gated) | the parameter binder accepts `samplebase`; `solar()` has a defined direction; the traced call is in the light loop | 2026-12-05 and Phase 3 (T049 to T051) |
+
+No image moved because a frame became static (T114's list is empty: the oracle was 0 moved after Phase 7), no `.slo` of a shipped shader gained a byte (the five pinned-byte tests pass), no threshold was widened and no test disabled (T162).
 
 ## New sweep entries and counts
 
-Starting tree: 915 entries. (Phase 2 adds none: the 144 `Shadow276_*` probes are `shadow276`-labelled tests, not sweep entries.)
+Starting tree: 915 entries. (Phase 2 adds none: the 144 `Shadow276_*` probes are `shadow276`-labelled tests, not sweep entries.) Spec 060 adds **80**, so the sweep is **995**:
+Phase 3 (T045) 18 (`surface_pt_tow`, `surface_sol_tow`, `surface_sol_tow_u10` x raytrace, reyes, zbuffer x rslo, slo), Phase 4 (T062) 24 (`solarlen_small`, `solarlen_short`, `solarcone_perp_mid60`, `solarcone_noargs_tow`),
+Phase 5 (T088) 24 (six parameter and four-point families x raytrace, reyes x rslo, slo), Phase 6 0, Phase 7 (T115) 8 (`still_surface`, `still_light`), Phase 8 (T127) 6 (`samename_ab` x three hiders x two formats), Phase 9 0 (the envshadow scenes are not sweep entries, maintainer, 2026-12-05).
+`DeterminismSweep_shadow060` is 80 tests. All 995 pass on macOS and on Linux.
 
 ## M1 to M10 results
 
-(Later phases.)
+- **M1** (the `Shadow276_*` probes on the starting tree, `cells` and `hits`): Phase 2, "Red evidence per phase": 144 probes, `trans_*` green on the starting tree, the `surface_*` and `solarlen_*` families red; all green from Phase 3 (T042: 185 of 185 with the 72 `Shadow060_*`) and 144 of 144 at the end, on both platforms.
+- **M2** (static-frame candidates): Phase 7: a plain surface 4 grids, static, 1 time; the four builtins in a surface and in a light 68 grids, 17 times before the change and 4 grids, 1 time after; an explicit `time`, `dtime` or `dPdtime` read, a moving object, a moving transformation and camera motion stay 17 times (`ShadingTime_ShadowStill_{rslo,slo}`, both hiders).
+- **M3** (every image that moves): the oracle on the starting tree and after every phase (`oracle/after-p3` to `after-p9`, `final`), 1038 scenes then 1040: one scene pair moves in total (`solar0`, Phase 4), see "Moved-image and moved-reference lists"; the final diff is 4 differences, 2 of them new scenes.
+- **M4** (determinism): 995 of 995 on macOS and on Linux, `-L volume` 234 of 234 on both.
+- **M5** (the trace replay): two macOS re-records (T046 to T048, T087) and the Linux record (T167), 32 lines each, all in `replay_shadow` shape 2, shape 1 unchanged.
+- **M6** (#256's map): the map `MakeShadow` writes from the baked tiled file equals the map from its strip copy, byte for byte, for raytrace, reyes and zbuffer (T126, `Shadow060_makeshadow_256_*`).
+- **M7** (#148): "#148 record" below.
+- **M8** (#279's shadow-ray share): T161, in "Phase 11 (validation and closing): macOS": 2.7 times the transmission rays with `cells` for a surface's traced `shadow()`, 2.3 times for a light's; measured, not fixed.
+- **M9** (new warnings): `oshader` over 920 shaders before and after: 4 compiles differ, exactly the two named #236 shaders in both formats (Phase 6, T099); every other compile is identical.
+- **M10** (pinned bytes): the five pinned-byte tests pass after every phase but Phase 9's first run (the one shader, red until its re-capture at T136), and at the end on both platforms.
 
 ## #148 record
 
-(Phase 9 writes the final record; Phase 2 measured the starting tree.)
+**Final record (T134, Phase 9).** #148 was verified fixed on the starting tree (T026, Release pass; the Debug JIT-off tree aborts at `RiEnd` on the unrelated `numXforms == 0` check, GitHub #295) by the save and restore of `inShadow` that came with commit `ba7a51ca` (spec 056): `git cat-file -t ba7a51ca` is `commit` and `git merge-base --is-ancestor ba7a51ca HEAD` is true. The spec does not claim the fix. On the final production code the nested tests report the same counts (nested transmission 14 reports, 12 at depth >= 1, 0 not in a shadow, 26 markers; nested shadow 18, 16, 0, 20) in Release (pass) and Debug (the #295 abort after the render). No conditional task was added.
 
 Tests written at T025: `ShadingContract_NestedTransmission` and `ShadingContract_NestedShadow` (`tests/shading_contract/case_nested_shadow.cpp`, `nested_shadow_main.cpp`, program
 `test_shading_contract_nested_shadow`; scenes `sit_nested_transmission.rib` and `sit_nested_shadow.rib`; the shader `sit_traced_shadow.sl`, the twin of `sit_transmit` whose hit shader calls a traced
@@ -313,21 +338,41 @@ It is filed as a new issue, GitHub #295, a sibling of #17. No task for the leak 
 
 ## #279 shadow-ray share (M8)
 
-(Later phases.)
+Measured at T161 (`orender -x 3`, 64 x 64, raytrace hider, `camerahits` `cells` against `hits`): a surface's traced `shadow()` 22240 transmission rays against 8192 (2.7 times), a light's 17424 against 7536 (2.3 times); the cell path shades every vertex of the surface's grids (88 grids), including vertices no camera ray sees and back-facing ones. #279 stays open and is not fixed. The workarounds are `Option "shadingrate" "string camerahits" ["hits"]` and `Attribute "visibility" "int transmission" [0]` on non-casters.
 
 ## Linux results
 
-(Nothing yet: the T005 check found `openrender-060` absent; T164 runs the Linux baseline.)
+Ubuntu 24.04, GCC 13.3 `-Werror`, libtiff 4.5.1, cmake 3.28, `openrender-060` only, `-j2` through the remote `cpujob` (details: "Phase 11: Linux"). **Baseline** (starting tree): 2450 everyday tests and 915 sweep entries; failing set `TextureTile_RenderByteIdentical` (#45), `DeterminismSweep_sphere-texture3d-bake3d-reyes` (#122, passes alone 3 of 3) and `ImageIO_AmendmentAgree` (the export has no `.specify/`). **Final tree:** build clean; 3062 everyday tests, sweep 995 of 995, `shadow276` 144, `shadow060` 421, `volume` 234, `light_globals` 68, `arealight` 272, `cellshading` 129, `architecture` 47, `probe_depth` 8, `shadow236` 34; failing set of the first run `TextureTile_RenderByteIdentical` (#45, the baseline's) plus the three references and the two test defects of "Phase 11: Linux"; after the approved references and fixes (T168), `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `ShaderFormat_Precedence`, `ShadingContract_TraceReplay_*` (8) and the two fixed tests pass (14 of 14, remote `s060-t168-tests`). The failing set equals the baseline's (#45), SC-009.
 
 ## Findings reported
 
 - Phase 1, T005: the Linux host was unreachable from this Mac at first ("Network is unreachable"); the coordinator made the check later and the tree is absent (see T005).
 - Phase 1, T013: the oracle copy carries the maintainer-approved lightglobals shader-directory fix (see the T013 section).
 - Phase 1, T010: `-L arealight` has 272 tests (CLAUDE.md says 200); recorded as measured.
+- Phase 2, T026: the Debug JIT-off tree aborts at `RiEnd` (`numXforms == 0`): GitHub #295, pre-existing, accepted.
+- Phase 3 to 5: the Phase 4 miss of `ShadingParity_IlluminationHook` (the `solar0` expectation) and the `maxerror` fixture of `ShadingParity_JitPLDiagnostics`, found by `-L shading_parity`, approved; `-L shading_parity` joined every later gate.
+- Phase 6 to 11: the JitPL flake (GitHub #297, a one-channel texture over-read of `lookupPixel`, filed by the bug session; seen again once on macOS at the final run, passes alone).
+- Phase 9, found at Phase 11: the template comment of `jit-texture-probe.rib.in` pasted the occluder RIB into every envshadow scene's header (a RIB parse message nobody read); fixed, T132 and T133 re-run.
+- Phase 11 (Linux only): `ImageInput_TiledTiffRead` (libtiff 4.5.1 predictor encodes in place) and `Shadow060_makeshadow_265_refused` (CMP0012 under cmake 3.28), both defects of the spec's own tests, fixed and re-run.
+- Phase 10: the docs-tools gate is bound to the `docs-hugo-viewport` worktree and cannot check this branch's pages; an equivalent read-only check was run instead (accepted by the coordinator).
+- Open and named, not closed by this spec: #271 (the `L`, `Cl` and `Ol` half), #279 (measured), #174 and #172 (`otexmake`'s exit status), #295 (the Debug `numXforms` abort), #297 (the texture over-read).
 
 ## SC-001 to SC-010 table
 
-(Phase 11.)
+| SC | Closed by | Result |
+|---|---|---|
+| SC-001 | `Shadow276_*` (144) and the `surface_*`, `trans_*`, `distant_*`, `area_*`, `volume_*` families of `Shadow060_*` (Phase 3, T042, T043) | all green, `.rslo` and `.slo`, raytrace `cells` and `hits`, reyes, zbuffer, point and solar light, toward and away, 0.5, 1.5 and 10 units; macOS and Linux |
+| SC-002 | `solarlen_*`, `solarcone_*`, `Solar_*` (Phase 4, T061) | green in a 0.35-wide scene, a 0.1-long axis, the repro scene; `solar(D, 0)` against `solar(D, PI)` differs as the cone predicts |
+| SC-003 | `Shadow060_params_*`, `_sblur_*`, `_four_*`, `_tracebias_*`, `Compiler_ShadowFourPoint*` (Phase 5, T089) | zero refusals over the parameter matrix, map and traced, float and colour; each parameter's effect or "ignored" is in `contracts/shadow-builtin.md` and `sl-functions.md` |
+| SC-004 | `Shadow060_deprecated_*`, `Compiler_ShadowOutsideIlluminance`, `Compiler_NoNewShadowWarnings`, the pinned-byte tests (Phase 6, T099, T102) | one warning per shader, an image equal to the replacement's; 4 `oshader` compiles differ (the two named #236 shaders); the 59 shipped and 78 probe shaders' bytes unchanged but the one probe of FR-030; 10 `.slo` gained the node (Phase 7, T112) |
+| SC-005 | `ShadingTime_ShadowStill_{rslo,slo}` (Phase 7, T111) | 4 grids and 1 time for a still frame with a `shadow()` light, against 68 and 17 before; an explicit `time` read and a moving object stay 17 |
+| SC-006 | the oracle (4 differences, all approved), the 995-entry sweep and `-L volume`, macOS and Linux (T158, T160, T166) | no unlisted image changes; every approved reference in "Moved-image and moved-reference lists" |
+| SC-007 | `Shadow060_makeshadow_256_*`, `_265_*`, `Shadow060_samename_*` (Phase 8, T125) | no message, a map written; both orders, both formats, three hiders, no crash |
+| SC-008 | the mutation runs (Phase 9 T133, repeated at Phase 11 on the corrected scenes); `ShadingContract_NestedTransmission` and `_NestedShadow` (T134) | both probes fail under the mutation; the nested tests pass in Release and render the same counts in Debug (the #295 abort aside) |
+| SC-009 | `-L architecture` 47 of 47 and the everyday runs, macOS (3061 tests) and Linux (3062) | the failing sets equal the starting tree's by name: macOS none (three transient, each passing alone), Linux `TextureTile_RenderByteIdentical` (#45) |
+| SC-010 | Phase 10: the pages, `claude-md-draft.md`, `docs-handoff.md`, the grep audit | the stale statements are gone (one hit before the edit, none after); the form, parameters, end point, result and deprecations are on `sl-functions.md` and the traced-shadow pages |
+
+**Merge-message notes for the maintainer** (no closing keyword here; the maintainer writes the keywords): this spec is the work of #286 and covers #276 (the surface-side traced shadow and the distant light), #274 (`solar`'s `L` and cone), #104 (one texture family per kind), #256 and #265 (`MakeShadow` and tiled TIFF by content), and verifies #148 (fixed earlier by `ba7a51ca`, spec 056); it names #271 for its traced-`shadow()` warning only (the `L`/`Cl`/`Ol` half is open), #279 (measured, open), #174 and #172 (`otexmake`'s status, open), #295 and #297 (open). Services stay 2.8.0; the `.slo` format is 2.2.0 for a module that names `time`, `dtime` or `dPdtime`; the sweep is 995 entries; the determinism sweep and the architecture check pass on both platforms.
 
 ## Phase 1 gate
 
@@ -956,3 +1001,63 @@ CLAUDE.md hunks (worktree only): (1) Testing: `-L shadow060` line (421 tests; `-
 **T153.** `NEWS.md`: one dated entry (2026-12-05) under "Unreleased", naming #276, #286, #274, #271 (shadow half only, the other half stated as not done), #256, #265, #104 and #148 with no closing or fixing verb.
 
 **Closing-keyword audit of the lines added in this phase** (`git diff --cached -U0` of `NEWS.md`, `DEVNOTES.md`, `CLAUDE.md`, `docs/`, `docs-handoff.md`, `claude-md-draft.md`, then `grep -nEi '(fix|fixes|fixed|clos|resolv)[a-z]*[ :]+#[0-9]+'`): empty. (The whole-file grep also matches older lines of `DEVNOTES.md` and `CLAUDE.md`, which this phase did not add.) The full T169 audit over the spec's whole diff is Phase 11.
+
+## Phase 11 (validation and closing): macOS (T156 to T162)
+
+Worktree HEAD e0e8e14c (Phase 10 committed). Release `build`; every job through `cpujob s060-final-*`; swap gate 512 MB inline.
+
+**A defect of my own in Phase 9's scenes, found by the first everyday chunk, fixed (no reference moved).** `examples/rib/tests/jit-texture-probe.rib.in`'s header comment (Phase 9, T131) named the two placeholders `@EXTRA_SCENE@` and `@CASE_ATTRIBUTES@` in its prose, so `configure_file` substituted the occluder text, several lines of RIB, into the comment of every envshadow scene: eight lines of RIB stood before `WorldBegin` and the tail of the comment was a RIB parse error ("RIB Parse error" at line 17 of every `jittex-envshadow-*.rib`). The scenes rendered anyway (the junk statements are refused outside the world block, the real placeholders below are substituted correctly), the 90 tests of T132 passed, and nobody read the parse message. The comment no longer names the placeholders (`jit-texture-probe.rib.in` lines 8 to 10); the generated scenes have no parse error; no reference, threshold or test changed. T132 and T133 were re-run on the corrected scenes: `-R 'ShadingParity_JitPL|ClosureMode_Gate_'` **90 of 90**; mutation 2 (`shadowSide()` forced to `None`) fails exactly the six tests it failed before (`ShadingParity_JitPLEngaged_envshadow_raytrace_{maxdist,tracebias}_{rslo,slo}`, `ClosureMode_Gate_{interp,jit}`) and, reversed with the Edit tool, `git diff -- src/libshader/shading/shadowRay.cpp` is empty and the selection plus `Shadow060_*` and `Shadow276_*` pass again.
+
+**T156.** `cmake --build build --config Release -j4` (`s060-final-build`): exit 0, no warning (`-Werror`).
+
+**T157, everyday run** (`-LE 'determinism-sweep|gi_determinism_long'`, 3061 tests, seven `-I` chunks of 500 at `-j4`): every test passes but three, each confirmed:
+- `Sampling_ThreadSweep_quadlight` and `Sampling_NoGlobalRandomness` (chunk 501 to 1000): **Timeout**, in a run that shared the machine with the Linux baseline's export (ssh, checksums); run alone three times (`s060-final-alone-1..3`, `-j1`): **pass, 3 of 3**. Load timeouts, not a defect (neither occurred in the starting tree's T011 run, which had the machine to itself).
+- `ShadingParity_JitPLEngaged_envshadow_samples_slo` (chunk 1001 to 1500): `orender failed with exit code 10` (SIGBUS) on `jittex-envshadow-base-slo.rib`, the #297 signature (exit code 10 on `jittex-envshadow-*-slo`, a `.slo` scene, the one-channel texture over-read); run alone three times: **pass, 3 of 3**, and `-R 'ShadingParity_JitPL|ClosureMode_Gate_'` 90 of 90 again.
+- The starting tree's reference (T011: 2450 passes, none failed) differs by these three only, all transient.
+
+**T158, sweep** (`-L '^determinism-sweep$'`, **995** entries = 915 + 80 of spec 060; `-I` 1,320, 321,640, 641,960, 961,1000 at `-j2`): **all pass**. `-L volume` 234 of 234.
+
+**T159, final guards:** `-L architecture` 47 of 47 (the allowlist and `ribvector-core-residual.txt` untouched: `git diff 13f58c75 -- tests/architecture` is 0 lines); G2 5 of 5; G3 `-L 'probe_depth|shadow236|smallscale'` 52 of 52; `-L 'shadow276|shadow060'` 565 of 565; `-L light_globals` 68 of 68; `-L arealight` 272 of 272; `-L cellshading` 129 of 129; `-L closuremode` 59 of 59; `-L libshader` 42 of 42; `-L rslcompile` 38 of 38; `-L shading_parity` 1336 of 1336; `-L state` 28 of 28; `-L texture_tile` 16 of 16; `-R 'ShadingContract_'` 93 of 93.
+
+**T160, final oracle (M3).** `oracle.py --record final --jobs 2` (`s060-final-oracle`; 1040 scenes, the same 14 exit-255 scenes, `oracle/final-macos.json`) and `--diff before final`: **4 differences**, no unlisted one: `examples/rib/tests/solar0.rib` and `solar0-slo.rib` (`solar0.tif`, #274's `solar()` direction, the Phase 4 re-capture approved one scene at a time, cause decision 3; the approved reference `examples/rib/tests/references/solar0.tif` is its image) and two scenes only in `final` (`tests/shading_contract/scenes/sit_nested_shadow.rib`, `sit_nested_transmission.rib`, the T025 nested scenes of Phase 2, added by this spec). No scene moved for decision 1, 2, 6, #104, #256 or #265: none of the 1038 starting scenes uses them in a way that changes a byte (every per-phase `--diff after-pN after-pN+1` was 0 moved).
+
+**T161, M8: #279's shadow-ray share** (`orender -x 3`, 64 x 64, one thread, raytrace hider, `Option "shadingrate" "camerahits"` `cells` against `hits`, scenes `surface_pt_tow_raytrace_rslo` (a surface calling a traced `shadow()` in `illuminance`, float and colour form) and `distant_small_tow_raytrace_rslo` (a light calling it in its `solar` block); `build/m8/`, `s060-m8`):
+
+| Scene | `cells`: transmission rays (total traced) | `hits`: transmission rays (total traced) | share |
+|---|---|---|---|
+| a surface's traced `shadow()` | 22240 (26336) | 8192 (12288) | 2.7 times as many |
+| a light's traced `shadow()` | 17424 (21520) | 7536 (11632) | 2.3 times as many |
+
+`hits` is two rays for each of the 4096 pixels (the two calls) plus the light's; `cells` shades every vertex of the surface's grids (88 grids shaded, 1 layout, 0 fallback hits), including vertices no camera ray sees and back-facing ones: the cause of #279. Measured, not fixed. The workarounds are `camerahits` `hits` and `Attribute "visibility" "int transmission" [0]` on non-casters.
+
+**T162, the audit (SC-006, FR-033, SC-009).** `git diff 13f58c75 HEAD` over `tests`, `src/libshader/tests` and `examples` (the baseline hash of T001; it also holds the changes of the master merge at Phase 5, which are master's) read for: a widened threshold, a `DISABLED` property, a removed or relabelled test, a reference other than the approved ones.
+- No file is deleted or renamed; no `DISABLED` and no threshold was added by a line of the diff (`grep` of the added lines: none).
+- Every removed line (`-`) outside generated files is accounted for by an approval: `tests/closures/test_mode_gate.cpp` and `mode_support.h` (`r_shadow` moves from the not-gated list to the gated, Phase 3, T049 to T051), `tests/shading_parity/test_illumination_hook.cpp` (the `solar0` expectation, maintainer-approved 2026-12-05), `test_jit_paramlist_diagnostics.cpp` (`"maxerror"`, approved 2026-12-05), `tests/visual/CMakeLists.txt` and `examples/rib/tests/jit-texture-probe.rib.in` (`jit_pl_envshadow_probe`, Phase 9, approved), and the pins below.
+- References that moved, all approved one by one: `tests/shading_contract/replay/macos.txt` (the trace replay, T087), `tests/shaders/references/jit_pl_envshadow_probe.rslo` and its two lines in `src/libshader/tests/reference/macos/shaders.sha256` (T135), `tests/shaderformat/reference/{macos,linux}/precedence.txt` (two lines each: `.slo format 2.1.0` to `2.2.0`, 2026-12-05), `examples/rib/tests/references/solar0.tif` (T065). Nothing else: no other image, `.sha256` line, `.rslo` reference or `sloinfo` record changed.
+- `tests/architecture/allowlist.txt` and the whole of `tests/architecture`: unchanged (0 lines). `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` needs no entry (no include or link edge was added: `-L architecture` 47 of 47).
+- R17 over the whole `src` diff: `git diff 13f58c75 -- src | grep '^+' | grep -c traceRayImpl` is **0**: no added line calls `traceRayImpl`; every ray 060 adds goes through `traceTransmission`'s bundles.
+
+## Phase 11: Linux (T163 to T167)
+
+Host `ubuntu-2404-desktop.v2-labs.io` (reached as `juvenal@172.16.32.138`, host key alias), Ubuntu 24.04, GCC 13.3, libtiff 4.5.1, cmake 3.28, 2 cores. Only `~/Projects/Development/CLI/openrender-060`, created by `tools/sync_linux.sh`; one remote chain at a time, every job through the remote `~/.claude/bin/cpujob` at `-j2`, `/home` at 5.6 to 6.1 GB free throughout (the 2 GB rule never came close). Configured `-DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF` as the last Linux validation did.
+
+**T163.** `tools/sync_linux.sh` (a copy of spec 057's: `R` is the 060 tree, the `case` guards refuse `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` and `openrender-057`, the host through `-o HostKeyAlias=... juvenal@172.16.32.138` and `rsync -e` of the same, `"${H}:path"` pairs, a `/home` check below 2 GB, `--remove`, and a `--baseline [hash]` mode that extracts `git archive` of the baseline). The copy is verified on the host by `sha256sum -c manifest.sha256` (not by the copy's exit status): baseline **6071 files extracted and verified**; final tree **6856 files synced and verified**.
+
+**T164, the Linux baseline of the starting tree** (master 13f58c75 without `.specify/` and `specs/060-shadow-consistency`, as T164 says; chain `060-chain.sh 060-lbase`): configure, build (`s060-lbase-build`, no error) and the everyday run in `-I` chunks of 200 (2450 tests, as macOS) and the sweep in chunks of 160 (915 entries, 915 of 915 pass) at `-j2`. Failing set: **`TextureTile_RenderByteIdentical`** (GitHub #45, known: deterministic, 3 of 3 alone), **`DeterminismSweep_sphere-texture3d-bake3d-reyes`** (the intermittent `bake3d` segmentation fault, GitHub #122, known: passes alone 3 of 3), and **`ImageIO_AmendmentAgree`**, which fails only because the T164 export leaves out `.specify/` and the test reads `.specify/memory/constitution.md` (`FAIL: .specify/memory/constitution.md does not exist`); it passes on the final tree. No other test fails.
+
+**T165, the final tree** over it (6856 files; `--remove` names nothing: this spec removed and renamed no file, `git diff 13f58c75 --name-status -M | grep '^[DR]'` is empty), remote build `s060-linux-build`: exit 0, no error or warning under GCC 13 `-Werror` (no `-Warray-bounds`, `-Wsign-compare` or `-Wnull-dereference` finding).
+
+**T166, final run** (chain `060-chain-final.sh`): everyday 3062 tests, sweep **995 of 995 pass**, `-L shadow276` 144 of 144, `-L volume` 234 of 234, `-L light_globals` 68 of 68, `-L arealight` 272 of 272, `-L cellshading` 129 of 129, `-L architecture` 47 of 47, `-L probe_depth` 8 of 8, `-L shadow236` 34 of 34, `-L shadow060` 420 of 421. Failing set of the first run, by name:
+- `TextureTile_RenderByteIdentical` (#45, known, the baseline's).
+- `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShadingContract_TraceReplay_shadow`: the three Linux references T167 waits to re-capture (below); expected.
+- **`ImageInput_TiledTiffRead` and `Shadow060_makeshadow_265_refused`: two defects of my own tests, found only on Linux; fixed in the tree (macOS: both and the other `makeshadow` tests pass).**
+  - `ImageInput_TiledTiffRead`: libtiff 4.5.1's predictor encodes the buffer given to `TIFFWriteScanline` in place (macOS's libtiff does not), so `writeStrips` changed `data`, the reference the reads are compared with, for every LZW case (140 failed checks, in the strip-equals-data and tiled-equals-strip checks; the tiled read itself was right). `writeStrips` now writes a copy of each row.
+  - `Shadow060_makeshadow_265_refused` (`run_makeshadow.cmake`): `while(TRUE)` in a `-P` script without a minimum version: CMP0012 is not set under cmake 3.28 ("An argument named TRUE appears in a conditional statement"). The script now says `cmake_minimum_required(VERSION 3.19)`.
+  Neither touches production code. They are re-run on the host after the re-sync of T168 (below).
+Intermittent crashes of the #122 and #297 kind did not occur in this run.
+
+**T167, what the Linux run writes** (into a scratch copy on the host, never into the tree; `build/linux-capture/` here):
+- `src/libshader/tests/reference/linux/shaders.sha256`: two lines change, the shader's `.slo` (the LLVM 18 bitcode of the new probe) and its `.rslo` (whose bytes equal macOS's `af44e890...`, so the `.rslo` reference is the one file of the macOS re-capture): `def137cb...` to `6894c1ff583f12cdb83fd08a6ef338e096a7cf32ba34c86e9549caa14a811d8e` for `jit_pl_envshadow_probe.slo`, `80860827...` to `af44e890f6e05631398f8dc6bf3fa131c2f8043609609c596984c67b3102747e` for `jit_pl_envshadow_probe.rslo`; no other line differs.
+- `tests/shading_contract/replay/linux.txt`: 32 lines change (16 rays of `replay_shadow` shape 2, per backend), the same lines and the same four fields as macOS's T087 (`dir`, `t`, `tmin`, `da`), the values as Linux produced them (`tmin` 0x1.eb851ep-6 to 0x1.47ae14p-7 on every changed line, equal to macOS's).
+
+**T167 approvals (maintainer, 2026-12-05, through the coordinator).** (1) The two Linux references, written exactly as diffed: the `.slo` and `.rslo` lines of `jit_pl_envshadow_probe` in `src/libshader/tests/reference/linux/shaders.sha256` (cause FR-030, decision 7) and the 32 lines of `tests/shading_contract/replay/linux.txt` (cause FR-006 and decision 2). (2) The two Linux-only test fixes: `ImageInput_TiledTiffRead` (a copy of each row for libtiff's in-place predictor) and `Shadow060_makeshadow_265_refused` (`cmake_minimum_required(VERSION 3.19)` in `run_makeshadow.cmake`). (3) The Phase 9 template-comment fix of `examples/rib/tests/jit-texture-probe.rib.in`.

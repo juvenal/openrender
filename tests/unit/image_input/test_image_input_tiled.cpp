@@ -96,11 +96,16 @@ static bool writeStrips(const std::string &path, const Layout &l, int w, int h, 
         return false;
     TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, (uint32_t)8);
     const size_t row = (size_t)w * l.ns * (l.bits / 8);
-    for (int y = 0; y < h; ++y)
-        if (TIFFWriteScanline(t, (void *)&data[y * row], (uint32_t)y, 0) < 0) {
+    std::vector<unsigned char> line(row);
+    for (int y = 0; y < h; ++y) {
+        // a copy of the row: libtiff's predictor (LZW with PREDICTOR_HORIZONTAL or FLOATINGPOINT) encodes the buffer it is given in place (libtiff 4.5), which would
+        // change `data`, the reference the reads are compared with
+        memcpy(line.data(), &data[y * row], row);
+        if (TIFFWriteScanline(t, line.data(), (uint32_t)y, 0) < 0) {
             TIFFClose(t);
             return false;
         }
+    }
     TIFFClose(t);
     return true;
 }

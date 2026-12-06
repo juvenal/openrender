@@ -6,6 +6,7 @@
 #   refused  (#265) NOTIMAGE is a text file under a .z name: SCENE_A (a MakeShadow of it) and otexmake each report "Unsupported or unrecognized source image format"
 #            exactly once and write no map
 # Variables: MODE ORENDER OTEXMAKE STRIPCOPY SCENE_A SCENE_B WORKDIR DEPTH STRIP MAP_A MAP_B MAP_C NOTIMAGE
+cmake_minimum_required(VERSION 3.19) # a -P script has no policies of its own: CMP0012 (while(TRUE)) is NEW from 3.1, and the host's cmake 3.28 diagnosed it
 file(MAKE_DIRECTORY ${WORKDIR})
 
 function(run_checked WHAT)
