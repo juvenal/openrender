@@ -1050,7 +1050,7 @@ void CTesselationPatch::intersect(IRayContext &context, CRay *cRay) {
         // Intersect the ray
 
 #define solve()                                                                                                       \
-    if ((v > 0) && (v < 1)) {                                                                                         \
+    if ((v >= 0) && (v <= 1)) {                                                                                       \
         {                                                                                                             \
             const double a = v * A2 + B2;                                                                             \
             const double b = v * (A2 - A1) + B2 - B1;                                                                 \
@@ -1060,7 +1060,7 @@ void CTesselationPatch::intersect(IRayContext &context, CRay *cRay) {
                 u = (-v * C2 - D2) / a;                                                                               \
         }                                                                                                             \
                                                                                                                       \
-        if ((u > 0) && (u < 1)) {                                                                                     \
+        if ((u >= 0) && (u <= 1)) {                                                                                   \
             double P[3];                                                                                              \
                                                                                                                       \
             P[0] = a[0] * u * v + b[0] * u + c[0] * v + d[0];                                                         \
