@@ -161,7 +161,12 @@ in the module (`openrender.shader.shadeops`). The loader binds each operand with
 `getDSO` service every time it loads the shader. A module with such a call records the `.slo`
 format 2.1.0 (`src/common/sloFormat.h`); every other `.slo` still records 2.0.0, so a renderer
 that reads only 2.0 still loads it, and a renderer that reads 2.0 refuses a 2.1 module before it
-links it. If the operand cannot be found when the shader loads, the renderer warns
+links it. **Corrected 2026-12-06 (spec 060):** that last statement is true of a module that names
+no time global; a module that carries the named metadata `openrender.shader.timeglobals` (written
+only for a shader that names `time`, `dtime` or `dPdtime`) records 2.2.0
+(`SLO_FORMAT_MINOR_TIMEGLOBALS`, `src/common/sloFormat.h`), whether or not it calls a DSO operand,
+and a renderer that reads only 2.0 or 2.1 refuses it before it links it. Shipped `.slo` keep their
+bytes. If the operand cannot be found when the shader loads, the renderer warns
 (`Failed to locate DSO function name (prototype)`, in the form of the `.rslo` loader's message,
 with the `.slo` format) and falls back to the `.rslo` of the shader, where the interpreter
 reports the same missing operand. The shadeop interface and `CRendererServices` do not change
