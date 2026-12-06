@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; analyze done 2026-12-04 and its findings applied to the artifacts; next stage: implement)
+**Status**: Draft (plan approved 2026-12-03 with maintainer decisions O-1 to O-6; tasks.md written and committed; analyze done 2026-12-04 and its findings applied to the artifacts; implement done 2026-12-05; converge 2026-12-06 added Phase 8)
 
 **Input**: GitHub issue #40, "Spec 034: RIS-style Pattern/Bxdf shader networks for RSL (both backends)" (layer L3, Principle VIII remediation; resolves DB-018's shader-group messages). Worktree `034-pattern-bxdf-networks`, created on master `80f69ded`; current base master `13f58c75` (merged into the branch), which includes #284, #288 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s depth gate) and #291 (`shade()`'s `N` fallback is the geometric normal, line-for-line edits in `shading.cpp`, `areaLights.cpp` and `algebra.h`, and ten `SmallScale_*` tests, label `smallscale`). The "Measured starting point" below was read on `80f69ded`.
 
@@ -182,7 +182,7 @@ A shader author builds a library of patterns and binds a node nobody connects. T
 ### Edge Cases
 
 - **Redefinition and shadowing (spec 025 left these open).** Kept as 025 decided: a same-scope redefinition replaces the entry, a nested definition shadows the outer until its scope ends. New, because references resolve at the referencing statement: an already-bound consumer keeps the node it resolved (US1.3).
-- **A reference resolves at the statement that carries it**, in the scope current at that statement. Forward references are unresolved. A `Surface` inside `ObjectBegin` (still allowed by `VALID_ATTRIBUTE_BLOCKS`) resolves when read, against the scope at the statement, so a node defined before the `ObjectBegin` is reachable and a `Pattern` inside it is refused.
+- **A reference resolves at the statement that carries it**, in the scope current at that statement. Forward references are unresolved. A `Surface` inside `ObjectBegin` is refused, like every attribute call there (`checkAttribute()`, RISpec 3.2 section 5.10, GitHub #207), and so is a `Pattern` inside it (corrected 2026-12-06 at converge: an earlier draft said such a `Surface` was still allowed by `VALID_ATTRIBUTE_BLOCKS` and resolved its references there; validation F8).
 - **Sharing.** One node may be read by several consumers across attribute blocks and object instances; it is one shared, reference-counted node with one identity. Every group that contains it runs its own copy of the node's per-batch execution; nothing is cached across groups or batches.
 - **`ObjectInstance`, archives and `ReadArchive`** carry statements and bindings as for any shader: a bound group keeps its nodes alive until the last holder lets go.
 - **A pattern node that is also bound as a `Surface`** elsewhere is two separate bindings of the same shader name (two instances, two keys); a handle never aliases a surface.

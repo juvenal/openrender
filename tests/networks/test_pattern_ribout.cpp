@@ -9,6 +9,10 @@
  *               as `%g %g %g`: the first overload through a Pattern and a Surface read from RIB text, the second (the one with the primitive's
  *               counts) through a primitive called directly through the C API (the parser refuses a reference on a primitive, the writer is not
  *               the place that decides)
+ *   Write       the first half of Pattern_RibOutRender (SC-005's "the same render"): `Write <scene.rib> <written.rib>` reads a scene, gives its
+ *               Display a name of its own (the written scene's stem, so the two images never collide) and writes it back through CRibOut. The
+ *               ctest runs ribout_render.cmake, which calls this section and then renders the two scenes with render_pair.cmake EXPECT_EQUAL.
+ *               The scene is not changed in any other way, and nothing here renders
  *
  * Compiles on the starting tree; red there by assertion (a Pattern statement does not parse, so it is not written).
  */
@@ -193,6 +197,33 @@ namespace {
         rmdir(dir.c_str());
     }
 
+    // The stem of a path: the file name without its directory and its last extension
+    std::string stemOf(const std::string &path) {
+        const size_t slash = path.find_last_of('/');
+        const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        const size_t dot = name.find_last_of('.');
+        return dot == std::string::npos ? name : name.substr(0, dot);
+    }
+
+    void sectionWrite(const std::string &scene, const std::string &written) {
+        std::string text = slurp(scene);
+        NW_CHECK(!text.empty());
+        // the written scene's image is <its stem>.tif, as render_pair.cmake expects of every scene
+        const std::string oldDisplay = "Display \"" + stemOf(scene) + ".tif\"";
+        const std::string newDisplay = "Display \"" + stemOf(written) + ".tif\"";
+        const size_t at = text.find(oldDisplay);
+        NW_CHECK(at != std::string::npos);
+        if (at == std::string::npos)
+            return;
+        text.replace(at, oldDisplay.size(), newDisplay);
+        const std::string copy = written + ".in";
+        writeFile(copy, text);
+        parseIntoWriter(copy, written);
+        unlink(copy.c_str());
+        const std::string back = slurp(written);
+        NW_CHECK(back.find(newDisplay) != std::string::npos);
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -201,8 +232,10 @@ int main(int argc, char **argv) {
         sectionRoundTrip();
     else if (which == "Reference")
         sectionReference();
+    else if (which == "Write" && argc > 3)
+        sectionWrite(argv[2], argv[3]);
     else {
-        std::printf("usage: test_pattern_ribout <RoundTrip|Reference>\n");
+        std::printf("usage: test_pattern_ribout <RoundTrip|Reference|Write scene.rib written.rib>\n");
         return 2;
     }
     if (g_failures != 0) {

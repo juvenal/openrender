@@ -214,8 +214,8 @@ void CRiInterface::RiSurfaceV(const char *, int, const char *[], const void *[])
 void CRiInterface::RiBxdfV(const char *, const char *, int, const char *[], const void *[]) {
 }
 
-// The Pattern statement (spec 034): the preview and every non-rendering back-end ignore it, with no diagnostic. The renderer core ignores it too until
-// Phase 3 gives it a scope to define the node in.
+// The Pattern statement (spec 034): the preview and every non-rendering back-end ignore it, with no diagnostic. The renderer core overrides it
+// (CRendererContext::RiPatternV defines the node in the attributes' pattern scope).
 void CRiInterface::RiPatternV(const char *, const char *, int, const char *[], const void *[]) {
 }
 

@@ -38,7 +38,7 @@ inline CShaderInstance *shaderInstanceOf(const ShaderGroupRef &ref) {
 }
 
 // The pattern node a table entry holds (spec 034): a checked cast, nullptr for an empty handle and for anything that is not a CShaderInstance (a
-// CBxdfInstance included). A node without references is a plain instance; with them (Phase 4) it is a group, which is a CShaderInstance too.
+// CBxdfInstance included). A node without references is a plain instance; with them it is a group, which is a CShaderInstance too.
 inline CShaderInstance *patternNodeOf(const ShaderGroupRef &ref) {
     return dynamic_cast<CShaderInstance *>(const_cast<CShaderGroupRefTarget *>(ref.get()));
 }

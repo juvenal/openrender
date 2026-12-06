@@ -5,7 +5,7 @@
 # executable inside `if(OPENRENDER_034_RED_TESTS)` (default OFF, tests/CMakeLists.txt), so it never breaks the build or another test; its
 # red evidence is the build failure of that one target, which names the missing header or symbol. The task of the phase that creates the
 # API moves the test's definition out of the block. A test that compiles (a render pair, a script, a scene check) is registered at once
-# and its red evidence is a failing run. Nothing is registered yet: Phase 1 is the skeleton and the test shaders only.
+# and its red evidence is a failing run. The block is empty now: every red-first test has moved out of it, and it stays as the option's anchor.
 #
 # Every test runs in its own working directory (build/tests/networks/work/<ctest name>): the images and scenes they write never collide
 # when ctest runs them in parallel. ORENDERHOME is the source root (no .orenderrc), SHADERS the networks shaders, then the build's
@@ -226,6 +226,20 @@ nw_executable(test_pattern_ribout test_pattern_ribout.cpp)
 nw_test(Pattern_RibOutRoundTrip test_pattern_ribout LABELS scene_interface ARGS RoundTrip)
 nw_test(Pattern_RibOutReference test_pattern_ribout LABELS scene_interface ARGS Reference)
 
+# T115: SC-005's "the same render": a scene read, written back through CRibOut and rendered gives the image of the original (the reyes chain3 scene).
+# Characterisation: green on arrival (ribout_render.cmake writes, render_pair.cmake compares). No .slo twin: the writer does not write
+# `Option "shaderformat"` (it writes only the options it knows: GitHub #298), so a written .slo scene would render as .rslo and test nothing. The written scene
+# and the images go into the test's own working directory, work/Pattern_RibOutRender.
+set(_nw_ribout_scenes ${CMAKE_SOURCE_DIR}/examples/rib/tests/network-chain3-reyes.rib)
+set(_nw_ribout_work ${CMAKE_CURRENT_BINARY_DIR}/work/Pattern_RibOutRender)
+file(MAKE_DIRECTORY ${_nw_ribout_work})
+string(REPLACE ";" "," _nw_ribout_scenes_arg "${_nw_ribout_scenes}") # one argument: "a,b" (a semicolon would split it)
+add_test(NAME Pattern_RibOutRender
+    COMMAND ${CMAKE_COMMAND} -DWRITER=$<TARGET_FILE:test_pattern_ribout> -DORENDER=$<TARGET_FILE:orender> "-DSCENES=${_nw_ribout_scenes_arg}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/ribout_render.cmake
+    WORKING_DIRECTORY ${_nw_ribout_work})
+set_tests_properties(Pattern_RibOutRender PROPERTIES TIMEOUT 300 LABELS "networks;scene_interface" ENVIRONMENT "${NW_ENV}")
+
 # T024 (moved out by T035): the helpers of the two bindings (skipped, not failed, where the interpreter is absent) and their equality (SC-005)
 if(NW_PYTHON)
     add_test(NAME Pattern_Bindings_python COMMAND ${NW_PYTHON} ${CMAKE_SOURCE_DIR}/tests/python/test_prman_pattern.py
@@ -295,9 +309,9 @@ foreach(section FailedPatternThenLight OnePerNode RefusedTakesNone PreWorldShare
     nw_test(Network_Keys_${section} test_keys LABELS state ARGS ${section})
 endforeach()
 
-# ---- red-first tests (Phase 4 onward) ----------------------------------------------------------------------------------------------
+# ---- red-first tests ---------------------------------------------------------------------------------------------------------------
 # A test that cannot compile yet is defined here, in its own executable; the task that creates its API moves it out of the block.
-# Nothing is behind the option after Phase 3: T030, T035 and T050 moved every test of Phases 2 and 3 out.
+# The block is empty: every test of this spec has moved out of it. It stays as the option's anchor, for a red-first test added later.
 if(OPENRENDER_034_RED_TESTS)
 endif()
 

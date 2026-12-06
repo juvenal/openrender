@@ -81,7 +81,8 @@ namespace openrender::shading {
 
             // Bind one layer. Without a staged reference: ShadingSystem::bind() then setParameters(np, tokens, values); false when the layer was not
             // bound (its diagnostics were given). With staged references: find(), the checks of rows 6 to 13 (contracts/reference-parameters.md)
-            // in the statement's order, then the interim refusal. Every check that can refuse runs before bind(), so a refused statement takes no key.
+            // in the statement's order, then bind() and setParameters(); end() assembles the references into the group. Every check that can refuse runs
+            // before bind(), so a refused statement takes no key.
             // A second shader()/node() in one group is CODE_BUG (O-6)
             bool shader(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host, int np, const char **tokens,
                         const void **values);
