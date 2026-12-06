@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Planned (specify, clarify, plan and tasks done; analyze next)
+**Status**: Implemented (specify, clarify, plan, tasks and analyze done; implement done 2026-12-05; converge 2026-12-06 found nothing missing)
 
 **Input**: GitHub issue #267, "Spec 058: the camera ray type at the source (ShaderGlobals::rayType is Camera in every camera hider)". Its dependencies, spec 035 (#41) and spec 054 (#94), are merged on the starting tree. The starting tree is master `13f58c75`, which includes #284, #288 and #291 (`Option "trace" "maxdepth"` limits the single-ray probes: `CHider::traceRay`'s gate, `4fac0c86`). It blocks spec 042 (#81).
 
