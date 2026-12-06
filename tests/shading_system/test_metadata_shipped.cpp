@@ -1,16 +1,16 @@
 /**
  * tests/shading_system/test_metadata_shipped.cpp
  *
- * ShaderMetadata_Shipped (spec 033, US6, FR-016, FR-017, SC-009). describeShaderFile() answers for all 137 shipped shaders in
+ * ShaderMetadata_Shipped (spec 033, US6, FR-016, FR-017, SC-009). describeShaderFile() answers for all 138 shipped shaders in
  * both formats: the type, the name and the parameters (names, storage, types, arrays, outputs) agree with what sloinfo printed
  * on the starting tree (tests/shaders/references/sloinfo137/{rslo,slo}.txt, recorded in Phase 1). The API reads the files and
  * loads nothing: this program links libRSLInfo only, never libshader_shading or libRSLRuntime (a CShader cannot be created
  * and no JIT module compiled from it), and needs no renderer.
  *
- *   argv[1]  the build tree's shaders directory (137 .rslo and, with the JIT, 137 .slo)
+ *   argv[1]  the build tree's shaders directory (138 .rslo and, with the JIT, 138 .slo)
  *   argv[2]  tests/shaders/references/sloinfo137
  *   argv[3]  the formats to check: "rslo" or "rslo,slo"
- *   argv[4]  optional: the test-only shaders' build directory (GitHub #290 moved 78 of the 137 out of shaders/); a shader not in
+ *   argv[4]  optional: the test-only shaders' build directory (GitHub #290 moved 79 of the 138 out of shaders/); a shader not in
  *            argv[1] is read from it
  *
  * Red on the starting tree: libshader/include/openrender/ShaderMetadata.h does not exist (a build failure).
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
         if (formats.find(format) == std::string::npos)
             continue;
         const std::map<std::string, SListed> listed = readListing(references + "/" + format + ".txt");
-        EXPECT(listed.size() == 137);
+        EXPECT(listed.size() == 138);
         for (const auto &entry : listed) {
             std::string path = shaders + "/" + entry.first + "." + format;
             if (!testShaders.empty() && !std::ifstream(path).good())

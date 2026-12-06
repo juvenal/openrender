@@ -9,7 +9,7 @@
 #
 # What is compared, with reference/<platform>/shaders.sha256 and oshader_help.txt:
 #   * the sha256 of the .rslo of every shader in SHADER_DIR and TEST_SHADER_DIR (the test-only shaders, moved out of
-#     shaders/ by GitHub #290: the manifest still covers all 137, named by file name only), and (WITH_SLO, i.e. OPENRENDER_ENABLE_JIT)
+#     shaders/ by GitHub #290: the manifest still covers all 138, named by file name only), and (WITH_SLO, i.e. OPENRENDER_ENABLE_JIT)
 #     of every .slo; plus the .rslo of probe.sl and probe_two.sl (tests/plugins/shadeop), whose operands are
 #     built by the plug-in tests;
 #   * the text and the exit status of `oshader` with no argument, `oshader --help` and `oshader <missing file>`.

@@ -1,7 +1,7 @@
 // Spec 043 Phase 5, language level (FR-014, FR-015, SC-005, US5): the tests of RSL 2.0 detection and refusal against the public interface only
 // (RSLCompile.h), linked against libRSLCompile. One program, one mode per ctest entry; every path comes in as --key=value.
 //
-//   detection    Compiler_Detection    the 137 shipped shaders and shaders/includes are RSL 1 (no false positive); each fixture of
+//   detection    Compiler_Detection    the 138 shipped shaders and shaders/includes are RSL 1 (no false positive); each fixture of
 //                                      fixtures/rsl2 is RSL 2.0 with the expected construct phrase, file and line (mapped through #line);
 //                                      each near miss is RSL 1
 //   refused      Compiler_Rsl2Refused  an RSL 2.0 source, in auto and forced RSL 2: UNSUPPORTED, no object, one record of category language
@@ -173,7 +173,7 @@ namespace {
     void modeDetection() {
         // zero false positives over the shipped corpus
         size_t checked = 0;
-        // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 137 together
+        // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 138 together
         std::vector<std::string> corpus = {arg("shaders")};
         if (args.find("test-shaders") != args.end())
             corpus.push_back(arg("test-shaders"));
@@ -183,7 +183,7 @@ namespace {
                 ++checked;
                 EXPECT_MSG(r.status == OR_STATUS_OK && r.level == OR_RSLC_LANGUAGE_RSL1, "%s: status %d, level %d (a shipped shader is RSL 1)", n.c_str(), (int)r.status, (int)r.level);
             }
-        EXPECT_MSG(checked == 137, "%zu shaders", checked);
+        EXPECT_MSG(checked == 138, "%zu shaders", checked);
         size_t headers = 0;
         for (const std::string &n : listDir(arg("includes"), ".slh")) {
             SRun r = run(arg("includes") + "/" + n, OR_RSLC_LANGUAGE_AUTO, true);

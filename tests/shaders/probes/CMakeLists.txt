@@ -4,9 +4,9 @@
 # They are compiled exactly as shaders/CMakeLists.txt compiles the shipped library (one command per object through
 # CMake/CompileShader.cmake, .rslo always, .slo with the JIT, shaders/includes on the include path), into
 # OPENRENDER_PROBE_SHADER_DIR (set in the top-level CMakeLists.txt), and are never installed. Tests find them through
-# OPENRENDER_TEST_SHADERPATH. The 137-shader checks (ShaderCompilerImmutability, Shaders_BytesUnchanged, Compiler_Bytes137,
+# OPENRENDER_TEST_SHADERPATH. The 138-shader checks (ShaderCompilerImmutability, Shaders_BytesUnchanged, Compiler_Bytes137,
 # Compiler_Detection, Compiler_MetadataEqualsReader, ShaderMetadata_Shipped, Sloinfo_Output137) read this directory as
-# well as shaders/: 59 shipped + 78 here.
+# well as shaders/: 59 shipped + 79 here.
 
 file(MAKE_DIRECTORY "${OPENRENDER_PROBE_SHADER_DIR}")
 

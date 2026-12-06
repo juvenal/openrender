@@ -7,7 +7,7 @@
 # Usage:
 #   test_sloinfo_output137.sh <sloinfo> <shaders build dir> <reference dir> <platform> <jit: ON|OFF> [<test shaders build dir>]
 #
-# For each <name>.rslo of the build tree's shaders/ and, when given, of the test shaders' build directory (59 + 78 = 137 since
+# For each <name>.rslo of the build tree's shaders/ and, when given, of the test shaders' build directory (59 + 79 = 138 since
 # GitHub #290, listed together in the order of their file names) the script runs `sloinfo --rslo`, and with the JIT
 # `sloinfo --slo` on the matching .slo, and records "### <format> <name>", the exit code, the standard output and the
 # standard error (the directory name replaced by <shaders>). The record of each format is compared with
@@ -64,8 +64,8 @@ for fmt in $formats; do
         count=$((count + 1))
     done < <(listing)
     echo "$fmt: $count shaders listed"
-    if [ "$count" -ne 137 ]; then
-        echo "FAIL: expected 137 shaders, found $count"
+    if [ "$count" -ne 138 ]; then
+        echo "FAIL: expected 138 shaders, found $count"
         failed=1
     fi
 

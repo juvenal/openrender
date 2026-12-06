@@ -7,7 +7,7 @@
  *   Compile-time metadata (spec 043, FR-022, FR-023, research R15): the compiler fills spec 033's ShaderMetadata (header-only use: no link to libRSLInfo)
  *   from its own data, per format exactly as that format's reader fills it from the file. The .rslo reader parses the default text the emitter writes; this
  *   file reproduces that parse (the inspection grammar, src/libshader/runtime/rslo.y), so the typed defaults are the reader's bit for bit. Compiler_MetadataEqualsReader
- *   is the oracle: 137 shaders x each format against describeShaderFile of the object just produced.
+ *   is the oracle: 138 shaders x each format against describeShaderFile of the object just produced.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>

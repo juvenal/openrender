@@ -2,7 +2,7 @@
  * tests/shading_system/bench_load.cpp
  *
  * bench_shader_load (spec 033, Phase 1, T018; research R12, P-Q8): the in-process half of the loading measurement. It
- * loads every shipped shader of a directory, as .rslo and as .slo (137 x 2 = 274 objects), through the loader entry
+ * loads every shipped shader of a directory, as .rslo and as .slo (138 x 2 = 276 objects), through the loader entry
  * points of the starting tree (parseShader(), parseSloShader()) and prints how long the loads took. It is not a ctest
  * test: tools/timing_loading.sh runs it through cpujob, five times, and reports the median and the spread of the last
  * four. In Phase 9 the same program, compiled with OR033_BENCH_USE_SHADING_SYSTEM, loads the same objects through
