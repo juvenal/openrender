@@ -1095,3 +1095,24 @@ Master `7a4e2c9c` (#297 and #282) merged into the branch with `--no-ff --no-comm
 - The Linux run started from the tree before this section was appended (this file is the only difference).
 
 Closing-keyword audit of the lines of this section: none.
+
+## Master sync (94ef20f9)
+
+Master `94ef20f9` (#298 and #257) merged into the branch with `--no-ff --no-commit`, staged, not committed at the time of this record; no conflicts. Master brought `CRibOut::RiOptionV` writing seven more option classes (#298: `ribOut.cpp`, `test_ribout_option_classes.cpp`) and `gather()` with a sample count of 0 or less running no pass (#257: `shading.cpp`, `bundles.{h,cpp}`, `giFunctions.h`, the `gatherzero257_probe.sl` probe and `tests/visual/gatherzero-scenes.cmake`). Master alone had passed macOS everyday 2571 of 2571, the sweep 915 of 915, and Linux 2571 of 2572 (#45).
+
+**Review of the auto-merged `shading.cpp`.** The file's difference from the branch head before the merge is exactly master's own difference between `7a4e2c9c` and `94ef20f9` (+25 -5 lines in each, the same hunks): `gatherSample`'s skip of a count of 0 or less (`skipped`, tags up by 2), `gatherEndAdvance`'s `step`, and `gatherHeaderBegin`'s `numPasses`, plus the `jitGatherHeaderBegin` clamp; all in the gather functions. Nothing of 060's shadow code (`shadowLightState()` and its callers, the `shade()` zeroing, the ambient runners) is in those hunks, and no conflict marker is left. The 060 side is therefore unchanged and #257's side is complete.
+
+**macOS** (`build`, Release, all through `cpujob`; swap at least 512 MB free before every job):
+- Build `s060-sync2-build`: exit 0, no compiler warning (only the existing `ld` duplicate-library notes and the intentional shader warnings of the test shaders).
+- `-L architecture` (`s060-sync2-arch`): 47 of 47.
+- Everyday (`-LE 'determinism-sweep|gi_determinism_long'`, `-j4`, chunks of 400 by `-I`): **3159 of 3159** (the chunks add up to 3160 because `GiFixture_ICache`, a fixture, ran in two chunks). No failure, `GiRemote_LoopbackCommit` passed first time. `LibShader_Format_rslo_lower_minor` skips, as before. The 88 tests whose names carry `JitPL` or `envshadow` all pass.
+- Determinism sweep (`-L '^determinism-sweep$'`, `-j2`, chunks of 320): **995 of 995**.
+- Oracle: `oracle.py --record after-sync2 --jobs 2` (`s060-sync2-oracle`, 1040 scenes, the same 14 scenes exit 255 as in every earlier record; `oracle/after-sync2-macos.json`) and `oracle.py --diff after-sync after-sync2`: **0 scenes moved**. Master's two changes move no scene of the oracle set (#298 is a RIB writer change, the oracle renders RIB files; #257 changes only a gather count of 0 or less, and a scene that gathers with 1 or more samples is byte-identical). Master's own output was not rendered for this sync: nothing moved, so there was nothing to attribute.
+
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-060` only, brought to exactly this worktree's content with `tools/sync_linux.sh`: 6868 files, `sha256sum -c` clean; `-j2` through the remote `cpujob`, chain `060-chain-msync2.sh`; `/home` 5.1 GB free at the end):
+- Build `s060-linux-msync2-build`: rc 0. The seven shader byte checks (`Shaders_BytesUnchanged` and the others of the earlier sync) 7 of 7, `-L rslcompile` 38 of 38; no file was re-captured.
+- Everyday: **3160 tests**, one more than macOS, as at the last sync. Two failures: `TextureTile_RenderByteIdentical` (#45, known) and `Visual_sphere-texture3d-bake3d-reyes` in the first chunk (a segmentation fault of `orender`, the `bake3d` crash of #122); run alone (`s060-linux-msync2-bake3d`) it passed (its `LastTest.log` records `Test Passed.`, 1.06 s). The 88 JitPL/envshadow tests pass. `LibShader_Format_rslo_lower_minor` skips.
+- Sweep: **995 of 995** (160 x 6 and 35). No #122 failure in the sweep.
+- No Linux oracle record exists for this spec, so none was taken.
+
+Closing-keyword audit of the lines of this section: none.
