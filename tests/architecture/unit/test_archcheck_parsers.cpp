@@ -21,12 +21,16 @@
  */
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "config.h"
 #include "includes.h"
+#include "symbols.h"
 
 using namespace archcheck;
 
@@ -575,6 +579,78 @@ TEST(includes_ignores_non_directives) {
     ASSERT(inc[0].line == 6);
 }
 
+// ---------------------------------------------------------------------------
+// (h) link symbols: standard-library typeinfo is not a domain's definition (GitHub #299)
+// ---------------------------------------------------------------------------
+
+TEST(symbols_std_typeinfo_predicate) {
+    // after the Mach-O underscore is removed, and as GNU nm prints it
+    ASSERT(isStdTypeinfo("_ZTISt12length_error"));
+    ASSERT(isStdTypeinfo("_ZTSSt13runtime_error"));
+    ASSERT(isStdTypeinfo("_ZTISt9exception"));
+    // not standard-library: LLVM's, the project's own, a vtable, a versioned std name, a function
+    ASSERT(!isStdTypeinfo("_ZTIN4llvm13ErrorInfoBaseE"));
+    ASSERT(!isStdTypeinfo("_ZTI8CMyClass"));
+    ASSERT(!isStdTypeinfo("_ZTV8CMyClass"));
+    ASSERT(!isStdTypeinfo("_ZTVSt9exception"));
+    ASSERT(!isStdTypeinfo("_ZTINSt3__112system_errorE"));
+    ASSERT(!isStdTypeinfo("_ZN4llvm5ErrorD1Ev"));
+}
+
+// A fake `nm` that prints a canned table, so scanSymbols and attributeLinkEdges run end to end: Shading's file defines the std
+// typeinfo (what a -fno-rtti object does), LLVM's and its own class typeinfo; Geometry's file references all four. Only the std one
+// is dropped; the other three stay edges (a filter that is too broad fails here).
+TEST(symbols_std_typeinfo_ignored_but_other_typeinfo_is_a_definition) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("archcheck_symbols_" + std::to_string(::getpid()));
+    fs::create_directories(dir);
+    const fs::path table = dir / "table.txt";
+    const fs::path nm = dir / "fake_nm.sh";
+    {
+        std::ofstream t(table);
+        t << "shading.o: 0000000000000010 S __ZTISt12length_error\n"
+             "shading.o: 0000000000000020 S __ZTSSt12length_error\n"
+             "shading.o: 0000000000000030 S __ZTIN4llvm13ErrorInfoBaseE\n"
+             "shading.o: 0000000000000040 S __ZTI13CShadingThing\n"
+             "shading.o: 0000000000000050 T __ZN13CShadingThing3runEv\n"
+             "geometry.o:                  U __ZTISt12length_error\n"
+             "geometry.o:                  U __ZTSSt12length_error\n"
+             "geometry.o:                  U __ZTIN4llvm13ErrorInfoBaseE\n"
+             "geometry.o:                  U __ZTI13CShadingThing\n";
+        std::ofstream n(nm);
+        n << "#!/bin/sh\ncat '" << table.string() << "'\n";
+    }
+    fs::permissions(nm, fs::perms::owner_all);
+
+    const std::vector<std::pair<std::string, std::string>> objs = {{"shading.o", "src/libshader/shading/a.cpp"}, {"geometry.o", "src/ri/geometry/b.cpp"}};
+    const SymbolTable t = scanSymbols(nm.string(), objs, true);
+    ASSERT(t.error.empty());
+    ASSERT(t.definers.count("_ZTISt12length_error") == 0);
+    ASSERT(t.definers.count("_ZTSSt12length_error") == 0);
+    ASSERT(t.definers.count("_ZTIN4llvm13ErrorInfoBaseE") == 1);
+    ASSERT(t.definers.count("_ZTI13CShadingThing") == 1);
+
+    const ClassOf classOf = [](const std::string &f) -> std::optional<Class> {
+        if (f.rfind("src/libshader/shading/", 0) == 0)
+            return Class::Shading;
+        if (f.rfind("src/ri/geometry/", 0) == 0)
+            return Class::Geometry;
+        return std::nullopt;
+    };
+    const std::vector<LinkEdge> edges = attributeLinkEdges(t, classOf);
+    bool llvmEdge = false, ownEdge = false, stdEdge = false;
+    for (const LinkEdge &e : edges) {
+        llvmEdge = llvmEdge || e.symbol == "_ZTIN4llvm13ErrorInfoBaseE";
+        ownEdge = ownEdge || e.symbol == "_ZTI13CShadingThing";
+        stdEdge = stdEdge || e.symbol.rfind("_ZTISt", 0) == 0 || e.symbol.rfind("_ZTSSt", 0) == 0;
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    ASSERT(llvmEdge);
+    ASSERT(ownEdge);
+    ASSERT(!stdEdge);
+}
+
 int main() {
     // (a) domain map
     RUN(map_parses_all_rules);
@@ -621,6 +697,9 @@ int main() {
     RUN(includes_in_comments_skipped);
     RUN(includes_conditionals_left_to_depfile);
     RUN(includes_ignores_non_directives);
+    // (h) link symbols
+    RUN(symbols_std_typeinfo_predicate);
+    RUN(symbols_std_typeinfo_ignored_but_other_typeinfo_is_a_definition);
     printf("\n%d passed, %d failed\n", tests_passed, tests_failed);
     return tests_failed == 0 ? 0 : 1;
 }

@@ -536,3 +536,34 @@ Only #45 (`TextureTile_RenderByteIdentical`, Linux everyday). #122 (the intermit
 
 ### Files
 No new oracle record: `oracle/master-base-macos.{json,commit.txt}`, `oracle/master-base-sub-linux.json` and `oracle/master-sync-linux-scenes.txt` of the previous sync are the baselines used and are unchanged. This section of `validation.md` is the only file of 058 changed by this sync.
+
+## Master sync (90ea94ed)
+
+Master `90ea94ed` (GitHub #299, `f6013daa`: build flags only: `-fno-rtti` on `llvmJit.cpp` and `llvmJitMetadata.cpp` when LLVM reports `LLVM_ENABLE_RTTI` OFF in the root `CMakeLists.txt` and `src/libshader/shading/CMakeLists.txt`; the archcheck filter `isStdTypeinfo`; the new test `Link_JitRttiMatchesLLVM` in `tests/link`; NEWS and CLAUDE.md gotcha 53; no rendering code changes) was merged into the branch with `--no-ff --no-commit` on top of HEAD `89ea588d` (merge not committed at this record; `MERGE_HEAD` is `90ea94ed`, no conflict). This was a short round agreed with the maintainer: no determinism sweep and no byte oracle (a build-flag change moves no render; the previous sync's oracle records stay the baselines). CLAUDE.md "Spec-kit agent rules": the section is identical in the worktree's and the main checkout's copy; followed.
+
+Every job ran through `cpujob` (macOS `-j4`; Linux `-j2`, one remote chain at a time) with the Mac swap gate (512 MB free) checked as a separate step before each job (free 1029 to 1457 MB); Linux `/home` stayed at 5.0 GB free. `CPUJOB_TIMEOUT` untouched and no job timed out (the macOS build and the Linux chain waited behind other specs' jobs; none was killed). Only `openrender-058` of the host was touched.
+
+### macOS (Darwin, arm64, Apple clang), tree = HEAD `89ea588d` + master `90ea94ed`, staged
+
+| Step | Command (label) | Result |
+|---|---|---|
+| build | `cmake --build build --config Release -j4` (`s058-sync3-build`; CMake re-configured itself for the changed `CMakeLists.txt`) | exit 0; no compiler `warning:` or `error:` (6 linker `ld: warning: ignoring duplicate libraries` lines, as in every build of the tree) |
+| everyday | `ctest --test-dir build -LE 'determinism-sweep\|gi_determinism_long' -j4 --output-on-failure` (`s058-sync3-everyday`) | **2582 of 2582 passed** (100%), 414 s, 1 skipped (`LibShader_Format_rslo_lower_minor`, exit code 77, as in every earlier run). 2582 = the previous sync's 2581 + `Link_JitRttiMatchesLLVM` |
+| architecture | `ctest --test-dir build -L architecture -j4 --output-on-failure` (`s058-sync3-arch`) | **47 of 47 passed**, 9 s |
+| link | `ctest --test-dir build -L link -j4 --output-on-failure` (`s058-sync3-link`) | **11 of 11 passed**, 9 s, `Link_JitRttiMatchesLLVM` among them (Passed) |
+| camera_ray_type | `ctest --test-dir build -L camera_ray_type -j4 --output-on-failure` (`s058-sync3-cameraray`) | **10 of 10 passed**, 1 s |
+
+### Linux (Ubuntu 24.04, GCC 13 `-Werror`, 2 cores), tree `openrender-058`
+
+| Step | Command (label) | Result |
+|---|---|---|
+| sync | `tools/sync_linux.sh` | 6203 files synced, `sha256sum -c` passed; no file retired |
+| configure and build | `cmake -B build -S .`; `cmake --build build --config Release -j2` (`s058-sync3-linux-cfg`, `-build`) | exit 0, 0 lines match `warning:` or `error:` |
+| everyday | `ctest -LE 'determinism-sweep\|gi_determinism_long' -j2 --output-on-failure` (`s058-sync3-linux-everyday`) | 2583 tests (macOS's 2582 + the Linux-only `IPCDisplayTests`), 1054 s; **2580 passed, 3 failed, all known**: `TextureTile_RenderByteIdentical` (#45) and `Visual_sphere-texture3d-bake3d-reyes` and `-slo` (the intermittent `bake3d` crash, #122: a segfault); 1 skipped (`LibShader_Format_rslo_lower_minor`, exit code 77) |
+| #122 re-run alone | `ctest -R '^Visual_sphere-texture3d-bake3d-reyes(-slo)?$' -j1 --output-on-failure` (`s058-sync3-linux-rerun122`) | **2 of 2 passed** (1.4 s and 0.4 s) |
+
+### Known failures
+Only #45 (`TextureTile_RenderByteIdentical`, Linux everyday) and #122 (the two `bake3d` visual tests, Linux everyday; both passed when re-run alone). Nothing else was red on either platform. No test, threshold or reference was changed; no commit was made. `Link_JitRttiMatchesLLVM` passes on macOS; on Linux it passed inside the everyday run (0.03 s).
+
+### Files
+This section of `validation.md` is the only file of 058 changed by this sync.
