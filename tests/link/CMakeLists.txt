@@ -142,6 +142,22 @@ add_test(NAME Link_InfoRuntimeNotCoLinked
     COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_info_runtime_not_colinked.cmake)
 set_tests_properties(Link_InfoRuntimeNotCoLinked PROPERTIES TIMEOUT 300 LABELS "link")
 
+# --- GitHub #299: Link_JitRttiMatchesLLVM ------------------------------------------------------------------------------------------
+# llvmJit.cpp and llvmJitMetadata.cpp (the two sources that handle llvm::Error) are compiled with -fno-rtti exactly when LLVM was built
+# with RTTI OFF (vcpkg's), and without it otherwise. A Debug link fails when they are not; Release hides it, so the test reads the
+# per-object compile lines (build.make or build.ninja) and runs in every configuration. Proved by a mutation run (the flag removed).
+if(OPENRENDER_HAVE_LLVM)
+    if(DEFINED LLVM_ENABLE_RTTI)
+        set(_299_rtti "${LLVM_ENABLE_RTTI}")
+    else()
+        set(_299_rtti "UNDEFINED")
+    endif()
+    add_test(NAME Link_JitRttiMatchesLLVM
+        COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DLLVM_RTTI=${_299_rtti}"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_jit_rtti.cmake)
+    set_tests_properties(Link_JitRttiMatchesLLVM PROPERTIES TIMEOUT 60 LABELS "link")
+endif()
+
 # --- Spec 043 (Phase 1; FR-026, tasks.md T028, T041): Link_CompilerStaticCoLink ----------------------------------------------------
 # A program that links the compiler's STATIC archive (libRSLCompile_static) and the shared libRSLRuntime, compiles a probe shader with
 # the archive's orRslcCompile and loads the object through the runtime; `nm` of the program shows no "rslo" definition of its own and
