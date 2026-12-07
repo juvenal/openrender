@@ -502,3 +502,37 @@ Only #45 (`TextureTile_RenderByteIdentical`, Linux) and #122 (the intermittent `
 
 ### Files
 `oracle/master-base-macos.{json,commit.txt}`, `oracle/master-base-sub-linux.json`, `oracle/master-sync-linux-scenes.txt` (new, staged).
+
+## Master sync (94ef20f9)
+
+Master `94ef20f9` (GitHub #298, `7958d706`: `CRibOut::RiOptionV` writes 7 more option classes and 10 more tokens, with `test_ribout_option_classes`; GitHub #257, `04fe49e9`: `gather()` with a sample count of 0 or less runs no pass, in `shading.cpp`, `bundles.{h,cpp}` and `giFunctions.h`, with the `gatherzero-scenes.cmake` visual scenes and the probe shader `gatherzero257_probe.sl`; a scene that gathers with 1 or more samples is byte-identical) was merged into the branch with `--no-ff --no-commit` on top of HEAD `1d406d6f` (merge not committed at this record; `MERGE_HEAD` untouched). The coordinator resolved `NEWS.md` (date order); no conflict marker remains and the merge deletes no file. Master alone was validated by the bug-fix session: macOS everyday 2571 of 2571, sweep 915 of 915; Linux everyday 2571 of 2572 (#45), sweep 915 of 915. CLAUDE.md "Spec-kit agent rules": the section is the same in the worktree's and the main checkout's copy (the merge brings no CLAUDE.md change); followed.
+
+Every job ran through `cpujob` (macOS `-j4`, `-j2` for the sweep and the oracle; Linux `-j2`, one remote chain at a time) with the Mac swap gate (512 MB free) checked as a separate step before each job (free 848 to 1219 MB); Linux `/home` stayed at 5.1 to 5.9 GB free. `CPUJOB_TIMEOUT` untouched, no job timed out (the macOS architecture job and the Linux chain waited 55 to 85 minutes in the queue behind other specs' jobs and none was killed). Only `openrender-058` of the host was touched.
+
+### macOS (Darwin, arm64, Apple clang), tree = HEAD `1d406d6f` + master `94ef20f9`, staged
+
+| Step | Command (label) | Result |
+|---|---|---|
+| build | `cmake --build build --config Release -j4` (`s058-sync2-build`) | exit 0; no compiler `warning:` or `error:` (6 linker `ld: warning: ignoring duplicate libraries` lines, as in every build of the tree) |
+| everyday | `ctest --test-dir build -LE 'determinism-sweep\|gi_determinism_long' -j4 --output-on-failure` (`s058-sync2-everyday`) | **2581 of 2581 passed**, 321 s, 1 skipped (`LibShader_Format_rslo_lower_minor`, exit code 77, as in every earlier run). 2581 = master's 2571 + the 10 `camera_ray_type` tests of 058 |
+| sweep | `ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure` (`s058-sync2-sweep`) | **915 of 915 passed**, 717 s (058 adds none; master's 915) |
+| architecture and camera_ray_type | `ctest --test-dir build -L 'architecture\|camera_ray_type' -j4 --output-on-failure` (`s058-sync2-arch`) | **57 of 57 passed** (47 `architecture`, 10 `camera_ray_type`), 10 s |
+
+**macOS byte oracle.** `python3 -I specs/058-camera-ray-type/tools/oracle.py --check master-base --case A --jobs 2` (`s058-sync2-oracle-check`; `master-base-macos.json` is the record on master `7a4e2c9c`, the last after-sync record): exit 0, 224 s, **`checked 1038 renders (1038 scenes) against master-base: 0 differing`**. So #298 and #257 move no scene of the 1038 on macOS, and no scene differs from master: nothing to attribute. (The tool has no check against a record on `94ef20f9` itself; none is needed, since the tree with master `94ef20f9` renders every scene as master `7a4e2c9c` did.)
+
+### Linux (Ubuntu 24.04, GCC 13 `-Werror`, 2 cores), tree `openrender-058`
+
+| Step | Command (label) | Result |
+|---|---|---|
+| sync | `tools/sync_linux.sh` | 6202 files synced, `sha256sum -c` passed; no file retired (the merge deletes none) |
+| configure and build | `cmake -B build -S .`; `cmake --build build --config Release -j2` (`s058-sync2-linux-cfg`, `-build`) | exit 0, 0 lines match `warning:` or `error:` |
+| everyday | `ctest -LE 'determinism-sweep\|gi_determinism_long' -j2 --output-on-failure` (`s058-sync2-linux-everyday`) | 2582 tests (master's 2572 on Linux, which includes the Linux-only `IPCDisplayTests`, + the 10 `camera_ray_type` tests), 1033 s; **2581 passed, 1 failed, known**: `TextureTile_RenderByteIdentical` (#45); 1 skipped (`LibShader_Format_rslo_lower_minor`, exit code 77). The #122 `bake3d` crash did not recur |
+| sweep | `ctest -L '^determinism-sweep$' -j2 --output-on-failure` (`s058-sync2-linux-sweep`) | **915 of 915 passed**, 1614 s |
+
+**Linux byte oracle.** `oracle.py --check base --case A --jobs 2` against `oracle/base-linux.json` (`s058-sync2-linux-oracle`): **23 differing of 1038**, the same 23 scenes as at the previous sync (the list is identical to `oracle/master-sync-linux-scenes.txt`, checked by `diff`: the 13 scenes that also moved on macOS plus the ten Linux-only `subdiv-*` raytrace and photon scenes); the other 1015 scenes equal `base-linux.json`, so #298 and #257 add no differing scene. The 23 were attributed at the previous sync to master `7a4e2c9c` (#282, #297): `oracle.py --check master-base-sub --case A --scenes oracle/master-sync-linux-scenes.txt --jobs 2` (`s058-sync2-linux-oracle2`, the record of master `7a4e2c9c` on those 23 scenes, taken then): **`checked 23 renders (23 scenes) against master-base-sub: 0 differing`**. So on Linux no output differs from master either; no new baseline had to be taken (the master worktree of `94ef20f9` is not needed: a scene of #257's reach would have shown as a 24th differing scene or a difference on one of the 23).
+
+### Known failures
+Only #45 (`TextureTile_RenderByteIdentical`, Linux everyday). #122 (the intermittent `bake3d` crash) did not recur on either run, so no re-run alone was needed. Nothing else was red on either platform. No test, threshold or reference was changed; no commit was made.
+
+### Files
+No new oracle record: `oracle/master-base-macos.{json,commit.txt}`, `oracle/master-base-sub-linux.json` and `oracle/master-sync-linux-scenes.txt` of the previous sync are the baselines used and are unchanged. This section of `validation.md` is the only file of 058 changed by this sync.

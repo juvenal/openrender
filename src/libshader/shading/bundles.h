@@ -191,6 +191,7 @@ class CGatherBundle : public CSegmentBundle {
 
         int numSamples; // The number of samples
         int uniformDist;
+        bool skipped; // a count of 0 or less: no pass runs (gatherSample marks it, gatherEndAdvance undoes it)
 };
 
 #endif
