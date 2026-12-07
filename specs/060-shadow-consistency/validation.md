@@ -1116,3 +1116,22 @@ Master `94ef20f9` (#298 and #257) merged into the branch with `--no-ff --no-comm
 - No Linux oracle record exists for this spec, so none was taken.
 
 Closing-keyword audit of the lines of this section: none.
+
+## Master sync (90ea94ed)
+
+Master `90ea94ed` (#299) merged into the branch with `--no-ff --no-commit`, staged, not committed at the time of this record; no conflicts (`CLAUDE.md`, `NEWS.md` and `src/libshader/shading/CMakeLists.txt` auto-merged). Master brought build flags only: `-fno-rtti` on `llvmJit.cpp` and `llvmJitMetadata.cpp` when LLVM reports `LLVM_ENABLE_RTTI` OFF (root `CMakeLists.txt`, `src/libshader/shading/CMakeLists.txt`), the archcheck filter `isStdTypeinfo`, the test `Link_JitRttiMatchesLLVM` (`tests/link`), NEWS and CLAUDE.md gotcha 53; no rendering code. This was a short round agreed with the maintainer: no determinism sweep and no oracle (nothing under `src` that renders changed).
+
+**Gotcha 53 check (a source that handles `llvm::Error` or derives from an LLVM class must be on the `-fno-rtti` list).** Grep over `src/`, not the filesystem: the files that include `llvm/` are `llvmEmitter.cpp`, `llvmJit.cpp`, `llvmJitMetadata.cpp` and the tests `test_call_sites.cpp`, `test_format_versions.cpp`, `test_stale_shaders.cpp`, `test_time_globals_node.cpp`. Of the files this spec added or changed, `llvmEmitter.cpp`, `llvmJitMetadata.cpp` and `test_time_globals_node.cpp` include LLVM headers; none of them mentions `llvm::Error`, `Expected`, `ErrorInfo`, `handleErrors`, `consumeError` or `ExitOnError`, and nothing in `src/` derives from an `llvm::` class (`: public|private llvm::` has no match). `llvmJitMetadata.cpp` is already on the list (master's), and this spec's 26 added lines there (the `openrender.shader.timeglobals` metadata) add no error handling. The envshadow code (`shaderPl.cpp`, `shadowRay.cpp`) includes no LLVM header. Result: no source of this spec needs the flag; nothing to report.
+
+**macOS** (`build`, Release, reconfigured, all through `cpujob`; swap at least 512 MB free before every job; chain `build/060-mac-msync3.sh`):
+- Configure `s060-sync3-cfg` and build `s060-sync3-build`: exit 0, no compiler warning (only the existing `ld` duplicate-library notes). The new flag is picked up: `flags.make` of `libRSLRuntime` and `libRSLJitMeta` carry `-fno-rtti` for `llvmJit.cpp` and `llvmJitMetadata.cpp`.
+- `-L architecture` (`s060-sync3-arch`): 47 of 47.
+- `-L link` (`s060-sync3-link`): 11 of 11, `Link_JitRttiMatchesLLVM` passes.
+- Everyday (`-LE 'determinism-sweep|gi_determinism_long'`, `-j4`, chunks of 400 by `-I`): **3160 tests, 3159 pass, 1 skips (`LibShader_Format_rslo_lower_minor`, as before), 0 fail**. This run contains `-L shading_parity`, the 565 `shadow276|shadow060` tests (counted by name `Shadow276|Shadow060`) and the 88 tests whose names carry `JitPL` or `envshadow`: all pass. `GiRemote_LoopbackCommit` passed first time.
+
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-060` only, brought to exactly this worktree's content with `tools/sync_linux.sh`: 6870 files, `sha256sum -c` clean; `-j2` through the remote `cpujob`, chain `060-chain-msync3.sh`; `/home` 4.8 GB free at the end):
+- Configure and build `s060-linux-msync3-build`: rc 0, no warning. LLVM 18 has RTTI, so the flag is empty there. The seven shader byte checks 7 of 7, `-L rslcompile` 38 of 38; no file was re-captured.
+- Everyday: **3161 tests** (one more than macOS, as at the last two syncs), 3158 pass, 1 skips (`LibShader_Format_rslo_lower_minor`), **2 fail**: `TextureTile_RenderByteIdentical` (#45, known) and `Architecture_Determinism` ("archcheck reports differ between two runs"), which ran at the same time as `PluginAbi_InstallLayouts` (118 s) in the last chunk; run alone with `-L architecture` (`060-lmsync3-arch`) **47 of 47 pass**, `Architecture_Determinism` included. I did not isolate why the concurrent run differed (a test that writes the tree while archcheck reads it is the likely cause); it did not recur; this is GitHub #226 (open, the same message in the parallel full run). The 88 JitPL/envshadow tests pass; `-L link` is inside this run and passes. No #122 failure.
+- No sweep, no oracle, no Linux oracle record (none exists for this spec).
+
+Closing-keyword audit of the lines of this section: none.
