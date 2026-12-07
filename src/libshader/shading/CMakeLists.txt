@@ -84,6 +84,11 @@ list(APPEND shading_sources rslo_generated.cpp)
 
 if(OPENRENDER_HAVE_LLVM)
     list(APPEND shading_sources llvmJit.cpp)
+    # The two sources that handle llvm::Error take LLVM's RTTI setting (GitHub #299, root CMakeLists.txt); the flag is empty
+    # when LLVM has RTTI. Link_JitRttiMatchesLLVM reads their compile lines.
+    if(OPENRENDER_LLVM_NO_RTTI_FLAG)
+        set_source_files_properties(llvmJit.cpp llvmJitMetadata.cpp PROPERTIES COMPILE_OPTIONS "${OPENRENDER_LLVM_NO_RTTI_FLAG}")
+    endif()
     llvm_map_components_to_libnames(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )

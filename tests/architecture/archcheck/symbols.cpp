@@ -37,6 +37,15 @@ namespace archcheck {
 
     } // namespace
 
+    // The typeinfo (and its name string) of a standard-library type. A translation unit compiled with -fno-rtti, which has to emit
+    // the typeinfo of what it throws, keeps its own weak copy instead of binding to the library's (GitHub #299: llvmJit.cpp against an
+    // LLVM built without RTTI). It is the toolchain's symbol, not a definition by that file's domain. It matches only unversioned
+    // std:: names (_ZTISt, _ZTSSt, after the Mach-O underscore is removed); libc++'s std::__1:: and libstdc++'s __cxx11 names mangle as
+    // _ZTINSt... and are deliberately not matched: today only the unversioned exception types appear.
+    bool isStdTypeinfo(std::string_view name) {
+        return name.rfind("_ZTISt", 0) == 0 || name.rfind("_ZTSSt", 0) == 0;
+    }
+
     SymbolTable scanSymbols(const std::string &nm, const std::vector<std::pair<std::string, std::string>> &objectSources, bool stripUnderscore) {
         SymbolTable t;
         std::unordered_map<std::string, std::string> sourceOf(objectSources.begin(), objectSources.end());
@@ -79,7 +88,7 @@ namespace archcheck {
                     name.erase(0, 1);
                 if (isUndefined(type))
                     t.references[src->second].insert(name);
-                else
+                else if (!isStdTypeinfo(name))
                     t.definers[name].insert(src->second);
             }
         }
