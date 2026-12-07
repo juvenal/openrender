@@ -601,6 +601,15 @@ else()
     set(OPENRENDER_HAVE_LLVM ON)
     set(OPENRENDER_LLVM_VERSION_MAJOR ${LLVM_VERSION_MAJOR})
     set(OPENRENDER_LLVM_VERSION_MINOR ${LLVM_VERSION_MINOR})
+    # A source that instantiates LLVM's polymorphic classes (llvm::Error's ErrorInfo<ErrorList>) must be compiled with the
+    # RTTI setting LLVM itself was built with. vcpkg's LLVM has RTTI OFF and so exports no `typeinfo for llvm::ErrorInfoBase`;
+    # at -O0 the instantiation is kept and the link of libRSLRuntime and libRSLInfo fails (GitHub #299; -O3 drops it, which is
+    # why Release linked). Applied per source to the two files that handle llvm::Error (src/libshader/shading/CMakeLists.txt),
+    # never globally: shading.cpp and closures use typeid/dynamic_cast. An LLVM built with RTTI (Ubuntu's) adds nothing.
+    set(OPENRENDER_LLVM_NO_RTTI_FLAG "")
+    if(DEFINED LLVM_ENABLE_RTTI AND NOT LLVM_ENABLE_RTTI AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        set(OPENRENDER_LLVM_NO_RTTI_FLAG "-fno-rtti")
+    endif()
 endif()
 
 endif() # OPENRENDER_ENABLE_JIT

@@ -700,3 +700,18 @@ CLAUDE.md rules followed: the "Spec-kit agent rules" section of the worktree cop
 
 **Byte oracle** (`oracle.py --check start-034 --case A`, the same scene lists as section 19; the new `tests/visual` gatherzero scenes are not on the lists). Against the record `start-034` (the tree of `e1d623b0`): macOS **13 differing**, Linux **23 differing**, exactly the sets of section 19 (#282's scenes; the `DIFF` lines of `build/sync/oracle-chk.log` and `build/sync2/oracle.log` are identical on macOS). Against the after-sync record of section 19 (`build/sync/oracle.ckpt`, the render of every scene's every file on `7a4e2c9c` plus this branch): the new checkpoints (`build/sync2/oracle.ckpt`, macOS and on the host) hold 1038 renders each and **0 scenes differ** on either platform (every output file's SHA-256 and status equal). So neither #298 nor #257 moves a scene of the oracle's lists, which is what the master message says (#257: a scene that gathers with one or more samples is byte-identical).
 No threshold was widened, no test disabled, no existing reference changed, nothing committed.
+
+## 21. Master sync (90ea94ed)
+
+Master `90ea94ed` (#299, f6013daa) merged into the branch with `--no-ff --no-commit`, staged, not committed at the time of this record. Master brought build flags only: `-fno-rtti` on `llvmJit.cpp` and `llvmJitMetadata.cpp` when LLVM reports `LLVM_ENABLE_RTTI` OFF (root `CMakeLists.txt`, `src/libshader/shading/CMakeLists.txt`), the archcheck filter `isStdTypeinfo`, the test `Link_JitRttiMatchesLLVM` (`tests/link`), NEWS and CLAUDE.md gotcha 53; no rendering code. `CLAUDE.md` conflicted: the spec's gotcha 52 and master's gotcha 53 were both appended after gotcha 51; the coordinator kept both, 52 then 53, and staged it. `NEWS.md` and `src/libshader/shading/CMakeLists.txt` auto-merged. A short round agreed with the maintainer: no determinism sweep and no oracle (nothing that renders changed).
+
+**Gotcha 53 check.** Over the spec's diff (`e1d623b0..HEAD`, 170 files under `src` and `tests`): no source the spec added or changed includes an `llvm/` header, names `llvm::`, handles `llvm::Error` or derives from an LLVM class; the only LLVM mentions in added lines are `if(OPENRENDER_HAVE_LLVM)` conditionals, `shading.h`'s are old comments and `bench_load.cpp` has `#ifdef OPENRENDER_HAVE_LLVM` only; `shaderNetwork.{h,cpp}` use no LLVM. Nothing is missing from the `-fno-rtti` list.
+
+**macOS** (Release, all through `cpujob`, swap at least 512 MB free before every job):
+- Build `s034-sync3-build`: exit 0, only the 6 existing `ld` duplicate-library notes.
+- Everyday (`-LE 'determinism-sweep|gi_determinism_long'`, `-j4`): **2748 of 2748** (422 s), `LibShader_Format_rslo_lower_minor` skipped by design.
+- `-L architecture` 47 of 47; `-L link` 11 of 11 (`Link_JitRttiMatchesLLVM` passes); `-L networks` 170 of 170.
+
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034` only, synced with `tools/sync_linux.sh`: 6386 files verified; `-j2` through the remote `cpujob`):
+- Build: exit 0, no warning or error line. LLVM 18 has RTTI, so the flag is empty there.
+- Everyday: **2748 of 2749** (1048 s), `LibShader_Format_rslo_lower_minor` skipped; the one failure is `TextureTile_RenderByteIdentical` (#45, known). `Link_JitRttiMatchesLLVM` and the architecture tests pass. No #122 crash. `/home` 4.4 GB free at the end.

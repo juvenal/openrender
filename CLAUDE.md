@@ -1299,6 +1299,14 @@ not in the agent definitions.
      (`Network_Keys_PreWorldSharesOrdinal`): with no `FrameBegin` `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the world's default surface share an instance key
      (the first user shader of the world takes ordinal 2); the draft issue is `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md`.
 
+53. **Code that instantiates LLVM's polymorphic classes takes LLVM's RTTI setting (GitHub #299).** vcpkg's LLVM is built with `LLVM_ENABLE_RTTI` OFF and so exports no typeinfo
+   (`typeinfo for llvm::ErrorInfoBase`); a source that handles `llvm::Error` (`llvmJit.cpp`, `llvmJitMetadata.cpp`) keeps an `ErrorInfo<ErrorList>` instantiation at `-O0` that needs it,
+   so a Debug build with the JIT failed to link `libRSLRuntime` and `libRSLInfo` while Release (which drops the instantiation) linked. Those two sources get `-fno-rtti`
+   when `DEFINED LLVM_ENABLE_RTTI AND NOT LLVM_ENABLE_RTTI` (`OPENRENDER_LLVM_NO_RTTI_FLAG`, root `CMakeLists.txt`; a per-source property in `src/libshader/shading/CMakeLists.txt`,
+   every configuration), never the whole tree: `shading.cpp` uses `typeid` and `bxdfInstance.cpp` a `dynamic_cast`. A new source that handles `llvm::Error` or derives from an LLVM class
+   goes on that list; `Link_JitRttiMatchesLLVM` reads the compile lines of the two files. A `-fno-rtti` object also emits its own weak copy of the typeinfo of what it throws, which archcheck
+   ignores (`isStdTypeinfo`: unversioned `_ZTISt`/`_ZTSSt` only). Debug JIT shading is not validated: #295's asserts abort most Debug tests.
+
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
   `HAVE_OPENEXR`-gated), in-tree RGBE codec — no new dependencies

@@ -25,6 +25,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,9 @@ namespace archcheck {
             std::map<std::string, std::set<std::string>> references;
             std::string error; // non-empty: environment error, exit 2
     };
+
+    // True for a standard-library typeinfo or typeinfo-name symbol (unversioned std:: only); scanSymbols does not record it as a definition.
+    bool isStdTypeinfo(std::string_view name);
 
     // Runs `<nm> -g -A` over the objects in batches. Each object is attributed
     // to its source file, so a source compiled into several object libraries is
