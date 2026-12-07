@@ -701,6 +701,23 @@ exit 0
 stdout:
 surface "occlusion_probe" (JIT version)
 stderr:
+### slo painted_grey
+exit 0
+stdout:
+surface "painted_grey" (JIT version)
+	"Ka" "uniform float"
+		Default value: 1
+	"Kd" "uniform float"
+		Default value: .5
+	"Ks" "uniform float"
+		Default value: .5
+	"roughness" "uniform float"
+		Default value: .1
+	"specularcolor" "uniform color"
+		Default value: 1
+	"texturename" "uniform string"
+		Default value: ""
+stderr:
 ### slo paintedmatte
 exit 0
 stdout:

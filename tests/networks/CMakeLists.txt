@@ -10,7 +10,7 @@
 # Every test runs in its own working directory (build/tests/networks/work/<ctest name>): the images and scenes they write never collide
 # when ctest runs them in parallel. ORENDERHOME is the source root (no .orenderrc), SHADERS the networks shaders, then the build's
 # shipped shaders and the probes (OPENRENDER_TEST_SHADERPATH), DISPLAYS the file driver. The nodes and consumers live in
-# tests/networks/shaders and are build steps here: no shader is added to shaders/ or tests/shaders/probes (O-4), so the 137-shader checks
+# tests/networks/shaders and are build steps here: no shader is added to shaders/ or tests/shaders/probes (O-4), so the 138-shader checks
 # do not read this directory and their count and references are unchanged.
 
 set(NW_INCLUDES

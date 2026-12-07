@@ -8,6 +8,8 @@
 # warn heavily on read and orender exit non-zero at shutdown despite
 # rendering correctly, regardless of source format (confirmed with a
 # plain TIFF-sourced bake too); filed as a separate GitHub issue.
+# painted_grey (tests/shaders/probes) reads the one-channel texture as a float, so the sphere is grey (GitHub #297; RISpec 3.2 fills the channels a
+# one-channel texture lacks, so a colour read through paintedplastic would be red).
 version 3.03
 # spec 054 (the flip): pinned to per-hit camera hits: TextureTile_RenderByteIdentical compares the per-hit render byte for byte
 Option "shadingrate" "camerahits" ["hits"]
@@ -19,6 +21,6 @@ Translate 0 0 4
 WorldBegin
   LightSource "ambientlight" 1 "intensity" [0.3]
   LightSource "distantlight" 2 "intensity" [0.85] "from" [5 5 -5] "to" [0 0 0]
-  Surface "paintedplastic" "texturename" ["texture-png-source.tex"]
+  Surface "painted_grey" "texturename" ["texture-png-source.tex"]
   Sphere 1 -1 1 360
 WorldEnd

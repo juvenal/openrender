@@ -635,3 +635,34 @@ The writer's output of the scene (`build/tests/networks/work/Pattern_RibOutRende
 **Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034`, `-j2`): build (`s034-p8-lx-build`): exit 0, 0 warnings (`build/p8/linux-build.log`); `-L networks -j2` (`s034-p8-lx-t1`, `build/p8/linux-t1.log`): **169 of 169**, `Pattern_RibOutRender` passed (0.06 s). The known #45 `TextureTile_RenderByteIdentical` is outside `-L networks` and was not run.
 
 **Finding (filed as GitHub #298):** `CRibOut::RiOptionV` drops an `Option` it has no branch for (observed: `Option "shaderformat" "default" ["slo"]`), so a RIB written by the writer and rendered can differ from the original in the shader format (it reports `Unknown option` and writes nothing; seven option classes the renderer accepts are affected); outside this spec.
+
+## 19. Master sync (7a4e2c9c)
+
+Master `7a4e2c9c` (#297 texture lookups take a `fill`, the probe shader `painted_grey`, the 138-shader count and four re-captured texture-tile references; #282 bilinear intersectors accept 0 <= u, v <= 1, 64 `SharedEdge282_*` tests; the dragon geometry assets) was merged into this branch with `--no-ff --no-commit` and staged; the merge is not committed. The coordinator resolved `NEWS.md` as a date-ordered union and changed gotcha 52's "137-shader checks" to "138-shader checks" in `CLAUDE.md`.
+CLAUDE.md rules followed: the "Spec-kit agent rules" section of the worktree copy and of the main checkout's copy are identical. Every Mac job ran through `cpujob` (swap read as its own step first: free 996, 975, 570, 642 and 834 MB, gate 512 MB); logs in `build/sync/`.
+
+**The 137 to 138 check.** The lines this branch added since `e1d623b0` (`git diff e1d623b0 a2a241e3 -U0`, spec documents excluded) were searched for a count of 137. Two hits: the `CLAUDE.md` text of gotcha 52 (the coordinator's change already made it 138) and a comment in `tests/networks/CMakeLists.txt` line 13 ("so the 137-shader checks do not read this directory"). No test asserts either, and no test under `tests/networks` counts shaders (`Network_DocPaths` reads paths, not counts): the comment was **left unchanged** (the rule is to change a count only where a test asserts it). Other 137 mentions are in the spec's own documents (`spec.md`, `plan.md`, `research.md`, `tasks.md`, `contracts/`, this file's earlier sections) and are history, left as written; the identifiers `Compiler_Bytes137` and `Sloinfo_Output137` keep their names (master's own choice).
+
+**macOS** (`cpujob`, -j4, the sweep -j2):
+
+| Run | Result |
+|---|---|
+| build (`s034-sync-build`) | exit 0; only the pre-existing linker `ignoring duplicate libraries` lines |
+| everyday (`s034-sync-everyday`, one run, `CPUJOB_TIMEOUT=7200`) | **2713 of 2713** passed (298 s), one Skipped by design (`LibShader_Format_rslo_lower_minor`) |
+| determinism sweep (`s034-sync-sweep`, -j2) | **948 of 948** passed (650 s) |
+| `-L networks` (`s034-sync-networks`) | **169 of 169** |
+| byte oracle (`s034-sync-oracle`: `oracle.py --check start-034 --case A --scenes oracle/start-scenes.txt --jobs 2`, `build/sync/oracle-chk.log`) | 1038 renders, **13 differing, not 0** (below) |
+
+**The oracle's 13 scenes.** The record `start-034-macos.json` is the tree of `e1d623b0` (taken before this spec had code); it was not re-taken on `7a4e2c9c`, because no build of master `7a4e2c9c` exists on this machine (the main checkout's build predates it) and the build of a second tree was not asked for. The 13 scenes that differ are `subdiv-hierarchical-override-photon` and the twelve `volume-csg-fragment{,-none}-{raytrace,reyes,zbuffer}{,-slo}`. They are exactly the scenes that master's own commit for #282 (`97137064`) lists as the ones its change moves ("volume-csg-fragment and volume-csg-fragment-none (three hiders, .rslo and .slo) and subdiv-hierarchical-override-photon"); the same 13 scenes were byte-identical to the record at `a2a241e3`, the branch before the merge (section 17's T094: 1038, 0 differing). The other 1025 scenes are byte-identical. That the 13 are #282's and not this spec's is therefore inferred (same set, identical before the merge), not measured against a master baseline.
+
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `openrender-034` only, remote `cpujob -j2`; `sync_linux.sh`: 6382 files synced and verified; `df -h /home` 6.2 GB free before and after every job, `build/sync-lx-free.txt` on the host). The first two attempts to drive the jobs over one long ssh connection were cut by the network (`Read from remote host ... Operation timed out`) while the job waited in the host's queue behind other specs; the chain then ran detached on the host (`build/sync-remote-chain.sh`, the same commands), logs `build/sync/lx-*.log` on the host.
+
+| Run | Result |
+|---|---|
+| build | exit 0, 0 warnings |
+| everyday (`s034-sync-lx-every`, -j2) | **2714 tests, 1 failure**: `TextureTile_RenderByteIdentical` (the known GitHub #45); 2713 passed |
+| determinism sweep (-j2) | **948 of 948** passed (1605 s) |
+| byte oracle (`start-034-linux.json`, `oracle/start-scenes-linux.txt`) | 1038 renders, **23 differing**: the 13 of macOS plus ten `subdiv-*` raytrace and photon scenes (`subdiv-facevarying-seam-{photon,raytrace}`, `subdiv-hierarchical-override-invalid-raytrace`, `subdiv-hierarchical-tag-override-precedence-raytrace`, `subdiv-new-tags-{badvalue-raytrace,photon,raytrace,with-hole-raytrace}`, `subdiv-tag-facevaryinginterpolateboundary-raytrace`, `subdiv-tag-facevaryingpropagatecorners-raytrace`) |
+
+The ten extra Linux scenes are all raytrace or photon renders of subdivision surfaces, whose quads go through the quad tessellation intersector that #282 changed (its message names subdivision among the users of that solve); as on macOS the set is inferred, not measured, and no Linux baseline of master was taken (only `openrender-034` may be used on the host). `-L networks` on Linux is inside the everyday run (no failure). #122 did not recur, so no re-run was needed.
+No threshold was widened, no test disabled, no reference changed, nothing committed; `MERGE_HEAD` untouched.

@@ -107,7 +107,7 @@ objects keep their bytes.
 just produced, in the terms of spec 033's `ShaderMetadata` (`src/libshader/include/openrender/ShaderMetadata.h`, which
 stays internal) and filled per format exactly as that format's reader fills it: the typed defaults of a `.rslo`
 parameter are the values the inspection parser reads back from the default text, and a `.slo` keeps the default text and
-the used-parameters mask. `Compiler_MetadataEqualsReader` compares the 137 shaders in each format, and two synthetic
+the used-parameters mask. `Compiler_MetadataEqualsReader` compares the 138 shaders in each format, and two synthetic
 shaders that cover every parameter form, field by field and bit for bit; `Compiler_MetadataMirror` fails when the C
 structures and the internal ones drift (`src/libshader/compiler/public/metadata-mirror.txt` maps every member). The
 library does not link `libRSLInfo`.
@@ -148,7 +148,7 @@ error. A source with preprocessor errors and parse errors exits 2.
 
 ## Tests
 
-`ctest -L rslcompile` (the characterisation of `oshader`'s output, the bytes of the 137 shaders in both formats, the
+`ctest -L rslcompile` (the characterisation of `oshader`'s output, the bytes of the 138 shaders in both formats, the
 API contract, concurrency, detection, metadata, the package consumer and this page's paths) and
 `ctest -L '^rslcompile-package$'` (opt-in: the consumer from a second, scratch tree configured with the layout opposite
 to the build tree's). See `specs/043-compiler-library/validation.md` for the figures.

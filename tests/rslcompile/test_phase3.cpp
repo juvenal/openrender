@@ -1,7 +1,7 @@
 // Spec 043 Phase 3: the tests of the library against the public interface only (RSLCompile.h), linked against libRSLCompile. One program,
 // one mode per ctest entry; every path comes in as --key=value (tests/rslcompile/CMakeLists.txt).
 //
-//   bytes137      Compiler_Bytes137         SC-001, FR-010, FR-020: 137 shaders and the two shadeop probes, every format the build offers,
+//   bytes137      Compiler_Bytes137         SC-001, FR-010, FR-020: 138 shaders and the two shadeop probes, every format the build offers,
 //                                           four routes (path to memory, memory to memory, path to path, memory to path); each equals the
 //                                           object the unchanged oshader built, the checked-in reference and the platform's sha256 line
 //   samename      Compiler_SameBytesAnyName FR-021: one source under two logical names and in two directories: identical objects, no name in them
@@ -259,7 +259,7 @@ namespace {
         return orRslcCapabilities(&c) == OR_STATUS_OK && (c.formats & (1u << OR_RSLC_FORMAT_SLO)) != 0;
     }
 
-    // The 137 shaders: the shipped library (--shaders, --objects) and the test-only shaders moved out of it by GitHub #290
+    // The 138 shaders: the shipped library (--shaders, --objects) and the test-only shaders moved out of it by GitHub #290
     // (--test-shaders, --test-objects; optional). A name is in one of the two directories.
     bool isTestShader(const std::string &n) {
         if (args.find("test-shaders") == args.end())
@@ -315,7 +315,7 @@ namespace {
         if (offersSlo())
             formats.push_back(OR_RSLC_FORMAT_SLO);
         const auto names = shaderNames();
-        EXPECT_MSG(names.size() == 137, "%zu shaders", names.size());
+        EXPECT_MSG(names.size() == 138, "%zu shaders", names.size());
         size_t compared = 0;
         const std::string work = "bytes-work";
         mkdir(work.c_str(), 0777);
