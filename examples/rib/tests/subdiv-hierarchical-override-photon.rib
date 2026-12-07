@@ -6,8 +6,10 @@ version 3.03
 # tracePhoton() dispatch, same rationale as subdiv-facevarying-seam-photon.rib
 # (T065) -- see that file's header comment for the two-pass structure
 # explanation. Frame 2 is a byte-for-byte copy of
-# subdiv-hierarchical-override-raytrace.rib's raytrace pass, so this test
-# reuses that scene's reference TIFF.
+# subdiv-hierarchical-override-raytrace.rib's raytrace pass; this test
+# compares with its own reference TIFF (subdiv-hierarchical-override-photon.tif,
+# rendered with GitHub #282's closed edge acceptance: one sample ray of this
+# frame lies exactly on a tessellation edge).
 FrameBegin 1
   Hider "photon" "int emit" [2000]
   Projection "perspective" "fov" 45

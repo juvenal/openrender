@@ -269,3 +269,6 @@ set_tests_properties(TextureSystem_StreamCursor PROPERTIES
 
 # Spec 060, Phase 8 (T119): one family per kind (GitHub #104)
 add_texture_system_test(TextureSystem_FamiliesByKind test_texture_system_families test_texture_system_families.cpp ENABLED)
+
+# TextureSystem_OneChannelPixel (GitHub #297): a one-channel tiled texture's pixel lookup reads no more than its one sample per pixel
+add_texture_system_test(TextureSystem_OneChannelPixel test_texture_system_one_channel test_texture_system_one_channel.cpp ENABLED)

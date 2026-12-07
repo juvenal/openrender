@@ -110,17 +110,17 @@ as a **build** step. The tracked `shaders/` tree holds only `.sl` sources and
 `includes/`; compiled objects never land next to them. `cmake --install` copies
 the build-tree objects into the deploy tree — it no longer compiles anything.
 
-**`shaders/` is the shipped library only; test shaders go in `tests/shaders/probes/` (GitHub #290).** The 78 probes and
+**`shaders/` is the shipped library only; test shaders go in `tests/shaders/probes/` (GitHub #290).** The 79 probes and
 fixtures written for tests live there, are compiled the same way into `${CMAKE_BINARY_DIR}/tests/shaders/probes`
 (`OPENRENDER_PROBE_SHADER_DIR`, target `openrender_probe_shaders`) and are never installed. A test that renders sets
 `SHADERS=${OPENRENDER_TEST_SHADERPATH}` (the shipped build directory, then the probes), never the raw
 `${CMAKE_BINARY_DIR}/shaders`, or a probe silently fails to load. A suite's own shaders (`tests/visual/shaders`,
-`tests/arealight/shaders`, ...) are unchanged. The 137-shader checks read both directories, so "137" is 59 shipped + 78 test:
+`tests/arealight/shaders`, ...) are unchanged. The 138-shader checks read both directories, so "138" is 59 shipped + 79 test:
 a new `.sl` in either needs a reference for each check that globs them: `tests/shaders/references/<name>.rslo`
 (`ShaderCompilerImmutability`), the lines for its `.rslo` and `.slo` in `src/libshader/tests/reference/{macos,linux}/shaders.sha256`
 (`Shaders_BytesUnchanged`; captured on each platform with `check_shaders_bytes.cmake` and `-DRECAPTURE=ON`) and its
 `sloinfo` record in `tests/shaders/references/sloinfo137/` (`Sloinfo_Output137`, `ShaderMetadata_Shipped`), and the count
-of 137 in `Compiler_Bytes137`, `Compiler_Detection` and `Compiler_MetadataEqualsReader` moves with it.
+of 138 in `Compiler_Bytes137`, `Compiler_Detection`, `Compiler_MetadataEqualsReader`, `Sloinfo_Output137` and `ShaderMetadata_Shipped` moves with it.
 
 So `cmake --build && ctest -L visual` works from a clean clone, with no install
 step and no dependency on the gitignored `openrender/` deploy tree. Verified by
@@ -422,7 +422,7 @@ ctest --test-dir build -L closures                      # spec 035: the tree, th
 ctest --test-dir build -L closuremode                   # spec 035: closuremode as a statement and as state, the plan and the interim rules, the lighting gate, the area-light and photon cases, ClosureDet_* (59 tests)
 ctest --test-dir build -L bxdf                          # spec 035: Bxdf_Layout/Registry/Tree_*, the statement tests, Closure_Interim_IR026_*, Closure_Bxdf_* (37 tests)
 ctest --test-dir build -L cellshading -j4   # spec 054: the cell-shaded camera hits (CellSet_*, CellMap_*, CellTime_*, CellFoot_*, ReyesStrata_*, ZbufferTime0_Unchanged, ShadingTime_StaticDecision, AreaLightProbe_EmitterMotion-*-cells_*, Parity_*-cells, Cell_DocPaths)
-ctest --test-dir build -L rslcompile                    # spec 043: oshader's characterised output, the bytes of the 137 shaders, the API contract, concurrency, detection, metadata, the package consumer, Compiler_DocPaths
+ctest --test-dir build -L rslcompile                    # spec 043: oshader's characterised output, the bytes of the 138 shaders, the API contract, concurrency, detection, metadata, the package consumer, Compiler_DocPaths
 ctest --test-dir build -L '^rslcompile-package$'        # opt-in (configure with -DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON): the consumer from a scratch second tree with the layout opposite to the build tree's
 ctest --test-dir build -L link                          # spec 029: libRSLRuntime self-contained, the static consumer, no workaround text; `Link_RenameAliases`, `Link_InfoRuntimeNotCoLinked` (spec 033)
 ctest --test-dir build -L registry                      # spec 030: the hider and integrator registries (lookup, collisions, pair check and refusal, parameters, the frame abort paths, test-double hider)
@@ -1279,8 +1279,8 @@ not in the agent definitions.
    without the caller's lock (`Compiler_Concurrency`). Spec 044 rewrites the parser and removes the lock. **Every preprocessor `Error:` fails the compile** (RISpec 3.2 Appendix B.4, GitHub #206):
    `OR_STATUS_ERROR`, no object, `orRslcResultPreprocessErrors` counts them, and the parser still runs so every diagnostic is reported; `oshader` exits 2. RSL 2.0 is **detected, never compiled**:
    detection runs on the preprocessed text (`api/detect.cpp`: a struct definition, a class shader, a public or private method, a resizable local array) and a refusal is `OR_STATUS_UNSUPPORTED` with
-   a record of category `language`; a forced `-std=rsl2` gives the same status and the O-23 text; no language stamp is written into an RSL 1 object (`Compiler_Bytes137` pins the 137 shaders'
-   bytes in both formats). Compile-time metadata is the readers' view of the object just produced (`Compiler_MetadataEqualsReader`, 137 shaders x 2 formats and two synthetic ones, bit for bit). The
+   a record of category `language`; a forced `-std=rsl2` gives the same status and the O-23 text; no language stamp is written into an RSL 1 object (`Compiler_Bytes137` pins the 138 shaders'
+   bytes in both formats). Compile-time metadata is the readers' view of the object just produced (`Compiler_MetadataEqualsReader`, 138 shaders x 2 formats and two synthetic ones, bit for bit). The
    **static archive `libRSLCompile_static` is `.rslo` only** (no LLVM; `orRslcCapabilities` reports no `slo`) and links the shared `libRIBCommon` and `libRIBShadeop`; a name in an anonymous namespace that two
    translation units share (`SToken` in two files) made the macOS static co-link check count a symbol twice: give such helper types distinct names. The environment is `oshader`'s, not the library's
    (`SHADERS_INCLUDE`, `PPINC` and `OPENRENDER_DUMP_IR` are read in `src/oshader/oshader.cpp`). `oshader` exit codes: 0; 1 usage error or a preprocessor fatal error; 2 a preprocessor error; 3 a compile error
@@ -1417,7 +1417,7 @@ not in the agent definitions.
   accepts every Table 15.2 and `transmission()` parameter, ignores the call's `"bias"` (`Attribute "trace" "bias"` applies), and has a four-point form; `"shadow"` and `"sampleBase"` are deprecated (a warning once per shader) and `oshader` warns for a traced call outside `illuminance` in a non-light shader.
   A frame whose only time-carrying shaders call `shadow()`, `environment()`, `transmission()` or `visibility()` is static for shading (`CAttributes::timeGlobals`; `.slo` format 2.2.0 with the node `openrender.shader.timeglobals`); the `.rslo` and `.slo` of such shaders keep their bytes. The texture system keeps one family per kind (#104), `MakeShadow` reads the
   tiled TIFF a depth display bakes and a TIFF depth file under any name (#256, #265), a failed read writes nothing. `jit_pl_envshadow_probe` (re-captured) and `cl_gate_probe` call the traced form where it traces; #148 was verified fixed by `ba7a51ca`. `kRendererServicesVersion` stays 2.8.0. Moved references, one by one with approval: the trace
-  replay, `jit_pl_envshadow_probe`, `ShaderFormat_Precedence`'s format text and the test expectations named in the spec's validation. The determinism sweep is 995 entries (80 new). Filed and open: #271 (the `L`/`Cl`/`Ol` half), #279, #174, #172, #295, #297. See `specs/060-shadow-consistency/`.
+  replay, `jit_pl_envshadow_probe`, `ShaderFormat_Precedence`'s format text and the test expectations named in the spec's validation. The determinism sweep is 995 entries (80 new). Filed and open: #271 (the `L`/`Cl`/`Ol` half), #279, #174, #172, #295; #297 (the one-channel texture over-read behind the JitPL envshadow flake) was fixed on master and merged in. See `specs/060-shadow-consistency/`.
 - 059-light-globals-in-blocks: `L`, `Cl` and `Ol` in light blocks (a follow-up of #236): `Ol` is 1 before each light at the five run sites and is kept per light and seen on that light's `illuminance` pass
   (`CShadedLight::savedOl`; the parameter layout and every old `.slo` are untouched); an atmosphere starts with `L`, `Cl`, `Ol` at 0; `illuminance` runs in `Interior`, `Exterior` and `Atmosphere` shaders (an extension beyond RISpec 3.2, with
   `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` valid there, and `Du`, `Dv`, `Deriv` valid in lights); the interpreter's category-and-cone `illuminance` honours its category. The compiler refuses a misplaced

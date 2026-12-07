@@ -1,5 +1,5 @@
 // Compiler_MetadataEqualsReader (spec 043, FR-022, SC-005, tasks.md T105): the metadata the library reports at compile time equals what
-// spec 033's reader (describeShaderFile, libRSLInfo) finds in the object the same compile produced, field for field, for each of the 137 shipped
+// spec 033's reader (describeShaderFile, libRSLInfo) finds in the object the same compile produced, field for field, for each of the 138 shipped
 // shaders in each format the build offers. One program linking libRSLCompile and libRSLInfo (FR-026 allows it: the parsers' prefixes differ).
 //
 // The typed defaults are compared bit for bit; a failed compile has OR_RSLC_METADATA_NO_SHADER and nothing half filled.
@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
         }
     const std::string shaders = arg("shaders"), includes = arg("includes"), work = arg("work");
     mkdir(work.c_str(), 0777);
-    // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 137 together
+    // the shipped library and the test-only shaders moved out of it (GitHub #290: --test-shaders, optional), 138 together
     std::vector<std::string> corpus = {shaders};
     if (args.find("test-shaders") != args.end())
         corpus.push_back(arg("test-shaders"));
@@ -122,8 +122,8 @@ int main(int argc, char **argv) {
             closedir(d);
         }
     std::sort(names.begin(), names.end());
-    if (names.size() != 137) {
-        fprintf(stderr, "%zu shaders under %s and --test-shaders (expected 137)\n", names.size(), shaders.c_str());
+    if (names.size() != 138) {
+        fprintf(stderr, "%zu shaders under %s and --test-shaders (expected 138)\n", names.size(), shaders.c_str());
         return 2;
     }
 

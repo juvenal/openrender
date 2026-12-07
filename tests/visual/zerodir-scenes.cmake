@@ -52,7 +52,8 @@ set(_z_poly_y "Polygon \"P\" [-3 1 -3  -3 1 3  3 1 3  3 1 -3]")
 set(_z_poly_z "Polygon \"P\" [-3 -3 1  3 -3 1  3 3 1  -3 3 1]")
 set(_z_bilinear_x "Patch \"bilinear\" \"P\" [1 -3 -3  1 3 -3  1 -3 3  1 3 3]")
 # the z range is off centre (-2.9 to 3.1): the probe's ray runs at z = 0, and a ray exactly on a seam between two tessellated
-# quads is rejected by both (strict 0 < u, v < 1), which is a different defect from this one
+# quads used to be rejected by both (strict 0 < u, v < 1), a different defect from this one (GitHub #282, fixed: SharedEdge282_*
+# pins it); the offset is kept so that this case keeps testing the zero z direction alone
 set(_z_bicubic_x "Patch \"bicubic\" \"P\" [1 -3 -2.9  1 -1 -2.9  1 1 -2.9  1 3 -2.9  1 -3 -0.9  1 -1 -0.9  1 1 -0.9  1 3 -0.9  1 -3 1.1  1 -1 1.1  1 1 1.1  1 3 1.1  1 -3 3.1  1 -1 3.1  1 1 3.1  1 3 3.1]")
 
 # case: name | sheet | dx | dy | dz | mode | opacity | want

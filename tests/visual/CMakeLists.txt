@@ -2230,7 +2230,7 @@ add_visual_test(subdiv-new-tags-photon
 add_visual_test(subdiv-hierarchical-override-photon
     examples/rib/tests/subdiv-hierarchical-override-photon.rib
     subdiv-hierarchical-override-photon.tif
-    subdiv-hierarchical-override-raytrace.tif  1)
+    subdiv-hierarchical-override-photon.tif  1)
 
 add_visual_test(subdiv-loop-photon
     examples/rib/tests/subdiv-loop-photon.rib
@@ -4519,6 +4519,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/dlo-uv-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/implicit-hit-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/visibility-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/zerodir-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/shared-edge-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/light-globals-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/probe-maxdepth-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/small-scale-scenes.cmake)

@@ -448,7 +448,7 @@ Full implementation of `RiImager` per RI Spec 3.2. The imager executes per pixel
 longer the process), and the library reads no environment variable: `oshader` itself reads `SHADERS_INCLUDE`, `PPINC`
 and `OPENRENDER_DUMP_IR` and passes the result as options. What `oshader` prints, and the objects it writes, are
 unchanged for every source with no preprocessor error (the output of 40-odd invocations is characterised by
-`Oshader_Transcript`, the bytes of the 137 shaders in each format by `Compiler_Bytes137`).
+`Oshader_Transcript`, the bytes of the 138 shaders in each format by `Compiler_Bytes137`).
 
 Changes a user of `oshader` sees:
 
