@@ -441,6 +441,7 @@ CGatherBundle::CGatherBundle(CShadingContext &c) : CSegmentBundle(c) {
     remainingSamples = 0;
     numSamples = 0;
     uniformDist = FALSE;
+    skipped = false;
     raysBase = nullptr;
     raysStorage = nullptr;
 }
