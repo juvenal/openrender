@@ -359,12 +359,14 @@ static void testFixture(CHookProbeContext *probe, const char *oshaderBin, const 
     EXPECT_TRUE(sameState(offR, offJ));
 
     if (fx.isSolar0) {
-        // solar() sets L = Ps for every active point
-        static const float Ps[kNumPoints][3] = {{-1.5f, 0, 0}, {-0.5f, 0, 0}, {0.5f, 0, 0}, {1.5f, 0, 3}};
+        // solar() with no arguments is a cone of PI (spec 060, FR-009, contracts/solar.md rule 4): L is the receiver's head-on direction, -normalize(Ns) = (0, 0, -1)
+        // here, as long as the world bound's diagonal, which is 1 for the empty bound of this context (no renderer is installed). It used to be L = Ps.
+        // Maintainer-approved change of this expectation, 2026-12-05.
+        const float want[3] = {0, 0, -1};
         bool rsloOk = true, sloOk = true;
         for (int i = 0; i < kNumPoints; i++) {
-            rsloOk = rsloOk && sameVec(&offR.L[3 * i], Ps[i]);
-            sloOk = sloOk && sameVec(&offJ.L[3 * i], Ps[i]);
+            rsloOk = rsloOk && sameVec(&offR.L[3 * i], want);
+            sloOk = sloOk && sameVec(&offJ.L[3 * i], want);
         }
         EXPECT_TRUE(rsloOk);
         EXPECT_TRUE(sloOk);

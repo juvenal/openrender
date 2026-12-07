@@ -1704,10 +1704,11 @@ class CShadow : public CEnvironment {
                 float s = tmp[0] / tmp[3];
                 float t = tmp[1] / tmp[3];
 
-                if (opt.blur > 0) {
-                    s += opt.blur * (r[2] - 0.5f);
-                    t += opt.blur * (r[3] - 0.5f);
-                }
+                // The blur of each direction (spec 060, FR-012): "sblur" and "tblur" of the call, else the value of "blur"; the draws r[2] and r[3] are taken either way
+                if (opt.sblur > 0)
+                    s += opt.sblur * (r[2] - 0.5f);
+                if (opt.tblur > 0)
+                    t += opt.tblur * (r[3] - 0.5f);
 
                 if ((s < 0) || (s > 1) || (t < 0) || (t > 1)) {
                     continue;
@@ -1883,10 +1884,10 @@ class CDeepShadow : public CEnvironment {
                 s = tmp[0] / tmp[3];
                 t = tmp[1] / tmp[3];
 
-                if (opt.blur > 0) {
-                    s += opt.blur * (r[2] - 0.5f);
-                    t += opt.blur * (r[3] - 0.5f);
-                }
+                if (opt.sblur > 0)
+                    s += opt.sblur * (r[2] - 0.5f);
+                if (opt.tblur > 0)
+                    t += opt.tblur * (r[3] - 0.5f);
 
                 if ((s < 0) || (s >= 1) || (t < 0) || (t >= 1)) {
                     continue;

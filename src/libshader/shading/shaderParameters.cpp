@@ -63,6 +63,32 @@ namespace libshader {
         return used;
     }
 
+    // Spec 060: the same walk as usedShaderParameters(), over each shader's timeGlobals() (the time bits its own reads of the globals
+    // gave), so a Bxdf's substitute surface stands in for the surface here as it does there
+    unsigned int shaderTimeGlobals(const CAttributes &attributes) {
+        unsigned int bits = 0;
+
+        const openrender::shading::CBxdfInstance *bxdf = attributes.governingMaterial() == EMaterialBinding::Bxdf ? openrender::shading::bxdfInstanceOf(attributes.bxdf()) : nullptr;
+        CShaderInstance *surface = bxdf != nullptr ? openrender::shading::interimSurfaceFor(*bxdf) : shaderInstanceOf(attributes.surface());
+
+        if (attributes.displacement())
+            bits |= shaderInstanceOf(attributes.displacement())->timeGlobals();
+        if (surface != nullptr)
+            bits |= surface->timeGlobals();
+        if (attributes.atmosphere())
+            bits |= shaderInstanceOf(attributes.atmosphere())->timeGlobals();
+        if (attributes.interior())
+            bits |= shaderInstanceOf(attributes.interior())->timeGlobals();
+        if (attributes.exterior())
+            bits |= shaderInstanceOf(attributes.exterior())->timeGlobals();
+
+        for (const CActiveLight *cLight = attributes.lightSources; cLight != NULL; cLight = cLight->next) {
+            bits |= lightInstanceOf(*cLight)->timeGlobals();
+        }
+
+        return bits;
+    }
+
     CVariable *findShaderParameter(const CAttributes &attributes, const char *name) {
         CVariable *cParameter;
 
@@ -92,7 +118,7 @@ namespace libshader {
     }
 
     const SShaderParameterHooks &shaderParameterHooks() {
-        static const SShaderParameterHooks hooks = {&usedShaderParameters, &findShaderParameter};
+        static const SShaderParameterHooks hooks = {&usedShaderParameters, &findShaderParameter, &shaderTimeGlobals};
         return hooks;
     }
 

@@ -1133,6 +1133,8 @@ void CScriptContext::construct(int s) {
     addBuiltInFunction("environment", "f=SFv!", 0);
     addBuiltInFunction("shadow", "f=SFp!", 0);
     addBuiltInFunction("shadow", "c=SFp!", 0);
+    addBuiltInFunction("shadow", "f=SFpppp!", 0); // the four-point form (spec 060, FR-017): the region's four corners, or the origin's centroid and extent
+    addBuiltInFunction("shadow", "c=SFpppp!", 0);
     addBuiltInFunction("photonmap", "c=Spn!", 0);
     addBuiltInFunction("photonmap", "c=Sp!", 0);
     addBuiltInFunction("indirectdiffuse", "c=pnf!", 0);
@@ -1892,6 +1894,29 @@ void CScriptContext::errorAt(const CSourceLocation &where, const char *mes, ...)
     sourceFile = const_cast<char *>(where.file.c_str());
     lineNo = where.line;
     error("%s", text);
+    sourceFile = savedFile;
+    lineNo = savedLine;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	warningAt(const CSourceLocation &,char *,...)
+// Description			:	Print a warning at a recorded position instead of the lexer's
+// Return Value			:
+// Comments				:	As errorAt(): a check made at code generation reports where the source is, not where the lexer stands. The compile succeeds
+void CScriptContext::warningAt(const CSourceLocation &where, const char *mes, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, mes);
+    vsnprintf(text, sizeof(text), mes, args);
+    va_end(args);
+
+    char *savedFile = sourceFile;
+    const int savedLine = lineNo;
+
+    sourceFile = const_cast<char *>(where.file.c_str());
+    lineNo = where.line;
+    warning("%s", text);
     sourceFile = savedFile;
     lineNo = savedLine;
 }

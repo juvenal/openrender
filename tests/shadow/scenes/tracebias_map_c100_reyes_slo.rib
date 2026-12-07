@@ -1,0 +1,40 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+FrameBegin 1
+  Format 64 64 1
+  PixelSamples 1 1
+  PixelFilter "box" 1 1
+  Display "tracebias_map_c100_reyes_slo_map.tif" "zfile" "z"
+  Projection "perspective" "fov" 90
+  Clipping 0.1 100
+  Translate 0 0 3
+  WorldBegin
+  AttributeBegin
+    Surface "matte"
+    Translate 0 0 -1.5
+    Disk 0 30 360
+  AttributeEnd
+  WorldEnd
+FrameEnd
+MakeShadow "tracebias_map_c100_reyes_slo_map.tif" "tracebias_map_c100_reyes_slo_map.sm"
+FrameBegin 2
+Hider "reyes" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["slo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "tracebias_map_c100_reyes_slo.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+    LightSource "shadow_flat_point" 1 "point from" [0 0 -3]
+    Surface "shadow_bias_probe" "string map" ["tracebias_map_c100_reyes_slo_map.sm"] "float cbias" [100]
+    Disk 0 3 360
+  AttributeEnd
+WorldEnd
+FrameEnd

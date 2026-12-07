@@ -23,6 +23,8 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include "imageInputTiff.h"
+
+#include <vector>
 #include "common/diagnostics.h"
 
 #include <stddef.h> // ensure NULL is defined before libtiff
@@ -132,6 +134,43 @@ bool CTiffImageInput::readImage(void *dest) {
         pixelSize = ns * sizeof(float);
 
     unsigned char *data = (unsigned char *)dest;
+
+    if (TIFFIsTiled(handle)) {
+        // A tiled TIFF (what a "shadow" or "zfile" display's baked map is, GitHub #256) is read tile by tile and copied into the scanline layout; a tile that
+        // overhangs the right or the bottom edge keeps only the part inside the image
+        uint32_t tileWidth = 0, tileHeight = 0;
+        TIFFGetField(handle, TIFFTAG_TILEWIDTH, &tileWidth);
+        TIFFGetField(handle, TIFFTAG_TILELENGTH, &tileHeight);
+        if (tileWidth == 0 || tileHeight == 0) {
+            error(CODE_SYSTEM, "Failed to read tile size\n");
+            return false;
+        }
+
+        uint16_t planarConfig = PLANARCONFIG_CONTIG;
+        TIFFGetFieldDefaulted(handle, TIFFTAG_PLANARCONFIG, &planarConfig);
+        if (planarConfig != PLANARCONFIG_CONTIG && ns > 1) {
+            error(CODE_SYSTEM, "Failed to read a tiled image with separate sample planes\n");
+            return false;
+        }
+
+        std::vector<unsigned char> tile((size_t)TIFFTileSize(handle));
+        const size_t rowBytes = (size_t)pixelSize * w;
+        for (uint32_t y = 0; y < h; y += tileHeight) {
+            for (uint32_t x = 0; x < w; x += tileWidth) {
+                if (TIFFReadTile(handle, tile.data(), x, y, 0, 0) < 0) {
+                    error(CODE_SYSTEM, "Failed to read tile at %u, %u\n", x, y);
+                    return false;
+                }
+
+                const uint32_t columns = (x + tileWidth <= w) ? tileWidth : w - x;
+                const uint32_t rows = (y + tileHeight <= h) ? tileHeight : h - y;
+                for (uint32_t row = 0; row < rows; row++)
+                    memcpy(&data[(size_t)(y + row) * rowBytes + (size_t)x * pixelSize], &tile[(size_t)row * tileWidth * pixelSize], (size_t)columns * pixelSize);
+            }
+        }
+
+        return true;
+    }
 
     for (int i = 0; i < (int)h; i++) {
         if (TIFFReadScanline(handle, &data[i * pixelSize * w], i, 0) < 0) {

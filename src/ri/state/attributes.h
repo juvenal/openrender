@@ -157,6 +157,7 @@ class CAttributes : public CRefCounter {
         CPatternTable patterns; // Scoped pattern-node table (shared copy-on-write between clones)
 
         unsigned int usedParameters; // The set of used parameters that the shaders need
+        unsigned int timeGlobals;    // The part of its time bits (time, dtime, dPdtime) that the shaders read as globals (spec 060, US5)
 
         vector surfaceColor; // Default surface color and opacity
         vector surfaceOpacity;

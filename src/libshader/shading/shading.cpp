@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include <atomic>
+#include <cmath>
 #include <math.h>
 #include <new>
 #include <stdarg.h>
@@ -43,6 +44,7 @@
 #include "common/random.h"
 #include "ri_config.h"
 #include "shaderPl.h"
+#include "shadowRay.h"
 #include "shaderPayload.h"
 #include "shaderGroup.h"
 #include "rslOps.h" // libshader::concatStrings/formatStrings
@@ -817,8 +819,11 @@ TextureOpt CShadingContext::textureOptions() const {
     opt.fill = sc.textureParams.fill;
     opt.samples = sc.textureParams.samples;
     opt.traceSamples = sc.traceParams.samples;
-    opt.bias = sc.traceParams.bias;
+    // A shadow() call's own "bias" (spec 060, FR-014) when it gave one; every other lookup, as before, takes the trace bias of its list ("bias" of environment())
+    opt.bias = std::isnan(sc.textureParams.bias) ? sc.traceParams.bias : sc.textureParams.bias;
     opt.stream = {sampling.backend, drawCursor, drawCursorDim};
+    opt.sblur = sc.textureParams.sblur >= 0 ? sc.textureParams.sblur : sc.textureParams.blur;
+    opt.tblur = sc.textureParams.tblur >= 0 ? sc.textureParams.tblur : sc.textureParams.blur;
     return opt;
 }
 
@@ -2378,6 +2383,7 @@ void CShadingContext::callAmbient(float *result) {
             ss->alights->savedState[1] = (float *)ralloc(3 * sizeof(float) * n, threadMemory);
             ss->alights->savedState[0] = NULL;
             ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
+            ss->alights->distant = false; // never a currentLight (spec 060); ralloc does not zero
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2599,6 +2605,7 @@ void CShadingContext::prepareAmbient() {
             ss->alights->savedState[1] = (float *)ralloc(3 * sizeof(float) * ss->numVertices, threadMemory);
             ss->alights->savedState[0] = NULL;
             ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
+            ss->alights->distant = false; // never a currentLight (spec 060); ralloc does not zero
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2833,6 +2840,7 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
         memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
+        cLight->distant = false; // spec 060: the end of illuminate; fresh and recycled entries alike
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
         // Copy -L into savedState[0] (mirrors interpreter: mulvf(Lsave, L, -1))
         const float *L = ss->varying[VARIABLE_L];
@@ -2862,7 +2870,7 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
 // -----------------------------------------------------------------------
 // CShadingContext::jitSolarBegin
 // Mirrors SOLAR2EXPR_PRE for the JIT directional-light path.
-// Sets L = Nf * worldRadius for each active vertex, then gates vertices
+// Sets L for each active vertex (libshader::solarVector, spec 060: the length rule for angle 0, the cone otherwise), then gates vertices
 // where Ns·L > -costheta*|L| (back-facing relative to the light direction).
 void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf, int st, int *tags, int n, int *numActive, int *numPassive) {
     CShadingState *ss = currentShadingState;
@@ -2876,13 +2884,8 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
         return;
     }
 
-    const float *bmin = rendererWorldBmin();
-    const float *bmax = rendererWorldBmax();
-    float worldRadius = 1.f;
-    if (bmin && bmax) {
-        float R[3] = {bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]};
-        worldRadius = R[0] * R[0] + R[1] * R[1] + R[2] * R[2];
-    }
+    // spec 060: L by the length rule and the cone precedence of solarCone.h (the angle is read per point), the same helper as the interpreter's
+    const libshader::SolarWorld world = libshader::solarWorld(rendererWorldBmin(), rendererWorldBmax());
 
     float *L = ss->varying[VARIABLE_L];
     const float *Ns = ss->Ns;
@@ -2893,10 +2896,7 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
             (*tags)++;
         }
         else {
-            const float *nfi = Nf + sf * i;
-            L[0] = nfi[0] * worldRadius;
-            L[1] = nfi[1] * worldRadius;
-            L[2] = nfi[2] * worldRadius;
+            libshader::solarVector(Nf + sf * i, *(thetaf + st * i), Ns, *costheta, world, L);
             const float lLen = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
             const float dot = Ns[0] * L[0] + Ns[1] * L[1] + Ns[2] * L[2];
             if (dot > -(*costheta) * lLen) {
@@ -2926,17 +2926,19 @@ void CShadingContext::jitSolar0Begin(int *tags, int n, int *numActive, int * /*n
         return;
     }
 
-    const float *Ps = ss->varying[VARIABLE_PS];
+    // spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before
+    const libshader::SolarWorld world = libshader::solarWorld(rendererWorldBmin(), rendererWorldBmax());
+    const float noNs[3] = {0.f, 0.f, 0.f};
+    const float *Ns = ss->Ns;
+    const float *costheta = ss->costheta;
     float *L = ss->varying[VARIABLE_L];
 
-    for (int i = 0; i < n; ++i, ++tags, L += 3, Ps += 3) {
+    for (int i = 0; i < n; ++i, ++tags, L += 3, Ns += 3) {
         if (*tags) {
             (*tags)++;
         }
         else {
-            L[0] = Ps[0];
-            L[1] = Ps[1];
-            L[2] = Ps[2];
+            libshader::solarVector(nullptr, 0.f, costheta ? Ns : noNs, costheta ? costheta[i] : 0.f, world, L);
         }
     }
 }
@@ -2987,6 +2989,7 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
         memcpy(cLight->lightTags, ss->tags, sizeof(int) * numVertices);
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
         memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
+        cLight->distant = true; // spec 060: the end of solar; fresh and recycled entries alike
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
 
         // Save -normalize(L) into savedState[0] for active vertices (mirrors SOLAREND_PRE)
@@ -2994,18 +2997,8 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
         float *Ls = cLight->savedState[0];
         const int *lt = cLight->lightTags;
         for (int i = 0; i < numVertices; ++i, L += 3, Ls += 3, ++lt) {
-            if (*lt == 0) {
-                Ls[0] = -L[0];
-                Ls[1] = -L[1];
-                Ls[2] = -L[2];
-                const float lenSq = Ls[0] * Ls[0] + Ls[1] * Ls[1] + Ls[2] * Ls[2];
-                if (lenSq > 0.f) {
-                    const float inv = 1.f / sqrtf(lenSq);
-                    Ls[0] *= inv;
-                    Ls[1] *= inv;
-                    Ls[2] *= inv;
-                }
-            }
+            if (*lt == 0)
+                libshader::solarSaveJit(L, Ls);
         }
     }
 
@@ -3631,31 +3624,18 @@ void CShadingContext::jitTexture(float *dst, int sd, const char *name, bool colo
     }
 }
 
-bool CShadingContext::shadowLightState() {
-    const CShadingState *ss = currentShadingState;
-    if (ss != nullptr) {
-        if (ss->currentLight != nullptr)
-            return true; // inside a surface's illuminance loop: L is the loop's light
-        const CShaderInstance *running = ss->currentShaderInstance;
-        const CShader *description = running != nullptr ? running->shaderDescription() : nullptr;
-        if (description != nullptr && description->type == SL_LIGHTSOURCE)
-            return true; // inside a light: the photon hider runs lights outside iterateLights, so the shader's type is the test
-    }
-    static std::atomic<bool> s_warned{false};
-    if (!s_warned.exchange(true))
-        warning(CODE_BADTOKEN, "shadow(\"raytrace\") outside a light shader and outside illuminance has no light direction: it returns 0 (not shadowed)\n");
-    return false;
-}
-
 void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                                      const TJitParamList &pl, uint32_t callSite) {
     if (!name)
         return;
-    CEnvironmentLookup *lookup = jitParameterList<CEnvironmentLookup>(pl, callSite);
+    // shadow() has its own list (spec 060): "sblur", "tblur", and a "bias" that is the map's depth bias and never a traced ray's
+    CEnvironmentLookup *lookup = shadow ? static_cast<CEnvironmentLookup *>(jitParameterList<CShadowLookup>(pl, callSite)) : jitParameterList<CEnvironmentLookup>(pl, callSite);
     CShadingScratch *scratch = &(currentShadingState->scratch);
 
     // Traced when it names "raytrace" or this shader's own kind, decided by the name alone as the interpreter does
     const bool traced = (strcmp(name, "raytrace") == 0) || (strcmp(name, shadow ? "shadow" : "reflection") == 0);
+    if (traced && shadow && strcmp(name, "shadow") == 0)
+        libshader::warnDeprecatedShadowName(currentShadingState); // the old name still traces (spec 060, FR-019)
     TextureHandle *tex = nullptr;
     CTextureSystem *texSys = nullptr;
     TexturePerthread *texPt = nullptr;
@@ -3677,7 +3657,6 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
     const float *du = varying[VARIABLE_DU];
     const float *dv = varying[VARIABLE_DV];
     const float *time = varying[VARIABLE_TIME];
-    const float *L = varying[VARIABLE_L];
     const float swidth = (scratch->textureParams.width == 0 ? scratch->textureParams.swidth : scratch->textureParams.width);
     const float twidth = (scratch->textureParams.width == 0 ? scratch->textureParams.twidth : scratch->textureParams.width);
     scratch->textureParams.filter = lookup->filter;
@@ -3693,36 +3672,35 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
         memset(dDdu, 0, numVertices * 6 * sizeof(float));
     }
 
-    // A traced shadow() with no light to trace toward answers 0 and builds no ray, reads no L (GitHub #236)
-    if (traced && shadow && !shadowLightState()) {
-        for (int v = 0; v < numRealVertices; ++v) {
-            if (tags && tags[v])
-                continue;
-            float *res = JIT_IDX(dst, sd, v);
-            res[0] = 0.0f;
-            if (color)
-                res[1] = res[2] = 0.0f;
-        }
-        return;
-    }
-
+    // A traced shadow() takes its far end from the light it is called under (spec 060, libshader::shadowEndpoints): the light's own position seen from a
+    // light (Ps - L) and from a surface's or volume's illuminance pass (Ps + L, Ps + L * D_w for a distant light), the grid derivatives of that far end for
+    // the footprint. With no light to trace toward it answers 0 and builds no ray, reads no L (GitHub #236)
     CTraceLocation *raysBase = nullptr;
     CTraceLocation *rays = nullptr;
     int numRays = 0;
-    float *shadowDPdu = nullptr, *shadowDPdv = nullptr;
-    if (traced) {
-        raysBase = rays = (CTraceLocation *)ralloc(numVertices * sizeof(CTraceLocation), threadMemory);
-        if (shadow) {
-            // shadow() traces from the point toward the light: the derivatives of D - L (SHADOWEXPR_PRE)
-            float *tmp = (float *)ralloc(numVertices * sizeof(float) * 9, threadMemory);
-            shadowDPdu = tmp + numVertices * 3;
-            shadowDPdv = shadowDPdu + numVertices * 3;
-            for (int v = 0; v < numVertices; ++v)
-                subvv(tmp + v * 3, JIT_IDX(D, sD, v), L + v * 3);
-            duVector(shadowDPdu, tmp);
-            dvVector(shadowDPdv, tmp);
+    float *shadowFar = nullptr, *shadowDPdu = nullptr, *shadowDPdv = nullptr;
+    if (traced && shadow) {
+        float *tmp = (float *)ralloc(numVertices * sizeof(float) * 9, threadMemory);
+        shadowFar = tmp;
+        shadowDPdu = tmp + numVertices * 3;
+        shadowDPdv = shadowDPdu + numVertices * 3;
+        const libshader::GridDerivative gridDu{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->duVector(dest, src); }, this};
+        const libshader::GridDerivative gridDv{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->dvVector(dest, src); }, this};
+        if (libshader::shadowEndpoints(currentShadingState, libshader::worldDiagonal(rendererWorldBmin(), rendererWorldBmax()), shadowFar, shadowDPdu, shadowDPdv, gridDu, gridDv) ==
+            libshader::ShadowSide::None) {
+            for (int v = 0; v < numRealVertices; ++v) {
+                if (tags && tags[v])
+                    continue;
+                float *res = JIT_IDX(dst, sd, v);
+                res[0] = 0.0f;
+                if (color)
+                    res[1] = res[2] = 0.0f;
+            }
+            return;
         }
     }
+    if (traced)
+        raysBase = rays = (CTraceLocation *)ralloc(numVertices * sizeof(CTraceLocation), threadMemory);
 
     uint32_t *drawCounts = drawCounters(callSite);
     for (int v = 0; v < numRealVertices; ++v) {
@@ -3741,7 +3719,7 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
                 movvv(rays->sideN, (currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N]) + v * 3);
                 mulvf(rays->dPdu, dDdu + v * 3, du[v] * swidth);
                 mulvf(rays->dPdv, dDdv + v * 3, dv[v] * twidth);
-                subvv(rays->D, d, L + v * 3);
+                movvv(rays->D, shadowFar + v * 3);
                 mulvf(rays->dDdu, shadowDPdu + v * 3, du[v] * swidth);
                 mulvf(rays->dDdv, shadowDPdv + v * 3, dv[v] * twidth);
             }
@@ -3810,6 +3788,154 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
     }
 
     // The derivative-offset tail repeats each real vertex's result, as for the trace builtins
+    if (n > numRealVertices) {
+        const int comps = color ? 3 : 1;
+        for (int i = 0; i < numRealVertices; ++i) {
+            const float *src = JIT_IDX(dst, sd, i);
+            float *tailDu = JIT_IDX(dst, sd, numRealVertices + i);
+            float *tailDv = JIT_IDX(dst, sd, 2 * numRealVertices + i);
+            for (int k = 0; k < comps; ++k) {
+                tailDu[k] = src[k];
+                tailDv[k] = src[k];
+            }
+        }
+    }
+}
+
+// shadow() with four points under the JIT (spec 060, FR-017, decision 4): the interpreter's SHADOWEXPR4 (shaderFunctions.h) over the call site's TJitParamList. A
+// map takes the four points as the lookup's corners; a traced call starts at their centroid, with the extent of the points as its origin footprint, and takes its
+// far end, the far end's footprint and the side from the same libshader::shadowEndpoints as the one-point form, so a call outside every light answers 0 here too.
+void CShadingContext::jitShadow4(float *dst, int sd, const char *name, bool color, const float *const *P4, const int *sP4, int n, const int *tags, const TJitParamList &pl,
+                                 uint32_t callSite) {
+    if (!name)
+        return;
+    CShadowLookup *lookup = jitParameterList<CShadowLookup>(pl, callSite);
+    CShadingScratch *scratch = &(currentShadingState->scratch);
+
+    const bool traced = (strcmp(name, "raytrace") == 0) || (strcmp(name, "shadow") == 0);
+    if (traced && strcmp(name, "shadow") == 0)
+        libshader::warnDeprecatedShadowName(currentShadingState);
+    TextureHandle *tex = nullptr;
+    CTextureSystem *texSys = nullptr;
+    TexturePerthread *texPt = nullptr;
+    if (!traced) {
+        tex = lookup->map;
+        if (tex == nullptr)
+            lookup->map = tex = libshader::textureHandle(this, name, ETextureKind::Environment, "shadow");
+        texSys = libshader::textureSystemOf(this);
+        texPt = texSys ? texSys->perthread(thread) : nullptr;
+    }
+
+    const int numVertices = currentShadingState->numVertices;
+    const int numRealVertices = currentShadingState->numRealVertices;
+    const float *const *varying = currentShadingState->varying;
+    const float *du = varying[VARIABLE_DU];
+    const float *dv = varying[VARIABLE_DV];
+    const float *time = varying[VARIABLE_TIME];
+    const float swidth = (scratch->textureParams.width == 0 ? scratch->textureParams.swidth : scratch->textureParams.width);
+    const float twidth = (scratch->textureParams.width == 0 ? scratch->textureParams.twidth : scratch->textureParams.width);
+    scratch->textureParams.filter = lookup->filter;
+
+    CTraceLocation *raysBase = nullptr;
+    CTraceLocation *rays = nullptr;
+    int numRays = 0;
+    float *shadowFar = nullptr, *shadowDPdu = nullptr, *shadowDPdv = nullptr;
+    if (traced) {
+        float *tmp = (float *)ralloc(numVertices * sizeof(float) * 9, threadMemory);
+        shadowFar = tmp;
+        shadowDPdu = tmp + numVertices * 3;
+        shadowDPdv = shadowDPdu + numVertices * 3;
+        const libshader::GridDerivative gridDu{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->duVector(dest, src); }, this};
+        const libshader::GridDerivative gridDv{[](void *context, float *dest, const float *src) { static_cast<CShadingContext *>(context)->dvVector(dest, src); }, this};
+        if (libshader::shadowEndpoints(currentShadingState, libshader::worldDiagonal(rendererWorldBmin(), rendererWorldBmax()), shadowFar, shadowDPdu, shadowDPdv, gridDu, gridDv) ==
+            libshader::ShadowSide::None) {
+            for (int v = 0; v < numRealVertices; ++v) {
+                if (tags && tags[v])
+                    continue;
+                float *res = JIT_IDX(dst, sd, v);
+                res[0] = 0.0f;
+                if (color)
+                    res[1] = res[2] = 0.0f;
+            }
+            return;
+        }
+        raysBase = rays = (CTraceLocation *)ralloc(numVertices * sizeof(CTraceLocation), threadMemory);
+    }
+
+    uint32_t *drawCounts = drawCounters(callSite);
+    for (int v = 0; v < numRealVertices; ++v) {
+        if (tags && tags[v])
+            continue;
+        jitParameterListReady(lookup, pl, v);
+        const float *p0 = JIT_IDX(P4[0], sP4[0], v);
+        const float *p1 = JIT_IDX(P4[1], sP4[1], v);
+        const float *p2 = JIT_IDX(P4[2], sP4[2], v);
+        const float *p3 = JIT_IDX(P4[3], sP4[3], v);
+        float *res = JIT_IDX(dst, sd, v);
+
+        if (traced) {
+            vector ex1, ex2;
+            rays->res = res;
+            // The origin is the centroid of the four points, and the origin footprint is their extent (the points carry it: no du or dv)
+            addvv(rays->P, p0, p1);
+            addvv(rays->P, p2);
+            addvv(rays->P, p3);
+            mulvf(rays->P, 0.25f);
+            initv(rays->N, 0, 0, 0); // Ps need not lie on the shaded surface: no origin guard
+            movvv(rays->sideN, (currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N]) + v * 3);
+            subvv(ex1, p1, p0);
+            subvv(ex2, p3, p2);
+            addvv(ex1, ex2);
+            mulvf(rays->dPdu, ex1, 0.5f * swidth);
+            subvv(ex1, p2, p0);
+            subvv(ex2, p3, p1);
+            addvv(ex1, ex2);
+            mulvf(rays->dPdv, ex1, 0.5f * twidth);
+            movvv(rays->D, shadowFar + v * 3);
+            mulvf(rays->dDdu, shadowDPdu + v * 3, du[v] * swidth);
+            mulvf(rays->dDdv, shadowDPdv + v * 3, dv[v] * twidth);
+            rays->coneAngle = (scratch->textureParams.blur > scratch->traceParams.coneAngle) ? scratch->textureParams.blur : scratch->traceParams.coneAngle;
+            rays->numSamples = (int)scratch->traceParams.samples;
+            rays->bias = scratch->traceParams.bias;
+            rays->sampleBase = scratch->traceParams.sampleBase;
+            rays->maxDist = scratch->traceParams.maxDist;
+            rays->time = time[v];
+            bindLocationDraws(rays, v, drawCounts, callSite);
+            ++rays;
+            ++numRays;
+        }
+        else {
+            bindDraws(v, drawCounts, callSite, 1);
+            TextureOpt opt = textureOptions();
+            vector color3;
+            if (tex)
+                texSys->environment(tex, opt, texPt, p0, p1, p2, p3, color3);
+            else
+                initv(color3, opt.fill);
+            commitTextureDraws(opt);
+            if (color)
+                movvv(res, color3);
+            else
+                res[0] = (color3[0] + color3[1] + color3[2]) / 3.0f;
+        }
+    }
+
+    if (traced && numRays > 0) {
+        rays = raysBase;
+        traceTransmission(numRays, rays, FALSE);
+        for (int i = 0; i < numRays; ++i, ++rays) {
+            if (color) {
+                rays->res[0] = 1 - rays->C[0];
+                rays->res[1] = 1 - rays->C[1];
+                rays->res[2] = 1 - rays->C[2];
+            }
+            else {
+                *(rays->res) = 1 - (rays->C[0] + rays->C[1] + rays->C[2]) / 3.0f;
+            }
+        }
+    }
+
+    // The derivative-offset tail repeats each real vertex's result, as for the other lookups
     if (n > numRealVertices) {
         const int comps = color ? 3 : 1;
         for (int i = 0; i < numRealVertices; ++i) {

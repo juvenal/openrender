@@ -1,0 +1,17 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+FrameBegin 1
+Hider "raytrace" "jitter" [0]
+Option "limits" "numthreads" [1]
+Format 64 64 1
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Display "makeshadow_265_raytrace-depth.z" "shadow" "z"
+Projection "perspective" "fov" 90
+Translate 0 -1 5
+WorldBegin
+  Polygon "P" [-5 0 -5  -5 0 5  5 0 5  5 0 -5]
+WorldEnd
+FrameEnd
+MakeShadow "makeshadow_265_raytrace-depth.z" "makeshadow_265_raytrace-a.shd"

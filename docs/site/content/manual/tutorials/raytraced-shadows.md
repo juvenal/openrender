@@ -17,7 +17,9 @@ The default value of this attribute is `transparent`. This means by default no o
 
 In order to compute the amount of visibility between two points, you may use the transmission function, which returns the visibility between two points.
 
-You can also use the shadow function within illuminate or solar constructs with "raytrace" as the shadow map name to figure out the visibility of the query point using raytracing.
+You can also use the shadow function with "raytrace" as the shadow map name to figure out the visibility of the query point using raytracing. The ray runs from the point you give to the position of a light, and the call answers `1 - transmission`: 0 where the light arrives, 1 where it is fully blocked, and in between where an occluder is semi-transparent (the float form is the mean of the colour channels). A light calls it inside its `illuminate` or `solar` block; a surface calls it inside `illuminance`, where it traces toward each light of the loop. A distant light's ray ends beyond the bounds of the scene. Outside any light the call has no end point: it answers 0 and warns once. See [SL functions](../../reference/sl-functions/#shadow) for the parameters and [Raytraced shadows and reflections](../../reference/raytraced-shadows-and-reflections/) for the rules.
+
+The bias of a traced shadow comes from `Attribute "trace" "bias"`; the `"bias"` parameter of the `shadow()` call applies to shadow maps only and is ignored on a traced call. The name `"shadow"`, which used to be a second name for the traced form, is deprecated: it still traces and warns once per shader, so use `"raytrace"`.
 
 The following RIB file demonstrates the raytraced shadows using the shadowdistant light source:
 

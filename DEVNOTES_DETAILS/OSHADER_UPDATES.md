@@ -328,7 +328,11 @@ hider never sets. Changes:
   `L` was never set (red diff 201.62 on `solar0`). It now emits `op_solar0_begin(tags, n, numActive*,
   numPassive*)` (`rslOps.h`, `CShadingContext::jitSolar0Begin`): with the hook on it calls
   `solarBegin(NULL, NULL)`, otherwise it mirrors `SOLAR1EXPR_PRE` (`L = Ps` for active points, tags
-  incremented for tagged ones, no culling).
+  incremented for tagged ones, no culling). **Corrected 2026-12-06 (spec 060):** `L` is no longer
+  `Ps`: a no-argument `solar()` sets `L` through `solarCone.h` (`src/libshader/shading/solarCone.h`),
+  a cone of PI around the placeholder axis `(0, 0, 1)`, with `L` the world-bound diagonal long,
+  along the direction nearest the receiver's `illuminance` axis; the tags and the absence of culling
+  are as before.
 - **A hard emitter error.** An `illuminate` with other than 2 or 4 operands, a `solar` with other than 1
   or 3, or operands that do not resolve now fail `oshader --jit` with a diagnostic naming the mnemonic,
   instead of being skipped; `LibShader_IlluminationOperands` drives it with hand-built `IRModule`s.

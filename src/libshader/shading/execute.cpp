@@ -55,7 +55,7 @@
 void debugFunction(float *);
 
 // Lighting helpers
-#define saveLighting(__L)                                                                                                                                         \
+#define saveLighting(__L, __distant)                                                                                                                              \
     if (numActive != 0) {                                                                                                                                         \
         CShadedLight *cLight = NULL;                                                                                                                              \
         const int numGlobals = rslPayloadOf(*cInstance->parent)->numGlobals;                                                                                               \
@@ -78,6 +78,7 @@ void debugFunction(float *);
         }                                                                                                                                                         \
         cLight->next = *lights;                                                                                                                                   \
         *lights = cLight;                                                                                                                                         \
+        cLight->distant = (__distant); /* spec 060: true at the end of solar; a recycled entry is written too */                                                  \
         memcpy(cLight->lightTags, tagStart, sizeof(int) * numVertices);                                                                                           \
         memcpy(cLight->savedState[1], varying[VARIABLE_CL], 3 * sizeof(float) * numVertices);                                                                     \
         memcpy(cLight->savedOl, varying[VARIABLE_OL], 3 * sizeof(float) * numVertices); /* spec 059, FR-008: the light's Ol, with L and Cl */                      \
@@ -413,6 +414,7 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
             (*alights)->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                          \
             (*alights)->savedState[0] = NULL; /* ambient lights do not use tags or save L */                                     \
             (*alights)->savedOl = NULL;       /* nor Ol: never copied in (spec 059); ralloc does not zero */                        \
+            (*alights)->distant = false;      /* never a currentLight (spec 060); ralloc does not zero */                            \
             (*alights)->lightTags = NULL;                                                                                        \
             (*alights)->instance = NULL;                                                                                         \
             (*alights)->next = NULL;                                                                                             \

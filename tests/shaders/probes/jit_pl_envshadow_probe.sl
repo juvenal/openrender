@@ -5,7 +5,8 @@
  *
  *   red    environment() color form (the mean of its three channels)
  *   green  environment() float form, channel 0
- *   blue   shadow() float form
+ *   blue   shadow() float form, summed over the lights in an illuminance(P) loop (spec 060, FR-030: a traced shadow("raytrace") traces from a
+ *          surface only toward a light, so outside a light loop it answers 0 and builds no ray)
  *
  * No call sits inside an `if`.
  */
@@ -28,8 +29,11 @@ surface jit_pl_envshadow_probe(uniform string envmap = "env-source.tex";
                           "bias", bias, "samplecone", samplecone, "maxdist", maxdist, "filter", filter);
     float ef = environment(envmap[0], R, "blur", blur, "width", width, "fill", fill, "samples", samples,
                            "bias", bias, "samplecone", samplecone, "maxdist", maxdist, "filter", filter);
-    float sh = shadow(shadowmap, P, "blur", blur, "width", width, "fill", fill, "samples", samples,
-                      "bias", bias, "samplecone", samplecone, "maxdist", maxdist, "filter", filter);
+    float sh = 0;
+    illuminance(P) {
+        sh += shadow(shadowmap, P, "blur", blur, "width", width, "fill", fill, "samples", samples,
+                     "bias", bias, "samplecone", samplecone, "maxdist", maxdist, "filter", filter);
+    }
 
     Ci = color((comp(e, 0) + comp(e, 1) + comp(e, 2)) / 3, ef, sh);
     Oi = 1;

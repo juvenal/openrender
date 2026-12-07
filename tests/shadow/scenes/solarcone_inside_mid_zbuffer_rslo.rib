@@ -1,0 +1,21 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+Hider "zbuffer" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "solarcone_inside_mid_zbuffer_rslo.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+    LightSource "shadow_cone_light" 1 "vector dir" [0.5 0 0.866025] "float angle" [1.0471976] "float form" [0] "float traced" [0]
+    Surface "shadow_cone_surface"
+    Disk 0 3 360
+  AttributeEnd
+WorldEnd

@@ -36,6 +36,10 @@ struct SShaderParameterHooks {
         unsigned int (*usedParameters)(const CAttributes &);
         // The parameter called name of a bound shader, or nullptr.
         CVariable *(*findParameter)(const CAttributes &, const char *name);
+        // Spec 060: the OR of the time bits (PARAMETER_TIME, PARAMETER_DTIME, PARAMETER_DPDTIME) that the same shaders read as the globals
+        // `time`, `dtime` and `dPdtime` themselves, not the ones a builtin's ray adds (CShader::timeGlobals). May be nullptr (a double
+        // that sets two members): the attributes then hold 0.
+        unsigned int (*timeGlobals)(const CAttributes &);
 };
 
 // Installs the hooks (nullptr uninstalls). The pointed-to struct must outlive the installation.

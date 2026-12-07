@@ -37,7 +37,7 @@ namespace {
     // The facts behind the frame's "static for shading" decision (spec 054, data-model.md section 10), gathered while the world block is read
     struct ShadingTimeFacts {
             bool moving;     // an object (or a transformation) with motion keys
-            bool timeShader; // a bound shader whose used parameters include time, dtime or dPdtime
+            bool timeShader; // a bound shader that reads time, dtime or dPdtime as a global (CAttributes::timeGlobals, spec 060)
             bool procedural; // a procedural that is not expanded yet (its expansion may hold anything)
     };
     ShadingTimeFacts shadingTimeFacts = {false, false, false};
@@ -45,7 +45,9 @@ namespace {
 
     // One object, and what it holds: an instance holds the objects of its definition (recorded at ObjectBegin), looked at through it
     void noteObject(const CObject *o) {
-        if (o->attributes != NULL && (o->attributes->usedParameters & (PARAMETER_TIME | PARAMETER_DTIME | PARAMETER_DPDTIME)))
+        // The time bits a shader reads as the globals themselves (spec 060): shadow(), environment(), transmission() and visibility() set
+        // the bits in usedParameters for their rays' time and leave a frame that only calls them still
+        if (o->attributes != NULL && o->attributes->timeGlobals != 0)
             shadingTimeFacts.timeShader = true;
         if (o->xform != NULL && o->xform->next != NULL)
             shadingTimeFacts.moving = true;

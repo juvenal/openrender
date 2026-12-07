@@ -126,4 +126,8 @@ extern const OpcodeParamEntry kOpcodeParamTable[];
  */
 unsigned int computeUsedParameters(const IRModule &ir);
 
+// The time bits (PARAMETER_TIME, PARAMETER_DTIME, PARAMETER_DPDTIME) of the globals the shader's own instructions name, without any builtin's
+// table row: the value of the node openrender.shader.timeglobals (spec 060)
+unsigned int computeTimeGlobals(const IRModule &ir);
+
 #endif // OSHADER_LLVM_EMITTER_H

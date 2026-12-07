@@ -81,7 +81,7 @@ If 1, the object is visible to photons (i.e. it will block / bounce photons).
 Attribute "visibility" "int transmission" [0]
 ```
 
-Specifies visibility to transmission rays (those fired by `shadow()` and `transmission`).
+Specifies visibility to transmission rays (those fired by a traced `shadow()` and by `transmission()`).
 
 <div class="pre">`Attribute "visibility" "int trace" [0]`</div>
 <div class="notebox" style="color: #ff0000">Deprecated in 2.2.1 </div>
@@ -140,6 +140,8 @@ Attribute "trace" "float bias" [0.01]
 ```
 
 This is the self-intersection bias. This single value is used for all raytracing as well as shadow mapping computations. Notice that the default value is different than the PrMan's shadow option.
+
+For `shadow()` it applies to a traced call (`shadow("raytrace", ...)`): the call's own `"bias"` parameter is ignored there, and this attribute is the ray's bias. The call's `"bias"` applies to shadow maps only, where it is the depth bias of the comparison (see [SL functions](../sl-functions/#shadow)).
 
 ```
 Attribute "trace" "int maxdiffusedepth" [1]

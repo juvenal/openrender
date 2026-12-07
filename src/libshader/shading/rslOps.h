@@ -450,6 +450,9 @@ void op_environment_f_v3(float *dst, int sd, const char *const *namepp, const fl
 void op_environment_c_v3(float *dst, int sd, const char *const *namepp, const float *chan, const float *D, int sD, int n, const int *tags, TEXTURE_PL_PARAMS);
 void op_shadow_f_v3(float *dst, int sd, const char *const *namepp, const float *chan, const float *Ps, int sPs, int n, const int *tags, TEXTURE_PL_PARAMS);
 void op_shadow_c_v3(float *dst, int sd, const char *const *namepp, const float *chan, const float *Ps, int sPs, int n, const int *tags, TEXTURE_PL_PARAMS);
+/* The four-point form of shadow() (spec 060, FR-017): the four point operands and their strides in two arrays, in the order P1 P2 P3 P4 */
+void op_shadow4_f(float *dst, int sd, const char *const *namepp, const float *chan, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_PARAMS);
+void op_shadow4_c(float *dst, int sd, const char *const *namepp, const float *chan, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_PARAMS);
 #undef TEXTURE_PL_PARAMS
 
 /* -----------------------------------------------------------------------

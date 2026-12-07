@@ -39,6 +39,8 @@
 #include "libshader/shading/pointSource.h"
 #include "libshader/shading/rendererServices.h"
 #include "libshader/shading/shaderGlobals.h"
+#include "libshader/shading/shadowRay.h" // libshader::shadowEndpoints and its parts (spec 060): the far end of a traced shadow()
+#include "libshader/shading/solarCone.h" // libshader::solarVector and the two saves of the end of solar (spec 060): L inside a solar block
 #include "libshader/shading/spaceCursor.h"
 #include "libshader/shading/tracer.h"
 #include "common/random.h"
@@ -118,6 +120,9 @@ class CShadedLight {
         float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
                                    // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
                                    // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
+        bool distant;              // spec 060: true only for an entry saved by the end of a solar block (the light is at infinity). The receiver side of a traced
+                                   // shadow() reads it to end its ray past the world bound; false for illuminate, every ambient entry and the photon hook's.
+                                   // Written at every save site (ralloc does not zero), on fresh and on recycled entries.
         int *lightTags;            // the runtags indicating which points this light ran on
         CShaderInstance *instance; // points to the instance of light
         CShadedLight *next;        // Points to the next shaded light
@@ -138,6 +143,11 @@ struct CShadingScratch {
                 float twidth;
                 float fill;
                 float samples;
+                // Spec 060 (shadow lookups): "bias" of a shadow() call and the blur of one direction. A NaN bias is "not given" (textureOptions() hands the
+                // lookup the trace bias, as it always did); an sblur or tblur below 0 is "not given" (the value of blur applies). Every texture-family init sets them.
+                float bias;
+                float sblur;
+                float tblur;
         } textureParams;
 
         // Photonmap parameters
@@ -769,12 +779,12 @@ class CShadingContext final {
         void jitIlluminateEnd(int *tags, int n, int *numActive, int *numPassive);
 
         // ---> JIT solar/endsolar (directional light shaders with LLVM .slo path)
-        // jitSolarBegin: set L = Nf * worldRadius for each active vertex, gate
-        //   back-facing vertices (Ns·L > -costheta*|L|) as passive.
-        //   Nf[sf*i] is the normalized direction; thetaf[st*i] is the cone angle.
+        // jitSolarBegin: set L for each active vertex (libshader::solarVector, spec 060: axis * dot(R, R) * 2^k for angle 0, a direction of the
+        //   cone times the world diagonal otherwise), gate back-facing vertices (Ns·L > -costheta*|L|) as passive.
+        //   Nf[sf*i] is the axis; thetaf[st*i] is the cone angle.
         void jitSolarBegin(const float *Nf, int sf, const float *thetaf, int st, int *tags, int n, int *numActive, int *numPassive);
         // jitSolar0Begin: solar() with no arguments. With the illumination hook active it
-        // calls solarBegin(NULL, NULL); otherwise L = Ps for each active vertex (no culling).
+        // calls solarBegin(NULL, NULL); otherwise L is a cone of PI about the receiver's head-on direction, D_w long (spec 060; no culling).
         void jitSolar0Begin(int *tags, int n, int *numActive, int *numPassive);
         // jitSolarEnd: save (-normalize(L), Cl) into a CShadedLight, restore tags.
         void jitSolarEnd(int *tags, int n, int *numActive, int *numPassive);
@@ -849,10 +859,12 @@ class CShadingContext final {
                         int n, const int *tags, const TJitParamList &pl, uint32_t callSite);
         void jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                             const TJitParamList &pl, uint32_t callSite);
-        // A traced shadow() forms its ray from the light direction L, which exists only while a light runs or a surface is inside its
-        // illuminance loop (RISpec 3.2, tables 12.1 and 12.2; GitHub #236). True then; otherwise false, with one warning: the caller
-        // answers 0 (not shadowed), builds no ray and reads no L. Both backends ask it.
-        bool shadowLightState();
+        // shadow() with four points (spec 060, FR-017): the four operands and their strides in two arrays, the interpreter's SHADOWEXPR4 over the call site's list
+        void jitShadow4(float *dst, int sd, const char *name, bool color, const float *const *P4, const int *sP4, int n, const int *tags, const TJitParamList &pl,
+                        uint32_t callSite);
+        // A traced shadow() forms its ray toward the light, which exists only while a light runs or a surface is inside its illuminance loop
+        // (RISpec 3.2, tables 12.1 and 12.2; GitHub #236); both backends ask libshader::shadowEndpoints (shadowRay.h, spec 060) for its far end, and
+        // outside every light state the call answers 0 (not shadowed), builds no ray and reads no L, with one warning.
         void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type, CSpaceCursor *cursor = nullptr);
 
         // visibility()/transmission()/trace() (spec 017-jit-builtin-function-coverage,

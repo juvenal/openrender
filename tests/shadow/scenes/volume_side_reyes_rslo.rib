@@ -1,0 +1,24 @@
+##RenderMan RIB-Structure 1.0
+# Spec 060, written by specs/060-shadow-consistency/tools/gen_scenes.py (do not edit).
+version 3.03
+Hider "reyes" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "volume_side_reyes_rslo.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+    LightSource "shadow_flat_point" 1 "point from" [0 0 -3]
+    Attribute "trace" "float bias" [0.01]
+    Interior "fog" "float distance" [3] "color background" [0 0 0]
+    Exterior "fog" "float distance" [0.5] "color background" [0 0 0]
+    Surface "shadow_surface_probe"
+    Disk 0 3 360
+  AttributeEnd
+WorldEnd

@@ -5,8 +5,9 @@
  *
  *   gated under `closures`            r_ambient r_diffuse r_specular r_phong r_illum (illuminance, no category) r_illumcat (with a category)
  *                                     r_lightsource (lightsource() in a loop) r_occlusion r_indirect r_gather (the gather() sample count)
- *   not gated                         r_trace r_transmission r_visibility r_environment ("raytrace") r_shadow ("raytrace") r_texture
- *                                     (when `texname` is given) r_specbrdf
+ *                                     r_shadow (a traced shadow("raytrace") summed inside illuminance, spec 060: a surface's call ends at the light, so it lives
+ *                                     in the light loop, which the gate keeps from running)
+ *   not gated                         r_trace r_transmission r_visibility r_environment ("raytrace") r_texture (when `texname` is given) r_specbrdf
  *
  * Only the illuminance(P, N, angle) forms: GitHub #126 says a .slo surface that uses illuminance(P) alone gathers no light.
  * The test lights carry a float parameter "intensity" and the category "gate".
@@ -76,7 +77,12 @@ surface cl_gate_probe(uniform float samples = 4;
     r_transmission = comp(transmission(P, Pe), 0);
     r_visibility = comp(visibility(P, Pe), 0);
     r_environment = comp(environment("raytrace", R), 0);
-    r_shadow = shadow("raytrace", P);
+    // spec 060: a traced shadow() called by a surface traces toward the light, inside illuminance (outside it answers 0, GitHub #236)
+    float shadowSum = 0;
+    illuminance(P, Nf, PI / 2) {
+        shadowSum += shadow("raytrace", P);
+    }
+    r_shadow = shadowSum;
     r_texture = comp(texture(texname, "fill", 0.5), 0);
     r_specbrdf = comp(specularbrdf(V, Nf, V, 0.2), 0);
 

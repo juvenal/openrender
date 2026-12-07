@@ -4670,11 +4670,12 @@ endforeach()
 # (decided from shaderFunctions.h and recorded here):
 #   width, swidth, twidth on the eight-coordinate texture() (blue channel): its footprint is the eight
 #     given coordinates, no derivative scaling, so the channels listed for those cases exclude blue;
-#   bias outside shadow(): only the shadow channel is listed for the bias case;
-#   maxdist on shadow("raytrace"): the probe calls it from a surface outside illuminance, where there is no light direction to
-#     trace along, so the call answers 0 and builds no ray (GitHub #236); the blue channel cannot engage it. Only the rslo against
-#     slo parity of the case is kept here; the control that "maxdist" changes a traced shadow() is Shadow236_maxdist_* (a light that
-#     calls shadow() inside its illuminate block, shadow-nolight-scenes.cmake).
+#   bias outside shadow(): only the shadow channel is listed for the bias case; and the traced form of shadow() ignores the call's "bias"
+#     (decision 2, FR-014; Attribute "trace" "bias" is its bias), so raytrace_bias lists the two environment() channels only and the new
+#     raytrace_tracebias case, which sets the attribute, engages the shadow channel;
+#   maxdist on shadow("raytrace"): the probe calls shadow() inside an illuminance(P) loop and sums it over the lights (spec 060, FR-030), so the call
+#     has a light to trace toward and the blue channel engages it: "maxdist" 0.3 ends the ray before the occluder (Shadow236_maxdist_* is a second
+#     control of it, in a light's own block). That case is also the proof that the occluder of the scene shadows part of the sphere;
 #   maxdist on the reflection trace of environment("raytrace"): traceReflection never reads it, only
 #     the shadow channel is listed (as #55 does for trace());
 #   "samples" cannot be isolated from "blur" in a base-against-case control, so the samples cases
@@ -4689,27 +4690,28 @@ endforeach()
 #     returns "fill".) "fill" is covered at the services boundary instead: T026's no-system cases and
 #     the JIT's sentinel scratch (a missing system returns the fill value of each backend), and by
 #     T-K1's substitute lookups. Needs the maintainer's sign-off (it was listed in the plan's table).
-# <probe>|<case>|<RIB parameter list>|<engaged channels, or - for none>|<base case the control uses>
+# <probe>|<case>|<RIB parameter list>|<engaged channels, or - for none>|<base case the control uses>|<attribute lines of the case, or ->
 set(_jittex_dir ${CMAKE_BINARY_DIR}/tests/visual/jit-texture)
 file(MAKE_DIRECTORY ${_jittex_dir})
 set(_jittex_cases
-    "texture|base||-|base"
-    "texture|blur|\"blur\" [0.05]|0,1,2|base"
-    "texture|width|\"width\" [4]|0,1|base"
-    "texture|swidth_twidth|\"width\" [0] \"swidth\" [4] \"twidth\" [1]|0,1|base"
-    "texture|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base"
-    "texture|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base"
-    "envshadow|base||-|base"
-    "envshadow|blur|\"blur\" [0.05]|0,1,2|base"
-    "envshadow|width|\"width\" [4]|0,1,2|base"
-    "envshadow|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base"
-    "envshadow|bias|\"bias\" [0.3]|2|base"
-    "envshadow|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base"
-    "envshadow|raytrace_base|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|-|raytrace_base"
-    "envshadow|raytrace_samples_cone|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"samples\" [8] \"samplecone\" [0.3]|0,1,2|raytrace_base"
-    "envshadow|raytrace_bias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"bias\" [0.6]|0,1,2|raytrace_base"
-    "envshadow|raytrace_maxdist|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"maxdist\" [0.3]|-|raytrace_base"
-    "envshadow|raytrace_blur|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"blur\" [0.3]|0,1,2|raytrace_base")
+    "texture|base||-|base|-"
+    "texture|blur|\"blur\" [0.05]|0,1,2|base|-"
+    "texture|width|\"width\" [4]|0,1|base|-"
+    "texture|swidth_twidth|\"width\" [0] \"swidth\" [4] \"twidth\" [1]|0,1|base|-"
+    "texture|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base|-"
+    "texture|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base|-"
+    "envshadow|base||-|base|-"
+    "envshadow|blur|\"blur\" [0.05]|0,1,2|base|-"
+    "envshadow|width|\"width\" [4]|0,1,2|base|-"
+    "envshadow|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base|-"
+    "envshadow|bias|\"bias\" [0.3]|2|base|-"
+    "envshadow|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base|-"
+    "envshadow|raytrace_base|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|-|raytrace_base|-"
+    "envshadow|raytrace_samples_cone|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"samples\" [8] \"samplecone\" [0.3]|0,1,2|raytrace_base|-"
+    "envshadow|raytrace_bias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"bias\" [0.6]|0,1|raytrace_base|-"
+    "envshadow|raytrace_maxdist|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"maxdist\" [0.3]|2|raytrace_base|-"
+    "envshadow|raytrace_blur|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"blur\" [0.3]|0,1,2|raytrace_base|-"
+    "envshadow|raytrace_tracebias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|2|raytrace_base|  Attribute \"trace\" \"float bias\" [2]\n")
 foreach(_entry IN LISTS _jittex_cases)
     string(REPLACE "|" ";" _parts "${_entry}")
     list(GET _parts 0 _probe)
@@ -4717,6 +4719,16 @@ foreach(_entry IN LISTS _jittex_cases)
     list(GET _parts 2 PARAMS)
     list(GET _parts 3 _channels)
     list(GET _parts 4 _basecase)
+    list(GET _parts 5 CASE_ATTRIBUTES)
+    if(CASE_ATTRIBUTES STREQUAL "-")
+        set(CASE_ATTRIBUTES "")
+    endif()
+    # the envshadow scenes hold a point light and a camera-invisible, transmission-visible occluder that cuts the point light's rays to the upper left of the sphere
+    # (spec 060, FR-030: a surface's traced shadow() traces toward a light, so the probe calls it inside illuminance); the texture scenes are unchanged
+    set(EXTRA_SCENE "")
+    if(_probe STREQUAL "envshadow")
+        set(EXTRA_SCENE "  LightSource \"pointlight\" 2 \"intensity\" [1] \"from\" [-1.5 2.5 -3]\n  AttributeBegin\n    Attribute \"visibility\" \"int camera\" [0]\n    Attribute \"visibility\" \"int transmission\" [1]\n    Attribute \"visibility\" \"string transmission\" [\"opaque\"]\n    Surface \"matte\"\n    Polygon \"P\" [-1.6 0.9 -1.8  -0.4 0.9 -1.8  -0.4 2.2 -1.8  -1.6 2.2 -1.8]\n  AttributeEnd\n")
+    endif()
     set(PROBE jit_pl_${_probe}_probe)
     foreach(FORMAT rslo slo)
         set(OUTPUT jittex-${_probe}-${_case}-${FORMAT}.tif)

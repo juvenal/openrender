@@ -264,6 +264,40 @@ unsigned int computeUsedParameters(const IRModule &ir) {
 }
 
 // =========================================================================
+// computeTimeGlobals — the openrender.shader.timeglobals bitmask (spec 060)
+//
+// The half of computeUsedParameters() that comes from a name: the bits of the globals `time`, `dtime` and `dPdtime` a shader's own
+// instructions name as a result or an operand, and none of what a builtin's table row adds (shadow(), environment(), transmission() and
+// visibility() carry a ray time in their rows; a frame that only calls them is still). The emitter's own load of `time` for a ray is
+// not an IR operand, so it never counts.
+// =========================================================================
+unsigned int computeTimeGlobals(const IRModule &ir) {
+    unsigned int bits = 0;
+    auto scanToken = [&](const std::string &tok) {
+        if (tok == "time")
+            bits |= 1u << 6;
+        else if (tok == "dtime")
+            bits |= 1u << 7;
+        else if (tok == "dPdtime")
+            bits |= 1u << 15;
+    };
+    for (const IRFunction *fn : {&ir.initFn, &ir.codeFn}) {
+        for (const IRBlock &blk : fn->blocks) {
+            for (const IRInstr &ins : blk.instrs) {
+                if (ins.hasResult())
+                    scanToken(ins.result);
+                for (const IROperand &op : ins.operands) {
+                    if (op.isLiteral() || op.isQuoted() || op.isLabel())
+                        continue;
+                    scanToken(op.token);
+                }
+            }
+        }
+    }
+    return bits;
+}
+
+// =========================================================================
 // RSL global variable name → VARIABLE_* index (slot 1 / SL_GLOBAL_OPERAND)
 //
 // Indices reference the interpreter's own VARIABLE_* constants
@@ -500,14 +534,18 @@ static void embedMetadata(llvm::Module &mod,
     mod.getOrInsertNamedMetadata("openrender.shader.version")
         ->addOperand(mkMD(mkStr(ir.version)));
 
+    // Spec 060: the time bits a shader's own read of time, dtime or dPdtime gave; the node (and the format minor that goes with it) is
+    // written only when it is not 0
+    const unsigned int timeGlobals = computeTimeGlobals(ir);
+
     // The .slo format version (sloFormat.h): three integer operands, checked by the
     // JIT loader before it links the module.
     {
         llvm::Type *i32 = llvm::Type::getInt32Ty(ctx);
         auto mkInt = [&](int v) -> llvm::Metadata * { return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(i32, v)); };
-        // The record is the lowest reader version the module needs: 2.1 for a module that calls a DSO operand, the base
-        // minor (2.0) for every other, so their bytes stay what they were.
-        const int minor = dso.list.empty() ? SLO_FORMAT_MINOR_BASE : SLO_FORMAT_MINOR;
+        // The record is the lowest reader version the module needs: 2.2 for a module with the time-globals node (spec 060), 2.1 for
+        // one that calls a DSO operand, the base minor (2.0) for every other, so their bytes stay what they were.
+        const int minor = timeGlobals != 0 ? SLO_FORMAT_MINOR_TIMEGLOBALS : dso.list.empty() ? SLO_FORMAT_MINOR_BASE : SLO_FORMAT_MINOR_DSO;
         llvm::Metadata *format[3] = {mkInt(SLO_FORMAT_MAJOR), mkInt(minor), mkInt(SLO_FORMAT_PATCH)};
         mod.getOrInsertNamedMetadata(SLO_FORMAT_KEY)->addOperand(llvm::MDNode::get(ctx, format));
     }
@@ -533,6 +571,11 @@ static void embedMetadata(llvm::Module &mod,
         unsigned int usedParams = computeUsedParameters(ir);
         mod.getOrInsertNamedMetadata("openrender.shader.usedparameters")
             ->addOperand(mkMD(mkStr(std::to_string(usedParams))));
+    }
+
+    if (timeGlobals != 0) {
+        mod.getOrInsertNamedMetadata("openrender.shader.timeglobals")
+            ->addOperand(mkMD(mkStr(std::to_string(timeGlobals))));
     }
 
     auto embedVars = [&](const char *key, int slcFilter) {
@@ -3011,8 +3054,52 @@ static bool emitFunction(const IRFunction &irFn,
                                           pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
                     }
                 }
+                else if (op == "shadow" && rhs.size() >= 6 && rhs.compare(0, 2, "SF") == 0 && rhs.compare(2, 4, "pppp") == 0) {
+                    // shadow() with four points (spec 060, FR-017): name channel P1 P2 P3 P4 [params...]. The form comes from the prototype, as texture()'s does: a run
+                    // of 'p' after "SF" (the parameter list that follows starts with an 'S'). The four operands are two arrays, pointers and strides, as the
+                    // eight-coordinate texture() takes its coordinates, and the entry is op_shadow4_{f,c}. Anything other than exactly four points fails the compile
+                    size_t numPoints = 0;
+                    while (rhs.size() > 2 + numPoints && rhs[2 + numPoints] == 'p')
+                        numPoints++;
+                    if (numPoints != 4 || ins.operands.size() < 2 + numPoints) {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
+                    auto *arrPtrTy = llvm::ArrayType::get(ptrTy, 4);
+                    auto *arrI32Ty = llvm::ArrayType::get(i32Ty, 4);
+                    llvm::Value *pointPtrs = B.CreateAlloca(arrPtrTy, nullptr, "shadow4_points");
+                    llvm::Value *pointStrides = B.CreateAlloca(arrI32Ty, nullptr, "shadow4_strides");
+                    for (int k = 0; k < 4; k++) {
+                        VarDesc pointDesc;
+                        const std::string &pointTok = ins.operands[2 + k].token;
+                        if (!resolveVar(pointTok, pointDesc) || pointDesc.itemBytes != (int)(3 * sizeof(float))) {
+                            emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s': operand %d ('%s') is not a point variable\n",
+                                           std::string(func->getName()).c_str(), ins.proto.c_str(), k + 1, pointTok.c_str());
+                            return false;
+                        }
+                        B.CreateStore(loadVarPtr(pointDesc), B.CreateGEP(arrPtrTy, pointPtrs, {B.getInt32(0), B.getInt32(k)}));
+                        B.CreateStore(B.getInt32(pointDesc.stride), B.CreateGEP(arrI32Ty, pointStrides, {B.getInt32(0), B.getInt32(k)}));
+                    }
+                    ParamListArgs pl;
+                    if (!emitParamList(ins, 2 + numPoints, pl))
+                        return false;
+                    auto *ty = llvm::FunctionType::get(voidTy,
+                                                       {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, ptrTy,
+                                                        ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, i32Ty},
+                                                       false);
+                    auto *fn = declareOp(mod, isColor ? "op_shadow4_c" : "op_shadow4_f", ty);
+                    B.CreateCall(fn, {dst, dstStride, namePP, chan, pointPtrs, pointStrides, numVerts, tags,
+                                      pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
+                }
                 else {
                     // environment(): name channel D; shadow(): name channel Ps (operand 2 in both)
+                    // A shadow() whose prototype names two, three or more than four points is not a form that exists: fail the compile naming the call
+                    if (op == "shadow" && rhs.size() > 3 && rhs.compare(0, 2, "SF") == 0 && rhs[2] == 'p' && rhs[3] == 'p') {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
                     auto [D, sD] = getVar(ins, 2);
                     if (!D)
                         continue;

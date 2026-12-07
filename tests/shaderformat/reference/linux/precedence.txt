@@ -255,7 +255,7 @@ case missing DSO operand attr=slo
   pixel(1,1) 0.982368 0.982368 0.982368 1.000000
   exit 255
   stdout:
-    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.1.0)
+    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.2.0)
     ./scene.rib (15): Error in shader "<work>/stage/dso/probe.rslo" (9) ("Failed to locate DSO function
     ") (v1.0.0, .rslo format 2.0.0)
   stderr:
@@ -266,7 +266,7 @@ case missing DSO operand attr=rslo
   stdout:
     ./scene.rib (15): Error in shader "<work>/stage/dso/probe.rslo" (9) ("Failed to locate DSO function
     ") (v1.0.0, .rslo format 2.0.0)
-    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.1.0)
+    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.2.0)
   stderr:
     ./scene.rib (15): Failed to find shader "probe"
 case cache slo-then-rslo

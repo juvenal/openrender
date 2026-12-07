@@ -54,6 +54,7 @@ set(shading_sources
     shaderGroup.cpp
     shading.cpp
     shadingSystem.cpp
+    shadowRay.cpp
     situation.cpp
     sloBackend.cpp
     sloLoader.cpp

@@ -124,6 +124,7 @@ add_subdirectory(closures)              # spec 035: closure tree, registry, BSDF
 option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that are red until their phase (build failures are their red evidence)" OFF)
 
 add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
+add_subdirectory(shadow)                # spec 060: one traced shadow() for every shader type (labels shadow276, shadow060)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 # Permanent: registers the opt-in Link_PackageStaticConsumer (label link-package). It builds and installs a second

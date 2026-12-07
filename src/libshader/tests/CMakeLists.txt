@@ -644,3 +644,102 @@ if(OPENRENDER_HAVE_LLVM)
         TIMEOUT 30
         LABELS "libshader;compiler;unit")
 endif()
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), T034: the far end of a traced shadow() (libshader::shadowEndpoints, shading/shadowRay.{h,cpp}).
+# Written before the helper existed, as an executable of its own ("red" was "does not build yet"); registered unconditionally since
+# Phase 3 (T043), when the helper was added.
+# ---------------------------------------------------------------------------
+add_executable(test_libshader_shadow_endpoints test_shadow_endpoints.cpp)
+target_compile_features(test_libshader_shadow_endpoints PRIVATE cxx_std_20)
+target_include_directories(test_libshader_shadow_endpoints PRIVATE
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/libshader/shading
+    ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri
+    ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/texture
+    ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/dataviewer)
+target_link_libraries(test_libshader_shadow_endpoints PRIVATE ribRender libshader_shading openrendercommon)
+add_test(NAME LibShader_ShadowEndpoints COMMAND test_libshader_shadow_endpoints)
+set_tests_properties(LibShader_ShadowEndpoints PROPERTIES TIMEOUT 60 LABELS "libshader;unit")
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), T054: L inside `solar` (shading/solarCone.h): the power-of-two length rule (Solar_PowerOfTwoBitIdentity)
+# and the direction of the cone (Solar_ConePrecedence). Written before solarCone.h existed, each an executable of its own
+# ("red" was "does not build yet"); the guard left with Phase 4 (T061), when solarCone.h was added.
+# ---------------------------------------------------------------------------
+foreach(_solar_test pow2 cone)
+    add_executable(test_libshader_solar_${_solar_test} test_solar_${_solar_test}.cpp)
+    target_compile_features(test_libshader_solar_${_solar_test} PRIVATE cxx_std_20)
+    target_include_directories(test_libshader_solar_${_solar_test} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/libshader/shading
+        ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri
+        ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/texture
+        ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/dataviewer)
+    target_link_libraries(test_libshader_solar_${_solar_test} PRIVATE ribRender libshader_shading openrendercommon)
+endforeach()
+add_test(NAME Solar_PowerOfTwoBitIdentity COMMAND test_libshader_solar_pow2)
+add_test(NAME Solar_ConePrecedence COMMAND test_libshader_solar_cone)
+set_tests_properties(Solar_PowerOfTwoBitIdentity Solar_ConePrecedence PROPERTIES TIMEOUT 60 LABELS "libshader;unit")
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), T072: the four-point form of shadow() in the compiler. Compiler_ShadowFourPointEmitter drives the
+# JIT emitter with hand-built IR (the one- and four-point dispatch and the malformed shapes); Compiler_ShadowFourPointBits compares the bits of the compiler's
+# four 'shadow' rows. Written first; registered unconditionally since Phase 5 (T084, T077: builtinTables.cpp regenerated).
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_libshader_shadow_four_point test_shadow_four_point.cpp)
+    target_compile_features(test_libshader_shadow_four_point PRIVATE cxx_std_20)
+    target_include_directories(test_libshader_shadow_four_point PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/libshader/compiler   # llvmEmitter.h, ir.h, rslo.h
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler   # Flex/Bison generated headers
+        ${CMAKE_SOURCE_DIR}/src)                     # common/, logging.h
+    target_link_libraries(test_libshader_shadow_four_point PRIVATE libRSLCompile_internal openrendercommon)
+    add_test(NAME Compiler_ShadowFourPointEmitter COMMAND test_libshader_shadow_four_point emitter WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(Compiler_ShadowFourPointEmitter PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit")
+    add_test(NAME Compiler_ShadowFourPointBits COMMAND test_libshader_shadow_four_point bits WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(Compiler_ShadowFourPointBits PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit")
+endif()
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), Phase 6 (US4), T092 and T093: the compiler's warning for a traced shadow() outside every illuminance
+# (contracts/compiler-diagnostics.md). Compiler_ShadowOutsideIlluminance shells out to oshader over the fixtures of fixtures/shadow_outside (the warning, its
+# place, none where there should be none, in .rslo and .slo); Compiler_NoNewShadowWarnings compiles every shipped and test shader and finds the warning on
+# exactly the two #236 shaders (two each: Q2, H2). Written first; registered unconditionally since Phase 6 (T099).
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    set(_shadow_outside_jit 1)
+else()
+    set(_shadow_outside_jit 0)
+endif()
+add_executable(test_libshader_shadow_outside_illuminance test_shadow_outside_illuminance.cpp)
+target_compile_features(test_libshader_shadow_outside_illuminance PRIVATE cxx_std_20)
+add_dependencies(test_libshader_shadow_outside_illuminance oshader)
+add_test(NAME Compiler_ShadowOutsideIlluminance COMMAND test_libshader_shadow_outside_illuminance)
+set_tests_properties(Compiler_ShadowOutsideIlluminance PROPERTIES
+    TIMEOUT 120
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/shadow_outside;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;HAVE_JIT=${_shadow_outside_jit}")
+add_executable(test_libshader_no_new_shadow_warnings test_no_new_shadow_warnings.cpp)
+target_compile_features(test_libshader_no_new_shadow_warnings PRIVATE cxx_std_20)
+add_dependencies(test_libshader_no_new_shadow_warnings oshader)
+add_test(NAME Compiler_NoNewShadowWarnings COMMAND test_libshader_no_new_shadow_warnings)
+set_tests_properties(Compiler_NoNewShadowWarnings PROPERTIES
+    TIMEOUT 900
+    LABELS  "libshader;compiler;unit"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;SOURCE_ROOT=${CMAKE_SOURCE_DIR};SKIP_LIST=${CMAKE_CURRENT_SOURCE_DIR}/reference/oshader_all_skip.txt;HAVE_JIT=${_shadow_outside_jit}")
+
+# ---------------------------------------------------------------------------
+# Spec 060 (one traced shadow() for every shader type), Phase 7 (US5), T106: Compiler_TimeGlobalsNode. `oshader --jit` writes openrender.shader.timeglobals only for a
+# module whose IR names time, dtime or dPdtime, records 2.2.0 for it and 2.0.0 for the others, and no pinned shader gains the node.
+# ---------------------------------------------------------------------------
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_libshader_time_globals_node test_time_globals_node.cpp)
+    target_compile_features(test_libshader_time_globals_node PRIVATE cxx_std_20)
+    target_include_directories(test_libshader_time_globals_node PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(test_libshader_time_globals_node SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_compile_definitions(test_libshader_time_globals_node PRIVATE ${LLVM_DEFINITIONS})
+    target_link_libraries(test_libshader_time_globals_node PRIVATE openrendercommon ${_call_sites_llvm_libs})
+    add_dependencies(test_libshader_time_globals_node oshader)
+    add_test(NAME Compiler_TimeGlobalsNode COMMAND test_libshader_time_globals_node)
+    set_tests_properties(Compiler_TimeGlobalsNode PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit"
+        ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/time_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHADER_DIRS=${CMAKE_BINARY_DIR}/shaders:${OPENRENDER_PROBE_SHADER_DIR}")
+endif()

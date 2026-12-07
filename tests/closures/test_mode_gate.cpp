@@ -5,7 +5,7 @@
  *                            interpreter (rslo) and the real JIT (slo): ambient(), diffuse(), specular(), phong(), illuminance() with and
  *                            without a category, lightsource() in a loop, occlusion(), indirectdiffuse() and gather() read 0 under closures
  *                            (and have a non-zero positive control under color); trace(), transmission(), visibility(), environment(),
- *                            shadow() and specularbrdf() are not gated (equal to color's); a ray traced from the gated surface shades its
+ *                            specularbrdf() is not gated (equal to color's), and a traced shadow() summed inside illuminance is gated with it (spec 060: it ends at the light); a ray traced from the gated surface shades its
  *                            hit in a new state with the HIT object's own mode (the occluder runs the light); lightingSuppressed is 0 again
  *                            after the gated execution (the next object of the same frame, shaded later, is lit)
  *
@@ -30,6 +30,7 @@ namespace {
         base.surface = "cl_gatecap";
         base.light = true;
         base.ambient = true;
+        base.shadowLight = true; // spec 060: a second light whose traced shadow from the object is non-zero (the occluder stands between)
         base.occluder = true;
         base.occluderSurface = "cl_probe"; // lights not used by the occluder
         base.consumer = true;
@@ -38,7 +39,7 @@ namespace {
         g.attributeMode = "closures";
         const SRun closed = render(g);
 
-        const char *gated[] = {"r_ambient", "r_diffuse", "r_specular", "r_phong", "r_illum", "r_illumcat", "r_lightsource", "r_occlusion", "r_indirect", "r_gather"};
+        const char *gated[] = {"r_ambient", "r_diffuse", "r_specular", "r_phong", "r_illum", "r_illumcat", "r_lightsource", "r_occlusion", "r_indirect", "r_gather", "r_shadow"};
         for (const char *name : gated) {
             const double control = color.outputMean.at(name);
             const bool indirectUnderInterpreter = std::string(name) == "r_indirect" && !jit;
@@ -48,9 +49,11 @@ namespace {
             // traces no ray, so it reads 0 under color as well and the zero proves nothing about the gate. The JIT run carries the evidence.
             CL_CHECK(closed.outputMean.at(name) == 0.0); // and 0 when the gate is closed
         }
-        // r_shadow is in the equality since #236 (merged at the second sync): shadow("raytrace", P) called from a surface outside illuminance has no
-        // light direction and answers a defined 0 in both modes, so a closed gate no longer changes it.
-        const char *open[] = {"r_trace", "r_transmission", "r_visibility", "r_environment", "r_shadow", "r_texture", "r_specbrdf"};
+        printf("  %s: r_shadow mean %g under color, %g under closures (the light ran %ld times under color, %ld under closures)\n", format, color.outputMean.at("r_shadow"),
+               closed.outputMean.at("r_shadow"), color.lightRuns, closed.lightRuns);
+        // r_shadow (spec 060): a surface's traced shadow("raytrace", P) ends at the light, so it is summed inside illuminance, which the closed gate keeps from
+        // running: it is a gated read like r_illum, with a positive control under color (the second light's pass is shadowed by the occluder, the first's is not)
+        const char *open[] = {"r_trace", "r_transmission", "r_visibility", "r_environment", "r_texture", "r_specbrdf"};
         for (const char *name : open)
             CL_CHECK(closed.outputMean.at(name) == color.outputMean.at(name)); // not gated
         CL_CHECK(color.outputMean.at("r_trace") > 0.0);          // the traced ray hit the occluder: the not-gated builtin did work

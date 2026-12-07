@@ -76,6 +76,7 @@ struct TextureOpt {
         float traceSamples; // "samples" of environment()/shadow() (CTraceLookup's block)
         float bias;         // "bias" of shadow()
         TextureSampleStream stream;
+        float sblur, tblur; // the blur in s and in t of a shadow or deep-shadow lookup (spec 060, FR-012): the call's "sblur" and "tblur", else the value of blur
 };
 
 // What textureinfo() asks of a handle

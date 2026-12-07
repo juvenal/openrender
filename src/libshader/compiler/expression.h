@@ -268,6 +268,7 @@ class CBuiltinExpression : public CExpression {
 
         CSourceLocation where;        // The call's position (FR-023: the shader-type mask is checked at code generation)
         bool contextReported = false; // The mask error was printed for this call already
+        bool tracedReported = false;  // The traced-shadow() warning was printed for this call already (spec 060, FR-020)
 };
 
 ///////////////////////////////////////////////////////////////////////
