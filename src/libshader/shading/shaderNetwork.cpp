@@ -55,10 +55,11 @@ namespace openrender::shading {
     } // namespace
 
     CShaderNetwork::CShaderNetwork(const CShaderInstance *terminal, std::vector<CShaderInstance *> layers, std::vector<SEdge> edges)
-        : terminal(terminal), layers(std::move(layers)), edges(std::move(edges)), usedParameters(0) {
+        : terminal(terminal), layers(std::move(layers)), edges(std::move(edges)), usedParameters(0), timeGlobals(0) {
         for (CShaderInstance *layer : this->layers) {
             layer->attach();
             usedParameters |= layer->requiredParameters();
+            timeGlobals |= layer->timeGlobals();
         }
         for (const SEdge &e : this->edges) {
             SConnection c;

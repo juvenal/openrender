@@ -152,6 +152,8 @@ class CShaderGroup final : public CShaderInstance {
         bool getParameterShape(const char *name, EVariableType &type, int &numFloats) const override { return terminalInstance->getParameterShape(name, type, numFloats); }
         void execute(CShadingContext *context, float **locals) override;
         unsigned int requiredParameters() override { return terminalInstance->requiredParameters() | networkOf->usedParameters; }
+        // Specs 034 and 060: the time bits the terminal and every node read as globals decide whether a frame is static for shading
+        unsigned int timeGlobals() const override { return terminalInstance->timeGlobals() | networkOf->timeGlobals; }
         const char *getName() override { return terminalInstance->getName(); }
         float **prepare(CMemPage *&memory, float **varying, int numVertices) override { return terminalInstance->prepare(memory, varying, numVertices); }
         // GitHub #285 (F7): the base body is a no-op, so the override is required; the node layers are refreshed by runShaderNetwork

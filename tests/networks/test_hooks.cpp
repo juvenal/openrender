@@ -66,21 +66,36 @@ namespace {
             g_seen.push_back({v.staticForShading, v.numTimes});
     }
 
-    void sectionStaticForShading() {
-        const std::string chain = "  Surface \"nw_surface_f\" \"reference float Kd\" [\"a:f\"]\n" + std::string(kUnitPatch());
+    // Spec 034 with spec 060: the frame's decision reads the group's timeGlobals() (a node's and the terminal's own reads of time, dtime and dPdtime), so a
+    // network whose node or terminal reads time is shaded at the 17 strata; one that reads none stays static. Both shader formats (the argument)
+    void sectionStaticForShading(const std::string &format) {
+        struct Case {
+                const char *label;
+                const char *node;
+                const char *terminal;
+                bool expectStatic;
+        };
+        const Case cases[] = {
+            {"no time", "nw_s", "nw_surface_f", true},
+            {"node reads time", "nw_time", "nw_surface_f", false},
+            {"terminal reads time", "nw_s", "nw_surface_time", false},
+        };
         for (const char *hider : {"reyes", "raytrace"}) {
-            for (int withTime = 0; withTime < 2; ++withTime) {
+            for (const Case &c : cases) {
+                const std::string chain = std::string("  Pattern \"") + c.node + "\" \"a\"\n  Surface \"" + c.terminal + "\" \"reference float Kd\" [\"a:f\"]\n" + kUnitPatch();
                 g_seen.clear();
                 setGridShadeObserver(observeFrame);
-                renderFrame(frameText(hider, "hooks-time.tif", std::string(withTime ? "  Pattern \"nw_time\" \"a\"\n" : "  Pattern \"nw_s\" \"a\"\n") + chain, "rslo", "Shutter 0 1\n"));
+                renderFrame(frameText(hider, "hooks-time.tif", chain, format, "Shutter 0 1\n"));
                 setGridShadeObserver(nullptr);
                 NW_CHECK(diags().empty());
                 NW_CHECK(g_seen.size() == 1);
                 if (g_seen.size() != 1)
                     continue;
-                // a node that reads time is in the union of the layers: the frame is not static and is shaded at the 17 strata like its consumer
-                NW_CHECK(g_seen[0].staticForShading == (withTime == 0));
-                NW_CHECK(g_seen[0].numTimes == (withTime ? 17 : 1));
+                if (g_seen[0].staticForShading != c.expectStatic || g_seen[0].numTimes != (c.expectStatic ? 1 : 17))
+                    std::fprintf(stderr, "  %s on %s (%s): static %d, %d time(s); expected %s\n", c.label, hider, format.c_str(), g_seen[0].staticForShading ? 1 : 0, g_seen[0].numTimes,
+                                 c.expectStatic ? "static, 1" : "not static, 17");
+                NW_CHECK(g_seen[0].staticForShading == c.expectStatic);
+                NW_CHECK(g_seen[0].numTimes == (c.expectStatic ? 1 : 17));
             }
         }
     }
@@ -181,7 +196,7 @@ int main(int argc, char **argv) {
     if (section == "UsedParameters")
         sectionUsedParameters();
     else if (section == "StaticForShading")
-        sectionStaticForShading();
+        sectionStaticForShading(argc > 2 ? argv[2] : "rslo");
     else if (section == "PrimvarsBindTerminal")
         sectionPrimvarsBindTerminal();
     else if (section == "MessagesReadTerminal")

@@ -165,7 +165,7 @@ foreach(_nw_name
         nw_s nw_square nw_scale nw_two nw_uniform nw_time nw_random nw_color nw_point nw_matrix nw_aov            # nodes
         nw_globals nw_light nw_disp nw_atmos nw_imager                                                              # isolation and non-surface nodes
         nw_surface_f nw_surface_c nw_surface_m nw_surface_uniform nw_surface_point nw_surface_deriv nw_surface_array # consumers
-        nw_surface_local nw_displace nw_displace_local
+        nw_surface_local nw_displace nw_displace_local nw_surface_time
         nw_space_default nw_space_default_surface
         nw_writeall nw_readall nw_add nw_surface_lit nw_surface_msg nw_disp_msg)                                                                  # the named-space defaults (F7, #285)
     nw_shader(${_nw_name})
@@ -503,6 +503,12 @@ function(nw_phase4_in_process_tests)
         list(GET parts 1 tname)
         nw_test(${tname} test_hooks LABELS "state;shading_parity" TIMEOUT 600 ARGS ${section})
     endforeach()
+    set_property(TEST Network_StaticForShading_Time APPEND PROPERTY LABELS cellshading)
+    # Specs 034 and 060: the group reports its layers' time globals, so a node or a terminal that reads time makes a still frame non-static; the .slo twin of the
+    # test above, labelled with the 060 tests it extends (ShadingTime_ShadowStill_*)
+    if(OPENRENDER_HAVE_LLVM)
+        nw_test(Network_StaticForShading_Time_slo test_hooks LABELS "state;shading_parity;cellshading" TIMEOUT 600 ARGS StaticForShading slo)
+    endif()
 endfunction()
 # T068: the group API exists, so the Phase 4 in-process tests are registered unconditionally
 nw_phase4_in_process_tests()

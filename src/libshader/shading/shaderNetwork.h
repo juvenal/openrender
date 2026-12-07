@@ -83,6 +83,7 @@ namespace openrender::shading {
             std::vector<SEdge> edges;
             std::vector<SConnection> connections;
             unsigned int usedParameters; // OR of requiredParameters() over the layers
+            unsigned int timeGlobals;    // OR of timeGlobals() over the layers (spec 060: the time bits a node reads as globals)
     };
 
 } // namespace openrender::shading
