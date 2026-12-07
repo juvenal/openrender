@@ -1,0 +1,122 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 48c78085..4e486f72 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -192,7 +192,7 @@ alternative to `-I` but is no longer required as a workaround.
+ │   │   ├── metadata/        the shader-metadata API (include/openrender/ShaderMetadata.h, internal) and its readers → libRSLInfo (shared + static;
+ │   │   │                    formerly libshader_runtime)
+ │   │   ├── shading/         the shading engine AND both shader loaders (parseShader in rslo.y, parseSloShader), ShadingSystem (the facade, cache and format
+-│   │   │                    precedence), IShaderBackend, the group builder, bundles.{h,cpp} → libRSLRuntime (formerly libshader_shading)
++│   │   │                    precedence), IShaderBackend, the group builder and its group (shaderGroup.{h,cpp}: ShaderGroupBuilder, CShaderGroup) and network (shaderNetwork.{h,cpp}: CShaderNetwork), bundles.{h,cpp} → libRSLRuntime (formerly libshader_shading)
+ │   │   └── include/         RSLShading.h, RSLShadingState.h (API headers) and the internal ShaderMetadata.h (not installed)
+ │   ├── oshader/            RSL→.rslo/.slo compiler CLI: a front end over RSLCompile.h and nothing else (oshader, oshader --jit)
+ │   ├── rslo/, rsloinfo/, sloinfo/   Shader inspection CLIs (rslo/ holds only the ALIAS targets `rslo`/`rslo_static`; sloinfo reads shaders through ShaderMetadata.h only)
+@@ -381,11 +381,11 @@ gets the trees (valid only during `consume`; `closureTreeCopy()` keeps one), `IS
+ (no shipped shader is capable, FR-017). Under `closures` the **lighting gate** (`CShadingState::lightingSuppressed`) is read at four funnels only:
+ `iterateLights`, the three ambient sites through one check, `irradianceLookup`, and `gather()` (`gatherHeaderBegin` and `gatherSample`).
+ 
+-`Bxdf "name" ["handle"] <pl>` binds a built-in Bxdf (`diffuse`, `plastic`, `conductor`, `dielectric`: Bxdf interface 1.0.0, `bxdfAbi.h`,
++`Bxdf "name" ["handle"] <pl>` binds a built-in Bxdf (`diffuse`, `plastic`, `conductor`, `dielectric`: Bxdf interface 1.1.0, `bxdfAbi.h`,
+ `bxdfRegistry`, `builtinBxdfs.cpp`) in the attributes' bxdf slot (`CBxdfInstance`); the last-bound record says whether Surface or Bxdf governs.
+ It is invalid inside `ObjectBegin` (`VALID_BXDF_BLOCKS`) and takes no instance key. Interim rules (`closureInterim.cpp`, each owned by the spec
+ that replaces it, precedence IR-026, IR-017, IR-018): IR-017 a surface that cannot emit closures renders as colour; IR-018 `closures` with no
+-consumer; IR-026 a governing Bxdf with no consumer renders the substitute surface. See `DEVNOTES_DETAILS/CLOSURES.md` and gotcha 49.
++consumer; IR-026 a governing Bxdf with no consumer renders the substitute surface. Since spec 034 a float or colour parameter can be connected to a pattern node (`"reference float Kd" ["a:f"]`): interface 1.1.0 adds `connectable` and `buildPoint`, and `runBxdfStep` builds each point's tree from that point's values (gotcha 52). See `DEVNOTES_DETAILS/CLOSURES.md` and gotchas 49 and 52.
+ 
+ ### Geometry interfaces and the lens (spec 031)
+ Geometry's dice and intersect take Geometry-owned interfaces that the hiders implement: `IDicer` (`geometry/dicer.h`: `drawObject`, `drawGrid`, `drawPoints`, `probe`, `inFrustum`, `rayContext()`) for dicing, `IRayContext` (`geometry/rayContext.h`: `threadIndex()`, the scratch arena, the varyings, `shade`/`displace`, `saveShadingState`/`restoreShadingState`) for intersection and tessellation, and `IObjectSink` (`geometry/objectSink.h`) for the objects `instantiate()` creates; a new Geometry file includes nothing from Hiders or Shading. The frame limits Geometry reads are a `CGeometryFrame` (`geometry/geometryFrame.h`: thread count, `maxGridSize`, `maxEyeSplits`, `flags`, `raytracingFlags`, projection, image plane, pixel size and origin, `clipMin`, and `lens`) that the core builds in `beginFrame()` **after the hiders' constructors have run** (its `raytracingFlags` copies a static those constructors set) and installs until `endFrame()`; with nothing installed it is all zero and `geometryFrame()` never returns null. See gotcha 39.
+@@ -414,7 +414,8 @@ ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run ph
+ ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
+ ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
+ ctest --test-dir build -L '^determinism$' -j2           # default determinism set (169): harness, tie and derivative tests, one demanding scene per family
+-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (915 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
++ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (948 entries, ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
++ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
+ ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
+ ctest --test-dir build -L arealight -j4              # spec 057: area-light geometry (AreaSampling_*, the closed-form AreaLightProbe_*, AreaLight_ThreadIdentity*, soft-shadow Parity_/Visual_ scenes, AreaLight_QuadlightAgreement{,-slo}, AreaLight_PhotonSmoke, AreaLight_DocPaths; 200 tests, 80 of the sweep's entries carry a Determinism name too)
+ ctest --test-dir build -L closures                      # spec 035: the tree, the registry, the BSDF numerics, the modes, the Bxdf statement and Bxdfs, Closure_DocPaths (125 tests)
+@@ -774,6 +775,9 @@ not in the agent definitions.
+    `illuminate()` and `requiredParameters()` are on the base, whichever backend
+    made the light).
+ 
++   Since spec 034 the pattern table (`CAttributes::patterns`, `state/patternTable.h`) holds nodes as `ShaderGroupRef` too: a plain `CShaderInstance`, or a `CShaderGroup` for a node
++   that has references; `patternNodeOf()` (`shaderRefs.h`) is the checked cast (a `dynamic_cast`: `nullptr` for a `CBxdfInstance` or a State double). Spec 025's note that the hooks
++   `static_cast` every slot target to `CShaderInstance` holds: a group is one. `CShaderGroup::parameters` aliases its terminal's, so `findShaderParameter` reaches the terminal only.
+ 25. **The texture system is per frame, and its load lock is the core's
+    `shaderMutex` (spec 027).** `CRenderer::textureSystem` exists from
+    `beginFrame()` to `endFrame()`; `textureSystem()` of the services is `nullptr`
+@@ -1079,8 +1083,11 @@ not in the agent definitions.
+    afterwards and, for a light, calls `createCategories()` again so the RIB's `__category` is the one `iterateLights` reads (GitHub #199; `createCategories()` frees the list it replaces). The `"null"` shader returns before the facade (`CRendererContext::getShader`). A backend registers itself with `registerShaderBackend()` (a third one needs no edit of `src/ri`,
+    `src/display`, `src/shadeop`, `src/procedures` or `src/common`: `Shading_CoreNoBackendNames`, `ShadingSystem_ThirdBackend`). `CShader` is a backend-neutral description (`name`, `type`,
+    `parameters`, `usedParameters`, `flags`, `data`, `backend`, an owned `payload`); `jitEntry`/`jitInitEntry` are written only in `sloLoader.cpp`.
++   Spec 034: the builder has bodies. `connect(fromLayer, fromParameter, toLayer, toParameter, declaredType)` stages a reference (a `toLayer` other than null or empty is `CODE_BUG`); `shader()` and `node()`
++   (`node()` is `Pattern`: `request.type = kAnyShaderType`, the node rules on the `find()` description) check every staged reference against the pattern table and the description **before** `bind()`, so a
++   refused statement takes no key; a second `shader()`/`node()` in one group is `CODE_BUG`; `end()` assembles the `CShaderGroup` (`terminalOf()` is the terminal of a group, or the instance itself).
+ 41. **A group of one layer is its layer's instance (spec 033, P-Q5).** Every binding goes through `ShaderGroupBuilder` (`begin`, `shader`, `connect`, `end`); `connect()` and a second layer are
+-   refused (`CODE_INCAPABLE`, nothing loaded or keyed) until spec 034. `libshader::groupPrepare`/`groupExecute` forward to the instance's `prepare()`/`execute()` for `shade()`, the volume step
++   refused (`CODE_INCAPABLE`, nothing loaded or keyed) until spec 034; since spec 034 a binding **with no reference is still the plain instance** (`Network_NoReferenceIsPlainInstance`) and one with references is a `CShaderGroup`, a `final` `CShaderInstance` that forwards every virtual to its terminal except `execute()` (the network, then the terminal) and `requiredParameters()` (the union over the layers); `connect()` and a second layer are accepted through `connect()` only. `libshader::groupPrepare`/`groupExecute` forward to the instance's `prepare()`/`execute()` for `shade()`, the volume step
+    and the imager; light execution (`iterateLights`, the ambient loops, photon emission) still calls the instance's `prepare()`/`illuminate()`. `shaderInstanceOf()` and the handle slots are unchanged.
+ 42. **`libRSLInfo` and `libRSLRuntime` are never linked into one program (spec 033).** The inspection parser (`libRSLInfo`) and the engine's loader parser (`libRSLRuntime`) share the flex/bison prefix `rslo` and define the same 37
+    globals; on ELF the first image loaded interposes the others', macOS two-level namespaces hide it. The compiler's parser (`libRSLCompile`) has the prefix
+@@ -1200,7 +1207,8 @@ not in the agent definitions.
+    roughness`, not squared, in all four built-ins; `plastic`'s `ior` 0 means no Fresnel term. Closure tree weights carry no `Os`; the
+    consumer applies it. `closuremode`'s ray type of a camera hit is interim (`Camera` on a raytrace primary, `None` on a grid batch) until
+    spec 058 (#267). A lookup that matches `"sl:"`/`"osl:"` is reserved, never unknown. The z-buffer hider writes no opacity, so a test that
+-   reads alpha skips it.
++   reads alpha skips it. Bxdf interface 1.1.0 (spec 034) appends `connectable` and `buildPoint` after `build`, read only when `structSize` covers them: the registry accepts a table that ends after `build` (a 1.0.0 table
++   takes literals only), and `RiBxdfV` splits references from literals (gotcha 52).
+ 
+ 50. **The raytrace hider shades a camera hit on a REYES grid (a cell), and a frame is "static for shading" or shaded at 17 time strata (spec 054, GitHub #94, #196).**
+    `Option "shadingrate" "string camerahits" ["cells"|"hits"]` (`RI_SHADINGRATE_OPTION`, `COptions::cameraHits` and `FrameParams::cameraHits`, a `CameraHitShading` of `state/stateVocabulary.h`, read at `RiWorldBegin`; the
+@@ -1265,6 +1273,32 @@ not in the agent definitions.
+    `tests/rslcompile/consumer/` four ways, the loader's own list asserted to name only DESTDIR images) and, opt-in, `Compiler_PackageConsumerFHS` (a scratch tree with the opposite layout). See
+    `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`.
+ 
++52. **Pattern nodes and `reference` parameters: networks are groups, nodes run lazily behind a gate on a private copy of the globals, and a Bxdf takes per-point values (spec 034).**
++   - *Grammar.* `CONTAINER_REFERENCE` is reached only through `parseReference()` (`reference` is a keyword only in that mode: `parseVariable()` and a declared variable named `reference` are unchanged). `Pattern "shader" "handle"
++     <pl>` is one `rib.y` rule with a mandatory handle (a missing one is a syntax error; an empty one, white space or a type keyword is refused in `RiPatternV`); a value `"handle:output"` splits at the last colon.
++     `Pattern` and `Bxdf` are refused inside `ObjectBegin` (`VALID_BXDF_BLOCKS`), and so is every `Surface` (`checkAttribute`: "Bad scope"), with or without references.
++   - *Scope and refusals.* A reference resolves **at its own statement** against `attributes->patterns` (the block's, copy on write, `AttributeEnd` drops it); a consumer holds its nodes, so it survives the node's block.
++     Rows 6 to 13 of `contracts/reference-parameters.md` (handle, output, parameter, array or global, declared type, output type, varying into uniform) run on the `find()` description before `bind()`: a refused statement
++     binds nothing, defines nothing, takes no key. `color` and a point-like type connect either way with one `CODE_CONSISTENCY` warning. A parameter given twice in one statement refuses it (O-5). Lights, `AreaLightSource`,
++     `Atmosphere`, `Interior`, `Exterior` and `Imager` refuse a reference (`CODE_INCAPABLE`). A pre-world `Pattern`, `Surface` or `Displacement` is kept through `WorldBegin`.
++   - *The run.* `CShadingContext::runShaderNetwork(network, terminalLocals)` (called from `CShaderGroup::execute`, and from `runBxdfStep` with no terminal) prepares the node locals from `shaderStateMemory`, refreshes their
++     moving defaults (GitHub #285: the node locals exist only here, after `shade()`'s own refresh, and `ss->shutterFraction` is read from the state, never the composite), then runs each node in dependency order:
++     `ss->varying` is swapped for a composite whose standard globals (`standardGlobals()`, P to DPDTIME, refilled before each node, sized for `numVertices` whatever the declared container: GitHub #296, the JIT reads `ncomps`
++     as varying) are scratch copies, so nothing a node writes is seen by the batch, another node or the terminal; `LightingGate` (`shading.h`, saves and restores the previous state: nesting-safe) is closed, so
++     a node's `illuminance`, `ambient`, `gather` and `occlusion` see no light; then the connections out of the node are copied by the container rule (a connection copy runs after the primitive-variable dispatch, so
++     **a connection beats a primitive variable of the same name**, and primitive variables bind to the terminal only: O-1). The backends set `currentShaderInstance` and `currentLocals` and restore neither:
++     `runShaderNetwork` saves and restores both on every exit. Only nodes a consumer reads are in the network (lazy: `Network_Lazy_*`); `setNetworkRunObserver` is the null-in-production test seam.
++   - *A Bxdf.* Interface 1.1.0 (`bxdfAbi.h`: `connectable` 0, 1 or 2 and `buildPoint`; gotcha 49): `buildBxdfNetwork` checks against the table (`CODE_INCAPABLE` for a table without the members, `connectable` 0, or an int or string
++     parameter), `RiBxdfV` keeps owned copies of the statement's values in the `CBxdfInstance` (`numbers`, `strings`, `stringPointers`, `values`), and `runBxdfStep` clamps each connected channel to the range per point
++     (`ior` too: a connected `ior` never refuses the frame), turns a value at or below an exclusive minimum into `nextafterf(min, +inf)` (O-2: `dielectric`'s `ior`, `nextafterf(0, 1)`), warns once per (Bxdf, parameter) per frame
++     (`ClosureFrame::firstInFrame(warnKey)`) and calls `buildPoint`. `ColorSamples` converts RIB literals only (O-3); a connected colour is used as computed. With no consumer the nodes never run (`usedShaderParameters()`
++     adds the network's bits only with a consumer) and IR-026 renders as it did.
++   - *Tests and identity.* The test shaders live in `tests/networks/shaders/`, never in `shaders/` or `tests/shaders/probes/` (O-4: the 137-shader checks do not move); a mixed-format scene uses distinct node names (GitHub #167: the
++     first format loaded for a name serves every later request), and the sweep and parity scenes are generated by `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (the parity scenes are 8-bit: `test_hider_parity` cannot
++     read a float display). With no `Pattern` and no `reference` every image, file, key and shader byte equals the starting tree (the byte oracle, 1038 scenes on macOS and Linux). **Inherited, pinned, not changed**
++     (`Network_Keys_PreWorldSharesOrdinal`): with no `FrameBegin` `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the world's default surface share an instance key
++     (the first user shader of the world takes ordinal 2); the draft issue is `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md`.
++
+ ## Active Technologies
+ - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
+   `HAVE_OPENEXR`-gated), in-tree RGBE codec — no new dependencies
+@@ -1382,8 +1416,18 @@ not in the agent definitions.
+ - C++20, CMake ≥3.19, `-Werror`; no new dependencies: the shader compiler checks `illuminance`, `illuminate`, `solar` and the shader-type builtin masks at code generation, ConstFold, CSE, LICM and UniformLifting share
+   `irOperandOutputs()`, Shading keeps each light's `Ol` (`CShadedLight::savedOl`) and starts every light with `L` = 0, `Cl` = 0, `Ol` = 1, `illuminance` runs in volume shaders; no services, format or `op_*` step (059-light-globals-in-blocks)
+ - Storage: N/A; memory only; the probe scenes are generated files (`specs/059-light-globals-in-blocks/tools/gen_scenes.py`) (059-light-globals-in-blocks)
++- C++20 and C17 (`bxdfAbi.h` stays strict C17), CMake >=3.19, `-Werror`; no new dependencies: `Pattern` nodes and `"reference <type> <name>" ["handle:output"]` parameters, a `CShaderGroup` (a terminal behind a
++  `CShaderNetwork`) built by `ShaderGroupBuilder`, `CShadingContext::runShaderNetwork` (a private copy of the globals, the nesting-safe `LightingGate`, lazy nodes), Bxdf interface 1.1.0 (`connectable`, `buildPoint`)
++  with per-point values; `kRendererServicesVersion` stays 2.8.0 (034-pattern-bxdf-networks)
++- Storage: N/A; memory only; the probe, parity and sweep scenes are generated files (`specs/034-pattern-bxdf-networks/tools/gen_scenes.py`) (034-pattern-bxdf-networks)
+ 
+ ## Recent Changes
++- 034-pattern-bxdf-networks: `Pattern "shader" "handle"` and `"reference <type> <name>" ["handle:output"]` parameters (issue #40): a node is a surface shader whose `output` parameters are its results; a `Surface`, `Displacement`, `Bxdf` or
++  `Pattern` that reads one becomes a `CShaderGroup` (the terminal behind a `CShaderNetwork`), built by `ShaderGroupBuilder` after checks that run before any key. A reference resolves at its own statement; a refusal binds, defines and
++  keys nothing. The nodes a shader reads run once per batch in dependency order, each behind the lighting gate over a private copy of the standard globals, lazily, `.rslo`, `.slo` and mixed, under every camera hider; a node's parameter
++  default in a moving named space follows the shutter (#285). Bxdf interface 1.1.0 (`connectable`, `buildPoint`): the four built-ins take per-point values, clamped per point with one warning per parameter per frame; the nodes run only with a
++  consumer installed. With no `Pattern` and no `reference` every image, file, key and shader byte is identical to the starting tree (the byte oracle: 1038 scenes on macOS and on Linux, 948 sweep entries). `kRendererServicesVersion`
++  2.8.0, the closure ABI, `.rslo` and `.slo` unchanged. DB-018 narrowed (`getmessage`/`setmessage` across layers needs a later spec); filed and open: #296 (a `.slo` shader reads `ncomps` past its four-byte buffer). See `specs/034-pattern-bxdf-networks/`.
+ - 059-light-globals-in-blocks: `L`, `Cl` and `Ol` in light blocks (a follow-up of #236): `Ol` is 1 before each light at the five run sites and is kept per light and seen on that light's `illuminance` pass
+   (`CShadedLight::savedOl`; the parameter layout and every old `.slo` are untouched); an atmosphere starts with `L`, `Cl`, `Ol` at 0; `illuminance` runs in `Interior`, `Exterior` and `Atmosphere` shaders (an extension beyond RISpec 3.2, with
+   `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` valid there, and `Du`, `Dv`, `Deriv` valid in lights); the interpreter's category-and-cone `illuminance` honours its category. The compiler refuses a misplaced

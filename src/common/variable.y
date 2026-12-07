@@ -39,6 +39,11 @@
 		static							CVariable		*currentVariable;
 		static							const char		*currentName;
 		static							const char		*currentDecl;
+
+		// Spec 034: set by parseReference() only (see variable.l): the synthetic token that selects the reference rule, and
+		// whether the word "reference" is still a keyword (true until the first one is read)
+		static							int				varStartToken		=	0;
+		static							int				varReferenceKeyword	=	0;
 %}
 %union varval {
 	float	real;
@@ -61,6 +66,8 @@
 %token	VAR_STRING
 %token	VAR_OPEN
 %token	VAR_CLOSE
+%token	VAR_REFMODE
+%token	VAR_REFERENCE
 %token<real>	VAR_FLOAT
 %token	VAR_IDENTIFIER
 %%
@@ -69,6 +76,20 @@ start:	varStorage
 		varItems
 		varName
 		{
+		}
+		|
+		VAR_REFMODE
+		VAR_REFERENCE
+		varType
+		varItems
+		VAR_IDENTIFIER
+		{
+			// "reference <type> <name>" and "reference <type>[n] <name>": the value is one string whatever the type, so
+			// numFloats is 1 and numItems is the array length (an array parses so that the consumer check can refuse it
+			// by name); no class keyword, no global marker and no empty name
+			currentVariable->container	=	CONTAINER_REFERENCE;
+			currentVariable->storage	=	STORAGE_NONE;
+			currentVariable->numFloats	=	1;
 		}
 		;
 
@@ -267,3 +288,46 @@ int	parseVariable(CVariable *var,const char *name,const char *decl) {
 	return FALSE;
 }
 
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseReference
+// Description			:	Parse an inline reference declaration "reference <type> <name>" (spec 034)
+// Return Value			:	TRUE if decl is one (container CONTAINER_REFERENCE, the target type, numItems, numFloats 1, the name)
+// Comments				:	parseVariable() never accepts one: the word is a keyword only here, at the head of the declaration
+int	parseReference(CVariable *var,const char *decl) {
+	CVariable		*savedVariable;
+	const char		*savedName;
+	const char		*savedDecl;
+	const int		savedStart		=	varStartToken;
+	const int		savedKeyword	=	varReferenceKeyword;
+
+	YY_BUFFER_STATE savedState	=	YY_CURRENT_BUFFER;
+	YY_BUFFER_STATE	newState;
+
+	numErrors		=	0;
+
+	savedVariable	=	currentVariable;
+	savedName		=	currentName;
+	savedDecl		=	currentDecl;
+
+	currentVariable	=	var;
+	currentDecl		=	decl;
+	strcpy(var->name,"");
+
+	varStartToken		=	VAR_REFMODE;
+	varReferenceKeyword	=	1;
+
+	newState	=	var_scan_string(decl);
+	varparse();
+	var_delete_buffer(newState);
+
+	var_switch_to_buffer( savedState );
+
+	varStartToken		=	savedStart;
+	varReferenceKeyword	=	savedKeyword;
+
+	currentVariable	=	savedVariable;
+	currentName		=	savedName;
+	currentDecl		=	savedDecl;
+
+	return numErrors == 0 ? TRUE : FALSE;
+}

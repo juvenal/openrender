@@ -26,11 +26,14 @@
 #include "common/rendererc.h"
 #include "common/variable.h"
 #include "shader.h"
+#include "shaderNetwork.h"
 #include "shaderRefs.h"
 #include "shading.h"
 
 namespace libshader {
 
+    // The union over every layer of every slot's group (spec 034, FR-016, FR-017): requiredParameters() of a CShaderGroup is its terminal's and its network's, so
+    // a node that reads P, s or dPdu makes the batch compute it though the terminal never does. The single-instance precondition of spec 025 is closed.
     unsigned int usedShaderParameters(const CAttributes &attributes) {
         unsigned int used = 0;
 
@@ -44,8 +47,13 @@ namespace libshader {
             used |= shaderInstanceOf(attributes.displacement())->requiredParameters();
         if (surface != nullptr)
             used |= surface->requiredParameters();
-        if (bxdf != nullptr && CShadingContext::defaultClosureConsumer() != nullptr)
+        if (bxdf != nullptr && CShadingContext::defaultClosureConsumer() != nullptr) {
             used |= PARAMETER_CS | PARAMETER_OS;
+            // Spec 034 (R12, FR-017): the nodes of a Bxdf's network run only when trees are built, that is only with a consumer, so their bits count only then;
+            // with none the answer is the same Bxdf's without references and the frame's "static for shading" decision is unchanged
+            if (bxdf->network != nullptr)
+                used |= bxdf->network->usedParameters;
+        }
         if (attributes.atmosphere())
             used |= shaderInstanceOf(attributes.atmosphere())->requiredParameters();
         if (attributes.interior())
@@ -89,6 +97,8 @@ namespace libshader {
         return bits;
     }
 
+    // A primitive variable binds to the TERMINAL's parameters only (spec 034, O-1): a CShaderGroup aliases its terminal's parameter list, so this loop
+    // reaches the terminal of a group and never a node's own parameters. The connection copy of the network then runs after the dispatch and wins over it.
     CVariable *findShaderParameter(const CAttributes &attributes, const char *name) {
         CVariable *cParameter;
 

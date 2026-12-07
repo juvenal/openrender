@@ -20,6 +20,8 @@
  *   | 1.0.0 | Spec 035. The table (name, typed parameters with ranges, create/destroy, build), the point record and the allocator. Built-ins register
  *   |       | through it (D8). New in the path-tracing milestone; it starts at 1.0.0 (maintainer, 2026-11-23). 1.x is unstable until the milestone
  *   |       | closes: until then a breaking change steps MINOR and says so here; after it, only a real breaking change steps MAJOR. |
+ *   | 1.1.0 | Spec 034. Additive: `connectable` and `buildPoint`, after `build`, read when `structSize` covers them (`offsetof(buildPoint) + sizeof(buildPoint)`). |
+ *   |       | A 1.0.0 table keeps working and takes no `reference` parameter. `OrBxdfParam` and `OrBxdfPoint` are unchanged. |
  *
  *   This version moves independently of the closure ABI (closureAbi.h), the RSL language version and kRendererServicesVersion.
  *
@@ -39,7 +41,7 @@
 #include "closureAbi.h"
 #include "orplugin.h"
 
-#define OR_BXDF_ABI_VERSION OR_ABI_VERSION(1, 0, 0)
+#define OR_BXDF_ABI_VERSION OR_ABI_VERSION(1, 1, 0)
 
 OR_DECLARE_HANDLE(OrBxdfData);
 
@@ -87,6 +89,13 @@ typedef struct OrBxdfTable {
         void (*destroy)(OrBxdfData *data);
         /* Builds the point's tree in `alloc`; NULL is the empty tree. Declarative (FR-015, D15). */
         const OrClosureNode *(*build)(const OrBxdfData *data, const OrBxdfPoint *point, const OrClosureAllocator *alloc);
+        /* 1.1.0 (spec 034). Both are read only when header.structSize covers buildPoint; a 1.0.0 table has neither and takes no connected parameter. */
+        /* numParams entries or NULL: 0 the parameter cannot be connected, 1 it can, 2 it can and its minimum is exclusive (a value at or below minValue becomes the
+           next float above it). An OR_BXDF_INT or OR_BXDF_STRING parameter is never connectable, whatever this says. */
+        const unsigned char *connectable;
+        /* As `build`, with this point's values: one entry per parameter in table order, typed and range-handled by the host (1 or 3 floats, or a `const char *`),
+           never a NULL entry. Must return a tree bit-identical to build's when the values equal the ones create was given. */
+        const OrClosureNode *(*buildPoint)(const OrBxdfData *data, const void *const *values, const OrBxdfPoint *point, const OrClosureAllocator *alloc);
 } OrBxdfTable;
 
 #endif

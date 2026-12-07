@@ -16,6 +16,7 @@
  */
 #include "bxdfRegistry.h"
 
+#include <cstddef>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -84,7 +85,8 @@ namespace openrender::shading {
                         refusedMajor_[table->name] = OR_ABI_MAJOR(table->header.abiVersion); // a later statement names the reason
                         return false;
                     }
-                    if (!checkPluginTable(kBxdfFamily, shown, &table->header, sizeof(OrBxdfTable), table->header.abiVersion))
+                    // the 1.0.0 table ends after `build`: a smaller table is refused, a table that does not cover the 1.1.0 members is a 1.0.0 table (takes no reference)
+                    if (!checkPluginTable(kBxdfFamily, shown, &table->header, offsetof(OrBxdfTable, build) + sizeof(table->build), table->header.abiVersion))
                         return false;
                     if (tables_.count(table->name) != 0) {
                         error(CODE_BADTOKEN, "Bxdf \"%s\" is already registered; the second registration (%s) is ignored\n", table->name, shown);

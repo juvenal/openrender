@@ -58,4 +58,9 @@ class CVariable {
 
 int parseVariable(CVariable *, const char *, const char *);
 
+// Spec 034: an inline "reference <type> <name>" (or "reference <type>[n] <name>") declaration. TRUE fills container = CONTAINER_REFERENCE, type = the
+// target type, numItems (n, else 1), numFloats = 1 and name; FALSE for anything else, a class keyword combined with "reference" and "struct"/"bxdf"
+// included. parseVariable() answers FALSE for every such declaration, so the call sites of parseVariable() are unchanged.
+int parseReference(CVariable *, const char *);
+
 #endif

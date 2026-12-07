@@ -1076,6 +1076,26 @@ RiBxdfV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer param
     renderMan->RiBxdfV(name, handle, n, tokens, params);
 }
 
+// Pattern "name" "handle" <parameters> (spec 034): a node of a shader network. Valid wherever Bxdf is, and refused inside ObjectBegin
+// (RISpec 3.2 section 5.10, GitHub #207)
+EXTERN(RtVoid)
+RiPattern(RtToken name, RtToken handle, ...) {
+    va_list args;
+
+    va_start(args, handle);
+    getArgs(args);
+    RiPatternV(name, handle, nTokens, tokens, values);
+    va_end(args);
+}
+
+EXTERN(RtVoid)
+RiPatternV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer params[]) {
+    if (checkAttribute("RiPattern", VALID_BXDF_BLOCKS))
+        return;
+
+    renderMan->RiPatternV(name, handle, n, tokens, params);
+}
+
 EXTERN(RtVoid)
 RiAtmosphere(const char *name, ...) {
     va_list args;

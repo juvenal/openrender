@@ -51,7 +51,7 @@ The `bxdf` slot is ignored by both functions in 025 (FR-005, confirmed 2026-10-2
 
 **Precondition**: while the hook is installed, every slot target and every light target is a
 `CShaderInstance`. The hook `static_cast`s them, as the code before 025 did implicitly.
-- **Spec 034** must revisit this when non-instance group targets reach the slots.
+- **Spec 034** must revisit this when non-instance group targets reach the slots. (Closed by spec 034: a `CShaderGroup` is a `CShaderInstance`, so the precondition holds as written; `requiredParameters()` of a group is the union over its layers and its `parameters` alias the terminal's.)
 - **Tests that bind State-only doubles** (the `State_*` State-only tests, `test_interior_exterior_selection`)
   must do so with no `RiBegin` session open, so that no hook is installed. In
   `test_interior_exterior_selection`, the double-binding cases already run before the CSG case

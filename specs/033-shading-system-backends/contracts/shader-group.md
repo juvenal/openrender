@@ -60,6 +60,8 @@ instance's `prepare()`/`illuminate()`: the light path is moved, not redesigned (
 
 ## Seams for spec 034
 
+(Closed by spec 034: the group object, `connect()`'s body and a second layer through `connect()` exist; `specs/034-pattern-bxdf-networks/contracts/shader-group.md` replaces this section.)
+
 A group object (`CShaderGroup : CShaderGroupRefTarget`) holding several layers replaces "the instance is the group"
 behind `shaderInstanceOf()`, `groupPrepare()`/`groupExecute()` and `ShaderGroupBuilder`; `connect()` gains a body. No
 caller of the builder or of the run helpers changes when it does.

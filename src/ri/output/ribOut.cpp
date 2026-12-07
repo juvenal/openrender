@@ -867,6 +867,12 @@ void CRibOut::RiBxdfV(const char *name, const char *handle, int n, const char *t
     writePL(n, tokens, params);
 }
 
+// Spec 034: Pattern "name" "handle" <pl> on one line, at the call's position (a node must be written before the statements that name it)
+void CRibOut::RiPatternV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) {
+    out("Pattern \"%s\" \"%s\" ", name, handle != NULL ? handle : "");
+    writePL(n, tokens, params);
+}
+
 void CRibOut::RiAtmosphereV(const char *name, int n, const char *tokens[], const void *params[]) {
     out("Atmosphere \"%s\" ", name);
     writePL(n, tokens, params);
@@ -2135,6 +2141,13 @@ void CRibOut::writePL(int numParameters, const char *tokens[], const void *vals[
                 variable = &tmpVar;
                 goto retry;
             }
+            else if (parseReference(&tmpVar, tokens[i])) {
+                // Spec 034: a reference value is one string "handle:output", whatever its target type (the type switch above would
+                // print the char ** as floats)
+                out(" \"%s\" [", tokens[i]);
+                out("\"%s\" ", ((const char **)vals[i])[0]);
+                out("] ");
+            }
             else {
                 char tmp[512];
 
@@ -2254,6 +2267,13 @@ void CRibOut::writePL(int numVertex, int numVarying, int numFaceVarying, int num
             if (parseVariable(&tmpVar, NULL, tokens[i])) {
                 variable = &tmpVar;
                 goto retry;
+            }
+            else if (parseReference(&tmpVar, tokens[i])) {
+                // Spec 034: a reference value is one string "handle:output", whatever its target type (the type switch above would
+                // print the char ** as floats)
+                out(" \"%s\" [", tokens[i]);
+                out("\"%s\" ", ((const char **)vals[i])[0]);
+                out("] ");
             }
             else {
                 char tmp[512];

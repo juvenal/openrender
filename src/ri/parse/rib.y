@@ -206,11 +206,38 @@ static	char			*toLowerCase(char *s) {
 
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	referenceValuesCheck
+// Description			:	Spec 034, row 3 of contracts/reference-parameters.md: a reference parameter takes exactly one string "handle:output"
+// Return Value			:	TRUE if every reference of the parameter list was given one string (FALSE: reported, the statement is not issued)
+// Comments				:	The Ri calls take no value count, so this is the only layer that can tell a reference given two strings or a number from
+//							one given a string; the core reads the value of a reference as a one-string array. Used by the statements that take a reference
+static	int		referenceValuesCheck(const char *statement,const char *name,const char *handle) {
+	int			i;
+	CVariable	declaration;
+
+	for (i=0;i<numParameters;i++) {
+		if (parseReference(&declaration,parameters[i].name) == FALSE)	continue;
+
+		if (parameters[i].type != RT_TEXT || parameters[i].numItems != 1) {
+			if (handle != NULL)	error(CODE_BADTOKEN,"%s \"%s\" \"%s\": reference parameter \"%s\" takes one string \"handle:output\"; the statement is refused\n",statement,name,handle,declaration.name);
+			else				error(CODE_BADTOKEN,"%s \"%s\": reference parameter \"%s\" takes one string \"handle:output\"; the statement is refused\n",statement,name,declaration.name);
+			return FALSE;
+		}
+	}
+
+	return TRUE;
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	parameterListCheck
 // Description			:	Count the number of variables in the parameter list
 // Return Value			:	TRUE if OK
 // Comments				:	(This version is used by the primitives)
-static	int		parameterListCheck() {
+//							kind: spec 034 words a reference only for a primitive (kPrimitive, the default); Hider, Option and Attribute share this
+//							check and report "not declared" for it as before (kStatement); the Imager lets a reference through, to be refused by the core
+//							with the shader-type diagnostic (kShader)
+enum { kPrimitive = 0, kStatement = 1, kShader = 2 };
+static	int		parameterListCheck(int kind = kPrimitive) {
 	int			i;
 	CVariable	tmp;
 
@@ -236,7 +263,13 @@ static	int		parameterListCheck() {
 			} else {
 				// This isn't a globally declared variable
 				// Neither is it an inline delcaration
-				error(CODE_BADTOKEN,"Parameter \"%s\" is not declared\n",par->name);
+				if (kind != kStatement && parseReference(&tmp, par->name)) {
+					if (kind == kShader)	continue;	// the Imager: the core refuses a reference with the shader type in the message
+					// Spec 034: a reference is only worded here; Pattern, Bxdf, Surface and Displacement take it, no primitive does
+					error(CODE_BADTOKEN,"Parameter \"%s\" is a reference; a reference parameter is accepted only by Pattern, Bxdf, Surface and Displacement\n",par->name);
+				} else {
+					error(CODE_BADTOKEN,"Parameter \"%s\" is not declared\n",par->name);
+				}
 				return FALSE;
 			}
 		} else {
@@ -669,6 +702,7 @@ static	RtErrorHandler	getErrorHandler(char *n) {
 %token	RIB_HIDER
 %token	RIB_INTEGRATOR
 %token	RIB_BXDF
+%token	RIB_PATTERN
 %token	RIB_COLOR_SAMPLES
 %token	RIB_RELATIVE_DETAIL
 %token	RIB_OPTION
@@ -1132,7 +1166,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				ribPL
 				{
 					// No parameter list checking is performed for the shaders
-					if (parameterListCheck()) {
+					if (parameterListCheck(kShader)) {
 						RiImagerV($2,numParameters,tokens,vals);
 					} else {
 						warning(CODE_BADTOKEN,"Imager \"%s\" not loaded due to parameter errors above; use inline type syntax, e.g. \"color bgcolor\"\n",$2);
@@ -1169,7 +1203,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(kStatement)) {
 						RiHiderV($2,numParameters,tokens,vals);
 					}
 				}
@@ -1222,7 +1256,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(kStatement)) {
 						RiOptionV($2,numParameters,tokens,vals);
 					}
 				}
@@ -1402,7 +1436,8 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					RiSurfaceV($2,numParameters,tokens,vals);
+					if (referenceValuesCheck("RiSurface",$2,NULL))
+						RiSurfaceV($2,numParameters,tokens,vals);
 				}
 				|
 				RIB_BXDF
@@ -1411,14 +1446,26 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				ribPL
 				{
 					// A second string is the handle, as for LightSource (contracts/bxdf.md)
-					RiBxdfV($2,$3,numParameters,tokens,vals);
+					if (referenceValuesCheck("RiBxdf",$2,NULL))
+						RiBxdfV($2,$3,numParameters,tokens,vals);
 				}
 				|
 				RIB_BXDF
 				RIB_TEXT
 				ribPL
 				{
-					RiBxdfV($2,NULL,numParameters,tokens,vals);
+					if (referenceValuesCheck("RiBxdf",$2,NULL))
+						RiBxdfV($2,NULL,numParameters,tokens,vals);
+				}
+				|
+				RIB_PATTERN
+				RIB_TEXT
+				RIB_TEXT
+				ribPL
+				{
+					// Spec 034: the handle is the mandatory second string; there is no one-string form
+					if (referenceValuesCheck("RiPattern",$2,$3))
+						RiPatternV($2,$3,numParameters,tokens,vals);
 				}
 				|
 				RIB_ATMOSPHERE
@@ -1751,7 +1798,8 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					RiDisplacementV($2,numParameters,tokens,vals);
+					if (referenceValuesCheck("RiDisplacement",$2,NULL))
+						RiDisplacementV($2,numParameters,tokens,vals);
 				}
 				|
 				RIB_COORDINATE_SYSTEM
@@ -1780,7 +1828,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				RIB_TEXT
 				ribPL
 				{
-					if (parameterListCheck()) {
+					if (parameterListCheck(kStatement)) {
 						RiAttributeV($2,numParameters,tokens,vals);
 					}
 				}

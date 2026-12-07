@@ -69,3 +69,17 @@ Rules to know:
   never uses a `Surface` bound in the same block.
 
 The grammar is in the RIB guide (`DEVNOTES_DETAILS/RIB_GUIDE.md`) and the internals in the closure model guide (`DEVNOTES_DETAILS/CLOSURES.md`).
+
+## Connecting parameters to patterns
+
+A `float` or `color` parameter of a Bxdf can take its value from a [pattern](../patterns/) with a `reference`, and each shading point's tree is then built from that
+point's values (Bxdf interface 1.1.0):
+
+```rib
+Pattern "nw_s" "a"
+Bxdf "diffuse" "reference float Kd" [ "a:f" ]
+```
+
+A value outside the parameter's range is clamped at each point, as a typed one is, with one warning per parameter in each frame. A color a pattern computes is used exactly as it
+is, while a color you type follows `ColorSamples`. The patterns run only while a renderer that wants trees is installed; with none, the object renders as it does for any Bxdf, and the
+`reference` parameters change nothing. A Bxdf that is not one of the four built-ins can take a reference only if it says so (a Bxdf written before 1.1.0 does not).

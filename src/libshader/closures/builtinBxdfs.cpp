@@ -8,6 +8,8 @@
  *   and dielectric. Each is an OrBxdfTable with typed, range-checked parameters; `build` is declarative and writes the point's tree through
  *   the allocator only. Weights are not premultiplied by Os (the consumer applies Oi = Os, analyze B1); the GGX alpha is the roughness, not its
  *   square, in all four; a microfacet reflection built with eta 0 has no Fresnel term. There is no Ka: ambient is lighting work with no lobe.
+ *   Spec 034 (Bxdf interface 1.1.0): each table also says which parameters can be connected (every float and colour one; `dielectric`'s `ior` with an
+ *   exclusive minimum) and has a `buildPoint`, which takes the point's own values and makes the tree `build` would make from a `create` given the same ones.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -123,6 +125,12 @@ namespace openrender::shading {
             return d->roughness > 0.0f ? orenNayarLobe(alloc, w, p->N, d->roughness) : diffuseLobe(alloc, w, p->N);
         }
 
+        const OrClosureNode *diffuseBuildPoint(const OrBxdfData *, const void *const *values, const OrBxdfPoint *p, const OrClosureAllocator *alloc) {
+            const SDiffuseData d{scalar(values, 0), scalar(values, 1)};
+            return diffuseBuild(reinterpret_cast<const OrBxdfData *>(&d), p, alloc);
+        }
+        const unsigned char kDiffuseConnectable[] = {1, 1};
+
         // ---- plastic --------------------------------------------------------------------------------------------------------------------
         const OrBxdfParam kPlasticParams[] = {
             {"Kd", OR_BXDF_FLOAT, {0.5f, 0.0f, 0.0f}, 0.0f, -1.0f, OR_BXDF_CLAMP, "diffuse reflectance (RISpec plastic Kd)"},
@@ -152,6 +160,17 @@ namespace openrender::shading {
             return add(alloc, diffuseLobe(alloc, wd, p->N), ggxLobe(alloc, ws, p->N, d->roughness, d->ior, kMicrofacetReflect));
         }
 
+        const OrClosureNode *plasticBuildPoint(const OrBxdfData *, const void *const *values, const OrBxdfPoint *p, const OrClosureAllocator *alloc) {
+            SPlasticData d;
+            d.Kd = scalar(values, 0);
+            d.Ks = scalar(values, 1);
+            d.roughness = scalar(values, 2);
+            std::memcpy(d.specularcolor, colour(values, 3), sizeof(d.specularcolor));
+            d.ior = scalar(values, 4);
+            return plasticBuild(reinterpret_cast<const OrBxdfData *>(&d), p, alloc);
+        }
+        const unsigned char kPlasticConnectable[] = {1, 1, 1, 1, 1};
+
         // ---- conductor ------------------------------------------------------------------------------------------------------------------
         const OrBxdfParam kConductorParams[] = {
             {"Ks", OR_BXDF_FLOAT, {1.0f, 0.0f, 0.0f}, 0.0f, -1.0f, OR_BXDF_CLAMP, "reflectance, tinted by Cs (RISpec metal Ks)"},
@@ -170,6 +189,12 @@ namespace openrender::shading {
             scaled(w, d->Ks, p->Cs);
             return ggxLobe(alloc, w, p->N, d->roughness, 0.0f, kMicrofacetReflect); // eta 0: no Fresnel term
         }
+
+        const OrClosureNode *conductorBuildPoint(const OrBxdfData *, const void *const *values, const OrBxdfPoint *p, const OrClosureAllocator *alloc) {
+            const SConductorData d{scalar(values, 0), scalar(values, 1)};
+            return conductorBuild(reinterpret_cast<const OrBxdfData *>(&d), p, alloc);
+        }
+        const unsigned char kConductorConnectable[] = {1, 1};
 
         // ---- dielectric -----------------------------------------------------------------------------------------------------------------
         const OrBxdfParam kDielectricParams[] = {
@@ -201,9 +226,20 @@ namespace openrender::shading {
                        ggxLobe(alloc, d->transmitColor, p->N, d->roughness, d->ior, kMicrofacetRefract));
         }
 
+        const OrClosureNode *dielectricBuildPoint(const OrBxdfData *, const void *const *values, const OrBxdfPoint *p, const OrClosureAllocator *alloc) {
+            SDielectricData d;
+            d.ior = scalar(values, 0); // the host clamped a connected ior above 0 (exclusive minimum): create's refusal of a literal 0 does not apply per point
+            d.roughness = scalar(values, 1);
+            std::memcpy(d.reflectColor, colour(values, 2), sizeof(d.reflectColor));
+            std::memcpy(d.transmitColor, colour(values, 3), sizeof(d.transmitColor));
+            return dielectricBuild(reinterpret_cast<const OrBxdfData *>(&d), p, alloc);
+        }
+        const unsigned char kDielectricConnectable[] = {2, 1, 1, 1}; // ior: connectable, minimum exclusive
+
         template <size_t N>
         OrBxdfTable makeTable(const char *name, const OrBxdfParam (&params)[N], OrBxdfData *(*create)(const void *const *, const OrBxdfDiagnostics *), void (*destroy)(OrBxdfData *),
-                              const OrClosureNode *(*build)(const OrBxdfData *, const OrBxdfPoint *, const OrClosureAllocator *)) {
+                              const OrClosureNode *(*build)(const OrBxdfData *, const OrBxdfPoint *, const OrClosureAllocator *), const unsigned char *connectable,
+                              const OrClosureNode *(*buildPoint)(const OrBxdfData *, const void *const *, const OrBxdfPoint *, const OrClosureAllocator *)) {
             OrBxdfTable t;
             t.header.structSize = sizeof(OrBxdfTable);
             t.header.abiVersion = OR_BXDF_ABI_VERSION;
@@ -213,25 +249,27 @@ namespace openrender::shading {
             t.create = create;
             t.destroy = destroy;
             t.build = build;
+            t.connectable = connectable;
+            t.buildPoint = buildPoint;
             return t;
         }
 
     } // namespace
 
     const OrBxdfTable *diffuseBxdfTable() {
-        static const OrBxdfTable t = makeTable("diffuse", kDiffuseParams, diffuseCreate, diffuseDestroy, diffuseBuild);
+        static const OrBxdfTable t = makeTable("diffuse", kDiffuseParams, diffuseCreate, diffuseDestroy, diffuseBuild, kDiffuseConnectable, diffuseBuildPoint);
         return &t;
     }
     const OrBxdfTable *plasticBxdfTable() {
-        static const OrBxdfTable t = makeTable("plastic", kPlasticParams, plasticCreate, plasticDestroy, plasticBuild);
+        static const OrBxdfTable t = makeTable("plastic", kPlasticParams, plasticCreate, plasticDestroy, plasticBuild, kPlasticConnectable, plasticBuildPoint);
         return &t;
     }
     const OrBxdfTable *conductorBxdfTable() {
-        static const OrBxdfTable t = makeTable("conductor", kConductorParams, conductorCreate, conductorDestroy, conductorBuild);
+        static const OrBxdfTable t = makeTable("conductor", kConductorParams, conductorCreate, conductorDestroy, conductorBuild, kConductorConnectable, conductorBuildPoint);
         return &t;
     }
     const OrBxdfTable *dielectricBxdfTable() {
-        static const OrBxdfTable t = makeTable("dielectric", kDielectricParams, dielectricCreate, dielectricDestroy, dielectricBuild);
+        static const OrBxdfTable t = makeTable("dielectric", kDielectricParams, dielectricCreate, dielectricDestroy, dielectricBuild, kDielectricConnectable, dielectricBuildPoint);
         return &t;
     }
 

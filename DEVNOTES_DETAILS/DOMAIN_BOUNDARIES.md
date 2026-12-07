@@ -191,7 +191,7 @@ request. Run `ctest -L architecture` locally before review.
 ### DB-018 — Message passing reads `CAttributes` directly
 
 - **Rules**: 3 (Shading reaches other domains' data through services).
-- **Tracking**: remediation specs 026 ([#32](https://github.com/juvenal/openrender/issues/32)), 033 ([#39](https://github.com/juvenal/openrender/issues/39)), 034 ([#40](https://github.com/juvenal/openrender/issues/40))
+- **Tracking**: remediation specs 026 ([#32](https://github.com/juvenal/openrender/issues/32)), 033 ([#39](https://github.com/juvenal/openrender/issues/39)), 034 ([#40](https://github.com/juvenal/openrender/issues/40), narrowed)
 - **Evidence** (measured at the end of spec 033, 2026-11-17): the eight builtins `attribute()`, `option()`, `rendererinfo()`,
   `surface()`, `displacement()`, `atmosphere()`, `incident()` and `opposite()` ask the services
   (`getAttribute`/`getMessage`) in both backends since spec 026; the JIT's eight `op_*_param` entry points already reached them then
@@ -201,13 +201,15 @@ request. Run `ctest -L architecture` locally before review.
   only for a `.slo` compiled before), and `shadername(type)` asks `getShaderName` (no `currentAttributes` in `CShadingContext::shaderName`); `Shading_JitMessagesThroughServices`
   scans both and `ShadingContract_MessageRequestsBoth` pins that the two backends make the same requests. The reads that remain in
   `shading.cpp` are the object's own, listed in spec 026's research R5.
-  - Still open: group-layer messages and `setmessage` (spec 034); and the unknown destination size of a float-class query for the interpreter
+  - **Narrowed by spec 034 (2026-12-05):** the shader-group part is done. `ShaderGroupBuilder` assembles a `CShaderGroup` (a terminal behind a `CShaderNetwork` of pattern nodes, `src/libshader/shading/shaderGroup.{h,cpp}`,
+    `shaderNetwork.{h,cpp}`), the message-passing builtins and `shadername()` read the terminal through the same services, and no new services member was needed (`kRendererServicesVersion` stays 2.8.0). DB-018 has no allowlist line, so none is deleted.
+  - Still open: group-layer messages and `setmessage` (a later spec: `getmessage`/`setmessage` across the layers of a network read another layer's values by name, which is a services question of its own); and the unknown destination size of a float-class query for the interpreter
     ([#121](https://github.com/juvenal/openrender/issues/121); the JIT's size is now declared through `destBytes`).
 - **Size**: not a dependency edge (Shading may depend on Graphics State); tracked by review and by `Shading_JitMessagesThroughServices`.
 - **Direction**: the ray type and hit mode in `ShaderGlobals` (spec 026 defined the contract and the
   situation table; spec 029 filled it, [#35](https://github.com/juvenal/openrender/issues/35): the hiders' producer sets `rayType`, `hitMode` and `transport` per batch from the
   situation table as corrected to the code (`classifyShading()`, `specs/029-hider-shading-separation/contracts/point-source-and-globals.md`) and `shade()` reads them);
-  `getmessage`/`setmessage` across shader-group layers (spec 034).
+  `getmessage`/`setmessage` across shader-group layers (a later spec).
 
 ### DB-023 — Domains are not build targets
 

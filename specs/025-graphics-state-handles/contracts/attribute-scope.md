@@ -94,4 +94,4 @@ Behaviour:
 - No `reference` parameter syntax and no group assembly.
 - No grammar change and no D9 name resolution.
 
-Specs 034 and 035 consume this API.
+Specs 034 and 035 consume this API. (Closed by spec 034: the pattern table's scope rules hold as written; a reference resolves at its own statement.)

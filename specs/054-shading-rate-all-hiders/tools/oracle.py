@@ -152,7 +152,12 @@ def env_for_render():
             os.path.join(BUILD, "tests", "shading_contract", "shaders"),
             os.path.join(BUILD, "tests", "shading_system", "shaders"),
             os.path.join(BUILD, "tests", "plugins", "shadeop", "shaders"),
-            os.path.join(BUILD, "tests", "cellshading", "shaders")) if os.path.isdir(d)] + [os.path.join(BUILD, "shaders")]
+            os.path.join(BUILD, "tests", "cellshading", "shaders"),
+            # spec 059's lightglobals scenes bind lg_* shaders compiled into one directory per format mix (spec 034, T007: approved fix)
+            os.path.join(BUILD, "tests", "visual", "lightglobals", "rslo"),
+            os.path.join(BUILD, "tests", "visual", "lightglobals", "slo"),
+            os.path.join(BUILD, "tests", "visual", "lightglobals", "mix-rslolight"),
+            os.path.join(BUILD, "tests", "visual", "lightglobals", "mix-slolight")) if os.path.isdir(d)] + [os.path.join(BUILD, "shaders")]
             # the test-only shaders moved out of shaders/ by GitHub #290 (absent in a build before it, where they are in shaders/)
             + [d for d in (os.path.join(BUILD, "tests", "shaders", "probes"),) if os.path.isdir(d)]),
         "ORENDERHOME": os.path.join(BUILD, "tests", "visual", "_home"),

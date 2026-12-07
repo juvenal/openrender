@@ -93,7 +93,7 @@ namespace {
         const SBxdfLookup refused = findBxdf("p4_future");
         CL_CHECK(refused.table == nullptr && refused.reason == BxdfLookupReason::VersionRefused && refused.major == 2);
         // a newer MINOR of the supported MAJOR loads (with a warning)
-        static OrBxdfTable newer = table("p4_newer_minor", OR_ABI_VERSION(1, 1, 0));
+        static OrBxdfTable newer = table("p4_newer_minor", OR_ABI_VERSION(1, 2, 0)); // spec 034 T074: the host is 1.1.0, so 1.2.0 is the newer MINOR
         CL_CHECK(registerBxdf(&newer, "test_bxdf_registry"));
         CL_CHECK(findBxdf("p4_newer_minor").table == &newer);
 

@@ -16,16 +16,21 @@
  */
 #include "closureStep.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <new>
+#include <vector>
 
 #include "bxdfInstance.h"
 #include "closureFrame.h"
 #include "closureInterim.h"
+#include "common/diagnostics.h"
 #include "common/memory.h"
 #include "common/rendererc.h"
 #include "libshader/shading/shader.h"
+#include "libshader/shading/shaderGroup.h"
+#include "libshader/shading/shaderNetwork.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shaderBackend.h"
 #include "libshader/shading/shading.h"
@@ -80,8 +85,10 @@ namespace openrender::shading {
         ClosureFrame &reportFrame = frame != nullptr ? const_cast<ClosureFrame &>(*frame) : ClosureFrame::fallback();
 
         // IR-017: a surface that cannot emit closures renders as color
-        const IShaderBackend *backend = surface->shaderDescription()->backend;
-        if (!backend->emitsClosures(*surface)) {
+        // A group of several layers is asked through its terminal, the statement's own shader (spec 034, contracts/shader-group.md "Sites")
+        CShaderInstance *const terminal = terminalOf(surface);
+        const IShaderBackend *backend = terminal->shaderDescription()->backend;
+        if (!backend->emitsClosures(*terminal)) {
             interimSurfaceNotClosureCapable(reportFrame, surface->getName(), effective);
             return plan;
         }
@@ -108,25 +115,6 @@ namespace openrender::shading {
 
     namespace {
 
-        // Opens the lighting gate on every exit from the execution it brackets
-        class LightingGate {
-            public:
-                explicit LightingGate(CShadingState *state, bool close) : state_(state), closed_(close) {
-                    if (closed_)
-                        state_->lightingSuppressed = 1;
-                }
-                ~LightingGate() {
-                    if (closed_)
-                        state_->lightingSuppressed = 0;
-                }
-                LightingGate(const LightingGate &) = delete;
-                LightingGate &operator=(const LightingGate &) = delete;
-
-            private:
-                CShadingState *state_;
-                bool closed_;
-        };
-
         // The batch arena as the allocator a Bxdf's `build` writes through
         void *arenaAllocate(void *context, size_t size, size_t align) {
             CMemPage *&page = *static_cast<CMemPage **>(context);
@@ -137,9 +125,21 @@ namespace openrender::shading {
         // A Bxdf governs and a consumer is installed (contracts/closuremode.md, the Bxdf row): no shader runs. The table's `build` makes the tree of
         // every real point from the point's own varying (declarative: no ray, no light); Ci = 0 and Oi = Os (the primitive's Os when it gives
         // one, else the attribute's: interpolation filled VARIABLE_OS because the plan asked for PARAMETER_OS).
-        void runBxdfStep(CShadingState *state, SurfaceStepPlan &plan, CMemPage *&arena) {
-            const OrBxdfTable *table = plan.bxdf->table;
+        void runBxdfStep(CShadingContext &context, SurfaceStepPlan &plan, CMemPage *&arena) {
+            CShadingState *state = context.currentShadingState;
+            const CBxdfInstance *bxdf = plan.bxdf;
+            const OrBxdfTable *table = bxdf->table;
             OrClosureAllocator alloc = {&arena, arenaAllocate};
+
+            // Spec 034 (contracts/bxdf-1.1.md "Shading"): the nodes of a Bxdf's network run once per batch, behind the lighting gate, before any tree is built; their
+            // outputs stay in the node locals, which the connections read per point. With no network this is today's loop: `build`, nothing else
+            float ***nodeLocals = bxdf->network != nullptr ? context.runShaderNetwork(*bxdf->network, nullptr) : nullptr;
+            ClosureFrame *frame = const_cast<ClosureFrame *>(context.closureFrame());
+            ClosureFrame &warnFrame = frame != nullptr ? *frame : ClosureFrame::fallback();
+            const bool connected = nodeLocals != nullptr && !bxdf->connections.empty();
+            std::vector<const void *> merged(connected ? bxdf->values.size() : 0);
+            std::vector<float> connectedValues(connected ? bxdf->values.size() * 3 : 0);
+
             for (int i = 0; i < state->numRealVertices; ++i) {
                 OrBxdfPoint point;
                 std::memset(&point, 0, sizeof(point));
@@ -160,7 +160,46 @@ namespace openrender::shading {
                 float sign = (N[0] * point.I[0] + N[1] * point.I[1] + N[2] * point.I[2]) > 0.0f ? -1.0f : 1.0f;
                 for (int k = 0; k < 3; ++k)
                     point.N[k] = sign * scale * N[k] + 0.0f; // + 0.0f: a flipped zero is +0, so equal normals have equal bytes (trees are hashed and compared bit for bit)
-                plan.builder->setRoot(i, table->build(plan.bxdf->data, &point, &alloc));
+                if (!connected) {
+                plan.builder->setRoot(i, table->build(bxdf->data, &point, &alloc));
+                continue;
+            }
+
+            // This point's values: the statement's, with each connected parameter replaced by the node's value here, clamped to the parameter's range as a literal is
+            // (a REFUSE parameter such as `ior` clamps per point too: a frame is never refused, Q5). An exclusive minimum becomes the next float above it (O-2).
+            // A connected colour is used as the shader computed it (no ColorSamples conversion, O-3)
+            std::copy(bxdf->values.begin(), bxdf->values.end(), merged.begin());
+            for (const SBxdfConnection &c : bxdf->connections) {
+                const OrBxdfParam &param = table->params[c.param];
+                const float *source = nodeLocals[c.sourceLayer][c.sourceEntry];
+                if (!c.sourceUniform)
+                    source += (size_t)i * (size_t)c.numFloats;
+                float *value = &connectedValues[(size_t)c.param * 3];
+                const bool bounded = param.maxValue >= param.minValue;
+                bool moved = false;
+                float first = 0.0f, target = 0.0f;
+                for (int k = 0; k < c.numFloats && k < 3; ++k) {
+                    float v = source[k];
+                    const float original = v;
+                    if (c.exclusiveMin ? !(v > param.minValue) : !(v >= param.minValue)) // also catches NaN
+                        v = c.exclusiveMin ? std::nextafter(param.minValue, INFINITY) : param.minValue;
+                    else if (bounded && v > param.maxValue)
+                        v = param.maxValue;
+                    if (v != original || original != original) {
+                        if (!moved) {
+                            first = original;
+                            target = v;
+                        }
+                        moved = true;
+                    }
+                    value[k] = v;
+                }
+                merged[(size_t)c.param] = value;
+                if (moved && warnFrame.firstInFrame(c.warnKey))
+                    warning(CODE_RANGE, "Bxdf \"%s\": connected parameter \"%s\" is %g at a shading point, outside its range; it is clamped to %g (reported once per frame)\n",
+                            table->name, param.name, (double)first, (double)target);
+            }
+            plan.builder->setRoot(i, table->buildPoint(bxdf->data, merged.data(), &point, &alloc));
             }
             std::memset(state->varying[VARIABLE_CI], 0, sizeof(float) * 3 * state->numVertices);
             std::memcpy(state->varying[VARIABLE_OI], state->varying[VARIABLE_OS], sizeof(float) * 3 * state->numVertices);
@@ -177,13 +216,17 @@ namespace openrender::shading {
         plan.builder = new (memory) ClosureTreeBuilder(arena, state->numRealVertices, &diagnosticsFrame.diagnostics());
 
         if (plan.bxdf != nullptr) {
-            runBxdfStep(state, plan, arena);
+            runBxdfStep(context, plan, arena);
             return;
         }
 
         {
+            // The nodes of a group run first, into the terminal's locals, behind a gate of their own (nesting-safe: the gate this step closes stays closed)
+            if (CShaderGroup *group = dynamic_cast<CShaderGroup *>(surface))
+                context.runShaderNetwork(group->network(), locals);
+            CShaderInstance *const terminal = terminalOf(surface);
             LightingGate gate(state, plan.suppressLighting);
-            surface->shaderDescription()->backend->executeClosures(context, *surface, locals, *plan.builder);
+            terminal->shaderDescription()->backend->executeClosures(context, *terminal, locals, *plan.builder);
         }
 
         // `closures` writes no colour: Ci = 0; Oi stays what the shader wrote (Q-R5)

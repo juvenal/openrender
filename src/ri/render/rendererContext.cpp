@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include <alloca.h>
+#include <ctype.h>
 #include <float.h>
 #include <math.h>
 #include <stdarg.h>
@@ -316,6 +317,148 @@ CShaderInstance *CRendererContext::getShader(const char *name, int type, int np,
     group.begin();
     group.shader(request, currentAttributes, currentXform, *this, np, params, vals);
     return group.end(); // NULL when the shader was not found or is of another type: the shading system gave the diagnostic
+}
+
+namespace {
+
+    // Spec 034: a parameter list split into its literals and its references (contracts/reference-parameters.md "Split")
+    struct SReferenceSplit {
+            struct SRef {
+                    std::string handle, output, parameter;
+                    EVariableType type;
+            };
+            std::vector<const char *> tokens;
+            std::vector<const void *> values;
+            std::vector<SRef> references;
+    };
+
+    // `RiSurface "name"`, `RiPattern "name" "handle"`: how the diagnostics of a statement name it
+    std::string statementWhere(const char *statement, const char *name, const char *handle) {
+        std::string text = statement;
+        text += std::string(" \"") + (name != nullptr ? name : "") + "\"";
+        if (handle != nullptr)
+            text += std::string(" \"") + handle + "\"";
+        return text;
+    }
+
+    // The index of the first token that is a reference declaration, or -1. A statement without one is read as it always was
+    int firstReferenceToken(int n, const char *tokens[]) {
+        CVariable declaration;
+        for (int i = 0; i < n; i++)
+            if (parseReference(&declaration, tokens[i]))
+                return i;
+        return -1;
+    }
+
+    // Rows 1 to 5 of "Split": false (one diagnostic, the statement is refused) on the first failure. The value of a reference is one string: the RIB
+    // reader checks that it was given exactly one (row 3), a caller of the C API gives a `char *` array of one
+    bool splitReferences(const std::string &where, int n, const char *tokens[], const void *params[], SReferenceSplit &out) {
+        for (int i = 0; i < n; i++) {
+            CVariable declaration;
+            if (!parseReference(&declaration, tokens[i])) {
+                out.tokens.push_back(tokens[i]);
+                out.values.push_back(params[i]);
+                continue;
+            }
+            const EVariableType type = declaration.type;
+            if (type != TYPE_FLOAT && type != TYPE_COLOR && type != TYPE_POINT && type != TYPE_VECTOR && type != TYPE_NORMAL && type != TYPE_MATRIX) {
+                error(CODE_BADTOKEN, "%s: reference parameter \"%s\" has type %s; accepted: float, color, point, vector, normal, matrix; the statement is refused\n", where.c_str(),
+                      declaration.name, openrender::shading::variableTypeName(type));
+                return false;
+            }
+            if (declaration.numItems != 1) {
+                error(CODE_BADTOKEN, "%s: reference parameter \"%s\" is an array; arrays cannot be connected; the statement is refused\n", where.c_str(), declaration.name);
+                return false;
+            }
+            const char *value = params[i] != nullptr ? ((const char *const *)params[i])[0] : nullptr;
+            const char *colon = value != nullptr ? strrchr(value, ':') : nullptr;
+            if (colon == nullptr || colon == value || colon[1] == '\0') {
+                error(CODE_BADTOKEN, "%s: reference parameter \"%s\": \"%s\" is not of the form handle:output; the statement is refused\n", where.c_str(), declaration.name,
+                      value != nullptr ? value : "");
+                return false;
+            }
+            out.references.push_back({std::string(value, (size_t)(colon - value)), colon + 1, declaration.name, type});
+        }
+
+        // Row 5 (O-5): a parameter given twice, as two references or as a reference and a literal. Only checked when the statement has a reference:
+        // a list of literals is read as it always was (the last of two equal literals wins)
+        if (!out.references.empty()) {
+            std::vector<std::string> names;
+            for (const SReferenceSplit::SRef &r : out.references)
+                names.push_back(r.parameter);
+            std::vector<std::string> literals;
+            for (const char *token : out.tokens) {
+                CVariable declaration;
+                literals.push_back(parseVariable(&declaration, NULL, token) == TRUE && declaration.name[0] != '\0' ? declaration.name : token);
+            }
+            for (size_t a = 0; a < names.size(); a++) {
+                bool twice = false;
+                for (size_t b = a + 1; b < names.size(); b++)
+                    twice = twice || names[a] == names[b];
+                for (const std::string &literal : literals)
+                    twice = twice || names[a] == literal;
+                if (twice) {
+                    error(CODE_BADTOKEN, "%s: parameter \"%s\" is given twice; the statement is refused\n", where.c_str(), names[a].c_str());
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // F3 (maintainer decision): a Pattern handle must be a valid name: not empty, no white space, not a type or class keyword (a statement such as
+    // `Pattern "checker" "float frequency" [8]` reaches the core with the handle "float frequency")
+    bool validPatternHandle(const char *handle) {
+        if (handle == nullptr || handle[0] == '\0')
+            return false;
+        for (const char *c = handle; *c != '\0'; ++c)
+            if (isspace((unsigned char)*c))
+                return false;
+        static const char *const keywords[] = {"global",  "constant", "uniform", "varying", "facevarying", "vertex", "float",  "integer", "int",    "vector",
+                                               "color",   "normal",   "point",   "matrix",  "mpoint",      "htpoint", "hpoint", "double",  "string", "reference"};
+        for (const char *keyword : keywords)
+            if (strcmp(handle, keyword) == 0)
+                return false;
+        return true;
+    }
+
+    // A statement that takes no reference parameter (lights, atmosphere, interior, exterior, imager): refuses one with CODE_INCAPABLE. true when it refused
+    bool refuseReferences(const char *statement, const char *name, const char *noun, int n, const char *tokens[]) {
+        const int i = firstReferenceToken(n, tokens);
+        if (i < 0)
+            return false;
+        error(CODE_INCAPABLE, "%s \"%s\": parameter \"%s\" is a reference; %s %s shader takes no reference parameters (only Pattern, Bxdf, Surface and Displacement do), the statement is refused\n",
+              statement, name, tokens[i], strchr("aeiou", noun[0]) != nullptr ? "an" : "a", noun);
+        return true;
+    }
+
+} // namespace
+
+CShaderInstance *CRendererContext::getShaderWithReferences(const char *statement, const char *name, const char *handle, int type, bool asNode, int n, const char **tokens,
+                                                           const void **params, bool &refused) {
+    refused = false;
+    SReferenceSplit split;
+    if (!splitReferences(statementWhere(statement, name, handle), n, tokens, params, split)) {
+        refused = true;
+        return NULL;
+    }
+    if (strcmp(name, "null") == 0 && !asNode)
+        return NULL;
+
+    const CShaderSearchPathResolver resolver(currentOptions->shaderPath);
+    const openrender::shading::ShaderRequest request{name, type, currentAttributes->shaderFormat, currentOptions->defaultShaderFormat, &resolver};
+    openrender::shading::ShaderGroupBuilder group(*CRenderer::shadingSystem);
+    group.begin(statement, handle);
+    for (const SReferenceSplit::SRef &r : split.references)
+        group.connect(r.handle.c_str(), r.output.c_str(), nullptr, r.parameter.c_str(), r.type);
+    const int np = (int)split.tokens.size();
+    const bool bound = asNode ? group.node(request, currentAttributes, currentXform, *this, np, split.tokens.data(), split.values.data())
+                              : group.shader(request, currentAttributes, currentXform, *this, np, split.tokens.data(), split.values.data());
+    if (!bound) {
+        refused = group.failure() == openrender::shading::ShaderGroupBuilder::Failure::Refused;
+        return NULL;
+    }
+    return group.end();
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1310,6 +1453,9 @@ void CRendererContext::RiImagerV(const char *name, int n, const char *tokens[], 
     }
 
     log_info("RiImager: loading shader '{}'", name);
+
+    if (refuseReferences("RiImager", name, "imager", n, tokens))
+        return;
 
     COptions *options = getOptions(TRUE);
     CShaderInstance *s = getShader(name, SL_IMAGER, n, tokens, params);
@@ -2535,6 +2681,10 @@ void *CRendererContext::RiLightSourceV(const char *name, int n, const char *toke
     params = shaderParams;
 
     attributes = getAttributes(TRUE);
+    if (refuseReferences("RiLightSource", name, "light", n, tokens)) {
+        pendingInstanceKey = 0; // the handle it carried must not become the key of the next shader instance
+        return NULL;
+    }
     cShader = getShader(name, SL_LIGHTSOURCE, n, tokens, params);
 
     if (cShader != NULL) {
@@ -2564,6 +2714,12 @@ void *CRendererContext::RiAreaLightSourceV(const char *name, int n, const char *
     params = shaderParams;
 
     attributes = getAttributes(TRUE);
+    if (refuseReferences("RiAreaLightSource", name, "light", n, tokens)) {
+        // as a failed light statement does: no pending key, and the scope closes as "null" does
+        pendingInstanceKey = 0;
+        attributes->areaLight = nullptr;
+        return NULL;
+    }
     cShader = getShader(name, SL_LIGHTSOURCE, n, tokens, params);
 
     if (cShader != NULL) {
@@ -2620,9 +2776,54 @@ void CRendererContext::RiSurfaceV(const char *name, int n, const char *tokens[],
         return;
 
     attributes = getAttributes(TRUE);
-    cShader = getShader(name, SL_SURFACE, n, tokens, params);
+    if (firstReferenceToken(n, tokens) >= 0) {
+        // Spec 034: a Surface with reference parameters goes through the builder; a refusal leaves the previous binding as it was
+        bool refused = false;
+        cShader = getShaderWithReferences("RiSurface", name, nullptr, SL_SURFACE, false, n, tokens, params, refused);
+        if (refused)
+            return;
+    }
+    else
+        cShader = getShader(name, SL_SURFACE, n, tokens, params);
 
     attributes->bindSurface(ShaderGroupRef::adopt(cShader));
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CRendererContext
+// Method				:	RiPatternV
+// Description			:	Pattern "name" "handle" <parameters> (spec 034, contracts/pattern-statement.md steps 1-8)
+// Return Value			:	-
+// Comments				:	A refusal changes nothing: nothing is defined, no instance key is taken or left pending. The node takes exactly one key, in bind()
+void CRendererContext::RiPatternV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) {
+    // 1. A -P:N client never shades: the servers parse the RIB (FR-004)
+    if (CRenderer::netNumServers > 0)
+        return;
+
+    // 2. and 3. the shader name and the handle: a reference could never name a node whose handle is not a valid name (F3: empty, white space, a keyword)
+    if (name == NULL || name[0] == '\0') {
+        error(CODE_BADTOKEN, "RiPattern: the shader name is missing\n");
+        return;
+    }
+    if (handle == NULL || handle[0] == '\0') {
+        error(CODE_BADTOKEN, "RiPattern \"%s\": the handle is empty; a reference could never name it, the statement is refused\n", name);
+        return;
+    }
+    if (!validPatternHandle(handle)) {
+        error(CODE_BADTOKEN, "RiPattern \"%s\" \"%s\": the handle is not a valid name (it contains white space or is a type keyword); a reference could never name it, the statement is refused\n", name,
+              handle);
+        return;
+    }
+
+    // 4. to 7. the split, the builder and its node rules; a node with references is a group (R10)
+    CAttributes *attributes = getAttributes(TRUE);
+    bool refused = false;
+    CShaderInstance *node = getShaderWithReferences("RiPattern", name, handle, openrender::shading::kAnyShaderType, true, n, tokens, params, refused);
+    if (node == NULL)
+        return;
+
+    // 8. defined in the current block; a same-block redefinition replaces the entry in place
+    attributes->patterns.define(handle, ShaderGroupRef::adopt(node));
 }
 
 namespace {
@@ -2657,6 +2858,16 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
         return;
     }
 
+    // Spec 034 (contracts/bxdf-1.1.md 2a): split the references from the literals; a split refusal refuses the statement. What follows reads the literals only
+    SReferenceSplit split;
+    const std::string at = statementWhere("RiBxdf", name, nullptr);
+    const bool hasReferences = firstReferenceToken(n, tokens) >= 0;
+    if (hasReferences && !splitReferences(at, n, tokens, params, split))
+        return;
+    const int numLiterals = hasReferences ? (int)split.tokens.size() : n;
+    const char *const *literalTokens = hasReferences ? split.tokens.data() : tokens;
+    const void *const *literalParams = hasReferences ? split.values.data() : params;
+
     // 2. The name
     const SBxdfLookup found = findBxdf(name);
     if (found.table == nullptr) {
@@ -2688,14 +2899,14 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
 
     COptions *options = getOptions(TRUE);
     bool refused = false;
-    for (int i = 0; i < n; i++) {
-        CVariable *cVar = CRenderer::retrieveVariable(tokens[i]);
+    for (int i = 0; i < numLiterals; i++) {
+        CVariable *cVar = CRenderer::retrieveVariable(literalTokens[i]);
         CVariable tVar;
         if (cVar == NULL)
-            if (parseVariable(&tVar, NULL, tokens[i]) == TRUE)
+            if (parseVariable(&tVar, NULL, literalTokens[i]) == TRUE)
                 cVar = &tVar;
         if (cVar == NULL) {
-            error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is not declared; the parameter is skipped\n", tokens[i], name);
+            error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is not declared; the parameter is skipped\n", literalTokens[i], name);
             continue;
         }
 
@@ -2719,9 +2930,9 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
         switch (param.type) {
             case OR_BXDF_FLOAT:
                 if (cVar->type == TYPE_FLOAT)
-                    dest[0] = ((const float *)params[i])[0];
+                    dest[0] = ((const float *)literalParams[i])[0];
                 else if (cVar->type == TYPE_INTEGER)
-                    dest[0] = (float)((const int *)params[i])[0];
+                    dest[0] = (float)((const int *)literalParams[i])[0];
                 else {
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is a float; the parameter is skipped\n", param.name, name);
                     continue;
@@ -2729,9 +2940,9 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                 break;
             case OR_BXDF_INT:
                 if (cVar->type == TYPE_INTEGER)
-                    dest[0] = (float)((const int *)params[i])[0];
+                    dest[0] = (float)((const int *)literalParams[i])[0];
                 else if (cVar->type == TYPE_FLOAT)
-                    dest[0] = (float)(int)((const float *)params[i])[0];
+                    dest[0] = (float)(int)((const float *)literalParams[i])[0];
                 else {
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is an integer; the parameter is skipped\n", param.name, name);
                     continue;
@@ -2744,7 +2955,7 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                 }
                 {
                     vector converted; // from the current ColorSamples count, as RiColor's (RISpec 3.2 section 4.1.3)
-                    options->convertColor(converted, (const float *)params[i]);
+                    options->convertColor(converted, (const float *)literalParams[i]);
                     movvv(dest, converted);
                 }
                 channels = 3;
@@ -2754,7 +2965,7 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
                     error(CODE_BADTOKEN, "RiBxdf: parameter \"%s\" of Bxdf \"%s\" is a string; the parameter is skipped\n", param.name, name);
                     continue;
                 }
-                strings[(size_t)p] = ((const char *const *)params[i])[0];
+                strings[(size_t)p] = ((const char *const *)literalParams[i])[0];
                 continue;
         }
 
@@ -2779,7 +2990,18 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
     if (refused)
         return;
 
-    // 4. The table's data (NULL refuses; the table may say why)
+    // 3a. The references: resolved against the table and the pattern table of this block, the nodes' network assembled; a refusal binds nothing
+    std::shared_ptr<const CShaderNetwork> network;
+    std::vector<SBxdfConnection> connections;
+    if (hasReferences) {
+        std::vector<SBxdfReference> references;
+        for (const SReferenceSplit::SRef &r : split.references)
+            references.push_back({r.handle, r.output, r.parameter, r.type});
+        if (!buildBxdfNetwork(*table, at, getAttributes(TRUE), references, network, connections))
+            return;
+    }
+
+    // 4. The table's data (NULL refuses; the table may say why; a connected parameter's value here is its default)
     SBxdfCreateReport report;
     OrBxdfDiagnostics diagnostics = {&report, bxdfCreateReport};
     OrBxdfData *data = table->create(values.data(), &diagnostics);
@@ -2793,6 +3015,28 @@ void CRendererContext::RiBxdfV(const char *name, const char *handle, int n, cons
     //    Surface was given, defaultsurface could not load, or no WorldBegin yet: RiWorldBegin hands it over lazily, B2). Never a user Surface.
     CBxdfInstance *instance = new CBxdfInstance(table, data, handle);
     instance->substituteSurface = worldDefaultSurface;
+    if (hasReferences) {
+        // The statement's values are copied out of the RIB parser's arena, which the next statement rewinds (gotcha 40): the numbers, the strings and the pointer
+        // array a string parameter's value is the address of. Nothing is resized after this, so the pointers in `values` stay valid for the life of the instance
+        instance->network = network;
+        instance->connections = connections;
+        instance->numbers = numbers;
+        instance->strings.assign((size_t)numParams, std::string());
+        instance->stringPointers.assign((size_t)numParams, "");
+        instance->values.assign((size_t)numParams, nullptr);
+        for (int p = 0; p < numParams; p++) {
+            if (table->params[p].type == OR_BXDF_STRING) {
+                instance->strings[(size_t)p] = strings[(size_t)p];
+                instance->stringPointers[(size_t)p] = instance->strings[(size_t)p].c_str();
+                instance->values[(size_t)p] = &instance->stringPointers[(size_t)p];
+            }
+            else
+                instance->values[(size_t)p] = &instance->numbers[(size_t)p * 3];
+        }
+        const std::string owner = instance->handle.empty() ? "@" + std::to_string((uintptr_t)instance) : instance->handle;
+        for (SBxdfConnection &c : instance->connections)
+            c.warnKey = "bxdfclamp:" + owner + ":" + table->params[c.param].name;
+    }
 
     // 6. Bind: the last-bound record becomes Bxdf (D5)
     getAttributes(TRUE)->bindBxdf(ShaderGroupRef::adopt(instance));
@@ -2808,6 +3052,8 @@ void CRendererContext::RiAtmosphereV(const char *name, int n, const char *tokens
         return;
 
     attributes = getAttributes(TRUE);
+    if (refuseReferences("RiAtmosphere", name, "atmosphere", n, tokens))
+        return;
     cShader = getShader(name, SL_ATMOSPHERE, n, tokens, params);
 
     attributes->bindAtmosphere(ShaderGroupRef::adopt(cShader));
@@ -2821,6 +3067,8 @@ void CRendererContext::RiInteriorV(const char *name, int n, const char *tokens[]
         return;
 
     attributes = getAttributes(TRUE);
+    if (refuseReferences("RiInterior", name, "interior", n, tokens))
+        return;
     cShader = getShader(name, SL_ATMOSPHERE, n, tokens, params);
 
     attributes->bindInterior(ShaderGroupRef::adopt(cShader));
@@ -2834,6 +3082,8 @@ void CRendererContext::RiExteriorV(const char *name, int n, const char *tokens[]
         return;
 
     attributes = getAttributes(TRUE);
+    if (refuseReferences("RiExterior", name, "exterior", n, tokens))
+        return;
     cShader = getShader(name, SL_ATMOSPHERE, n, tokens, params);
 
     attributes->bindExterior(ShaderGroupRef::adopt(cShader));
@@ -3744,7 +3994,14 @@ void CRendererContext::RiDisplacementV(const char *name, int n, const char *toke
         return;
 
     attributes = getAttributes(TRUE);
-    cShader = getShader(name, SL_DISPLACEMENT, n, tokens, params);
+    if (firstReferenceToken(n, tokens) >= 0) {
+        bool refused = false;
+        cShader = getShaderWithReferences("RiDisplacement", name, nullptr, SL_DISPLACEMENT, false, n, tokens, params, refused);
+        if (refused)
+            return;
+    }
+    else
+        cShader = getShader(name, SL_DISPLACEMENT, n, tokens, params);
 
     attributes->bindDisplacement(ShaderGroupRef::adopt(cShader));
 }

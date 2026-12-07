@@ -63,3 +63,17 @@ when absent), so the order against `Surface` is the call order:
   one key writes its keys in an unspecified order, so give a parameter list one key when the text must be exact.
 
 `Bxdf_Bindings_python` and `Bxdf_Bindings_lua` (label `bxdf`) check the text. The C API is `RiBxdf(name, handle, ...)` and `RiBxdfV`.
+
+## The `Pattern` helper and `reference` parameters (spec 034)
+
+Both bindings write `Pattern "name" "handle" <parameters>` exactly as `ribOut` and a hand-written RIB do. The handle is mandatory: a missing or empty one raises at the call (the helper never writes
+a statement the parser rejects). A parameter that is a connection is an entry whose key is the declaration, `reference <type> <name>`, and whose value is the string `handle:output`; it is written as
+`"reference color Kd" ["chk:Cout"]`. The call order is the statement order, so a `Pattern` comes before the `Surface`, `Displacement` or `Bxdf` that names it.
+
+- Python: `ri.Pattern("checker", "chk", {"float frequency": 8})`, `ri.Pattern("scale", "sc", {"reference color Kd": "chk:Cout"})` and `ri.Surface("matte", {"reference color Kd": "sc:Cout"})`
+  (`def Pattern(self, name, handle, parameterlist=None)` in `src/python/prman.py`).
+- Lua: `ri:Pattern("checker", "chk", { ["float frequency"] = 8 })` and `ri:Surface("matte", { ["reference color Kd"] = "sc:Cout" })`
+  (`function Ri:Pattern(name_str, handle_str, parameterlist)` in `src/lua/prman.lua`); a table with more than one key writes its keys in an unspecified order.
+
+`Pattern_Bindings_python`, `Pattern_Bindings_lua` and `Pattern_Bindings_SameText` (label `networks`) check the text, and that the two helpers write the same scene byte for byte
+(`tests/python/test_prman_pattern.py`, `tests/lua/test_prman_pattern.lua`). The C API is `RiPattern(name, handle, ...)` and `RiPatternV`.

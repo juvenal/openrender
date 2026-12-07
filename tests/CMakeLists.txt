@@ -118,6 +118,12 @@ add_subdirectory(rslcompile)            # spec 043: the shader compiler library 
 option(OPENRENDER_035_RED_TESTS "Spec 035: configure the closure tests that are red until their phase" OFF)
 add_subdirectory(closures)              # spec 035: closure tree, registry, BSDF table (label closures)
 
+# Spec 034 (Pattern and Bxdf shader networks): the same red-first convention. A new compiled test that cannot compile yet lives in its own
+# executable inside `if(OPENRENDER_034_RED_TESTS)` in tests/networks/CMakeLists.txt; the option is ON only in a red-evidence configure
+# (and by hand), then back OFF. The test shaders live in tests/networks/shaders, never in shaders/ or tests/shaders/probes (O-4).
+option(OPENRENDER_034_RED_TESTS "Spec 034: configure the networks tests that are red until their phase (build failures are their red evidence)" OFF)
+add_subdirectory(networks)              # spec 034: Pattern and Bxdf shader networks (label networks)
+
 # Spec 054 (ShadingRate in every hider): the same red-first convention. A new compiled test that cannot compile yet lives in its own
 # executable inside `if(OPENRENDER_054_RED_TESTS)` in tests/cellshading/CMakeLists.txt; the option is ON only in a red-evidence configure
 # (and by hand), then back OFF.

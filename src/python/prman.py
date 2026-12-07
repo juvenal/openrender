@@ -331,6 +331,13 @@ class Ri:
         # Bxdf "name" "handle" <parameters>: the handle is left out when it is None (spec 035)
         self._write("Bxdf", name, handle, parameterlist)
 
+    def Pattern(self, name, handle, parameterlist=None):
+        # Pattern "name" "handle" <parameters>: the handle is mandatory (spec 034), so a missing or empty one raises here and the helper never writes a
+        # statement the parser rejects. A reference parameter is an ordinary entry: {"reference color Kd": "chk:Cout"}
+        if handle is None or handle == "":
+            raise ValueError("Pattern %r: the handle is mandatory, a reference could never name the node" % (name,))
+        self._write("Pattern", name, handle, parameterlist)
+
     def Atmosphere(self, name, parameterlist=None):
         self._write("Atmosphere", name, parameterlist)
 
