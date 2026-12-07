@@ -374,6 +374,10 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
                 const char *val = ((const char **)params[i])[0];
                 out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
             }
+            else if (strcmp(tokens[i], RI_GEOMETRY) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
@@ -426,6 +430,26 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
                 const int *val = (const int *)params[i];
                 out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
             }
+            else if (strcmp(tokens[i], RI_NUMTHREADS) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_THREADSTRIDE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_GEOCACHEMEMORY) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_OTHRESHOLD) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option \"%s\" \"%s\" [%g %g %g]\n", name, tokens[i], val[0], val[1], val[2]);
+            }
+            else if (strcmp(tokens[i], RI_ZTHRESHOLD) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option \"%s\" \"%s\" [%g %g %g]\n", name, tokens[i], val[0], val[1], val[2]);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE) {
@@ -455,6 +479,22 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
             else if (strcmp(tokens[i], RI_DEPTHFILTER) == 0) {
                 const char *val = ((const char **)params[i])[0];
                 out("Option \"%s\" \"%s\" \"%s\"\n", name, tokens[i], val);
+            }
+            else if (strcmp(tokens[i], RI_RADIANCECACHE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_SAMPLESPECTRUM) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_SAMPLEMOTION) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_FILTER) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
             }
             else {
                 CVariable var;
@@ -590,6 +630,123 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
                 }
             }
         }
+    }
+    else if (strcmp(name, RI_SHADERFORMAT) == 0) {
+        // Option "shaderformat" "default" (spec 033): written bare, read back through the standard declaration of "default"
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_DEFAULT) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_IMAGEIO) == 0) {
+        // Option "imageio" "backend" (spec 048)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_BACKEND) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_TEXTURECACHE) == 0) {
+        // Option "texturecache" "enable" and "directory" (spec 020)
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_TEXTURECACHEENABLE) == 0) {
+                const int *val = (const int *)params[i];
+                out("Option \"%s\" \"%s\" [%i]\n", name, tokens[i], val[0]);
+            }
+            else if (strcmp(tokens[i], RI_TEXTURECACHEDIRECTORY) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_PIXELFILTER) == 0) {
+        // Option "pixelfilter" "mode"
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_MODE) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_SHUTTER) == 0) {
+        // Option "shutter" "offset": "offset" has no standard declaration, so it is written inline-declared to read back
+        for (i = 0; i < n; i++) {
+            if (strcmp(tokens[i], RI_OFFSET) == 0) {
+                const float *val = (const float *)params[i];
+                out("Option \"%s\" \"float %s\" [%g]\n", name, tokens[i], val[0]);
+            }
+            else {
+                CVariable var;
+                if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
+                    RiOption(name, var.name, params[i], RI_NULL);
+                }
+                else {
+                    error(CODE_BADTOKEN, "Unknown %s option: \"%s\"\n", name, tokens[i]);
+                }
+            }
+        }
+    }
+    else if (strcmp(name, RI_BLOBBY) == 0) {
+        // Option "blobby" "opcodeorder" (the renderer accepts the bare name and the inline declaration alike)
+        for (i = 0; i < n; i++) {
+            CVariable var;
+            const char *tokenName = tokens[i];
+
+            if (parseVariable(&var, NULL, tokens[i]) == TRUE)
+                tokenName = var.name;
+
+            if (strcmp(tokenName, RI_BLOBBYOPCODEORDER) == 0) {
+                const char *val = ((const char **)params[i])[0];
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokenName, val);
+            }
+            else {
+                error(CODE_BADTOKEN, "Unknown blobby option: \"%s\"\n", tokens[i]);
+            }
+        }
+    }
+    else if (strcmp(name, RI_USER) == 0) {
+        // Option "user": the tokens are declared inline or predeclared; writePL writes each with its own type and arity
+        out("Option \"%s\"", name);
+        writePL(n, tokens, params);
     }
     else if (strcmp(name, RI_RIB) == 0) {
         for (i = 0; i < n; i++) {

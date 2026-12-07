@@ -5108,6 +5108,20 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
         lastGather->numMisses = numMisses;
         return numActive == 0;
     }
+    // A count of 0 or less is no pass (GitHub #257): every point leaves the construct untouched, the hit block and the else block run for
+    // none, and no ray is traced. The tags go up by 2 here (an inactive point's tag goes up by 1 and the else flip leaves a tag of 2 or more
+    // alone) and gatherEndAdvance takes the 2 back.
+    if (lastGather->numSamples <= 0) {
+        lastGather->skipped = true;
+        for (int i = 0; i < numRealVertices; ++i) {
+            if (tags[i] == 0) {
+                --numActive;
+                ++numPassive;
+            }
+            tags[i] += 2;
+        }
+        return numActive == 0;
+    }
     CGatherRay *raysBase = lastGather->raysBase;
     CGatherRay **rays = (CGatherRay **)lastGather->raysStorage;
     const float temp = 1 / (float)(lastGather->numSamples);
@@ -5215,9 +5229,10 @@ bool CShadingContext::gatherElseFlip(int *&tags, int &numActive, int &numPassive
 bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, int &numActive, int &numPassive) {
     int numRealVertices = currentShadingState->numRealVertices;
 
+    const int step = lastGather->skipped ? 2 : 1;
     for (; numRealVertices > 0; numRealVertices--, tags++) {
         if (*tags) {
-            (*tags)--;
+            *tags -= step;
             if (*tags == 0) {
                 numActive++;
                 numPassive--;
@@ -5226,6 +5241,8 @@ bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, i
     }
 
     lastGather->numMisses = 0;
+    if (lastGather->skipped)
+        lastGather->remainingSamples = 0;
     lastGather->remainingSamples--;
     if (lastGather->remainingSamples > 0) {
         return true;
@@ -5244,7 +5261,9 @@ bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, i
 // caller passes an already-bound CGatherLookup and fills the returned bundle's
 // outputs/nonShadeOutputs arrays (pre-allocated here) itself.
 CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut) {
-    // The lighting gate (spec 035, FR-019): the sample count becomes 0, so the body and the else run zero times, as gather(..., 0) does
+    // The lighting gate (spec 035, FR-019): the count becomes 0, and gatherSample's gate branch then makes its one all-miss pass, so the
+    // body runs for no point and the else for all of them. Without the gate a count of 0 or less (or a fraction below 1, or NaN) is no
+    // pass at all (GitHub #257): gatherSample skips the construct.
     if (lightingGateClosed())
         samplesCount = 0;
 
@@ -5258,10 +5277,11 @@ CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, c
     lastGather->nonShadeOutputs = lastGather->outputs + lookup->numOutputs;
     lastGather->outputVars = lookup->outputs;
     lastGather->nonShadeOutputVars = lookup->nonShadeOutputs;
-    lastGather->remainingSamples = (int)samplesCount;
+    const int numPasses = samplesCount > 0 ? (int)samplesCount : 0;
+    lastGather->remainingSamples = numPasses;
     lastGather->numMisses = 0;
     lastGather->label = scratch->traceParams.label;
-    lastGather->numSamples = (int)samplesCount;
+    lastGather->numSamples = numPasses;
     assert(lastGather->label != NULL);
 
     float *dPdu = (float *)ralloc(numVertices * 6 * sizeof(float), threadMemory);
@@ -5374,7 +5394,7 @@ void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const
     for (int i = 0; i < numVertices; i++) {
         jitParameterListReady(lookup, pl, i);
         // Only the active vertices open a sub-stream (the interpreter's header skips the passive ones)
-        gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, i, ss->tags[i] == 0 ? drawCounts : nullptr, callSite, (uint32_t)samplesCount);
+        gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, i, ss->tags[i] == 0 ? drawCounts : nullptr, callSite, samplesCount > 0 ? (uint32_t)samplesCount : 0u);
         dPdu += 3;
         dPdv += 3;
         D += strideD;

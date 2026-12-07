@@ -227,18 +227,28 @@ nw_test(Pattern_RibOutRoundTrip test_pattern_ribout LABELS scene_interface ARGS 
 nw_test(Pattern_RibOutReference test_pattern_ribout LABELS scene_interface ARGS Reference)
 
 # T115: SC-005's "the same render": a scene read, written back through CRibOut and rendered gives the image of the original (the reyes chain3 scene).
-# Characterisation: green on arrival (ribout_render.cmake writes, render_pair.cmake compares). No .slo twin: the writer does not write
-# `Option "shaderformat"` (it writes only the options it knows: GitHub #298), so a written .slo scene would render as .rslo and test nothing. The written scene
-# and the images go into the test's own working directory, work/Pattern_RibOutRender.
-set(_nw_ribout_scenes ${CMAKE_SOURCE_DIR}/examples/rib/tests/network-chain3-reyes.rib)
-set(_nw_ribout_work ${CMAKE_CURRENT_BINARY_DIR}/work/Pattern_RibOutRender)
-file(MAKE_DIRECTORY ${_nw_ribout_work})
-string(REPLACE ";" "," _nw_ribout_scenes_arg "${_nw_ribout_scenes}") # one argument: "a,b" (a semicolon would split it)
-add_test(NAME Pattern_RibOutRender
-    COMMAND ${CMAKE_COMMAND} -DWRITER=$<TARGET_FILE:test_pattern_ribout> -DORENDER=$<TARGET_FILE:orender> "-DSCENES=${_nw_ribout_scenes_arg}"
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/ribout_render.cmake
-    WORKING_DIRECTORY ${_nw_ribout_work})
-set_tests_properties(Pattern_RibOutRender PROPERTIES TIMEOUT 300 LABELS "networks;scene_interface" ENVIRONMENT "${NW_ENV}")
+# Characterisation: green on arrival (ribout_render.cmake writes, render_pair.cmake compares). The written scene and the images go into the test's own
+# working directory, work/Pattern_RibOutRender (and work/Pattern_RibOutRender-slo for the twin).
+# The `-slo` twin (the same scene with `Option "shaderformat" "default" ["slo"]`) needs the writer to write that option: it did not until GitHub #298
+# (master 7958d706, merged into this branch), so the twin was left out of T115's first version. It asserts that the written text keeps the line (the
+# two formats render bit-identical images, so the line is what shows the written scene still asks for `.slo`) and that the render equals the original's.
+function(nw_ribout_render_test name scene format)
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${name})
+    file(MAKE_DIRECTORY ${work})
+    set(extra "")
+    if(NOT format STREQUAL "")
+        set(extra -DREQUIRE_SHADERFORMAT=${format})
+    endif()
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} -DWRITER=$<TARGET_FILE:test_pattern_ribout> -DORENDER=$<TARGET_FILE:orender> "-DSCENES=${scene}" ${extra}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/ribout_render.cmake
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 300 LABELS "networks;scene_interface" ENVIRONMENT "${NW_ENV}")
+endfunction()
+nw_ribout_render_test(Pattern_RibOutRender ${CMAKE_SOURCE_DIR}/examples/rib/tests/network-chain3-reyes.rib "")
+if(OPENRENDER_HAVE_LLVM)
+    nw_ribout_render_test(Pattern_RibOutRender-slo ${CMAKE_SOURCE_DIR}/examples/rib/tests/network-chain3-reyes-slo.rib slo)
+endif()
 
 # T024 (moved out by T035): the helpers of the two bindings (skipped, not failed, where the interpreter is absent) and their equality (SC-005)
 if(NW_PYTHON)
