@@ -13,6 +13,8 @@
  *   IR017_<hider>           a shader that is not closure capable under both or closures renders as color; one warning per (shader, mode)
  *                           per frame across 4 threads; nothing else changes
  *   IR018_<hider>           capable, closures, no consumer: gate closed, Ci = 0, own Oi, one warning per frame; with a consumer none
+ *   RayType_raytrace-cells  spec 058 (#267): a raytrace session shading its camera hits on REYES grids (camerahits "cells"), a capable surface under
+ *                           both and the consumer double: the batch types delivered are exactly {Camera} and trees > 0
  *   Precedence              IR-017 before IR-018: an incapable shader under closures with no consumer reports IR-017 only
  *
  * Red on the starting tree: does not compile (closureFrame.h, closureMode.h, closureConsumer.h, the closuremode token).
@@ -64,6 +66,19 @@ namespace {
         }
     }
 
+    // spec 058 (#267), the cells coverage the `hits` pins promised: the raytrace hider's default shades a camera hit on the REYES grid of its
+    // surface (Option "shadingrate" "camerahits" "cells"). The consumer receives the cell's vertices, once per (cell, time stratum), as a grid
+    // batch with no ray of its own; the label is the camera's, as it is for a REYES grid and for a per-hit camera hit.
+    void sectionRayTypeCells() {
+        SScene s = sceneFor("raytrace", "rslo");
+        s.cameraHits = "cells";
+        s.attributeMode = "both";
+        const SRun r = render(s);
+        CL_CHECK(r.trees > 0);
+        CL_CHECK(r.rayTypes.size() == 1 && r.rayTypes.count((int)RayType::Camera) == 1); // exactly {Camera}: no None, no Secondary
+        CL_CHECK(r.warnings == 0 && r.errors == 0);
+    }
+
     // FR-018, SC-002
     void sectionBoth(const std::string &hider) {
         for (const char *format : {"rslo", "slo"}) {
@@ -77,9 +92,10 @@ namespace {
             CL_CHECK(both.trees == color.realPoints);           // one tree per real shaded point, the derivative helpers excluded
             CL_CHECK(both.realPoints == color.realPoints);
             CL_CHECK(both.warnings == 0 && color.warnings == 0);
-            // the batch carries its ray type (Q11): a camera ray's hit for the raytrace hider, None for a rasterised grid (shaderGlobals.h; the
-            // interim rule of contracts/consumer-and-backend.md, replaced by spec 058)
-            CL_CHECK(both.rayTypes.count((int)(std::string(hider) == "raytrace" ? RayType::Camera : RayType::None)) == 1);
+            // the batch carries its ray type (Q11): Camera for every hider, a rasterised grid and a raytrace camera hit alike (spec 058, #267:
+            // the producer states it; the interim rule of contracts/consumer-and-backend.md is gone), and no batch is None
+            CL_CHECK(both.rayTypes.count((int)RayType::Camera) == 1);
+            CL_CHECK(both.rayTypes.count((int)RayType::None) == 0);
             CL_CHECK(both.modes.count((int)ClosureMode::Both) == 1 && both.modes.count((int)ClosureMode::Color) == 0); // Color never reaches a consumer
             // a surface that uses a derivative: the raytrace hider shades derivative-offset vertices next to the real ones, and none is a point
             // (Q11, SC-002): one tree per real point of the color render, however many vertices the batch has
@@ -224,10 +240,12 @@ int main(int argc, char **argv) {
         sectionIR017(hider);
     else if (which.rfind("IR018_", 0) == 0)
         sectionIR018(hider);
+    else if (which == "RayType_raytrace-cells")
+        sectionRayTypeCells();
     else if (which == "Precedence")
         sectionPrecedence();
     else {
-        std::printf("usage: test_mode_step <ColorIdentity|Both|Closures|IR017|IR018>_<raytrace|zbuffer|reyes> | Precedence\n");
+        std::printf("usage: test_mode_step <ColorIdentity|Both|Closures|IR017|IR018>_<raytrace|zbuffer|reyes> | RayType_raytrace-cells | Precedence\n");
         cldbl::unregisterBackend();
         return 2;
     }

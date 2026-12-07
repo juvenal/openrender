@@ -6,6 +6,8 @@
  * Description:
  *   classifyShading(): the situation table of contracts/shader-globals.md as a pure function (spec 026).
  *   Each branch names the table row and the code location it reproduces at spec 026's starting tree.
+ *   Spec 058 (GitHub #267): the producer states the batch's origin (BatchOrigin) and the camera rows read it, so rows 1 and 2
+ *   are Camera whatever the shape and the hider; the classifier has no input that names the hider.
  *   The seven oddities of research R13 that remain are encoded as the table has them. They are not fixed here:
  *     1  (GitHub #117: not an oddity any more) camerahitmode applies after the shaders, to every camera hit: REYES grids,
  *        0-D points and raytrace camera hits alike; "primitive" overwrites Oi with the attribute opacity
@@ -62,11 +64,18 @@ namespace libshader {
         // (spec 029, corrected from spec 026's function, which applied the hook before every other rule).
         c.transport = s.illuminationHook ? TransportMode::Importance : TransportMode::Radiance;
 
+        // Rows 12 and 14, and a batch whose producer states nothing: no ray (spec 058, FR-006). The imager builds no classified batch and a bare
+        // execution (the RSLShading::shade() facade) states no origin, so both are told apart from a ray by the default origin, not by the shape
+        // or by the kind of hider. A Displacement origin with no pass is never stated by the producer (it asserts the pair): it is classified as
+        // a no-ray batch rather than guessed.
+        if (s.origin == BatchOrigin::None || s.origin == BatchOrigin::Displacement)
+            return c;
+
         // Row 10: photon emission (light shaders), photon.cpp:166-230: a phony object, SHADING_0D, depth 0, the
         // illumination hook on. A shadow or secondary ray traced by a light shader during emission is not this row:
         // shade() tests its hit modes. Row 11 (a photon hits a surface, photon.cpp:609-700) runs no shader and
-        // is not a shading situation.
-        if (s.illuminationHook && zeroD && s.rayDepth == 0 && !s.inShadow) {
+        // is not a shading situation. Only a traced ray is an emission: a camera point set is Camera with the hook on too.
+        if (s.origin == BatchOrigin::TracedRay && s.illuminationHook && zeroD && s.rayDepth == 0 && !s.inShadow) {
             c.rayType = RayType::Photon;
             return c;
         }
@@ -80,22 +89,18 @@ namespace libshader {
             return c;
         }
 
-        // Row 1: a grid seen by the camera (reyes.cpp:1061, :1115). camerahitmode never skips the shaders (PRMan): "p"
-        // overwrites Oi with the attribute opacity after them and keeps Ci. Rows 2 and 3 follow the same rule (GitHub #117).
-        if (s.dim == (int)SHADING_2D_GRID) {
+        // Rows 1 and 2: the camera sees the surface and no ray of its own was traced for it (spec 058, #267): a REYES or z-buffer grid
+        // (reyes.cpp, gridShading.cpp), REYES and z-buffer points and curves (SHADING_0D at depth 0), a raytrace cell (a grid of the cell shader).
+        // The type is the camera's whatever the shape and whatever the hider (before 058 a grid was None, inferred from its shape, and a
+        // 0-D point set from the hider kind). camerahitmode never skips the shaders (PRMan): "p" overwrites Oi with the attribute opacity
+        // after them and keeps Ci (GitHub #117).
+        if (s.origin == BatchOrigin::CameraVisibility) {
+            c.rayType = RayType::Camera;
             c.hitMode = modeOf(s.cameraHitMode);
             return c;
         }
 
-        // Row 2: REYES points and curves, SHADING_0D at depth 0 in a raster frame (reyes.cpp:907, :968): camerahitmode, as
-        // for a grid (GitHub #117)
-        if (s.rasterHider && zeroD && s.rayDepth == 0) {
-            c.hitMode = modeOf(s.cameraHitMode);
-            return c;
-        }
-
-        // A ray hit, 2-D or 0-D, at any depth and in any frame: rows 3, 4, 6 and 7 (and, with no hider at all, row 14: the
-        // RSLShading::shade() facade, a bare execution, which has no ray and is told apart by its caller, not by this function).
+        // A traced ray's hit, 2-D or 0-D, at any depth and in any frame: rows 3, 4, 6 and 7
         //   row 3: a raytrace camera hit (raytracer.cpp:652, depth 0) reads camerahitmode (GitHub #117: it used to read
         //          specularhitmode)
         //   row 4: a secondary hit (depth >= 1, not in shadow), also one traced from a REYES grid, reads specularhitmode;

@@ -213,10 +213,12 @@ namespace {
             return {5, c};
         }
         if (r.dim == (int)SHADING_2D_GRID) {
+            c.rayType = RayType::Camera; // spec 058 (#267): a grid the camera sees is a camera batch, not None
             c.hitMode = mode(s.cameraMode);
             return {1, c};
         }
         if (s.rasterHider && r.dim == (int)SHADING_0D && r.rayDepth == 0) {
+            c.rayType = RayType::Camera; // spec 058 (#267), as for a grid
             c.hitMode = mode(s.cameraMode); // 0-D points read camerahitmode, as grids do (#117)
             return {2, c};
         }
@@ -246,7 +248,16 @@ namespace {
             sit.inShadow = r.inShadow;
             sit.rayDepth = r.rayDepth;
             sit.illuminationHook = (r.hook != 0);
-            sit.rasterHider = s.rasterHider;
+            // the origin the scene's producer states (spec 058, D1): a displacement pass; a grid, or a point set of a raster frame, at depth 0 outside a
+            // shadow, is camera visibility; every other batch is the hit of a traced ray. For depth 0 outside a shadow both camera origins classify as
+            // Camera, so a wrong guess between them cannot hide a defect; ShadingContract_ProducerSituations and the CameraRayType matrix read the label
+            // the producer wrote.
+            if (r.displaceOnly != 0)
+                sit.origin = libshader::BatchOrigin::Displacement;
+            else if (r.rayDepth == 0 && !r.inShadow && (r.dim == (int)SHADING_2D_GRID || s.rasterHider))
+                sit.origin = libshader::BatchOrigin::CameraVisibility;
+            else
+                sit.origin = libshader::BatchOrigin::TracedRay;
             sit.cameraHitMode = s.cameraMode;
             sit.specularHitMode = s.specularMode;
             sit.transmissionHitMode = s.transmissionMode;
@@ -285,14 +296,15 @@ namespace {
     // classifyShading() alone: rows 6, 7 and 10 to 14 (B8), and the oddities
     void classifyOnly() {
         printf("  classify-only rows (6, 7, 10 to 14)\n");
-        auto situation = [](int dim, int displaceOnly, int inShadow, int depth, bool hook, bool raster) {
+        // rows 6, 7 and 10 are ray-hit and emission rows: the situation states a traced ray (spec 058: the hider kind is no input)
+        auto situation = [](int dim, int displaceOnly, int inShadow, int depth, bool hook) {
             libshader::ShadingSituation s{};
             s.dim = dim;
             s.displaceOnly = displaceOnly;
             s.inShadow = inShadow;
             s.rayDepth = depth;
             s.illuminationHook = hook;
-            s.rasterHider = raster;
+            s.origin = libshader::BatchOrigin::TracedRay;
             s.cameraHitMode = 'p';
             s.specularHitMode = 'p';
             s.transmissionHitMode = 'p';
@@ -301,40 +313,43 @@ namespace {
         // Row 6: a 0-D ray hit (a DSO object's, a point's; an implicit surface's since #119 is 2-D): a secondary hit has no hit mode (oddity 3); depth 0 -> Camera (camerahitmode,
         // "primitive" in this situation: #117), deeper -> Secondary, in shadow -> Shadow
         {
-            auto c0 = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, false, false));
+            auto c0 = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, false));
             CT_EXPECT(c0.rayType == RayType::Camera && c0.hitMode == HitMode::Primitive);
-            auto c1 = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 1, false, false));
+            auto c1 = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 1, false));
             CT_EXPECT(c1.rayType == RayType::Secondary && c1.hitMode == HitMode::Shade);
             // spec 029 (P-Q5): shade() tests transmissionhitmode in a shadow at every dimension, so a 0-D shadow hit
             // follows the attribute ("primitive" in this situation)
-            auto c2 = libshader::classifyShading(situation((int)SHADING_0D, 0, 1, 1, false, false));
+            auto c2 = libshader::classifyShading(situation((int)SHADING_0D, 0, 1, 1, false));
             CT_EXPECT(c2.rayType == RayType::Shadow && c2.hitMode == HitMode::Primitive);
         }
         // Row 7: the classifier's 2-D rows 3 to 5 (a DSO-object ray hit has been shaded 0-D since #234; its vertex count was fixed by #129, was #116)
         {
-            auto c0 = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 0, false, false));
+            auto c0 = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 0, false));
             CT_EXPECT(c0.rayType == RayType::Camera && c0.hitMode == HitMode::Primitive);
             // #117: the camera hit reads camerahitmode, not specularhitmode
-            libshader::ShadingSituation camShader = situation((int)SHADING_2D, 0, 0, 0, false, false);
+            libshader::ShadingSituation camShader = situation((int)SHADING_2D, 0, 0, 0, false);
             camShader.cameraHitMode = 's';
             CT_EXPECT(libshader::classifyShading(camShader).hitMode == HitMode::Shade);
-            libshader::ShadingSituation specShader = situation((int)SHADING_2D, 0, 0, 1, false, false);
+            libshader::ShadingSituation specShader = situation((int)SHADING_2D, 0, 0, 1, false);
             specShader.specularHitMode = 's';
             CT_EXPECT(libshader::classifyShading(specShader).hitMode == HitMode::Shade); // a secondary hit reads specularhitmode
-            auto c1 = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 2, false, false));
+            auto c1 = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 2, false));
             CT_EXPECT(c1.rayType == RayType::Secondary && c1.hitMode == HitMode::Primitive);
-            auto c2 = libshader::classifyShading(situation((int)SHADING_2D, 0, 1, 1, false, false));
+            auto c2 = libshader::classifyShading(situation((int)SHADING_2D, 0, 1, 1, false));
             CT_EXPECT(c2.rayType == RayType::Shadow && c2.hitMode == HitMode::Primitive);
         }
         // Row 10: photon emission (light shaders): the illumination hook is on, Importance transport
         {
-            auto c = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, true, false));
+            auto c = libshader::classifyShading(situation((int)SHADING_0D, 0, 0, 0, true));
             CT_EXPECT(c.rayType == RayType::Photon && c.transport == TransportMode::Importance && c.hitMode == HitMode::Shade && c.pass == ShadingPass::Full);
         }
-        // Row 14: the RSLShading::shade() facade, a bare execution: no ray, Full
+        // Row 14: the RSLShading::shade() facade, a bare execution: no ray, Full (spec 058: and its ray type is None). It states no origin.
         {
-            auto c = libshader::classifyShading(situation((int)SHADING_2D, 0, 0, 0, false, false));
+            libshader::ShadingSituation bare = situation((int)SHADING_2D, 0, 0, 0, false);
+            bare.origin = libshader::BatchOrigin::None;
+            auto c = libshader::classifyShading(bare);
             CT_EXPECT(c.pass == ShadingPass::Full && c.transport == TransportMode::Radiance);
+            CT_EXPECT(c.rayType == RayType::None);
         }
         // Rows 11 to 13 have no shading call (photon hits run no shader; the imager and the probe rays do not
         // call shade()): there is nothing to classify, and the table says so

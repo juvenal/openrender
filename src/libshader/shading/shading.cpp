@@ -1135,7 +1135,7 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
             branch = (g.hitMode == HitMode::Primitive) ? SHADEBRANCH_SHADOW_PRIMITIVE : SHADEBRANCH_FULL;
         else if (g.rayType == RayType::Secondary)
             branch = (g.hitMode == HitMode::Primitive) ? SHADEBRANCH_SPECULAR_PRIMITIVE : SHADEBRANCH_FULL;
-        else if ((g.rayType == RayType::None || g.rayType == RayType::Camera) && g.hitMode == HitMode::Primitive)
+        else if (g.rayType == RayType::Camera && g.hitMode == HitMode::Primitive)
             branch = SHADEBRANCH_CAMERA_PRIMITIVE;
         const CShadeBatchReport batch{src.surface(), &g, dim, displaceOnly, inShadow, currentRayDepth, rendererIlluminationHook() ? 1 : 0, branch};
         shadeBatchObserver(batch);
@@ -1669,7 +1669,7 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
 
     // A camera hit (a grid, points or a raytrace camera ray) with camerahitmode "primitive": the shaders ran, the opacity
     // is the attribute's (PRMan)
-    if ((g.rayType == RayType::None || g.rayType == RayType::Camera) && g.hitMode == HitMode::Primitive) {
+    if (g.rayType == RayType::Camera && g.hitMode == HitMode::Primitive) {
         // Yes, take the attribute opacity
         float *opacity = varying[VARIABLE_OI];
         const float *so = currentAttributes->surfaceOpacity;

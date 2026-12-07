@@ -9,8 +9,10 @@
  *   code at spec 026's starting tree has them, oddities included (research R13): a row that looks wrong is
  *   documented, not fixed.
  *
- *   Called only by tests (FR-018): nothing in the render path includes this header. Spec 029 makes
- *   shade() fill ShaderGlobals from the same derivation.
+ *   Called by the producer (CHider::shadeSurface, spec 029) to fill ShaderGlobals, and by tests. Spec 058 (GitHub #267):
+ *   the producer STATES why the batch exists (BatchOrigin) and the classifier reads that statement; it no longer
+ *   infers the camera ray type from the batch's shape and from the kind of hider (a grid was None, a raytrace camera
+ *   hit Camera). The same origin gives the same class on every shape and for every hider.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -23,22 +25,32 @@
 #ifndef SITUATION_H
 #define SITUATION_H
 
+#include <cstdint>
+
 #include "shaderGlobals.h"
 
 namespace libshader {
 
-    // What a shading call knows about itself (shade()'s arguments and the context's state), plus the two
-    // things only the frame knows: whether its hider rasterises, and the hit-mode attributes.
+    // Why a batch exists, as its producer states it (spec 058). Append-only vocabulary; internal (not part of ShaderGlobals or of the services).
+    enum class BatchOrigin : uint8_t {
+        None = 0,         // no ray: a bare execution, the imager, an undeclared batch (the default)
+        CameraVisibility, // shaded because the camera sees the surface, with no ray of its own: a REYES or z-buffer grid or point set, a raytrace cell
+        TracedRay,        // the hit of a traced ray: the raytrace hider's camera rays shaded per hit, a ray a shader spawned, a shadow or transmission ray
+        Displacement      // a displacement pass: displace-only, the bound or grid-size estimate, the cell shader's layout capture
+    };
+
+    // What a shading call knows about itself (shade()'s arguments and the context's state), plus what its producer states (the origin) and the
+    // hit-mode attributes. There is no input that names the hider or whether it rasterises (spec 058).
     struct ShadingSituation {
             int dim;                 // EShadingDim: SHADING_0D, SHADING_2D, SHADING_2D_GRID
             int displaceOnly;        // shade()'s argument: FALSE (0), TRUE, 3
             int inShadow;            // CShadingContext::inShadow
             int rayDepth;            // currentRayDepth
             bool illuminationHook;   // the photon pass: the illumination hook is on
-            bool rasterHider;        // the frame's hider rasterises (reyes, zbuffer)
             char cameraHitMode;      // camerahitmode, 's' or 'p'
             char specularHitMode;    // specularhitmode
             char transmissionHitMode; // transmissionhitmode
+            BatchOrigin origin = BatchOrigin::None; // the producer's statement; left at its default, the batch is a no-ray one
     };
 
     struct ShadingClass {

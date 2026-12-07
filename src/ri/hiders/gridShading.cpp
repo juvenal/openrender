@@ -57,7 +57,7 @@ void CHider::shadeGridVertices(CSurface *surface, int udiv, int vdiv, float umin
     if (afterParameters)
         afterParameters();
 
-    shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly);
+    shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly, displaceOnly ? libshader::BatchOrigin::Displacement : libshader::BatchOrigin::CameraVisibility);
 
     if (displaceOnly == FALSE) {
         if (void (*observer)(const CGridShadeReport &) = gridShadeObserver.load(std::memory_order_acquire)) {

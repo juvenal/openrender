@@ -202,28 +202,21 @@ namespace {
             w.branch = w.hitMode == HitMode::Primitive ? SHADEBRANCH_SHADOW_PRIMITIVE : SHADEBRANCH_FULL;
             return w;
         }
-        // row 1: a grid seen by the camera (camerahitmode, applied after the shaders: oddity 1)
-        if (r.dim == (int)SHADING_2D_GRID) {
-            w.row = 1;
-            w.hitMode = mode(s.cameraMode);
-            w.branch = w.hitMode == HitMode::Primitive ? SHADEBRANCH_CAMERA_PRIMITIVE : SHADEBRANCH_FULL;
-            return w;
-        }
-        // row 2: a 0-D batch at depth 0 in a raster frame (camerahitmode, as for a grid: #117)
-        if (s.rasterHider && r.dim == (int)SHADING_0D && r.rayDepth == 0) {
-            w.row = 2;
-            w.hitMode = mode(s.cameraMode);
-            w.branch = w.hitMode == HitMode::Primitive ? SHADEBRANCH_CAMERA_PRIMITIVE : SHADEBRANCH_FULL;
-            return w;
-        }
-        // rows 3, 4, 6, 7: a ray hit, 2-D or 0-D, in any frame; depth 0 is the camera's, deeper is secondary
-        w.row = (r.rayDepth == 0) ? 3 : 4;
-        w.rayType = (r.rayDepth == 0) ? RayType::Camera : RayType::Secondary;
+        // rows 1 to 3: depth 0, outside a shadow, not a pass: the camera's. Whatever shaded it (a grid, a point set of a raster
+        // frame, a ray hit of the raytracer), the batch is `Camera` and reads camerahitmode, applied after the shaders (oddity 1;
+        // spec 058, #267: the producer states the type, the grid and the raster point set were `None` before). The row number
+        // only says which producer made it.
         if (r.rayDepth == 0) {
+            w.row = (r.dim == (int)SHADING_2D_GRID) ? 1 : (s.rasterHider && r.dim == (int)SHADING_0D) ? 2 : 3;
+            w.rayType = RayType::Camera;
             w.hitMode = mode(s.cameraMode); // a camera hit reads camerahitmode at every dimension (#117)
             w.branch = w.hitMode == HitMode::Primitive ? SHADEBRANCH_CAMERA_PRIMITIVE : SHADEBRANCH_FULL;
+            return w;
         }
-        else if (r.dim == (int)SHADING_2D) {
+        // rows 4, 6, 7: a ray hit deeper than the camera's is secondary
+        w.row = 4;
+        w.rayType = RayType::Secondary;
+        if (r.dim == (int)SHADING_2D) {
             w.hitMode = mode(s.specularMode); // a secondary hit reads specularhitmode
             w.branch = w.hitMode == HitMode::Primitive ? SHADEBRANCH_SPECULAR_PRIMITIVE : SHADEBRANCH_FULL;
         }
@@ -268,9 +261,9 @@ int caseProducerSituations(int argc, char **argv) {
     // (name, raster hider, camera mode, specular mode, transmission mode, the batches the scene shows). The defaults are the
     // shipped ones: camerahitmode and specularhitmode "shader", transmissionhitmode "primitive".
     const SScene scenes[] = {
-        {"sit_row1_camera_shaded", true, 's', 's', 'p', {{RayType::None, HitMode::Shade, BatchShape::Grid}}},
-        {"sit_row1_camera_primitive", true, 'p', 's', 'p', {{RayType::None, HitMode::Primitive, BatchShape::Grid}}},
-        {"sit_row2_points", true, 'p', 's', 'p', {{RayType::None, HitMode::Primitive, BatchShape::PointSet}}},
+        {"sit_row1_camera_shaded", true, 's', 's', 'p', {{RayType::Camera, HitMode::Shade, BatchShape::Grid}}},
+        {"sit_row1_camera_primitive", true, 'p', 's', 'p', {{RayType::Camera, HitMode::Primitive, BatchShape::Grid}}},
+        {"sit_row2_points", true, 'p', 's', 'p', {{RayType::Camera, HitMode::Primitive, BatchShape::PointSet}}},
         {"sit_row3_raytrace_shaded", false, 's', 's', 'p', {{RayType::Camera, HitMode::Shade, BatchShape::Span}}},
         {"sit_row3_raytrace_primitive", false, 's', 'p', 'p', {{RayType::Camera, HitMode::Shade, BatchShape::Span}}},
         {"sit_row3_raytrace_camera_primitive", false, 'p', 's', 'p', {{RayType::Camera, HitMode::Primitive, BatchShape::Span}}},
@@ -278,7 +271,8 @@ int caseProducerSituations(int argc, char **argv) {
         {"sit_row4_secondary_primitive", false, 's', 'p', 'p', {{RayType::Camera, HitMode::Shade, BatchShape::Span}, {RayType::Secondary, HitMode::Primitive, BatchShape::Span}}}, // the mirror is camera-visible: its shader runs and traces, the hit it finds is primitive
         {"sit_row5_shadow_primitive", false, 's', 's', 'p', {{RayType::Shadow, HitMode::Primitive, BatchShape::Span}}},
         {"sit_row5_shadow_shaded", false, 's', 's', 's', {{RayType::Shadow, HitMode::Shade, BatchShape::Span}}},
-        {"sit_row8_displace", true, 's', 's', 'p', {{RayType::None, HitMode::Shade, BatchShape::Grid}}},
+        // the displacement passes are `None`; the scene's full camera grid is `Camera` (spec 058)
+        {"sit_row8_displace", true, 's', 's', 'p', {{RayType::None, HitMode::Shade, BatchShape::Grid}, {RayType::Camera, HitMode::Shade, BatchShape::Grid}}},
         // spec 029: a REYES frame whose grid traces a reflection (not a row 1 hit), and an implicit-surface shadow hit (0-D)
         {"sit_row4_secondary_raster_shaded", true, 's', 's', 'p', {{RayType::Secondary, HitMode::Shade, BatchShape::Span}}},
         {"sit_row4_secondary_raster_primitive", true, 's', 'p', 'p', {{RayType::Secondary, HitMode::Primitive, BatchShape::Span}}},

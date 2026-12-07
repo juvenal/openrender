@@ -1,0 +1,5 @@
+commit: 7a4e2c9c91c9f705f347b4b381e71c788778b2af (master, no 058 code)
+build: the clean master worktree fix-257-gather-zero-samples (HEAD 7a4e2c9c, git status clean), its build/ used read-only through a scratch root of symlinks; orender sha256 70b916da410edb2e3ed6e562c13729894d9797c4ac38fa9fae86eafbb9760375
+scenes: 1038 (reyes 475, raytrace 390, zbuffer 156, photon 17); 14 with a non-zero status (all exit 255, the same 14 as base-macos.json); recorded for the master sync of 2026-12-06 with the 058 tool oracle.py
+vs base-macos.json (the e1d623b0 record): exactly 13 scenes moved, all master's own (#282 and #297): subdiv-hierarchical-override-photon and the 12 volume-csg-fragment-* scenes
+sha256: a7a925c88da6eb609de0b3d895f275297219e9138abf4705dd613bc15234d620  specs/058-camera-ray-type/oracle/master-base-macos.json

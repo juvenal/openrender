@@ -799,7 +799,7 @@ void CReyes::snapGrid(CRasterGrid *grid, int moving) {
                 time[t] = (float)sample;
             }
 
-            shadeSurface(object, count, 1, SHADING_0D, (sample ? PARAMETER_END_SAMPLE : PARAMETER_BEGIN_SAMPLE) | PARAMETER_P, TRUE);
+            shadeSurface(object, count, 1, SHADING_0D, (sample ? PARAMETER_END_SAMPLE : PARAMETER_BEGIN_SAMPLE) | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
             camera2samples(count, varying[VARIABLE_P]);
             memcpy(points + first * 3, varying[VARIABLE_P], count * 3 * sizeof(float));
         }
@@ -879,7 +879,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             varying[VARIABLE_CONSTANTWIDTH][0] = -C_INFINITY;
 
             // Shade the points
-            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE);
+            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
 
             // Figure out the size of the ribbon
             sizeArray = varying[VARIABLE_WIDTH];
@@ -916,7 +916,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             numGridsShaded++;
 
             // Shade the points
-            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
 
             // Copy the point samples
             copySamples(numPoints, varying, grid->vertices, 0);
@@ -945,7 +945,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
                 varying[VARIABLE_CONSTANTWIDTH][0] = -C_INFINITY;
 
                 // Shade the points
-                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
+                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
 
                 // Figure out the size of the points
                 sizeArray = varying[VARIABLE_WIDTH];
@@ -977,7 +977,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else {
                 // Shade the points
-                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
 
                 // Copy the point samples
                 copySamples(numPoints, varying, grid->vertices, 1);

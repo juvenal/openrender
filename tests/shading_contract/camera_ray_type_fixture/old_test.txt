@@ -1,0 +1,5 @@
+// Spec 058 (#267), CameraRayType_SourceScan_Fixture: the form of test the scan exists to find. This file is a fixture, not source:
+// the scan is run over it (registered WILL_FAIL) to show that the scan can fail. Both orders, both spellings.
+else if ((g.rayType == RayType::None || g.rayType == RayType::Camera) && g.hitMode == HitMode::Primitive)
+if (g.rayType == RayType::Camera || g.rayType == RayType::None)
+if (globals.rayType == openrender::shading::RayType::None || globals.rayType == openrender::shading::RayType::Camera)
