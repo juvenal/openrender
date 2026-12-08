@@ -841,6 +841,9 @@ void CReyes::applySnaps(const CRasterGrid *grid, float *P, int sample) {
 // Return Value			:	-
 // Comments				:
 void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
+    // The flags shading decides (RASTER_TRANSPARENT, RASTER_MATTE, RASTER_LOD): published with the RASTER_UNSHADED clear, never one by one (GitHub #112)
+    int shadedBits = 0;
+
 
     // Make sure we shade a grid only once
     if (Ponly == FALSE) {
@@ -924,16 +927,16 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Check if we're opaque
             for (Oi = varying[VARIABLE_OI], i = numPoints; i > 0; i--, Oi += 3) {
                 if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
-                    grid->flags |= RASTER_TRANSPARENT;
+                    shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
             }
 
             // We require matte and LOD flagged grids to have been shaded / displaced
             if (attributes->flags & ATTRIBUTES_FLAGS_MATTE)
-                grid->flags |= RASTER_MATTE;
+                shadedBits |= RASTER_MATTE;
             if (attributes->flags & ATTRIBUTES_FLAGS_LOD)
-                grid->flags |= RASTER_LOD;
+                shadedBits |= RASTER_LOD;
         }
 
         // Do we have motion ?
@@ -1069,16 +1072,16 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             Oi = varying[VARIABLE_OI];
             for (k = numVertices; k > 0; k--, Oi += 3) {
                 if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
-                    grid->flags |= RASTER_TRANSPARENT;
+                    shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
             }
 
             // We require matte and LOD flagged grids to have been shaded / displaced
             if (attributes->flags & ATTRIBUTES_FLAGS_MATTE)
-                grid->flags |= RASTER_MATTE;
+                shadedBits |= RASTER_MATTE;
             if (attributes->flags & ATTRIBUTES_FLAGS_LOD)
-                grid->flags |= RASTER_LOD;
+                shadedBits |= RASTER_LOD;
         }
 
         // Do we have motion blur ?
@@ -1099,7 +1102,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else if (grid->hasStrata) {
                 // The 15 inner strata and the last one (Phase 5)
-                shadeStrata(grid);
+                shadedBits |= shadeStrata(grid);
             }
             else {
                 // Shade the sucker
@@ -1116,7 +1119,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         assert(grid->flags & RASTER_UNSHADED);
         // Publish the shaded vertex data: a thread that reads the flags unlocked (rasterDrawPrimitives) and sees
         // RASTER_UNSHADED cleared sees everything written above (GitHub #127)
-        grid->flags.fetch_and(~(RASTER_UNSHADED | RASTER_SHADE_HIDDEN | RASTER_SHADE_BACKFACE | RASTER_UNDERCULL), std::memory_order_release);
+        grid->publishShaded(shadedBits);
 
         osUnlock(grid->mutex);
     }
@@ -1254,7 +1257,8 @@ void CReyes::copySamplesTo(int numVertices, float **varying, float *vertices, in
 // Comments				:	Stage 0 (t = 0) was shaded by the caller. The strata go through the hider's shadeGridStratum, the function the raytrace cell shader
 //							shades through, so a stratum has the same parameters, samples and keys on both. Stratum 16 is the second stage; stratum k (1 to 15) is
 //							the slot k after the two stages. The grid is transparent when any stratum is.
-void CReyes::shadeStrata(CRasterGrid *grid) {
+int CReyes::shadeStrata(CRasterGrid *grid) {
+    int bits = 0; // The result flags of the shading, published by shadeGrid with the RASTER_UNSHADED clear
     float **varying = context.currentShadingState->varying;
     CSurface *object = (CSurface *)(grid->object);
     const int numVertices = (grid->udiv + 1) * (grid->vdiv + 1);
@@ -1276,11 +1280,12 @@ void CReyes::shadeStrata(CRasterGrid *grid) {
         const float *Oi = varying[VARIABLE_OI];
         for (int j = numVertices; j > 0; j--, Oi += 3) {
             if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
-                grid->flags |= RASTER_TRANSPARENT;
+                bits |= RASTER_TRANSPARENT;
                 break;
             }
         }
     }
+    return bits;
 }
 
 ///////////////////////////////////////////////////////////////////////
