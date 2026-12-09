@@ -1,0 +1,318 @@
+# Feature Specification: Light Service
+
+**Feature Branch**: `041-light-service`
+**Created**: 2026-12-09
+**Status**: Draft (specify stage; three questions marked for clarify, further questions listed at the end)
+**Input**: GitHub issue #80 (new capability, layer L6c, "Spec 041: light service (direct and emission sampling, three light kinds, classic LightSource adapter)"); the maintainer's plan; `DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` §4 (lights), §5.6 (exact versus approximate visibility), §6.2 and §6.3 (the estimators the consumer applies), §7.2 (solid angle to area), D7, D8, D10, D18, D19, D21, D22, D28 and D30 (D1 to D30 as context). Base: `master` at `c37040e2`, with specs 030 (hider and integrator registry), 035 (closure tree and BSDF), 039 (sampling foundation), 040, 057 (area-light geometry), 058 and 060 merged. The consumer is spec 042 (#81, the direct integrator); this spec MUST NOT depend on it.
+
+## User Scenarios & Testing *(mandatory)*
+
+### Measured starting point (2026-12-09, master `c37040e2`, by reading the source and the documents; nothing was built or rendered for this stage)
+
+- No light service exists. A grep of `src/`, `tests/`, `specs/` and `docs/` for `ILightService` and `lightService` finds nothing. Lights reach a shading point through two entry points only, both inside `CShadingContext`: `iterateLights` (`src/libshader/shading/shading.cpp`), which runs every active classic light's `prepare()`, `refreshMovingDefaults()` and `illuminate()` and leaves `(L, Cl, Ol)` in the state, and its bound-light branch `iterateBoundAreaLight` (spec 057). A light shader answers a question only for a receiving point `Ps` and the receiver's own normal: it has no pdf, no sample of its own and no emission query.
+- Spec 057 built what a non-delta light needs from Geometry: the per-frame emitter registry (`CEmitterRegistry`, `CEmitterSet::sample(u1, u2)`, `pdfA = 1 / totalArea`, a pure function of two numbers) and the Shading-owned inverse interface `IAreaLightSampler` (`src/libshader/shading/areaLightSampler.h`: `areaLight()` and `sampleEmitters()`), implemented by the hiders. Shading cannot include Geometry (constitution Principle VIII), so every geometry-derived light kind of this spec can reach emitters only through an interface of that shape.
+- `ITracer::occluded(context, ray, excludeLight)` (services 2.6.0) answers a binary occlusion probe with the emitter set of one light excluded by identity. It is what an exact visibility query is built on.
+- The photon pass reaches classic lights through the illumination hook (`IIlluminationHook`, gotcha 23), which hands over operands (position, axis, angle), not `(L, Cl)`, and reaches a bound light through `CHider::sampleEmitters` (call site `kAreaLightPhotonSite`).
+- `src/ri/transport/capability.h` reserves the names `light-sampling` and `light-emission-sampling` and says a spec adds one when it needs it (a MINOR step of the integrator interface). No hider provides them and no integrator requires them today.
+- `src/common/sampling.h` has the keyed sub-streams (`SubstreamKey`, `substream(...)`, `get2D`, `get3D`, `get4D`) and a list of renderer-side call sites; `0xFF20` to `0xFF2F` is reserved for spec 057 and spec 040 was told not to use it. Spec 039 (FR-010) assigns light selection and light samples to the transport side and says they come from sub-streams; it defines keys from camera, cell and child identities, and no key for a light subpath that starts at a light.
+- `src/common/spectrum.h` is the `Spectrum` value type of D18. `checkPluginVersion` has an overload for in-process tables (spec 030) and `common/kindRegistry.h` holds the name rules both existing registries share.
+- `kRendererServicesVersion` is `{2, 9, 0}` (`rendererServices.h`).
+- The shipped light shaders that contain `illuminate` or `solar`: `arealight`, `distantlight`, `finite`, `mtorDirectionalLight`, `pointlight`, `rayarea`, `raydistant`, `quadlight`, `raypoint`, `shadowspot`, `shadowarea`, `shadowpoint`, `shadowdistant`, `spotlight`, `spherelight`, `windowlight`, `uberlight`; `ambientlight` and `defaultlight` are the non-`illuminate` lights.
+
+### What the maintainer's plan requires (the target)
+
+A **light service** in the Shading domain (D30, decision 2) that a transport-side consumer asks two kinds of question: *direct* (give me a light sample as seen from this reference point, and the density it was drawn with) and *emission* (give me a light-subpath start, and evaluate the emission and its densities at a position and direction I name). Three kinds of light sit behind one versioned light interface: C++ lights (point, spot, distant, rect/quad, sphere, mesh, environment), RSL 2.0 plausible lights (only the slot, wired by spec 047) and classic `LightSource` shaders through an adapter that turns `illuminate`/`solar` into a delta sample `(L, Cl)` (D10). A geometry-bound classic `AreaLightSource` (spec 057) is a **non-delta** kind with area-measure densities; only point-like classic lights use the delta adapter. Every visibility query says whether its answer is exact or approximate (§5.6). With no consumer of the service (`Integrator "classic"`, the default), nothing changes.
+
+### User Story 1 - A consumer gets a direct light sample with a documented measure, for every C++ light kind (Priority: P1)
+
+A contributor writing an integrator (spec 042) asks the service, for a reference point and a three-number sample, for a light sample. The answer carries the incident direction, the radiance or intensity, the distance, the density of the direction and the density of having chosen that light, and says whether the light is a delta light. Every number states its measure. For the non-delta kinds (rect/quad, sphere, mesh, environment) the density is a solid angle density; for the delta kinds (point, spot, distant) it is not defined and the sample says so. A second call, `pdfDirect`, returns for a given reference point and sample the same density `sampleDirect` returned.
+
+**Why this priority**: this is the capability the issue names first; spec 042 cannot estimate direct lighting, or weight it against BSDF sampling, without it.
+
+**Independent Test**: unit tests with no render: for each C++ kind, draws at a fixed reference point, the density integrating to 1 over the directions the light can be reached from, `sampleDirect`'s density equal to `pdfDirect`'s, and a Monte Carlo irradiance equal to the closed form.
+
+**Acceptance Scenarios**:
+
+1. **Given** a rect/quad light and a reference point in front of it, **When** 10^6 samples are drawn, **Then** the mean of `Li * cos / pdf` equals the closed-form irradiance within the measured noise, and the density integrates to 1 over the solid angle the quad subtends.
+2. **Given** a sphere light and a reference point outside and one inside it, **When** samples are drawn, **Then** each is on the part of the sphere the point can see (or the whole sphere from inside, as the documented convention says) and the density matches that domain.
+3. **Given** a point, a spot and a distant light, **When** a sample is drawn, **Then** it is marked delta, carries no solid-angle density, and its `Li` equals the closed-form value for the light's documented radiometric convention (inverse square for point and spot, none for distant, the cone factor for spot).
+4. **Given** an environment light and a reference point, **When** a sample is drawn, **Then** the distance is reported as unbounded by the documented convention and the density is a solid angle density that integrates to 1 over the sphere.
+5. **Given** a mesh light of triangles of very different areas, **When** samples are drawn, **Then** triangles are chosen in proportion to area (a chi-square within the project's noise bound) and the density at each sample is the area density converted to solid angle at the reference point.
+6. **Given** a draw that falls where the light cannot illuminate the reference point (behind a one-sided emitter, outside a spot cone), **When** the sample is returned, **Then** it carries zero contribution and a density that never makes the consumer divide by zero or return a non-finite value.
+7. **Given** two lights are eligible for the reference point, **When** a sample is drawn, **Then** the sample carries the probability of having chosen its light as its own field, separate from the direction density, and the documentation states that the consumer divides by the product.
+
+---
+
+### User Story 2 - A classic `LightSource` shader works through the service and gives the same `L` and `Cl` as `illuminance` (Priority: P1)
+
+An author with existing scenes keeps every `LightSource` shader. Through the adapter, a point-like classic light (`pointlight`, `spotlight`, `distantlight` and the others whose `illuminate` or `solar` yields one direction per receiver) is a delta sample whose `(L, Cl)` at a reference point are exactly the `L` and `Cl` the same light leaves for `illuminance` at that point today, in `.rslo` and in `.slo`.
+
+**Why this priority**: it is the issue's acceptance statement and the proof that the adapter is a wrapper and not a second implementation (035's FR-019 names the light-iteration entry points as what the adapter wraps).
+
+**Independent Test**: for each shipped light shader, in both formats, at a grid of reference points, compare the `(L, Cl, Ol)` the adapter returns with the values the state holds after `iterateLights` ran the same light at the same point. They are equal bit for bit.
+
+**Acceptance Scenarios**:
+
+1. **Given** each shipped light shader that contains `illuminate` or `solar`, **When** the adapter samples it at a reference point, **Then** `L`, `Cl` and `Ol` equal the values `illuminance` sees at that point.
+2. **Given** a light with a cone or an exponent that puts the receiver outside the light's reach, **When** the adapter samples it, **Then** the sample carries no contribution, as `illuminance` sees none.
+3. **Given** a light with `__category`, `__nondiffuse` or `__nonspecular`, **When** the adapter returns its sample, **Then** the category and the two scale values travel with the sample unchanged, so a consumer can honour them as the lighting builtins do.
+4. **Given** a light whose parameter defaults are in a moving named space, **When** the adapter samples it, **Then** the defaults are refreshed at the sample's shutter fraction exactly as `iterateLights` refreshes them (GitHub #285).
+5. **Given** `Option "shade" "closuremode" "closures"`, **When** an integrator asks the adapter for a sample, **Then** the light runs: the lighting gate is the surface step's and the adapter is not inside it.
+
+---
+
+### User Story 3 - A geometry-bound classic `AreaLightSource` is a non-delta light with area-measure densities (Priority: P1)
+
+A light created by `AreaLightSource` (spec 057) is a light kind of the service that is **not** delta: the sample is a point on its emitters drawn by area through the spec 057 sampler, the density is the area density `1 / totalArea`, and the contribution is what the light shader computes at that point (`Cl`), which already carries the shader's emitter cosine and distance falloff (057, Decision A). The mesh C++ light reuses the same emitter sampler.
+
+**Why this priority**: it is what makes a spec 057 scene usable by an integrator, and the brief names it explicitly.
+
+**Independent Test**: the quad and disk scenes of spec 057 queried through the service: the closed-form irradiance within noise, the density integrating to 1 over the emitter's area, thread-count identity.
+
+**Acceptance Scenarios**:
+
+1. **Given** a bound quad light running `arealight`, **When** samples are drawn at a plane point, **Then** the estimate from the service equals the closed-form irradiance and `iterateBoundAreaLight`'s, within the measured noise.
+2. **Given** the sample, **When** it is read, **Then** the documentation and the sample's measure field state that the density is area density and that the shader's own geometry term is already inside the contribution (see Conflict C-1).
+3. **Given** a bound light with no sampleable emitter, **When** a sample is requested, **Then** it contributes nothing and the one-time report spec 057 makes (A7) is not repeated per call.
+4. **Given** a bound light and a classic point light in one scene, **When** the service lists the eligible lights, **Then** the point light is delta (adapter) and the bound light is not.
+
+---
+
+### User Story 4 - A consumer evaluates emission and its densities at a position and direction, and samples a light subpath start (Priority: P2)
+
+A bidirectional or photon-style consumer asks `sampleEmission` for a start (a ray, the emitted radiance, the density of the position by area, the density of the direction by solid angle, the selection density) and, for any light, position and direction, `pdfEmission` and `evalEmission`. Evaluating at a *given* point and direction (not only sampling) is what BDPT connections and MIS need, so it is reserved in this first version.
+
+**Why this priority**: the issue names it, and it costs far less to shape the interface now than to change it under a consumer later. No consumer exists in this spec, so it is P2: the interface and its unit tests are required, an integrator is not.
+
+**Independent Test**: unit tests: for each kind that supports emission, `evalEmission` and `pdfEmission` at the sampled point and direction equal what `sampleEmission` returned; the total power estimated from emission samples equals the closed-form power of the light.
+
+**Acceptance Scenarios**:
+
+1. **Given** a rect, a sphere, a point, a spot, a distant and an environment light, **When** emission is sampled, **Then** each estimate of the total emitted power equals the analytic power within noise, with the delta components (a point's position, a distant light's direction) flagged by the documented convention.
+2. **Given** a sample, **When** `pdfEmission(light, p, dir)` and `evalEmission(light, p, dir)` are called at its point and direction, **Then** they return what the sample carried, with no ray intersection inside the service.
+3. **Given** a light kind that cannot answer emission queries, **When** one is made, **Then** the service says so by a documented result, never by a zero that reads as "no light".
+
+---
+
+### User Story 5 - Every visibility query says whether it is exact or approximate (Priority: P1)
+
+A consumer builds a visibility query for a segment and a time and states the quality it needs. The answer says the transmittance, whether the answer is valid for the quality requested, and which quality it is. A request for `Exact` is never silently answered with `Approximate` (§5.6): an unbiased integrator must never receive a shadow-map answer when it asked for exact transport.
+
+**Why this priority**: a wrong silent answer biases every later integrator; it is a contract, not a feature.
+
+**Independent Test**: a ray-traced C++ light answers `Exact`; an adapter light whose shader traces or uses a map is answered as the clarification of Q1 says; an `Exact` request that the light cannot meet is reported as not valid, in a test with a light double.
+
+**Acceptance Scenarios**:
+
+1. **Given** an opaque occluder between a reference point and a C++ light sample, **When** an `Exact` query is made, **Then** the transmittance is zero, the quality is `Exact` and the emitter set of the sampled light is excluded from the probe by identity (as spec 057 excludes it).
+2. **Given** an adapter light that computes its own shadow (Q1), **When** an `Exact` query is made, **Then** the answer is the one Q1 settles, and it is never reported as `Exact` unless it is.
+3. **Given** `Approximate` is requested of a light that can answer exactly, **When** the query is made, **Then** the exact answer is allowed and is reported as exact.
+
+---
+
+### User Story 6 - Draws are keyed and every answer is identical at any thread count (Priority: P1)
+
+Every random number the service uses comes from spec 039's sub-streams, keyed by the identity of the shading point (or, for a light subpath, of the subpath), the light and the sample index. The same inputs give bit-identical outputs on one thread and on four.
+
+**Why this priority**: determinism is a precondition of the project's regression tests and of every later integrator's parity tests.
+
+**Independent Test**: the same sequence of service calls issued from one thread and from four gives byte-identical results; a different seed gives a different but equally distributed sequence.
+
+**Acceptance Scenarios**:
+
+1. **Given** a fixed reference point identity, light set and sample indices, **When** the calls are made at `-t:1` and `-t:4` equivalents, **Then** every returned sample is bit-identical.
+2. **Given** the call-site constants the service takes, **When** `sampling.h` is read, **Then** they are listed there, do not overlap `0xFF11`, `0xFF12`, `0xFF20` to `0xFF2F` or any shader call site, and the list says which spec owns each.
+
+---
+
+### User Story 7 - Nothing changes without a consumer (Priority: P1)
+
+With no consumer of the service (`Integrator "classic"`, the default, and every scene that exists today), every image, file, key and hash on every hider and both shader formats is byte-identical to the tree before this spec, and every light shader renders as before. The service exists, is tested by unit tests and by doubles, and is not reachable from a RIB file in a way that changes an existing scene.
+
+**Why this priority**: it is the safety net that lets the other stories land (D2).
+
+**Independent Test**: the full suite outside the determinism sweep, the default determinism set and the architecture check are green with no reference re-captured and no threshold changed; the byte oracle over the existing scenes is identical.
+
+**Acceptance Scenarios**:
+
+1. **Given** the whole existing suite, **When** it runs, **Then** every pre-existing reference matches exactly as before.
+2. **Given** `ctest -L architecture`, **When** it runs, **Then** it passes with no new allowlist line.
+3. **Given** a scene with classic lights and a bound area light under `classic`, **When** it renders, **Then** `iterateLights` and `iterateBoundAreaLight` compute what they computed before (their bodies are not changed in what they compute).
+
+---
+
+### User Story 8 - Light kinds register through one versioned light interface; the RSL 2.0 slot exists (Priority: P2)
+
+A contributor adds a light kind by defining one table in the kind's own source file and registering it; the core is not edited. The table is a versioned C function table with a documented version history from day one, the host rejects a MAJOR it does not support with a diagnostic, and a kind can be added later from outside the core (spec 051) without a MAJOR step. A slot for RSL 2.0 plausible lights is named and refuses cleanly while spec 047 has not wired it.
+
+**Why this priority**: D7 and D8 ask for built-in registries first through the same versioned interfaces; without it 051 would have to reshape every kind.
+
+**Independent Test**: a test light kind defined in a test file registers through the same table the built-ins use, is sampled through the service and is rejected when its MAJOR is wrong; the RSL 2.0 slot returns the documented refusal.
+
+**Acceptance Scenarios**:
+
+1. **Given** a test table at the supported MAJOR and a newer MINOR, **When** it registers, **Then** it loads with one warning (the `checkPluginVersion` rule).
+2. **Given** a table with an unsupported MAJOR, **When** it registers, **Then** it is rejected with a clear diagnostic and nothing of it is registered.
+3. **Given** a name or alias collision, **When** a second table registers, **Then** the whole second table is refused, as the hider and integrator registries refuse.
+4. **Given** a request for an RSL 2.0 plausible light before spec 047, **When** it is made, **Then** it refuses with an explicit diagnostic and does not render as a different light kind.
+
+---
+
+### User Story 9 - The documents tell the truth (Priority: P3)
+
+The light-service guide, `DEVNOTES.md`, `RENDER_ARCHITECTURE_REFERENCES.md` §4.3 and §13, `DOMAIN_BOUNDARIES.md` (no new entry expected), CLAUDE.md's gotchas and Recent Changes line, and the site pages that describe lights state what was built, the measures of every field, and the conflicts C-1 and C-2 as they were settled.
+
+**Independent Test**: grep and review; no maintained document says the service takes its samples from anywhere other than spec 039's sub-streams, or that the adapter has pdfs.
+
+---
+
+### Edge Cases
+
+- **Ambient lights** (a light with no `illuminate` or `solar`, so without the `SHADERFLAGS_NONAMBIENT` flag; `ambientlight`, `defaultlight`): not a delta sample. The adapter MUST classify them explicitly (a named result), never return a zero sample that reads as an unlit receiver.
+- **`solar(axis, angle)` with `angle > 0`, and bare `solar()`**: a cone of directions (spec 060 gives `L` a defined length and cone there), not a delta direction. The adapter MUST classify them explicitly.
+- **A light that runs more than one `illuminate` or `solar` construct**, or the same construct under a loop: each yields its own `(L, Cl)`; how many samples one classic light then returns is part of the adapter's documented contract.
+- **A light that never sets `Cl`**: `Cl` is 0 and `Ol` is 1 as `iterateLights` leaves them (spec 059); the adapter returns the same, not an error.
+- **A light that calls `shadow()` itself** (a traced or a map call from inside the shader): see Q1.
+- **A light whose result depends on the receiver's normal**: the classic light shader reads `Ns` (the surface normal) in its cone test; the reference point carries a normal and the adapter passes it exactly as `iterateLights` does.
+- **A reference point on an emitter of a bound light**: the bound light is skipped for its own emitters as receivers, as spec 057 skips them (FR-017 of that spec).
+- **A light switched off by `Illuminate`**, or a light excluded by category: it is not eligible and is never returned.
+- **A zero-area or fully trimmed emitter**, a collapsed rect, a zero-radius sphere: contributes nothing and divides by nothing.
+- **A reference point inside a sphere light or behind a one-sided emitter**: documented convention, finite density, zero contribution where the light cannot reach.
+- **An environment light's emission**: the position of a light-subpath start has no natural area; the convention (a disk covering the world bound, whose bound is passed in, not read from the renderer) is documented, and so is an escaped ray's `evalEmission`.
+- **Motion**: the sample takes the reference point's time; a moving classic light is refreshed at that time (#285); a moving emitter is taken at the time of the sample (spec 057 A8). A light with transform motion that the service cannot evaluate at an arbitrary time reports so.
+- **Network rendering** (`-P:N`): the service is not extended; where `RiLightSourceV` returns early for a server count above zero, nothing is created (spec 057 A9).
+- **No JIT** (`OPENRENDER_ENABLE_JIT=OFF`): the interpreter carries everything.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**The light service**
+
+- **FR-001**: A light service MUST exist in the Shading domain (D30, decision 2). A direct query takes a reference point (position, shading normal and geometric normal where the light needs them, outgoing direction where needed, the time, and the identity of the shading point for keying), three numbers of a sample, and returns a direct light sample (FR-003). `pdfDirect` takes the same reference point and a sample and returns the density that `sampleDirect` would have drawn it with.
+- **FR-002**: An emission query set MUST exist: `sampleEmission` (four numbers, returns a ray, the emitted radiance, the density of the position by area, the density of the direction by solid angle and the density of the light selection), `pdfEmission(light, position, direction)` and `evalEmission(light, position, direction)`. Position-and-direction evaluation MUST NOT need a ray intersection inside the service: the caller names the point on the light.
+- **FR-003**: A direct light sample MUST carry: the incident direction, the contribution (radiance for an area or environment light, the documented intensity form for a delta light), the distance (the documented value for an environment light), the density of the direction by solid angle (for a bound classic light: see C-1), the density of having selected the light as a **separate** field, a handle naming the light, a `delta` flag, and the visibility segment the consumer is to test. For a delta light the solid angle density is not defined: the sample MUST say so by its documented convention, not by a number the consumer could divide by.
+- **FR-004**: The measures of every field of FR-003 and FR-002 MUST be documented in the interface and the guide: area versus solid angle, whether the selection probability is folded into any density (it is not), the conventions for delta and for environment lights, and the sign and unit conventions of every direction. The reference `RENDER_ARCHITECTURE_REFERENCES.md` §4.3 is the starting shape.
+- **FR-005**: Colour values on the new interface MUST use `Spectrum` (D18, `src/common/spectrum.h`), never `.r/.g/.b` outside conversions; at a C boundary an array and a channel count.
+- **FR-006**: Light selection and every random number the service uses MUST come from spec 039's sub-streams (FR-010 of that spec: the transport side owns light selection and light samples), keyed by the identity of the shading point (or of the light subpath), the light and the sample index, never from a global generator. Spec 039 defines keys that descend from camera, cell and child identities and none for a light subpath that starts at a light; this spec MUST define that keying and document it, and MUST NOT claim to reuse a key that does not exist.
+- **FR-007**: The call sites the service takes MUST be added to the list in `src/common/sampling.h` with their owning spec, MUST NOT overlap `0xFF11`, `0xFF12`, `0xFF20` to `0xFF2F` or a shader's own call sites, and MUST NOT overlap any range another open spec has reserved (checked at plan against the sibling worktrees).
+- **FR-008**: Which lights are eligible for a reference point, and how one is selected, MUST be documented and testable (see the further questions F3). A light switched off with `Illuminate`, a light outside the requested category and a bound light for its own emitters are never eligible.
+
+**The light kinds**
+
+- **FR-009**: Built-in C++ light kinds MUST include, as the plan states: point, spot, distant, rect/quad, sphere, mesh and environment. Each documents its radiometric convention (what the intensity or radiance parameter means, one-sided or two-sided where it applies) and its parameters. Nothing in this FR changes the meaning of any existing `LightSource` name (FR-021).
+- **FR-010**: The delta kinds (point, spot, distant) MUST give a delta sample and closed-form `Li`. The non-delta kinds (rect/quad, sphere, mesh, environment) MUST give a solid angle density that integrates to 1 over the directions the light is reachable from, and a sample whose density equals `pdfDirect`'s for it.
+- **FR-011**: The mesh kind MUST reuse spec 057's emitter sampler (area weighted selection, a pure function of two numbers, trims honoured) through a Shading-owned interface implemented by Hiders (the shape of `IAreaLightSampler`). Shading MUST NOT include a Geometry header, and no new allowlist line is added (Principle VIII, FR-024).
+- **FR-012**: The analytic kinds (rect/quad, sphere, the distant light's disk, the environment's map) MUST do their sampling math in Shading and MUST NOT call Geometry's area tables. Whether that math belongs in the shared BRDF and light math library of D19: [NEEDS CLARIFICATION: Q3, whether the shared BRDF/light math library placement (D19) needs anything from 041, and which of the sampling math (solid angle sampling of a quad or a sphere, cone and disk sampling, sphere-light conversions) is shared with the BSDF code of 035 rather than written for lights alone].
+- **FR-013**: The RSL 2.0 plausible light kind MUST have a named slot in the registry and the interface: registration is possible, a request for it before spec 047 refuses with an explicit diagnostic and renders nothing else in its place. Nothing of RSL 2.0 is implemented here.
+
+**The classic adapter**
+
+- **FR-014**: A classic `LightSource` shader MUST be a light kind of the service through an adapter that turns `illuminate`/`solar` into a delta sample whose `(L, Cl)` and `Ol` are the values the existing execution path leaves at the reference point. The adapter MUST reuse that path (`prepare`, `refreshMovingDefaults`, `illuminate`, and the saved light state of `CShadedLight`: `savedState`, `savedOl`, `distant`) and MUST NOT reimplement a light's execution. `iterateLights` and `iterateBoundAreaLight` MUST NOT change in what they compute; where the adapter needs an entry point they do not have, it is added beside them.
+- **FR-015**: The adapter MUST NOT claim pdfs it cannot supply: a classic point-like light is delta and carries no solid angle density, so a consumer cannot use it in a MIS weight that needs one (§4.2).
+- **FR-016**: The adapter MUST handle, by documented result, the cases in Edge Cases: ambient lights, a cone `solar`, several `illuminate`/`solar` constructs in one light, a light that never sets `Cl`, and a light that traces for itself (Q1). A light's `__category`, `__nondiffuse` and `__nonspecular` and its per-light `Ol` (spec 059) MUST be carried unchanged.
+- **FR-017**: A classic light run through the adapter MUST NOT be suppressed by the lighting gate of `closuremode` `closures` (spec 035, FR-019): that gate brackets the surface step only, and an integrator's call is outside it.
+- **FR-018**: Classic lights through the adapter MUST give the same `(L, Cl, Ol)` as `illuminance` at the same point, for every shipped light shader, in `.rslo` and `.slo` (SC-004), at the interpreter's and the JIT's own precision. A parity gap between the two formats that already exists (GitHub #115, `lightsource()`) bounds the claim and is not fixed here.
+- **FR-019**: GitHub #294 (the three ambient-light runners and `iterateBoundAreaLight` read a parameter default written in a moving named space at shutter open, because they do not call `refreshMovingDefaults`): [NEEDS CLARIFICATION: Q2, whether 041 fixes #294 (the bound-light kind of FR-020 and the ambient classification of FR-016 run that code, so the service would otherwise inherit the defect) or leaves it to the bug queue; the adapter's classic point-like path is unaffected, because `iterateLights` already refreshes]. Whether the adapter answers emission queries at all (the photon pass drives classic lights through the illumination hook, which hands over operands and not `(L, Cl)`) is further question F4.
+
+**Bound area lights**
+
+- **FR-020**: A light created by `AreaLightSource` MUST be a non-delta kind of the service: the sample is a point on its emitters drawn through spec 057's sampler (`IAreaLightSampler::sampleEmitters` or a successor of the same shape), the density is the area density `1 / totalArea`, and the contribution is the light shader's own result at that point. The contribution carries the shader's emitter cosine and distance falloff (spec 057, Decision A, FR-012), the consumer MUST NOT apply a second geometry term, and the sample MUST state this by its measure field. How this reconciles with a solid angle `pdfDirection` (§4.3) is Conflict C-1 and is not settled by this spec. The visibility probe excludes the light's own emitter set by identity and the bound light is skipped for its own emitters.
+
+**Visibility**
+
+- **FR-021**: Visibility queries MUST state whether the answer is exact or approximate (§5.6): a query carries the quality the consumer needs (`Exact` or `Approximate`), the answer carries the transmittance, a validity flag and the quality it is. An `Exact` request MUST NOT be answered `Approximate` without the validity flag saying the request was not met. An exact answer MUST be built on the ray tracer's probe (`ITracer::occluded`, the semantics of `visibility()`, no volume step: spec 056). How an adapter light that computes its own shadow (a shadow map or a traced `shadow()` inside the shader, spec 060) reports against an `Exact` request: [NEEDS CLARIFICATION: Q1, how a classic adapter light that computes its own shadow reports against `VisibilityQuality::Exact`: the shader's `Cl` already holds its shadow, so the service cannot test it again without double-shadowing; the options are to report such lights as `Approximate` always, to report `Exact` only when the shader's own shadow is a traced one, or to run the shader's shadowing off and test visibility in the service].
+
+**Interface, versions and boundaries**
+
+- **FR-022**: The light interface MUST be a versioned C function table with `structSize`, an `OR_ABI_VERSION` version constant and a documented version-history table from its first day (D7, D22, spec 037), a registry with the name and alias rules of `common/kindRegistry.h` (an exact, case-sensitive name; a collision refuses the whole table), `create` and `destroy`, and registration by a table defined in a kind's own source file. Built-in kinds register through the same tables (D8); run-time loading is spec 051 and is not built here. A MAJOR mismatch is rejected with a diagnostic through `checkPluginVersion`'s in-process overload.
+- **FR-023**: Any change to the renderer-services interface this spec needs (for example a member that hands a context its light service, or an `ITracer` member) MUST step `kRendererServicesVersion` by a MINOR with a history entry (CLAUDE.md gotcha 28), MAJOR staying at 2. The light interface carries its own version independently of the services version (D22). No change is made that the spec does not need.
+- **FR-024**: The service MUST live in Shading and MUST NOT add an include or link edge that Principle VIII's table forbids, nor a new line to `tests/architecture/allowlist.txt` (`ctest -L architecture`): Shading includes no Geometry, Hiders, Transport or renderer-core header; whatever must flow upward (emitters, the tracer, the world bound, a texture) is inverted through an interface Shading owns. The plan names the domains touched (constitution rule 6).
+- **FR-025**: Spec 042 is the consumer and MUST NOT be needed: every requirement here is satisfiable and testable with a test double standing in for the consumer. Nothing here changes `Integrator "classic"`.
+
+**No change otherwise**
+
+- **FR-026**: With no consumer of the service every image, data file, key and hash on every hider and both shader formats MUST be byte-identical to the starting tree; no reference is re-captured and no threshold is widened for any pre-existing test (D2, D28). No existing `LightSource`, `AreaLightSource` or `Illuminate` name or statement changes meaning.
+- **FR-027**: How a scene declares a C++ light kind (a `LightSource` name rule, a prefix, a new statement, or no RIB route in this spec) is not decided here: see further question F1. Until it is settled, FR-026 binds, and the C++ kinds are exercised by unit tests and by doubles.
+- **FR-028**: Every new test MUST be verified red before the change and green after (constitution III). No threshold is widened and no test is disabled to reach green. Tolerances of the Monte Carlo checks come from the measured standard deviation (the method of spec 035's BSDF tests).
+- **FR-029**: Documents to update: a guide for the service (`DEVNOTES_DETAILS/`, the measures of FR-004), `DEVNOTES.md`, `DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` §4.3 and the §13 row, `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` (history lines of touched entries only), `CLAUDE.md` (a gotcha and the Recent Changes line) and the pages that describe lights. No task of this spec depends on the merge; issues close through the maintainer's `Closes #80` line in the merge commit (and `Closes #294` only if clarify folds it in).
+
+### Key Entities
+
+- **Light service**: the Shading object a consumer asks for direct and emission samples, densities and visibility answers.
+- **Light kind**: a registered table (name, aliases, version, create, destroy, the sample, density and emission entry points); built-in kinds: point, spot, distant, rect/quad, sphere, mesh, environment, the classic adapter and the bound classic area light; the RSL 2.0 slot.
+- **Direct light sample**: direction, contribution, distance, solid angle density, selection density, light handle, delta flag, visibility segment, measure tag.
+- **Emission sample**: ray, emitted radiance, position density (area), direction density (solid angle), selection density, light handle.
+- **Visibility query and result**: segment, time and quality asked; transmittance, validity and quality answered.
+- **Classic adapter**: wraps a light shader instance and the existing light-execution path; delta for point-like lights.
+- **Reference point**: position, normals, time, outgoing direction where needed, and the sample identity for keying.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: For each non-delta kind (rect/quad, sphere, mesh, environment) the density returned by `sampleDirect` integrates to 1 over its domain and equals `pdfDirect`'s for the same sample, and the Monte Carlo irradiance equals the closed form (or the reference estimator) within a tolerance derived from the measured standard deviation, at a reference point in front of, beside and (where meaningful) inside the light.
+- **SC-002**: For each delta kind (point, spot, distant) `Li` equals the closed-form value of the documented convention to float rounding.
+- **SC-003**: A bound classic area light queried through the service converges to the closed-form irradiance of spec 057's quad and disk probes and agrees with `iterateBoundAreaLight` within the measured noise, with the error falling as the sample count rises.
+- **SC-004**: For every shipped light shader that contains `illuminate` or `solar`, in `.rslo` and `.slo`, at a grid of reference points, the adapter's `(L, Cl, Ol)` equal those `illuminance` sees, bit for bit.
+- **SC-005**: Emission: for each kind that supports it, `evalEmission` and `pdfEmission` at a sample's own point and direction equal what `sampleEmission` returned, and the total emitted power estimated from samples equals the analytic power within noise.
+- **SC-006**: Every service answer is bit-identical when the same calls are made from one thread and from four; call sites are listed in `sampling.h` and collide with none.
+- **SC-007**: A visibility query for `Exact` is never answered `Approximate` without the validity flag saying so (a test with a light double that can only answer approximately).
+- **SC-008**: Registration: a test light kind registers through the same tables as the built-ins; a wrong MAJOR is rejected with a diagnostic; a collision refuses the whole table; the RSL 2.0 slot refuses explicitly.
+- **SC-009**: With no consumer, the byte oracle over the existing scenes, the full suite outside the determinism sweep, the default determinism set and `ctest -L architecture` are identical to the starting tree: zero re-captured references, zero widened thresholds, zero new allowlist lines (counts reported against the starting tree on macOS and on Linux, Ubuntu 24.04 with GCC 13 `-Werror`).
+- **SC-010**: Every field of the interface has its measure stated in the guide, and a documentation check (`LightService_DocPaths`, in the style of `Closure_DocPaths`) finds the version, the history table and the measure table.
+
+## Assumptions
+
+Working assumptions the plan may revisit; none is a maintainer decision.
+
+- **A1**: Specs 030, 035, 039, 040, 054, 057, 058 and 060 are in `master` at `c37040e2` (the spec directories and CLAUDE.md's Recent Changes list them). Issue #80 lists 030 and 035 as dependencies; 039 and 057 are added by the plan of 2026-11-05 and the brief.
+- **A2**: Visibility is binary occlusion with the probe semantics of `ITracer::occluded` (no volume attenuation, as spec 057 A3); transmittance is therefore 0 or 1 in the colour channels unless the plan finds a cheap exact semitransparent form.
+- **A3**: Colour is `Spectrum` with three channels (D18).
+- **A4**: Emission is one-sided into the half space of the emitter's normal for the area kinds, as spec 057 A4 states for bound lights; a two-sided kind is a parameter or a later addition.
+- **A5**: The consumer calls the service from the thread that owns its shading context, as `IAreaLightSampler` is called.
+- **A6**: The service does not evaluate BSDFs and does not compute MIS weights: that is the integrator's (spec 042), and `RENDER_ARCHITECTURE_REFERENCES.md` §7.3 keeps MIS inside the integrator.
+- **A7**: The photon hider's existing paths (the illumination hook, `kAreaLightPhotonSite`) are not changed by this spec.
+
+## Out of scope
+
+- The direct integrator and any consumer of the service, MIS weighting, BSDF evaluation (specs 042, 050); BDPT and path tracing.
+- Run-time (`dlopen`) loading of light plug-ins and the constitution amendment that extends rule 4 to every plug-in type (spec 051, D30 decision 3).
+- RSL 2.0 plausible lights and any light-shader syntax (spec 047, and 044 to 046); OSL.
+- Light filters, display filters, physically based emission models beyond the radiometric conventions of FR-009, spectral transport.
+- A RIB route for C++ lights unless clarify decides one (F1); `ribOut`, Python and Lua bindings for new statements.
+- Volume-attenuated shadows and participating media in visibility; shadow-map generation.
+- Changing the classic light execution, the photon pass, `iterateLights` or `iterateBoundAreaLight` in what they compute.
+- GI with Bxdf materials (spec 053), area-light displacement (057 A6).
+
+## Overlaps and merge-order risks (checked 2026-12-09)
+
+- **Spec 042 (#81, the direct integrator)**: the consumer. It depends on this spec; this spec does not depend on it. The interface shaped here is what 042 first uses, so a change after 042 starts is a MINOR step of the light interface at best.
+- **Spec 052 (shading runtime library, live worktree `052-shading-runtime-library`, same base)**: it touches the Shading services headers and may step `kRendererServicesVersion`. Both specs add a history entry to the same table: whichever merges second rebases and takes the next MINOR.
+- **Spec 047 (RSL 2.0 layer 4, plausible lights)**: wires the slot of FR-013; no work here.
+- **Spec 051 (run-time plug-in types)**: loads the same tables from outside the core; the table must not need a MAJOR step for it.
+- **Spec 057 (merged)**: `iterateBoundAreaLight` and the sampler are the pieces this spec wraps; its Decision A is the cause of Conflict C-1. **Spec 035 (merged)**: its lighting gate (FR-019) and the statement that "the light-iteration entry points are what 041's classic adapter wraps" (spec 035 §Overlaps).
+- **Open Bug Tracker issues** that bound claims: #294 (Q2), #115 (the `lightsource()` format gap), #68 (the illumination hook hands over a varying operand's first active point), #273 (the light cache's `costheta` pointer comparison), #271 (`L`/`Cl`/`Ol` diagnostics), #163 (the photon map differs run to run). None is fixed here unless clarify says so.
+- **Sampling call-site list** (`src/common/sampling.h`): 057 reserved `0xFF20` to `0xFF2F`; FR-007 requires a new range that collides with no sibling.
+- **Closing issues**: `Closes #80` in the maintainer's merge commit.
+
+## Discrepancies and conflicts (found at the specify stage)
+
+- **C-1 (conflict, not settled here)**: reference §4.3 gives `DirectLightSample::pdfDirection` in sr⁻¹ ("area lights converted at the reference point") and the consumer of §6.3 then divides `f * Li * cos` by that density. Spec 057's Decision A has the light shader own the emitter cosine and the `1/r²` falloff (`arealight.sl`: `N . normalize(L) / (L . L)`) and the renderer apply only `1/p_A`. Converting a bound classic light's area density to a solid angle density at the reference point would apply the geometry term a second time unless the contribution is divided by it first. FR-020 requires the sample to state its measure and that the consumer applies no second geometry term; which convention the interface uses is a decision for clarify (F2).
+- **C-2 (document discrepancy)**: `DEVNOTES_DETAILS/CLOSURES.md` ("Decisions implemented, and what is left") lists **041** as "the direct integrator and its consumer" and **042** as "the integrator selection". The brief, issue #80 and #81 and `RENDER_ARCHITECTURE_REFERENCES.md` §13 make 041 the light service and 042 the direct integrator. This spec follows the issues; the FR-029 documents update lists the file for the maintainer to correct.
+- **C-3 (spec text versus issue)**: issue #80 names 030 and 035 as dependencies and does not name 039, 057 or the sampler it relies on; the brief and the plan add them (A1).
+
+## Further questions for clarify (no marker: the three markers above are the limit)
+
+- **F1 (most consequential)**: How a scene declares a C++ light kind, and whether it can at all in this spec. RISpec 3.2 `LightSource` takes a shader name, D9's resolution order covers `Bxdf` only, and no D-number gives lights a name rule or a statement. If a `LightSource` name could resolve to a C++ light, images of existing scenes move. Options: no RIB route in 041 (unit tests and doubles only, a statement later); a `LightSource` name prefix; a new statement. Classic images must not move in any option (FR-026).
+- **F2**: The convention for a bound classic light's sample (Conflict C-1): carry an area measure and an "emitter cosine included" tag, or convert to solid angle at the reference point and divide the shader's geometry term out.
+- **F3**: Which lights are eligible for a reference point (the active lights of the receiving object's attribute scope, as `iterateLights` uses, versus every light of the frame for an emission query), and the selection strategy (uniform, power weighted, a consumer-supplied weight) and who owns it.
+- **F4**: Emission for the classic adapter and for the bound classic light: supported, unsupported by a documented result, or through the photon pass's existing path; and the relation to the photon hider (`kAreaLightPhotonSite`).
+- **F5**: Whether 041 adds the reserved capability names `light-sampling` and `light-emission-sampling` (a MINOR step of the integrator interface and a provide-list of each hider) or leaves them to spec 042, the first requirer.
+- **F6**: How a context reaches the service (a member of `CRendererServices`, which steps `kRendererServicesVersion`, or a Shading-owned object a hider installs as it installs `IAreaLightSampler`), and the key a light-subpath start has (FR-006).
+- **F7**: The environment light's scope: a constant radiance only, or an image-based map importance sampled, its source (Texturing) and orientation, and the convention for an escaped ray.
+- **F8**: How the adapter classifies ambient lights and a cone `solar` (a named non-delta class with no density, or refused), and what it does with several `illuminate` constructs in one light.
+
+## References
+
+`DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` §4.1 to §4.3 (light kinds, the service), §5.6 (visibility), §6.2 and §6.3 (the estimators and the consumer's loop), §7.2 (solid angle to area), §9 (plug-in ABI), D1, D2, D7, D8, D10, D18, D19, D21, D22, D28, D30; CLAUDE.md gotchas 23, 24, 28, 46, 48, 49, 52; constitution Principle VIII and rule 4; specs 030 (registries, `checkPluginVersion` overload), 035 (FR-019, the lighting gate, `Spectrum`), 039 (FR-010, sub-streams), 057 (the emitter registry, `IAreaLightSampler`, Decision A), 059 and 060 (`Ol` per light, `L` in `solar`, the traced `shadow()`); GitHub #80, #81, #294.
