@@ -38,12 +38,10 @@
 // Description			:	Ctor
 // Return Value			:
 // Comments				:	for a write-mode map, ch and nc must be provided
-CPointCloud::CPointCloud(const char *n, const float *from, const float *to, const float *toNDC, const char *channelDefs, int write) : CTexture3d(n, from, to, toNDC), CMap<CPointCloudPoint>() {
+CPointCloud::CPointCloud(const char *n, const float *from, const float *to, const float *toNDC, const char *channelDefs, int write) : CTexture3d(n, from, to, toNDC), CMap<CPointCloudPoint>(), storable(true), unbalanced(true), warnedLoaded(false) {
     // Create our data areas
     flush = write;
     maxdP = 0;
-
-    osCreateMutex(mutex);
 
     // Assign the channels
     defineChannels(channelDefs);
@@ -60,12 +58,10 @@ CPointCloud::CPointCloud(const char *n, const float *from, const float *to, cons
 // Description			:	Ctor
 // Return Value			:
 // Comments				:	for a write-mode map via ptcapi, ch and nc must be provided
-CPointCloud::CPointCloud(const char *n, const float *from, const float *to, const float *toNDC, int numChannels, char **channelNames, char **channelTypes, int write) : CTexture3d(n, from, to, toNDC), CMap<CPointCloudPoint>() {
+CPointCloud::CPointCloud(const char *n, const float *from, const float *to, const float *toNDC, int numChannels, char **channelNames, char **channelTypes, int write) : CTexture3d(n, from, to, toNDC), CMap<CPointCloudPoint>(), storable(true), unbalanced(true), warnedLoaded(false) {
     // Create our data areas
     flush = write;
     maxdP = 0;
-
-    osCreateMutex(mutex);
 
     // Assign the channels
     defineChannels(numChannels, channelNames, channelTypes);
@@ -82,13 +78,11 @@ CPointCloud::CPointCloud(const char *n, const float *from, const float *to, cons
 // Description			:	Ctor
 // Return Value			:
 // Comments				:	for a write-mode map, ch and nc must be provided
-CPointCloud::CPointCloud(const char *n, const float *from, const float *to, FILE *in) : CTexture3d(n, from, to), CMap<CPointCloudPoint>() {
+CPointCloud::CPointCloud(const char *n, const float *from, const float *to, FILE *in) : CTexture3d(n, from, to), CMap<CPointCloudPoint>(), storable(false), unbalanced(false), warnedLoaded(false) {
 
     // Create our data areas
     flush = FALSE;
     maxdP = 0;
-
-    osCreateMutex(mutex);
 
     // Try to read the point cloud
 
@@ -129,8 +123,6 @@ CPointCloud::CPointCloud(const char *n, const float *from, const float *to, FILE
 // Return Value			:
 // Comments				:
 CPointCloud::~CPointCloud() {
-    osDeleteMutex(mutex);
-
     if (flush)
         write();
 }
@@ -142,9 +134,9 @@ CPointCloud::~CPointCloud() {
 // Return Value			:
 // Comments				:
 void CPointCloud::reset() {
-    osLock(mutex);
+    std::unique_lock<std::shared_mutex> guard(lock);
+    unbalanced.store(true, std::memory_order_release);
     CMap<CPointCloudPoint>::reset();
-    osUnlock(mutex);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -198,6 +190,36 @@ void CPointCloud::write() {
 // Comments				:	Nl	must be normalized
 //							Il	must be normalized
 void CPointCloud::lookup(float *Cl, const float *Pl, const float *Nl, float) {
+    // A cloud loaded from a file is never written: no lock. One made for writing may be stored into by another thread
+    // (bake3d() then texture3d() on one cloud), and a store can reallocate the array, so the walk runs under the shared lock,
+    // and only once the stores are balanced into a tree: until then nothing is found (GitHub #122).
+    if (!storable) {
+        search(Cl, Pl, Nl);
+        return;
+    }
+
+    // A store sets `unbalanced` before it waits for the lock: a lookup arriving once stores are under way finds nothing without
+    // taking the lock, so readers cannot keep a writer waiting; one already inside makes the store wait until it is done.
+    if (!unbalanced.load(std::memory_order_acquire)) {
+        std::shared_lock<std::shared_mutex> guard(lock);
+        if (!unbalanced.load(std::memory_order_acquire) && numItems > 0) {
+            search(Cl, Pl, Nl);
+            return;
+        }
+    }
+
+    for (int i = 0; i < dataSize; i++)
+        Cl[i] = 0.0f;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CPointCloud
+// Method				:	search
+// Description			:	Locate the nearest points in a balanced map
+// Return Value			:
+// Comments				:	Nl	must be normalized
+//							Il	must be normalized
+void CPointCloud::search(float *Cl, const float *Pl, const float *Nl) {
     const int maxFound = 16;
     const CPointCloudPoint **indices = (const CPointCloudPoint **)alloca((maxFound + 1) * sizeof(CPointCloudPoint *));
     float *distances = (float *)alloca((maxFound + 1) * sizeof(float));
@@ -222,7 +244,7 @@ void CPointCloud::lookup(float *Cl, const float *Pl, const float *Nl, float) {
     l.indices = indices;
     l.distances = distances;
 
-    // No need to lock the mutex here, CMap::lookup is thread safe
+    // The caller holds the shared lock of a storable cloud
     lookup(&l, 1, scale);
 
     for (i = 0; i < dataSize; i++)
@@ -265,6 +287,11 @@ void CPointCloud::lookup(float *Cl, const float *Pl, const float *Nl, float) {
 // Return Value			:
 // Comments				:
 void CPointCloud::balance() {
+    std::unique_lock<std::shared_mutex> guard(lock);
+    balanceLocked();
+}
+
+void CPointCloud::balanceLocked() {
     // If we have no points in the map, add a dummy one to avoid an if statement during the lookup
     if (numItems == 0) {
         vector P = {0, 0, 0};
@@ -275,11 +302,12 @@ void CPointCloud::balance() {
             data[i] = 0;
 
         // Store the fake data
-        store(data, P, N, 0);
+        storeLocked(data, P, N, 0);
     }
 
     // Balance the data
     CMap<CPointCloudPoint>::balance();
+    unbalanced.store(false, std::memory_order_release);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -289,6 +317,19 @@ void CPointCloud::balance() {
 // Return Value			:
 // Comments				:
 void CPointCloud::store(const float *C, const float *cP, const float *cN, float dP) {
+    // A cloud loaded from a file is a balanced tree that lookups read without a lock: it takes no stores
+    if (!storable) {
+        if (!warnedLoaded.exchange(true))
+            error(CODE_BADTOKEN, "Cannot bake3d() into \"%s\": the point cloud was loaded from a file and is read-only, nothing is stored\n", name);
+        return;
+    }
+
+    unbalanced.store(true, std::memory_order_release);
+    std::unique_lock<std::shared_mutex> guard(lock);
+    storeLocked(C, cP, cN, dP);
+}
+
+void CPointCloud::storeLocked(const float *C, const float *cP, const float *cN, float dP) {
     vector P, N;
     CPointCloudPoint *point;
 
@@ -297,7 +338,7 @@ void CPointCloud::store(const float *C, const float *cP, const float *cN, float 
     mulmn(N, from, cN);
     dP *= dPscale;
 
-    osLock(mutex); // FIXME: use rwlock to allow multiple readers
+    unbalanced.store(true, std::memory_order_release);
     point = CMap<CPointCloudPoint>::store(P, N);
     point->entryNumber = data.numItems;
     point->dP = dP;
@@ -308,8 +349,6 @@ void CPointCloud::store(const float *C, const float *cP, const float *cN, float 
     if (dP > maxdP) {
         maxdP = dP;
     }
-
-    osUnlock(mutex);
 }
 
 ///////////////////////////////////////////////////////////////////////
