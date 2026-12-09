@@ -210,6 +210,15 @@ void CRiInterface::RiIlluminate(const void *, int) {
 void CRiInterface::RiSurfaceV(const char *, int, const char *[], const void *[]) {
 }
 
+// The Bxdf statement (spec 035): a back-end that does not render ignores it, with no diagnostic.
+void CRiInterface::RiBxdfV(const char *, const char *, int, const char *[], const void *[]) {
+}
+
+// The Pattern statement (spec 034): the preview and every non-rendering back-end ignore it, with no diagnostic. The renderer core overrides it
+// (CRendererContext::RiPatternV defines the node in the attributes' pattern scope).
+void CRiInterface::RiPatternV(const char *, const char *, int, const char *[], const void *[]) {
+}
+
 void CRiInterface::RiAtmosphereV(const char *, int, const char *[], const void *[]) {
 }
 

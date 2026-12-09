@@ -59,3 +59,22 @@ if(OPENRENDER_TSAN)
         LABELS "hiders;tsan"
         ENVIRONMENT "ORENDERHOME=${CMAKE_SOURCE_DIR}")
 endif()
+
+# Hiders_ReyesShadedFlagsAtomic (GitHub #112): shadeGrid and shadeStrata never write RASTER_TRANSPARENT, RASTER_MATTE or
+# RASTER_LOD into grid->flags while RASTER_UNSHADED is still set. A thread that dispatches on that intermediate value
+# lands on a `break;` of the draw switch and the grid is missing from its bucket (a layer of alpha lost in a few
+# pixels, only under thread contention). A source check: the window cannot be forced from a render.
+add_test(NAME Hiders_ReyesShadedFlagsAtomic
+    COMMAND ${CMAKE_COMMAND} -DREYES_CPP=${CMAKE_SOURCE_DIR}/src/ri/hiders/reyes.cpp -P ${CMAKE_CURRENT_SOURCE_DIR}/check_reyes_shade_flags.cmake)
+set_tests_properties(Hiders_ReyesShadedFlagsAtomic PROPERTIES TIMEOUT 60 LABELS "hiders;unit")
+
+# Raster_ShadedFlagsPublish (GitHub #112): CRasterGrid::publishShaded makes the result bits of shading visible in the same store that
+# clears RASTER_UNSHADED, so a thread that dispatches on grid->flags never sees RASTER_UNSHADED with RASTER_TRANSPARENT, RASTER_MATTE or
+# RASTER_LOD (a value the draw switch has no function for). A writer publishes 20000 grids against three unlocked readers. It
+# cannot be built on the tree before the fix (no publishShaded); Hiders_ReyesShadedFlagsAtomic is the check that is red there.
+add_executable(test_raster_shaded_flags test_raster_shaded_flags.cpp)
+target_compile_features(test_raster_shaded_flags PRIVATE cxx_std_20)
+target_include_directories(test_raster_shaded_flags PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/state)
+target_link_libraries(test_raster_shaded_flags PRIVATE ribRender openrendercommon Threads::Threads)
+add_test(NAME Raster_ShadedFlagsPublish COMMAND test_raster_shaded_flags)
+set_tests_properties(Raster_ShadedFlagsPublish PROPERTIES TIMEOUT 120 LABELS "hiders;unit")

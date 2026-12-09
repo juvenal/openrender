@@ -161,7 +161,12 @@ in the module (`openrender.shader.shadeops`). The loader binds each operand with
 `getDSO` service every time it loads the shader. A module with such a call records the `.slo`
 format 2.1.0 (`src/common/sloFormat.h`); every other `.slo` still records 2.0.0, so a renderer
 that reads only 2.0 still loads it, and a renderer that reads 2.0 refuses a 2.1 module before it
-links it. If the operand cannot be found when the shader loads, the renderer warns
+links it. **Corrected 2026-12-06 (spec 060):** that last statement is true of a module that names
+no time global; a module that carries the named metadata `openrender.shader.timeglobals` (written
+only for a shader that names `time`, `dtime` or `dPdtime`) records 2.2.0
+(`SLO_FORMAT_MINOR_TIMEGLOBALS`, `src/common/sloFormat.h`), whether or not it calls a DSO operand,
+and a renderer that reads only 2.0 or 2.1 refuses it before it links it. Shipped `.slo` keep their
+bytes. If the operand cannot be found when the shader loads, the renderer warns
 (`Failed to locate DSO function name (prototype)`, in the form of the `.rslo` loader's message,
 with the `.slo` format) and falls back to the `.rslo` of the shader, where the interpreter
 reports the same missing operand. The shadeop interface and `CRendererServices` do not change
@@ -233,13 +238,22 @@ unstable: a breaking change steps MINOR and says so in the header's table. Their
 
 ## Installing
 
-The public headers (`ri.h`, `ptcapi.h`, `rslo.h`, the four family headers, `orplugin.h`
+The public headers (`ri.h`, `ptcapi.h`, `rslo.h`, `RSLCompile.h`, `RSLCompile.hpp`, the four family headers, `orplugin.h`
 and `orplugin.hpp`) install into the layout's include directory: `<ORENDERHOME>/include`
 for the self-contained layout, the `openRender` subdirectory of the system include
 directory for the FHS layout. One CMake list, `OPENRENDER_PUBLIC_HEADERS`
 (`CMake/openRenderPublicHeaders.cmake`), is the source of both the install rules and the
 checks; `INSTALL_ARTIFACTS.md` is compared with it by `PluginAbi_InstallList`. The
 in-tree helper `CFileOutputBase` is not installed.
+
+## Versioned interfaces that are not plug-in families
+
+The shader compiler's C API (`RSLCompile.h`, spec 043) is versioned the same way and with the same macros
+(`OR_ABI_VERSION`, compiler API 1.0.0, a version-history table in its header comment), but it is not a plug-in family:
+nothing loads a module through it, `checkPluginVersion` does not decide anything about it, and the version a caller
+passes to `orRslcSessionCreate` is checked by the library itself (a supported MAJOR, a newer MINOR with one warning).
+Its rules and its history are in `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`; `Compiler_DocPaths` compares the documents
+with the header.
 
 ## Checks
 

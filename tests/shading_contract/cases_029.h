@@ -15,5 +15,7 @@ int caseHiderTracer();                        // case_hider_tracer.cpp          
 int caseRayLevel();                           // case_ray_level.cpp                   T-T2  FR-017
 int casePointSource(bool jit);                // case_point_source.cpp                T-G2  FR-018, FR-020, FR-021, US7 AS3
 int caseProducerSituations(int argc, char **argv); // case_producer_situations.cpp    T-G1  FR-019, US7 AS1, SC-008
+int caseCameraRayType(int argc, char **argv);      // case_camera_ray_type.cpp          spec 058  FR-001, FR-002, FR-007, SC-001, SC-002
+int caseOriginClassification();                  // case_origin_classification.cpp   spec 058  FR-004 to FR-006, SC-003, SC-007 (compile-red until BatchOrigin exists)
 
 #endif

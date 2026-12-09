@@ -548,11 +548,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define TRANSFORM1EXPR mulmp(res, to, op2);
+#define TRANSFORM1EXPR SPACE_TO(sp1, spIdx, to) mulmp(res, to, op2);
 
-#define TRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define TRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // transform "p=SSp"
@@ -568,14 +570,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define TRANSFORM2EXPR       \
+    SPACE_FROM(sp1, spIdx, from1) \
+    SPACE_TO(sp2, spIdx, to2)     \
     mulmp(vtmp, from1, op3); \
     mulmp(res, to2, vtmp);
 
-#define TRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define TRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // transform "p=mp"
@@ -595,11 +601,16 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define TRANSFORM4EXPR      \
+    SPACE_FROM(sp1, spIdx, from) \
     mulmp(vtmp, from, op3); \
     mulmp(res, op2, vtmp);
+
+#define TRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 1, 16, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=Sp
@@ -612,11 +623,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define VTRANSFORM1EXPR mulmv(res, to, op2);
+#define VTRANSFORM1EXPR SPACE_TO(sp1, spIdx, to) mulmv(res, to, op2);
 
-#define VTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define VTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=Sp
@@ -629,11 +642,13 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(0, res, float *);       \
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
-#define NTRANSFORM1EXPR mulmn(res, from, op2);
+#define NTRANSFORM1EXPR SPACE_FROM(sp1, spIdx, from) mulmn(res, from, op2);
 
-#define NTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3);
+#define NTRANSFORM1EXPR_UPDATE FUN3EXPR_UPDATE(3, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=SSp"
@@ -649,14 +664,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define VTRANSFORM2EXPR      \
+    SPACE_FROM(sp1, spIdx, from1) \
+    SPACE_TO(sp2, spIdx, to2)     \
     mulmv(vtmp, from1, op3); \
     mulmv(res, to2, vtmp);
 
-#define VTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define VTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=SSp"
@@ -672,14 +691,18 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **);                      \
     operand(2, op2, const char **);                      \
     operand(3, op3, const float *);                      \
-    findCoordinateSystem(*op1, from1, to1, cSystemFrom); \
-    findCoordinateSystem(*op2, from2, to2, cSystemTo);
+    CSpaceCursor sp1, sp2;                                   \
+    [[maybe_unused]] int spIdx = 0;                                         \
+    findCoordinateSystem(*op1, from1, to1, cSystemFrom, &sp1); \
+    findCoordinateSystem(*op2, from2, to2, cSystemTo, &sp2);
 
 #define NTRANSFORM2EXPR    \
+    SPACE_TO(sp1, spIdx, to1)       \
+    SPACE_FROM(sp2, spIdx, from2)   \
     mulmn(vtmp, to1, op3); \
     mulmn(res, from2, vtmp);
 
-#define NTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3);
+#define NTRANSFORM2EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 0, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // vtransform "p=mp"
@@ -706,13 +729,16 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define VTRANSFORM4EXPR     \
+    SPACE_FROM(sp1, spIdx, from) \
     mulmv(vtmp, from, op3); \
     mulmv(res, op2, vtmp);
 
-#define VTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3);
+#define VTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3); ++spIdx;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ntransform "p=Smp"
@@ -729,19 +755,22 @@ DEFFUNC(CTransforms, "ctransform", "c=SSc", CTRANSFORMSEXPR_PRE, CTRANSFORMSEXPR
     operand(1, op1, const char **); \
     operand(2, op2, const float *); \
     operand(3, op3, const float *); \
-    findCoordinateSystem(*op1, from, to, cSystem);
+    CSpaceCursor sp1;                            \
+    [[maybe_unused]] int spIdx = 0;                             \
+    findCoordinateSystem(*op1, from, to, cSystem, &sp1);
 
 #define NTRANSFORM4EXPR   \
+    SPACE_TO(sp1, spIdx, to)      \
     invertm(mtmp, op2);   \
     mulmn(vtmp, to, op3); \
     mulmn(res, mtmp, vtmp);
 
-#define NTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3);
+#define NTRANSFORM4EXPR_UPDATE FUN4EXPR_UPDATE(3, 0, 16, 3); ++spIdx;
 
 DEFFUNC(Transform1, "transform", "p=Sp", TRANSFORM1EXPR_PRE, TRANSFORM1EXPR, TRANSFORM1EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(Transform2, "transform", "p=SSp", TRANSFORM2EXPR_PRE, TRANSFORM2EXPR, TRANSFORM2EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(Transform3, "transform", "p=mp", FUN3EXPR_PRE, TRANSFORM3EXPR, FUN3EXPR_UPDATE(3, 16, 3), NULL_EXPR, 0)
-DEFFUNC(Transform4, "transform", "p=Smp", TRANSFORM4EXPR_PRE, TRANSFORM4EXPR, FUN4EXPR_UPDATE(3, 1, 16, 3), NULL_EXPR, 0)
+DEFFUNC(Transform4, "transform", "p=Smp", TRANSFORM4EXPR_PRE, TRANSFORM4EXPR, TRANSFORM4EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform1, "vtransform", "v=Sv", VTRANSFORM1EXPR_PRE, VTRANSFORM1EXPR, VTRANSFORM1EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform2, "vtransform", "v=SSv", VTRANSFORM2EXPR_PRE, VTRANSFORM2EXPR, VTRANSFORM2EXPR_UPDATE, NULL_EXPR, 0)
 DEFFUNC(VTransform3, "vtransform", "v=mv", FUN3EXPR_PRE, VTRANSFORM3EXPR, FUN3EXPR_UPDATE(3, 16, 3), NULL_EXPR, 0)
@@ -1802,9 +1831,9 @@ DEFFUNC(TextureColorFull, "texture", "c=SFffffffff!", TEXTUREFFULLEXPR_PRE, TEXT
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // environment	"f=SFv"
 #ifndef INIT_SHADING
-#define ENVIRONMENTEXPR_PRE(__name, __builtin)                                                                               \
+#define ENVIRONMENTEXPR_PRE(__name, __builtin, __lookup)                                                                     \
     /* Begin the parameter list */                                                                                           \
-    plBegin(CEnvironmentLookup, 4);                                                                                          \
+    plBegin(__lookup, 4);                                                                                                    \
     float *res;                                                                                                              \
     const char **op1;                                                                                                        \
     const float *op2;                                                                                                        \
@@ -1940,8 +1969,8 @@ DEFFUNC(TextureColorFull, "texture", "c=SFffffffff!", TEXTUREFFULLEXPR_PRE, TEXT
 #define ENVIRONMENTEXPR_POST(__float)
 #endif
 
-DEFSHORTFUNC(EnvironmentFloat, "environment", "f=SFv!", ENVIRONMENTEXPR_PRE("reflection", "environment"), ENVIRONMENTEXPR(TRUE), ENVIRONMENTEXPR_UPDATE(1), ENVIRONMENTEXPR_POST(TRUE), PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
-DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("reflection", "environment"), ENVIRONMENTEXPR(FALSE), ENVIRONMENTEXPR_UPDATE(3), ENVIRONMENTEXPR_POST(FALSE), PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
+DEFSHORTFUNC(EnvironmentFloat, "environment", "f=SFv!", ENVIRONMENTEXPR_PRE("reflection", "environment", CEnvironmentLookup), ENVIRONMENTEXPR(TRUE), ENVIRONMENTEXPR_UPDATE(1), ENVIRONMENTEXPR_POST(TRUE), PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
+DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("reflection", "environment", CEnvironmentLookup), ENVIRONMENTEXPR(FALSE), ENVIRONMENTEXPR_UPDATE(3), ENVIRONMENTEXPR_POST(FALSE), PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // shadow	"f=Sfv"
@@ -1953,24 +1982,36 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
 // are correct or otherwise we waste time overtesselating
 
 #define SHADOWEXPR_PRE                                                                                    \
-    ENVIRONMENTEXPR_PRE("shadow", "shadow");                                                              \
-    const float *L = varying[VARIABLE_L];                                                                 \
+    ENVIRONMENTEXPR_PRE("shadow", "shadow", CShadowLookup);                                               \
+    /* Spec 060: the far end of a traced shadow() is the light's position, seen from the executing shader's side (libshader::shadowEndpoints). */ \
+    /* With no light to trace toward it answers 0 and reads no L (GitHub #236) */                         \
+    const libshader::ShadowSide shadowSideOfCall = traced ? libshader::shadowSide(currentShadingState) : libshader::ShadowSide::Light; \
+    const bool lightState = shadowSideOfCall != libshader::ShadowSide::None;                              \
+    if (traced && strcmp(*op1, "shadow") == 0)                                                            \
+        libshader::warnDeprecatedShadowName(currentShadingState);                                         \
     /* The side normal of the shadow ray (spec 056, research R7): inside a light loop the snapshot taken before the lights ran */ \
     const float *sideNp = currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N];     \
-    if (traced) {                                                                                         \
+    const float *farEnd = nullptr;                                                                        \
+    if (traced && lightState) {                                                                           \
         float *tmp = (float *)ralloc(currentShadingState->numVertices * sizeof(float) * 9, threadMemory); \
         dPdu = tmp + currentShadingState->numVertices * 3;                                                \
         dPdv = dPdu + currentShadingState->numVertices * 3;                                               \
-        for (int v = 0; v < currentShadingState->numVertices * 3; v += 3) {                               \
-            subvv(tmp + v, D + v, L + v);                                                                 \
-        }                                                                                                 \
+        libshader::shadowFarEnds(shadowSideOfCall, currentShadingState->currentLight,                                                                 \
+                                 libshader::worldDiagonal(this->rendererWorldBmin(), this->rendererWorldBmax()), currentShadingState->numVertices,    \
+                                 varying[VARIABLE_PS], varying[VARIABLE_L], tmp);                         \
         duVector(dPdu, tmp);                                                                              \
         dvVector(dPdv, tmp);                                                                              \
+        farEnd = tmp;                                                                                     \
     }
 
 #define SHADOWEXPR(__float)                                                                     \
     plReady();                                                                                  \
-    if (traced) {                                                                               \
+    if (traced && !lightState) {                                                                \
+        res[0] = 0;                                                                             \
+        if (!(__float))                                                                         \
+            res[1] = res[2] = 0;                                                                \
+    }                                                                                           \
+    else if (traced) {                                                                          \
         rays->res = res;                                                                        \
         movvv(rays->P, D);                                                                      \
         /* Ps need not lie on the shaded surface: no origin guard */                            \
@@ -1978,7 +2019,7 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
         movvv(rays->sideN, sideNp);                                                             \
         mulvf(rays->dPdu, dDdu, (*du) * swidth);                                                \
         mulvf(rays->dPdv, dDdv, (*dv) * twidth);                                                \
-        subvv(rays->D, D, L);                                                                   \
+        movvv(rays->D, farEnd);                                                                 \
         mulvf(rays->dDdu, dPdu, (*du) * swidth);                                                \
         mulvf(rays->dDdv, dPdv, (*dv) * twidth);                                                \
         float largerConeAngle2;                                                                 \
@@ -2021,11 +2062,12 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
     ++dv;                      \
     ++time;                    \
     DRAW_STEP                  \
-    L += 3;                    \
     sideNp += 3;               \
     if (traced) {              \
         dPdu += 3;             \
         dPdv += 3;             \
+        if (farEnd != nullptr) \
+            farEnd += 3;       \
     }                          \
     plStep();
 
@@ -2059,6 +2101,152 @@ DEFSHORTFUNC(EnvironmentColor, "environment", "c=SFv!", ENVIRONMENTEXPR_PRE("ref
 DEFSHORTFUNC(ShadowFloat, "shadow", "f=SFp!", SHADOWEXPR_PRE, SHADOWEXPR(TRUE), SHADOWEXPR_UPDATE(1), SHADOWEXPR_POST(TRUE), PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
 DEFSHORTFUNC(ShadowColor, "shadow", "c=SFp!", SHADOWEXPR_PRE, SHADOWEXPR(FALSE), SHADOWEXPR_UPDATE(3), SHADOWEXPR_POST(FALSE), PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
 
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// shadow	"f=SFpppp", "c=SFpppp" (spec 060, FR-017, decision 4; research R8): the four-point form, the points P1..P4 being the corners of the region in the order of the
+// eight-coordinate texture(): (-,-), (+,-), (-,+), (+,+).
+//   a map          the four points are the lookup's corners D0..D3, as the one-point form derives them (libshader::environmentCorners)
+//   a traced call  the ray starts at the centroid of the four points, and the origin footprint is the points' extent: dPdu = ((P2 - P1) + (P4 - P3)) / 2 and
+//                  dPdv = ((P3 - P1) + (P4 - P2)) / 2 (the points carry the extent, so there is no du or dv in it), times swidth and twidth; the far end, its
+//                  footprint and the side are those of the one-point form (shadowSide and shadowFarEnds), so a call outside every light still answers 0 (GitHub #236)
+// The rows carry exactly the bits of the one-point rows: computeUsedParameters ORs every row of a name, so no existing mask changes.
+#ifndef INIT_SHADING
+#define SHADOWEXPR4_PRE                                                                                                          \
+    /* Begin the parameter list: the result, the name, the channel and the four points come first */                              \
+    plBegin(CShadowLookup, 7);                                                                                                   \
+    float *res;                                                                                                                  \
+    const char **op1;                                                                                                            \
+    const float *op2;                                                                                                            \
+    const float *P4[4];                                                                                                          \
+    operand(0, res, float *);                                                                                                    \
+    operand(1, op1, const char **);                                                                                              \
+    operand(2, op2, const float *);                                                                                              \
+    operand(3, P4[0], const float *);                                                                                            \
+    operand(4, P4[1], const float *);                                                                                            \
+    operand(5, P4[2], const float *);                                                                                            \
+    operand(6, P4[3], const float *);                                                                                            \
+    const bool traced = (strcmp(*op1, "raytrace") == 0) || (strcmp(*op1, "shadow") == 0);                                        \
+    TextureHandle *tex = NULL;                                                                                                   \
+    CTextureSystem *texSys = NULL;                                                                                               \
+    TexturePerthread *texPt = NULL;                                                                                              \
+    if (!traced) {                                                                                                               \
+        if ((tex = lookup->map) == NULL) {                                                                                       \
+            lookup->map = tex = libshader::textureHandle(this, *op1, ETextureKind::Environment, "shadow");                        \
+        }                                                                                                                        \
+        texSys = libshader::textureSystemOf(this);                                                                               \
+        texPt = texSys ? texSys->perthread(thread) : NULL;                                                                       \
+    }                                                                                                                            \
+    CTraceLocation *rays = nullptr;                                                                                              \
+    int numRays = 0;                                                                                                             \
+    if (traced)                                                                                                                  \
+        rays = (CTraceLocation *)ralloc(currentShadingState->numVertices * sizeof(CTraceLocation), threadMemory);                \
+    const float *du = varying[VARIABLE_DU];                                                                                      \
+    const float *dv = varying[VARIABLE_DV];                                                                                      \
+    const float *time = varying[VARIABLE_TIME];                                                                                  \
+    const float swidth = (scratch->textureParams.width == 0 ? scratch->textureParams.swidth : scratch->textureParams.width);     \
+    const float twidth = (scratch->textureParams.width == 0 ? scratch->textureParams.twidth : scratch->textureParams.width);     \
+    scratch->textureParams.filter = lookup->filter;                                                                              \
+    (void)op2;                                                                                                                   \
+    /* The far end of a traced call, from the light the call is under (the same decision as the one-point form) */               \
+    const libshader::ShadowSide shadowSideOfCall = traced ? libshader::shadowSide(currentShadingState) : libshader::ShadowSide::Light; \
+    const bool lightState = shadowSideOfCall != libshader::ShadowSide::None;                                                     \
+    if (traced && strcmp(*op1, "shadow") == 0)                                                                                   \
+        libshader::warnDeprecatedShadowName(currentShadingState);                                                                \
+    const float *sideNp = currentShadingState->lightSideN != nullptr ? currentShadingState->lightSideN : varying[VARIABLE_N];    \
+    const float *farEnd = nullptr, *farDu = nullptr, *farDv = nullptr;                                                           \
+    if (traced && lightState) {                                                                                                  \
+        float *tmp = (float *)ralloc(currentShadingState->numVertices * sizeof(float) * 9, threadMemory);                        \
+        float *tmpDu = tmp + currentShadingState->numVertices * 3;                                                               \
+        float *tmpDv = tmpDu + currentShadingState->numVertices * 3;                                                             \
+        libshader::shadowFarEnds(shadowSideOfCall, currentShadingState->currentLight,                                            \
+                                 libshader::worldDiagonal(this->rendererWorldBmin(), this->rendererWorldBmax()), currentShadingState->numVertices, \
+                                 varying[VARIABLE_PS], varying[VARIABLE_L], tmp);                                                \
+        duVector(tmpDu, tmp);                                                                                                    \
+        dvVector(tmpDv, tmp);                                                                                                    \
+        farEnd = tmp;                                                                                                            \
+        farDu = tmpDu;                                                                                                           \
+        farDv = tmpDv;                                                                                                           \
+    }                                                                                                                            \
+    DRAW_BEGIN
+
+#define SHADOWEXPR4(__float)                                                                    \
+    plReady();                                                                                  \
+    if (traced && !lightState) {                                                                \
+        res[0] = 0;                                                                             \
+        if (!(__float))                                                                         \
+            res[1] = res[2] = 0;                                                                \
+    }                                                                                           \
+    else if (traced) {                                                                          \
+        vector ex1, ex2;                                                                        \
+        rays->res = res;                                                                        \
+        /* the origin is the centroid of the four points */                                     \
+        addvv(rays->P, P4[0], P4[1]);                                                           \
+        addvv(rays->P, P4[2]);                                                                  \
+        addvv(rays->P, P4[3]);                                                                  \
+        mulvf(rays->P, 0.25f);                                                                  \
+        /* Ps need not lie on the shaded surface: no origin guard */                            \
+        initv(rays->N, 0, 0, 0);                                                                \
+        movvv(rays->sideN, sideNp);                                                             \
+        /* the origin footprint is the extent of the four points */                             \
+        subvv(ex1, P4[1], P4[0]);                                                               \
+        subvv(ex2, P4[3], P4[2]);                                                               \
+        addvv(ex1, ex2);                                                                        \
+        mulvf(rays->dPdu, ex1, 0.5f * swidth);                                                  \
+        subvv(ex1, P4[2], P4[0]);                                                               \
+        subvv(ex2, P4[3], P4[1]);                                                               \
+        addvv(ex1, ex2);                                                                        \
+        mulvf(rays->dPdv, ex1, 0.5f * twidth);                                                  \
+        movvv(rays->D, farEnd);                                                                 \
+        mulvf(rays->dDdu, farDu, (*du) * swidth);                                               \
+        mulvf(rays->dDdv, farDv, (*dv) * twidth);                                               \
+        rays->coneAngle = scratch->textureParams.blur > scratch->traceParams.coneAngle ? scratch->textureParams.blur : scratch->traceParams.coneAngle; \
+        rays->sampleBase = scratch->traceParams.sampleBase;                                     \
+        rays->numSamples = (int)scratch->traceParams.samples;                                   \
+        rays->bias = scratch->traceParams.bias;                                                 \
+        rays->maxDist = scratch->traceParams.maxDist;                                           \
+        rays->time = *time;                                                                     \
+        bindLocationDraws(rays, drawVertex, drawCounts, code->callSite);                        \
+        ++rays;                                                                                 \
+        ++numRays;                                                                              \
+    }                                                                                           \
+    else {                                                                                      \
+        const float *D0 = P4[0], *D1 = P4[1], *D2 = P4[2], *D3 = P4[3];                          \
+        DRAW_BIND(1)                                                                            \
+        if (__float) {                                                                          \
+            vector color;                                                                       \
+            ENVIRONMENT_LOOKUP(color)                                                           \
+            *res = (color[0] + color[1] + color[2]) / 3.0f;                                     \
+        }                                                                                       \
+        else {                                                                                  \
+            ENVIRONMENT_LOOKUP(res)                                                             \
+        }                                                                                       \
+    }
+
+#define SHADOWEXPR4_UPDATE(__n) \
+    res += __n;                 \
+    P4[0] += 3;                 \
+    P4[1] += 3;                 \
+    P4[2] += 3;                 \
+    P4[3] += 3;                 \
+    ++du;                       \
+    ++dv;                       \
+    ++time;                     \
+    DRAW_STEP                   \
+    sideNp += 3;                \
+    if (farEnd != nullptr) {    \
+        farEnd += 3;            \
+        farDu += 3;             \
+        farDv += 3;             \
+    }                           \
+    plStep();
+#else
+#define SHADOWEXPR4_PRE
+#define SHADOWEXPR4(...)
+#define SHADOWEXPR4_UPDATE
+#endif
+
+DEFSHORTFUNC(ShadowFloat4, "shadow", "f=SFpppp!", SHADOWEXPR4_PRE, SHADOWEXPR4(TRUE), SHADOWEXPR4_UPDATE(1), SHADOWEXPR_POST(TRUE), PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
+DEFSHORTFUNC(ShadowColor4, "shadow", "c=SFpppp!", SHADOWEXPR4_PRE, SHADOWEXPR4(FALSE), SHADOWEXPR4_UPDATE(3), SHADOWEXPR_POST(FALSE), PARAMETER_DU | PARAMETER_DV | PARAMETER_TIME | PARAMETER_DERIVATIVE)
+
 #undef ENVIRONMENTEXPR_PRE
 #undef ENVIRONMENT_LOOKUP
 #undef ENVIRONMENTEXPR
@@ -2069,6 +2257,9 @@ DEFSHORTFUNC(ShadowColor, "shadow", "c=SFp!", SHADOWEXPR_PRE, SHADOWEXPR(FALSE),
 #undef SHADOWEXPR
 #undef SHADOWEXPR_UPDATE
 #undef SHADOWEXPR_POST
+#undef SHADOWEXPR4_PRE
+#undef SHADOWEXPR4
+#undef SHADOWEXPR4_UPDATE
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // filterstep "f=ff!"

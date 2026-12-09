@@ -999,7 +999,7 @@ class CTextureLayer {
             delete tileSource;
         }
 
-        void lookup(float *r, float s, float t, TexturePerthread *pt) {
+        void lookup(float *r, float s, float t, float fill, TexturePerthread *pt) {
             s *= width; // To the pixel space
             t *= height;
             s -= 0.5; // Pixel centers
@@ -1015,7 +1015,7 @@ class CTextureLayer {
                 ti = (tMode == TEXTURE_PERIODIC) ? (ti - height) : (height - 1);
 
             float res[4 * 3];
-            lookupPixel(res, si, ti, pt);
+            lookupPixel(res, si, ti, fill, pt);
 
             float tmp;
 
@@ -1056,7 +1056,7 @@ class CTextureLayer {
                 ti = (tMode == TEXTURE_PERIODIC) ? (ti - height) : (height - 1);
 
             float res[4 * 3];
-            lookupPixel(res, si, ti, pt);
+            lookupPixel(res, si, ti, 0, pt); // channel 0 only: the fill value is never read
 
             float r = 0;
 
@@ -1087,7 +1087,7 @@ class CTextureLayer {
         TTextureMode sMode, tMode; // The wrap modes
     protected:
         // This function must be overriden by the child class
-        virtual void lookupPixel(float *, int, int, TexturePerthread *pt) = 0; // Lookup 4 pixel values
+        virtual void lookupPixel(float *, int, int, float fill, TexturePerthread *pt) = 0; // Lookup 4 pixel values; a channel the texture does not have takes `fill`
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -1120,7 +1120,7 @@ class CBasicTexture : public CTextureLayer {
 
     protected:
         // The pixel lookup
-        void lookupPixel(float *res, int x, int y, TexturePerthread *pt) {
+        void lookupPixel(float *res, int x, int y, float fill, TexturePerthread *pt) {
 
             const int thread = pt->thread;
 
@@ -1152,8 +1152,8 @@ class CBasicTexture : public CTextureLayer {
 #define access(__x, __y)                                               \
     data = (T *)dataBlock.data + (__y * fileWidth + __x) * numSamples; \
     res[0] = (float)(data[0] * M);                                     \
-    res[1] = (float)(data[1] * M);                                     \
-    res[2] = (float)(data[2] * M);                                     \
+    res[1] = numSamples > 1 ? (float)(data[1] * M) : fill;             \
+    res[2] = numSamples > 2 ? (float)(data[2] * M) : fill;             \
     res += 3;
 
             access(x, y);
@@ -1224,7 +1224,7 @@ class CTiledTexture : public CTextureLayer {
 
     protected:
         // Pixel lookup
-        void lookupPixel(float *res, int x, int y, TexturePerthread *pt) {
+        void lookupPixel(float *res, int x, int y, float fill, TexturePerthread *pt) {
             int xTile;
             int yTile;
             CTextureBlock *block;
@@ -1262,8 +1262,8 @@ class CTiledTexture : public CTextureLayer {
                                                                                                                                      \
     data = (T *)block->data + (((__y & yt)) * tileWidth + (__x & xt)) * numSamples;                                                  \
     res[0] = (float)(data[0] * M);                                                                                                   \
-    res[1] = (float)(data[1] * M);                                                                                                   \
-    res[2] = (float)(data[2] * M);                                                                                                   \
+    res[1] = numSamples > 1 ? (float)(data[1] * M) : fill;                                                                           \
+    res[2] = numSamples > 2 ? (float)(data[2] * M) : fill;                                                                           \
     res += 3;
 
             access(x, y);
@@ -1349,7 +1349,7 @@ class CMadeTexture : public CTexture {
                     break;
             }
 
-            layers[0]->lookup(result, s, t, pt);
+            layers[0]->lookup(result, s, t, fill, pt);
         }
 
         void lookup4(float *result, const float *u, const float *v, TextureOpt &opt, TexturePerthread *pt) {
@@ -1474,8 +1474,8 @@ class CMadeTexture : public CTexture {
 
                 // lookup (s,t) and add it to the result
                 vector C, CC0, CC1;
-                layer0->lookup(CC0, s, t, pt);
-                layer1->lookup(CC1, s, t, pt);
+                layer0->lookup(CC0, s, t, opt.fill, pt);
+                layer1->lookup(CC1, s, t, opt.fill, pt);
                 interpolatev(C, CC0, CC1, offset);
 
                 result[0] += C[0] * contribution;
@@ -1563,7 +1563,7 @@ class CRegularTexture : public CTexture {
                     break;
             }
 
-            layer->lookup(result, s, t, pt);
+            layer->lookup(result, s, t, fill, pt);
         }
 
         void lookup4(float *result, const float *u, const float *v, TextureOpt &opt, TexturePerthread *pt) {
@@ -1639,7 +1639,7 @@ class CRegularTexture : public CTexture {
                 }
                 // lookup (s,t) and add it to the result
                 vector C;
-                layer->lookup(C, s, t, pt);
+                layer->lookup(C, s, t, opt.fill, pt);
 
                 result[0] += C[0] * contribution;
                 result[1] += C[1] * contribution;
@@ -1704,10 +1704,11 @@ class CShadow : public CEnvironment {
                 float s = tmp[0] / tmp[3];
                 float t = tmp[1] / tmp[3];
 
-                if (opt.blur > 0) {
-                    s += opt.blur * (r[2] - 0.5f);
-                    t += opt.blur * (r[3] - 0.5f);
-                }
+                // The blur of each direction (spec 060, FR-012): "sblur" and "tblur" of the call, else the value of "blur"; the draws r[2] and r[3] are taken either way
+                if (opt.sblur > 0)
+                    s += opt.sblur * (r[2] - 0.5f);
+                if (opt.tblur > 0)
+                    t += opt.tblur * (r[3] - 0.5f);
 
                 if ((s < 0) || (s > 1) || (t < 0) || (t > 1)) {
                     continue;
@@ -1883,10 +1884,10 @@ class CDeepShadow : public CEnvironment {
                 s = tmp[0] / tmp[3];
                 t = tmp[1] / tmp[3];
 
-                if (opt.blur > 0) {
-                    s += opt.blur * (r[2] - 0.5f);
-                    t += opt.blur * (r[3] - 0.5f);
-                }
+                if (opt.sblur > 0)
+                    s += opt.sblur * (r[2] - 0.5f);
+                if (opt.tblur > 0)
+                    t += opt.tblur * (r[3] - 0.5f);
 
                 if ((s < 0) || (s >= 1) || (t < 0) || (t >= 1)) {
                     continue;

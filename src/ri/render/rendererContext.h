@@ -68,6 +68,7 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         void expandDelayedObject(CDelayedObject *object) override;
         void expandDelayedInstance(CDelayedInstance *instance) override;
         int findCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &system) override;
+        int locateTextureFile(char *result, const char *name) override;
 
         // Rendering of the frame is over: hand every pending frame resource
         // its frameEnded() call (CRenderer::endFrame, before the hierarchy goes)
@@ -122,6 +123,8 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
 
         void RiIlluminate(const void *light, int onoff) override;
         void RiSurfaceV(const char *name, int n, const char *tokens[], const void *params[]) override;
+        void RiBxdfV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) override; // spec 035
+        void RiPatternV(const char *name, const char *handle, int n, const char *tokens[], const void *params[]) override; // spec 034
         void RiAtmosphereV(const char *name, int n, const char *tokens[], const void *params[]) override;
         void RiInteriorV(const char *name, int n, const char *tokens[], const void *params[]) override;
         void RiExteriorV(const char *name, int n, const char *tokens[], const void *params[]) override;
@@ -224,6 +227,12 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         COptions *getOptions() override;                                                  // Get the active Options
         void getBasisSteps(int &uStep, int &vStep) override;                              // Get the active basis step sizes
         CShaderInstance *getShader(const char *, int, int, const char **, const void **); // Load a shader
+        // Spec 034: a Surface, Displacement or Pattern whose parameter list holds reference parameters (or a Pattern node, `asNode`). The references are
+        // split from the literals (contracts/reference-parameters.md "Split") and the builder checks them before it binds. nullptr: nothing was bound, and
+        // `refused` says whether a check refused the statement (the previous binding stays) or the shader was not found (as getShader(), a Surface then
+        // binds nothing)
+        CShaderInstance *getShaderWithReferences(const char *statement, const char *name, const char *handle, int type, bool asNode, int n, const char **tokens, const void **params,
+                                                 bool &refused);
 
         // Delayed object junk
         void processDelayedObject(CDelayedObject *, void (*subdivisionFunction)(void *, float), void *, const float *, const float *);
@@ -275,6 +284,7 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         uint32_t idOrdinal;      // The next top-level object ordinal of this world block (stable ids, spec 039)
         uint32_t shaderOrdinal;  // The next shader instance ordinal of this frame (or world block), in creation order (spec 039)
         uint64_t pendingInstanceKey; // The handle key of the light being created, or 0 (spec 039)
+        ShaderGroupRef worldDefaultSurface; // The defaultsurface RiWorldBegin bound, or empty when it bound none (spec 035, A'): the substitute a Bxdf bound in the world takes
 
         int addMotion(float *parameters, int parameterSize, const char *name, float *&p0, float *&p1);
 };

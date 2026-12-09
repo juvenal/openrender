@@ -25,6 +25,7 @@ These pages explain openRender's non-standard and advanced features. They do not
 - [Ptc API](/manual/reference/ptc-api)
 - [User Attributes And Options](/manual/reference/user-attributes-and-options)
 - [SL Functions](/manual/reference/sl-functions)
+- [Compiler library](/manual/reference/compiler-library)
 {.index}
 
 ## Geometry, shading and lighting
@@ -36,6 +37,8 @@ Each of these pages has a sample image with its complete scene and the steps to 
 - [Subdivision surfaces](/manual/reference/subdivision-surfaces)
 - [Blobbies](/manual/reference/blobby-implicit-surfaces)
 - [Area lights](/manual/reference/area-lights)
+- [Closures, Bxdf and closuremode](/manual/reference/closures)
+- [Patterns and connected parameters](/manual/reference/patterns)
 - [Atmosphere](/manual/reference/atmosphere)
 - [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders)
 - [Imager shaders](/manual/reference/imager-shaders)

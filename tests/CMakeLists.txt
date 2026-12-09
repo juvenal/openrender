@@ -110,6 +110,28 @@ add_subdirectory(unit/registry)         # spec 030: hider and integrator registr
 option(OPENRENDER_057_RED_TESTS "Spec 057: configure arealight tests that are red until their phase (none is behind this option now)" OFF)
 
 add_subdirectory(arealight)             # spec 057: area-light geometry (every test registered; nothing is behind OPENRENDER_057_RED_TESTS now)
+add_subdirectory(rslcompile)            # spec 043: the shader compiler library (Phase 0: the oshader transcript guard and its captures)
+
+# Spec 035 (closure tree and BSDF): the same red-first convention. A new compiled test that cannot compile yet lives in its own executable
+# inside `if(OPENRENDER_035_RED_TESTS)` in tests/closures/CMakeLists.txt; the option is ON only in a red-evidence configure (and by
+# hand), then back OFF.
+option(OPENRENDER_035_RED_TESTS "Spec 035: configure the closure tests that are red until their phase" OFF)
+add_subdirectory(closures)              # spec 035: closure tree, registry, BSDF table (label closures)
+
+# Spec 034 (Pattern and Bxdf shader networks): the same red-first convention. A new compiled test that cannot compile yet lives in its own
+# executable inside `if(OPENRENDER_034_RED_TESTS)` in tests/networks/CMakeLists.txt; the option is ON only in a red-evidence configure
+# (and by hand), then back OFF. The test shaders live in tests/networks/shaders, never in shaders/ or tests/shaders/probes (O-4).
+option(OPENRENDER_034_RED_TESTS "Spec 034: configure the networks tests that are red until their phase (build failures are their red evidence)" OFF)
+add_subdirectory(networks)              # spec 034: Pattern and Bxdf shader networks (label networks)
+
+# Spec 054 (ShadingRate in every hider): the same red-first convention. A new compiled test that cannot compile yet lives in its own
+# executable inside `if(OPENRENDER_054_RED_TESTS)` in tests/cellshading/CMakeLists.txt; the option is ON only in a red-evidence configure
+# (and by hand), then back OFF.
+option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that are red until their phase (build failures are their red evidence)" OFF)
+
+add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
+add_subdirectory(shadow)                # spec 060: one traced shadow() for every shader type (labels shadow276, shadow060)
+add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 # Permanent: registers the opt-in Link_PackageStaticConsumer (label link-package). It builds and installs a second
 # copy of the tree, so it is not part of the everyday run; the final phase runs it with this option ON.

@@ -12,6 +12,7 @@
 #   hit pixel (5,4): (0.160653, 0.481959, 0.596735)
 #   miss pixel (0,4): (0.082623, 0.247868, 0.743603)
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

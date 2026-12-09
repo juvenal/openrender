@@ -1,0 +1,6 @@
+20a21,22
+>       -std=<level>        Language level: auto (detect, the default), rsl1 or rsl2
+>       --diagnostics=json  Print each diagnostic as one JSON object on stderr
+51a54,55
+>       -std=<level>        Language level: auto (detect, the default), rsl1 or rsl2
+>       --diagnostics=json  Print each diagnostic as one JSON object on stderr

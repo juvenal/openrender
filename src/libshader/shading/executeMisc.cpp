@@ -723,10 +723,9 @@ void CShadingContext::traceTransmission(int numRays, CTraceLocation *rays, int p
         cInteriorRays = interiorRaysBase = (CTransmissionRay **)ralloc(shootStep * sizeof(CTransmissionRay *), threadMemory);
     }
 
-    // We can not be in shadow at this stage
-    assert(inShadow == FALSE);
-
-    // We're in shadow
+    // We are in shadow while the rays are traced. A ray's hit can run a shader (transmissionhitmode "shader"), and that shader can call
+    // transmission() itself, so we may already be in shadow here: put the state back as it was, not as "outside"
+    const int savedInShadow = inShadow;
     inShadow = TRUE;
 
     // Are we sampling the motion in the reflections?
@@ -812,9 +811,11 @@ void CShadingContext::traceTransmission(int numRays, CTraceLocation *rays, int p
                 // Are we shooting this ray for real?
                 if (probeOnly) {
 
-                    // No, just query an intersection and record the distance
+                    // No, just query an intersection. rays->t becomes the fraction of the samples that reached their end point:
+                    // a hit sets cRay->object, and a miss leaves cRay->t finite too, so t says nothing about it (GitHub #169)
                     libshader::traceRay(*this, cRay, libshader::TraceKind::Visibility, exteriorBundle.label);
-                    rays->t += cRay->t * multiplier;
+                    if (cRay->object == nullptr)
+                        rays->t += multiplier;
                 }
                 else if (isExterior) {
                     *cExteriorRays++ = cRay;
@@ -856,7 +857,7 @@ void CShadingContext::traceTransmission(int numRays, CTraceLocation *rays, int p
         libshader::traceBundle(*this, &interiorBundle, libshader::TraceKind::Transmission);
     }
 
-    inShadow = FALSE; // We're no longer in shadow
+    inShadow = savedInShadow; // We're no longer in this shadow
 }
 
 ///////////////////////////////////////////////////////////////////////

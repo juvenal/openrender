@@ -39,6 +39,9 @@
 #include "libshader/shading/pointSource.h"
 #include "libshader/shading/rendererServices.h"
 #include "libshader/shading/shaderGlobals.h"
+#include "libshader/shading/shadowRay.h" // libshader::shadowEndpoints and its parts (spec 060): the far end of a traced shadow()
+#include "libshader/shading/solarCone.h" // libshader::solarVector and the two saves of the end of solar (spec 060): L inside a solar block
+#include "libshader/shading/spaceCursor.h"
 #include "libshader/shading/tracer.h"
 #include "common/random.h"
 #include "common/sampling.h"
@@ -70,6 +73,10 @@ class CMovingVertex;
 class CTriangle;
 class CMovingTriangle;
 class CMemPage;
+namespace openrender::shading {
+    class IClosureConsumer; // closures/closureConsumer.h (spec 035)
+    class ClosureFrame;     // closures/closureFrame.h (spec 035)
+}
 class CActiveSample;
 class CPoints;
 class CPointCloud;
@@ -109,6 +116,13 @@ class CShadedLight {
         float **savedState;        // the saved variables for this light
                                    // savedState[0] -> L
                                    // savedState[1] -> Cl
+                                   // savedState[2 + i] -> the light's i-th saved parameter or output (lightsource(), __nondiffuse, __nonspecular)
+        float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
+                                   // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
+                                   // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
+        bool distant;              // spec 060: true only for an entry saved by the end of a solar block (the light is at infinity). The receiver side of a traced
+                                   // shadow() reads it to end its ray past the world bound; false for illuminate, every ambient entry and the photon hook's.
+                                   // Written at every save site (ralloc does not zero), on fresh and on recycled entries.
         int *lightTags;            // the runtags indicating which points this light ran on
         CShaderInstance *instance; // points to the instance of light
         CShadedLight *next;        // Points to the next shaded light
@@ -129,6 +143,11 @@ struct CShadingScratch {
                 float twidth;
                 float fill;
                 float samples;
+                // Spec 060 (shadow lookups): "bias" of a shadow() call and the blur of one direction. A NaN bias is "not given" (textureOptions() hands the
+                // lookup the trace bias, as it always did); an sblur or tblur below 0 is "not given" (the value of blur applies). Every texture-family init sets them.
+                float bias;
+                float sblur;
+                float tblur;
         } textureParams;
 
         // Photonmap parameters
@@ -216,6 +235,13 @@ class CShadingState {
         int volumeSegment;              // TRUE while the state runs a segment step (shadeVolumeSegments): the three trace builtins attach no volume shader to rays built in it
         const float *lightSideN;        // During iterateLights' light loop: a snapshot of the surface's N, one vector per vertex (lightSideNStore); null otherwise
         float *lightSideNStore;         // The buffer lightSideN points into, allocated with the state like Ns (mgs * 9 floats)
+        const float *shutterFraction;   // The 0..1 shutter fraction of each vertex (GitHub #278): varying[VARIABLE_TIME] itself, or the copy complete() took before it
+                                        // range-corrected `time`; null for a state that was not completed (the imager): a moving space reads its shutter-open key
+        float *shutterFractionStore;    // The buffer that copy lives in (mgs * 3 floats)
+
+        // Spec 035 (the lighting gate, FR-019): non-zero while a `closures` surface runs through executeClosures. Set and cleared only by the
+        // surface step (closureStep.cpp, an RAII guard); read at the four funnels of closuremode.md through CShadingContext::lightingGateClosed()
+        int lightingSuppressed = 0;
 
         CShaderInstance *currentShaderInstance; // The current shader instance that's executing
         float **currentLocals = nullptr;        // Its locals while a .slo shader runs (the JIT's light ends save the output variables from them), else null
@@ -365,6 +391,35 @@ class CRayBundle {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	LightingGate
+// Description			:	Closes the lighting gate (CShadingState::lightingSuppressed) for the scope it brackets, on every exit from it
+// Comments				:	Spec 035 made it for a `closures` surface step; spec 034 moved it here for the nodes of a shader group, which always run behind it
+//							(a node sees no light, FR-007). It saves the state it found and restores that, so a node run inside a step that already closed the
+//							gate leaves it closed (nesting-safe, K-3). With `close` false it does nothing.
+namespace openrender::shading {
+    class CShaderNetwork; // shaderNetwork.h
+
+    class LightingGate {
+        public:
+            LightingGate(CShadingState *state, bool close) : state_(state), closed_(close), previous_(state->lightingSuppressed) {
+                if (closed_)
+                    state_->lightingSuppressed = 1;
+            }
+            ~LightingGate() {
+                if (closed_)
+                    state_->lightingSuppressed = previous_;
+            }
+            LightingGate(const LightingGate &) = delete;
+            LightingGate &operator=(const LightingGate &) = delete;
+
+        private:
+            CShadingState *state_;
+            bool closed_;
+            int previous_;
+    };
+} // namespace openrender::shading
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	TObjectHash
 // Description			:	Holds an object hash root
 // Comments				:
@@ -451,6 +506,11 @@ class CShadingContext final {
         void execute(CShaderInstance *, float **);
         // The interpreter's loop: runs the bytecode of an .rslo instance (the interpreter backend's execute). No JIT code lives here.
         void interpret(CProgrammableShaderInstance *, float **);
+        // Spec 034 (contracts/shader-group.md "Run"): run the nodes of a shader group's network for the current batch, in dependency order, each behind the
+        // lighting gate and over a composite copy of the standard globals, and copy each node's outputs into the parameters they feed (a node's, or the
+        // group's terminal's in `terminalLocals`, null for a network with no terminal). Returns the node locals of every layer, valid until the memory
+        // checkpoint of shade() is released. The caller then runs the terminal.
+        float ***runShaderNetwork(const openrender::shading::CShaderNetwork &network, float **terminalLocals);
 
         // ---- Tracing (spec 029): the context traces nothing itself. The hider that owns it is its tracer (an ITracer, tracer.h) and
         // installs itself here; the trace calls of the shading builtins reach it through libshader::traceRay/traceBundle.
@@ -471,6 +531,19 @@ class CShadingContext final {
         static void setDefaultIrradianceSampler(openrender::shading::IIrradianceSampler *sampler) { s_defaultIrradianceSampler = sampler; }
         static openrender::shading::IIrradianceSampler *defaultIrradianceSampler() { return s_defaultIrradianceSampler; }
         bool irradianceSamplerWarned = false; // libshader::irradianceLookup has reported that no sampler is installed
+
+        // ---- The closure surface step (spec 035). The consumer the trees of a `both`/`closures` batch are handed to (spec 042's integrator
+        // installs one per frame, a test the process default; the lookup is the context's, then the default, then none) and the per-frame
+        // closure object the renderer core sets in beginFrame() (null for a context with none: scene mode Unset).
+        void setClosureConsumer(openrender::shading::IClosureConsumer *consumer) { closureConsumerObject = consumer; }
+        openrender::shading::IClosureConsumer *closureConsumer() const { return closureConsumerObject != nullptr ? closureConsumerObject : s_defaultClosureConsumer; }
+        static void setDefaultClosureConsumer(openrender::shading::IClosureConsumer *consumer) { s_defaultClosureConsumer = consumer; }
+        static openrender::shading::IClosureConsumer *defaultClosureConsumer() { return s_defaultClosureConsumer; } // what usedShaderParameters() reads (a Bxdf adds Cs and Os)
+        void setClosureFrame(const openrender::shading::ClosureFrame *frame) { closureFrameObject = frame; }
+        const openrender::shading::ClosureFrame *closureFrame() const { return closureFrameObject; }
+        // The lighting gate (FR-019): true while the surface that is shading is a `closures` one. Read by the four funnels of closuremode.md
+        // (iterateLights, the three ambient sites, irradianceLookup, gatherHeaderBegin) and by nothing else.
+        bool lightingGateClosed() const { return currentShadingState != nullptr && currentShadingState->lightingSuppressed != 0; }
 
         // The ray level (FR-017): the one public way to go one ray level deeper, and the one place the depth rule is applied.
         struct CRayLevel { // what leaveRayLevel() restores
@@ -740,12 +813,12 @@ class CShadingContext final {
         void jitIlluminateEnd(int *tags, int n, int *numActive, int *numPassive);
 
         // ---> JIT solar/endsolar (directional light shaders with LLVM .slo path)
-        // jitSolarBegin: set L = Nf * worldRadius for each active vertex, gate
-        //   back-facing vertices (Ns·L > -costheta*|L|) as passive.
-        //   Nf[sf*i] is the normalized direction; thetaf[st*i] is the cone angle.
+        // jitSolarBegin: set L for each active vertex (libshader::solarVector, spec 060: axis * dot(R, R) * 2^k for angle 0, a direction of the
+        //   cone times the world diagonal otherwise), gate back-facing vertices (Ns·L > -costheta*|L|) as passive.
+        //   Nf[sf*i] is the axis; thetaf[st*i] is the cone angle.
         void jitSolarBegin(const float *Nf, int sf, const float *thetaf, int st, int *tags, int n, int *numActive, int *numPassive);
         // jitSolar0Begin: solar() with no arguments. With the illumination hook active it
-        // calls solarBegin(NULL, NULL); otherwise L = Ps for each active vertex (no culling).
+        // calls solarBegin(NULL, NULL); otherwise L is a cone of PI about the receiver's head-on direction, D_w long (spec 060; no culling).
         void jitSolar0Begin(int *tags, int n, int *numActive, int *numPassive);
         // jitSolarEnd: save (-normalize(L), Cl) into a CShadedLight, restore tags.
         void jitSolarEnd(int *tags, int n, int *numActive, int *numPassive);
@@ -820,7 +893,13 @@ class CShadingContext final {
                         int n, const int *tags, const TJitParamList &pl, uint32_t callSite);
         void jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                             const TJitParamList &pl, uint32_t callSite);
-        void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type);
+        // shadow() with four points (spec 060, FR-017): the four operands and their strides in two arrays, the interpreter's SHADOWEXPR4 over the call site's list
+        void jitShadow4(float *dst, int sd, const char *name, bool color, const float *const *P4, const int *sP4, int n, const int *tags, const TJitParamList &pl,
+                        uint32_t callSite);
+        // A traced shadow() forms its ray toward the light, which exists only while a light runs or a surface is inside its illuminance loop
+        // (RISpec 3.2, tables 12.1 and 12.2; GitHub #236); both backends ask libshader::shadowEndpoints (shadowRay.h, spec 060) for its far end, and
+        // outside every light state the call answers 0 (not shadowed), builds no ray and reads no L, with one warning.
+        void jitFindCoordinateSystem(const char *name, const float *&from, const float *&to, ECoordinateSystem &type, CSpaceCursor *cursor = nullptr);
 
         // visibility()/transmission()/trace() (spec 017-jit-builtin-function-coverage,
         // US1): byte-faithful transcriptions of TRANSMISSIONEXPR*/VISIBILITYEXPR_POST/
@@ -1136,10 +1215,17 @@ class CShadingContext final {
         openrender::shading::IIlluminationHook *illuminationHookObject = nullptr; // See setIlluminationHook()
         openrender::shading::ITracer *tracerObject = nullptr;                     // See setTracer()
         openrender::shading::IAreaLightSampler *areaLightSamplerObject = nullptr;  // See setAreaLightSampler()
+        openrender::shading::IClosureConsumer *closureConsumerObject = nullptr;    // See setClosureConsumer()
+        const openrender::shading::ClosureFrame *closureFrameObject = nullptr;     // See setClosureFrame()
 
         // Spec 057: run one bound area light for the points of the shading call in progress: n samples, each a 0-D run of the light
         // shader over the sampled emitter points, weighted by V / (n pdfA). iterateLights' bound branch (shading.cpp).
         void iterateBoundAreaLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, int numVertices, float **varying);
+
+        // The globals of the shading state before a light runs: L = 0, Cl = 0, Ol = (1, 1, 1) (GitHub #236, spec 059 FR-007; RISpec 3.2 section 12.2:
+        // a light starts opaque). Called before every light run: iterateLights, iterateBoundAreaLight (on its composite table), callAmbient,
+        // prepareAmbient and the interpreter's runAmbientLights.
+        static void clearLightGlobals(float *const *varying, int numVertices);
         openrender::shading::IIrradianceSampler *irradianceSamplerObject = nullptr; // See setIrradianceSampler()
 
         // The following functions are used in the shaders
@@ -1186,15 +1272,13 @@ class CShadingContext final {
         // Shared body for jitVisibility/jitTransmission/jitTraceF/jitTraceC
         // (spec 017-jit-builtin-function-coverage, US1) -- see shading.cpp.
         // probeOnly controls the underlying traceTransmission/traceReflection call
-        // form (distance-only query vs. full shaded trace); wantBoolean is a
-        // SEPARATE axis for the float (sd==1) unpacking -- visibility()'s
-        // probeOnly=TRUE wants a 0/1 occlusion boolean (VISIBILITYEXPR_POST), but
-        // trace()'s float form ALSO uses probeOnly=TRUE yet wants the raw hit
-        // distance (TRACE2EXPR_POST) -- conflating the two silently zeroed every
-        // trace() float result (spec 017 T012 fix).
+        // form (distance-only query vs. full shaded trace). The float (sd==1) result
+        // is rays->t either way: the fraction of samples that reached the end point
+        // for visibility() (traceTransmission's probe, GitHub #169), the raw hit
+        // distance for trace()'s float form.
         void jitTraceBatch(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                            const float *du, const float *dv, const float *N, const float *time,
-                           int n, const int *tags, const TJitParamList &pl, int probeOnly, bool isReflection, bool wantBoolean, uint32_t callSite);
+                           int n, const int *tags, const TJitParamList &pl, int probeOnly, bool isReflection, uint32_t callSite);
 
         // The JIT form of plBegin()/plReady() (execute.cpp, GitHub #55). A JIT
         // call site passes its parameter list as arrays (TJitParamList) instead
@@ -1252,6 +1336,9 @@ class CShadingContext final {
         // Some misc shading functions
         void findCoordinateSystem(const char *, const float *&, const float *&);
         void findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &);
+        // As above (a null cursor is the four-argument form), and the cursor that reads the system at each vertex's shutter fraction (GitHub #278). cursor.moving says whether
+        // from and to (the shutter-open key) must be replaced by cursor.from(i) and cursor.to(i)
+        void findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &, CSpaceCursor *);
 
         // Per-context caches of the keyed draws (spec 039, T114). Each thread has its own
         // context, so none is shared. They change no value, only how often it is hashed:
@@ -1290,6 +1377,7 @@ class CShadingContext final {
         // Default renderer services injected by src/ri/ at startup via setDefaultServices()
         static CRendererServices *s_defaultServices;
         static openrender::shading::IIrradianceSampler *s_defaultIrradianceSampler; // See setDefaultIrradianceSampler()
+        static openrender::shading::IClosureConsumer *s_defaultClosureConsumer;     // See setDefaultClosureConsumer()
 };
 
 

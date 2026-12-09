@@ -64,6 +64,39 @@ const int displacement = 10 + CRenderer::numExtraSamples;
 #define displacement 10
 #endif
 
+// Phase 5 (spec 054): the inner time strata of a REYES grid in a frame that shades over the shutter. A moving pixel blends the strata k and k + 1 that bound
+// its time, k = min(floor(16 jt), 15), by f = 16 jt - k, in the same lerp shape as before; a grid without strata (hasStrata false) keeps the two stages and blends
+// by jt, byte for byte. The vertex record holds, after the two stages, 15 slots of Ci, Oi and the extra samples (reyes.h, CReyes::shadeStrata): slot k - 1 holds
+// stratum k, stratum 0 is stage 0 and stratum 16 is stage 1. sBaseC and sBaseE are the offsets of stratum k's Ci and extra samples from stage 0's, sDeltaC and
+// sDeltaE the steps to stratum k + 1's.
+#ifdef STOCHASTIC_MOVING
+#ifdef STOCHASTIC_EXTRA_SAMPLES
+[[maybe_unused]] const int strataSlot = 6 + CRenderer::numExtraSamples;
+#else
+[[maybe_unused]] const int strataSlot = 6;
+#endif
+[[maybe_unused]] const bool strataGrid = grid->hasStrata;
+
+#define strataColorBase(j) ((j) == 0 ? 0 : ((j) == 16 ? displacement : 2 * displacement + ((j) - 1) * strataSlot - 3))
+#define strataExtraBase(j) ((j) == 0 ? 0 : ((j) == 16 ? displacement : 2 * displacement + ((j) - 1) * strataSlot - 4))
+
+#define strataSetup()                                                                  \
+    int sBaseC = 0, sDeltaC = displacement, sBaseE = 0, sDeltaE = displacement;       \
+    (void)sBaseC;                                                                      \
+    (void)sDeltaC;                                                                     \
+    (void)sBaseE;                                                                      \
+    (void)sDeltaE;                                                                     \
+    if (strataGrid) {                                                                  \
+        const float tk = jt * (float)openrender::kFrameTimeStrata;                     \
+        const int sk = tk < (float)(openrender::kFrameTimeStrata - 1) ? (int)tk : openrender::kFrameTimeStrata - 1; \
+        sBaseC = strataColorBase(sk);                                                  \
+        sDeltaC = strataColorBase(sk + 1) - sBaseC;                                    \
+        sBaseE = strataExtraBase(sk);                                                  \
+        sDeltaE = strataExtraBase(sk + 1) - sBaseE;                                    \
+        jt = tk - (float)sk;                                                           \
+    }
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////
 //  This macro checks the pixel LOD against the object LOD level
 #ifdef STOCHASTIC_LOD
@@ -94,15 +127,15 @@ const float importance = grid->object->attributes->lodImportance;
 #define drawExtraSamples()                                                                                                                           \
     {                                                                                                                                                \
         int currentSample;                                                                                                                           \
-        const float *s0 = v0 + 10;                                                                                                                   \
-        const float *s1 = v1 + 10;                                                                                                                   \
-        const float *s2 = v2 + 10;                                                                                                                   \
-        const float *s3 = v3 + 10;                                                                                                                   \
+        const float *s0 = v0 + 10 + sBaseE;                                                                                                                   \
+        const float *s1 = v1 + 10 + sBaseE;                                                                                                                   \
+        const float *s2 = v2 + 10 + sBaseE;                                                                                                                   \
+        const float *s3 = v3 + 10 + sBaseE;                                                                                                                   \
         float *dest;                                                                                                                                 \
                                                                                                                                                      \
         for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--, s0++, s1++, s2++, s3++) { \
-            *dest++ = ((s0[0] * (1 - jt) + s0[displacement] * jt) * (1 - cu) + (s1[0] * (1 - jt) + s1[displacement] * jt) * cu) * (1 - cv) +         \
-                      ((s2[0] * (1 - jt) + s2[displacement] * jt) * (1 - cu) + (s3[0] * (1 - jt) + s3[displacement] * jt) * cu) * cv;                \
+            *dest++ = ((s0[0] * (1 - jt) + s0[sDeltaE] * jt) * (1 - cu) + (s1[0] * (1 - jt) + s1[sDeltaE] * jt) * cu) * (1 - cv) +         \
+                      ((s2[0] * (1 - jt) + s2[sDeltaE] * jt) * (1 - cu) + (s3[0] * (1 - jt) + s3[sDeltaE] * jt) * cu) * cv;                \
         }                                                                                                                                            \
     }
 
@@ -115,7 +148,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s0 = v0 + 10;                                                                                           \
         const float *s1 = v1 + 10;                                                                                           \
         const float *s2 = v2 + 10;                                                                                           \
-        const float *s3 = v2 + 10;                                                                                           \
+        const float *s3 = v3 + 10;                                                                                           \
         float *dest;                                                                                                         \
                                                                                                                              \
         for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--) { \
@@ -138,64 +171,65 @@ const float importance = grid->object->attributes->lodImportance;
 #ifndef STOCHASTIC_MATTE
 
 #define colorOpacityUpdate()                                                                                                                                                                                                                                                             \
-    const float *v0c = v0 + 3;                                                                                                                                                                                                                                                           \
-    const float *v1c = v1 + 3;                                                                                                                                                                                                                                                           \
-    const float *v2c = v2 + 3;                                                                                                                                                                                                                                                           \
-    const float *v3c = v3 + 3;                                                                                                                                                                                                                                                           \
-    nSample->color[0] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv;   \
+    const float *v0c = v0 + 3 + sBaseC;                                                                                                                                                                                                                                                           \
+    const float *v1c = v1 + 3 + sBaseC;                                                                                                                                                                                                                                                           \
+    const float *v2c = v2 + 3 + sBaseC;                                                                                                                                                                                                                                                           \
+    const float *v3c = v3 + 3 + sBaseC;                                                                                                                                                                                                                                                           \
+    nSample->color[0] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv;   \
     v0c++;                                                                                                                                                                                                                                                                               \
     v1c++;                                                                                                                                                                                                                                                                               \
     v2c++;                                                                                                                                                                                                                                                                               \
     v3c++;                                                                                                                                                                                                                                                                               \
-    nSample->color[1] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv;   \
+    nSample->color[1] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv;   \
     v0c++;                                                                                                                                                                                                                                                                               \
     v1c++;                                                                                                                                                                                                                                                                               \
     v2c++;                                                                                                                                                                                                                                                                               \
     v3c++;                                                                                                                                                                                                                                                                               \
-    nSample->color[2] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv;   \
+    nSample->color[2] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv;   \
     v0c++;                                                                                                                                                                                                                                                                               \
     v1c++;                                                                                                                                                                                                                                                                               \
     v2c++;                                                                                                                                                                                                                                                                               \
     v3c++;                                                                                                                                                                                                                                                                               \
-    nSample->opacity[0] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv; \
+    nSample->opacity[0] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv; \
     v0c++;                                                                                                                                                                                                                                                                               \
     v1c++;                                                                                                                                                                                                                                                                               \
     v2c++;                                                                                                                                                                                                                                                                               \
     v3c++;                                                                                                                                                                                                                                                                               \
-    nSample->opacity[1] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv; \
+    nSample->opacity[1] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv; \
     v0c++;                                                                                                                                                                                                                                                                               \
     v1c++;                                                                                                                                                                                                                                                                               \
     v2c++;                                                                                                                                                                                                                                                                               \
     v3c++;                                                                                                                                                                                                                                                                               \
-    nSample->opacity[2] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv;
+    nSample->opacity[2] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv;
 
 #else
 
 #define colorOpacityUpdate()                                                                                                                                                                                                                                                                \
     initv(nSample->color, 0);                                                                                                                                                                                                                                                               \
-    const float *v0c = v0 + 6;                                                                                                                                                                                                                                                              \
-    const float *v1c = v1 + 6;                                                                                                                                                                                                                                                              \
-    const float *v2c = v2 + 6;                                                                                                                                                                                                                                                              \
-    const float *v3c = v3 + 6;                                                                                                                                                                                                                                                              \
-    nSample->opacity[0] = -(((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv); \
+    const float *v0c = v0 + 6 + sBaseC;                                                                                                                                                                                                                                                              \
+    const float *v1c = v1 + 6 + sBaseC;                                                                                                                                                                                                                                                              \
+    const float *v2c = v2 + 6 + sBaseC;                                                                                                                                                                                                                                                              \
+    const float *v3c = v3 + 6 + sBaseC;                                                                                                                                                                                                                                                              \
+    nSample->opacity[0] = -(((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv); \
     v0c++;                                                                                                                                                                                                                                                                                  \
     v1c++;                                                                                                                                                                                                                                                                                  \
     v2c++;                                                                                                                                                                                                                                                                                  \
     v3c++;                                                                                                                                                                                                                                                                                  \
-    nSample->opacity[1] = -(((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv); \
+    nSample->opacity[1] = -(((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv); \
     v0c++;                                                                                                                                                                                                                                                                                  \
     v1c++;                                                                                                                                                                                                                                                                                  \
     v2c++;                                                                                                                                                                                                                                                                                  \
     v3c++;                                                                                                                                                                                                                                                                                  \
-    nSample->opacity[2] = -(((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv); \
+    nSample->opacity[2] = -(((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv); \
     movvv(pixel->first.opacity, nSample->opacity);
 
 #endif
 
 #define drawPixel()                                        \
     if (z < pixel->z) {                                    \
-        const float jt = pixel->jt;                        \
+        float jt = pixel->jt;                              \
         (void)jt; /* Suppress unused variable warning */   \
+        strataSetup();                                     \
         findSample(nSample, z);                            \
         nSample->z = z;                                    \
         flatUV();                                          \
@@ -210,21 +244,21 @@ const float importance = grid->object->attributes->lodImportance;
 #ifndef STOCHASTIC_MATTE
 
 #define colorOpacityUpdate()                                                                                                                                                                                                                                                           \
-    const float *v0c = v0 + 3;                                                                                                                                                                                                                                                         \
-    const float *v1c = v1 + 3;                                                                                                                                                                                                                                                         \
-    const float *v2c = v2 + 3;                                                                                                                                                                                                                                                         \
-    const float *v3c = v3 + 3;                                                                                                                                                                                                                                                         \
-    nSample->color[0] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv; \
+    const float *v0c = v0 + 3 + sBaseC;                                                                                                                                                                                                                                                         \
+    const float *v1c = v1 + 3 + sBaseC;                                                                                                                                                                                                                                                         \
+    const float *v2c = v2 + 3 + sBaseC;                                                                                                                                                                                                                                                         \
+    const float *v3c = v3 + 3 + sBaseC;                                                                                                                                                                                                                                                         \
+    nSample->color[0] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv; \
     v0c++;                                                                                                                                                                                                                                                                             \
     v1c++;                                                                                                                                                                                                                                                                             \
     v2c++;                                                                                                                                                                                                                                                                             \
     v3c++;                                                                                                                                                                                                                                                                             \
-    nSample->color[1] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv; \
+    nSample->color[1] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv; \
     v0c++;                                                                                                                                                                                                                                                                             \
     v1c++;                                                                                                                                                                                                                                                                             \
     v2c++;                                                                                                                                                                                                                                                                             \
     v3c++;                                                                                                                                                                                                                                                                             \
-    nSample->color[2] = ((v0c[0] * (1 - jt) + v0c[displacement + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[displacement + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[displacement + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[displacement + 0] * jt) * cu) * cv; \
+    nSample->color[2] = ((v0c[0] * (1 - jt) + v0c[sDeltaC + 0] * jt) * (1 - cu) + (v1c[0] * (1 - jt) + v1c[sDeltaC + 0] * jt) * cu) * (1 - cv) + ((v2c[0] * (1 - jt) + v2c[sDeltaC + 0] * jt) * (1 - cu) + (v3c[0] * (1 - jt) + v3c[sDeltaC + 0] * jt) * cu) * cv; \
     nSample->opacity[0] = 1;                                                                                                                                                                                                                                                           \
     nSample->opacity[1] = 1;                                                                                                                                                                                                                                                           \
     nSample->opacity[2] = 1;
@@ -240,8 +274,9 @@ const float importance = grid->object->attributes->lodImportance;
 
 #define drawPixel()                                                                            \
     if (z < pixel->z || (z == pixel->z && tieKeyLess(RASTER_TIE_KEY(vertices), pixel->tie))) { \
-        const float jt = pixel->jt;                                                            \
+        float jt = pixel->jt;                                                                  \
         (void)jt; /* Suppress unused variable warning */                                       \
+        strataSetup();                                                                         \
         updateOpaque();                                                                        \
         nSample = &pixel->last;                                                                \
         nSample->z = z;                                                                        \
@@ -987,6 +1022,11 @@ for (j = 0; j < vdiv; j++) {
 #undef drawPixel
 #undef drawExtraSamples
 #undef displacement
+#ifdef STOCHASTIC_MOVING
+#undef strataColorBase
+#undef strataExtraBase
+#undef strataSetup
+#endif
 #undef colorOpacityUpdate
 #undef flatUV
 #undef shouldDrawFront

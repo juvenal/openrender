@@ -4,8 +4,9 @@
  * File: textureSystem.cpp
  *
  * Description:
- *   The texture system (spec 027): CTextureSystemImpl owns the texture-family cache (textures,
- *   environments, shadow and deep shadow maps, texture-info records: one entry per name), the tile
+ *   The texture system (spec 027): CTextureSystemImpl owns the name caches, one family per kind (spec 060, GitHub #104: the 2D
+ *   textures, and the environments, shadow and deep shadow maps; texture-info records go into the family of what they load, one
+ *   entry per name in each), the tile
  *   cache and the per-thread data behind it, and finds files through the resolver it was given.
  *
  * Authors:
@@ -69,7 +70,8 @@ namespace {
                     cacheDirectory = s.diskCacheDirectory;
                     settings.diskCacheDirectory = cacheDirectory.c_str();
                 }
-                family = new CTrie<CFileResource *>;
+                textures = new CTrie<CFileResource *>;
+                environments = new CTrie<CFileResource *>;
 
                 // The load lock: the creator's when it supplies one, else our own
                 osCreateMutex(ownMutex);
@@ -77,8 +79,9 @@ namespace {
             }
 
             ~CTextureSystemImpl() override {
-                // Delete the textures first (they unregister their blocks), then the cache goes
-                family->destroy();
+                // Delete the textures first (they unregister their blocks), then the cache goes. The two families hold distinct objects
+                textures->destroy();
+                environments->destroy();
                 osDeleteMutex(ownMutex);
             }
 
@@ -97,9 +100,9 @@ namespace {
                 // name is reported once, however many threads ask for it first (FR-016, GitHub #20)
                 CScopedLock lock(*loadMutex);
 
-                if (family->find(name, tex) == FALSE) {
-                    switch (kind) {
-                        case ETextureKind::Texture:
+                switch (kind) {
+                    case ETextureKind::Texture:
+                        if (textures->find(name, tex) == FALSE) {
                             tex = textureLoadTexture(name, settings.resolver, &cache, settings.diskCacheEnabled, settings.diskCacheDirectory, settings.imageBackend);
 
                             if (tex == NULL) {
@@ -109,36 +112,48 @@ namespace {
                                 tex = new CDummyTexture(name);
                             }
 
-                            family->insert(tex->name, tex);
-                            break;
+                            textures->insert(tex->name, tex);
+                        }
+                        break;
 
-                        case ETextureKind::Environment:
+                    case ETextureKind::Environment:
+                        if (environments->find(name, tex) == FALSE) {
                             tex = textureLoadEnvironment(name, settings.resolver, &cache, settings.toWorld);
 
                             if (tex == NULL) {
-                                // Not found, substitude with a dummy one
+                                // Not found (or not an environment): substitute with a dummy one of this kind
                                 error(CODE_NOFILE, "Failed open environment \"%s\"\n", name);
                                 tex = new CDummyEnvironment(name);
                             }
 
-                            family->insert(tex->name, tex);
-                            break;
+                            environments->insert(tex->name, tex);
+                        }
+                        break;
 
-                        case ETextureKind::Info:
-                            // try environments first
+                    case ETextureKind::Info:
+                        // A real object of either kind that is already here (environments first), else try to load: environments first, then
+                        // textures, each into the family of what it loaded. A substitute left by an earlier failed lookup is only the answer
+                        // when nothing loads (a miss is not an error and is not cached).
+                        tex = NULL;
+                        if (!findReal(*environments, name, tex) && !findReal(*textures, name, tex)) {
+                            CFileResource *dummy = NULL;
+                            environments->find(name, dummy);
+                            if (dummy == NULL)
+                                textures->find(name, dummy);
+
                             tex = textureLoadEnvironment(name, settings.resolver, &cache, settings.toWorld);
-
-                            if (tex == NULL) {
-                                // else try as textures
-                                tex = textureLoadTexture(name, settings.resolver, &cache, settings.diskCacheEnabled, settings.diskCacheDirectory, settings.imageBackend);
-                            }
-
                             if (tex != NULL) {
-                                // only store the result if found
-                                family->insert(tex->name, tex);
+                                environments->insert(tex->name, tex);
                             }
-                            break;
-                    }
+                            else {
+                                tex = textureLoadTexture(name, settings.resolver, &cache, settings.diskCacheEnabled, settings.diskCacheDirectory, settings.imageBackend);
+                                if (tex != NULL)
+                                    textures->insert(tex->name, tex);
+                                else
+                                    tex = dummy;
+                            }
+                        }
+                        break;
                 }
 
                 return toHandle(tex);
@@ -176,10 +191,22 @@ namespace {
             }
 
         private:
+            // The object of `name` in a family when it is a real one (a load that gave the kind), not the substitute left by a failed lookup
+            static bool findReal(CTrie<CFileResource *> &family, const char *name, CFileResource *&result) {
+                CFileResource *found = NULL;
+                if (family.find(name, found) == FALSE || found == NULL)
+                    return false;
+                if (dynamic_cast<CDummyTexture *>(found) != NULL || dynamic_cast<CDummyEnvironment *>(found) != NULL)
+                    return false;
+                result = found;
+                return true;
+            }
+
             CTextureSystemSettings settings;   // a copy; the directory points into cacheDirectory
             std::string cacheDirectory;        // the disk-cache directory, copied
             CTextureCache cache;               // the tile cache and the per-thread data
-            CTrie<CFileResource *> *family;    // the texture family, one entry per name
+            CTrie<CFileResource *> *textures;     // the 2D textures, one entry per name (spec 060: one family per kind, GitHub #104)
+            CTrie<CFileResource *> *environments; // the environment, shadow and deep shadow maps, one entry per name
             TMutex ownMutex;                   // the load lock when the creator supplies none
             TMutex *loadMutex;                 // the lock handle() holds: the creator's or ownMutex
     };

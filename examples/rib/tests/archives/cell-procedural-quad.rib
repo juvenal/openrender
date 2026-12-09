@@ -1,0 +1,3 @@
+##RenderMan RIB-Structure 1.0
+# Spec 054: the quad of cell-set-procedural (a DelayedReadArchive)
+Polygon "P" [-40 -40 10  40 -40 10  40 40 10  -40 40 10]

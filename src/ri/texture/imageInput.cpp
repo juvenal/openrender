@@ -34,6 +34,7 @@
 #include "imageInputOiio.h"
 #endif
 
+#include <stdio.h>
 #include <string.h>
 
 ///////////////////////////////////////////////////////////////////////
@@ -59,9 +60,34 @@ static bool hasSuffix(const char *filename, const char *suffix) {
 enum ESourceFormat { ESourceNone, ESourceTiff, ESourcePng, ESourceRgbe, ESourceExr };
 
 ///////////////////////////////////////////////////////////////////////
+// function				:	hasTiffMagic
+// Description			:	Whether the first bytes of filename are a TIFF header: II*\0 or MM\0* (classic) and II+\0 or MM\0+ (BigTIFF)
+// Return Value			:	TRUE if the file is readable and starts that way
+// Comments				:	Spec 060 (GitHub #265): a depth file the "shadow" and "zfile" displays write is a TIFF whatever its name
+static bool hasTiffMagic(const char *filename) {
+    FILE *file = fopen(filename, "rb");
+    if (file == NULL)
+        return false;
+
+    unsigned char magic[4];
+    const size_t numRead = fread(magic, 1, sizeof(magic), file);
+    fclose(file);
+
+    if (numRead != sizeof(magic))
+        return false;
+
+    const bool little = (magic[0] == 'I') && (magic[1] == 'I') && (magic[3] == 0x00) && (magic[2] == 0x2A || magic[2] == 0x2B);
+    const bool big = (magic[0] == 'M') && (magic[1] == 'M') && (magic[2] == 0x00) && (magic[3] == 0x2A || magic[3] == 0x2B);
+
+    return little || big;
+}
+
+///////////////////////////////////////////////////////////////////////
 // function				:	sourceFormat
-// Description			:	The suffix table (see data-model.md's Format Registration Table)
-// Return Value			:	The format of filename's suffix
+// Description			:	The suffix table (see data-model.md's Format Registration Table), and for a suffix it does not know only, the file's own first
+//							bytes: a TIFF header gives ESourceTiff. A suffix the table knows is never second-guessed (a PNG named .tif is an ordinary TIFF read
+//							error), and any other file keeps the refusal.
+// Return Value			:	The format of filename
 // Comments				:
 static ESourceFormat sourceFormat(const char *filename) {
     if (hasSuffix(filename, ".tif") || hasSuffix(filename, ".tiff"))
@@ -76,6 +102,9 @@ static ESourceFormat sourceFormat(const char *filename) {
     if (hasSuffix(filename, ".exr"))
         return ESourceExr;
 
+    if (hasTiffMagic(filename))
+        return ESourceTiff;
+
     return ESourceNone;
 }
 
@@ -83,8 +112,8 @@ static ESourceFormat sourceFormat(const char *filename) {
 // function				:	createImageInput
 // Description			:	Dispatch to the CImageInput subclass matching filename's
 //							suffix (see data-model.md's Format Registration Table).
-//							An unrecognized suffix returns NULL -- there is no
-//							TIFF fallback.
+//							An unrecognized suffix returns NULL, unless the file
+//							starts with a TIFF header (sourceFormat()).
 // Return Value			:	A new CImageInput, or NULL. Ownership transfers to caller.
 // Comments				:
 CImageInput *createImageInput(const char *filename) {

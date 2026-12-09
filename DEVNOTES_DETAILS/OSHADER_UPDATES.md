@@ -328,7 +328,11 @@ hider never sets. Changes:
   `L` was never set (red diff 201.62 on `solar0`). It now emits `op_solar0_begin(tags, n, numActive*,
   numPassive*)` (`rslOps.h`, `CShadingContext::jitSolar0Begin`): with the hook on it calls
   `solarBegin(NULL, NULL)`, otherwise it mirrors `SOLAR1EXPR_PRE` (`L = Ps` for active points, tags
-  incremented for tagged ones, no culling).
+  incremented for tagged ones, no culling). **Corrected 2026-12-06 (spec 060):** `L` is no longer
+  `Ps`: a no-argument `solar()` sets `L` through `solarCone.h` (`src/libshader/shading/solarCone.h`),
+  a cone of PI around the placeholder axis `(0, 0, 1)`, with `L` the world-bound diagonal long,
+  along the direction nearest the receiver's `illuminance` axis; the tags and the absence of culling
+  are as before.
 - **A hard emitter error.** An `illuminate` with other than 2 or 4 operands, a `solar` with other than 1
   or 3, or operands that do not resolve now fail `oshader --jit` with a diagnostic naming the mnemonic,
   instead of being skipped; `LibShader_IlluminationOperands` drives it with hand-built `IRModule`s.
@@ -379,6 +383,41 @@ under the JIT (`CShadingContext::iterateBoundAreaLight`, `shading.cpp`). What a 
 - **Photon emission** runs the light shader once per photon with the same globals; the photon hider reads each photon's origin and
   normal from them and ignores the hook operands (they hold the first photon's value only, GitHub #68).
 
+
+## L, Cl and Ol in light blocks (spec 059)
+
+**Construct checks at code generation.** `illuminance` is accepted in surface and volume shaders and refused elsewhere; `illuminate` and `solar` in light shaders only. The check runs when the construct's code is generated into the shader, so a function that
+contains one but is never called from the shader does not trip it and leaves the shader's bytes alone. It replaces the old check, which could never fail. Each error names the construct and the shader type. *Volume `illuminance` is an extension beyond RISpec 3.2*
+(section 12.3 defines it for surfaces); see CLAUDE.md gotcha 48 for the runtime behaviour, the cone forms and the closuremode observation. Not checked: nesting, and a use of `L`, `Cl` or `Ol` outside a block (legal and silent: the `loc_illum_*.slh` functions read them
+through `extern` from inside `illuminance`; GitHub #271 holds a future diagnostic).
+
+**Global scope at inlining.** The shader-type scope of a global read is evaluated when a function that reads it is inlined into the shader, so a displacement shader calling a header function that reads `L` is refused. `L`, `Cl` and `Ol` are visible in surface,
+light and volume shaders.
+
+**Builtin shader-type masks** (research R13 as accepted; 0 = no restriction, which `bake3d`, `texture3d`, the DSO operands and the message-passing builtins keep): `Du`, `Dv`, `Deriv` in surface, displacement, volume and light shaders (the light mask is an extension
+relaxing master's: section 15.1 states no restriction; the Phase 2 runtime check showed a derivative is not defined in imager, transformation and generic shaders); `ambient`, `diffuse`, `specular`, `phong`, `clearlighting`, `lightsource` in surface and volume shaders (the volume half
+is an extension beyond section 15.6; `lightsource()` outside an `illuminance` block stays legal). A call of a builtin outside its mask is one error per call site, at its file and line. Every shipped shader (137) and test shader (337 sources in all) compiles with the checks
+(`inventory.sh`, `validation.md` section 5).
+
+**ConstFold.** `illuminance`, `illuminate`, `solar` and their latches and ends, and `gather`, `gatherElse` and `gatherEnd`, are control-flow boundaries: a value known before one is not carried into it for a variable it assigns, and a value assigned inside is not carried out as a
+constant. `else` (and `gatherElse`) flushes what the construct assigned and adds nothing to the nesting depth (it used to add one, which made the pass stop folding after every `if`/`else`), so a variable written nowhere inside the construct folds after it, and one written in
+a branch never does. A value an instruction writes through an operand is unknown from there on.
+
+**`irOperandOutputs()`** (`src/libshader/compiler/passes/irOutputs.h`) is the one list of the variables an IR instruction writes through an operand (the last operand of the message builtins `surface`, `displacement`, `atmosphere`, `incident`, `opposite`, `attribute`, `option`,
+`rendererinfo`, `textureinfo`, `lightsource`; the value operands of `gatherHeader`, `occlusion` and `indirectdiffuse`). ConstFold, CSE, LICM and UniformLifting all ask it, so they agree on what an instruction defines. A literal load is no longer merged into a copy of such a
+destination (`textureinfo_probe`).
+
+**LICM** hoists a loop-invariant pure instruction out of a light construct or a `for`/`while` body: pure opcode, not nested in an `if`/`else`, an inner loop or a `gather` inside the body, no operand defined in the loop (an operand output counts as defined), and a result that is a local or temporary,
+defined once in the loop and referenced nowhere outside its body (ruling Q7; contract P5).
+
+**The emitter** reports a hard error naming the construct for an `illuminance` whose operands it cannot resolve or with an operand count the construct does not allow, as it did for `illuminate` and `solar`: it no longer skips the instruction and runs the body once, unmasked.
+
+**Shaders whose bytes moved** (49: 27 shipped and 22 test shaders, two of them (`cell_time_light`, `visibility169_light`) written on master after the analysis and the same LICM reorder; `validation.md` section 6 gives each one's cause and its `.rslo` diff; every image is byte-identical): `brushedmetal` and `cel` (folds that are no longer made: `nonspec < 1` and `1 - nonspec` are computed
+at run time, so the shaders honour a light's `__nonspecular` and `__nondiffuse`); `textureinfo_probe` (CSE); the rest are LICM reorders of the light block or loop (five of them with one or two constant loads swapped by CSE). The macOS references were re-captured one by one
+(27 `tests/shaders/references/*.rslo` and the 54 lines of `shaders.sha256`); `quadlight.sl` is unchanged and `spherelight.sl`'s bytes moved (a LICM reorder), so the statement above that their compiled bytes are unchanged holds for spec 057 only.
+
+---
+
 ---
 
 ## Imager Shader Support
@@ -398,3 +437,28 @@ Full implementation of `RiImager` per RI Spec 3.2. The imager executes per pixel
 
 **Key files**: `src/ri/imager.h`, `src/ri/imager.cpp`, `src/ri/rendererDisplay.cpp`, `src/ri/rendererContext.cpp`, `src/ri/renderer.h`, `src/ri/reyes.cpp`, `src/ri/raytracer.cpp`, `src/ri/rib.y`  
 **Full spec**: `specs/005-imager-shader-support/` (spec.md, plan.md, research.md, tasks.md)
+
+---
+
+## Compiler library (spec 043)
+
+`oshader` is no longer the compiler: it is a command-line front end over `libRSLCompile` and its public C API
+(`RSLCompile.h`, compiler API 1.0.0). The compiler's sources moved behind that API and into the library
+(`src/libshader/compiler/`), failure is a value (a fatal error of the preprocessor or of the compiler ends the call, no
+longer the process), and the library reads no environment variable: `oshader` itself reads `SHADERS_INCLUDE`, `PPINC`
+and `OPENRENDER_DUMP_IR` and passes the result as options. What `oshader` prints, and the objects it writes, are
+unchanged for every source with no preprocessor error (the output of 40-odd invocations is characterised by
+`Oshader_Transcript`, the bytes of the 138 shaders in each format by `Compiler_Bytes137`).
+
+Changes a user of `oshader` sees:
+
+- `-std=auto|rsl1|rsl2` (default `auto`): a source that uses an RSL 2.0 construct (a `struct` definition, a `class`
+  shader, a `public` or `private` method, a resizable local array) is refused with `RSL 2.0 not supported by this
+  library version: <construct>` and exit status 3; `-std=rsl1` forces the RSL 1 front end.
+- `--diagnostics=json`: one JSON object per diagnostic on stderr (severity, category, source, line, column, message).
+- A preprocessor error (`#error`, a missing `#include`, an invalid directive) now fails the compile as RISpec 3.2
+  Appendix B.4 asks: no object is written, no "compiled" line is printed, and the exit status is 2. The parser still
+  runs, so a source with preprocessor and parse errors reports both and exits 2.
+- The preprocessor no longer reads `PPINC` itself (`oshader` does) and its debug traces are gone.
+
+The full account is `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`.

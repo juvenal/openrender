@@ -15,7 +15,22 @@ add_test(NAME State_LightOrder COMMAND test_state_light_order)
 set_tests_properties(State_LightOrder PROPERTIES
     TIMEOUT 60
     LABELS "state"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}"
+)
+
+# GitHub #235: SolidBegin-End saves and restores the attributes (RISpec 3.2 section 4).
+add_executable(test_state_solid_scope test_solid_scope.cpp)
+target_link_libraries(test_state_solid_scope PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
+target_include_directories(test_state_solid_scope PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+)
+target_compile_features(test_state_solid_scope PRIVATE cxx_std_20)
+add_test(NAME State_SolidScope COMMAND test_state_solid_scope)
+set_tests_properties(State_SolidScope PROPERTIES
+    TIMEOUT 60
+    LABELS "state"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}"
 )
 
 # ---------------------------------------------------------------------------
@@ -117,6 +132,8 @@ if(OPENRENDER_STATE_ONLY_TESTS)
     add_state_only_test(State_PatternTable test_state_pattern_table test_state_pattern_table.cpp ENABLED)
     add_state_only_test(State_ChannelRegistry test_state_channel_registry test_state_channel_registry.cpp ENABLED)
     add_state_only_test(State_LightOrderRestore test_state_light_restore test_state_light_restore.cpp ENABLED)
+    # Spec 060, Phase 7 (T105): the time globals a block's shaders name, through the hook's third member
+    add_state_only_test(State_TimeGlobalsHook test_state_time_globals test_state_time_globals.cpp ENABLED)
 endif()
 
 # State_VocabularyConsistency (FR-008/FR-009, SC-007) is a Consumer: it includes

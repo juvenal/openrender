@@ -6,30 +6,24 @@
 # The banned identifiers are matched as whole identifiers (so `CRendererContext` is not a `CRenderer` hit):
 #   CReyes CStochastic CZbuffer CRaytracer CPhotonHider CHider CShadingContext IShadingProducer CRenderer
 #   CRendererContext CRiInterface
-# One exception, keyed by file and token count so that a third use fails: blobbyRepeller.cpp may contain exactly the
-# two `CRenderer` tokens of its CRenderer::locateFile(..., CRenderer::texturePath) call (a later file-search and
-# texture-path service, spec 031 FR-016). Every offending file:line is printed. Red on the starting tree: about 300
+# No exception: blobbyRepeller.cpp's depth-file lookup, the last one (spec 031 FR-016), goes through the Geometry
+# host since GitHub #27. Every offending file:line is printed. Red on the starting tree: about 300
 # lines in 44 files, most of them comments (tasks T084 rewrites those).
 if(NOT GEOMETRY_DIR OR NOT IS_DIRECTORY "${GEOMETRY_DIR}")
     message(FATAL_ERROR "GEOMETRY_DIR is not a directory: '${GEOMETRY_DIR}'")
 endif()
 
 set(_banned CReyes CStochastic CZbuffer CRaytracer CPhotonHider CHider CShadingContext IShadingProducer CRenderer CRendererContext CRiInterface)
-set(_allowed_file "blobbyRepeller.cpp")
-set(_allowed_token "CRenderer")
-set(_allowed_count 2)
 
 file(GLOB_RECURSE _files "${GEOMETRY_DIR}/*")
 list(SORT _files)
 
 set(_offences "")
 set(_offending_lines 0)
-set(_allowed_seen 0)
 foreach(_f IN LISTS _files)
     if(IS_DIRECTORY "${_f}")
         continue()
     endif()
-    get_filename_component(_name "${_f}" NAME)
     file(STRINGS "${_f}" _lines)
     set(_n 0)
     foreach(_line IN LISTS _lines)
@@ -39,12 +33,6 @@ foreach(_f IN LISTS _files)
             list(FIND _banned "${_w}" _i)
             if(_i EQUAL -1)
                 continue()
-            endif()
-            if(_name STREQUAL _allowed_file AND _w STREQUAL _allowed_token)
-                math(EXPR _allowed_seen "${_allowed_seen} + 1")
-                if(_allowed_seen LESS_EQUAL _allowed_count)
-                    continue()
-                endif()
             endif()
             list(APPEND _offences "${_f}:${_n}: ${_w}")
             math(EXPR _offending_lines "${_offending_lines} + 1")
@@ -58,8 +46,5 @@ if(_offences)
         message(STATUS "VIOLATION ${_o}")
     endforeach()
     message(FATAL_ERROR "Geometry_NoHiderShadingNames: ${_count} banned identifier(s) under ${GEOMETRY_DIR}")
-endif()
-if(NOT _allowed_seen EQUAL _allowed_count)
-    message(FATAL_ERROR "Geometry_NoHiderShadingNames: ${_allowed_file} holds ${_allowed_seen} `${_allowed_token}` token(s), the exception is exactly ${_allowed_count}: update the exception, never widen it")
 endif()
 message(STATUS "Geometry_NoHiderShadingNames: no banned identifier under ${GEOMETRY_DIR}")

@@ -17,10 +17,10 @@ varying	vector	temporary_3
 	pfrom  from "shader" temporary_0
 	return            
 #!Code:
+	vuvector  temporary_3 from
 	illuminate from #!Label2
 	vfromf  temporary_0 intensity
 	vuvector  temporary_1 temporary_0
-	vuvector  temporary_3 from
 	transmission	("c=ppSfsfsf")  temporary_2 Ps temporary_3 "samples" samples "samplecone" samplecone "sampleBase" samplebase 0
 	mulvv  Cl temporary_1 temporary_2
 #!Label2:

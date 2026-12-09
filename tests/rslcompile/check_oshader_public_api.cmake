@@ -1,0 +1,61 @@
+# Oshader_PublicApiOnly (spec 043, FR-003, US6, tasks.md T084).
+#
+#   cmake -DSOURCE_DIR=<src/oshader> -DLINK_LIBRARIES=<oshader's LINK_LIBRARIES, a ;-list> [-DEXTRA_SOURCE=<scratch .cpp>] -P check_oshader_public_api.cmake
+#
+# `oshader` includes and links only the library's public interface: every quoted #include of src/oshader/*.cpp and *.h is RSLCompile.h,
+# RSLCompile.hpp, common/global.h, common/os.h or logging.h (angle includes are the standard library's), and its direct link libraries are
+# libRSLCompile and openrendercommon. An empty source list, an unreadable file and an empty link list are errors, never a pass (gotcha 43).
+# -DEXTRA_SOURCE adds a scratch file to the scan: the mutation run points it at a copy of oshader.cpp that includes rslo.h; it must FAIL.
+cmake_minimum_required(VERSION 3.19)
+foreach(_v SOURCE_DIR LINK_LIBRARIES)
+    if(NOT DEFINED ${_v} OR "${${_v}}" STREQUAL "")
+        message(FATAL_ERROR "Oshader_PublicApiOnly: ${_v} is not set")
+    endif()
+endforeach()
+file(GLOB _sources "${SOURCE_DIR}/*.cpp" "${SOURCE_DIR}/*.h" "${SOURCE_DIR}/*.hpp")
+if(EXTRA_SOURCE)
+    list(APPEND _sources "${EXTRA_SOURCE}")
+endif()
+if(NOT _sources)
+    message(FATAL_ERROR "Oshader_PublicApiOnly: no source file under ${SOURCE_DIR}: an empty scan proves nothing")
+endif()
+
+set(_allowed "RSLCompile.h" "RSLCompile.hpp" "common/global.h" "common/os.h" "logging.h")
+set(_problems "")
+set(_seen 0)
+foreach(_f IN LISTS _sources)
+    file(STRINGS "${_f}" _lines)
+    if(NOT _lines)
+        message(FATAL_ERROR "Oshader_PublicApiOnly: ${_f} is empty or unreadable")
+    endif()
+    foreach(_line IN LISTS _lines)
+        if(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\"")
+            set(_inc "${CMAKE_MATCH_1}")
+            math(EXPR _seen "${_seen} + 1")
+            if(NOT _inc IN_LIST _allowed)
+                get_filename_component(_name "${_f}" NAME)
+                string(APPEND _problems "\n  ${_name} includes \"${_inc}\"")
+            endif()
+        endif()
+    endforeach()
+endforeach()
+if(_seen EQUAL 0)
+    message(FATAL_ERROR "Oshader_PublicApiOnly: no quoted include found in ${SOURCE_DIR}: the scan read nothing")
+endif()
+
+set(_allowed_libraries "libRSLCompile" "openrendercommon")
+foreach(_l IN LISTS LINK_LIBRARIES)
+    if(NOT _l IN_LIST _allowed_libraries)
+        string(APPEND _problems "\n  oshader links \"${_l}\"")
+    endif()
+endforeach()
+foreach(_needed IN LISTS _allowed_libraries)
+    if(NOT _needed IN_LIST LINK_LIBRARIES)
+        string(APPEND _problems "\n  oshader does not link ${_needed}")
+    endif()
+endforeach()
+
+if(_problems)
+    message(FATAL_ERROR "Oshader_PublicApiOnly: oshader is not over the public interface only:${_problems}")
+endif()
+message(STATUS "Oshader_PublicApiOnly: ${_seen} quoted includes, all public; links ${LINK_LIBRARIES}")

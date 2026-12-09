@@ -37,6 +37,12 @@ inline CShaderInstance *shaderInstanceOf(const ShaderGroupRef &ref) {
     return shaderInstanceOf(ref.get());
 }
 
+// The pattern node a table entry holds (spec 034): a checked cast, nullptr for an empty handle and for anything that is not a CShaderInstance (a
+// CBxdfInstance included). A node without references is a plain instance; with them it is a group, which is a CShaderInstance too.
+inline CShaderInstance *patternNodeOf(const ShaderGroupRef &ref) {
+    return dynamic_cast<CShaderInstance *>(const_cast<CShaderGroupRefTarget *>(ref.get()));
+}
+
 // The shader instance an active-light entry holds (spec 033, P-Q9: no downcast). Every member the callers use, the categories, the
 // flags, prepare(), illuminate() and requiredParameters(), is on the base, whichever backend made the light.
 inline CShaderInstance *lightInstanceOf(const CActiveLight &entry) {

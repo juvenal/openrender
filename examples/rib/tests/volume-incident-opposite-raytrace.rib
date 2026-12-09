@@ -8,6 +8,7 @@
 # from the INTERIOR side: incident() reads Interior, opposite() Exterior -> (0.2, 0.9, 0).
 # On the starting tree incident() always reads Interior: pixel (2,4) is red, pixel (5,4) passes by coincidence.
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1

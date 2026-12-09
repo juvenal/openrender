@@ -18,9 +18,9 @@ varying	vector	temporary_7
 #!Code:
 	normalize	("v=v")  N N
 	vufloat  temporary_0 1.570796327
-	illuminate P N temporary_0 #!Label2
 	vfromf  temporary_4 intensity
 	mulvv  temporary_3 temporary_4 lightcolor
+	illuminate P N temporary_0 #!Label2
 	vuvector  temporary_2 temporary_3
 	normalize	("v=v")  temporary_7 L
 	dot  temporary_6 N temporary_7

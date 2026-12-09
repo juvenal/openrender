@@ -601,6 +601,15 @@ else()
     set(OPENRENDER_HAVE_LLVM ON)
     set(OPENRENDER_LLVM_VERSION_MAJOR ${LLVM_VERSION_MAJOR})
     set(OPENRENDER_LLVM_VERSION_MINOR ${LLVM_VERSION_MINOR})
+    # A source that instantiates LLVM's polymorphic classes (llvm::Error's ErrorInfo<ErrorList>) must be compiled with the
+    # RTTI setting LLVM itself was built with. vcpkg's LLVM has RTTI OFF and so exports no `typeinfo for llvm::ErrorInfoBase`;
+    # at -O0 the instantiation is kept and the link of libRSLRuntime and libRSLInfo fails (GitHub #299; -O3 drops it, which is
+    # why Release linked). Applied per source to the two files that handle llvm::Error (src/libshader/shading/CMakeLists.txt),
+    # never globally: shading.cpp and closures use typeid/dynamic_cast. An LLVM built with RTTI (Ubuntu's) adds nothing.
+    set(OPENRENDER_LLVM_NO_RTTI_FLAG "")
+    if(DEFINED LLVM_ENABLE_RTTI AND NOT LLVM_ENABLE_RTTI AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        set(OPENRENDER_LLVM_NO_RTTI_FLAG "-fno-rtti")
+    endif()
 endif()
 
 endif() # OPENRENDER_ENABLE_JIT
@@ -707,6 +716,14 @@ install(FILES ${geometry_rib_files} DESTINATION ${OPENRENDER_GEOMETRYDIR})
 
 # Enable testing support
 enable_testing()
+
+# The shaders the tests and checks load (GitHub #290). shaders/ holds only the shipped shader library; the probes and
+# fixtures written for tests live in tests/shaders/probes/ and are compiled by tests/shaders/probes/CMakeLists.txt into
+# OPENRENDER_PROBE_SHADER_DIR, built with the tree and never installed. A test that renders with the shipped shaders
+# sets SHADERS=${OPENRENDER_TEST_SHADERPATH}: the shipped build directory first, then the probes.
+set(OPENRENDER_PROBE_SHADER_SOURCE_DIR ${CMAKE_SOURCE_DIR}/tests/shaders/probes)
+set(OPENRENDER_PROBE_SHADER_DIR ${CMAKE_BINARY_DIR}/tests/shaders/probes)
+set(OPENRENDER_TEST_SHADERPATH "${CMAKE_BINARY_DIR}/shaders:${OPENRENDER_PROBE_SHADER_DIR}")
 
 # Add test subdirectory
 add_subdirectory(tests)

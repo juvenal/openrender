@@ -18,8 +18,8 @@ paintedplastic (float Ka = 1,
     }
 
     normal Nf = faceforward(normalize(N), I);
-    Ci = Ci * (Ka * ambient() + Kd * diffuse(Nf)) +
-         specularcolor * Ks * specular(Nf, -normalize(I), roughness);
+
     Oi = Os;
-    Ci *= Oi;
+    Ci = Os * (Ci * (Ka * ambient() + Kd * diffuse(Nf)) +
+         specularcolor * Ks * specular(Nf, -normalize(I), roughness));
 }

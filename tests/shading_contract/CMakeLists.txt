@@ -33,7 +33,7 @@ file(MAKE_DIRECTORY ${SHADING_CONTRACT_SHADER_DIR})
 set(_replay_shader_outputs "")
 # (source file, base name): the replay shaders live under replay/shaders, the contract-test shaders under shaders
 set(_contract_shader_names
-    cm_attribute cm_option cm_rendererinfo cm_surface cm_displacement cm_atmosphere cm_incident cm_opposite
+    cm_attribute cm_option cm_rendererinfo cm_surface cm_displacement cm_atmosphere cm_incident cm_opposite cm_novar_varying
     cm_lightsource cm_lightsource_noloop cm_producer_surface cm_producer_displacement cm_producer_volume cm_producer_light
     cm_mm_attribute cm_mm_option cm_mm_rendererinfo cm_mm_real cm_nullobject
     cm_producer_light_big cm_lightsource_big cm_str_far cm_producer_light_str cm_lightsource_str
@@ -43,6 +43,8 @@ set(_contract_shader_names
     cm_mm_real_msg_surface cm_mm_real_msg_displacement cm_mm_real_msg_atmosphere cm_mm_real_msg_incident cm_mm_real_msg_opposite cm_nullobject_msg
     cm_matrices cm_trace cm_transmission cm_visibility cm_gather cm_occlusion cm_indirect cm_env cm_shadow
     sit_marker sit_mirror sit_transmit sit_displace sit_photon_light
+    # spec 060 (GitHub #148): the twin of sit_transmit for a traced shadow()
+    sit_traced_shadow
     # spec 056: the volume segment step (contract-only shaders; they touch neither shader manifest)
     cv_segment cv_segment_p cv_globals cv_nested cv_counter cv_overfog
     cv_surface_trace cv_surface_transmission cv_surface_gather cv_surface_environment cv_surface_visibility
@@ -50,7 +52,9 @@ set(_contract_shader_names
     # spec 057: the bound-light branch of iterateLights (contract-only shaders; they touch neither shader manifest)
     ca_light_const ca_light_cat ca_light_nondiffuse ca_light_writen ca_light_encode ca_surface_sum ca_surface_sum_cat ca_surface_diffuse ca_light_nonspecular ca_light_nondiffuse_uniform ca_light_nonspecular_uniform ca_surface_specular
     # GitHub #197: solar() lights that set __nondiffuse and __nonspecular
-    ca_light_solar_nondiffuse ca_light_solar_nonspecular ca_light_nd_ns)
+    ca_light_solar_nondiffuse ca_light_solar_nonspecular ca_light_nd_ns
+    # spec 059: a bound light's Ol is saved per entry and never scaled
+    ca_light_ol)
 set(_shader_specs "")
 foreach(_b trace transmission visibility gather environment shadow occlusion indirectdiffuse)
     list(APPEND _shader_specs "replay_${_b}|${CMAKE_CURRENT_SOURCE_DIR}/replay/shaders/replay_${_b}.sl")
@@ -94,7 +98,7 @@ add_custom_target(shading_contract_replay_shaders DEPENDS ${_replay_shader_outpu
 add_dependencies(shading_contract_replay_shaders openrender_shaders)
 
 set(SHADING_CONTRACT_ENV
-    "SHADERS=${SHADING_CONTRACT_SHADER_DIR}:${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${SHADING_CONTRACT_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${CMAKE_SOURCE_DIR}"
     "DISPLAYS=$<TARGET_FILE_DIR:file>"
     "SHADING_CONTRACT_REPLAY_DIR=${CMAKE_CURRENT_SOURCE_DIR}/replay"
@@ -103,7 +107,10 @@ set(SHADING_CONTRACT_ENV
     "SHADING_CONTRACT_SCENES=${CMAKE_CURRENT_SOURCE_DIR}/scenes"
     # spec 029: the directory of the implicit-surface plug-in fixture (tests/plugins/implicit, good.dsply) that the
     # implicit-shadow scene loads through the procedural search path
-    "SHADING_CONTRACT_IMPLICIT_DIR=${CMAKE_BINARY_DIR}/tests/plugins/implicit/good")
+    "SHADING_CONTRACT_IMPLICIT_DIR=${CMAKE_BINARY_DIR}/tests/plugins/implicit/good"
+    # spec 058: the directory of the DSO-object plug-in fixture (tests/plugins/dlo, good.dsply, a unit sphere) that the camera-ray-type matrix's
+    # DSO scene loads through the procedural search path
+    "SHADING_CONTRACT_DLO_DIR=${CMAKE_BINARY_DIR}/tests/plugins/dlo/good")
 
 # ---------------------------------------------------------------------------
 # The replay: the recorder and the checker. Both render in process (one Ri session per child process,
@@ -202,6 +209,13 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS)
     target_include_directories(test_shading_contract_situations PRIVATE ${SHADING_CONTRACT_INCLUDES})
     target_link_libraries(test_shading_contract_situations PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
     add_dependencies(test_shading_contract_situations shading_contract_replay_shaders)
+    # spec 060 (GitHub #148): a shadow hit whose shader casts a transmission ray of its own, through transmission() and through a traced shadow()
+    add_executable(test_shading_contract_nested_shadow nested_shadow_main.cpp case_nested_shadow.cpp)
+    target_compile_features(test_shading_contract_nested_shadow PRIVATE cxx_std_20)
+    target_compile_definitions(test_shading_contract_nested_shadow PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
+    target_include_directories(test_shading_contract_nested_shadow PRIVATE ${SHADING_CONTRACT_INCLUDES})
+    target_link_libraries(test_shading_contract_nested_shadow PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
+    add_dependencies(test_shading_contract_nested_shadow shading_contract_replay_shaders)
 endif()
 
 # contract_program(<var> <program>): the command that runs a program. With the option ON it is the target;
@@ -277,6 +291,8 @@ set_tests_properties(ShadingContract_MessageAccessors PROPERTIES TIMEOUT 60 LABE
 # Phase 6 (getMessage)
 add_contract_test(ShadingContract_MessagesInterp test_shading_contract_standalone MessagesInterp ENABLED)
 add_contract_test(ShadingContract_MessagesJit test_shading_contract_standalone MessagesJit JIT ENABLED)
+add_contract_test(ShadingContract_MessagesNoVariableInterp test_shading_contract_standalone MessagesNoVariableInterp ENABLED)
+add_contract_test(ShadingContract_MessagesNoVariableJit test_shading_contract_standalone MessagesNoVariableJit JIT ENABLED)
 add_contract_test(ShadingContract_NoServices_Message test_shading_contract_standalone NoServices_Message ENABLED)
 add_contract_test(ShadingContract_RealAnswersInterp_Messages test_shading_contract_rendered RealAnswersInterp_Messages ENABLED)
 add_contract_test(ShadingContract_RealAnswersJit_Messages test_shading_contract_rendered RealAnswersJit_Messages JIT ENABLED)
@@ -332,6 +348,24 @@ else()
 endif()
 set_tests_properties(ShadingContract_Situations PROPERTIES TIMEOUT 300 LABELS "shading_contract"
     ENVIRONMENT "${SHADING_CONTRACT_ENV}")
+
+# Spec 060 (GitHub #148, FR-029): a shader run on a shadow hit with transmissionhitmode "shader" that calls transmission(), and one that calls a traced
+# shadow(), run without an abort and the outer call's remaining hits are shadow hits. The program runs one case per argument, in a child process.
+foreach(_nested transmission shadow)
+    string(SUBSTRING ${_nested} 0 1 _nested_first)
+    string(TOUPPER ${_nested_first} _nested_first)
+    string(SUBSTRING ${_nested} 1 -1 _nested_rest)
+    set(_nested_test ShadingContract_Nested${_nested_first}${_nested_rest})
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    if(OPENRENDER_SHADING_CONTRACT_TESTS)
+        add_test(NAME ${_nested_test} COMMAND $<TARGET_FILE:test_shading_contract_nested_shadow> ${_nested}
+                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    else()
+        add_test(NAME ${_nested_test} COMMAND ${CMAKE_COMMAND} -E true
+                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/${_nested_test})
+    endif()
+    set_tests_properties(${_nested_test} PROPERTIES TIMEOUT 300 LABELS "shading_contract" ENVIRONMENT "${SHADING_CONTRACT_ENV}")
+endforeach()
 
 # ---------------------------------------------------------------------------
 # Spec 029 (hider / shading separation): the new contract programs, written before the interfaces they use exist.
@@ -414,6 +448,11 @@ if(TARGET state_only_sources)
     or029_contract_program(test_shading_contract_message_side SOURCES message_side_main.cpp case_message_side.cpp)
     # Spec 057: the bound-light branch of iterateLights with a double sampler and tracer (moved out of the red block by T074)
     or029_contract_program(test_shading_contract_area_light RENDERED SOURCES area_light_main.cpp case_area_light.cpp)
+    # Spec 058 (#267): the camera ray type at the source. The matrix is rendered (it reads the producer's batches through shadeBatchObserver).
+    or029_contract_program(test_shading_contract_camera_ray_type RENDERED SOURCES camera_ray_type_main.cpp case_camera_ray_type.cpp)
+    # The classify-only test of libshader::BatchOrigin and the classifier's rule table (spec 058; its red evidence was the build failure of this one
+    # target on the starting tree, behind an option the source change removed)
+    or029_contract_program(test_shading_contract_origin_classification SOURCES origin_classification_main.cpp case_origin_classification.cpp)
 endif()
 
 # add_contract_test_029(<test name> <program> <case argument> [JIT] [TIMEOUT <s>]): one CTest entry for the program; DISABLED
@@ -448,6 +487,20 @@ add_contract_test_029(ShadingContract_IlluminationHookInterfaceJit test_shading_
 add_contract_test_029(HiderTracer_PerContext test_shading_contract_hider_tracer)
 add_contract_test_029(ShadingContract_RayLevel test_shading_contract_ray_level)
 add_contract_test_029(ShadingContract_ProducerSituations test_shading_contract_producer_situations TIMEOUT 600)
+# Spec 058 (#267): the camera ray type matrix, one setting per test (3 rates x 11 scenes, a child process each). ENABLED from the start; the red
+# evidence on the starting tree is a failing run, not a disabled entry.
+foreach(_setting reyes zbuffer raytrace-cells raytrace-hits raytrace-cells-slo reyes-threads)
+    if(_setting STREQUAL "raytrace-cells-slo")
+        add_contract_test_029(ShadingContract_CameraRayType_${_setting} test_shading_contract_camera_ray_type JIT CASE ${_setting} TIMEOUT 900)
+    else()
+        add_contract_test_029(ShadingContract_CameraRayType_${_setting} test_shading_contract_camera_ray_type CASE ${_setting} TIMEOUT 900)
+    endif()
+    if(TEST ShadingContract_CameraRayType_${_setting})
+        set_tests_properties(ShadingContract_CameraRayType_${_setting} PROPERTIES LABELS "shading_contract;camera_ray_type")
+    endif()
+endforeach()
+add_contract_test_029(ShadingContract_OriginClassification test_shading_contract_origin_classification)
+set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
 add_contract_test_029(ShadingContract_PointSourceInterp test_shading_contract_point_source CASE Interp)
 add_contract_test_029(ShadingContract_PointSourceJit test_shading_contract_point_source JIT CASE Jit)
 # Spec 056: ENABLED from the start; their red evidence on the starting tree is a failing run, not a disabled entry
@@ -571,3 +624,13 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS AND OPENRENDER_HAVE_LLVM)
         ENVIRONMENT ${SHADING_CONTRACT_ENV}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/ShadingContract_ShadernameNoServices)
 endif()
+
+# Spec 058 (#267): the source scan. After the change no code decides "a camera batch" by `rayType == None || rayType == Camera`: the producer
+# states the type. The scan reads src/ (an empty file list is a FATAL_ERROR); the fixture run holds the old test and must make the same script
+# fail (WILL_FAIL), so the scan is shown able to fail. Not labelled `architecture`: that label keeps its meaning of constitution Principle VIII checks.
+add_test(NAME CameraRayType_SourceScan
+    COMMAND ${CMAKE_COMMAND} -DSCAN_DIR=${CMAKE_SOURCE_DIR}/src -P ${CMAKE_CURRENT_SOURCE_DIR}/check_camera_ray_type.cmake)
+add_test(NAME CameraRayType_SourceScan_Fixture
+    COMMAND ${CMAKE_COMMAND} -DFIXTURE=ON -DSCAN_DIR=${CMAKE_CURRENT_SOURCE_DIR}/camera_ray_type_fixture -P ${CMAKE_CURRENT_SOURCE_DIR}/check_camera_ray_type.cmake)
+set_tests_properties(CameraRayType_SourceScan CameraRayType_SourceScan_Fixture PROPERTIES TIMEOUT 120 LABELS "shading_contract;camera_ray_type")
+set_tests_properties(CameraRayType_SourceScan_Fixture PROPERTIES WILL_FAIL TRUE)

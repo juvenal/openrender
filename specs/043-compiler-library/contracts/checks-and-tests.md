@@ -1,0 +1,79 @@
+# Contract: checks and tests
+
+New tests live in `tests/rslcompile/` (a new directory added to `tests/CMakeLists.txt`), except where an existing file owns the
+check. Labels: `rslcompile` for the everyday ones (all of them run under the everyday command
+`-LE 'determinism-sweep|gi_determinism_long'`), `rslcompile-package` for the opt-in second-tree run, plus `architecture`,
+`link` or `libshader` where the test belongs there too. No test calls `git`. Every grep- or `nm`-based check fails on an
+unreadable or empty input (gotcha 43) and has a recorded mutation run (validation.md). TDD: each test is written and seen red
+before the code it guards (constitution III); "red first" says what makes it red.
+
+## New
+
+| Test | Requirement | What it does | Red first because |
+|---|---|---|---|
+| `Compiler_Bytes137` | FR-010, SC-001 (the result-accessor assertions for one shader per format live on `Compiler_Diagnostics`) | For the 137 shipped shaders (+ the shadeop probes) and each format the build offers: library path→memory, memory→memory, path→path, memory→path, compared with `tests/shaders/references/<name>.rslo` and the `shaders.sha256` line of the platform | no library API |
+| `Compiler_SameBytesAnyName` | US1 scenario 3 | one source under two logical names and two directories: identical objects | no API |
+| `Compiler_OrderIndependence` | FR-021, SC-004 | one process, one session: the 137 in three orders, with a failing compile between two good ones; every object equals the fresh-process one | no API |
+| `Compiler_NoExitCorpus` | FR-019, SC-006 | at least 25 malformed inputs under `tests/rslcompile/fixtures/bad/` (one per `fatal()` site, per preprocessor fatal path, zero bytes, embedded NUL, a 10 MB source, unterminated comment and string, no shader body, include cycle, missing include, `#error`), each: failure status (a missing include and `#error` included: FR-032), at least one record, process alive, next compile OK | `exit()` ends the test process |
+| `Compiler_PreprocessErrorsFail` | FR-032, SC-013, RISpec 3.2 B.4 | for `#error`, an unopenable `#include`, an invalid directive and an unterminated `#if` (fixtures under `tests/rslcompile/fixtures/pp/`), compiled to memory and to a path: `OR_STATUS_ERROR`, `orRslcResultPreprocessErrors() > 0`, no object, no file, records' `text` equal to master's lines (the `Unterminated #if` line is hand-written **with the file name on both platforms**: master's macOS text lacks it, a defect 043 fixes, decided at Checkpoint 0) (recorded with the transcript at Phase 0; `pp_diagnostics.txt` is compared on diagnostic text only: its exit-status and output-file columns record master's behaviour and are not asserted after Phase 4); a source with only preprocessor warnings compiles; the skipped-group fixtures (`#if 0 / #error x / #include "nosuch.h" / #foo / # 5 / #endif`) compile with exit 0, an object and no diagnostic (O-24; their expectation is hand-written); a `#error` followed by a class shader gives `OR_STATUS_ERROR`, not `UNSUPPORTED` | today the object is written (#206) |
+| `Oshader_PreprocessExit2` | FR-032, SC-013 (added) | for each fixture of `tests/rslcompile/fixtures/pp/` (`#error`, unopenable `#include`, invalid directive, unterminated `#if`, invalid macro redefinition): `oshader` exits 2, writes no output file, prints no `... compiled` line, and its stdout and stderr lines equal that fixture's lines in `pp_diagnostics.txt`; the warnings-only fixture and the skipped-group fixtures exit 0 and write the object with no diagnostic; the `#error` plus class-shader fixture exits 2; hand-written expectations, no captured reference | the unchanged `oshader` exits 0 for every kind |
+| `Compiler_NoExitGrep` | FR-019, SC-006 | the word-boundary regexes `\b(exit|_exit|abort|quick_exit)\s*\(`, `\b(stdin|stdout|stderr)\b`, `\b(printf|vprintf|puts|putchar|perror|fputs|fputc|putc)\s*\(`, `std::(cout|cerr|clog)\b`, `llvm::(errs|outs|dbgs)\s*\(` match nothing in the library sources (comments and string literals stripped, generated parser and lexer included), with a text-matched allow-list (`tests/rslcompile/noexit_allowlist.txt`, `<file-glob> | <regex>` entries, never line numbers; optional entries; stale only when the file exists and the entry matches nothing on the platform) for the flex and bison skeleton hits (`yyin = stdin;`, `yyout = stdout;`, `yy_fatal_error`'s `fprintf( stderr` and `exit( YY_EXIT_FAILURE )`, the compiled-out `YYDEBUG` `YYFPRINTF (stderr` lines) and the legacy helper in `api/diagnostics.cpp`; no write to stdout or stderr outside the legacy text-rendering helper in `api/diagnostics.cpp`. That helper is internal and unexported, and only the internal default sink calls it. `oshader` prints each record's `text` itself, from its own callback; `rslo.l` overrides `YY_FATAL_ERROR` | the 13 + 3 `exit` calls, ~175 print sites |
+| `Compiler_OutOfMemory` | FR-019, SC-006 (added) | the n-th allocation fails (replaced `operator new`; a test hook on the preprocessor's allocator): `OR_STATUS_OUT_OF_MEMORY` or identical bytes, process alive, next compile OK | a failed allocation ends or corrupts the process |
+| `Compiler_NoPartialOutput` | edge case, FR-010 | a failing path output leaves no file and no temporary; a memory output creates no file (a scratch directory listed before and after) | `generateCode` opens the output first |
+| `Compiler_Diagnostics` | FR-017, FR-018, US2 scenario 2 (also asserts, for one shader per format, `orRslcResultShaderName`, `ShaderType`, `Format`, `Language`, `Counts` and `HasJitEntry`) | error on line 12, warning on line 4: two records in source order with severity, category, name, line; `text` equals today's line; nothing on the process's stderr (redirected to a file and checked empty) | text on stderr only |
+| `Compiler_DiagnosticCap` | edge case | 5,000 errors with a cap of 100: 100 stored, 4,900 dropped counted, the callback saw 5,000; a 4 KiB message whole | no cap |
+| `Compiler_NoEnvironment` | FR-012 | compiles with `OPENRENDER_DUMP_IR`, `PPINC`, `SHADERS_INCLUDE`, `ORENDER_INSTR_LEVEL` set to hostile values give the same bytes and records as with them unset | the library reads them |
+| `Compiler_RepeatMemoryFailing` | SC-008 (added) | 1,000 failing compiles (a parse-error source, then a `#error` source) in one session: resident growth between compile 100 and 1,000 under `RSLC_REPEAT_GROWTH_KB` | the failure path leaks (`longjmp`, exception unwinding) |
+| `Compiler_ApiStructSize` | FR-006 (added) | a `structSize` smaller than `sizeof` is accepted and no byte past it is read (guard page or poison buffer); a larger one is accepted; 0 gives `BAD_ARGUMENT`; a non-NULL `reserved0` gives `BAD_ARGUMENT`; unknown flag bits give `BAD_ARGUMENT` | no API |
+| `Compiler_NoGit` | FR-031 (added) | `cmake -P`: fails if `tests/rslcompile/**/*.cmake`, `tests/rslcompile/CMakeLists.txt` or any CMake file 043 adds contains `COMMAND git`, `find_package(Git` or `execute_process(... git`; an empty or unreadable file list is `FATAL_ERROR`; mutation run | no check |
+| `PluginAbi_QuietVerdict` | FR-007, O-11 (added) | the quiet `checkPluginVersion` overload returns the reporting entry's verdict, reports nothing, keeps no cache | no overload |
+| `Common_ThreadDiagnosticSink` | FR-017, O-10 (added) | `installThreadDiagnosticSink` returns the previous sink; another thread still reaches the process sink | no function |
+| `Compiler_ShadeopMessagesCaptured` | FR-017, O-10 (added) | a DSO scan message becomes an `io` record; nothing reaches the process sink | no capture |
+| `Oshader_StdOption` | FR-014, FR-024 (added) | differential test on an RSL 1 source (`-std=auto`, `-std=rsl1` equal the run without `-std`); `-std=bogus` prints a message and exits 1; the RSL 2.0 cases come from Phase 5 | unknown option |
+| `Oshader_DiagnosticsJson` | FR-024, O-5 (added) | one parseable JSON object per record on stderr; key names as approved in O-22 | unknown option |
+| `Compiler_Concurrency` | FR-020 | 4 threads, 4 sessions, the 137 shaders in each format: bytes and records equal the serial run; re-entry from a callback returns `BAD_ARGUMENT` | no lock |
+| `Compiler_RepeatMemory` | FR-021, SC-008 | 1,000 compiles of one shader in one session: 1,000 identical objects, resident growth between compile 100 and 1,000 under the bound fixed by O-12 | no API |
+| `Compiler_Capabilities` | FR-009, SC-010 | capability bits match the build; `.slo` on a JIT-less image and format 3 answer `UNSUPPORTED` with a record naming the format | no API |
+| `Compiler_ApiVersion` | FR-005, FR-007, SC-009 | `orRslcApiVersion() == 1.0.0`; a descriptor with `apiVersion == 0` is `BAD_ARGUMENT`; a descriptor at 2.0.0 is refused with `VERSION`; a non-breaking 1.1.0 (newer MINOR) accepted with one warning; a host at 1.1.0 (test hook in `libRSLCompile_internal`) accepts 1.0.0 | no API |
+| `Compiler_HeaderStrictC17` | FR-006, US3 scenario 3 | the staged installed `RSLCompile.h` compiles alone as `-std=c17 -pedantic -Wall -Wextra -Werror` and includes no header outside the installed list | no header |
+| `Compiler_CxxWrapper` | FR-008 | `RSLCompile.hpp` alone as C++20 `-Wall -Wextra -Werror`; a memory compile through it | no header |
+| `Compiler_Detection` | FR-014, US5 | the 137 shaders and `shaders/includes` are RSL 1; each fixture of `tests/rslcompile/fixtures/rsl2/` is RSL 2.0 with the expected construct and line; the near misses are RSL 1: `name[]` as a function formal and as a **shader instance variable** (both of indeterminate length, allowed by RISpec 3.2 section 11.6), `class` in a comment and a string, a user function named `push` | no detection |
+| `Compiler_Rsl2Refused` | FR-014, FR-015 | an RSL 2.0 source in auto and forced RSL 2.0: `UNSUPPORTED`, no object, the language record with construct and line | no detection |
+| `Compiler_ForceRsl1` | US5 scenario 3 | forced RSL 1 on an RSL 2.0 fixture: the RSL 1 parser's own error, no crash | no option |
+| `Compiler_MetadataEqualsReader` | FR-023, SC-005 | 137 x formats: the result's metadata (through the C API) equals `describeShaderFile` of the produced object, field for field; a failed compile has `NO_SHADER` | no metadata |
+| `Compiler_MetadataMirror` | FR-023, SC-005 | `cmake -P`: the member names of `ShaderMetadata`/`ShaderParameterMetadata` and of `OrRslcShaderMetadata`/`OrRslcParameter` correspond through `public/metadata-mirror.txt`; a member on one side only fails | no mirror |
+| `Compiler_SymbolTable` | FR-026 | research R4: shared exports only `orRslc*`; static archive strong globals do not meet the exports of `libRSLRuntime`, `libRSLInfo`, `libRIBCommon` or `libRIBShadeop` | 10,438 exports; 38 collisions |
+| `Compiler_DocPaths` | FR-029, SC-009 | the version-history table of `RSLCompile.h`, `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` and `docs/site/content/manual/reference/compiler-library.md` state the same versions; every path they cite exists | no docs |
+| `Compiler_PackageConsumer` | FR-027, FR-028, SC-002 | DESTDIR install of the build tree (its layout) under `<build>/or043-install`, nothing outside it; the runner sets `DYLD_LIBRARY_PATH`/`LD_LIBRARY_PATH` to the DESTDIR library directory and asserts the consumer loads its libraries from there (a DESTDIR install keeps the real prefix in install names and RPATHs, which point at the stale deploy tree), and forwards the main build's vcpkg toolchain lines for the `Static` half (#141, as `run_package_test.cmake`); the consumer project `tests/rslcompile/consumer/` (C17 and C++20, shared and `COMPONENTS Static`, plus one configure using the old target names) builds, runs, and its bytes equal `oshader`'s | no package target |
+| `Compiler_PackageConsumerFHS` | FR-028, SC-002 | opt-in (`-DOPENRENDER_RSLCOMPILE_PACKAGE_TEST=ON`, label `rslcompile-package`): a scratch configure of the layout opposite to the build tree's (FHS on macOS, self-contained on Linux; the test name is kept), build and install under the build tree, then the same consumer; nested builds call `cmake --build -j<JOBS>` directly (the outer job holds the cpujob lock) | no package target |
+| `Oshader_Transcript` | FR-024, SC-007 | contracts/oshader-cli.md | reference captured on the pre-change tree: green on it by construction; the rewrite must keep it green (its red evidence is a mutation run) |
+| `Oshader_PublicApiOnly` | FR-003, US6, SC-003 | `src/oshader/` includes and links only the public API (label `architecture`) | 3 internal includes |
+| `Link_CompilerCoLink` | FR-026, SC-011 | compiler + runtime and compiler + info programs call `orRslcCompile`, launch, compile, load (macOS and Linux); `readelf -d`/`otool -L` show both owners loaded (registered in Phase 2: without an API call `--as-needed` drops the library and the test proves nothing) | `Link_InfoRuntimeNotCoLinked` forbids the link; on ELF the parsers interpose |
+| `Link_CompilerStaticCoLink` | FR-026 | static compiler + shared runtime: runs; one definition of each `rslc*` | shared prefix |
+
+## Changed
+
+| Test | Change |
+|---|---|
+| `Link_RenameAliases` (`tests/link/check_rename_aliases.cmake`, `tests/link/CMakeLists.txt`) | item 3 gains the `libshader_compiler.{dylib,so,a}` symlinks (they exist and resolve); item 4 becomes: the compiler's real files are `libRSLCompile.*` (shared and archive) and the `libshader_compiler`/`_static` ALIAS targets resolve to them; item 5 (no real `libshader_*` file remains at all) keeps its meaning |
+| `Link_InfoRuntimeNotCoLinked` | owner list narrowed to `RSLRuntime RSLInfo` (FR-026); its mutation copies still prove it fails on a co-link of those two |
+| `Compiler_IncludeBoundary` (`tests/architecture/CMakeLists.txt`) | reads `libRSLCompile_obj`'s include directories (target renamed); its rules are unchanged (`public/` is under the compiler directory, already an allowed root) |
+| `PluginAbi_SingleCheckRoutine`, `PluginAbi_*` lists in `tests/plugins/checks/CMakeLists.txt` | `libshader_compiler` → `libRSLCompile` in LIBRARIES; in `PluginAbi_SingleCheckRoutine` it moves from OTHERS to REFERENCERS (it calls the quiet overload, O-11) |
+| `tests/plugins/checks/install_consumer/CMakeLists.txt` | `shader_compiler` → `RSLCompile` in the exported-target loop (and the alias still checked) |
+| `tests/unit/common/CMakeLists.txt` (`Common_StateOwnership`'s library loop) | `libshader_compiler` → `libRSLCompile` |
+| `PluginAbi_InstallList` | uniqueness of installed header names (FR-004) |
+| the ten white-box tests of `src/libshader/tests/CMakeLists.txt` (`test_libshader_compiler`, `_atmosphere_debug_builtins`, `_opcode_coverage`, `_gate_hardening`, `_illumination_emitter`, `_paramlist_emitter`, `_used_parameters_table`, `_used_parameters_gating`, `_call_sites`, `_compiler_table_drift`) | link `libRSLCompile_internal` instead of `libshader_compiler`; no assertion, threshold or reference changes |
+| `Shaders_BytesUnchanged` | unchanged, except `reference/macos/oshader_help.txt` gains the new option lines if O-4 is answered "update" (the one reference change, reviewed alone) |
+
+## Unchanged and required green (FR-030)
+
+`Shaders_BytesUnchanged` (hashes), `ShaderCompilerImmutability`, `LibShader_CompilerTableDrift`, `LibShader_OpcodeCoverage`,
+`LibShader_GateHardening`, `ShadeopAbi_Jit_*`, `SloinfoGoldenOutput`, `Sloinfo_Output137`, `LibShader_OshaderCliArgs`,
+`ShaderFormat_*`, the visual, parity and determinism suites and the `-slo` scenes, `-L architecture` (no allowlist line added).
+
+## Validation steps (not ctest entries)
+
+- No-JIT: `build-nojit` (research R18), targets of 043 then `ctest -L rslcompile`, macOS and Linux; after the re-sync with the
+  #16/#201 fix, the full JIT-off build.
+- Linux (Ubuntu 24.04, GCC 13, `-Werror`): the everyday run, `-L architecture`, `-L rslcompile`, `-L link`, once
+  `-L rslcompile-package`, the determinism sweep at `-j2`, by the coordinator's Linux procedure.

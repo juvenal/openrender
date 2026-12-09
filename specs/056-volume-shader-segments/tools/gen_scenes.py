@@ -20,6 +20,41 @@ sys.path.insert(0, os.path.join(HERE, "families"))
 import common  # noqa: E402
 import slab, reflection, transmission, transmissionprimitive, shadow, gather, incident, randomfog, glasssphere, atmosphere, csgfragment  # noqa: E402
 
+# Spec 054 (Q17, Phase 7): the probe scenes whose tests assert hand-computed pixel values pin the per-hit camera-hit shading, so that their values
+# and tolerances are unchanged when the default becomes "cells". The one line goes after `version`; every other byte is what this generator wrote before
+PIN_HITS_LINE = 'Option "shadingrate" "camerahits" ["hits"]'
+PIN_HITS = {
+    # Golden_atmosphere-fog-raytrace{,-slo}: bit-exact per-hit goldens
+    "atmosphere-fog-raytrace",
+    "atmosphere-fog-raytrace-slo",
+    "volume-csg-fragment-raytrace",
+    "volume-csg-fragment-raytrace-slo",
+    "volume-environment-raytrace-none-raytrace",
+    "volume-environment-raytrace-none-raytrace-slo",
+    "volume-environment-raytrace-raytrace",
+    "volume-environment-raytrace-raytrace-slo",
+    "volume-exterior-fog-reflection-none-raytrace",
+    "volume-exterior-fog-reflection-none-raytrace-slo",
+    "volume-exterior-fog-reflection-raytrace",
+    "volume-exterior-fog-reflection-raytrace-slo",
+    "volume-gather-none-raytrace",
+    "volume-gather-none-raytrace-slo",
+    "volume-gather-raytrace",
+    "volume-gather-raytrace-slo",
+    "volume-incident-opposite-raytrace",
+    "volume-incident-opposite-raytrace-slo",
+    "volume-miss-clipping-none-raytrace",
+    "volume-miss-clipping-none-raytrace-slo",
+    "volume-miss-clipping-raytrace",
+    "volume-miss-clipping-raytrace-slo",
+    "volume-primitive-hitmode-none-raytrace",
+    "volume-primitive-hitmode-none-raytrace-slo",
+    "volume-primitive-hitmode-raytrace",
+    "volume-primitive-hitmode-raytrace-slo",
+    "volume-random-fog-none-raytrace",
+    "volume-random-fog-raytrace",
+}
+
 FAMILIES = [slab, reflection, transmission, transmissionprimitive, shadow, gather, incident, randomfog, glasssphere, atmosphere, csgfragment]
 
 
@@ -40,6 +75,9 @@ def main():
     for s in scenes:
         path = os.path.join(out_dir, s.name + ".rib")
         text = common.rib_text(s)
+        if s.name in PIN_HITS:
+            assert "version 3.03\n" in text, s.name
+            text = text.replace("version 3.03\n", "version 3.03\n" + PIN_HITS_LINE + "\n", 1)
         old = open(path).read() if os.path.exists(path) else None
         if old != text:
             changed += 1

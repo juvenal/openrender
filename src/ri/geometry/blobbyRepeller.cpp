@@ -31,7 +31,8 @@
 #include <tiffio.h>
 
 #include "common/diagnostics.h"
-#include "renderer.h"
+#include "common/os.h"
+#include "geometryHost.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	blobbyBumpProfile
@@ -135,7 +136,8 @@ CBlobbyRepeller::CBlobbyRepeller(const char *fn, const float *toWorld, float a, 
         return;
     }
 
-    if (CRenderer::locateFile(resolved, fileName, CRenderer::texturePath) == FALSE) {
+    // Found as a texture is, through the Geometry host (GitHub #27)
+    if (geometryLocateTextureFile(resolved, fileName) == FALSE) {
         error(CODE_NOFILE, "Blobby: could not find the repeller's depth file \"%s\"; it will contribute nothing\n", fileName);
         return;
     }

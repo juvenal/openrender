@@ -69,8 +69,8 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiAreaLightSource` | `AreaLightSource` | 3.1 | Yes: the geometry in its block is the emitter (see [Area lights](/manual/reference/area-lights)) |
 | `RiIlluminate` | `Illuminate` | 3.1 | Yes |
 | `RiSurface`, `RiDisplacement`, `RiAtmosphere` | `Surface`, `Displacement`, `Atmosphere` | 3.1 | Yes |
-| `RiPattern` | `Pattern` | Extension | Yes: a pattern shader under a handle, whose `output` parameters feed the `reference` parameters of a later `Surface`, `Displacement`, `Bxdf` or `Pattern`; not inside `ObjectBegin` |
-| `RiBxdf` | `Bxdf` | Extension | Partial: the built-in materials `diffuse`, `plastic`, `conductor` and `dielectric`. Until an integrator that consumes closures is installed, an object governed by a `Bxdf` renders with the default surface, with one warning per name per frame |
+| `RiPattern` | `Pattern` | Extension | Yes: a pattern shader under a handle, whose `output` parameters feed the `reference` parameters of a later `Surface`, `Displacement`, `Bxdf` or `Pattern`; not inside `ObjectBegin` (see [Patterns and connected parameters](/manual/reference/patterns)) |
+| `RiBxdf` | `Bxdf` | Extension | Partial: the built-in materials `diffuse`, `plastic`, `conductor` and `dielectric`. Until an integrator that consumes closures is installed, an object governed by a `Bxdf` renders with the default surface, with one warning per name per frame (see [Closures, Bxdf and closuremode](/manual/reference/closures)) |
 | `RiInterior`, `RiExterior` | `Interior`, `Exterior` | 3.1 | Yes, for the rays shaders trace (see [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders)) |
 | `RiShadingRate` | `ShadingRate` | 3.1 | Yes |
 | `RiShadingInterpolation` | `ShadingInterpolation` | 3.1 | Yes, on every hider; on the raytrace hider it applies to what the camera sees, not to reflections |

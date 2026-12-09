@@ -90,4 +90,28 @@ add_test(NAME Display_RgbeBytes
 set_tests_properties(Display_RgbeBytes PROPERTIES
     TIMEOUT 60
     LABELS "image_input;unit"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:rgbe>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:rgbe>")
+
+# Spec 060, Phase 8 (T119): the tiled TIFF read (GitHub #256), the TIFF magic number for a name the table does not know (GitHub #265) and a failed read that
+# writes nothing.
+add_executable(test_image_input_tiled test_image_input_tiled.cpp)
+target_compile_features(test_image_input_tiled PRIVATE cxx_std_20)
+target_include_directories(test_image_input_tiled PRIVATE ${IMAGE_INPUT_INCLUDE_DIRS})
+target_link_libraries(test_image_input_tiled PRIVATE ribRender openrendercommon TIFF::TIFF)
+add_test(NAME ImageInput_TiledTiffRead COMMAND test_image_input_tiled)
+set_tests_properties(ImageInput_TiledTiffRead PROPERTIES TIMEOUT 120 LABELS "image_input;unit")
+
+add_executable(test_image_input_magic test_image_input_magic.cpp)
+target_compile_features(test_image_input_magic PRIVATE cxx_std_20)
+target_include_directories(test_image_input_magic PRIVATE ${IMAGE_INPUT_INCLUDE_DIRS})
+target_link_libraries(test_image_input_magic PRIVATE ribRender openrendercommon TIFF::TIFF PNG::PNG)
+add_test(NAME ImageInput_TiffMagicByContent COMMAND test_image_input_magic)
+set_tests_properties(ImageInput_TiffMagicByContent PROPERTIES TIMEOUT 60 LABELS "image_input;unit"
+    ENVIRONMENT "IMAGE_INPUT_FIXTURES_DIR=${IMAGE_INPUT_FIXTURES_DIR}")
+
+add_executable(test_texmake_failed_read test_texmake_failed_read.cpp)
+target_compile_features(test_texmake_failed_read PRIVATE cxx_std_20)
+target_link_libraries(test_texmake_failed_read PRIVATE TIFF::TIFF)
+add_dependencies(test_texmake_failed_read otexmake)
+add_test(NAME Texmake_FailedReadWritesNothing COMMAND test_texmake_failed_read $<TARGET_FILE:otexmake>)
+set_tests_properties(Texmake_FailedReadWritesNothing PROPERTIES TIMEOUT 120 LABELS "image_input;unit")

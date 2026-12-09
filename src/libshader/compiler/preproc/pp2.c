@@ -65,7 +65,6 @@
 /*									*/
 /************************************************************************/
 
-#include "logging.h"
 #include "pp.h"
 #include "ppext.h"
 #include <stdint.h>
@@ -290,7 +289,7 @@ char *docall(struct symtab *p, char *internal, char *internal_limit) {
     pbcstr(p->s_body);
 
     /* Allocate a place for the macro replacement */
-    if ((body = (char *)malloc((unsigned)MACROSIZE)) == NULL)
+    if ((body = (char *)ppMalloc((unsigned)MACROSIZE)) == NULL)
         out_of_memory();
 
     flags = (A_astring ? (0) : (GT_STR));
@@ -829,8 +828,6 @@ void dodefine(int mactype, int no_flag, const char *pragma_name) {
     if (getnstoken(GT_STR) == LETTER) {
         snprintf(name, sizeof(name), "%s", Token); /* Move name token to save buffer */
 
-        LOG_DEBUG("dodefine: <%s>", name);
-
         if (gettoken(GT_STR) == '(')
             pp = getparams(); /* Get list of param protos */
         else {
@@ -1000,7 +997,7 @@ char *esc_str(char *old, int c, char *limit) {
 void fbind(struct symtab **formals, const char *name, const char *value) {
     struct symtab *temp;
 
-    if ((temp = (struct symtab *)malloc(sizeof(struct symtab) +
+    if ((temp = (struct symtab *)ppMalloc(sizeof(struct symtab) +
                                         (unsigned)strlen(name))) == NULL) {
         out_of_memory();
     }
@@ -1008,7 +1005,7 @@ void fbind(struct symtab **formals, const char *name, const char *value) {
     *formals = temp;
     strcpy(temp->s_name, name);
 
-    if ((temp->s_body = (char *)malloc(strlen(value) + 1)) == NULL)
+    if ((temp->s_body = (char *)ppMalloc(strlen(value) + 1)) == NULL)
         out_of_memory();
 
     strcpy(temp->s_body, value);
@@ -1162,14 +1159,11 @@ struct symtab *lookup(const char *name, struct symtab **pe) {
     struct symtab *c;
     struct symtab *p;
 
-    LOG_DEBUG("lookup: %s - ", name);
-
     p = (struct symtab *)&Macros[hash(name) & (NUMBUCKETS - 1)];
     c = p->s_link;
 
     while (c != NULL) {
         if (strcmp(c->s_name, name) == EQUAL) {
-            LOG_DEBUG("found!");
 
             if (pe != NULL)
                 *pe = p;
@@ -1178,8 +1172,6 @@ struct symtab *lookup(const char *name, struct symtab **pe) {
         p = c;
         c = c->s_link;
     }
-
-    LOG_DEBUG("NOT found.");
 
     return (NULL); /* Didn't find it */
 }
@@ -1195,7 +1187,7 @@ struct symtab *lookup(const char *name, struct symtab **pe) {
 struct param *makeparam(const char *s, int f) {
     struct param *p;
 
-    p = (struct param *)malloc(sizeof(struct param) + strlen(s));
+    p = (struct param *)ppMalloc(sizeof(struct param) + strlen(s));
 
     if (p == NULL)
         out_of_memory();
@@ -1220,13 +1212,10 @@ struct ppdir *predef(const char *n, struct ppdir *table) {
     struct ppdir *p;
 
     for (name = n, p = table; p->pp_name != NULL; p++) {
-        LOG_DEBUG("predef: %s : %s", name, p->pp_name);
         if (strcmp(name, p->pp_name) == EQUAL) {
-            LOG_DEBUG("predef: found! %p", (void *)(uintptr_t)p->pp_func);
             return (p); /* Return table address */
         }
     }
-    LOG_DEBUG("predef: not found.");
     return (NULL);
 }
 
@@ -1242,13 +1231,13 @@ void sbind(const char *sym, const char *defn, struct param *params) {
     int i;
     struct symtab *p;
 
-    LOG_DEBUG("sbind: name <%s> with <%s>", sym, defn);
-
-    p = (struct symtab *)malloc(sizeof(struct symtab) +
+    p = (struct symtab *)ppMalloc(sizeof(struct symtab) +
                                 (unsigned)strlen(sym));
 
-    if ((p == NULL) ||
-        ((p->s_body = malloc((unsigned)strlen(defn) + 1)) == NULL)) {
+    if (p == NULL)
+        out_of_memory();
+    if ((p->s_body = ppMalloc((unsigned)strlen(defn) + 1)) == NULL) {
+        free(p); /* spec 043: the run ends here (out_of_memory does not return); the cell is not in the table yet */
         out_of_memory();
     }
 
@@ -1387,8 +1376,6 @@ void unparam(struct param *pp) {
 void unsbind(const char *sym) {
     struct symtab *p;
     struct symtab *s;
-
-    LOG_DEBUG("unsbind: %s", sym);
 
     if ((s = lookup(sym, &p)) == NULL)
         non_fatal("Symbol not defined", sym);

@@ -21,7 +21,7 @@ set(SI_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
     ${CMAKE_CURRENT_SOURCE_DIR})
 # ORENDERHOME is the source root, which has no .orenderrc, so no renderer default leaks into these sessions.
-set(SI_ENV "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(SI_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 set(SI_REFERENCE ${CMAKE_CURRENT_SOURCE_DIR}/reference)
 set(SI_WORK ${CMAKE_CURRENT_BINARY_DIR}/work)
 
@@ -95,4 +95,11 @@ add_dependencies(scene-interface-capture-baselines si_capture_scene_interface)
 si_executable(test_scene_interface_integrator_roundtrip test_integrator_roundtrip.cpp LIBS ribRender ribpreview)
 add_test(NAME RibOut_IntegratorRoundTrip COMMAND test_scene_interface_integrator_roundtrip)
 set_tests_properties(RibOut_IntegratorRoundTrip PROPERTIES TIMEOUT 120 LABELS "scene_interface" ENVIRONMENT "${SI_ENV}"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+# GitHub #284: the writer's ##CreationDate header is to the second; two writes that straddle a second differ in that one line.
+# Deterministic straddle (1.1 s apart) plus the helper the round-trip tests compare through (tests/support/ribTextCompare.h).
+si_executable(test_scene_interface_ribout_creationdate test_ribout_creationdate.cpp LIBS ribRender)
+add_test(NAME RibOut_CreationDateStraddle COMMAND test_scene_interface_ribout_creationdate)
+set_tests_properties(RibOut_CreationDateStraddle PROPERTIES TIMEOUT 120 LABELS "scene_interface" ENVIRONMENT "${SI_ENV}"
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

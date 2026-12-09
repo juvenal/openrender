@@ -5,6 +5,8 @@
 # which keeps the footprint, couples two padded pairs and is checked by the weaker `gain` bar; see
 # tests/convergence/README.md. Same geometry and light otherwise.
 version 3.03
+# spec 054 (the flip): pinned to per-hit camera hits: the convergence bars measure PixelSamples supersampling the per-hit shading
+Option "shadingrate" "camerahits" ["hits"]
 Option "sampling" "sampler" ["@SAMPLER@"]
 Option "sampling" "seed" [@SEED@]
 Option "shaderformat" "default" ["rslo"]

@@ -357,6 +357,7 @@ RI_BLOBBY,
 // Shade attributes
 EXTERN(RtToken)
 RI_SHADERFORMAT,
+    RI_CLOSUREMODE,
     RI_DIFFUSEHITMODE,
     RI_SPECULARHITMODE,
     RI_TRANSMISSIONHITMODE,
@@ -449,6 +450,10 @@ RI_SAMPLING, RI_SAMPLER, RI_SEED;
 // Area lights (spec 057): Option / Attribute "arealight" "samples" and "mode" (RI_MODE is shared)
 EXTERN(RtToken)
 RI_AREALIGHT, RI_SAMPLES;
+
+// Camera-hit shading (spec 054): Option "shadingrate" "camerahits" ["hits"|"cells"]
+EXTERN(RtToken)
+RI_SHADINGRATE_OPTION, RI_CAMERAHITS, RI_HITS, RI_CELLS;
 
 // Integrator (spec 030)
 EXTERN(RtToken)
@@ -606,6 +611,10 @@ EXTERN(RtVoid)
 RiIlluminate(RtLightHandle light, RtBoolean onoff),
     RiSurface(const char *name, ...),
     RiSurfaceV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]),
+    RiBxdf(RtToken name, RtToken handle, ...),
+    RiBxdfV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer params[]),
+    RiPattern(RtToken name, RtToken handle, ...),
+    RiPatternV(RtToken name, RtToken handle, RtInt n, RtToken tokens[], RtPointer params[]),
     RiAtmosphere(const char *name, ...),
     RiAtmosphereV(const char *name, RtInt n, RtToken tokens[], RtPointer params[]),
     RiInterior(const char *name, ...),

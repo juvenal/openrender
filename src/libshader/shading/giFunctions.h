@@ -103,13 +103,14 @@
     }                                             \
     plEnd();
 
-// Just check whether there's smtg between the end points
+// Just check whether there's smtg between the end points: t is the fraction of the samples that reached the end point
+// (traceTransmission's probe, GitHub #169)
 #define VISIBILITYEXPR_POST                       \
     if (numRays > 0) {                            \
         rays -= numRays;                          \
         traceTransmission(numRays, rays, TRUE);   \
         for (int i = numRays; i > 0; i--, rays++) \
-            *rays->res = rays->t < C_INFINITY;    \
+            *rays->res = rays->t;                 \
         expandFloat(res);                         \
     }                                             \
     plEnd();
@@ -406,7 +407,7 @@ DEFSHORTFUNC(Photonmap2, "photonmap", "c=Sp!", PHOTONMAP2EXPR_PRE, PHOTONMAP2EXP
 
 #define GATHERHEADEREXPR \
     plReady();           \
-    gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, drawVertex, drawCounts, code->callSite, (uint32_t)*samples);
+    gatherHeaderRay(rays, P, D, *sampleCone, dPdu, dPdv, *du, *dv, drawVertex, drawCounts, code->callSite, *samples > 0 ? (uint32_t)*samples : 0u);
 
 #define GATHERHEADEREXPR_UPDATE \
     dPdu += 3;                  \

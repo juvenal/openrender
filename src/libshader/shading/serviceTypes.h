@@ -163,7 +163,8 @@ namespace openrender::shading {
 
     // Where a getMatrix() request comes from (services 2.4.0). Shade: a shader running for a batch of points (the answer
     // Shading substitutes the executing object, shader and light into). Bind: a shader's bind-time init resolving the named space
-    // of a parameter default (GitHub #134); the implementer answers it with its raw named-system lookup and Shading takes it as is.
+    // of a parameter default (GitHub #134); the implementer answers it with its raw named-system lookup and, since 2.8.0, the second key of a
+    // system that moves (GitHub #285); Shading takes it as is at shutter open and blends the keys when it runs the init again for points at a time.
     enum class EMatrixPhase : uint8_t { Shade, Bind };
 
     struct MatrixRequest {
@@ -171,9 +172,12 @@ namespace openrender::shading {
             ObjectHandle object; // for "object"
             ShaderHandle shader; // the executing instance, for "shader"
             ShaderHandle light;  // the executing light, for "light"
-            float time;          // normalised shutter time; Shading passes 0 (no call site carries one) and the renderer ignores it
+            float time;          // unused: Shading passes 0 and interpolates the two keys of the answer itself (2.7.0)
             // Trailing and default-initialised (2.4.0), so every positional initialiser keeps its meaning
             EMatrixPhase phase = EMatrixPhase::Shade;
+            // 32 floats the implementer may write a synthesized shutter-close key into (from1 then to1, 2.7.0); valid as long as the answer.
+            // Null: the implementer answers no synthesized key
+            float *scratch = nullptr;
     };
 
     struct MatrixAnswer {
@@ -187,6 +191,11 @@ namespace openrender::shading {
             // is its inverse. Valid until the end of the shading call; never null when Found.
             const float *from = nullptr;
             const float *to = nullptr;
+            // The same two matrices at shutter close (2.7.0), when the system moves (an object, shader or light with transform motion, or any
+            // camera-attached-to-world system under camera motion); null otherwise (a Bind request answers it since 2.8.0, except for "object" and "light"). `from`/`to` are the
+            // shutter-open key. Shading blends the keys per point: from(t) = from * (1 - t) + from1 * t, to(t) its inverse
+            const float *from1 = nullptr;
+            const float *to1 = nullptr;
     };
 
 } // namespace openrender::shading

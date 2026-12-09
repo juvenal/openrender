@@ -701,6 +701,23 @@ exit 0
 stdout:
 surface "occlusion_probe"
 stderr:
+### rslo painted_grey
+exit 0
+stdout:
+surface "painted_grey"
+	"Ka" "uniform float"
+		Default value: 1 
+	"Kd" "uniform float"
+		Default value: 0.5 
+	"Ks" "uniform float"
+		Default value: 0.5 
+	"roughness" "uniform float"
+		Default value: 0.1 
+	"specularcolor" "uniform color"
+		Default value: [1 1 1] 
+	"texturename" "uniform string"
+		Default value: "" 
+stderr:
 ### rslo paintedmatte
 exit 0
 stdout:

@@ -111,6 +111,7 @@ if(OPENRENDER_HAVE_LLVM)
     # Enabled in Phase 8
     or033_test(ShaderMetadata_Shipped
         COMMAND $<TARGET_FILE:test_shading_system_metadata_shipped> ${CMAKE_BINARY_DIR}/shaders ${CMAKE_SOURCE_DIR}/tests/shaders/references/sloinfo137 rslo,slo
+            ${OPENRENDER_PROBE_SHADER_DIR}
         LABELS "libshader;shading_system")
 else()
     # Enabled in Phase 5 (JIT-less trees)
@@ -156,5 +157,84 @@ if(TARGET state_only_sources AND OPENRENDER_HAVE_LLVM)
         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:test_shading_system_bind_unknown_space> -DMODES=rslo,slo
                 -P ${CMAKE_SOURCE_DIR}/tests/shading_contract/check_all_modes.cmake)
     set_tests_properties(ShadingSystem_BindUnknownSpace PROPERTIES TIMEOUT 300 LABELS "shading_system"
+        ENVIRONMENT "SHADING_CONTRACT_SHADERS=${SHADING_SYSTEM_SHADER_DIR}")
+endif()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# ShadingSystem_RsloCallSiteLast (GitHub #268, #173): the .rslo loader must not write a stochastic instruction's call-site operand
+# past the end of the argument array (onto the first constants) when that instruction is the last one that takes operands.
+# Interpreter only, so no JIT is needed.
+# ---------------------------------------------------------------------------------------------------------------------------------
+if(TARGET state_only_sources)
+    file(MAKE_DIRECTORY ${SHADING_SYSTEM_SHADER_DIR})
+    set(_callsite_outputs "")
+    foreach(_sh ss_last_texture ss_last_random ss_last_gi ss_string_array)
+        add_custom_command(
+            OUTPUT ${SHADING_SYSTEM_SHADER_DIR}/${_sh}.rslo
+            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl
+                    -DOUT=${SHADING_SYSTEM_SHADER_DIR}/${_sh}.rslo -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes
+                    -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            WORKING_DIRECTORY ${SHADING_SYSTEM_SHADER_DIR}
+            COMMENT ""
+            VERBATIM)
+        list(APPEND _callsite_outputs ${SHADING_SYSTEM_SHADER_DIR}/${_sh}.rslo)
+    endforeach()
+    add_custom_target(shading_system_callsite_shaders DEPENDS ${_callsite_outputs})
+    add_system_test_exe(test_shading_system_rslo_callsite_last test_rslo_callsite_last.cpp)
+    add_dependencies(test_shading_system_rslo_callsite_last shading_system_callsite_shaders)
+    add_test(NAME ShadingSystem_RsloCallSiteLast COMMAND $<TARGET_FILE:test_shading_system_rslo_callsite_last>)
+    set_tests_properties(ShadingSystem_RsloCallSiteLast PROPERTIES TIMEOUT 120 LABELS "shading_system"
+        ENVIRONMENT "SHADING_CONTRACT_SHADERS=${SHADING_SYSTEM_SHADER_DIR};SHADING_SYSTEM_FIXTURES=${CMAKE_BINARY_DIR}/tests/shaderformat/fixtures")
+endif()
+
+# ShadingSystem_RsloStringArrayDefault (GitHub #268, the same loader): the initializer of a string array parameter must store its
+# strings whether or not a float array parameter came before it.
+if(TARGET state_only_sources)
+    add_system_test_exe(test_shading_system_rslo_string_array_default test_rslo_string_array_default.cpp)
+    add_dependencies(test_shading_system_rslo_string_array_default shading_system_callsite_shaders)
+    add_test(NAME ShadingSystem_RsloStringArrayDefault COMMAND $<TARGET_FILE:test_shading_system_rslo_string_array_default>)
+    set_tests_properties(ShadingSystem_RsloStringArrayDefault PROPERTIES TIMEOUT 120 LABELS "shading_system"
+        ENVIRONMENT "SHADING_CONTRACT_SHADERS=${SHADING_SYSTEM_SHADER_DIR};SHADING_SYSTEM_FIXTURES=${CMAKE_BINARY_DIR}/tests/shaderformat/fixtures")
+endif()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Shading_TimeGlobalsLoaders (spec 060, Phase 7, T105): CShader::timeGlobals as the .rslo and .slo loaders fill it, and the rule for a module without the node.
+# ---------------------------------------------------------------------------------------------------------------------------------
+if(TARGET state_only_sources)
+    file(MAKE_DIRECTORY ${SHADING_SYSTEM_SHADER_DIR})
+    set(_tg_outputs "")
+    foreach(_sh tg_plain tg_shadow_only tg_environment_only tg_transmission_only tg_visibility_only tg_reads_time tg_reads_dtime tg_reads_dpdtime tg_reads_time_and_shadow)
+        foreach(_fmt rslo slo)
+            if(_fmt STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+                continue()
+            endif()
+            set(_jit_arg "")
+            if(_fmt STREQUAL "slo")
+                set(_jit_arg -DJIT=ON)
+            endif()
+            add_custom_command(
+                OUTPUT ${SHADING_SYSTEM_SHADER_DIR}/${_sh}.${_fmt}
+                COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl
+                        -DOUT=${SHADING_SYSTEM_SHADER_DIR}/${_sh}.${_fmt} -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes ${_jit_arg}
+                        -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+                DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+                WORKING_DIRECTORY ${SHADING_SYSTEM_SHADER_DIR}
+                COMMENT ""
+                VERBATIM)
+            list(APPEND _tg_outputs ${SHADING_SYSTEM_SHADER_DIR}/${_sh}.${_fmt})
+        endforeach()
+    endforeach()
+    add_custom_target(shading_system_time_globals_shaders DEPENDS ${_tg_outputs})
+    add_system_test_exe(test_shading_system_time_globals_loaders test_time_globals_loaders.cpp)
+    add_dependencies(test_shading_system_time_globals_loaders shading_system_time_globals_shaders)
+    set(_tg_modes rslo)
+    if(OPENRENDER_HAVE_LLVM)
+        set(_tg_modes rslo,slo)
+    endif()
+    add_test(NAME Shading_TimeGlobalsLoaders
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:test_shading_system_time_globals_loaders> -DMODES=${_tg_modes}
+                -P ${CMAKE_SOURCE_DIR}/tests/shading_contract/check_all_modes.cmake)
+    set_tests_properties(Shading_TimeGlobalsLoaders PROPERTIES TIMEOUT 300 LABELS "shading_system;libshader"
         ENVIRONMENT "SHADING_CONTRACT_SHADERS=${SHADING_SYSTEM_SHADER_DIR}")
 endif()

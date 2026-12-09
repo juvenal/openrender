@@ -131,7 +131,7 @@ void CHider::sampleEmitters(CShadingContext &, const CShaderGroupRefTarget *ligh
             mulvf(vary[VARIABLE_NG], -1);
         if (up & PARAMETER_N) {
             movvv(vary[VARIABLE_N], vary[VARIABLE_NG]);
-            if (dotvv(vary[VARIABLE_N], vary[VARIABLE_N]) < C_EPSILON * C_EPSILON)
+            if (isZerovf(vary[VARIABLE_N]))
                 initv(vary[VARIABLE_N], 0.0f, 1.0f, 0.0f);
         }
         pdfA[i] = s.pdfA;

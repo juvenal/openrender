@@ -73,13 +73,18 @@ date in the footer, not carried forward.
   default for the ray-trace hider too, opt-out via
   `Attribute "trace" "int displacements" [0]`.
 
-- [ ] **Spectral Colors** — **parsed and discarded.** `RiColorSamples`
-  validates `N`, stores `nColorComps` and the two conversion matrices on
-  `COptions` (`rendererContext.cpp:1407`), and `CRenderer` copies
-  `nColorComps` at `beginFrame` (`renderer.cpp:401`). Nothing else in the
-  renderer or the shading engine reads it: color is three components
-  throughout. The statement is accepted silently, so a scene using it renders
-  as if it had not — worth a diagnostic it does not currently emit.
+- [ ] **Spectral Colors** — **converted to RGB on entry, not carried.**
+  `RiColorSamples` validates `N` and stores `nColorComps` and the two
+  conversion matrices on `COptions` (`rendererContext.cpp:1678`); `CRenderer`
+  copies them at `beginFrame` (`renderer.cpp:237`). Since GitHub #269 `nRGB`
+  (n by 3, RISpec 3.2) converts the n-sample `Color` and `Opacity`
+  (`COptions::convertColor`), and the RIB `Color`/`Opacity` statements and the
+  RIB writer carry n floats, n being the `ColorSamples` count of the frame
+  (tracked in `ri.cpp`, restored by `FrameEnd`). `RGBn` (3 by n) is stored and
+  still never read, `CRenderer::nColorComps/toRGB/fromRGB` are read by nothing,
+  and `Cs` and other colour primitive variables are still three floats
+  whatever n is: color is three components throughout the renderer, as the
+  spec allows an implementation without the capability to do.
 
 - [x] **Volume Shading** — `RiAtmosphere`, `RiInterior` and `RiExterior` all
   execute (spec 056, 2026-11-10; the earlier "parsed, stored and never
@@ -224,6 +229,10 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   [SUBDIVISION_SURFACES.md](SUBDIVISION_SURFACES.md) and the manual's
   *Subdivision Surfaces*.
 
+- [~] **`ShadingInterpolation "constant"` (§4.2.8).** Implemented for reyes and zbuffer (GitHub #204: a pixel of a micropolygon takes the colour, opacity and extra samples of
+  its first corner) and, since spec 054, for the camera hits of the raytrace hider that are cell-shaded (`Option "shadingrate" "string camerahits" ["cells"]`: the same corner). **Known deviation:**
+  the hits that cannot be cell-shaded (implicit surfaces, DSO objects, a hit outside the grids REYES keeps) and every camera hit under the legacy `hits` value are shaded per hit, where `"constant"` has
+  no effect; the zbuffer hider shades at time 0 in every frame (RISpec 3.2 section 6: no motion blur).
 - [x] **Imager shaders (`RiImager`).** All seven spec variables, thread-safe,
   and in the spec's pipeline order (Exposure → Imager → Quantize). See
   [OSHADER_UPDATES.md](OSHADER_UPDATES.md) and
@@ -236,6 +245,16 @@ Not §1.1.2 capabilities. Each is a specific statement, parameter or primitive.
   as a gap. See [HIDER_PARITY.md](HIDER_PARITY.md).
 
 ---
+
+- [~] **`illuminance` in volume shaders and the volume and light masks of the lighting builtins (spec 059; extensions beyond RISpec 3.2).**
+  §12.3 defines `illuminance` for surface shaders and §15.6 ties `ambient`, `diffuse`, `specular`, `phong`, `clearlighting` and `lightsource` to a
+  surface's `illuminance`; neither says a volume shader may use them. openRender accepts `illuminance` in `Interior`, `Exterior` and `Atmosphere`
+  shaders and the six builtins in volume shaders (the masks are the fourth argument of `addBuiltInFunction` in `src/libshader/compiler/rslo.cpp`), running the lights of the surface
+  the volume belongs to (CLAUDE.md gotcha 48; `LightGlobals_volume-*`). An Interior or Exterior step has `N` = 0, so a cone form below pi/2 selects no
+  light there (`illuminance(P)` is the form to use); an Atmosphere has the surface's `N`. `Du`, `Dv` and `Deriv` are accepted in light shaders as well
+  (§15.1 states no restriction). Not RISpec: a program written to the specification alone never reaches these, and one that uses them is not portable.
+  The category rule of §13.3 (a category selects, a leading `-` excludes) is now applied by the interpreter's 6-operand `illuminance` as well, and a light's
+  `Ol` is opaque by default and per light (§12.2, table 12.1). Not diagnosed: a use of `L`, `Cl` or `Ol` outside a block (GitHub #271).
 
 ## How to re-check this file
 
@@ -254,4 +273,4 @@ line that decides it, so the check is mechanical:
 Last verified against the source: **2026-08-29** (branch
 `015-blobby-implicit-surfaces`); the Volume Shading entry **2026-11-10**
 (branch `056-volume-shader-segments`); the Area Light Sources entry
-**2026-11-21** (branch `057-area-light-geometry`).
+**2026-11-21** (branch `057-area-light-geometry`); the volume `illuminance` entry **2026-11-29** (branch `059-light-globals-in-blocks`).

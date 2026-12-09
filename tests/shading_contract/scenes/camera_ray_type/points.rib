@@ -1,0 +1,16 @@
+##RenderMan RIB-Structure 1.0
+# Spec 058 (#267) matrix scene: points. The hider, ShadingRate, camerahits, shader format, thread count and the procedural search path
+# are set in process by case_camera_ray_type.cpp around this archive; the scene is 16 x 16, one sample per pixel, shipped shaders only.
+version 3.03
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Format 16 16 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  AttributeBegin
+  Surface "matte"
+    Points "P" [-0.5 -0.5 0  0.5 -0.5 0  0.5 0.5 0  -0.5 0.5 0  0 0 0] "constantwidth" [0.6]
+  AttributeEnd
+WorldEnd

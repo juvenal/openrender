@@ -73,6 +73,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // Forward definitions
 class CSymbol;            // CSymbol class
@@ -81,6 +82,18 @@ class CParameter;         // CParameter class
 class CFunction;          // CFunction class
 class CFunctionPrototype; // A function prototype
 class CScriptContext;     // The main shader context. Holds everything
+
+namespace rslcapi {
+    class IDiagSink;    // api/diagnostics.h
+    struct SShaderFacts; // api/metadata.h
+}
+
+// Thrown by CScriptContext::fatal() (spec 043, FR-019): the compile is over, no object exists, and the caller's next compile
+// starts clean. It replaces the exit(-1) the compiler used to end the process with. Carries nothing: the diagnostic was recorded.
+struct CCompileAbort {};
+
+// The lexer's fatal error (flex's YY_FATAL_ERROR is overridden to call this): records a diagnostic and throws CCompileAbort.
+[[noreturn]] void rslcLexFatal(const char *message);
 
 // Bit position definitions for the settings field of the CScriptContext
 constexpr int COMPILER_SUPPRESS_WARNINGS = 1;
@@ -217,6 +230,18 @@ class CParameter : public CVariable {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CScopedGlobalRead
+// Description			:	A reference, made inside a user function, to a global built-in variable that is valid
+//							only in some shader types (L, Cl, Ol, ...), or to an extern that stands for one.
+//							The shader type is not known while a function defined before the shader body is
+//							parsed, so the reference is recorded on the function and checked when the function is
+//							inlined (CFuncallExpression::getCode).
+struct CScopedGlobalRead {
+        std::string name;
+        CSourceLocation where;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CFunction
 // Description			:	This class holds the code and the environment belonging to a user defined function
 // Comments				:	The function class holds a list of parameters to itself,
@@ -256,6 +281,12 @@ class CFunction : public CSymbol {
         CList<CFunction *> *functions;   // List of functions
         char *funcName;                  // Name of the function
         CFunction *parent;               // Parent function (in static scope)
+
+        // References to scope-restricted globals made while the shader type was not known yet (see
+        // CScopedGlobalRead), and whether they were checked already (a function is checked once, at its
+        // first inlining)
+        std::vector<CScopedGlobalRead> scopedReads;
+        bool scopedReadsChecked = false;
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -314,6 +345,8 @@ class CScriptContext {
         CFunctionPrototype *addBuiltInFunction(const char *, const char *, int, int nonuniform = FALSE);
         void addGlobalVariable(const char *, int, int);
         int compile(FILE *, char *outName = nullptr); // All mighty compile function
+        void construct(int settings);                 // The constructor's work (a failure there releases what was built: destroyMembers)
+        void destroyMembers();                        // The destructor's work, null-safe
 
         // The following two functions are
         // used to search the context for a function
@@ -335,20 +368,40 @@ class CScriptContext {
 
         CFunction *popFunction(); // Pop the topmost function in the function stack
 
-        void uniformParameters();        // Make all the parameters uniform
-        void restoreParameters();        // Restore all the parameters to their original types
-        void generateCode(const char *); // Prints the generated code into a stream
+        void uniformParameters();                 // Make all the parameters uniform
+        void restoreParameters();                 // Restore all the parameters to their original types
+        void generateCode(const char *);          // Prints the generated code into a file (nothing is created when the compile has errors)
+        void generateCode(FILE *);                // Prints the generated code into a stream the caller owns (ignored when emitJIT: the IR is retained)
+        int compileToStream(FILE *in, FILE *out); // compile(), writing the .rslo text to `out`; FALSE (nothing written) on errors
+        bool prepareCode();                       // The checks and the variable collection that precede the output; false when the compile has errors
+        void writeCode(FILE *out);                // The output proper (generateCode's second half)
 
         void enumerateDso(const char *); // Find a DSO and add it into the library
 
-        void error(const char *, ...);              // Compiler error
-        void warning(const char *, ...);            // Compiler warning
-        [[noreturn]] void fatal(const char *, ...); // Fatal compiler error
-        void fatalbailout();                        // Fatal compiler error, standard error message
+        void error(const char *, ...);                            // Compiler error
+        void errorAt(const CSourceLocation &, const char *, ...); // Compiler error at a recorded position (not the lexer's)
+        void warningAt(const CSourceLocation &, const char *, ...); // Compiler warning at a recorded position (spec 060, FR-020)
+        void warning(const char *, ...);                          // Compiler warning
+        [[noreturn]] void fatal(const char *, ...);               // Fatal compiler error: records the diagnostic and throws CCompileAbort
+        [[noreturn]] void fatalbailout();                         // Fatal compiler error, standard error message
+
+        // The same with the diagnostic category named (OrRslcCategory: OR_RSLC_CATEGORY_SYNTAX for the lexer and parser, ...IO for
+        // a file that cannot be written); error() and warning() are the semantic ones.
+        void errorCat(int category, const char *, ...);
+        void warningCat(int category, const char *, ...);
 
         void desire(int); // Desire a particular type
         int undesire();   // Return back to the previous desired type
         int desired();    // Return the desired type
+
+        // Where diagnostics go (spec 043). nullptr is the legacy sink, which prints each record as the compiler always did, so every
+        // internal user keeps its output; the API installs a collector.
+        rslcapi::IDiagSink *diagSink = nullptr;
+        // FR-032: the preprocessor reported an error. The source is still parsed (every diagnostic is produced) but no object is written.
+        bool suppressObject = false;
+        // Record the IR pass trace (OR_RSLC_FLAG_DUMP_IR); the OPENRENDER_DUMP_IR environment variable still turns it on until
+        // Phase 3 removes the environment read.
+        bool dumpIR = false;
 
         int compileError;       // The number of compiler errors
         int compileWarning;     // The number of compiler warnings
@@ -377,6 +430,9 @@ class CScriptContext {
         // (formerly "passNo == 0") that populates the variables list before
         // code is emitted.  false during actual code emission.
         bool collectingVariables;
+        // The number of illuminance bodies the code being generated is inside (spec 060, FR-021): incremented by CIlluminationLoop::getCode around its body. Functions are
+        // inlined at their call sites, so the depth follows calls: a function called only inside illuminance is always at depth 1 or more
+        int illuminanceDepth = 0;
         int lineNo;          // The current line no
         int statementLineNo; // The line number we started parsing
         char *sourceFile;    // The current source file
@@ -400,10 +456,12 @@ class CScriptContext {
         CList<CList<CExpression *> *> *actualParameterStack;
         CList<CExpression *> *actualParameters;
 
-        int requiredShaderContext; // This holds the shader types that the code expects
-                                   // For example, is the code has an illuminate statement, the
-                                   // SLC_LIGHT_SOURCE field will be on
-                                   // Compilation flags
+        // The positions of the light constructs' keywords, recorded by the grammar's start rules and read by
+        // the node that is built at the end of the construct (spec 059)
+        std::vector<CSourceLocation> constructLocations;
+        int markConstructLocation();             // Record the lexer's position, return its index
+        CSourceLocation currentLocation() const; // The lexer's position now
+        const CSourceLocation &constructLocation(int i) const { return constructLocations[i]; }
 
         // Maps each global built-in variable name to the bitmask of shader types
         // in which it is valid (SLC_SURFACE, SLC_LIGHT, etc.).  Zero means valid
@@ -414,6 +472,10 @@ class CScriptContext {
         // the optimized IRModule in lastCompiledModule so the caller can emit .slo.
         bool emitJIT = false;
         std::unique_ptr<IRModule> lastCompiledModule; // populated when emitJIT == true
+
+        // Spec 043 (FR-022): when set, writeCode() records the shader's parameters here at the moment it prints the .rslo "#!parameters:" section, the
+        // state both formats describe (a later pass makes the parameters uniform and restores them, so the facts are not read from the finished context).
+        rslcapi::SShaderFacts *factsOut = nullptr;
 };
 
 // thread_local: each compiler thread owns its own context pointer.
@@ -421,5 +483,12 @@ class CScriptContext {
 // CScriptContext::compile().
 extern thread_local CScriptContext *rslo;
 extern void addDSO(char *, char *);
+
+// The names of the shader types in the messages of the construct, global and builtin checks (spec 059):
+// shaderTypeName(SLC_DISPLACEMENT) is "displacement"; shaderTypeWithArticle() is "a displacement" or "an imager";
+// shaderMaskText(SLC_SURFACE | SLC_VOLUME) is "surface and volume" (a list reads "a, b and c").
+const char *shaderTypeName(int shaderType);
+std::string shaderTypeWithArticle(int shaderType);
+std::string shaderMaskText(int mask);
 
 #endif

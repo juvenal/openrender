@@ -2,12 +2,14 @@
 # compiler's output for every shipped shader, and its command-line surface, do not change while the compiler
 # stops borrowing the shading engine's tables.
 #
-#   cmake -DMODE=compare|capture|capture-differences -DSHADER_DIR=<build/shaders> -DPROBE_DIR=<dir of probe.rslo>
+#   cmake -DMODE=compare|capture|capture-differences -DSHADER_DIR=<build/shaders> [-DTEST_SHADER_DIR=<build/tests/shaders/probes>]
+#         -DPROBE_DIR=<dir of probe.rslo>
 #         -DOSHADER=<oshader> -DWITH_SLO=ON|OFF -DREFERENCE_ROOT=<src/libshader/tests/reference> -DPLATFORM=macos|linux
 #         -DWORK=<scratch dir> [-DRECAPTURE=ON] -P check_shaders_bytes.cmake
 #
 # What is compared, with reference/<platform>/shaders.sha256 and oshader_help.txt:
-#   * the sha256 of the .rslo of every shipped shader in SHADER_DIR, and (WITH_SLO, i.e. OPENRENDER_ENABLE_JIT)
+#   * the sha256 of the .rslo of every shader in SHADER_DIR and TEST_SHADER_DIR (the test-only shaders, moved out of
+#     shaders/ by GitHub #290: the manifest still covers all 138, named by file name only), and (WITH_SLO, i.e. OPENRENDER_ENABLE_JIT)
 #     of every .slo; plus the .rslo of probe.sl and probe_two.sl (tests/plugins/shadeop), whose operands are
 #     built by the plug-in tests;
 #   * the text and the exit status of `oshader` with no argument, `oshader --help` and `oshader <missing file>`.
@@ -24,10 +26,21 @@ endif()
 # --- compute ---
 set(_lines "")
 file(GLOB _rslo "${SHADER_DIR}/*.rslo")
+if(TEST_SHADER_DIR)
+    file(GLOB _test_rslo "${TEST_SHADER_DIR}/*.rslo")
+    if(NOT _test_rslo)
+        message(FATAL_ERROR "no .rslo in ${TEST_SHADER_DIR}: build the tree first")
+    endif()
+    list(APPEND _rslo ${_test_rslo})
+endif()
 list(SORT _rslo)
 set(_files ${_rslo})
 if(WITH_SLO)
     file(GLOB _slo "${SHADER_DIR}/*.slo")
+    if(TEST_SHADER_DIR)
+        file(GLOB _test_slo "${TEST_SHADER_DIR}/*.slo")
+        list(APPEND _slo ${_test_slo})
+    endif()
     list(SORT _slo)
     list(APPEND _files ${_slo})
 endif()

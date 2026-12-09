@@ -1,0 +1,11 @@
+##RenderMan RIB
+# spec 059 T020: the imager probe over an empty 8x4 frame (no geometry: every pixel is background).
+Display "##OUTPUT##" "file" "rgb"
+Format 8 4 1
+PixelSamples 1 1
+ShadingRate 1
+Quantize "rgba" 0 0 0 0
+Imager "du_imager_control"
+Projection "perspective" "fov" 45
+WorldBegin
+WorldEnd

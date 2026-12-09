@@ -62,7 +62,7 @@ varying	vector	temporary_11
 	vuvector  temporary_5 darkwood
 	mix	("v=vvf")  Ci temporary_0 temporary_5 r
 	movevv  Oi Os
-	mulvv  temporary_5 Oi Ci
+	mulvv  temporary_5 Os Ci
 	vfromf  temporary_9 Ka
 	vuvector  temporary_8 temporary_9
 	ambient	("c=")  temporary_10

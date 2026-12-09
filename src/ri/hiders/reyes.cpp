@@ -32,6 +32,7 @@
 #include "reyes.h"
 #include "reyesLensBounds.h"
 #include "state/frameParams.h"
+#include "state/frameShadingTime.h"
 
 #include <algorithm>
 #include <climits>
@@ -122,6 +123,7 @@
 // Some static variables for the CReyes class
 int CReyes::extraPrimitiveFlags;
 int CReyes::numVertexSamples;
+bool CReyes::strataFrame = false;
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CReyes::CBucket
@@ -182,6 +184,25 @@ CReyes::CReyes(int thread, const CHiderPeers &peerGroup) : CHider(thread), peers
     numGridsShaded = 0;
     numGridsCreated = 0;
     numVerticesCreated = 0;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
+// Method				:	prepareToRender
+// Description			:	Size the vertex records for the frame's time strata
+// Return Value			:	-
+// Comments				:	Spec 054, Phase 5. Called once per frame on the main thread, after the frame's "static for shading" value is installed and before
+//							any render thread starts or any grid exists. A frame that is not static for shading, with cells, on a rasterizer that shades over the
+//							shutter, keeps 15 inner strata of Ci, Oi and extra samples after the two stages of every vertex (stage 0 is t = 0, stage 1 is t = 1: the
+//							17 strata are those two and the 15 between); every other frame keeps the record the constructor sized, byte for byte.
+void CReyes::prepareToRender() {
+    strataFrame = shadesOverShutter() && (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && openrender::frameParams().cameraHits == CameraHitShading::Cells &&
+                  !openrender::frameShadingTime().staticForShading;
+
+    const int stage = CRenderer::numExtraSamples + 10;
+    numVertexSamples = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) ? stage * 2 : stage;
+    if (strataFrame)
+        numVertexSamples += (openrender::kFrameTimeStrata - 1) * (CRenderer::numExtraSamples + 6);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -531,9 +552,10 @@ void CReyes::skip() {
 // Method				:	inFrustum
 // Description			:	IDicer: is the camera-space box in the frustrum?
 // Return Value			:	TRUE if it may be visible
-// Comments				:	Out of line so the reference to CRenderer::inFrustrum stays in this file
+// Comments				:	Geometry's inFrustum over the frame's plane equations (spec 054, plan Q18): the same expression
+//							as CRenderer::inFrustrum, so the reference to the renderer core is gone from this file
 int CReyes::inFrustum(const float *bmin, const float *bmax) {
-    return CRenderer::inFrustrum(bmin, bmax);
+    return ::inFrustum(geometryFrame(), bmin, bmax);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -777,7 +799,7 @@ void CReyes::snapGrid(CRasterGrid *grid, int moving) {
                 time[t] = (float)sample;
             }
 
-            shadeSurface(object, count, 1, SHADING_0D, (sample ? PARAMETER_END_SAMPLE : PARAMETER_BEGIN_SAMPLE) | PARAMETER_P, TRUE);
+            shadeSurface(object, count, 1, SHADING_0D, (sample ? PARAMETER_END_SAMPLE : PARAMETER_BEGIN_SAMPLE) | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
             camera2samples(count, varying[VARIABLE_P]);
             memcpy(points + first * 3, varying[VARIABLE_P], count * 3 * sizeof(float));
         }
@@ -819,6 +841,9 @@ void CReyes::applySnaps(const CRasterGrid *grid, float *P, int sample) {
 // Return Value			:	-
 // Comments				:
 void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
+    // The flags shading decides (RASTER_TRANSPARENT, RASTER_MATTE, RASTER_LOD): published with the RASTER_UNSHADED clear, never one by one (GitHub #112)
+    int shadedBits = 0;
+
 
     // Make sure we shade a grid only once
     if (Ponly == FALSE) {
@@ -857,7 +882,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             varying[VARIABLE_CONSTANTWIDTH][0] = -C_INFINITY;
 
             // Shade the points
-            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE);
+            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
 
             // Figure out the size of the ribbon
             sizeArray = varying[VARIABLE_WIDTH];
@@ -894,7 +919,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             numGridsShaded++;
 
             // Shade the points
-            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
 
             // Copy the point samples
             copySamples(numPoints, varying, grid->vertices, 0);
@@ -902,16 +927,16 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Check if we're opaque
             for (Oi = varying[VARIABLE_OI], i = numPoints; i > 0; i--, Oi += 3) {
                 if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
-                    grid->flags |= RASTER_TRANSPARENT;
+                    shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
             }
 
             // We require matte and LOD flagged grids to have been shaded / displaced
             if (attributes->flags & ATTRIBUTES_FLAGS_MATTE)
-                grid->flags |= RASTER_MATTE;
+                shadedBits |= RASTER_MATTE;
             if (attributes->flags & ATTRIBUTES_FLAGS_LOD)
-                grid->flags |= RASTER_LOD;
+                shadedBits |= RASTER_LOD;
         }
 
         // Do we have motion ?
@@ -923,7 +948,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
                 varying[VARIABLE_CONSTANTWIDTH][0] = -C_INFINITY;
 
                 // Shade the points
-                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
+                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE, libshader::BatchOrigin::Displacement);
 
                 // Figure out the size of the points
                 sizeArray = varying[VARIABLE_WIDTH];
@@ -955,7 +980,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else {
                 // Shade the points
-                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
 
                 // Copy the point samples
                 copySamples(numPoints, varying, grid->vertices, 1);
@@ -966,16 +991,12 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         assert(grid->dim == SHADING_2D_GRID);
 
         // This is a 2 dimensional surface
-        int i, j;
         int k;
         float **varying = context.currentShadingState->varying;
         CSurface *object = (CSurface *)(grid->object);
         const CAttributes *attributes = object->attributes;
         const int udiv = grid->udiv;
         const int vdiv = grid->vdiv;
-        float *u;
-        float *v;
-        float *time;
         float *Oi;
 
         const int numVertices = (udiv + 1) * (vdiv + 1); // The number of vertices to shade
@@ -987,56 +1008,47 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         if (Ponly && grid->numSnaps > 0)
             snapGrid(grid, (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving());
 
-        // Shade the points in the patch
-        u = varying[VARIABLE_U];
-        v = varying[VARIABLE_V];
-        time = varying[VARIABLE_TIME];
-
-        // Shade the minimum grid
-        for (j = 0; j <= vdiv; j++) {
-            const float cv = gridParam(grid->vmin, grid->vmax, vdiv, j);
-            for (i = 0; i <= udiv; i++) {
-                *u++ = gridParam(grid->umin, grid->umax, udiv, i);
-                *v++ = cv;
-                *time++ = 0;
-            }
-        }
-
+        // Shade the points in the patch: the vertex parameters and the shading are CHider::shadeGridVertices (spec 054), shared with the
+        // raytrace cell shader; the stores and the call are the ones this function made inline before
         if (Ponly) {
 
-            // Set the flags
-            if (attributes->flags & ATTRIBUTES_FLAGS_DOUBLE_SIDED) {
-                grid->flags = RASTER_DRAW_FRONT | RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
-            }
-            else {
-                if (attributes->flags & ATTRIBUTES_FLAGS_INSIDE) { // Flip
-                    grid->flags = RASTER_DRAW_FRONT | RASTER_UNSHADED | extraPrimitiveFlags;
+            // The flags and the coverage mask are set between the parameters being written and the displacement, as before
+            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE, [&]() {
+                // Set the flags
+                if (attributes->flags & ATTRIBUTES_FLAGS_DOUBLE_SIDED) {
+                    grid->flags = RASTER_DRAW_FRONT | RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
                 }
                 else {
-                    grid->flags = RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
+                    if (attributes->flags & ATTRIBUTES_FLAGS_INSIDE) { // Flip
+                        grid->flags = RASTER_DRAW_FRONT | RASTER_UNSHADED | extraPrimitiveFlags;
+                    }
+                    else {
+                        grid->flags = RASTER_DRAW_BACK | RASTER_UNSHADED | extraPrimitiveFlags;
+                    }
                 }
-            }
-            if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_HIDDEN)
-                grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_HIDDEN;
-            if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_BACKFACE)
-                grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_BACKFACE;
-            if (attributes->flags & ATTRIBUTES_FLAGS_CONSTANT_SHADING)
-                grid->flags |= RASTER_CONSTANT_SHADING;
+                if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_HIDDEN)
+                    grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_HIDDEN;
+                if (attributes->flags & ATTRIBUTES_FLAGS_SHADE_BACKFACE)
+                    grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_BACKFACE;
+                if (attributes->flags & ATTRIBUTES_FLAGS_CONSTANT_SHADING)
+                    grid->flags |= RASTER_CONSTANT_SHADING;
 
-            // Do we have motion blur ?
-            if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
-                grid->flags |= RASTER_MOVING;
+                // Do we have motion blur ? A grid of a frame that shades over the shutter always draws through the moving path, its positions equal at
+                // the two ends when it does not move (NQ4): its colour changes over the shutter even when it does not
+                if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
+                    grid->flags |= RASTER_MOVING;
+                else if (strataFrame)
+                    grid->flags |= RASTER_MOVING;
+                grid->hasStrata = strataFrame;
 
-            // Which micropolygons exist: the object's region (a spatial trim)
-            // decides from its undisplaced surface, so ask before displacing
-            if (object->region != NULL && grid->coverage == NULL) {
-                grid->coverage = new unsigned char[udiv * vdiv];
-                memset(grid->coverage, 1, udiv * vdiv);
-                object->regionCoverage(this, udiv, vdiv, varying[VARIABLE_U], varying[VARIABLE_V], grid->coverage);
-            }
-
-            // Displace the sucker
-            shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, TRUE);
+                // Which micropolygons exist: the object's region (a spatial trim)
+                // decides from its undisplaced surface, so ask before displacing
+                if (object->region != NULL && grid->coverage == NULL) {
+                    grid->coverage = new unsigned char[udiv * vdiv];
+                    memset(grid->coverage, 1, udiv * vdiv);
+                    object->regionCoverage(this, udiv, vdiv, varying[VARIABLE_U], varying[VARIABLE_V], grid->coverage);
+                }
+            });
 
             // Project the P into samples
             camera2samples(numVertices, varying[VARIABLE_P]);
@@ -1050,67 +1062,53 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             numGridsShaded++;
 
             // Shade the sucker
-            shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
 
-            // Project the P into samples
-            camera2samples(numVertices, varying[VARIABLE_P]);
-            applySnaps(grid, varying[VARIABLE_P], 0);
-
-            // Save the vertex data
+            // Save the vertex data. An output variable named P is the shader's P (camera space): the vertices' own P is
+            // the P-only pass's, so nothing here projects it (GitHub #230)
             copySamples(numVertices, varying, grid->vertices, 0);
 
             // Check the transparency
             Oi = varying[VARIABLE_OI];
             for (k = numVertices; k > 0; k--, Oi += 3) {
                 if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
-                    grid->flags |= RASTER_TRANSPARENT;
+                    shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
             }
 
             // We require matte and LOD flagged grids to have been shaded / displaced
             if (attributes->flags & ATTRIBUTES_FLAGS_MATTE)
-                grid->flags |= RASTER_MATTE;
+                shadedBits |= RASTER_MATTE;
             if (attributes->flags & ATTRIBUTES_FLAGS_LOD)
-                grid->flags |= RASTER_LOD;
+                shadedBits |= RASTER_LOD;
         }
 
         // Do we have motion blur ?
         if (grid->flags & RASTER_MOVING) {
-            u = varying[VARIABLE_U];
-            v = varying[VARIABLE_V];
-            time = varying[VARIABLE_TIME];
-
-            // Shade the minimum grid
-            for (j = 0; j <= vdiv; j++) {
-                const float cv = gridParam(grid->vmin, grid->vmax, vdiv, j);
-                for (i = 0; i <= udiv; i++) {
-                    *u++ = gridParam(grid->umin, grid->umax, udiv, i);
-                    *v++ = cv;
-                    *time++ = 1;
-                }
-            }
-
             if (Ponly) {
-                // Shade the sucker
-                shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
+                if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving()) {
+                    // Shade the sucker
+                    shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
 
-                // Project the P into samples
-                camera2samples(numVertices, varying[VARIABLE_P]);
-                applySnaps(grid, varying[VARIABLE_P], 1);
+                    // Project the P into samples
+                    camera2samples(numVertices, varying[VARIABLE_P]);
+                    applySnaps(grid, varying[VARIABLE_P], 1);
+                }
 
-                // Copy the vertex data
+                // Copy the vertex data (a grid that does not move, in a frame that shades over the shutter, keeps the positions it has: they are
+                // the samples-space ones the first stage just copied, the snapped boundary vertices included)
                 copyPoints(numVertices, varying, grid->vertices, 1);
+            }
+            else if (grid->hasStrata) {
+                // The 15 inner strata and the last one (Phase 5)
+                shadedBits |= shadeStrata(grid);
             }
             else {
                 // Shade the sucker
-                shadeSurface(object, udiv + 1, vdiv + 1, SHADING_2D_GRID, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
 
-                // Project the P into samples
-                camera2samples(numVertices, varying[VARIABLE_P]);
-                applySnaps(grid, varying[VARIABLE_P], 1);
-
-                // Copy the vertex data
+                // Copy the vertex data (no projection: see the first stage)
                 copySamples(numVertices, varying, grid->vertices, 1);
             }
         }
@@ -1121,7 +1119,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         assert(grid->flags & RASTER_UNSHADED);
         // Publish the shaded vertex data: a thread that reads the flags unlocked (rasterDrawPrimitives) and sees
         // RASTER_UNSHADED cleared sees everything written above (GitHub #127)
-        grid->flags.fetch_and(~(RASTER_UNSHADED | RASTER_SHADE_HIDDEN | RASTER_SHADE_BACKFACE | RASTER_UNDERCULL), std::memory_order_release);
+        grid->publishShaded(shadedBits);
 
         osUnlock(grid->mutex);
     }
@@ -1171,22 +1169,33 @@ void CReyes::copyPoints(int numVertices, float **varying, float *vertices, int s
 // Return Value			:	-
 // Comments				:	Thread safe
 void CReyes::copySamples(int numVertices, float **varying, float *vertices, int stage) {
+    const int disp = (CRenderer::numExtraSamples + 10) * stage;
+    copySamplesTo(numVertices, varying, vertices, disp + 3, disp + 6, disp + 10);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
+// Method				:	copySamplesTo
+// Description			:	Copy the shading data to a vertex record's offsets of Ci, Oi and the extra samples
+// Return Value			:	-
+// Comments				:	Thread safe. The two stages keep Ci at +3, Oi at +6 and the extra samples at +10 (after the position and the circle of confusion);
+//							an inner stratum (Phase 5) has no position: Ci at +0, Oi at +3 and the extra samples at +6 of its slot
+void CReyes::copySamplesTo(int numVertices, float **varying, float *vertices, int ciOffset, int oiOffset, int extraOffset) {
     const float *C = varying[VARIABLE_CI];
     const float *O = varying[VARIABLE_OI];
     int i, j, k, l;
-    const int disp = (CRenderer::numExtraSamples + 10) * stage;
     const int *cOrder = CRenderer::sampleOrder;
     const float *s;
     float *d;
 
     // Copy the color and opacity
-    for (d = vertices + disp, i = numVertices; i > 0; i--, C += 3, O += 3, d += numVertexSamples) {
-        movvv(d + 3, C);
-        movvv(d + 6, O);
+    for (i = numVertices, d = vertices; i > 0; i--, C += 3, O += 3, d += numVertexSamples) {
+        movvv(d + ciOffset, C);
+        movvv(d + oiOffset, O);
     }
 
     // Do the extra samples
-    k = disp + 10;
+    k = extraOffset;
     for (i = 0; i < CRenderer::numExtraChannels; i++) {
         const int outType = *cOrder++;
         const int channelSamples = *cOrder++;
@@ -1238,6 +1247,45 @@ void CReyes::copySamples(int numVertices, float **varying, float *vertices, int 
                 k += channelSamples;
         }
     }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
+// Method				:	shadeStrata
+// Description			:	Shade a grid at the 15 inner time strata and at the last one (Phase 5)
+// Return Value			:	-
+// Comments				:	Stage 0 (t = 0) was shaded by the caller. The strata go through the hider's shadeGridStratum, the function the raytrace cell shader
+//							shades through, so a stratum has the same parameters, samples and keys on both. Stratum 16 is the second stage; stratum k (1 to 15) is
+//							the slot k after the two stages. The grid is transparent when any stratum is.
+int CReyes::shadeStrata(CRasterGrid *grid) {
+    int bits = 0; // The result flags of the shading, published by shadeGrid with the RASTER_UNSHADED clear
+    float **varying = context.currentShadingState->varying;
+    CSurface *object = (CSurface *)(grid->object);
+    const int numVertices = (grid->udiv + 1) * (grid->vdiv + 1);
+    const int stage = CRenderer::numExtraSamples + 10;
+    const int slot = CRenderer::numExtraSamples + 6;
+    const bool moves = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 && object->moving();
+
+    for (int k = 1; k <= openrender::kFrameTimeStrata; k++) {
+        shadeGridStratum(object, grid->udiv, grid->vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, k, moves);
+        if (k == openrender::kFrameTimeStrata) {
+            copySamples(numVertices, varying, grid->vertices, 1);
+        }
+        else {
+            const int base = 2 * stage + (k - 1) * slot;
+            copySamplesTo(numVertices, varying, grid->vertices, base, base + 3, base + 6);
+        }
+
+        // The grid is transparent when any stratum is
+        const float *Oi = varying[VARIABLE_OI];
+        for (int j = numVertices; j > 0; j--, Oi += 3) {
+            if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
+                bits |= RASTER_TRANSPARENT;
+                break;
+            }
+        }
+    }
+    return bits;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1294,6 +1342,7 @@ CReyes::CRasterGrid *CReyes::newGrid(CSurface *object, int points, int numVertic
         grid->bounds = new int[(numVerticesU - 1) * (numVerticesV - 1) * 4];
         grid->sizes = NULL;
     }
+    grid->hasStrata = false; // Set by shadeGrid() for a 2-D grid of a frame that shades over the shutter (Phase 5)
     grid->quadStratumBounds = NULL; // Allocated in insertGrid for moving quad grids
     grid->timeStrata = 0;
     grid->coverage = NULL; // Allocated by shadeGrid() when the object has a region

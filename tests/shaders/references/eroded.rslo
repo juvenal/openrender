@@ -39,13 +39,13 @@ varying	vector	temporary_13
 	negv  temporary_1 I
 	normalize	("v=v")  V temporary_1
 	vufloat  i 0
+	vufloat  temporary_7 .5
 	forbegin #!Label4 #!Label5 #!Label6
 #!Label4:
 	vufloat  temporary_3 6.0
 	flt  temporary_2 i temporary_3
 	for temporary_2
 	vufloat  temporary_4 4.0
-	vufloat  temporary_7 .5
 	vfromf  temporary_9 size
 	mulvv  temporary_1 W temporary_9
 	noise	("f=p")  temporary_8 temporary_1

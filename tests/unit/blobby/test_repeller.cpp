@@ -27,6 +27,9 @@
 
 #include "blobbyRepeller.h"
 #include "blobbyTestUtils.h"
+#include "geometryHost.h"
+
+#include <string>
 
 using namespace blobbytest;
 
@@ -229,14 +232,14 @@ TEST(a_file_that_is_not_a_depth_image_is_diagnosed_and_contributes_nothing) {
 
     // A real file that is not a depth map at all. The failure has to be a
     // diagnostic, not a wild read of whatever the header happened to say.
-    CBlobbyRepeller repeller("blobbyref.sl", NULL, 2.0f, 0.05f, 0.6f, 0.4f);
+    CBlobbyRepeller repeller("plastic.sl", NULL, 2.0f, 0.05f, 0.6f, 0.4f);
 
     ASSERT(!repeller.isValid());
 
     // locateFile *succeeds* here and logs the resolution, so a bare
     // "something was printed" check would pass without the opcode ever
     // rejecting the file. Name the rejection.
-    ASSERT(diagnosticMentions("blobbyref.sl"));
+    ASSERT(diagnosticMentions("plastic.sl"));
     ASSERT(diagnosticMentions("contribute nothing"));
 
     float g[3];
@@ -464,6 +467,50 @@ TEST(a_repeller_added_to_a_blob_carves_its_underside) {
     delete bare;
 }
 
+// ---------------------------------------------------------------------
+// GitHub #27: the depth file is found through the Geometry host
+// ---------------------------------------------------------------------
+//
+// Geometry may not reach the renderer core (constitution Principle VIII), so the
+// repeller asks the installed CGeometryHost for its depth file, as the renderer
+// finds a texture. A host that maps a name the file system does not know onto the
+// fixture proves the lookup goes through the host; the cases above run with no
+// host installed and keep testing the fallback (the name as written).
+namespace {
+    class CMappingHost : public CGeometryHost {
+        public:
+            std::string asked;
+            CObject *capture(const CObject *, CAttributes *, CXform *) override { return NULL; }
+            CObject *expand(const CObject *, CAttributes *) override { return NULL; }
+            void releaseAtFrameEnd(CFrameResource *) override {}
+            void expandDelayedObject(CDelayedObject *) override {}
+            void expandDelayedInstance(CDelayedInstance *) override {}
+            int findCoordinateSystem(const char *, const float *&, const float *&, ECoordinateSystem &) override { return FALSE; }
+            int locateTextureFile(char *result, const char *name) override {
+                asked = name;
+                if (strcmp(name, "ground-on-the-texture-path.z") != 0)
+                    return FALSE;
+                strcpy(result, BLOBBY_TEST_DATA_DIR "/blobby-ground.z");
+                return TRUE;
+            }
+    };
+} // namespace
+
+TEST(the_depth_file_is_found_through_the_geometry_host) {
+    beginCapture();
+
+    CMappingHost host;
+    setGeometryHost(&host);
+    CBlobbyRepeller found("ground-on-the-texture-path.z", NULL, 1.5f, 0.25f, 0.5f, 0.6f);
+    CBlobbyRepeller missing("not-on-the-texture-path.z", NULL, 1.5f, 0.25f, 0.5f, 0.6f);
+    setGeometryHost(NULL);
+
+    ASSERT(found.isValid());
+    ASSERT(!missing.isValid());
+    ASSERT(host.asked == "not-on-the-texture-path.z");
+    ASSERT(diagnosticMentions("could not find the repeller's depth file \"not-on-the-texture-path.z\""));
+}
+
 int main() {
     printf("=== Blobby Repelling Ground Plane Tests (T078, T079, T080) ===\n\n");
 
@@ -485,6 +532,7 @@ int main() {
     run_test_a_repeller_evaluated_through_a_program_contributes_a_real_field();
     run_test_the_field_a_repeller_contributes_is_its_profile_at_the_measured_height();
     run_test_a_repeller_added_to_a_blob_carves_its_underside();
+    run_test_the_depth_file_is_found_through_the_geometry_host();
 
     REPORT("Results");
 

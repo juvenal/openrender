@@ -27,7 +27,7 @@ Exterior "fog" "float distance" [4] "color background" [0.1 0.1 0.9]
 
 ## Which rays, which side
 
-- The rays are those a surface shader spawns with `trace()`, `environment("raytrace", ...)`, `gather()`, `transmission()` and a ray-traced `shadow()`.
+- The rays are those a shader spawns with `trace()`, `environment("raytrace", ...)`, `gather()`, `transmission()` and a ray-traced `shadow()`: a surface's traced `shadow()` runs inside `illuminance`, toward the position of each light of the loop, and a light's runs inside its `illuminate` or `solar` block, toward the light. The volume belongs to the surface whose shader made the call, also for a light's call (the side of the surface the shader is shading).
 - The volume belongs to the surface whose shader made the call, not to the surface the ray hits.
 - The side is the sign of the ray direction against that surface's `N` at the call. A positive dot product reads `Exterior`. Zero or negative reads `Interior`.
 - A side with no shader bound changes nothing.
@@ -37,7 +37,7 @@ Exterior "fog" "float distance" [4] "color background" [0.1 0.1 0.9]
 
 ### Segments
 
-The shader runs once per segment of the ray. A segment ends at a hit or where the ray passes through a transparent surface; a new segment then starts with the same shader. A ray that hits nothing ends at `gather()`'s finite `maxdist`, at the light or destination of `transmission()` or `shadow()`, or else where it leaves the scene's bounds.
+The shader runs once per segment of the ray. A segment ends at a hit or where the ray passes through a transparent surface; a new segment then starts with the same shader. A ray that hits nothing ends at `gather()`'s finite `maxdist`, at the destination of `transmission()`, or, for a traced `shadow()`, at the light's position (for a surface's call, the position of the light of the `illuminance` pass: a distant light's is a point beyond the scene's bound, a bound area light's the emitter point sampled for that pass), or else where it leaves the scene's bounds.
 
 In the volume shader, `P` is the segment's end point and `I` is the segment vector, not normalised. `Ci` and `Oi` hold the colour and opacity the ray would otherwise return. The shader changes colour and opacity only.
 

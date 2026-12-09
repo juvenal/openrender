@@ -55,7 +55,7 @@
 void debugFunction(float *);
 
 // Lighting helpers
-#define saveLighting(__L)                                                                                                                                         \
+#define saveLighting(__L, __distant)                                                                                                                              \
     if (numActive != 0) {                                                                                                                                         \
         CShadedLight *cLight = NULL;                                                                                                                              \
         const int numGlobals = rslPayloadOf(*cInstance->parent)->numGlobals;                                                                                               \
@@ -73,12 +73,15 @@ void debugFunction(float *);
             cLight->savedState = (float **)ralloc((2 + numGlobals) * sizeof(float *), threadMemory);                                                              \
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                                                               \
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                                                               \
+            cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); /* spec 059: a recycled entry keeps it */                           \
             cLight->instance = cInstance;                                                                                                                         \
         }                                                                                                                                                         \
         cLight->next = *lights;                                                                                                                                   \
         *lights = cLight;                                                                                                                                         \
+        cLight->distant = (__distant); /* spec 060: true at the end of solar; a recycled entry is written too */                                                  \
         memcpy(cLight->lightTags, tagStart, sizeof(int) * numVertices);                                                                                           \
         memcpy(cLight->savedState[1], varying[VARIABLE_CL], 3 * sizeof(float) * numVertices);                                                                     \
+        memcpy(cLight->savedOl, varying[VARIABLE_OL], 3 * sizeof(float) * numVertices); /* spec 059, FR-008: the light's Ol, with L and Cl */                      \
         __L = cLight->savedState[0];                                                                                                                              \
         /*save extra variables if needed*/                                                                                                                        \
         if (numGlobals != 0) {                                                                                                                                    \
@@ -410,6 +413,8 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
             (*alights)->savedState = (float **)ralloc(2 * sizeof(CShadedLight), threadMemory);                                   \
             (*alights)->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                          \
             (*alights)->savedState[0] = NULL; /* ambient lights do not use tags or save L */                                     \
+            (*alights)->savedOl = NULL;       /* nor Ol: never copied in (spec 059); ralloc does not zero */                        \
+            (*alights)->distant = false;      /* never a currentLight (spec 060); ralloc does not zero */                            \
             (*alights)->lightTags = NULL;                                                                                        \
             (*alights)->instance = NULL;                                                                                         \
             (*alights)->next = NULL;                                                                                             \
@@ -420,7 +425,7 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
             }                                                                                                                    \
         }                                                                                                                        \
                                                                                                                                  \
-        if (inShadow == FALSE) {                                                                                                 \
+        if (inShadow == FALSE && !lightingGateClosed()) { /* spec 035: the shared ambient gate check */                          \
                                                                                                                                  \
             for (CActiveLight *cLight = currentAttributes->lightSources; cLight != NULL; cLight = cLight->next) {                \
                 CShaderInstance *light = lightInstanceOf(*cLight);                                                                             \
@@ -428,6 +433,7 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
                     memBegin(shaderStateMemory);                                                                                 \
                     currentShadingState->currentLightInstance = light;                                                           \
                     currentShadingState->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices); \
+                    clearLightGlobals(varying, numVertices); /* spec 059: L = 0, Cl = 0, Ol = 1 before an ambient light, as the JIT's runners */ \
                     light->illuminate(this, currentShadingState->locals[ACCESSOR_LIGHTSOURCE]);                                  \
                     memEnd(shaderStateMemory);                                                                                   \
                 }                                                                                                                \

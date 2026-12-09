@@ -52,7 +52,6 @@
 /*									*/
 /************************************************************************/
 
-#include "logging.h"
 #include "pp.h"
 #include "ppext.h"
 
@@ -67,8 +66,6 @@
 void doelse(int elif, int no_flag, const char *name) {
     (void)no_flag;
     (void)name;
-
-    LOG_DEBUG("doelse: %d", Iflevel);
 
     if (Iflevel) {
         /* We are processing an if */
@@ -118,8 +115,6 @@ void doendif(int dummy, int no_flag, const char *name) {
     (void)dummy;
     (void)no_flag;
     (void)name;
-
-    LOG_DEBUG("doendif: %d", Iflevel);
 
     if (Iflevel)
         Ifstate = Ifstack[--Iflevel].i_state; /* Pop stack */
@@ -175,8 +170,6 @@ void doifs(int t, int no_flag, const char *name) {
         /* Get next non-space token */
         if (getnstoken(GT_STR) == LETTER) {
 
-            LOG_DEBUG("doifs: %d %s", t, Token);
-
             iftype = (lookup(Token, NULL) ? TRUE : FALSE) ^
                              (t ? FALSE : TRUE)
                          ? IFTRUE
@@ -196,6 +189,4 @@ void doifs(int t, int no_flag, const char *name) {
         Ifstate = Ifstack[++Iflevel].i_state = iftype;
         Ifstack[Iflevel].i_else = FALSE;
     }
-
-    LOG_DEBUG("doifs: %d %d %d", t, iftype, Iflevel);
 }

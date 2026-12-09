@@ -43,9 +43,32 @@
 
 #define ILLUMINATION_RUNCATLIGHTS runCategoryLights(P, N, costheta, lightCat);
 
+// The current light's variables copied in, for the points whose tag is 0: L, Cl and (spec 059, FR-008) Ol. The three illuminance macros below
+// share it, so they cannot drift. Needs L, Cl, Ol, Lsave, Clsave, Olsave declared by the caller; *currentLight is the light just made current.
+#define ILLUMINATION_COPYIN                                           \
+    L = varying[VARIABLE_L];                                          \
+    Cl = varying[VARIABLE_CL];                                        \
+    Ol = varying[VARIABLE_OL];                                        \
+    Lsave = (*currentLight)->savedState[0];                           \
+    Clsave = (*currentLight)->savedState[1];                          \
+    Olsave = (*currentLight)->savedOl;                                \
+    for (int i = 0; i < numVertices; ++i, ++tags) {                   \
+        if (*tags == 0) {                                             \
+            movvv(L, Lsave);                                          \
+            movvv(Cl, Clsave);                                        \
+            movvv(Ol, Olsave);                                        \
+        }                                                             \
+        L += 3;                                                       \
+        Cl += 3;                                                      \
+        Ol += 3;                                                      \
+        Lsave += 3;                                                   \
+        Clsave += 3;                                                  \
+        Olsave += 3;                                                  \
+    }
+
 #define ILLUMINATION1EXPR_PRE(lightCatPreExpr, runlightsExpr)                         \
-    const float *P, *N, *Lsave, *Clsave;                                              \
-    float *L, *Cl;                                                                    \
+    const float *P, *N, *Lsave, *Clsave, *Olsave;                                              \
+    float *L, *Cl, *Ol;                                                                    \
     float *costheta = (float *)ralloc(numVertices * sizeof(float) * 4, threadMemory); \
     float *Ntmp = costheta + numVertices;                                             \
     lightCatPreExpr;                                                                  \
@@ -68,20 +91,7 @@
     if ((*currentLight = *lights) != NULL) {                                          \
         enterLightingConditional();                                                   \
         /* copy the light's variables in */                                           \
-        L = varying[VARIABLE_L];                                                      \
-        Cl = varying[VARIABLE_CL];                                                    \
-        Lsave = (*currentLight)->savedState[0];                                       \
-        Clsave = (*currentLight)->savedState[1];                                      \
-        for (int i = 0; i < numVertices; ++i, ++tags) {                               \
-            if (*tags == 0) {                                                         \
-                movvv(L, Lsave);                                                      \
-                movvv(Cl, Clsave);                                                    \
-            }                                                                         \
-            L += 3;                                                                   \
-            Cl += 3;                                                                  \
-            Lsave += 3;                                                               \
-            Clsave += 3;                                                              \
-        }                                                                             \
+        ILLUMINATION_COPYIN \
     }
 
 #define ILLUMINATION1EXPR_POST                       \
@@ -101,8 +111,8 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
 
 #define ILLUMINATION2EXPR_PRE(lightCatPreExpr, runlightsExpr)                     \
     const float *angle;                                                           \
-    const float *P, *N, *Lsave, *Clsave;                                          \
-    float *L, *Cl;                                                                \
+    const float *P, *N, *Lsave, *Clsave, *Olsave;                                          \
+    float *L, *Cl, *Ol;                                                                \
     float *costheta = (float *)ralloc(numVertices * sizeof(float), threadMemory); \
     lightCatPreExpr;                                                              \
     const int beginIndex = argument(3);                                           \
@@ -123,20 +133,7 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
     if ((*currentLight = *lights) != NULL) {                                      \
         enterLightingConditional();                                               \
         /* copy the light's variables in */                                       \
-        L = varying[VARIABLE_L];                                                  \
-        Cl = varying[VARIABLE_CL];                                                \
-        Lsave = (*currentLight)->savedState[0];                                   \
-        Clsave = (*currentLight)->savedState[1];                                  \
-        for (int i = 0; i < numVertices; ++i, ++tags) {                           \
-            if (*tags == 0) {                                                     \
-                movvv(L, Lsave);                                                  \
-                movvv(Cl, Clsave);                                                \
-            }                                                                     \
-            L += 3;                                                               \
-            Cl += 3;                                                              \
-            Lsave += 3;                                                           \
-            Clsave += 3;                                                          \
-        }                                                                         \
+        ILLUMINATION_COPYIN \
     }
 
 #define ILLUMINATION2EXPR_POST                       \
@@ -145,13 +142,13 @@ DEFOPCODE(IlluminationCat1, "illuminance", 4, ILLUMINATION1EXPR_PRE(ILLUMINATION
 
 DEFOPCODE(Illumination2, "illuminance", 5, ILLUMINATION2EXPR_PRE(NULL_EXPR, ILLUMINATION_RUNLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
 
-DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION2RUNLIGHT_PRE, ILLUMINATION_RUNLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
+DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION2RUNLIGHT_PRE, ILLUMINATION_RUNCATLIGHTS), NULL_EXPR, NULL_EXPR, ILLUMINATION2EXPR_POST, 0)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // endillumination
 #define ENDILLUMINATIONEXPR_PRE                                \
-    const float *Lsave, *Clsave;                               \
-    float *L, *Cl;                                             \
+    const float *Lsave, *Clsave, *Olsave;                               \
+    float *L, *Cl, *Ol;                                             \
     lastConditional->forExecCount++;                           \
     if (*currentLight != NULL) {                               \
         exitLightingConditional();                             \
@@ -159,20 +156,7 @@ DEFOPCODE(IlluminationCat2, "illuminance", 6, ILLUMINATION2EXPR_PRE(ILLUMINATION
         if ((*currentLight = (*currentLight)->next) != NULL) { \
             enterLightingConditional();                        \
             /* copy the light's variables in */                \
-            L = varying[VARIABLE_L];                           \
-            Cl = varying[VARIABLE_CL];                         \
-            Lsave = (*currentLight)->savedState[0];            \
-            Clsave = (*currentLight)->savedState[1];           \
-            for (int i = 0; i < numVertices; ++i, ++tags) {    \
-                if (*tags == 0) {                              \
-                    movvv(L, Lsave);                           \
-                    movvv(Cl, Clsave);                         \
-                }                                              \
-                L += 3;                                        \
-                Cl += 3;                                       \
-                Lsave += 3;                                    \
-                Clsave += 3;                                   \
-            }                                                  \
+        ILLUMINATION_COPYIN \
         }                                                      \
     }                                                          \
     if ((numActive > 0) && (*currentLight != NULL)) {          \
@@ -332,7 +316,7 @@ DEFOPCODE(Illuminate3, "illuminate", 4, ILLUMINATE3EXPR_PRE, NULL_EXPR, NULL_EXP
         const float *L = varying[VARIABLE_L];                                                                                  \
         float *Lsave = nullptr;                                                                                                \
                                                                                                                                \
-        saveLighting(Lsave);                                                                                                   \
+        saveLighting(Lsave, false);                                                                                            \
         for (int i = 0; i < numVertices; ++i, ++tags) {                                                                        \
             if (*tags) {                                                                                                       \
                 (*tags)--;                                                                                                     \
@@ -386,7 +370,11 @@ DEFOPCODE(EndIlluminate, "endilluminate", 0, ILLUMINATEEND_PRE, NULL_EXPR, NULL_
             ihook->solarBegin(NULL, NULL);               \
     }                                                   \
     else {                                              \
-        const float *Ps = varying[VARIABLE_PS];         \
+        /* spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before */ \
+        const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
+        const float noNs[3] = {0, 0, 0};                \
+        const float *Ns = currentShadingState->Ns;      \
+        const float *costheta = currentShadingState->costheta; \
         float *L = varying[VARIABLE_L];                 \
                                                         \
         for (int i = numVertices; i > 0; --i, ++tags) { \
@@ -394,11 +382,13 @@ DEFOPCODE(EndIlluminate, "endilluminate", 0, ILLUMINATEEND_PRE, NULL_EXPR, NULL_
                 (*tags)++;                              \
             }                                           \
             else {                                      \
-                movvv(L, Ps);                           \
+                libshader::solarVector(NULL, 0, costheta ? Ns : noNs, costheta ? *costheta : 0, world, L); \
             }                                           \
                                                         \
             L += 3;                                     \
-            Ps += 3;                                    \
+            Ns += 3;                                    \
+            if (costheta)                               \
+                ++costheta;                             \
         }                                               \
     }
 
@@ -427,22 +417,18 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
                               hookOperand(thetaf, stepTheta, tags, numVertices)); \
     }                                                                   \
     else {                                                              \
-        vector R;                                                       \
-        float worldRadius;                                              \
         float *L = varying[VARIABLE_L];                                 \
         const float *Ns = currentShadingState->Ns;                      \
         const float *costheta = currentShadingState->costheta;          \
-                                                                        \
-        subvv(R, this->rendererWorldBmax(), this->rendererWorldBmin()); \
-        worldRadius = dotvv(R, R);                                      \
+        /* spec 060: L by the length rule and the cone precedence of solarCone.h; the angle is read per point */ \
+        const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
                                                                         \
         for (int i = numVertices; i > 0; --i, ++tags) {                 \
             if (*tags) {                                                \
                 (*tags)++;                                              \
             }                                                           \
             else {                                                      \
-                movvv(L, Nf);                                           \
-                mulvf(L, worldRadius);                                  \
+                libshader::solarVector(Nf, *thetaf, Ns, *costheta, world, L); \
                 if (dotvv(Ns, L) > -(*costheta) * lengthv(L)) {         \
                     (*tags)++;                                          \
                     --numActive;                                        \
@@ -450,6 +436,7 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
                 }                                                       \
             }                                                           \
             Nf += stepN;                                                \
+            thetaf += stepTheta;                                        \
             L += 3;                                                     \
             Ns += 3;                                                    \
             ++costheta;                                                 \
@@ -482,7 +469,7 @@ DEFOPCODE(Solar2, "solar", 3, SOLAR2EXPR_PRE, NULL_EXPR, NULL_EXPR, SOLAR2EXPR_P
         const float *L = varying[VARIABLE_L];           \
         float *Lsave = nullptr;                         \
                                                         \
-        saveLighting(Lsave);                            \
+        saveLighting(Lsave, true);                      \
         for (int i = 0; i < numVertices; ++i, ++tags) { \
             if (*tags) {                                \
                 (*tags)--;                              \
@@ -492,8 +479,7 @@ DEFOPCODE(Solar2, "solar", 3, SOLAR2EXPR_PRE, NULL_EXPR, NULL_EXPR, SOLAR2EXPR_P
                 }                                       \
             }                                           \
             else {                                      \
-                mulvf(Lsave, L, -1);                    \
-                normalizev(Lsave);                      \
+                libshader::solarSaveInterpreter(L, Lsave); \
             }                                           \
             L += 3;                                     \
             Lsave += 3;                                 \
@@ -512,14 +498,17 @@ DEFOPCODE(EndSolar, "endsolar", 0, SOLAREND_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR
     const char **sys;                               \
     const float *from, *to;                         \
     ECoordinateSystem cSystem;                      \
+    CSpaceCursor sp1;                               \
+    [[maybe_unused]] int spIdx = 0;                                \
     [[maybe_unused]] bool pfromLoggedFirst = false; \
     operand(0, res, float *);                       \
     operand(1, sys, const char **);                 \
     operand(2, op, const float *);                  \
-    findCoordinateSystem(*sys, from, to, cSystem);  \
+    findCoordinateSystem(*sys, from, to, cSystem, &sp1); \
     log_debug("[rslo-pfrom] space='{}' in[0]=({:.4f},{:.4f},{:.4f})", *sys, op[0], op[1], op[2]);
 
 #define PFROMEXPR                                                                        \
+    SPACE_FROM(sp1, spIdx, from)                                                         \
     mulmp(res, from, op);                                                                \
     if (!pfromLoggedFirst) {                                                             \
         log_debug("[rslo-pfrom] out[0]=({:.4f},{:.4f},{:.4f})", res[0], res[1], res[2]); \
@@ -528,7 +517,7 @@ DEFOPCODE(EndSolar, "endsolar", 0, SOLAREND_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR
 
 #define PFROMEXPR_UPDATE \
     res += 3;            \
-    op += 3;
+    op += 3; ++spIdx;
 
 #define PFROMEXPR_POST
 
@@ -536,23 +525,23 @@ DEFOPCODE(EndSolar, "endsolar", 0, SOLAREND_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR
 
 #define CFROMEXPR_UPDATE \
     res += 3;            \
-    op += 3;
+    op += 3; ++spIdx;
 
 #define CFROMEXPR_POST
 
-#define MFROMEXPR mulmm(res, from, op);
+#define MFROMEXPR SPACE_FROM(sp1, spIdx, from) mulmm(res, from, op);
 
 #define MFROMEXPR_UPDATE \
     res += 16;           \
-    op += 16;
+    op += 16; ++spIdx;
 
 #define MFROMEXPR_POST
 
-#define VFROMEXPR mulmv(res, from, op);
+#define VFROMEXPR SPACE_FROM(sp1, spIdx, from) mulmv(res, from, op);
 
 #define VFROMEXPR_UPDATE \
     res += 3;            \
-    op += 3;
+    op += 3; ++spIdx;
 
 #define VFROMEXPR_POST
 

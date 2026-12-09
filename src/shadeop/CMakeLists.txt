@@ -5,7 +5,7 @@
 #
 # Packaged twice from one set of position-independent objects, like libRIBCommon:
 #   openrendershadeop         SHARED libRIBShadeop -- the one image in a process that owns the registry code;
-#                             ribRender, libshader_shading and libshader_compiler link it
+#                             ribRender, libshader_shading and libRSLCompile link it
 #   openrendershadeop_static  STATIC libRIBShadeop.a -- only for fully static programs
 # ribRender_static links the SHARED library (never a static copy): libshader_shading is shared-only and binds
 # to the shared one, and a second copy would be a second parser and a second scan (gotcha 22's rule).

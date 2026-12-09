@@ -41,7 +41,7 @@ Attribute "cull" "hidden" 0
 | `"visibility" "int specular"` | 0 | `trace()` rays |
 | `"visibility" "int diffuse"` | 0 | `indirectdiffuse()` and `occlusion()` rays |
 | `"visibility" "int photon"` | 0 | photons (the object blocks and bounces them) |
-| `"visibility" "int transmission"` | 0 | transmission rays (`shadow()`, `transmission()`) |
+| `"visibility" "int transmission"` | 0 | transmission rays (a traced `shadow()`, `transmission()`) |
 
 ## Hit modes
 
@@ -69,7 +69,7 @@ An object made by a `Geometry "dlo"` plug-in always runs its shader when a refle
 
 Ray tracing a displaced surface is expensive: the ray tracer has to tessellate it finely enough that each piece is smaller than a ray's footprint, where an undisplaced surface only needs pieces that are flat enough. Turn `displacements` off on objects whose displacement makes no visible difference in reflections, refractions or shadows.
 
-The one `bias` value serves every ray the object's shaders trace and their shadow-map lookups; there is no separate shadow bias. A `"bias"` parameter on a `trace()`, `transmission()`, `gather()`, `occlusion()` or `indirectdiffuse()` call overrides it for that call.
+The one `bias` value serves every ray the object's shaders trace and their shadow-map lookups; there is no separate shadow bias. A `"bias"` parameter on a `trace()`, `transmission()`, `gather()`, `occlusion()` or `indirectdiffuse()` call overrides it for that call. `shadow()` is the exception: a traced call (`shadow("raytrace", ...)`) ignores its `"bias"` and uses this attribute, and the call's `"bias"` is the depth bias of a shadow-map lookup only.
 
 ## Irradiance cache
 

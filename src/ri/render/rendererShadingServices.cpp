@@ -23,6 +23,7 @@
 #include <cstring>
 
 #include "emitterRegistry.h"
+#include "frameParams.h"
 #include "hiderIrradianceSampler.h"
 #include "rendererFrame.h"
 #include "rendererServicesImpl.h"
@@ -89,7 +90,8 @@ void rendererShadingServicesShutdown() {
 // getMatrix(): the renderer answers every coordinate-system lookup. CRenderer::findCoordinateSystem() names the
 // system and the kind; the object, shader and light systems come from the handles Shading passes, and the camera
 // and current systems are the identity (Shading's own diagnostics and fallbacks stay in Shading). The time is
-// ignored: no motion-blurred coordinate system exists to look up (spec 026, FR-008).
+// unused: the answer carries the shutter-open key (from, to) and, for a system that moves, the shutter-close key (from1, to1), and Shading
+// blends them at each point's time (services 2.7.0, GitHub #278).
 openrender::shading::MatrixAnswer CRendererServicesImpl::getMatrix(const openrender::shading::MatrixRequest &request) const {
     using namespace openrender::shading;
     MatrixAnswer answer;
@@ -105,13 +107,29 @@ openrender::shading::MatrixAnswer CRendererServicesImpl::getMatrix(const openren
     // A bind-time request (a shader's init resolving the named space of a parameter default, GitHub #134): the raw lookup, exactly
     // what the init used before it moved into Shading. Nothing is substituted: the object, light and camera systems keep the
     // matrices the lookup stored, and "shader" and "current" are the current transform at bind time.
-    if (request.phase == EMatrixPhase::Bind) {
+    // Services 2.8.0 (GitHub #285): the init section of an instance whose defaults read a moving system is run again for the points of a
+    // shading call, at each point's time (the instance records, at bind, that a request answered a second key). So a bind-time request
+    // answers the shutter-close key of a system that moves too, with the rules of the shading request below; the "object" and "light"
+    // systems stay as they were (the object does not exist yet at bind, a separate issue), and "shader" and "current" are the
+    // instance's own transform when the request names the instance (it is the current transform while the statement is read, and the
+    // only one that is still right when the init runs again during shading).
+    const bool bindKeys = request.phase == EMatrixPhase::Bind;
+    if (bindKeys && (kind == COORDINATE_OBJECT || kind == COORDINATE_LIGHT)) {
         answer.status = EQueryStatus::Found;
         answer.kind = kind;
         answer.from = from;
         answer.to = to;
         return answer;
     }
+
+    // The shutter-close key of a system that moves (services 2.7.0, GitHub #278). An object, shader or light with transform motion has it in
+    // its xform's `next`. One without, under camera motion, is placed where the camera sees it at shutter close: addObject's synthesis
+    // for objects (rendererContext.cpp), applied to the system's own matrix; as for objects, a system with transform motion of its own gets
+    // no camera motion (GitHub #106). The camera-attached systems (camera, current, NDC, raster, screen) and the colour spaces never move.
+    const float *from1 = nullptr;
+    const float *to1 = nullptr;
+    const CXform *moving = nullptr;
+    bool cameraKey = false;
 
     switch (kind) {
         case COORDINATE_OBJECT:
@@ -120,33 +138,78 @@ openrender::shading::MatrixAnswer CRendererServicesImpl::getMatrix(const openren
                 answer.kind = kind;
                 return answer;
             }
-            from = static_cast<const CObject *>(request.object.ptr)->xform->from;
-            to = static_cast<const CObject *>(request.object.ptr)->xform->to;
+            moving = static_cast<const CObject *>(request.object.ptr)->xform;
+            from = moving->from;
+            to = moving->to;
+            // addObject gave a static object under camera motion its own `next`, so no camera synthesis here
             break;
         case COORDINATE_SHADER:
-            assert(request.shader);
-            from = static_cast<const CShaderInstance *>(request.shader.ptr)->xform->from;
-            to = static_cast<const CShaderInstance *>(request.shader.ptr)->xform->to;
+            assert(request.shader || bindKeys);
+            if (request.shader) {
+                moving = static_cast<const CShaderInstance *>(request.shader.ptr)->xform;
+                from = moving->from;
+                to = moving->to;
+            }
+            cameraKey = request.shader || !bindKeys; // a bind request that names no instance keeps the lookup's own system, with no second key
             break;
         case COORDINATE_LIGHT:
             assert(request.light);
-            from = static_cast<const CShaderInstance *>(request.light.ptr)->xform->from;
-            to = static_cast<const CShaderInstance *>(request.light.ptr)->xform->to;
+            moving = static_cast<const CShaderInstance *>(request.light.ptr)->xform;
+            from = moving->from;
+            to = moving->to;
+            cameraKey = true;
             break;
         case COORDINATE_CAMERA:
-        case COORDINATE_CURRENT:
             from = identityMatrix;
             to = identityMatrix;
             break;
-        default:
-            // world, NDC, raster, screen, custom and the colour names: as returned
+        case COORDINATE_CURRENT:
+            if (bindKeys) { // the transform at the statement, which a shader's xform is (the lookup's own, with no second key, for a request that names no instance)
+                if (request.shader) {
+                    moving = static_cast<const CShaderInstance *>(request.shader.ptr)->xform;
+                    from = moving->from;
+                    to = moving->to;
+                    cameraKey = true;
+                }
+            }
+            else {
+                from = identityMatrix;
+                to = identityMatrix;
+            }
             break;
+        case COORDINATE_WORLD:
+            if (CRenderer::cameraHasMotion) {
+                from1 = CRenderer::fromWorld1;
+                to1 = CRenderer::toWorld1;
+            }
+            break;
+        case COORDINATE_CUSTOM:
+            cameraKey = true;
+            break;
+        default:
+            // NDC, raster, screen and the colour names: as returned
+            break;
+    }
+
+    if (moving != nullptr && moving->next != nullptr) {
+        from1 = moving->next->from;
+        to1 = moving->next->to;
+    }
+    else if (cameraKey && CRenderer::cameraHasMotion && request.scratch != nullptr) {
+        float *f1 = request.scratch;
+        float *t1 = request.scratch + 16;
+        mulmm(f1, CRenderer::fromWorld1, CRenderer::toWorld, from);
+        mulmm(t1, to, CRenderer::fromWorld, CRenderer::toWorld1);
+        from1 = f1;
+        to1 = t1;
     }
 
     answer.status = EQueryStatus::Found;
     answer.kind = kind;
     answer.from = from;
     answer.to = to;
+    answer.from1 = from1;
+    answer.to1 = to1;
     return answer;
 }
 
@@ -198,6 +261,9 @@ namespace {
     // not found (it inherits the next level)
     const char *const attributesAreaLightSamples = "arealight:samples";
     const char *const attributesAreaLightMode = "arealight:mode";
+
+    // Camera-hit shading (spec 054): option("shadingrate:camerahits"), the value the frame in progress was started with
+    const char *const optionsShadingRateCameraHits = "shadingrate:camerahits";
 
     const char *const attributesUser = "user:";
 
@@ -406,6 +472,9 @@ void CRendererServicesImpl::getAttribute(const openrender::shading::AttributeReq
                 if (const CEmitterRegistry *registry = frameEmitters())
                     if (const char *mode = areaLightModeName(registry->sceneMode()))
                         setModeName(answer, mode);
+            }
+            else if (strcmp(name, optionsShadingRateCameraHits) == 0) {
+                setModeName(answer, cameraHitShadingName(openrender::frameParams().cameraHits));
             }
             else if (strncmp(name, attributesUser, strlen(attributesUser)) == 0) {
                 CVariable *var;

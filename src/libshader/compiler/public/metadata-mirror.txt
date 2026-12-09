@@ -1,0 +1,34 @@
+# The correspondence of the internal shader metadata (src/libshader/include/openrender/ShaderMetadata.h, spec 033) and its C mirror
+# (RSLCompile.h), field by field (spec 043, FR-023, data-model.md "Compile-time metadata"). Compiler_MetadataMirror reads this file, both
+# headers and fails when a member exists on one side only, so the mirror cannot drift from the structure it copies. Not installed.
+#
+# <section> <internal member> = <C member> [<C member>...]
+# section: shader (ShaderMetadata -> OrRslcShaderMetadata) or parameter (ShaderParameterMetadata -> OrRslcParameter).
+# c-only: C members with no internal counterpart. cxx-only: internal members that have no C counterpart (none).
+
+# ShaderMetadata -> OrRslcShaderMetadata
+shader status = status
+shader format = format
+shader typeName = typeName
+shader name = name
+shader formatVersion = formatVersion
+shader languageVersion = languageVersion
+shader usedParameters = usedParameters
+shader hasJitEntry = hasJitEntry
+shader parameters = numParameters
+shader locals = numLocals
+shader c-only = structSize
+
+# ShaderParameterMetadata -> OrRslcParameter
+parameter name = name
+parameter type = type
+parameter typeName = typeName
+parameter storage = storage
+parameter arraySize = arraySize
+parameter output = output
+parameter space = space
+parameter defaultFloats = defaultFloats numDefaultFloats
+parameter defaultStrings = defaultStrings numDefaultStrings
+parameter hasTypedDefault = hasTypedDefault
+parameter defaultText = defaultText
+parameter c-only = structSize

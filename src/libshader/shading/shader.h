@@ -28,6 +28,9 @@
 #ifndef SHADER_H
 #define SHADER_H
 
+#include <atomic>
+#include <vector>
+#include "shaderBackend.h" // SInitRerun
 #include "common/containers.h"
 #include "common/global.h"
 #include "common/os.h"
@@ -136,11 +139,23 @@ class CShader : public CFileResource {
 
         int usedParameters;
 
+        // Spec 060 (US5): only the PARAMETER_TIME, PARAMETER_DTIME and PARAMETER_DPDTIME bits that come from the shader reading the
+        // global `time`, `dtime` or `dPdtime` itself, never from a builtin's own row (shadow(), environment(), transmission() and
+        // visibility() set the bits in usedParameters because their rays carry a time; a frame that only calls them is still).
+        unsigned int timeGlobals;
+
         unsigned int flags; // shadows of parent data (to support hcShaders)
         CShaderData *data;  // Additional data (owned by CShader)
 
         const IShaderBackend *backend; // The backend that loaded this shader, and runs its instances
         CShaderPayload *payload;       // What only that backend understands (owned)
+
+        // The deprecated spellings this description has warned about (spec 060, FR-019): one bit each, set with fetch_or so that the warning is printed once per
+        // shader description however many threads, call sites and points meet the spelling. Mutable: an instance reaches its description through a const pointer.
+        enum : unsigned { DEPRECATED_SHADOW_NAME = 1, DEPRECATED_SAMPLEBASE = 2 };
+        mutable std::atomic<unsigned> deprecationWarned{0};
+        // True for the first caller of `spelling` on this description
+        bool firstDeprecation(unsigned spelling) const { return (deprecationWarned.fetch_or(spelling) & spelling) == 0; }
 
         // Work out the light flags and the CLightShaderData indices from the parameters. A load-time helper of the RSL loaders: numGlobals
         // is the frame layout's count of global parameters (CRslPayload::numGlobals)
@@ -171,8 +186,19 @@ class CShaderInstance : public CShaderGroupRefTarget {
         }
         virtual void execute(CShadingContext *, float **) = 0;
         virtual unsigned int requiredParameters() = 0;
+        // The time bits of requiredParameters() that are a global read (CShader::timeGlobals); 0 for an instance with no description
+        virtual unsigned int timeGlobals() const { return 0; }
         virtual const char *getName() = 0;
         virtual float **prepare(CMemPage *&, float **, int) = 0;
+        // GitHub #285 (services 2.8.0): after prepare() and the batch's complete(), the defaults of an instance whose init read a moving
+        // coordinate system are replaced, point by point, with what the init gives at each point's shutter fraction. `locals` is what prepare()
+        // returned, `numVertices` the batch's count after any derivative expansion and `fraction` the 0..1 fractions (CShadingState::shutterFraction).
+        // The default does nothing (an instance with no such defaults: every instance of a static frame).
+        virtual void refreshMovingDefaults(float **locals, int numVertices, const float *fraction) {
+            (void)locals;
+            (void)numVertices;
+            (void)fraction;
+        }
         // The description this instance was made from: the dispatcher's way to the backend that runs it
         virtual const CShader *shaderDescription() const = 0;
 
@@ -219,9 +245,17 @@ class CProgrammableShaderInstance : public CShaderInstance {
         bool getParameterShape(const char *, EVariableType &, int &) const;
         void execute(CShadingContext *, float **);                   // Execute the shader
         unsigned int requiredParameters();
+        unsigned int timeGlobals() const { return parent->timeGlobals; }
         const char *getName();
         float **prepare(CMemPage *&, float **, int);
+        void refreshMovingDefaults(float **locals, int numVertices, const float *fraction);
         const CShader *shaderDescription() const { return parent; }
+
+        // GitHub #285: set by the bind-time init when a lookup in it answered a second key (a system that moves over the shutter): the
+        // defaults it computed are only the shutter-open ones, and refreshMovingDefaults() makes them the points' own
+        bool movingDefaults = false;
+        // The parameters a RIB statement gave a value for: the refresh leaves them alone (the value is the statement's, not the init's)
+        std::vector<const CVariable *> setByStatement;
 
         // A copy of `s` that lives as long as this instance (freed with `strings`). The bind-time init stores the strings it
         // computes (concat, format, ...) in parameter defaults, which outlive the arena region bind() runs the init in (GitHub #192).
@@ -242,7 +276,8 @@ namespace libshader {
     void initialiseInstance(CProgrammableShaderInstance &instance);
 
     // The interpreter's body (rsloInit.cpp); the JIT's is the .slo backend's (sloBackend.cpp)
-    void initialiseRsloInstance(CProgrammableShaderInstance &instance);
+    // With `rerun` (GitHub #285) the same init runs for the points of a shading call: see SInitRerun.
+    void initialiseRsloInstance(CProgrammableShaderInstance &instance, const SInitRerun *rerun = nullptr);
 
 } // namespace libshader
 

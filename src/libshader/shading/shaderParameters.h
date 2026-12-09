@@ -33,11 +33,14 @@ namespace libshader {
     // no surface is bound.
     unsigned int usedShaderParameters(const CAttributes &attributes);
 
+    // The same walk over the shaders' timeGlobals() (spec 060): the time bits a shader reads as the globals time, dtime or dPdtime
+    unsigned int shaderTimeGlobals(const CAttributes &attributes);
+
     // The first parameter called name in the displacement, then the surface, then
     // the atmosphere shader; nullptr if none declares it. Lights are never searched.
     CVariable *findShaderParameter(const CAttributes &attributes, const char *name);
 
-    // { &usedShaderParameters, &findShaderParameter }
+    // { &usedShaderParameters, &findShaderParameter, &shaderTimeGlobals }
     const SShaderParameterHooks &shaderParameterHooks();
 
 } // namespace libshader

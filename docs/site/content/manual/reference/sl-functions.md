@@ -126,18 +126,80 @@ The three-argument `diffuse()` runs the lights at `P` and adds only those whose 
 
 In `illuminance`, a category `"name"` selects the lights whose `__category` contains name, `"-name"` excludes them, and `""` or no category means all lights.
 
+`illuminance` also runs in `Interior`, `Exterior` and `Atmosphere` shaders, an openRender extension of RISpec 3.2 (see [Application Note #20](/references/pixars-renderman/application-notes/an-20/)).
+
+### solar
+
+`solar()` and `solar(axis, angle)` open a light's block that casts light from infinitely far away. RISpec 3.2 does not define the length of `L`
+inside the block; openRender defines it so that a traced `shadow()` from the block always reaches past the bounds of the scene:
+
+- `solar(axis, 0)`: `L` points along `axis`, at least as long as the diagonal of the scene's bound (a longer `axis` keeps its length).
+- `solar(axis, angle)` with `angle` above 0, and `solar()` (the whole sphere around the axis `(0, 0, 1)`): the receivers inside the cone of
+  half-angle `angle` around `axis` are lit, from the direction in the cone nearest the receiver's `illuminance` axis; `L` has the length of the
+  bound's diagonal.
+
+Rely on `Ps - L` lying past the bound, not on the exact length of `L`. On the receiver's side `normalize(-L)` is the direction toward the light, as everywhere.
+
 ## Texturing
 
 ```
 texture(string name [, float s, float t | 8 corner coordinates], ...)   /* float, color, point, vector or normal */
 environment(string name, vector R, ...)
-shadow(string name, point P, ...)
+shadow(string name, point P, ...)                       /* float or color */
+shadow(string name, point P1, P2, P3, P4, ...)
 float textureinfo(string name, string property, output type result)
 float filterstep(float edge, float s, ...)
 float filterstep(float edge, float s1, float s2, ...)
 ```
 
-Optional parameters of `texture()`: `"filter"`, `"blur"`, `"width"`, `"swidth"`, `"twidth"`, `"fill"`, `"samples"`. `environment()` and `shadow()` take the same, plus `"bias"`, `"samplecone"` and `"label"` when the name is `"raytrace"`. `filterstep()` takes `"width"` and `"filter"` (`"gaussian"`, `"box"`, `"triangle"`, `"sinc"`, `"catmull-rom"`, `"blackman-harris"`, `"mitchell"`).
+Optional parameters of `texture()`: `"filter"`, `"blur"`, `"width"`, `"swidth"`, `"twidth"`, `"fill"`, `"samples"`. `environment()` takes the same, plus `"bias"`, `"samplecone"` and `"label"` when the name is `"raytrace"`; `shadow()`'s are listed below. `filterstep()` takes `"width"` and `"filter"` (`"gaussian"`, `"box"`, `"triangle"`, `"sinc"`, `"catmull-rom"`, `"blackman-harris"`, `"mitchell"`).
+
+### shadow()
+
+`shadow()` answers how much of a light is blocked before it reaches `P`: 0 where the point is lit, 1 where it is fully in shadow. The first
+argument chooses one of two forms, and every shader type may call either; `.rslo` and `.slo` behave the same, on every camera hider.
+
+**The map form.** Any name other than `"raytrace"` (and the deprecated `"shadow"`) is a shadow map, made by `MakeShadow` or `otexmake -shadow`
+from a depth image. The float form is the fraction of the filtered region that lies farther from the light than the map's depth; the colour form
+returns the map's channels (a [transparency shadow map](/manual/reference/transparency-shadow-maps) gives its opacity). With four points the region is the
+quadrilateral `P1` to `P4`, filtered as RISpec 3.2 Table 15.2 defines. `MakeShadow` reads the depth image by its content, so the tiled TIFF of a
+`"shadow"` or `"zfile"` display is read without a message and a depth file under a name such as `spot.z` is accepted. One file name may be used by
+`texture()` and by `shadow()` or `environment()` in the same frame, in either order: each call gets an object of its own kind.
+
+**The traced form.** With the name `"raytrace"` the call traces a ray from `P` to the light's position and answers `1 - transmission` for each
+channel (the float form is the mean of the channels), so a semi-transparent object blocks part of the light. Where the ray ends depends on
+where the call is made:
+
+| Where `shadow()` is called | End of the ray |
+|---|---|
+| A light, inside `illuminate` | `Ps - L`, the light's position |
+| A light, inside `solar` | `Ps - L`, beyond the bounds of the scene (see `solar` above) |
+| A surface or volume shader, inside `illuminance` | `Ps + L` for each light of the loop: the light's position; beyond the bounds of the scene for a distant light; for a [bound area light](/manual/reference/area-lights) the emitter point sampled for that pass |
+| Anywhere else (a surface outside or after `illuminance`, a light outside its block) | none: the call answers 0, builds no ray and warns once |
+
+The origin is always the argument `P`, also when it is not the shaded point; with four points, their centroid, and their extent is the
+origin's footprint. Only objects with `Attribute "visibility" "int transmission" [1]` block the ray, by their
+`Attribute "shade" "string transmissionhitmode"`. A call made at `Option "trace" "maxdepth"` traces nothing and answers 0. `oshader` warns, once
+per call site, for a literal `"raytrace"` or `"shadow"` in a shader that is not a light and outside every `illuminance`; the warning does not
+stop the compile. See [Raytraced shadows / reflections](/manual/reference/raytraced-shadows-and-reflections).
+
+**Parameters.** Both forms accept every parameter below and ignore the ones they do not use; any other name is reported as an unknown parameter.
+
+| Parameter | Map form | Traced form |
+|---|---|---|
+| `"blur"` | blur added in s and t | cone half-angle (the larger of `"blur"` and `"samplecone"`) |
+| `"sblur"`, `"tblur"` | blur of one direction, replacing `"blur"` there | ignored |
+| `"width"` | footprint multiplier | origin footprint multiplier (as `"samplebase"`) |
+| `"swidth"`, `"twidth"` | footprint multiplier, one direction | origin footprint multiplier, one direction |
+| `"samples"` | filter samples | rays per point |
+| `"bias"` | depth bias of the comparison | ignored: `Attribute "trace" "float bias"` applies |
+| `"filter"` | filter name (`"box"` by default) | ignored |
+| `"fill"` | value where nothing is found | no effect |
+| `"samplecone"`, `"samplebase"`, `"maxdist"`, `"label"` | no effect | cone half-angle, origin jitter scale (1 by default), ray length limit, ray label |
+| `"minsamples"`, `"subset"`, `"hitmode"`, `"hitsides"` | no effect | ignored (no adaptive sampling, no trace groups; the `transmissionhitmode` attribute decides the hit mode) |
+
+`"sampleBase"` is the old spelling of `"samplebase"` and the map name `"shadow"` the old name of the traced form: both still work and warn once per shader.
+As the shadow-map lookup's `"width"` is used for both directions when it is not 0, `"swidth"` and `"twidth"` take effect only with `"width"` 0.
 
 ## Global illumination and baking
 

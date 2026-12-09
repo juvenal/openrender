@@ -24,6 +24,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <sstream>
 
 // open_memstream is POSIX (macOS 10.10+, Linux glibc).
@@ -57,6 +58,29 @@ CIRBuilder::CIRBuilder(CScriptContext &ctx)
     : ctx_(ctx) {}
 
 CIRBuilder::~CIRBuilder() = default;
+
+#ifndef _WINDOWS
+namespace {
+    // The text one section's getCode() prints, in memory; released on every path out, a fatal error's exception included.
+    struct SSectionText {
+            char *buffer = nullptr;
+            size_t length = 0;
+            FILE *stream = nullptr;
+            SSectionText() { stream = open_memstream(&buffer, &length); }
+            void close() {
+                if (stream != nullptr)
+                    fclose(stream);
+                stream = nullptr;
+            }
+            ~SSectionText() {
+                close();
+                free(buffer);
+            }
+            SSectionText(const SSectionText &) = delete;
+            SSectionText &operator=(const SSectionText &) = delete;
+    };
+} // namespace
+#endif
 
 std::unique_ptr<IRModule> CIRBuilder::build() {
     auto mod = std::make_unique<IRModule>();
@@ -101,16 +125,13 @@ std::unique_ptr<IRModule> CIRBuilder::build() {
     ctx_.uniformParameters();
     {
 #ifndef _WINDOWS
-        char *buf = nullptr;
-        size_t len = 0;
-        FILE *mstream = open_memstream(&buf, &len);
-        if (mstream) {
-            if (ctx_.shaderFunction->initExpression != nullptr)
-                ctx_.shaderFunction->initExpression->getCode(mstream, nullptr);
-            fclose(mstream);
-            parseSection(buf, mod->initFn);
-            free(buf);
-        }
+        SSectionText section;
+        if (section.stream == nullptr)
+            throw std::bad_alloc();
+        if (ctx_.shaderFunction->initExpression != nullptr)
+            ctx_.shaderFunction->initExpression->getCode(section.stream, nullptr);
+        section.close();
+        parseSection(section.buffer, mod->initFn);
 #else
         // Windows fallback: use a temp file
         FILE *tmp = tmpfile();
@@ -131,16 +152,13 @@ std::unique_ptr<IRModule> CIRBuilder::build() {
     // Capture and parse the Code section (parameters restored to original types).
     {
 #ifndef _WINDOWS
-        char *buf = nullptr;
-        size_t len = 0;
-        FILE *mstream = open_memstream(&buf, &len);
-        if (mstream) {
-            if (ctx_.shaderFunction->code != nullptr)
-                ctx_.shaderFunction->code->getCode(mstream, nullptr);
-            fclose(mstream);
-            parseSection(buf, mod->codeFn);
-            free(buf);
-        }
+        SSectionText section;
+        if (section.stream == nullptr)
+            throw std::bad_alloc();
+        if (ctx_.shaderFunction->code != nullptr)
+            ctx_.shaderFunction->code->getCode(section.stream, nullptr);
+        section.close();
+        parseSection(section.buffer, mod->codeFn);
 #else
         FILE *tmp = tmpfile();
         if (tmp) {
@@ -222,6 +240,7 @@ void CIRBuilder::parseSection(const char *text, IRFunction &fn) {
     fn.blocks.push_back(IRBlock{});
 
     std::istringstream ss(text);
+    ss.exceptions(std::ios::badbit); // an allocation failure must reach the caller, not end the read early and leave a shorter, valid-looking IR (spec 043, FR-019)
     std::string line;
     while (std::getline(ss, line)) {
         const std::string trimmed = trimWhitespace(line);

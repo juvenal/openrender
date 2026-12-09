@@ -70,6 +70,11 @@ add_executable(test_pixel_probe test_pixel_probe.cpp)
 target_link_libraries(test_pixel_probe PRIVATE TIFF::TIFF)
 target_compile_features(test_pixel_probe PRIVATE cxx_std_20)
 
+# Surface orientation driver (GitHub #228): counts the opaque green, red and blue pixels of an orient_probe render.
+add_executable(test_orient_probe test_orient_probe.cpp)
+target_link_libraries(test_orient_probe PRIVATE TIFF::TIFF)
+target_compile_features(test_orient_probe PRIVATE cxx_std_20)
+
 # ShadingInterpolation driver (GitHub #204): plateaus of "constant" and the ramp of "smooth".
 add_executable(test_dof_shading_rate test_dof_shading_rate.cpp)
 target_compile_features(test_dof_shading_rate PRIVATE cxx_std_20)
@@ -138,7 +143,7 @@ endif()
 # and no dependency on the gitignored openrender/ deploy tree, whose objects
 # also carried whichever platform produced them.
 set(VISUAL_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${VISUAL_RC_HOME}"
     "DISPLAYS=${VISUAL_DISPLAY_PATH}"
     "GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry"
@@ -218,6 +223,10 @@ macro(add_visual_test SCENE_NAME RIB_FILE OUTPUT_TIF REF_TIF)
     # is covered automatically.
     if("${SCENE_NAME}" MATCHES "-slo$")
         list(APPEND OPENRENDER_SLO_VISUAL_TESTS Visual_${SCENE_NAME})
+        # the list is consumed once, below; a scene registered after that point (an included file) is gated here instead (GitHub #281)
+        if(NOT OPENRENDER_HAVE_LLVM)
+            set_tests_properties(Visual_${SCENE_NAME} PROPERTIES DISABLED TRUE)
+        endif()
     endif()
 endmacro()
 
@@ -684,7 +693,7 @@ add_visual_test(sphere-occlusion-reyes-slo
 # Ray-origin self-hits (fix/ray-origin-self-hit): a lone sphere's gather()
 # and occlusion() rays must all miss, a convex surface not seeing itself, so
 # the image is exactly black and the threshold is 0 (any self-hit saturates
-# its sample; see shaders/ray_self_hit_probe.sl). Before the fix, origins
+# its sample; see tests/shaders/probes/ray_self_hit_probe.sl). Before the fix, origins
 # jittered along a grid edge's secant dPdu started inside the sphere, and
 # occlusion() built its hemisphere on that dPdu.
 add_visual_test(sphere-ray-self-hit-reyes
@@ -746,7 +755,7 @@ add_visual_test(sphere-shadername-reyes-slo
 # clearlighting() (T062/T073): forces a full light-loop re-execution
 # between two diffuse() calls; deterministic light source (distantlight)
 # so this mainly proves memory safety of the JIT wrapper, not the exact
-# cache-bypass semantic (see shaders/debug_clearlighting_probe.sl header).
+# cache-bypass semantic (see tests/shaders/probes/debug_clearlighting_probe.sl header).
 # debug() is exercised by this same probe file's comment but not callable
 # from RSL yet (GitHub issue #5, a compiler-registration gap) -- its JIT
 # side (jitDebug/op_debug) is implemented ahead of that fix regardless.
@@ -761,7 +770,7 @@ add_visual_test(sphere-clearlighting-reyes-slo
 # texture3d()/bake3d() (T058/T067/T068): reuses US1's occlusion/
 # indirectdiffuse point-cloud architecture; only the base positional
 # arguments are supported (no user-bound channels), so both calls just
-# report their fixed success flag -- see shaders/texture3d_bake3d_probe.sl
+# report their fixed success flag -- see tests/shaders/probes/texture3d_bake3d_probe.sl
 # header for the full scoping rationale. Writes a small .ptc point-cloud
 # file into the CWD at render time (017_texture3d_bake3d_probe.ptc,
 # gitignored/untracked, harmless to regenerate on every run).
@@ -801,7 +810,7 @@ add_visual_test(sphere-pnoise-reyes-slo
 # unrelated, separately-filed fatal-warning bug (GitHub issue #7). Uses a
 # sentinel-preset-then-overwrite pattern to still distinguish "correctly
 # computed not-found" from "opcode silently no-op'd" -- see
-# shaders/textureinfo_probe.sl header for the full rationale.
+# tests/shaders/probes/textureinfo_probe.sl header for the full rationale.
 add_visual_test(sphere-textureinfo-reyes
     examples/rib/tests/sphere-textureinfo-reyes.rib
     sphere-textureinfo-reyes.tif  sphere-textureinfo-reyes.tif)
@@ -827,7 +836,7 @@ add_visual_test(sphere-deriv-reyes-slo
 # no shipped callers today.
 
 # ptlined() (T027/T032): pure geometry, exercises all 3 branches of
-# PTLINEDEXP -- see shaders/ptlined_probe.sl header for the important
+# PTLINEDEXP -- see tests/shaders/probes/ptlined_probe.sl header for the important
 # caveat that ptlined() is not true segment-clamped distance in general.
 add_visual_test(sphere-ptlined-reyes
     examples/rib/tests/sphere-ptlined-reyes.rib
@@ -875,7 +884,7 @@ add_visual_test(sphere-rayinfo-reyes-slo
 # equivalence test rather than needing a real fixture file (same
 # rationale as textureinfo's own nonexistent-file probe, GitHub issue
 # #7). Sentinel-preset-then-overwrite pattern distinguishes "correctly
-# computed" from "silently skipped" -- see shaders/photonmap_probe.sl.
+# computed" from "silently skipped" -- see tests/shaders/probes/photonmap_probe.sl.
 add_visual_test(sphere-photonmap-reyes
     examples/rib/tests/sphere-photonmap-reyes.rib
     sphere-photonmap-reyes.tif  sphere-photonmap-reyes.tif  12)
@@ -889,8 +898,8 @@ add_visual_test(sphere-photonmap-reyes-slo
 # callers today.
 
 # degrees()/round() (T034/T044): same SIMPLEFUNCTION shape as
-# radians()/floor()/etc. round() truncates via (int)x, NOT real
-# rounding -- mirrored exactly, not "fixed" (FR-017).
+# radians()/floor()/etc. round() rounds to the nearest integer, halves
+# away from zero (GitHub #208); the reference holds those values.
 add_visual_test(sphere-degrees-round-reyes
     examples/rib/tests/sphere-degrees-round-reyes.rib
     sphere-degrees-round-reyes.tif  sphere-degrees-round-reyes.tif)
@@ -1282,10 +1291,16 @@ add_visual_test(motion-3-raytrace
     motion-3-raytrace.tif  motion-3-raytrace.tif)
 
 # --- Teapot motion ---
+# Spec 054 (the flip, 2026-11-28): the reference was re-rendered with camera hits on cells (the default), approved by the maintainer. A rotating
+# teapot: its lighting over the shutter is the time-varying shading of GitHub #196 (the reyes strata; reyes with `hits` shaded it at time 0 only), and
+# its blue_marble pattern not blurring with the rotation was GitHub #278 (coordinate systems taken at shutter open). Re-rendered again for #278 (2026-12-01,
+# approved by the maintainer): the object-space pattern now blurs with the motion (it was 23.84 against the previous reference, threshold 20 unchanged).
+# The raytrace twin below was re-rendered for the same reason (25.86). Earlier: specs/054-shading-rate-all-hiders/rerendered-references.md.
 add_visual_test(teapot-motion-reyes
     examples/rib/tests/teapot-motion-reyes.rib
     teapot-motion-reyes.tif  teapot-motion-reyes.tif)
 
+# Re-rendered for GitHub #278 (2026-12-01, approved): the object-space marble now blurs with the rotation, as on the reyes twin above.
 add_visual_test(teapot-motion-raytrace
     examples/rib/tests/teapot-motion-raytrace.rib
     teapot-motion-raytrace.tif  teapot-motion-raytrace.tif)
@@ -1653,6 +1668,10 @@ function(add_determinism_sweep NAME RIB)
         LABELS      "${DETERMINISM_SWEEP_LABELS}"
         ENVIRONMENT "${VISUAL_ENV}"
         DEPENDS     orender)
+    # an -slo scene without the JIT would silently run the interpreter: disabled then (GitHub #281)
+    if(("${NAME}" MATCHES "-slo$" OR "${RIB}" MATCHES "-slo\\.rib$") AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(DeterminismSweep_${NAME} PROPERTIES DISABLED TRUE)
+    endif()
 endfunction()
 
 # --- Depth accuracy (fix/raytrace-midpoint-depth, GitHub #47 and #49). Three
@@ -1858,7 +1877,7 @@ unset(DLO_PLUGIN)
 # signal (measured ~2.7/255 for both-displaced vs ~2.6/255 for the pre-fix
 # one-side-disabled bug -- the metric could not tell the two apart).
 # Switched to "bump_lowfreq" (single-octave, large-period noise, see
-# shaders/bump_lowfreq.sl) so the two grids converge to nearly the same
+# tests/shaders/probes/bump_lowfreq.sl) so the two grids converge to nearly the same
 # displaced surface; residual diff is now dominated by ordinary silhouette
 # antialiasing (measured MaxBlockAvgDiff ~2.3-2.7/255, 48-53/1200 blocks
 # fail across repeated runs -- some run-to-run jitter is expected from
@@ -2211,7 +2230,7 @@ add_visual_test(subdiv-new-tags-photon
 add_visual_test(subdiv-hierarchical-override-photon
     examples/rib/tests/subdiv-hierarchical-override-photon.rib
     subdiv-hierarchical-override-photon.tif
-    subdiv-hierarchical-override-raytrace.tif  1)
+    subdiv-hierarchical-override-photon.tif  1)
 
 add_visual_test(subdiv-loop-photon
     examples/rib/tests/subdiv-loop-photon.rib
@@ -3425,7 +3444,7 @@ add_parity_test(blobby-carved-colour-reyes-zbuffer
 # Blobby implicit surfaces, US5 -- per-blob reference space (T071/T072)
 # ---------------------------------------------------------------------------
 # Three blobs in a straight chain under a solid stripe pattern read in a
-# per-blob reference space (`vertex mpoint Pref`, shaders/blobbyref.sl).
+# per-blob reference space (`vertex mpoint Pref`, tests/shaders/probes/blobbyref.sl).
 # Each blob's reference matrix places it at its rest position in a space
 # the three share.
 add_visual_test(blobby-solid-texture-straight-reyes
@@ -4013,7 +4032,7 @@ endif()
 
 # --- Spec 039, Phase 3: RSL option("sampling:sampler") / option("sampling:seed") ---
 # A probe shader encodes the two query results in its colour (see
-# shaders/sampling_option_probe.sl) and test_pixel_probe reads the centre pixel
+# tests/shaders/probes/sampling_option_probe.sl) and test_pixel_probe reads the centre pixel
 # back exactly, under the interpreter (.rslo) and the LLVM JIT (.slo).
 #   pmj02, seed -7:  R 1 (found, "pmj02"), G 1 (found), B (-7 + 1000) / 2000
 #   no option:       R 0.5 (found, not "pmj02": the internal default), G 1, B 0.5
@@ -4037,6 +4056,10 @@ foreach(_format rslo slo)
             LABELS      "visual;regression;sampling"
             ENVIRONMENT "${VISUAL_ENV}"
             DEPENDS     orender)
+        # an slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then (GitHub #281)
+        if(_format STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+            set_tests_properties(SamplingOption_RslQuery_${_case}_${_format} PROPERTIES DISABLED TRUE)
+        endif()
     endforeach()
 endforeach()
 
@@ -4105,7 +4128,7 @@ endforeach()
 # scenes under examples/rib/tests/sampling-*.rib.in are templates: the
 # generated copies live in the build tree.
 #
-#   SamplingJitParity_<function>: shaders/sampling_jit_probe.sl fills Ci with
+#   SamplingJitParity_<function>: tests/shaders/probes/sampling_jit_probe.sl fills Ci with
 #     one stochastic value (random(), trace(), transmission(), visibility(),
 #     occlusion(), indirectdiffuse() or gather()). The same scene under the
 #     interpreter (.rslo) and the LLVM JIT (.slo), under sobol, must be
@@ -4197,6 +4220,10 @@ foreach(_format rslo slo)
         WORKING_DIRECTORY ${_phase6_dir})
     set_tests_properties(SamplingJitParity_RandomProbe_${_format} PROPERTIES TIMEOUT 120
         LABELS "visual;regression;sampling" RESOURCE_LOCK sampling_phase6_scratch ENVIRONMENT "${VISUAL_ENV}" DEPENDS orender)
+    # an slo scene without the JIT would silently run the interpreter, a guaranteed pass: disabled then (GitHub #281)
+    if(_format STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(SamplingJitParity_RandomProbeReyes_${_format} SamplingJitParity_RandomProbe_${_format} PROPERTIES DISABLED TRUE)
+    endif()
 endforeach()
 
 foreach(_n 2 3)
@@ -4365,7 +4392,7 @@ set_tests_properties(Sampling_FrameReproducible Sampling_FrameReproducible_contr
 #     grids differently, so its point keys (object, u, v) and its P differ (GitHub #72, a
 #     recorded limitation of spec 039).
 #   Sampling_CropConsistent_raytrace_position: the same scene, jitter on, with
-#     shaders/sampling_position_probe.sl (Ci = P): each pixel's rays must start from the same
+#     tests/shaders/probes/sampling_position_probe.sl (Ci = P): each pixel's rays must start from the same
 #     raster position in a crop as in the full frame, to the last bit (T124).
 add_executable(test_crop_compare test_crop_compare.cpp)
 target_link_libraries(test_crop_compare PRIVATE TIFF::TIFF)
@@ -4465,6 +4492,8 @@ endforeach()
 # --- Determinism sweep scenes (spec 039, Phase 7, T081) ---------------------------------------
 # Every non-GI visual and parity scene under each orender configuration (FR-031).
 include(${CMAKE_CURRENT_SOURCE_DIR}/determinism-scenes.cmake)
+# Spec 054 (T079): the determinism sweep entries of the raytrace cells path, generated by specs/054-shading-rate-all-hiders/tools/gen_scenes.py
+include(${CMAKE_SOURCE_DIR}/tests/cellshading/determinism-scenes.cmake)
 
 # --- Volume shader segments (spec 056): the scenes, probes, goldens, differ and parity tests, in a file of their own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/volume-scenes.cmake)
@@ -4478,6 +4507,24 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/camerahitmode-scenes.cmake)
 # --- A light's __category from the RIB (GitHub #199), in a file of its own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightcategory-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightsource-scenes.cmake)
+
+# --- the -slo gates of the three macro-registered probe families (GitHub #281) ---
+include(${CMAKE_CURRENT_SOURCE_DIR}/slo-gate-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/shadow-nolight-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/msgout-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/round-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/atan2-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/callsite-last-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/dlo-uv-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/implicit-hit-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/visibility-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/zerodir-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/gatherzero-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/shared-edge-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/light-globals-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/probe-maxdepth-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/small-scale-scenes.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/network-scenes.cmake)
 
 # --- Equal-depth ties (spec 039, Phase 7, T084c) ---------------------------------------------
 # Two coincident opaque triangles of different colour: every sample of the overlap receives two
@@ -4513,13 +4560,13 @@ set_property(TEST Sampling_ThreadSweep_quadlight Sampling_ThreadSweep_sphere-ran
 # jitOcclusionBatch applied COcclusionLookup::init()'s defaults, so a call that passed any
 # parameter rendered differently from the interpreter (.rslo), with no diagnostic. The scenes are
 # generated from examples/rib/tests/jit-paramlist-probe.rib.in; the probes are
-# shaders/jit_pl_trace_probe.sl (red trace, green transmission, blue gather + a plain trace) and
-# shaders/jit_pl_occlusion_probe.sl (red occlusion, green indirectdiffuse, blue the
+# tests/shaders/probes/jit_pl_trace_probe.sl (red trace, green transmission, blue gather + a plain trace) and
+# tests/shaders/probes/jit_pl_occlusion_probe.sl (red occlusion, green indirectdiffuse, blue the
 # "environmentdir" channel). Every value of a parameter list is a shader parameter set in the
 # RIB, so a case changes a value without moving a call site.
 #   ShadingParity_JitPL_<probe>_<case>: the case under .rslo and .slo, bit-identical.
 #   ShadingParity_JitPLLabel_explicit: trace(..., "label", "pl55"), seen by the hit shader
-#     (shaders/jit_pl_label_probe.sl shades a hit by its ray's label).
+#     (tests/shaders/probes/jit_pl_label_probe.sl shades a hit by its ray's label).
 #   ShadingParity_JitPLLabel_stale: the base scene. The plain trace() after the gather() must
 #     carry the default label "", not the "gather" label the gather() left in the shading scratch.
 #   ShadingParity_JitPLEngaged_<probe>_<case>_<format>: the control. The base scene against the
@@ -4610,8 +4657,8 @@ endforeach()
 # parameter list (the emitter passes only the positional operands), request a point or zero-width
 # lookup and leave the options to whatever an earlier call put in the scratch (research R10, R22).
 # The same mechanism as the #55 table above: scenes generated from examples/rib/tests/
-# jit-texture-probe.rib.in, probes shaders/jit_pl_texture_probe.sl (red texture() color, green
-# texture()[1] float, blue the eight-coordinate form) and shaders/jit_pl_envshadow_probe.sl (red
+# jit-texture-probe.rib.in, probes tests/shaders/probes/jit_pl_texture_probe.sl (red texture() color, green
+# texture()[1] float, blue the eight-coordinate form) and tests/shaders/probes/jit_pl_envshadow_probe.sl (red
 # environment() color, green environment() float, blue shadow()); every value of a parameter list is a
 # shader parameter set in the RIB, and the map names are parameters too.
 #   ShadingParity_JitPL_<probe>_<case>: the case under .rslo and .slo, bit-identical.
@@ -4624,7 +4671,12 @@ endforeach()
 # (decided from shaderFunctions.h and recorded here):
 #   width, swidth, twidth on the eight-coordinate texture() (blue channel): its footprint is the eight
 #     given coordinates, no derivative scaling, so the channels listed for those cases exclude blue;
-#   bias outside shadow(): only the shadow channel is listed for the bias case;
+#   bias outside shadow(): only the shadow channel is listed for the bias case; and the traced form of shadow() ignores the call's "bias"
+#     (decision 2, FR-014; Attribute "trace" "bias" is its bias), so raytrace_bias lists the two environment() channels only and the new
+#     raytrace_tracebias case, which sets the attribute, engages the shadow channel;
+#   maxdist on shadow("raytrace"): the probe calls shadow() inside an illuminance(P) loop and sums it over the lights (spec 060, FR-030), so the call
+#     has a light to trace toward and the blue channel engages it: "maxdist" 0.3 ends the ray before the occluder (Shadow236_maxdist_* is a second
+#     control of it, in a light's own block). That case is also the proof that the occluder of the scene shadows part of the sphere;
 #   maxdist on the reflection trace of environment("raytrace"): traceReflection never reads it, only
 #     the shadow channel is listed (as #55 does for trace());
 #   "samples" cannot be isolated from "blur" in a base-against-case control, so the samples cases
@@ -4639,27 +4691,28 @@ endforeach()
 #     returns "fill".) "fill" is covered at the services boundary instead: T026's no-system cases and
 #     the JIT's sentinel scratch (a missing system returns the fill value of each backend), and by
 #     T-K1's substitute lookups. Needs the maintainer's sign-off (it was listed in the plan's table).
-# <probe>|<case>|<RIB parameter list>|<engaged channels, or - for none>|<base case the control uses>
+# <probe>|<case>|<RIB parameter list>|<engaged channels, or - for none>|<base case the control uses>|<attribute lines of the case, or ->
 set(_jittex_dir ${CMAKE_BINARY_DIR}/tests/visual/jit-texture)
 file(MAKE_DIRECTORY ${_jittex_dir})
 set(_jittex_cases
-    "texture|base||-|base"
-    "texture|blur|\"blur\" [0.05]|0,1,2|base"
-    "texture|width|\"width\" [4]|0,1|base"
-    "texture|swidth_twidth|\"width\" [0] \"swidth\" [4] \"twidth\" [1]|0,1|base"
-    "texture|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base"
-    "texture|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base"
-    "envshadow|base||-|base"
-    "envshadow|blur|\"blur\" [0.05]|0,1,2|base"
-    "envshadow|width|\"width\" [4]|0,1,2|base"
-    "envshadow|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base"
-    "envshadow|bias|\"bias\" [0.3]|2|base"
-    "envshadow|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base"
-    "envshadow|raytrace_base|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|-|raytrace_base"
-    "envshadow|raytrace_samples_cone|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"samples\" [8] \"samplecone\" [0.3]|0,1,2|raytrace_base"
-    "envshadow|raytrace_bias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"bias\" [0.6]|0,1,2|raytrace_base"
-    "envshadow|raytrace_maxdist|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"maxdist\" [0.3]|2|raytrace_base"
-    "envshadow|raytrace_blur|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"blur\" [0.3]|0,1,2|raytrace_base")
+    "texture|base||-|base|-"
+    "texture|blur|\"blur\" [0.05]|0,1,2|base|-"
+    "texture|width|\"width\" [4]|0,1|base|-"
+    "texture|swidth_twidth|\"width\" [0] \"swidth\" [4] \"twidth\" [1]|0,1|base|-"
+    "texture|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base|-"
+    "texture|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base|-"
+    "envshadow|base||-|base|-"
+    "envshadow|blur|\"blur\" [0.05]|0,1,2|base|-"
+    "envshadow|width|\"width\" [4]|0,1,2|base|-"
+    "envshadow|samples|\"blur\" [0.05] \"samples\" [8]|0,1,2|base|-"
+    "envshadow|bias|\"bias\" [0.3]|2|base|-"
+    "envshadow|filter|\"blur\" [0.05] \"filter\" [\"gaussian\"]|0,1,2|base|-"
+    "envshadow|raytrace_base|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|-|raytrace_base|-"
+    "envshadow|raytrace_samples_cone|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"samples\" [8] \"samplecone\" [0.3]|0,1,2|raytrace_base|-"
+    "envshadow|raytrace_bias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"bias\" [0.6]|0,1|raytrace_base|-"
+    "envshadow|raytrace_maxdist|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"maxdist\" [0.3]|2|raytrace_base|-"
+    "envshadow|raytrace_blur|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"] \"blur\" [0.3]|0,1,2|raytrace_base|-"
+    "envshadow|raytrace_tracebias|\"envmap\" [\"raytrace\"] \"shadowmap\" [\"raytrace\"]|2|raytrace_base|  Attribute \"trace\" \"float bias\" [2]\n")
 foreach(_entry IN LISTS _jittex_cases)
     string(REPLACE "|" ";" _parts "${_entry}")
     list(GET _parts 0 _probe)
@@ -4667,6 +4720,16 @@ foreach(_entry IN LISTS _jittex_cases)
     list(GET _parts 2 PARAMS)
     list(GET _parts 3 _channels)
     list(GET _parts 4 _basecase)
+    list(GET _parts 5 CASE_ATTRIBUTES)
+    if(CASE_ATTRIBUTES STREQUAL "-")
+        set(CASE_ATTRIBUTES "")
+    endif()
+    # the envshadow scenes hold a point light and a camera-invisible, transmission-visible occluder that cuts the point light's rays to the upper left of the sphere
+    # (spec 060, FR-030: a surface's traced shadow() traces toward a light, so the probe calls it inside illuminance); the texture scenes are unchanged
+    set(EXTRA_SCENE "")
+    if(_probe STREQUAL "envshadow")
+        set(EXTRA_SCENE "  LightSource \"pointlight\" 2 \"intensity\" [1] \"from\" [-1.5 2.5 -3]\n  AttributeBegin\n    Attribute \"visibility\" \"int camera\" [0]\n    Attribute \"visibility\" \"int transmission\" [1]\n    Attribute \"visibility\" \"string transmission\" [\"opaque\"]\n    Surface \"matte\"\n    Polygon \"P\" [-1.6 0.9 -1.8  -0.4 0.9 -1.8  -0.4 2.2 -1.8  -1.6 2.2 -1.8]\n  AttributeEnd\n")
+    endif()
     set(PROBE jit_pl_${_probe}_probe)
     foreach(FORMAT rslo slo)
         set(OUTPUT jittex-${_probe}-${_case}-${FORMAT}.tif)
@@ -4710,7 +4773,7 @@ endforeach()
 # The JIT's callSpecular normalized in float, ignored each light's __nonspecular, read the roughness of
 # the first point only and had guards of its own; it now calls the interpreter's per-point term
 # (libshader::specularAccumulate, specularTerm.h). Scenes generated from examples/rib/tests/
-# jit-specular-probe.rib.in, probe shaders/jit_specular_probe.sl (Ci = specular() alone), one
+# jit-specular-probe.rib.in, probe tests/shaders/probes/jit_specular_probe.sl (Ci = specular() alone), one
 # distantlight plus the case's extra light.
 #   ShadingParity_JitSpecular_<case>: the case under .rslo and .slo, bit-identical.
 #   ShadingParity_JitSpecularEngaged_<control>_<format>: two cases, same format, must differ: the second
@@ -4888,6 +4951,79 @@ foreach(_format rslo slo)
     endif()
 endforeach()
 
+# --- Message and query builtins into a varying destination under the LLVM JIT (GitHub #203) ------
+# incident(), opposite(), attribute() and option() answer a found value with no variable; the JIT filled only
+# point 0 of a varying destination, the interpreter every point. The probe tests/visual/shaders/jit_param_finish_probe.sl
+# (test-only, compiled into the build tree, so no shipped-shader reference moves) reads each into a varying
+# float that starts as 5 + 10 * s; scenes come from examples/rib/tests/jit-param-finish-probe.rib.in.
+#   JitParamFinish_<call>_<format>: the pixel (3, 3), a point other than point 0, holds the answer, exactly.
+#   ShadingParity_JitParamFinish_<call>: the .rslo and .slo renders are bit-identical.
+set(_jpf_dir ${CMAKE_BINARY_DIR}/tests/visual/jit-param-finish)
+file(MAKE_DIRECTORY ${_jpf_dir})
+set(_jpf_shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${_jpf_shader_dir})
+set(_jpf_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/jit_param_finish_probe.sl)
+set(_jpf_outputs ${_jpf_shader_dir}/jit_param_finish_probe.rslo)
+add_custom_command(
+    OUTPUT ${_jpf_shader_dir}/jit_param_finish_probe.rslo
+    COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_jpf_sl}
+            -DOUT=${_jpf_shader_dir}/jit_param_finish_probe.rslo
+            -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes
+            -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    DEPENDS ${_jpf_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    WORKING_DIRECTORY ${_jpf_shader_dir}
+    COMMENT ""
+    VERBATIM)
+if(OPENRENDER_HAVE_LLVM)
+    add_custom_command(
+        OUTPUT ${_jpf_shader_dir}/jit_param_finish_probe.slo
+        COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_jpf_sl}
+                -DOUT=${_jpf_shader_dir}/jit_param_finish_probe.slo
+                -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -DJIT=ON
+                -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        DEPENDS ${_jpf_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        WORKING_DIRECTORY ${_jpf_shader_dir}
+        COMMENT ""
+        VERBATIM)
+    list(APPEND _jpf_outputs ${_jpf_shader_dir}/jit_param_finish_probe.slo)
+endif()
+add_custom_target(jit_param_finish_probe_shader ALL DEPENDS ${_jpf_outputs})
+add_dependencies(jit_param_finish_probe_shader openrender_shaders)
+
+set(_jpf_env "${VISUAL_ENV}")
+list(TRANSFORM _jpf_env REPLACE "^SHADERS=(.*)$" "SHADERS=${_jpf_shader_dir}:\\1")
+# <call>|<mode>|<answer>
+foreach(_entry "incident|0|0.9" "opposite|1|0.2" "attribute|2|1" "option|3|7")
+    string(REPLACE "|" ";" _parts "${_entry}")
+    list(GET _parts 0 _call)
+    list(GET _parts 1 MODE)
+    list(GET _parts 2 _want)
+    foreach(FORMAT rslo slo)
+        set(OUTPUT jpf-${_call}-${FORMAT}.tif)
+        configure_file(${CMAKE_SOURCE_DIR}/examples/rib/tests/jit-param-finish-probe.rib.in
+            ${_jpf_dir}/jpf-${_call}-${FORMAT}.rib @ONLY)
+        add_test(NAME JitParamFinish_${_call}_${FORMAT}
+            COMMAND test_pixel_probe $<TARGET_FILE:orender> ${_jpf_dir}/jpf-${_call}-${FORMAT}.rib
+                jpf-${_call}-${FORMAT}.tif 3 3 0.00001 --channels=0,1 ${_want} 1
+            WORKING_DIRECTORY ${_jpf_dir})
+        set_tests_properties(JitParamFinish_${_call}_${FORMAT} PROPERTIES TIMEOUT 120 LABELS "shading_parity;visual;regression"
+            RESOURCE_LOCK jit_param_finish_scratch ENVIRONMENT "${_jpf_env}" DEPENDS orender)
+        if(FORMAT STREQUAL "slo" AND NOT OPENRENDER_HAVE_LLVM)
+            set_tests_properties(JitParamFinish_${_call}_${FORMAT} PROPERTIES DISABLED TRUE)
+        endif()
+    endforeach()
+    add_test(NAME ShadingParity_JitParamFinish_${_call}
+        COMMAND test_render_compare $<TARGET_FILE:orender> same
+            ${_jpf_dir}/jpf-${_call}-rslo.rib jpf-${_call}-rslo.tif
+            ${_jpf_dir}/jpf-${_call}-slo.rib jpf-${_call}-slo.tif
+        WORKING_DIRECTORY ${_jpf_dir})
+    set_tests_properties(ShadingParity_JitParamFinish_${_call} PROPERTIES TIMEOUT 120 LABELS "shading_parity;visual;regression"
+        RESOURCE_LOCK jit_param_finish_scratch ENVIRONMENT "${_jpf_env}" DEPENDS orender)
+    if(NOT OPENRENDER_HAVE_LLVM)
+        set_tests_properties(ShadingParity_JitParamFinish_${_call} PROPERTIES DISABLED TRUE)
+    endif()
+endforeach()
+
 # --- GitHub #153: a continued transmission ray keeps its end point -----------
 # tests/visual/shaders/transmission_destination_probe.sl shoots one transmission ray
 # (the machinery behind shadow(), transmission() and a light's shadow rays) from the
@@ -4976,6 +5112,8 @@ set(_si_cases
     "opacity-reyes            reyes    0 0.2 1 flat:0:64:4"
     "opacity-reyes-alpha      reyes    3 0.2 1 flat:0:64:4"
     "aov-reyes                reyes    0 0 1 flat:0:64:4"
+    "aov-smooth-reyes         reyes    0 0 1 ramp:0:64"
+    "aov-points-reyes         reyes    1 0.5 1 flat:12:21:9 flat:44:53:9"
     "motion-reyes             reyes    0 0 1 flat:0:64:4"
     "motion-opacity-reyes     reyes    0 0.2 1 flat:0:64:4"
     "motion-aov-reyes         reyes    0 0 1 flat:0:64:4"
@@ -4999,6 +5137,43 @@ foreach(_case IN LISTS _si_cases)
         DEPENDS     orender)
 endforeach()
 unset(_si_cases)
+
+# --- GitHub #230: an output variable named P is P in camera space for every primitive and hider ------------
+# Application Note 24: an output variable named after a global is that global as the surface shader sees it. Reyes wrote the
+# raster-space P for a quad grid (the extra samples were copied after the projection to sample space), camera space for a point
+# and for the raytrace hider. test_pixel_probe reads pixel (16, 16) of the float P image (a 64 x 64 image over a patch; the
+# sample may sit anywhere in the pixel, hence the tolerance). The raytrace, points and moving cases are controls or other
+# paths of the same copy.
+#   <name>             x      y      z   tolerance  (channels)
+set(_aovp_cases
+    "quad-reyes        0.2578 0.7422 1   0.01  0,1,2"
+    "quad-raytrace     0.2578 0.7422 1   0.01  0,1,2"
+    "points-reyes      0.25   0.75   1   0.001 0,1,2"
+    "moving-reyes      0.2578 0.7422 0   0.01  0,1"
+    "persp-reyes      -0.9688 0.9688 2   0.04  0,1,2"
+    "persp-raytrace   -0.9688 0.9688 2   0.04  0,1,2")
+foreach(_case IN LISTS _aovp_cases)
+    separate_arguments(_args UNIX_COMMAND "${_case}")
+    list(POP_FRONT _args _name _x _y _z _tol _chan)
+    if(_chan STREQUAL "0,1")
+        set(_vals ${_x} ${_y})
+    else()
+        set(_vals ${_x} ${_y} ${_z})
+    endif()
+    set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/aov-p-space-${_name})
+    file(MAKE_DIRECTORY ${_scratch})
+    add_test(NAME AovPSpace_${_name}
+        COMMAND test_pixel_probe $<TARGET_FILE:orender>
+            ${CMAKE_SOURCE_DIR}/examples/rib/tests/aov-p-space-${_name}.rib
+            aov-p-space-${_name}.tif 16 16 ${_tol} --channels=${_chan} ${_vals}
+        WORKING_DIRECTORY ${_scratch})
+    set_tests_properties(AovPSpace_${_name} PROPERTIES
+        TIMEOUT     120
+        LABELS      "visual;regression;aov_p_space"
+        ENVIRONMENT "${VISUAL_ENV}"
+        DEPENDS     orender)
+endforeach()
+unset(_aovp_cases)
 
 # --- GitHub #205: the shading rate under depth of field -------------------------------
 # RISpec 3.2 section 4.2.7: a renderer shades at least at ShadingRate. Depth of field relaxes the
@@ -5034,3 +5209,51 @@ foreach(_case IN LISTS _dsr_cases)
         DEPENDS     orender)
 endforeach()
 unset(_dsr_cases)
+
+# --- GitHub #228: the teapot's patches face outward -----------------------------------------------------
+# geometry/teapot.rib was wound inside out (its control points had y and z swapped, a mirror), so shaders that read
+# the sign of N or Ng (glass.sl, Sides 1, displacement along N) saw the inside; faceforward() shaders hid it.
+# tests/visual/shaders/orient_probe.sl (test-only, compiled into the build tree so no shipped-shader reference moves)
+# is green where Ng faces the camera and red where it faces away; test_orient_probe counts the fully opaque pixels.
+#   TeapotOrientation_<view>_<hider>: no opaque pixel is red or blue and at least 15000 are green (the teapot is
+#   about 30000 pixels, the control sphere about 4400), seen from the front and from below, under raytrace and reyes.
+set(_orient_dir ${CMAKE_BINARY_DIR}/tests/visual/teapot-orientation)
+file(MAKE_DIRECTORY ${_orient_dir})
+set(_orient_shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${_orient_shader_dir})
+set(_orient_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/orient_probe.sl)
+add_custom_command(
+    OUTPUT ${_orient_shader_dir}/orient_probe.rslo
+    COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_orient_sl}
+            -DOUT=${_orient_shader_dir}/orient_probe.rslo
+            -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes
+            -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    DEPENDS ${_orient_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    WORKING_DIRECTORY ${_orient_shader_dir}
+    COMMENT ""
+    VERBATIM)
+add_custom_target(orient_probe_shader ALL DEPENDS ${_orient_shader_dir}/orient_probe.rslo)
+add_dependencies(orient_probe_shader openrender_shaders)
+
+set(_orient_env "${VISUAL_ENV}")
+list(TRANSFORM _orient_env REPLACE "^SHADERS=(.*)$" "SHADERS=${_orient_shader_dir}:\\1")
+# <view>|<tilt of the camera about x>. The front view stays at 10 degrees above the horizon: from higher up the camera sees
+# through the hairline seam between the lid and the rim into the open body (Newell's body has no inner wall), and those
+# interior faces are rightly red (37 pixels at 20 degrees, 229 at 30, 1723 at 60).
+foreach(_view "front|-10" "below|35")
+    string(REPLACE "|" ";" _parts "${_view}")
+    list(GET _parts 0 VIEW)
+    list(GET _parts 1 TILT)
+    foreach(HIDER reyes raytrace)
+        set(OUTPUT orient-${VIEW}-${HIDER}.tif)
+        configure_file(${CMAKE_SOURCE_DIR}/examples/rib/tests/teapot-orientation-probe.rib.in
+            ${_orient_dir}/orient-${VIEW}-${HIDER}.rib @ONLY)
+        add_test(NAME TeapotOrientation_${VIEW}_${HIDER}
+            COMMAND test_orient_probe $<TARGET_FILE:orender> ${_orient_dir}/orient-${VIEW}-${HIDER}.rib
+                orient-${VIEW}-${HIDER}.tif 15000
+            WORKING_DIRECTORY ${_orient_dir})
+        set_tests_properties(TeapotOrientation_${VIEW}_${HIDER} PROPERTIES TIMEOUT 120
+            LABELS "visual;regression;teapot_orientation"
+            RESOURCE_LOCK teapot_orientation_scratch ENVIRONMENT "${_orient_env}" DEPENDS orender)
+    endforeach()
+endforeach()

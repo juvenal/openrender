@@ -27,7 +27,18 @@
 #define OSHADER_LLVM_EMITTER_H
 
 #include "ir.h"
+#include <functional>
 #include <string>
+
+/**
+ * @brief Where the emitter's messages go (spec 043, FR-017: the emitter writes to no process stream) and what it is asked to do.
+ *        A call with no host reports through the library's legacy text helper, as before.
+ */
+struct SEmitterHost {
+        bool dumpIR = false; ///< print the module's IR (as an info message) when its verification fails
+        /// One message: its text without the trailing newline, and whether it is the IR dump (info) rather than an emit error.
+        std::function<void(const std::string &text, bool isDump)> report;
+};
 
 /**
  * @brief Translates an IRModule to a standalone .slo LLVM bitcode file.
@@ -39,7 +50,16 @@
  */
 bool emitLLVMBitcode(const IRModule &mod,
                      const std::string &outPath,
-                     const std::string &shaderName);
+                     const std::string &shaderName,
+                     const SEmitterHost *host = nullptr);
+
+/**
+ * @brief The same bitcode, into memory: no file is touched.
+ */
+bool emitLLVMBitcodeToBuffer(const IRModule &mod,
+                             const std::string &shaderName,
+                             std::string &bitcode,
+                             const SEmitterHost *host = nullptr);
 
 /**
  * @brief Single source of truth for the opcode mnemonics emitFunction()'s
@@ -105,5 +125,9 @@ extern const OpcodeParamEntry kOpcodeParamTable[];
  *        gating-condition-contract.md).
  */
 unsigned int computeUsedParameters(const IRModule &ir);
+
+// The time bits (PARAMETER_TIME, PARAMETER_DTIME, PARAMETER_DPDTIME) of the globals the shader's own instructions name, without any builtin's
+// table row: the value of the node openrender.shader.timeglobals (spec 060)
+unsigned int computeTimeGlobals(const IRModule &ir);
 
 #endif // OSHADER_LLVM_EMITTER_H

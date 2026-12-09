@@ -56,7 +56,7 @@ add_test(NAME Link_StaticConsumer
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_static_consumer.cmake
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_StaticConsumer)
 set_tests_properties(Link_StaticConsumer PROPERTIES TIMEOUT 300 LABELS "link"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 # ---- Spec 030: Link_StaticConsumerRegistries (FR-006, SC-008, research R13) -------------------------------------
 # A sibling of the approved Link_StaticConsumer, which stays byte-for-byte as it is: the same plain static link, and the
@@ -76,7 +76,7 @@ add_test(NAME Link_StaticConsumerRegistries
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_static_consumer_registries.cmake
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_StaticConsumerRegistries)
 set_tests_properties(Link_StaticConsumerRegistries PROPERTIES TIMEOUT 300 LABELS "link"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
 
 # ---- T-L4 ------------------------------------------------------------------------------------------------------
 # Opt-in: configures, builds and installs a scratch copy of this tree (CMAKE_INSTALL_PREFIX=<scratch>, so GitHub #23 is
@@ -122,7 +122,8 @@ endif()
 # the renames existed.
 foreach(_pair "RUNTIME|libRSLRuntime" "RUNTIME_ALIAS|libshader_shading" "INFO|libRSLInfo" "INFO_ALIAS|libshader_runtime"
         "INFO_STATIC|libRSLInfo_static" "INFO_STATIC_ALIAS|libshader_runtime_static" "RSLO_ALIAS|rslo" "RSLO_STATIC_ALIAS|rslo_static"
-        "COMPILER|libshader_compiler")
+        "COMPILER|libRSLCompile" "COMPILER_ALIAS|libshader_compiler" "COMPILER_STATIC|libRSLCompile_static"
+        "COMPILER_STATIC_ALIAS|libshader_compiler_static")
     string(REPLACE "|" ";" _parts "${_pair}")
     list(GET _parts 0 _var)
     list(GET _parts 1 _target)
@@ -134,9 +135,94 @@ or033_test(Link_RenameAliases LABELS "link" TIMEOUT 60
     COMMAND ${CMAKE_COMMAND} ${_033_rename_args} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_rename_aliases.cmake)
 
 # --- Spec 033 (Phase 8, DEP-4): Link_InfoRuntimeNotCoLinked -----------------------------------------------------------------------
-# No link line and no resolved dependency closure holds two owners of the flex/bison "rslo*" globals (libRSLRuntime, libRSLInfo,
-# libshader_compiler): on ELF the first image loaded interposes the others' parser. Not red first: it is a guard that passes on a
+# No link line and no resolved dependency closure holds two owners of the flex/bison "rslo*" globals (libRSLRuntime, libRSLInfo;
+# the compiler left the list in spec 043: its parser is rslc* and private): on ELF the first image loaded interposes the other's parser. Not red first: it is a guard that passes on a
 # finished tree and is proved by mutation checks (a scratch link line and a scratch dependency list that each name a second owner).
 add_test(NAME Link_InfoRuntimeNotCoLinked
     COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_info_runtime_not_colinked.cmake)
 set_tests_properties(Link_InfoRuntimeNotCoLinked PROPERTIES TIMEOUT 300 LABELS "link")
+
+# --- GitHub #299: Link_JitRttiMatchesLLVM ------------------------------------------------------------------------------------------
+# llvmJit.cpp and llvmJitMetadata.cpp (the two sources that handle llvm::Error) are compiled with -fno-rtti exactly when LLVM was built
+# with RTTI OFF (vcpkg's), and without it otherwise. A Debug link fails when they are not; Release hides it, so the test reads the
+# per-object compile lines (build.make or build.ninja) and runs in every configuration. Proved by a mutation run (the flag removed).
+if(OPENRENDER_HAVE_LLVM)
+    if(DEFINED LLVM_ENABLE_RTTI)
+        set(_299_rtti "${LLVM_ENABLE_RTTI}")
+    else()
+        set(_299_rtti "UNDEFINED")
+    endif()
+    add_test(NAME Link_JitRttiMatchesLLVM
+        COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DLLVM_RTTI=${_299_rtti}"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_jit_rtti.cmake)
+    set_tests_properties(Link_JitRttiMatchesLLVM PROPERTIES TIMEOUT 60 LABELS "link")
+endif()
+
+# --- Spec 043 (Phase 1; FR-026, tasks.md T028, T041): Link_CompilerStaticCoLink ----------------------------------------------------
+# A program that links the compiler's STATIC archive (libRSLCompile_static) and the shared libRSLRuntime, compiles a probe shader with
+# the archive's orRslcCompile and loads the object through the runtime; `nm` of the program shows no "rslo" definition of its own and
+# the archive's "rslc" parser once. Written red first: on the starting tree the archive and the runtime both define the "rslo*"
+# globals (the red run linked it through the old name libshader_compiler_static). The compiler's header and the shading engine's
+# live in two translation units (gotcha 42).
+if(TARGET state_only_sources)
+    set(_043_ss_dir ${CMAKE_SOURCE_DIR}/tests/shading_system)
+    add_executable(test_link_static_compiler_colink static_compiler_colink_main.cpp static_compiler_colink_compile.cpp)
+    target_compile_features(test_link_static_compiler_colink PRIVATE cxx_std_20)
+    target_include_directories(test_link_static_compiler_colink PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse
+        ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders
+        ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture ${CMAKE_SOURCE_DIR}/src/ri/output
+        ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
+        ${CMAKE_SOURCE_DIR}/src/display ${CMAKE_SOURCE_DIR}/tests/shading_contract ${_043_ss_dir} ${CMAKE_BINARY_DIR})
+    target_link_libraries(test_link_static_compiler_colink PRIVATE openrender_common_flags
+        libRSLCompile_static
+        libshader_shading openrendercommon state_only_sources Threads::Threads)
+    if(OPENRENDER_HAVE_LLVM)
+        target_compile_definitions(test_link_static_compiler_colink PRIVATE SHADING_CONTRACT_HAVE_JIT=1)
+    endif()
+    find_program(OR043_NM nm)
+    add_test(NAME Link_CompilerStaticCoLink
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:test_link_static_compiler_colink>" "-DNM=${OR043_NM}"
+                "-DPROBE=${CMAKE_CURRENT_SOURCE_DIR}/static_compiler_colink_probe.sl"
+                "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_CompilerStaticCoLink"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_static_compiler_colink.cmake)
+    set_tests_properties(Link_CompilerStaticCoLink PROPERTIES TIMEOUT 120 LABELS "link;rslcompile")
+endif()
+
+# --- Spec 043 (Phase 2; FR-026, tasks.md T063): Link_CompilerCoLink --------------------------------------------------------------------
+# Two programs, both linking the SHARED libRSLCompile: one with libRSLRuntime (the shading engine: it compiles a probe through the
+# API and loads the object with ShadingSystem) and one with libRSLInfo (it compiles a shipped shader and reads the object with
+# describeShaderFile). The libraries used to define the same "rslo*" parser globals; the compiler's parser is rslc* now. The checker
+# runs both and reads their dependencies, so that a program that did not call into the library cannot pass by losing it from NEEDED
+# (gotcha 43). Registered in Phase 2 (in Phase 1 nothing of libRSLCompile was callable). The programs also join rslcompile_tests.
+if(TARGET state_only_sources)
+    add_executable(test_link_compiler_colink_runtime static_compiler_colink_main.cpp static_compiler_colink_compile.cpp)
+    target_compile_features(test_link_compiler_colink_runtime PRIVATE cxx_std_20)
+    target_include_directories(test_link_compiler_colink_runtime PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/include ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse
+        ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders
+        ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture ${CMAKE_SOURCE_DIR}/src/ri/output
+        ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
+        ${CMAKE_SOURCE_DIR}/src/display ${CMAKE_SOURCE_DIR}/tests/shading_contract ${_043_ss_dir} ${CMAKE_BINARY_DIR})
+    target_link_libraries(test_link_compiler_colink_runtime PRIVATE openrender_common_flags libRSLCompile libshader_shading
+        openrendercommon state_only_sources Threads::Threads)
+    if(OPENRENDER_HAVE_LLVM)
+        target_compile_definitions(test_link_compiler_colink_runtime PRIVATE SHADING_CONTRACT_HAVE_JIT=1)
+    endif()
+    add_executable(test_link_compiler_colink_info compiler_colink_info.cpp)
+    target_compile_features(test_link_compiler_colink_info PRIVATE cxx_std_20)
+    target_include_directories(test_link_compiler_colink_info PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_link_compiler_colink_info PRIVATE openrender_common_flags libRSLCompile libRSLInfo openrendercommon)
+    add_dependencies(test_link_compiler_colink_info openrender_shaders)
+    add_test(NAME Link_CompilerCoLink
+        COMMAND ${CMAKE_COMMAND}
+            "-DRUNTIME_EXE=$<TARGET_FILE:test_link_compiler_colink_runtime>" "-DINFO_EXE=$<TARGET_FILE:test_link_compiler_colink_info>"
+            "-DSHADER=${CMAKE_SOURCE_DIR}/shaders/plastic.sl" "-DINCLUDE_DIR=${CMAKE_SOURCE_DIR}/shaders/includes"
+            "-DPROBE=${CMAKE_CURRENT_SOURCE_DIR}/static_compiler_colink_probe.sl"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_CompilerCoLink"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_compiler_colink.cmake)
+    set_tests_properties(Link_CompilerCoLink PROPERTIES TIMEOUT 120 LABELS "link;rslcompile")
+    if(TARGET rslcompile_tests)
+        add_dependencies(rslcompile_tests test_link_compiler_colink_runtime test_link_compiler_colink_info)
+    endif()
+endif()

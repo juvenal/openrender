@@ -70,9 +70,11 @@ namespace openrender::shading {
 | `pass` | `displaceOnly` FALSE / TRUE / 3 -> `Full` / `DisplaceOnly` / `DisplaceEstimate` |
 | `object` | `ObjectHandle{static_cast<const CObject *>(surface)}` |
 | `pathDepth` | `context.rayDepth()` |
-| `rayType`, `hitMode`, `transport` | `classifyShading()` of the situation built from: `dim`, `displaceOnly`, `context.inShadowRay()`, `context.rayDepth()`, `context.rendererIlluminationHook()`, `rasterizes()`, and the three hit-mode attributes of `surface->attributes` (after P-Q5's correction, below) |
+| `rayType`, `hitMode`, `transport` | `classifyShading()` of the situation built from: `dim`, `displaceOnly`, `context.inShadowRay()`, `context.rayDepth()`, `context.rendererIlluminationHook()`, the batch's origin (stated by the caller of `shadeSurface()`: camera visibility, traced ray, displacement) and the three hit-mode attributes of `surface->attributes` (after P-Q5's correction, below) |
 | `shadingCellFootprint` | `attributes->shadingRate` |
 | `shutterOpen`, `dtime` | from `FrameParams` (`frameParams()`, Graphics State), as spec 026's double does |
+
+*Amended by spec 058 (2026-12-05): the inputs name the batch's origin, stated by the caller of `shadeSurface()`, in place of `rasterizes()`: the classifier no longer reads the hider kind.*
 
 The producer calls `classifyShading()`, and `ShadingContract_Situations` (edited, T-G3) pins that function to the
 situation table. `ShadingContract_ProducerSituations` is **not** circular: for each rendered scene it compares the
@@ -89,13 +91,15 @@ the table written out by hand in the test, and the branch `shade()` took, both r
 | `displaceOnly == FALSE` (`:880`), `displaceOnly == TRUE` (`:1039`), `displaceOnly & 2` (`:958`) | `g.pass == Full`, `== DisplaceOnly`, `== DisplaceEstimate` |
 | `inShadow == TRUE` then `transmissionHitMode == 'p'` (`:883-898`) | `g.rayType == Shadow` then `g.hitMode == Primitive` |
 | `dim == SHADING_2D && specularHitMode == 'p'` (`:912`) | `(g.rayType == Camera or Secondary) && g.hitMode == Primitive` |
-| `dim == SHADING_2D_GRID && cameraHitMode == 'p'` (`:1372`) | `g.rayType == None && g.hitMode == Primitive` |
+| `dim == SHADING_2D_GRID && cameraHitMode == 'p'` (`:1372`) | `g.rayType == Camera && g.hitMode == Primitive` (every camera hit: grid, point set, cell, per-hit hit) |
 | `currentRayDepth == 0` for the atmosphere (`:1359`) | `g.pathDepth == 0` |
 | `dim` elsewhere (`:1060-1062, 1152, 1224`, `fillPointKeys`) | the shape: `Grid`/`Span`/`PointSet` |
 | `object->sample(...)`, `object->interpolate(...)` | `src.sample(...)`, `src.interpolate(...)`, same arguments, same order |
 | `object->stableId` (`fillPointKeys`, `:809`) | `src.stableId()` |
 | `currentShadingState->currentObject = object` (`:1023`) | the three fields of the state, from the batch and the source |
 | `usedParameters` argument | `src.requestedParameters()`, copied into the same local before the first use |
+
+*Amended by spec 058 (2026-12-05): the "After" column of the camera-grid row is `g.rayType == Camera && g.hitMode == Primitive`: a grid the camera sees is `Camera`, not `None`.*
 
 The derivative-offset construction (`:1060-1146`) and the grid du/dv (`:1148-1219`) are not touched (FR-020).
 Every row of the left column is reproduced because the producer sets `hitMode` to `Shade` wherever today's code
@@ -104,19 +108,20 @@ tests no hit mode, and `rayType` as today's branches imply (the corrected situat
 ## `classifyShading()` corrected to the code (P-Q5 (a))
 
 `shade()` never reads the illumination hook, so the hook may decide only the transport and the emission row.
-Order of the rules (`situation.cpp`): the passes (rows 8, 9); then:
+Order of the rules (`situation.cpp`): the passes (rows 8, 9); then a batch whose origin is none (the default: the imager, a bare execution; rows 12 and 14) is **no ray**: `None`, `Shade`; then:
 
-1. **Photon emission** (hook on, 0-D, depth 0, not in a shadow): `Photon`, `Shade`, `Importance` (row 10).
+1. **Photon emission** (for a traced ray: hook on, 0-D, depth 0, not in a shadow): `Photon`, `Shade`, `Importance` (row 10).
    Today's function applies the hook rule before every other rule, so a shadow or secondary ray traced by a light
    shader *during* emission classifies as `Photon` while `shade()` tests its hit modes.
    Photon emission does not reach this row through `shade()`: the photon hider sets its 0-D state itself and runs the light with `cLight->illuminate(...)` (`src/ri/hiders/photon.cpp` contains no `shade(` call), so emission reports no batch through `shade()` or `shadeBatchObserver`, and the `Photon` rule of `classifyShading()` (row 10) is reached only by a caller that describes such a situation to it (the test doubles and `ShadingContract_Situations`); a ray a light shader traces during emission is shaded one ray level deeper as a secondary hit with the hook on (`Secondary`, `Importance`, `hitMode` from `specularhitmode`), the row `sit_photon_emission_trace` pins.
 2. **In a shadow** (`inShadow`): `Shadow`, `hitMode` from `transmissionhitmode` at **every** dimension
    (`shading.cpp:883-898` has no dimension test). Today's function returns `Shade` for 0-D (row 6's shadow case).
-3. **A grid** (`SHADING_2D_GRID`): `None`, `hitMode` from `camerahitmode` (row 1).
-4. **A 0-D batch at depth 0 in a raster frame**: `None`, `Shade` (row 2).
-5. **Otherwise** (a ray hit, 2-D or 0-D, at any depth, in any frame): `Camera` at depth 0, else `Secondary`;
-   `hitMode` from `specularhitmode` for 2-D, `Shade` for 0-D (rows 3, 4, 6, 7). Today's function sends every
+3. **Camera visibility** (a REYES or z-buffer grid or point set, a raytrace cell): `Camera`, `hitMode` from `camerahitmode` (rows 1 and 2).
+4. **A traced ray** (a ray hit, 2-D or 0-D, at any depth, in any frame): `Camera` at depth 0, else `Secondary`;
+   `hitMode` from `camerahitmode` at depth 0, from `specularhitmode` for 2-D and `Shade` for 0-D deeper (rows 3, 4, 6, 7). Today's function sends every
    non-grid batch of a raster frame to rows 1/2, so a reflection traced from a REYES grid is misclassified.
+
+*Amended by spec 058 (2026-12-05): the old rules 3 (a grid: `None`) and 4 (a 0-D batch in a raster frame: `None`) are one rule, camera visibility, `Camera`, read from the origin the producer states; the old rule 5 is the traced ray, `Camera` at depth 0; the photon rule applies to a traced ray only; a no-ray rule is added after the passes. The sentence about today's function records spec 029's own correction and stays.*
 
 `transport` is `Importance` whenever the hook is on (rows 2 to 5 included), `Radiance` otherwise; no branch of
 `shade()` reads it.

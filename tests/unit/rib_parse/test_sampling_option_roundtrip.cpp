@@ -31,6 +31,7 @@
 #include <string>
 #include <unistd.h>
 
+#include "../../support/ribTextCompare.h"
 #include "common/memory.h"
 #include "common/sampling.h"
 #include "options.h"
@@ -140,7 +141,7 @@ int main() {
     // The writer's output is stable: writing what it wrote gives the same text.
     const std::string again = dir + "/again.rib";
     parseIntoWriter(written, again);
-    CHECK(slurp(again) == slurp(written));
+    CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(slurp(written)));
 
     for (const std::string &p : {declared, inlined, written, writtenInline, again})
         unlink(p.c_str());

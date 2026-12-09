@@ -353,7 +353,7 @@ void op_round(float *dst, int sd, const float *a, int sa, int n, const int *tags
     for (int i = 0; i < n; i++)
         if (ACTIVE(tags, i))
             IDX(dst, sd, i)
-            [0] = (float)(int)IDX(a, sa, i)[0];
+            [0] = roundf(IDX(a, sa, i)[0]);
 }
 void op_exp(float *dst, int sd, const float *a, int sa, int n, const int *tags) {
     for (int i = 0; i < n; i++)
@@ -361,12 +361,14 @@ void op_exp(float *dst, int sd, const float *a, int sa, int n, const int *tags) 
             IDX(dst, sd, i)
             [0] = expf(IDX(a, sa, i)[0]);
 }
+// The interpreter's log(x) (scriptFunctions.h): an argument at or below C_EPSILON is clamped to it, so log(0) and the
+// log of a negative number are log(C_EPSILON), not 0 (GitHub #229).
 void op_log(float *dst, int sd, const float *a, int sa, int n, const int *tags) {
     for (int i = 0; i < n; i++)
         if (ACTIVE(tags, i)) {
             float v = IDX(a, sa, i)[0];
             IDX(dst, sd, i)
-            [0] = (v > 0.0f) ? logf(v) : 0.0f;
+            [0] = (float)log((v) > C_EPSILON ? (v) : C_EPSILON);
         }
 }
 void op_sin(float *dst, int sd, const float *a, int sa, int n, const int *tags) {
@@ -410,6 +412,13 @@ void op_atan2(float *dst, int sd, const float *a, int sa, const float *b, int sb
         if (ACTIVE(tags, i))
             IDX(dst, sd, i)
             [0] = atan2f(IDX(a, sa, i)[0], IDX(b, sb, i)[0]);
+}
+// log(x, base): the interpreter's LOG2EXP (scriptFunctions.h), unclamped, in double (GitHub #229).
+void op_log2(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags) {
+    for (int i = 0; i < n; i++)
+        if (ACTIVE(tags, i))
+            IDX(dst, sd, i)
+            [0] = (float)(log((double)IDX(a, sa, i)[0]) / log((double)IDX(b, sb, i)[0]));
 }
 void op_pow(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags) {
     for (int i = 0; i < n; i++)
@@ -1006,7 +1015,9 @@ static void setInitString(char **dst, int sd, const char *value, int n, const in
             dst[sd * i] = (char *)value;
 }
 
-static bool getFromMatrix(const char *space, const float *&fromMat) {
+// A cursor, when given, is filled from the renderer's answer so the op can read the system at each vertex's shutter fraction (GitHub #278); the
+// bind-time init branch (no active context) never fills it
+static bool getFromMatrix(const char *space, const float *&fromMat, CSpaceCursor *cur = nullptr) {
     CShadingContext *ctx = libshader::activeContext();
     if (!ctx) {
         if (s_jit_init_from && space && strcmp(space, "shader") == 0) {
@@ -1021,10 +1032,10 @@ static bool getFromMatrix(const char *space, const float *&fromMat) {
     }
     const float *to = nullptr;
     ECoordinateSystem dummy;
-    ctx->jitFindCoordinateSystem(space, fromMat, to, dummy);
+    ctx->jitFindCoordinateSystem(space, fromMat, to, dummy, cur);
     return fromMat != nullptr;
 }
-static bool getToMatrix(const char *space, const float *&toMat) {
+static bool getToMatrix(const char *space, const float *&toMat, CSpaceCursor *cur = nullptr) {
     CShadingContext *ctx = libshader::activeContext();
     if (!ctx) {
         if (s_jit_init_to && space && strcmp(space, "shader") == 0) {
@@ -1039,13 +1050,14 @@ static bool getToMatrix(const char *space, const float *&toMat) {
     }
     const float *from = nullptr;
     ECoordinateSystem dummy;
-    ctx->jitFindCoordinateSystem(space, from, toMat, dummy);
+    ctx->jitFindCoordinateSystem(space, from, toMat, dummy, cur);
     return toMat != nullptr;
 }
 
 void op_pfrom(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         if (n > 0 && ACTIVE(tags, 0)) {
             const float *p0 = IDX(src, ss, 0);
             log_debug("[JIT-pfrom] space='{}' identity in[0]=({:.4f},{:.4f},{:.4f})", space ? space : "null", p0[0], p0[1], p0[2]);
@@ -1061,7 +1073,9 @@ void op_pfrom(float *dst, int sd, const char *space, const float *src, int ss, i
             }
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i)) {
             const float *p = IDX(src, ss, i);
             float *r = IDX(dst, sd, i);
@@ -1076,12 +1090,14 @@ void op_pfrom(float *dst, int sd, const char *space, const float *src, int ss, i
             if (i == 0)
                 log_debug("[JIT-pfrom] space='{}' out[0]=({:.4f},{:.4f},{:.4f})", space, r[0], r[1], r[2]);
         }
+    }
 }
 
 // op_ptransform: RSL transform("space", P) — current→named (uses "to" matrix).
 void op_ptransform(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *to = nullptr;
-    if (!space || !getToMatrix(space, to)) {
+    if (!space || !getToMatrix(space, to, &cur)) {
         if (n > 0 && ACTIVE(tags, 0)) {
             const float *p0 = IDX(src, ss, 0);
             log_debug("[JIT-ptransform] space='{}' identity in[0]=({:.4f},{:.4f},{:.4f})", space ? space : "null", p0[0], p0[1], p0[2]);
@@ -1097,7 +1113,9 @@ void op_ptransform(float *dst, int sd, const char *space, const float *src, int 
             }
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            to = cur.to(i);
         if (ACTIVE(tags, i)) {
             const float *p = IDX(src, ss, i);
             float *r = IDX(dst, sd, i);
@@ -1111,6 +1129,7 @@ void op_ptransform(float *dst, int sd, const char *space, const float *src, int 
             if (i == 0)
                 log_debug("[JIT-ptransform] space='{}' out[0]=({:.4f},{:.4f},{:.4f})", space, r[0], r[1], r[2]);
         }
+    }
 }
 
 // op_vfrom: the vector "space" (...) constructor, named -> current (uses the "from"
@@ -1118,8 +1137,9 @@ void op_ptransform(float *dst, int sd, const char *space, const float *src, int 
 // GitHub #124: the emitter used to lower vfrom to op_vtransform, which goes the
 // other way (current -> named).
 void op_vfrom(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i)) {
                 IDX(dst, sd, i)
@@ -1131,15 +1151,19 @@ void op_vfrom(float *dst, int sd, const char *space, const float *src, int ss, i
             }
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i))
             mulmv(IDX(dst, sd, i), from, IDX(src, ss, i));
+    }
 }
 
 // op_vtransform: RSL vtransform("space", V) — current→named (uses "to" matrix, no translation).
 void op_vtransform(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *to = nullptr;
-    if (!space || !getToMatrix(space, to)) {
+    if (!space || !getToMatrix(space, to, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i)) {
                 IDX(dst, sd, i)
@@ -1151,7 +1175,9 @@ void op_vtransform(float *dst, int sd, const char *space, const float *src, int 
             }
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            to = cur.to(i);
         if (ACTIVE(tags, i)) {
             const float *p = IDX(src, ss, i);
             float *r = IDX(dst, sd, i);
@@ -1159,12 +1185,14 @@ void op_vtransform(float *dst, int sd, const char *space, const float *src, int 
             r[1] = to[1] * p[0] + to[5] * p[1] + to[9] * p[2];
             r[2] = to[2] * p[0] + to[6] * p[1] + to[10] * p[2];
         }
+    }
 }
 
 // op_ntransform: RSL ntransform("space", N) — normal transform = from^T * N (mulmn semantics).
 void op_ntransform(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i)) {
                 IDX(dst, sd, i)
@@ -1177,7 +1205,9 @@ void op_ntransform(float *dst, int sd, const char *space, const float *src, int 
         return;
     }
     // Normals transform as from^T (= mulmn(res, from, p) in mathSpec.h)
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i)) {
             const float *p = IDX(src, ss, i);
             float *r = IDX(dst, sd, i);
@@ -1185,6 +1215,7 @@ void op_ntransform(float *dst, int sd, const char *space, const float *src, int 
             r[1] = from[4] * p[0] + from[5] * p[1] + from[6] * p[2];
             r[2] = from[8] * p[0] + from[9] * p[1] + from[10] * p[2];
         }
+    }
 }
 
 // GitHub #10: matrix-argument overload transform(M, P) "p=mp" -- mirrors
@@ -1218,93 +1249,119 @@ void op_ntransform_m(float *dst, int sd, const float *m, int sm, const float *sr
 // (current->space2). Unresolved space(s) fall back to identity passthrough,
 // matching the single-space overloads' established convention.
 void op_ptransform_ss(float *dst, int sd, const char *space1, const char *space2, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur1, cur2;
     const float *from1 = nullptr, *to2 = nullptr;
-    if (!space1 || !getFromMatrix(space1, from1) || !space2 || !getToMatrix(space2, to2)) {
+    if (!space1 || !getFromMatrix(space1, from1, &cur1) || !space2 || !getToMatrix(space2, to2, &cur2)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur1.moving)
+            from1 = cur1.from(i);
+        if (cur2.moving)
+            to2 = cur2.to(i);
         if (ACTIVE(tags, i)) {
             vector vtmp;
             mulmp(vtmp, from1, IDX(src, ss, i));
             mulmp(IDX(dst, sd, i), to2, vtmp);
         }
+    }
 }
 
 // vtransform(fromSpace, toSpace, V) "v=SSv" -- mirrors VTRANSFORM2EXPR (same
 // shape as above with mulmv).
 void op_vtransform_ss(float *dst, int sd, const char *space1, const char *space2, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur1, cur2;
     const float *from1 = nullptr, *to2 = nullptr;
-    if (!space1 || !getFromMatrix(space1, from1) || !space2 || !getToMatrix(space2, to2)) {
+    if (!space1 || !getFromMatrix(space1, from1, &cur1) || !space2 || !getToMatrix(space2, to2, &cur2)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur1.moving)
+            from1 = cur1.from(i);
+        if (cur2.moving)
+            to2 = cur2.to(i);
         if (ACTIVE(tags, i)) {
             vector vtmp;
             mulmv(vtmp, from1, IDX(src, ss, i));
             mulmv(IDX(dst, sd, i), to2, vtmp);
         }
+    }
 }
 
 // ntransform(fromSpace, toSpace, N) "n=SSn" -- mirrors NTRANSFORM2EXPR:
 // vtmp = to1*op3; res = from2*vtmp (to/from roles swapped vs the point form,
 // matching normals' inverse-transpose convention).
 void op_ntransform_ss(float *dst, int sd, const char *space1, const char *space2, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur1, cur2;
     const float *to1 = nullptr, *from2 = nullptr;
-    if (!space1 || !getToMatrix(space1, to1) || !space2 || !getFromMatrix(space2, from2)) {
+    if (!space1 || !getToMatrix(space1, to1, &cur1) || !space2 || !getFromMatrix(space2, from2, &cur2)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur1.moving)
+            to1 = cur1.to(i);
+        if (cur2.moving)
+            from2 = cur2.from(i);
         if (ACTIVE(tags, i)) {
             vector vtmp;
             mulmn(vtmp, to1, IDX(src, ss, i));
             mulmn(IDX(dst, sd, i), from2, vtmp);
         }
+    }
 }
 
 // GitHub #10: space+matrix overload transform(space, M, P) "p=Smp" --
 // mirrors TRANSFORM4EXPR: vtmp = from*op3 (space->current); res = op2*vtmp
 // (apply the given matrix directly to the current-space point).
 void op_ptransform_sm(float *dst, int sd, const char *space, const float *m, int sm, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i)) {
             vector vtmp;
             mulmp(vtmp, from, IDX(src, ss, i));
             mulmp(IDX(dst, sd, i), IDX(m, sm, i), vtmp);
         }
+    }
 }
 
 // vtransform(space, M, V) "v=Smv" -- mirrors VTRANSFORM4EXPR (same shape
 // with mulmv).
 void op_vtransform_sm(float *dst, int sd, const char *space, const float *m, int sm, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i)) {
             vector vtmp;
             mulmv(vtmp, from, IDX(src, ss, i));
             mulmv(IDX(dst, sd, i), IDX(m, sm, i), vtmp);
         }
+    }
 }
 
 // ntransform(space, M, N) "n=Smn" -- mirrors NTRANSFORM4EXPR: invertm(mtmp,
@@ -1312,14 +1369,17 @@ void op_vtransform_sm(float *dst, int sd, const char *space, const float *m, int
 // use "to" not "from" for the space leg, matching the inverse-transpose
 // convention).
 void op_ntransform_sm(float *dst, int sd, const char *space, const float *m, int sm, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *to = nullptr;
-    if (!space || !getToMatrix(space, to)) {
+    if (!space || !getToMatrix(space, to, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i))
                 movvv(IDX(dst, sd, i), IDX(src, ss, i));
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            to = cur.to(i);
         if (ACTIVE(tags, i)) {
             matrix inv;
             invertm(inv, IDX(m, sm, i));
@@ -1327,6 +1387,7 @@ void op_ntransform_sm(float *dst, int sd, const char *space, const float *m, int
             mulmn(vtmp, to, IDX(src, ss, i));
             mulmn(IDX(dst, sd, i), inv, vtmp);
         }
+    }
 }
 
 // Resolves the ECoordinateSystem for a named color space (hsv/hsl/xyz/...),
@@ -1381,18 +1442,22 @@ void op_ctransform_ss(float *dst, int sd, const char *space1, const char *space2
 
 // op_mfrom: RSL matrix "space" (...) constructor — mirrors MFROMEXPR (mulmm(res, from, op)).
 void op_mfrom(float *dst, int sd, const char *space, const float *src, int ss, int n, const int *tags) {
+    CSpaceCursor cur;
     const float *from = nullptr;
-    if (!space || !getFromMatrix(space, from)) {
+    if (!space || !getFromMatrix(space, from, &cur)) {
         for (int i = 0; i < n; i++)
             if (ACTIVE(tags, i)) {
                 memcpy(IDX(dst, sd, i), IDX(src, ss, i), 16 * sizeof(float));
             }
         return;
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        if (cur.moving)
+            from = cur.from(i);
         if (ACTIVE(tags, i)) {
             mulmm(IDX(dst, sd, i), from, IDX(src, ss, i));
         }
+    }
 }
 
 // =========================================================================
@@ -2093,6 +2158,22 @@ void op_shadow_c_v3(float *dst, int sd, const char *const *namepp, const float *
     environmentLookupOp(dst, sd, namepp, true, true, Ps, sPs, n, tags, pl, callSite);
 }
 
+void op_shadow4_f(float *dst, int sd, const char *const *namepp, const float *, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_ARGS) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx || !namepp || !namepp[0])
+        return;
+    const CShadingContext::TJitParamList pl = {names, values, steps, isVarying, numPairs};
+    ctx->jitShadow4(dst, sd, namepp[0], false, P, sP, n, tags, pl, callSite);
+}
+
+void op_shadow4_c(float *dst, int sd, const char *const *namepp, const float *, const float *const P[4], const int sP[4], int n, const int *tags, TEXTURE_PL_ARGS) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx || !namepp || !namepp[0])
+        return;
+    const CShadingContext::TJitParamList pl = {names, values, steps, isVarying, numPairs};
+    ctx->jitShadow4(dst, sd, namepp[0], true, P, sP, n, tags, pl, callSite);
+}
+
 void op_visibility_v3(float *dst, int sd, const float *P, int sP, const float *D, int sD,
                 const float *du, const float *dv, const float *N, const float *time,
                 int n, const int *tags, const char *const *names, void *const *values, const int *steps, const int *isVarying, int numPairs, uint32_t callSite) {
@@ -2215,6 +2296,22 @@ void op_rotate(float *dst, int sd, const float *m, int sm, const float *angle, i
             rotatem(mtmp, ax[0], ax[1], ax[2], IDX(angle, sa, i)[0]);
             mulmm(result, IDX(m, sm, i), mtmp);
             movmm(IDX(dst, sd, i), result);
+        }
+}
+
+// The interpreter's ROTATEEXP (scriptFunctions.h): rotate Q about the axis through P1 and P2 (GitHub #229).
+void op_rotatep(float *dst, int sd, const float *q, int sq, const float *angle, int sa,
+                const float *p1, int s1, const float *p2, int s2, int n, const int *tags) {
+    for (int i = 0; i < n; i++)
+        if (ACTIVE(tags, i)) {
+            vector axis, rel, rotated;
+            matrix mtmp;
+            const float *a = IDX(p1, s1, i);
+            subvv(axis, IDX(p2, s2, i), a);
+            rotatem(mtmp, axis, IDX(angle, sa, i)[0]);
+            subvv(rel, IDX(q, sq, i), a);
+            mulmp(rotated, mtmp, rel);
+            addvv(IDX(dst, sd, i), rotated, a);
         }
 }
 

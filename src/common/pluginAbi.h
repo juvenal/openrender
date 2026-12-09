@@ -71,6 +71,13 @@ SPluginVersionVerdict checkPluginVersion(const SPluginFamily &family, void *modu
 // not a second check, it is the first one with the version supplied by the caller.
 SPluginVersionVerdict checkPluginVersion(const SPluginFamily &family, uint32_t declaredVersion, const char *origin);
 
+// The verdict alone (spec 043, O-11): no diagnostic, no cache entry. For a library that must not print or keep state, such as the shader
+// compiler library, whose caller receives the refusal as a record. Same verdict rules as the reporting overloads (one routine).
+enum class EPluginReport {
+    Quiet
+};
+SPluginVersionVerdict checkPluginVersion(const SPluginFamily &family, uint32_t declaredVersion, EPluginReport report);
+
 // The table size rule. Reads the 8-byte header at most before deciding and never reads past
 // header.structSize. "The required minimum is the declared MAJOR's .0 table; fields added in a later
 // MINOR are read only when structSize covers them." Rejects a table MAJOR that differs from the

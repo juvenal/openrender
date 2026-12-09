@@ -174,7 +174,7 @@ int casePointSource(bool jit) {
             g.shape = BatchShape::Grid;
             g.gridU = gu;
             g.gridV = gv;
-            g.rayType = RayType::None;
+            g.rayType = RayType::Camera;
             g.hitMode = HitMode::Shade;
             g.pass = ShadingPass::Full;
             ctx.shade(g, source);
@@ -193,7 +193,7 @@ int casePointSource(bool jit) {
             ShaderGlobals g;
             g.numPoints = n;
             g.shape = BatchShape::PointSet;
-            g.rayType = RayType::None;
+            g.rayType = RayType::Camera;
             g.hitMode = HitMode::Shade;
             g.pass = ShadingPass::Full;
             ctx.shade(g, source);

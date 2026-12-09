@@ -1,0 +1,1 @@
+everyday baseline macOS on e4507479 (merge of master e1d623b0): 2473 tests, 0 failing (2449 + #285's 24); junit build/058-everyday-rebase.xml (written against the test dir); 10 SmallScale_* passed; 40 ShutterSpace tests. Supersedes the 275b1103 record (2449).

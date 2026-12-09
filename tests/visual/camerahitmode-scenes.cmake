@@ -48,13 +48,15 @@ endforeach()
 foreach(_hider reyes raytrace)
     add_camerahitmode_probe(shader disk ${_hider} 0.25)
 endforeach()
-# zbuffer is opaque-only (it ignores Oi), so "shader" has no probe there. Raytrace draws no Points (GitHub #195), so a points
-# primitive is probed under reyes and zbuffer only. The zbuffer one has a Clipping statement and hung before GitHub #198
+# zbuffer is opaque-only (it ignores Oi), so "shader" has no probe there. The raytrace hider draws Points since GitHub #195, so a points
+# primitive is probed under all three hiders. The zbuffer one has a Clipping statement and hung before GitHub #198
 # (the point rasterizer tested the Clipping option bit as RASTER_UNSHADED), hence the short timeout.
 add_camerahitmode_probe(primitive points reyes 1)
 add_camerahitmode_probe(primitive points zbuffer 1)
+add_camerahitmode_probe(primitive points raytrace 1)
 set_tests_properties(CameraHitMode_primitive_points_zbuffer PROPERTIES TIMEOUT 30)
 add_camerahitmode_probe(shader points reyes 0.25)
+add_camerahitmode_probe(shader points raytrace 0.25)
 # A camera hit reads camerahitmode, never specularhitmode: specular "primitive" with camera "shader" still runs the shader
 add_camerahitmode_probe(specprim-camshader disk raytrace 0.25)
 

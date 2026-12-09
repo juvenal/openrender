@@ -14,10 +14,15 @@ A ray-traced shadow, as in [Raytraced Shadows](/manual/tutorials/raytraced-shado
 | `"blur"` | 0 | Half-angle of the cone, in radians. |
 | `"samplecone"` | 0 | The same half-angle; the larger of `"blur"` and `"samplecone"` is used. |
 | `"samples"` | 1 | Number of rays traced per shaded point. |
+| `"samplebase"` | 1 | Spreads the rays' origins over a small area around the point, scaled by the point's footprint. `"width"`, `"swidth"` and `"twidth"` scale it further. The older spelling `"sampleBase"` still works and warns once per shader. |
+| `"maxdist"` | none | Limits the length of the rays. |
+| `"label"` | none | Names the rays. |
 
 The rays are spread evenly over the cone, and the shadow is the average of what they hit. A half-angle of 0.1 is about 5.7 degrees; a value of 1 is about 57 degrees, not a whole hemisphere.
 
 `transmission()` takes `"samplecone"` and `"samples"` as well, but not `"blur"`: it reports an unknown parameter.
+
+Every ray ends at the light's position, whether a light makes the call or a surface does inside `illuminance`, so the softness does not depend on where the call is made. `"sblur"`, `"tblur"`, `"filter"` and `"bias"` belong to the shadow-map form and a traced call ignores them; its bias is the object's `Attribute "trace" "float bias"`. [SL functions](/manual/reference/sl-functions) has the full list.
 
 ## A light with a blurred shadow
 

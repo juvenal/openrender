@@ -113,7 +113,7 @@ int main() {
         "{\n"
         "    vector Nf = faceforward(normalize(N), I);\n"
         "    vector R = reflect(normalize(I), Nf);\n"
-        "    color c = trace(P, R, \"bogus55\", 1, \"samplebase\", 2);\n"
+        "    color c = trace(P, R, \"bogus55\", 1, \"maxerror\", 2);\n"
         "    float o = occlusion(P, Nf, 4, \"bogus56\", 1);\n"
         "    Ci = c + color(o, o, o);\n"
         "    Oi = 1;\n"
@@ -127,7 +127,7 @@ int main() {
     };
     static const Check checks[] = {
         {"unknown trace() parameter", "Unknown parameter: \"bogus55\""},
-        {"trace() rejects the occlusion() spelling", "Unknown parameter: \"samplebase\""},
+        {"trace() rejects the occlusion() spelling", "Unknown parameter: \"maxerror\""}, // was "samplebase", which trace() accepts since spec 060 (maintainer-approved 2026-12-05)
         {"uniform occlusion() parameter ignored", "parameter \"bogus56\" ignored"},
     };
 

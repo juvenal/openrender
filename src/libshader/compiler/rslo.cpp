@@ -28,8 +28,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
 #include <vector>
 
+#include "api/diagnostics.h"
+#include "api/metadata.h"
 #include "common/rsloFormat.h"
 #include "irBuilder.h"
 #include "opcodes.h" // This file holds the constant strings
@@ -754,6 +757,29 @@ int CFunctionPrototype::match(const char *name, CList<CExpression *> *pl, int dt
 // Return Value			:
 // Comments				:
 CScriptContext::CScriptContext(int s) {
+    // An allocation failure in the construction (spec 043, FR-019) must not leak what it already built: a constructor that throws runs no
+    // destructor, so the members start null and a failed construction releases whichever of them exist.
+    rootFunction = nullptr;
+    variables = temporaryRegisters = nullptr;
+    functionStack = runtimeFunctionStack = nullptr;
+    allocatedStrings = nullptr;
+    shaderName = nullptr;
+    builtinFunctions = nullptr;
+    globalVariables = nullptr;
+    desiredTypeStack = nullptr;
+    variableList = nullptr;
+    actualParameterStack = nullptr;
+    actualParameters = nullptr;
+    try {
+        construct(s);
+    }
+    catch (...) {
+        destroyMembers();
+        throw;
+    }
+}
+
+void CScriptContext::construct(int s) {
     // Create a dummy "root" function that will contain
     // all the global variables defined
     rootFunction = new CFunction("root", nullptr);
@@ -792,8 +818,6 @@ CScriptContext::CScriptContext(int s) {
     variableList = new CList<CVariable *>;
     actualParameterStack = new CList<CList<CExpression *> *>;
     actualParameters = new CList<CExpression *>;
-
-    requiredShaderContext = SLC_GENERIC | SLC_SURFACE | SLC_LIGHT | SLC_DISPLACEMENT | SLC_TRANSFORMATION | SLC_IMAGER | SLC_VOLUME;
 
     // The built-in functions
     addBuiltInFunction("degrees", "f=f", 0);
@@ -839,21 +863,21 @@ CScriptContext::CScriptContext(int s) {
     addBuiltInFunction("smoothstep", "f=fff", 0);
     addBuiltInFunction("filterstep", "f=ff!", 0);
     addBuiltInFunction("filterstep", "f=fff!", 0);
-    addBuiltInFunction("Du", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Du", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Dv", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "f=ff", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=cf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=vf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=pf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
-    addBuiltInFunction("Deriv", "v=nf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME, TRUE);
+    addBuiltInFunction("Du", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Du", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "f=f", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=c", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=v", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=p", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Dv", "v=n", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "f=ff", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=cf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=vf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=pf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
+    addBuiltInFunction("Deriv", "v=nf", SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT, TRUE);
     addBuiltInFunction("random", "f=", 0, TRUE);
     addBuiltInFunction("random", "v=", 0, TRUE);
     addBuiltInFunction("random", "n=", 0, TRUE);
@@ -989,13 +1013,13 @@ CScriptContext::CScriptContext(int s) {
     addBuiltInFunction("translate", "m=mp", 0);
     addBuiltInFunction("rotate", "m=mfv", 0);
     addBuiltInFunction("scale", "m=mp", 0);
-    addBuiltInFunction("ambient", "c=", SLC_SURFACE, TRUE);
-    addBuiltInFunction("clearlighting", "o=", SLC_SURFACE, 0);
-    addBuiltInFunction("diffuse", "c=n", SLC_SURFACE, TRUE);
-    addBuiltInFunction("diffuse", "c=pnf", SLC_SURFACE, TRUE);
-    addBuiltInFunction("specular", "c=nvf", SLC_SURFACE, TRUE);
-    addBuiltInFunction("specularbrdf", "c=vnvf", SLC_SURFACE);
-    addBuiltInFunction("phong", "c=nvf", SLC_SURFACE, TRUE);
+    addBuiltInFunction("ambient", "c=", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("clearlighting", "o=", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("diffuse", "c=n", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("diffuse", "c=pnf", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("specular", "c=nvf", SLC_SURFACE | SLC_VOLUME, TRUE);
+    addBuiltInFunction("specularbrdf", "c=vnvf", 0);
+    addBuiltInFunction("phong", "c=nvf", SLC_SURFACE | SLC_VOLUME, TRUE);
     addBuiltInFunction("trace", "c=pv!", 0, TRUE);
     addBuiltInFunction("trace", "f=pv", 0, TRUE);
     addBuiltInFunction("visibility", "f=pp", 0, TRUE);
@@ -1029,13 +1053,13 @@ CScriptContext::CScriptContext(int s) {
     addBuiltInFunction("atmosphere", "f=SN", 0);
     addBuiltInFunction("atmosphere", "f=SS", 0);
     addBuiltInFunction("atmosphere", "f=SM", 0);
-    addBuiltInFunction("lightsource", "f=SF", 0, 0);
-    addBuiltInFunction("lightsource", "f=SV", 0, 0);
-    addBuiltInFunction("lightsource", "f=SN", 0, 0);
-    addBuiltInFunction("lightsource", "f=SP", 0, 0);
-    addBuiltInFunction("lightsource", "f=SC", 0, 0);
-    addBuiltInFunction("lightsource", "f=SS", 0, 0);
-    addBuiltInFunction("lightsource", "f=SM", 0, 0);
+    addBuiltInFunction("lightsource", "f=SF", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SV", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SN", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SP", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SC", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SS", SLC_SURFACE | SLC_VOLUME, 0);
+    addBuiltInFunction("lightsource", "f=SM", SLC_SURFACE | SLC_VOLUME, 0);
     addBuiltInFunction("incident", "f=SF", 0);
     addBuiltInFunction("incident", "f=SV", 0);
     addBuiltInFunction("incident", "f=SN", 0);
@@ -1109,6 +1133,8 @@ CScriptContext::CScriptContext(int s) {
     addBuiltInFunction("environment", "f=SFv!", 0);
     addBuiltInFunction("shadow", "f=SFp!", 0);
     addBuiltInFunction("shadow", "c=SFp!", 0);
+    addBuiltInFunction("shadow", "f=SFpppp!", 0); // the four-point form (spec 060, FR-017): the region's four corners, or the origin's centroid and extent
+    addBuiltInFunction("shadow", "c=SFpppp!", 0);
     addBuiltInFunction("photonmap", "c=Spn!", 0);
     addBuiltInFunction("photonmap", "c=Sp!", 0);
     addBuiltInFunction("indirectdiffuse", "c=pnf!", 0);
@@ -1147,7 +1173,7 @@ CScriptContext::CScriptContext(int s) {
     addGlobalVariable("N", SLC_VECTOR | SLC_VNORMAL, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("Ng", SLC_VECTOR | SLC_VNORMAL, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("I", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
-    addGlobalVariable("L", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_LIGHT);
+    addGlobalVariable("L", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("E", SLC_VECTOR | SLC_VPOINT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("dPdu", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
     addGlobalVariable("dPdv", SLC_VECTOR | SLC_VVECTOR, SLC_SURFACE | SLC_DISPLACEMENT | SLC_VOLUME | SLC_LIGHT);
@@ -1155,8 +1181,8 @@ CScriptContext::CScriptContext(int s) {
     addGlobalVariable("Oi", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_VOLUME | SLC_IMAGER);
     addGlobalVariable("Cs", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_DISPLACEMENT);
     addGlobalVariable("Ci", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_VOLUME | SLC_IMAGER);
-    addGlobalVariable("Cl", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT);
-    addGlobalVariable("Ol", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT);
+    addGlobalVariable("Cl", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
+    addGlobalVariable("Ol", SLC_VECTOR | SLC_VCOLOR, SLC_SURFACE | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("u", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("v", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
     addGlobalVariable("du", SLC_FLOAT, SLC_SURFACE | SLC_DISPLACEMENT | SLC_LIGHT | SLC_VOLUME);
@@ -1177,34 +1203,56 @@ CScriptContext::CScriptContext(int s) {
 // Return Value			:
 // Comments				:
 CScriptContext::~CScriptContext() {
+    destroyMembers();
+}
+
+// What the destructor releases, null-safe so that a construction that failed half way can use it too.
+void CScriptContext::destroyMembers() {
     char *str;
 
     delete rootFunction;
+    rootFunction = nullptr;
 
     delete variables; // Delete the variables
-    temporaryRegisters->destroy();
+    variables = nullptr;
+    if (temporaryRegisters != nullptr)
+        temporaryRegisters->destroy(); // (CArray::destroy deletes the list itself)
+    temporaryRegisters = nullptr;
 
     delete functionStack;        // Delete the function stack
     delete runtimeFunctionStack; // Delete the function stack
+    functionStack = runtimeFunctionStack = nullptr;
 
-    while ((str = allocatedStrings->pop()) != nullptr) // Delete the allocated stings
-        free(str);
+    if (allocatedStrings != nullptr) {
+        while ((str = allocatedStrings->pop()) != nullptr) // Delete the allocated stings
+            free(str);
+    }
     delete allocatedStrings;
+    allocatedStrings = nullptr;
 
     if (shaderName != nullptr)
         free(shaderName);
+    shaderName = nullptr;
 
     delete variableList;
+    variableList = nullptr;
 
     delete actualParameterStack;
+    actualParameterStack = nullptr;
 
     delete actualParameters;
+    actualParameters = nullptr;
 
-    builtinFunctions->destroy();
+    if (builtinFunctions != nullptr)
+        builtinFunctions->destroy();
+    builtinFunctions = nullptr;
 
-    globalVariables->destroy();
+    if (globalVariables != nullptr)
+        globalVariables->destroy();
+    globalVariables = nullptr;
 
     delete desiredTypeStack;
+    desiredTypeStack = nullptr;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1288,6 +1336,27 @@ CVariable *CScriptContext::getVariable(const char *vn) {
             error("Variable \"%s\" is not valid in this shader type\n", vn);
             return nullptr;
         }
+
+        // A function defined before the shader body is parsed while the shader type is still unknown
+        // (shaderType == 0), so a reference to a scope-restricted global (or to an extern standing for one)
+        // cannot be checked here: record it on the function, to be checked when the function is inlined into a
+        // shader (CFuncallExpression::getCode). Block and loop pseudo-functions are skipped: the record
+        // belongs to the named function around them. A function that is never called is never checked.
+        if (scopeIt != globalVarScope.end() && shaderType == 0 && (v->type & (SLC_GLOBAL | SLC_EXTERN))) {
+            CFunction *owner = lastFunction;
+            while (owner != nullptr && owner->parent != nullptr &&
+                   (strcmp(owner->symbolName, constantBlockName) == 0 || strcmp(owner->symbolName, constantLoopName) == 0))
+                owner = owner->parent;
+
+            if (owner != nullptr && owner != rootFunction) {
+                CScopedGlobalRead read{vn, currentLocation()};
+                bool known = false;
+                for (const CScopedGlobalRead &r : owner->scopedReads)
+                    known = known || (r.name == read.name && r.where.file == read.where.file && r.where.line == read.where.line);
+                if (!known)
+                    owner->scopedReads.push_back(std::move(read));
+            }
+        }
     }
 
     return v;
@@ -1324,10 +1393,19 @@ void CScriptContext::printDefine(CSymbol *s) {
     if (settings & COMPILER_SUPPRESS_DEFINITIONS)
         return;
 
+    rslcapi::SDiagRecord record;
+    record.severity = OR_RSLC_SEVERITY_INFO;
+    record.category = OR_RSLC_CATEGORY_RESOLUTION;
+    record.stream = OR_RSLC_STREAM_STDOUT;
+    record.sourceName = sourceFile != nullptr ? sourceFile : "";
+    record.line = lineNo > 1 ? (uint32_t)(lineNo - 1) : 0;
+    const std::string where = std::string(sourceFile != nullptr ? sourceFile : "(null)") + "(" + std::to_string(lineNo - 1) + ")";
     if (s->defFileName != nullptr)
-        printf("%s \t(%s(%d)) \t-> %d in %s\n", s->symbolName, sourceFile, lineNo - 1, s->defLineNo, s->defFileName);
+        record.text = std::string(s->symbolName) + " \t(" + where + ") \t-> " + std::to_string(s->defLineNo) + " in " + s->defFileName;
     else
-        printf("%s \t(%s(%d)) \t-> ??? in ???\n", s->symbolName, sourceFile, lineNo - 1);
+        record.text = std::string(s->symbolName) + " \t(" + where + ") \t-> ??? in ???";
+    record.message = record.text;
+    (diagSink != nullptr ? *diagSink : rslcapi::legacySink()).report(record);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1504,17 +1582,9 @@ void CScriptContext::restoreParameters() {
 // Description			:	This method prints the code into a file
 // Return Value			:
 // Comments				:
-void CScriptContext::generateCode(const char *o) {
-    CParameter *cParameter;
-    CVariable *cVariable;
-    FILE *out = nullptr;
-
-    if (!(requiredShaderContext & shaderType)) {
-        CScriptContext::error("The shader uses some functions or constructs that are not defined for its type\n");
-    }
-
+bool CScriptContext::prepareCode() {
     if (compileError != 0)
-        return;
+        return false;
 
     // Phase 1: variable collection — traverse the AST with no output file so
     // that addVariable() populates the variables list (parameters, temporaries).
@@ -1526,25 +1596,57 @@ void CScriptContext::generateCode(const char *o) {
         shaderFunction->code->getCode(nullptr, nullptr);
     collectingVariables = false;
 
-    if (compileError != 0)
-        return;
+    return compileError == 0;
+}
 
-    if (emitJIT) {
-        // JIT mode: we only need the IR for emitLLVMBitcode; do NOT create or
-        // touch the .rslo file.  Route Phase 1 header output to an anonymous
-        // temp file that is discarded when fclose(out) is called.
-        out = tmpfile();
+// The file entry (kept for the callers that name a file: the white-box tests and the interim oshader): nothing is opened when the compile
+// has errors, as before; the stream entry below does the work.
+void CScriptContext::generateCode(const char *o) {
+    if (!prepareCode())
+        return;
+    FILE *out = nullptr;
+    if (!emitJIT) {
+        out = fopen(o, "w");
         if (out == nullptr) {
-            rslo->error("tmpfile() failed — cannot discard .rslo output in JIT mode\n");
+            rslo->errorCat(OR_RSLC_CATEGORY_IO, "Failed to open \"%s\"\n", o);
             return;
         }
     }
-    else {
-        out = fopen(o, "w");
-        if (out == nullptr) {
-            rslo->error("Failed to open \"%s\"\n", o);
+    writeCode(out);
+    if (out != nullptr)
+        fclose(out);
+}
+
+// The stream entry (spec 043, FR-010): the .rslo text goes to `out`, which the caller owns and closes; a JIT compile needs none (the IR is
+// retained for the bitcode emitter) and `out` is ignored there.
+void CScriptContext::generateCode(FILE *out) {
+    if (!prepareCode())
+        return;
+    writeCode(out);
+}
+
+void CScriptContext::writeCode(FILE *out) {
+    CParameter *cParameter;
+    CVariable *cVariable;
+
+    // JIT mode: only the IR is needed for the bitcode emitter; the .rslo header text of Phase 1 goes to a discarded memory stream.
+    struct SDiscard {
+            char *buffer = nullptr;
+            size_t size = 0;
+            FILE *stream = nullptr;
+            ~SDiscard() {
+                if (stream != nullptr)
+                    fclose(stream);
+                free(buffer);
+            }
+    } discard;
+    if (emitJIT) {
+        discard.stream = open_memstream(&discard.buffer, &discard.size);
+        if (discard.stream == nullptr) {
+            rslo->errorCat(OR_RSLC_CATEGORY_IO, "cannot create a memory stream to discard the .rslo text in JIT mode\n");
             return;
         }
+        out = discard.stream;
     }
 
     fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
@@ -1575,6 +1677,9 @@ void CScriptContext::generateCode(const char *o) {
     }
 
     // Print the parameters
+    if (factsOut != nullptr)
+        rslcapi::collectFacts(*this, *factsOut);
+
     fprintf(out, "#!parameters:\n");
     for (cVariable = variables->first(); cVariable != nullptr; cVariable = variables->next()) {
         if (cVariable->type & SLC_PARAMETER) {
@@ -1673,14 +1778,18 @@ void CScriptContext::generateCode(const char *o) {
         std::unique_ptr<IRModule> mod = builder.build();
 
         // Run optimization passes.
-        const bool dumpIR = (getenv("OPENRENDER_DUMP_IR") != nullptr);
+        const bool dump = dumpIR; // OR_RSLC_FLAG_DUMP_IR: the library reads no environment variable (FR-013)
         CPassManager pm;
         pm.addPass(std::make_unique<CConstFoldPass>());
         pm.addPass(std::make_unique<CUniformLiftingPass>());
         pm.addPass(std::make_unique<CCSEPass>());
         pm.addPass(std::make_unique<CDCEPass>());
         pm.addPass(std::make_unique<CCallSitePass>()); // last: the ordinals are of the final IR
-        pm.run(*mod, dumpIR);
+        pm.setTraceSink([this](const std::string &line) {
+            rslcapi::SDiagRecord record = rslcapi::apiRecord(OR_RSLC_SEVERITY_INFO, OR_RSLC_CATEGORY_INTERNAL, line);
+            (diagSink != nullptr ? *diagSink : rslcapi::legacySink()).report(record);
+        });
+        pm.run(*mod, dump);
 
         if (emitJIT) {
             // Retain the optimized IR for the caller to emit .slo.
@@ -1692,8 +1801,6 @@ void CScriptContext::generateCode(const char *o) {
             emitter.emitFunctions(*mod, out);
         }
     }
-
-    fclose(out);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1716,10 +1823,30 @@ void CScriptContext::enumerateDso(const char *name) {
     });
 }
 
+namespace {
+
+    // Makes the record of one compiler message and hands it to the context's sink. The text is today's line, "<file>(<line>) <label>: <message>"
+    // with the message's one trailing newline removed; the message is formatted into a string that grows (no 1 KiB truncation).
+    void compilerDiagnostic(CScriptContext *context, OrRslcSeverity severity, OrRslcCategory category, const char *label, const char *mes, va_list args) {
+        rslcapi::SDiagRecord record;
+        record.severity = severity;
+        record.category = category;
+        record.stream = OR_RSLC_STREAM_STDERR;
+        record.sourceName = context->sourceFile != nullptr ? context->sourceFile : "";
+        record.line = context->lineNo > 0 ? (uint32_t)context->lineNo : 0;
+        record.message = rslcapi::vformat(mes, args);
+        if (!record.message.empty() && record.message.back() == '\n')
+            record.message.pop_back();
+        record.text = std::string(context->sourceFile != nullptr ? context->sourceFile : "(null)") + "(" + std::to_string(context->lineNo) + ") " + label + ": " + record.message;
+        (context->diagSink != nullptr ? *context->diagSink : rslcapi::legacySink()).report(record);
+    }
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////
 // Class         :  CScriptContext
 // Method        :  CScriptContext::error(char *,...)
-// Description   :  Print an CScriptContext::error message and terminate
+// Description   :  Report a compiler error (counted even when its message is suppressed)
 // Return Value  :
 // Comments      :
 void CScriptContext::error(const char *mes, ...) {
@@ -1728,22 +1855,146 @@ void CScriptContext::error(const char *mes, ...) {
     if (CScriptContext::settings & COMPILER_SUPPRESS_ERRORS)
         return;
 
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Error: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_SEMANTIC, "Error", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
+}
+
+void CScriptContext::errorCat(int category, const char *mes, ...) {
+    compileError++;
+
+    if (CScriptContext::settings & COMPILER_SUPPRESS_ERRORS)
+        return;
+
+    va_list args;
+    va_start(args, mes);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, (OrRslcCategory)category, "Error", mes, args);
+    va_end(args);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	errorAt(const CSourceLocation &,char *,...)
+// Description			:	Print an error message at a recorded position instead of the lexer's
+// Return Value			:
+// Comments				:	The checks made at code generation (a construct in the wrong shader type, a global or a
+//							builtin that the shader type does not have) report where the offending source is, which
+//							is not where the lexer stands once the whole file is parsed
+void CScriptContext::errorAt(const CSourceLocation &where, const char *mes, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, mes);
+    vsnprintf(text, sizeof(text), mes, args);
+    va_end(args);
+
+    char *savedFile = sourceFile;
+    const int savedLine = lineNo;
+
+    sourceFile = const_cast<char *>(where.file.c_str());
+    lineNo = where.line;
+    error("%s", text);
+    sourceFile = savedFile;
+    lineNo = savedLine;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	warningAt(const CSourceLocation &,char *,...)
+// Description			:	Print a warning at a recorded position instead of the lexer's
+// Return Value			:
+// Comments				:	As errorAt(): a check made at code generation reports where the source is, not where the lexer stands. The compile succeeds
+void CScriptContext::warningAt(const CSourceLocation &where, const char *mes, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, mes);
+    vsnprintf(text, sizeof(text), mes, args);
+    va_end(args);
+
+    char *savedFile = sourceFile;
+    const int savedLine = lineNo;
+
+    sourceFile = const_cast<char *>(where.file.c_str());
+    lineNo = where.line;
+    warning("%s", text);
+    sourceFile = savedFile;
+    lineNo = savedLine;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	currentLocation
+// Description			:	The lexer's position now (the file is copied: the lexer frees its name at every #line)
+// Return Value			:
+// Comments				:
+CSourceLocation CScriptContext::currentLocation() const {
+    CSourceLocation where;
+    where.file = (sourceFile != nullptr ? sourceFile : "");
+    where.line = lineNo;
+    return where;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CScriptContext
+// Method				:	markConstructLocation
+// Description			:	Record the lexer's position for a light construct's keyword
+// Return Value			:	The index to give to constructLocation() when the construct's node is built
+// Comments				:
+int CScriptContext::markConstructLocation() {
+    constructLocations.push_back(currentLocation());
+    return (int)constructLocations.size() - 1;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	shaderTypeName, shaderTypeWithArticle, shaderMaskText
+// Description			:	The shader types as the messages of the construct, global and builtin checks spell them
+// Return Value			:
+// Comments				:
+const char *shaderTypeName(int shaderType) {
+    switch (shaderType) {
+        case SLC_SURFACE:
+            return "surface";
+        case SLC_LIGHT:
+            return "light";
+        case SLC_DISPLACEMENT:
+            return "displacement";
+        case SLC_VOLUME:
+            return "volume";
+        case SLC_TRANSFORMATION:
+            return "transformation";
+        case SLC_IMAGER:
+            return "imager";
+        default:
+            return "generic";
+    }
+}
+
+std::string shaderTypeWithArticle(int shaderType) {
+    const char *name = shaderTypeName(shaderType);
+    const bool vowel = (name[0] == 'a' || name[0] == 'e' || name[0] == 'i' || name[0] == 'o' || name[0] == 'u');
+    return std::string(vowel ? "an " : "a ") + name;
+}
+
+std::string shaderMaskText(int mask) {
+    static const int order[] = {SLC_SURFACE, SLC_LIGHT, SLC_DISPLACEMENT, SLC_VOLUME, SLC_TRANSFORMATION, SLC_IMAGER, SLC_GENERIC};
+    std::vector<const char *> names;
+    for (int type : order)
+        if (mask & type)
+            names.push_back(shaderTypeName(type));
+
+    std::string text;
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i > 0)
+            text += (i + 1 == names.size()) ? " and " : ", ";
+        text += names[i];
+    }
+    return text;
 }
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CScriptContext
 // Method				:	warning(char *,...)
-// Description			:	Print a warning message
+// Description			:	Report a warning message
 // Return Value			:
 // Comments				:
 void CScriptContext::warning(const char *mes, ...) {
@@ -1752,37 +2003,45 @@ void CScriptContext::warning(const char *mes, ...) {
     if (settings & COMPILER_SUPPRESS_WARNINGS)
         return;
 
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Warning: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_WARNING, OR_RSLC_CATEGORY_SEMANTIC, "Warning", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
+}
+
+void CScriptContext::warningCat(int category, const char *mes, ...) {
+    compileWarning++;
+
+    if (settings & COMPILER_SUPPRESS_WARNINGS)
+        return;
+
+    va_list args;
+    va_start(args, mes);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_WARNING, (OrRslcCategory)category, "Warning", mes, args);
+    va_end(args);
 }
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CScriptContext
 // Method				:	fatal(char *,...)
-// Description			:	Unrecoverable error
+// Description			:	Unrecoverable error: records the diagnostic and ends the compile with CCompileAbort (it used to end the process)
 // Return Value			:
 // Comments				:
 void CScriptContext::fatal(const char *mes, ...) {
-    char fmtbuf[512], msg[1024];
-    snprintf(fmtbuf, sizeof(fmtbuf), "%s(%d) Error: %s", sourceFile, lineNo, mes);
     va_list args;
     va_start(args, mes);
-    vsnprintf(msg, sizeof(msg), fmtbuf, args);
+    compilerDiagnostic(this, OR_RSLC_SEVERITY_ERROR, OR_RSLC_CATEGORY_SEMANTIC, "Error", mes, args);
     va_end(args);
-    size_t len = strlen(msg);
-    if (len > 0 && msg[len - 1] == '\n')
-        msg[len - 1] = '\0';
-    fprintf(stderr, "%s\n", msg);
 
-    exit(-1);
+    throw CCompileAbort();
+}
+
+// The lexer's fatal error (flex's YY_FATAL_ERROR): recorded against the context that is compiling, then the same abort.
+void rslcLexFatal(const char *message) {
+    if (rslo != nullptr) {
+        rslo->fatal("%s\n", message != nullptr ? message : "fatal flex scanner internal error");
+    }
+    throw CCompileAbort();
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1792,6 +2051,7 @@ void CScriptContext::fatal(const char *mes, ...) {
 // Return Value			:
 // Comments				:
 void CScriptContext::fatalbailout() {
+    // category: the parser (rslo.y) reports it after a syntax error; the expression sites are semantic, and share the one text
     fatal("Confused by earlier errors, bailing out\n");
 }
 

@@ -16,6 +16,8 @@
  * License: GNU Lesser General Public License (LGPL) 2.1
  *
  */
+#include <cassert>
+
 #include "hider.h"
 #include "situation.h"
 #include "state/frameParams.h"
@@ -27,8 +29,11 @@
 // Description			:	Describe the batch and shade it
 // Return Value			:	-
 // Comments				:	The rules of contracts/point-source-and-globals.md, "The producer's rules"
-void CHider::shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly) {
+void CHider::shadeSurface(CSurface *surface, int uVertices, int vVertices, EShadingDim dim, unsigned int usedParameters, int displaceOnly, libshader::BatchOrigin origin) {
     using namespace openrender::shading;
+
+    assert((origin == libshader::BatchOrigin::Displacement) == (displaceOnly != FALSE));
+    assert(origin != libshader::BatchOrigin::CameraVisibility || (context.rayDepth() == 0 && !context.inShadowRay()));
 
     const CAttributes *attributes = surface->attributes;
     CSurfacePointSource source(surface, usedParameters);
@@ -52,7 +57,7 @@ void CHider::shadeSurface(CSurface *surface, int uVertices, int vVertices, EShad
     situation.inShadow = context.inShadowRay() ? TRUE : FALSE;
     situation.rayDepth = context.rayDepth();
     situation.illuminationHook = context.rendererIlluminationHook();
-    situation.rasterHider = rasterizes();
+    situation.origin = origin;
     situation.cameraHitMode = attributes->cameraHitMode;
     situation.specularHitMode = attributes->specularHitMode;
     situation.transmissionHitMode = attributes->transmissionHitMode;

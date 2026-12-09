@@ -67,7 +67,9 @@ namespace openrender::shading {
     // number of u and v vertices of the call, numPoints = gridU * gridV).
     enum class BatchShape : uint8_t { Grid, Span, Point, PointSet };
 
-    // None covers a rasterised grid or point, a displacement pass, the imager and a bare execution.
+    // Camera: every batch shaded because the camera sees it, whatever the hider and the shape (a grid, a point set, a cell, a per-hit
+    // hit; 2.9.0). None: a batch with no ray only (a displacement pass, the imager, a bare execution). Secondary: a hit at ray depth 1 or
+    // more; Shadow: a shadow or transmission hit; Photon: photon emission.
     enum class RayType : uint8_t { None, Camera, Secondary, Shadow, Photon };
 
     // From camerahitmode, specularhitmode and transmissionhitmode ('s' shades, 'p' reads the primitive).

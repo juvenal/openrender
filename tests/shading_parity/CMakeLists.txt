@@ -13,7 +13,7 @@
 # and a .rslo load of the same never-writes-Ci/Oi fixture (T010, US1).
 # Shells out to the real `oshader` CLI to produce both bitcode files, so it
 # only needs to link the runtime-loading side (ri + libshader_shading), not
-# libshader_compiler -- avoids linking compiler+shading together (research.md
+# libRSLCompile -- avoids linking compiler+shading together (research.md
 # risk noted in plan.md Phase 4).
 add_executable(test_shading_parity_used_parameters_oracle test_used_parameters_oracle.cpp)
 target_link_libraries(test_shading_parity_used_parameters_oracle PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
@@ -75,6 +75,18 @@ target_link_libraries(test_shading_parity_printf_jit PRIVATE openrender_common_f
 target_compile_features(test_shading_parity_printf_jit PRIVATE cxx_std_20)
 add_test(NAME ShadingParity_PrintfJit COMMAND test_shading_parity_printf_jit)
 set_tests_properties(ShadingParity_PrintfJit PROPERTIES
+    TIMEOUT 60
+    LABELS "shading_parity"
+    ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
+)
+
+# GitHub #283: a string literal that is an operand of seql, sneql, match or concat is unescaped under .slo as the .rslo
+# loader unescapes it. Compiles one fixture to both formats, renders each through orender and compares the printed flags.
+add_executable(test_shading_parity_string_literal_escapes test_string_literal_escapes.cpp)
+target_link_libraries(test_shading_parity_string_literal_escapes PRIVATE openrender_common_flags)
+target_compile_features(test_shading_parity_string_literal_escapes PRIVATE cxx_std_20)
+add_test(NAME ShadingParity_StringLiteralEscapes COMMAND test_shading_parity_string_literal_escapes)
+set_tests_properties(ShadingParity_StringLiteralEscapes PROPERTIES
     TIMEOUT 60
     LABELS "shading_parity"
     ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
@@ -268,7 +280,7 @@ if(OPENRENDER_HAVE_LLVM)
         set_tests_properties(ShadingParity_${_name} PROPERTIES
             TIMEOUT 30
             LABELS "shading_parity"
-            ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
+            ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
         )
     endforeach()
 endif()
@@ -289,7 +301,7 @@ set_tests_properties(ShadingServices_Routing PROPERTIES
     LABELS "shading_parity"
     # The compiled shaders live in the build tree (the default surface and light
     # load at RiWorldBegin); Case D's fixture loads from the cwd.
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
 )
 
 # Spec 024 (shading services routing), US1: the illumination hook under both
@@ -310,7 +322,7 @@ if(OPENRENDER_HAVE_LLVM)
         LABELS "shading_parity"
         # The compiled shaders live in the build tree (the default surface and
         # light load at RiWorldBegin); the fixtures themselves load from the cwd.
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
 
     # GitHub #68: the values the illumination hook is handed when lane 0 is
@@ -329,7 +341,7 @@ if(OPENRENDER_HAVE_LLVM)
     set_tests_properties(ShadingParity_IlluminationHookOperands PROPERTIES
         TIMEOUT 60
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
 
     # GitHub #68 follow-ups: the hook under a varying conditional. A varying
@@ -346,13 +358,13 @@ if(OPENRENDER_HAVE_LLVM)
     set_tests_properties(ShadingParity_IlluminationHookConditions PROPERTIES
         TIMEOUT 60
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
     add_test(NAME ShadingParity_IlluminationHookAllFalse COMMAND test_shading_illumination_hook_conditions allfalse)
     set_tests_properties(ShadingParity_IlluminationHookAllFalse PROPERTIES
         TIMEOUT 60
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
 
     # GitHub #71/#96: illuminance() and gather() inside an if that is false for
@@ -370,7 +382,7 @@ if(OPENRENDER_HAVE_LLVM)
     set_tests_properties(ShadingParity_FalseIfIlluminance ShadingParity_FalseIfGather PROPERTIES
         TIMEOUT 60
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
 endif()
 
@@ -428,7 +440,7 @@ add_test(NAME ShadingServices_ContextNoServices COMMAND test_shading_context_no_
 set_tests_properties(ShadingServices_ContextNoServices PROPERTIES
     TIMEOUT 30
     LABELS "shading_parity"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
 )
 
 # GitHub #59: shading states and the renderer services they are built from.
@@ -457,7 +469,7 @@ foreach(_case IN ITEMS
         TIMEOUT 30
         LABELS "shading_parity"
         # The RiBegin cases load the default surface and light at RiWorldBegin
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
     )
 endforeach()
 
@@ -469,7 +481,7 @@ add_test(NAME ShadingServices_DeclareGlobalInWorld
 set_tests_properties(ShadingServices_DeclareGlobalInWorld PROPERTIES
     TIMEOUT 60
     LABELS "shading_parity"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>"
 )
 
 # Derivative lanes (spec 039, Phase 7, T084b): an inactive offset lane of a ray-hit shading
@@ -545,7 +557,7 @@ add_test(NAME ShadingParity_ShaderParameterEquivalence COMMAND test_shading_pari
 set_tests_properties(ShadingParity_ShaderParameterEquivalence PROPERTIES
     TIMEOUT 60
     LABELS "shading_parity"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
 )
 
 # Spec 025 (graphics-state-handles), FR-007 part B and FR-005: the same oracle and binding sets
@@ -571,7 +583,7 @@ function(add_shader_parameter_test NAME EXE SOURCE)
     set_tests_properties(${NAME} PROPERTIES
         TIMEOUT 60
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};OSHADER_BIN=$<TARGET_FILE:oshader>"
     )
     if(NOT ARG_ENABLED)
         set_tests_properties(${NAME} PROPERTIES DISABLED TRUE)
@@ -582,6 +594,11 @@ add_shader_parameter_test(ShadingParity_ShaderParameterEquivalenceDirect
     test_shading_parity_shader_parameter_equivalence_direct test_shader_parameter_equivalence_direct.cpp ENABLED)
 add_shader_parameter_test(ShadingParity_ShaderParameterBxdfIgnored
     test_shading_parity_shader_parameter_bxdf_ignored test_shader_parameter_bxdf_ignored.cpp ENABLED)
+# Spec 035 (closure-tree-bsdf), Phase 4 (T084): with a Bxdf governing, the surface slot is replaced by the interim substitute. Red until T094
+# (bxdfInstance.h and RiBxdf did not exist); registered EXCLUDE_FROM_ALL + DISABLED as spec 025 did, enabled by T096.
+add_shader_parameter_test(ShadingParity_ShaderParameterBxdfGoverned
+    test_shading_parity_shader_parameter_bxdf_governed test_shader_parameter_bxdf_governed.cpp ENABLED)
+target_include_directories(test_shading_parity_shader_parameter_bxdf_governed PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/closures)
 
 # Spec 027 (T-J3, T032, FR-022): the same diagnostics check for texture(), environment() and shadow().
 # A NEW test beside ShadingParity_JitPLDiagnostics, which stays green and unchanged: the JIT drops these
@@ -633,7 +650,7 @@ function(add_texture_substitute_case NAME EXE)
     set_tests_properties(${NAME} PROPERTIES
         TIMEOUT 120
         LABELS "shading_parity"
-        ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>;SUBSTITUTE_SHADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>;OSHADER_BIN=$<TARGET_FILE:oshader>;SUBSTITUTE_SHADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
     )
     if(NOT ARG_ENABLED)
         set_tests_properties(${NAME} PROPERTIES DISABLED TRUE)

@@ -36,7 +36,13 @@ uniform	vector	temporary_7
 	reflect	("v=vv")  R temporary_0 Nf
 	environment	("c=SFvSfsfsfsfsfsfsfss")  e envmap 0 R "blur" blur "width" width "fill" fill "samples" samples "bias" bias "samplecone" samplecone "maxdist" maxdist "filter" filter 0
 	environment	("f=SFvSfsfsfsfsfsfsfss")  ef envmap 0 R "blur" blur "width" width "fill" fill "samples" samples "bias" bias "samplecone" samplecone "maxdist" maxdist "filter" filter 1
-	shadow	("f=SFpSfsfsfsfsfsfsfss")  sh shadowmap 0 P "blur" blur "width" width "fill" fill "samples" samples "bias" bias "samplecone" samplecone "maxdist" maxdist "filter" filter 2
+	vufloat  sh 0
+	illuminance P #!Label3 #!Label4 2
+#!Label3:
+	shadow	("f=SFpSfsfsfsfsfsfsfss")  temporary_1 shadowmap 0 P "blur" blur "width" width "fill" fill "samples" samples "bias" bias "samplecone" samplecone "maxdist" maxdist "filter" filter 3
+	addff  sh sh temporary_1
+#!Label4:
+	endilluminance
 	vufloat  temporary_5 0
 	comp	("f=cf")  temporary_4 e temporary_5
 	vufloat  temporary_6 1

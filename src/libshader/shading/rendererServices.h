@@ -82,6 +82,33 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.9.0  spec 058 (GitHub #267). Breaking within 2.x (allowed before spec 055, see the rule above); no member, field or enumerator
+    //          changed, RayType::None keeps the value 0 and ShaderGlobals' layout is unchanged:
+    //          Changed:  ShaderGlobals::rayType is Camera for every batch shaded because the camera sees it, in every camera hider and on
+    //                    every path: a REYES or z-buffer grid or point set, a raytrace cell (camerahits "cells") and a raytrace camera hit
+    //                    shaded per hit. It used to be None for the rasterised grids, points and cells, so a consumer had to treat None
+    //                    and Camera together as "a camera hit". None now means "no ray" only: a displacement pass, the imager, a bare
+    //                    execution. A consumer that tested None for a grid or point batch tests Camera instead; a test of
+    //                    rayType == None || rayType == Camera becomes rayType == Camera. The producer states each batch's origin
+    //                    (camera visibility, traced ray, displacement, none) to classifyShading(), an internal input; the label no longer
+    //                    depends on the batch's shape, the hider or the shading rate.
+    //   2.8.0  GitHub #285. Additive within 2.x (no member, struct or enumerator changed):
+    //          Changed:  a Bind request (a shader's bind-time init resolving the named space of a parameter default) answers the shutter-close key
+    //                    of a system that moves too: MatrixAnswer::from1/to1, written into MatrixRequest::scratch when the renderer synthesizes it (a
+    //                    shader or named system that does not move itself, under camera motion), with the rules of a Shade request. The "object" and
+    //                    "light" systems of a Bind request stay as they were (no key 1). "shader" and "current" of a Bind request that names the
+    //                    instance are the instance's own transform. Shading marks an instance whose init saw a second key and runs that init again,
+    //                    after the batch's complete(), for each distinct shutter fraction of the points of a shading call (a varying parameter at its
+    //                    own point's time, a uniform one at the first point's), so a default written in a moving named space follows the space. An
+    //                    implementer or double that answers no key 1 to a Bind request keeps today's behaviour.
+    //   2.7.0  GitHub #278. Additive within 2.x (the fields are trailing and default to null):
+    //          Added:    MatrixAnswer::from1 and to1, the shutter-close key of a system that moves (null otherwise), and
+    //                    MatrixRequest::scratch, 32 floats the implementer may use for a key it synthesizes. getMatrix() answers
+    //                    key 0 exactly as before; Shading blends the two keys at each point's shutter fraction
+    //                    (from(t) = from * (1 - t) + from1 * t, the model of Geometry's atTime) and takes the inverse for to(t), so
+    //                    a pattern in "object", "shader", "light", "world" or a named space moves with the space at the time the
+    //                    point is shaded. MatrixRequest::time stays unused. A bind-time request answers no second key (it does since 2.8.0). An
+    //                    implementer or double that answers no key 1 keeps today's behaviour.
     //   2.6.1  GitHub #115. A bug fix only; no member, struct or enumerator changed:
     //          Fixed:    getMessage's Light source (lightsource()) applies RISpec 3.2 section 15.8's same-type rule exactly (a float is
     //                    1 float, a triple 3, a matrix 16, a string one char *) and answers TypeMismatch otherwise, like the other
@@ -177,7 +204,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 6, 1};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 9, 0};
 
     class ITracer; // tracer.h
 

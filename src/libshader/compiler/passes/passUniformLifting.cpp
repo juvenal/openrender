@@ -16,6 +16,7 @@
  */
 
 #include "passUniformLifting.h"
+#include "irOutputs.h"
 #include "../rslo.h" // for SLC_xxx constants
 #include <unordered_map>
 
@@ -66,39 +67,14 @@ bool CUniformLiftingPass::isUniformSafeOpcode(const std::string &opcode) {
 // static
 void CUniformLiftingPass::collectGatherOutputs(const IRFunction &fn,
                                                std::unordered_set<std::string> &out) {
-    for (const IRBlock &blk : fn.blocks) {
-        for (const IRInstr &instr : blk.instrs) {
-            // The first value of the (name, value) list: operands =
-            //   gatherHeader:              [category, P, N, sampleCone, samples, name0, value0, ...]
-            //   occlusion/indirectdiffuse: [P, N, samples, name0, value0, ...]
-            // occlusion()/indirectdiffuse() write a channel output (any name
-            // that is not one of their parameters, e.g. "environmentdir") the
-            // same way: never as an IRInstr result. The values that are
-            // parameters are only read, so exempting them too costs nothing
-            // but a lifted uniform. Without this a channel output initialized
-            // from a constant was promoted to uniform, and the JIT then bound
-            // it as a uniform value rather than as a channel (GitHub #55).
-            // lightsource() writes its destination (operands = [name, destination]) without that write being an IRInstr
-            // result, and the value is a light's output parameter, which may be varying: a destination initialized from a
-            // constant was promoted to uniform, and the parameter of a varying light output was then refused as a varying
-            // value into a uniform variable (GitHub #115).
-            if (instr.opcode == "lightsource") {
-                if (instr.operands.size() > 1)
-                    out.insert(instr.operands[1].token);
-                continue;
-            }
-            size_t first;
-            if (instr.opcode == "gatherHeader")
-                first = 6;
-            else if (instr.opcode == "occlusion" || instr.opcode == "indirectdiffuse")
-                first = 4;
-            else
-                continue;
-            for (size_t i = first; i < instr.operands.size(); i += 2) {
-                out.insert(instr.operands[i].token);
-            }
-        }
-    }
+    // The values an instruction writes through an operand (gather(), occlusion() and indirectdiffuse()
+    // value operands, the message builtins' destination) come from the one list every pass shares,
+    // irOperandOutputs() (passes/irOutputs.h; spec 059, research R10), with the reasons: GitHub #55,
+    // #115 and #209.
+    for (const IRBlock &blk : fn.blocks)
+        for (const IRInstr &instr : blk.instrs)
+            for (const std::string &name : irOperandOutputs(instr))
+                out.insert(name);
 }
 
 // -------------------------------------------------------------------------

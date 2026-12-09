@@ -77,6 +77,32 @@ float trace(point P, vector R)
 
 `visibility` returns 0 when an object blocks the segment from `P1` to `P2`, and 1 otherwise. Only objects that carry `Attribute "visibility" "int transmission" [1]` block it, the rule `transmission()` and ray-traced `shadow()` follow, and the surfaces at `P1` and `P2` themselves never count. The float form of `trace` returns the distance along `R` to the nearest hit. Neither takes options.
 
+## shadow("raytrace") from any shader type
+
+A traced `shadow()` has to know where the light is. The ray therefore runs
+
+- in a light, inside `illuminate` or `solar`, from `P` to the light's position (`Ps - L`);
+- in a surface or volume shader, inside `illuminance`, from `P` to the position of each light of the loop (`Ps + L`; beyond the bounds of the
+  scene for a distant light, at the sampled point of a [bound area light](/manual/reference/area-lights));
+- nowhere in any other place: the call answers 0, builds no ray and warns once, and `oshader` warns when it can see such a call.
+
+```
+surface lit(float Kd = 1)
+{
+    normal Nf = faceforward(normalize(N), I);
+    color C = 0;
+    illuminance(P, Nf, PI / 2) {
+        C += Cl * (Nf . normalize(L)) * (1 - shadow("raytrace", P));
+    }
+    Ci = Cs * Kd * C;
+    Oi = Os;
+}
+```
+
+The result is `1 - transmission` (the mean of the channels for the float form). `Attribute "trace" "float bias"` is the bias of a traced call,
+and the call's own `"bias"` applies to shadow maps only. A call made at the maximum ray depth (`Option "trace" "maxdepth"`) traces nothing and
+answers 0. What blocks the ray is in [Raytraced shadows / reflections](/manual/reference/raytraced-shadows-and-reflections).
+
 ## occlusion and indirectdiffuse
 
 ```

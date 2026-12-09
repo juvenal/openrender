@@ -12,9 +12,10 @@ varying	float	temporary_1
 uniform	float	temporary_2
 varying	vector	temporary_3
 varying	vector	temporary_4
-uniform	vector	temporary_5
-varying	vector	temporary_6
+varying	vector	temporary_5
+uniform	vector	temporary_6
 varying	vector	temporary_7
+varying	vector	temporary_8
 #!Init:
 	return            
 #!Code:
@@ -28,16 +29,16 @@ varying	vector	temporary_7
 	mulvv  Ci Ci temporary_0
 #!Label3:
 	endif
-	vfromf  temporary_5 Ka
-	vuvector  temporary_4 temporary_5
-	ambient	("c=")  temporary_6
-	mulvv  temporary_3 temporary_4 temporary_6
-	vfromf  temporary_5 Kd
-	vuvector  temporary_6 temporary_5
-	diffuse	("c=n")  temporary_7 Nf
-	mulvv  temporary_4 temporary_6 temporary_7
-	addvv  temporary_0 temporary_3 temporary_4
-	mulvv  Ci Ci temporary_0
 	movevv  Oi Os
-	mulvv  Ci Ci Oi
+	vfromf  temporary_6 Ka
+	vuvector  temporary_5 temporary_6
+	ambient	("c=")  temporary_7
+	mulvv  temporary_4 temporary_5 temporary_7
+	vfromf  temporary_6 Kd
+	vuvector  temporary_7 temporary_6
+	diffuse	("c=n")  temporary_8 Nf
+	mulvv  temporary_5 temporary_7 temporary_8
+	addvv  temporary_3 temporary_4 temporary_5
+	mulvv  temporary_0 Ci temporary_3
+	mulvv  Ci Os temporary_0
 	return

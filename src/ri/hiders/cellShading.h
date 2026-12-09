@@ -1,0 +1,123 @@
+/**
+ * Project: openRender
+ *
+ * File: cellShading.h
+ *
+ * Description:
+ *   Cell shading for the raytrace hider's camera hits (spec 054, contracts/cell-shading.md, data-model.md section 5; FR-001, FR-010 to FR-014,
+ *   FR-063). A camera hit is shaded on the REYES grids ("cells") of the surface it hit and the colour, opacity and channels are interpolated
+ *   bilinearly at the hit's parameters, instead of being shaded per hit. CCellDicer is the capture dicer: a surface's dice() runs against it once
+ *   per frame and records the grids REYES would draw (no rasterization). CCellShader is the frame's cache: one per frame, shared by every raytrace
+ *   thread; a grid is shaded once per frame (an entry turns Ready with a release store and readers acquire it).
+ *   References no CRenderer symbol: the channel layout and every frame value come in from the caller.
+ *
+ * Authors:
+ *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * Copyright (c) 2026, Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * License: GNU Lesser General Public License (LGPL) 2.1
+ *
+ */
+#ifndef CELLSHADING_H
+#define CELLSHADING_H
+
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+#include "cellMap.h"
+#include "dicer.h"
+#include "frameShadingTime.h"
+
+class CHider;
+class CRay;
+class CSurface;
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellDicer
+// Description			:	The capture dicer: records the grids of a surface's dice() into a layout (contracts/cell-shading.md section 2)
+// Comments				:	Lives on the stack of the thread that builds the layout. A piece the dicing creates and records is attach()ed: the layout's owner
+//							detaches it. The surface being diced (`root`) belongs to the scene's hierarchy, which frees it, and is never attach()ed.
+class CCellDicer : public IDicer {
+    public:
+        CCellDicer(CHider &hider, CCellLayout &layout, std::vector<CSurface *> &held, const CSurface *root);
+
+        IRayContext &rayContext() override;
+        void drawObject(CObject *object) override;
+        void drawGrid(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, const CGridSnap *snap) override;
+        void drawPoints(CSurface *points, int numPoints) override;
+        void probe(CSurface *surface, int u, int v, EShadingDim dim, unsigned int up) override;
+        int inFrustum(const float *bmin, const float *bmax) override;
+
+    private:
+        CHider &hider;
+        CCellLayout &layout;
+        std::vector<CSurface *> &held;
+        const CSurface *root;
+};
+
+// The time strata of a frame that is not static for shading (frameShadingTime.h; research R4, data-model.md section 6): a grid is shaded at t_k = k / kCellTimeStrata, k = 0 to kCellTimeStrata
+// (kCellTimeStrata + 1 shadings), and a hit at time t blends the two strata that bound it. A frame that is static for shading shades each grid once, at time 0.
+constexpr int kCellTimeStrata = openrender::kFrameTimeStrata;
+
+// A test seam (spec 054, Phase 3): called once per per-hit fallback shade call of a camera hit with the scale the fallback applies to the rays' differentials
+// (1: none) and the number of hits shaded. Null in production; only tests install one.
+typedef void (*CellFallbackScaleObserver)(float scale, int numHits);
+void setCellFallbackScaleObserver(CellFallbackScaleObserver observer);
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Description			:	The frame's cell cache, shared by every raytrace thread
+// Comments				:	Created before the render threads start; destroyed after they are joined (and before the surfaces)
+class CCellShader {
+    public:
+        // One extra channel the primary bundle composites: the varying slot it is written to and its samples per vertex
+        struct SChannel {
+                int outType;
+                int chanSamples;
+        };
+
+        CCellShader();
+        ~CCellShader();
+
+        // The channel layout (CPrimaryBundle's compositing and non-compositing channels), set once before any hit is shaded
+        void setChannels(const std::vector<SChannel> &channels);
+
+        // Shade `numHits` camera hits on `object` (contracts/cell-shading.md section 3): writes Ci, Oi and every channel at each hit's index
+        // of `varying`. Hits the cells cannot serve are shaded per hit.
+        void shadeHits(CHider &hider, CSurface *object, int numHits, CRay **rays, float **varying);
+
+    private:
+        struct Entry {
+                std::mutex lock;
+                std::atomic<int> state{0};     // 0 empty, 1 ready (release store, acquire load)
+                std::vector<float> data;       // (udiv + 1) (vdiv + 1) vertices of stride floats: Ci, Oi, then the channels
+        };
+
+        struct SurfaceCells {
+                std::once_flag built;
+                CCellLayout layout;
+                bool dicable = false;
+                int numTimes = 1;                            // 1 (a frame static for shading) or kCellTimeStrata + 1
+                std::vector<std::unique_ptr<Entry>> entries; // leaf * numTimes + time index
+                std::vector<CSurface *> held;                // the surfaces the capture attach()ed
+        };
+
+        SurfaceCells *cellsOf(CHider &hider, CSurface *object);
+        void ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf, int timeIndex);
+
+        static const int kShards = 64;
+        struct Shard {
+                std::mutex lock;
+                std::unordered_map<const CSurface *, std::unique_ptr<SurfaceCells>> map;
+        };
+        Shard shards[kShards];
+
+        std::vector<SChannel> channels;
+        int stride = 6; // floats per vertex of an entry
+};
+
+#endif

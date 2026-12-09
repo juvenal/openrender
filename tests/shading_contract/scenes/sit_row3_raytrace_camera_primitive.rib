@@ -1,6 +1,7 @@
 ##RenderMan RIB-Structure 1.0
 # GitHub #117 situations scene (tests/shading_contract): row 3: a raytrace camera hit, camerahitmode "primitive": the shader runs and Oi is replaced
 version 3.03
+Option "shadingrate" "camerahits" ["hits"]
 Hider "raytrace"
 Option "shaderformat" "default" ["rslo"]
 Option "sampling" "sampler" ["sobol"]

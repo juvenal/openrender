@@ -52,8 +52,10 @@ set(shading_sources
     shaderParameters.cpp
     shaderPl.cpp
     shaderGroup.cpp
+    shaderNetwork.cpp
     shading.cpp
     shadingSystem.cpp
+    shadowRay.cpp
     situation.cpp
     sloBackend.cpp
     sloLoader.cpp
@@ -61,12 +63,34 @@ set(shading_sources
     traceCalls.cpp
 )
 
+# Spec 035 (closure tree and BSDF): the closure ABI's implementation lives in ../closures and joins this library. Listed one by one
+# on purpose: a glob could pick up a later file silently.
+set(closure_sources
+    ../closures/bsdf.cpp
+    ../closures/bsdfComponents.cpp
+    ../closures/bsdfMath.cpp
+    ../closures/builtinBxdfs.cpp
+    ../closures/bxdfInstance.cpp
+    ../closures/bxdfRegistry.cpp
+    ../closures/closureFrame.cpp
+    ../closures/closureInterim.cpp
+    ../closures/closureRegistry.cpp
+    ../closures/closureStep.cpp
+    ../closures/closureTree.cpp
+)
+list(APPEND shading_sources ${closure_sources})
+
 flex_file(rslo.l lex.rslo.cpp rslo)
 bison_file(rslo.y rslo_generated.cpp rslo)
 list(APPEND shading_sources rslo_generated.cpp)
 
 if(OPENRENDER_HAVE_LLVM)
     list(APPEND shading_sources llvmJit.cpp)
+    # The two sources that handle llvm::Error take LLVM's RTTI setting (GitHub #299, root CMakeLists.txt); the flag is empty
+    # when LLVM has RTTI. Link_JitRttiMatchesLLVM reads their compile lines.
+    if(OPENRENDER_LLVM_NO_RTTI_FLAG)
+        set_source_files_properties(llvmJit.cpp llvmJitMetadata.cpp PROPERTIES COMPILE_OPTIONS "${OPENRENDER_LLVM_NO_RTTI_FLAG}")
+    endif()
     llvm_map_components_to_libnames(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )
@@ -120,6 +144,8 @@ target_include_directories(libRSLRuntime PRIVATE
     ${CMAKE_SOURCE_DIR}/src/ri/core
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_SOURCE_DIR}/src/libshader/closures
+    ${CMAKE_SOURCE_DIR}/src/include
 )
 # Public headers: the RSLShading.h API consumed by ri/ and external callers.
 target_include_directories(libRSLRuntime PUBLIC

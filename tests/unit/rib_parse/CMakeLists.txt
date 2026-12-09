@@ -10,7 +10,7 @@ target_include_directories(test_rib_parser_sessions PRIVATE
 target_link_libraries(test_rib_parser_sessions PRIVATE ribRender openrendercommon)
 add_test(NAME RibParse_SessionsReadArchives COMMAND test_rib_parser_sessions)
 set_tests_properties(RibParse_SessionsReadArchives PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit"
-    ENVIRONMENT "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 
 # Spec 039 (Phase 3, US5): Option "sampling". The options are read back through
 # the public interface, so these link the renderer library and need the
@@ -22,7 +22,7 @@ set(SAMPLING_OPTION_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading)
 # ORENDERHOME points at the source root, which has no .orenderrc, so a Display
 # in tests/visual's .orenderrc cannot make these sessions open a file display.
-set(SAMPLING_OPTION_ENV "SHADERS=${CMAKE_BINARY_DIR}/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR}")
+set(SAMPLING_OPTION_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}")
 
 add_executable(test_sampling_option test_sampling_option.cpp)
 target_compile_features(test_sampling_option PRIVATE cxx_std_20)
@@ -64,6 +64,16 @@ add_test(NAME RibOut_ShaderStatementOrder COMMAND test_ribout_shader_order)
 set_tests_properties(RibOut_ShaderStatementOrder PROPERTIES TIMEOUT 60
     LABELS "rib_parse;unit" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
 
+# GitHub #298: the RIB writer writes every Option class and token the renderer accepts (shaderformat, imageio,
+# texturecache, shutter, user, blobby, pixelfilter, and the tokens the older classes lacked), and the file reads back.
+add_executable(test_ribout_option_classes test_ribout_option_classes.cpp)
+target_compile_features(test_ribout_option_classes PRIVATE cxx_std_20)
+target_include_directories(test_ribout_option_classes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_ribout_option_classes PRIVATE ribRender openrendercommon)
+add_test(NAME RibOut_OptionClasses COMMAND test_ribout_option_classes)
+set_tests_properties(RibOut_OptionClasses PROPERTIES TIMEOUT 60
+    LABELS "rib_parse;unit" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+
 # Spec 030 (hider and integrator registry), FR-017 / FR-018: the Integrator statement is parsed into the options block.
 # Enabled at the Test gate of Phase 7 (it was red: no Integrator statement).
 add_executable(test_integrator_statement test_integrator_statement.cpp)
@@ -75,3 +85,26 @@ add_test(NAME RibParse_IntegratorStatement COMMAND test_integrator_statement
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work/RibParse_IntegratorStatement)
 set_tests_properties(RibParse_IntegratorStatement PROPERTIES TIMEOUT 60
     LABELS "rib_parse;unit" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+
+# GitHub #269: RiColorSamples reads nRGB as n x 3 (RISpec 3.2); the RIB Color and Opacity statements and the RIB
+# writer take n floats, n being the ColorSamples count of the frame.
+add_executable(test_colorsamples test_colorsamples.cpp)
+target_compile_features(test_colorsamples PRIVATE cxx_std_20)
+target_include_directories(test_colorsamples PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_colorsamples PRIVATE ribRender openrendercommon)
+add_test(NAME ColorSamples_Convert COMMAND test_colorsamples convert)
+add_test(NAME ColorSamples_RibParse COMMAND test_colorsamples rib)
+add_test(NAME ColorSamples_RibOut COMMAND test_colorsamples ribout)
+set_tests_properties(ColorSamples_Convert ColorSamples_RibParse ColorSamples_RibOut PROPERTIES TIMEOUT 60
+    LABELS "rib_parse;unit;colorsamples" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+
+# GitHub #207: an attribute call inside ObjectBegin-ObjectEnd is refused (RISpec 3.2 section 5.10), RiBasis, RiTrimCurve, transforms,
+# primitives and Motion blocks are not.
+add_executable(test_object_block_attributes test_object_block_attributes.cpp)
+target_compile_features(test_object_block_attributes PRIVATE cxx_std_20)
+target_include_directories(test_object_block_attributes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_object_block_attributes PRIVATE ribRender openrendercommon)
+add_test(NAME ObjectBlockAttributes_CApi COMMAND test_object_block_attributes capi)
+add_test(NAME ObjectBlockAttributes_Rib COMMAND test_object_block_attributes rib)
+set_tests_properties(ObjectBlockAttributes_CApi ObjectBlockAttributes_Rib PROPERTIES TIMEOUT 60
+    LABELS "rib_parse;unit;object_block_attributes" ENVIRONMENT "${SAMPLING_OPTION_ENV}")

@@ -32,7 +32,7 @@ if(HAVE_OPENEXR)
     set(TEXTURE_TILE_DISPLAY_PATH "${TEXTURE_TILE_DISPLAY_PATH}:$<TARGET_FILE_DIR:openexr>")
 endif()
 set(TEXTURE_TILE_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    "SHADERS=${OPENRENDER_TEST_SHADERPATH}"
     "ORENDERHOME=${TEXTURE_TILE_RC_HOME}"
     "DISPLAYS=${TEXTURE_TILE_DISPLAY_PATH}"
     # tests/unit/image_input/fixtures is also searched -- spec 020's
@@ -266,3 +266,9 @@ add_texture_system_test(TextureSystem_StreamCursor test_texture_system_stream_cu
 add_dependencies(test_texture_system_stream_cursor orender)
 set_tests_properties(TextureSystem_StreamCursor PROPERTIES
     ENVIRONMENT "${TEXTURE_TILE_ENV};ORENDER_BIN=$<TARGET_FILE:orender>")
+
+# Spec 060, Phase 8 (T119): one family per kind (GitHub #104)
+add_texture_system_test(TextureSystem_FamiliesByKind test_texture_system_families test_texture_system_families.cpp ENABLED)
+
+# TextureSystem_OneChannelPixel (GitHub #297): a one-channel tiled texture's pixel lookup reads no more than its one sample per pixel
+add_texture_system_test(TextureSystem_OneChannelPixel test_texture_system_one_channel test_texture_system_one_channel.cpp ENABLED)

@@ -59,6 +59,7 @@ set(ri_sources
 	state/attributes.cpp
 	state/camera.cpp
 	state/frameParams.cpp
+	state/frameShadingTime.cpp
 	geometry/blobby.cpp
 	geometry/blobbyField.cpp
 	geometry/blobbyPolygonize.cpp
@@ -81,6 +82,8 @@ set(ri_sources
 	hiders/hider.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
+	hiders/gridShading.cpp
+	hiders/cellShading.cpp
 	hiders/areaLights.cpp
 	geometry/curves.cpp
 	geometry/bsplinePatchgrid.cpp
@@ -165,6 +168,7 @@ set(ri_sources
 	geometry/subdivisionHierarchical.cpp
 	geometry/subdivisionLoop.cpp
 	geometry/patchLayout.cpp
+	geometry/cellMap.cpp
 	geometry/surface.cpp
 	texture/texmake.cpp
 	texture/texture.cpp
@@ -388,9 +392,9 @@ endif()
 # network path-search helpers with no shading-engine dependency of their
 # own, but they lived in render/rendererFiles.cpp alongside the genuinely
 # full-pipeline-only getShader/getPhotonMap/etc. -- and they're actually
-# needed (Geometry's blobbyRepeller.cpp still calls locateFile() directly,
-# which keeps the file on the residual list; the RIB lexer's archive search
-# goes through riLocateFile() since spec 038). Moved to
+# needed at the time (Geometry's blobbyRepeller.cpp called locateFile()
+# directly until GitHub #27, which routed it through the Geometry host; the
+# RIB lexer's archive search goes through riLocateFile() since spec 038). Moved to
 # render/rendererFileSearch.cpp, compiled identically for both ribRender and
 # ribVector -- no real/stub split needed, since there's nothing
 # shading-specific to swap out.
@@ -427,6 +431,8 @@ list(REMOVE_ITEM ribVector_sources
     hiders/hider.cpp
     hiders/hiderRegistry.cpp
     hiders/shadingProducer.cpp
+    hiders/gridShading.cpp
+    hiders/cellShading.cpp
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp

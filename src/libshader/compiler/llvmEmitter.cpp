@@ -33,6 +33,7 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wshadow"
 #pragma GCC diagnostic ignored "-Wpedantic"
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/Function.h>
@@ -54,6 +55,17 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include <cstdarg>
+
+#include "api/diagnostics.h"
+
+struct SEmitterHost; // llvmEmitter.h
+static void emitterMessage(const char *format, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
 
 // =========================================================================
 // kHandledOpcodes — single source of truth for every mnemonic emitFunction()
@@ -252,6 +264,40 @@ unsigned int computeUsedParameters(const IRModule &ir) {
 }
 
 // =========================================================================
+// computeTimeGlobals — the openrender.shader.timeglobals bitmask (spec 060)
+//
+// The half of computeUsedParameters() that comes from a name: the bits of the globals `time`, `dtime` and `dPdtime` a shader's own
+// instructions name as a result or an operand, and none of what a builtin's table row adds (shadow(), environment(), transmission() and
+// visibility() carry a ray time in their rows; a frame that only calls them is still). The emitter's own load of `time` for a ray is
+// not an IR operand, so it never counts.
+// =========================================================================
+unsigned int computeTimeGlobals(const IRModule &ir) {
+    unsigned int bits = 0;
+    auto scanToken = [&](const std::string &tok) {
+        if (tok == "time")
+            bits |= 1u << 6;
+        else if (tok == "dtime")
+            bits |= 1u << 7;
+        else if (tok == "dPdtime")
+            bits |= 1u << 15;
+    };
+    for (const IRFunction *fn : {&ir.initFn, &ir.codeFn}) {
+        for (const IRBlock &blk : fn->blocks) {
+            for (const IRInstr &ins : blk.instrs) {
+                if (ins.hasResult())
+                    scanToken(ins.result);
+                for (const IROperand &op : ins.operands) {
+                    if (op.isLiteral() || op.isQuoted() || op.isLabel())
+                        continue;
+                    scanToken(op.token);
+                }
+            }
+        }
+    }
+    return bits;
+}
+
+// =========================================================================
 // RSL global variable name → VARIABLE_* index (slot 1 / SL_GLOBAL_OPERAND)
 //
 // Indices reference the interpreter's own VARIABLE_* constants
@@ -320,7 +366,8 @@ static int slcItemBytes(int slcType, int numItems) {
     const int n = numItems > 0 ? numItems : 1;
     if (slcType & SLC_STRING)
         return (int)sizeof(const char *) * n;
-    const int elemSize = (slcType & SLC_MATRIX) ? 16 : (slcType & SLC_VECTOR) ? 3 : 1;
+    const int elemSize = (slcType & SLC_MATRIX) ? 16 : (slcType & SLC_VECTOR) ? 3
+                                                                              : 1;
     return (int)sizeof(float) * elemSize * n;
 }
 
@@ -458,7 +505,7 @@ static bool collectDsoSlots(const IRModule &mod, DsoSlots &slots) {
                     continue;
                 DsoCall call;
                 if (!decodeDsoCall(ins, call)) {
-                    fprintf(stderr, "llvmEmitter: malformed DSO instruction (operand '%s')\n", ins.result.c_str());
+                    emitterMessage("llvmEmitter: malformed DSO instruction (operand '%s')\n", ins.result.c_str());
                     return false;
                 }
                 const std::string k = DsoSlots::key(call.name, call.proto);
@@ -487,14 +534,18 @@ static void embedMetadata(llvm::Module &mod,
     mod.getOrInsertNamedMetadata("openrender.shader.version")
         ->addOperand(mkMD(mkStr(ir.version)));
 
+    // Spec 060: the time bits a shader's own read of time, dtime or dPdtime gave; the node (and the format minor that goes with it) is
+    // written only when it is not 0
+    const unsigned int timeGlobals = computeTimeGlobals(ir);
+
     // The .slo format version (sloFormat.h): three integer operands, checked by the
     // JIT loader before it links the module.
     {
         llvm::Type *i32 = llvm::Type::getInt32Ty(ctx);
         auto mkInt = [&](int v) -> llvm::Metadata * { return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(i32, v)); };
-        // The record is the lowest reader version the module needs: 2.1 for a module that calls a DSO operand, the base
-        // minor (2.0) for every other, so their bytes stay what they were.
-        const int minor = dso.list.empty() ? SLO_FORMAT_MINOR_BASE : SLO_FORMAT_MINOR;
+        // The record is the lowest reader version the module needs: 2.2 for a module with the time-globals node (spec 060), 2.1 for
+        // one that calls a DSO operand, the base minor (2.0) for every other, so their bytes stay what they were.
+        const int minor = timeGlobals != 0 ? SLO_FORMAT_MINOR_TIMEGLOBALS : dso.list.empty() ? SLO_FORMAT_MINOR_BASE : SLO_FORMAT_MINOR_DSO;
         llvm::Metadata *format[3] = {mkInt(SLO_FORMAT_MAJOR), mkInt(minor), mkInt(SLO_FORMAT_PATCH)};
         mod.getOrInsertNamedMetadata(SLO_FORMAT_KEY)->addOperand(llvm::MDNode::get(ctx, format));
     }
@@ -520,6 +571,11 @@ static void embedMetadata(llvm::Module &mod,
         unsigned int usedParams = computeUsedParameters(ir);
         mod.getOrInsertNamedMetadata("openrender.shader.usedparameters")
             ->addOperand(mkMD(mkStr(std::to_string(usedParams))));
+    }
+
+    if (timeGlobals != 0) {
+        mod.getOrInsertNamedMetadata("openrender.shader.timeglobals")
+            ->addOperand(mkMD(mkStr(std::to_string(timeGlobals))));
     }
 
     auto embedVars = [&](const char *key, int slcFilter) {
@@ -812,6 +868,46 @@ static bool emitFunction(const IRFunction &irFn,
     };
 
     // -----------------------------------------------------------------------
+    // operandsOk: the one check every builtin branch makes after it resolves its operands (GitHub #237). An operand
+    // that does not resolve, or an instruction with fewer operands than its branch reads, fails the emit with one
+    // message naming the function, the mnemonic, the roles that did not resolve and the instruction's tokens, as the
+    // illuminate and solar branches do. It never skips the instruction: a skipped call leaves the destination with its
+    // previous value and the .slo computes something else, with no diagnostic. A branch writes
+    //     if (!operandsOk(ins, minOperands, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+    //         return false;
+    // and the three helpers below, which return nothing, set operandFailure, which is read after the opcode chain.
+    // The illuminance branch makes its own checks (spec 059: a hard error for 3 to 6 operands that do not resolve; it never
+    // emits the body unmasked). Not covered, deliberately: the texture/environment/shadow branch.
+    // -----------------------------------------------------------------------
+    bool operandFailure = false;
+    auto operandsOk = [&](const IRInstr &ins, size_t minOperands,
+                          std::initializer_list<std::pair<const char *, bool>> resolved) -> bool {
+        std::string missing;
+        for (const auto &r : resolved) {
+            if (r.second)
+                continue;
+            if (!missing.empty())
+                missing += ", ";
+            missing += std::string("'") + r.first + "'";
+        }
+        const bool enough = ins.operands.size() >= minOperands;
+        if (missing.empty() && enough)
+            return true;
+        std::string text = ins.result.empty() ? "(no result)" : ins.result;
+        for (const IROperand &o : ins.operands)
+            text += " " + o.token;
+        if (!enough)
+            emitterMessage("llvmEmitter: in '%s', '%s' has %zu operand(s), at least %zu expected (instruction: %s)\n",
+                           std::string(func->getName()).c_str(), ins.opcode.c_str(), ins.operands.size(), minOperands,
+                           text.c_str());
+        else
+            emitterMessage("llvmEmitter: in '%s', '%s': operand %s does not resolve (instruction: %s)\n",
+                           std::string(func->getName()).c_str(), ins.opcode.c_str(), missing.c_str(), text.c_str());
+        operandFailure = true;
+        return false;
+    };
+
+    // -----------------------------------------------------------------------
     // emitParamList: the optional parameter list of a builtin (GitHub #55),
     // the (name, value) pairs from operand `first` on, materialized as the
     // four arrays a TJitParamList (shading.h) is made of: names, value
@@ -831,9 +927,9 @@ static bool emitFunction(const IRFunction &irFn,
         const std::string fnName = std::string(func->getName());
         const size_t numOperands = ins.operands.size() > first ? ins.operands.size() - first : 0;
         if (numOperands % 2 != 0) {
-            fprintf(stderr,
-                    "llvmEmitter: in '%s', the parameter list of '%s' ends in a name with no value\n",
-                    fnName.c_str(), ins.opcode.c_str());
+            emitterMessage(
+                "llvmEmitter: in '%s', the parameter list of '%s' ends in a name with no value\n",
+                fnName.c_str(), ins.opcode.c_str());
             return false;
         }
         out.numPairs = (int)(numOperands / 2);
@@ -851,9 +947,9 @@ static bool emitFunction(const IRFunction &irFn,
         for (int k = 0; k < out.numPairs; k++) {
             const std::string &nameTok = ins.operands[first + 2 * k].token;
             if (nameTok.size() < 2 || nameTok.front() != '"' || nameTok.back() != '"') {
-                fprintf(stderr,
-                        "llvmEmitter: in '%s', parameter %d of the parameter list of '%s' is not a string literal ('%s')\n",
-                        fnName.c_str(), k, ins.opcode.c_str(), nameTok.c_str());
+                emitterMessage(
+                    "llvmEmitter: in '%s', parameter %d of the parameter list of '%s' is not a string literal ('%s')\n",
+                    fnName.c_str(), k, ins.opcode.c_str(), nameTok.c_str());
                 return false;
             }
             const std::string &valTok = ins.operands[first + 2 * k + 1].token;
@@ -871,9 +967,9 @@ static bool emitFunction(const IRFunction &irFn,
                 stepBytes = (valTok.front() == '"') ? (int)sizeof(const char *) : (int)sizeof(float);
             }
             else {
-                fprintf(stderr,
-                        "llvmEmitter: in '%s', the value of parameter %s of '%s' does not resolve ('%s')\n",
-                        fnName.c_str(), nameTok.c_str(), ins.opcode.c_str(), valTok.c_str());
+                emitterMessage(
+                    "llvmEmitter: in '%s', the value of parameter %s of '%s' does not resolve ('%s')\n",
+                    fnName.c_str(), nameTok.c_str(), ins.opcode.c_str(), valTok.c_str());
                 return false;
             }
             const std::string nameStr = nameTok.substr(1, nameTok.size() - 2);
@@ -898,6 +994,9 @@ static bool emitFunction(const IRFunction &irFn,
     // Ternary: (dst,sd, a,sa, b,sb, c,sc, n, tags)
     auto *ternOpTy = llvm::FunctionType::get(voidTy,
                                              {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
+    // Quaternary: (dst,sd, a,sa, b,sb, c,sc, d,sd2, n, tags)
+    auto *quatOpTy = llvm::FunctionType::get(voidTy,
+                                             {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
     // op_if_update(cond,scond, tags, n, numActive*, numPassive*)
     auto *ifUpdTy = llvm::FunctionType::get(voidTy,
                                             {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, ptrTy}, false);
@@ -932,7 +1031,7 @@ static bool emitFunction(const IRFunction &irFn,
     //     forbids this pairing outright: a uniform-classified instruction
     //     lexically inside a VARYING conditional must execute exactly once
     //     unconditionally, ignoring the enclosing mask entirely -- see
-    //     shaders/uniform_in_conditional_probe.sl's contract).
+    //     tests/shaders/probes/uniform_in_conditional_probe.sl's contract).
     //   - passing the real (numVerts, tags) and letting the op's own
     //     `for (i) if (ACTIVE(tags,i))` loop run is wrong the other way for
     //     a non-idempotent op (e.g. `bias = bias + 1`): every active vertex
@@ -978,7 +1077,7 @@ static bool emitFunction(const IRFunction &irFn,
                        llvm::Value *dst, llvm::Value *dstStride, int dstStrideVal) {
         auto [a, sa] = getVar(ins, 0);
         auto [b, sb] = getVar(ins, 1);
-        if (!dst || !a || !b)
+        if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}, {"b", b != nullptr}}))
             return;
         auto *fn = declareOp(mod, name, binOpTy);
         auto [n, tg] = collapseArgs(dstStrideVal, {sa, sb});
@@ -988,7 +1087,7 @@ static bool emitFunction(const IRFunction &irFn,
     auto emitUn = [&](const IRInstr &ins, const char *name,
                       llvm::Value *dst, llvm::Value *dstStride, int dstStrideVal) {
         auto [a, sa] = getVar(ins, 0);
-        if (!dst || !a)
+        if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
             return;
         auto *fn = declareOp(mod, name, unOpTy);
         auto [n, tg] = collapseArgs(dstStrideVal, {sa});
@@ -1000,7 +1099,7 @@ static bool emitFunction(const IRFunction &irFn,
         auto [a, sa] = getVar(ins, 0);
         auto [b, sb] = getVar(ins, 1);
         auto [c, sc] = getVar(ins, 2);
-        if (!dst || !a || !b || !c)
+        if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}, {"b", b != nullptr}, {"c", c != nullptr}}))
             return;
         auto *fn = declareOp(mod, name, ternOpTy);
         auto [n, tg] = collapseArgs(dstStrideVal, {sa, sb, sc});
@@ -1125,7 +1224,7 @@ static bool emitFunction(const IRFunction &irFn,
             if (op == "DSO") {
                 DsoCall call;
                 if (!decodeDsoCall(ins, call) || dsoSlots.global == nullptr) {
-                    fprintf(stderr, "llvmEmitter: malformed DSO instruction in '%s'\n", std::string(func->getName()).c_str());
+                    emitterMessage("llvmEmitter: malformed DSO instruction in '%s'\n", std::string(func->getName()).c_str());
                     return false;
                 }
                 const int slot = dsoSlots.index.at(DsoSlots::key(call.name, call.proto));
@@ -1163,8 +1262,8 @@ static bool emitFunction(const IRFunction &irFn,
                 for (int k = 0; k < argc && ok; ++k)
                     bind(k + 1, call.firstArgument + k);
                 if (!ok) {
-                    fprintf(stderr, "llvmEmitter: DSO call of '%s' in '%s' has an operand that is neither a variable nor a literal\n",
-                            call.name.c_str(), std::string(func->getName()).c_str());
+                    emitterMessage("llvmEmitter: DSO call of '%s' in '%s' has an operand that is neither a variable nor a literal\n",
+                                   call.name.c_str(), std::string(func->getName()).c_str());
                     return false;
                 }
 
@@ -1201,10 +1300,10 @@ static bool emitFunction(const IRFunction &irFn,
             // via research.md D4 -- zero shipped shaders reference any
             // function outside spec 017 US1's six once US1 lands).
             if (!isHandledOpcode(op)) {
-                fprintf(stderr,
-                        "llvmEmitter: JIT coverage gap for '%s': builtin '%s' has no "
-                        "emitFunction() case (kHandledOpcodes[] is missing it)\n",
-                        std::string(func->getName()).c_str(), op.c_str());
+                emitterMessage(
+                    "llvmEmitter: JIT coverage gap for '%s': builtin '%s' has no "
+                    "emitFunction() case (kHandledOpcodes[] is missing it)\n",
+                    std::string(func->getName()).c_str(), op.c_str());
                 return false;
             }
 
@@ -1213,7 +1312,9 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             if (op == "if") {
                 auto [cond, sc] = getVar(ins, 0);
-                if (cond) {
+                if (!operandsOk(ins, 1, {{"cond", cond != nullptr}}))
+                    return false;
+                {
                     auto *fn = declareOp(mod, "op_if_update", ifUpdTy);
                     B.CreateCall(fn, {cond, B.getInt32(sc), tags, numVerts,
                                       numActivePtr, numPassivePtr});
@@ -1257,14 +1358,14 @@ static bool emitFunction(const IRFunction &irFn,
             // inside the real CGatherLookup::bind()/addOutput(), not here.
             // ================================================================
             if (op == "gatherHeader") {
-                if (ins.operands.size() < 5)
-                    continue;
+                if (!operandsOk(ins, 5, {}))
+                    return false;
                 auto [P, sP] = getVar(ins, 1);
                 auto [D, sD] = getVar(ins, 2);
                 auto [sampleCone, ssc] = getVar(ins, 3);
                 auto [samplesPtr, sSam] = getVar(ins, 4);
-                if (!P || !D || !sampleCone || !samplesPtr)
-                    continue;
+                if (!operandsOk(ins, 0, {{"P", P != nullptr}, {"D", D != nullptr}, {"sampleCone", sampleCone != nullptr}, {"samplesPtr", samplesPtr != nullptr}}))
+                    return false;
                 llvm::Value *samplesVal = B.CreateLoad(f32Ty, samplesPtr);
 
                 ParamListArgs pl;
@@ -1349,10 +1450,10 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [axis, sa] = getVar(ins, 1);
                     auto [ang, st] = getVar(ins, 2);
                     if (!(from && axis && ang)) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
-                                "(expected 'from axis angle label' with three resolvable values)\n",
-                                std::string(func->getName()).c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
+                            "(expected 'from axis angle label' with three resolvable values)\n",
+                            std::string(func->getName()).c_str());
                         return false;
                     }
                     // (from,sf, axis,sa, angle,st, tags, n, numActive*, numPassive*)
@@ -1375,10 +1476,10 @@ static bool emitFunction(const IRFunction &irFn,
                                       numActivePtr, numPassivePtr});
                 }
                 else {
-                    fprintf(stderr,
-                            "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
-                            "(expected 'from label' or 'from axis angle label')\n",
-                            std::string(func->getName()).c_str());
+                    emitterMessage(
+                        "llvmEmitter: in '%s', the operands of 'illuminate' do not resolve "
+                        "(expected 'from label' or 'from axis angle label')\n",
+                        std::string(func->getName()).c_str());
                     return false;
                 }
                 ++conditionalDepth;
@@ -1412,10 +1513,10 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [Nf, sf] = getVar(ins, 0);
                     auto [th, st] = getVar(ins, 1);
                     if (ins.operands.size() != 3 || !Nf || !th) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the operands of 'solar' do not resolve "
-                                "(expected 'label' or 'direction angle label')\n",
-                                std::string(func->getName()).c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'solar' do not resolve "
+                            "(expected 'label' or 'direction angle label')\n",
+                            std::string(func->getName()).c_str());
                         return false;
                     }
                     // (Nf, sf, thetaf, st, tags, n, numActive*, numPassive*)
@@ -1454,6 +1555,15 @@ static bool emitFunction(const IRFunction &irFn,
                 // interpreter's ILLUMINATION1EXPR_PRE does (GitHub #126). The 4- and 6-operand
                 // forms carry the category string, which op_illuminance_begin_v3 takes (GitHub #200);
                 // the 3- and 5-operand forms keep op_illuminance_begin_v2, so their bytes do not move.
+                // Any other operand count is refused before an operand is read, as is an operand that does not
+                // resolve (below): the body is never emitted unmasked (spec 059, FR-014; GitHub #237 is the general case).
+                if (ins.operands.size() < 3 || ins.operands.size() > 6) {
+                    emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminance' do not resolve "
+                            "(expected 3 to 6 operands, got %zu)\n",
+                            std::string(func->getName()).c_str(), ins.operands.size());
+                    return false;
+                }
                 const bool shortForm = ins.operands.size() == 3 || ins.operands.size() == 4;
                 llvm::Value *P, *N, *ang;
                 int sp, sn, sa;
@@ -1489,10 +1599,10 @@ static bool emitFunction(const IRFunction &irFn,
                 if (hasCategory) {
                     categoryPtr = getVar(ins, shortForm ? 3 : 5).first;
                     if (!categoryPtr) {
-                        fprintf(stderr,
-                                "llvmEmitter: in '%s', the category operand of 'illuminance' does not resolve ('%s')\n",
-                                std::string(func->getName()).c_str(),
-                                ins.operands[shortForm ? 3 : 5].token.c_str());
+                        emitterMessage(
+                            "llvmEmitter: in '%s', the category operand of 'illuminance' does not resolve ('%s')\n",
+                            std::string(func->getName()).c_str(),
+                            ins.operands[shortForm ? 3 : 5].token.c_str());
                         return false;
                     }
                 }
@@ -1514,8 +1624,15 @@ static bool emitFunction(const IRFunction &irFn,
                 llvm::BasicBlock *exitBB = nullptr;
 
                 if (!P || !N || !ang || exitLabel.empty()) {
-                    // Malformed — skip body entirely (stub behaviour)
-                    continue;
+                    // Malformed: name what did not resolve, as 'illuminate' and 'solar' do.
+                    const char *what = !P ? "P" : (!N ? "N" : (!ang ? "angle" : "exit label"));
+                    const size_t at = !P ? 0 : (!N ? 1 : (!ang ? 2 : (shortForm ? 2 : 4)));
+                    emitterMessage(
+                            "llvmEmitter: in '%s', the operands of 'illuminance' do not resolve "
+                            "(%s operand '%s' does not resolve)\n",
+                            std::string(func->getName()).c_str(), what,
+                            at < ins.operands.size() ? ins.operands[at].token.c_str() : "");
+                    return false;
                 }
 
                 bodyBB = llvm::BasicBlock::Create(ctx, "illum_body", func);
@@ -1562,8 +1679,8 @@ static bool emitFunction(const IRFunction &irFn,
                     latchLabel = ins.operands[1].token;
                 if (ins.operands.size() >= 3)
                     exitLabel = ins.operands[2].token;
-                if (latchLabel.empty() || exitLabel.empty())
-                    continue;
+                if (!operandsOk(ins, 0, {{"latchLabel", !latchLabel.empty()}, {"exitLabel", !exitLabel.empty()}}))
+                    return false;
 
                 auto *condBB = llvm::BasicBlock::Create(ctx, "for_cond", func);
                 auto *bodyBB = llvm::BasicBlock::Create(ctx, "for_body", func);
@@ -1591,6 +1708,8 @@ static bool emitFunction(const IRFunction &irFn,
                 ForScope &fs = forStack.back();
 
                 auto [cond, sc] = getVar(ins, 0);
+                if (!operandsOk(ins, 0, {{"cond", cond != nullptr || ins.operands.empty()}}))
+                    return false;
                 if (cond) {
                     // void op_for_check(cond, sc, execCountPtr, tags, n, numActive*, numPassive*)
                     auto *chkTy = llvm::FunctionType::get(voidTy,
@@ -1722,12 +1841,26 @@ static bool emitFunction(const IRFunction &irFn,
                 emitBin(ins, "op_translate", dst, dstStride, dstStrideVal);
             else if (op == "scale")
                 emitBin(ins, "op_scale", dst, dstStride, dstStrideVal);
+            // rotate(m, angle, axis) and rotate(Q, angle, P1, P2) share the mnemonic: the operand count picks the
+            // overload (GitHub #229)
+            else if (op == "rotate" && ins.operands.size() == 4) {
+                auto [q, sq] = getVar(ins, 0);
+                auto [angle, sa] = getVar(ins, 1);
+                auto [p1, s1] = getVar(ins, 2);
+                auto [p2, s2] = getVar(ins, 3);
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"q", q != nullptr}, {"angle", angle != nullptr}, {"p1", p1 != nullptr}, {"p2", p2 != nullptr}}))
+                    return false;
+                auto *fn = declareOp(mod, "op_rotatep", quatOpTy);
+                auto [n, tg] = collapseArgs(dstStrideVal, {sq, sa, s1, s2});
+                B.CreateCall(fn, {dst, dstStride, q, B.getInt32(sq), angle, B.getInt32(sa),
+                                  p1, B.getInt32(s1), p2, B.getInt32(s2), n, tg});
+            }
             else if (op == "rotate") {
                 auto [m, sm] = getVar(ins, 0);
                 auto [angle, sa] = getVar(ins, 1);
                 auto [axis, sax] = getVar(ins, 2);
-                if (!dst || !m || !angle || !axis)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"m", m != nullptr}, {"angle", angle != nullptr}, {"axis", axis != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_rotate", ternOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {sm, sa, sax});
                 B.CreateCall(fn, {dst, dstStride, m, B.getInt32(sm),
@@ -1773,8 +1906,13 @@ static bool emitFunction(const IRFunction &irFn,
                 emitUn(ins, "op_ceil", dst, dstStride, dstStrideVal);
             else if (op == "exp")
                 emitUn(ins, "op_exp", dst, dstStride, dstStrideVal);
-            else if (op == "log")
-                emitUn(ins, "op_log", dst, dstStride, dstStrideVal);
+            // log(x) and log(x, base) share the mnemonic: the operand count picks the overload (GitHub #229)
+            else if (op == "log") {
+                if (ins.operands.size() == 2)
+                    emitBin(ins, "op_log2", dst, dstStride, dstStrideVal);
+                else
+                    emitUn(ins, "op_log", dst, dstStride, dstStrideVal);
+            }
             else if (op == "sin")
                 emitUn(ins, "op_sin", dst, dstStride, dstStrideVal);
             else if (op == "cos")
@@ -1785,8 +1923,13 @@ static bool emitFunction(const IRFunction &irFn,
                 emitUn(ins, "op_asin", dst, dstStride, dstStrideVal);
             else if (op == "acos")
                 emitUn(ins, "op_acos", dst, dstStride, dstStrideVal);
-            else if (op == "atan")
-                emitUn(ins, "op_atan", dst, dstStride, dstStrideVal);
+            // atan(y) and atan(y, x) share the mnemonic: the operand count picks the overload (GitHub #229)
+            else if (op == "atan") {
+                if (ins.operands.size() == 2)
+                    emitBin(ins, "op_atan2", dst, dstStride, dstStrideVal);
+                else
+                    emitUn(ins, "op_atan", dst, dstStride, dstStrideVal);
+            }
             else if (op == "xcomp")
                 emitUn(ins, "op_xcomp", dst, dstStride, dstStrideVal);
             else if (op == "ycomp")
@@ -1822,32 +1965,32 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "vuvector") {
                 auto [a, sa] = getVar(ins, 0);
-                if (!dst || !a)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_movevv", unOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {0});
                 B.CreateCall(fn, {dst, dstStride, a, B.getInt32(0), n, tg});
             }
             else if (op == "vufloat") {
                 auto [a, sa] = getVar(ins, 0);
-                if (!dst || !a)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_moveff", unOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {0});
                 B.CreateCall(fn, {dst, dstStride, a, B.getInt32(0), n, tg});
             }
             else if (op == "vumatrix") {
                 auto [a, sa] = getVar(ins, 0);
-                if (!dst || !a)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_movemm", unOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {0});
                 B.CreateCall(fn, {dst, dstStride, a, B.getInt32(0), n, tg});
             }
             else if (op == "vustring") {
                 auto [a, sa] = getVar(ins, 0);
-                if (!dst || !a)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_movess", unOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {0});
                 B.CreateCall(fn, {dst, dstStride, a, B.getInt32(0), n, tg});
@@ -1881,8 +2024,8 @@ static bool emitFunction(const IRFunction &irFn,
                             {B.getInt32(0), B.getInt32(i)});
                         B.CreateStore(B.getInt32(sei), sePtr);
                     }
-                    if (!dst || !ok)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"ok", ok}}))
+                        return false;
                     auto *ty = llvm::FunctionType::get(voidTy,
                                                        {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, ptrTy}, false);
                     auto *fn = declareOp(mod, "op_mfromf16", ty);
@@ -1905,8 +2048,8 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [f0, s0] = getVar(ins, 0);
                     auto [f1, s1] = getVar(ins, 1);
                     auto [f2, s2] = getVar(ins, 2);
-                    if (!dst || !f0 || !f1 || !f2)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"f0", f0 != nullptr}, {"f1", f1 != nullptr}, {"f2", f2 != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, "op_vfromfff", ternOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {s0, s1, s2});
                     B.CreateCall(fn, {dst, dstStride,
@@ -1922,8 +2065,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [v, sv] = getVar(ins, 0);
                 auto [f1, s1] = getVar(ins, 1);
                 auto [f2, s2] = getVar(ins, 2);
-                if (!dst || !v || !f1 || !f2)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"v", v != nullptr}, {"f1", f1 != nullptr}, {"f2", f2 != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_vfromvff",
                                      llvm::FunctionType::get(voidTy,
                                                              {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false));
@@ -1935,8 +2078,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [f0, s0] = getVar(ins, 0);
                 auto [f1, s1] = getVar(ins, 1);
                 auto [f2, s2] = getVar(ins, 2);
-                if (!dst || !f0 || !f1 || !f2)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"f0", f0 != nullptr}, {"f1", f1 != nullptr}, {"f2", f2 != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "op_vfromfff", ternOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {s0, s1, s2});
                 B.CreateCall(fn, {dst, dstStride,
@@ -1949,8 +2092,8 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "setxcomp" || op == "setycomp" || op == "setzcomp") {
                 auto [a, sa] = getVar(ins, 0);
-                if (!dst || !a)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"a", a != nullptr}}))
+                    return false;
                 const char *fnName = (op == "setxcomp") ? "op_setxcomp" : (op == "setycomp") ? "op_setycomp"
                                                                                              : "op_setzcomp";
                 auto *fn = declareOp(mod, fnName, unOpTy);
@@ -1964,14 +2107,14 @@ static bool emitFunction(const IRFunction &irFn,
             // (MComp, "f=mff") -- branch on operand count like noise/snoise
             // branches on operand type.
             else if (op == "comp") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 if (ins.operands.size() >= 3) {
                     auto [m, sm] = getVar(ins, 0);
                     auto [r, sr] = getVar(ins, 1);
                     auto [c, sc] = getVar(ins, 2);
-                    if (!m || !r || !c)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"m", m != nullptr}, {"r", r != nullptr}, {"c", c != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, "op_mcomp", ternOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {sm, sr, sc});
                     B.CreateCall(fn, {dst, dstStride, m, B.getInt32(sm),
@@ -1980,8 +2123,8 @@ static bool emitFunction(const IRFunction &irFn,
                 else {
                     auto [v, sv] = getVar(ins, 0);
                     auto [idx, si] = getVar(ins, 1);
-                    if (!v || !idx)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"v", v != nullptr}, {"idx", idx != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, "op_comp", binOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {sv, si});
                     B.CreateCall(fn, {dst, dstStride, v, B.getInt32(sv),
@@ -2001,14 +2144,14 @@ static bool emitFunction(const IRFunction &irFn,
             // setxcomp's own dst-as-mutated-vector convention) -- no
             // separate "v"/"m" operand to resolve.
             else if (op == "setcomp") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 if (ins.operands.size() >= 3) {
                     auto [r, sr] = getVar(ins, 0);
                     auto [c, sc] = getVar(ins, 1);
                     auto [val, sf] = getVar(ins, 2);
-                    if (!r || !c || !val)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"r", r != nullptr}, {"c", c != nullptr}, {"val", val != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, "op_setmcomp", ternOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {sr, sc, sf});
                     B.CreateCall(fn, {dst, dstStride, r, B.getInt32(sr),
@@ -2017,8 +2160,8 @@ static bool emitFunction(const IRFunction &irFn,
                 else {
                     auto [idx, si] = getVar(ins, 0);
                     auto [val, sf] = getVar(ins, 1);
-                    if (!idx || !val)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"idx", idx != nullptr}, {"val", val != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, "op_setcomp", binOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {si, sf});
                     B.CreateCall(fn, {dst, dstStride, idx, B.getInt32(si),
@@ -2035,8 +2178,9 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [ngIn, sng] = (ins.operands.size() > 2)
                                        ? getVar(ins, 2)
                                        : std::make_pair((llvm::Value *)nullptr, 0);
-                if (!dst || !nIn || !iIn)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"nIn", nIn != nullptr}, {"iIn", iIn != nullptr},
+                                         {"Ng", ngIn != nullptr || ins.operands.size() <= 2}}))
+                    return false;
                 if (!ngIn) {
                     VarDesc ngDesc;
                     if (resolveVar("Ng", ngDesc)) {
@@ -2062,8 +2206,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [e0, s0] = getVar(ins, 0);
                 auto [e1, s1] = getVar(ins, 1);
                 auto [x, sx] = getVar(ins, 2);
-                if (!dst || !e0 || !e1 || !x)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"e0", e0 != nullptr}, {"e1", e1 != nullptr}, {"x", x != nullptr}}))
+                    return false;
                 auto *fn = declareOp(mod, "rsl_smoothstep", ternOpTy);
                 auto [n, tg] = collapseArgs(dstStrideVal, {s0, s1, sx});
                 B.CreateCall(fn, {dst, dstStride,
@@ -2080,12 +2224,12 @@ static bool emitFunction(const IRFunction &irFn,
                 // Fixed-arity DEFOPCODE (not a DEFFUNC overload set — the
                 // point "space" (...) literal constructor always has this
                 // one shape): space_string src.
-                if (ins.operands.size() < 2)
-                    continue;
+                if (!operandsOk(ins, 2, {}))
+                    return false;
                 const std::string &spaceToken = ins.operands[0].token;
                 auto [src, ss] = getVar(ins, 1);
-                if (!dst || !src)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                    return false;
 
                 std::string spaceName = spaceToken;
                 if (spaceName.size() >= 2 && spaceName.front() == '"')
@@ -2125,17 +2269,18 @@ static bool emitFunction(const IRFunction &irFn,
                 if (eq != std::string::npos && ins.proto.size() >= eq + 3)
                     shape = ins.proto.substr(eq + 1, ins.proto.size() - eq - 2);
 
-                const char *kindSuffix = (op == "ntransform") ? "n" : (op == "vtransform") ? "v" : "p";
+                const char *kindSuffix = (op == "ntransform") ? "n" : (op == "vtransform") ? "v"
+                                                                                           : "p";
                 auto pickFn = [&](const char *base) -> std::string {
                     return std::string("op_") + kindSuffix + base;
                 };
 
                 if (shape == "S") {
-                    if (ins.operands.size() < 2)
-                        continue;
+                    if (!operandsOk(ins, 2, {}))
+                        return false;
                     auto [src, ss] = getVar(ins, 1);
-                    if (!dst || !src)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                        return false;
                     llvm::Value *spacePtr = B.CreateGlobalString(stripQuotes(ins.operands[0].token), "space_str");
                     auto *ty = llvm::FunctionType::get(voidTy,
                                                        {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy}, false);
@@ -2145,23 +2290,23 @@ static bool emitFunction(const IRFunction &irFn,
                 }
                 else if (shape == "m") {
                     // (float* dst, int sd, const float* m, int sm, const float* src, int ss, int n, const int* tags)
-                    if (ins.operands.size() < 2)
-                        continue;
+                    if (!operandsOk(ins, 2, {}))
+                        return false;
                     auto [m, sm] = getVar(ins, 0);
                     auto [src, ss] = getVar(ins, 1);
-                    if (!dst || !m || !src)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"m", m != nullptr}, {"src", src != nullptr}}))
+                        return false;
                     auto *fn = declareOp(mod, pickFn("transform_m"), binOpTy);
                     auto [n, tg] = collapseArgs(dstStrideVal, {sm, ss});
                     B.CreateCall(fn, {dst, dstStride, m, B.getInt32(sm), src, B.getInt32(ss), n, tg});
                 }
                 else if (shape == "SS") {
                     // (float* dst, int sd, const char* space1, const char* space2, const float* src, int ss, int n, const int* tags)
-                    if (ins.operands.size() < 3)
-                        continue;
+                    if (!operandsOk(ins, 3, {}))
+                        return false;
                     auto [src, ss] = getVar(ins, 2);
-                    if (!dst || !src)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                        return false;
                     llvm::Value *space1Ptr = B.CreateGlobalString(stripQuotes(ins.operands[0].token), "space1_str");
                     llvm::Value *space2Ptr = B.CreateGlobalString(stripQuotes(ins.operands[1].token), "space2_str");
                     auto *ty = llvm::FunctionType::get(voidTy,
@@ -2172,12 +2317,12 @@ static bool emitFunction(const IRFunction &irFn,
                 }
                 else if (shape == "Sm") {
                     // (float* dst, int sd, const char* space, const float* m, int sm, const float* src, int ss, int n, const int* tags)
-                    if (ins.operands.size() < 3)
-                        continue;
+                    if (!operandsOk(ins, 3, {}))
+                        return false;
                     auto [m, sm] = getVar(ins, 1);
                     auto [src, ss] = getVar(ins, 2);
-                    if (!dst || !m || !src)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"m", m != nullptr}, {"src", src != nullptr}}))
+                        return false;
                     llvm::Value *spacePtr = B.CreateGlobalString(stripQuotes(ins.operands[0].token), "space_str");
                     auto *ty = llvm::FunctionType::get(voidTy,
                                                        {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
@@ -2202,11 +2347,11 @@ static bool emitFunction(const IRFunction &irFn,
                 // ctransform "c=SSc": operands are from_space to_space src (spec 026, D8). The branch below reads
                 // operands[0] as the one space and operands[1] as the source, which is the "c=Sc" form.
                 // (float* dst, int sd, const char* space1, const char* space2, const float* src, int ss, int n, const int* tags)
-                if (ins.operands.size() < 3)
-                    continue;
+                if (!operandsOk(ins, 3, {}))
+                    return false;
                 auto [src, ss] = getVar(ins, 2);
-                if (!dst || !src)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                    return false;
                 auto unquote = [](const std::string &tok) {
                     if (tok.size() >= 2 && tok.front() == '"')
                         return tok.substr(1, tok.size() - 2);
@@ -2222,12 +2367,12 @@ static bool emitFunction(const IRFunction &irFn,
             }
             else if (op == "cfrom" || op == "mfrom" || op == "ctransform") {
                 // operands: space_string src
-                if (ins.operands.size() < 2)
-                    continue;
+                if (!operandsOk(ins, 2, {}))
+                    return false;
                 const std::string &spaceToken = ins.operands[0].token;
                 auto [src, ss] = getVar(ins, 1);
-                if (!dst || !src)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                    return false;
 
                 std::string spaceName = spaceToken;
                 if (spaceName.size() >= 2 && spaceName.front() == '"')
@@ -2250,8 +2395,8 @@ static bool emitFunction(const IRFunction &irFn,
             // Lighting (batch wrappers)
             // ================================================================
             else if (op == "ambient") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 // op_ambient_batch(result, n, tags)
                 auto *ty = llvm::FunctionType::get(voidTy, {ptrTy, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_ambient_batch", ty);
@@ -2259,8 +2404,8 @@ static bool emitFunction(const IRFunction &irFn,
             }
             else if (op == "diffuse") {
                 auto [nf, sn] = getVar(ins, 0);
-                if (!dst || !nf)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"nf", nf != nullptr}}))
+                    return false;
                 // op_diffuse_batch(result, sr, Nf, sn, n, tags)
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
@@ -2271,8 +2416,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [nf, sn] = getVar(ins, 0);
                 auto [v, sv] = getVar(ins, 1);
                 auto [r, sr] = getVar(ins, 2);
-                if (!dst || !nf || !v || !r)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"nf", nf != nullptr}, {"v", v != nullptr}, {"r", r != nullptr}}))
+                    return false;
                 // op_specular_batch(result, Nf, sn, V, sv, roughness, sr, n, tags):
                 // the strides let a varying roughness be read per point (GitHub #111)
                 auto *ty = llvm::FunctionType::get(voidTy,
@@ -2286,8 +2431,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [nf, sn] = getVar(ins, 0);
                 auto [v, sv] = getVar(ins, 1);
                 auto [size, ssize] = getVar(ins, 2);
-                if (!dst || !nf || !v || !size)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"nf", nf != nullptr}, {"v", v != nullptr}, {"size", size != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_phong_batch_v2", ty);
@@ -2300,8 +2445,8 @@ static bool emitFunction(const IRFunction &irFn,
             // dstDesc.stride exactly like the noise/snoise case below.
             // ================================================================
             else if (op == "random" || op == "urandom") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 bool dstIsVec = (dstDesc.stride == 3);
                 const char *fnName = dstIsVec ? "op_random_v_v2" : "op_random_f_v2";
                 auto *ty = llvm::FunctionType::get(voidTy,
@@ -2377,8 +2522,8 @@ static bool emitFunction(const IRFunction &irFn,
             else if (op == "reflect") {
                 auto [I, si] = getVar(ins, 0);
                 auto [N, sn] = getVar(ins, 1);
-                if (!dst || !I || !N)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"I", I != nullptr}, {"N", N != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_reflect", ty);
@@ -2394,8 +2539,8 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [I, si] = getVar(ins, 0);
                 auto [N, sn] = getVar(ins, 1);
                 auto [eta, se] = getVar(ins, 2);
-                if (!dst || !I || !N || !eta)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"I", I != nullptr}, {"N", N != nullptr}, {"eta", eta != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(
                     voidTy, {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_refract", ty);
@@ -2410,13 +2555,13 @@ static bool emitFunction(const IRFunction &irFn,
             // CShadingContext state. A plain DEFFUNC, so collapseArgs is
             // appropriate (no numRealVertices discipline needed).
             else if (op == "ptlined") {
-                if (ins.operands.size() < 3 || !dst)
-                    continue;
+                if (!operandsOk(ins, 3, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [pt, sPt] = getVar(ins, 0);
                 auto [lineA, sA] = getVar(ins, 1);
                 auto [lineB, sB] = getVar(ins, 2);
-                if (!pt || !lineA || !lineB)
-                    continue;
+                if (!operandsOk(ins, 0, {{"pt", pt != nullptr}, {"lineA", lineA != nullptr}, {"lineB", lineB != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty,
                                                     i32Ty, ptrTy},
@@ -2430,14 +2575,14 @@ static bool emitFunction(const IRFunction &irFn,
             // specularbrdf() (spec 017-jit-builtin-function-coverage,
             // US5): pure math, 4 operands (L, N, V, roughness) -> color.
             else if (op == "specularbrdf") {
-                if (ins.operands.size() < 4 || !dst)
-                    continue;
+                if (!operandsOk(ins, 4, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [L, sL] = getVar(ins, 0);
                 auto [N, sN] = getVar(ins, 1);
                 auto [V, sV] = getVar(ins, 2);
                 auto [R, sR] = getVar(ins, 3);
-                if (!L || !N || !V || !R)
-                    continue;
+                if (!operandsOk(ins, 0, {{"L", L != nullptr}, {"N", N != nullptr}, {"V", V != nullptr}, {"R", R != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty,
                                                     ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy},
@@ -2472,8 +2617,8 @@ static bool emitFunction(const IRFunction &irFn,
                     T = tv;
                     st = ts;
                 }
-                if (!I || !N || !eta || !Kr || !Kt)
-                    continue;
+                if (!operandsOk(ins, 0, {{"I", I != nullptr}, {"N", N != nullptr}, {"eta", eta != nullptr}, {"Kr", Kr != nullptr}, {"Kt", Kt != nullptr}}))
+                    return false;
                 // Null-out optional pointers when not present
                 llvm::Value *nullPtr = llvm::ConstantPointerNull::get(
                     llvm::PointerType::getUnqual(mod.getContext()));
@@ -2511,8 +2656,8 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "noise" || op == "snoise") {
                 auto [x, sx] = getVar(ins, 0);
-                if (!dst || !x)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"x", x != nullptr}}))
+                    return false;
                 bool dstIsVec = (dstDesc.stride == 3);
                 bool srcIsVec = (sx == 3);
                 const char *fnName = dstIsVec
@@ -2532,14 +2677,14 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "cellnoise") {
                 auto [x, sx] = getVar(ins, 0);
-                if (!dst || !x)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"x", x != nullptr}}))
+                    return false;
                 bool dstIsVec = (dstDesc.stride == 3);
                 bool srcIsVec = (sx == 3);
                 if (ins.operands.size() >= 2) {
                     auto [y, sy] = getVar(ins, 1);
-                    if (!y)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"y", y != nullptr}}))
+                        return false;
                     const char *fnName = dstIsVec
                                              ? (srcIsVec ? "op_cellnoise_vpf" : "op_cellnoise_vff")
                                              : (srcIsVec ? "op_cellnoise_fpf" : "op_cellnoise_fff");
@@ -2572,18 +2717,18 @@ static bool emitFunction(const IRFunction &irFn,
             // "noise"/"snoise" above, extended to 4 shapes instead of 2.
             // ================================================================
             else if (op == "pnoise") {
-                if (ins.operands.empty() || !dst)
-                    continue;
+                if (!operandsOk(ins, 1, {{"dst", dst != nullptr}}))
+                    return false;
                 bool dstIsVec = (dstDesc.stride == 3);
                 auto [a0, sa0] = getVar(ins, 0);
-                if (!a0)
-                    continue;
+                if (!operandsOk(ins, 0, {{"a0", a0 != nullptr}}))
+                    return false;
                 bool arg0IsPoint = (sa0 == 3);
 
                 if (ins.operands.size() == 2) {
                     auto [a1, sa1] = getVar(ins, 1);
-                    if (!a1)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"a1", a1 != nullptr}}))
+                        return false;
                     const char *fnName = arg0IsPoint
                                              ? (dstIsVec ? "op_pnoise_3d_v" : "op_pnoise_3d_f")
                                              : (dstIsVec ? "op_pnoise_1d_v" : "op_pnoise_1d_f");
@@ -2598,8 +2743,8 @@ static bool emitFunction(const IRFunction &irFn,
                     auto [a1, sa1] = getVar(ins, 1);
                     auto [a2, sa2] = getVar(ins, 2);
                     auto [a3, sa3] = getVar(ins, 3);
-                    if (!a1 || !a2 || !a3)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"a1", a1 != nullptr}, {"a2", a2 != nullptr}, {"a3", a3 != nullptr}}))
+                        return false;
                     const char *fnName = arg0IsPoint
                                              ? (dstIsVec ? "op_pnoise_4d_v" : "op_pnoise_4d_f")
                                              : (dstIsVec ? "op_pnoise_2d_v" : "op_pnoise_2d_f");
@@ -2627,16 +2772,16 @@ static bool emitFunction(const IRFunction &irFn,
             // regex/subpattern matching here (FR-017) -- mirror the
             // interpreter's current behavior exactly.
             else if (op == "seql" || op == "sneql" || op == "match") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 const std::string &tokA = ins.operands[0].token;
                 const std::string &tokB = ins.operands[1].token;
 
-                // Look up variables; they resolve to char** locals. Track each
-                // operand's stride (0=uniform, 1=varying) so op_seql/op_sneql
-                // can advance per-vertex instead of always reading slot 0 —
-                // needed when an operand is a varying string (e.g. the result
-                // of a usfroma extraction), not just a uniform.
+                // Operands are char** locals. Track each operand's stride (0=uniform, 1=varying) so
+                // op_seql/op_sneql can advance per-vertex instead of always reading slot 0 -- needed when an
+                // operand is a varying string (e.g. the result of a usfroma extraction), not just a uniform.
+                // A quoted token is a string literal, unescaped as the .rslo loader does (allocLiteral); any other
+                // token that is not a variable is an unresolved operand (GitHub #283), never the text of its name.
                 VarDesc descA, descB;
                 llvm::Value *ptrA = nullptr, *ptrB = nullptr;
                 int strideA = 0, strideB = 0;
@@ -2644,30 +2789,16 @@ static bool emitFunction(const IRFunction &irFn,
                     ptrA = loadVarPtr(descA);
                     strideA = descA.stride;
                 }
+                else if (ins.operands[0].isQuoted())
+                    ptrA = allocLiteral(tokA).first;
                 if (resolveVar(tokB, descB)) {
                     ptrB = loadVarPtr(descB);
                     strideB = descB.stride;
                 }
-
-                // If not found, embed as a string literal constant (uniform).
-                auto makeStrLit = [&](const std::string &tok) -> llvm::Value * {
-                    std::string s = tok;
-                    if (s.size() >= 2 && s.front() == '"')
-                        s = s.substr(1, s.size() - 2);
-                    // Store char* in a local alloca so we have a char**.
-                    llvm::Value *sptr = B.CreateGlobalString(s, "strlit");
-                    llvm::Value *alloca = B.CreateAlloca(ptrTy, nullptr, "strlit_pp");
-                    B.CreateStore(sptr, alloca);
-                    return alloca;
-                };
-                if (!ptrA) {
-                    ptrA = makeStrLit(tokA);
-                    strideA = 0;
-                }
-                if (!ptrB) {
-                    ptrB = makeStrLit(tokB);
-                    strideB = 0;
-                }
+                else if (ins.operands[1].isQuoted())
+                    ptrB = allocLiteral(tokB).first;
+                if (!operandsOk(ins, 0, {{"a", ptrA != nullptr}, {"b", ptrB != nullptr}}))
+                    return false;
 
                 const char *fnName = (op == "sneql") ? "op_sneql" : "op_seql"; // seql and match both alias op_seql
                 // (float* dst, int sd, const char* const* a, int sa, const char* const* b, int sb, int n, const int* tags)
@@ -2687,27 +2818,17 @@ static bool emitFunction(const IRFunction &irFn,
             // parallel runtime stack arrays (operand char** pointers,
             // strides) the same way "spline" builds its knot-pointer
             // array, but ALSO resolves each operand's stride via
-            // resolveVar/loadVarPtr with a string-literal fallback,
+            // resolveVar/loadVarPtr, or a quoted literal (GitHub #283),
             // mirroring "seql"/"sneql"/"match" above -- unlike spline,
             // which ignores stride entirely (uniform-only knots).
             else if (op == "concat") {
-                if (!dst || ins.operands.size() < 1)
-                    continue;
+                if (!operandsOk(ins, 1, {{"dst", dst != nullptr}}))
+                    return false;
                 int numOperands = (int)ins.operands.size();
                 auto *ptrArrTy = llvm::ArrayType::get(ptrTy, numOperands);
                 auto *strideArrTy = llvm::ArrayType::get(i32Ty, numOperands);
                 auto *ptrArr = B.CreateAlloca(ptrArrTy, nullptr, "concat_ops");
                 auto *strideArr = B.CreateAlloca(strideArrTy, nullptr, "concat_strides");
-
-                auto makeStrLit = [&](const std::string &tok) -> llvm::Value * {
-                    std::string s = tok;
-                    if (s.size() >= 2 && s.front() == '"')
-                        s = s.substr(1, s.size() - 2);
-                    llvm::Value *sptr = B.CreateGlobalString(s, "strlit");
-                    llvm::Value *alloca = B.CreateAlloca(ptrTy, nullptr, "strlit_pp");
-                    B.CreateStore(sptr, alloca);
-                    return alloca;
-                };
 
                 // Resolve every operand once; track strides locally so the
                 // uniform-vs-varying check below (collapseArgs's own logic,
@@ -2724,10 +2845,10 @@ static bool emitFunction(const IRFunction &irFn,
                         ptr = loadVarPtr(desc);
                         stride = desc.stride;
                     }
-                    if (!ptr) {
-                        ptr = makeStrLit(tok);
-                        stride = 0;
-                    }
+                    else if (ins.operands[k].isQuoted())
+                        ptr = allocLiteral(tok).first; // a literal, unescaped as the .rslo loader does
+                    if (!operandsOk(ins, 0, {{"operand", ptr != nullptr}}))
+                        return false;
                     allUniform = allUniform && (stride == 0);
                     auto *pGep = B.CreateGEP(ptrArrTy, ptrArr, {B.getInt32(0), B.getInt32(k)});
                     B.CreateStore(ptr, pGep);
@@ -2758,11 +2879,11 @@ static bool emitFunction(const IRFunction &irFn,
             // encountered, mirroring what the interpreter's dual
             // resolution achieves.
             else if (op == "format") {
-                if (!dst || ins.operands.size() < 1)
-                    continue;
+                if (!operandsOk(ins, 1, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [fmt, sf] = getVar(ins, 0);
-                if (!fmt)
-                    continue;
+                if (!operandsOk(ins, 0, {{"fmt", fmt != nullptr}}))
+                    return false;
                 int numOperands = (int)ins.operands.size() - 1;
                 int arrLen = numOperands > 0 ? numOperands : 1;
                 auto *ptrArrTy = llvm::ArrayType::get(ptrTy, arrLen);
@@ -2774,10 +2895,8 @@ static bool emitFunction(const IRFunction &irFn,
                 bool ok = true;
                 for (int k = 0; k < numOperands; ++k) {
                     auto [p, s] = getVar(ins, k + 1);
-                    if (!p) {
-                        ok = false;
-                        break;
-                    }
+                    if (!operandsOk(ins, 0, {{"operand", p != nullptr}}))
+                        return false;
                     allUniform = allUniform && (s == 0);
                     auto *pGep = B.CreateGEP(ptrArrTy, ptrArr, {B.getInt32(0), B.getInt32(k)});
                     B.CreateStore(p, pGep);
@@ -2802,8 +2921,8 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "Du" || op == "Dv") {
                 auto [src, ss] = getVar(ins, 0);
-                if (!dst || !src)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                    return false;
                 bool isVec = (ss == 3);
                 const char *fnName = (op == "Du")
                                          ? (isVec ? "op_Du_vv" : "op_Du_ff")
@@ -2820,8 +2939,8 @@ static bool emitFunction(const IRFunction &irFn,
             // ================================================================
             else if (op == "area") {
                 auto [P, sp] = getVar(ins, 0);
-                if (!dst || !P)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"P", P != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_area", ty);
@@ -2829,8 +2948,8 @@ static bool emitFunction(const IRFunction &irFn,
             }
             else if (op == "calculatenormal") {
                 auto [P, sp] = getVar(ins, 0);
-                if (!dst || !P)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"P", P != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_calculatenormal", ty);
@@ -2838,8 +2957,8 @@ static bool emitFunction(const IRFunction &irFn,
             }
             else if (op == "depth") {
                 auto [P, sp] = getVar(ins, 0);
-                if (!dst || !P)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"P", P != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_depth", ty);
@@ -2888,8 +3007,8 @@ static bool emitFunction(const IRFunction &irFn,
                     while (rhs.size() > (size_t)(2 + numCoords) && rhs[2 + numCoords] == 'f')
                         numCoords++;
                     if ((numCoords != 2 && numCoords != 8) || ins.operands.size() < (size_t)(2 + numCoords)) {
-                        fprintf(stderr, "llvmEmitter: in '%s', texture() with the prototype '%s' is not a two- or eight-coordinate form\n",
-                                std::string(func->getName()).c_str(), ins.proto.c_str());
+                        emitterMessage("llvmEmitter: in '%s', texture() with the prototype '%s' is not a two- or eight-coordinate form\n",
+                                       std::string(func->getName()).c_str(), ins.proto.c_str());
                         return false;
                     }
                     ParamListArgs pl;
@@ -2935,8 +3054,52 @@ static bool emitFunction(const IRFunction &irFn,
                                           pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
                     }
                 }
+                else if (op == "shadow" && rhs.size() >= 6 && rhs.compare(0, 2, "SF") == 0 && rhs.compare(2, 4, "pppp") == 0) {
+                    // shadow() with four points (spec 060, FR-017): name channel P1 P2 P3 P4 [params...]. The form comes from the prototype, as texture()'s does: a run
+                    // of 'p' after "SF" (the parameter list that follows starts with an 'S'). The four operands are two arrays, pointers and strides, as the
+                    // eight-coordinate texture() takes its coordinates, and the entry is op_shadow4_{f,c}. Anything other than exactly four points fails the compile
+                    size_t numPoints = 0;
+                    while (rhs.size() > 2 + numPoints && rhs[2 + numPoints] == 'p')
+                        numPoints++;
+                    if (numPoints != 4 || ins.operands.size() < 2 + numPoints) {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
+                    auto *arrPtrTy = llvm::ArrayType::get(ptrTy, 4);
+                    auto *arrI32Ty = llvm::ArrayType::get(i32Ty, 4);
+                    llvm::Value *pointPtrs = B.CreateAlloca(arrPtrTy, nullptr, "shadow4_points");
+                    llvm::Value *pointStrides = B.CreateAlloca(arrI32Ty, nullptr, "shadow4_strides");
+                    for (int k = 0; k < 4; k++) {
+                        VarDesc pointDesc;
+                        const std::string &pointTok = ins.operands[2 + k].token;
+                        if (!resolveVar(pointTok, pointDesc) || pointDesc.itemBytes != (int)(3 * sizeof(float))) {
+                            emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s': operand %d ('%s') is not a point variable\n",
+                                           std::string(func->getName()).c_str(), ins.proto.c_str(), k + 1, pointTok.c_str());
+                            return false;
+                        }
+                        B.CreateStore(loadVarPtr(pointDesc), B.CreateGEP(arrPtrTy, pointPtrs, {B.getInt32(0), B.getInt32(k)}));
+                        B.CreateStore(B.getInt32(pointDesc.stride), B.CreateGEP(arrI32Ty, pointStrides, {B.getInt32(0), B.getInt32(k)}));
+                    }
+                    ParamListArgs pl;
+                    if (!emitParamList(ins, 2 + numPoints, pl))
+                        return false;
+                    auto *ty = llvm::FunctionType::get(voidTy,
+                                                       {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, ptrTy,
+                                                        ptrTy, ptrTy, ptrTy, ptrTy, i32Ty, i32Ty},
+                                                       false);
+                    auto *fn = declareOp(mod, isColor ? "op_shadow4_c" : "op_shadow4_f", ty);
+                    B.CreateCall(fn, {dst, dstStride, namePP, chan, pointPtrs, pointStrides, numVerts, tags,
+                                      pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs), callSiteArg(B, ins)});
+                }
                 else {
                     // environment(): name channel D; shadow(): name channel Ps (operand 2 in both)
+                    // A shadow() whose prototype names two, three or more than four points is not a form that exists: fail the compile naming the call
+                    if (op == "shadow" && rhs.size() > 3 && rhs.compare(0, 2, "SF") == 0 && rhs[2] == 'p' && rhs[3] == 'p') {
+                        emitterMessage("llvmEmitter: in '%s', 'shadow' with the prototype '%s' is not a one- or four-point form\n", std::string(func->getName()).c_str(),
+                                       ins.proto.c_str());
+                        return false;
+                    }
                     auto [D, sD] = getVar(ins, 2);
                     if (!D)
                         continue;
@@ -2967,16 +3130,16 @@ static bool emitFunction(const IRFunction &irFn,
             // specular's precedent rather than shadow's deterministic-lookup one.
             // ================================================================
             else if (op == "visibility" || op == "transmission" || op == "trace") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [P, sP] = getVar(ins, 0);
                 auto [D, sD] = getVar(ins, 1);
-                if (!P || !D)
-                    continue;
+                if (!operandsOk(ins, 0, {{"P", P != nullptr}, {"D", D != nullptr}}))
+                    return false;
                 VarDesc duDesc, dvDesc, nDesc, timeDesc;
-                if (!resolveVar("du", duDesc) || !resolveVar("dv", dvDesc) ||
-                    !resolveVar("N", nDesc) || !resolveVar("time", timeDesc))
-                    continue;
+                if (!operandsOk(ins, 0, {{"du", resolveVar("du", duDesc)}, {"dv", resolveVar("dv", dvDesc)},
+                                         {"N", resolveVar("N", nDesc)}, {"time", resolveVar("time", timeDesc)}}))
+                    return false;
                 llvm::Value *duPtr = loadVarPtr(duDesc);
                 llvm::Value *dvPtr = loadVarPtr(dvDesc);
                 llvm::Value *nPtr = loadVarPtr(nDesc);
@@ -3009,16 +3172,16 @@ static bool emitFunction(const IRFunction &irFn,
             // ray batch -- same "no collapseArgs" reasoning as visibility/
             // transmission/trace though (D1's stochastic hemisphere sampling).
             else if (op == "occlusion" || op == "indirectdiffuse") {
-                if (ins.operands.size() < 3 || !dst)
-                    continue;
+                if (!operandsOk(ins, 3, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [P, sP] = getVar(ins, 0);
                 auto [N, sN] = getVar(ins, 1);
                 auto [samples, sSamples] = getVar(ins, 2);
-                if (!P || !N || !samples)
-                    continue;
+                if (!operandsOk(ins, 0, {{"P", P != nullptr}, {"N", N != nullptr}, {"samples", samples != nullptr}}))
+                    return false;
                 VarDesc duDesc, dvDesc;
-                if (!resolveVar("du", duDesc) || !resolveVar("dv", dvDesc))
-                    continue;
+                if (!operandsOk(ins, 0, {{"du", resolveVar("du", duDesc)}, {"dv", resolveVar("dv", dvDesc)}}))
+                    return false;
                 llvm::Value *duPtr = loadVarPtr(duDesc);
                 llvm::Value *dvPtr = loadVarPtr(dvDesc);
                 // The optional parameter list from operand 3 on, channel
@@ -3045,16 +3208,16 @@ static bool emitFunction(const IRFunction &irFn,
             // the base positional arguments are supported -- see shading.h
             // for the full scoping rationale).
             else if (op == "texture3d") {
-                if (ins.operands.size() < 3 || !dst)
-                    continue;
+                if (!operandsOk(ins, 3, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [name, sName] = getVar(ins, 0);
                 auto [P, sP] = getVar(ins, 1);
                 auto [N, sN] = getVar(ins, 2);
-                if (!name || !P || !N)
-                    continue;
+                if (!operandsOk(ins, 0, {{"name", name != nullptr}, {"P", P != nullptr}, {"N", N != nullptr}}))
+                    return false;
                 VarDesc duDesc, dvDesc;
-                if (!resolveVar("du", duDesc) || !resolveVar("dv", dvDesc))
-                    continue;
+                if (!operandsOk(ins, 0, {{"du", resolveVar("du", duDesc)}, {"dv", resolveVar("dv", dvDesc)}}))
+                    return false;
                 llvm::Value *duPtr = loadVarPtr(duDesc);
                 llvm::Value *dvPtr = loadVarPtr(dvDesc);
                 auto *ty = llvm::FunctionType::get(voidTy,
@@ -3066,17 +3229,17 @@ static bool emitFunction(const IRFunction &irFn,
                                   duPtr, dvPtr, numVerts, tags});
             }
             else if (op == "bake3d") {
-                if (ins.operands.size() < 4 || !dst)
-                    continue;
+                if (!operandsOk(ins, 4, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [name, sName] = getVar(ins, 0);
                 auto [channels, sChannels] = getVar(ins, 1);
                 auto [P, sP] = getVar(ins, 2);
                 auto [N, sN] = getVar(ins, 3);
-                if (!name || !channels || !P || !N)
-                    continue;
+                if (!operandsOk(ins, 0, {{"name", name != nullptr}, {"channels", channels != nullptr}, {"P", P != nullptr}, {"N", N != nullptr}}))
+                    return false;
                 VarDesc duDesc, dvDesc;
-                if (!resolveVar("du", duDesc) || !resolveVar("dv", dvDesc))
-                    continue;
+                if (!operandsOk(ins, 0, {{"du", resolveVar("du", duDesc)}, {"dv", resolveVar("dv", dvDesc)}}))
+                    return false;
                 llvm::Value *duPtr = loadVarPtr(duDesc);
                 llvm::Value *dvPtr = loadVarPtr(dvDesc);
                 auto *ty = llvm::FunctionType::get(voidTy,
@@ -3102,12 +3265,12 @@ static bool emitFunction(const IRFunction &irFn,
             else if (op == "surface" || op == "displacement" || op == "atmosphere" ||
                      op == "incident" || op == "opposite" || op == "lightsource" ||
                      op == "attribute" || op == "option" || op == "rendererinfo") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [namePtr, sNameUnused] = getVar(ins, 0);
                 auto [destPtr, sDest] = getVar(ins, 1);
-                if (!namePtr || !destPtr)
-                    continue;
+                if (!operandsOk(ins, 0, {{"namePtr", namePtr != nullptr}, {"destPtr", destPtr != nullptr}}))
+                    return false;
                 const char resultChar = ins.proto.empty() ? 'F' : ins.proto.back();
                 // A color, normal or point destination is a triple like a vector (the interpreter links
                 // "f=SC", "f=SN" and "f=SP" to "f=SV"): a rendererinfo() with a vector argument resolves to the
@@ -3148,13 +3311,13 @@ static bool emitFunction(const IRFunction &irFn,
             // "f=SSF!"), unlike surface()/etc.'s clean "f=SF" forms above
             // -- the result-type char is the last one once a trailing "!" is stripped.
             else if (op == "textureinfo") {
-                if (ins.operands.size() < 3 || !dst)
-                    continue;
+                if (!operandsOk(ins, 3, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [namePtr, sNameUnused] = getVar(ins, 0);
                 auto [queryPtr, sQueryUnused] = getVar(ins, 1);
                 auto [destPtr, sDest] = getVar(ins, 2);
-                if (!namePtr || !queryPtr || !destPtr)
-                    continue;
+                if (!operandsOk(ins, 0, {{"namePtr", namePtr != nullptr}, {"queryPtr", queryPtr != nullptr}, {"destPtr", destPtr != nullptr}}))
+                    return false;
                 // The result-type letter is the last one of the prototype once the optional "!" is
                 // stripped: the IR text carries "f=SSF" with no "!" (only the interpreter's DEFFUNC table
                 // spells it "f=SSF!"), so taking the second-to-last character read the query's "S" and
@@ -3169,8 +3332,8 @@ static bool emitFunction(const IRFunction &irFn,
                         resultChar = resultProto.back();
                 }
                 const int resultKind = (resultChar == 'V') ? 3 : (resultChar == 'M') ? 16
-                                                              : (resultChar == 'S')   ? -1
-                                                                                      : 1;
+                                                             : (resultChar == 'S')   ? -1
+                                                                                     : 1;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy, i32Ty},
                                                    false);
@@ -3185,12 +3348,12 @@ static bool emitFunction(const IRFunction &irFn,
             // DEFFUNC -- loops the full numVerts, no numRealVertices
             // replication needed.
             else if (op == "Deriv") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [num, sNum] = getVar(ins, 0);
                 auto [denom, sDenom] = getVar(ins, 1);
-                if (!num || !denom)
-                    continue;
+                if (!operandsOk(ins, 0, {{"num", num != nullptr}, {"denom", denom != nullptr}}))
+                    return false;
                 bool dstIsVec = (dstDesc.stride == 3);
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy},
@@ -3207,8 +3370,8 @@ static bool emitFunction(const IRFunction &irFn,
             // discipline is needed -- loops the full numVerts like any
             // other already-handled simple opcode.
             else if (op == "shadername") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 if (ins.operands.empty()) {
                     auto *ty = llvm::FunctionType::get(voidTy, {ptrTy, i32Ty, i32Ty, ptrTy}, false);
                     auto *fn = declareOp(mod, "op_shadername", ty);
@@ -3216,8 +3379,8 @@ static bool emitFunction(const IRFunction &irFn,
                 }
                 else {
                     auto [typePtr, sType] = getVar(ins, 0);
-                    if (!typePtr)
-                        continue;
+                    if (!operandsOk(ins, 0, {{"typePtr", typePtr != nullptr}}))
+                        return false;
                     auto *ty = llvm::FunctionType::get(voidTy,
                                                        {ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                     auto *fn = declareOp(mod, "op_shadername_s", ty);
@@ -3255,12 +3418,12 @@ static bool emitFunction(const IRFunction &irFn,
             // so it is lowered the same way.
             // ================================================================
             else if (op == "vfrom" || op == "nfrom") {
-                if (ins.operands.size() < 2)
-                    continue;
+                if (!operandsOk(ins, 2, {}))
+                    return false;
                 const std::string &spaceToken = ins.operands[0].token;
                 auto [src, ss] = getVar(ins, 1);
-                if (!dst || !src)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"src", src != nullptr}}))
+                    return false;
                 std::string spaceName = spaceToken;
                 if (spaceName.size() >= 2 && spaceName.front() == '"')
                     spaceName = spaceName.substr(1, spaceName.size() - 2);
@@ -3281,12 +3444,12 @@ static bool emitFunction(const IRFunction &irFn,
             // distinguish a string local from a plain float, since both
             // collapse to the same "1 item" stride).
             else if (op == "rayinfo") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [queryPtr, sQuery] = getVar(ins, 0);
                 auto [destPtr, sDest] = getVar(ins, 1);
-                if (!queryPtr || !destPtr)
-                    continue;
+                if (!operandsOk(ins, 0, {{"queryPtr", queryPtr != nullptr}, {"destPtr", destPtr != nullptr}}))
+                    return false;
                 bool isStringDest = false;
                 VarDesc destDesc;
                 if (resolveVar(ins.operands[1].token, destDesc))
@@ -3299,15 +3462,15 @@ static bool emitFunction(const IRFunction &irFn,
                                   numVerts, tags, B.getInt32(isStringDest ? 1 : 0)});
             }
             else if (op == "raylabel") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy, {ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_raylabel", ty);
                 B.CreateCall(fn, {dst, dstStride, numVerts, tags});
             }
             else if (op == "raydepth") {
-                if (!dst)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy, {ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_raydepth", ty);
                 B.CreateCall(fn, {dst, dstStride, numVerts, tags});
@@ -3322,12 +3485,12 @@ static bool emitFunction(const IRFunction &irFn,
             // is applied inside jitPhotonMap itself, driven by the raw
             // numVerts passed through).
             else if (op == "photonmap") {
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [namePtr, sNameUnused] = getVar(ins, 0);
                 auto [P, sP] = getVar(ins, 1);
-                if (!namePtr || !P)
-                    continue;
+                if (!operandsOk(ins, 0, {{"namePtr", namePtr != nullptr}, {"P", P != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_photonmap", ty);
@@ -3339,29 +3502,27 @@ static bool emitFunction(const IRFunction &irFn,
             // spline("c=fccc...") dst t knot0 knot1 ... knotN-1
             // ================================================================
             else if (op == "spline") {
-                if (!dst || ins.operands.size() < 3) { /* no-op */
-                }
-                else {
+                if (!operandsOk(ins, 3, {{"dst", dst != nullptr}}))
+                    return false;
+                {
                     auto [t, st] = getVar(ins, 0);
-                    if (!t) { /* no-op */
-                    }
-                    else {
+                    if (!operandsOk(ins, 0, {{"t", t != nullptr}}))
+                        return false;
+                    {
                         int numKnots = (int)ins.operands.size() - 1;
                         // Allocate stack array of float* pointers
                         auto *arrTy = llvm::ArrayType::get(ptrTy, numKnots);
                         auto *arr = B.CreateAlloca(arrTy, nullptr, "spline_knots");
                         for (int k = 0; k < numKnots; ++k) {
                             auto [kp, ks] = getVar(ins, k + 1);
-                            if (!kp) {
-                                arr = nullptr;
-                                break;
-                            }
+                            if (!operandsOk(ins, 0, {{"knot", kp != nullptr}}))
+                                return false;
                             (void)ks;
                             auto *gep = B.CreateGEP(arrTy, arr,
                                                     {B.getInt32(0), B.getInt32(k)});
                             B.CreateStore(kp, gep);
                         }
-                        if (arr) {
+                        {
                             // arr is already ptr; no bitcast needed with opaque pointers
                             // Determine color vs float from proto: starts with 'f' → spline_f
                             bool isFloat = !ins.proto.empty() && ins.proto[0] == 'f';
@@ -3407,8 +3568,8 @@ static bool emitFunction(const IRFunction &irFn,
                 // lookup — confirmed via sphere-usfroma-reyes-slo mismatch.
                 auto [arr, sa] = getVar(ins, 0);
                 auto [idx, sidx] = getVar(ins, 1);
-                if (!dst || !arr || !idx)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"arr", arr != nullptr}, {"idx", idx != nullptr}}))
+                    return false;
                 const char *fnName = (op == "uffroma")   ? "op_ffroma"
                                      : (op == "uvfroma") ? "op_vfroma"
                                      : (op == "umfroma") ? "op_mfroma"
@@ -3430,8 +3591,8 @@ static bool emitFunction(const IRFunction &irFn,
                 // of bounds.
                 auto [idx, sidx] = getVar(ins, 0);
                 auto [val, sval] = getVar(ins, 1);
-                if (!dst || !idx || !val)
-                    continue;
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"idx", idx != nullptr}, {"val", val != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 const char *fnName = (op == "ftoa")   ? "op_ftoa"
@@ -3447,11 +3608,11 @@ static bool emitFunction(const IRFunction &irFn,
                 // string literal or char** local), not float*, so it needs
                 // the seql/sneql literal-string embedding pattern rather
                 // than getVar (which only resolves numeric literals).
-                if (ins.operands.size() < 2 || !dst)
-                    continue;
+                if (!operandsOk(ins, 2, {{"dst", dst != nullptr}}))
+                    return false;
                 auto [idx, sidx] = getVar(ins, 0);
-                if (!idx)
-                    continue;
+                if (!operandsOk(ins, 0, {{"idx", idx != nullptr}}))
+                    return false;
                 const std::string &valTok = ins.operands[1].token;
                 VarDesc valDesc;
                 llvm::Value *val = nullptr;
@@ -3470,8 +3631,8 @@ static bool emitFunction(const IRFunction &irFn,
                     val = alloca;
                     sval = 0;
                 }
-                if (!val)
-                    continue;
+                if (!operandsOk(ins, 0, {{"val", val != nullptr}}))
+                    return false;
                 auto *ty = llvm::FunctionType::get(voidTy,
                                                    {ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
                 auto *fn = declareOp(mod, "op_stoa", ty);
@@ -3506,19 +3667,20 @@ static bool emitFunction(const IRFunction &irFn,
             // the real numVerts/tags, exactly like the interpreter's own
             // per-vertex loop.
             else if (op == "printf") {
-                if (ins.result.empty())
-                    continue;
+                if (!operandsOk(ins, 0, {{"format", !ins.result.empty()}}))
+                    return false;
                 llvm::Value *fmt = nullptr;
                 int sf = 0;
                 VarDesc fmtDesc{};
                 if (resolveVar(ins.result, fmtDesc)) {
                     fmt = loadVarPtr(fmtDesc);
                     sf = fmtDesc.stride;
-                } else {
+                }
+                else {
                     std::tie(fmt, sf) = allocLiteral(ins.result);
                 }
-                if (!fmt)
-                    continue;
+                if (!operandsOk(ins, 0, {{"fmt", fmt != nullptr}}))
+                    return false;
                 int numOperands = (int)ins.operands.size();
                 int arrLen = numOperands > 0 ? numOperands : 1;
                 auto *ptrArrTy = llvm::ArrayType::get(ptrTy, arrLen);
@@ -3529,10 +3691,8 @@ static bool emitFunction(const IRFunction &irFn,
                 bool ok = true;
                 for (int k = 0; k < numOperands; ++k) {
                     auto [p, s] = getVar(ins, k);
-                    if (!p) {
-                        ok = false;
-                        break;
-                    }
+                    if (!operandsOk(ins, 0, {{"operand", p != nullptr}}))
+                        return false;
                     auto *pGep = B.CreateGEP(ptrArrTy, ptrArr, {B.getInt32(0), B.getInt32(k)});
                     B.CreateStore(p, pGep);
                     auto *sGep = B.CreateGEP(strideArrTy, strideArr, {B.getInt32(0), B.getInt32(k)});
@@ -3547,6 +3707,10 @@ static bool emitFunction(const IRFunction &irFn,
                                       B.getInt32(numOperands), numVerts, tags});
                 }
             }
+
+            // A builtin of the chain above whose operands did not resolve (the three helpers return nothing).
+            if (operandFailure)
+                return false;
 
             // Unrecognised opcode — skip silently. ("return"/"jmp" never
             // reach here -- both are already caught and handled at the top
@@ -3572,11 +3736,48 @@ static bool isFnNonTrivial(const IRFunction &fn) {
 }
 
 // =========================================================================
+// Messages (spec 043, FR-017): the emitter prints nothing. Every message goes to the host of the call in progress (a thread_local, set by
+// emitLLVMBitcode for its duration), as the text it always printed; a call with no host (the white-box tests) goes to the library's one
+// legacy text helper.
+// =========================================================================
+namespace {
+    thread_local const SEmitterHost *currentHost = nullptr;
+
+    struct SHostScope {
+            const SEmitterHost *previous;
+            explicit SHostScope(const SEmitterHost *host) : previous(currentHost) { currentHost = host; }
+            ~SHostScope() { currentHost = previous; }
+    };
+} // namespace
+
+static void emitterText(const std::string &text, bool isDump) {
+    if (currentHost != nullptr && currentHost->report) {
+        currentHost->report(text, isDump);
+        return;
+    }
+    rslcapi::SDiagRecord record = rslcapi::apiRecord(isDump ? OR_RSLC_SEVERITY_INFO : OR_RSLC_SEVERITY_ERROR, isDump ? OR_RSLC_CATEGORY_INTERNAL : OR_RSLC_CATEGORY_EMIT, text);
+    rslcapi::legacySink().report(record);
+}
+
+static void emitterMessage(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    std::string text = rslcapi::vformat(format, args);
+    va_end(args);
+    if (!text.empty() && text.back() == '\n')
+        text.pop_back();
+    emitterText(text, false);
+}
+
+// =========================================================================
 // Public entry point: emitLLVMBitcode
 // =========================================================================
-bool emitLLVMBitcode(const IRModule &mod,
-                     const std::string &outPath,
-                     const std::string &shaderName) {
+bool emitLLVMBitcodeToBuffer(const IRModule &mod,
+                             const std::string &shaderName,
+                             std::string &bitcode,
+                             const SEmitterHost *host) {
+    SHostScope hostScope(host);
+    const bool dumpIR = host != nullptr && host->dumpIR;
     llvm::LLVMContext ctx;
     auto llvmMod = std::make_unique<llvm::Module>(shaderName, ctx);
 
@@ -3652,25 +3853,43 @@ bool emitLLVMBitcode(const IRModule &mod,
     llvm::raw_string_ostream verifyStream(verifyErr);
     if (llvm::verifyModule(*llvmMod, &verifyStream)) {
         verifyStream.flush();
-        fprintf(stderr, "llvmEmitter: IR verification failed for '%s':\n%s\n",
-                shaderName.c_str(), verifyErr.c_str());
-        if (const char *dump = getenv("OPENRENDER_DUMP_IR")) {
-            (void)dump;
-            llvmMod->print(llvm::errs(), nullptr);
+        emitterMessage("llvmEmitter: IR verification failed for '%s':\n%s\n",
+                       shaderName.c_str(), verifyErr.c_str());
+        if (dumpIR) {
+            std::string text;
+            llvm::raw_string_ostream dump(text);
+            llvmMod->print(dump, nullptr);
+            dump.flush();
+            emitterText(text, true);
         }
         return false;
     }
 
     // -----------------------------------------------------------------------
-    // Write bitcode to file.
+    // The bitcode, into memory (the caller owns the file: spec 043, FR-010, FR-012).
     // -----------------------------------------------------------------------
+    llvm::SmallVector<char, 0> buffer;
+    llvm::raw_svector_ostream os(buffer);
+    llvm::WriteBitcodeToFile(*llvmMod, os);
+    bitcode.assign(buffer.data(), buffer.size());
+    return true;
+}
+
+// The white-box entry: the same bytes into a file (the library writes the file itself, atomically, through the buffer entry).
+bool emitLLVMBitcode(const IRModule &mod,
+                     const std::string &outPath,
+                     const std::string &shaderName,
+                     const SEmitterHost *host) {
+    std::string bitcode;
+    if (!emitLLVMBitcodeToBuffer(mod, shaderName, bitcode, host))
+        return false;
+    SHostScope hostScope(host);
     std::error_code ec;
     llvm::raw_fd_ostream os(outPath, ec, llvm::sys::fs::OF_None);
     if (ec) {
-        fprintf(stderr, "llvmEmitter: cannot open '%s': %s\n",
-                outPath.c_str(), ec.message().c_str());
+        emitterMessage("llvmEmitter: cannot open '%s': %s\n", outPath.c_str(), ec.message().c_str());
         return false;
     }
-    llvm::WriteBitcodeToFile(*llvmMod, os);
+    os.write(bitcode.data(), bitcode.size());
     return true;
 }

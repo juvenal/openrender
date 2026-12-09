@@ -25,12 +25,12 @@ uniform	vector	temporary_9
 	vufloat  magnitude 0.0
 	transform	("p=Sp")  P2 "shader" P
 	vufloat  i 0
+	vufloat  temporary_3 0.5
 	forbegin #!Label4 #!Label5 #!Label6
 #!Label4:
 	vufloat  temporary_1 6.0
 	flt  temporary_0 i temporary_1
 	for temporary_0
-	vufloat  temporary_3 0.5
 	vfromf  temporary_6 size
 	mulvv  temporary_5 P2 temporary_6
 	noise	("f=p")  temporary_4 temporary_5

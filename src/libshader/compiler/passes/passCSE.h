@@ -17,12 +17,11 @@
  *
  *   === LICM ===
  *   Hoists loop-invariant pure instructions out of "illuminance",
- *   "illuminate", and "solar" loops.  An instruction is loop-invariant when:
- *     a) Its opcode is pure (same whitelist).
- *     b) None of its source operands are defined within the loop body.
- *     c) None of its source operands carry one of the known loop-bound RSL
- *        symbol names (L, Cl, Ol) — these are the variables whose values
- *        change on each light-loop iteration.
+ *   "illuminate", and "solar" loops and out of for/while loops
+ *   (forbegin..forend).  The soundness conditions (what counts as defined in
+ *   the loop, the result defined once and loop-private, only pure opcodes,
+ *   depth 0 of the body, the mask argument) are listed at licmFn in
+ *   passCSE.cpp, spec 059 research R14 and contract P5.
  *
  *   Hoisted instructions are inserted immediately before the loop-begin
  *   instruction so they execute once per shading-point instead of once per

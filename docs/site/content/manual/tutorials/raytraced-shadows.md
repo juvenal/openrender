@@ -24,10 +24,12 @@ How much light a blocking object lets through is set by `Attribute "shade" "stri
 
 Two calls trace shadow rays:
 
-- `shadow()`, called inside a light's `illuminate` or `solar` block with `"raytrace"` as the map name, returns how much of the light is blocked at the point it is given (usually `Ps`).
+- `shadow()` with `"raytrace"` as the map name returns how much of the light is blocked at the point it is given: `1 - transmission`, so 0 where the light arrives, 1 where it is fully blocked, and in between behind a semi-transparent object (the float form is the mean of the colour channels). The ray runs from that point to the position of a light. A light calls it inside its `illuminate` or `solar` block, usually with `Ps`; a surface calls it inside `illuminance`, where it traces toward each light of the loop. A distant light's ray ends beyond the bounds of the scene. Outside any light the call has nothing to aim at: it returns 0 and warns once.
 - `transmission(Psource, Pdest)` returns the colour of the light that gets from one point to the other.
 
 The shipped `shadowdistant` light does the first: when its `shadowname` parameter is `"raytrace"`, it multiplies its light by `1 - shadow("raytrace", Ps)`.
+
+A traced shadow's bias is the object's `Attribute "trace" "float bias"`: the `"bias"` parameter of a `shadow()` call is for shadow maps and a traced call ignores it. `"shadow"` as the map name is an older name for the traced form; it still traces, with a warning once per shader, so write `"raytrace"`. [SL functions](/manual/reference/sl-functions) lists every parameter, and [Raytraced shadows and reflections](/manual/reference/raytraced-shadows-and-reflections) the rules.
 
 ## An example
 
