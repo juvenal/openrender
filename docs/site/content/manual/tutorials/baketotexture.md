@@ -2,7 +2,7 @@
 title: "Baking To Textures"
 ---
 
-**Warning:** for now this technique works only with shaders compiled to `.rslo` (the default format). Under `.slo`, `bake3d()` and `texture3d()` ignore their channels and their named parameters, such as `"coordsystem"` and `"radiusscale"`. On Linux, `texture3d()` lookups can also crash intermittently ([#122](https://github.com/juvenal/openrender/issues/122)).
+**Warning:** for now this technique works only with shaders compiled to `.rslo` (the default format). Under `.slo`, `bake3d()` and `texture3d()` ignore their channels and their named parameters, such as `"coordsystem"` and `"radiusscale"` ([#97](https://github.com/juvenal/openrender/issues/97)): `bake3d()` writes the points but not the shader's values, so the channels in the file hold undefined data, and `texture3d()` leaves its output variables unchanged.
 {.warn}
 
 3D baking can produce ordinary 2D textures: bake the result of a render into a point cloud, then render the point cloud back into an image. The object needs a valid s,t mapping.

@@ -68,6 +68,10 @@ color Cd = 0;
 texture3d("cloud.ptc", P, N, "CoutDiff", Cd);
 ```
 
+Bake and look up in different frames, or in different renders. Within one frame, `bake3d()` and `texture3d()` on the same file name share one point cloud:
+- While `bake3d()` is still writing the cloud, `texture3d()` finds nothing in it, and every channel it reads is 0. The cloud is written to its file, and can be looked up, only at the end of the frame.
+- Once `texture3d()` has loaded a cloud from its `.ptc` file, the cloud is read-only for the rest of the frame. A `bake3d()` into it stores nothing and warns once, naming the file.
+
 ## Reference positions
 
 To bake an object that moves or deforms, bake and look up on a rest pose instead of `P`. Give the primitive a `vertex point` variable with the rest positions, `"vertex point __Pref" [...]`, and pass it to both calls. The shader declares a parameter of the same name:
