@@ -65,4 +65,4 @@ On a `SubdivisionMesh`, how facevarying data is smoothed along the seams between
 
 All five classes, the predeclared standard variables and inline declarations are part of RISpec 3.2. openRender departs from it in one place: a declaration without a class is `vertex`, where RISpec says `uniform`.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-22-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-22" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-22" "RISpec 3.3 draft" >}}

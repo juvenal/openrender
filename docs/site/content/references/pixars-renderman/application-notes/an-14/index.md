@@ -73,4 +73,4 @@ archive that binds shaders with their parameter values, read where it is needed 
 | a command that lists a shader's parameters | `sloinfo` (both formats), `rsloinfo` |
 | Looks | none; a RIB archive with the shader bindings |
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-14-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-14" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-14" "RISpec 3.3 draft" >}}

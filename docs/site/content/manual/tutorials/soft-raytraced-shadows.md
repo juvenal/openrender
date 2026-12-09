@@ -61,7 +61,7 @@ With one sample, each shaded point picks one direction inside the cone, and neig
 {{< fig src="images/scenes/soft-shadow-64-samples.png" caption="blur 0.1 with 64 samples: a smooth penumbra" >}}
 {{< /figs >}}
 
-With the reyes and zbuffer hiders the shadow is computed once per shaded micropolygon, so raising `PixelSamples` does not smooth it: raise `"samples"`, or shade more finely with a smaller `ShadingRate`. The raytrace hider shades every pixel sample on its own, so there `PixelSamples` averages the noise too.
+The shadow is computed once per shaded point, and on every hider what the camera sees is shaded on grids set by `ShadingRate`, so raising `PixelSamples` does not smooth it: raise `"samples"`, or shade more finely with a smaller `ShadingRate`.
 
 The draws are keyed to the shaded point, so the noise is the same from one render to the next and at any thread count.
 

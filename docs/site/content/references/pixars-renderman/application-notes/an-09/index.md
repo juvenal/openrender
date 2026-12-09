@@ -58,8 +58,8 @@ Attributes are set anywhere and saved and restored by `AttributeBegin`/`Attribut
 | `TextureCoordinates` | RISpec | Yes |
 | `LightSource`, `Illuminate` | RISpec | Yes |
 | `Surface`, `Displacement`, `Atmosphere` | RISpec | Yes |
-| `ShadingRate` | RISpec | Yes, on the reyes and zbuffer hiders |
-| `ShadingInterpolation` | RISpec | `"smooth"` and `"constant"` on the reyes and zbuffer hiders; the raytrace hider ignores it |
+| `ShadingRate` | RISpec | Yes, on every hider; on the raytrace hider it sets how finely what the camera sees is shaded |
+| `ShadingInterpolation` | RISpec | `"smooth"` and `"constant"` on every hider; on the raytrace hider it applies to what the camera sees, not to reflections |
 | `Matte` | RISpec | Yes |
 | `GeometricApproximation "flatness"` | RISpec | Ignored with a warning. openRender's types are `"motionfactor"` and `"focusfactor"` (see [Application Note #3](/references/pixars-renderman/application-notes/an-03/#shading-rate)) |
 | `Orientation`, `ReverseOrientation`, `Sides` | RISpec | Yes |
@@ -81,7 +81,7 @@ at the time. Their status in openRender:
 
 | Request | openRender |
 |---|---|
-| `ColorSamples` | Accepted, no effect: colour is RGB throughout |
+| `ColorSamples` | Partial: `Color` and `Opacity` take its number of values and its matrix converts them to RGB; everything else is RGB |
 | `RelativeDetail` | Stored and readable by shaders, but it does not change which `DetailRange` level is drawn |
 | `AreaLightSource` | Yes: the geometry declared in its attribute block emits the light (see [Area lights](/manual/reference/area-lights)) |
 | `Interior`, `Exterior` | Yes, for the rays a surface shader traces (see [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders)) |
@@ -95,4 +95,4 @@ irradiance cache, photon maps, area-light sampling, the sampler, the image I/O b
 [Options](/manual/reference/options), [Attributes](/manual/reference/attributes) and
 [User attributes and options](/manual/reference/user-attributes-and-options) pages.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-09-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-09" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-09" "RISpec 3.3 draft" >}}

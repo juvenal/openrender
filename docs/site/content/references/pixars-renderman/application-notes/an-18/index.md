@@ -36,10 +36,10 @@ Points "P" [0 0 0  1 0 0  2 0.5 0]
 - Points can move: give `"P"` in a motion block for motion blur. In the current code the transformation's scale is not applied
   correctly to a per-point `"width"` of moving points; give moving points a `"constantwidth"`.
 
-The reyes and zbuffer hiders draw points. The raytrace hider does not (GitHub #195): with `Hider "raytrace"`, points are
-missing from the image, and with any hider they cast no ray-traced shadows and do not appear in reflections. Render
-particles with the reyes hider.
-{.warn}
+Every hider draws points, `raytrace` included. Under any hider, points show in ray-traced reflections. They cast
+ray-traced shadows when they carry `Attribute "visibility" "int transmission" [1]`. A reflection or shadow ray sees each
+point as a disc of the same width turned towards that ray. On the raytrace hider each point a camera ray hits is shaded
+on its own, still once, at its centre. See [Hiders](/manual/reference/hiders#points-and-curves-on-the-raytrace-hider).
 
 ## An example
 
@@ -70,6 +70,5 @@ WorldEnd
   [Application Note #21](/references/pixars-renderman/application-notes/an-21/) for switching by screen size).
 - Elongated particles such as rain streaks or sparks with trails are better drawn as short `Curves`
   ([Application Note #19](/references/pixars-renderman/application-notes/an-19/)) or with motion blur.
-- Points that must show in reflections or cast ray-traced shadows need another primitive until GitHub #195 is resolved.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-18-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-18" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-18" "RISpec 3.3 draft" >}}

@@ -96,4 +96,4 @@ target_link_libraries(makescene PRIVATE openRender::RIBRender)
 The targets carry the include directory, so the program includes `ri.h` by name. Static libraries are available as the
 component `Static` (`openRender::RIBRender_static`, `openRender::RIBOut_static`).
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-04-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-04" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-04" "RISpec 3.3 draft" >}}

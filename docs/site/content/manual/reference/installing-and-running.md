@@ -49,7 +49,7 @@ Choose the install directory with `CMAKE_INSTALL_PREFIX` when you configure. The
 cmake -S . -B build -DOPENRENDER_ENABLE_JIT=OFF
 ```
 
-LLVM is then not looked for at all. You get the bytecode interpreter, which renders every shader the JIT does. `.slo` files are not built or loaded: a scene that asks for `"slo"` gets a warning and the `.rslo` is used. Nothing else in the renderer changes.
+LLVM is then not looked for at all. You get the bytecode interpreter, which renders every shader the JIT does. `.slo` files are not built or loaded: a scene that asks for `"slo"` gets a warning and the `.rslo` is used. Nothing else in the renderer changes. In such a build `ctest` lists every `-slo` test as disabled, and the test `SloGates_JitlessDisabled` checks that.
 
 ### macOS
 

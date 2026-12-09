@@ -21,4 +21,4 @@ The page also has a scene you can render: [Example](/manual/reference/subdivisio
 
 `SubdivisionMesh` with the `"catmull-clark"` scheme and the four standard tags is part of RISpec 3.2. The `"loop"` scheme, the facevarying and crease-method tags and `HierarchicalSubdivisionMesh` go beyond it.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-28-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-28" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-28" "RISpec 3.3 draft" >}}

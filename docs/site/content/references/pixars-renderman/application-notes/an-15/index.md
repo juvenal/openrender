@@ -103,12 +103,9 @@ or from the command line, with the texture tool:
 otexmake -shadow spot-depth.tif spot.shd
 ```
 
-Both print `TIFF: Can not read scanlines from a tiled image` and `Failed to read scanline 0` for this depth file. The shadow
-map is written all the same and works (GitHub #256).
-
-`shadow()` reads only a file made this way; the raw depth image is not a shadow map. Name the depth image `.tif` (or
-`.tiff`): `MakeShadow` and `otexmake` choose how to read their input by its extension and do not recognise a name such as
-`spot.z` (GitHub #265).
+`shadow()` reads only a file made this way; the raw depth image is not a shadow map. `MakeShadow` and `otexmake` read the
+tiled TIFF the `"shadow"` display writes, and they recognise a TIFF by its content when its name has no image suffix they
+know, so a depth image named `spot.z` works as well as `spot-depth.tif`.
 
 ### Step 3: use it
 
@@ -127,7 +124,7 @@ LightSource "mapspot" 2 "point from" [3 6 -3] "point to" [0 0 0] "float intensit
 |---|---|
 | `"samples"` | Number of depth tests averaged per lookup. The default is 1, which gives a hard, stair-stepped edge; 16 or more smooths it. |
 | `"blur"` | Widens the area tested, as a fraction of the map's width. With enough samples it softens the edge evenly. |
-| `"bias"` | Distance subtracted from the point's depth before the test, so a surface does not shadow itself. The default is the object's `Attribute "trace" "float bias"` ([Attributes, Ray tracing](/manual/reference/attributes#ray-tracing)). |
+| `"bias"` | Distance subtracted from the point's depth before the test, so a surface does not shadow itself. The default is the object's `Attribute "trace" "float bias"` ([Attributes, Ray tracing](/manual/reference/attributes#ray-tracing)). A traced call ignores it (below). |
 | `"filter"` | The filter that weights the samples (default `"box"`). |
 | `"width"` | Scales the area tested around the point's own footprint. |
 
@@ -172,6 +169,7 @@ LightSource "mapspot" 2 "point from" [3 6 -3] "point to" [0 0 0] "float intensit
 ```
 
 There is no depth pass and no bias to tune, and shadows are exact at any distance, but every shaded point pays for a ray.
+A traced call ignores a `"bias"` given to it: the ray's start is offset by the receiving object's `Attribute "trace" "float bias"` instead.
 A traced shadow ray only hits objects that are visible to transmission rays, which they are not by default:
 
 ```
@@ -182,6 +180,13 @@ The scene's shared geometry file sets this on every object. With `"samples"` abo
 shadow, the half-angle of a cone in radians), the rays spread over the cone and the shadow softens. The tutorials
 [Ray-traced shadows](/manual/tutorials/raytraced-shadows) and [Soft ray-traced shadows](/manual/tutorials/soft-raytraced-shadows)
 cover the details, including coloured shadows through semi-transparent objects.
+
+The traced form also works from a surface shader, inside its `illuminance` loop: `shadow("raytrace", P)` there traces from
+`P` to the position of the light the loop is visiting, so a surface can test its own shadows, light by light. Outside every
+light (a surface shader outside `illuminance`, or a light shader outside its `illuminate` or `solar` block) a traced call
+has no light to aim at: it returns 0, not shadowed, with a warning, and `oshader` warns at compile time when it can see
+such a call. The old name `"shadow"` for the traced form still works, with a warning; write `"raytrace"`. See
+[Ray-traced shadows and reflections](/manual/reference/raytraced-shadows-and-reflections) for the whole parameter list.
 
 ![The same scene with ray-traced shadows.](shadow-raytrace.png)
 
@@ -239,4 +244,4 @@ FrameEnd
 The file starts with `Option "searchpath" "string shader" [".:&"]` and `Option "searchpath" "string archive" [".:&"]` so
 that `mapspot` and `world.rib` are found next to it.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-15-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-15" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-15" "RISpec 3.3 draft" >}}

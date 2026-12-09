@@ -148,4 +148,4 @@ instead. To build the program against an installed openRender, see
 - [Application Note #9](/references/pixars-renderman/application-notes/an-09/): the options and attributes.
 - [Basics, running openRender](/manual/tutorials/basics-running-openrender) and the other tutorials.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-01-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-01" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-01" "RISpec 3.3 draft" >}}

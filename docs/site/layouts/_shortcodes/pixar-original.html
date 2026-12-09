@@ -1,5 +1,20 @@
-{{- /* A link to the reproduction of a Pixar document, shown only when that page is built: while the reproduction is a
-  draft (not built by default), this prints nothing. Usage: {{< pixar-original "/references/pixars-renderman/rispec-32" >}} */ -}}
-{{- with site.GetPage (.Get 0) -}}
-<p class="pixar-original">Pixar's original text: <a href="{{ partial "viewport/rel.html" (dict "from" $.Page "to" .RelPermalink) }}">{{ .Title }}</a>.</p>
+{{- /* Links to the reproductions of a Pixar document, shown only for the pages that are built: while a reproduction is a
+  draft (not built by default), its link is left out, and with none built this prints nothing.
+  Usage: {{< pixar-original "/references/pixars-renderman/rispec-32" >}} (the link reads as the page's title), or pairs of a
+  path and a label, one per version: {{< pixar-original "/…/rispec-32/appnotes/an-19" "RISpec 3.2.1" "/…/rispec-33/appnotes/an-19" "RISpec 3.3 draft" >}} */ -}}
+{{- $links := slice -}}
+{{- $n := len .Params -}}
+{{- if eq $n 1 -}}
+  {{- with site.GetPage (.Get 0) -}}
+    {{- $links = $links | append (dict "page" . "label" .Title) -}}
+  {{- end -}}
+{{- else -}}
+  {{- range $i := seq 0 2 (sub $n 1) -}}
+    {{- with site.GetPage ($.Get $i) -}}
+      {{- $links = $links | append (dict "page" . "label" ($.Get (add $i 1))) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- with $links -}}
+<p class="pixar-original">Pixar's original text: {{ range $i, $l := . }}{{ if $i }} · {{ end }}<a href="{{ partial "viewport/rel.html" (dict "from" $.Page "to" $l.page.RelPermalink) }}">{{ $l.label }}</a>{{ end }}.</p>
 {{- end -}}

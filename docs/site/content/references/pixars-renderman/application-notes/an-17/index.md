@@ -103,6 +103,24 @@ surface spot(point center = point "shader" (0, 0, 0);
              color tint = color "hsv" (0.6, 0.5, 1))
 ```
 
+## What each shader type may use
+
+`oshader` checks the light constructs and the built-in functions against the type of the shader they end up in, after the
+functions the shader calls have been brought in. A shader that a less strict compiler accepted may stop here:
+
+- `illuminance` belongs in surface and volume shaders, `illuminate` and `solar` in light shaders. Elsewhere the compile
+  stops, for instance with `"illuminate" is valid only in light shaders, not in a surface shader`.
+- A built-in function that RISpec ties to some shader types is refused in the others:
+  `Function "diffuse" is valid only in surface and volume shaders, not in a light shader`.
+- A global a shader type does not have is refused where it is read, also inside a function from an `#include` file:
+  a displacement shader that calls a helper reading `L` stops with `Variable "L" is not valid in this shader type`. A
+  function that the shader never calls is not checked.
+
+Volume shaders may run `illuminance` and the lighting functions, which RISpec 3.2 does not list for them (see
+[Application Note #20](/references/pixars-renderman/application-notes/an-20/)). A traced `shadow("raytrace", ...)` in a
+surface shader belongs inside `illuminance`: outside it the call has no light to aim at, and `oshader` warns where it can
+see such a call (see [Application Note #15](/references/pixars-renderman/application-notes/an-15/#ray-traced-shadows)).
+
 ## Uniform and varying
 
 A variable declared `uniform` holds one value for the whole grid. Assigning it anything that varies over the surface (`s`,
@@ -119,4 +137,4 @@ Keep values that really are constant uniform: loop counters, parameters that nev
   what the RIB passes (see [Application Note #14](/references/pixars-renderman/application-notes/an-14/)).
 - Render a simple scene with the old and the new shader side by side before you replace one with the other.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-17-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-17" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-17" "RISpec 3.3 draft" >}}

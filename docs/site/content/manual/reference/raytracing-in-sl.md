@@ -75,7 +75,7 @@ float visibility(point P1, point P2)
 float trace(point P, vector R)
 ```
 
-`visibility` is meant to return 1 when nothing blocks the segment from `P1` to `P2`; at present it returns 1 whether or not something is in the way (GitHub #169). The float form of `trace` returns the distance along `R` to the nearest hit. Neither takes options.
+`visibility` returns 0 when an object blocks the segment from `P1` to `P2`, and 1 otherwise. Only objects that carry `Attribute "visibility" "int transmission" [1]` block it, the rule `transmission()` and ray-traced `shadow()` follow, and the surfaces at `P1` and `P2` themselves never count. The float form of `trace` returns the distance along `R` to the nearest hit. Neither takes options.
 
 ## occlusion and indirectdiffuse
 

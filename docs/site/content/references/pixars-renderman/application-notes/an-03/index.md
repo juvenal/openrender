@@ -23,10 +23,15 @@ For a short list of habits, see also [Performance and quality tips](/manual/refe
 
 ## Shading rate
 
-`ShadingRate` is the area, in pixels, that one shading sample may cover on the reyes and zbuffer hiders. The default is 1:
+`ShadingRate` is the area, in pixels, that one shading sample may cover. The default is 1:
 about one shaded point per pixel. Shading is usually the largest cost, so this is the most effective control there is:
 `ShadingRate 4` shades about a quarter as many points, at the price of blurrier, blockier shading. It is an attribute, so
 a background object can use a coarse rate while the hero object keeps a fine one.
+
+The rate applies on every hider. The raytrace hider shades what the camera sees on the same grids the reyes hider dices,
+and reads each pixel's colour off them. Reflections, refractions and shadow rays are shaded where they hit, at the width of
+the ray. `Option "shadingrate" "string camerahits" ["hits"]` brings back the old raytrace behaviour, one shading per camera
+ray, which ignores the rate; it is kept for one release.
 
 openRender can raise the rate by itself where the image is blurred anyway, but only when the scene asks:
 
@@ -37,9 +42,9 @@ openRender can raise the rate by itself where the image is blurred anyway, but o
 
 ## Pixel samples and the filter
 
-`PixelSamples x y` sets how many visibility samples each pixel takes; the default is 2 by 2. On the reyes and zbuffer
-hiders it does not change how many points are shaded, only how finely edges, motion blur and depth of field are sampled,
-so raising it costs less than lowering the shading rate. On the raytrace hider every sample is shaded, so the cost grows
+`PixelSamples x y` sets how many visibility samples each pixel takes; the default is 2 by 2. It does not change how many
+points are shaded, only how finely edges, motion blur and depth of field are sampled, so raising it costs less than
+lowering the shading rate. On the raytrace hider each sample is still a ray to trace, so the cost of finding the hits grows
 with the sample count.
 
 `PixelFilter` defaults to a Catmull-Rom filter 2 pixels wide. A wider filter reads more samples per pixel.
@@ -95,7 +100,8 @@ shadows.
 - Objects are invisible to traced rays until you make them visible: `Attribute "visibility"` with `"int specular"`,
   `"int diffuse"` or `"int transmission"` set to 1 (see [Visibility](/manual/reference/attributes#visibility)). Make
   visible only what needs to be seen in reflections or cast ray-traced shadows.
-- `Option "trace" "int maxdepth"` caps how deep reflections of reflections go.
+- `Option "trace" "int maxdepth"` caps how deep reflections of reflections go. It limits every ray a shader traces, the
+  single probes of `visibility()`, the float `trace()` and `occlusion()` included: a call made at the limit traces nothing.
 - `occlusion()` and `indirectdiffuse()` are much cheaper with the irradiance cache, written in one pass and read in the
   next (see [Irradiance cache](/manual/reference/attributes#irradiance-cache)).
 - A bound area light runs its shader once per sample: `Option "arealight" "int samples"` and `"string mode" ["fast"]`
@@ -108,4 +114,4 @@ A scene can be rendered in parts and composited afterwards, so that a change to 
 variables (`DisplayChannel` and extra `Display` lines) write several images from one render (see
 [Display drivers](/manual/reference/display-drivers)).
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-03-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-03" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-03" "RISpec 3.3 draft" >}}

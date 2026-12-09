@@ -4,7 +4,7 @@ weight: 25
 sidebar: references
 ---
 
-A shader that draws a sharp pattern, such as stripes made with `step()`, computes it only at the points where it runs. When the pattern changes faster than those points are spaced, the result jumps from one point to the next: jagged edges close up, and moiré or flicker where the stripes get finer than a pixel. Raising `PixelSamples` does not help on the reyes and zbuffer hiders, because they shade each micropolygon once, whatever the pixel sampling. The shader has to filter its own pattern: replace each sharp transition by its average over the area the point stands for.
+A shader that draws a sharp pattern, such as stripes made with `step()`, computes it only at the points where it runs. When the pattern changes faster than those points are spaced, the result jumps from one point to the next: jagged edges close up, and moiré or flicker where the stripes get finer than a pixel. Raising `PixelSamples` does not help, because every hider shades what the camera sees once per micropolygon, whatever the pixel sampling. The shader has to filter its own pattern: replace each sharp transition by its average over the area the point stands for.
 
 openRender gives a shader two tools for this: the built-in `filterstep()`, and the derivative functions `Du()`, `Dv()` and `area()` with the macros of `filterwidth.slh`.
 
@@ -50,7 +50,7 @@ Take the width from the smoothest quantity you have. Stripes made from `sin(2*PI
 
 ## Where the derivatives come from
 
-On the reyes and zbuffer hiders, `Du()` and `Dv()` are differences between neighbouring points of the grid being shaded. On the raytrace hider, each shaded point is shaded twice more, a small step away in u and in v, and the derivatives are differences with those points; they cost that extra shading only when the shader uses derivatives. Points have no neighbours, so their derivatives are 0 and nothing is filtered. [Application Note #27](/references/pixars-renderman/application-notes/an-27) describes the differences in detail.
+On every hider, what the camera sees is shaded on grids, and `Du()` and `Dv()` are differences between neighbouring points of the grid being shaded. Where a ray hits a surface off any grid (a reflection, say, on the raytrace hider), the point is shaded twice more, a small step away in u and in v, and the derivatives are differences with those points; they cost that extra shading only when the shader uses derivatives. Points have no neighbours, so their derivatives are 0 and nothing is filtered. [Application Note #27](/references/pixars-renderman/application-notes/an-27) describes the differences in detail.
 
 ## Example
 
@@ -115,4 +115,4 @@ In the distance the `step()` strip breaks into black and white speckle, the box-
 
 `filterstep()` with its `"width"` and `"filter"` parameters, `Du()`, `Dv()`, `du`, `dv` and `area()` are part of RISpec 3.2. openRender adds `"mitchell"` to the filter shapes and does not accept `"swidth"`. `filterwidth.slh` is openRender's own header.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-25-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-25" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-25" "RISpec 3.3 draft" >}}

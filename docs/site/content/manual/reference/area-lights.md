@@ -70,6 +70,7 @@ This is the same flag that `transmission()`, `visibility()` and ray-traced `shad
 
 - The shadow test is one ray per sample, and the answer is yes or no. A volume shader along the ray does not attenuate it.
 - The light's own emitters never block its samples. They are recognised by the light they belong to, so this holds at grazing angles and on curved emitters.
+- Points and curves inside the light's block do not emit, but they are recognised the same way, so they never block their own light. Outside the block, flagged points and curves cast shadows from it on every hider.
 - An implicit surface or a DSO primitive inside the light's block is not an emitter and is not excluded that way: with the transmission flag, it can shadow its own light.
 
 ## Sample count and mode
@@ -116,7 +117,7 @@ Points, curves, implicit surfaces and DSO primitives cannot emit: they stay ordi
 
 A photon pass (`Hider "photon"`) emits each photon of a bound light from a point on its emitters, so caustic and global photon maps see the light's real shape.
 
-An emitter inside `MotionBegin` is sampled at the shading point's time. The raytrace hider gives each pixel sample its own time, so a moving emitter blurs. Reyes and zbuffer shade a receiver that does not move once, at shutter open, so there a moving emitter acts in its shutter-open position (GitHub #196).
+An emitter inside `MotionBegin` is sampled at the shading point's time. A frame with motion is shaded at 17 times across the shutter on the reyes and raytrace hiders, and each pixel sample reads the shading at its own time, so a moving emitter blurs on both, even on a receiver that does not move. The zbuffer hider shades at shutter open only, so there a moving emitter acts in its shutter-open position. With `Option "shadingrate" "string camerahits" ["hits"]` the reyes hider also shades a receiver that does not move at shutter open only.
 
 ## Sample image
 
@@ -201,7 +202,7 @@ The image is written to `arealights.tif` in that folder.
 
 ## Replacing quadlight and spherelight
 
-The `quadlight` and `spherelight` shaders are deprecated. They stay for existing scenes, with unchanged output, but they cast no shadows, because `visibility()` does not occlude (GitHub #169).
+The `quadlight` and `spherelight` shaders are deprecated. They stay for existing scenes. As with a bound area light, only objects that carry the `transmission` flag (see above) block their light; before GitHub #169 they cast no shadows at all, so a scene that sets the flag now renders with shadows it did not have.
 
 - A deprecated `quadlight` becomes a `Polygon` with the same four corners under `AreaLightSource "arealight"`. Give `arealight` the quadlight's intensity divided by the quad's area: for a 2 by 2 quad, an intensity of 200 becomes 50. The deprecated shader takes the emitter cosine at the quad's centre, `arealight` at each sample point, so the two differ slightly: on the quad scene `examples/rib/tests/arealight-quadlight-agree-old-raytrace.rib` and its `-new-` counterpart, the two renders differ by about 4.5 of 255 on an 8 by 8 block average.
 - A deprecated `spherelight` becomes a `Sphere` under `AreaLightSource "arealight"`, but the two are different lights. The deprecated shader radiates the same way in every direction from every point of its sphere, the far side included. A sphere bound as an emitter radiates only from the points that face the lit point. Expect a different falloff.
@@ -210,7 +211,6 @@ The C++ lights that used to stand behind these two names are gone; a scene that 
 
 ## Known limitations
 
-- The raytrace hider does not draw points and curves, so they cast no shadow from any light (GitHub #195).
 - Network rendering (`-P`) was not extended to bound lights.
 
 A scene with no `AreaLightSource` renders exactly as it did before area lights were added.

@@ -30,13 +30,13 @@ The specification names eleven advanced capabilities and asks a renderer to desc
 | Depth of Field | **Yes** | `DepthOfField` on the reyes and raytrace hiders, which share one lens model. |
 | Special Camera Projections | **No** | `Projection` takes `"perspective"` and `"orthographic"`. Any other name is an error and the projection does not change. |
 | Displacements | **Yes** | `Displacement` shaders, with the `"displacementbound"` attribute. The ray tracer displaces too: see [Attributes](/manual/reference/attributes#ray-tracing). |
-| Spectral Colors | **No** | `ColorSamples` is accepted, and its matrix converts the values given to `Color` and `Opacity` to RGB. Everything else is three-component RGB: colour primitive variables, shader parameters and all shading. |
+| Spectral Colors | **No** | `ColorSamples` sets how many values `Color` and `Opacity` take (another count is an error), and its matrix converts those values to RGB as the specification defines. Everything else is three-component RGB: colour primitive variables, shader parameters and all shading. |
 | Volume Shading | **Yes** | `Atmosphere` acts on camera rays. `Interior` and `Exterior` act on the rays a surface shader traces, as 3.2.1 asks. See [Atmosphere](/manual/reference/atmosphere) and [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders). |
 | Ray Tracing | **Yes** | A `raytrace` hider, and `trace()`, `transmission()`, `gather()`, ray-traced `shadow()` and `environment()` under every hider. See [Raytracing in SL](/manual/reference/raytracing-in-sl). |
 | Global Illumination | **Yes** | Photon maps, an irradiance cache, and point-based occlusion and colour bleeding. See [Global illumination](/manual/reference/global-illumination) and [Point based occlusion and color bleeding](/manual/reference/point-based-gi). |
 | Area Light Sources | **Yes** | `AreaLightSource` makes the geometry of its attribute block the light's emitter: the light shader runs on sampled points of that geometry, on every camera hider and with both shader formats. See [Area lights](/manual/reference/area-lights). |
 
-`ColorSamples` is the one to watch: a scene set up for spectral rendering does not stop with an error, it renders in RGB.
+`ColorSamples` is the one to watch: a scene set up for spectral rendering renders in RGB, and only its `Color` and `Opacity` values are converted from its colour samples.
 
 An area light emits from one side of its geometry, displacement is not applied to the emitter, points, curves and implicit
 surfaces cannot emit, and only objects with `Attribute "visibility" "int transmission" [1]` cast its shadows. The older
@@ -70,8 +70,9 @@ shading rate, sides, detail, transformations).
   own hiders are on [Hiders](/manual/reference/hiders).
 - Attributes: colour, opacity, texture coordinates, light sources, surface, displacement and volume shaders, `ShadingRate`,
   `ShadingInterpolation`, `Matte`, `Bound`, `Detail`, `DetailRange`, `Orientation`, `ReverseOrientation` and `Sides` work.
-  `ShadingInterpolation "constant"` flattens micropolygons on the reyes and zbuffer hiders; the raytrace hider does not flatten
-  yet.
+  `ShadingRate` applies on every hider: the raytrace hider shades what the camera sees on the same grids reyes dices.
+  `ShadingInterpolation "constant"` flattens micropolygons on the reyes and zbuffer hiders and the shaded grids of the
+  raytrace hider.
 - `GeometricApproximation`: the standard type `"flatness"` is ignored, with a warning. openRender has two types of its own,
   `"motionfactor"` and `"focusfactor"`.
 - Transformations, named coordinate systems, `CoordSysTransform` and `TransformPoints` work.
@@ -184,8 +185,6 @@ What a 3.2.1 scene or shader can ask for that openRender does not do:
 - **`"NDC"`, `"raster"` and `"screen"` in shaders.** They are the same as camera space (GitHub #253).
 - **`cellnoise()` and `pnoise()` at negative coordinates.** Every negative cell of `cellnoise()` has the same value
   (GitHub #254), and `pnoise()` is periodic only where all coordinates are positive (GitHub #255).
-- **`texture()` and `environment()` options.** An option whose value is a literal or a shader parameter crashes the
-  interpreter (GitHub #268); put the value in a local variable first.
 - **`PixelVariance`.** Stored, no effect.
 - **`ColorSamples`.** Converts `Color` and `Opacity`; nothing else is spectral.
 - **`MakeCubeFaceEnvironment`.** The field of view is ignored.

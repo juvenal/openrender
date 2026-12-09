@@ -70,6 +70,7 @@ bias maxdiffusedepth maxspeculardepth samplemotion handle filemode maxerror maxp
 globalmap causticmap shadingmodel estimator illuminatefront ior iorrange transmission
 camera specular diffuse photon diffusehitmode specularhitmode transmissionhitmode
 camerahitmode shaderformat tolerance opcodeorder default name hidden backfacing sense
+closuremode camerahits
 ```
 
 Their types are those of the [options](/manual/reference/options) and [attributes](/manual/reference/attributes) that
@@ -129,4 +130,4 @@ Three parameter names have a meaning to the renderer when a light shader declare
 A light can set the two `output` values per point, and a RIB statement can set them as parameters:
 `LightSource "mylight" 3 "float __nonspecular" [1]`. Both are honoured for `.rslo` and `.slo` shaders and for area lights.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-07-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-07" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-07" "RISpec 3.3 draft" >}}

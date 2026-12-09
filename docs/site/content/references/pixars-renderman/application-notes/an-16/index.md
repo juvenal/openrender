@@ -91,4 +91,4 @@ every negative coordinate falls in the same cell (GitHub #254). Offset the argum
 positive.
 {.warn}
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-16-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-16" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-16" "RISpec 3.3 draft" >}}

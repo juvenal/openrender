@@ -54,7 +54,7 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiCustomDisplay` | (none) | Extension | C only: a display driven by functions of the program |
 | `RiHider` | `Hider` | 3.1 | Yes: `"hidden"` (the reyes hider), `"reyes"`, `"zbuffer"`, `"raytrace"` and `"photon"` (see [Hiders](/manual/reference/hiders)); `"stochastic"` is a deprecated name for `"reyes"`; there is no `"paint"` hider |
 | `RiIntegrator` | `Integrator` | openRender | Yes: `"classic"`, the default, is the only built-in integrator |
-| `RiColorSamples` | `ColorSamples` | 3.1 | No: accepted and stored, colour stays RGB |
+| `RiColorSamples` | `ColorSamples` | 3.1 | Partial: `Color` and `Opacity` take its number of values and its matrix converts them to RGB; everything else stays RGB |
 | `RiRelativeDetail` | `RelativeDetail` | 3.1 | Partial: stored and readable from shaders, but it does not scale the detail that `DetailRange` compares (GitHub #263) |
 | `RiOption` | `Option` | 3.1 | Yes (see [Options](/manual/reference/options) and [Application Note #9](/references/pixars-renderman/application-notes/an-09/)) |
 
@@ -69,9 +69,11 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiAreaLightSource` | `AreaLightSource` | 3.1 | Yes: the geometry in its block is the emitter (see [Area lights](/manual/reference/area-lights)) |
 | `RiIlluminate` | `Illuminate` | 3.1 | Yes |
 | `RiSurface`, `RiDisplacement`, `RiAtmosphere` | `Surface`, `Displacement`, `Atmosphere` | 3.1 | Yes |
+| `RiPattern` | `Pattern` | Extension | Yes: a pattern shader under a handle, whose `output` parameters feed the `reference` parameters of a later `Surface`, `Displacement`, `Bxdf` or `Pattern`; not inside `ObjectBegin` |
+| `RiBxdf` | `Bxdf` | Extension | Partial: the built-in materials `diffuse`, `plastic`, `conductor` and `dielectric`. Until an integrator that consumes closures is installed, an object governed by a `Bxdf` renders with the default surface, with one warning per name per frame |
 | `RiInterior`, `RiExterior` | `Interior`, `Exterior` | 3.1 | Yes, for the rays shaders trace (see [Interior and Exterior shaders](/manual/reference/interior-and-exterior-shaders)) |
 | `RiShadingRate` | `ShadingRate` | 3.1 | Yes |
-| `RiShadingInterpolation` | `ShadingInterpolation` | 3.1 | Yes, on the reyes and zbuffer hiders; the raytrace hider ignores it |
+| `RiShadingInterpolation` | `ShadingInterpolation` | 3.1 | Yes, on every hider; on the raytrace hider it applies to what the camera sees, not to reflections |
 | `RiMatte` | `Matte` | 3.1 | Yes |
 | `RiBound` | `Bound` | 3.1 | No: accepted and stored, not used |
 | `RiDetail`, `RiDetailRange` | `Detail`, `DetailRange` | 3.1 | Yes |
@@ -104,7 +106,7 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiPatch`, `RiPatchMesh` | `Patch`, `PatchMesh` | 3.1 | Yes |
 | `RiNuPatch`, `RiTrimCurve` | `NuPatch`, `TrimCurve` | 3.1 | Yes (see [NURBS and trim curves](/manual/reference/nurbs-trim-curves)) |
 | `RiSphere`, `RiCone`, `RiCylinder`, `RiHyperboloid`, `RiParaboloid`, `RiDisk`, `RiTorus` | same names | 3.1 | Yes |
-| `RiPoints`, `RiCurves` | `Points`, `Curves` | 3.2 | Yes; the ray tracer does not intersect them (GitHub #195), and a curve with neither `"width"` nor `"constantwidth"` crashes the renderer (GitHub #258) |
+| `RiPoints`, `RiCurves` | `Points`, `Curves` | 3.2 | Yes, on every hider; a curve with neither `"width"` nor `"constantwidth"` crashes the renderer (GitHub #258) |
 | `RiSubdivisionMesh` | `SubdivisionMesh` | 3.2 | Yes: Catmull-Clark and Loop (see [Subdivision surfaces](/manual/reference/subdivision-surfaces)) |
 | `RiHierarchicalSubdivisionMesh` | `HierarchicalSubdivisionMesh` | Extension | Yes |
 | `RiBlobby` | `Blobby` | 3.2 | Yes (see [Blobbies](/manual/reference/blobby-implicit-surfaces)) |
@@ -128,7 +130,7 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiMakeBump` | `MakeBump` | 3.1 | Partial: makes an ordinary texture |
 | `RiMakeLatLongEnvironment` | `MakeLatLongEnvironment` | 3.1 | Yes |
 | `RiMakeCubeFaceEnvironment` | `MakeCubeFaceEnvironment` | 3.1 | Partial: the `fov` argument is ignored |
-| `RiMakeShadow` | `MakeShadow` | 3.1 | Yes; the source must be named `.tif` or `.tiff` (GitHub #265) |
+| `RiMakeShadow` | `MakeShadow` | 3.1 | Yes; a TIFF source whose name has no known image suffix, such as a depth file named `.z`, is recognised by its content |
 | `RiMakeBrickMap` | `MakeBrickMap` | Extension | Yes (see [Baking 3D textures](/manual/reference/baking-3d-textures)) |
 
 ## Archives, resources and conditions
@@ -158,4 +160,4 @@ Some requests found in RIB files written for later renderers have no openRender 
 them: a RIB file that uses one gets a syntax error at that point. The specification's binary RIB encoding is not read either: openRender reads RIB as
 text, plain or compressed with gzip.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-08-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-08" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-08" "RISpec 3.3 draft" >}}

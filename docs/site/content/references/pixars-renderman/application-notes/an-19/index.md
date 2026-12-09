@@ -39,12 +39,16 @@ openRender implements the two types, both wrap modes, `width` and `constantwidth
 - Cubic curves follow the current `Basis`: a B-spline basis gives a smooth curve that does not pass through its vertices,
   Catmull-Rom passes through them, Bézier needs a step of 3.
 
-Three parts of RISpec 3.2 differ in openRender. RISpec lets an `"N"` per vertex turn the ribbon to face that normal;
+Two parts of RISpec 3.2 differ in openRender. RISpec lets an `"N"` per vertex turn the ribbon to face that normal;
 openRender ignores it for orientation, and ribbons always face the camera. RISpec makes the width 1 when neither `"width"`
 nor `"constantwidth"` is given; in openRender always give one of them: without either, `orender` crashes
-(GitHub #258). The raytrace hider does not draw curves (GitHub #195), and curves cast no ray-traced shadows and do not appear in
-reflections under any hider; render them with the reyes or zbuffer hider.
+(GitHub #258).
 {.warn}
+
+Every hider draws curves, `raytrace` included. Under any hider they show in ray-traced reflections. They cast ray-traced
+shadows when they carry `Attribute "visibility" "int transmission" [1]`. The raytrace hider tessellates each segment the
+first time a ray reaches it, so a large number of strands costs more time and memory there than on reyes. See
+[Hiders](/manual/reference/hiders#points-and-curves-on-the-raytrace-hider).
 
 ## Shading a ribbon as a strand
 
@@ -88,4 +92,4 @@ WorldEnd
 - Use `PixelSamples` of 4 × 4 or more: a strand thinner than a pixel is found only by enough samples.
 - Give a moving strand its `"P"` in a motion block, as for any primitive.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-19-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-19" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-19" "RISpec 3.3 draft" >}}

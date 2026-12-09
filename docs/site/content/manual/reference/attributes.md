@@ -56,6 +56,8 @@ A hit mode decides how a ray hit is shaded: `"primitive"` uses the object's `Opa
 
 The camera hit mode is the exception: with `"primitive"` the shaders still run for every camera-visible object, and only the opacity they compute is replaced by the `Opacity` attribute. Setting `Opacity [1 1 1]` with it makes the object opaque, so the objects behind it can be culled. It applies to every camera hider and to points as well as surfaces.
 
+An object made by a `Geometry "dlo"` plug-in always runs its shader when a reflection or another secondary ray hits it: `specularhitmode "primitive"` does not apply to it. Its `camerahitmode` and `transmissionhitmode` apply as for any other object.
+
 ## Ray tracing
 
 | Attribute | Default | Meaning |

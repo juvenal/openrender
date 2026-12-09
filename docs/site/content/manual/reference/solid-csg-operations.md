@@ -52,8 +52,8 @@ SolidEnd
 
 - The order of operands matters only for `"difference"`. Union and intersection give the same solid in any order.
 - Primitives written directly inside a boolean block, outside any `"primitive"` block, are accepted. Together they form the block's first operand, ahead of the nested blocks.
-- `SolidBegin` does not save the transform or the attributes. Wrap a leaf's own transform in `TransformBegin`/`TransformEnd`, as above, or it carries into the next operand. A `Color` or `Surface` set in one operand carries on in the same way; use `AttributeBegin`/`AttributeEnd` to keep it to one leaf.
-- A solid block may sit inside `ObjectBegin`/`ObjectEnd` and inside any attribute or transform block.
+- `SolidBegin` and `SolidEnd` save and restore the attributes, as every begin-end pair of RISpec but the transform and motion pairs does: a `Color` or `Surface` set inside an operand stays with that operand, and the next operand starts from the attributes current at its own `SolidBegin`. The transform is not saved: wrap a leaf's own transform in `TransformBegin`/`TransformEnd`, as above, or it carries into the next operand.
+- A solid block may sit inside `ObjectBegin`/`ObjectEnd` and inside any attribute or transform block. Inside an object, though, its operands cannot have attributes of their own: see below.
 
 ## Operands
 
@@ -127,10 +127,14 @@ A primitive in a SolidBegin block is not supported as a solid operand and is ign
 ```
 
 A solid itself can still be instanced: put the solid block inside `ObjectBegin`/`ObjectEnd` and instance the object.
+RISpec allows no attributes inside an object block, so the renderer refuses `Color`, `Surface`, `AttributeBegin` and the other
+attribute calls there with a "Bad scope" error, and the operands of an instanced solid cannot be told apart by colour or
+shader. Every operand is shaded with the attributes that were current at `ObjectBegin`; the attributes in effect where
+the object is instanced do not reach the operands (GitHub #280). Set what the solid needs before `ObjectBegin`.
 
 ## Shading
 
-Each face of a solid is shaded by the operand it comes from, with that operand's shaders and attributes, as it would be outside any solid. The wall of a cut-away belongs to the operand that was subtracted. That surface is turned to face out of the solid, and so are the caps.
+Each face of a solid is shaded by the operand it comes from, with that operand's shaders and attributes, as it would be outside any solid. Inside an object block the operands share the attributes current at `ObjectBegin` (above). The wall of a cut-away belongs to the operand that was subtracted. That surface is turned to face out of the solid, and so are the caps.
 
 ## Interior / Exterior shading
 
@@ -201,7 +205,7 @@ The scenes `examples/rib/tests/csg-malformed-bogus-operation.rib`, `csg-malforme
 {{< fig src="images/csg-drilled-cube.png" caption="A cube intersected with a sphere, minus three cylinders along the x, y and z axes" >}}
 {{< /figs >}}
 
-The scene is `difference(intersection(cube, sphere), cylinder x, cylinder y, cylinder z)`. The cube's faces are red and the sphere's surface is gold. The first cylinder sets blue, and the other two inherit it, because `SolidBegin` does not scope attributes. The cylinders' surfaces form the walls of the bores. It is rendered with the raytrace hider and the shipped `.rslo` shaders.
+The scene is `difference(intersection(cube, sphere), cylinder x, cylinder y, cylinder z)`. The cube's faces are red and the sphere's surface is gold. Each cylinder sets blue: `SolidBegin` scopes attributes, so a colour does not carry into the next operand. The cylinders' surfaces form the walls of the bores. It is rendered with the raytrace hider and the shipped `.rslo` shaders.
 
 ## Recreate this image
 
@@ -214,8 +218,7 @@ The scene, `csg-drilled-cube.rib`:
 version 3.03
 # CSG sample: (cube intersected with a sphere) minus three cylinders, one per axis.
 # Hider: raytrace. Shaders: shipped plastic, ambientlight, distantlight (.rslo).
-# The cube and the sphere set their own Color. The first cylinder sets blue, and the other two
-# inherit it (SolidBegin does not scope attributes). Each face shows its operand:
+# Each operand sets its own Color (SolidBegin scopes attributes). Each face shows its operand:
 #   red   = the cube's flat faces
 #   gold  = the sphere's rounded edges and corners
 #   blue  = the walls of the three bores (the cylinders' surfaces)
@@ -257,12 +260,14 @@ WorldBegin
       Cylinder 0.55 -1.5 1.5 360
     SolidEnd
     SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
       TransformBegin
         Rotate 90 0 1 0
         Cylinder 0.55 -1.5 1.5 360
       TransformEnd
     SolidEnd
     SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
       TransformBegin
         Rotate 90 1 0 0
         Cylinder 0.55 -1.5 1.5 360

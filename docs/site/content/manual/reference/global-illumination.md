@@ -81,9 +81,6 @@ Both either interpolate nearby cached samples or compute a new one. A new sample
 - `occlusion()` only records which probe rays hit something.
 - `indirectdiffuse()` also estimates, at each hit, the global photon map of the object it hit (`Attribute "photon" "globalmap"`), scaled by that object's colour. A hit on an object with no global map adds no light. This photon-map lookup per hit makes `indirectdiffuse()` cost more than `occlusion()`.
 
-Under the interpreter (`.rslo` shaders), `indirectdiffuse()` traces no probe rays at present (GitHub #173); `.slo` shaders do.
-{.warn}
-
 A probe ray that hits nothing adds the `"environmentmap"` lookup in its direction, or `"environmentcolor"` when there is no map.
 
 Optional parameters, the same for both calls:

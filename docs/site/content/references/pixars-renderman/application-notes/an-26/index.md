@@ -70,4 +70,4 @@ The light is still lit from `from`; only its shadow is the average of the maps. 
 
 `shadow()` with `"blur"`, `"samples"`, `"bias"` and `"width"` is part of RISpec 3.2, and so is `AreaLightSource`. Looking up several maps in one `shadow()` call, with `"source"` and `"gapbias"`, was PhotoRealistic RenderMan's own; openRender does not have it.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-26-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-26" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-26" "RISpec 3.3 draft" >}}

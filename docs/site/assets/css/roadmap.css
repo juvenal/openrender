@@ -168,7 +168,7 @@ svg .pill-t { fill: var(--surface); font-family: var(--mono); font-size: 8px; fo
 .chart-key i { display: inline-block; width: 14px; height: 8px; margin-right: 6px; vertical-align: middle; }
 .meter { display: grid; gap: 8px; }
 .meter .m { height: 22px; display: flex; border: 1px solid var(--line); }
-.meter .m .gone { background: var(--good); width: 78.6%; }
+.meter .m .gone { background: var(--good); width: 79.3%; }
 .meter .m .left { background: var(--bad-soft); flex: 1; border-left: 2px solid var(--bad); }
 .meter .ml { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); gap: 12px; flex-wrap: wrap; }
 .done-list { display: grid; gap: 0; border-top: 1px solid var(--line); }

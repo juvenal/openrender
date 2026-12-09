@@ -233,4 +233,4 @@ int main(void)
 The RIB it writes is the first two frames of the scene the images on this page were rendered from; the third frame of
 that scene is the ray-traced version.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-06-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-06" "RISpec 3.2.1" "/references/pixars-renderman/rispec-32/appnotes/an-06a" "its appendix A (3.2.1)" "/references/pixars-renderman/rispec-33/appnotes/an-06" "RISpec 3.3 draft" "/references/pixars-renderman/rispec-33/appnotes/an-06a" "its appendix A (3.3 draft)" >}}

@@ -110,4 +110,4 @@ The `##` lines are for the tools that manage the file; openRender reads past the
 in their own directory: `@` stands for the path as it was before, so the default directories are still searched after
 `models` (see [Search paths](/manual/reference/options#search-paths)).
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-02-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-02" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-02" "RISpec 3.3 draft" >}}

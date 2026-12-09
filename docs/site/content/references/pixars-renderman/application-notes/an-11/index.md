@@ -27,8 +27,9 @@ So, where the model allows:
   the polygons that would approximate them (see [Subdivision surfaces](/manual/reference/subdivision-surfaces)).
 
 Rays are another matter. The raytrace hider and the rays shaders trace intersect polygons, bilinear patches, spheres and
-disks directly; every other curved surface is tessellated when rays first reach it, and the tessellations are kept in a
-cache whose size `Option "limits" "int geocachememory"` sets (see [Limits](/manual/reference/options#limits)).
+disks directly, and `Points` as discs that face the ray; every other curved surface, `Curves` included, is tessellated
+when rays first reach it, and the tessellations are kept in a cache whose size `Option "limits" "int geocachememory"` sets
+(see [Limits](/manual/reference/options#limits)).
 
 ## Polygons: quads and meshes
 
@@ -89,4 +90,4 @@ Polygon "P" [0 0 0  1 0 0  1 1 0  0 1 0] "uniform float Ks" [0.9]
 Polygon "P" [2 0 0  3 0 0  3 1 0  2 1 0] "uniform float Ks" [0.1]
 ```
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-11-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-11" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-11" "RISpec 3.3 draft" >}}

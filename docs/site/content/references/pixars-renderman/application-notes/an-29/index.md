@@ -77,4 +77,4 @@ WorldEnd
 
 `Matte` is part of RISpec 3.2, where a matte object is fully opaque whatever its shader says. On the reyes and raytrace hiders, openRender uses the matte object's opacity. The result is the one PhotoRealistic RenderMan's fractional mattes define: what lies behind is blended toward black and zero alpha by the matte's opacity, which is the same as scaling it by one minus that opacity. A matte object with opacity 1, the default, behaves as RISpec describes. The `"matte"` parameter of `DisplayChannel` is not part of RISpec 3.2.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-29-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-29" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-29" "RISpec 3.3 draft" >}}

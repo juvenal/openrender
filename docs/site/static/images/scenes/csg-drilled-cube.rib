@@ -2,8 +2,7 @@
 version 3.03
 # CSG sample: (cube intersected with a sphere) minus three cylinders, one per axis.
 # Hider: raytrace. Shaders: shipped plastic, ambientlight, distantlight (.rslo).
-# The cube and the sphere set their own Color. The first cylinder sets blue, and the other two
-# inherit it (SolidBegin does not scope attributes). Each face shows its operand:
+# Each operand sets its own Color (SolidBegin scopes attributes). Each face shows its operand:
 #   red   = the cube's flat faces
 #   gold  = the sphere's rounded edges and corners
 #   blue  = the walls of the three bores (the cylinders' surfaces)
@@ -45,12 +44,14 @@ WorldBegin
       Cylinder 0.55 -1.5 1.5 360
     SolidEnd
     SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
       TransformBegin
         Rotate 90 0 1 0
         Cylinder 0.55 -1.5 1.5 360
       TransformEnd
     SolidEnd
     SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
       TransformBegin
         Rotate 90 1 0 0
         Cylinder 0.55 -1.5 1.5 360

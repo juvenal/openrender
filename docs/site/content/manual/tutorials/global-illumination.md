@@ -5,7 +5,7 @@ date: 2025-12-10
 
 `occlusion()` and `indirectdiffuse()` are expensive: each new sample traces many rays. The irradiance cache keeps the samples and interpolates between them, and it can be saved to a file. This tutorial bakes a cache in one pass and reuses it in a second. The calls, photon maps and caustics are described in [Global illumination](/manual/reference/global-illumination).
 
-The scene is the one behind the occlusion images of that page: a teapot on a floor, lit only by the shipped `ambientocclusion` light, which returns `1 - occlusion(P, Nf, numSamples)`. Use `occlusion()` for this kind of work: under `.rslo` shaders, `indirectdiffuse()` currently traces no rays (GitHub #173).
+The scene is the one behind the occlusion images of that page: a teapot on a floor, lit only by the shipped `ambientocclusion` light, which returns `1 - occlusion(P, Nf, numSamples)`.
 
 ## The cache file
 
@@ -65,4 +65,4 @@ Attribute "irradiance" "string handle" ["teapot.icache"] "string filemode" ["r"]
 
 - `maxerror` (default 0.6) decides how far a cached sample may be used from where it was taken. A larger value lets each sample cover more, so fewer new samples are computed; a smaller one asks for more. Raising it on the reuse pass makes that pass rely more on the baked samples. A `maxerror` of 0 keeps no samples at all.
 - `maxpixeldist` (default 20) caps the radius a sample covers, measured in shading-point spacings.
-- Because that cap follows the spacing of the shaded points, the density follows `ShadingRate` and the image resolution. Under the reyes and zbuffer hiders `PixelSamples` does not change it. A cache baked at a fine shading rate is also denser than it needs to be, which makes the passes that reuse it slower (GitHub #179).
+- Because that cap follows the spacing of the shaded points, the density follows `ShadingRate` and the image resolution. `PixelSamples` does not change it, on any hider. A cache baked at a fine shading rate is also denser than it needs to be, which makes the passes that reuse it slower (GitHub #179).

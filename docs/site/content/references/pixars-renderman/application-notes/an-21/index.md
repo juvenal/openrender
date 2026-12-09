@@ -114,4 +114,4 @@ of its own bound when it is expanded, so it can choose how much to generate by i
 - It is decided per frame from the camera: an object that changes size during a motion-blurred frame keeps one choice
   for the whole frame.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-21-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-21" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-21" "RISpec 3.3 draft" >}}

@@ -117,4 +117,4 @@ WorldEnd
 
 Several displays with `+`, and a mode that names a shader output variable or a geometric quantity, are part of RISpec 3.2. `DisplayChannel`, its parameters, comma-separated modes and the `"matte"` holdout of a channel follow PhotoRealistic RenderMan's later practice; they are not in RISpec 3.2. openRender does not apply `"quantize"` or `"dither"` per channel, nor the channel's own `"filter"`.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-24-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-24" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-24" "RISpec 3.3 draft" >}}

@@ -119,4 +119,4 @@ shader's chain of `if` statements to measure another function.
 The cost of a noise call is not measured here. Timing two renders of the measurement scene with different `samples`
 gives the time per call on your machine.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-13-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-13" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-13" "RISpec 3.3 draft" >}}

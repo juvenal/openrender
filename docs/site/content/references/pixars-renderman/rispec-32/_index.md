@@ -58,6 +58,10 @@ cascade:
 - [Appendix I - Differences Between Version 3.2.1 and 3.1](appendix-i/)
 - [Appendix J - Statement About Pixar's Copyright and Trademark Rights for the RenderMan 3-D Scene Description Interface](appendix-j/)
 
+**Application Notes**
+
+- [PhotoRealistic RenderMan Application Notes](appnotes/)
+
 **<span id="Figures">List of Figures</span>**
 
 - [Figure 4.1 Camera-to-Raster Projection Geometry](section-4/#Figure.4.1)

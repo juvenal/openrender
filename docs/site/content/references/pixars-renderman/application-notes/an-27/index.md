@@ -20,7 +20,9 @@ In PhotoRealistic RenderMan's terms, `du` and `dv` are already smooth: they foll
 
 ## At a ray hit: raytrace
 
-The raytrace hider shades points that are not on a grid. When a shader needs derivatives, each hit is shaded together with two more points of the same surface: one at `u + du` and one at `v + dv`. `du` and `dv` come from the width of the ray at the hit, projected onto the surface with the same angle correction as on a grid, and capped at 1. `Du(x)` is then the difference of `x` between the extra point and the hit, divided by `du`: a one-sided difference.
+What the camera sees on the raytrace hider is shaded on a grid, the same grid the reyes hider would dice, so the derivatives there are the grid's, as above.
+
+A reflection, refraction or shadow ray hits points that are not on a grid, and so does a camera ray when no grid can serve it (an implicit surface, for instance) or when the scene asks for one shading per camera ray with `Option "shadingrate" "string camerahits" ["hits"]`. When a shader needs derivatives at such a hit, the hit is shaded together with two more points of the same surface: one at `u + du` and one at `v + dv`. `du` and `dv` come from the width of the ray at the hit, projected onto the surface with the same angle correction as on a grid, and capped at 1. `Du(x)` is then the difference of `x` between the extra point and the hit, divided by `du`: a one-sided difference.
 
 The two extra points cost two more shading points per hit, so a shader that uses no derivatives is cheaper. A shader that never asks for derivatives is shaded at the hit alone.
 
@@ -36,4 +38,4 @@ The JIT calls the same difference routines as the interpreter, so `.rslo` and `.
 
 RISpec 3.2 defines the derivative functions and `du`, `dv`, but does not say how a renderer computes them. The choice between smooth and dicing-based derivatives, and the shader-compiler switches for it, were PhotoRealistic RenderMan's own; openRender's `oshader` has no such switch.
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-27-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-27" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-27" "RISpec 3.3 draft" >}}

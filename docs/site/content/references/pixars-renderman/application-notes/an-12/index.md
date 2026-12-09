@@ -157,4 +157,4 @@ as always `"camera"`; openRender does not convert them.
 | Finer displacement detail | a smaller `ShadingRate` |
 | Rays ignore the displacement | `Attribute "trace" "int displacements" [0]` |
 
-{{< pixar-original "/references/pixars-renderman/application-notes/an-12-pixar" >}}
+{{< pixar-original "/references/pixars-renderman/rispec-32/appnotes/an-12" "RISpec 3.2.1" "/references/pixars-renderman/rispec-33/appnotes/an-12" "RISpec 3.3 draft" >}}
