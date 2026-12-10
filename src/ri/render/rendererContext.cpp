@@ -227,6 +227,10 @@ CRendererContext::~CRendererContext() {
     delete savedOptions;
     delete savedResources;
 
+    // The world's default surface: endRenderer()'s check must not see its instance (and the transform it holds) alive,
+    // and the shading system it was made by goes in endRenderer() too (GitHub #295)
+    worldDefaultSurface.reset();
+
     // Terminate the renderer
     CRenderer::endRenderer();
 }

@@ -40,6 +40,7 @@
 #include "llvmJit.h"
 #include "ri.h"
 #include "shader.h"
+#include "../../../tests/support/scopedTempDir.h"
 
 // The renderer's shader loader (rendererFiles.cpp).
 CShader *parseShader(const char *name, const char *filename);
@@ -83,8 +84,7 @@ static bool compileShaderFile(const std::string &dir, const char *name, bool jit
 }
 
 static std::string makeTempDir() {
-    char tmpl[] = "/tmp/stale_shaders_XXXXXX";
-    return mkdtemp(tmpl);
+    return ScopedTempDir::newProcessDir("stale_shaders");
 }
 
 // ---- diagnostics ---------------------------------------------------------

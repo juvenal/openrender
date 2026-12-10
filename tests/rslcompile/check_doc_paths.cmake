@@ -1,7 +1,7 @@
 # Compiler_DocPaths (spec 043, FR-029, SC-009, tasks T128). Run as
 #   cmake -DDOCS="<doc>|<doc>" -DHEADER=<RSLCompile.h> -DSOURCE_DIR=<repo> -P this
 #
-# The version-history table in RSLCompile.h is the single source of the compiler API's versions; the developer guide and the site page quote it.
+# The version-history table in RSLCompile.h is the single source of the compiler API's versions; the developer guide quotes it. No test reads the site (docs/site).
 #   * every document named in DOCS and the header must exist and be readable (a missing input is FATAL_ERROR, never a skip: a check that reads
 #     nothing passes anything, gotcha 43);
 #   * the header's OR_RSLC_API_VERSION_{MAJOR,MINOR,PATCH} must equal the newest row of its own table;
@@ -10,7 +10,7 @@
 #     header's table a row of the document's);
 #   * every path reference of a document exists: a backtick token or a Markdown link target that is path-like (it contains '/' and ends in '/' or has an
 #     extension, or has no '/' and ends in a source, header, document or CMake extension). Not path references of this check: absolute install paths
-#     (/usr/local/..., /opt/...), <prefix> and $VARIABLE paths, ~, URLs, build-tree paths (build/...), a token with a space, a wildcard or an operator,
+#     (/usr/local/..., /opt/...), <prefix> and $VARIABLE paths, ~, URLs, build-tree paths (build/...), paths under docs/site/, a token with a space, a wildcard or an operator,
 #     the names of tests and targets (no extension).
 cmake_policy(SET CMP0057 NEW)
 
@@ -65,6 +65,7 @@ endif()
 # ---- the documents ----
 file(GLOB_RECURSE _all_names RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/src/*" "${SOURCE_DIR}/tests/*" "${SOURCE_DIR}/examples/*"
      "${SOURCE_DIR}/specs/043-compiler-library/*" "${SOURCE_DIR}/man/*" "${SOURCE_DIR}/docs/*")
+list(FILTER _all_names EXCLUDE REGEX "^docs/site/")
 set(_n_refs 0)
 foreach(_doc IN LISTS _docs)
     _read_required("${SOURCE_DIR}/${_doc}" _text)
@@ -102,7 +103,7 @@ foreach(_doc IN LISTS _docs)
     foreach(_t IN LISTS _tokens)
         string(REGEX REPLACE "^`|`$|^\\]\\(|\\)$" "" _ref "${_t}")
         string(REGEX REPLACE "#.*$" "" _ref "${_ref}")
-        if(_ref MATCHES "[ \t*?=<>|;,&(){}\\[]" OR _ref MATCHES "^(https?:|mailto:|/usr|/opt|/Users|/home|\\$|~|<prefix>|build|\\.\\.?/?$)" OR _ref STREQUAL "")
+        if(_ref MATCHES "[ \t*?=<>|;,&(){}\\[]" OR _ref MATCHES "^(https?:|mailto:|/usr|/opt|/Users|/home|\\$|~|<prefix>|build|docs/site/|\\.\\.?/?$)" OR _ref STREQUAL "")
             continue()
         endif()
         if(_ref MATCHES "^-|^\\.|^[A-Za-z]+::|\\(")

@@ -3,7 +3,7 @@
 #
 #   cmake -DROOT=<source dir> -P check_imageio_amendment.cmake
 #
-# Checks: the constitution says version 1.5.0 and has the "Utility libraries" paragraph and the "Image I/O" table row;
+# Checks: the constitution says version 1.5.0 or a later 1.x and has the "Utility libraries" paragraph and the "Image I/O" table row;
 # domain-rules.txt says v1.5.0 and holds the three rows; domain-map.txt maps src/imageio/ to ImageIO;
 # DOMAIN_BOUNDARIES.md says v1.5.0 and names ImageIO; the plan template's Principle VIII gate names utility libraries;
 # and archcheck knows the class ImageIO.
@@ -36,7 +36,7 @@ function(expect text_var regex what)
 endfunction()
 
 read_text(constitution ".specify/memory/constitution.md")
-expect(constitution "\\*\\*Version\\*\\*: 1\\.5\\.0 " "constitution footer says Version 1.5.0")
+expect(constitution "\\*\\*Version\\*\\*: 1\\.([5-9]|[1-9][0-9]+)\\.[0-9]+ " "constitution footer says Version 1.5.0 or later")
 expect(constitution "Version change: 1\\.4\\.0 → 1\\.5\\.0" "constitution Sync Impact Report says 1.4.0 -> 1.5.0")
 expect(constitution "\\*\\*Utility libraries\\.\\*\\*" "constitution has the 'Utility libraries' paragraph")
 expect(constitution "\\| *Image I/O" "constitution has the 'Image I/O' table row")

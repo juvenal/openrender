@@ -32,6 +32,9 @@
 #include "map.h"
 #include "texture3d.h"
 #include "textureResolver.h"
+#include <atomic>
+#include <mutex>
+#include <shared_mutex>
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CPointCloudPoint
@@ -60,6 +63,9 @@ class CPointCloud : public CTexture3d, public CMap<CPointCloudPoint> {
         void balance();
 
         // Store/Lookup interface
+        // A cloud made for writing (bake3d, a remote client's cloud) takes stores and answers a lookup under a shared lock, and
+        // answers "nothing found" until balance() has run; a cloud loaded from a file is read-only: its lookups take no lock and
+        // a store into it is refused with one warning (GitHub #122).
         void store(const float *, const float *, const float *, float);
         void lookup(float *, const float *, const float *, float);
         void lookupPointBased(float *, const float *, const float *, const float *, const float *, const CPointBasedLookup &) { assert(FALSE); }
@@ -136,9 +142,17 @@ class CPointCloud : public CTexture3d, public CMap<CPointCloudPoint> {
             }
         }
 
-        CArray<float> data; // This is where we actually keep the data
-        int flush;          // Should this be written to disk?
-        TMutex mutex;       // To synchronize updates
+        void search(float *Cl, const float *Pl, const float *Nl); // The lookup proper: needs a balanced map
+        void storeLocked(const float *C, const float *cP, const float *cN, float dP);
+        void balanceLocked();
+
+        CArray<float> data;             // This is where we actually keep the data
+        int flush;                      // Should this be written to disk?
+        const bool storable;            // Built to take stores (false: loaded from a file, read-only and lock-free)
+        std::atomic<bool> unbalanced;   // Points were stored since the last balance(): the array is not a search tree. Set before a store waits
+                                        // for the lock, so a lookup that arrives later does not queue behind a writer; cleared by balance()
+        std::atomic<bool> warnedLoaded; // The refused store into a loaded cloud was reported
+        std::shared_mutex lock;         // Stores, balance and reset exclusive, lookups of a storable cloud shared
         float maxdP;
 
         friend void makeBrickMap(int n, const char **, const char *, const CTextureFileResolver *, int, const char **, const void **);

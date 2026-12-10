@@ -33,6 +33,7 @@
 
 #include "libshader/shading/shaderParameters.h"
 #include "shader_parameter_fixtures.h"
+#include "../support/scopedTempDir.h"
 
 // The bxdf fixture: a parameter name and a global used by no other fixture.
 static const char *const kBxdf =
@@ -98,8 +99,8 @@ int main() {
     if (!oshaderBin)
         return 1;
 
-    char tmpl[] = "/tmp/shader_param_bxdf_XXXXXX";
-    char *tmp = mkdtemp(tmpl);
+    ScopedTempDir scratch("shader_param_bxdf");
+    const char *tmp = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmp != nullptr);
     if (!tmp)
         return 1;

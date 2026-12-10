@@ -1,0 +1,6 @@
+name = "Viewport"
+license = "LGPL-2.1"
+description = "A dark documentation theme: grouped sidebar, title search, copyable code blocks, figure strips and a home page with a hero, cards and a gallery."
+min_version = "0.146.0"
+tags = ["documentation", "dark", "docs"]
+features = ["sidebar", "search", "copy-code", "home-page"]

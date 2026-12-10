@@ -272,3 +272,15 @@ add_texture_system_test(TextureSystem_FamiliesByKind test_texture_system_familie
 
 # TextureSystem_OneChannelPixel (GitHub #297): a one-channel tiled texture's pixel lookup reads no more than its one sample per pixel
 add_texture_system_test(TextureSystem_OneChannelPixel test_texture_system_one_channel test_texture_system_one_channel.cpp ENABLED)
+
+# GitHub #122: a lookup on a point cloud that is still being written (bake3d() then texture3d() on one cloud).
+# One executable, a mode per entry: field, unbalanced and concurrent fail on the unfixed tree (loaded pins the new refusal of a store into a loaded cloud), balanced is the control.
+add_texture_system_test(PointCloud_WriteLookup_Field test_pointcloud_write_lookup test_pointcloud_write_lookup.cpp ENABLED field)
+foreach(_mode unbalanced balanced loaded concurrent)
+    string(SUBSTRING ${_mode} 0 1 _first)
+    string(TOUPPER ${_first} _first)
+    string(SUBSTRING ${_mode} 1 -1 _rest)
+    add_test(NAME PointCloud_WriteLookup_${_first}${_rest} COMMAND test_pointcloud_write_lookup ${_mode})
+    set_tests_properties(PointCloud_WriteLookup_${_first}${_rest} PROPERTIES TIMEOUT 120 LABELS "texture_tile;unit;pointcloud_write")
+endforeach()
+set_tests_properties(PointCloud_WriteLookup_Field PROPERTIES LABELS "texture_tile;unit;pointcloud_write")

@@ -1,0 +1,39 @@
+##RenderMan RIB
+# Baking to a 2D texture: pass 1 bakes a lit, textured sphere into a point cloud keyed on (s,t,0),
+# passes 2 and 3 render the cloud back onto a full-screen polygon
+FrameBegin 1
+  Format 320 240 1
+  ShadingRate 0.5
+  Display "bake2d_object.tif" "file" "rgb"
+  DisplayChannel "varying color BakeCol"
+  Projection "perspective" "fov" 30
+  Translate 0 0 5
+  WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.2]
+    LightSource "distantlight" 2 "intensity" [1] "from" [-1 1 -1] "to" [0 0 0]
+    Attribute "dice" "rasterorient" [0]
+    Attribute "cull" "backfacing" [0]
+    Attribute "cull" "hidden" [0]
+    Attribute "dice" "binary" [1]
+    Surface "pp_bake" "texturename" ["checkers.tif"] "pointcloudname" ["sphere.ptc"]
+    Rotate -90 1 0 0
+    Sphere 1 -1 1 360
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Display "2DBake.tif" "file" "rgb"
+  Format 512 512 1
+  PixelSamples 2 2
+  PixelFilter "gaussian" 2 2
+  ShadingInterpolation "smooth"
+  Projection "orthographic"
+  WorldBegin
+    Sides 2
+    AttributeBegin
+      Color [1 1 1]
+      Surface "read2dbm" "pointcloudname" ["sphere.ptc"] "bluramt" [0.3]
+      Translate 0 0 0.02
+      Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0] "st" [0 0  1 0  1 1  0 1]
+    AttributeEnd
+  WorldEnd
+FrameEnd

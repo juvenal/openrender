@@ -1,0 +1,61 @@
+##RenderMan RIB-Structure 1.0
+version 3.03
+# CSG sample: (cube intersected with a sphere) minus three cylinders, one per axis.
+# Hider: raytrace. Shaders: shipped plastic, ambientlight, distantlight (.rslo).
+# Each operand sets its own Color (SolidBegin scopes attributes). Each face shows its operand:
+#   red   = the cube's flat faces
+#   gold  = the sphere's rounded edges and corners
+#   blue  = the walls of the three bores (the cylinders' surfaces)
+Hider "raytrace"
+PixelSamples 4 4
+Format 640 480 1
+Display "csg-drilled-cube.tif" "file" "rgb"
+Projection "perspective" "fov" [35]
+Clipping 0.1 1000
+Translate 0 0 6
+Rotate -25 1 0 0
+Rotate 30 0 1 0
+WorldBegin
+  LightSource "ambientlight" 1 "intensity" [0.2]
+  LightSource "distantlight" 2 "intensity" [0.9] "from" [5 5 -5] "to" [0 0 0]
+  LightSource "distantlight" 3 "intensity" [0.3] "from" [-6 2 -2] "to" [0 0 0]
+  Surface "plastic" "float Ks" [0.4] "float roughness" [0.15]
+  SolidBegin "difference"
+    SolidBegin "intersection"
+      SolidBegin "primitive"
+        Color [0.85 0.3 0.25]
+        TransformBegin
+          Scale 2 2 2
+          Patch "bilinear" "P" [-0.5 -0.5 0.5 -0.5 -0.5 -0.5 0.5 -0.5 0.5 0.5 -0.5 -0.5]
+          Patch "bilinear" "P" [-0.5 -0.5 0.5 -0.5 0.5 0.5 -0.5 -0.5 -0.5 -0.5 0.5 -0.5]
+          Patch "bilinear" "P" [0.5 0.5 -0.5 -0.5 0.5 -0.5 0.5 0.5 0.5 -0.5 0.5 0.5]
+          Patch "bilinear" "P" [0.5 0.5 -0.5 0.5 0.5 0.5 0.5 -0.5 -0.5 0.5 -0.5 0.5]
+          Patch "bilinear" "P" [0.5 -0.5 0.5 0.5 0.5 0.5 -0.5 -0.5 0.5 -0.5 0.5 0.5]
+          Patch "bilinear" "P" [-0.5 0.5 -0.5 0.5 0.5 -0.5 -0.5 -0.5 -0.5 0.5 -0.5 -0.5]
+        TransformEnd
+      SolidEnd
+      SolidBegin "primitive"
+        Color [0.95 0.78 0.35]
+        Sphere 1.35 -1.35 1.35 360
+      SolidEnd
+    SolidEnd
+    SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
+      Cylinder 0.55 -1.5 1.5 360
+    SolidEnd
+    SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
+      TransformBegin
+        Rotate 90 0 1 0
+        Cylinder 0.55 -1.5 1.5 360
+      TransformEnd
+    SolidEnd
+    SolidBegin "primitive"
+      Color [0.3 0.5 0.95]
+      TransformBegin
+        Rotate 90 1 0 0
+        Cylinder 0.55 -1.5 1.5 360
+      TransformEnd
+    SolidEnd
+  SolidEnd
+WorldEnd

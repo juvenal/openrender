@@ -1,0 +1,74 @@
+##RenderMan RIB-Structure 1.0
+version 3.03
+# The killeroo (geometry/killeroo.rib, Catmull-Clark subdivision meshes) seen from the side,
+# with three copies of one closed 8-vertex cube cage in front of it:
+#   left:   no tags (the cage subdivides to a rounded blob)
+#   middle: "crease" on the top and bottom edge loops, sharpness 10 (a sharp-rimmed drum)
+#   right:  "corner" on all eight vertices, sharpness 10 (the corners stay pinned)
+# Meant for the raytrace hider. Needs GEOMETRIES to point at the repository's geometry/ directory.
+Hider "raytrace"
+Display "subdivision.tif" "file" "rgb"
+Format 640 480 1
+PixelSamples 2 2
+Projection "perspective" "fov" 30
+Translate 0 0 760
+Rotate -15 1 0 0
+Rotate -90 1 0 0
+Rotate 90 0 0 1
+Translate 0 50 90
+
+WorldBegin
+  LightSource "ambientlight" 1 "intensity" [0.15]
+  LightSource "distantlight" 2 "intensity" [0.85] "from" [300 250 400] "to" [0 0 0]
+  LightSource "distantlight" 3 "intensity" [0.3] "from" [200 -300 100] "to" [0 0 0]
+
+  # Floor
+  AttributeBegin
+    Color [0.5 0.5 0.5]
+    Surface "matte"
+    Polygon "P" [-1000 -1000 -141.5  1000 -1000 -141.5  1000 1000 -141.5  -1000 1000 -141.5]
+  AttributeEnd
+
+  # The killeroo
+  AttributeBegin
+    Color [0.85 0.8 0.7]
+    Surface "matte"
+    Geometry "killeroo"
+  AttributeEnd
+
+  Sides 2
+  Surface "plastic"
+
+  # Left: no tags
+  AttributeBegin
+    Translate 220 60 -116.5
+    Color [0.9 0.45 0.1]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      [] [] [] []
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+
+  # Middle: creases along the top and bottom edge loops
+  AttributeBegin
+    Translate 220 -50 -116.5
+    Color [0.2 0.6 0.3]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      ["crease" "crease"] [5 1  5 1] [1 5 7 0 1  3 4 6 2 3] [10 10]
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+
+  # Right: sharp corners on all eight vertices
+  AttributeBegin
+    Translate 220 -160 -116.5
+    Color [0.15 0.45 0.9]
+    SubdivisionMesh "catmull-clark" [4 4 4 4 4 4]
+      [0 2 3 1  4 6 7 5  5 1 3 4  2 0 7 6  6 4 3 2  1 5 7 0]
+      ["corner"] [8 1] [0 1 2 3 4 5 6 7] [10]
+      "P" [25 -25 -25  25 25 -25  25 -25 25  25 25 25
+           -25 25 25  -25 25 -25  -25 -25 25  -25 -25 -25]
+  AttributeEnd
+WorldEnd

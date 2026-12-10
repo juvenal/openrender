@@ -1,0 +1,82 @@
+##RenderMan RIB
+# Dispersion: a narrow, distant spotlight crosses a dielectric prism whose index runs from 1.4 (red) to 1.8 (blue); each of
+# the prism's two exit faces spreads its light into a spectrum on the floor. A second spotlight sends a caustic through a glass
+# sphere. Both objects are closed, with their normals pointing out of them. Each photon carries one wavelength (samplespectrum).
+FrameBegin 1
+  Hider "photon" "int emit" [2000000]
+  Option "hider" "int samplespectrum" [1]
+  Format 400 300 1
+  Projection "perspective" "fov" 32
+  Translate 0 -1 9
+  Rotate -28 1 0 0
+  WorldBegin
+    # a narrow spot through the prism, from far away so its rays are nearly parallel, and one onto the sphere
+    LightSource "spotlight" 1 "intensity" [150] "from" [-1.3 6 14] "to" [-1.3 1 0] "coneangle" [0.015] "conedeltaangle" [0.004]
+    LightSource "spotlight" 2 "intensity" [40] "from" [1.1 4 3.5] "to" [1.1 0.8 0.2] "coneangle" [0.2] "conedeltaangle" [0.03]
+    AttributeBegin
+      ReverseOrientation
+      Attribute "photon" "string causticmap" ["dispersion.cpm"]
+      Surface "matte"
+      Polygon "P" [-8 0 -6  8 0 -6  8 0 20  -8 0 20]
+    AttributeEnd
+    AttributeBegin
+      Attribute "photon" "string shadingmodel" ["dielectric"] "float[2] iorrange" [1.4 1.8]
+      Attribute "trace" "int maxspeculardepth" [8]
+      Surface "matte"
+      Translate -1.3 0 0
+      # a triangular glass prism 2 high: its five faces wound so that the normals point out of it
+      PointsPolygons [3 3 4 4 4] [2 1 0  4 5 3  1 4 3 0  2 5 4 1  0 3 5 2]
+        "P" [-0.6 0 0.5  0.6 0 0.5  0 0 -0.55
+             -0.6 2 0.5  0.6 2 0.5  0 2 -0.55]
+    AttributeEnd
+    AttributeBegin
+      Attribute "photon" "string shadingmodel" ["glass"]
+      Attribute "trace" "int maxspeculardepth" [8]
+      Surface "matte"
+      Translate 1.1 0.8 0.2
+      Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Hider "raytrace"
+  Format 400 300 1
+  PixelSamples 4 4
+  Display "GI_dispersion.tif" "file" "rgb"
+  Projection "perspective" "fov" 32
+  Translate 0 -1 9
+  Rotate -28 1 0 0
+  WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.08]
+    # a dim fill from the camera side, beauty pass only, so the glass objects read
+    LightSource "pointlight" 4 "intensity" [40] "from" [-2 5 -6]
+    # a narrow spot through the prism, from far away so its rays are nearly parallel, and one onto the sphere
+    LightSource "shadowspot" 2 "intensity" [150] "from" [-1.3 6 14] "to" [-1.3 1 0] "coneangle" [0.015] "conedeltaangle" [0.004] "shadowname" ["raytrace"]
+    LightSource "shadowspot" 3 "intensity" [40] "from" [1.1 4 3.5] "to" [1.1 0.8 0.2] "coneangle" [0.2] "conedeltaangle" [0.03] "shadowname" ["raytrace"]
+    Attribute "visibility" "int specular" [1]
+    Attribute "visibility" "int transmission" [1]
+    AttributeBegin
+      ReverseOrientation
+      Surface "caustic_floor" "causticmap" ["dispersion.cpm"] "freq" [0]
+      Polygon "P" [-8 0 -6  8 0 -6  8 0 20  -8 0 20] "st" [0 0  1 0  1 1  0 1]
+    AttributeEnd
+    AttributeBegin
+      Color [0.6 0.6 0.65]
+      Surface "matte"
+      Polygon "P" [-8 0 20  8 0 20  8 8 20  -8 8 20]
+    AttributeEnd
+    AttributeBegin
+      Surface "glass"
+      Translate -1.3 0 0
+      # a triangular glass prism 2 high: its five faces wound so that the normals point out of it
+      PointsPolygons [3 3 4 4 4] [2 1 0  4 5 3  1 4 3 0  2 5 4 1  0 3 5 2]
+        "P" [-0.6 0 0.5  0.6 0 0.5  0 0 -0.55
+             -0.6 2 0.5  0.6 2 0.5  0 2 -0.55]
+    AttributeEnd
+    AttributeBegin
+      Surface "glass"
+      Translate 1.1 0.8 0.2
+      Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+  WorldEnd
+FrameEnd

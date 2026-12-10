@@ -20,6 +20,7 @@
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -107,8 +108,8 @@ static std::string linesWith(const std::string &text, const std::string &prefix)
 static void test_format(const char *oshaderBin, const char *orenderBin, const char *displaysDir, const std::string &format) {
     printf("GitHub #192: non-constant string defaults under %s\n", format.c_str());
 
-    char tmplBuf[] = "/tmp/shading_parity_strdef_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_strdef");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;
@@ -167,8 +168,8 @@ static void test_format(const char *oshaderBin, const char *orenderBin, const ch
 static void test_lifetime(const char *oshaderBin, const char *orenderBin, const char *displaysDir, const std::string &format) {
     printf("GitHub #192: computed defaults survive later statements under %s\n", format.c_str());
 
-    char tmplBuf[] = "/tmp/shading_parity_strlife_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_strlife");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;

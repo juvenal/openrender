@@ -1,0 +1,7 @@
+<div class="table-wrap"><table{{ range $k, $v := .Attributes }} {{ $k }}="{{ $v }}"{{ end }}>
+{{ range .THead }}<tr>{{ range . }}<th{{ with .Alignment }} style="text-align: {{ . }}"{{ end }}>{{ .Text }}</th>{{ end }}</tr>
+{{ end -}}
+{{ range .TBody }}<tr>{{ range . }}<td{{ with .Alignment }} style="text-align: {{ . }}"{{ end }}>{{ .Text }}</td>{{ end }}</tr>
+{{ end -}}
+</table></div>
+{{- /* the wrapper scrolls a wide table instead of the page */ -}}

@@ -40,6 +40,7 @@
 #include "riHooks.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -189,8 +190,8 @@ static void parseIntoWriter(const std::string &rib, const std::string &out) {
 }
 
 static void roundtrip() {
-    char tmpl[] = "/tmp/cell_option_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("cell_option");
+    const std::string dir = scratch.path();
     const std::string declared = dir + "/declared.rib", inlined = dir + "/inline.rib", written = dir + "/written.rib", writtenInline = dir + "/written-inline.rib",
                       again = dir + "/again.rib";
     // no world block: RiEnd in an open one is refused ("Bad scope")

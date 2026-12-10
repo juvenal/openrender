@@ -50,6 +50,7 @@
 #include "ri.h"
 #include "ri/render/photonMap.h"
 #include "ri/render/renderer.h"
+#include "../../support/scopedTempDir.h"
 
 ///////////////////////////////////////////////////////////////////////
 // The watched-delete hook: atomics and preallocated storage only
@@ -292,8 +293,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s two-frame|objectdef|objectdef-holds\n", argv[0]);
         return 2;
     }
-    char tmpl[] = "/tmp/photon_map_sessions_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("photon_map_sessions");
+    const std::string dir = scratch.path();
     const std::string which = argv[1];
     if (which == "two-frame")
         twoFrame(dir);

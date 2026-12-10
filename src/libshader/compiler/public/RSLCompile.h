@@ -27,8 +27,8 @@
 #include "orplugin.h" /* OR_ABI_VERSION, OrStatus, OR_DECLARE_HANDLE, OR_EXTERN_C_*, OR_VISIBLE */
 
 /*
- * Version history of the openRender shader compiler C API (the single source; the developer guide and the site page
- * quote it, and Compiler_DocPaths compares them):
+ * Version history of the openRender shader compiler C API (the single source; the developer guide quotes it,
+ * and Compiler_DocPaths compares them):
  *
  *   | Version | Change                                                                                               |
  *   |---------|------------------------------------------------------------------------------------------------------|

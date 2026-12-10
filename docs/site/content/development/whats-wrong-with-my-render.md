@@ -1,36 +1,27 @@
 ---
-title: "FAQ: What's Wrong With My Render"
-date: 2025-12-10
+title: "What's wrong with my render?"
 ---
 
-# FAQ: What's Wrong With My Render
+## Cracks in texture-displaced surfaces
 
-## Displacements from textures
+A surface displaced by a texture map can show cracks: small pinholes through which the background shows, along the edges where one grid meets the next. Each grid filters the texture over a footprint worked out from its own micropolygon size, and neighbouring grids are often diced at different rates. Where they meet, the same edge point reads slightly different texture values from the two sides, is displaced by different amounts, and the surface pulls apart.
 
-If you use a texture-map to displace the surface, you may find that grid cracks appear - small pinholes in the surface. This happens because the filter size chosen for adjacent grids may differ slightly, resulting in slightly different displacements which pull the surface edges apart.
+Two remedies, which can be combined:
 
-Eg.
+- Turn on binary dicing, which rounds the number of divisions of every grid up to a power of two, so that neighbouring grids are diced alike more often:
 
-![Texture displacement causing patch cracks](/openrender/static/images/TexDisplacePatchCrack.jpg)
+  ```
+  Attribute "dice" "binary" [1]
+  ```
 
-**What can you do?**
+- Look the texture up with a footprint of your own, using the form of `texture()` that takes the four corners of the area to filter. The footprint then no longer depends on the grid: every grid filters the same small area around a shared point. More samples smooth the lookup within that small area. From the displacement shader `texdisplace.sl`:
 
-Turn on binary dicing, using
-
-`Attribute "dice" "binary" 1`
-
-Turn off the filtering on the texture lookup, by replacing your `texture(name,s,t)` with the following code:
-
-```
-   #define NUMPIXELS 1024
-   #define SINGLEPIX (1/NUMPIXELS)
-   P += amt*texture(texname,s,t, s+ SINGLEPIX,t, s,t+ SINGLEPIX, s+ SINGLEPIX,t+ SINGLEPIX)*normalize(N);
-```
-
-Additionally, you should try increasing the number of texture samples, ie.
-
-```
-   #define NUMPIXELS 1024
-   #define SINGLEPIX (1/NUMPIXELS)
-   P += amt*texture(texname,s,t, s+ SINGLEPIX,t, s,t+ SINGLEPIX, s+ SINGLEPIX,t+ SINGLEPIX,"samples",16)*normalize(N);
-```
+  ```
+  #define NUMPIXELS 1024
+  #define SINGLEPIX (1/NUMPIXELS)
+  ...
+  h = float texture(texname, s, t, s+SINGLEPIX, t, s, t+SINGLEPIX, s+SINGLEPIX, t+SINGLEPIX,
+                    "samples", 16);
+  P += amt * h * normalize(N);
+  N = calculatenormal(P);
+  ```

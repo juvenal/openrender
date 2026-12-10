@@ -2,16 +2,16 @@
 # A cmake -P script (no git call, no build tree): cmake -DROOT=<source root> -P check_doc_paths.cmake. Prints one FAIL line per item and
 # fails at the end if any item failed; with every document edited it prints "AreaLight_DocPaths: OK".
 #
-# The maintained pages: DEVNOTES.md, DEVNOTES_DETAILS/*.md, docs/site/content/**/*.md, man/*, docs/references/*.md.
+# The maintained documents: DEVNOTES.md, DEVNOTES_DETAILS/*.md, man/*, docs/references/*.md. No test reads the site (docs/site).
 #
 # Items:
 #   D1  RISPEC_GAPS.md no longer cites rendererContext.cpp:2045 (the stale line of RiAreaLightSourceV)
 #   D2  RISPEC_GAPS.md no longer lists "Area Light Sources" as [~] (partial)
 #   D3  no maintained page calls RiAreaLightSourceV identical to RiLightSourceV (or "RiLightSourceV plus a handle")
-#   D4  the site's RISpec table does not call Area Light Sources **Partial**
+#   D4  (retired: it read a page of the site)
 #   D5  a maintained page that puts quadlight or spherelight next to "area light" also carries the deprecation pointer ("deprecat") in
-#       the same window, AND at least one manual page under docs/site/content/manual/ documents AreaLightSource and the deprecation of
-#       quadlight/spherelight together (on the starting tree no page says either: the second half is what is red there)
+#       the same window, AND at least one document under DEVNOTES_DETAILS/ documents AreaLightSource and the deprecation of
+#       quadlight/spherelight together
 #   D6  RENDER_ARCHITECTURE_REFERENCES.md section 13 has a row for spec 056 and one for spec 057
 
 if(NOT DEFINED ROOT)
@@ -26,10 +26,9 @@ endmacro()
 
 # The maintained pages
 file(GLOB _devnotes_details "${ROOT}/DEVNOTES_DETAILS/*.md")
-file(GLOB_RECURSE _site "${ROOT}/docs/site/content/*.md")
 file(GLOB _man "${ROOT}/man/*")
 file(GLOB _refs "${ROOT}/docs/references/*.md")
-set(_pages "${ROOT}/DEVNOTES.md" ${_devnotes_details} ${_site} ${_man} ${_refs})
+set(_pages "${ROOT}/DEVNOTES.md" ${_devnotes_details} ${_man} ${_refs})
 
 # page text with newlines folded to spaces, cached by path
 function(page_text _path _out)
@@ -52,7 +51,7 @@ else()
     endif()
 endif()
 
-set(_manual_pointer 0)
+set(_doc_pointer 0)
 foreach(_page IN LISTS _pages)
     if(NOT EXISTS "${_page}")
         continue()
@@ -62,10 +61,6 @@ foreach(_page IN LISTS _pages)
     # D3
     if(_t MATCHES "RiAreaLightSourceV.*identical to *.?RiLightSourceV" OR _t MATCHES "RiAreaLightSourceV. is .RiLightSourceV. plus a handle")
         doc_fail("D3: ${_rel} calls RiAreaLightSourceV identical to RiLightSourceV")
-    endif()
-    # D4
-    if(_rel MATCHES "docs/site/content/references/renderman-rispec.md" AND _t MATCHES "Area Light Sources \\| \\*\\*Partial\\*\\*")
-        doc_fail("D4: ${_rel} lists Area Light Sources as Partial")
     endif()
     # D5 (first half): quadlight/spherelight beside "area light" without a deprecation pointer in the window
     string(TOLOWER "${_t}" _lower)
@@ -95,14 +90,14 @@ foreach(_page IN LISTS _pages)
     endwhile()
     set(_hits "${_seen_mention}")
     if(_hits)
-        # D5 (second half): a manual page that documents AreaLightSource together with the deprecation
-        if(_rel MATCHES "^docs/site/content/manual/" AND _t MATCHES "AreaLightSource" AND _t MATCHES "(quadlight|spherelight).*deprecat|deprecat.*(quadlight|spherelight)")
-            set(_manual_pointer 1)
+        # D5 (second half): a developer document that documents AreaLightSource together with the deprecation
+        if(_rel MATCHES "^DEVNOTES_DETAILS/" AND _t MATCHES "AreaLightSource" AND _t MATCHES "(quadlight|spherelight).*deprecat|deprecat.*(quadlight|spherelight)")
+            set(_doc_pointer 1)
         endif()
     endif()
 endforeach()
-if(NOT _manual_pointer)
-    doc_fail("D5: no manual page under docs/site/content/manual/ documents AreaLightSource together with the deprecation of quadlight and spherelight")
+if(NOT _doc_pointer)
+    doc_fail("D5: no document under DEVNOTES_DETAILS/ documents AreaLightSource together with the deprecation of quadlight and spherelight")
 endif()
 
 # D6

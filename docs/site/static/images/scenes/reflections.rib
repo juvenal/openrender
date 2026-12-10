@@ -1,0 +1,38 @@
+##RenderMan RIB
+# Ray-traced reflections: environment("raytrace") through the mirror shader, sharp to blurred
+FrameBegin 1
+  Hider "raytrace"
+  Format 480 240 1
+  PixelSamples 3 3
+  Display "RaytraceReflections.tif" "file" "rgb"
+  Projection "perspective" "fov" 30
+  Translate 0 -0.8 7
+  Rotate -15 1 0 0
+  WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.15]
+    LightSource "distantlight" 2 "intensity" [0.9] "from" [1 3 -2] "to" [0 0 0]
+    Attribute "visibility" "int specular" [1]
+    AttributeBegin
+      ReverseOrientation
+      Color [0.9 0.9 0.9]
+      Surface "paintedplastic" "texturename" ["checkers.tif"]
+      Polygon "P" [-6 0 -4  6 0 -4  6 0 8  -6 0 8] "st" [0 0  1 0  1 1  0 1]
+    AttributeEnd
+    Color [0.9 0.9 0.9]
+    AttributeBegin
+      Translate -2.1 0.9 0
+      Surface "mirror" "blur" [0] "samples" [1]
+      Sphere 0.9 -0.9 0.9 360
+    AttributeEnd
+    AttributeBegin
+      Translate 0 0.9 0
+      Surface "mirror" "blur" [0.05] "samples" [8]
+      Sphere 0.9 -0.9 0.9 360
+    AttributeEnd
+    AttributeBegin
+      Translate 2.1 0.9 0
+      Surface "mirror" "blur" [0.15] "samples" [16]
+      Sphere 0.9 -0.9 0.9 360
+    AttributeEnd
+  WorldEnd
+FrameEnd

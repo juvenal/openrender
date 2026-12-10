@@ -1,0 +1,45 @@
+##RenderMan RIB
+# Soft ray-traced shadows from softdistant.sl (compile it with oshader first). The scene of the Raytraced Shadows tutorial,
+# with a shadow cone of 0.1 radians: frame 1 traces one shadow ray per shaded point, frame 2 traces 64.
+FrameBegin 1
+  Format 400 300 1
+  Display "soft-shadow-1-sample.tif" "file" "rgb"
+  Projection "perspective" "fov" 45
+  PixelSamples 2 2
+  PixelFilter "catmull-rom" 3 3
+  Translate 0 0 10
+  Rotate 80 1 0 0
+  Rotate 80 0 0 1
+  WorldBegin
+    LightSource "softdistant" 1 "point from" [0 0 0] "point to" [0 0 1] "float intensity" [0.6] "float blur" [0.1] "float samples" [1]
+    LightSource "ambientlight" 2 "float intensity" [0.2]
+    Surface "matte"
+    Polygon "P" [-5 -5 1  5 -5 1  5 5 1  -5 5 1]
+    Translate 0 0 -1
+    Rotate 40 -1 -1 -1
+    Scale 2 2 2
+    Attribute "visibility" "int transmission" [1]
+    Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Format 400 300 1
+  Display "soft-shadow-64-samples.tif" "file" "rgb"
+  Projection "perspective" "fov" 45
+  PixelSamples 2 2
+  PixelFilter "catmull-rom" 3 3
+  Translate 0 0 10
+  Rotate 80 1 0 0
+  Rotate 80 0 0 1
+  WorldBegin
+    LightSource "softdistant" 1 "point from" [0 0 0] "point to" [0 0 1] "float intensity" [0.6] "float blur" [0.1] "float samples" [64]
+    LightSource "ambientlight" 2 "float intensity" [0.2]
+    Surface "matte"
+    Polygon "P" [-5 -5 1  5 -5 1  5 5 1  -5 5 1]
+    Translate 0 0 -1
+    Rotate 40 -1 -1 -1
+    Scale 2 2 2
+    Attribute "visibility" "int transmission" [1]
+    Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+  WorldEnd
+FrameEnd

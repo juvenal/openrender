@@ -1,34 +1,186 @@
 ---
-title: "Area Lights"
-date: 2026-11-21
+title: "Area lights"
+aliases:
+  - /manual/reference/hardcoded-shaders/
 ---
 
-# Area Lights
+An area light is a light source bound to real geometry. `AreaLightSource` makes every primitive declared after it, in the same attribute block, the light's emitter. The light shader runs once per sample point on that geometry, so receivers get soft shadows with an umbra and a penumbra.
 
-`AreaLightSource` makes the geometry written inside its attribute block the light's emitter. The light shader runs once for
-every sample, on a point chosen uniformly by area over that geometry, and openRender averages the samples: a quad, a sphere
-or a mesh gives a soft shadow with an umbra and a penumbra, and the light looks like the object it is made of.
+Area lights work on the reyes, zbuffer and raytrace hiders, with `.rslo` and `.slo` shaders. A render is identical at any thread count.
 
-## A first scene
+## Binding a light to geometry
 
-```rib
+```
+AttributeBegin
+    Attribute "arealight" "int samples" [16]
+    AreaLightSource "arealight" 1 "float intensity" [3]
+    Surface "constant"
+    Polygon "P" [-1.5 3 -1.5  1.5 3 -1.5  1.5 3 1.5  -1.5 3 1.5]
+AttributeEnd
+Illuminate 1 1
+```
+
+- The light is on inside its own block, like a `LightSource`. After `AttributeEnd` it is off again: turn it on for the rest of the scene with `Illuminate`, which switches a bound light as it switches any other.
+- Every primitive created while the binding is in force emits: top-level geometry, what a procedural or a delayed archive expands to, and the leaves of an `ObjectInstance`.
+- Nested blocks inherit the binding. `AttributeEnd` and `AreaLightSource "null"` end it. A statement that fails (a missing shader, or one that is not a light) also ends it: the geometry after it is ordinary.
+- The emitter is ordinary geometry. The camera sees it with its own `Surface`, and openRender adds no radiance to it: a quad under the `constant` shader is bright only because that shader makes it so. The emitter receives no light from its own light, but every other light still lights it. It never shadows its own light.
+- `AreaLightSource` before `WorldBegin` makes a light that is not bound to anything, with a warning.
+- A light with no emitting geometry in its block warns once and lights nothing. It does not fall back to a point light.
+
+## The arealight shader
+
+The shipped `arealight` shader has two parameters:
+
+| Parameter | Type | Default |
+|---|---|---|
+| `intensity` | float | 1 |
+| `lightcolor` | color | 1 |
+
+```
+light
+arealight (float intensity = 1;
+           color lightcolor = 1) {
+
+    N = normalize(N);
+
+    illuminate (P, N, PI/2) {
+        Cl = intensity * lightcolor * (N.normalize(L))/(L.L);
+    }
+}
+```
+
+For each sample, the renderer picks a point uniformly by area over the light's emitters and runs the shader once, with `P`, `N`, `Ng`, `dPdu`, `dPdv`, `u`, `v`, `s` and `t` set to that point's values. `N` is the emitter's own normal, with `Orientation` applied. Every other global is the lit point's: `Ps` is the point being lit. The derivatives `Du` and `Dv` of these values are 0. The renderer then scales `Cl` by `V / (n p)`, where `V` is 1 if the sample point sees the lit point and 0 if not, `n` is the sample count and `p` is 1 over the emitters' total area. The renderer adds no emitter cosine and no 1/r² falloff: the shader computes both. Any light shader can be bound this way, and it needs nothing special: its `P` and `N` are already the sampled point's, so it does not have to build an axis of its own.
+
+With the shipped shader, the light a point receives is `intensity` times the integral, over the emitters, of the cosine at the emitter times the cosine at the lit point over r². Two consequences:
+
+- The light emits only into the side its normal points to. `Orientation` and `ReverseOrientation` flip that side.
+- `intensity` is per unit area, and the area is not divided out: a larger emitter gives proportionally more light. To match a light of a given total power, divide its intensity by the emitter's area.
+
+The light is sampled on the surface as modelled: a displacement shader on the emitter does not move its sample points.
+
+## Shadows
+
+Only objects with the transmission visibility flag shadow an area light:
+
+```
+Attribute "visibility" "int transmission" [1]
+```
+
+This is the same flag that `transmission()`, `visibility()` and ray-traced `shadow()` read. An object without it, or with `transmission` 0, lets the light through, so a scene written without area lights casts the same shadows as before.
+
+- The shadow test is one ray per sample, and the answer is yes or no. A volume shader along the ray does not attenuate it.
+- The light's own emitters never block its samples. They are recognised by the light they belong to, so this holds at grazing angles and on curved emitters.
+- Points and curves inside the light's block do not emit, but they are recognised the same way, so they never block their own light. Outside the block, flagged points and curves cast shadows from it on every hider.
+- An implicit surface or a DSO primitive inside the light's block is not an emitter and is not excluded that way: with the transmission flag, it can shadow its own light.
+
+## Sample count and mode
+
+The same two controls exist at three levels: the scene (`Option`), the light (the `Attribute` in force at its `AreaLightSource`), and the receiving object (its own `Attribute`).
+
+```
+Option "arealight" "int samples" [16]
+Option "arealight" "string mode" ["full"]
+Attribute "arealight" "int samples" [64]
+Attribute "arealight" "string mode" ["fast"]
+```
+
+| Control | Values | Default |
+|---|---|---|
+| `samples` | an integer, at least 1 | 16 |
+| `mode` | `full`, `fast`, `off` | `full` |
+
+- Each control is taken from the most specific level that sets it: object, then light, then scene. `samples` and `mode` are resolved separately.
+- `off` at any level wins: the light contributes nothing to that receiver.
+- `fast` uses a quarter of the samples, rounded up, and at least 1. Each of those samples still has its own shadow ray.
+- The cost grows linearly with the sample count: each sample runs the shader once and traces one shadow ray.
+- A `samples` value below 1 or an unknown mode is a `CODE_RANGE` error, and an unknown name is a `CODE_BADTOKEN` error. The previous setting is kept.
+- A light-level setting must come before `AreaLightSource` in its block.
+- When a scene is written back out as RIB, both controls are written. A shader reads them back with `attribute("arealight:samples", ...)`, `attribute("arealight:mode", ...)` and the same names in `option()`. An attribute that was never set is not found.
+
+## Which primitives can emit
+
+| Primitive | How it is sampled |
+|---|---|
+| Polygons and polygon meshes | exactly: triangles, and planar quads |
+| Sphere, disk, cylinder, cone | exactly, partial sweeps included, when the transform is a rotation, a translation and one uniform scale |
+| Paraboloid, hyperboloid, torus, or a quadric under any other transform | a table of 20 by 20 flat cells of the surface, which holds a little less area than the true surface (about 1.4 % less on a torus) |
+| Bilinear patches | exactly when planar, otherwise the 20 by 20 table |
+| NURBS patches | the 20 by 20 table |
+| Bicubic patches, patch meshes, subdivision surfaces | a table of 8 by 8 cells per patch or face, a little low in area on strongly curved patches |
+| Blobbies | through the polygon mesh made from them |
+
+A trimmed surface emits only where the trim keeps it: every sample point is tested against the trim. Its area is approximate along the trim edge, and a surface with nothing left after the trim emits nothing, with a warning.
+
+Points, curves, implicit surfaces and DSO primitives cannot emit: they stay ordinary geometry, and the light reports once how many it skipped. A CSG leaf emits from the whole leaf, not only from its part of the solid, with a warning.
+
+## Photons and motion
+
+A photon pass (`Hider "photon"`) emits each photon of a bound light from a point on its emitters, so caustic and global photon maps see the light's real shape.
+
+An emitter inside `MotionBegin` is sampled at the shading point's time. A frame with motion is shaded at 17 times across the shutter on the reyes and raytrace hiders, and each pixel sample reads the shading at its own time, so a moving emitter blurs on both, even on a receiver that does not move. The zbuffer hider shades at shutter open only, so there a moving emitter acts in its shutter-open position. With `Option "shadingrate" "string camerahits" ["hits"]` the reyes hider also shades a receiver that does not move at shutter open only.
+
+## Sample image
+
+{{< figs >}}
+{{< fig src="images/arealights.png" caption="A square area light above a red sphere, a blue cylinder and a small yellow sphere, casting soft shadows on a grey floor" >}}
+{{< /figs >}}
+
+## Recreate this image
+
+The scene uses the raytrace hider and the shipped `arealight`, `ambientlight`, `constant` and `matte` shaders, so there is nothing to compile.
+
+The scene, `arealights.rib`:
+
+```
+##RenderMan RIB-Structure 1.0
+version 3.03
+# Area lights: a 3 x 3 quad emitter above three objects on a floor.
+# Made for the raytrace hider and the default shader format (.rslo).
+# The emitter is the quad itself, bound by AreaLightSource; the three
+# objects carry the transmission flag, so they cast soft shadows.
 Hider "raytrace"
+PixelSamples 3 3
+Display "arealights.tif" "file" "rgb"
 Projection "perspective" "fov" 40
+Format 640 480 1
+Clipping 0.1 1000
 Translate 0 0 12
 WorldBegin
+    LightSource "ambientlight" 1 "float intensity" [0.05]
     AttributeBegin
         Attribute "arealight" "int samples" [16]
-        AreaLightSource "arealight" 1 "float intensity" [50]
+        AreaLightSource "arealight" 2 "float intensity" [3]
+        Color [1 1 1]
         Surface "constant"
-        Polygon "P" [3 5 -2  5 5 -2  5 7 -2  3 7 -2]    # the emitter: a quad that emits into the side its normal faces
+        Polygon "P" [-1.5 3 -1.5  1.5 3 -1.5  1.5 3 1.5  -1.5 3 1.5]
     AttributeEnd
-    Illuminate 1 1                                       # a light made in a block is off after it: switch it on
+    Illuminate 2 1
     AttributeBegin
-        Attribute "visibility" "int transmission" [1]   # only objects flagged like this cast area-light shadows
+        Attribute "visibility" "int transmission" [1]
+        Color [0.7 0.2 0.15]
         Surface "matte"
+        Translate -1.8 -2 0.5
         Sphere 1 -1 1 360
     AttributeEnd
     AttributeBegin
+        Attribute "visibility" "int transmission" [1]
+        Color [0.2 0.35 0.7]
+        Surface "matte"
+        Translate 1.7 -2 -0.2
+        Rotate -90 1 0 0
+        Cylinder 0.6 -1 1 360
+        Disk 1 0.6 360
+        Disk -1 0.6 360
+    AttributeEnd
+    AttributeBegin
+        Attribute "visibility" "int transmission" [1]
+        Color [0.7 0.6 0.2]
+        Surface "matte"
+        Translate 0.2 -2.5 -2
+        Sphere 0.5 -0.5 0.5 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.7 0.7 0.7]
         Surface "matte"
         Translate 0 -3 0
         Rotate -90 1 0 0
@@ -37,114 +189,28 @@ WorldBegin
 WorldEnd
 ```
 
-The sphere casts a soft shadow on the disk, on the `reyes`, `zbuffer` and `raytrace` hiders, with the interpreter and with the
-JIT. With no `AreaLightSource` in a scene nothing changes: every image is byte-identical to what it was.
+Save the scene in an empty folder. From that folder, with `R` set to the root of a built openRender checkout, render it:
 
-## What binds to the light
-
-- `AreaLightSource name handle ...` makes a light and binds every primitive created while it is current. That includes
-  top-level geometry, what a procedural or a delayed archive expands to, the leaves of an `ObjectInstance` and the leaves of a
-  solid (a CSG leaf emits whole, without its solid's region).
-- The binding is a property of the attribute block. `AttributeBegin` inherits it, `AttributeEnd` clears it, and
-  `AreaLightSource "null"` clears it inside the block. A statement that fails closes the scope: nothing after it is bound.
-- Every primitive stays ordinary geometry. The camera sees the emitter, and its pixels are exactly what its own `Surface`
-  shader produces: openRender adds no radiance to a visible emitter, so a `"constant"` quad is only a bright quad if you make it
-  one. A bound light does not light its own emitter primitives, which still receive every other light.
-- A light with no emitting geometry (an empty block, or only kinds that cannot emit) contributes nothing, and the renderer says
-  so once. It does not fall back to a point light.
-- `Illuminate handle 0|1` switches a bound light as it switches any light.
-
-## The estimator and the shipped shader
-
-For each lit point the light shader runs `n` times, each time with the globals of a sampled emitter point: `P`, `N` (the emitter's
-own normal, honouring `Orientation`), `Ng`, `dPdu`, `dPdv`, `u`, `v`, `s`, `t`, and `Ps` the point being lit. Derivatives of
-these globals (`Du`, `Dv`) are zero. Whatever the shader returns in `Cl` is weighted by `V / (n * p_A)`: `V` is 1 if the sample
-point sees the lit point and 0 otherwise, `n` the sample count and `p_A` the density of the draw by area (1 over the emitters'
-total area). The renderer adds nothing else: the emitter's cosine and the falloff with distance belong to the shader.
-
-The shipped `arealight` shader computes `Cl = intensity * lightcolor * (N . normalize(L)) / (L . L)` inside
-`illuminate(P, N, PI/2)`, so the light emits into the side of its normal only, and the result is
-`intensity * integral of cos(emitter) cos(receiver) / r^2 dA` over the emitters: `intensity` is a quantity per unit area of the
-emitter, and the area of the emitter is not divided out. To match a light of a given area, divide its intensity by that area.
-
-A light shader of your own needs nothing special. A shader that reads `P` and `N` as the light's own surface point gets the sampled
-point's; the `N` workaround of the older area-light shaders (writing the axis into `N` before `illuminate()`) is not needed.
-
-## Controls
-
-```rib
-Option    "arealight" "int samples" [16] "string mode" ["full"]     # the scene
-Attribute "arealight" "int samples" [64] "string mode" ["fast"]     # the light and the objects
+```
+R=/path/to/openrender
+export SHADERS=".:$R/build/shaders"
+export DISPLAYS="$R/build/src/display/file"
+$R/build/src/orender/orender arealights.rib
 ```
 
-- `samples` is a positive integer, 16 by default. At 16 samples the soft-shadow noise is a little above that of the older,
-  deprecated `quadlight` form; 32 samples is close to it and 64 is below it. The cost is linear.
-- `mode` is `full` (the default), `fast` (`max(1, ceil(samples / 4))` samples, each with its occlusion ray) or `off`.
-- Three levels, the most specific first: `Attribute "arealight"` in force on the **object being lit**, the attribute in force at
-  the **`AreaLightSource` statement** (the light), and the `Option`. `samples` and `mode` resolve separately, each from the first
-  level that sets it. `off` at any level turns the light off for that receiver.
-- An unknown name, a `samples` below 1 or an unknown `mode` is an error (`CODE_BADTOKEN` or `CODE_RANGE`, one message), and the
-  setting is left as it was. The controls survive RIB output (`ribOut`) and read back through `attribute()` and `option()` as `"arealight:samples"` and `"arealight:mode"`.
+The image is written to `arealights.tif` in that folder.
 
-## Shadows
+## Replacing quadlight and spherelight
 
-An object blocks a bound area light's samples only if it carries `Attribute "visibility" "int transmission" [1]`, the same flag
-`transmission()`, `visibility()` and ray-traced `shadow()` use everywhere else. `transmission` 0 is the opt-out. Nothing else is
-needed, and nothing in a scene that was written without area lights changes. The emitters of the light never block their own
-samples (the exclusion is by the light's identity, so it holds at grazing angles and on curved emitters). A primitive of a kind
-that cannot emit, inside the block, is not one of the light's emitters and is not excluded by identity. (Points and curves are intersected by the raytrace
-hider like any other primitive since GitHub #195: a flagged one blocks the light's samples, and one inside the block is excluded from its own light by identity, as an emitter is.)
+The `quadlight` and `spherelight` shaders are deprecated. They stay for existing scenes. As with a bound area light, only objects that carry the `transmission` flag (see above) block their light; before GitHub #169 they cast no shadows at all, so a scene that sets the flag now renders with shadows it did not have.
 
-The shadow test is a binary probe: there is no attenuation by a volume shader along the sample ray.
+- A deprecated `quadlight` becomes a `Polygon` with the same four corners under `AreaLightSource "arealight"`. Give `arealight` the quadlight's intensity divided by the quad's area: for a 2 by 2 quad, an intensity of 200 becomes 50. The deprecated shader takes the emitter cosine at the quad's centre, `arealight` at each sample point, so the two differ slightly: on the quad scene `examples/rib/tests/arealight-quadlight-agree-old-raytrace.rib` and its `-new-` counterpart, the two renders differ by about 4.5 of 255 on an 8 by 8 block average.
+- A deprecated `spherelight` becomes a `Sphere` under `AreaLightSource "arealight"`, but the two are different lights. The deprecated shader radiates the same way in every direction from every point of its sphere, the far side included. A sphere bound as an emitter radiates only from the points that face the lit point. Expect a different falloff.
 
-## Which primitives emit
+The C++ lights that used to stand behind these two names are gone; a scene that names `quadlight` or `spherelight` now loads the deprecated shaders.
 
-- Polygons, polygon meshes and subdivision surfaces: exact (a planar quad is sampled exactly; a subdivision surface through its
-  limit patches).
-- The quadrics: a sphere, disk, cylinder and cone, including partial sweeps and z limits, exactly, as long as the transform is a
-  rotation, translation and one uniform scale; a paraboloid, hyperboloid, torus, or any quadric under a non-uniform scale or a
-  skew, through a finer tessellated table (20 by 20 cells per surface: about 1.4 % less area than the true surface on a torus).
-- Bilinear and bicubic patches, patch meshes and NURBS patches. A planar bilinear patch is exact; a bicubic patch (and every
-  face of a subdivision surface that is a bicubic patch) uses a coarser 8 by 8 table, which measured 0.5 to 0.8 % low in area on
-  strongly curved patches. A trimmed patch is sampled where
-  the trim keeps the surface: every drawn point is tested against the trim, so none is emitted from a trimmed-away part, and the
-  emitter's area is approximate along the trim edge.
-- Blobbies emit, through the polygon mesh `Blobby` derives from them.
-- Points, curves, implicit surfaces and shader operands (DSOs) cannot emit. They stay ordinary geometry, and the renderer reports
-  once per light how many were seen.
+## Known limitations
 
-Displacement is not applied to an emitter: the light is sampled on the undisplaced surface. A photon pass (`Hider "photon"`)
-emits from points on a bound light's emitters; the photon map is a rough estimate and is not compared between hiders.
+- Network rendering (`-P`) was not extended to bound lights.
 
-## Moving from `quadlight` and `spherelight`
-
-`quadlight.sl` and `spherelight.sl` are deprecated in favour of `AreaLightSource` plus geometry. They stay in the shader library and
-their output is unchanged.
-
-- **`quadlight`** (deprecated): write the quad as a polygon under `AreaLightSource "arealight"` and give it the old intensity divided by the
-  quad's area (a 2 by 2 quad: intensity 200 becomes 50). The two forms take the emitter's cosine in slightly different places
-  (the deprecated `quadlight` at the quad's centre, `arealight` at each sample), so they agree to a small difference rather than exactly; on the
-  distributed (deprecated-shader) `quadlight.rib` scene the difference between the two renders is about 4.5 of 255 on the 8 by 8 block metric, and
-  most of it is that model difference, which shrinks as the light moves away.
-- **`spherelight`** (deprecated): write a `Sphere` under `AreaLightSource "arealight"`. The two are different emitters, not one emitter sampled
-  twice: the deprecated `spherelight` radiates isotropically with no emitter cosine, so a receiver sees `1 / r^2` from every point of the sphere
-  including the far side, and a geometric Lambertian sphere does not radiate from the points that face away. Expect a different
-  falloff; there is no agreement claim.
-- `visibility()` occludes only objects that carry `Attribute "visibility" "int transmission" [1]`, the rule `transmission()` uses, so the deprecated shaders shadow a flagged occluder and nothing else (before GitHub #169 they never shadowed).
-
-## Limits
-
-- Emission is one-sided (into the side of the emitter's normal; `ReverseOrientation` flips it).
-- No displacement of emitters, no volume attenuation of the shadow probe.
-- Network rendering was not extended for bound lights: a few scenes rendered over `-P` match the local render byte for byte,
-  but the cases were not enumerated.
-- A moving emitter (inside `MotionBegin`) is sampled at the shutter time of the point being shaded, which depends on the hider and on
-  `Option "shadingrate" "string camerahits"` (the Hiders reference, "When a surface is shaded in time"):
-  - With `cells`, the default since spec 054, a frame that is not static for shading (a moving emitter makes it so) is shaded at 17 times
-    over the shutter on the reyes hider and for the raytrace hider's camera hits, and a pixel blends the two shadings around its time: a static
-    receiver sees the moving emitter over the whole shutter on both (GitHub #196).
-  - With the legacy `hits` value, the raytrace hider shades every pixel sample at its own time (also blurred), and the reyes hider shades a
-    surface once per key pose of that surface (shutter open, plus shutter close when the receiver itself moves), so a static receiver sees the
-    moving emitter at its shutter-open pose.
-  - The zbuffer hider shades at shutter open in every case: it does no motion blur (RISpec 3.2 section 6).
-- Renders are identical at any thread count: every sample is drawn from a stream keyed by the point, the light and the sample.
+A scene with no `AreaLightSource` renders exactly as it did before area lights were added.

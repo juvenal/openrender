@@ -25,6 +25,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -148,9 +149,9 @@ int main() {
     g_includes = inc;
     g_jit = jit && std::string(jit) == "1";
 
-    char tmplBuf[] = "/tmp/light_globals_scope_XXXXXX";
-    char *tmp = mkdtemp(tmplBuf);
-    CHECK(tmp != nullptr, "mkdtemp failed");
+    ScopedTempDir scratch("light_globals_scope");
+    const char *tmp = scratch.ok() ? scratch.path().c_str() : nullptr;
+    CHECK(tmp != nullptr, "the scratch directory could not be made");
     if (!tmp)
         return 1;
     g_work = tmp;

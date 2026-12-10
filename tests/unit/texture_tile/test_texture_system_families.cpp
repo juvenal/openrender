@@ -24,6 +24,7 @@
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                                                                    \
@@ -72,10 +73,10 @@ int main() {
     RiBegin(RI_NULL);
 
     const char *fixtures = getenv("TEXTURE_TILE_FIXTURES_DIR");
-    const char *tmp = getenv("TMPDIR");
-    const std::string dir = std::string(tmp != NULL ? tmp : "/tmp") + "/orender_families_" + std::to_string((long)getpid());
-    if (system((std::string("mkdir -p \"") + dir + "\"").c_str()) != 0)
+    ScopedTempDir scratch("orender_families");
+    if (!scratch.ok())
         return 2;
+    const std::string dir = scratch.path();
 
     CDirectoryResolver directories({dir, fixtures != NULL ? fixtures : "tests/unit/texture_tile/fixtures"});
     CCountingDiagnostics diagnostics;
