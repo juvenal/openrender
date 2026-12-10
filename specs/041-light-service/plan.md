@@ -121,7 +121,7 @@ names, about 140 ctest entries after expansion.
   - The core → everything is allowed.
   - No domain → core.
 - [x] **Interfaces specified.** contracts/light-abi.md (the C table), light-service.md (the service, `LightFrame`, the seam, the
-      setters), classic-adapter.md (the two new `CShadingContext` entries and the helpers), visibility.md and sampling-keys.md.
+      setters), classic-adapter.md (the three new `CShadingContext` entries and the helpers), visibility.md and sampling-keys.md.
 - [x] **No hider-specific special case.** The service is installed by `CHider` for every hider. The light run is the same on every
       hider.
 - [x] **Versioning.** The light interface is a new versioned table with its history from day one (it starts at
@@ -146,7 +146,8 @@ names, about 140 ctest entries after expansion.
    - `lightSampling.{h,cpp}` reuses only `orthonormalBasis` and `sampleCosineHemisphere` from `bsdfMath.h`.
 3. **The service, the frame and the seam** (R1, R7, R11, R12):
    - `CLightService` per hider thread;
-   - `LightFrame` from the core (the lights bound since the previous frame ended, the world bound, the seam lights);
+   - `LightFrame` from the core (the lights bound since the previous frame ended and those active at `WorldBegin`, the world bound, the
+     world's attributes, the seam lights);
    - eligibility exactly as `iterateLights`;
    - uniform selection over the sampleable lights, or the consumer's weights;
    - a C++-only seam provider, null in production.
@@ -159,7 +160,8 @@ names, about 140 ctest entries after expansion.
 5. **The bound light and `mesh`** (R9):
    - `serviceSampleBoundLight` beside `iterateBoundAreaLight`, which is untouched;
    - `refreshMovingDefaults` called (FR-019, the #294 difference pinned);
-   - emission by the photon pass's convention;
+   - emission by the photon pass's convention, in a 0-D state of its own restored on every exit, inside a shading call or outside
+     (`serviceEmitBoundLight`);
    - `mesh` samples a bound light's emitter set through the unchanged `IAreaLightSampler`.
 6. **Visibility** ([contracts/visibility.md](contracts/visibility.md), R10): an exact probe through `libshader::occluded`, or an
    approximate answer flagged `valid = false` against `EXACT`.
@@ -180,9 +182,9 @@ implementation task. No task depends on the merge.
 | 3 | The analytic kinds and their math, direct and emission. Tests: `LightKind_*` (unit), `LightService_Selection_*`, `_Purity` | US1, US4 (analytic), SC-001, SC-002, SC-005 | none |
 | 4 | Shading integration: `CLightService`, the setters, `CHider` install, `LightFrame` and the frame mark in the core, the seam; **the `iterateLights` refactor into the shared helpers** (decision 8). Then the oracle check, `-L shading_parity`, `-L light_globals`, `-L volume`, `-L arealight`, `-L closuremode` | FR-008, FR-023, FR-027, US7 | none (oracle-checked) |
 | 5 | The classic adapter: the load-time evidence, the cone marker at every save site, `serviceRunClassicLight`, the classes. Tests: `LightAdapter_*` (34 `Equals` entries), `_StateRestored`, `_Classes` | US2, FR-014 to FR-018, SC-004 | none |
-| 6 | The bound light and `mesh`: `serviceSampleBoundLight`, bound emission, the mesh kind. Tests: `LightBound_*`, `LightKind_Mesh_*`, `LightKind_*_AgreesWithShipped` | US3, FR-011, FR-019, FR-020, SC-003 | none |
+| 6 | The bound light and `mesh`: `serviceSampleBoundLight`, `serviceEmitBoundLight` and its state guard, the mesh kind. Tests: `LightBound_*` (with `_EmissionOutsideShading`), `LightKind_Mesh_*`, `LightKind_*_AgreesWithShipped` | US3, FR-011, FR-019, FR-020, SC-003 | none |
 | 7 | Visibility. Tests: `LightVisibility_*` | US5, FR-021, SC-007 | none |
-| 8 | Determinism and boundaries: `LightService_ThreadIdentity_*`, `_FrameLights_MultiFrame`, `_NoRibRoute`; the mutation runs | US6, US7, SC-006 | none |
+| 8 | Determinism and boundaries: `LightService_ThreadIdentity_*`, `_FrameLights_{MultiFrame,SessionLight}`, `_NoRibRoute`; the mutation runs | US6, US7, SC-006 | none |
 | 9 | Documents (FR-029), `LightService_DocPaths`; validation: the oracle, the full run, the default determinism set, the sweep (`-j2`), `-L architecture`, Linux GCC 13 `-Werror` (oracle, full run, sweep) | US9, SC-009, SC-010 | none |
 
 ## Decisions approved at the plan pause (maintainer, 2026-12-10)
@@ -195,10 +197,11 @@ Each is also recorded in spec.md's Clarifications, session 2026-12-10.
 | 2 | Emission evaluations take an **`OrLightPoint` record** (the nine light-surface globals), so nothing is intersected inside the service. | FR-002, R9, light-abi.md |
 | 3 | A bound classic light emits the shader's **`Cl` at unit distance**, with the direction uniform on the hemisphere; `GEOMETRY_IN_CONTRIBUTION` is extended to emission samples. | FR-002, FR-019, FR-020, R9, classic-adapter.md |
 | 4 | Uniform selection **excludes** ambient lights, cone `solar` lights and the `rsl2` slot: listed with their class, never selected. | FR-008, R12, light-service.md |
-| 5 | "Every light of the frame" is the lights **bound since the previous `endFrame()`** (a mark on `allLights`). The photon pass is unchanged. | FR-008, R7, light-service.md |
+| 5 | "Every light of the frame" is the lights **bound since the previous `endFrame()` plus those already active at the frame's `WorldBegin`**, each once. The photon pass is unchanged. | FR-008, R7, light-service.md |
 | 6 | **No new `DeterminismSweep_` entry.** The three `LightService_ThreadIdentity_{reyes,zbuffer,raytrace}` tests carry the `determinism` label: the default set goes from 169 to **172**; the sweep stays at 1028. | FR-028, R13, tests.md |
 | 7 | Seam lights are **eligible everywhere**, whatever the scope, category or `Illuminate` state. | FR-027, R11, light-service.md |
 | 8 | **`iterateLights` is refactored** into helpers the adapter shares (`beginLightRun`, `runClassicLight`, `endLightRun`), with the same statements in the same order, under the byte oracle. `iterateBoundAreaLight` is not edited. | FR-014, R8, classic-adapter.md |
+| 9 | A bound light's emission can be asked for **outside a shading call**: the query sets up its own 0-D state, as the photon pass does, and restores the previous one on every exit. | FR-019, R9, classic-adapter.md |
 
 ## Drift (checked 2026-12-10: `c37040e2`..`fc3977b0`, twenty commits)
 
@@ -227,7 +230,7 @@ From 052's finished plan (`48cdb8ca`). Whichever spec merges second rebases over
 
 | File or interface | 041 changes | 052 changes | Risk |
 |---|---|---|---|
-| `src/libshader/shading/shading.h` / `shading.cpp` | `setLightService`/`setLightFrame`, the light-run helpers, two service entries, the `iterateLights` refactor | E1: `installThreadServices`, `defaultServices()`, one line of `newState()` | medium: the same class, disjoint functions (text) |
+| `src/libshader/shading/shading.h` / `shading.cpp` | `setLightService`/`setLightFrame`, the light-run helpers, three service entries, the `iterateLights` refactor | E1: `installThreadServices`, `defaultServices()`, one line of `newState()` | medium: the same class, disjoint functions (text) |
 | `src/libshader/shading/rslo.y` | the `.rslo` visibility evidence in the function resolution | E2 (a parse lock), E6 (`parseShaderBuffer`, one body shared with `parseShader`) | medium: the grammar actions stay in the shared body, so the evidence is filled for buffer loads too |
 | `src/libshader/shading/sloLoader.cpp` | copies `declaresVisibilityBuiltin` into `lightVisibilityEvidence` | E7 (`parseSloShaderBuffer`): moves the metadata-to-`CShader` step into one helper | medium: 041's copy lands in that helper once |
 | `sloMetadata.h`, `llvmJitMetadata.cpp` | `SLOShaderInfo::declaresVisibilityBuiltin` | none (052 edits `llvmJit.{h,cpp}`) | none |
@@ -310,13 +313,13 @@ src/libshader/lights/                 # NEW, compiled into libRSLRuntime (listed
 ├── analyticLights.cpp                # point, spot, distant, rect, sphere, environment tables
 ├── meshLight.cpp                     # mesh table (IAreaLightSampler)
 └── classicLight.cpp                  # classic, boundarea, rsl2 tables
-src/libshader/shading/shading.{h,cpp} # setters; beginLightRun/runClassicLight/endLightRun/restoreLightRun; serviceRunClassicLight, serviceSampleBoundLight
+src/libshader/shading/shading.{h,cpp} # setters; beginLightRun/runClassicLight/endLightRun/restoreLightRun; serviceRunClassicLight, serviceSampleBoundLight, serviceEmitBoundLight
 src/libshader/shading/execute.cpp, shaderOpcodes.h   # saveLighting and the solar sites write `cone`; solarCone set at the begin sites
 src/libshader/shading/rslo.y, sloLoader.cpp, shader.h, sloMetadata.h, llvmJitMetadata.cpp  # CShader::lightVisibilityEvidence
 src/libshader/shading/CMakeLists.txt  # the lights sources
 src/common/sampling.h                 # kLightSelectSite ... kLightSubpathSite and the list
 src/ri/hiders/hider.{h,cpp}           # CLightService member, setLightService in the constructor
-src/ri/render/renderer.{h,cpp}        # frameLightsMark (set in endFrame on every path), LightFrame build/set/clear in renderFrame, the seam provider query
+src/ri/render/renderer.{h,cpp}        # frameLightsMark (set in endFrame on every path), frameActiveLights (taken in beginFrame), LightFrame build/set/clear in renderFrame, the seam provider query
 tests/lights/                         # NEW: CMakeLists.txt, lightHarness.{h,cpp}, test_*.cpp, shaders/, scenes/
 tests/CMakeLists.txt                  # add_subdirectory(lights), OPENRENDER_041_RED_TESTS, the TestTmp_NoLeak label list
 DEVNOTES_DETAILS/LIGHT_SERVICE.md     # NEW guide (FR-029); DEVNOTES.md, RENDER_ARCHITECTURE_REFERENCES.md §4.3/§13, CLOSURES.md (C-2),

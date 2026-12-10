@@ -21,9 +21,13 @@ const openrender::shading::LightFrame *lightFrame() const;
 - `kRendererServicesVersion` stays 2.9.0. Neither `CRendererServices` nor `ITracer` gains a member, and `IAreaLightSampler` is unchanged.
 - The service draws, writes and allocates nothing until a consumer calls it. A frame with no consumer is byte-identical (FR-026).
 - **Threading** (A5): the service is called by the thread that owns its context, inside or outside a shading call. It re-enters
-  Shading only for the `classic` and `boundarea` kinds, in that thread's current shading state.
+  Shading only for the `classic` and `boundarea` kinds: a direct query in that thread's current shading state, a bound light's emission
+  query in a 0-D state of its own, restored on every exit.
 
-## The API (all batched over a reference batch; answers are valid until the shading call ends)
+## The API (batched)
+
+A direct answer is valid until the shading call ends. An emission answer lives in the service's own buffers and is valid until the next
+emission query on the same service, so it can be asked for outside a shading call.
 
 ```cpp
 namespace openrender::shading {
@@ -32,7 +36,7 @@ public:
     explicit CLightService(CShadingContext &owner);
 
     // A reference batch from the current state: P and N of every vertex (numVertices), cosAngle = cos(angle) as illuminance(P, N, angle),
-    // time = the shutter fractions, keys = the point keys. nullopt (status UNAVAILABLE) outside a shading call.
+    // time = the shutter fractions, keys = the point keys. Call it inside a shading call; nullopt when the context has no shading state.
     std::optional<OrLightRefBatch> referenceFromState(float angle, int category = 0);
 
     // The eligible lights (FR-008): the current attributes' lightSources in RIB order, filtered by category and the bound-light
@@ -56,10 +60,11 @@ public:
     // Visibility (visibility.md)
     void visibility(const OrLightRefBatch &ref, const OrDirectAnswer &, OrVisibilityQuality quality, OrVisibilityResult *out);
 
-    // Emission (frame-wide; needs a LightFrame): u is 4 numbers per sample, time 1
-    OrEmissionAnswer sampleEmission(int n, const float *u, const float *time);
+    // Emission (frame-wide; needs a LightFrame), inside a shading call or outside: u is 4 numbers per sample, time 1, keys 1
+    // (the subpath roots, sampling-keys.md). Any n.
+    OrEmissionAnswer sampleEmission(int n, const float *u, const float *time, const uint64_t *keys);
     void pdfEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, OrEmissionPdfs *out);
-    void evalEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, const float *time, float *Le, uint8_t *status);
+    void evalEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le, uint8_t *status);
 };
 }
 ```
@@ -106,17 +111,19 @@ The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the 
   `min(floor(u * m), m - 1)`.
 - **Weights.** Given one per eligible light, a weight on a non-sampleable light is ignored. With Σw over the sampleable lights > 0,
   selection is by CDF and `pdfSelect = w/Σw`; otherwise `NO_SAMPLE`.
-- **Emission set.** `LightFrame::lights` followed by its seam lights. Selection is uniform over those that support emission (so
-  `classic` lights are not counted), and `pdfSelect = 1/m_e`.
+- **Emission set.** `LightFrame::lights` followed by its seam lights. Selection is uniform over those that support emission, and
+  `pdfSelect = 1/m_e`. A `classic` light is not counted, nor is a bound light whose controls are `off` or that has no emitting area,
+  which the photon pass skips too.
 
 ## `LightFrame` (per frame)
 
 - **Who builds it.** The renderer core, in `renderFrame()`, on the main thread, after the world block is read and before the render
   threads start.
 - **`lights`.** `CRenderer::allLights[frameLightsMark .. numItems)`. The mark is the count recorded by the previous frame's
-  `endFrame()`, which runs on every path including a refused or aborted frame, and 0 at `beginRenderer()`. So the set is the lights
-  bound since the previous frame ended.
-- **Other fields.** The world bound in camera space, the sampling `frame` and `seed`, and the seam lights from the provider (if one
+  `endFrame()`, which runs on every path including a refused or aborted frame, and 0 at `beginRenderer()`. **Plus** the lights already
+  active at the frame's `WorldBegin` (`frameActiveLights`, taken in `beginFrame()`), so that a light declared before the first
+  `FrameBegin` is in every frame it is active in. One walk of `allLights` in binding order takes both, so each light is listed once.
+- **Other fields.** The world bound in camera space, the attributes at `WorldBegin` (`worldAttributes`, counted), the sampling `frame` and `seed`, and the seam lights from the provider (if one
   is set).
 - **Lifetime.** It is set on every context with `setLightFrame()` and released in `endFrame()`. A frame refused or
   aborted by the transport pair check (gotcha 38) builds none.

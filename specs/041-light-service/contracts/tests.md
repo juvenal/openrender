@@ -66,12 +66,14 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 | `LightBound_SelfSkip` | a receiver among the light's own emitters does not see it as eligible | Edge cases |
 | `LightBound_MovingDefault294` | agreement at fraction 0; a difference at t > 0 equal to the space's motion; header: flips when #294 is fixed | FR-019 |
 | `LightBound_EmittedPower` | `sampleEmission` on `arealight.sl`: power `π intensity totalArea`; `pdfEmission` and `evalEmission` at the sample's own point record equal it | SC-005 |
+| `LightBound_EmissionOutsideShading-{rslo,slo}` | a test-double hider (the precedent is `tests/unit/registry/hider_double.cpp`) calls `sampleEmission` and `evalEmission` from its rendering loop, with no shading call, on a bound `arealight` and on a bound test light that calls `random()`: the answers are `OK` and equal, bit for bit, those the harness gets inside `consume` for the same `u`, `time` and keys; n above `maxGridSize()` is answered; after each call, and after a call that exits early (no area-light sampler), the current state pointer, its fields, `inShadow`, the draw cursor and the free list are what they were | FR-019, US4-4 |
 | `LightKind_Mesh_AreaProportional` | the seam's `mesh` light on an `AreaLightSource` mesh of triangles of very different areas (the bound light switched off on the receiver): the triangle counts pass a chi-square at the project's bound | US1-5, FR-011 |
 | `LightKind_{Point,Spot,Distant}_AgreesWithShipped` | the seam C++ kind against the adapter running the shipped shader with the same parameters, at the same points: equal within the measured float difference (printed) | SC-002 (cross-check) |
 | `LightVisibility_Exact_{occluder,clear}` per hider | an opaque flagged occluder blocks the C++ rect light's sample: `EXACT`, transmittance 0; the emitter of a `mesh`/`boundarea` light never blocks its own sample | US5-1 |
 | `LightVisibility_SelfShadowing` | `shadowspot`: `APPROXIMATE`, `valid false` against `EXACT`, `valid true` against `APPROXIMATE`, no probe traced (`traceRequestObserver` counts 0); `pointlight`: probed, `EXACT` | US5-2, US5-3 |
 | `LightService_ThreadIdentity_{reyes,zbuffer,raytrace}` (`light_service;determinism`) | the full recorded map (direct, visibility and emission, every kind) at `-t:1` equals `-t:4`, byte for byte, as maps keyed by (point key, light key, ordinal, k). These three take the default determinism set from 169 tests to 172 | SC-006, US6 |
 | `LightService_FrameLights_MultiFrame` | a two-frame RIB: each frame's emission set is exactly its own lights; a third case whose first frame is refused by the transport pair check (gotcha 38) and whose second frame renders: the second frame's set holds no light of the refused one | FR-008 |
+| `LightService_FrameLights_SessionLight` | a two-frame RIB with a `LightSource` before the first `FrameBegin` and one light in each frame: frame 1's set holds the session light once (it is both bound since the start and active) and its own light; **frame 2's holds the session light once and its own light**, and not frame 1's; a second case switches the session light off with `Illuminate` before frame 2's `WorldBegin`: it is absent from frame 2's set | FR-008, US4-5 |
 | `LightService_NoRibRoute` | no file under `src/ri/parse`, `src/ri/render`, `src/python` or `src/lua` names `setSeamLightProvider`; `LightSource "point"` still fails as `Failed to find shader` | FR-027 |
 
 ## Documentation and inertness
@@ -91,6 +93,9 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 | `visibility` reports `EXACT` for a self-shadowing light | `LightVisibility_SelfShadowing` |
 | the selection draw is keyed with the light | `LightService_SubpathKeys` or `ThreadIdentity` (whichever the key change breaks); if neither fails, a test is added |
 | `pdfDirect` uses a second expression | `LightKind_Rect_PdfAgreement` |
+| the emission guard does not restore the state on an early exit | `LightBound_EmissionOutsideShading` |
+| the emission run takes its keys from the current state | `LightBound_EmissionOutsideShading` |
+| `beginFrame()` takes no snapshot | `LightService_FrameLights_SessionLight` |
 
 ## Counts
 

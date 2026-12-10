@@ -64,9 +64,9 @@ typedef struct OrLightKindTable {
     void (*classify)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, uint8_t *lightClass /* n */);
     void (*sampleDirect)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, const float *u /* 2 per point */, OrDirectSamples *out);
     void (*pdfDirect)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, const OrLightPoint *points, const float *wi, float *pdf, uint8_t *measure);
-    void (*sampleEmission)(OrLightInstance *, OrLightHost *, int n, const float *u /* 4 per sample */, const float *time, OrEmissionSamples *out);
+    void (*sampleEmission)(OrLightInstance *, OrLightHost *, int n, const float *u /* 4 per sample */, const float *time, const uint64_t *keys /* 1 per sample */, OrEmissionSamples *out);
     void (*pdfEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, float *pdfPosition, float *pdfDirection, uint8_t *status);
-    void (*evalEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, const float *time, float *Le, uint8_t *status);
+    void (*evalEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le, uint8_t *status);
 } OrLightKindTable;
 ```
 
@@ -74,8 +74,9 @@ typedef struct OrLightKindTable {
 
 1. **Purity.** `sampleDirect`, `pdfDirect`, `sampleEmission`, `pdfEmission` and `evalEmission` are pure functions of their arguments
    and of the instance's parameters. They never draw, never count and never read a global. The analytic kinds and `mesh` give bit for
-   bit the same output on any thread. `classic` and `boundarea` run shader code in the host's current shading state and are pure in the
-   same sense as the shader is (keyed draws, spec 039).
+   bit the same output on any thread. `classic` and `boundarea` run shader code and are pure in the same sense as the shader is (keyed draws,
+   spec 039): a direct query in the host's current shading state, an emission query of `boundarea` in a state of its own whose draws
+   are keyed by `keys`. The other kinds ignore `keys`.
 2. **Agreement.** For every entry with `status OK` and `measure` other than `DELTA`, `pdfDirect` at the returned `point` and `wi`
    returns the same `pdf` and `measure`, bit for bit. For emission, `pdfEmission` and `evalEmission` at a sample's own `point` and
    `direction` return what the sample carried (FR-002, SC-005).
@@ -89,9 +90,9 @@ typedef struct OrLightKindTable {
    - `rsl2`: it is never created.
 5. **Instances.** `create` returns null and reports one diagnostic (`CODE_RANGE` or `CODE_BADTOKEN`) for an unknown parameter, a
    wrong type or count, or a value out of range. Unknown parameters are refused, never ignored. `destroy` takes null.
-6. **The host.** It is opaque. For the built-ins it is the calling thread's `CShadingContext`. `classic` and `boundarea` require
-   `ref->n == currentShadingState->numVertices`, and answer `UNAVAILABLE` for every point when there is no current shading state or
-   the count differs.
+6. **The host.** It is opaque. For the built-ins it is the calling thread's `CShadingContext`. the direct queries of `classic` and
+   `boundarea` require `ref->n == currentShadingState->numVertices`, and answer `UNAVAILABLE` for every point when there is no current shading state
+   or the count differs. The emission queries of `boundarea` have no such condition (classic-adapter.md).
 
 ## Registry
 

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The brief's questions Q1 to Q3 and the spec's F1 to F8 were answered at clarify (2026-12-09), and the eight plan questions at plan approval (2026-12-10). The answers are in the spec's Clarifications section.
+- The brief's questions Q1 to Q3 and the spec's F1 to F8 were answered at clarify (2026-12-09), and the plan questions on 2026-12-10. The answers are in the spec's Clarifications section.
 - The spec does not claim reuse of an "integrator sub-stream" key for light subpaths: spec 039 defines none (FR-006).

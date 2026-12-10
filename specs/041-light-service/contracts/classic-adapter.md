@@ -1,7 +1,7 @@
 # Contract: the classic adapter and the bound classic light (FR-014 to FR-021, US2, US3)
 
 The files are `src/libshader/lights/classicLight.cpp` (the `classic` and `boundarea` tables) and `src/libshader/shading/shading.{h,cpp}`
-(the shared helpers and the two service entry points). Small edits touch `execute.cpp`, `shaderOpcodes.h`, `rslo.y`, `sloLoader.cpp` and
+(the shared helpers and the three service entry points). Small edits touch `execute.cpp`, `shaderOpcodes.h`, `rslo.y`, `sloLoader.cpp` and
 `shader.h`, `sloMetadata.h` and `llvmJitMetadata.cpp` (the evidence and the cone marker).
 
 ## The shared helpers (a refactor of `iterateLights`; it computes the same thing)
@@ -119,10 +119,32 @@ BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const AreaLight
 **Emission** (FR-019):
 - `sampleEmission`: the position through `sampleEmitters` (`pdfPosition = 1/totalArea`), the direction uniform on the hemisphere about
   the emitter's `N` (`pdfDirection = 1/(2π)`, the photon pass's choice), and `Le` = the shader's `Cl` with the receiver at
-  `Ps = P + direction` (unit distance), run in a 0-D state as in step 3 (`GEOMETRY_IN_CONTRIBUTION`).
+  `Ps = P + direction` (unit distance), run in a 0-D state of its own (below) (`GEOMETRY_IN_CONTRIBUTION`).
 - `pdfEmission` and `evalEmission` take the caller's `OrLightPoint` (the nine globals the sample returned, or a hit's) and recompute
   the same quantities without sampling.
-- **This needs a current shading state.** Outside a shading call the answer is `UNAVAILABLE`.
+
+**The state an emission run uses.** Inside a shading call or outside, the one entry is:
+
+```cpp
+// shading.h, public: Cl (3 floats per sample) of `light` at points[i] toward dir[i], the receiver at unit distance
+bool serviceEmitBoundLight(CShaderInstance *light, const LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time,
+                           const uint64_t *keys, float *Cl);
+```
+
+1. A guard, `EmissionStateScope`, saves `currentShadingState`, `inShadow` and the draw cursor, takes a state off the free list (or
+   `newState()`) and makes it current. **Its destructor restores all of them and returns the state to the free list, on every exit**:
+   success, a failed run or an early return. The previous state's fields are never written.
+2. For each chunk of at most `maxGridSize()` samples, the state is set up as the photon pass sets up its own:
+   - `SHADING_0D`, every point active, tags 0, no lights, no current light, `inShadow` false, no lighting gate;
+   - every varying 0, then the nine globals from `points`, `Ps = P + dir`, `time` (also the shutter fraction), and
+     `clearLightGlobals`;
+   - `Ns` 0 and `costheta` -1, so that no construct culls the sample;
+   - the point keys from `keys`, and a batch key from the light and the chunk's first key;
+   - the shaded object null, the attributes `frame.worldAttributes`.
+3. `prepare`, `refreshMovingDefaults`, `illuminate`; `Cl` is read from the entry the run pushed and copied out.
+
+It answers `UNAVAILABLE` only when there is no `LightFrame`, no area-light sampler, no shading state can be created (no services), or
+the illumination hook is on (a photon pass, where the light constructs call the hook and push no entry).
 
 **#294 (FR-019).** Only the service's entries call `refreshMovingDefaults`. `iterateBoundAreaLight`, `callAmbient`, `prepareAmbient`
 and `runAmbientLights` are unchanged. `LightBound_MovingDefault294` pins three things:

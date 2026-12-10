@@ -38,5 +38,8 @@ The key components:
 - `lightKey32` is `(uint32_t)(k ^ (k >> 32))`.
 - The backend is `samplingConfig().backend`.
 
+**The subpath root is also an emission query's `keys` argument** (its `full`, one per sample): a bound light's shader draws its own
+`random()` and ray keys from it, not from the points of a shading call.
+
 **Identity.** Every key is a function of (point identity, light, sample index, frame, seed) only: no counter and no thread index. So the
 same calls give bit-identical numbers on one thread and on four (SC-006).

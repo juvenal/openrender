@@ -126,7 +126,8 @@ the caller names the point on the light, with no intersection inside the service
 
 | Field | Meaning |
 |---|---|
-| `lights`, `numLights` | the classic and bound light instances bound since the previous frame ended, in binding order (R7) |
+| `lights`, `numLights` | the classic and bound light instances bound since the previous frame ended, and those already active at the frame's `WorldBegin`, each once, in binding order (R7) |
+| `worldAttributes` | a counted reference to the attributes at `WorldBegin`: what a bound light's emission run reads (R9) |
 | `worldMin`, `worldMax` | the world bound in camera space (the bound passed in, F7) |
 | `seamLights`, `numSeamLights` | from the seam provider; empty in production (R11) |
 | `frame`, `seed` | copies of the frame's `CSamplingConfig` (for the subpath keys) |
@@ -142,6 +143,7 @@ It is owned by `CHider` and installed with `CShadingContext::setLightService()`;
 State:
 - a per-frame cache from a classic or bound `CShaderInstance *` to its `OrLightInstance` (the wrapper), cleared when the `LightFrame`
   changes;
+- the buffers of its last emission answer (valid until the next emission query);
 - no draw counter;
 - no global.
 
@@ -155,12 +157,15 @@ State:
 | `CShadingState` | `bool solarCone` | `SOLAR1`, `SOLAR2` and the JIT `jitSolar0Begin`/`jitSolarBegin` | the solar end sites |
 | `CShadingContext` | `lightServiceObject`, `lightFrameObject` (+ setters and getters) | `CHider`, the core | the service |
 | `CRenderer` | `static int frameLightsMark` | `endFrame()` (every path), `beginRenderer()` | `renderFrame()` |
+| `CRenderer` | `static` list `frameActiveLights` | `beginFrame()` (the active lights at `WorldBegin`), emptied by `endFrame()` | `renderFrame()` |
 
 ## State transitions
 
-- **Frame.** `beginRenderer`: the mark is 0. `renderFrame`: the core builds `LightFrame`, sets it on the contexts, starts the
+- **Frame.** `beginRenderer`: the mark is 0. `beginFrame` (at `WorldBegin`): the core snapshots the active lights. `renderFrame`: the core builds `LightFrame`, sets it on the contexts, starts the
   threads and joins them; `endFrame()` (every path, a refused frame's included) releases it and sets the mark to
   `allLights->numItems`.
 - **Classic adapter call** (inside one shading call): `beginLightRun` (save) → per light `runClassicLight` → read the entries →
   `LightRunScope::restore()`. The state after the call equals the state before it, byte for byte, for every field R8 lists.
-- **Bound-light call**: the same save and restore around one sample's 0-D run.
+- **Bound-light direct call**: the same save and restore around one sample's 0-D run.
+- **Bound-light emission call** (inside a shading call or outside): a 0-D state from the free list becomes the current one → one run per
+  chunk → the guard's destructor makes the previous state current again and returns the other to the free list, on every exit.

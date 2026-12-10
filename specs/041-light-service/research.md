@@ -247,28 +247,36 @@ the camera (`0xCA3E4A`) and cell (`0xCE11`) families. `pixelSampleIndex = -1` ma
 - `beginFrame()` runs at `RiWorldBegin` (`rendererContext.cpp:1181`).
 - `renderFrame()` runs at `RiWorldEnd` (`:1219`), after every light of the world block is bound.
 
-**D.** "Every light of the frame" means the lights bound since the previous frame ended (decision 5):
+- `LightSource` is legal before the first `FrameBegin` (`VALID_ATTRIBUTE_BLOCKS` holds `RENDERMAN_BLOCK`, `ri.cpp:90`), and
+  `attributeBegin()` copies the active-light list. Such a light stays active in every later frame, as does a frame block's pre-world
+  light in each of that block's world blocks.
+
+**D.** "Every light of the frame" means the lights bound since the previous frame ended **plus the lights already active at the
+frame's `WorldBegin`**, each light once (decision 5):
 - In `endFrame()`, which runs on every path including a frame refused or aborted by the transport pair check (gotcha 38, where
   `renderFrame()` returns at once), the core records `s_frameLightsMark = allLights->numItems`. It is 0 at `beginRenderer()`.
+- In `beginFrame()`, which `RiWorldBegin` calls with the world's attributes, the core snapshots that attribute object's `lightSources`
+  as `s_frameActiveLights`. A light an earlier statement switched off with `Illuminate` is not in the list, so it is not in the
+  snapshot.
 - In `renderFrame()`, on the main thread, after the world block is read and before any render thread starts (where
-  `frameShadingTime()` is decided, gotcha 50), the core builds `LightFrame::lights` from `allLights[mark .. numItems)`, in binding order.
+  `frameShadingTime()` is decided, gotcha 50), the core walks `allLights` once, in binding order, and takes the lights at or after the
+  mark and the lights of the snapshot. One walk of the owning list gives each light once and one order: a light that is both, such as
+  one bound before the first frame when that frame renders, is not listed twice.
 - `LightFrame` also carries:
   - the world bound in camera space (`worldMin`, `worldMax`, from the core's world bound): "the bound passed in", F7;
+  - `worldAttributes`, a counted reference to the attributes at `WorldBegin`, for R9's emission state;
   - `numSeamLights` and `seamLights` (R11), empty in production.
 - It is set on every context with `setLightFrame()`, the way the closure frame is set, and released in `endFrame()`.
 
-The set therefore contains a frame block's pre-world lights and the world block's lights, and never a light bound before the previous
-`endFrame()`. `LightService_FrameLights_MultiFrame` pins this: a two-frame RIB with different lights in each frame expects each
-frame's set exactly.
-
-**A consequence of the definition (M).** `LightSource` is legal before the first `FrameBegin` (`VALID_ATTRIBUTE_BLOCKS` holds
-`RENDERMAN_BLOCK`, `ri.cpp:90`), and `attributeBegin()` copies the active-light list. Such a light stays active in every later frame.
-From the second frame on it is therefore eligible for direct queries and absent from the emission set.
+Tests: `LightService_FrameLights_MultiFrame` (each frame's own lights, a refused frame) and `LightService_FrameLights_SessionLight`
+(a light declared before the first `FrameBegin`).
 
 **Alternatives rejected:**
 - *All of `allLights`.* It breaks FR-008 in multi-frame RIBs.
-- *The lights active in some attribute scope.* That needs a walk of every object's attributes. "Of the frame" is about the frame, not
-  about activity: `Illuminate` affects direct eligibility only.
+- *Only the lights bound since the previous frame ended.* A light declared before the first `FrameBegin` would light every frame and
+  emit in the first one only.
+- *The lights active in some attribute scope of the world block.* That needs a walk of every object's attributes. The snapshot at
+  `WorldBegin` reads one list.
 - *Reading the world bound from `CRendererServices::worldBmin()`.* F7 says "passed in", and a test double then supplies it without
   services.
 
@@ -395,6 +403,22 @@ That fix is not here (FR-019).
 **Emission of `boundarea`** (decision 3). The emitted value is the shader's `Cl` with the receiver at unit distance
 (`Ps = P + direction`), the photon pass's convention, so it carries the emitter cosine and the sample carries
 `GEOMETRY_IN_CONTRIBUTION`. The position is drawn by area and the direction uniformly on the hemisphere about the emitter's `N`.
+
+**The state emission runs in** (decision 9). A light subpath starts in a rendering loop, outside any shading call, so emission does
+not use the state of one. Nor can it ask whether there is one: a hider's context holds a state for the whole frame
+(`updateState()`, `shading.cpp:1963`, M), so `currentShadingState` is never null there. `serviceEmitBoundLight` therefore takes a 0-D
+state of its own from the free list, as `shadeVolumeSegments` does (`shading.cpp:674-790`, M), fills it as the photon pass fills its
+own (`photon.cpp:170-236`, M), and puts the previous state back from a guard's destructor, on every exit. There is one path, inside a
+shading call or outside, so both give the same answer.
+
+Three things the state of a shading call would have supplied are supplied explicitly:
+- **The draws' identities.** The caller passes one key per sample (the subpath root of R6). A light that calls `random()` or traces
+  then draws the same numbers wherever it is asked.
+- **The attributes** a shader's builtins read: `LightFrame::worldAttributes`. The photon pass likewise uses the attributes the core
+  gives it, not a surface's. The shaded object is null, which the services answer as "not found" (gotcha 28).
+- **The receiver's cone.** `Ns` is 0 and `costheta` is -1, so no `illuminate` or `solar` culls the sample, as under `illuminance(P)`.
+
+A batch of any size is run in chunks of at most `maxGridSize()`.
 
 **Evaluating emission at a point** (decision 2). `pdfEmission` and `evalEmission` take an `OrLightPoint` record, the nine light-surface
 globals, for every kind. The sample returns one and a hit can fill one, so nothing is intersected inside the service.
