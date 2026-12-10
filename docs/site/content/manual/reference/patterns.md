@@ -3,8 +3,6 @@ title: "Patterns and connected parameters"
 date: 2026-12-05
 ---
 
-# Patterns and connected parameters
-
 A **pattern** is a small shader that computes a value, such as a checker, a noise or a gradient, and hands it to another shader. The `Pattern` statement
 defines one under a name. A **`reference`** parameter of a later `Surface`, `Displacement` or `Bxdf` (or of another `Pattern`) then takes its value from the
 pattern's output instead of from a number you type. The spellings are those of RenderMan's RIS pipeline: `Pattern` and `"reference <type> <name>"`.
@@ -77,7 +75,7 @@ Bxdf "plastic" "reference float Kd" [ "a:f" ] "reference color specularcolor" [ 
 The tree of each point is built from that point's values. A value outside the parameter's range is clamped, as a number you type would be, and openRender gives one warning for the
 parameter in each frame. `ior` is the exception that proves the rule: a typed `ior` out of range refuses the statement, but a connected one is clamped at each point, so a frame is never refused, and a
 `dielectric` `ior` of 0 or less becomes the smallest number above 0. `ColorSamples` converts a color you type; a color a pattern computes is used as it is. The patterns of a Bxdf run
-only when a renderer that wants the trees is installed; without one the object renders as the `Bxdf` page describes, and no pattern runs. See [Closures, Bxdf and closuremode](../closures/).
+only when a renderer that wants the trees is installed; without one the object renders as the `Bxdf` page describes, and no pattern runs. See [Closures, Bxdf and closuremode](/manual/reference/closures).
 
 ## Not yet
 

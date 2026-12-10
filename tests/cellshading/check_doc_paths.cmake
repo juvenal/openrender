@@ -2,15 +2,15 @@
 # cell-shaded camera hits. A cmake -P script (no git call, no build tree): cmake -DROOT=<source root> -P check_doc_paths.cmake. Prints one FAIL line per item and fails at the
 # end if any item failed; with every document written it prints "Cell_DocPaths: OK". Modelled on tests/arealight/check_doc_paths.cmake.
 #
-# The documents: docs/site/content/manual/reference/hiders.md, DEVNOTES_DETAILS/HIDER_PARITY.md, DEVNOTES_DETAILS/RIB_GUIDE.md and
-# specs/054-shading-rate-all-hiders/claude-md-draft.md (the draft of the CLAUDE.md edit: the maintainer applies it, no task does).
+# The documents: DEVNOTES_DETAILS/HIDER_PARITY.md, DEVNOTES_DETAILS/RIB_GUIDE.md and
+# specs/054-shading-rate-all-hiders/claude-md-draft.md (the draft of the CLAUDE.md edit: the maintainer applies it, no task does). No test reads the site (docs/site).
 #
 # Items:
-#   P1  each of the four documents exists
+#   P1  each of the three documents exists
 #   P2  each document cites what it must (the table below: the Option, the legacy value, the shading-time rule, the symbols the draft names, the parity tests)
-#   P3  every path a document cites in backticks (src/, tests/, specs/, docs/, DEVNOTES_DETAILS/, examples/, shaders/, man/) exists under ROOT
+#   P3  every path a document cites in backticks (src/, tests/, specs/, docs/, DEVNOTES_DETAILS/, examples/, shaders/, man/) exists under ROOT; a path under docs/site/ is not checked
 #   P4  every symbol the documents cite (the list below) is defined under src/ (a name that is not in the tree is a stale or invented citation)
-#   P5  hiders.md carries no advice to use the raytrace hider as shading ground truth, and HIDER_PARITY.md no longer says as a standing fact that raytrace "ignores ShadingRate"
+#   P5  HIDER_PARITY.md carries no advice to use the raytrace hider as shading ground truth, and no longer says as a standing fact that raytrace "ignores ShadingRate"
 #       (it says the gap is closable by the Option and closed at the flip)
 
 if(NOT DEFINED ROOT)
@@ -23,11 +23,10 @@ macro(doc_fail _msg)
     set(_failed 1)
 endmacro()
 
-set(_hiders "docs/site/content/manual/reference/hiders.md")
 set(_parity "DEVNOTES_DETAILS/HIDER_PARITY.md")
 set(_ribguide "DEVNOTES_DETAILS/RIB_GUIDE.md")
 set(_draft "specs/054-shading-rate-all-hiders/claude-md-draft.md")
-set(_docs ${_hiders} ${_parity} ${_ribguide} ${_draft})
+set(_docs ${_parity} ${_ribguide} ${_draft})
 
 # page text with newlines folded to spaces
 function(page_text _rel _out)
@@ -44,9 +43,8 @@ foreach(_d IN LISTS _docs)
 endforeach()
 
 # P2: what each document must say (a literal string each)
-set(_must_${_hiders} "camerahits" "\"cells\"" "\"hits\"" "static for shading" "frameShadingTime" "Parity_flatshade-cells" "#195" "#196" "shadeGridStratum")
-set(_must_${_parity} "camerahits" "cells" "Parity_flatshade-cells" "Parity_aov-cells" "Parity_hifreq-cells")
-set(_must_${_ribguide} "camerahits" "cells" "hits")
+set(_must_${_parity} "camerahits" "\"cells\"" "static for shading" "frameShadingTime" "shadeGridStratum" "Parity_flatshade-cells" "Parity_aov-cells" "Parity_hifreq-cells")
+set(_must_${_ribguide} "camerahits" "\"cells\"" "\"hits\"" "static for shading" "frameShadingTime" "#195" "#196")
 set(_must_${_draft} "camerahits" "CCellShader" "shadeGridStratum" "frameShadingTime" "hitParameters" "kFrameTimeStrata" "-L cellshading" "Recent Changes" "gotcha 46" "REYES shading vs. sampling trap")
 foreach(_d IN LISTS _docs)
     if(NOT EXISTS "${ROOT}/${_d}")
@@ -70,7 +68,7 @@ foreach(_d IN LISTS _docs)
     string(REGEX MATCHALL "`[^` \t\r\n]+`" _ticks "${_raw}")
     foreach(_tick IN LISTS _ticks)
         string(REGEX REPLACE "^`(.*)`$" "\\1" _p "${_tick}")
-        if(_p MATCHES "^(src|tests|specs|docs|DEVNOTES_DETAILS|examples|shaders|man)/[A-Za-z0-9_./+-]+$" AND NOT _p MATCHES "[*<>]" AND NOT _p MATCHES "/$")
+        if(_p MATCHES "^(src|tests|specs|docs|DEVNOTES_DETAILS|examples|shaders|man)/[A-Za-z0-9_./+-]+$" AND NOT _p MATCHES "[*<>]" AND NOT _p MATCHES "/$" AND NOT _p MATCHES "^docs/site/")
             # a trailing :line or a wildcard is not a path; a cited file with an extension must exist
             if(_p MATCHES "\\.[A-Za-z0-9]+$" AND NOT EXISTS "${ROOT}/${_p}")
                 doc_fail("P3: ${_d} cites ${_p}, which does not exist")
@@ -105,10 +103,10 @@ foreach(_d IN LISTS _docs)
 endforeach()
 
 # P5: the stale advice and the stale gap
-if(EXISTS "${ROOT}/${_hiders}")
-    page_text("${_hiders}" _t)
+if(EXISTS "${ROOT}/${_parity}")
+    page_text("${_parity}" _t)
     if(_t MATCHES "[Uu]se the \\*\\*raytrace hider\\*\\* for shading ground-truth" OR _t MATCHES "raytrace hider for shading ground[- ]truth")
-        doc_fail("P5: ${_hiders} still advises the raytrace hider as shading ground truth")
+        doc_fail("P5: ${_parity} still advises the raytrace hider as shading ground truth")
     endif()
 endif()
 if(EXISTS "${ROOT}/${_parity}")

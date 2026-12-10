@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -76,8 +77,8 @@ int main() {
     if (!oshaderBin)
         return 1;
 
-    char tmplBuf[] = "/tmp/oshader_cli_args_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("oshader_cli_args");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return 1;

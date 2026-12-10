@@ -1,8 +1,5 @@
 ---
-title: "Occlusion Culling"
-date: 2025-12-10
+title: "Occlusion culling"
 ---
 
-# Occlusion Culling
-
-Placeholder content for occlusion culling documentation.
+The scanline hiders cull occluded geometry: objects are processed front to back in each bucket, and an object whose bound lies behind samples that are already opaque is not shaded.

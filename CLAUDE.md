@@ -281,7 +281,7 @@ Every plug-in family declares an interface version, `OR_ABI_VERSION(major, minor
 change), through an exported query symbol (`orDisplayAbiVersion`, `orShadeopAbiVersion`,
 `orDloAbiVersion`, `orImplicitAbiVersion`, optional `orDynamicLoadAbiVersion`) declared by a
 `*_DECLARE_VERSION()` macro. The version-history table in each family header's comment is the single
-source of its numbers; `DEVNOTES_DETAILS/PLUGIN_ABI.md`, the display guide and the site page quote it
+source of its numbers; `DEVNOTES_DETAILS/PLUGIN_ABI.md` and the display guide quote it
 and `PluginAbi_DocPaths` compares them. One routine, `checkPluginVersion` (`src/common/pluginAbi.cpp`,
 `libRIBCommon`), makes every load decision: a supported MAJOR loads, a newer MINOR loads with one
 warning, any other MAJOR is rejected, and a module without the symbol loads as 1.0.0 with one warning

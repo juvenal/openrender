@@ -1,35 +1,22 @@
 ---
-title: "External References"
+title: "References"
 date: 2025-12-08
 weight: 4
+sidebar: references
+aliases:
+  - /manual/reference/using-openrender-with-maya/
+  - /references/compatible-tools/
+  - /references/lighting-models/
+  - /references/examples/
+  - /references/examples/dso-examples/
+  - /references/examples/rib-examples/
+  - /references/examples/shader-examples/
+  - /references/examples/test-cases/
+  - /references/examples/user-gallery/
 ---
 
-# External References
+Background material that openRender builds on, explained from openRender's side.
 
-This section contains links to external resources, specifications, and tools related to openRender.
-
-## RenderMan Specifications
-
-- [RenderMan Interface Specification (RISpec)](renderman-specs/)
-- [RenderMan Shading Language (RSL)](renderman-rsl/)
-- [RenderMan Procedure API (RiSpec)](renderman-rispec/)
-
-## Compatible Tools
-
-- [Blender Integration](compatible-tools/blender/)
-- [Maya Integration](compatible-tools/maya/)
-- [3ds Max Integration](compatible-tools/3ds-max/)
-- [Other DCC Tools](compatible-tools/dcc-tools/)
-
-## Lighting Models and Techniques
-
-- [Global Illumination Techniques](lighting-models/global-illumination/)
-- [Raytracing Algorithms](lighting-models/raytracing/)
-- [Point-Based Algorithms](lighting-models/point-based/)
-- [Shadow Mapping](lighting-models/shadow-mapping/)
-
-## Additional Resources
-
-- [openRender Community](community/)
-- [Third-Party Plugins](plugins/)
-- [Tutorials and Courses](tutorials/)
+- [Pixar's RenderMan](/references/pixars-renderman): the RenderMan Interface Specification, Pixar's overview of the
+  interface, and the PhotoRealistic RenderMan application notes, each with what openRender does about it.
+{.index}

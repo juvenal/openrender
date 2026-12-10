@@ -1,0 +1,17 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ .Title }}{{ with site.Title }} | {{ . }}{{ end }}</title>
+{{ with .Description | default site.Params.description }}<meta name="description" content="{{ . }}">
+{{ end -}}
+{{ with site.Params.favicon }}<link rel="icon" type="{{ if strings.HasSuffix . ".svg" }}image/svg+xml{{ else }}image/{{ strings.TrimPrefix "." (path.Ext .) }}{{ end }}" href="{{ partial "viewport/rel.html" (dict "from" $ "to" (. | relURL)) }}">
+{{ end -}}
+{{ with site.Params.fonts_url }}<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="{{ . }}">
+{{ end -}}
+{{ $css := slice "css/tokens.css" "css/chrome.css" }}
+{{- if ne .Params.layout_css false }}{{ $css = $css | append "css/site.css" }}{{ end }}
+{{- range $css | append (.Params.css | default slice) }}
+{{- with resources.Get . }}<link rel="stylesheet" href="{{ partial "viewport/rel.html" (dict "from" $ "to" .RelPermalink) }}">
+{{ else }}{{ errorf "viewport: stylesheet %q is not in assets/" . }}{{ end }}
+{{- end }}

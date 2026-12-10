@@ -22,6 +22,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                                                                    \
@@ -149,10 +150,10 @@ static bool readBack(const std::string &path, const Layout &l, int w, int h, std
 int main() {
     RiBegin(RI_NULL);
 
-    const char *tmp = getenv("TMPDIR");
-    const std::string dir = std::string(tmp != NULL ? tmp : "/tmp") + "/orender_tiled_read_" + std::to_string((long)getpid());
-    if (system((std::string("mkdir -p \"") + dir + "\"").c_str()) != 0)
+    ScopedTempDir scratch("orender_tiled_read");
+    if (!scratch.ok())
         return 2;
+    const std::string dir = scratch.path();
 
     const Layout layouts[] = {
         {8, SAMPLEFORMAT_UINT, 1, "8-bit, 1 sample"},   {8, SAMPLEFORMAT_UINT, 3, "8-bit, 3 samples"},     {16, SAMPLEFORMAT_UINT, 1, "16-bit, 1 sample"},

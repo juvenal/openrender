@@ -34,6 +34,7 @@
 #include <unistd.h>
 
 #include "ri.h"
+#include "../../support/scopedTempDir.h"
 
 static std::string received; // The structure comments the parser reported
 
@@ -71,8 +72,8 @@ static std::string session(const std::string &dir, int n) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/rib_sessions_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("rib_sessions");
+    const std::string dir = scratch.path();
     int failed = 0;
     for (int n = 1; n <= 3; n++) {
         printf("session %d ... ", n);

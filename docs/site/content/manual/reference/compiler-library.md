@@ -3,8 +3,6 @@ title: "Compiler Library"
 date: 2026-11-26
 ---
 
-# Compiler Library
-
 The shader compiler is also a library. `libRSLCompile` compiles a `.sl` source to a `.rslo` or a `.slo` from a file or
 from memory, to a file or to memory, and hands back the diagnostics, the shader's name and type, the detected language
 level and the shader's parameters as values. `oshader` is a small program over this library, so what the library does is

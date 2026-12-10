@@ -33,6 +33,7 @@
 #include "libshader/shading/shaderParameters.h"
 #include "ri/state/shaderParameterHooks.h"
 #include "shader_parameter_fixtures.h"
+#include "../support/scopedTempDir.h"
 
 int main() {
     printf("ShadingParity_ShaderParameterEquivalenceDirect (part B, libshader:: API)\n");
@@ -52,8 +53,8 @@ int main() {
     if (!oshaderBin)
         return 1;
 
-    char tmpl[] = "/tmp/shader_param_direct_XXXXXX";
-    char *tmp = mkdtemp(tmpl);
+    ScopedTempDir scratch("shader_param_direct");
+    const char *tmp = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmp != nullptr);
     if (!tmp)
         return 1;

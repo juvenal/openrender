@@ -5,11 +5,10 @@
 compiles a `.sl` source from a file or from memory to a `.rslo` or a `.slo`, in a file or in memory, and gets the
 diagnostics as records, the compile-time metadata and the detected language level back as values. `oshader` is now one
 more consumer of this API and nothing else. This page is the developer guide; the contract is
-`specs/043-compiler-library/contracts/c-api.md`, the user-facing page is the manual's "Compiler Library"
-(`docs/site/content/manual/reference/compiler-library.md`).
+`specs/043-compiler-library/contracts/c-api.md`.
 
 The compiler API is versioned: compiler API 1.0.0. The version-history table in `RSLCompile.h` is the single source of
-the numbers; this page and the site page quote it, and `Compiler_DocPaths` compares them.
+the numbers; this page quotes it, and `Compiler_DocPaths` compares them.
 
 | Version | Change |
 |---|---|

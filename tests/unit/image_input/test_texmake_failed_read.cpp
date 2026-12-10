@@ -18,6 +18,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                                                                    \
@@ -115,10 +116,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     const std::string otexmake = argv[1];
-    const char *tmp = getenv("TMPDIR");
-    const std::string dir = std::string(tmp != NULL ? tmp : "/tmp") + "/orender_failed_read_" + std::to_string((long)getpid());
-    if (system((std::string("mkdir -p \"") + dir + "\"").c_str()) != 0)
+    ScopedTempDir scratch("orender_failed_read");
+    if (!scratch.ok())
         return 2;
+    const std::string dir = scratch.path();
 
     const std::string bad = dir + "/unreadable.tif", good = dir + "/readable.tif";
     if (!writeSource(bad, true) || !writeSource(good, false)) {

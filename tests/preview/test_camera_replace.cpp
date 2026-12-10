@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include "../support/scopedTempDir.h"
 
 static int g_pass = 0, g_fail = 0;
 #define CHECK(expr)                                                         \
@@ -92,7 +93,9 @@ static std::string readFile(const char *path) {
 }
 
 int main() {
-    const char *tmpPath = "/tmp/test_cam_replace.rib";
+    ScopedTempDir scratch("test_cam_replace");
+    const std::string tmpFile = scratch.file("test_cam_replace.rib");
+    const char *tmpPath = tmpFile.c_str();
 
     CHECK(writeTestRib(tmpPath, 45.0f, 5.0f));
 

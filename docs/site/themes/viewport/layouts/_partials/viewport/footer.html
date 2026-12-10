@@ -1,0 +1,5 @@
+<footer class="site-footer"><div class="bar">
+{{ with site.Params.logo }}<img src="{{ partial "viewport/rel.html" (dict "from" $ "to" (. | relURL)) }}" alt="{{ site.Title }}">{{ else }}<span>{{ site.Title }}</span>{{ end }}
+{{ with site.Params.footer.text }}<span>{{ . }}</span>{{ end }}
+{{ with site.Params.repo }}<a href="{{ .url }}">{{ site.Params.footer.link_text | default .url }} <span aria-hidden="true">↗</span></a>{{ end }}
+</div></footer>

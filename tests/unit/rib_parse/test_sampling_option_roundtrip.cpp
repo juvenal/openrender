@@ -39,6 +39,7 @@
 #include "ri.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/scopedTempDir.h"
 
 namespace sp = openrender::sampling;
 
@@ -98,8 +99,8 @@ static void parseIntoWriter(const std::string &rib, const std::string &out) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/sampling_roundtrip_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("sampling_roundtrip");
+    const std::string dir = scratch.path();
     const std::string declared = dir + "/declared.rib", inlined = dir + "/inline.rib", written = dir + "/written.rib",
                       writtenInline = dir + "/written-inline.rib";
 

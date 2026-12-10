@@ -42,6 +42,11 @@
 
 [Gates determined based on constitution file]
 
+**Principle VII — Documentation and Site Management** (every plan):
+
+- [ ] No test, build step or developer document added or changed by this work depends on, or points at, a page of the
+      documentation site; checks on documentation read the developer documents
+
 **Principle VIII — Domain Separation and Modular Boundaries** (every plan):
 
 - [ ] Domains touched are named (Scene Interface, Graphics State, Geometry, Hiders, Transport,

@@ -24,9 +24,9 @@
 #
 # Not path references of this check (counted and left to the scratch-install check of Phase 7):
 # absolute install paths (/usr/local/...), tokens starting with '$' (CMake and shell variables), '~',
-# <prefix> paths other than <prefix>/include/..., URLs, and tokens with spaces, wildcards or operators.
+# <prefix> paths other than <prefix>/include/..., paths under docs/site/ (no test reads the site), URLs, and tokens with spaces, wildcards or operators.
 #
-# A document named here must exist (the guides, PLUGIN_ABI.md and the site page are all required: a missing one is
+# A document named here must exist (the guides and PLUGIN_ABI.md are all required: a missing one is
 # a failure, not a skip).
 #
 # Version numbers (FR-047, SC-020). The version-history table in each family's header comment is the single source
@@ -97,7 +97,7 @@ function(_or_classify out token)
         set(${out} none PARENT_SCOPE)
         return()
     endif()
-    if(_t MATCHES "^(https?|ftp|mailto):" OR _t MATCHES "^#" OR _t MATCHES "::" OR _t MATCHES "^-")
+    if(_t MATCHES "^(https?|ftp|mailto):" OR _t MATCHES "^#" OR _t MATCHES "::" OR _t MATCHES "^-" OR _t MATCHES "^docs/site/")
         set(${out} none PARENT_SCOPE)
         return()
     endif()
@@ -198,7 +198,7 @@ foreach(_doc IN LISTS _docs)
         foreach(_link IN LISTS _links)
             string(REGEX REPLACE "^@@RB@@\\((.*)\\)$" "\\1" _ref "${_link}")
             string(REGEX REPLACE "#.*$" "" _ref "${_ref}")
-            if(_ref STREQUAL "" OR _ref MATCHES "^[a-z]+:" OR _ref MATCHES "^[/$]")
+            if(_ref STREQUAL "" OR _ref MATCHES "^[a-z]+:" OR _ref MATCHES "^[/$]" OR _ref MATCHES "^(\\.\\./)*docs/site/")
                 continue()
             endif()
             math(EXPR _checked "${_checked} + 1")

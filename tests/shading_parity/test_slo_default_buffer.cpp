@@ -48,6 +48,7 @@
 #include "ri/parse/ri.h"
 #include "ri/render/renderer.h"
 #include "ri/render/rendererContext.h"
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -384,8 +385,8 @@ int main(int argc, char **argv) {
 
     const char *oshaderBin = getenv("OSHADER_BIN");
     EXPECT_TRUE(oshaderBin != nullptr);
-    char tmplBuf[] = "/tmp/slo_default_buffer_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("slo_default_buffer");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!oshaderBin || !tmpDir)
         return 1;

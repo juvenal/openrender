@@ -1,0 +1,100 @@
+# Ready-to-enable sidebar groups for Pixar's reproduced documents (drafts until Pixar's permission is signed).
+# Nothing reads this file. When the drafts are published, move these groups into nav.yaml (before "search:").
+groups:
+  - name: "Pixar's texts"
+    section: /references/pixars-renderman
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/overview-pixar
+      - /references/pixars-renderman/rispec-32
+      - /references/pixars-renderman/rispec-31
+  - name: "RISpec 3.2.1 (Pixar)"
+    section: /references/pixars-renderman/rispec-32
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/rispec-32/section-1
+      - /references/pixars-renderman/rispec-32/section-2
+      - /references/pixars-renderman/rispec-32/section-3
+      - /references/pixars-renderman/rispec-32/section-4
+      - /references/pixars-renderman/rispec-32/section-5
+      - /references/pixars-renderman/rispec-32/section-6
+      - /references/pixars-renderman/rispec-32/section-7
+      - /references/pixars-renderman/rispec-32/section-8
+      - /references/pixars-renderman/rispec-32/section-9
+      - /references/pixars-renderman/rispec-32/section-10
+      - /references/pixars-renderman/rispec-32/section-11
+      - /references/pixars-renderman/rispec-32/section-12
+      - /references/pixars-renderman/rispec-32/section-13
+      - /references/pixars-renderman/rispec-32/section-14
+      - /references/pixars-renderman/rispec-32/section-15
+      - /references/pixars-renderman/rispec-32/section-16
+      - /references/pixars-renderman/rispec-32/appendix-a
+      - /references/pixars-renderman/rispec-32/appendix-b
+      - /references/pixars-renderman/rispec-32/appendix-c
+      - /references/pixars-renderman/rispec-32/appendix-d
+      - /references/pixars-renderman/rispec-32/appendix-e
+      - /references/pixars-renderman/rispec-32/appendix-f
+      - /references/pixars-renderman/rispec-32/appendix-g
+      - /references/pixars-renderman/rispec-32/appendix-h
+      - /references/pixars-renderman/rispec-32/appendix-i
+      - /references/pixars-renderman/rispec-32/appendix-j
+  - name: "RISpec 3.1 (Pixar)"
+    section: /references/pixars-renderman/rispec-31
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/rispec-31/section-1
+      - /references/pixars-renderman/rispec-31/section-2
+      - /references/pixars-renderman/rispec-31/section-3
+      - /references/pixars-renderman/rispec-31/section-4
+      - /references/pixars-renderman/rispec-31/section-5
+      - /references/pixars-renderman/rispec-31/section-6
+      - /references/pixars-renderman/rispec-31/section-7
+      - /references/pixars-renderman/rispec-31/section-8
+      - /references/pixars-renderman/rispec-31/section-9
+      - /references/pixars-renderman/rispec-31/section-10
+      - /references/pixars-renderman/rispec-31/section-11
+      - /references/pixars-renderman/rispec-31/section-12
+      - /references/pixars-renderman/rispec-31/section-13
+      - /references/pixars-renderman/rispec-31/section-14
+      - /references/pixars-renderman/rispec-31/section-15
+      - /references/pixars-renderman/rispec-31/section-16
+      - /references/pixars-renderman/rispec-31/appendix-a
+      - /references/pixars-renderman/rispec-31/appendix-b
+      - /references/pixars-renderman/rispec-31/appendix-c
+      - /references/pixars-renderman/rispec-31/appendix-d
+      - /references/pixars-renderman/rispec-31/appendix-e
+      - /references/pixars-renderman/rispec-31/appendix-f
+  - name: "Application Notes (Pixar)"
+    section: /references/pixars-renderman/application-notes
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/application-notes/an-01-pixar
+      - /references/pixars-renderman/application-notes/an-02-pixar
+      - /references/pixars-renderman/application-notes/an-03-pixar
+      - /references/pixars-renderman/application-notes/an-04-pixar
+      - /references/pixars-renderman/application-notes/an-06-pixar
+      - /references/pixars-renderman/application-notes/an-07-pixar
+      - /references/pixars-renderman/application-notes/an-08-pixar
+      - /references/pixars-renderman/application-notes/an-09-pixar
+      - /references/pixars-renderman/application-notes/an-10-pixar
+      - /references/pixars-renderman/application-notes/an-11-pixar
+      - /references/pixars-renderman/application-notes/an-12-pixar
+      - /references/pixars-renderman/application-notes/an-13-pixar
+      - /references/pixars-renderman/application-notes/an-14-pixar
+      - /references/pixars-renderman/application-notes/an-15-pixar
+      - /references/pixars-renderman/application-notes/an-16-pixar
+      - /references/pixars-renderman/application-notes/an-17-pixar
+      - /references/pixars-renderman/application-notes/an-18-pixar
+      - /references/pixars-renderman/application-notes/an-19-pixar
+      - /references/pixars-renderman/application-notes/an-20-pixar
+      - /references/pixars-renderman/application-notes/an-21-pixar
+      - /references/pixars-renderman/application-notes/an-22-pixar
+      - /references/pixars-renderman/application-notes/an-23-pixar
+      - /references/pixars-renderman/application-notes/an-24-pixar
+      - /references/pixars-renderman/application-notes/an-25-pixar
+      - /references/pixars-renderman/application-notes/an-26-pixar
+      - /references/pixars-renderman/application-notes/an-27-pixar
+      - /references/pixars-renderman/application-notes/an-28-pixar
+      - /references/pixars-renderman/application-notes/an-29-pixar
+      - /references/pixars-renderman/application-notes/an-30-pixar
+      - /references/pixars-renderman/application-notes/an-31-pixar

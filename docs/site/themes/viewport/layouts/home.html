@@ -1,0 +1,73 @@
+{{- /* The home page, built from the home page's front matter (see the theme README): hero, strip, doors, gallery, start.
+  Every block is optional. Links go through viewport/url.html, so a site path is checked against the pages. */ -}}
+{{ define "main" }}
+{{- $p := .Params -}}
+<main class="home">
+{{ with $p.hero -}}
+<section class="hero">
+<div class="lead">
+{{ with .eyebrow }}<p class="eyebrow">{{ . }}</p>
+{{ end -}}
+<h1>{{ .heading | default $.Title | safeHTML }}</h1>
+{{ with .text }}<p>{{ . }}</p>
+{{ end -}}
+{{ with .actions }}<div class="actions">
+{{ range . }}<a class="btn-{{ .style | default "ghost" }}" href="{{ partial "viewport/url.html" (dict "dest" .url "page" $) }}">{{ .label }}</a>
+{{ end -}}
+</div>
+{{ end -}}
+</div>
+{{ with .window -}}
+<figure class="render-window">
+<div class="wbar"><span>{{ .title }}</span><span>{{ .meta }}</span></div>
+<div class="frame"><img src="{{ partial "viewport/rel.html" (dict "from" $ "to" (.image | relURL)) }}" alt="{{ .alt }}"{{ with .width }} width="{{ . }}"{{ end }}{{ with .height }} height="{{ . }}"{{ end }}></div>
+<figcaption><span>{{ .caption }}</span>{{ with .tag }}<a class="tag" href="{{ partial "viewport/url.html" (dict "dest" .url "page" $) }}">{{ .label }}</a>{{ end }}</figcaption>
+</figure>
+{{ end -}}
+</section>
+{{ end }}
+{{ with $p.strip -}}
+<div class="strip">
+<ul>
+{{ range . }}<li>{{ . }}</li>{{ end }}
+</ul>
+</div>
+{{ end }}
+{{ with $p.doors -}}
+<section class="doors" aria-labelledby="{{ .id | default "doors" }}">
+<h2 id="{{ .id | default "doors" }}">{{ .heading }}</h2>
+<div class="grid">
+{{ range .items }}<a class="door" href="{{ partial "viewport/url.html" (dict "dest" .url "page" $) }}"><span class="k">{{ .kicker }}</span><span class="t">{{ .title }}</span><span class="d">{{ .text }}</span></a>
+{{ end -}}
+</div>
+</section>
+{{ end }}
+{{ with $p.gallery -}}
+<section class="gallery" aria-labelledby="{{ .id | default "gallery" }}">
+<div class="head">
+<h2 id="{{ .id | default "gallery" }}">{{ .heading }}</h2>
+{{ with .text }}<p>{{ . }}</p>
+{{ end -}}
+</div>
+<div class="grid">
+{{ range .items }}<figure><a href="{{ partial "viewport/url.html" (dict "dest" .url "page" $) }}"><img src="{{ partial "viewport/rel.html" (dict "from" $ "to" (.image | relURL)) }}" alt="{{ .alt }}" loading="lazy"><span><b>{{ .title }}</b>{{ with .file }} · <span class="file">{{ . }}</span>{{ end }}</span></a></figure>
+{{ end -}}
+</div>
+</section>
+{{ end }}
+{{ with $p.start -}}
+<section class="start" id="{{ .id | default "start" }}" aria-labelledby="{{ .heading_id | default "first" }}">
+<div class="lead">
+<h2 id="{{ .heading_id | default "first" }}">{{ .heading }}</h2>
+{{ with .text }}<p>{{ . }}</p>
+{{ end -}}
+{{ with .link }}<a href="{{ partial "viewport/url.html" (dict "dest" .url "page" $) }}">{{ .label }}</a>
+{{ end -}}
+</div>
+{{ with .code }}<pre><code>{{ . }}</code></pre>
+{{ end -}}
+</section>
+{{ end }}
+{{- with .Content }}<section class="home-content">{{ . }}</section>{{ end }}
+</main>
+{{ end }}

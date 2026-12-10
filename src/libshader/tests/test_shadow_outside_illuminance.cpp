@@ -12,6 +12,7 @@
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_passed = 0, g_failed = 0;
 
@@ -86,8 +87,7 @@ int main() {
     g_fixtures = fix;
     g_includes = inc;
     const bool haveJit = getenv("HAVE_JIT") != nullptr && std::string(getenv("HAVE_JIT")) == "1";
-    char tmpl[] = "/tmp/shadow_outside_XXXXXX";
-    g_work = mkdtemp(tmpl) ? tmpl : "/tmp";
+    g_work = ScopedTempDir::processDir("shadow_outside");
 
     // clang-format off
     const Warns warns[] = {

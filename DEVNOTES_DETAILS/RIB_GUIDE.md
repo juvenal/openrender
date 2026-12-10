@@ -57,8 +57,6 @@ Option "sampling" "int seed" [0]               # any integer, default 0
   batch, which depends on the bucket, so it MAY change when the bucket size changes.
 - A `CropWindow` draws the same samples for a pixel as the full frame (the hiders key subpixels by their position in the full image). A raytrace crop is bit-identical to the same pixels with a 1 x 1 box filter; a reyes crop is not (its dicing changes, GitHub #72), and the raytrace default filter's crop corners are GitHub #70.
 - The 8-bit display dither is a hash of (x, y, channel) in `file_base.cpp`.
-- User documentation: `docs/site/content/manual/reference/options.md` ("Sampling options"),
-  `multithreading.md`, `network-parallel-rendering.md`, `sl-functions.md`.
 
 ### Global-illumination determinism (spec 040)
 
@@ -103,12 +101,12 @@ Option "shadingrate" "string camerahits" [ "hits" ]    # the legacy value, kept 
 The Option is read when the world block begins (`RiWorldBegin`, into `FrameParams::cameraHits`), is scoped like any option, round-trips through `ribOut` (written as
 the bare statement) and both spellings of the token declare it (`"string camerahits"` inline, or `camerahits` as a pre-declared parameter of `shadingrate`). A misspelt
 token is `CODE_BADTOKEN` (`Unknown shadingrate option: <token>`), an unknown value `CODE_RANGE` (`shadingrate camerahits: unknown value "<v>" (hits or cells)`); the
-setting is unchanged after either. Only the raytrace hider reads it. User documentation: `docs/site/content/manual/reference/hiders.md`.
+setting is unchanged after either. Only the raytrace hider reads it.
 
 ## AreaLightSource and bound area lights (spec 057)
 
 `AreaLightSource name handle ...` makes a light and **binds** every primitive created while it is current: the geometry in its
-attribute block is the emitter. User documentation: `docs/site/content/manual/reference/area-lights.md`.
+attribute block is the emitter.
 
 ```rib
 AttributeBegin
@@ -238,4 +236,4 @@ pixel, in `.rslo`, in `.slo` and with each layer in a different format, under ev
   builtins and `shadername()` read the consumer's own shader.
 - `ribOut` writes `Pattern` and the `reference` parameters at their positions and reads them back identically; the Python and Lua helpers write them (see `BINDINGS_GUIDE.md`); the
   preview ignores `Pattern`. Under `-P:N` the servers parse the RIB: the client returns.
-- The user's page is `docs/site/content/manual/reference/patterns.md`; the checks are `ctest -L networks` (`tests/networks/`).
+- The checks are `ctest -L networks` (`tests/networks/`).

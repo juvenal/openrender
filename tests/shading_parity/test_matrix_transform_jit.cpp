@@ -41,6 +41,7 @@
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -109,8 +110,8 @@ int main() {
     if (!oshaderBin || !orenderBin || !displaysDir)
         return 1;
 
-    char tmplBuf[] = "/tmp/shading_parity_matrix_transform_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_matrix_transform");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return 1;

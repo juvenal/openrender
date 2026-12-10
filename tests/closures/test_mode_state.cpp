@@ -36,6 +36,7 @@
 #include "rib.h"
 #include "stateVocabulary.h"
 #include "../support/ribTextCompare.h"
+#include "../support/scopedTempDir.h"
 
 using namespace clmode;
 using openrender::shading::ClosureFrame;
@@ -300,8 +301,8 @@ namespace {
     }
 
     void sectionRibRoundTrip() {
-        char tmpl[] = "/tmp/closuremode_roundtrip_XXXXXX";
-        const std::string dir = mkdtemp(tmpl);
+        ScopedTempDir scratch("closuremode_roundtrip");
+        const std::string dir = scratch.path();
         const std::string declared = dir + "/declared.rib", inlined = dir + "/inline.rib", written = dir + "/written.rib", writtenInline = dir + "/written-inline.rib", again = dir + "/again.rib";
         writeFile(declared, "Option \"shade\" \"closuremode\" [\"both\"]\nAttribute \"shade\" \"closuremode\" [\"closures\"]\n");
         writeFile(inlined, "Option \"shade\" \"string closuremode\" [\"both\"]\nAttribute \"shade\" \"string closuremode\" [\"closures\"]\n");

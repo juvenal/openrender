@@ -1,0 +1,9 @@
+# Docs_NoSiteDependency (check_no_site_dependency.sh): lines of test files that name the documentation site only to skip
+# it. One per line, "<path>:<the exact line>". A line may be added only when it skips the site, never when it reads it.
+tests/cellshading/check_doc_paths.cmake:        if(_p MATCHES "^(src|tests|specs|docs|DEVNOTES_DETAILS|examples|shaders|man)/[A-Za-z0-9_./+-]+$" AND NOT _p MATCHES "[*<>]" AND NOT _p MATCHES "/$" AND NOT _p MATCHES "^docs/site/")
+tests/plugins/checks/check_doc_paths.cmake:    if(_t MATCHES "^(https?|ftp|mailto):" OR _t MATCHES "^#" OR _t MATCHES "::" OR _t MATCHES "^-" OR _t MATCHES "^docs/site/")
+tests/plugins/checks/check_doc_paths.cmake:            if(_ref STREQUAL "" OR _ref MATCHES "^[a-z]+:" OR _ref MATCHES "^[/$]" OR _ref MATCHES "^(\\.\\./)*docs/site/")
+tests/rslcompile/check_doc_paths.cmake:list(FILTER _all_names EXCLUDE REGEX "^docs/site/")
+tests/rslcompile/check_doc_paths.cmake:        if(_ref MATCHES "[ \t*?=<>|;,&(){}\\[]" OR _ref MATCHES "^(https?:|mailto:|/usr|/opt|/Users|/home|\\$|~|<prefix>|build|docs/site/|\\.\\.?/?$)" OR _ref STREQUAL "")
+tests/networks/check_doc_paths.cmake:        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")
+tests/closures/check_doc_paths.cmake:        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")

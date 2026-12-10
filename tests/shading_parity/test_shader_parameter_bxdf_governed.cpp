@@ -27,6 +27,7 @@
 #include "libshader/shading/shaderParameters.h"
 #include "libshader/shading/shading.h"
 #include "shader_parameter_fixtures.h"
+#include "../support/scopedTempDir.h"
 
 namespace {
 
@@ -47,8 +48,8 @@ int main() {
     if (!oshaderBin)
         return 1;
 
-    char tmpl[] = "/tmp/shader_param_bxdf_governed_XXXXXX";
-    char *tmp = mkdtemp(tmpl);
+    ScopedTempDir scratch("shader_param_bxdf_governed");
+    const char *tmp = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmp != nullptr);
     if (!tmp)
         return 1;

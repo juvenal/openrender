@@ -1,7 +1,6 @@
 # Blobby Implicit Surfaces — implementation notes
 
 Spec: `specs/015-blobby-implicit-surfaces/` (branch `015-blobby-implicit-surfaces`).
-Author-facing documentation: `docs/site/content/manual/reference/blobby-implicit-surfaces.md`.
 
 This file records the things that were *hard to find out* — the ones a future
 reader would otherwise have to rediscover from primary sources or from a

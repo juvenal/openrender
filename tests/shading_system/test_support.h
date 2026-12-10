@@ -28,6 +28,7 @@
 #include "contract_harness.h"  // CHarness, contract_test.h (tests/shading_contract)
 #include "libshader/shading/shaderBackend.h"
 #include "libshader/shading/shadingSystem.h"
+#include "../support/scopedTempDir.h"
 
 namespace sstest {
 
@@ -97,7 +98,8 @@ namespace sstest {
     inline std::string fixtureDir() { return env("SHADING_SYSTEM_FIXTURES"); }
 
     inline std::string writeTemp(const std::string &name, const std::string &text) {
-        const std::string path = std::string(getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp") + "/033-" + name;
+        static ScopedTempDir scratch("033"); // one directory per process, removed when it ends
+        const std::string path = scratch.file("033-" + name);
         std::ofstream f(path);
         f << text;
         return path;

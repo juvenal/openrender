@@ -1,0 +1,135 @@
+# The sidebar, previous/next order, crumbs and title search of the Viewport theme (themes/viewport/README.md).
+groups:
+  - name: "Getting started"
+    section: /manual
+    pages:
+      - /manual/reference/installing-and-running
+      - /manual/reference/multithreading
+      - /manual/reference/network-parallel-rendering
+      - /manual/reference/performance-and-quality-tips
+  - name: "Scene and RIB"
+    section: /manual
+    pages:
+      - /manual/reference/options
+      - /manual/reference/attributes
+      - /manual/reference/user-attributes-and-options
+      - /manual/reference/conditional-rib
+      - /manual/reference/rib-resources
+      - /manual/reference/hiders
+      - /manual/reference/display-drivers
+      - /manual/reference/occlusion-culling
+  - name: "Shading"
+    section: /manual
+    pages:
+      - /manual/reference/sl-functions
+      - /manual/reference/raytracing-in-sl
+  - name: "Light and GI"
+    section: /manual
+    pages:
+      - /manual/reference/global-illumination
+      - /manual/reference/point-based-gi
+      - /manual/reference/raytraced-shadows-and-reflections
+      - /manual/reference/transparency-shadow-maps
+      - /manual/reference/baking-3d-textures
+      - /manual/reference/ptc-api
+  - name: "Geometry, shading and lighting"
+    section: /manual
+    pages:
+      - /manual/reference/solid-csg-operations
+      - /manual/reference/nurbs-trim-curves
+      - /manual/reference/subdivision-surfaces
+      - /manual/reference/blobby-implicit-surfaces
+      - /manual/reference/area-lights
+      - /manual/reference/atmosphere
+      - /manual/reference/interior-and-exterior-shaders
+      - /manual/reference/imager-shaders
+  - name: "Extending"
+    section: /manual
+    pages:
+      - /manual/reference/plugin-abi
+      - /manual/reference/dso-shading
+      - /manual/reference/shader-library
+      - /manual/reference/version-management
+  - name: "Tools"
+    section: /manual
+    pages:
+      - /tools/orender-wire
+  - name: "Tutorials"
+    section: /manual/tutorials
+    pages:
+      - /manual/tutorials/basics-running-openrender
+      - /manual/tutorials/raytraced-shadows
+      - /manual/tutorials/soft-raytraced-shadows
+      - /manual/tutorials/global-illumination
+      - /manual/tutorials/dispersion
+      - /manual/tutorials/baketotexture
+  - name: "FAQ"
+    section: /faq
+    pages:
+      - /development/whats-wrong-with-my-render
+      - /development/faq
+      - /development/installing-on-osx
+  - name: "Development"
+    section: /development
+    pages:
+      - /development/building
+      - /development/contributing
+      - /development/markdown-guidelines
+      - /manual/reference/source-at-a-first-glance
+      - /development/releases
+  - name: "Pixar's RenderMan"
+    section: /references/pixars-renderman
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/overview
+      - /references/renderman-rispec
+      - /references/pixars-renderman/application-notes
+  - name: "Application Notes"
+    section: /references/pixars-renderman
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/application-notes/an-01
+      - /references/pixars-renderman/application-notes/an-02
+      - /references/pixars-renderman/application-notes/an-03
+      - /references/pixars-renderman/application-notes/an-04
+      - /references/pixars-renderman/application-notes/an-06
+      - /references/pixars-renderman/application-notes/an-07
+      - /references/pixars-renderman/application-notes/an-08
+      - /references/pixars-renderman/application-notes/an-09
+      - /references/pixars-renderman/application-notes/an-10
+      - /references/pixars-renderman/application-notes/an-11
+      - /references/pixars-renderman/application-notes/an-12
+      - /references/pixars-renderman/application-notes/an-13
+      - /references/pixars-renderman/application-notes/an-14
+      - /references/pixars-renderman/application-notes/an-15
+      - /references/pixars-renderman/application-notes/an-16
+      - /references/pixars-renderman/application-notes/an-17
+      - /references/pixars-renderman/application-notes/an-18
+      - /references/pixars-renderman/application-notes/an-19
+      - /references/pixars-renderman/application-notes/an-20
+      - /references/pixars-renderman/application-notes/an-21
+      - /references/pixars-renderman/application-notes/an-22
+      - /references/pixars-renderman/application-notes/an-23
+      - /references/pixars-renderman/application-notes/an-24
+      - /references/pixars-renderman/application-notes/an-25
+      - /references/pixars-renderman/application-notes/an-26
+      - /references/pixars-renderman/application-notes/an-27
+      - /references/pixars-renderman/application-notes/an-28
+      - /references/pixars-renderman/application-notes/an-29
+      - /references/pixars-renderman/application-notes/an-30
+      - /references/pixars-renderman/application-notes/an-31
+search:
+  - page: /manual
+    group: "Section"
+  - page: /manual/tutorials
+    group: "Section"
+  - page: /faq
+    group: "Section"
+  - page: /development
+    group: "Section"
+  - page: /references
+    group: "Section"
+  - page: /references/pixars-renderman
+    group: "Section"
+  - page: /roadmap
+    group: "PBR, RSL 2.0, OSL and the architecture work"

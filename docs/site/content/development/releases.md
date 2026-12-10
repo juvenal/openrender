@@ -1,18 +1,32 @@
 ---
-title: "Previous Releases"
+title: "Release notes"
 date: 2026-08-29
 ---
 
-# Previous Releases
+openRender 1.0.0, the current version, is in development and has no tagged release yet; build it from source as
+[Installing and running](/manual/reference/installing-and-running) describes. The notes below record changes made in
+development builds.
 
-Entries below the development builds are the pre-GitHub release notes,
-inherited from when the project was distributed through SourceForge. Their
-download links are kept as history and no longer resolve to anything you can
-install; build from source instead, following
-[Installing / running openRender](/openrender/manual/reference/installing-and-running/).
+## openRender 1.0.0 (in development)
 
-Version 1.0.0, the current in-development version, has no tagged release yet.
-For what it contains, see the [front page](/openrender/).
+What 1.0.0 contains, in short.
+
+**Shading.** A second shader backend: `oshader --jit` compiles a shader to LLVM bitcode (`.slo`), which the renderer turns into native code when it loads the shader. The bytecode interpreter (`.rslo`) remains, and the format is chosen per primitive (`Attribute "shade" "shaderformat"`), for the whole scene (`Option "shaderformat" "default"`), or else by the build's default, `.rslo`. A shader whose preferred format is missing or refused loads in the other format. Imager shaders run with the seven variables the specification gives them (`Ci`, `Oi`, `alpha`, `P`, `time`, `ncomps`, `dtime`), after exposure and before quantization. See [Imager shaders](/manual/reference/imager-shaders).
+
+**Geometry.**
+
+- [Solid CSG operations](/manual/reference/solid-csg-operations): union, intersection and difference, nested to any depth. Implicit surfaces, DSO geometry, points, curves and object instances cannot be operands.
+- [Subdivision surfaces](/manual/reference/subdivision-surfaces): the Catmull-Clark and Loop schemes, the `hole`, `crease`, `corner`, `interpolateboundary`, `facevaryinginterpolateboundary`, `facevaryingpropagatecorners` and `creasemethod` tags, per-face overrides through `HierarchicalSubdivisionMesh` (Catmull-Clark only), and motion blur.
+- [NURBS trim curves](/manual/reference/nurbs-trim-curves): one point-in-trim test serves both REYES dicing and ray intersection, so a trimmed surface has the same holes under every hider.
+- [Blobby implicit surfaces](/manual/reference/blobby-implicit-surfaces): all four field primitives (constant, ellipsoid, segment, repelling plane) and all eight combining operations (add, multiply, maximum, minimum, subtract, divide, negate, identity).
+
+**Hiders.** The REYES and ray-trace hiders share one per-pixel sample generator and one compositor for transparency and matte objects, and the reyes, zbuffer and raytrace hiders share one pixel-filter step, so they no longer each implement these on their own. See [Hiders](/manual/reference/hiders).
+
+**Tools.**
+
+- [orender-wire](/tools/orender-wire), a viewer for RIB scenes and for the data files a render writes: photon maps, irradiance caches, point clouds and brick maps. It uses Metal on macOS and GTK 4 on Linux.
+- The `framebuffer` display driver shows the image in a separate helper program, `orender-fb-macos` or `orender-fb-linux`, and sends it the pixels over a local socket.
+- Python and Lua bindings, `prman.py` and `prman.lua`, write RIB from a script: to standard output, to a `.rib` file, or into a renderer started as a command.
 
 ## Development build (2026-08-27)
 
@@ -31,23 +45,3 @@ For what it contains, see the [front page](/openrender/).
   speed relative to the interpreter as before (about 1.05x-1.4x depending on
   the shader, unchanged within measurement noise). JIT shading correctness
   is unaffected either way.
-
-**openRender 2.1.1 is out**!  New features include:
-
-- [Conditional RIB](/openrender/manual/reference/conditional-rib/) - allowing a single RIB file to be reused with optional sections
-- [RIB Resources](/openrender/manual/reference/rib-resources/) - allows
-- [Ptc API](/openrender/manual/reference/ptc-api/) - allows reading and writing of openRender point clouds
-- [User Attributes And Options](/openrender/manual/reference/user-attributes-and-options/) - passing custom attributes and options into shaders
-
-Download: [SourceForge Files](http://sourceforge.net/project/showfiles.php?group_id=59462&package_id=55537&release_id=497138), Release Notes: [SourceForge Notes](http://sourceforge.net/project/shownotes.php?release_id=497138&group_id=59462)
-
-## 2.0.2
-
-**openRender 2.0.2 is finally here**!  Some of the new features include:
-
-- [Multithreading](/openrender/manual/reference/multithreading/) - optimal use of multiple processors
-- Improved high quality ray tracing
-- Many fixes and improvements
-- 64-Bit clean codebase
-
-Download: [SourceForge Files](http://sourceforge.net/project/showfiles.php?group_id=59462&package_id=55537&release_id=487701), Release Notes: [SourceForge Notes](http://sourceforge.net/project/shownotes.php?group_id=59462&release_id=487701)

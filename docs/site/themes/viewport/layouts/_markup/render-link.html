@@ -1,0 +1,2 @@
+<a href="{{ partial "viewport/url.html" (dict "dest" .Destination "page" .Page) }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text }}</a>
+{{- /* no trailing newline: a link sits inside a paragraph */ -}}

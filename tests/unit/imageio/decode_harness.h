@@ -18,6 +18,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "../../support/scopedTempDir.h"
 
 namespace harness {
 
@@ -210,21 +211,14 @@ namespace harness {
         return ok;
     }
 
-    // a fresh temporary directory, kept for the life of the process and left to the system's temp cleaning
+    // a fresh temporary directory, kept for the life of the process and removed when it ends
     inline std::string scratchDir() {
-        static std::string dir;
-        if (dir.empty()) {
-            std::string t = envOr("TMPDIR", "/tmp") + "/or048_decode_XXXXXX";
-            std::vector<char> buf(t.begin(), t.end());
-            buf.push_back('\0');
-            char *made = mkdtemp(buf.data());
-            if (made == nullptr) {
-                fprintf(stderr, "cannot create a scratch directory\n");
-                exit(2);
-            }
-            dir = made;
+        static ScopedTempDir scratch("or048_decode");
+        if (!scratch.ok()) {
+            fprintf(stderr, "cannot create a scratch directory\n");
+            exit(2);
         }
-        return dir;
+        return scratch.path();
     }
 
     inline int finish(const char *name) {

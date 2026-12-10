@@ -92,6 +92,7 @@ class CMap {
         CMap() {
             numItems = 0;
             maxItems = 0;
+            numItemsh = 0; // read() and balance() set it; a map no lookup has balanced yet must not hold heap garbage (GitHub #122)
             items = NULL;
             stepSize = 10000;
             initv(bmin, C_INFINITY, C_INFINITY, C_INFINITY);

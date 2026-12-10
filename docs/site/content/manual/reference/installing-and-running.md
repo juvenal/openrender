@@ -1,109 +1,78 @@
 ---
-title: "Installing And Running"
-date: 2026-08-29
+title: "Installing / running openRender"
 ---
 
-# Installing And Running
+openRender is a renderer with no modelling interface. It reads RIB files (the RenderMan Interface Bytestream), and it can be linked into a program as a C/C++ library through the RenderMan interface (`ri.h`). This manual does not teach that interface: a book such as *The RenderMan Companion* does, and [the RISpec page](/references/renderman-rispec) lists what openRender implements of it.
 
-**This tutorial shows what you need to do to render images with openRender.**
-
-openRender is a photorealistic renderer which communicates with modelers or your application through a RenderMan - like interface. openRender is not a modeler or an animation system. So it does not have any graphical user interface.
-
-The scenes you want to render are described in a text file in a language very similar to Pixar's RenderMan. openRender also comes as a C/C++ library which you can link against your application. In order to find the details of this interface, you should read RenderMan Companion or RenderMan interface on [http://www.pixar.com](http://www.pixar.com).
-
-There is no binary distribution. openRender is built from source, with CMake,
-from the repository at
-[github.com/juvenal/openrender](https://github.com/juvenal/openrender).
+There is no binary download: build openRender from source, with CMake, from the repository at [github.com/juvenal/openrender](https://github.com/juvenal/openrender).
 
 ## Prerequisites
 
 Required:
 
-- A **C++20** compiler with `<format>` — **GCC 13 or newer**, Clang 17+ with
-  libc++, or Clang against libstdc++ 13+. `std::format` only reached libstdc++
-  in GCC 13, so GCC 11 and 12 cannot build this tree (this is what rules out
-  Ubuntu 22.04's stock toolchain).
-- **CMake** 3.19 or newer
-- **libtiff**, **libpng**, **zlib**
-- **flex** and **bison**. The RIB and shading-language parsers are generated
-  at build time; no pre-generated sources are kept in the repository, so these
-  are mandatory rather than a convenience. CMake stops with an explicit message
-  naming whichever one is missing.
+- A C++20 compiler with `<format>` and `<source_location>`: GCC 13 or newer, Clang 17 or newer with libc++, or Clang with libstdc++ 13 or newer. GCC 11 and 12 cannot build the tree, which rules out the stock compiler of Ubuntu 22.04.
+- CMake 3.19 or newer.
+- libtiff, libpng and zlib.
+- flex and bison. The RIB and shading-language parsers are generated during the build and the repository holds no generated copies, so both are mandatory. The configure step stops and names the one that is missing.
 
 Optional, each enabling a component:
 
-- **LLVM** — the JIT shading backend (`oshader --jit`, `.slo` shaders). If
-  CMake does not find LLVM it prints `LLVM not found -- JIT shader path
-  disabled` and builds the bytecode interpreter only. Everything still works;
-  shaders just run interpreted.
-- **OpenEXR** and **Imath** — the OpenEXR display driver
-- **GTK 4** (4.10 or newer) and **libadwaita** (1.4 or newer) — the `orender-wire`
-  scene/data-structure previewer on Linux. On macOS the previewer uses Metal and
-  SwiftUI/AppKit, which need no extra packages.
+- LLVM 15 or newer: the JIT shading backend (`oshader --jit`, `.slo` shaders). Without it the configure prints `LLVM not found -- JIT shader path disabled, shaders run interpreted`, and every shader runs in the bytecode interpreter.
+- OpenEXR with Imath (OpenEXR 3), or with IlmBase (OpenEXR 2.5 or newer): the `openexr` display driver.
+- On Linux, X11 for the framebuffer window helper `orender-fb-linux`, which also uses Wayland, wayland-protocols and libdecor when they are present.
+- On Linux, GTK 4 (4.10 or newer), libadwaita (1.4 or newer), libepoxy and OpenGL for the `orender-wire` viewer. On macOS the viewer and the framebuffer use the system frameworks and need no extra packages.
+- OpenImageIO 3.0 or newer, for the optional OpenImageIO image backend and the `oiio` display driver. It is off by default; see [Building](/development/building#optional-openimageio).
 
 ## Building
 
-The same three commands on every platform:
+The same commands work on every platform:
 
-```bash
+```
 git clone https://github.com/juvenal/openrender.git
 cd openrender
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local/openrender
 cmake --build build --config Release
 ```
 
-Then, optionally, run the test suite and install:
+Then run the test suite, and install:
 
-```bash
+```
 ctest --test-dir build
-cmake --install build --prefix /usr/local/openrender
+cmake --install build
 ```
 
-The prefix you install to becomes your `ORENDERHOME` — see
-[Common instructions](#common-instructions-for-using-openrender) below.
+Choose the install directory with `CMAKE_INSTALL_PREFIX` when you configure. The renderer's default search paths and the location of its `.orenderrc` are compiled in from it, so `cmake --install --prefix` with another directory does not move everything (GitHub #23).
 
 ### Building without the JIT
 
-Turning the JIT off drops LLVM from the dependency list entirely:
-
-```bash
+```
 cmake -S . -B build -DOPENRENDER_ENABLE_JIT=OFF
 ```
 
-What you get is the bytecode interpreter, which renders every shader the JIT
-does — `.slo` files simply are not built or loaded, and a scene that asks for
-`shaderformat "slo"` says so and falls back to `.rslo`. Useful if you would
-rather not carry an LLVM build dependency; nothing else in the renderer changes.
+LLVM is then not looked for at all. You get the bytecode interpreter, which renders every shader the JIT does. `.slo` files are not built or loaded: a scene that asks for `"slo"` gets a warning and the `.rslo` is used. Nothing else in the renderer changes. In such a build `ctest` lists every `-slo` test as disabled, and the test `SloGates_JitlessDisabled` checks that.
 
 ### macOS
 
-Dependencies come from [Homebrew](https://brew.sh):
+The dependencies come from [Homebrew](https://brew.sh):
 
-```bash
+```
 brew install cmake libtiff libpng bison
-brew install llvm openexr fltk        # optional components
+brew install llvm openexr        # optional components
 ```
 
-Two notes specific to macOS, both already handled by the build system:
+- You do not need Homebrew's flex: the system flex is recent enough.
+- You do need Homebrew's bison. macOS ships bison 2.3, which is too old for the grammars. Homebrew's bison is not put on your `PATH`, but the build looks for it in `/opt/homebrew/opt/bison/bin` and `/usr/local/opt/bison/bin` by itself.
+- Homebrew's LLVM is not on your `PATH` either; the build finds it through `llvm-config` in `/opt/homebrew/opt/llvm/bin` or `/usr/local/opt/llvm/bin`.
 
-- **You do not need `brew install flex`.** The system flex at `/usr/bin/flex`
-  is current enough and is what CMake picks up.
-- **You do need Homebrew's bison.** macOS ships bison 2.3, which is far too
-  old for this grammar. Homebrew's bison is keg-only, so it is deliberately
-  not on your `PATH` — but `CMake/openRenderUseBison.cmake` looks for it at
-  `/opt/homebrew/opt/bison/bin` and `/usr/local/opt/bison/bin` directly, so
-  no `PATH` juggling is needed. The same applies to Homebrew's keg-only LLVM,
-  which CMake falls back to at `/opt/homebrew/opt/llvm`.
+If Homebrew lives somewhere else, point CMake at it with `-DCMAKE_PREFIX_PATH=<your Homebrew prefix>`.
 
-If you keep Homebrew somewhere unusual, point CMake at it with
-`-DCMAKE_PREFIX_PATH=<your-brew-prefix>`.
+Homebrew's packages are built for the macOS version Homebrew builds on, which can be newer than the macOS version openRender targets. `INSTALL.md` in the source tree describes how to take the libraries from vcpkg instead.
 
 ### Linux
 
-Ubuntu 24.04 LTS is the supported baseline, and everything openRender builds is
-available from its default archive:
+Ubuntu 24.04 LTS is the supported baseline, and its default archive has everything:
 
-```bash
+```
 sudo apt-get update
 sudo apt-get install -y \
   build-essential cmake pkg-config \
@@ -115,113 +84,89 @@ sudo apt-get install -y \
   libgtk-4-dev libadwaita-1-dev libepoxy-dev libgl-dev
 ```
 
-The last two lines are the display side: X11 and Wayland for the framebuffer
-helper `orender-fb-linux`, GTK 4 and libadwaita for the `orender-wire`
-previewer. Drop them only if you do not want those components — `libx11-dev`
-is a hard requirement for the framebuffer helper, while the Wayland and GTK
-packages are probed and skipped when absent.
+The last two lines are for the windows: X11, Wayland and libdecor for the framebuffer helper, GTK 4, libadwaita, libepoxy and OpenGL for `orender-wire`. `libx11-dev` is required for the framebuffer helper; the other packages are looked for and skipped when absent. Any LLVM from 15 up works in place of `llvm-18-dev`; leave it out with `-DOPENRENDER_ENABLE_JIT=OFF`.
 
-`llvm-18-dev` can be `llvm-19-dev` instead; both clear the floor. Omit it
-entirely with `-DOPENRENDER_ENABLE_JIT=OFF` (see
-[Building without the JIT](#building-without-the-jit)).
-
-On other distributions the package names differ, but the set is the same, and
-the CMake configure step names anything it cannot find.
+On other distributions the package names differ, but the set is the same, and the configure step names anything it cannot find.
 
 ### Windows
 
-Generate a Visual Studio project with CMake and build that — `INSTALL.md` in
-the repository has the exact invocation for VS 2019 and newer. Note that the
-routine development and test work happens on macOS and Linux, so the Windows
-path is the least exercised of the three.
+Generate a Visual Studio solution with CMake and build it; `INSTALL.md` has the commands for Visual Studio 2019 and newer. Windows is not tested: the development and the test runs happen on macOS and Linux.
 
-## Common instructions for using openRender
+## Install layout
 
-You must set **ORENDERHOME** (the render root directory) to the location of your installation. At install time this corresponds to the CMake install destination: for a self-contained install it is the same as the install prefix (e.g. `/usr/local` or `/usr/local/openrender`); for a system/FHS install it is typically `share/openRender` under the prefix (e.g. `/usr/local/share/openRender`). You may also want to add the `bin` directory to your `PATH` and the `lib` directory to `LD_LIBRARY_PATH` on Unix or `DYLD_LIBRARY_PATH` on macOS.
+The layout is chosen with `INSTALL_SELFCONTAINED` (on by default):
 
-For Windows:
+| Layout | Everything goes to | `ORENDERHOME` |
+|---|---|---|
+| self-contained (`-DINSTALL_SELFCONTAINED=ON`) | one directory, the install prefix: `bin/`, `lib/`, `include/`, `shaders/`, `displays/`, `procedurals/`, `textures/`, `ribs/`, `geometry/`, ... | the install prefix, for example `/usr/local/openrender` |
+| system (`-DINSTALL_SELFCONTAINED=OFF`) | the usual system directories: programs in `<prefix>/bin`, libraries in `<prefix>/lib`, data in `<prefix>/share/openRender`, display drivers and procedurals in `<prefix>/lib/openRender` | `<prefix>/share/openRender`, for example `/usr/local/share/openRender` |
 
-- Open Control Panel -> System -> Advanced system settings -> Environment Variables
-- Hit New
-- Variable name: ORENDERHOME
-- Variable value: <path-to-openrender-install>
+`bin/` holds:
 
-For bash:
+| Program | What it does |
+|---|---|
+| `orender` | the RIB renderer |
+| `oshader` | the shading-language compiler |
+| `sloinfo` | lists the parameters of a compiled shader, `.rslo` or `.slo`; `rsloinfo` is a link to it |
+| `otexmake` | the texture tool (`-imageio legacy` or `-imageio oiio` chooses the image library, see [Options](/manual/reference/options#image-io-options)) |
+| `orender-wire` | the interactive viewer for RIB scenes and for precomputed data files (photon maps, caches, point clouds, brick maps); a link to the program in `libexec/` (see [orender-wire](/tools/orender-wire)) |
 
-- export ORENDERHOME=<path-to-openrender-install>
-- export PATH=$PATH:$ORENDERHOME/bin
-- export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ORENDERHOME/lib
+## Running
 
-You can add these lines in your ".profile" script in your home directory (~/.profile).
-
-For tcsh:
-
-- setenv ORENDERHOME <path-to-openrender-install>
-- set path=($path $ORENDERHOME/bin)
-- setenv LD_LIBRARY_PATH $LD_LIBRARY_PATH:$ORENDERHOME/lib
-
-You can add these lines in your ".tcshrc" script in your home directory (~/.tcshrc).
-
-### ORENDERHOME and default configuration (`.orenderrc`)
-
-The renderer looks for a default configuration file at **`$ORENDERHOME/.orenderrc`**. When you run `make install` (or the equivalent), the project’s `.orenderrc` is installed into the ORENDERHOME destination (the same directory that holds shaders, ribs, etc. for self-contained installs, or `share/openRender` for system installs). You can override the render root at runtime by setting `ORENDERHOME` to a different directory; the renderer will then look for `.orenderrc` at `$ORENDERHOME/.orenderrc`. The file contains pure RIB and is parsed before your scene RIBs, so you can set default options (e.g. `Format`, `PixelSamples`, search paths) there.
-
-To verify the installed configuration: install to a test prefix, set `ORENDERHOME` to that directory, and run `orender` on a simple RIB; with log level INFO (e.g. `orender -x 3 scene.rib`) you should see a message that `.orenderrc` was loaded.
-
-You can also specify search paths for various external resources that openRender may need using:
+Set `ORENDERHOME` to the directory in the table above, and add the `bin` directory to `PATH`. With bash:
 
 ```
-Option "searchpath" "..." "..."
+export ORENDERHOME=/usr/local/openrender
+export PATH=$PATH:$ORENDERHOME/bin
 ```
 
-Your binary distribution should have the following structure:
+You can put these lines in `~/.profile`. With tcsh, in `~/.tcshrc`:
 
-|   | `openrender/` (or install prefix) |   |   | Set **ORENDERHOME** to this directory |
-|---|---|---|---|---|
-|   |   | `bin/` |   | The executables are here. |
-|   |   |   | `orender` | The RIB renderer. |
-|   |   |   | `oshader` | Shading language compiler |
-|   |   |   | `rsloinfo` | Get information about a compiled shader |
-|   |   |   | `otexmake` | Texture preparation tool (`-imageio legacy|oiio` chooses the image library, see Options). |
-|   |   |   | `orender-wire` | Interactive viewer for RIB scenes and precomputed data-structure files (photon maps, caches, point clouds, brick maps, debug-geometry dumps). |
-|   |   | `include/` |   | The header files |
-|   |   | `lib/` |   | The library files. |
-|   |   | `displays/` |   | The display drivers. |
-|   |   | `tutorials/` |   | The openRender tutorials/examples |
-|   |   | `doc/` |   | Documentation for openRender |
-|   |   | `.orenderrc` |   | Default renderer config (pure RIB); loaded at `RiBegin` when `ORENDERHOME` is set |
+```
+setenv ORENDERHOME /usr/local/openrender
+set path=($path $ORENDERHOME/bin)
+```
 
-## Compiling Shaders
+On Windows, add `ORENDERHOME` in System Properties, Environment Variables.
 
-openRender uses the `oshader` compiler to compile RenderMan Shading Language (.sl) files into compiled object files (.rslo).
+The programs of a self-contained install find their libraries in `../lib` by themselves, so `LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH` on macOS) is needed only if you move the libraries.
 
-To compile a shader:
-```bash
+Then render:
+
+```
+orender scene.rib
+```
+
+### The `.orenderrc` file
+
+At start-up the renderer reads `$ORENDERHOME/.orenderrc`, before your RIB files. It is plain RIB, and the install puts the project's copy there. The shipped file sets the default shader format and the search paths, which include the directories under `%ORENDERHOME%`, a `Format` and `PixelSamples`. Edit it to change the defaults for every render. Without `ORENDERHOME` the file is not read.
+
+To check which file was read, render with the log level at INFO: `orender -x 3 scene.rib` prints `Loaded .orenderrc defaults from '<path>'`.
+
+Search paths for shaders, textures and other resources can also be set in a scene with `Option "searchpath"` (see [Options](/manual/reference/options#search-paths)).
+
+## Compiling shaders
+
+`oshader` compiles a RenderMan Shading Language (`.sl`) file into an `.rslo` file, the interpreter's bytecode:
+
+```
 oshader my_shader.sl
 ```
-This will produce `my_shader.rslo`.
+
+The output is named after the shader the file declares, not after the file: a file that declares `surface myshader` produces `myshader.rslo`. `-o <file>` names the output yourself.
 
 ### JIT-compiled shaders
 
-If openRender was built with LLVM, `oshader --jit` compiles a shader to LLVM
-bitcode instead, producing a `.slo`:
+In a build with LLVM, `oshader --jit` compiles the shader to LLVM bitcode, a `.slo`:
 
-```bash
+```
 oshader --jit -o my_shader.slo my_shader.sl
 ```
 
-Both formats are loadable at render time, and which one a primitive uses is
-selected by `Attribute "shade" "shaderformat"` for one primitive, or
-`Option "shaderformat" "default"` for the whole scene.
+The renderer loads both formats. `Attribute "shade" "shaderformat"` chooses one for a primitive and `Option "shaderformat" "default"` for the whole scene.
 
-Note that nothing in the build regenerates `.slo` files: they are compiled
-artefacts, and a `.slo` built by an older `oshader` will not be refreshed by
-rebuilding. If you change a shader, recompile it explicitly.
+A `.slo` or `.rslo` you compile yourself is not rebuilt by anything: after you change a shader, compile it again. (The shaders in the source tree are rebuilt by the build whenever they or `oshader` change.)
 
-### Legacy Compatibility
-For backward compatibility, the renderer and tools also support the older `.sdr` extension. If you need to force the compiler to output `.sdr` files, use the `--legacy-sdr` flag:
-```bash
-oshader --legacy-sdr my_shader.sl
-```
+### The `.sdr` extension
 
-The renderer (`orender`) and shader info tool (`rsloinfo`) will automatically search for `.rslo` files first, and fall back to `.sdr` if the newer format is not found.
+`oshader --legacy-sdr my_shader.sl` writes the bytecode under the older `.sdr` extension. `sloinfo` and `rsloinfo` look for `.rslo` first and fall back to `.sdr`. The renderer looks for `.rslo` and `.slo` files only.

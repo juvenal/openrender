@@ -1,0 +1,56 @@
+##RenderMan RIB
+# Caustics: a glass ball lit from behind focuses photons onto the floor's caustic map, which the floor shader looks up directly.
+# The ball is closed and its normals point out of it, as the glass, water and dielectric photon models need.
+FrameBegin 1
+  Hider "photon" "int emit" [2000000]
+  Format 400 300 1
+  Projection "perspective" "fov" 32
+  Translate 0 -1 8
+  Rotate -25 1 0 0
+  WorldBegin
+    LightSource "pointlight" 1 "intensity" [40] "from" [1.5 5 4]
+    AttributeBegin
+      ReverseOrientation
+      Attribute "photon" "string causticmap" ["caustic.cpm"]
+      Surface "matte"
+      Polygon "P" [-8 0 -6  8 0 -6  8 0 10  -8 0 10]
+    AttributeEnd
+    AttributeBegin
+      Attribute "photon" "string shadingmodel" ["glass"]
+      Attribute "trace" "int maxspeculardepth" [8]
+      Surface "matte"
+      Translate 0 0.8 0
+      Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+FrameBegin 2
+  Hider "raytrace"
+  Format 400 300 1
+  PixelSamples 4 4
+  Display "GI_caustic.tif" "file" "rgb"
+  Projection "perspective" "fov" 32
+  Translate 0 -1 8
+  Rotate -25 1 0 0
+  WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.05]
+    LightSource "shadowpoint" 2 "intensity" [40] "from" [1.5 5 4] "shadowname_px" ["raytrace"]
+    Attribute "visibility" "int specular" [1]
+    Attribute "visibility" "int transmission" [1]
+    AttributeBegin
+      ReverseOrientation
+      Surface "caustic_floor" "causticmap" ["caustic.cpm"]
+      Polygon "P" [-8 0 -6  8 0 -6  8 0 10  -8 0 10] "st" [0 0  1 0  1 1  0 1]
+    AttributeEnd
+    AttributeBegin
+      Color [0.6 0.6 0.65]
+      Surface "matte"
+      Polygon "P" [-8 0 6  8 0 6  8 6 6  -8 6 6]
+    AttributeEnd
+    AttributeBegin
+      Surface "glass"
+      Translate 0 0.8 0
+      Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+  WorldEnd
+FrameEnd

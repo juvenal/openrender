@@ -1,0 +1,40 @@
+{{- /* Resolve a link written in content or front matter. Input: dict "dest" (the link) "page" (the page it is on; optional).
+  - External (scheme:, //) and in-page (#...) links are kept.
+  - A site path (/manual/hiders#ids), a path that starts with the site's base path (/base/manual/hiders/), or a path
+    relative to the page's URL (../hiders/) is looked up as a page and becomes its permalink plus the fragment.
+  - A path with a file extension is a static file: a site path goes through relURL, a relative one is kept.
+  - A link that names no page is kept as written and reported: a warning, or an error when the site sets
+    params.viewport.strict_links: true. */ -}}
+{{- $d := .dest -}}
+{{- $page := .page -}}
+{{- $out := $d -}}
+{{- if not (or (findRE `^[a-zA-Z][a-zA-Z0-9+.-]*:` $d) (hasPrefix $d "//") (hasPrefix $d "#")) -}}
+  {{- $u := urls.Parse $d -}}
+  {{- $p := $u.Path -}}
+  {{- $frag := cond (ne $u.Fragment "") (printf "#%s" $u.Fragment) "" -}}
+  {{- $base := site.Home.RelPermalink -}}
+  {{- $rel := not (hasPrefix $p "/") -}}
+  {{- $abs := $p -}}
+  {{- if and $rel $page -}}{{- $abs = path.Join $page.RelPermalink $p -}}{{- end -}}
+  {{- if and (ne $base "/") (hasPrefix (printf "%s/" $abs) $base) -}}{{- $abs = printf "/%s" (strings.TrimPrefix $base (printf "%s/" $abs)) -}}{{- end -}}
+  {{- if eq $p "" -}}
+    {{- $out = $d -}}
+  {{- else if path.Ext $p -}}
+    {{- if not $rel -}}{{- $out = printf "%s%s" (strings.TrimPrefix "/" $abs | relURL) $frag -}}{{- end -}}
+  {{- else if and $rel (not $page) -}}
+    {{- $out = $d -}}
+  {{- else -}}
+    {{- with site.GetPage (strings.TrimSuffix "/" $abs | default "/") -}}
+      {{- $out = printf "%s%s" .RelPermalink $frag -}}
+    {{- else -}}
+      {{- $where := "" -}}{{- with $page -}}{{- with .File -}}{{- $where = printf " in %s" .Path -}}{{- end -}}{{- end -}}
+      {{- if site.Params.viewport.strict_links -}}
+        {{- errorf "viewport: link to %q%s: no such page" $d $where -}}
+      {{- else -}}
+        {{- warnf "viewport: link to %q%s: no such page" $d $where -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $page -}}{{- $out = partial "viewport/rel.html" (dict "from" $page "to" $out) -}}{{- end -}}
+{{- return $out -}}

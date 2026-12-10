@@ -189,14 +189,31 @@ namespace archcheck {
             std::size_t total = 0, missing = 0;
             std::string example;
 
+            // The targets of this tree are the ones its own CMakeFiles/TargetDirectories.txt
+            // lists, written when the tree was configured. A walk of the directory
+            // would also find the build trees that other tests configure inside it
+            // (GitHub #226): they list the same sources, they are written and
+            // removed while the tests run, and a second run of archcheck would then
+            // count a different set of objects.
             std::vector<fs::path> infos;
-            std::error_code ec;
-            for (auto it = fs::recursive_directory_iterator(build, fs::directory_options::skip_permission_denied, ec);
-                 it != fs::recursive_directory_iterator(); it.increment(ec)) {
-                if (ec)
-                    break;
-                if (it->path().filename() == "DependInfo.cmake")
-                    infos.push_back(it->path());
+            std::string targetDirs;
+            if (!readFile(build / "CMakeFiles" / "TargetDirectories.txt", targetDirs)) {
+                tree.error = mapper.buildDir() + " has no CMakeFiles/TargetDirectories.txt (configure the tree first)";
+                return;
+            }
+            {
+                std::istringstream in(targetDirs);
+                std::string line;
+                while (std::getline(in, line)) {
+                    if (!line.empty() && line.back() == '\r')
+                        line.pop_back();
+                    if (line.empty())
+                        continue;
+                    const fs::path info = fs::path(line) / "DependInfo.cmake";
+                    std::error_code ec;
+                    if (fs::exists(info, ec))
+                        infos.push_back(info);
+                }
             }
             std::sort(infos.begin(), infos.end());
 

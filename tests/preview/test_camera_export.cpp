@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include "../support/scopedTempDir.h"
 
 static int g_pass = 0, g_fail = 0;
 #define CHECK(expr)                                                         \
@@ -80,7 +81,9 @@ static bool parseRibCamera(const char *path, float fov_out[1], float matrix_out[
 }
 
 int main() {
-    const char *tmpPath = "/tmp/test_cam_export.rib";
+    ScopedTempDir scratch("test_cam_export");
+    const std::string tmpFile = scratch.file("test_cam_export.rib");
+    const char *tmpPath = tmpFile.c_str();
 
     // Build a known camera-to-world matrix (identity + 2 unit translation in Z)
     CameraExport cam;

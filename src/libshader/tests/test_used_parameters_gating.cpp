@@ -21,6 +21,7 @@
 
 #include "llvmEmitter.h" // computeUsedParameters()
 #include "rslo.h"        // CScriptContext (libshader/compiler)
+#include "../../../tests/support/scopedTempDir.h"
 
 // ---------------------------------------------------------------------------
 // Minimal test harness (same style as existing project tests)
@@ -99,7 +100,7 @@ static void test_no_ci_oi_assignment_clears_bits() {
         "    float unused = dummy * 2.0;\n"
         "}\n";
 
-    const char *out = "/tmp/test_no_ci_oi.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_no_ci_oi.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -131,7 +132,7 @@ static void test_explicit_ci_oi_assignment_sets_bits() {
         "    Oi = Os;\n"
         "}\n";
 
-    const char *out = "/tmp/test_explicit_ci_oi.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_explicit_ci_oi.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -162,7 +163,7 @@ static void test_raytrace_call_sets_bit() {
         "    Oi = Os;\n"
         "}\n";
 
-    const char *out = "/tmp/test_raytrace.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_raytrace.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -192,7 +193,7 @@ static void test_messagepassing_call_sets_bit() {
         "    P += N * (dummy * 0 * found);\n"
         "}\n";
 
-    const char *out = "/tmp/test_msgpass.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_msgpass.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -226,7 +227,7 @@ static void test_illuminance_only_clears_nonambient() {
         "    Oi = Os;\n"
         "}\n";
 
-    const char *out = "/tmp/test_illuminance_only.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_illuminance_only.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -256,7 +257,7 @@ static void test_illuminate_sets_nonambient() {
         "    }\n"
         "}\n";
 
-    const char *out = "/tmp/test_illuminate_nonambient.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_illuminate_nonambient.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
@@ -294,7 +295,7 @@ static void test_derivative_via_builtin_no_literal_tokens() {
     EXPECT_TRUE(strstr(src, "du") == nullptr);
     EXPECT_TRUE(strstr(src, "dv") == nullptr);
 
-    const char *out = "/tmp/test_derivative_via_texture.slo";
+    const char *out = ScopedTempDir::processFile("used_parameters_gating", "test_derivative_via_texture.slo");
     remove(out);
 
     std::unique_ptr<IRModule> ir = compileToIR(src, out);
