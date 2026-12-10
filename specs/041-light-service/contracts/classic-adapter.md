@@ -1,0 +1,132 @@
+# Contract: the classic adapter and the bound classic light (FR-014 to FR-021, US2, US3)
+
+The files are `src/libshader/lights/classicLight.cpp` (the `classic` and `boundarea` tables) and `src/libshader/shading/shading.{h,cpp}`
+(the shared helpers and the two service entry points). Small edits touch `execute.cpp`, `shaderOpcodes.h`, `rslo.y`, `sloLoader.cpp` and
+`shader.h` (the evidence and the cone marker).
+
+## The shared helpers (a refactor of `iterateLights`; it computes the same thing)
+
+```cpp
+// shading.h, private
+struct LightRunScope;   // what beginLightRun overwrote: Ps, Ns, costheta, lightingTags, lightsExecuted, lightCategory, lights, freeLights,
+                        // lightSideN, currentShaderInstance, currentLightInstance, locals[ACCESSOR_LIGHTSOURCE], the published counts,
+                        // and (adapter only) copies of the L, Cl and Ol varyings
+LightRunScope beginLightRun(const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int numActive, int numPassive,
+                            int saveCat, float **varying, bool forService);
+void runClassicLight(CShaderInstance *light, int numVertices, float **varying);  // clearLightGlobals, memBegin, prepare, refreshMovingDefaults, illuminate, memEnd
+void endLightRun(LightRunScope &, CShaderInstance *cInstance);                    // iterateLights' epilogue: lightSideN = nullptr, currentShaderInstance
+void restoreLightRun(LightRunScope &);                                            // the service only: every field back, byte for byte
+```
+
+- `iterateLights` becomes `beginLightRun` + a loop of `runClassicLight` or `iterateBoundAreaLight` + `endLightRun`. Its statements and
+  their order do not change. The guards are:
+  - the byte oracle (1038 scenes, macOS and Linux);
+  - the `shading_parity` and `light_globals` suites;
+  - the determinism sweep.
+- `iterateBoundAreaLight` is **not edited**.
+
+## `serviceRunClassicLight` (the `classic` kind's sample)
+
+```cpp
+// shading.h, public (Shading's service is a separate translation unit in the same library)
+struct ClassicLightRun { int count; const CShadedLight *const *entries; /* execution order */ };
+ClassicLightRun serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
+```
+
+1. If there is no current shading state, or `ref.n != numVertices`, the result is `UNAVAILABLE`.
+2. `beginLightRun(ref.P, ref.Ns, cosAngle, n, zeroTags, n, 0, 0, varying, true)`: every point is active, as `illuminance` outside any
+   conditional. A light runs with `currentShadingState->tags` (`execute.cpp:497`, `tagStart`). So for the service the scope also points
+   `ss->tags` at a zeroed buffer for the run, sets the published counts to (n, 0), and restores both afterwards. The SC-004 reference
+   call does the same (the test zeroes the tags before calling `iterateLights`).
+3. `runClassicLight(light, ...)`, which calls `refreshMovingDefaults()` itself (FR-014).
+4. Collect the entries pushed since step 2 and reverse them into **execution order**.
+5. `restoreLightRun(scope)`: the state is the state before step 2, byte for byte (`LightAdapter_StateRestored`).
+
+The lighting gate is not consulted: an integrator's call is outside the surface step (FR-017, US2-5). The gate's `LightingGate` RAII
+closes only around `executeClosures` (`closureStep.cpp`), and `deliverClosures` runs after it.
+
+## Samples of a classic light
+
+- One sample per **entry** the light left, in execution order (`ordinal` 0, 1, ...). An entry exists for each execution of an
+  `illuminate` or `solar` construct that ended with at least one active point (`saveLighting` skips the save when `numActive == 0`).
+  A construct in a loop gives one entry per execution. `count` is the same for every point of the batch. This is the definition of
+  FR-016's "one sample per construct".
+- Per point `i` and entry `e`:
+  - if `e->lightTags[i] != 0` (culled by the light's own cone or back-face test), the sample is `NO_SAMPLE` with a zero contribution;
+  - otherwise:
+    - `L` = `e->savedState[0]`, `Cl` = `e->savedState[1]`, `Ol` = `e->savedOl`, as `ILLUMINATION_COPYIN` copies them;
+    - `wi = normalize(L)`;
+    - `distance` = `|L|`, or +∞ when `e->distant`;
+    - `measure DELTA`, `pdf 0`, `flags DELTA`;
+    - `lightClass` = `DELTA_POSITION` (illuminate), `DELTA_DIRECTION` (solar, angle 0) or `CONE` (`e->cone`: `measure NONE`, never
+      selected).
+- `category` is the light's first category ID (0 for none). `nonDiffuse` and `nonSpecular` are read from the entry through
+  `CLightShaderData::nonDiffuseIndex/Step` and `nonSpecularIndex/Step` (the same slots `callDiffuse`/`callSpecular` read).
+- A light that never sets `Cl` gives `Cl = 0` and `Ol = (1,1,1)` with `status OK` (spec 059's clean start). It is not an error.
+- `flags |= TRACES_OWN_VISIBILITY` when `CShader::lightVisibilityEvidence` is set.
+- Emission: `UNSUPPORTED` for every query (FR-019).
+
+**SC-004.** For every shipped light with `illuminate` or `solar` (17), in `.rslo` and `.slo`, the adapter's `(L, Cl, Ol)` per (point,
+ordinal) equal, bit for bit, the entries a separate render of the same scene leaves after calling
+`iterateLights(P, N, costheta, ...)` at the same point. The bounds are #115 (`lightsource()` between formats: a claim per format, not
+across formats) and the format's own precision.
+
+## Classes decided statically
+
+- **`AMBIENT`.** `!(light->flags & SHADERFLAGS_NONAMBIENT)`: not run, `NO_SAMPLE`, `measure NONE`.
+- **Self-shadowing.** `CShader::lightVisibilityEvidence`:
+  - `.rslo`: the loader resolved a function named `shadow`, `visibility`, `transmission` or `environment`;
+  - `.slo`: `SLOShaderInfo::declaresTimeBuiltin` (the module declares `op_shadow*`, `op_environment*`, `op_transmission*` or
+    `op_visibility*`).
+
+  Expected shipped set (pinned by `LightAdapter_SelfShadowingClassification`): `shadowspot`, `shadowarea`, `shadowpoint`,
+  `shadowdistant`, `rayarea`, `raypoint`, `raydistant`, `uberlight` and any other shipped light whose source calls one of the four.
+  The test lists the measured set, and a difference from FR-021's list is reported to the maintainer, not silently accepted.
+
+## The cone marker
+
+- `CShadingState::solarCone` is set by the `solar` begin sites: `SOLAR1EXPR_PRE` (bare `solar()`: true); `SOLAR2EXPR_PRE` (true if any
+  active point's angle is > 0); `jitSolar0Begin`; `jitSolarBegin`. It is false outside a solar block.
+- `CShadedLight::cone` is written at **every** save site, on fresh and recycled entries alike (`ralloc` does not zero), as `distant`
+  is:
+  - `saveLighting(__L, __distant)`: the illuminate end passes false, the solar end passes `solarCone`;
+  - `jitIlluminateEnd`: false;
+  - `jitSolarEnd`: `solarCone`;
+  - the ambient entries of `callAmbient`, `prepareAmbient` and `runAmbientLights`: false;
+  - the photon hook's entries: false.
+- No existing reader reads it, so no image changes.
+
+## `serviceSampleBoundLight` (the `boundarea` kind's sample)
+
+```cpp
+struct BoundLightSample { const float *Cl, *Ol; OrLightPoint *points; float *pdfA; const int *tags; };
+BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+```
+
+1. If there is no current shading state, `ref.n` differs from `numVertices`, or there is no area-light sampler, the result is
+   `UNAVAILABLE`.
+2. If the receiver is among the light's own emitters, or the controls are `off`, or `totalArea <= 0`: not eligible (the light never
+   reaches here).
+3. `beginLightRun(...)` with `forService`. Then `areaLightSampler()->sampleEmitters(..., u1, u2, time, lightBuffer, pdfA)`, the
+   composite table with the nine light-surface globals replaced, `clearLightGlobals(composite)`, and the 0-D run:
+   `prepare`, **`refreshMovingDefaults(locals, n, ss->shutterFraction)`**, `illuminate`.
+4. Per point: `Cl`, `Ol` and the light tags from the entry the run pushed; `pdf = pdfA`; `measure AREA`;
+   `flags GEOMETRY_IN_CONTRIBUTION`; `lightPoint` = the nine globals. A point with `pdfA == 0` or a culled tag is `NO_SAMPLE`. No
+   `V / (n pdfA)` is applied, and no probe is traced.
+5. `restoreLightRun(scope)`.
+
+**Emission** (FR-019):
+- `sampleEmission`: the position through `sampleEmitters` (`pdfPosition = 1/totalArea`), the direction uniform on the hemisphere about
+  the emitter's `N` (`pdfDirection = 1/(2π)`, the photon pass's choice), and `Le` = the shader's `Cl` with the receiver at
+  `Ps = P + direction` (unit distance), run in a 0-D state as in step 3 (`GEOMETRY_IN_CONTRIBUTION`).
+- `pdfEmission` and `evalEmission` take the caller's `OrLightPoint` (the nine globals the sample returned, or a hit's) and recompute
+  the same quantities without sampling.
+- **This needs a current shading state.** Outside a shading call the answer is `UNAVAILABLE`.
+
+**#294 (FR-019).** Only the service's entries call `refreshMovingDefaults`. `iterateBoundAreaLight`, `callAmbient`, `prepareAmbient`
+and `runAmbientLights` are unchanged. `LightBound_MovingDefault294` pins three things:
+- agreement at shutter fraction 0;
+- a difference at fraction t > 0, equal to the space's motion at t;
+- a header that says the expectation flips when #294 is fixed.
+
+SC-003's agreement with `iterateBoundAreaLight` is claimed for static defaults only.

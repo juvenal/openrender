@@ -1,0 +1,140 @@
+# Contract: the light-kind interface (`lightAbi.h`, light interface 1.0.0)
+
+Covers FR-013 and FR-022 (D7, D8, D22, spec 037's convention). The files are `src/libshader/lights/lightAbi.h` (strict C17, compiled as
+both C17 and C++20, like `bxdfAbi.h`), `lightAbi.hpp` (the C++ convenience header and `OR_REGISTER_LIGHT`) and
+`lightRegistry.{h,cpp}`.
+
+## Version
+
+```c
+#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 0, 0)   /* starting version: plan.md Q1 (recommended 1.0.0, the Bxdf precedent) */
+```
+
+The version history table lives in the header comment and is the single source of the numbers. `DEVNOTES_DETAILS/LIGHT_SERVICE.md`
+and the site page quote it, and `LightService_DocPaths` compares them.
+
+| Version | Change |
+|---|---|
+| 1.0.0 | Spec 041. The table (name, aliases, create, destroy, prepare, classify, sampleDirect, pdfDirect, sampleEmission, pdfEmission, evalEmission), the batch records, the measures and the statuses. Built-ins register through it (D8). 1.x is unstable until spec 055: a breaking change steps MINOR and says so here. Moves independently of `kRendererServicesVersion`, the closure ABI and the RSL language version (D22). |
+
+Spec 051 (run-time loading) adds an exported `orLightAbiVersion` query symbol and loads the same table. No MAJOR step is needed for it:
+the table already carries `structSize` and `abiVersion`, and the host is opaque.
+
+## Types (normative shape; the exact spelling is fixed at implement)
+
+```c
+typedef struct OrLightInstance OrLightInstance;   /* opaque, owned by the kind */
+typedef struct OrLightHost     OrLightHost;       /* opaque, owned by the host; a built-in casts it to CShadingContext */
+
+typedef enum OrLightStatus  { OR_LIGHT_OK, OR_LIGHT_NO_SAMPLE, OR_LIGHT_UNSUPPORTED, OR_LIGHT_UNAVAILABLE, OR_LIGHT_NOT_WIRED } OrLightStatus;
+typedef enum OrLightClass   { OR_LIGHT_DELTA_POSITION, OR_LIGHT_DELTA_DIRECTION, OR_LIGHT_AREA, OR_LIGHT_INFINITE,
+                              OR_LIGHT_AMBIENT, OR_LIGHT_CONE, OR_LIGHT_NOT_WIRED_CLASS } OrLightClass;
+typedef enum OrLightMeasure { OR_LIGHT_MEASURE_NONE, OR_LIGHT_MEASURE_DELTA, OR_LIGHT_MEASURE_SOLID_ANGLE, OR_LIGHT_MEASURE_AREA } OrLightMeasure;
+enum { OR_LIGHT_FLAG_DELTA = 1u, OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION = 2u, OR_LIGHT_FLAG_TRACES_OWN_VISIBILITY = 4u };
+
+typedef struct OrLightParam { const char *name; int type; int count; const void *values; } OrLightParam; /* type: OR_LIGHT_PARAM_FLOAT, _COLOR, _POINT, _VECTOR, _STRING, _HANDLE */
+
+typedef struct OrLightPoint { float P[3], N[3], Ng[3], dPdu[3], dPdv[3]; float u, v, s, t; } OrLightPoint;
+
+typedef struct OrLightRefBatch {
+    int n;
+    const float *P, *Ns, *Ng, *wo;   /* 3 floats per point; Ng and wo may be NULL */
+    const float *cosAngle;           /* 1 per point, NULL: 0 */
+    const float *time;               /* 1 per point: the shutter fraction */
+} OrLightRefBatch;
+
+typedef struct OrLightFrameView { float worldMin[3], worldMax[3]; uint32_t frame, seed; int numChannels; } OrLightFrameView;
+
+/* The SoA output of a direct query: the host allocates `capacity` entries; a kind writes count[i] entries at first[i]. */
+typedef struct OrDirectSamples { /* per entry */ uint8_t *status, *lightClass, *measure; uint32_t *flags; float *wi, *contribution,
+    *opacity, *distance, *pdf; OrLightPoint *point; int *ordinal; int *category; float *nonDiffuse, *nonSpecular;
+    /* per point */ int *first, *count; int capacity; } OrDirectSamples;
+
+typedef struct OrEmissionSamples { uint8_t *status, *positionMeasure, *directionMeasure; uint32_t *flags; float *origin, *direction,
+    *Le, *pdfPosition, *pdfDirection; OrLightPoint *point; } OrEmissionSamples;
+
+typedef struct OrLightKindTable {
+    OrTableHeader header;
+    const char *name;
+    const OrLightAlias *aliases;
+    int numAliases;
+    OrLightInstance *(*create)(int numParams, const OrLightParam *params);
+    void (*destroy)(OrLightInstance *);
+    void (*prepare)(OrLightInstance *, OrLightHost *, const OrLightFrameView *);
+    void (*classify)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, uint8_t *lightClass /* n */);
+    void (*sampleDirect)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, const float *u /* 2 per point */, OrDirectSamples *out);
+    void (*pdfDirect)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *, const OrLightPoint *points, const float *wi, float *pdf, uint8_t *measure);
+    void (*sampleEmission)(OrLightInstance *, OrLightHost *, int n, const float *u /* 4 per sample */, const float *time, OrEmissionSamples *out);
+    void (*pdfEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, float *pdfPosition, float *pdfDirection, uint8_t *status);
+    void (*evalEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, const float *time, float *Le, uint8_t *status);
+} OrLightKindTable;
+```
+
+## Rules
+
+1. **Purity.** `sampleDirect`, `pdfDirect`, `sampleEmission`, `pdfEmission` and `evalEmission` are pure functions of their arguments
+   and of the instance's parameters. They never draw, never count and never read a global. The analytic kinds and `mesh` give bit for
+   bit the same output on any thread. `classic` and `boundarea` run shader code in the host's current shading state and are pure in the
+   same sense as the shader is (keyed draws, spec 039).
+2. **Agreement.** For every entry with `status OK` and `measure` other than `DELTA`, `pdfDirect` at the returned `point` and `wi`
+   returns the same `pdf` and `measure`, bit for bit. For emission, `pdfEmission` and `evalEmission` at a sample's own `point` and
+   `direction` return what the sample carried (FR-002, SC-005).
+3. **No division hazard.**
+   - `pdf = 0` exactly when `measure` is `DELTA` or `NONE`, or when `status` is not `OK`.
+   - Every `NO_SAMPLE` entry has a zero `contribution`.
+   - No output is NaN or infinite, except `distance`, which is +∞ by convention for `DELTA_DIRECTION` and `INFINITE`.
+4. **Unsupported is never zero.** A kind that cannot answer a query writes `OR_LIGHT_UNSUPPORTED`. It never writes a zero sample that
+   reads as "no light" (FR-016, US4-3). Two kinds do this:
+   - `classic`: every emission entry;
+   - `rsl2`: it is never created.
+5. **Instances.** `create` returns null and reports one diagnostic (`CODE_RANGE` or `CODE_BADTOKEN`) for an unknown parameter, a
+   wrong type or count, or a value out of range. Unknown parameters are refused, never ignored. `destroy` takes null.
+6. **The host.** It is opaque. For the built-ins it is the calling thread's `CShadingContext`. `classic` and `boundarea` require
+   `ref->n == currentShadingState->numVertices`, and answer `UNAVAILABLE` for every point when there is no current shading state or
+   the count differs.
+
+## Registry
+
+- `bool registerLightKind(const OrLightKindTable *table, const char *origin)` applies the checks in this order:
+  1. null or empty name: refused;
+  2. `checkPluginVersion(kLightFamily, table->header.abiVersion, origin)`: an unsupported MAJOR is refused, a newer MINOR loads with
+     one warning;
+  3. `checkPluginTable(...)` with the `structSize` floor at `evalEmission`;
+  4. name and alias collision through `TKindNameTable`, which refuses the whole table.
+- The family is `{"light", "orLightAbiVersion", OR_LIGHT_ABI_VERSION, {1}, 1, true}`.
+- `const OrLightKindTable *findLightKind(const char *name)` does exact, case-sensitive lookup. An alias resolves to its table.
+- `registerBuiltinLights()` registers the ten built-ins. It is reached from `lightRegistry()`'s first call, so no static registrar is
+  needed.
+- `OR_REGISTER_LIGHT(getter)` registers a table defined outside Shading's built-in list. The pending list is defined once, out of
+  line, in `lightRegistry.cpp`.
+
+## The built-in kinds and their parameters
+
+All built-in parameters are in camera space. A RIB route, when one exists, will transform them; there is none in 041.
+
+| Kind | Parameters (defaults) | Convention |
+|---|---|---|
+| `point` | `intensity` 1, `lightcolor` (1,1,1), `from` (0,0,0) | `Li = I c / r²`, RISpec `pointlight` |
+| `spot` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1), `coneangle` 30°, `conedeltaangle` 5°, `beamdistribution` 2 | RISpec `spotlight` |
+| `distant` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1) | `Li = I c` along `-(to - from)`, RISpec `distantlight` |
+| `rect` | `intensity`, `lightcolor`, `P0`, `edge1`, `edge2`, `twosided` 0 | `Le = I c`; one-sided along `edge1 x edge2` |
+| `sphere` | `intensity`, `lightcolor`, `center`, `radius` 1 | `Le = I c`, outward |
+| `mesh` | `intensity`, `lightcolor`, `emitters` (handle: a bound light's identity) | `Le = I c`, one-sided along the emitter normal, through `IAreaLightSampler` |
+| `environment` | `intensity`, `lightcolor` | constant `Le = I c` from every direction |
+| `classic` | `shader` (handle: a light `CShaderInstance *`) | the adapter (classic-adapter.md) |
+| `boundarea` | `shader` (handle), `info` (the `AreaLightInfo`) | the bound light (classic-adapter.md) |
+| `rsl2` | none | `create` reports `CODE_INCAPABLE` "RSL 2.0 plausible lights are not available in this build (spec 047)" and returns null |
+
+Emission support:
+- `point`, `spot`, `distant`, `rect`, `sphere`, `mesh`, `environment` and `boundarea` support emission;
+- `classic` answers `UNSUPPORTED`.
+
+The estimators that `LightKind_*_EmittedPower` checks:
+- point `4π I`;
+- spot: the closed-form integral of the falloff over the cone;
+- distant `I π R_w²`;
+- rect `π I A` (one-sided; `2π I A` two-sided);
+- sphere `4π² I R²`;
+- environment `4π² I R_w²` (over the disk);
+- mesh `π I totalArea`;
+- boundarea: for `arealight.sl`, `π intensity totalArea` (photon-pass convention).
