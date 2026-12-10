@@ -17,6 +17,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include "../../../support/scopedTempDir.h"
 
 // ---- SHA-256 (FIPS 180-4) ----
 namespace {
@@ -110,8 +111,8 @@ int main(int argc, char **argv) {
     const bool record = strcmp(argv[1], "--record") == 0;
     const std::string file = argv[2];
 
-    char tmpl[] = "/tmp/or048_bakehash_XXXXXX";
-    const char *dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("or048_bakehash");
+    const char *dir = scratch.ok() ? scratch.path().c_str() : nullptr;
     if (dir == nullptr) {
         fprintf(stderr, "cannot create a scratch directory\n");
         return 2;

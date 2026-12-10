@@ -25,6 +25,7 @@
 
 #include "delayedData.h"
 #include "scene_probe.h"
+#include "../../support/scopedTempDir.h"
 
 using namespace probe;
 
@@ -172,8 +173,8 @@ static void instances() {
 }
 
 static void delayed() {
-    char tmpl[] = "/tmp/object_ids_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("object_ids");
+    const std::string dir = scratch.path();
     const std::string archive = dir + "/three.rib";
     {
         FILE *f = fopen(archive.c_str(), "w");

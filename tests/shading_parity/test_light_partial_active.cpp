@@ -37,6 +37,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -236,8 +237,8 @@ int main() {
     if (!oshaderBin || !orenderBin || !displaysDir)
         return 1;
 
-    char tmplBuf[] = "/tmp/shading_parity_lightactive_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_lightactive");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return 1;

@@ -19,6 +19,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#include "../../../tests/support/scopedTempDir.h"
 
 namespace fs = std::filesystem;
 
@@ -89,8 +90,7 @@ int main() {
     std::sort(shaders.begin(), shaders.end());
     CHECK(shaders.size() > 300, "the shaders must be found (" + std::to_string(shaders.size()) + ")");
 
-    char tmpl[] = "/tmp/no_new_shadow_warnings_XXXXXX";
-    const std::string work = mkdtemp(tmpl) ? tmpl : "/tmp";
+    const std::string work = ScopedTempDir::processDir("no_new_shadow_warnings");
     const std::set<std::string> exceptions = {"tests/visual/shaders/shadow_nolight_surface.sl", "tests/visual/shaders/shadow_afterloop_surface.sl"};
     int compiled = 0, warnedOn = 0;
     for (const std::string &sl : shaders) {

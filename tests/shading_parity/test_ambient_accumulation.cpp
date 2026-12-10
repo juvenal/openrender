@@ -46,6 +46,7 @@
 #include "ri/render/rendererContext.h"
 #include "ri/state/attributes.h"
 #include "ri/state/xform.h"
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -103,8 +104,8 @@ static bool runOshaderRslo(const char *oshaderBin, const std::string &srcPath, c
 static CProgrammableShaderInstance *loadAmbientFixture(const char *oshaderBin,
                                                        const char *label,
                                                        std::string &savedCwdOut) {
-    char tmplBuf[] = "/tmp/shading_parity_ambient_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_ambient");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return nullptr;

@@ -43,6 +43,7 @@
 #include "ri.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -109,8 +110,8 @@ static std::vector<std::string> statementsOf(const std::string &text) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/ribout_order_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("ribout_order");
+    const std::string dir = scratch.path();
 
     // Three orders of the seven shader statements, each interleaved with other attribute statements.
     const char *inputs[] = {

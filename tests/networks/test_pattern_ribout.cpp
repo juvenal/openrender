@@ -30,6 +30,7 @@
 #include "renderer.h"
 #include "ri.h"
 #include "rib.h"
+#include "../support/scopedTempDir.h"
 
 namespace {
 
@@ -122,8 +123,8 @@ namespace {
     }
 
     void sectionRoundTrip() {
-        char tmpl[] = "/tmp/pattern_ribout_XXXXXX";
-        const std::string dir = mkdtemp(tmpl);
+        ScopedTempDir scratch("pattern_ribout");
+        const std::string dir = scratch.path();
         const std::string in = dir + "/in.rib", written = dir + "/written.rib", again = dir + "/again.rib";
         writeFile(in,
                   "Pattern \"nw_s\" \"a\"\n"
@@ -165,8 +166,8 @@ namespace {
     }
 
     void sectionReference() {
-        char tmpl[] = "/tmp/pattern_ribout_ref_XXXXXX";
-        const std::string dir = mkdtemp(tmpl);
+        ScopedTempDir scratch("pattern_ribout_ref");
+        const std::string dir = scratch.path();
         const std::string in = dir + "/in.rib", written = dir + "/written.rib", direct = dir + "/direct.rib";
 
         // the first writePL overload: statements read from RIB text

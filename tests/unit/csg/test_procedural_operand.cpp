@@ -33,6 +33,8 @@
 #include "delayedData.h"
 #include "quadrics.h"
 #include "common/stats.h"
+#include <fcntl.h>
+#include "../../support/scopedTempDir.h"
 
 using namespace csgtest;
 
@@ -59,8 +61,9 @@ template <class T> static int countOf(const std::vector<CObject *> &objects) {
 static std::string outputOf(const std::function<void()> &f) {
     fflush(stdout);
     fflush(stderr);
-    char path[] = "/tmp/csg_proc_XXXXXX";
-    int fd = mkstemp(path);
+    ScopedTempDir scratch("csg_proc");
+    const std::string path = scratch.file("out");
+    int fd = open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
     int savedOut = dup(1), savedErr = dup(2);
     dup2(fd, 1);
     dup2(fd, 2);
@@ -78,7 +81,7 @@ static std::string outputOf(const std::function<void()> &f) {
     while ((n = read(fd, buf, sizeof(buf))) > 0)
         out.append(buf, (size_t)n);
     close(fd);
-    unlink(path);
+    unlink(path.c_str());
     return out;
 }
 
@@ -96,8 +99,8 @@ static int occurrences(const std::string &text, const std::string &what) {
 static std::string scratchDir() {
     static std::string dir;
     if (dir.empty()) {
-        char tmpl[] = "/tmp/csg_proc_dir_XXXXXX";
-        dir = mkdtemp(tmpl);
+        static ScopedTempDir scratch("csg_proc_dir");
+        dir = scratch.path();
     }
     return dir;
 }

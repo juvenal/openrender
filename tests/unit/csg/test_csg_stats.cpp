@@ -26,6 +26,8 @@
 
 #include "csgTestUtils.h"
 #include "common/stats.h"
+#include <fcntl.h>
+#include "../../support/scopedTempDir.h"
 
 using namespace csgtest;
 
@@ -35,8 +37,9 @@ static const char *LABELS[4] = {"CSG classifications:", "CSG seam splits:", "CSG
 // Everything printStats(level) writes to stdout
 static std::string printed(int level) {
     fflush(stdout);
-    char path[] = "/tmp/csg_stats_XXXXXX";
-    int fd = mkstemp(path);
+    ScopedTempDir scratch("csg_stats");
+    const std::string path = scratch.file("out");
+    int fd = open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
     int saved = dup(1);
     dup2(fd, 1);
     stats.printStats(level);
@@ -50,7 +53,7 @@ static std::string printed(int level) {
     while ((n = read(fd, buf, sizeof(buf))) > 0)
         out.append(buf, (size_t)n);
     close(fd);
-    unlink(path);
+    unlink(path.c_str());
     return out;
 }
 

@@ -48,6 +48,7 @@
 
 #include "ir.h"
 #include "rslo.h" // CScriptContext
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_failed = 0;
 
@@ -189,8 +190,7 @@ static bool sloSites(const std::string &path, std::vector<Site> &out, std::vecto
 }
 
 static std::string makeTempDir() {
-    char tmpl[] = "/tmp/call_sites_XXXXXX";
-    return mkdtemp(tmpl);
+    return ScopedTempDir::newProcessDir("call_sites");
 }
 
 // ---------------------------------------------------------------------------

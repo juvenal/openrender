@@ -21,7 +21,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include <unistd.h> // mkdtemp() -- Linux/macOS only, per constitution VI
+#include <unistd.h> // Linux/macOS only, per constitution VI
+#include "../../support/scopedTempDir.h"
 
 // assert() compiles away under -DNDEBUG (Release builds); use an
 // always-active check instead (same pattern as the other decoder tests).
@@ -36,16 +37,9 @@
 // A real OS temp directory (never the source tree, regardless of the
 // test's working directory) -- created once per process, removed on exit.
 static std::string scratchDir() {
-    static std::string dir;
-    if (dir.empty()) {
-        std::string tmpl = std::string(getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp") + "/image_input_errors_XXXXXX";
-        std::vector<char> buf(tmpl.begin(), tmpl.end());
-        buf.push_back('\0');
-        char *made = mkdtemp(buf.data());
-        CHECK(made != NULL);
-        dir = made;
-    }
-    return dir;
+    static ScopedTempDir scratch("image_input_errors");
+    CHECK(scratch.ok());
+    return scratch.path();
 }
 
 static std::string writeGarbage(const char *name, const char *content) {

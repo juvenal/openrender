@@ -44,6 +44,7 @@
 #include "ri.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -196,8 +197,8 @@ static int convert() {
 
 // ---- rib -----------------------------------------------------------------------------------------------------------
 static int rib() {
-    char tmpl[] = "/tmp/colorsamples_rib_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("colorsamples_rib");
+    const std::string dir = scratch.path();
     const std::string options = dir + "/options.rib", good = dir + "/good.rib", bad = dir + "/bad.rib",
                       frames = dir + "/frames.rib", frameColor = dir + "/framecolor.rib";
     writeFile(options, "ColorSamples [1 0 0  0.5 0.5 0] [1 0 0  0 1 0]\n");
@@ -267,8 +268,8 @@ static void parseIntoWriter(const std::string &rib, const std::string &out) {
 }
 
 static int ribout() {
-    char tmpl[] = "/tmp/colorsamples_out_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("colorsamples_out");
+    const std::string dir = scratch.path();
     const std::string src = dir + "/src.rib", written = dir + "/written.rib";
     writeFile(src,
               "FrameBegin 1\n"

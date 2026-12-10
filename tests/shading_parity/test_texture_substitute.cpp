@@ -43,6 +43,7 @@
 
 #include <atomic>
 #include <set>
+#include "../support/scopedTempDir.h"
 
 // Counts NOTSTARTED warnings and keeps their text
 class CWarningSink : public CDiagnosticSink {
@@ -185,8 +186,8 @@ int main(int argc, char **argv) {
     if (!oshaderBin || !shaderDir)
         return 1;
 
-    char tmplBuf[] = "/tmp/shading_parity_texture_substitute_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_texture_substitute");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return 1;

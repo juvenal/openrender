@@ -37,6 +37,7 @@
 #include "ri.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -94,8 +95,8 @@ static std::vector<std::string> optionLines(const std::string &text) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/ribout_optclasses_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("ribout_optclasses");
+    const std::string dir = scratch.path();
 
     const char *input =
         // the seven classes the writer had no branch for

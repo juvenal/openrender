@@ -43,6 +43,7 @@
 #include "ri.h"
 #include "ri/render/photonMap.h"
 #include "ri/render/renderer.h"
+#include "../../support/scopedTempDir.h"
 
 ///////////////////////////////////////////////////////////////////////
 // The watched-delete hook. It runs inside every delete in the process, so it
@@ -123,8 +124,8 @@ static bool poisonIntact(int i) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/photon_map_release_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("photon_map_release");
+    const std::string dir = scratch.path();
     // Neither file exists: each map starts empty, and with no light nothing is
     // stored, so nothing is written to them either
     const std::string globalName = dir + "/global.gpm";
