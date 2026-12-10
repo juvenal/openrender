@@ -1,21 +1,23 @@
 <!--
 Sync Impact Report:
-Version change: 1.4.0 → 1.5.0 (MINOR: Principle VIII gains a "Utility libraries" paragraph and table; no domain,
-  principle or allowed-dependency row is removed or redefined)
-Modified principles: VIII. Domain Separation and Modular Boundaries (new "Utility libraries" paragraph and a one-row
-  table, Image I/O for Texturing and Display Outputs; rules 2 and 7 name the new table)
+Version change: 1.5.0 → 1.6.0 (MINOR: Principle VII gains the "One-way dependency" paragraph; no principle is removed
+  or redefined)
+Modified principles: VII. Documentation and Site Management (new "One-way dependency" paragraph; the site folder is
+  named as it is, `docs/site`)
 Added sections: None
 Removed sections: None
 Templates requiring updates:
-  ✅ .specify/templates/plan-template.md - Principle VIII gate names utility libraries
+  ✅ .specify/templates/plan-template.md - Constitution Check gains a Principle VII gate
   ✅ .specify/templates/spec-template.md - reviewed, no change needed
   ✅ .specify/templates/tasks-template.md - reviewed, no change needed
   ✅ .specify/templates/checklist-template.md - reviewed, no change needed
   ✅ .specify/templates/agent-file-template.md - reviewed, no change needed
-  ✅ tests/architecture/domain-rules.txt - header at 1.5.0; ImageIO row; Texturing and Display rows gain ImageIO (spec 048)
-  ✅ tests/architecture/domain-map.txt - prefix src/imageio/ ImageIO (spec 048)
-Follow-up TODOs: None (spec 048, decision D30 part 4; D30 part 3 still lands with spec 051)
-Pending, intentionally not included: constitution-v1.1.1-draft.md (Principle VII PATCH) remains unratified.
+  ✅ tests/support/check_no_site_dependency.sh - new test Docs_NoSiteDependency enforces the paragraph
+  ✅ tests/architecture/check_imageio_amendment.cmake - accepts version 1.5.0 or later
+Migration: none needed; no test, build file or developer document depended on the site when this was adopted.
+Follow-up TODOs: None
+Pending, intentionally not included: the rest of constitution-v1.1.1-draft.md (Principle VII PATCH) remains unratified.
+Previous amendment: Version change: 1.4.0 → 1.5.0 (MINOR: Principle VIII, "Utility libraries"; spec 048, 2026-11-16).
 -->
 
 # openRender Constitution
@@ -48,7 +50,9 @@ Code MUST target Unix-like systems, specifically Linux and macOS. Platform-speci
 
 ### VII. Documentation and Site Management
 
-Project documentation and development details MUST be maintained in a dedicated `site` folder using Hugo as the static site generator. The `site` folder MUST contain all source files for the project documentation website. Hugo configuration files (config.toml/yaml/json) MUST define the site structure, themes, and deployment settings. The site MUST be regularly updated to reflect changes and new features in the project. A `.github/workflows` folder MUST contain GitHub Actions workflows that automate site deployment. CI/CD pipelines MUST handle both the site content deployment and the project source code build/test processes. Site content MUST be written in Markdown format with appropriate front matter for Hugo processing. Site deployment MUST occur automatically on pushes to master branch and release tags.
+Project documentation and development details MUST be maintained in a dedicated `docs/site` folder using Hugo as the static site generator. The `docs/site` folder MUST contain all source files for the project documentation website. Hugo configuration files (config.toml/yaml/json) MUST define the site structure, themes, and deployment settings. The site MUST be regularly updated to reflect changes and new features in the project. A `.github/workflows` folder MUST contain GitHub Actions workflows that automate site deployment. CI/CD pipelines MUST handle both the site content deployment and the project source code build/test processes. Site content MUST be written in Markdown format with appropriate front matter for Hugo processing. Site deployment MUST occur automatically on pushes to master branch and release tags.
+
+**One-way dependency.** The documentation site is a consumer of the project, never a dependency of it. Site pages MAY link to the developer documents. No test and no build step of the renderer MUST depend on the existence, location or content of a site page, and the developer documents (`CLAUDE.md`, `DEVNOTES.md`, `DEVNOTES_DETAILS/`, `NEWS.md`) MUST NOT point at site pages. A check that a feature needs on its documentation MUST read the developer documents. An automated test MUST enforce this rule. Only the site's own build and deployment workflow is exempt.
 
 ### VIII. Domain Separation and Modular Boundaries
 
@@ -194,4 +198,4 @@ This constitution supersedes all other coding practices and guidelines. Amendmen
 
 All pull requests and code reviews MUST verify compliance with these principles. Complexity MUST be justified when it conflicts with simplicity principles. Use this constitution as the primary reference for all development decisions.
 
-**Version**: 1.5.0 | **Ratified**: 2025-12-07 | **Last Amended**: 2026-11-16
+**Version**: 1.6.0 | **Ratified**: 2025-12-07 | **Last Amended**: 2026-12-10
