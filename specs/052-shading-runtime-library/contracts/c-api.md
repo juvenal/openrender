@@ -143,7 +143,8 @@ typedef struct OrRslsHostServices {
    The host's `getMatrix` is asked for every other name, at shade time and at bind time.
 7. Textures: `describeImage` is asked first. When it answers 1, `readImage` fills a library-owned buffer once, and the engine builds the mip levels and filters as for a decoded PNG or EXR file. Otherwise `resolveTexture` gives a path. Otherwise the name is used as a path.
    - A name is loaded once per session.
-   - Environment and shadow maps come from files only in 1.0.
+   - Environment and shadow maps come from files only in 1.0. A name the host holds in memory and a shader uses as an environment or shadow map gets one `OR_RSLS_CAT_TEXTURE` record naming `OR_RSLS_FEATURE_ENV_MEMORY`, status `OR_STATUS_OK`, and the engine's substitute.
+8. Locks: the library calls host callbacks while it holds internal locks (the arena lock during a `.rslo` parse, a bind's init and a texture synthesis; the texture system's load lock), and a diagnostic callback runs under them as well. A callback must therefore not wait for anything that a thread inside an `orRsls*` call holds or will release, and must not call the library (rule 4). The library checks the re-entry flag before it takes any lock, so a re-entering callback is refused, not deadlocked. `describeImage` and `readImage` run before the arena lock is taken.
 
 ## Session
 
@@ -167,7 +168,7 @@ typedef struct OrRslsSessionDesc {
     const char *const *shadeopDirs; size_t numShadeopDirs; /* the only shadeop search; no environment */
     uint32_t maxGridSize;              /* 0 = 256; 128..100000 */
     uint32_t maxConcurrentEvaluations; /* 0 = 8; 1..256 */
-    uint64_t textureMemory;            /* bytes; 0 = the renderer's default */
+    uint64_t textureMemory;            /* bytes; 0 = the renderer's default; clamped to INT_MAX (the texture system's budget is an int) */
     uint64_t seed;                     /* the default sampling seed */
     OrRslsDiagnosticFn diagnostic; void *diagnosticUser;
     uint32_t maxStoredDiagnostics;     /* 0 = 1000 */

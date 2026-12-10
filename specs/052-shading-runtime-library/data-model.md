@@ -17,7 +17,7 @@ that validate them and their states. Internal types are in *italics*.
   - *`CShadeServices`*, the adapter (research R7);
   - *the evaluation slot pool* (R9): `maxConcurrentEvaluations` slots, each a `CShadingContext(slot)` plus a texture per-thread index;
   - *the session's `CTextureSystem`* (R5);
-  - *a reference on the private `CDeclarations`*;
+  - *a reference on the private `CDeclarations`*, the once-per-process hooks installation and *one reference on the arena* (`globalArena.init()`), all taken at create under the library's process mutex; the arena reference is released (`tini()`) when the session object is freed, not at `orRslsSessionDestroy`;
   - *the light-category table*.
 - **Validation**:
   - `structSize` at least the 1.0 size;

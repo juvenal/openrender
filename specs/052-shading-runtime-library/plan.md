@@ -4,9 +4,9 @@
 
 **Input**: Feature specification from `specs/052-shading-runtime-library/spec.md` (clarified 2026-12-09)
 
-**Baseline**: master `fc3977b0` (2026-12-10). The branch is at `48cdb8ca`, 20 commits behind it (merge base `c37040e2`). The maintainer merges master before implement Phase 0. "Drift from master" below lists what those commits change here; no design decision moved.
+**Baseline**: master `fc3977b0` at the plan stage; at the tasks stage master `fa62c81b` (which adds `81c03839` and `eeb553db`) is merged into the branch and the merge is committed (`e997ef89`). "Drift from master" below lists what the commits change here; no design decision moved.
 
-**Status**: approved by the maintainer on 2026-12-10 with every recommendation (O-1 to O-12, "Decisions" below). Phase 1 is not blocked: O-2 approves the Infra change E3. The next stage is `/speckit-tasks`.
+**Status**: approved by the maintainer on 2026-12-10 with every recommendation (O-1 to O-12, "Decisions" below). Phase 1 is not blocked: O-2 approves the Infra change E3. The tasks stage has run (`tasks.md`); during implement the coordinator approves the tests and commits the phases.
 
 ## Summary
 
@@ -100,7 +100,7 @@ Technical approach (research.md R1 to R22):
 
 **VI. Platforms**: pass. macOS and Linux are both validated. The symbol mechanisms differ per platform, and both are tested.
 
-**VII. Documentation**: pass.
+**VII. Documentation**: pass, and the 1.6.0 one-way rule holds: no test, build step or developer document depends on a site page (`Docs_NoSiteDependency`). `Shade_DocPaths` reads the developer guide only, the guide and `NEWS.md`/`DEVNOTES.md`/`CLAUDE.md` name no site page, and the Hugo page may link to the guide but no check reads it.
 - New: the guide `DEVNOTES_DETAILS/SHADING_LIBRARY.md` and the Hugo page `docs/site/content/manual/reference/shading-library.md`.
 - Updated: `DEVNOTES.md`, `DOMAIN_BOUNDARIES.md`, `NEWS.md`, `ChangeLog.md`, `INSTALL.md`, `INSTALL_ARTIFACTS.md`.
 - A `claude-md-draft.md` (FR-030).
@@ -226,7 +226,9 @@ The staging include directory (copies of `ri_config.h`, `ray.h` and `map.h`, R4)
 
 | File | Change |
 |---|---|
-| `tests/unit/common/CMakeLists.txt` | `Common_StateOwnership` images gain `libRSLShade_internal`; new `Common_ArenaRefcount`, `Common_ArenaLockOrder` |
+| `tests/unit/common/CMakeLists.txt`, `state_ownership.cmake`, `owned-symbols.txt` | `Common_StateOwnership` images gain `libRSLShade_internal` (unguarded, in the task that creates the target) with a `-DREQUIRE=` check; `globalArenaMutex` and the out-of-line `CArena::init`/`tini` join the owned symbols; new `Common_ArenaRefcount` |
+| `tests/shading_system/CMakeLists.txt` | `ShadingSystem_Adopt`, and `Common_ArenaLockOrder` (it needs `state_only_sources` and `texturing_only_sources`, which `tests/unit/common` is configured before) |
+| `tests/plugins/checks/stage_headers.cmake` | `src/libshader/shade/public` added to `_candidates`, so the `plugin_abi` staging finds `RSLShade.h` |
 | `tests/link/CMakeLists.txt`, `check_info_runtime_not_colinked.cmake` | `Link_ShadeCompileRuntime`, `Link_ShadeRendererCoLink`; the `libRSLShade` + `libRSLInfo` mutation (O-1) |
 | `tests/shading_contract/CMakeLists.txt` | `ShadingServices_ThreadScope` |
 | `src/libshader/tests/CMakeLists.txt` | `Loader_*`, `Jit_*` |
@@ -324,7 +326,7 @@ No item is open. The spec's "Session 2026-12-10" records the same answers.
 | O-4 | The ray service is **reserved** (`OR_RSLS_FEATURE_RAYS`; `reservedRays[4]` must be NULL). `trace()` and the related calls **miss, with one diagnostic**. | A host tracer needs a public form of `ITracer`'s bundles. It can be a MINOR step. | R7 |
 | O-5 | A light shader alone runs through an **embedded `.rslo` probe surface** (`probe/rsls_lightprobe.sl`, built with the library) over a one-light scene. | The light stays on the engine's own path (`iterateLights`), with no Shading change and no overlap with 041's new entry points. | R14 |
 | O-6 | `ORENDER_INSTR_LEVEL` (with `ORENDER_INSTR_OUTPUT`) and `OPENRENDER_DUMP_JIT_IR` are **documented as developer switches** of the engine. | The engine reads them, not the library: every bind reaches `ShadingSystem::bind`'s `log_info` (`shadingSystem.cpp:111`), so the first bind in a process reads the first one, and the JIT engine's constructor reads the other. Neither does anything unless it is set. `Shade_NoEnvironment` checks the library's own sources. | R16 |
-| O-7 | SC-007's bound is **measured in Phase 3 and never raised** (043's rule): growth between iteration 100 and 1,000 under 4 MB, or under twice the Phase 3 figure if that is larger, per platform (`RSLS_REPEAT_GROWTH_KB`). | The library does not exist yet, so nothing can be measured now. `.slo` modules are freed on release (E4), so the rule covers both formats. | R21 |
+| O-7 | SC-007's bound is **measured in Phase 3 (tasks Phase 7) and never raised** (043's rule): growth between iteration 100 and 1,000 under 4 MB, or under twice the Phase 3 figure if that is larger, per platform (`RSLS_REPEAT_GROWTH_KB`). | The library does not exist yet, so nothing can be measured now. `.slo` modules are freed on release (E4), so the rule covers both formats. | R21 |
 | O-8 | Names **confirmed**: `libRSLShade`, `RSLShade.h`/`.hpp`, `orRsls`/`OrRsls`/`OR_RSLS_`, `openrender::rsls`, `src/libshader/shade/`, `tests/rslshade/`, labels `rslshade`/`rslshade-package`, guide `SHADING_LIBRARY.md`. | | R2 |
 | O-9 | Limits **confirmed**: a batch holds 256 points by default, range 128 to 100,000, a larger one **refused, never split**; 8 evaluation slots by default, range 1 to 256, and a caller beyond them waits. | The batch figures are the renderer's own; splitting a grid would change `Du`/`Dv`. | R9, R10, spec FR-037 |
 | O-10 | The engine's warn-once flags stay **per process**, accepted and documented: a once-only warning reaches the first session of a process only. | Per-session flags would touch about 20 engine sites and the renderer's output. The tests compare results across sessions, not warning counts. | R6 |
@@ -343,6 +345,8 @@ The only engine sources those commits touch are `src/ri/texture/pointCloud.{h,cp
 | #226 (`a48b576f`): archcheck reads `CMakeFiles/TargetDirectories.txt` | new object targets are found with no edit; scratch trees inside the build tree no longer count | R17 |
 | #122 (`b87be308`): point-cloud lookups | none: the library compiles no point-cloud source. `map.h` is copied into the staging directory at configure, so it follows master | R4, R5 |
 | CLAUDE.md's newest gotcha is still 53 | 041 takes 54 and 052 takes 55 | "Proposed edits" |
+| `81c03839` (merged in at tasks time; GitHub #295): `~CRendererContext` resets `worldDefaultSurface` before `endRenderer()`'s check | no arena change (`renderer.cpp:109/179` unchanged, the release is before `tini`); it strengthens O-11: at `RiEnd` any live library object is exactly what `CStats::check` must not see. The `RI_GRIDSIZE` anchor moves by 4 lines (`rendererContext.cpp:1962-1965`). `Shade_Lifetimes` borrows its pattern (an instance dies before its `ShadingSystem`) and `State_SessionRelease_*` is in the baseline | tasks T012, T137, T149 |
+| `eeb553db`: constitution 1.6.0 and `Docs_NoSiteDependency` (label `architecture`) | no test, build file or developer document may name the site; `Shade_DocPaths` has no `docs/site` filter and reads the guide only; the Hugo page is a documentation task with no test | tasks Conventions, T157, T160 |
 
 Errors of the plan stage found by the same reading, corrected in the artifacts (none is drift):
 - `s_defaultServices` has a second direct reader besides `newState()`: `CShadingContext::getServices()` (`shading.h:771`). E1 covers both.
@@ -379,7 +383,7 @@ RISpec 3.2 defines the Shading Language and the RenderMan Interface. It does not
 | A State or Texturing symbol escapes the export list on Linux (libstdc++ template instances) | the renderer's references interpose onto the library's copy, or the reverse | The version script plus `--exclude-libs` (043's finding); `Shade_SymbolTable` on Linux in Phase 2; the binding checks of `Link_ShadeRendererCoLink` |
 | RTTI across the hidden boundary: a `dynamic_cast` compares the typeinfo of a type the library defines privately | a failed cast, a wrong path | The facade never casts engine types, and the engine's casts run on engine-made objects only. `Shade_RttiBoundary` runs on both platforms |
 | `fmemopen`'s `fseek` behaves differently on macOS and glibc for the parser's second pass | a buffer load fails on one platform | `Loader_BufferEqualsPath` on both platforms in Phase 1 |
-| `removeJITDylib` leaves memory that LLJIT does not return | SC-007 fails for `.slo` | Measured in Phase 3 (O-7); reported to the maintainer if it fails |
+| `removeJITDylib` leaves memory that LLJIT does not return | SC-007 fails for `.slo` | Measured in Phase 3 (tasks Phase 7, O-7); reported to the maintainer if it fails |
 | Spec 041 lands first and changes the light path or adds services members | the adapter stops building, or a parity difference | FR-032a: the adapter and the probe absorb it. `Shade_Lights` and `Shade_EngineParity` compare with the oracle over the same engine, so they stay green by construction |
 | The private Texturing copy diverges from the renderer's build flags (`HAVE_OPENEXR`, config) | a texture result differs from the renderer's | The same `config.h` and the same definitions except `HAVE_OIIO`. `Shade_TextureFile` compares with the oracle |
 | Disk: a no-JIT tree (about 0.5 GB) and the FHS tree (about 1.2 GB) beside the worktree's | space pressure | Opt-in, one at a time, with work directories removed after each pass |

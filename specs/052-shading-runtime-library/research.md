@@ -128,7 +128,7 @@ Archcheck resolves each translation unit's includes with its own path (`flags.ma
    - **Proof of identity**: the same pixels given as a PNG file through the file route and as memory through the memory route give bit-identical lookups (`Shade_TextureMemoryParity`).
    - **Shape of the callback (O-3)**: `describeImage(name) → width, height, channels, sample type (8-bit, 16-bit, float)`, then `readImage(name, rowStride, dest)` into a buffer the library owns. The engine builds the mip levels, so the editor never filters.
    - The host gives the whole level-0 image. One that holds tiles copies them into the buffer. A tiled, already-mipmapped host source (one `CTileSource` per level) is a possible later MINOR step.
-   - **Environments and shadow maps from memory** are `OR_STATUS_UNSUPPORTED` in 1.0. `textureLoadEnvironment` has no synthesized path. From a file they work through the file route.
+   - **Environments and shadow maps from memory** are not served in 1.0. `textureLoadEnvironment` has no synthesized path, and a lookup happens during an evaluation, so there is no per-feature status to return: when the host holds the name in memory (`describeImage` answers), the library emits one record of category `OR_RSLS_CAT_TEXTURE` that names `OR_RSLS_FEATURE_ENV_MEMORY`, the call's status stays `OR_STATUS_OK` and the shader gets the engine's substitute. From a file they work through the file route.
    - **Name stability**: a texture name is loaded once per session (the texture system caches by name, as in a frame). To show changed pixels the editor uses a new name or a new session. This is documented and pinned by `Shade_TextureNameStable`.
 3. **Lifetime and threads.**
    - One `CTextureSystem` per session (`createTextureSystem`), living as long as the session. The renderer's is per frame, which is unchanged.
@@ -446,7 +446,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 
 **Decision.**
 - **What is measured.** `Shade_EditLoopMemory` compiles (with `libRSLCompile`), loads, binds, runs and releases a changed shader 1,000 times per format.
-- **The bound.** 043's rule (O-12 there): resident growth between iteration 100 and 1,000 under **4 MB**, or **twice the figure measured in Phase 3** if larger. It is written per platform as `RSLS_REPEAT_GROWTH_KB` and never raised afterwards.
+- **The bound.** 043's rule (O-12 there): resident growth between iteration 100 and 1,000 under **4 MB**, or **twice the figure measured in Phase 3 (tasks Phase 7)** if larger. It is written per platform as `RSLS_REPEAT_GROWTH_KB` and never raised afterwards.
 - **What the test can show.** The compiler's own growth (measured by 043 at about 16 MB on macOS and 32 MB on Linux per 1,000 compiles) is part of the loop. The test therefore also reports a load-only variant (pre-compiled bytes) so the library's own growth is visible.
 
 ## R22. Overlap with spec 041 (light service)
