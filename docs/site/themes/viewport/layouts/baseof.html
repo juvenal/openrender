@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="{{ site.Language.Lang | default "en" }}">
+<head>
+{{ partial "viewport/head.html" . }}
+</head>
+<body>
+{{ partial "viewport/header.html" . }}
+{{ with site.Params.banner }}<div class="draft">{{ . }}</div>{{ end }}
+{{ block "main" . }}{{ end }}
+{{ if ne .Params.site_footer false }}{{ partial "viewport/footer.html" . }}{{ end }}
+{{ range .Params.js }}{{ with resources.Get . }}<script src="{{ partial "viewport/rel.html" (dict "from" $ "to" .RelPermalink) }}"></script>
+{{ else }}{{ errorf "viewport: front matter js %q is not in assets/" . }}{{ end }}{{ end -}}
+<script>window.VIEWPORT_PAGES = {{ partial "viewport/search-data.html" . | jsonify | safeJS }};</script>
+{{ with resources.Get "js/site.js" }}<script src="{{ partial "viewport/rel.html" (dict "from" $ "to" .RelPermalink) }}"></script>{{ end }}
+</body>
+</html>

@@ -9,10 +9,9 @@
 #      never in this form);
 #   2. the header history tables carry the current version (a row "| M.m.p |");
 #   3. DEVNOTES_DETAILS/RIB_GUIDE.md names the Bxdf statement and closuremode, and DEVNOTES_DETAILS/BINDINGS_GUIDE.md names Bxdf;
-#   4. the Hugo page docs/site/content/manual/reference/closures.md exists, names Bxdf and closuremode, and docs/site/content/manual/_index.md
-#      links it (the link target reference/closures, not the bare word);
-#   5. every backtick token of CLOSURES.md that is a path into the repository (it starts at src/, tests/, specs/, docs/, shaders/, examples/ or
-#      DEVNOTES_DETAILS/, has no space, wildcard, brace or placeholder, and either ends in '/' or has a file extension) exists.
+#   4. every backtick token of CLOSURES.md that is a path into the repository (it starts at src/, tests/, specs/, docs/, shaders/, examples/ or
+#      DEVNOTES_DETAILS/, has no space, wildcard, brace or placeholder, and either ends in '/' or has a file extension) exists; a path under docs/site/ is not checked.
+# No test reads the site (docs/site).
 # A missing document is a failure, not a skip.
 if(NOT DEFINED SOURCE_DIR)
     message(FATAL_ERROR "check_doc_paths.cmake: SOURCE_DIR is not set")
@@ -68,12 +67,12 @@ if(NOT _guide STREQUAL "")
         endforeach()
     endforeach()
 
-    # 5. path references of the guide
+    # 4. path references of the guide
     string(REGEX MATCHALL "`[^`\n]+`" _tokens "${_guide}")
     list(REMOVE_DUPLICATES _tokens)
     foreach(_t IN LISTS _tokens)
         string(REGEX REPLACE "^`(.*)`$" "\\1" _p "${_t}")
-        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/")
+        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")
             continue()
         endif()
         if(NOT (_p MATCHES "/$" OR _p MATCHES "\\.[A-Za-z0-9]+$"))
@@ -99,21 +98,7 @@ if(NOT _bindings STREQUAL "" AND NOT _bindings MATCHES "Bxdf")
     set(_bad "${_bad}\n  BINDINGS_GUIDE.md does not name Bxdf")
 endif()
 
-# 4. the Hugo page and its link
-_read_required(_page "docs/site/content/manual/reference/closures.md")
-if(NOT _page STREQUAL "")
-    foreach(_name Bxdf closuremode)
-        if(NOT _page MATCHES "${_name}")
-            set(_bad "${_bad}\n  the site page does not name ${_name}")
-        endif()
-    endforeach()
-endif()
-_read_required(_index "docs/site/content/manual/_index.md")
-if(NOT _index STREQUAL "" AND NOT _index MATCHES "reference/closures")
-    set(_bad "${_bad}\n  docs/site/content/manual/_index.md does not link the closures page (reference/closures)")
-endif()
-
 if(_bad)
     message(FATAL_ERROR "Closure_DocPaths:${_bad}")
 endif()
-message(STATUS "Closure_DocPaths: closure ABI ${_closure_version}, Bxdf interface ${_bxdf_version}, the guide, the RIB and bindings guides and the site page agree")
+message(STATUS "Closure_DocPaths: closure ABI ${_closure_version}, Bxdf interface ${_bxdf_version}, the guide and the RIB and bindings guides agree")

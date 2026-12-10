@@ -1,165 +1,90 @@
 ---
 title: "Baking 3D Textures"
-date: 2025-12-10
 ---
 
-# Baking 3D Textures
+Any shader data can be baked into point clouds and 3D textures, with no uv mapping needed. `bake3d()` writes a point cloud, `otexmake -texture3d` converts it to a brick map, and `texture3d()` reads either. A point cloud is held entirely in memory and has no levels of detail. A brick map stores the data at several levels of detail and is paged in as needed. Making a brick map takes a while, but the file can then be reused for many frames.
 
-## Introduction
-
-There are times when a shader calculation is expensive, but predictable, and you'd like to be able to cache the result from one execution and reuse it. You don't just have to cache the whole shader result - you could cache patterning on a surface, and recombine it with lighting later.
-
-openRender now supports baking arbitrary data to 3d textures. You don't need to provide a uv texture mapping for this to work - so it's a rather powerful and general data storage mechanism.
-
-The outline operation is:
-- call `bake3d()` from your shader to save a point cloud of your data
-- convert the point cloud to a 3d bricked texture using `otexmake`
-- read the texture using `texture3d`
-
-### Point Clouds
-
-A point cloud is a structure which can hold arbitrary attributes / data produced by the `bake3d` shadeop. It's construction is straightforward, but it's format requires that the whole cloud is held in memory - this means that reading them can be costly, even if only a small fraction of the data is accessed.. Whilst point clouds support 'blurred' lookups of sorts, they do not really support level of detail - efficient lookups which represent all the data when viewed far away.
-
-### 3d Textures
-
-openRender supports a 3d Texture format which can be prepared from a point cloud. Once prepared, the 3d texture supports efficient lookups, which support level-of-detail. The entire texture does not have to be held in memory, but instead is paged in as needed. Whilst the preparation of the texture can be a little time consuming, it is usually done offline, and reused for multiple frames. If the data baked into the texture is expensive to compute, this can represent quite a saving.
-
-Both point clouds and 3d textures can be read by the `texture3d` shadeop.
-
-## Bake3d
-
-Baking 3d data to a 'point cloud' is done via the following shadeop
+## bake3d
 
 ```
-bake3d(string filename,string channels,point P,normal N,...,<data>);
+float bake3d(string filename, string channels, point P, normal N, ...)
 ```
 
-### `channels`
+`channels` lists the channels in one comma-separated string (`"CoutDiff,CoutSpec"`); declare each with `DisplayChannel`, for example `DisplayChannel "color CoutDiff"`. `P` is the sample position and `N` tells nearby surfaces apart; pass `N = 0` for volume data. The data follows as name-value pairs.
 
-You must predeclare each channel to be baked using the following syntax in your RIB
+Optional parameters of `bake3d()` and `texture3d()`:
 
-```
-DisplayChannel "type name";
-```
+| Parameter | Default | Meaning |
+|---|---|---|
+| `"radius"` | from the grid | the radius of each sample; when absent, half the summed lengths of the micropolygon's two edges |
+| `"radiusscale"` | 1 | scales the computed or given radius; in `texture3d()` a larger radius blurs the lookup |
+| `"interpolate"` | 0 | `bake3d()`: 1 bakes micropolygon centres instead of corners, which avoids duplicate points along grid seams |
+| `"coordsystem"` | `"world"` | the space the points are stored in and looked up in |
 
-eg
-
-```
-DisplayChannel "color CoutDiff";
-```
-
-The channels are then passed to `bake3d` in the `channels` parameter, multiple channels are passed as a single string, with commas to separate them:
+A varying parameter with any other name is data. A uniform one with an unknown name is ignored with a warning.
 
 ```
-"CoutDiff"
+color Cd = ...;
+bake3d("cloud.ptc", "CoutDiff", P, N, "CoutDiff", Cd);
 ```
 
-or
-
-```
-"CoutDiff,CoutSpec"
-```
-
-for multiple channels.
-
-### `P,N`
-
-The `P` parameter specifies the point at which the data is given. The `N` parameter allows you to specifiy a normal for surface data, allowing nearby surfaces to be differentiated. If the data you are baking is volume data (has no valid N), then pass `N=0`.
-
-### optional parameters
-
-The optional parameters are:
-
-- `radius` - Specifies the validity radius of each sample. If you do not provide this, openRender will calculate a value for you using the grid size.
-- `radiusscale` - Allows a scale to be applied to the calculated (or provided) radius
-- `interpolate` - if 1, then bake the centres of micropolygons, rather than the corners - this will produce fewer overlapping points at the borders between grids, and should be used if the point cloud is to be processed with a program for which overlapping points might be an issue.
-
-Data to be baked is then specified with name-value pairs, eg
-
-```
- "CoutDiff",Cd
-```
-
-so the full call might look like:
-
-```
-color Cd = <something complex>;
-bake3d("cloud.ptc","CoutDiff",P,N,"CoutDiff",Cd);
-```
-
-## Using `otexmake` to prepare textures
-
-To prepare these point clouds into a friendly format for reading, use the `otexmake` program. The `-texture3d` option to `otexmake` specifies that you wish to prepare a 3d texture. The syntax is:
-
-```
-otexmake -texture3d [-maxerror n.n] <input point cloud> <output 3d texture>
-```
-
-The `-maxerror` parameter allows you to tweak how compression of the texture will occur. The texture is stored in an octree-like format, with each level of the map representing a coarser approximation to previous levels. For very uniform data, there is no need to store the finest representations as coarser levels will represent the data perfectly well. The `-maxerror` parameter represents the maximum variation for which data will be considered uniform.
-
-By setting maxerror (default 0.002) you can control the size/space tradeoff for the map. Setting this number too large will result in 'blocky' lookups, and too small will hurt performance with no gain in quality.
-
-For example, the following command line might be used to prepare the baked cloud to a 3d texture
+## Brick maps
 
 ```
 otexmake -texture3d cloud.ptc surftexture.bm
-```
-
-of perhaps after some experimentation:
-
-```
 otexmake -texture3d -maxerror 0.004 cloud.ptc surftexture.bm
 ```
 
-## Alternative for preparing a texture
+| Option | Default | Meaning |
+|---|---|---|
+| `-maxerror` | 0.002 | how uniform a brick must be to be left out |
+| `-radiusscale` | 1 | scales the radius of every point of the cloud |
+| `-maxdepth` | 10 | the deepest level of the octree |
 
-You may also put the following fragment in your RIB **outside** WorldBegin / WorldEnd:
+The brick map is an octree: each level holds a coarser copy of the level below it. Where a brick's data barely varies, the coarser level already represents it, and the brick is not stored. `-maxerror` sets the limit, as the standard deviation of a channel relative to its mean, taken over the channel that varies most. Too large a value looks blocky; too small a value stores more bricks with no visible gain.
+
+The same conversion runs from RIB with `MakeBrickMap`, which takes a list of point clouds, the output file and `"maxerror"`. Only the first point cloud of the list is read. `-radiusscale` and `-maxdepth` are available from `otexmake` only. Put `MakeBrickMap` outside `WorldBegin` and `WorldEnd`: it resets the brick-map memory that the frame's own lookups use.
 
 ```
-MakeTexture3D <inputfile> <outputfile>
+MakeBrickMap ["cloud.ptc"] "surftexture.bm" "maxerror" [0.004]
 ```
 
-or
+`orender-wire` opens point clouds and brick maps, and switches channels and draw modes from its Data menu.
 
-```
-MakeTexture3D <inputfile> <outputfile> "maxerror" [float]
-```
+{{< figs >}}
+{{< fig src="images/Cornell_brickmap.png" caption="A brick map made from the Cornell box point cloud, drawn as boxes in orender-wire" >}}
+{{< /figs >}}
 
 ## texture3d
 
-Reading back a 3d texture or point cloud is done via the following shadeop:
-
 ```
-texture3d(string filename,point P,normal N,...,<data>);
+texture3d(string filename, point P, normal N, ...)
 ```
 
-### `P,N`
-
-The `P` parameter specifies the point at which data should be looked up. The `N` parameter allows you to specifiy a normal for surface data, allowing nearby surfaces to be differentiated. If the data you are lookup up is volume data (has no valid N), then pass `N=0`.
-
-### optional parameters
-
-The optional parameters are:
-
-- `radius` - Specifies the sampling radius of each sample. If you do not provide this, openRender will calculate a value for you using the grid size.
-- `radiusscale` - Allows a scale to be applied to the calculated (or provided) radius - this allows the lookup to be blurred.
-
-The data stored in the file is read into variables supplied to `texture3d` with name-value pairs, eg
-
-```
- "CoutDiff",Cd
-```
-
-Unlike when baking, no channels have to be supplied, and the data's names are checked against those stored in the file.
-
-so the full call might look like:
+Reads a point cloud or a brick map. The name-value pairs are checked against the channels in the file, so no channel list is needed; a name the file does not hold is an error. `"radius"` and `"radiusscale"` blur the lookup.
 
 ```
 color Cd = 0;
-texture3d("cloud.ptc",P,N,"CoutDiff",Cd);
-<use Cd>
+texture3d("cloud.ptc", P, N, "CoutDiff", Cd);
 ```
 
-## Reference Positions
+Bake and look up in different frames, or in different renders. Within one frame, `bake3d()` and `texture3d()` on the same file name share one point cloud:
+- While `bake3d()` is still writing the cloud, `texture3d()` finds nothing in it, and every channel it reads is 0. The cloud is written to its file, and can be looked up, only at the end of the frame.
+- Once `texture3d()` has loaded a cloud from its `.ptc` file, the cloud is read-only for the rest of the frame. A `bake3d()` into it stores nothing and warns once, naming the file.
 
-If the object you're baking is moving or deforming, you might wish to bake the data onto a reference pose, and look it up using that pose (using a vertex point __Pref to specify the vertices in reference pose). Future releases may support baking to an arbitrary coordinate system other than 'world'.
+## Reference positions
+
+To bake an object that moves or deforms, bake and look up on a rest pose instead of `P`. Give the primitive a `vertex point` variable with the rest positions, `"vertex point __Pref" [...]`, and pass it to both calls. The shader declares a parameter of the same name:
+
+```
+surface bake_pref(string filename = ""; varying point __Pref = 0)
+{
+    normal Nn = normalize(N);
+    color Cd = Cs * diffuse(Nn);
+    bake3d(filename, "CoutDiff", __Pref, Nn, "CoutDiff", Cd);
+    Ci = Cd;
+    Oi = 1;
+}
+```
+
+The lookup uses `texture3d(filename, __Pref, normalize(N), "CoutDiff", Cd)` in the same way.

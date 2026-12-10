@@ -1,281 +1,127 @@
 ---
 title: "Attributes"
-date: 2025-12-10
 ---
 
-# Attributes
+openRender-specific attributes set with `Attribute`.
 
-## Dice attributes
+## Dicing
 
-```
-Attribute "dice" "int numprobes[2]" [3 3]
-```
-
-During the scan line rendering, the renderer needs to estimate the bounding box of a piece of a primitive. openRender does this by sampling points on the surface and then extending the bounding of these points. "numprobes" controls the number of samples in u and v directions to take in order to estimate the bound. Notice that this is just an estimate and the renderer may underestimate the correct bound. The right way to do this is to actually subdivide the surface. But this consumes lost of computation and memory.
-
-```
-Attribute "dice" "int minsplits" [2]
-```
-
-This controls the minimum number of times a surface is split before dropping into the reyes pipeline. Since the openrender estimates the surface bounds by sampling, this number must be greater than 0 for some primitives.
-
-```
-Attribute "dice" "float boundexpand" [0.5]
-```
-
-This is the factor by which openRender will overestimate the bound of the surface pieces. The bounding box computed by point sampling on the surface will be expanded by this factor.
-
-```
-Attribute "dice" "int binary" [0]
-```
-
-If this value is 1, when sampling a grid on a surface piece, create a power of two edges on the boundaries. This attribute is used to help the patch cracking problem.
-
-## Displacement attributes
-
-These attributes are used to tell renderer how much a displacement shader actually displaces the surface. This information is vital for accurately tessellating and rendering surfaces displaced surfaces.
-
-```
-Attribute "displacementbound" "float sphere" [0]
-```
-
-This is the amount in the displacement coordinate system by which the displacement shader can move the surface.
-
-```
-Attribute "displacementbound" "string coordinatesystem" "current"
-```
-
-This command sets the coordinate system that the displacement bound is expressed in.
-
-## Visibility attributes
-
-**Note:** In 2.2.1 the `"transmission"` visibility attribute has changed, and the string form is deprecated. The `"trace"` visibility attribute is also superceded by `"specular"` and `"diffuse"` visibility modes.
-
-The attributes in this class control the visibility behaviors of objects.
-
-```
-Attribute "visibility" "int camera" [1]
-```
-
-If 1, the object is visible to camera rays (and to the scanline renderer).
-
-```
-Attribute "visibility" "int specular" [0]
-```
-
-If 1, the object is visible to rays created by the `trace()` shading language command.
-
-```
-Attribute "visibility" "int diffuse" [0]
-```
-
-If 1, the object is visible to rays created by the `indirectdiffuse()` and `occlusion()` shading language commands.
-
-```
-Attribute "visibility" "int photon" [0]
-```
-
-If 1, the object is visible to photons (i.e. it will block / bounce photons).
-
-```
-Attribute "visibility" "int transmission" [0]
-```
-
-Specifies visibility to transmission rays (those fired by a traced `shadow()` and by `transmission()`).
-
-<div class="pre">`Attribute "visibility" "int trace" [0]`</div>
-<div class="notebox" style="color: #ff0000">Deprecated in 2.2.1 </div>
-
-If 1, the object is visible to rays created by the trace shading language command.
-
-<div class="pre">`Attribute "visibility" "string transmission" "transparent"`</div>
-<div class="notebox" style="color: #ff0000">Deprecated in 2.2.1 </div>
-
-This value controls the shadowing behavior of the object. If this value is "transparent", the object is not visible to the transmission rays and is considered completely transparent. If it is "opaque", the object is considered opaque. If it is "shader", the surface shader is executed to find out the opacity. If it is "Os", the opacity of the surface is copied from the Os attribute. **This string form of the attrbute is deprecated. Please use the int version (specifying int explicitly) like:**
-
-```
-Attribute "visibility" "int transmission" [1]
-```
-
-## shade attributes
-
-These attributes control when shading will occur
-
-```
-Attribute "shade" "string transmissionhitmode" ["primitive"]
-```
-
-Control whether opacity for transmisison rays is determined by the surface shader (`"shader"`), or the `Opacity` atribute (`"primitive"`).
-
-```
-Attribute "shade" "string diffusehitmode" ["primitive"]
-```
-
-Control whether opacity and color for diffuse rays are determined by the surface shader (`"shader"`), or the `Opacity` atribute (`"primitive"`). The `"shader"` mode is not currently supported,
-
-```
-Attribute "shade" "string specularhitmode" ["shader"]
-```
-
-Control whether opacity and color for specular rays are determined by the surface shader (`"shader"`), or the `Opacity` atribute (`"primitive"`).
-
-```
-Attribute "shade" "string camerahitmode" ["shader"]
-```
-
-If the camera hitmode is specified to be `"primitive"` then the `Opacity` attribute is used instead of the shader's calculated `Oi`. This allows you to force openRender to treat the object as opaque (and therefore cull objects behind it). The shader always runs for a camera-visible object; only its opacity is replaced. This holds for every camera hider (reyes, zbuffer and raytrace) and for points as well as surfaces.
-
-## Trace attributes
-
-These attributes control the raytracer behavior.
-
-```
-Attribute "trace" "int displacements" [1]
-```
-
-Raytraced surfaces are displaced by default whenever a `Displacement` shader is bound, matching the standard hider's behavior. Set this to `0` to skip displacement for ray hits on a primitive. True displacements for raytracing may be very expensive; disable it on primitives where the displacement shader will not create a noticeable change.
-
-```
-Attribute "trace" "float bias" [0.01]
-```
-
-This is the self-intersection bias. This single value is used for all raytracing as well as shadow mapping computations. Notice that the default value is different than the PrMan's shadow option.
-
-For `shadow()` it applies to a traced call (`shadow("raytrace", ...)`): the call's own `"bias"` parameter is ignored there, and this attribute is the ray's bias. The call's `"bias"` applies to shadow maps only, where it is the depth bias of the comparison (see [SL functions](../sl-functions/#shadow)).
-
-```
-Attribute "trace" "int maxdiffusedepth" [1]
-```
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"dice" "int numprobes[2]"` | 4 4 | u and v samples used to estimate the bound of a primitive piece (the estimate can be too small) |
+| `"dice" "int minsplits"` | 0 | minimum number of splits before a surface enters the Reyes pipeline |
+| `"dice" "float boundexpand"` | 0.5 | factor by which the sampled bound is expanded |
+| `"dice" "int binary"` | 0 | 1: power-of-two edge counts on grid boundaries, which helps against patch cracks |
+| `"dice" "int rasterorient"` | 1 | 1: measure a piece's size for dicing as its projected length on screen, in pixels; 0: measure it in three dimensions at the object's distance, so parts seen edge-on are not diced more coarsely than the rest (used when baking) |
+| `"displacementbound" "float sphere"` | 0 | how far the displacement shader may move the surface, in the bound's coordinate system |
+| `"displacementbound" "string coordinatesystem"` | none: camera space | the coordinate system of the bound |
 
-This is the maximum number of diffuse photon bounces to compute with the photon hider.
+`"dice" "minsubdivision"` and `"dice" "maxsubdivision"` are still accepted, but they are ignored with a warning.
 
-```
-Attribute "trace" "int maxspeculardepth" [2]
-```
-
-This is the maximum number of specular photon bounces to compute with the photon hider.
-
-## Irradiance attributes
-
-These attributes control the irradiance / occlusion caching.
-
-```
-Attribute "irradiance" "string handle" ""
-```
-
-This is the irradiance cache file. Irradiance caching is usually a two pass approach: in the first pass, an irradiance cache is computed and saved into the file whose name is given by this attribute. In the second pass the same file used. Notice that this is an attribute, meaning different objects can save irradiance / occlusion information into separate files. This file is used by both indirectdiffuse and occlusion shading language commands.
+## Culling
 
-```
-Attribute "irradiance" "string filemode" ""
-```
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"cull" "int hidden"` | 1 | 0: shade the parts of the object that are hidden behind other objects too |
+| `"cull" "int backfacing"` | 1 | 0: shade the parts of the object that face away from the camera too |
 
-This argument controls how the irradiance file is used. Valid argument values are "","r", "w" for no r/w, read and write. You want to use "w" for the first pass and "r" for the second.
+Both are meant for baking, where every point of a surface must be shaded, not only the ones the camera sees:
 
 ```
-Attribute "irradiance" "float maxerror" [0.5]
+Attribute "dice" "rasterorient" 0
+Attribute "cull" "backfacing" 0
+Attribute "cull" "hidden" 0
 ```
 
-This is a quality knob for the irradiance cache. 0 means a new sample is computer for each shading point without caching (high quality, much slower).
+## Visibility
 
-```
-Attribute "irradiance" "float maxpixeldist" [20]
-```
+| Attribute | Default | Visible to |
+|---|---|---|
+| `"visibility" "int camera"` | 1 | camera rays and the scanline hiders |
+| `"visibility" "int specular"` | 0 | `trace()` rays |
+| `"visibility" "int diffuse"` | 0 | `indirectdiffuse()` and `occlusion()` rays |
+| `"visibility" "int photon"` | 0 | photons (the object blocks and bounces them) |
+| `"visibility" "int transmission"` | 0 | transmission rays (a traced `shadow()`, `transmission()`) |
 
-This is a second quality knob for the irradiance cache. It specifies the maximum radius of validity for a cache sample - meaning interpolation cannot occur over a larger distance. This forces more samples into the cache (in a uniform manner, whereas maxerror is adaptive wrt. the change of irradiance / occlusion). The value is approximately in screen pixels.
+## Hit modes
 
-## Photon attributes
+A hit mode decides how a ray hit is shaded: `"primitive"` uses the object's `Opacity` attribute, `"shader"` runs its surface shader.
 
-These attributes control the photon mapping.
-
-```
-Attribute "photon" "string globalmap" ""
-```
+| Attribute | Default |
+|---|---|
+| `"shade" "string transmissionhitmode"` | "primitive" |
+| `"shade" "string diffusehitmode"` | "primitive" (`"shader"` is not supported) |
+| `"shade" "string specularhitmode"` | "shader" |
+| `"shade" "string camerahitmode"` | "shader" |
 
-This attribute specifies the global photonmap to create if photon hider is being used.
+The camera hit mode is the exception: with `"primitive"` the shaders still run for every camera-visible object, and only the opacity they compute is replaced by the `Opacity` attribute. Setting `Opacity [1 1 1]` with it makes the object opaque, so the objects behind it can be culled. It applies to every camera hider and to points as well as surfaces.
 
-```
-Attribute "photon" "string causticmap" ""
-```
+An object made by a `Geometry "dlo"` plug-in always runs its shader when a reflection or another secondary ray hits it: `specularhitmode "primitive"` does not apply to it. Its `camerahitmode` and `transmissionhitmode` apply as for any other object.
 
-This attribute specifies the caustic photonmap to create if photon hider is being used.
+## Ray tracing
 
-```
-Attribute "photon" "string shadingmodel" "matte"
-```
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"trace" "int displacements"` | 1 | 1: displace the surface before ray tracing it |
+| `"trace" "float bias"` | 0.01 | self-intersection bias for ray tracing and shadow-map lookups |
+| `"trace" "int maxdiffusedepth"` | 1 | maximum diffuse photon bounces |
+| `"trace" "int maxspeculardepth"` | 2 | maximum specular photon bounces |
 
-This attribute gives the shading model to use when scattering photons. The valid values are: "matte", "glass", "water", "chrome", "dielectic" and "transparent".
+Ray tracing a displaced surface is expensive: the ray tracer has to tessellate it finely enough that each piece is smaller than a ray's footprint, where an undisplaced surface only needs pieces that are flat enough. Turn `displacements` off on objects whose displacement makes no visible difference in reflections, refractions or shadows.
 
-- `"matte"` - only matte bounces will be recorded (the surface does not scatter specular / caustic photons.
-- `"glass"` - the ior is 1.5, photons may be specular reflections or transmitted refractions - both caustic
-- `"water"` - the ior is 1.3, photons may be specular reflections or transmitted refractions - both caustic
-- `"chrome"` - photons are reflected, only caustic photons stored
-- `"dielectic"` - the ior is specified by `Attribute "photon" "ior" n`, reflections and refractions are stored - both caustic
-- `"transparent"` - invisible to photons
+The one `bias` value serves every ray the object's shaders trace and their shadow-map lookups; there is no separate shadow bias. A `"bias"` parameter on a `trace()`, `transmission()`, `gather()`, `occlusion()` or `indirectdiffuse()` call overrides it for that call. `shadow()` is the exception: a traced call (`shadow("raytrace", ...)`) ignores its `"bias"` and uses this attribute, and the call's `"bias"` is the depth bias of a shadow-map lookup only.
 
-```
-Attribute "photon" "ior" 1.5
-Attribute "photon" "iorrange" [1.5 1.4]
-```
+## Irradiance cache
 
-Specifies the index of refraction for the dielectric photon model. The `ior` attribute make the surface respond to all wavelengths of light with the same index of refracion. The `iorrange` attribute allows for variation in index of refracion based on wavelengh. The syntax is `[ior_for_red ior_for_blue]`. See [Tutorials/Dispersion](../../Tutorials/Dispersion.html) for details.
+Used by `indirectdiffuse()` and `occlusion()`. A two-pass workflow writes the cache in the first pass and reads it in the second.
 
-```
-Attribute "photon" "int estimator" "100"
-```
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"irradiance" "string handle"` | "" | cache file for the object |
+| `"irradiance" "string filemode"` | "w" | how the file is used (see below) |
+| `"irradiance" "float maxerror"` | 0.6 | cache quality; 0 computes a new sample for every point |
+| `"irradiance" "float maxpixeldist"` | 20 | maximum radius of validity of a cache sample, roughly in pixels |
 
-This is the number of photons to use when estimating the irradiance. Bigger numbers will cause smoother but blurrier estimates. The smaller numbers will create sharper but noisier image.
+| `filemode` | Reads the file | Computes new samples | Writes the file |
+|---|---|---|---|
+| `"w"` | no | yes | yes |
+| `"r"` | yes | yes | no |
+| `"rw"` | yes | yes | yes |
+| `"R"` | yes | no: only the samples in the file answer | no |
+| anything else, `""` included | no | yes | no: the cache lives in memory for the frame |
 
-## Blobby attributes
+The handle is an attribute, so different objects can use different cache files. Objects that name the same handle share one cache.
 
-```
-Attribute "blobby" "float tolerance" [ 0.05 ]
-```
+The two quality settings work differently. `maxerror` is adaptive: a sample's radius of validity follows the distance to the surrounding geometry, so samples crowd together near other surfaces and in corners. `maxpixeldist` caps that radius at about that many pixels everywhere, which adds samples evenly over the image. The `"maxerror"`, `"maxpixeldist"`, `"handle"` and `"filemode"` parameters of an `occlusion()` or `indirectdiffuse()` call override the attributes for that call.
 
-The edge length of the extraction lattice a blobby implicit surface is
-polygonized on, in the primitive's own object space. The mesh's deviation from
-the true level set falls off roughly as its square, so halving the tolerance
-is a real improvement in fidelity and a fourfold cost in cells. Like every
-other attribute it is inherited by nested scopes.
+## Photons
 
-If it is never set, the default is derived from the primitive's own geometry:
-from its overall extent *and* from its smallest primitive field, because a
-bounding box says nothing about how thin the surface inside it is. Zero,
-negative, or absurdly small or large values produce a diagnostic and fall back
-to a usable value.
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"photon" "string globalmap"` | "" | global photon map written by the photon hider |
+| `"photon" "string causticmap"` | "" | caustic photon map written by the photon hider |
+| `"photon" "string shadingmodel"` | "matte" | photon scattering: `"matte"`, `"glass"` (index 1.5), `"water"` (index 1.33), `"chrome"`, `"dielectric"` (index from `"ior"` or `"iorrange"`), `"transparent"` (at present it ends a photon's path instead of letting it through); a refracting object must be closed, with its normals pointing out of it (see [Caustics](/manual/reference/global-illumination#caustics)) |
+| `"photon" "float ior"` | 1.5 | index of refraction of the dielectric model, the same for every wavelength (sets both values of `"iorrange"`) |
+| `"photon" "float[2] iorrange"` | 1.5 1.5 | index of refraction of the dielectric model at the red end, then the blue end, of the spectrum; with `Option "hider" "int samplespectrum" [1]` each photon refracts with its own wavelength's index (see [Dispersion](/manual/reference/global-illumination#dispersion)) |
+| `"photon" "int estimator"` | 100 | photons used per irradiance estimate; more is smoother |
+| `"photon" "int illuminatefront"` | 0 | 1: a photon that reaches the back of the object (the side its normal points away from) stops there |
 
-See [Blobby Implicit Surfaces](../blobby-implicit-surfaces/) for the
-primitive itself.
+Photons are stored only where they land on a `"matte"` surface. Every such hit goes into the object's global map. If the object also has a caustic map, a hit whose previous bounce was specular goes into it as well, and that photon's path ends there. `"chrome"` reflects photons, and `"glass"`, `"water"` and `"dielectric"` reflect or refract them; none of the four stores anything. An unknown model is an error and gives `"matte"`. `"translucent"` is accepted but does nothing yet.
 
-## Trim curve attributes
+The estimator trades noise for blur. More photons per estimate average over a wider area, which gives smoother but blurrier lighting; fewer give sharper but noisier lighting.
 
-```
-Attribute "trimcurve" "string sense" [ "inside" ]     # default
-Attribute "trimcurve" "string sense" [ "outside" ]
-```
+## Blobbies
 
-Which side of a NURBS patch's trim loops is discarded.
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"blobby" "float tolerance"` | derived from the primitive | edge length of the lattice a blobby is polygonised on, in the primitive's object space |
 
-`"inside"` is the RenderMan Interface behaviour and the default: the region
-enclosed by the trim loops is cut away, so a loop punches a hole in the patch.
-`"outside"` inverts the test — the enclosed region is what survives and
-everything outside it is discarded, so the same loop becomes a cookie cutter.
+When the tolerance is not set, the renderer derives a lattice size from the primitive's extent and from its smallest field. The mesh's distance from the true surface falls roughly with the square of the tolerance: halving it is a clear gain in accuracy and four times as many cells. Zero, a value larger than the whole primitive, or a value that would need more than 1500 cells across it is reported, and a usable size is taken instead. See [Blobbies](/manual/reference/blobby-implicit-surfaces).
 
-This is a non-standard extension. The spec gives no way to invert the sense,
-and authoring the complement by hand means adding an outer loop around the
-whole parameter domain wound the other way, which is both tedious and easy to
-get wrong. It is an attribute like any other, so it is inherited by nested
-scopes and applies to every `TrimCurve` in scope, not to one loop.
+## Trim curves
 
-```
-AttributeBegin
-    Attribute "trimcurve" "string sense" [ "outside" ]
-    TrimCurve [1] [2] [0 0 1 2 3 4 4] [0] [4] [5]
-      [0.25 0.75 0.75 0.25 0.25]
-      [0.25 0.25 0.75 0.75 0.25]
-      [1    1    1    1    1   ]
-    NuPatch ...
-AttributeEnd
-```
+| Attribute | Default | Meaning |
+|---|---|---|
+| `"trimcurve" "string sense"` | "inside" | which side of a NURBS patch's trim loops is cut away: `"inside"` cuts away the region the loops enclose, `"outside"` keeps only that region |
 
-See [NURBS Trim Curves](../nurbs-trim-curves/) for the `TrimCurve` statement
-itself.
+Any other value is an error and leaves the sense unchanged. It is an attribute, so it applies to every `TrimCurve` in its scope. See [NURBS and trim curves](/manual/reference/nurbs-trim-curves).

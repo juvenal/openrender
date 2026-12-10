@@ -1,0 +1,12 @@
+{{- $src := .Destination -}}
+{{- with .Page.Resources.Get $src -}}
+  {{- $src = .RelPermalink -}}
+{{- else -}}
+  {{- if hasPrefix $src "/" -}}
+    {{- $base := site.Home.RelPermalink -}}
+    {{- if and (ne $base "/") (hasPrefix $src $base) }}{{ $src = strings.TrimPrefix $base $src }}{{ end -}}
+    {{- $src = strings.TrimPrefix "/" $src | relURL -}}
+  {{- end -}}
+{{- end -}}
+<img src="{{ partial "viewport/rel.html" (dict "from" .Page "to" $src) }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- /* a page resource, a site path (/images/x.png) or one that starts with the base path; the result is relative to the page */ -}}

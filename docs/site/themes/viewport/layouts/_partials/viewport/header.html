@@ -1,0 +1,28 @@
+{{- $nav := partialCached "viewport/nav.html" site "viewport-nav" -}}
+{{- $here := partial "viewport/position.html" (dict "page" . "nav" $nav) -}}
+{{- $current := . -}}
+{{- $onMenu := false -}}{{- range site.Menus.main -}}{{- with .Page -}}{{- if .Eq $current -}}{{- $onMenu = true -}}{{- end -}}{{- end -}}{{- end -}}
+{{- /* The entry marked current: the page itself, else its section, else the nearest menu page that contains the section. */ -}}
+{{- $mark := "" -}}
+{{- if $onMenu -}}{{- $mark = $current -}}{{- else if $here.section -}}
+  {{- range site.Menus.main -}}{{- with .Page -}}{{- if .Eq $here.section -}}{{- $mark = . -}}{{- end -}}{{- end -}}{{- end -}}
+  {{- if not $mark -}}
+    {{- range site.Menus.main -}}{{- with .Page -}}{{- if and (not .IsHome) ($here.section.IsDescendant .) -}}
+      {{- if or (not $mark) (gt (len .RelPermalink) (len $mark.RelPermalink)) -}}{{- $mark = . -}}{{- end -}}
+    {{- end -}}{{- end -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+<header class="site-header"><div class="bar">
+<a class="brand" href="{{ partial "viewport/rel.html" (dict "from" $current "to" site.Home.RelPermalink) }}" aria-label="{{ site.Title }} home">{{ with site.Params.logo }}<img src="{{ partial "viewport/rel.html" (dict "from" $current "to" (. | relURL)) }}" alt="{{ site.Title }}">{{ else }}{{ site.Title }}{{ end }}</a>
+<nav class="mainnav" aria-label="Main">{{ range site.Menus.main }}<a href="{{ partial "viewport/rel.html" (dict "from" $current "to" .URL) }}"{{ with .Page }}{{ if and $mark (.Eq $mark) }} aria-current="page"{{ end }}{{ end }}>{{ .Name }}</a>{{ end }}</nav>
+<div class="search" role="search">
+<div class="field">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color: var(--muted)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<label for="site-search" class="sr-only">{{ site.Params.search_label | default "Search page titles" }}</label>
+<input id="site-search" type="search" placeholder="{{ site.Params.search_label | default "Search page titles" }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-search-results">
+<kbd aria-hidden="true">/</kbd>
+</div>
+<ul id="site-search-results" role="listbox" aria-label="Pages" hidden></ul>
+</div>
+{{ with site.Params.repo }}<a class="btn-ghost" href="{{ .url }}">{{ .label }} <span aria-hidden="true">↗</span></a>{{ end }}
+</div></header>

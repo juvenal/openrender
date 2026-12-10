@@ -1,0 +1,78 @@
+##RenderMan RIB
+# Point-based colour bleeding, pass 1: direct lighting baked with _area and _radiosity
+FrameBegin 1
+  Format 320 320 1
+  PixelSamples 4 4
+  ShadingRate 1
+  Display "Cornell_bake.tif" "file" "rgb"
+  DisplayChannel "float _area"
+  DisplayChannel "color _radiosity"
+  Projection "perspective" "fov" 40
+  Translate 0 -1 3.75
+  WorldBegin
+    LightSource "shadowspot" 1 "intensity" [7] "from" [0 1.95 0] "to" [0 0 0] "coneangle" [1.4] "conedeltaangle" [0.2] "shadowname" ["raytrace"]
+    Attribute "visibility" "int transmission" [1]
+    Attribute "cull" "hidden" [0]
+    Attribute "cull" "backfacing" [0]
+    Attribute "dice" "rasterorient" [0]
+    Surface "bake_radiosity" "bakefile" ["cornell.ptc"]
+    AttributeBegin
+    ReverseOrientation
+    AttributeBegin  # left wall
+      Color [0.8 0.1 0.1]
+      Polygon "P" [-1 0 -1  -1 0 1  -1 2 1  -1 2 -1]
+    AttributeEnd
+    AttributeBegin  # right wall
+      Color [0.1 0.1 0.8]
+      Polygon "P" [1 0 -1  1 2 -1  1 2 1  1 0 1]
+    AttributeEnd
+    Color [0.8 0.8 0.8]
+    Polygon "P" [-1 0 -1  1 0 -1  1 0 1  -1 0 1]     # floor
+    Polygon "P" [-1 2 -1  -1 2 1  1 2 1  1 2 -1]     # ceiling
+    Polygon "P" [-1 0 1  1 0 1  1 2 1  -1 2 1]       # back
+    AttributeEnd
+    AttributeBegin
+      Translate -0.42 0.38 0.35
+      Sphere 0.38 -0.38 0.38 360
+    AttributeEnd
+    AttributeBegin
+      Translate 0.45 0.38 -0.15
+      Sphere 0.38 -0.38 0.38 360
+    AttributeEnd
+  WorldEnd
+FrameEnd
+# Pass 2: indirect light from the point cloud
+FrameBegin 2
+  Format 320 320 1
+  PixelSamples 4 4
+  ShadingRate 1
+  Display "Cornell_pointbased.tif" "file" "rgb"
+  Projection "perspective" "fov" 40
+  Translate 0 -1 3.75
+  WorldBegin
+    Surface "ptbleed" "filename" ["cornell.ptc"]
+    AttributeBegin
+    ReverseOrientation
+    AttributeBegin  # left wall
+      Color [0.8 0.1 0.1]
+      Polygon "P" [-1 0 -1  -1 0 1  -1 2 1  -1 2 -1]
+    AttributeEnd
+    AttributeBegin  # right wall
+      Color [0.1 0.1 0.8]
+      Polygon "P" [1 0 -1  1 2 -1  1 2 1  1 0 1]
+    AttributeEnd
+    Color [0.8 0.8 0.8]
+    Polygon "P" [-1 0 -1  1 0 -1  1 0 1  -1 0 1]     # floor
+    Polygon "P" [-1 2 -1  -1 2 1  1 2 1  1 2 -1]     # ceiling
+    Polygon "P" [-1 0 1  1 0 1  1 2 1  -1 2 1]       # back
+    AttributeEnd
+    AttributeBegin
+      Translate -0.42 0.38 0.35
+      Sphere 0.38 -0.38 0.38 360
+    AttributeEnd
+    AttributeBegin
+      Translate 0.45 0.38 -0.15
+      Sphere 0.38 -0.38 0.38 360
+    AttributeEnd
+  WorldEnd
+FrameEnd

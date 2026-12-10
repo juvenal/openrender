@@ -1,0 +1,38 @@
+##RenderMan RIB-Structure 1.0
+# Imager shaders: three spheres over an empty background. The "vignette"
+# imager fills the empty pixels with a vertical gradient and darkens the
+# corners of the whole frame. Remove the Imager statement for the plain
+# render: the same spheres over black.
+version 3.03
+Display "imager-vignette.tif" "file" "rgb"
+Format 640 480 1
+PixelSamples 4 4
+Hider "reyes"
+Imager "vignette"
+    "color topcolor" [0.2 0.35 0.65]
+    "color bottomcolor" [0.85 0.75 0.6]
+    "float xresolution" [640]
+    "float yresolution" [480]
+    "float strength" [0.6]
+Projection "perspective" "fov" 35
+Clipping 0.1 1000
+Translate 0 0 9.5
+WorldBegin
+    LightSource "ambientlight" 1 "intensity" [0.2]
+    LightSource "distantlight" 2 "intensity" [0.9] "from" [5 5 -5] "to" [0 0 0]
+    Surface "plastic"
+    AttributeBegin
+        Color [0.9 0.3 0.2]
+        Translate -2.2 0 0
+        Sphere 1 -1 1 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.9 0.8 0.3]
+        Sphere 1 -1 1 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.25 0.5 0.9]
+        Translate 2.2 0 0
+        Sphere 1 -1 1 360
+    AttributeEnd
+WorldEnd

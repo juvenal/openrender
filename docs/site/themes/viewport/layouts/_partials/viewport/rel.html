@@ -1,0 +1,26 @@
+{{- /* Turn a root-relative URL (as .RelPermalink and relURL give it, base path included) into a URL relative to the page it
+  is written on. Input: dict "from" (the page) "to" (the URL). Anything that does not start with "/" is returned as is.
+  Relative URLs make the site work under any base path, and let a link checker resolve every link inside the
+  published folder. */ -}}
+{{- $to := .to -}}
+{{- $out := $to -}}
+{{- if and .from (hasPrefix $to "/") (not (hasPrefix $to "//")) -}}
+  {{- $rest := "" -}}
+  {{- $p := $to -}}
+  {{- with findRESubmatch `^([^#?]*)([#?].*)?$` $to 1 -}}{{- $p = index (index . 0) 1 -}}{{- $rest = index (index . 0) 2 -}}{{- end -}}
+  {{- $from := .from.RelPermalink -}}
+  {{- $fromDir := cond (hasSuffix $from "/") $from (printf "%s/" (path.Dir $from)) -}}
+  {{- $fs := slice -}}{{- range split (strings.Trim $fromDir "/") "/" -}}{{- if . -}}{{- $fs = $fs | append . -}}{{- end -}}{{- end -}}
+  {{- $ts := slice -}}{{- range split (strings.Trim $p "/") "/" -}}{{- if . -}}{{- $ts = $ts | append . -}}{{- end -}}{{- end -}}
+  {{- $common := 0 -}}{{- $stop := false -}}
+  {{- range $i, $s := $fs -}}
+    {{- if and (not $stop) (lt $i (len $ts)) (eq $s (index $ts $i)) -}}{{- $common = add $common 1 -}}{{- else -}}{{- $stop = true -}}{{- end -}}
+  {{- end -}}
+  {{- $up := strings.Repeat (sub (len $fs) $common) "../" -}}
+  {{- $down := delimit (after $common $ts) "/" -}}
+  {{- if and $down (hasSuffix $p "/") -}}{{- $down = printf "%s/" $down -}}{{- end -}}
+  {{- $out = printf "%s%s" $up $down -}}
+  {{- if eq $out "" -}}{{- $out = "./" -}}{{- end -}}
+  {{- $out = printf "%s%s" $out $rest -}}
+{{- end -}}
+{{- return $out -}}

@@ -3,8 +3,6 @@ title: "Closures, Bxdf and closuremode"
 date: 2026-11-26
 ---
 
-# Closures, Bxdf and closuremode
-
 A **closure** describes what a point of a surface does with light (scatters it, emits it, lets it through) as data, not as a colour. A
 shading point's closures form a small **tree**: components with weights, added and multiplied. openRender can build that tree for every
 shaded point and hand it to a renderer that wants it (a path tracer, a light-transport integrator). This page covers the two statements a
@@ -72,7 +70,7 @@ The grammar is in the RIB guide (`DEVNOTES_DETAILS/RIB_GUIDE.md`) and the intern
 
 ## Connecting parameters to patterns
 
-A `float` or `color` parameter of a Bxdf can take its value from a [pattern](../patterns/) with a `reference`, and each shading point's tree is then built from that
+A `float` or `color` parameter of a Bxdf can take its value from a [pattern](/manual/reference/patterns) with a `reference`, and each shading point's tree is then built from that
 point's values (Bxdf interface 1.1.0):
 
 ```rib

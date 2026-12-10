@@ -1,0 +1,61 @@
+##RenderMan RIB-Structure 1.0
+version 3.03
+# Atmosphere: a row of spheres on a floor, receding into fog.
+# Made for the reyes hider and the default shader format (.rslo).
+# The back wall fills every pixel above the floor, so every camera ray
+# hits geometry and runs the atmosphere shader.
+Hider "reyes"
+PixelSamples 3 3
+Display "atmosphere.tif" "file" "rgb"
+Projection "perspective" "fov" 40
+Format 640 480 1
+Clipping 0.1 1000
+Translate 0 0 6
+Rotate -10 1 0 0
+WorldBegin
+    LightSource "ambientlight" 1 "float intensity" [0.2]
+    LightSource "distantlight" 2 "float intensity" [0.9] "point from" [0 0 0] "point to" [-1 -2 1]
+    Atmosphere "fog" "float distance" [12] "color background" [0.6 0.65 0.7]
+    AttributeBegin
+        Color [0.7 0.7 0.7]
+        Surface "matte"
+        Polygon "P" [-80 -1.5 -2  80 -1.5 -2  80 -1.5 100  -80 -1.5 100]
+        Polygon "P" [-80 -1.5 100  80 -1.5 100  80 60 100  -80 60 100]
+    AttributeEnd
+    AttributeBegin
+        Color [0.8 0.2 0.15]
+        Surface "plastic"
+        Translate 2.4 -0.7 0
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.2 0.6 0.3]
+        Surface "plastic"
+        Translate 1.2 -0.7 4
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.2 0.35 0.8]
+        Surface "plastic"
+        Translate 0 -0.7 8
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.8 0.2 0.15]
+        Surface "plastic"
+        Translate -1.2 -0.7 12
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.2 0.6 0.3]
+        Surface "plastic"
+        Translate -2.4 -0.7 16
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+    AttributeBegin
+        Color [0.2 0.35 0.8]
+        Surface "plastic"
+        Translate -3.6 -0.7 20
+        Sphere 0.8 -0.8 0.8 360
+    AttributeEnd
+WorldEnd

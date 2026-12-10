@@ -1,75 +1,65 @@
 baseURL: 'https://juvenal.github.io/openrender/'
-languageCode: 'en-us'
-title: 'openRender Documentation'
+title: 'openRender'
 
-theme: 'hugo-winston-theme'
+theme: 'viewport'
 
-menu:
+disableKinds: ['taxonomy', 'term']
+
+menus:
   main:
-    - name: Home
-      url: '/'
+    - name: Documentation
+      pageRef: /manual
       weight: 1
-    - name: User Manual
-      url: '/manual/'
+    - name: Tutorials
+      pageRef: /manual/tutorials
       weight: 2
-    - name: Development
-      url: '/development/'
+    - name: FAQ
+      pageRef: /faq
       weight: 3
     - name: References
-      url: '/references/'
+      pageRef: /references
       weight: 4
+    - name: Roadmap
+      pageRef: /roadmap
+      weight: 5
 
+# The Viewport theme's site settings (themes/viewport/README.md). The sidebar, previous/next order and
+# title search come from data/nav.yaml; the home page from content/_index.md's front matter.
 params:
-  #
-  google_analytics_id: ""
-  twitter_handle: "@zerostaticio"
-  showAuthorOnHomepage: true
-  showAuthorOnPosts: false
-  showIntroContentOnHomepage: true
-  showPostsOnHomepage: true
-  usePaginationOnHomepage: false
-  limitPostsOnHomepage: 3 # only used if usePaginationOnHomepage is false
-  sortPostsByDateOldestFirst: false
-  addDot: true
-  addFrame: true
-  highlightColor: '#7b16ff'
-  baseColor: "#ffffff"
-  baseOffsetColor: "#eaeaea"
-  headingColor: "#1c1b1d"
-  textColor: "#4e5157"
-  dotColor: "#7b16ff"
-  enableGoogleFonts: true
-  googleFontsUrl: "https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap"
-  fontFamilyHeading: "Poppins"
-  fontFamilyParagraph: "Helvetica"
-  fontFamilyMonospace: "monospace"
+  logo: 'brand/openrender-logo-light.svg'
+  favicon: 'brand/favicon.png'
+  fonts_url: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap'
+  repo:
+    url: 'https://github.com/juvenal/openrender'
+    label: 'GitHub'
+  footer:
+    text: 'Open source under the LGPL-2.1'
+    link_text: 'github.com/juvenal/openrender'
+  sidebar:
+    summary: 'All pages'
+    label: 'Documentation pages'
+  # A line shown under the header on every page, for a preview build. Empty: no banner.
+  banner: ''
+  # Pixar's documents reproduced under References -> Pixar's RenderMan carry a footer that links to the permission.
+  # Fill in the permission's address when it is signed; empty: the footer names the permission without a link.
+  pixar_permission_url: ''
 
-  # Accessibility settings
-  accessibility:
-    enabled: true
-    nav_sectioning: true  # Enable sectioning for heading accessibility
-    contrast_check: true  # Check for sufficient color contrast
-    alt_text_required: true  # Require alt text for images
-
-  ## Enable Google Analytics
-  #googleAnalytics:
-  ## Enable/disable search
-  search: false
-  ## Enable/disable comments
-  #comments: false
-  ## Set the default editor
-  #editURL: 'https://github.com/juvenal/openrender/edit/main/docs/site/content/'
-  ## Show table of contents
-  #toc: true
-
-# Enable Emoji
-enableEmoji: true
-
-# Markup settings
 markup:
   goldmark:
     renderer:
       unsafe: true
-  highlight:
-    style: github
-    noClasses: false
+    extensions:
+      # Keep quotes, dashes and ellipses exactly as written: option names, flags and code-like text must not change.
+      typographer:
+        disable: true
+      linkify: false
+    parser:
+      attribute:
+        block: true
+        title: true
+
+minify:
+  tdewolff:
+    html:
+      # The link validator reads quoted href/src attributes.
+      keepQuotes: true

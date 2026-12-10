@@ -1,0 +1,37 @@
+##RenderMan RIB-Structure 1.0
+version 3.03
+# Interior volume sample: two glass spheres in front of a checkerboard.
+# Left sphere: glass only. Right sphere: the same glass plus Interior "fog" (red).
+# Hider: raytrace. Shaders: shipped glass, fog, checker, ambientlight, distantlight.
+# The format is pinned to .rslo: glass renders wrong under .slo (GitHub #157).
+Option "shaderformat" "default" ["rslo"]
+Hider "raytrace"
+PixelSamples 4 4
+Format 640 480 1
+Display "volume-glass-fog.tif" "file" "rgb"
+Projection "perspective" "fov" [40]
+Clipping 0.1 1000
+WorldBegin
+  LightSource "ambientlight" 1 "float intensity" [0.3]
+  LightSource "distantlight" 2 "float intensity" [0.9] "point from" [5 5 -5] "point to" [0 0 0]
+  # trace() rays only see objects that are visible to specular rays
+  Attribute "visibility" "int specular" [1] "int transmission" [1]
+  AttributeBegin
+    Color [0.9 0.9 0.9]
+    Surface "checker" "float Kd" [0.8] "float frequency" [12] "color blackcolor" [0.1 0.1 0.15]
+    Patch "bilinear" "P" [-10 -10 12  10 -10 12  -10 10 12  10 10 12]
+  AttributeEnd
+  AttributeBegin
+    Color [1 1 1]
+    Surface "glass"
+    Translate -1.6 0 7
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+  AttributeBegin
+    Color [1 1 1]
+    Surface "glass"
+    Interior "fog" "float distance" [4] "color background" [0.9 0.1 0.1]
+    Translate 1.6 0 7
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+WorldEnd

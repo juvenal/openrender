@@ -1,33 +1,18 @@
 ---
-title: "Development Guidelines"
+title: "Development"
 date: 2025-12-08
 weight: 3
+aliases:
+  - /development/architecture/
 ---
 
-# Development Guidelines
+Pages for people who build openRender from source or change it, and for people who write this documentation.
 
-This section contains information for developers contributing to the openRender project.
+- [Building from source](building/)
+- [Contributing to the documentation](contributing/)
+- [Markdown guidelines](markdown-guidelines/)
+- [Release notes](releases/)
+{.index}
 
-## Contributing
-
-Learn how to contribute to the openRender project:
-
-- [Contributing Guidelines](contributing/)
-- [Building from Source](building/)
-- [Architecture Overview](architecture/)
-
-## Development Resources
-
-- [FAQ](faq/)
-- [Release Notes](releases/)
-
-## Technical Documentation
-
-Detailed technical information about openRender's implementation:
-
-- [Hiders Implementation](technical/hiders/)
-- [Display Drivers Implementation](technical/display-drivers/)
-- [Shader System](technical/shaders/)
-- [Point Cloud System](technical/point-cloud/)
-- [Parallel Rendering](technical/parallel-rendering/)
-- [Memory Management](technical/memory-management/)
+The design of the renderer is described in the repository itself: `DEVNOTES.md` holds the status of the work and
+`DEVNOTES_DETAILS/` the detailed guides. The [Roadmap](/roadmap) shows where the architecture is going.

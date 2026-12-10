@@ -3,25 +3,73 @@ title: "Soft Raytraced Shadows"
 date: 2025-12-10
 ---
 
-# Soft Raytraced Shadows
+A ray-traced shadow, as in [Raytraced Shadows](/manual/tutorials/raytraced-shadows), traces one ray from each shaded point straight at the light, so its edge is hard. A soft edge comes from tracing several rays spread over a cone around that direction and averaging what they find.
 
-A traced `shadow()` from a point `P` to a light's position gives a hard edge: each point is either lit or not. Two parameters of the call
-soften it, by sampling more than one ray for each point.
+## The shadow() parameters
+
+`shadow("raytrace", ...)` takes the cone and the ray count as named parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `"blur"` | 0 | Half-angle of the cone, in radians. |
+| `"samplecone"` | 0 | The same half-angle; the larger of `"blur"` and `"samplecone"` is used. |
+| `"samples"` | 1 | Number of rays traced per shaded point. |
+| `"samplebase"` | 1 | Spreads the rays' origins over a small area around the point, scaled by the point's footprint. `"width"`, `"swidth"` and `"twidth"` scale it further. The older spelling `"sampleBase"` still works and warns once per shader. |
+| `"maxdist"` | none | Limits the length of the rays. |
+| `"label"` | none | Names the rays. |
+
+The rays are spread evenly over the cone, and the shadow is the average of what they hit. A half-angle of 0.1 is about 5.7 degrees; a value of 1 is about 57 degrees, not a whole hemisphere.
+
+`transmission()` takes `"samplecone"` and `"samples"` as well, but not `"blur"`: it reports an unknown parameter.
+
+Every ray ends at the light's position, whether a light makes the call or a surface does inside `illuminance`, so the softness does not depend on where the call is made. `"sblur"`, `"tblur"`, `"filter"` and `"bias"` belong to the shadow-map form and a traced call ignores them; its bias is the object's `Attribute "trace" "float bias"`. [SL functions](/manual/reference/sl-functions) has the full list.
+
+## A light with a blurred shadow
+
+The shipped `shadowdistant` light passes neither parameter, so write a light that does. `softdistant.sl`:
 
 ```
-float lit = 1 - shadow("raytrace", Ps, "samples", 16, "samplecone", 0.05);
+light
+softdistant (float intensity = 1;
+             color lightcolor = 1;
+             point from = point "shader" (0,0,0),
+                   to = point "shader" (0,0,1);
+             string shadowname = "raytrace";
+             float blur = 0;
+             float samples = 1) {
+
+    vector dir = to - from;
+
+    solar (dir, 0) {
+        color vis = 1;
+        if (shadowname != "")
+            vis = 1 - shadow(shadowname, Ps, "blur", blur, "samples", samples);
+        Cl = vis * intensity * lightcolor;
+    }
+}
 ```
 
-- `"samples"` is the number of rays traced for each point. More rays give a smoother result and a longer render.
-- `"samplecone"` is the half-angle, in radians, of the cone the rays are spread in around the direction of the light. `"blur"` is the
-  same control under the name the shadow-map form uses; on a traced call the larger of the two counts.
-- `"samplebase"` (and `"width"`, `"swidth"`, `"twidth"`, which scale it) widens the origin of the rays, so that they start from a small area
-  around `P` and not from one point. The old spelling `"sampleBase"` still works and warns once per shader.
+Compile it with `oshader softdistant.sl` and put the result on the shader search path. In the scene of the [Raytraced Shadows](/manual/tutorials/raytraced-shadows) tutorial, replace the light with:
 
-A light with a size gives a soft shadow by itself when it is a [bound area light](../../reference/area-lights/): the light shader runs once for each sample of the
-emitter and the renderer weights the samples, so no `"samplecone"` is needed.
+```
+LightSource "softdistant" 1 "point from" [0 0 0] "point to" [0 0 1] "float intensity" [0.6] "float blur" [0.1] "float samples" [1]
+```
 
-The end of each ray is the light's position, in a light and in a surface alike (a surface calls the traced `shadow()` inside `illuminance`), so the
-softness does not depend on where the call is made. `"maxdist"` limits the length of the ray, `"label"` names the rays, and `"sblur"`, `"tblur"`,
-`"filter"` and `"bias"` belong to the shadow-map form and are ignored on a traced call (the bias of a traced call is `Attribute "trace" "bias"`).
-The full list is in [SL functions](../../reference/sl-functions/#shadow).
+The square still needs `Attribute "visibility" "int transmission" [1]` to cast a shadow.
+
+## Samples, noise and cost
+
+With one sample, each shaded point picks one direction inside the cone, and neighbouring points pick different ones: the penumbra is there, but it is noisy. More samples average the noise away. Each sample is one more ray from every shaded point, so the time spent on the shadow grows in proportion to `"samples"`.
+
+{{< figs >}}
+{{< fig src="images/scenes/soft-shadow-1-sample.png" caption="blur 0.1 with 1 sample: a noisy penumbra" >}}
+{{< fig src="images/scenes/soft-shadow-64-samples.png" caption="blur 0.1 with 64 samples: a smooth penumbra" >}}
+{{< /figs >}}
+
+The shadow is computed once per shaded point, and on every hider what the camera sees is shaded on grids set by `ShadingRate`, so raising `PixelSamples` does not smooth it: raise `"samples"`, or shade more finely with a smaller `ShadingRate`.
+
+The draws are keyed to the shaded point, so the noise is the same from one render to the next and at any thread count.
+
+## Area lights instead
+
+A blurred cone only imitates a light of some size. For a physically based soft shadow, bind a light to real geometry with `AreaLightSource`: the light is sampled over the geometry's surface, and the shadow comes out with a true umbra and penumbra. See [Area lights](/manual/reference/area-lights).

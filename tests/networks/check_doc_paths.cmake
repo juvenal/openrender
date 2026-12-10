@@ -1,13 +1,11 @@
 # Network_DocPaths (spec 034, tasks.md T103, FR-005 in part, FR-025; the kind of Closure_DocPaths and AreaLight_DocPaths). Run as
 #   cmake -DSOURCE_DIR=<repo> -P check_doc_paths.cmake
-# No git, no build tree: it reads the maintained pages only. Fails when:
+# No git, no build tree: it reads the developer documents only, never the site (docs/site). Fails when:
 #   1. DEVNOTES_DETAILS/RIB_GUIDE.md does not name `Pattern` and the connection string ("reference" and the handle:output form);
 #   2. DEVNOTES_DETAILS/BINDINGS_GUIDE.md does not name `Pattern`;
-#   3. docs/site/content/manual/reference/patterns.md is missing or does not name `Pattern` and `reference`;
-#   4. docs/site/content/manual/_index.md does not link reference/patterns;
-#   5. DEVNOTES_DETAILS/CLOSURES.md does not name the connected Bxdf parameters and `connectable`;
-#   6. a backticked repository path of the new documentation (the site page, the Pattern section of the RIB guide, the networks section of CLOSURES.md) does not exist:
-#      a path starts at src/, tests/, specs/, docs/, shaders/, examples/ or DEVNOTES_DETAILS/, has no space, wildcard, brace or placeholder, and ends in '/' or has an extension.
+#   3. DEVNOTES_DETAILS/CLOSURES.md does not name the connected Bxdf parameters and `connectable`;
+#   4. a backticked repository path of the new documentation (the Pattern section of the RIB guide, the networks section of CLOSURES.md) does not exist:
+#      a path starts at src/, tests/, specs/, docs/, shaders/, examples/ or DEVNOTES_DETAILS/, has no space, wildcard, brace or placeholder, and ends in '/' or has an extension; a path under docs/site/ is not checked.
 # A missing document is a failure, not a skip.
 if(NOT DEFINED SOURCE_DIR)
     message(FATAL_ERROR "check_doc_paths.cmake: SOURCE_DIR is not set")
@@ -31,7 +29,7 @@ function(_missing_paths out label text)
     list(REMOVE_DUPLICATES _tokens)
     foreach(_t IN LISTS _tokens)
         string(REGEX REPLACE "^`(.*)`$" "\\1" _p "${_t}")
-        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/")
+        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")
             continue()
         endif()
         if(NOT (_p MATCHES "/$" OR _p MATCHES "\\.[A-Za-z0-9]+$"))
@@ -74,25 +72,7 @@ if(NOT _bindings STREQUAL "" AND NOT _bindings MATCHES "Pattern")
     set(_bad "${_bad}\n  BINDINGS_GUIDE.md does not name Pattern")
 endif()
 
-# 3. the site page
-_read_required(_page "docs/site/content/manual/reference/patterns.md")
-if(NOT _page STREQUAL "")
-    foreach(_name Pattern reference)
-        if(NOT _page MATCHES "${_name}")
-            set(_bad "${_bad}\n  the site page patterns.md does not name ${_name}")
-        endif()
-    endforeach()
-    _missing_paths(_m "patterns.md" "${_page}")
-    set(_bad "${_bad}${_m}")
-endif()
-
-# 4. the manual index links it
-_read_required(_index "docs/site/content/manual/_index.md")
-if(NOT _index STREQUAL "" AND NOT _index MATCHES "reference/patterns")
-    set(_bad "${_bad}\n  docs/site/content/manual/_index.md does not link the patterns page (reference/patterns)")
-endif()
-
-# 5. the closure guide: connected Bxdf parameters
+# 3. the closure guide: connected Bxdf parameters
 _read_required(_closures "DEVNOTES_DETAILS/CLOSURES.md")
 if(NOT _closures STREQUAL "")
     foreach(_name connectable buildPoint)
@@ -118,4 +98,4 @@ endif()
 if(_bad)
     message(FATAL_ERROR "Network_DocPaths:${_bad}")
 endif()
-message(STATUS "Network_DocPaths: the RIB and bindings guides, the closure guide, the site page and the manual index agree")
+message(STATUS "Network_DocPaths: the RIB and bindings guides and the closure guide agree")

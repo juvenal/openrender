@@ -1,0 +1,3 @@
+{{- /* The footer of a page that reproduces a Pixar document. The permission's address is params.pixar_permission_url
+  (hugo.yaml); while it is empty the footer names the permission without a link. */ -}}
+<p class="reproduction-notice"><em>Reproduced under permission from Pixar{{ with site.Params.pixar_permission_url }} (<a href="{{ . }}">permission</a>){{ end }}.</em></p>

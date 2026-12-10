@@ -1,0 +1,17 @@
+{{- /* The title-search list: every sidebar page (title and group), then data/nav.yaml's "search" entries. */ -}}
+{{- $nav := partialCached "viewport/nav.html" site "viewport-nav" -}}
+{{- $list := slice -}}
+{{- range $nav.flat -}}
+  {{- $list = $list | append (dict "t" .page.LinkTitle "g" .group "u" .page.RelPermalink) -}}
+{{- end -}}
+{{- with partial "viewport/nav-data.html" . -}}
+  {{- range .search -}}
+    {{- $e := . -}}
+    {{- with site.GetPage .page -}}
+      {{- $list = $list | append (dict "t" .LinkTitle "g" ($e.group | default "") "u" .RelPermalink) -}}
+    {{- else -}}
+      {{- errorf "viewport nav: search entry %q is not a page" .page -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $list -}}

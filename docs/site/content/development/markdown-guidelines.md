@@ -1,142 +1,76 @@
 ---
-title: "Markdown Formatting Guidelines"
+title: "Markdown guidelines"
 date: 2025-12-08
 ---
 
-# Markdown Formatting Guidelines
+How to write a page for this site. The site uses Hugo's Markdown (Goldmark) with the settings in `docs/site/hugo.yaml` and the Viewport theme; the theme's `README.md` is the reference for everything below. [Contributing to the documentation](/development/contributing) says where the files are and how to build the site.
 
-This document provides guidelines for formatting content in the openRender documentation using Markdown.
+## Page structure
 
-## Heading Structure
-
-Use ATX-style headings with a space after the hash symbol:
-
-```markdown
-# Main Heading (H1) - Only use once per page
-## Section Heading (H2)
-### Subsection Heading (H3)
-#### Further Subdivision (H4)
-```
-
-## Text Formatting
-
-Use these elements to emphasize text appropriately:
-
-- **Bold text**: `**Bold text**`
-- *Italic text*: `*Italic text*`
-- ~~Strikethrough~~: `~~Strikethrough~~`
-
-## Lists
-
-### Unordered Lists
-Use hyphens, asterisks, or plus signs for unordered lists:
-
-```markdown
-- Item 1
-- Item 2
-  - Nested item
-```
-
-### Ordered Lists
-Use numbers followed by periods for ordered lists:
-
-```markdown
-1. First item
-2. Second item
-   1. Nested item
-```
-
-## Code Blocks
-
-Use triple backticks for code blocks with optional syntax highlighting:
-
-````markdown
-```cpp
-#include <iostream>
-int main() {
-    std::cout << "Hello World" << std::endl;
-    return 0;
-}
-```
-````
-
-For inline code, use single backticks: `code here`
+- Front matter gives the `title`. The theme prints it as the page heading, so the body has no `#` heading: it starts with a paragraph.
+- `##` headings divide the page, `###` subdivide a section. A page with two or more `##` headings gets an "On this page" list of them at the right of a wide screen. Front matter `toc: false` hides the list; `toc: true` shows it for a page with a single heading.
+- Write plain, short sentences. Say what a setting does and what its default is; leave out marketing language and "Note:" labels.
 
 ## Links
 
-Use the following format for internal links:
+Write links as site paths, without the site's base path:
 
-```markdown
-[Link text](/openrender/path/to/page/)
+```
+[Attributes](/manual/reference/attributes)
+[the trace attributes](/manual/reference/attributes#trace)
 ```
 
-For external links:
+The theme turns them into links relative to the page, so the site works wherever it is served. A link to a page that does not exist is reported as a warning when the site is built. External links are full URLs. Bare URLs in the text are not turned into links. Cite a GitHub issue as "GitHub #123".
 
-```markdown
-[Link text](https://external-site.com)
+## Code
+
+Code goes in plain fenced blocks, with no language after the opening fence: the site does not highlight code, and the Copy button copies the block exactly as written.
+
+````
+```
+Hider "raytrace"
+PixelSamples 4 4
+```
+````
+
+A paragraph that ends with a colon and whose last inline code is a file name, such as `scene.rib`, labels the block that follows it with that name. Use it for a complete file; avoid it for a fragment.
+
+Inline code uses single backticks: `ShadingRate`, `oshader --jit`, file names and paths.
+
+## Warnings, tips and two-column lists
+
+Put `{.warn}` or `{.tip}` on the line right after a paragraph to show it as a warning or a tip:
+
+```
+A shader compiled for another format is refused.
+{.warn}
 ```
 
-## Images
+Put `{.index}` on the line right after a list of links to set it in two columns.
 
-Use the following format for images:
+## Figures
 
-```markdown
-![Alt text](/openrender/static/path/to/image.jpg)
+Images live under `docs/site/static/`, for example `static/images/scenes/`. A row of figures, each with a caption:
+
+```
+{{</* figs */>}}
+{{</* fig src="images/scenes/before.png" caption="Before" */>}}
+{{</* fig src="images/scenes/after.png" caption="After" alt="The same scene with soft shadows" */>}}
+{{</* /figs */>}}
 ```
 
-Always include descriptive alt text for accessibility.
+`src` is a path under `static/` or a file of the page's own bundle; `alt` defaults to the caption. A single image can also be written as `![alt text](/images/scenes/before.png)`.
 
 ## Tables
 
-Format tables like this:
+Use Markdown tables for settings, with one row per setting: name, default, meaning. A wide table scrolls on its own.
 
-```markdown
-| Column 1 | Column 2 | Column 3 |
-|----------|----------|----------|
-| Cell 1   | Cell 2   | Cell 3   |
-| Cell 4   | Cell 5   | Cell 6   |
+```
+| Option | Default | Meaning |
+|---|---|---|
+| `name` | value | What the setting does. |
 ```
 
-## Blockquotes
+## Text is kept as written
 
-Use the `>` symbol for blockquotes:
-
-```markdown
-> This is a blockquote
-> It can span multiple lines
-```
-
-## Horizontal Rules
-
-Use three hyphens for horizontal rules:
-
-```markdown
----
-```
-
-## Hugo-Specific Features
-
-### Shortcodes
-
-Use Hugo shortcodes when available for special functionality:
-
-```markdown
-{{</* shortcode-name */>}}
-```
-
-### Internal Linking
-
-Use Hugo's internal linking features when possible:
-
-```markdown
-[[Page Title]]
-```
-
-## Best Practices
-
-- Keep lines under 80 characters when possible
-- Use blank lines to separate paragraphs and elements
-- Maintain consistent indentation
-- Use descriptive alt text for images
-- Write link text that makes sense out of context
-- Use appropriate heading hierarchy (don't skip levels)
+The site's Markdown does not change punctuation: straight quotes stay straight, `--` stays two hyphens and `...` stays three dots. Option names, flags and quoted strings in prose therefore read exactly as they are typed. Raw HTML is passed through, but write Markdown instead: a page should use the elements above and nothing else.

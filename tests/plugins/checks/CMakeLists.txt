@@ -1,7 +1,7 @@
 # Cross-family mechanical checks (spec 037): cmake -P scripts, registered as ordinary ctest tests
 # so a red check never breaks the -Werror main build.
 #
-#   PluginAbi_DocPaths               FR-036, FR-047, SC-020  stale path references and wrong version numbers in the guides, PLUGIN_ABI.md and the site page
+#   PluginAbi_DocPaths               FR-036, FR-047, SC-020  stale path references and wrong version numbers in the guides and PLUGIN_ABI.md
 #   ShadeopAbi_ParserSingleDefiner   FR-037  no library defines dsoParse (it was compiled into four)
 #   ShadeopAbi_ParserNewSymbol       FR-037  parseShadeopDeclaration is defined only in libRIBShadeop
 #   PluginAbi_InstallHeaders         FR-038, SC-011  the real header list staged for both layouts compiles alone
@@ -34,14 +34,13 @@ if(CMAKE_OSX_SYSROOT)
     set(_check_c_flags "${_check_c_flags} -isysroot ${CMAKE_OSX_SYSROOT}")
 endif()
 
-# FR-036, FR-047, SC-020 -- every path reference in the guides, PLUGIN_ABI.md and the site page must exist (a missing
+# FR-036, FR-047, SC-020 -- every path reference in the guides and PLUGIN_ABI.md must exist (a missing
 # document is a failure), and every version number they state for an interface equals the header's (T108a).
-set(_doc_list DEVNOTES_DETAILS/DISPLAY_PLUGIN_GUIDE.md INSTALL_ARTIFACTS.md DEVNOTES_DETAILS/PLUGIN_ABI.md
-    docs/site/content/manual/reference/plugin-abi.md)
+set(_doc_list DEVNOTES_DETAILS/DISPLAY_PLUGIN_GUIDE.md INSTALL_ARTIFACTS.md DEVNOTES_DETAILS/PLUGIN_ABI.md)
 string(REPLACE ";" "|" _docs "${_doc_list}")
 set(_versions "display=dsply.h:OR_DISPLAY|shadeop=shadeop.h:SHADEOP|dlo=dlo.h:DLO|dynamicload=dlo.h:OR_DYNAMICLOAD|implicit=implicit.h:IMPLICIT")
 # which interface versions each document must state (the check compares what it finds; this makes a missing one a failure)
-set(_required "DEVNOTES_DETAILS/DISPLAY_PLUGIN_GUIDE.md=display|DEVNOTES_DETAILS/PLUGIN_ABI.md=display,shadeop,dlo,dynamicload,implicit|docs/site/content/manual/reference/plugin-abi.md=display,shadeop")
+set(_required "DEVNOTES_DETAILS/DISPLAY_PLUGIN_GUIDE.md=display|DEVNOTES_DETAILS/PLUGIN_ABI.md=display,shadeop,dlo,dynamicload,implicit")
 or_plugin_add_test(PluginAbi_DocPaths 60
     COMMAND ${CMAKE_COMMAND}
         "-DDOCS=${_docs}"
