@@ -1,0 +1,42 @@
+# Contract: changes to existing code (Shading, Infra, Texturing)
+
+Every change below is **image-neutral**: the renderer never takes the new route, or the change only adds a lock around code that already runs serially in the renderer.
+
+How this is proved:
+- the byte oracle, 1038 scenes, against `737554f0` on macOS and Linux;
+- the determinism sweep;
+- `Shaders_BytesUnchanged` and `ShaderCompilerImmutability`;
+- the everyday run.
+
+The proof runs after Phase 1, before the library exists, and again at the close (research R19). No member is added to `CRendererServices` or `ITracer`, and `kRendererServicesVersion` stays `{2, 9, 0}` (FR-032).
+
+| ID | Domain | File(s) | Change | Renderer effect | Test |
+|---|---|---|---|---|---|
+| E1 | Shading | `shading.h`, `shading.cpp` | `static CRendererServices *CShadingContext::installThreadServices(CRendererServices *)` (returns the thread's previous override; `nullptr` restores the process default for the thread); `defaultServices()` returns the thread override when set, else `s_defaultServices`; `newState()` reads `defaultServices()` instead of `s_defaultServices` | none: the renderer never installs an override | `ShadingServices_ThreadScope` (two threads, two doubles, each state and each load-time lookup sees its own; restore on every exit; no override = process default) |
+| E2 | Shading | `rslo.y` | a process-wide `std::mutex` held by `parseShader` (and E6) across both passes | none: the renderer's one `ShadingSystem` already serialises loads under `cacheMutex`; lock order `cacheMutex` → parse lock | `Loader_ConcurrentParse` (two systems, two threads, 100 loads each, equal descriptions) |
+| E3 | Infra | `src/common/memory.{h,cpp}` | `std::mutex &globalArenaMutex()` (one definer, `libRIBCommon`); `CArena::init`/`tini` reference counted (the first `init` initialises, the last `tini` frees); taken by E2's parse, by `ShadingSystem::bind` step 7 (`initialise` between `arenaBegin`/`arenaEnd`), and by `texture.cpp`'s synthesis (its function-local `synthesisMutex()` returns `globalArenaMutex()`) **(open: O-2)** | none on images; one more lock on load, bind and synthesis; Phase 1 checks that `RiBegin` (`ri.cpp:484`) and `CRenderer` (`renderer.cpp:109`) nesting keeps today's arena state | `Common_ArenaRefcount`, `Common_ArenaLockOrder` (a lock-order assertion in debug builds: nothing waits for `shaderMutex` or a texture `loadMutex` while holding the arena lock) |
+| E4 | Shading | `llvmJit.{h,cpp}` | per-load JITDylib support: `compileShaderFromBuffer(logicalName, bytes, len) -> CSloModule` (own JITDylib with the process-symbol generator; entry, `_init` and `.shadeops` looked up there; no name-keyed cache touched) and `releaseModule(CSloModule)` (`ExecutionSession::removeJITDylib`) | none: the renderer's `compileShader(path, name)` is unchanged | `Jit_BufferModules` (same name, two byte sets, two sessions: each runs its own code, its own DSO slots), `Jit_ReleaseModule` (1,000 load/release cycles, bounded growth) |
+| E5 | Shading | `llvmJit.cpp` | `lookupInitEntry` and `getCachedMetadata` take `compileMutex_` | none (a data-race fix; the values are the same) | covered by `Loader_ConcurrentParse`'s `.slo` half under TSan (no-JIT TSan tree excluded: TSan forces JIT off) |
+| E6 | Shading | `rslo.y` | `CShader *parseShaderBuffer(const char *logicalName, const void *bytes, size_t length)` through `fmemopen`; `parseShader(name, path)` and the new entry share one internal function that takes an open `FILE *` | none: `parseShader`'s behaviour is unchanged | `Loader_BufferEqualsPath` (every shipped `.rslo`: equal description field by field and equal code) |
+| E7 | Shading | `sloLoader.{h,cpp}` | `CShader *parseSloShaderBuffer(const char *logicalName, const void *bytes, size_t length, CSloModule *module)` (parses once, checks the format, E4, binds the shadeop slots with `lookupDSO` under E1's override). The step that turns the module's metadata into a `CShader` (today inline in `parseSloShader`: parameters, `timeGlobals`, and spec 041's planned `lightVisibilityEvidence`) is moved into one internal helper that both routes call, so a field either spec adds at load lands once; returns `nullptr` with an `error()` record for every refusal; reports through `error()`, never `log_*` | none: `parseSloShader` is unchanged | `Loader_BufferEqualsPath` (`.slo` half: equal metadata, equal `Ci`/`Oi` on a grid) |
+| E8 | Shading | `shadingSystem.{h,cpp}` | `bool ShadingSystem::adopt(CShader *desc)`: inserts a pre-loaded description under its name (refused if the name is present); the system owns it from then on | none: the renderer never calls it | `ShadingSystem_Adopt` (bind finds it, no backend `load` runs, destroy frees it) |
+| T1 | Texturing | `textureResolver.h`, `texture.cpp` | `CTextureFileResolver::provideImage(const char *name, CProvidedImage &out) const` with a default body returning `false`; `textureLoadTexture` asks it before `textureLocate`; `buildSynthesizedPyramidFromMemory(const CImageInfo &, const void *pixels, size_t rowStride, CSynthesizedPyramid *)` shares `buildSynthesizedPyramidTyped<T>` with the file route, then `readSynthesizedTexture<T>` unchanged | none: `CSearchPathResolver` does not override it | `TextureSystem_ProvidedImage` (Texturing only: the same pixels as a PNG file and as a provided image give equal `texture()` results over a sweep of `s`, `t` and filter widths) |
+
+## Not changed (checked)
+
+- `rendererServices.h`, `serviceTypes.h`, `shaderGlobals.h`, `tracer.h`, `pointSource.h`: no member, field or enumerator.
+- `iterateLights`, `iterateBoundAreaLight`, `CShaderInstance::illuminate`, `registerLight`: used as they are (research R14). Spec 041 plans entry points beside them.
+- `RSLShading.h`, `RSLShadingState.h`, `RSLShading.cpp`: unchanged and uninstalled (FR-005).
+- `CRendererServicesImpl` and every file under `src/ri/render`: untouched.
+- `rslo.l`'s version-stamp rule: unchanged. The library checks the stamp itself before calling E6 (R8).
+- The `.rslo` and `.slo` formats, `oshader`, `libRSLCompile`, `libRSLInfo`: untouched.
+
+## Lock order (E2, E3)
+
+| Lock | Domain | Held when it takes |
+|---|---|---|
+| `ShadingSystem::cacheMutex` | Shading | E2's parse lock, then the arena lock |
+| `CTextureSystem` `loadMutex` (the renderer's `shaderMutex`, or a session's own) | Texturing | the arena lock (synthesis) |
+| the arena lock (E3) | Infra | nothing; `ShadingSystem::bind` step 7 calls `initialise()`, which may ask `getMatrix` at bind time: the renderer's implementation takes no lock (Phase 1 verifies it in `src/ri/render`), and the library's adapter calls only the host |
+
+E3 records, through a test seam in `memory.cpp` (null in production), the thread that holds the arena lock. `Common_ArenaLockOrder` installs the seam and drives a bind and a texture synthesis from two threads, failing if any lock of the table is taken while the arena lock is held. `CScopedLock` and the renderer's locks are not edited.

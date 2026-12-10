@@ -1,0 +1,319 @@
+# Contract: `RSLShade.h`, the C API (API 1.0.0)
+
+- **Language.** Strict C17 with C linkage.
+- **Includes.** `orplugin.h` (`OrStatus`, `OR_ABI_VERSION`, `OR_VISIBLE`, `OR_DECLARE_HANDLE`), `<stddef.h>` and `<stdint.h>`, and nothing else.
+- **Types named.** No openRender-internal type is named (FR-004, FR-007).
+- **Exports.** Every function is `OR_RSLS_API` (`OR_VISIBLE`) and is exported. Nothing else of the library is exported (`Shade_SymbolTable`).
+
+The names below are the contract. Field order inside a struct is the ABI: `structSize` comes first, and new fields are only appended within a MAJOR.
+
+## Version
+
+```c
+#define OR_RSLS_API_VERSION_MAJOR 1
+#define OR_RSLS_API_VERSION_MINOR 0
+#define OR_RSLS_API_VERSION_PATCH 0
+#define OR_RSLS_API_VERSION OR_ABI_VERSION(OR_RSLS_API_VERSION_MAJOR, OR_RSLS_API_VERSION_MINOR, OR_RSLS_API_VERSION_PATCH)
+/* Version history (single source; the guide and the site page quote it, Shade_DocPaths compares):
+ *   1.0.0  first version: sessions, loading .rslo/.slo from a path or memory, instances, scenes of light
+ *          instances, grid and point-set evaluation of surface, displacement and light shaders, the host table
+ *          (attributes, options, renderer information, coordinate systems, texture files and images).
+ *   Unstable within 1.x until the milestone closes (as RSLCompile.h): a MINOR step may break, and says so. */
+OR_RSLS_API uint32_t orRslsApiVersion(void);
+```
+
+`orRslsSessionCreate` checks the caller's `apiVersion` with `checkPluginVersion`'s quiet overload (spec 043, R14 there). No second check is written.
+- A different MAJOR gives `OR_STATUS_VERSION` and a record naming both versions.
+- A newer MINOR than the library's gives `OR_STATUS_OK` and one warning record.
+
+## Capabilities
+
+```c
+typedef struct OrRslsCapabilities {
+    uint32_t structSize;
+    uint32_t apiVersion;
+    uint32_t formats;        /* OR_RSLS_FORMAT_RSLO (always) | OR_RSLS_FORMAT_SLO (JIT build only) */
+    uint32_t shaderTypes;    /* OR_RSLS_TYPE_SURFACE | _DISPLACEMENT | _LIGHT */
+    uint32_t batchShapes;    /* OR_RSLS_SHAPE_GRID | OR_RSLS_SHAPE_POINTS */
+    uint32_t features;       /* bits of OrRslsFeature that are offered: 1.0 offers none of the reserved ones */
+    int32_t  hasJit;
+    uint32_t maxGridSizeLimit;   /* 100000 */
+    uint32_t defaultMaxGridSize; /* 256 */
+} OrRslsCapabilities;
+OR_RSLS_API OrStatus orRslsCapabilities(OrRslsCapabilities *out); /* fills min(out->structSize, sizeof) bytes */
+
+typedef enum OrRslsFeature {          /* open enumeration; a reserved feature asked for is OR_STATUS_UNSUPPORTED naming it */
+    OR_RSLS_FEATURE_NETWORKS   = 1u << 0,  /* Pattern nodes, reference parameters (spec 034): reserved */
+    OR_RSLS_FEATURE_CLOSURES   = 1u << 1,  /* closure trees, Bxdf (spec 035): reserved */
+    OR_RSLS_FEATURE_RAYS       = 1u << 2,  /* a host ray service: reserved (open item O-4) */
+    OR_RSLS_FEATURE_VOLUME     = 1u << 3,  /* volume, imager, transformation shaders: reserved */
+    OR_RSLS_FEATURE_AREALIGHTS = 1u << 4,  /* AreaLightSource emitters: reserved */
+    OR_RSLS_FEATURE_ENV_MEMORY = 1u << 5   /* environment and shadow maps from memory: reserved */
+} OrRslsFeature;
+```
+
+## Diagnostics
+
+```c
+typedef enum OrRslsSeverity { OR_RSLS_ERROR = 0, OR_RSLS_WARNING = 1, OR_RSLS_INFO = 2 } OrRslsSeverity;
+typedef enum OrRslsCategory {
+    OR_RSLS_CAT_LOAD, OR_RSLS_CAT_BIND, OR_RSLS_CAT_PARAMETER, OR_RSLS_CAT_EVALUATE, OR_RSLS_CAT_SERVICE,
+    OR_RSLS_CAT_TEXTURE, OR_RSLS_CAT_VERSION, OR_RSLS_CAT_USAGE, OR_RSLS_CAT_INTERNAL, OR_RSLS_CAT_ENGINE
+} OrRslsCategory;
+typedef struct OrRslsDiagnostic {
+    uint32_t structSize;
+    OrRslsSeverity severity;
+    OrRslsCategory category;
+    int32_t engineCode;      /* the engine's EErrorCode for category ENGINE, else 0 */
+    const char *object;      /* logical name of the shader or instance concerned, or "" */
+    const char *message;     /* the engine's text unchanged for ENGINE; the library's own otherwise */
+} OrRslsDiagnostic;          /* strings valid for the duration of the callback, or as long as the result that stores it */
+typedef void (*OrRslsDiagnosticFn)(void *user, const OrRslsDiagnostic *diagnostic);
+
+OR_DECLARE_HANDLE(OrRslsResult);   /* per call: status, stored diagnostics (capped), dropped count */
+OR_RSLS_API size_t   orRslsResultDiagnosticCount(const OrRslsResult *r);
+OR_RSLS_API OrStatus orRslsResultDiagnostic(const OrRslsResult *r, size_t index, OrRslsDiagnostic *out);
+OR_RSLS_API size_t   orRslsResultDroppedCount(const OrRslsResult *r);
+OR_RSLS_API void     orRslsResultRelease(OrRslsResult *r);  /* NULL is a no-op */
+```
+
+- Every call that can fail takes an optional `OrRslsResult **result`. When the pointer is non-null, the call stores a result that the caller releases.
+- The session callback sees every record as it happens.
+- The library never writes to stdout or stderr.
+
+## Host service table
+
+```c
+typedef enum OrRslsQueryStatus { OR_RSLS_FOUND, OR_RSLS_NOT_FOUND, OR_RSLS_TYPE_MISMATCH, OR_RSLS_UNAVAILABLE } OrRslsQueryStatus;
+typedef enum OrRslsValueType { OR_RSLS_VALUE_FLOAT, OR_RSLS_VALUE_TRIPLE, OR_RSLS_VALUE_MATRIX, OR_RSLS_VALUE_STRING } OrRslsValueType;
+typedef enum OrRslsScope { OR_RSLS_SCOPE_ATTRIBUTE, OR_RSLS_SCOPE_OPTION, OR_RSLS_SCOPE_RENDERERINFO } OrRslsScope;
+
+typedef struct OrRslsValue {          /* filled by the host */
+    uint32_t structSize;
+    OrRslsQueryStatus status;
+    OrRslsValueType type;              /* the type of the stored value */
+    uint32_t count;                    /* floats, or strings */
+    const float *floats;               /* valid until the evaluation call that asked returns */
+    const char *const *strings;
+} OrRslsValue;
+
+typedef struct OrRslsMatrixAnswer {   /* filled by the host */
+    uint32_t structSize;
+    OrRslsQueryStatus status;
+    float from[16], to[16];            /* column-major; `from` takes points of the named system into camera space; `to` its inverse */
+    int32_t hasShutterClose;           /* 1: from1/to1 are the shutter-close key (a moving system) */
+    float from1[16], to1[16];
+} OrRslsMatrixAnswer;
+
+typedef enum OrRslsSampleType { OR_RSLS_SAMPLE_U8, OR_RSLS_SAMPLE_U16, OR_RSLS_SAMPLE_F32 } OrRslsSampleType;
+typedef struct OrRslsImageInfo {
+    uint32_t structSize;
+    uint32_t width, height, channels;  /* channels 1..4 (as the engine's synthesized textures) */
+    OrRslsSampleType sampleType;
+} OrRslsImageInfo;
+
+typedef struct OrRslsHostServices {
+    uint32_t structSize;
+    void *user;
+    void (*getAttribute)(void *user, OrRslsScope scope, const char *name, OrRslsValueType expected, OrRslsValue *out);
+    void (*getMatrix)(void *user, const char *name, OrRslsMatrixAnswer *out);       /* named systems the library does not answer */
+    int32_t (*resolveTexture)(void *user, const char *name, char *path, size_t capacity); /* 1: path written */
+    int32_t (*describeImage)(void *user, const char *name, OrRslsImageInfo *out);       /* 1: the host holds this image */
+    int32_t (*readImage)(void *user, const char *name, void *dest, size_t rowStride);   /* level 0, top row first */
+    void *reservedRays[4];             /* must be NULL in 1.0 (O-4) */
+} OrRslsHostServices;
+```
+
+**Rules.**
+1. Every member is optional. A missing member answers `UNAVAILABLE`, and the shader builtin degrades as the engine does with no services (not found, one warning per kind per process, as a record).
+2. Lifetime: an answer is valid until the evaluation call that asked returns (spec 026).
+3. Thread safety: callbacks run on the caller's thread and possibly on several threads at once (threading B).
+4. No re-entry: a callback that calls any `orRsls*` function on the same thread gets `OR_STATUS_ERROR` plus a record, and the outer call continues.
+5. Refusal: a stored type the shader cannot take is `TYPE_MISMATCH` (spec 026's rule: Triple against more than 3 floats, Matrix against more than 16, string against non-string). The destination is untouched and the builtin returns 0.
+6. Which systems the library answers itself (`OrRslsMatrixAnswer` is a meaning mirror of `MatrixAnswer`, checked by `Shade_MatrixMirror`):
+   - `current` and `camera`: identity;
+   - `world`, `object`, `shader`, `light`: from the evaluation's transforms and the bound instances;
+   - colour spaces: the engine's own.
+   The host's `getMatrix` is asked for every other name, at shade time and at bind time.
+7. Textures: `describeImage` is asked first. When it answers 1, `readImage` fills a library-owned buffer once, and the engine builds the mip levels and filters as for a decoded PNG or EXR file. Otherwise `resolveTexture` gives a path. Otherwise the name is used as a path.
+   - A name is loaded once per session.
+   - Environment and shadow maps come from files only in 1.0.
+
+## Session
+
+```c
+OR_DECLARE_HANDLE(OrRslsSession);
+typedef struct OrRslsPreviewSettings {
+    uint32_t structSize;
+    float shutterOpen, shutterClose;   /* 0, 1 */
+    int32_t perspective;               /* 1 */
+    float imagePlane, dxdPixel;        /* 1, 1/256 */
+    float clipNear, clipFar;           /* C_EPSILON, C_INFINITY */
+    float worldBmin[3], worldBmax[3];  /* (-1,-1,-1), (1,1,1) */
+} OrRslsPreviewSettings;
+typedef struct OrRslsSessionDesc {
+    uint32_t structSize;
+    uint32_t apiVersion;               /* OR_RSLS_API_VERSION */
+    const OrRslsHostServices *host;    /* copied; NULL = no host answers */
+    const OrRslsPreviewSettings *preview; /* copied; NULL = defaults above */
+    const char *const *shadeopDirs; size_t numShadeopDirs; /* the only shadeop search; no environment */
+    uint32_t maxGridSize;              /* 0 = 256; 128..100000 */
+    uint32_t maxConcurrentEvaluations; /* 0 = 8; 1..256 */
+    uint64_t textureMemory;            /* bytes; 0 = the renderer's default */
+    uint64_t seed;                     /* the default sampling seed */
+    OrRslsDiagnosticFn diagnostic; void *diagnosticUser;
+    uint32_t maxStoredDiagnostics;     /* 0 = 1000 */
+} OrRslsSessionDesc;
+OR_RSLS_API OrStatus orRslsSessionCreate(const OrRslsSessionDesc *desc, OrRslsSession **out, OrRslsResult **result);
+OR_RSLS_API void     orRslsSessionDestroy(OrRslsSession *s); /* NULL is a no-op; children then fail except release */
+```
+
+## Loading
+
+```c
+typedef enum OrRslsFormat { OR_RSLS_FORMAT_AUTO = 0, OR_RSLS_FORMAT_RSLO = 1, OR_RSLS_FORMAT_SLO = 2 } OrRslsFormat;
+typedef enum OrRslsShaderType { OR_RSLS_TYPE_SURFACE = 1, OR_RSLS_TYPE_DISPLACEMENT = 2, OR_RSLS_TYPE_LIGHT = 4 } OrRslsShaderType;
+OR_DECLARE_HANDLE(OrRslsShader);
+OR_RSLS_API OrStatus orRslsShaderLoadFile(OrRslsSession *s, const char *path, OrRslsFormat format,
+                                         OrRslsShader **out, OrRslsResult **result);
+OR_RSLS_API OrStatus orRslsShaderLoadMemory(OrRslsSession *s, const char *logicalName, const void *bytes, size_t length,
+                                           OrRslsFormat format, OrRslsShader **out, OrRslsResult **result);
+OR_RSLS_API void     orRslsShaderRelease(OrRslsShader *sh);
+OR_RSLS_API const char      *orRslsShaderName(const OrRslsShader *sh);
+OR_RSLS_API OrRslsShaderType orRslsShaderType(const OrRslsShader *sh);
+OR_RSLS_API OrRslsFormat     orRslsShaderFormat(const OrRslsShader *sh);
+OR_RSLS_API uint64_t         orRslsShaderContentHash(const OrRslsShader *sh);
+```
+
+- **Bytes.** The bytes are copied. No file is created.
+- **Format detection.** `AUTO` detects the format from the bytes: `#!version` means `.rslo`, the bitcode magic means `.slo`.
+- **Refusals:**
+  - a `.slo` in a JIT-less build: `OR_STATUS_UNSUPPORTED`, naming the format;
+  - a missing or unreadable `.rslo` stamp: `OR_STATUS_UNSUPPORTED` (unsupported version) or `OR_STATUS_BAD_ARGUMENT` (no stamp);
+  - a `.slo` that yields no JIT entry: `OR_STATUS_ERROR`;
+  - an unresolved shadeop: `OR_STATUS_ERROR`, with the engine's record;
+  - a shader of a type other than surface, displacement or light: `OR_STATUS_UNSUPPORTED`.
+- **Reloading.** A second load under the same logical name is a different shader (US1.3).
+
+## Parameters
+
+```c
+typedef enum OrRslsVarType { OR_RSLS_VAR_FLOAT, OR_RSLS_VAR_COLOR, OR_RSLS_VAR_POINT, OR_RSLS_VAR_VECTOR,
+                             OR_RSLS_VAR_NORMAL, OR_RSLS_VAR_MATRIX, OR_RSLS_VAR_STRING } OrRslsVarType;
+typedef struct OrRslsParameter {
+    uint32_t structSize;
+    const char *name;
+    OrRslsVarType type;
+    int32_t varying;            /* 1 varying, 0 uniform */
+    uint32_t arraySize;         /* 0 scalar */
+    int32_t output;
+    const char *space;          /* "" when none */
+    uint32_t numFloats;         /* default values: channels x max(arraySize, 1) floats, colour channels = 3 today (D18) */
+    const float *defaultFloats;
+    uint32_t numStrings;
+    const char *const *defaultStrings;
+} OrRslsParameter;              /* strings valid as long as the shader */
+OR_RSLS_API size_t   orRslsShaderParameterCount(const OrRslsShader *sh);
+OR_RSLS_API OrStatus orRslsShaderParameter(const OrRslsShader *sh, size_t index, OrRslsParameter *out);
+```
+
+The fields are filled from the engine's description of the loaded shader, not through `libRSLInfo`. They equal `RSLCompile.h`'s metadata of the same object for the fields both have (`Shade_ParametersEqualCompiler`).
+
+## Instances
+
+```c
+typedef enum OrRslsRole { OR_RSLS_ROLE_SURFACE = 1, OR_RSLS_ROLE_DISPLACEMENT = 2, OR_RSLS_ROLE_LIGHT = 4 } OrRslsRole;
+OR_DECLARE_HANDLE(OrRslsInstance);
+typedef struct OrRslsBindOptions {
+    uint32_t structSize;
+    uint64_t instanceKey;       /* 0 = mix(session seed, content hash, role, ordinal): the ordinal is the n-th instance created from this loaded shader */
+    uint32_t features;          /* must be 0 in 1.0; a reserved feature is OR_STATUS_UNSUPPORTED */
+    float from[16];             /* the instance's "shader" space (shader to camera) at bind time; all zero = identity */
+    const float *from1;         /* the shutter-close key, or NULL (static) */
+} OrRslsBindOptions;
+OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, const OrRslsBindOptions *options,
+                                         OrRslsInstance **out, OrRslsResult **result);
+OR_RSLS_API OrStatus orRslsInstanceSetFloats(OrRslsInstance *in, const char *name, OrRslsVarType type,
+                                            uint32_t channels, uint32_t arrayLength, const float *values, OrRslsResult **result);
+OR_RSLS_API OrStatus orRslsInstanceSetStrings(OrRslsInstance *in, const char *name, uint32_t arrayLength,
+                                             const char *const *values, OrRslsResult **result);
+OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *in, const float from[16], const float *from1 /* NULL: static */,
+                                               OrRslsResult **result); /* a re-bind: see below */
+OR_RSLS_API void     orRslsInstanceRelease(OrRslsInstance *in);
+```
+
+- **Binding.** The instance is bound through `ShadingSystem::bind` with a one-layer group.
+- **Refused with `OR_STATUS_BAD_ARGUMENT` and a record naming both:**
+  - a role that is not the shader's type;
+  - an unknown name;
+  - a type, channel count (3 for colour, point, vector and normal; 16 for matrix) or array length that is not the parameter's;
+  - an output parameter.
+- **Transform.** The `from` of the bind options is the instance's `"shader"` space, the `CXform` given to `ShadingSystem::bind`. A light's position and the bind-time defaults written in a named space (for example `point "shader" (0,0,0)`) are evaluated with it at bind.
+  - `orRslsInstanceSetTransform` is therefore a **re-bind**: the instance is bound again with the new transform, keeps its instance key, and has its parameter values applied again in the order they were set. It is refused with `OR_STATUS_BAD_ARGUMENT` while the instance is in use.
+- **Space of the values.** Point, vector and normal values given to `orRslsInstanceSetFloats` are in the instance's `"shader"` space. They are converted to camera space by the engine's own parameter-list rule, as RIB parameter values are at a shader statement. Matrix values are taken the same way.
+- **Categories.** Setting a light's `__category` runs `createCategories()` again, as the renderer does after a light statement's parameters (gotcha 40, GitHub #199).
+
+## Scene
+
+```c
+OR_DECLARE_HANDLE(OrRslsScene);
+OR_RSLS_API OrStatus orRslsSceneCreate(OrRslsSession *s, OrRslsScene **out);
+OR_RSLS_API OrStatus orRslsSceneAddLight(OrRslsScene *sc, OrRslsInstance *light);  /* role LIGHT, same session */
+OR_RSLS_API void     orRslsSceneClear(OrRslsScene *sc);
+OR_RSLS_API void     orRslsSceneRelease(OrRslsScene *sc);
+```
+
+Lights run in the order they were added, through the engine's own light path. The API does not say how the engine runs a light (FR-023).
+
+## Evaluation
+
+```c
+typedef enum OrRslsShape { OR_RSLS_SHAPE_GRID = 1, OR_RSLS_SHAPE_POINTS = 2 } OrRslsShape;
+typedef struct OrRslsField { const void *data; uint32_t stride; } OrRslsField; /* stride in elements: 0 = one value for all */
+typedef struct OrRslsBatch {
+    uint32_t structSize;
+    OrRslsShape shape;
+    uint32_t numPoints, gridU, gridV;
+    OrRslsField P, N, Ng, I, u, v, du, dv, s, t, dPdu, dPdv, time, dPdtime, Cs, Os; /* float; P required */
+    OrRslsField sampleKey;      /* uint64_t; optional */
+    uint64_t seed, batchId;
+    float objectToCamera[16];   /* the "object" space; identity when all zero */
+    const float *objectToCamera1; /* shutter-close key or NULL */
+    float worldToCamera[16];    /* the "world" space; identity when all zero */
+} OrRslsBatch;
+typedef struct OrRslsOutput { const char *name; float *dest; uint32_t floatsPerPoint; } OrRslsOutput; /* an output parameter */
+typedef struct OrRslsOutputs {
+    uint32_t structSize;
+    float *Ci, *Oi;             /* surface: 3 floats per point */
+    float *P, *N;               /* displacement */
+    float *L, *Cl, *Ol;         /* light (L points from the light toward the point, as the light shader leaves it) */
+    const OrRslsOutput *extra; size_t numExtra;
+} OrRslsOutputs;
+typedef struct OrRslsEvaluation {
+    uint32_t structSize;
+    OrRslsInstance *surface;      /* or NULL */
+    OrRslsInstance *displacement; /* or NULL; runs first when both are given */
+    OrRslsInstance *light;        /* evaluate one light alone; exclusive with surface/displacement */
+    const OrRslsScene *scene;     /* lights for the surface; NULL = none */
+} OrRslsEvaluation;
+OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *what, const OrRslsBatch *batch,
+                                   OrRslsOutputs *outputs, OrRslsResult **result);
+```
+
+**Rules.**
+- **Size.** `numPoints` is between 1 and the session's `maxGridSize`, refused beyond it (never chunked).
+- **Grid.** For a grid, `gridU * gridV == numPoints`, and `Du`/`Dv`/`area` follow from the grid.
+- **Point set.** A point set has no derivatives, so filtered lookups have a zero footprint and `calculatenormal` degrades as in the engine.
+- **Instances in use.** An instance in use by another concurrent evaluation is refused.
+- **Determinism.** The result is a function of the instances' shaders and parameters, the scene, the batch (`seed`, `batchId`, keys) and the host's answers, whatever the thread.
+
+## Status mapping
+
+| Status | When |
+|---|---|
+| `OR_STATUS_OK` | success, possibly with warning records |
+| `OR_STATUS_BAD_ARGUMENT` | a null or malformed argument, a refused parameter, an oversized or empty batch, a stale or closed handle, an instance in use, a foreign light |
+| `OR_STATUS_UNSUPPORTED` | an unavailable format, an unsupported object version, a reserved feature, a shader type outside 1.0 |
+| `OR_STATUS_VERSION` | the API MAJOR differs |
+| `OR_STATUS_OUT_OF_MEMORY` | an allocation failed in the library |
+| `OR_STATUS_ERROR` | the engine failed (load, bind, shadeop, no JIT entry); re-entry from a callback |
