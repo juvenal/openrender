@@ -73,7 +73,7 @@ It keys the 2D draws and the probe rays (R5, R6).
 
 | Field | Type | Measure and unit |
 |---|---|---|
-| `status` | `OK`, `NO_SAMPLE`, `UNSUPPORTED`, `UNAVAILABLE`, `NOT_WIRED` | |
+| `status` | `OR_LIGHT_STATUS_OK`, `_NO_SAMPLE`, `_UNSUPPORTED`, `_UNAVAILABLE`, `_NOT_WIRED` | |
 | `light` | `OrLightHandle` | |
 | `lightClass` | `OrLightClass` | |
 | `wi` | 3 floats | a unit vector from the reference point toward the light |
@@ -84,7 +84,7 @@ It keys the 2D draws and the probe rays (R5, R6).
 | `measure` | `DELTA`, `SOLID_ANGLE`, `AREA`, `NONE` | |
 | `pdfSelect` | float | the probability of having chosen this light; never folded into `pdf` |
 | `flags` | bits: `DELTA`, `GEOMETRY_IN_CONTRIBUTION`, `TRACES_OWN_VISIBILITY` | |
-| `lightPoint` | `OrLightPoint` | the point on the light, for the visibility segment, `pdfDirect` and emission |
+| `lightPoint` | `OrLightPoint` | the point on the light, for the visibility segment, `pdfDirect` and emission. `classic`: `P = Ps + savedState[0]` (`savedState[0]` is -L of the light block, the vector toward the light), the other eight globals zero; `boundarea`: the nine globals of the sampled emitter point |
 | `ordinal` | int | `classic`: the entry's position in execution order; 0 otherwise |
 | `category`, `nonDiffuse`, `nonSpecular` | the light's | `classic` only (FR-016); 0 otherwise |
 
@@ -138,7 +138,7 @@ The core builds it on the main thread in `renderFrame()` before the render threa
 
 ### `CLightService` (Shading, one per hider thread)
 
-It is owned by `CHider` and installed with `CShadingContext::setLightService()`; null for a context with none (doubles, the imager).
+It is owned by `CHider` (declared **after** the `context` member, which is declared first, `hider.h`: the service is constructed with a reference to it and destroyed before it) and installed with `CShadingContext::setLightService()`; null for a context with none (doubles, the imager).
 
 State:
 - a per-frame cache from a classic or bound `CShaderInstance *` to its `OrLightInstance` (the wrapper), cleared when the `LightFrame`
@@ -151,17 +151,18 @@ State:
 
 | Type | Field | Written by | Read by |
 |---|---|---|---|
-| `CShader` | `bool lightVisibilityEvidence` | `rslo.y` (function names), `sloLoader.cpp` (from `declaresVisibilityBuiltin`) | the `classic` kind, the visibility rules |
+| `CShader` | `bool lightVisibilityEvidence`, initialised `false` in `CShader::CShader` next to `timeGlobals = 0` (`shader.cpp:57`) | `rslo.y` (function names), `sloLoader.cpp` (from `declaresVisibilityBuiltin`) | the `classic` kind, the visibility rules |
 | `SLOShaderInfo` | `bool declaresVisibilityBuiltin` | `llvmJitMetadata.cpp`, for every module | `sloLoader.cpp` |
 | `CShadedLight` | `bool cone` | every save site, fresh and recycled entries (R8) | the `classic` kind only |
-| `CShadingState` | `bool solarCone` | `SOLAR1`, `SOLAR2` and the JIT `jitSolar0Begin`/`jitSolarBegin` | the solar end sites |
+| `CShadingState` | `bool solarCone`, initialised `false` where `newState()` initialises the state's other flags (`shading.cpp:1840` ff.) | `SOLAR1`, `SOLAR2` and the JIT `jitSolar0Begin`/`jitSolarBegin` | the solar end sites |
 | `CShadingContext` | `lightServiceObject`, `lightFrameObject` (+ setters and getters) | `CHider`, the core | the service |
-| `CRenderer` | `static int frameLightsMark` | `endFrame()` (every path), `beginRenderer()` | `renderFrame()` |
-| `CRenderer` | `static` list `frameActiveLights` | `beginFrame()` (the active lights at `WorldBegin`), emptied by `endFrame()` | `renderFrame()` |
+| `CRenderer` | `static int frameLightsMark` (declared in `renderer.h`, **defined in `rendererStatics.cpp`**, with the other statics) | `endFrame()` (every path), `beginRenderer()` | `renderFrame()` |
+| `CRenderer` | `static` list `frameActiveLights`: **raw, non-owning** pointers (`allLights` owns the instances until `endRenderer()`), defined in `rendererStatics.cpp` | `beginFrame()` (the active lights at `WorldBegin`); cleared in `beginRenderer()` and `endFrame()` | `renderFrame()` |
+| `CRenderer` | `static CAttributes *frameWorldAttributes` (counted: `attach()` in `beginFrame()` from its argument, the attributes at `WorldBegin`), defined in `rendererStatics.cpp` | `beginFrame()`; released in `endFrame()` and, as a backstop, `endRenderer()` before `stats.check()` | `renderFrame()` (copied into `LightFrame::worldAttributes`) |
 
 ## State transitions
 
-- **Frame.** `beginRenderer`: the mark is 0. `beginFrame` (at `WorldBegin`): the core snapshots the active lights. `renderFrame`: the core builds `LightFrame`, sets it on the contexts, starts the
+- **Frame.** `beginRenderer`: the mark is 0. `beginFrame` (at `WorldBegin`): the core snapshots the active lights and attaches the world's attributes. `renderFrame` (near `installFrameShadingTime()`): the core builds `LightFrame`, calls `prepare` of each seam instance once on the main thread, sets it on the contexts, starts the
   threads and joins them; `endFrame()` (every path, a refused frame's included) releases it and sets the mark to
   `allLights->numItems`.
 - **Classic adapter call** (inside one shading call): `beginLightRun` (save) → per light `runClassicLight` → read the entries →

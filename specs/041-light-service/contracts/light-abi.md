@@ -26,12 +26,15 @@ the table already carries `structSize` and `abiVersion`, and the host is opaque.
 typedef struct OrLightInstance OrLightInstance;   /* opaque, owned by the kind */
 typedef struct OrLightHost     OrLightHost;       /* opaque, owned by the host; a built-in casts it to CShadingContext */
 
-typedef enum OrLightStatus  { OR_LIGHT_OK, OR_LIGHT_NO_SAMPLE, OR_LIGHT_UNSUPPORTED, OR_LIGHT_UNAVAILABLE, OR_LIGHT_NOT_WIRED } OrLightStatus;
+typedef enum OrLightStatus  { OR_LIGHT_STATUS_OK, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_STATUS_UNSUPPORTED, OR_LIGHT_STATUS_UNAVAILABLE,
+                              OR_LIGHT_STATUS_NOT_WIRED } OrLightStatus;   /* one spelling: OR_LIGHT_STATUS_*; the class is OR_LIGHT_NOT_WIRED_CLASS */
 typedef enum OrLightClass   { OR_LIGHT_DELTA_POSITION, OR_LIGHT_DELTA_DIRECTION, OR_LIGHT_AREA, OR_LIGHT_INFINITE,
                               OR_LIGHT_AMBIENT, OR_LIGHT_CONE, OR_LIGHT_NOT_WIRED_CLASS } OrLightClass;
 typedef enum OrLightMeasure { OR_LIGHT_MEASURE_NONE, OR_LIGHT_MEASURE_DELTA, OR_LIGHT_MEASURE_SOLID_ANGLE, OR_LIGHT_MEASURE_AREA } OrLightMeasure;
 enum { OR_LIGHT_FLAG_DELTA = 1u, OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION = 2u, OR_LIGHT_FLAG_TRACES_OWN_VISIBILITY = 4u };
 
+#define OR_LIGHT_MAX_CHANNELS 4      /* the colour channel count a boundary array can carry (D18: Spectrum has kSpectrumChannels = 3) */
+typedef struct OrLightAlias { const char *name; int deprecated; } OrLightAlias;   /* the shape of the hider and integrator registries' aliases */
 typedef struct OrLightParam { const char *name; int type; int count; const void *values; } OrLightParam; /* type: OR_LIGHT_PARAM_FLOAT, _COLOR, _POINT, _VECTOR, _STRING, _HANDLE */
 
 typedef struct OrLightPoint { float P[3], N[3], Ng[3], dPdu[3], dPdv[3]; float u, v, s, t; } OrLightPoint;
@@ -74,17 +77,19 @@ typedef struct OrLightKindTable {
 
 1. **Purity.** `sampleDirect`, `pdfDirect`, `sampleEmission`, `pdfEmission` and `evalEmission` are pure functions of their arguments
    and of the instance's parameters. They never draw, never count and never read a global. The analytic kinds and `mesh` give bit for
-   bit the same output on any thread. `classic` and `boundarea` run shader code and are pure in the same sense as the shader is (keyed draws,
+   bit the same output on any thread. `classic` and `boundarea` run shader code: their answers are functions of **the call sequence
+   within a shading call** (a light's `random()` and traced rays advance the state's call-site occurrence counters), so two identical
+   calls in one shading call may differ, and the same sequence of calls gives the same answers at any thread count (keyed draws,
    spec 039): a direct query in the host's current shading state, an emission query of `boundarea` in a state of its own whose draws
    are keyed by `keys`. The other kinds ignore `keys`.
 2. **Agreement.** For every entry with `status OK` and `measure` other than `DELTA`, `pdfDirect` at the returned `point` and `wi`
-   returns the same `pdf` and `measure`, bit for bit. For emission, `pdfEmission` and `evalEmission` at a sample's own `point` and
+   returns the same `pdf` and `measure`, bit for bit; it recomputes from the returned `point` and `wi`, never from the draw. For emission, `pdfEmission` and `evalEmission` at a sample's own `point` and
    `direction` return what the sample carried (FR-002, SC-005).
 3. **No division hazard.**
    - `pdf = 0` exactly when `measure` is `DELTA` or `NONE`, or when `status` is not `OK`.
    - Every `NO_SAMPLE` entry has a zero `contribution`.
    - No output is NaN or infinite, except `distance`, which is +∞ by convention for `DELTA_DIRECTION` and `INFINITE`.
-4. **Unsupported is never zero.** A kind that cannot answer a query writes `OR_LIGHT_UNSUPPORTED`. It never writes a zero sample that
+4. **Unsupported is never zero.** A kind that cannot answer a query writes `OR_LIGHT_STATUS_UNSUPPORTED`. It never writes a zero sample that
    reads as "no light" (FR-016, US4-3). Two kinds do this:
    - `classic`: every emission entry;
    - `rsl2`: it is never created.
@@ -92,7 +97,11 @@ typedef struct OrLightKindTable {
    wrong type or count, or a value out of range. Unknown parameters are refused, never ignored. `destroy` takes null.
 6. **The host.** It is opaque. For the built-ins it is the calling thread's `CShadingContext`. the direct queries of `classic` and
    `boundarea` require `ref->n == currentShadingState->numVertices`, and answer `UNAVAILABLE` for every point when there is no current shading state
-   or the count differs. The emission queries of `boundarea` have no such condition (classic-adapter.md).
+   (`currentShadingState == nullptr` or its `currentAttributes == nullptr`: light-service.md "Where a direct query is defined") or the count differs. The emission queries of `boundarea` have no such condition (classic-adapter.md).
+7. **Preparation.** `prepare` is never called concurrently on a shared instance (light-service.md "Preparation": the core prepares
+   the seam instances once on the main thread; a per-thread wrapper prepares itself). A kind whose `prepare` fails reports one
+   diagnostic, classifies as `OR_LIGHT_NOT_WIRED_CLASS` and answers `OR_LIGHT_STATUS_UNAVAILABLE` to every later query: it is never
+   evaluated half-prepared and is never selected. The table's layout is unchanged by this rule.
 
 ## Registry
 
@@ -102,7 +111,8 @@ typedef struct OrLightKindTable {
      one warning;
   3. `checkPluginTable(...)` with the `structSize` floor at `evalEmission`;
   4. name and alias collision through `TKindNameTable`, which refuses the whole table.
-- The family is `{"light", "orLightAbiVersion", OR_LIGHT_ABI_VERSION, {1}, 1, true}`.
+- The family is `const uint32_t kSupportedMajors[] = {OR_LIGHT_ABI_VERSION}; SPluginFamily kLightFamily = {"light", "orLightAbiVersion", OR_LIGHT_ABI_VERSION, kSupportedMajors, 1, true}`
+  (`supported` holds the host's full version of each supported MAJOR, as `bxdfRegistry.cpp` does it, not the bare MAJOR number).
 - `const OrLightKindTable *findLightKind(const char *name)` does exact, case-sensitive lookup. An alias resolves to its table.
 - `registerBuiltinLights()` registers the ten built-ins. It is reached from `lightRegistry()`'s first call, so no static registrar is
   needed.
@@ -119,7 +129,7 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | `spot` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1), `coneangle` 30°, `conedeltaangle` 5°, `beamdistribution` 2 | RISpec `spotlight` |
 | `distant` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1) | `Li = I c` along `-(to - from)`, RISpec `distantlight` |
 | `rect` | `intensity`, `lightcolor`, `P0`, `edge1`, `edge2`, `twosided` 0 | `Le = I c`; one-sided along `edge1 x edge2` |
-| `sphere` | `intensity`, `lightcolor`, `center`, `radius` 1 | `Le = I c`, outward |
+| `sphere` | `intensity`, `lightcolor`, `center`, `radius` 1 | `Le = I c`, outward only: inside or on the sphere the whole sphere is sampled uniformly by area with `pdf = r^2/(A |cos θl|)`, finite, and the contribution is zero |
 | `mesh` | `intensity`, `lightcolor`, `emitters` (handle: a bound light's identity) | `Le = I c`, one-sided along the emitter normal, through `IAreaLightSampler` |
 | `environment` | `intensity`, `lightcolor` | constant `Le = I c` from every direction |
 | `classic` | `shader` (handle: a light `CShaderInstance *`) | the adapter (classic-adapter.md) |

@@ -18,6 +18,13 @@ void endLightRun(LightRunScope &, CShaderInstance *cInstance);                  
 void restoreLightRun(LightRunScope &);                                            // the service only: every field back, byte for byte
 ```
 
+- **`SPublishedCounts` belongs to the scope** until `endLightRun` (the RAII object `iterateLights` constructs inside its
+  `if (!curLightingValid)` block); **the closed-gate early return and the `curLightingValid` test stay in `iterateLights`** (they decide
+  whether to run at all, and the service has no lighting cache to be valid). The category match (`validLight`) moves to the one
+  function `libshader::lightMatchesCategory(light, saveCat)` (`src/libshader/shading/lightCategory.h`) that `eligibleLights` also calls.
+- **`forService` nulls `ss->freeLights` as well as `ss->lights`** (and restores both): `saveLighting` recycles nodes of `freeLights`
+  and overwrites their `lightTags`, `savedState[1]` and `savedOl`, which would destroy the caller's cached entries. With both null
+  every entry is freshly allocated from the thread arena. `iterateLights` itself keeps `freeLights = lights; lights = NULL`.
 - `iterateLights` becomes `beginLightRun` + a loop of `runClassicLight` or `iterateBoundAreaLight` + `endLightRun`. Its statements and
   their order do not change. The guards are:
   - the byte oracle (1038 scenes, macOS and Linux);
@@ -28,14 +35,15 @@ void restoreLightRun(LightRunScope &);                                          
 ## `serviceRunClassicLight` (the `classic` kind's sample)
 
 ```cpp
-// shading.h, public (Shading's service is a separate translation unit in the same library)
+// shading.h: a PUBLIC MEMBER of CShadingContext (it reads and writes the private state; the kinds in src/libshader/lights call it)
 struct ClassicLightRun { int count; const CShadedLight *const *entries; /* execution order */ };
-ClassicLightRun serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
+ClassicLightRun CShadingContext::serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
 ```
 
-1. If there is no current shading state, or `ref.n != numVertices`, the result is `UNAVAILABLE`.
+1. If there is no current shading state (`currentShadingState == nullptr` or `currentAttributes == nullptr`), or `ref.n != numVertices`,
+   the result is `UNAVAILABLE`. The adapter is defined inside a shading call only.
 2. `beginLightRun(ref.P, ref.Ns, cosAngle, n, zeroTags, n, 0, 0, varying, true)`: every point is active, as `illuminance` outside any
-   conditional. A light runs with `currentShadingState->tags` (`execute.cpp:497`, `tagStart`). So for the service the scope also points
+   conditional. With `forService` it sets **both** `lights` and `freeLights` to null and restores both (see the helper notes above). A light runs with `currentShadingState->tags` (`execute.cpp:497`, `tagStart`). So for the service the scope also points
    `ss->tags` at a zeroed buffer for the run, sets the published counts to (n, 0), and restores both afterwards. The SC-004 reference
    call does the same (the test zeroes the tags before calling `iterateLights`).
 3. `runClassicLight(light, ...)`, which calls `refreshMovingDefaults()` itself (FR-014).
@@ -60,6 +68,12 @@ closes only around `executeClosures` (`closureStep.cpp`), and `deliverClosures` 
     - `measure DELTA`, `pdf 0`, `flags DELTA`;
     - `lightClass` = `DELTA_POSITION` (illuminate), `DELTA_DIRECTION` (solar, angle 0) or `CONE` (`e->cone`: `measure NONE`, never
       selected).
+- `lightPoint` (the point on the light, for the visibility segment and `pdfDirect`): `P = ref.P[i] + savedState[0][i]` (the receiver's
+  `Ps` plus the saved vector). `savedState[0]` already holds **-L of the light block**, i.e. the vector from the receiver toward the
+  light (`saveLighting` and `jitIlluminateEnd` store `-L`, `shading.cpp:2937-2944`; `ILLUMINATION_COPYIN` copies it into the
+  surface's `L`), so `wi = normalize(savedState[0])` points toward the light and `P` is the light point. For a `distant` entry `P`
+  lies past the world bound (spec 060's `L` length) and the visibility segment uses the world bound's exit instead (visibility.md).
+  `N`, `Ng`, `dPdu`, `dPdv`, `u`, `v`, `s`, `t` are zero: a classic light has no surface.
 - `category` is the light's first category ID (0 for none). `nonDiffuse` and `nonSpecular` are read from the entry through
   `CLightShaderData::nonDiffuseIndex/Step` and `nonSpecularIndex/Step` (the same slots `callDiffuse`/`callSpecular` read).
 - A light that never sets `Cl` gives `Cl = 0` and `Ol = (1,1,1)` with `status OK` (spec 059's clean start). It is not an error.
@@ -100,8 +114,9 @@ across formats) and the format's own precision.
 ## `serviceSampleBoundLight` (the `boundarea` kind's sample)
 
 ```cpp
+// a PUBLIC MEMBER of CShadingContext, like serviceRunClassicLight
 struct BoundLightSample { const float *Cl, *Ol; OrLightPoint *points; float *pdfA; const int *tags; };
-BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light, const AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
 ```
 
 1. If there is no current shading state, `ref.n` differs from `numVertices`, or there is no area-light sampler, the result is
@@ -126,21 +141,30 @@ BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const AreaLight
 **The state an emission run uses.** Inside a shading call or outside, the one entry is:
 
 ```cpp
-// shading.h, public: Cl (3 floats per sample) of `light` at points[i] toward dir[i], the receiver at unit distance
-bool serviceEmitBoundLight(CShaderInstance *light, const LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time,
+// shading.h: a PUBLIC MEMBER of CShadingContext: Cl (3 floats per sample) of `light` at points[i] toward dir[i], the receiver at unit distance
+bool CShadingContext::serviceEmitBoundLight(CShaderInstance *light, const LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time,
                            const uint64_t *keys, float *Cl);
 ```
 
 1. A guard, `EmissionStateScope`, saves `currentShadingState`, `inShadow` and the draw cursor, takes a state off the free list (or
    `newState()`) and makes it current. **Its destructor restores all of them and returns the state to the free list, on every exit**:
    success, a failed run or an early return. The previous state's fields are never written.
-2. For each chunk of at most `maxGridSize()` samples, the state is set up as the photon pass sets up its own:
-   - `SHADING_0D`, every point active, tags 0, no lights, no current light, `inShadow` false, no lighting gate;
+2. For each chunk of at most `maxGridSize()` samples, the state is set up with **the full list `shadeVolumeSegments()` uses**
+   (`shading.cpp:690-790`, the model for a 0-D state of its own) plus what `fillPointKeys()` resets (`shading.cpp:1037-1045`):
+   - `numVertices` = `numRealVertices` = m, `numUvertices` = `numVvertices` = 0, `SHADING_0D`, `numActive` m, `numPassive` 0, tags 0,
+     `lights`, `alights`, `currentLight`, `currentGather`, `freeLights` null, `lightsExecuted` and `ambientLightsExecuted` false,
+     `lightCategory` 0, `lightSideN` null, every `locals[a]` null, no lighting gate, `inShadow` false;
+   - the call-site occurrence counters reset (`resetCallSiteOccurrences` / `resetDrawOccurrences()`), `irradianceBatch.reset()`, the
+     draw cursor `drawCursor = {0, 0}`, and **`drawCursorDim` saved on entry, set to 0 and restored by the guard** (as
+     `shadeVolumeSegments()` does at `:693` and `:788`);
+   - **each chunk is wrapped in `memBegin(shaderStateMemory)` and `memBegin(threadMemory)` and ended with `memEnd`; `Cl` is copied out
+     before the `memEnd`s**, so a chunk leaves no arena allocation behind;
    - every varying 0, then the nine globals from `points`, `Ps = P + dir`, `time` (also the shutter fraction), and
      `clearLightGlobals`;
    - `Ns` 0 and `costheta` -1, so that no construct culls the sample;
    - the point keys from `keys`, and a batch key from the light and the chunk's first key;
-   - the shaded object null, the attributes `frame.worldAttributes`.
+   - the shaded object null, the attributes `frame.worldAttributes`;
+   - the state is the photon pass's in the points it also fixes (`SHADING_0D`, no lights, `Ns` 0), as `photon.cpp:170-236` sets its own.
 3. `prepare`, `refreshMovingDefaults`, `illuminate`; `Cl` is read from the entry the run pushed and copied out.
 
 It answers `UNAVAILABLE` only when there is no `LightFrame`, no area-light sampler, no shading state can be created (no services), or

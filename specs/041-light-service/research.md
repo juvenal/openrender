@@ -31,7 +31,9 @@ by construction, and the byte oracle checks it (R14).
 
 **The pieces that change per frame** come from the renderer core through a per-frame Shading object,
 `openrender::shading::LightFrame`. The core sets it on every context with `setLightFrame()`, at the same place it already sets the
-closure frame (`renderer.cpp:866`, M: `setClosureFrame(s_closureFrame)`). The core is the composition root, so this edge is allowed.
+closure frame's pattern (`setClosureFrame(s_closureFrame)`, inside `beginFrame()`, M), but **at a later place: `renderFrame()`, near
+`installFrameShadingTime()` and the `prepareToRender()` loop**, because the frame's lights are known only after the world block is
+read (`beginFrame()` runs at `WorldBegin`). The core is the composition root, so this edge is allowed.
 
 **Alternatives rejected:**
 - *A `CRendererServices` member.* FR-023 forbids it (no services step).
@@ -145,12 +147,14 @@ The non-delta C++ kinds use radiance `Le = intensity * lightcolor` (W m^-2 sr^-1
   A general parallelogram that is not a rectangle falls back to area sampling converted to solid angle, `pdf = r^2 / (A |cos θl|)`.
   **That fallback is a documented branch of the same kind with its own unit test, not a silent one.**
 - **Sphere: cone sampling** of the visible cap from outside (`cosThetaMax = sqrt(1 - R²/d²)`, pdf `1 / (2π(1 - cosThetaMax))`). From
-  inside or on the sphere it samples area uniformly over the whole sphere, converted to solid angle, and the kind's documentation states
-  this convention. A zero radius gives `NO_SAMPLE`.
+  inside or on the sphere it samples area uniformly over the whole sphere, converted to solid angle (`pdf = r^2 / (A |cos θl|)`), and the
+  kind's documentation states this convention. That density is finite there (inside at distance `d` from the centre, `|cos θl|` is at least
+  `sqrt(1 - d²/R²)`; on the surface `r = 2R |cos θl|`, so it is `|cos θl|/π`), and the contribution is zero, because the sphere emits outward
+  only (A4). A sample that coincides with the reference point, and a zero radius, give `NO_SAMPLE`.
 - **Uniform sphere directions** for `environment` (pdf `1/(4π)`, as acceptance scenario 4 states). There is no importance sampling,
   because the radiance is constant (F7).
 - **Disk sampling** (concentric map) for an emission start from `distant` and `environment`. The disk is perpendicular to the direction,
-  has radius `R_w` (half the diagonal of the world bound passed in, R7), and its centre is offset by `R_w` against the direction.
+  has radius `R_w` (half the diagonal of the world bound passed in, R7, read as `libshader::solarWorld()` reads it: an absent, empty or non-finite bound gives a diagonal of 1), and its centre is offset by `R_w` against the direction.
   `pdfPosition = 1 / (π R_w²)`.
 - **Cosine-hemisphere** and **uniform-hemisphere** directions for the emission of `rect`, `sphere` and `mesh` (cosine) and of
   `boundarea` (uniform, R9).
@@ -242,7 +246,7 @@ the camera (`0xCA3E4A`) and cell (`0xCE11`) families. `pixelSampleIndex = -1` ma
 **M.**
 - `CRenderer::allLights` is created in `beginRenderer()` and deleted in `endRenderer()` (`renderer.cpp:132-158`). It is **session-wide**:
   it accumulates across `FrameBegin`/`WorldBegin` blocks and holds every light ever bound, including lights that were never active.
-- The photon hider reads all of it (`photon.cpp:142`). That is a latent multi-frame quirk of the photon pass. It is not a precedent this
+- The photon hider reads all of it (`photon.cpp:142`). (`frameActiveLights` is a raw, non-owning list over the same instances; the world attributes the `LightFrame` carries are a counted reference attached in `beginFrame()` and released in `endFrame()` and, as a backstop, `endRenderer()` before `stats.check()`, the lesson of `81c03839`.) That is a latent multi-frame quirk of the photon pass. It is not a precedent this
   spec adopts, and A7 leaves the photon pass unchanged.
 - `beginFrame()` runs at `RiWorldBegin` (`rendererContext.cpp:1181`).
 - `renderFrame()` runs at `RiWorldEnd` (`:1219`), after every light of the world block is bound.
@@ -266,7 +270,7 @@ frame's `WorldBegin`**, each light once (decision 5):
   - the world bound in camera space (`worldMin`, `worldMax`, from the core's world bound): "the bound passed in", F7;
   - `worldAttributes`, a counted reference to the attributes at `WorldBegin`, for R9's emission state;
   - `numSeamLights` and `seamLights` (R11), empty in production.
-- It is set on every context with `setLightFrame()`, the way the closure frame is set, and released in `endFrame()`.
+- It is set on every context with `setLightFrame()` **in `renderFrame()`, near `installFrameShadingTime()` and `prepareToRender()`** (not where the closure frame is set, inside `beginFrame()`: the lights are not known then), after the core has called `prepare` of each seam instance once on the main thread (a shared instance is never prepared concurrently), and released in `endFrame()`.
 
 Tests: `LightService_FrameLights_MultiFrame` (each frame's own lights, a refused frame) and `LightService_FrameLights_SessionLight`
 (a light declared before the first `FrameBegin`).
@@ -300,7 +304,7 @@ Tests: `LightService_FrameLights_MultiFrame` (each frame's own lights, a refused
 - `illuminance` copies `savedState[0]`, `[1]` and `savedOl` into L, Cl and Ol for each point whose tag is 0 (`ILLUMINATION_COPYIN`,
   `shaderOpcodes.h:48`).
 
-**D. One helper, not a copy.** The prologue and the per-light body move out of `iterateLights` into two private members of
+**D. One helper, not a copy.** (`SPublishedCounts` is owned by the scope until `endLightRun`; the closed-gate return and the `curLightingValid` test stay in `iterateLights`; `forService` nulls `freeLights` as well as `lights`, because `saveLighting` recycles `freeLights` nodes and overwrites their contents: classic-adapter.md.) The prologue and the per-light body move out of `iterateLights` into two private members of
 `CShadingContext`:
 - `beginLightRun(lP, lN, lT, numVertices, tags, counts, varying)`, which returns a `LightRunScope` that records what it overwrote;
 - `runClassicLight(light, numVertices, varying)`, the five per-light lines.
@@ -455,7 +459,10 @@ sampled point, in the in-process render that uses the real `CEmitterSet`).
   `valid = false` against `Exact` and `valid = true` against `Approximate`.
 - **No tracer installed** (a double, the imager): `quality Approximate`, `valid false` against `Exact`. It is never answered `Exact`.
 - **Ray depth**: the probe runs at `currentRayDepth + 1`. At the trace max depth it is not traced, and the answer is `valid = false`
-  for `Exact` and transmittance 1 for `Approximate`, the rule of 060's traced `shadow()` at max depth.
+  for `Exact` and transmittance 1 for `Approximate`, the rule of 060's traced `shadow()` at max depth. **The service must test the
+  limit itself**: `CHider::occluded()` reports "unblocked" past the maximum depth (`probeRefused`, `trace.cpp`), which would make an
+  `EXACT` answer silently wrong. It reads `Option "MaxRayDepth"` through `getAttribute` (`rendererShadingServices.cpp:240,445`, no
+  services step) and compares `rayDepth() >= max` before probing; with no answer from the services it probes as normal.
 
 The probe has no volume step (`occluded` never runs one, spec 056) and costs no ray when `quality` is `Approximate` and the light is
 self-shadowing.
@@ -495,8 +502,10 @@ checks that a `LightSource "point"` RIB still means the shader named `point`, wh
 ## R12. Eligibility and selection (FR-008)
 
 **D.** `eligibleLights(ref)` returns the lights of `currentShadingState->currentAttributes->lightSources` in RIB order (gotcha 24: copies
-keep RIB order) whose category matches the query's category, by the same rule as `iterateLights`' `saveCat`
-(`shading.cpp:2280-2295`, M). Two kinds of light are left out:
+keep RIB order) whose category matches the query's category, by **the same function** `iterateLights` calls (the `saveCat` block of
+`shading.cpp:2280-2295`, M, moved unchanged into `libshader::lightMatchesCategory`, tasks.md Phase 6). With no current shading
+state (`currentShadingState` or its `currentAttributes` null; `shade()` restores `currentAttributes` on exit, so a hider's loop sees
+null) the eligible set is the seam lights only. Two kinds of light are left out:
 - a light switched off with `Illuminate`, which is already absent from `lightSources`;
 - a bound light, for a receiver among its own emitters.
 
@@ -521,7 +530,7 @@ CDF, and `pdfSelect = w_i / Σw`. All-zero weights give `NO_SAMPLE` for every po
 - the tolerance is `k σ / sqrt(N)`, with k = 5 and N recorded in the test;
 - no tolerance is chosen by eye, and none is widened later.
 
-The in-process harness, `tests/lights/lightHarness.{h,cpp}`:
+The in-process harness, `tests/lights/lightHarness.{h,cpp}` (the static library `light_harness`, built unconditionally from tasks.md Phase 2; its recorder is mutex-guarded and keeps the first `numRealVertices` points of each batch):
 - installs a closure-consumer double as the process default (`setDefaultClosureConsumer`, spec 035);
 - renders a generated RIB in-process, with a `Bxdf "diffuse"` and `closuremode "closures"`. Under `closures` the surface step does not
   run lights, so at `consume` no light has run in this shading call;
@@ -550,15 +559,14 @@ the starting tree. The three in-process thread-identity tests take the `determin
 
 **Scratch files.** Master's everyday test `TestTmp_NoRawTmp` (GitHub #56) fails on any test source under `tests/` that names
 `mkdtemp`, `mkstemp` or a `"/tmp` path. Every test of this spec uses `ScopedTempDir` (`tests/support/scopedTempDir.h`) or its own
-working directory in the build tree. The header is on master and not yet on the branch, so the branch must be brought up to date with
-master before Phase 1.
+working directory in the build tree. The header is on the branch since the merge of master `fa62c81b` (the branch tip is `84270f42`).
 
 ## R14. The inertness oracle (FR-026, SC-009, US7)
 
 **D.** Spec 058's oracle (`specs/058-camera-ray-type/tools/oracle.py`, itself a copy of 054's) is copied to
 `specs/041-light-service/tools/oracle.py` with `SPEC` pointed here. Its records go in `specs/041-light-service/oracle/`. The baseline is
-recorded on the starting tree **before the first source or test edit**: the branch tip after the maintainer has brought it up to date
-with master (`fc3977b0` or later), with the commit recorded in `base-macos.commit.txt`.
+recorded on the starting tree **before the first source or test edit**: the branch tip `84270f42` (master `fa62c81b`
+merged), with the commit recorded in `base-macos.commit.txt`.
 
 After the change, with no consumer:
 - every image, data file and hash of the oracle's 1038 scenes is identical;

@@ -23,6 +23,18 @@ const openrender::shading::LightFrame *lightFrame() const;
 - **Threading** (A5): the service is called by the thread that owns its context, inside or outside a shading call. It re-enters
   Shading only for the `classic` and `boundarea` kinds: a direct query in that thread's current shading state, a bound light's emission
   query in a 0-D state of its own, restored on every exit.
+- **Where a direct query is defined.** The `classic` and `boundarea` direct queries (and `referenceFromState`, `eligibleLights` over
+  the attributes' lights) are defined **inside a shading call only**: they read the current shading state, whose `currentAttributes`
+  is set by `setShadedObject()` for the length of `shade()` and restored by `shade()` on every path (`shading.cpp:1313` and `:1701`;
+  `shade()` has no early return between them). **"No state" is `currentShadingState == nullptr` or `currentAttributes == nullptr`**:
+  the second is a reliable signal because `shade()` restores the previous value on exit (a fresh state starts at `nullptr`,
+  `newState()`), so a hider's rendering loop between shading calls sees `nullptr`, not a stale pointer. With no state the eligible
+  set is the seam lights only, a `classic`/`boundarea` direct query answers `UNAVAILABLE`, and the analytic and `mesh` kinds answer
+  as usual. A test of this rule runs on a hider-owned context after a `shade()` call (`LightService_Eligibility_NoState`).
+- **Repeatability** (spec 039). The analytic and `mesh` kinds are pure: the same inputs give the same bits at any time and on any
+  thread. `classic` and `boundarea` direct queries are functions of **the call sequence within a shading call**: a light shader's
+  `random()` and traced rays advance the call-site occurrence counters of the state, so two identical calls in one shading call may
+  differ. What is guaranteed is the same sequence of calls giving the same answers at any thread count (SC-006).
 
 ## The API (batched)
 
@@ -90,6 +102,29 @@ The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the 
 | emission `pdfDirection` | solid-angle density, or `DELTA` | sr⁻¹ | `DELTA` for distant |
 | emission `Le` | radiance (area kinds), intensity (point, spot), irradiance (distant), the shader's `Cl` at unit distance (`boundarea`) | | `boundarea` carries the emitter cosine (`GEOMETRY_IN_CONTRIBUTION`) |
 
+**Conventions that need a sentence.**
+- `sphere` emits **outward only** (A4). From inside or on the sphere the whole sphere is sampled uniformly by area with `pdf = r^2/(A |cos θl|)`, finite, and the contribution is zero (research R4).
+- `pdfDirect` **recomputes from the sample's returned floats** (`lightPoint`, `wi`), never from the draw `u`, with the same one
+  `pdf()` function `sampleDirect` calls (so the two agree bit for bit).
+- The world bound an emission start from `distant` or `environment` needs is read as `libshader::solarWorld()` reads it
+  (`solarCone.h`): an absent, empty or non-finite bound gives a diagonal of 1, so `R_w = diagonal / 2` is always finite and positive.
+
+**Emission estimators** (what `LightKind_*_EmittedPower` and `LightBound_EmittedPower` compute, one per kind): with
+`w = |dot(direction, N)|` for the area kinds and `w = 1` for the others, and a `DELTA` density counted as 1,
+
+```
+power = mean over samples of  Le * w / (pdfPosition * pdfDirection * pdfSelect)
+```
+
+| Kind | Estimator terms | Closed form |
+|---|---|---|
+| `point` | `I`, `pdfPosition` DELTA, `pdfDirection = 1/(4π)` | `4π I` |
+| `spot` | `I falloff(dir)`, `pdfPosition` DELTA, `pdfDirection` uniform sphere | the falloff integral of light-abi.md |
+| `distant` | `E`, `pdfPosition = 1/(π R_w²)`, `pdfDirection` DELTA | `E π R_w²` |
+| `rect`, `mesh`, `boundarea` | `Le w`, `pdfPosition = 1/A`, `pdfDirection = w/π` (cosine; `1/(2π)` uniform and `Le` = `Cl` at unit distance for `boundarea`) | `π I A` (one-sided; `boundarea`: `π intensity totalArea`) |
+| `sphere` | `Le w`, `pdfPosition = 1/(4π R²)`, `pdfDirection = w/π` | `4π² I R²` |
+| `environment` | `Le`, `pdfPosition = 1/(π R_w²)`, `pdfDirection = 1/(4π)` | `4π² I R_w²` |
+
 **The consumer's estimators** (documented, not computed here; A6):
 - Non-delta: `f · contribution · V · |cos θ| / (pdf · pdfSelect)`.
 - Delta: `f · contribution · V · |cos θ| / pdfSelect`.
@@ -97,8 +132,10 @@ The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the 
 
 ## Eligibility and selection (FR-008)
 
-- **Order.** The current shading state's `currentAttributes->lightSources` in RIB order, filtered by the batch's category exactly as
-  `iterateLights` filters (`saveCat`), then the seam lights in their order.
+- **Order.** The current shading state's `currentAttributes->lightSources` in RIB order, filtered by the batch's category by **the
+  one function `iterateLights` also calls** (`libshader::lightMatchesCategory(light, saveCat)`, `src/libshader/shading/lightCategory.h`,
+  the statements of `iterateLights`' `validLight` block moved unchanged in tasks.md Phase 6: no second copy of the rule), then the
+  seam lights in their order. With no current state (above) the order is the seam lights only.
 - **Excluded lights.**
   - A light switched off by `Illuminate`: it is not in `lightSources`.
   - A light outside the category.
@@ -125,9 +162,21 @@ The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the 
   `FrameBegin` is in every frame it is active in. One walk of `allLights` in binding order takes both, so each light is listed once.
 - **Other fields.** The world bound in camera space, the attributes at `WorldBegin` (`worldAttributes`, counted), the sampling `frame` and `seed`, and the seam lights from the provider (if one
   is set).
-- **Lifetime.** It is set on every context with `setLightFrame()` and released in `endFrame()`. A frame refused or
-  aborted by the transport pair check (gotcha 38) builds none.
-- **Preparation.** Each kind's `prepare(instance, host, frameView)` is called once per frame per context, lazily, on the first query.
+- **Where it is set.** In `renderFrame()`, on the main thread, near `installFrameShadingTime()` and the `prepareToRender()` loop
+  (`renderer.cpp`, after the world block is read), on every context. It is **not** set where `setClosureFrame()` is (inside
+  `beginFrame()`): the world block, and so the frame's lights, is not read then.
+- **Lifetime.** Released in `endFrame()`. A frame refused or aborted by the transport pair check (gotcha 38) builds none.
+  `frameActiveLights` is a raw, non-owning list (`allLights` owns the instances until `endRenderer()`), cleared in `beginRenderer()`
+  and in `endFrame()`. `worldAttributes` is a counted reference attached in `beginFrame()` from its **argument** (the attributes at
+  `WorldBegin`, not the ones in force at `WorldEnd`), released in `endFrame()` and, as a backstop, in `endRenderer()` **before**
+  the end-of-session `stats.check()` (the lesson of `81c03839`: a counted reference kept past that check aborts a Debug build).
+- **Preparation.** The table's `prepare(instance, host, frameView)` is unchanged. **It is never called concurrently on a shared
+  instance.** The seam instances are shared by every thread, so the renderer core calls `prepare` of each seam instance **once, on
+  the main thread, when it builds the `LightFrame` and before any render thread starts** (with the frame view and the main thread's
+  context as `host`). The per-thread wrappers of `classic` and `boundarea` (the cache of data-model.md `CLightService`) are owned by
+  one thread and prepare their own state lazily on their first query. **A prepare failure leaves the light ineligible**: the kind
+  reports one diagnostic and thereafter classifies as `NOT_WIRED_CLASS` (listed, never selected) and answers `UNAVAILABLE` to every
+  query, so a half-prepared light is never evaluated (light-abi.md rule 7).
 
 ## The seam (FR-027, B1)
 

@@ -4,7 +4,7 @@
 
 **Input**:
 - `specs/041-light-service/spec.md`;
-- the branch at `dc6e599b` (base `c37040e2`); the design was checked against **master `fc3977b0`**, the baseline, twenty commits ahead
+- the branch at `dc6e599b` (base `c37040e2`), since merged with master `fa62c81b` at `84270f42`, the starting tree of the tasks; the design was checked against **master `fc3977b0`**, the baseline, twenty commits ahead
   of the branch. None of them edits a source file of this spec; what they change for it is in "Drift" below;
 - CLAUDE.md: Spec-kit agent rules; gotchas 22-24, 28, 35, 36, 38, 40, 46, 48, 49, 50;
 - `DEVNOTES.md`;
@@ -172,12 +172,15 @@ names, about 140 ctest entries after expansion.
 
 ## Phases foreseen
 
-The tasks stage fixes the task lists. There is a pause at every phase boundary, and a TEST-APPROVAL pause before each phase's first
-implementation task. No task depends on the merge.
+**Superseded by `tasks.md` (2026-12-10): 15 phases, 160 base tasks.** The table below is the plan's nine-phase sketch; the mapping is
+plan 1 -> tasks 1 and 2; plan 2 -> 3; plan 3 -> 4 and the service core of 5; plan 4 -> 5 and 6; plan 5 -> 7 and 8; plan 6 -> 9 and
+10; plan 7 -> 11; plan 8 -> 12 (and the frame-light and no-RIB-route tests, which moved to 5); plan 9 -> 13, 14 and 15. Phase numbers
+quoted elsewhere in the spec documents are tasks.md's. The tasks stage fixes the task lists. There is a pause at every phase boundary,
+and a TEST-APPROVAL pause before each phase's first implementation task. No task depends on the merge.
 
-| Phase | Content | Stories / FR | Visible change |
+| Plan phase | Content | Stories / FR | Visible change |
 |---|---|---|---|
-| 1 | Setup. Precondition: the maintainer has brought the branch up to date with master (`tests/support/scopedTempDir.h` is there). Copy the oracle, record the macOS baseline (and the Linux one) and the sweep's entry list **before any source or test edit**; `tests/lights/` skeleton; `gen_scenes.py`; the harness (consumer double, in-process session) | SC-009 baseline | none |
+| 1 | Setup. Precondition (met): the branch is up to date with master (`84270f42`; `tests/support/scopedTempDir.h` is there). Copy the oracle, record the macOS baseline (and the Linux one) and the sweep's entry list **before any source or test edit**; `tests/lights/` skeleton; `gen_scenes.py`; the harness (consumer double, in-process session) | SC-009 baseline | none |
 | 2 | Foundations: `lightAbi.h`/`.hpp`, the registry, the ten tables (`rsl2` refusing, the others stubbed `UNSUPPORTED`), the sites and `lightKeys.h`. Tests: `LightRegistry_*`, `LightService_SamplingSites`, `_SubpathKeys`, `_NoServicesStep` | US8, FR-006, FR-007, FR-013, FR-022 | none |
 | 3 | The analytic kinds and their math, direct and emission. Tests: `LightKind_*` (unit), `LightService_Selection_*`, `_Purity` | US1, US4 (analytic), SC-001, SC-002, SC-005 | none |
 | 4 | Shading integration: `CLightService`, the setters, `CHider` install, `LightFrame` and the frame mark in the core, the seam; **the `iterateLights` refactor into the shared helpers** (decision 8). Then the oracle check, `-L shading_parity`, `-L light_globals`, `-L volume`, `-L arealight`, `-L closuremode` | FR-008, FR-023, FR-027, US7 | none (oracle-checked) |
@@ -207,9 +210,11 @@ Each is also recorded in spec.md's Clarifications, session 2026-12-10.
 
 | Master change | Effect on this spec |
 |---|---|
-| GitHub #56 (`d6e72fa6`): `TestTmp_NoRawTmp`, an everyday test, fails on a test source that names `mkdtemp`, `mkstemp` or a `"/tmp` path; `ScopedTempDir` replaces them | `tests/lights/` uses `ScopedTempDir` (tests.md). The header is not on the branch: the maintainer brings the branch up to date with master before Phase 1 |
+| GitHub #56 (`d6e72fa6`): `TestTmp_NoRawTmp`, an everyday test, fails on a test source that names `mkdtemp`, `mkstemp` or a `"/tmp` path; `ScopedTempDir` replaces them | `tests/lights/` uses `ScopedTempDir` (tests.md). The header is on the branch since the merge of master (`84270f42`) |
 | `5a5db3f3`, `8b7f0b7d`: no test reads `docs/site`, and no developer document points at a site page | `LightService_DocPaths` reads developer documents only; `LIGHT_SERVICE.md` cites no site page; the version history is quoted by the guide alone |
 | The site moved to the Viewport theme | the one page about bound lights is `docs/site/content/manual/reference/area-lights.md` |
+| `81c03839` (checked at tasks, 2026-12-10): `~CRendererContext` releases `worldDefaultSurface` before `endRenderer()`, because a counted reference kept past the end-of-session `stats.check()` aborts a Debug build | the counted `worldAttributes` of `LightFrame` is released in `endFrame()` and, as a backstop, `endRenderer()` before that check; `frameActiveLights` is raw and non-owning; the line numbers of `RiWorldBegin`/`RiWorldEnd` shift by a few |
+| `eeb553db` (constitution 1.6.0, Principle VII; checked at tasks) | `Docs_NoSiteDependency`: no test, build file or developer document names the site; `LightService_DocPaths` is written without the site's path and needs no allowlist line; the site page is edited as a consumer |
 | GitHub #226: archcheck reads `CMakeFiles/TargetDirectories.txt` | none: a configured tree has the file |
 | GitHub #122: `pointCloud.*`, `map.h` | none |
 
@@ -219,9 +224,9 @@ counts (169 and 1028), and the next free CLAUDE.md gotcha number, **54**.
 ## For the maintainer's attention
 
 - **052's SC-012** requires 052's lights test to give identical results again after 041 lands. That holds because 041 keeps the classic
-  path byte-identical (Phase 4's oracle check is the evidence).
+  path byte-identical (tasks.md Phase 6's oracle check is the evidence).
 - **Three more shipped lights are in the self-shadowing class** than FR-021 first listed: `mtorDirectionalLight` (`shadow`), `quadlight`
-  and `spherelight` (`visibility`). FR-021 now names them. Phase 5 measures the set from the loader evidence; a difference is reported,
+  and `spherelight` (`visibility`). FR-021 now names them. Phases 7 and 8 measure the set from the loader evidence; a difference is reported,
   not absorbed.
 
 ## Overlap with spec 052 (shading runtime library, worktree `052-shading-runtime-library`)
@@ -262,7 +267,7 @@ From 052's finished plan (`48cdb8ca`). Whichever spec merges second rebases over
 
 1. **The `iterateLights` refactor changes a byte.**
    - Mitigation: a statement-for-statement move; the oracle, `shading_parity`, `light_globals`, `volume`, `arealight` and
-     `closuremode` run right after Phase 4; the oracle baseline is recorded before any edit.
+     `closuremode` run right after tasks.md Phase 6; the oracle baseline is recorded before any edit.
 2. **The state restore misses a field** (the lighting cache, `lightSideN`, the counts, the tags).
    - Mitigation: `LightAdapter_StateRestored` compares every field of the scope, plus the mutation run.
 3. **The `cone` marker is left unwritten at a save site** (`ralloc` does not zero memory).
@@ -272,7 +277,7 @@ From 052's finished plan (`48cdb8ca`). Whichever spec merges second rebases over
    - Mitigation: the reference is a separate render that calls the public `iterateLights` and reads entries with the test's own
      reader of the documented layout.
 5. **GCC 13 `-Werror`.**
-   - Mitigation: no `std::sort` on tiny arrays, unsigned flag comparisons, and the Linux build in Phase 9.
+   - Mitigation: no `std::sort` on tiny arrays, unsigned flag comparisons, and the Linux build in tasks.md Phase 15.
 6. **052 merges first and moves `shading.h`.**
    - Mitigation: the overlap table above. The two specs edit disjoint functions, so the rebase is textual.
 
@@ -313,14 +318,15 @@ src/libshader/lights/                 # NEW, compiled into libRSLRuntime (listed
 ├── analyticLights.cpp                # point, spot, distant, rect, sphere, environment tables
 ├── meshLight.cpp                     # mesh table (IAreaLightSampler)
 └── classicLight.cpp                  # classic, boundarea, rsl2 tables
+src/libshader/shading/lightCategory.h # NEW: lightMatchesCategory, the one category match iterateLights and eligibleLights share
 src/libshader/shading/shading.{h,cpp} # setters; beginLightRun/runClassicLight/endLightRun/restoreLightRun; serviceRunClassicLight, serviceSampleBoundLight, serviceEmitBoundLight
 src/libshader/shading/execute.cpp, shaderOpcodes.h   # saveLighting and the solar sites write `cone`; solarCone set at the begin sites
 src/libshader/shading/rslo.y, sloLoader.cpp, shader.h, sloMetadata.h, llvmJitMetadata.cpp  # CShader::lightVisibilityEvidence
 src/libshader/shading/CMakeLists.txt  # the lights sources
 src/common/sampling.h                 # kLightSelectSite ... kLightSubpathSite and the list
 src/ri/hiders/hider.{h,cpp}           # CLightService member, setLightService in the constructor
-src/ri/render/renderer.{h,cpp}        # frameLightsMark (set in endFrame on every path), frameActiveLights (taken in beginFrame), LightFrame build/set/clear in renderFrame, the seam provider query
-tests/lights/                         # NEW: CMakeLists.txt, lightHarness.{h,cpp}, test_*.cpp, shaders/, scenes/
+src/ri/render/renderer.{h,cpp}, rendererStatics.cpp  # the statics are defined in rendererStatics.cpp; frameLightsMark (set in endFrame on every path), frameActiveLights (taken in beginFrame), LightFrame build/set/clear in renderFrame, the seam provider query
+tests/lights/                         # NEW: CMakeLists.txt, lightHarness.{h,cpp} (static library light_harness, unconditional), test_*.cpp, shaders/, scenes/
 tests/CMakeLists.txt                  # add_subdirectory(lights), OPENRENDER_041_RED_TESTS, the TestTmp_NoLeak label list
 DEVNOTES_DETAILS/LIGHT_SERVICE.md     # NEW guide (FR-029); DEVNOTES.md, RENDER_ARCHITECTURE_REFERENCES.md §4.3/§13, CLOSURES.md (C-2),
                                       # DOMAIN_BOUNDARIES.md (a history line), the site's area-lights page, NEWS.md

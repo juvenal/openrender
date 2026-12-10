@@ -2,7 +2,7 @@
 
 **Feature Branch**: `041-light-service`
 **Created**: 2026-12-09
-**Status**: Clarified 2026-12-09; plan approved 2026-12-10 (every plan question answered, no marker left; tasks not started)
+**Status**: Clarified 2026-12-09; plan approved 2026-12-10 (every plan question answered, no marker left); tasks written 2026-12-10 (tasks.md, 15 phases, 167 tasks); starting tree `84270f42`
 **Input**: GitHub issue #80 (new capability, layer L6c, "Spec 041: light service (direct and emission sampling, three light kinds, classic LightSource adapter)"); the maintainer's plan; `DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` §4 (lights), §5.6 (exact versus approximate visibility), §6.2 and §6.3 (the estimators the consumer applies), §7.2 (solid angle to area), D7, D8, D10, D18, D19, D21, D22, D28 and D30 (D1 to D30 as context). Base: `master` at `c37040e2`, with specs 030 (hider and integrator registry), 035 (closure tree and BSDF), 039 (sampling foundation), 040, 057 (area-light geometry), 058 and 060 merged. The consumer is spec 042 (#81, the direct integrator); this spec MUST NOT depend on it.
 
 ## Clarifications
