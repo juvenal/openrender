@@ -41,6 +41,7 @@
 #include "riInterface.h"
 #include "rib.h"
 #include "../../support/ribTextCompare.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -123,8 +124,8 @@ namespace {
 } // namespace
 
 int main() {
-    char tmpl[] = "/tmp/integrator_roundtrip_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("integrator_roundtrip");
+    const std::string dir = scratch.path();
     const std::string inlined = dir + "/inline.rib", declared = dir + "/declared.rib", written = dir + "/written.rib",
                       writtenDeclared = dir + "/written-declared.rib", again = dir + "/again.rib";
 

@@ -651,6 +651,53 @@ TEST(symbols_std_typeinfo_ignored_but_other_typeinfo_is_a_definition) {
     ASSERT(!stdEdge);
 }
 
+// ===========================================================================
+// (i) build tree loading (GitHub #226)
+// ===========================================================================
+
+static void writeTestFile(const std::filesystem::path &p, const std::string &text) {
+    std::filesystem::create_directories(p.parent_path());
+    std::ofstream(p) << text;
+}
+
+// A Unix Makefiles tree holding one in-scope translation unit, the way CMake
+// lays it out: TargetDirectories.txt, DependInfo.cmake with the quoted source/object/kind/depfile
+// group, flags.make, the object and its depfile.
+static void writeMakefilesTree(const std::filesystem::path &root, const std::string &srcFile) {
+    writeTestFile(root / "CMakeCache.txt", "CMAKE_GENERATOR:INTERNAL=Unix Makefiles\n");
+    const std::filesystem::path dir = root / "src" / "CMakeFiles" / "t.dir";
+    writeTestFile(root / "CMakeFiles/TargetDirectories.txt", dir.generic_string() + "\n");
+    writeTestFile(dir / "DependInfo.cmake",
+                  "set(CMAKE_DEPENDS_DEPENDENCY_FILES\n  \"" + srcFile +
+                      "\" \"src/CMakeFiles/t.dir/a.cpp.o\" \"gcc\" \"src/CMakeFiles/t.dir/a.cpp.o.d\"\n  )\n");
+    writeTestFile(dir / "flags.make", "CXX_INCLUDES = \n");
+    writeTestFile(root / "src/CMakeFiles/t.dir/a.cpp.o", "obj");
+    writeTestFile(root / "src/CMakeFiles/t.dir/a.cpp.o.d", "src/CMakeFiles/t.dir/a.cpp.o: " + srcFile + "\n");
+}
+
+// Another test may configure and build a whole scratch project inside the
+// build tree (the install-layout checks do). Its DependInfo.cmake files list
+// the same sources with the same relative object names, and the tree is
+// written while archcheck runs: it must not be part of the tree under check,
+// or two runs of the same tree report different object counts.
+TEST(build_tree_ignores_nested_build_trees) {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / ("archcheck-226-" + std::to_string(getpid()));
+    fs::remove_all(base);
+    const fs::path source = base / "source", build = base / "build";
+    const std::string srcFile = (source / "src/a.cpp").generic_string();
+    writeTestFile(source / "src/a.cpp", "int a;\n");
+    writeMakefilesTree(build, srcFile);
+    writeMakefilesTree(build / "tests/scratch/tree", srcFile);
+
+    const PathMapper mapper(source, build);
+    const ScopeFn inScope = [](const std::string &mapped) { return mapped.rfind("src/", 0) == 0; };
+    const BuildTree tree = loadBuildTree(mapper, inScope);
+    fs::remove_all(base);
+    ASSERT(tree.error.empty());
+    ASSERT(tree.units.size() == 1);
+}
+
 int main() {
     // (a) domain map
     RUN(map_parses_all_rules);
@@ -700,6 +747,8 @@ int main() {
     // (h) link symbols
     RUN(symbols_std_typeinfo_predicate);
     RUN(symbols_std_typeinfo_ignored_but_other_typeinfo_is_a_definition);
+    // (i) build tree
+    RUN(build_tree_ignores_nested_build_trees);
     printf("\n%d passed, %d failed\n", tests_passed, tests_failed);
     return tests_failed == 0 ? 0 : 1;
 }

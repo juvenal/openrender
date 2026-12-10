@@ -69,6 +69,7 @@
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -147,8 +148,8 @@ static int countOccurrences(const std::string &haystack, const std::string &need
 static void test_uniform_fixture(const char *oshaderBin, const char *orenderBin, const char *displaysDir) {
     printf("GitHub #11/#13: printf() JIT support -- operand indexing, escape handling, per-vertex firing\n");
 
-    char tmplBuf[] = "/tmp/shading_parity_printf_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_printf");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;
@@ -261,8 +262,8 @@ static void test_uniform_fixture(const char *oshaderBin, const char *orenderBin,
 static void test_varying_fixture(const char *oshaderBin, const char *orenderBin, const char *displaysDir) {
     printf("GitHub #14: printf() with a varying value argument -- DCE dropped the format string's broadcast\n");
 
-    char tmplBuf[] = "/tmp/shading_parity_printf_varying_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_printf_varying");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;

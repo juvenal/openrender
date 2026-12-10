@@ -176,6 +176,18 @@ add_subdirectory(plugins)
 add_subdirectory(convergence)
 add_subdirectory(architecture)
 
+# GitHub #56: tests make scratch files through ScopedTempDir (tests/support/scopedTempDir.h) and leave nothing behind.
+# TestTmp_NoRawTmp is a source scan (no git); TestTmp_NoLeak is opt-in (-DOPENRENDER_TMP_LEAK_TEST=ON, label tmp_leak): it runs the scratch-using tests with a
+# private TMPDIR and fails if anything is left in it.
+add_test(NAME TestTmp_NoRawTmp COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_raw_tmp.sh ${CMAKE_SOURCE_DIR})
+set_tests_properties(TestTmp_NoRawTmp PROPERTIES TIMEOUT 60 LABELS "tmp_leak_scan;unit")
+option(OPENRENDER_TMP_LEAK_TEST "Register TestTmp_NoLeak (GitHub #56): a nested ctest run with a private TMPDIR" OFF)
+if(OPENRENDER_TMP_LEAK_TEST)
+    add_test(NAME TestTmp_NoLeak COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_tmp_leak.sh ${CMAKE_BINARY_DIR}
+             -L "shading_parity|libshader|image_input|texture_tile|csg|shading_system|rib_parse|photon_map|closures|networks")
+    set_tests_properties(TestTmp_NoLeak PROPERTIES TIMEOUT 1800 LABELS "tmp_leak" RUN_SERIAL TRUE)
+endif()
+
 # Spec 030 (hider and integrator registry), FR-017: the two NEW RIB-helper scripts (maintainer answer Q-C). The approved
 # tests/python/test_prman.py and tests/lua/test_prman.lua were never registered in CTest and stay out of scope. Each new
 # script is registered only when its interpreter is found; a host without one records a skip message at configure time

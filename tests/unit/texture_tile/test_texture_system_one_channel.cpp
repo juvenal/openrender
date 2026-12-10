@@ -10,7 +10,7 @@
  * (the right and bottom edge), and requires: one channel gives (c0, fill, fill) and two give (c0, c1, fill), with the default fill 0 and with fill 0.75.
  * Red on the starting tree: channels 1 and 2 are the next pixels' (or the memory after the buffer's) values.
  *
- * Arguments: none. Writes its files in a mkdtemp directory.
+ * Arguments: none. Writes its files in a scratch directory.
  */
 #include "texture_system_test_doubles.h"
 
@@ -28,6 +28,7 @@
 
 #include <tiffio.h>
 #include <unistd.h>
+#include "../../support/scopedTempDir.h"
 
 // c0 = 0.25 + 0.5 x / (size - 1); c1 = 0.9 - 0.4 x / (size - 1); channels = 1 or 2
 static float expectedChannel(int channel, float x) { return channel == 0 ? 0.25f + 0.5f * x : 0.9f - 0.4f * x; }
@@ -63,8 +64,8 @@ static bool writeSource(const std::string &path, int size, int channels) {
 }
 
 int main() {
-    char tmpl[] = "/tmp/texture_one_channel_XXXXXX";
-    char *workDir = mkdtemp(tmpl);
+    ScopedTempDir scratch("texture_one_channel");
+    const char *workDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     if (!workDir)
         return 2;
     const std::string work = workDir;

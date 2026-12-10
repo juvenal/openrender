@@ -27,6 +27,7 @@
 #include <string>
 
 #include "rslo.h" // CScriptContext — RSL compiler (in libshader/compiler/)
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -78,7 +79,7 @@ int main(int argc, char **argv) {
             "    Ci = color(found, found, found);\n"
             "}\n";
 
-        const char *out = "/tmp/test_atmosphere_builtin.rslo";
+        const char *out = ScopedTempDir::processFile("atmosphere_debug_builtins", "test_atmosphere_builtin.rslo");
         remove(out);
         EXPECT_TRUE(compileRSL(src, out));
         remove(out);
@@ -93,7 +94,7 @@ int main(int argc, char **argv) {
             "    Ci = color(1, 1, 1);\n"
             "}\n";
 
-        const char *out = "/tmp/test_debug_builtin.rslo";
+        const char *out = ScopedTempDir::processFile("atmosphere_debug_builtins", "test_debug_builtin.rslo");
         remove(out);
         EXPECT_TRUE(compileRSL(src, out));
         remove(out);

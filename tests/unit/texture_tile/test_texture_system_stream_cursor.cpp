@@ -51,6 +51,7 @@
 #include <string>
 
 #include <unistd.h>
+#include "../../support/scopedTempDir.h"
 
 static int g_failures = 0;
 #define EXPECT_EQ_DIMS(what, got, want)                                                                     \
@@ -101,8 +102,8 @@ int main(int argc, char **argv) {
     const char *orender = getenv("ORENDER_BIN");
     CHECK(orender != nullptr);
 
-    char tmpl[] = "/tmp/texture_stream_cursor_XXXXXX";
-    char *workDir = mkdtemp(tmpl);
+    ScopedTempDir scratch("texture_stream_cursor");
+    const char *workDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     CHECK(workDir != nullptr);
     const std::string work = workDir;
 

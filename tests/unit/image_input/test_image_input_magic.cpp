@@ -20,6 +20,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                                                                    \
@@ -72,10 +73,10 @@ static bool isTiff(CImageInput *in) {
 int main() {
     RiBegin(RI_NULL);
 
-    const char *tmp = getenv("TMPDIR");
-    dir = std::string(tmp != NULL ? tmp : "/tmp") + "/orender_tiff_magic_" + std::to_string((long)getpid());
-    if (system((std::string("mkdir -p \"") + dir + "\"").c_str()) != 0)
+    ScopedTempDir scratch("orender_tiff_magic");
+    if (!scratch.ok())
         return 2;
+    dir = scratch.path();
     const char *fixtures = getenv("IMAGE_INPUT_FIXTURES_DIR");
     const std::string tiny = std::string(fixtures != NULL ? fixtures : "tests/unit/image_input/fixtures") + "/tiny_rgb.tif";
 

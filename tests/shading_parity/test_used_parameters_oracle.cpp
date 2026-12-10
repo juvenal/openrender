@@ -32,6 +32,7 @@
 #include "ri/parse/ri.h"
 #include "ri/render/renderer.h"
 #include "ri/render/rendererContext.h"
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -90,8 +91,8 @@ static void runOracleFixture(const char *label, const char *shaderKind, const ch
     if (!oshaderBin)
         return;
 
-    char tmplBuf[] = "/tmp/shading_parity_oracle_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_oracle");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;
