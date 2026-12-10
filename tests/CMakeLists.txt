@@ -188,6 +188,12 @@ if(OPENRENDER_TMP_LEAK_TEST)
     set_tests_properties(TestTmp_NoLeak PROPERTIES TIMEOUT 1800 LABELS "tmp_leak" RUN_SERIAL TRUE)
 endif()
 
+# Constitution 1.6.0, Principle VII: no test, build file or developer document depends on the documentation site.
+add_test(NAME Docs_NoSiteDependency COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_site_dependency.sh ${CMAKE_SOURCE_DIR})
+add_test(NAME Docs_NoSiteDependency_Fixture COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_site_dependency_fixture.sh
+         ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_site_dependency.sh)
+set_tests_properties(Docs_NoSiteDependency Docs_NoSiteDependency_Fixture PROPERTIES TIMEOUT 60 LABELS "architecture;unit")
+
 # Spec 030 (hider and integrator registry), FR-017: the two NEW RIB-helper scripts (maintainer answer Q-C). The approved
 # tests/python/test_prman.py and tests/lua/test_prman.lua were never registered in CTest and stay out of scope. Each new
 # script is registered only when its interpreter is found; a host without one records a skip message at configure time
