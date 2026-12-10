@@ -23,6 +23,7 @@
 #include "rib.h"
 
 #include "../../support/ribTextCompare.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -65,8 +66,8 @@ namespace {
 } // namespace
 
 int main() {
-    char tmpl[] = "/tmp/ribout_creationdate_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("ribout_creationdate");
+    const std::string dir = scratch.path();
     const std::string source = dir + "/source.rib", first = dir + "/first.rib", second = dir + "/second.rib";
     {
         std::ofstream f(source);

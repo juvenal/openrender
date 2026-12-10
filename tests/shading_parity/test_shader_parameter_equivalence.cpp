@@ -36,6 +36,7 @@
  */
 
 #include "shader_parameter_fixtures.h"
+#include "../support/scopedTempDir.h"
 
 int main() {
     printf("ShadingParity_ShaderParameterEquivalence (part A, API-neutral oracle)\n");
@@ -45,8 +46,8 @@ int main() {
     if (!oshaderBin)
         return 1;
 
-    char tmpl[] = "/tmp/shader_param_equiv_XXXXXX";
-    char *tmp = mkdtemp(tmpl);
+    ScopedTempDir scratch("shader_param_equiv");
+    const char *tmp = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmp != nullptr);
     if (!tmp)
         return 1;

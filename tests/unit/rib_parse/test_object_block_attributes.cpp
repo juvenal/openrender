@@ -40,6 +40,7 @@
 #include "ri.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/scopedTempDir.h"
 
 static int failures = 0;
 
@@ -219,8 +220,8 @@ static int capi() {
 
 // ---- rib ---------------------------------------------------------------------------------------------------------
 static int rib() {
-    char tmpl[] = "/tmp/object_block_attrs_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("object_block_attrs");
+    const std::string dir = scratch.path();
     const std::string inside = dir + "/inside.rib";
     const std::string after = dir + "/after.rib";
     {

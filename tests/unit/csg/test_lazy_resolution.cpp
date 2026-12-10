@@ -32,6 +32,8 @@
 #include "quadrics.h"
 #include "ray.h"
 #include "common/stats.h"
+#include <fcntl.h>
+#include "../../support/scopedTempDir.h"
 
 using namespace csgtest;
 
@@ -57,8 +59,9 @@ template <class T> static int countOf(const std::vector<CObject *> &objects) {
 // Everything f writes to stdout
 static std::string stdoutOf(const std::function<void()> &f) {
     fflush(stdout);
-    char path[] = "/tmp/csg_lazy_XXXXXX";
-    int fd = mkstemp(path);
+    ScopedTempDir scratch("csg_lazy");
+    const std::string path = scratch.file("out");
+    int fd = open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
     int saved = dup(1);
     dup2(fd, 1);
     f();
@@ -72,7 +75,7 @@ static std::string stdoutOf(const std::function<void()> &f) {
     while ((n = read(fd, buf, sizeof(buf))) > 0)
         out.append(buf, (size_t)n);
     close(fd);
-    unlink(path);
+    unlink(path.c_str());
     return out;
 }
 

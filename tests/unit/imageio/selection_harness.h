@@ -16,6 +16,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include "../../support/scopedTempDir.h"
 
 namespace sel {
 
@@ -58,20 +59,14 @@ namespace sel {
     }
     inline std::string fixture(const char *relative) { return envOr("IMAGEIO_FIXTURES_DIR", "tests/unit/imageio/fixtures") + "/" + relative; }
 
-    // a scratch directory for this process, left to the system's temp cleaning
+    // a scratch directory for this process, removed when it ends
     inline std::string scratch() {
-        static std::string dir;
-        if (dir.empty()) {
-            std::string t = envOr("TMPDIR", "/tmp") + "/or048_select_XXXXXX";
-            std::vector<char> b(t.begin(), t.end());
-            b.push_back('\0');
-            if (mkdtemp(b.data()) == nullptr) {
-                fprintf(stderr, "cannot create a scratch directory\n");
-                exit(2);
-            }
-            dir = b.data();
+        static ScopedTempDir scratch("or048_select");
+        if (!scratch.ok()) {
+            fprintf(stderr, "cannot create a scratch directory\n");
+            exit(2);
         }
-        return dir;
+        return scratch.path();
     }
 
     inline bool exists(const std::string &p) { return access(p.c_str(), F_OK) == 0; }

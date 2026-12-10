@@ -38,6 +38,7 @@
 #include <vector>
 
 #include <unistd.h>
+#include "../../support/scopedTempDir.h"
 
 #define CHECK(cond)                                                                    \
     do {                                                                               \
@@ -106,8 +107,8 @@ int main() {
     CHECK(fixtures != nullptr);
     const std::string source = std::string(fixtures) + "/tiny_rgb8.png"; // a name with a directory separator
 
-    char tmpl[] = "/tmp/texture_null_resolver_XXXXXX";
-    char *dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("texture_null_resolver");
+    const char *dir = scratch.ok() ? scratch.path().c_str() : nullptr;
     CHECK(dir != nullptr);
     const std::string work = dir;
 

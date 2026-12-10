@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 
 #include "rslo.h" // CScriptContext — RSL compiler (in libshader/compiler/)
+#include "../../../tests/support/scopedTempDir.h"
 
 // ---------------------------------------------------------------------------
 // Minimal test harness (same style as existing project tests)
@@ -84,7 +85,7 @@ static void test_trivial_surface() {
         "    Oi = Os;\n"
         "}\n";
 
-    const char *out = "/tmp/test_trivial.rslo";
+    const char *out = ScopedTempDir::processFile("compiler", "test_trivial.rslo");
     remove(out);
 
     bool ok = compileRSL(src, out);
@@ -107,7 +108,7 @@ static void test_missing_input() {
 
     // An empty shader file — no valid shader, expect compile failure
     const char *src = "/* empty */\n";
-    const char *out = "/tmp/test_empty.rslo";
+    const char *out = ScopedTempDir::processFile("compiler", "test_empty.rslo");
     remove(out);
 
     bool ok = compileRSL(src, out);
@@ -129,7 +130,7 @@ static void test_syntax_error() {
         "    THIS IS NOT VALID RSL {}}}{\n"
         ")\n";
 
-    const char *out = "/tmp/test_broken.rslo";
+    const char *out = ScopedTempDir::processFile("compiler", "test_broken.rslo");
     remove(out);
 
     bool ok = compileRSL(src, out);
@@ -161,7 +162,7 @@ static void test_sequential_compiles_dont_leak_lexer_state() {
         "surface leaky_marker_ZZYZX(\n"
         "    THIS IS NOT VALID RSL {}}}{\n"
         ")\n";
-    const char *badOut = "/tmp/test_leak_bad.rslo";
+    const char *badOut = ScopedTempDir::processFile("compiler", "test_leak_bad.rslo");
     remove(badOut);
     compileRSL(badSrc, badOut);
     remove(badOut);
@@ -175,7 +176,7 @@ static void test_sequential_compiles_dont_leak_lexer_state() {
         "    Ci = Kd;\n"
         "    Oi = Os;\n"
         "}\n";
-    const char *goodOut = "/tmp/test_leak_good.rslo";
+    const char *goodOut = ScopedTempDir::processFile("compiler", "test_leak_good.rslo");
     remove(goodOut);
     bool ok = compileRSL(goodSrc, goodOut);
     EXPECT_TRUE(ok);

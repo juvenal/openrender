@@ -38,6 +38,7 @@
 #include <vector>
 
 #include <unistd.h>
+#include "../../support/scopedTempDir.h"
 
 #define CHECK(cond)                                                                    \
     do {                                                                               \
@@ -105,8 +106,8 @@ int main(int argc, char **argv) {
     CHECK(argc == 2);
     const std::string mode = argv[1];
 
-    char tmpl[] = "/tmp/pointcloud_write_lookup_XXXXXX";
-    char *dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("pointcloud_write_lookup");
+    const char *dir = scratch.ok() ? scratch.path().c_str() : nullptr;
     CHECK(dir != nullptr);
     const std::string path = std::string(dir) + "/cloud.ptc";
     int rc = 0;

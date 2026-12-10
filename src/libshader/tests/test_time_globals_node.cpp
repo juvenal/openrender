@@ -23,6 +23,7 @@
 
 #include "common/rendererc.h"
 #include "common/sloFormat.h"
+#include "../../../tests/support/scopedTempDir.h"
 
 static int g_passed = 0, g_failed = 0;
 
@@ -87,8 +88,7 @@ int main() {
     g_oshader = bin;
     g_fixtures = fix;
     g_includes = inc;
-    char tmpl[] = "/tmp/time_globals_node_XXXXXX";
-    g_work = mkdtemp(tmpl) ? tmpl : "/tmp";
+    g_work = ScopedTempDir::processDir("time_globals_node");
 
     struct Reader {
             const char *name;

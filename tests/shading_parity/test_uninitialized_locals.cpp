@@ -31,6 +31,7 @@
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -118,8 +119,8 @@ static std::string linesWith(const std::string &text, const std::string &prefix)
 static void test_format(const char *oshaderBin, const char *orenderBin, const char *displaysDir, const std::string &format) {
     printf("GitHub #191: unassigned locals under %s\n", format.c_str());
 
-    char tmplBuf[] = "/tmp/shading_parity_uninit_XXXXXX";
-    char *tmpDir = mkdtemp(tmplBuf);
+    ScopedTempDir scratch("shading_parity_uninit");
+    const char *tmpDir = scratch.ok() ? scratch.path().c_str() : nullptr;
     EXPECT_TRUE(tmpDir != nullptr);
     if (!tmpDir)
         return;

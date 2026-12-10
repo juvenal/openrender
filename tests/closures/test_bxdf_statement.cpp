@@ -42,6 +42,7 @@
 #include "riInterface.h"
 #include "rib.h"
 #include "../support/ribTextCompare.h"
+#include "../support/scopedTempDir.h"
 
 using namespace clbx;
 using namespace bxtree;
@@ -404,8 +405,8 @@ namespace {
         RiEnd();
     }
     void sectionRibRoundTrip() {
-        char tmpl[] = "/tmp/bxdf_roundtrip_XXXXXX";
-        const std::string dir = mkdtemp(tmpl);
+        ScopedTempDir scratch("bxdf_roundtrip");
+        const std::string dir = scratch.path();
         struct Case {
                 const char *label;
                 const char *text;

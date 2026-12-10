@@ -38,6 +38,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "../../support/scopedTempDir.h"
+#include <map>
+#include <memory>
 
 namespace dh {
 
@@ -98,10 +101,11 @@ namespace dh {
         return true;
     }
     inline std::string workDir(const char *leaf) {
-        const char *base = getenv("TMPDIR");
-        std::string d = std::string(base != nullptr ? base : "/tmp") + "/or048_display_" + leaf + "_" + std::to_string((long)getpid());
-        mkdir(d.c_str(), 0755);
-        return d;
+        static std::map<std::string, std::unique_ptr<ScopedTempDir>> dirs; // one directory per leaf, removed when the process ends
+        std::unique_ptr<ScopedTempDir> &d = dirs[leaf];
+        if (!d)
+            d.reset(new ScopedTempDir(std::string("or048_display_") + leaf));
+        return d->path();
     }
     inline bool hasPrefix(const std::string &path, const unsigned char *magic, size_t n) {
         FILE *f = fopen(path.c_str(), "rb");

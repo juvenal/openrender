@@ -46,6 +46,7 @@
 
 #include "registry_probe.h"
 #include "../support/ribTextCompare.h"
+#include "../support/scopedTempDir.h"
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -292,8 +293,8 @@ static void parseIntoWriter(const std::string &rib, const std::string &out) {
 }
 
 static void writer() {
-    char tmpl[] = "/tmp/arealight_controls_XXXXXX";
-    const std::string dir = mkdtemp(tmpl);
+    ScopedTempDir scratch("arealight_controls");
+    const std::string dir = scratch.path();
     const std::string declared = dir + "/declared.rib", inlined = dir + "/inline.rib", written = dir + "/written.rib", writtenInline = dir + "/written-inline.rib",
                       lights = dir + "/lights.rib", writtenLights = dir + "/written-lights.rib", again = dir + "/again.rib";
 
