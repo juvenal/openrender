@@ -27,5 +27,5 @@ because only C types cross the boundary.
   - A throw from a host query is answered `UNAVAILABLE`. A throw from a texture read makes the read fail.
   - Either case records one `OR_RSLS_CAT_SERVICE` error, so the evaluation reports `OR_STATUS_ERROR` as a value (US5 corpus item).
   - The wrapper itself throws nothing: failures are `Status` values. Only `std::bad_alloc` from its own containers can propagate, because that is outside the library.
-- **Memory.** The wrapper owns every C handle it creates and releases each one exactly once. Its objects are moveable and not copyable.
+- **Memory.** The wrapper owns every C handle it creates and releases each one exactly once. Its objects are moveable and not copyable. In a program that also renders, every `Session`, `Shader`, `Instance` and `Scene` object must be gone before `RiBegin`, in every build (O-11), so none of them may be a global or a static.
 - **Header version.** The wrapper's version is the C header's version.

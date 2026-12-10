@@ -14,12 +14,18 @@ The names below are the contract. Field order inside a struct is the ABI: `struc
 #define OR_RSLS_API_VERSION_MINOR 0
 #define OR_RSLS_API_VERSION_PATCH 0
 #define OR_RSLS_API_VERSION OR_ABI_VERSION(OR_RSLS_API_VERSION_MAJOR, OR_RSLS_API_VERSION_MINOR, OR_RSLS_API_VERSION_PATCH)
-/* Version history (single source; the guide and the site page quote it, Shade_DocPaths compares):
+/* Version history (single source; the developer guide quotes it, Shade_DocPaths compares):
  *   1.0.0  first version: sessions, loading .rslo/.slo from a path or memory, instances, scenes of light
  *          instances, grid and point-set evaluation of surface, displacement and light shaders, the host table
  *          (attributes, options, renderer information, coordinate systems, texture files and images).
  *   Unstable within 1.x until the milestone closes (as RSLCompile.h): a MINOR step may break, and says so. */
 OR_RSLS_API uint32_t orRslsApiVersion(void);
+```
+
+The header's opening comment states the one rule about the process as a whole, in these words (the full text is at `orRslsSessionDestroy`, below):
+
+```c
+/* One process, one at a time: in a program that also renders with openRender, destroy every session before RiBegin. */
 ```
 
 `orRslsSessionCreate` checks the caller's `apiVersion` with `checkPluginVersion`'s quiet overload (spec 043, R14 there). No second check is written.
@@ -45,7 +51,7 @@ OR_RSLS_API OrStatus orRslsCapabilities(OrRslsCapabilities *out); /* fills min(o
 typedef enum OrRslsFeature {          /* open enumeration; a reserved feature asked for is OR_STATUS_UNSUPPORTED naming it */
     OR_RSLS_FEATURE_NETWORKS   = 1u << 0,  /* Pattern nodes, reference parameters (spec 034): reserved */
     OR_RSLS_FEATURE_CLOSURES   = 1u << 1,  /* closure trees, Bxdf (spec 035): reserved */
-    OR_RSLS_FEATURE_RAYS       = 1u << 2,  /* a host ray service: reserved (open item O-4) */
+    OR_RSLS_FEATURE_RAYS       = 1u << 2,  /* a host ray service: reserved */
     OR_RSLS_FEATURE_VOLUME     = 1u << 3,  /* volume, imager, transformation shaders: reserved */
     OR_RSLS_FEATURE_AREALIGHTS = 1u << 4,  /* AreaLightSource emitters: reserved */
     OR_RSLS_FEATURE_ENV_MEMORY = 1u << 5   /* environment and shadow maps from memory: reserved */
@@ -120,7 +126,7 @@ typedef struct OrRslsHostServices {
     int32_t (*resolveTexture)(void *user, const char *name, char *path, size_t capacity); /* 1: path written */
     int32_t (*describeImage)(void *user, const char *name, OrRslsImageInfo *out);       /* 1: the host holds this image */
     int32_t (*readImage)(void *user, const char *name, void *dest, size_t rowStride);   /* level 0, top row first */
-    void *reservedRays[4];             /* must be NULL in 1.0 (O-4) */
+    void *reservedRays[4];             /* must be NULL in 1.0: rays are reserved, every trace misses */
 } OrRslsHostServices;
 ```
 
@@ -140,6 +146,8 @@ typedef struct OrRslsHostServices {
    - Environment and shadow maps come from files only in 1.0.
 
 ## Session
+
+**Beside a renderer (O-11).** Every session must be destroyed, with every handle of it released, before `RiBegin`, in every build. The comment at `orRslsSessionDestroy` is the header text.
 
 ```c
 OR_DECLARE_HANDLE(OrRslsSession);
@@ -165,7 +173,14 @@ typedef struct OrRslsSessionDesc {
     uint32_t maxStoredDiagnostics;     /* 0 = 1000 */
 } OrRslsSessionDesc;
 OR_RSLS_API OrStatus orRslsSessionCreate(const OrRslsSessionDesc *desc, OrRslsSession **out, OrRslsResult **result);
-OR_RSLS_API void     orRslsSessionDestroy(OrRslsSession *s); /* NULL is a no-op; children then fail except release */
+/* NULL is a no-op. The session's shaders, instances and scenes then fail every call but their release function, and its
+ * memory is freed when the last of them is released.
+ *
+ * In a program that also renders with openRender (RiBegin/RiEnd): destroy EVERY session, and release every shader,
+ * instance and scene of it, before RiBegin, on every thread and in every build of openRender. No session may exist
+ * between RiBegin and RiEnd; create a new one after RiEnd. The library cannot detect a breach, and the behaviour is then
+ * undefined. Sessions do not limit each other: any number may exist and run at once while no renderer session is active. */
+OR_RSLS_API void     orRslsSessionDestroy(OrRslsSession *s);
 ```
 
 ## Loading

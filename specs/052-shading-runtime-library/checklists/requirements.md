@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain. **Intentionally open: 3 markers (Q1 formats, Q2 networks and closures, Q3 services and textures), the spec-kit limit.** The coordinator asked that these points be recorded for the clarify stage and not decided at specify; Q4 to Q12 are listed in "Open Questions for the Clarify Stage" with a recommended answer each and carry no marker only because of the limit of three
-- [x] Requirements are testable and unambiguous (each FR names its test or the property a test checks; the ones that depend on an open question say so)
+- [x] No [NEEDS CLARIFICATION] markers remain. The specify stage's twelve questions were answered at clarify (2026-12-09) and the plan stage's twelve (O-1 to O-12) on 2026-12-10
+- [x] Requirements are testable and unambiguous (each FR names its test or the property a test checks)
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic where the feature allows (they name the existing guards, which are the project's own acceptance vocabulary)
 - [x] All acceptance scenarios are defined
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- The one unchecked item is deliberate: 3 markers remain for the clarify stage (see above). `/speckit-clarify` must resolve Q1 to Q3 first; Q4 (name, place, form), Q5 (threading) and Q7 (version start) block `/speckit-plan`.
-- D-spec-2 reads D25's "over ShadingSystem + RendererServices" as a curated public table over an internal adapter, because `CRendererServices` names internal types in its signatures. This is an interpretation, flagged for the maintainer.
-- Nothing is recorded as a decision that the brief or a D-number does not state (D-spec-1 to D-spec-6 cite their source).
+- Every item is checked; no question blocks `/speckit-tasks`.
+- D-spec-2 reads D25's "over ShadingSystem + RendererServices" as a curated public table over an internal adapter, because `CRendererServices` names internal types in its signatures. The maintainer confirmed this reading at clarify.
+- The specify stage recorded nothing as a decision that the brief or a D-number does not state (D-spec-1 to D-spec-6 cite their source).

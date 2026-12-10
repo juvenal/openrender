@@ -7,7 +7,7 @@ Every build and test goes through `~/.claude/bin/cpujob`, at `-j4` or less. Chec
 
 ## Prerequisites
 
-- The worktree `052-shading-runtime-library`, synced with master `737554f0` or later by the maintainer.
+- The worktree `052-shading-runtime-library`, synced with master (`fc3977b0` or later) by the maintainer.
 - A configured `build/`, using vcpkg as the project's `CLAUDE.md` describes. JIT on by default.
 - For the no-JIT check: a second tree, `build-nojit`, configured with `-DOPENRENDER_ENABLE_JIT=OFF`.
 
@@ -22,9 +22,11 @@ Every build and test goes through `~/.claude/bin/cpujob`, at `-j4` or less. Chec
 ~/.claude/bin/cpujob 052-engine ctest --test-dir build -j4 --output-on-failure \
     -R '^(ShadingServices_ThreadScope|Loader_|Jit_BufferModules|Jit_ReleaseModule|ShadingSystem_Adopt|Common_Arena|TextureSystem_ProvidedImage)'
 ~/.claude/bin/cpujob 052-bytes ctest --test-dir build -j4 -R '^(Shaders_BytesUnchanged|ShaderCompilerImmutability|Compiler_Bytes137)$'
-~/.claude/bin/cpujob 052-oracle python3 specs/052-shading-runtime-library/tools/oracle.py compare \
-    --build build --baseline specs/052-shading-runtime-library/oracle/base-macos.json      # 1038 scenes: expect 0 differences
-~/.claude/bin/cpujob 052-sweep ctest --test-dir build -L '^determinism-sweep$' -j2         # ~13 min on macOS
+# Phase 0, before any engine edit: the same command with --record base (it writes oracle/base-macos.json)
+~/.claude/bin/cpujob 052-oracle python3 -I specs/052-shading-runtime-library/tools/oracle.py --check base --case A --jobs 2 \
+    --resume build/052-oracle.ckpt      # expect 0 differences; run it again if cpujob's time limit ends it (exit 124)
+~/.claude/bin/cpujob 052-tmp ctest --test-dir build -R '^TestTmp_NoRawTmp$' --output-on-failure   # no raw temp files in the tests
+~/.claude/bin/cpujob 052-sweep ctest --test-dir build -L '^determinism-sweep$' -j2         # 1028 entries, ~13 min on macOS
 ```
 
 Expected:
@@ -99,4 +101,4 @@ The coordinator's procedure runs it, in the per-spec tree `openrender-052` on th
 3. `orRslsInstanceCreate(..., OR_RSLS_ROLE_SURFACE, ...)`, then `orRslsInstanceSetFloats(..., "Kd", ...)`.
 4. A 16 x 16 `OrRslsBatch`.
 5. `orRslsEvaluate`, then read `Ci` and `Oi`.
-6. Release in any order.
+6. Release in any order. In a program that also renders, release every handle and destroy the session before `RiBegin` (O-11).

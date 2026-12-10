@@ -53,8 +53,8 @@ target_link_libraries(libRSLShade
 |---|---|
 | `Shade_SymbolTable` | the export set is exactly `orRsls*`, non-empty; no exported State, Texturing or `rslo` name; three mutations fail |
 | `Common_StateOwnership` | with `libRSLShade_internal` in its images, the private copies define none of `libRIBCommon`'s owned symbols |
-| `Link_InfoRuntimeNotCoLinked` | the library is a checked image (its closure holds `libRSLRuntime` only); a new mutation linking `libRSLShade` and `libRSLInfo` is caught (O-1) |
+| `Link_InfoRuntimeNotCoLinked` | the library is a checked image, not an owner (its closure holds `libRSLRuntime` only); a new case linking `libRSLShade` with `libRSLInfo` is caught (O-1) |
 | `Link_ShadeCompileRuntime` | `libRSLCompile` + `libRSLShade` (+ `libRSLRuntime`) in one process: compile, load and run; all three are in NEEDED and loaded |
-| `Link_ShadeRendererCoLink` | the renderer and the library in one process, used serially: equal images and results, no interposition |
+| `Link_ShadeRendererCoLink` | the renderer and the library in one process, each library session destroyed before the next `RiBegin` (O-11): equal images and results, no object left counted after a destroy, no interposition |
 | `PluginAbi_InstallList` | the two new header names are unique ignoring case and listed in `INSTALL_ARTIFACTS.md` |
-| `Shade_PackageConsumer` / `Shade_PackageConsumerFHS` (opt-in) | `DESTDIR` install (never `--prefix`, GitHub #23), the consumer built as C17 and C++20 from `tests/rslshade/consumer/`, loaded libraries asserted to come from the DESTDIR |
+| `Shade_PackageConsumer` / `Shade_PackageConsumerFHS` (opt-in, O-12) | `DESTDIR` install (never `--prefix`, GitHub #23), the consumer built as C17 and C++20 from `tests/rslshade/consumer/`, loaded libraries asserted to come from the DESTDIR |

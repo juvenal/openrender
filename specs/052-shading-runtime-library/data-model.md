@@ -26,6 +26,7 @@ that validate them and their states. Internal types are in *italics*.
   - `maxConcurrentEvaluations` is in 1..256;
   - every host function pointer is optional.
 - **State**: `Open` until `orRslsSessionDestroy`, then `Closed`. Children then fail with `OR_STATUS_BAD_ARGUMENT`, except their release functions. The memory is freed with the last child.
+- **Beside a renderer**: every session must be destroyed, with its last child released, before `RiBegin`, in every build (O-11). None exists between `RiBegin` and `RiEnd`.
 
 ### Host service table (`OrRslsHostServices`)
 
@@ -33,8 +34,8 @@ that validate them and their states. Internal types are in *italics*.
   - `getAttribute(user, scope, name, expected, OrRslsValue *out)`, where scope is attribute, option or renderer information;
   - `getMatrix(user, name, OrRslsMatrixAnswer *out)`, for named coordinate systems the library does not answer itself;
   - `resolveTexture(user, name, char *path, size_t capacity)`;
-  - `describeImage(user, name, OrRslsImageInfo *out)` and `readImage(user, name, void *dest, size_t rowStride)`, the memory texture route;
-  - reserved slots for rays (open item O-4).
+  - `describeImage(user, name, OrRslsImageInfo *out)` and `readImage(user, name, void *dest, size_t rowStride)`, the memory texture route (the whole level-0 image; `texture()` only, each name read once per session, O-3);
+  - reserved slots for rays, which must be NULL in 1.0 (O-4).
 - **Rules**:
   - an answer's pointers are valid until the evaluation call that asked returns;
   - a callback may be called from any thread that calls the library, at the same time from several threads;
@@ -146,7 +147,7 @@ Evaluation: Session x {Instance by role} x Scene? x Batch -> Outputs + Diagnosti
 | *`parseSloShaderBuffer`, `compileShaderFromBuffer`, the per-load JITDylib* | `sloLoader.cpp`, `llvmJit.{h,cpp}` (Shading) | new entries, E7; E5 lock on two reads |
 | *`ShadingSystem::adopt`* | `shadingSystem.{h,cpp}` (Shading) | new member, E8 |
 | *the `.rslo` parse lock* | `rslo.y` (Shading) | E2 |
-| *`globalArenaMutex()`, reference-counted `CArena::init`/`tini`* | `src/common/memory.{h,cpp}` (Infra) | E3 (open: O-2) |
+| *`globalArenaMutex()`, reference-counted `CArena::init`/`tini`* | `src/common/memory.{h,cpp}` (Infra) | E3 (approved, O-2) |
 | *`CTextureFileResolver::provideImage`, `buildSynthesizedPyramidFromMemory`* | `textureResolver.h`, `texture.cpp` (Texturing) | T1 |
 
 See [contracts/engine-changes.md](contracts/engine-changes.md).

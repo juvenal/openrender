@@ -1,10 +1,10 @@
 # Research: Shading Runtime Library (spec 052)
 
-**Date**: 2026-12-09. **Baseline**: master `737554f0` (the branch is 6 commits behind it at `978d8560`. Master added the #122 point-cloud fix in Texturing, the #226 archcheck change that reads `CMakeFiles/TargetDirectories.txt`, and a docs refresh. The maintainer merges master before implement Phase 0; this plan was read against `git show master:<path>` where it matters).
+**Date**: 2026-12-09; the maintainer's answers and the drift check folded in on 2026-12-10. **Baseline**: master `fc3977b0`. The branch is 20 commits behind it (merge base `c37040e2`); plan.md's "Drift from master" lists what those commits change. The maintainer merges master before implement Phase 0.
 
-**Method**: static reading of the worktree and of master. Plus one `nm` reading over the main checkout's macOS build of `libRSLRuntime.1.0.0.dylib`, dated 2026-12-03, not built at `737554f0`. No build or test was run for this stage. Every figure that needs a build is assigned to implement Phase 0 below, as spec 043's O-18 was.
+**Method**: static reading of the worktree and of master. Plus one `nm` reading over the main checkout's macOS build of `libRSLRuntime.1.0.0.dylib`, dated 2026-12-03, not built at the baseline. No build or test was run for this stage. Every figure that needs a build is assigned to implement Phase 0 below, as spec 043's O-18 was.
 
-Each item gives the **Decision**, the **Rationale** and the **Alternatives** considered. Items that need the maintainer are marked **(open: O-n)** and listed in plan.md.
+Each item gives the **Decision**, the **Rationale** and the **Alternatives** that were considered and rejected. The maintainer approved every recommendation on 2026-12-10 (O-1 to O-12, listed in plan.md); no item is open.
 
 ---
 
@@ -37,7 +37,7 @@ The class-name grep (`CAttributes|CXform|COptions|CTexture|TextureSystem|CDeclar
   - C prefix `orRsls` / `OrRsls` / `OR_RSLS_`;
   - C++ namespace `openrender::rsls`;
   - test directory `tests/rslshade/`, labels `rslshade` and `rslshade-package` (opt-in).
-- The name **`libRSLShade` is kept** **(open: O-8, confirm)**.
+- The names are confirmed (O-8).
 
 **Rationale.**
 - The family is `RSLCompile` (compile), `RSLRuntime` (engine), `RSLInfo` (inspection). "Shade" names what an editor does with the library.
@@ -126,8 +126,8 @@ Archcheck resolves each translation unit's includes with its own path (`flags.ma
    - When it answers, a new `buildSynthesizedPyramidFromMemory(const CImageInfo &, const void *pixels, ...)` builds the same `CSynthesizedPyramid` that `buildSynthesizedPyramid` builds after decoding a file: the same `adjustSize`, the same 2x2 reduction, the same periodic wrap. It is followed by the unchanged `readSynthesizedTexture<T>`.
    - The renderer's `CSearchPathResolver` does not override it, so its path is byte for byte today's.
    - **Proof of identity**: the same pixels given as a PNG file through the file route and as memory through the memory route give bit-identical lookups (`Shade_TextureMemoryParity`).
-   - **Shape of the callback (open: O-3)**: `describeImage(name) → width, height, channels, sample type (8-bit, 16-bit, float)`, then `readImage(name, rowStride, dest)` into a buffer the library owns. The engine builds the mip levels, so the editor never filters.
-   - The spec's wording is "raw tiles". A host that holds tiles copies them into the level-0 buffer. A tiled, already-mipmapped host source (one `CTileSource` per level) is a later MINOR step.
+   - **Shape of the callback (O-3)**: `describeImage(name) → width, height, channels, sample type (8-bit, 16-bit, float)`, then `readImage(name, rowStride, dest)` into a buffer the library owns. The engine builds the mip levels, so the editor never filters.
+   - The host gives the whole level-0 image. One that holds tiles copies them into the buffer. A tiled, already-mipmapped host source (one `CTileSource` per level) is a possible later MINOR step.
    - **Environments and shadow maps from memory** are `OR_STATUS_UNSUPPORTED` in 1.0. `textureLoadEnvironment` has no synthesized path. From a file they work through the file route.
    - **Name stability**: a texture name is loaded once per session (the texture system caches by name, as in a frame). To show changed pixels the editor uses a new name or a new session. This is documented and pinned by `Shade_TextureNameStable`.
 3. **Lifetime and threads.**
@@ -149,20 +149,20 @@ Archcheck resolves each translation unit's includes with its own path (`flags.ma
 
 | State | Kind | Risk for two sessions | Handling |
 |---|---|---|---|
-| `CShadingContext::s_defaultServices` | plain static pointer | read by `newState()` (`shading.cpp:1804`) and by every load- and bind-time lookup (`serviceLookup.cpp` `lookupVariable`/`lookupDSO`/`lookupGlobalID`/filters, `shaderBind.cpp:65` `bindCoordinateSystem`, `sloBackend.cpp:142`, `textureCalls.cpp:60,74`, `shaderPl.cpp`) | **E1**: a thread-scoped services override (below) |
+| `CShadingContext::s_defaultServices` | plain static pointer | read directly by `newState()` (`shading.cpp:1804`) and `getServices()` (`shading.h:771`), and through `defaultServices()` by every load- and bind-time lookup (`serviceLookup.cpp` `lookupVariable`/`lookupDSO`/`lookupGlobalID`/filters, `shaderBind.cpp:65` `bindCoordinateSystem`, `sloBackend.cpp:142`, `textureCalls.cpp:60,74`, `shaderPl.cpp`) | **E1**: a thread-scoped services override (below) |
 | a state's `services` | set at `newState()`, kept on the free list | a context reused across sessions keeps the first session's services | the library owns its `CShadingContext`s: one pool per session (R9) |
 | `.rslo` parser globals (`currentData`, `currentStringSlots`, `rsloLineno`, flex buffers) | process globals, not re-entrant | only the per-`ShadingSystem` `cacheMutex` serialises them | **E2**: a process-wide parse lock inside `parseShader` |
-| `globalArena` | one unsynchronised arena in `libRIBCommon` | the `.rslo` parse (both passes), `ShadingSystem::bind` step 7 (`initialise`, outside any lock), and texture synthesis under `texture.cpp`'s function-local `synthesisMutex()`. With two copies of `texture.cpp` there are **two** mutexes over the **one** arena. `RiBegin`/`RiEnd` call `globalArena.init()`/`tini()` | **E3**: an Infra arena lock and a reference-counted `init`/`tini` **(open: O-2)** |
+| `globalArena` | one unsynchronised arena in `libRIBCommon` | the `.rslo` parse (both passes), `ShadingSystem::bind` step 7 (`initialise`, outside any lock), and texture synthesis under `texture.cpp`'s function-local `synthesisMutex()`. With two copies of `texture.cpp` there are **two** mutexes over the **one** arena. `RiBegin`/`RiEnd` (`renderer.cpp:109/179`), the RIB writer, the preview and the data viewer call `globalArena.init()`/`tini()` unconditionally | **E3**: an Infra arena lock and a reference-counted `init`/`tini` (approved, O-2) |
 | JIT engine (`CLLVMJitEngine::getInstance()`, one `LLJIT`) | process singleton, caches keyed by bare shader name, never freed | same name, other bytes: stale code. The `<name>.shadeops` slot array is rebound on every load (one session overwrites another's DSO pointers). `lookupInitEntry`/`getCachedMetadata` read without the lock | **E4**: buffer loads into a JITDylib of their own (R8); E5: the two reads take the lock |
 | default irradiance sampler, default closure consumer, the five test observers, `ClosureFrame::fallback()` | process statics | not reached: the library offers no GI and no closures (FR-019), and installs no observer | none; documented |
 | `standardGlobals()` (`shaderNetwork.cpp:27`, `call_once` over the first caller's services) | process static | reached only by `runShaderNetwork`; networks are reserved (FR-019) | none in 1.0. The adapter's 29 globals equal `CDeclarations`' standard set (R7), so the table would be the same anyway. Recorded as a hazard for the MINOR step that adds networks |
-| warn-once flags (`serviceLookup.cpp:31-35`, `textureCalls.cpp:30-36`, `traceCalls.cpp:32`, `shading.cpp:1806,2014,2114,3350,3394`, ...) | process atomics | a "once" warning reaches the first session only | documented **(open: O-10)**; tests compare results across sessions, not warning counts |
+| warn-once flags (`serviceLookup.cpp:31-35`, `textureCalls.cpp:30-36`, `traceCalls.cpp:32`, `shading.cpp:1806,2014,2114,3350,3394`, ...) | process atomics | a "once" warning reaches the first session only | accepted and documented (O-10); tests compare results across sessions, not warning counts |
 | diagnostic sink | process sink plus `installThreadDiagnosticSink` (spec 043) | — | every `orRsls*` call installs the session's capture as the thread sink and restores the previous one (043's `SCompileScope`) |
 | shader backend, closure and Bxdf registries | process, mutex-guarded, immutable in practice | none | none |
 | `thread_local` init/JIT pointers (`sloBackend.cpp:55,149`, `shaderBind.cpp:36-41`, `rsloInit.cpp:103`, `rslOps.cpp`, `activeContext.cpp:4`) | per thread, set and cleared around each call | none | none |
-| `log_*` (`logging.hpp`), `getenv("ORENDER_INSTR_LEVEL")`, `getenv("OPENRENDER_DUMP_JIT_IR")` | process; write to stderr when the variable is set | FR-024 | R16 **(open: O-6)** |
+| `log_*` (`logging.hpp`), `getenv("ORENDER_INSTR_LEVEL")`, `getenv("OPENRENDER_DUMP_JIT_IR")` | process; write to stderr when the variable is set | FR-024 | R16 (O-6: documented developer switches) |
 
-**E1, the thread-scoped services override.** This is the one "small, image-neutral Shading change" the maintainer allowed, mirroring `installThreadDiagnosticSink`:
+**E1, the thread-scoped services override.** This is the "small, image-neutral Shading change" the maintainer allowed at clarify (O-2 adds the Infra change E3), mirroring `installThreadDiagnosticSink`:
 
 ```cpp
 // shading.h (CShadingContext, static)
@@ -170,8 +170,8 @@ static CRendererServices *installThreadServices(CRendererServices *svc); // retu
 static CRendererServices *defaultServices();   // thread override if set, else s_defaultServices
 ```
 
-- `newState()` reads `defaultServices()` in place of `s_defaultServices`.
-- Every other site already calls `defaultServices()`.
+- `newState()` and `getServices()` read `defaultServices()` in place of `s_defaultServices`.
+- Every other reader already calls `defaultServices()`.
 - The renderer never installs an override, so the accessor returns `s_defaultServices` and every image is unchanged.
 - The library installs its adapter around every load, bind and evaluation (RAII, restored on every exit). Each library context's states are therefore created with that session's services, and every load- and bind-time lookup asks that session.
 - Cost: one `thread_local` load per lookup.
@@ -223,16 +223,16 @@ static CRendererServices *defaultServices();   // thread override if set, else s
   - **Parsing.** The bitcode is parsed **once** from a `MemoryBufferRef`, for both the metadata and the module. Today's path route parses twice, and that stays.
   - **Version check.** The same format check runs.
   - **Own JITDylib.** The module goes into a **JITDylib of its own**, created per load with the process-symbol generator attached, so `op_*`/`rsl_*` resolve as today.
-  - **Entry points.** `<name>`, `<name>_init` and `<name>.shadeops` are looked up **in that JITDylib**. They are written into the returned `CShader` (`jitEntry`, `jitInitEntry`), and the slot array is bound with the session's `getDSO` (E1).
+  - **Entry points.** `<name>`, `<name>_init` and `<name>.shadeops` are looked up **in that JITDylib**. They are written into the returned shader's payload (`jitEntry`, `jitInitEntry`), and the slot array is bound with the session's `getDSO` (E1).
   - **No name-keyed cache.** None of the name-keyed caches is read or written.
-  - **Unload.** The handle removes the JITDylib (`ExecutionSession::removeJITDylib`, LLVM ≥ 13, so within the floor of 15).
+  - **Unload.** The handle removes the JITDylib (`ExecutionSession::removeJITDylib`, present in the LLVM 22 and 23 headers on the Mac; Phase 0 checks Linux's LLVM 18 and Phase 1 the floor of 15).
 
   Why this is safe:
   - Two loads of the same name, or the same bytes in two sessions, are separate modules with separate DSO slots.
   - Names are not rewritten, so the module and its metadata are untouched.
   - Memory is returned on unload, which bounds SC-007 for `.slo`.
 
-  **Phase 1 checks** that `sloBackend.cpp`'s `initialise`/`execute` read `desc->jitInitEntry`/`jitEntry` and never `lookupInitEntry(name)`. Gotcha 40 says the two pointers are written only in `sloLoader.cpp`. If a name lookup exists on the path, it is changed to read the description first, which is equal for the renderer.
+  `sloBackend.cpp` reads `jitEntry` and `jitInitEntry` from the payload (lines 93, 107, 155, 195, 205) and calls no by-name lookup; only `sloLoader.cpp:307` calls `lookupInitEntry`. A buffer-loaded shader therefore never runs a renderer-loaded init.
 
 - **E5.** `lookupInitEntry` and `getCachedMetadata` take `compileMutex_`. This is a data-race fix and image-neutral.
 
@@ -244,7 +244,7 @@ static CRendererServices *defaultServices();   // thread override if set, else s
 
 - **Format detection.** `#!version` → `.rslo`; the LLVM bitcode magic `BC\xC0\xDE` (or the wrapper magic `0x0B17C0DE`) → `.slo`; anything else is `OR_STATUS_BAD_ARGUMENT`. The caller may also state the format.
 
-- **Content key.** A loaded shader is identified by its handle. The library computes a 64-bit content hash (the FNV-1a-64 already in `common/giHash.h`), used only for the default instance key (R12) and diagnostics, never as a cache key across sessions.
+- **Content key.** A loaded shader is identified by its handle. The library computes a 64-bit content hash (the bytes folded with `openrender::sampling::detail::mix`, `common/sampling.h`), used only for the default instance key (R12) and diagnostics, never as a cache key across sessions.
 
 - **Binding without a file route: engine change E8.** `ShadingSystem::adopt(CShader *desc)` inserts a pre-loaded description into that system's cache, so `bind()` finds it and never reaches a backend's `load()`.
   - The library keeps **one `ShadingSystem` per loaded-shader handle**, with exactly one description. A `ShadingSystem` is a vector and a trie.
@@ -252,7 +252,7 @@ static CRendererServices *defaultServices();   // thread override if set, else s
   - The renderer never calls `adopt`.
 
 **Alternatives.**
-- A temporary file: FR-016 permits it only if a buffer route is impossible; the buffer route exists.
+- A temporary file: not needed, the buffer route exists.
 - Renaming the JIT symbols to unique names in one shared JITDylib: needs a rewrite of the metadata's name references and keeps every module forever.
 - One `ShadingSystem` per session with unique internal names: `shadername()` and diagnostics would see the internal name.
 
@@ -269,7 +269,7 @@ static CRendererServices *defaultServices();   // thread override if set, else s
 
 **Rationale.** Threading B as clarified. A context is the engine's per-thread unit (`CShadingContext(int thread)`), and its states keep the services they were made with, so contexts never cross sessions.
 
-## R10. Batch limits (measured at plan, as far as a static reading can)
+## R10. Batch limits (O-9, confirmed)
 
 **Measured by reading:**
 - The engine sizes every state's buffers from `services->maxGridSize()` and asserts `numVertices <= maxGridSize` in `shade()` (`shading.cpp:1130`).
@@ -316,7 +316,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 
 **Decision.** Handles are reference counted internally.
 - **Who holds what.** A loaded shader holds its session; an instance holds its loaded shader; a scene holds its light instances.
-- **Destroying the session.** `orRslsSessionDestroy` marks the session closed. Later calls on its children return `OR_STATUS_BAD_ARGUMENT` with a record ("session destroyed"), except the release functions, which free. Memory goes when the last handle is released. This is US5.3's "documented ownership rule".
+- **Destroying the session.** `orRslsSessionDestroy` marks the session closed. Later calls on its children return `OR_STATUS_BAD_ARGUMENT` with a record ("session destroyed"), except the release functions, which free. Memory goes when the last handle is released. This is US5.3's "documented ownership rule". A program that also renders must reach that point, session destroyed and every handle released, before `RiBegin` (O-11).
 - **No reuse of released handles.** A released handle is never reused for another object: handles are heap objects carrying a generation word checked on entry. A stale handle gives `OR_STATUS_BAD_ARGUMENT` while its memory is still held, and undefined behaviour after the final release. That is documented as for any C API, and the generation check catches most cases in tests.
 - **No pointer into caller memory** is kept past the call, except the host `user` context, whose lifetime the caller states (the session's).
 
@@ -326,8 +326,8 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 - **A preview scene.** It is a handle holding light instances, each with a transform (`from` at shutter open, an optional shutter-close key).
 - **Binding a light.** A light instance is bound like any instance, with role `LIGHT`, through `ShadingSystem::bind`, whose host `registerLight` adds it to the session's light list. `createCategories()` runs as in the renderer (gotcha 40, GitHub #199).
 - **Surface evaluation.** The surface's private `CAttributes` (a copy per evaluation slot) carries the scene's lights as its active lights, in the order they were added. `shade()` then runs them through `iterateLights` exactly as a render does (classic `illuminate`/`solar`).
-- **Running a light shader alone.** FR-020 asks for `L`, `Cl` and `Ol`, so the library runs an **internal probe surface** over a one-light scene. `probe/rsls_lightprobe.sl` is `illuminance(P) { ... }`, which stores the light's `Cl`, `Ol` and `-L` into output parameters; it is compiled at build time to `.rslo` and embedded in the library as bytes. **(open: O-5)**
-  - This keeps every light on the engine's own path (no reimplementation and no new Shading entry point), so it does not overlap 041's planned entry points beside `iterateLights`.
+- **Running a light shader alone.** FR-020 asks for `L`, `Cl` and `Ol`, so the library runs an **internal probe surface** over a one-light scene. `probe/rsls_lightprobe.sl` is `illuminance(P) { ... }`, which stores the light's `Cl`, `Ol` and `-L` into output parameters; it is compiled at build time to `.rslo` and embedded in the library as bytes (O-5).
+  - This keeps every light on the engine's own path (no reimplementation and no new Shading entry point), so it overlaps neither 041's service entries nor its refactor of `iterateLights`, which keeps the same statements.
   - The probe is compiled into the build directory of `src/libshader/shade/` and is not under `shaders/` or `tests/shaders/probes/`, so the 138-shader checks do not move.
   - When 041 lands, its adapter may replace the probe internally. That is an adapter change, not an API change.
 - **Ambient lights.** `illuminance` never runs an ambient light (one with neither `illuminate` nor `solar`, such as `ambientlight`). The probe therefore also writes `ambient()` into a fourth output, and a light evaluated alone reports `Cl` from that output, with `L` and `Ol` left at the engine's values (0 and 1). The guide states this per light kind.
@@ -359,19 +359,19 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 
   Each case gives a failure status, at least one record, nothing on stdout or stderr (the runner captures both), and a correct next call.
 
-## R16. Environment variables and the engine's own log (FR-024) **(open: O-6)**
+## R16. Environment variables and the engine's own log (FR-024, O-6)
 
 **Finding.** The library's own sources read no environment variable. Two engine sites on the facade's path can:
 - `CLLVMJitEngine`'s constructor reads `OPENRENDER_DUMP_JIT_IR`;
 - `logging.hpp`'s `log()` calls `orender_log_init()`, which reads `ORENDER_INSTR_LEVEL` and `ORENDER_INSTR_OUTPUT` once per process and, **only when the variable is set**, writes `log_error`/`log_info` lines to stderr. The sites are `llvmJit.cpp:64,102,146,154,213,227` and `shadingSystem.cpp:111` (step 3 of `ShadingSystem::bind`).
 
-**Recommendation.**
+**Decision.**
 - The library's new engine entries (E6, E7) report through `error()` (records), not `log_*`.
 - The library does reach `shadingSystem.cpp:111`: it is step 3 of `ShadingSystem::bind`, so every library bind goes through `log_info`, and the first one in a process runs `orender_log_init()`'s `getenv`.
-- The remaining engine switches (`bind`'s `log_info`, the LLJIT creation failure, `OPENRENDER_DUMP_JIT_IR`) stay as **documented process-level developer switches of the engine**: the engine reads them, not the library, and they print only when a developer sets the variable.
+- The remaining engine switches (`bind`'s `log_info`, the LLJIT creation failure, `OPENRENDER_DUMP_JIT_IR`) stay as **documented process-level developer switches of the engine**: the engine reads them, not the library, and they print only when a developer sets the variable. The guide lists both.
 - `Shade_NoEnvironment` checks the library's sources and a run with the variables unset.
 
-**Alternative.** Convert every `log_*` site in Shading to records. That changes the renderer's opt-in instrumentation output, which is outside 052.
+**Alternative, rejected.** Converting every `log_*` site in Shading to records would change the renderer's opt-in instrumentation output, which is outside 052.
 
 ## R17. Architecture (Principle VIII, FR-002)
 
@@ -380,7 +380,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 - Link edges are attributed to source files, and a definer in the same class or Infra satisfies a reference. A `src/ri/state/*.cpp` compiled again into `libRSLShade` is still GraphicsState, and its duplicate definitions merge into the same definer set, so they add no edge.
 - State and Texturing are already compiled into `ribRender`, `ribVector`, `ribOut`, `state_only_sources` and `texturing_only_sources`.
 - The facade's own sources (`src/libshader/shade/**`) are Shading. Their edges go to GraphicsState, Texturing, ShaderDSO and Infra, all of them allowed (`domain-rules.txt`: `Shading -> GraphicsState Texturing ShaderDSO`).
-- The private Texturing copy includes only Infra (`ri_config.h`, `map.h`), its own headers and the image libraries. No `orImageIO.h` is included without `HAVE_OIIO`.
+- The private Texturing copy includes only Infra (`ri_config.h`), its own headers and the image libraries. No `orImageIO.h` is included without `HAVE_OIIO`.
 
 **Decision.**
 - No `domain-map.txt` line.
@@ -400,15 +400,15 @@ A result is then a function of the inputs whatever the slot, the thread or the c
    - No exported name contains `CAttributes`, `CXform`, `CTextureSystem`, `CDeclarations` or `rslo`.
    - Mutations `export-extra`, `empty` and `leak-state` make it fail.
 2. **`Common_StateOwnership`** gains `libRSLShade_internal` in its image list. Its rule ("every owned symbol is defined only in `libRIBCommon`") then proves the private copies define none of `libRIBCommon`'s symbols (gotcha 22).
-3. **`Link_InfoRuntimeNotCoLinked` (open: O-1).** Its owners are the two images that define the `rslo*` parser globals (`OWNER_NAMES RSLRuntime RSLInfo`).
+3. **`Link_InfoRuntimeNotCoLinked` (O-1).** Its owners are the two images that define the `rslo*` parser globals (`OWNER_NAMES RSLRuntime RSLInfo`).
    - `libRSLShade` has `libRSLRuntime` in its NEEDED closure, so listing it as an **owner** would make pass 2 fail on the library itself.
-   - Recommendation: the library is a **checked image**, which it already is (pass 2 scans every image's closure), not an owner. A new mutation, a scratch program linking `libRSLShade` and `libRSLInfo`, must be caught.
-   - FR-003 and SC-008 say "in its owner list"; the plan proposes rewording them to "checked by it, with a mutation that links `libRSLShade` with `libRSLInfo`".
+   - The library is therefore a **checked image** (pass 2 scans every image's closure already), not an owner. A new case, a scratch program linking `libRSLShade` and `libRSLInfo`, must be caught (through the script's `EXTRA_DEPS` and `EXTRA_LINK_DIR` options, which exist for such runs). FR-003 and SC-008 say so.
 4. **`Link_ShadeCompileRuntime`** (FR-003, SC-008). A program links `libRSLCompile` and `libRSLShade` (and so `libRSLRuntime`). It compiles a shader in memory, loads and runs it, and asserts with `otool -L`/`readelf -d` that all three are loaded (043's `--as-needed` lesson: the program calls both APIs).
 5. **`Link_ShadeRendererCoLink`** (FR-034). A program links `libRIBRender` (the renderer, `ribRender` shared) and `libRSLShade`.
-   - It renders a small scene with `RiBegin`/`RiEnd` to a file display, then runs a library session, then renders again. The images equal a renderer-only run and the library results equal a library-only run.
+   - It runs, in this order: library session 1; a small render with `RiBegin`/`RiEnd` to a file display; library session 2; the render again. **Each library session is destroyed, with every handle released, before the `RiBegin` that follows it** (O-11). The two images equal a renderer-only run, and the two sessions' results equal a library-only run.
+   - After each destroy it checks that the object counters of `CStats` (attributes, transforms, shaders, instances, parameters, textures) are what they were before the session, so a destroyed session leaves nothing that the next `RiBegin` would reset.
    - It asserts that the renderer's references to `CAttributes::CAttributes()` and `CTextureSystem` bind inside `libRIBRender` (macOS `nm -m` "(from libRIBRender)" on the program; Linux `LD_DEBUG=bindings`), and that `libRSLShade` exports none of them (item 1).
-   - **The use is serial** **(open: O-11)**: a renderer session and library calls are not concurrent in 1.0, because the renderer's own RIB-side uses of `globalArena` stay unlocked (E3 covers only the Shading and Texturing users).
+   - **The use is serial, by whole sessions** (O-11): every library session must be destroyed before `RiBegin`, in every build. Two reasons: the renderer's own RIB-side uses of `globalArena` stay unlocked (E3 covers only the Shading and Texturing users), and `CStats::reset()` (`RiBegin`) and `CStats::check()` (`RiEnd`) count the whole process's live objects. The library cannot see `RiBegin` without linking the renderer, so it cannot detect a breach.
 6. **RTTI across the hidden boundary.**
    - The facade code uses no `dynamic_cast`/`typeid` on types whose typeinfo belongs to `libRSLRuntime`.
    - The engine's `dynamic_cast`s (`patternNodeOf`, `bxdfInstanceOf`) run on engine-made objects only.
@@ -417,7 +417,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 ## R19. The inertness oracle (FR-031, SC-009)
 
 **Decision.**
-- **What changes in the renderer's image.** The engine changes E1 to E8 and the Texturing change T1 touch code the renderer links, so the proof is a full one. The byte oracle of specs 054, 058 and 034 (`specs/054-shading-rate-all-hiders/tools/oracle.py`, 1038 scenes: every image, data file, hash and key) is run against the baseline `737554f0` on macOS and Linux.
+- **What changes in the renderer's image.** The engine changes E1 to E8 and the Texturing change T1 touch code the renderer links, so the proof is a full one. The byte oracle (`specs/060-shadow-consistency/tools/oracle.py`, the newest copy: every image, data file, hash and key; 1038 scenes when specs 034 and 058 counted them) is run against the synced baseline on macOS and Linux.
 - **Byte guards**: `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`.
 - **Suites**:
   - the determinism sweep at `-j2`, 1028 entries on macOS, Linux through the coordinator;
@@ -425,12 +425,12 @@ A result is then a function of the inputs whatever the slot, the thread or the c
   - `-L architecture`.
 - **When.** Twice: after Phase 1 (engine changes alone, before the library exists) and at the closing validation.
 - **Rules.** No reference re-captured, no threshold widened, no test disabled. A difference is a defect of the engine change, never a re-capture.
-- **Copying the tool.** The oracle tool is copied into `specs/052-shading-runtime-library/tools/` with its baseline records (no git call, FR-031).
+- **Copying the tool.** The oracle tool, its `excluded-scenes.txt` and its baseline records live in `specs/052-shading-runtime-library/` (`tools/`, `oracle/`; no git call, FR-031).
 
 ## R20. Linux validation
 
 **Decision.**
-- **Tree.** A per-spec tree `/home/juvenal/Projects/Development/CLI/openrender-052` on the Ubuntu 24.04 host (GCC 13, `-Werror`, LLVM 18), synced with a `tools/sync_linux.sh` copied from spec 043's that refuses any other target directory.
+- **Tree.** A per-spec tree `/home/juvenal/Projects/Development/CLI/openrender-052` on the Ubuntu 24.04 host (GCC 13, `-Werror`, LLVM 18), synced with a `tools/sync_linux.sh` copied from spec 060's that refuses any other target directory.
 - **How jobs run.** Over ssh, through the remote `cpujob` at `-j2` (two vCPUs). One chain at a time.
 - **What runs.**
   - Phase 0: the `nm` reading (R1), the oracle baseline, master's failing set.
@@ -438,7 +438,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
   - At the close: `-L rslshade`, `-L link`, `-L architecture`, `-L plugin_abi`, the everyday run, the sweep, the oracle, the no-JIT configuration (`-DOPENRENDER_ENABLE_JIT=OFF`) and `Shade_PackageConsumer`.
 - **Constraint.** The symbol mechanisms differ per platform (`exports.txt` versus the version script and `--exclude-libs`), so Phase 2 is validated on Linux before Phase 3 starts, as 043 did.
 
-## R21. Memory bound of the edit loop (SC-007) **(open: O-7)**
+## R21. Memory bound of the edit loop (SC-007, O-7)
 
 **Finding.** The bound cannot be measured before the library exists.
 - The `.rslo` route frees a description when its handle is released.
@@ -451,22 +451,11 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 
 ## R22. Overlap with spec 041 (light service)
 
-This section was written from 041's spec. 041's finished plan (staged in its worktree on 2026-12-09) adds detail: `setLightService`/`setLightFrame`, the `iterateLights` split into shared helpers, `CShader::lightVisibilityEvidence` recorded at load in `rslo.y` and `sloLoader.cpp`, `CShadedLight::cone`, a per-thread `CLightService` on `CHider`, and sampling sites `0xFF30`-`0xFF3F`. plan.md's "Overlap table against 041's finished plan" is the current table. Its spec adds:
-- `ILightService` in Shading, installed by a hider on the context it owns (the `IAreaLightSampler` pattern);
-- a new Shading file for light math;
-- new entry points **beside** `iterateLights`/`iterateBoundAreaLight`, which it does not change;
-- no `CRendererServices` member and no `kRendererServicesVersion` step.
+Checked against 041's plan as committed on its branch (`b91a5a69`). plan.md's "Overlap table against 041's plan" lists every shared file; the points that bear on 052's design are these.
 
-| Shared file or interface | 052's change | 041's change | Resolution |
-|---|---|---|---|
-| `src/libshader/shading/shading.h`, `shading.cpp` | E1: `installThreadServices`, `defaultServices()` reads the override, `newState()` uses the accessor | new light entry points and a service setter on `CShadingContext` | textual merge; disjoint functions |
-| `src/libshader/shading/serviceLookup.cpp` | none expected (it already calls `defaultServices()`); possibly a comment | may add lookups | textual |
-| `src/libshader/shading/CMakeLists.txt` | none for the library (it lives in its own directory); E6 and E7 are in existing files | new source file(s) | textual |
-| the light run path (`iterateLights`, `CShaderInstance::illuminate`, `CAttributes`' active-light list, `registerLight`) | **used, not changed** (R14) | used, not changed (041 FR-014) | none; if 041 later changes registration, only 052's adapter changes (FR-032a) |
-| `rendererServices.h`, `kRendererServicesVersion` | untouched (2.9.0) | untouched (2.9.0) | none |
-| `sloLoader.cpp`, `llvmJit.{h,cpp}` | E5, E7 | none expected | none |
-| `areaLightSampler.h` and its pattern | not used (area lights reserved) | model for `ILightService` | none |
-| `docs`: `DEVNOTES.md`, `DOMAIN_BOUNDARIES.md`, `NEWS.md`, `ChangeLog.md`, the CLAUDE.md draft, the site's reference index | rows and sections of its own | rows and sections of its own | whichever merges second resolves |
-| `tests/architecture/domain-map.txt` | **no change** (R17) | none expected (Shading files) | none |
+- **The service.** `CLightService`, a Shading class. Each hider owns one per thread and installs it on its context with `setLightService()`, next to the area-light sampler; the renderer core sets the frame's `LightFrame` with `setLightFrame()`. The library has no hider, so its contexts have neither, which 041 defines as today's behaviour. 041 adds no `CRendererServices` member and steps no version.
+- **The light run path.** 052 uses `iterateLights`, `CShaderInstance::illuminate`, `registerLight` and `CAttributes`' active-light list and changes none of them (R14). 041 **refactors `iterateLights`** into `beginLightRun`, `runClassicLight` and `endLightRun`, with the same statements in the same order, under its byte oracle; `iterateBoundAreaLight` and the rest are not edited. The probe and the preview scenes therefore run unchanged. If a later spec changes how a light is registered, only 052's adapter changes (FR-032a).
+- **The load-time evidence.** 041 adds `CShader::lightVisibilityEvidence`: for a `.rslo` from the function names resolved in `rslo.y`, for a `.slo` from a **new** field `SLOShaderInfo::declaresVisibilityBuiltin`, which the metadata reader fills for every module (the existing `declaresTimeBuiltin` stays false for a module that has the `timeglobals` node, so 041 does not use it). E6 shares the parse body and E7 shares the metadata-to-`CShader` step with the path routes, so buffer loads get it with no further edit.
+- **Sampling sites.** 041 reserves `0xFF30` to `0xFF3F`; 052 takes no site (R12).
 
 `SC-012` ("passes unchanged after 041 lands") is a property of the test (`Shade_Lights` compares the facade with the oracle over the same engine). It does not depend on 041 and runs on master as is.
