@@ -5,7 +5,7 @@ through), the BSDF table that evaluates and samples a tree, the `closuremode` op
 builds trees, and the `Bxdf` statement that binds a built-in material without a shader. Nothing in a scene that does not mention
 `closuremode` or `Bxdf` changes: every image, file and hash is byte-identical to the tree before the spec.
 
-User-facing text: `docs/site/content/manual/reference/closures.md`. Statements: `DEVNOTES_DETAILS/RIB_GUIDE.md`. Helpers:
+Statements: `DEVNOTES_DETAILS/RIB_GUIDE.md`. Helpers:
 `DEVNOTES_DETAILS/BINDINGS_GUIDE.md`. The contracts and the reasons behind each decision are in `specs/035-closure-tree-bsdf/`
 (`contracts/closure-abi.md`, `contracts/closuremode.md`, `contracts/bxdf.md`, `contracts/consumer-and-backend.md`, `research.md`).
 
