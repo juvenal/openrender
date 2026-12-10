@@ -105,7 +105,7 @@ the caller names the point on the light, with no intersection inside the service
 | `status`, `light`, `lightClass` | |
 | `origin`, `direction` | camera space; `direction` is a unit vector |
 | `lightPoint` | `OrLightPoint` |
-| `Le` | Area C++ kinds: radiance. Delta C++ kinds: intensity (W/sr) for a point or spot, irradiance-carrying for a distant light, per the convention table. `boundarea`: the shader's `Cl` with `Ps = P + direction` (unit distance), so it carries the emitter cosine (`GEOMETRY_IN_CONTRIBUTION`, as the photon pass, R10) |
+| `Le` | Area C++ kinds: radiance. Delta C++ kinds: intensity (W/sr) for a point or spot, irradiance-carrying for a distant light, per the convention table. `boundarea`: the shader's `Cl` with `Ps = P + direction` (unit distance), so it carries the emitter cosine (`GEOMETRY_IN_CONTRIBUTION`, as the photon pass, R9) |
 | `pdfPosition` | m⁻² (area), or `DELTA` for a point or spot |
 | `pdfDirection` | sr⁻¹, or `DELTA` for a distant light |
 | `positionMeasure`, `directionMeasure` | `AREA` or `DELTA`; `SOLID_ANGLE` or `DELTA` |
@@ -126,13 +126,13 @@ the caller names the point on the light, with no intersection inside the service
 
 | Field | Meaning |
 |---|---|
-| `lights`, `numLights` | the classic and bound light instances bound since the previous frame was rendered, in binding order (R7) |
+| `lights`, `numLights` | the classic and bound light instances bound since the previous frame ended, in binding order (R7) |
 | `worldMin`, `worldMax` | the world bound in camera space (the bound passed in, F7) |
 | `seamLights`, `numSeamLights` | from the seam provider; empty in production (R11) |
 | `frame`, `seed` | copies of the frame's `CSamplingConfig` (for the subpath keys) |
 
 The core builds it on the main thread in `renderFrame()` before the render threads start, sets it on every context with
-`setLightFrame()`, and releases it after the threads are joined. A context with none answers every emission query
+`setLightFrame()`, and releases it in `endFrame()`. A context with none answers every emission query
 `UNAVAILABLE`, and every direct query over the attributes' lights as usual (with no seam lights).
 
 ### `CLightService` (Shading, one per hider thread)
@@ -149,7 +149,8 @@ State:
 
 | Type | Field | Written by | Read by |
 |---|---|---|---|
-| `CShader` | `bool lightVisibilityEvidence` | `rslo.y` (function names), `sloLoader.cpp` (`declaresTimeBuiltin`) | the `classic` kind, the visibility rules |
+| `CShader` | `bool lightVisibilityEvidence` | `rslo.y` (function names), `sloLoader.cpp` (from `declaresVisibilityBuiltin`) | the `classic` kind, the visibility rules |
+| `SLOShaderInfo` | `bool declaresVisibilityBuiltin` | `llvmJitMetadata.cpp`, for every module | `sloLoader.cpp` |
 | `CShadedLight` | `bool cone` | every save site, fresh and recycled entries (R8) | the `classic` kind only |
 | `CShadingState` | `bool solarCone` | `SOLAR1`, `SOLAR2` and the JIT `jitSolar0Begin`/`jitSolarBegin` | the solar end sites |
 | `CShadingContext` | `lightServiceObject`, `lightFrameObject` (+ setters and getters) | `CHider`, the core | the service |
@@ -158,7 +159,8 @@ State:
 ## State transitions
 
 - **Frame.** `beginRenderer`: the mark is 0. `renderFrame`: the core builds `LightFrame`, sets it on the contexts, starts the
-  threads, joins them and clears it; `endFrame()` (every path, a refused frame's included) sets the mark to `allLights->numItems`.
+  threads and joins them; `endFrame()` (every path, a refused frame's included) releases it and sets the mark to
+  `allLights->numItems`.
 - **Classic adapter call** (inside one shading call): `beginLightRun` (save) → per light `runClassicLight` → read the entries →
   `LightRunScope::restore()`. The state after the call equals the state before it, byte for byte, for every field R8 lists.
 - **Bound-light call**: the same save and restore around one sample's 0-D run.

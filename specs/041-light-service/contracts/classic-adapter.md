@@ -2,7 +2,7 @@
 
 The files are `src/libshader/lights/classicLight.cpp` (the `classic` and `boundarea` tables) and `src/libshader/shading/shading.{h,cpp}`
 (the shared helpers and the two service entry points). Small edits touch `execute.cpp`, `shaderOpcodes.h`, `rslo.y`, `sloLoader.cpp` and
-`shader.h` (the evidence and the cone marker).
+`shader.h`, `sloMetadata.h` and `llvmJitMetadata.cpp` (the evidence and the cone marker).
 
 ## The shared helpers (a refactor of `iterateLights`; it computes the same thing)
 
@@ -76,12 +76,13 @@ across formats) and the format's own precision.
 - **`AMBIENT`.** `!(light->flags & SHADERFLAGS_NONAMBIENT)`: not run, `NO_SAMPLE`, `measure NONE`.
 - **Self-shadowing.** `CShader::lightVisibilityEvidence`:
   - `.rslo`: the loader resolved a function named `shadow`, `visibility`, `transmission` or `environment`;
-  - `.slo`: `SLOShaderInfo::declaresTimeBuiltin` (the module declares `op_shadow*`, `op_environment*`, `op_transmission*` or
-    `op_visibility*`).
+  - `.slo`: `SLOShaderInfo::declaresVisibilityBuiltin` (the module declares `op_shadow*`, `op_environment*`, `op_transmission*` or
+    `op_visibility*`), computed for every module. The existing `declaresTimeBuiltin` is not used: it stays false for a module that has
+    the `openrender.shader.timeglobals` node, that is, for a light that reads `time`.
 
-  Expected shipped set (pinned by `LightAdapter_SelfShadowingClassification`): `shadowspot`, `shadowarea`, `shadowpoint`,
-  `shadowdistant`, `rayarea`, `raypoint`, `raydistant`, `uberlight` and any other shipped light whose source calls one of the four.
-  The test lists the measured set, and a difference from FR-021's list is reported to the maintainer, not silently accepted.
+  The shipped set (FR-021, pinned by `LightAdapter_SelfShadowingClassification`): `shadowspot`, `shadowarea`, `shadowpoint`,
+  `shadowdistant`, `rayarea`, `raypoint`, `raydistant`, `uberlight`, `mtorDirectionalLight`, `quadlight` and `spherelight`. A
+  difference measured by the test is reported to the maintainer, not silently accepted.
 
 ## The cone marker
 

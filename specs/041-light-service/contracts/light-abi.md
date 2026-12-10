@@ -7,11 +7,11 @@ both C17 and C++20, like `bxdfAbi.h`), `lightAbi.hpp` (the C++ convenience heade
 ## Version
 
 ```c
-#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 0, 0)   /* starting version: plan.md Q1 (recommended 1.0.0, the Bxdf precedent) */
+#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 0, 0)   /* starts at 1.0.0, as the Bxdf table did */
 ```
 
 The version history table lives in the header comment and is the single source of the numbers. `DEVNOTES_DETAILS/LIGHT_SERVICE.md`
-and the site page quote it, and `LightService_DocPaths` compares them.
+quotes it, and `LightService_DocPaths` compares the two. No test reads the documentation site.
 
 | Version | Change |
 |---|---|

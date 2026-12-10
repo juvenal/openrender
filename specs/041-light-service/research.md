@@ -1,13 +1,13 @@
 # Research: Light Service (spec 041)
 
-**Date**: 2026-12-09. **Branch**: `041-light-service` at `6bf44991` (base `c37040e2`). **Baseline for the design**: `master` at
-`737554f0`. The six commits on master that are not on the branch (#122, #226, a docs refresh) touch `src/ri/texture/pointCloud.*`,
-`src/ri/core/map.h`, `tests/architecture/archcheck/includes.cpp` and `tests/unit/texture_tile/`. None of them is a file this spec edits
-(checked with `git diff --stat HEAD master`), so every line number below holds on both trees. Nothing was built or rendered for
-this stage: every finding comes from reading the source.
+**Date**: 2026-12-09, revised 2026-12-10 (plan approval and a drift check). **Branch**: `041-light-service` at `dc6e599b` (base
+`c37040e2`). **Baseline for the design**: `master` at `fc3977b0`. Of the twenty commits master has beyond the branch, the only edits
+under `src/` (outside its tests) are `src/ri/texture/pointCloud.*`, `src/ri/core/map.h` (GitHub #122) and a comment in
+`RSLCompile.h`. This spec edits none of them, so every source line number below holds on both trees. What master changed that this
+spec must follow is in plan.md, "Drift". Nothing was built or rendered for this stage: every finding comes from reading the source.
 
 Each item gives the decision, the evidence, and the alternatives that were rejected. "M" marks a fact measured or read in the source.
-"D" marks a design decision this plan takes, which the maintainer approves at the plan pause.
+"D" marks a design decision, approved by the maintainer on 2026-12-10 (plan.md, "Decisions approved at the plan pause").
 
 ---
 
@@ -91,10 +91,8 @@ which 041 does not add. Nothing in the C header names a C++ type.
 - *Leaving the classic adapter and the bound light out of the registry.* FR-022 and the spec's Key Entities make them built-in kinds,
   and D8 says built-ins register through the same tables.
 
-**Starting version: an open question (Q1 in plan.md).** The recommendation is **1.0.0**, the precedent of the Bxdf table: "new in the
-path-tracing milestone; it starts at 1.0.0", decided by the maintainer on 2026-11-23 (`bxdfAbi.h:20-21`, M). The hider and integrator
-tables started at 2.0.0 because a "1" (pre-versioning) existed before them. No light-kind table existed before, and classic light
-shaders are an RSL construct, not a version of this interface.
+**Starting version: 1.0.0** (decision 1), the precedent of the Bxdf table (`bxdfAbi.h:20-21`, M). No light-kind table existed before,
+and classic light shaders are an RSL construct, not a version of this interface.
 
 ## R3. The measures and conventions of the samples (FR-003, FR-004, FR-010, C-1)
 
@@ -155,9 +153,9 @@ The non-delta C++ kinds use radiance `Le = intensity * lightcolor` (W m^-2 sr^-1
   has radius `R_w` (half the diagonal of the world bound passed in, R7), and its centre is offset by `R_w` against the direction.
   `pdfPosition = 1 / (π R_w²)`.
 - **Cosine-hemisphere** and **uniform-hemisphere** directions for the emission of `rect`, `sphere` and `mesh` (cosine) and of
-  `boundarea` (uniform, R10).
+  `boundarea` (uniform, R9).
 
-Reused from `closures/bsdfMath.h` (M: lines 61, 76): `orthonormalBasis` and `sampleCosineHemisphere`. Nothing else is taken from it, and
+Reused from `closures/bsdfMath.h` (M: lines 54, 70): `orthonormalBasis` and `sampleCosineHemisphere`. Nothing else is taken from it, and
 `bsdfMath.h` is not edited (D19's library is not restructured).
 
 Computation is in `double` with a `float` result, as `bsdfMath.cpp` does it, so that `pdfDirect` reproduces `sampleDirect`'s density bit
@@ -197,10 +195,9 @@ public, so a consumer that loops over the lights itself (the strategy of §6.4 "
 
 **M (the sites in use):**
 - `sampling.h:616-627` lists `0xFF11` and `0xFF12` (`photon.cpp`) and `0xFF20` to `0xFF22` (spec 057), and reserves `0xFF23` to `0xFF2F`.
-- A grep of every worktree under `openrender-worktrees/` (041, 052, the docs and fix trees) and of master for `0xFF[0-9A-F]{2}` finds
-  only `0xFF00`, `0xFF01`, `0xFF02`, `0xFF11`, `0xFF12` and `0xFF20` to `0xFF2F`. `0xFF00` and `0xFF01` are a byte mask in
-  `fileResource.h` and the comment's "above 0xFF00". `0xFF02` was found only in spec docs, not as a site.
-- Spec 052's spec reserves no site (its plan is not written yet; see the overlap table in plan.md).
+- A grep of `src/` on master `fc3977b0` and in every worktree finds no value from `0xFF30` to `0xFF3F`: only `0xFF11`, `0xFF12` and
+  057's range as sites, plus the byte masks `0xFF00` and `0xFFFF`.
+- Spec 052's plan takes no site and leaves `0xFF30` to `0xFF3F` to this spec.
 
 **D.** This spec reserves `0xFF30` to `0xFF3F`. The block is 16-aligned, the next one after 057's, and touches no shader site: the
 compiler numbers shader sites from 0, and renderer sites sit above `0xFF00`.
@@ -250,7 +247,7 @@ the camera (`0xCA3E4A`) and cell (`0xCE11`) families. `pixelSampleIndex = -1` ma
 - `beginFrame()` runs at `RiWorldBegin` (`rendererContext.cpp:1181`).
 - `renderFrame()` runs at `RiWorldEnd` (`:1219`), after every light of the world block is bound.
 
-**D.** "Every light of the frame" means the lights bound since the previous frame was rendered:
+**D.** "Every light of the frame" means the lights bound since the previous frame ended (decision 5):
 - In `endFrame()`, which runs on every path including a frame refused or aborted by the transport pair check (gotcha 38, where
   `renderFrame()` returns at once), the core records `s_frameLightsMark = allLights->numItems`. It is 0 at `beginRenderer()`.
 - In `renderFrame()`, on the main thread, after the world block is read and before any render thread starts (where
@@ -258,10 +255,15 @@ the camera (`0xCA3E4A`) and cell (`0xCE11`) families. `pixelSampleIndex = -1` ma
 - `LightFrame` also carries:
   - the world bound in camera space (`worldMin`, `worldMax`, from the core's world bound): "the bound passed in", F7;
   - `numSeamLights` and `seamLights` (R11), empty in production.
-- It is set on every context with `setLightFrame()`, the way the closure frame is set, and cleared in `endFrame()`.
+- It is set on every context with `setLightFrame()`, the way the closure frame is set, and released in `endFrame()`.
 
-The set therefore contains a frame block's pre-world lights and the world block's lights, and never a light of an earlier frame.
-`LightService_FrameLights_MultiFrame` pins this: a two-frame RIB with different lights in each frame expects each frame's set exactly.
+The set therefore contains a frame block's pre-world lights and the world block's lights, and never a light bound before the previous
+`endFrame()`. `LightService_FrameLights_MultiFrame` pins this: a two-frame RIB with different lights in each frame expects each
+frame's set exactly.
+
+**A consequence of the definition (M).** `LightSource` is legal before the first `FrameBegin` (`VALID_ATTRIBUTE_BLOCKS` holds
+`RENDERMAN_BLOCK`, `ri.cpp:90`), and `attributeBegin()` copies the active-light list. Such a light stays active in every later frame.
+From the second frame on it is therefore eligible for direct queries and absent from the emission set.
 
 **Alternatives rejected:**
 - *All of `allLights`.* It breaks FR-008 in multi-frame RIBs.
@@ -295,14 +297,15 @@ The set therefore contains a frame block's pre-world lights and the world block'
 - `beginLightRun(lP, lN, lT, numVertices, tags, counts, varying)`, which returns a `LightRunScope` that records what it overwrote;
 - `runClassicLight(light, numVertices, varying)`, the five per-light lines.
 
-`iterateLights` calls them, and so does the adapter entry `serviceRunClassicLight`. It is a refactor: what `iterateLights` computes is
-unchanged (FR-014). The byte oracle and the existing suite guard it (R14).
+`iterateLights` calls them, and so does the adapter entry `serviceRunClassicLight`. It is a refactor (decision 8): the statements and
+their order stay, so what `iterateLights` computes is unchanged (FR-014). The byte oracle and the existing suite guard it (R14).
 
 Only the adapter calls `LightRunScope::restore()`. It puts back exactly what the run overwrote:
 - `Ps`, `Ns`, `costheta`, `lightingTags`, `lightsExecuted`, `lightCategory`;
 - `lights` and `freeLights`. The entries the adapter collected are read before the restore and live in the thread's arena until the
   shading call ends;
 - `lightSideN`, `currentShaderInstance`, `currentLightInstance`, `locals[ACCESSOR_LIGHTSOURCE]`;
+- the state's `tags` and published counts (a light runs with the state's tags, `execute.cpp:497`);
 - the L, Cl and Ol varyings (copied before the run).
 
 So a later `illuminance` in the same shading call (an atmosphere, gotcha 48) sees the lighting cache exactly as it was.
@@ -337,20 +340,26 @@ entry with one function, `readShadedLight()`, written from the documented layout
 - A `solar(axis, 0)` entry is `DeltaDirection`. An `illuminate` entry is `DeltaPosition`.
 
 **D. Self-shadowing (FR-014, FR-021).** A new field, `CShader::lightVisibilityEvidence` (a `bool`), is set at load:
-- **`.slo`**: the existing `SLOShaderInfo::declaresTimeBuiltin`. That flag records exactly "declares `op_shadow*`, `op_environment*`,
-  `op_transmission*` or `op_visibility*`" (`sloMetadata.h:57-61`, `timeGlobals.h:29`, M): the four builtins FR-014 names. No `.slo`
-  metadata or format change is needed.
+- **`.slo`**: a new field `SLOShaderInfo::declaresVisibilityBuiltin`, true when the module declares a function whose name begins with
+  `op_shadow`, `op_environment`, `op_transmission` or `op_visibility`: the four builtins FR-014 names. It is computed for **every**
+  module. The existing `declaresTimeBuiltin` looks for the same four names but cannot be used: the metadata reader fills it only in
+  the `else` branch, for a module **without** the node `openrender.shader.timeglobals` (`llvmJitMetadata.cpp:162-185`, M), so it stays
+  false for a light that reads `time` and calls `shadow()`. Its meaning is left alone (`sloTimeGlobals()` depends on it). No `.slo`
+  format change is needed: the declarations are already in the module.
 - **`.rslo`**: in `rslo.y`'s function resolution (`rslo.y:668-680`, M), a resolved name equal to `shadow`, `visibility`, `transmission`
   or `environment` sets `currentData.visibilityEvidence`, copied into the description next to `timeGlobals` (`rslo.y:2403`). All four
   are functions, never opcodes (M: `DEFSHORTFUNC` in `shaderFunctions.h:1972-1973, 2101-2102, 2247-2248` and `giFunctions.h:128-129`;
   none is a `DEFOPCODE`), so the functions branch sees every form, the four-point `shadow` included.
 
+**The shipped lights in the class (M, by reading the sources):** `shadowspot`, `shadowarea`, `shadowpoint`, `shadowdistant`, `rayarea`,
+`raypoint`, `raydistant`, `uberlight`, `mtorDirectionalLight` (`shadow`), `quadlight` and `spherelight` (`visibility`).
+
 Neither loader changes what it stores for anything else, so no compiled byte and no `sloinfo` record changes. The field is not part of
 the metadata API (`ShaderMetadata.h`).
 
 **Alternatives rejected:**
-- *A copy of the `iterateLights` prologue in the adapter.* It would drift. The advisor review flagged that the counts and the
-  `lightSideN` snapshot are easy to miss.
+- *A copy of the `iterateLights` prologue in the adapter.* It would drift: the published counts and the `lightSideN` snapshot are easy
+  to miss.
 - *A fresh shading state* (as `shadeVolumeSegments` makes). The light reads the receiver's varyings (P, N, s, t, I, ...), so a fresh
   state would have to copy every one of them to be bit-identical.
 - *A new `SHADERFLAGS_*` bit for self-shadowing.* `flags` is a published shader property, so a separate field is safer.
@@ -381,7 +390,14 @@ while `iterateBoundAreaLight` reads it at shutter open. `LightBound_MovingDefaul
 - they differ at a fraction above 0 by the closed-form motion of the space;
 - the test's header says it is expected to change when #294 is fixed.
 
-That fix is not here (FR-019; no `Closes #294`).
+That fix is not here (FR-019).
+
+**Emission of `boundarea`** (decision 3). The emitted value is the shader's `Cl` with the receiver at unit distance
+(`Ps = P + direction`), the photon pass's convention, so it carries the emitter cosine and the sample carries
+`GEOMETRY_IN_CONTRIBUTION`. The position is drawn by area and the direction uniformly on the hemisphere about the emitter's `N`.
+
+**Evaluating emission at a point** (decision 2). `pdfEmission` and `evalEmission` take an `OrLightPoint` record, the nine light-surface
+globals, for every kind. The sample returns one and a hit can fill one, so nothing is intersected inside the service.
 
 **D. `mesh`.** Its one parameter is an emitter-set identity: the identity of a bound light whose emitter set it samples, a
 `const CShaderGroupRefTarget *` passed through the seam (R11). It samples through the existing `IAreaLightSampler`, unchanged:
@@ -441,7 +457,7 @@ The provider is a process-wide pointer, like `setDefaultClosureConsumer`: a test
 in `renderFrame()` while it builds `LightFrame` (R7). An in-process test can then render a RIB scene whose receivers see C++ lights.
 A unit test with no renderer builds a `LightFrame` by hand and sets it on a context.
 
-**Seam lights are eligible at every reference point.** They have no attribute scope, no category and no `Illuminate` state, and come
+**Seam lights are eligible at every reference point** (decision 7). They have no attribute scope, no category and no `Illuminate` state, and come
 after the classic lights in the eligible order. This bypass of FR-008's scope rules is documented in the contract and in
 `LIGHT_SERVICE.md`.
 
@@ -466,15 +482,13 @@ Each eligible light carries a **class**: `DeltaPosition`, `DeltaDirection`, `Are
 
 **Default selection is uniform over the eligible lights whose class can give a sample**: every class except `Ambient`, `Cone` and
 `NotWired`. `pdfSelect = 1/m`, where m counts those lights, and `u.w` picks `floor(u.w * m)`, clamped. The others are listed with their
-class, are never selected, and are never returned as a zero sample (FR-016). A consumer that wants an ambient light's `Cl` calls the
-adapter's `classify` and reads it from there.
+class, are never selected, and are never returned as a zero sample (FR-016, decision 4). 041 has no entry point for an ambient
+light's `Cl`.
 
 A consumer may pass its own non-negative weights, one per eligible light. Selection then follows the normalised weights through a
 CDF, and `pdfSelect = w_i / Σw`. All-zero weights give `NO_SAMPLE` for every point.
 
-This reads FR-008's "uniform over the eligible set" as "over the eligible lights that can be sampled". The alternative, which selects
-an ambient light and returns nothing, wastes samples and gives the consumer no density to divide by. **It is listed as open question
-Q3 in plan.md, with this as the recommendation.**
+**Alternative rejected:** *selecting over every eligible light.* Selecting an ambient light returns no sample and no density.
 
 ## R13. Tests, labels, closed-form probes, thread identity and the sweep (FR-028, SC-001 to SC-010)
 
@@ -506,16 +520,21 @@ maps, never results in call order.
 reach a consumer of the service, because 041 has no RIB route and no consumer (FR-025, FR-027). A sweep entry would render exactly what
 the existing scenes render.
 
-The sweep's part is the inertness oracle: the **existing** sweep (1028 entries on this tree, `-j2`) must pass with the same entry list
-and results as the starting tree. The in-process thread-identity tests take the `determinism` label (they join the default set), and
-the default set's count in CLAUDE.md moves by their number (a proposed CLAUDE.md edit).
+The sweep's part is the inertness oracle: the **existing** sweep (1028 entries, `-j2`) must pass with the same entry list and results as
+the starting tree. The three in-process thread-identity tests take the `determinism` label, so the default set goes from 169 tests to
+172 (decision 6; a proposed CLAUDE.md edit). Both counts were read from a build tree configured on 2026-12-10 at master's level (M).
+
+**Scratch files.** Master's everyday test `TestTmp_NoRawTmp` (GitHub #56) fails on any test source under `tests/` that names
+`mkdtemp`, `mkstemp` or a `"/tmp` path. Every test of this spec uses `ScopedTempDir` (`tests/support/scopedTempDir.h`) or its own
+working directory in the build tree. The header is on master and not yet on the branch, so the branch must be brought up to date with
+master before Phase 1.
 
 ## R14. The inertness oracle (FR-026, SC-009, US7)
 
 **D.** Spec 058's oracle (`specs/058-camera-ray-type/tools/oracle.py`, itself a copy of 054's) is copied to
 `specs/041-light-service/tools/oracle.py` with `SPEC` pointed here. Its records go in `specs/041-light-service/oracle/`. The baseline is
-recorded on the starting tree **before the first source or test edit**: the branch tip, or 737554f0 if the maintainer merges master
-first, with the commit recorded in `base-macos.commit.txt`.
+recorded on the starting tree **before the first source or test edit**: the branch tip after the maintainer has brought it up to date
+with master (`fc3977b0` or later), with the commit recorded in `base-macos.commit.txt`.
 
 After the change, with no consumer:
 - every image, data file and hash of the oracle's 1038 scenes is identical;

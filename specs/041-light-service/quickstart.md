@@ -5,6 +5,9 @@ Every build and test goes through `~/.claude/bin/cpujob` (one machine-wide lock,
 
 ## 0. Before the first source or test edit (Phase 1)
 
+Precondition: the maintainer has brought the branch up to date with master (`fc3977b0` or later), because the tests include
+`tests/support/scopedTempDir.h`, which the branch does not have yet.
+
 ```bash
 cd /Volumes/Projects/Development/CLI/openrender-worktrees/041-light-service
 ~/.claude/bin/cpujob 041-base-build cmake --build build --config Release -j4
@@ -66,7 +69,8 @@ Expected:
 - the oracle reports 1038 of 1038 identical;
 - `-L architecture` passes with `tests/architecture/allowlist.txt` unchanged;
 - the full run has the starting tree's pass set plus the new tests, with no reference re-captured;
-- the sweep has the same entry list (1028) and is all green.
+- the sweep has the same entry list (1028) and is all green;
+- the default determinism set has 172 tests (169 plus the three `LightService_ThreadIdentity_*`).
 
 Also run, after Phase 4's refactor of `iterateLights` (the riskiest point for inertness): the oracle, `-L shading_parity`,
 `-L light_globals`, `-L volume`, `-L arealight` and `-L closuremode`.
@@ -75,8 +79,8 @@ Also run, after Phase 4's refactor of `iterateLights` (the riskiest point for in
 
 ```bash
 # from the worktree: sync the tracked files by checksum, no mtimes
-git ls-files > /tmp/041-files.txt   # use the scratchpad in practice
-rsync -rlpc --files-from=/tmp/041-files.txt ./ <linux-host>:~/Projects/Development/CLI/openrender-041/
+git ls-files > build/041-files.txt
+rsync -rlpc --files-from=build/041-files.txt ./ <linux-host>:~/Projects/Development/CLI/openrender-041/
 # compare a SHA-256 over the tracked files on both machines, remove the branch's deleted files by hand, then on the host:
 ~/.claude/bin/cpujob 041-linux-build cmake --build build --config Release -j2
 ~/.claude/bin/cpujob 041-linux-full  ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j2 --output-on-failure

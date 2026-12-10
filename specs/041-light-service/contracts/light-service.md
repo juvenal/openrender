@@ -118,7 +118,7 @@ The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the 
   bound since the previous frame ended.
 - **Other fields.** The world bound in camera space, the sampling `frame` and `seed`, and the seam lights from the provider (if one
   is set).
-- **Lifetime.** It is set on every context with `setLightFrame()` and cleared after the threads are joined. A frame refused or
+- **Lifetime.** It is set on every context with `setLightFrame()` and released in `endFrame()`. A frame refused or
   aborted by the transport pair check (gotcha 38) builds none.
 - **Preparation.** Each kind's `prepare(instance, host, frameView)` is called once per frame per context, lazily, on the first query.
 

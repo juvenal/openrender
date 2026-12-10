@@ -1,11 +1,14 @@
 # Contract: tests (FR-028, SC-001 to SC-010)
 
 All the new tests live in `tests/lights/`, with their own `CMakeLists.txt` added from `tests/CMakeLists.txt`. Every test carries the
-label `light_service` plus the labels named here. Two conventions follow spec 035 and 057:
+label `light_service` plus the labels named here. Three conventions apply, the first two from specs 035 and 057:
 - **Red first.** A test that cannot compile before its API exists lives in its own executable inside
   `if(OPENRENDER_041_RED_TESTS)` (default OFF), so it never breaks the build. Its red evidence is that target's build failure. The task
   that creates the API moves the test out of the block.
 - **Working directories.** Every test runs in `build/tests/lights/work/<name>`.
+- **Scratch files.** A test that needs a scratch directory uses `ScopedTempDir` (`tests/support/scopedTempDir.h`). No source under
+  `tests/lights/` names `mkdtemp`, `mkstemp` or a `"/tmp` path: the everyday test `TestTmp_NoRawTmp` (GitHub #56) fails on one. The
+  `light_service` label joins the label list of the opt-in `TestTmp_NoLeak` (`tests/CMakeLists.txt`).
 
 Test shaders (probe lights and surfaces) live in `tests/lights/shaders/`, never in `shaders/` or `tests/shaders/probes/`, so the
 138-shader checks do not move (spec 034 O-4's rule).
@@ -54,7 +57,7 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 | `LightAdapter_ClosuresGate` | under `closuremode closures` the adapter's light runs; the surface step's gate is untouched | US2-5, FR-017 |
 | `LightAdapter_StateRestored` | every field of `LightRunScope` byte-identical before and after a call; an atmosphere's `illuminance` after the call sees the same cache | R8 |
 | `LightAdapter_Classes` | `ambientlight` and `defaultlight` are `AMBIENT`; `solar()` and `solar(axis, 0.1)` probes are `CONE`; a two-construct probe returns count 2 in execution order; a loop probe returns one per execution; a fully culled construct leaves none; a light that never sets `Cl` gives `Cl` 0 and `Ol` 1 | FR-016 |
-| `LightAdapter_SelfShadowingClassification-{rslo,slo}` | the measured shipped set of lights with visibility evidence, listed in the test | FR-014, FR-021 |
+| `LightAdapter_SelfShadowingClassification-{rslo,slo}` | the shipped set of lights with visibility evidence (classic-adapter.md), listed in the test; a test light that reads the global `time` **and** calls `shadow()` is in the class in both formats (the `.slo` module has the time-globals node) | FR-014, FR-021 |
 | `LightAdapter_EmissionUnsupported` | every emission query on a classic light answers `UNSUPPORTED`, never a zero | US4-3 |
 | `LightBound_Irradiance_{quad,disk}-{rslo,slo}` per hider | the service's estimate on spec 057's quad and disk probes converges to the closed form and to `iterateBoundAreaLight`'s; the error falls at 16, 64 and 256 samples | SC-003, US3-1 |
 | `LightBound_Measure` | `measure AREA`, `pdf 1/totalArea`, `GEOMETRY_IN_CONTRIBUTION`, `pdfDirect` returns the same area density | US3-2, FR-020 |
@@ -67,7 +70,7 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 | `LightKind_{Point,Spot,Distant}_AgreesWithShipped` | the seam C++ kind against the adapter running the shipped shader with the same parameters, at the same points: equal within the measured float difference (printed) | SC-002 (cross-check) |
 | `LightVisibility_Exact_{occluder,clear}` per hider | an opaque flagged occluder blocks the C++ rect light's sample: `EXACT`, transmittance 0; the emitter of a `mesh`/`boundarea` light never blocks its own sample | US5-1 |
 | `LightVisibility_SelfShadowing` | `shadowspot`: `APPROXIMATE`, `valid false` against `EXACT`, `valid true` against `APPROXIMATE`, no probe traced (`traceRequestObserver` counts 0); `pointlight`: probed, `EXACT` | US5-2, US5-3 |
-| `LightService_ThreadIdentity_{reyes,zbuffer,raytrace}` (`light_service;determinism`) | the full recorded map (direct, visibility and emission, every kind) at `-t:1` equals `-t:4`, byte for byte, as maps keyed by (point key, light key, ordinal, k) | SC-006, US6 |
+| `LightService_ThreadIdentity_{reyes,zbuffer,raytrace}` (`light_service;determinism`) | the full recorded map (direct, visibility and emission, every kind) at `-t:1` equals `-t:4`, byte for byte, as maps keyed by (point key, light key, ordinal, k). These three take the default determinism set from 169 tests to 172 | SC-006, US6 |
 | `LightService_FrameLights_MultiFrame` | a two-frame RIB: each frame's emission set is exactly its own lights; a third case whose first frame is refused by the transport pair check (gotcha 38) and whose second frame renders: the second frame's set holds no light of the refused one | FR-008 |
 | `LightService_NoRibRoute` | no file under `src/ri/parse`, `src/ri/render`, `src/python` or `src/lua` names `setSeamLightProvider`; `LightSource "point"` still fails as `Failed to find shader` | FR-027 |
 
@@ -75,7 +78,7 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 
 | Test | Checks |
 |---|---|
-| `LightService_DocPaths` (`light_service`) | `LIGHT_SERVICE.md` quotes `OR_LIGHT_ABI_VERSION`, the version-history table and the measure table of light-service.md; `RENDER_ARCHITECTURE_REFERENCES.md` §4.3 and §13 name the guide; `CLOSURES.md`'s 041/042 lines read as settled (C-2) |
+| `LightService_DocPaths` (`light_service`) | `LIGHT_SERVICE.md` quotes `OR_LIGHT_ABI_VERSION`, the version-history table and the measure table of light-service.md; `RENDER_ARCHITECTURE_REFERENCES.md` §4.3 and §13 name the guide; `CLOSURES.md`'s 041/042 lines read as settled (C-2). It reads developer documents only, never `docs/site` |
 | the byte oracle (`specs/041-light-service/tools/oracle.py`) | 1038 scenes; images, files and hashes equal the starting tree's record (macOS and Linux) |
 | every pre-existing test | green with no reference re-captured and no threshold changed; `-L architecture` with no new allowlist line; the sweep's entry list and results unchanged |
 
