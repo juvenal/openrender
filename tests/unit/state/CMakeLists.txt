@@ -151,3 +151,26 @@ target_include_directories(test_state_vocabulary PRIVATE
 target_compile_features(test_state_vocabulary PRIVATE cxx_std_20)
 add_test(NAME State_VocabularyConsistency COMMAND test_state_vocabulary)
 set_tests_properties(State_VocabularyConsistency PROPERTIES LABELS "state" TIMEOUT 60)
+
+# GitHub #295: RiEnd releases the world's default surface before its end-of-session check. The test's own shader backend supplies the default
+# surface and its instance records whether the shading system still existed when it died. One session per process, so each case is its own test.
+add_executable(test_state_session_release test_session_release.cpp)
+target_link_libraries(test_state_session_release PRIVATE openrender_common_flags ribRender libshader_shading openrendercommon)
+target_include_directories(test_state_session_release PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/ri
+    ${CMAKE_SOURCE_DIR}/src/ri/parse
+    ${CMAKE_SOURCE_DIR}/src/ri/state
+    ${CMAKE_SOURCE_DIR}/src/ri/render
+    ${CMAKE_SOURCE_DIR}/src/libshader/shading
+    ${CMAKE_BINARY_DIR}
+)
+target_compile_features(test_state_session_release PRIVATE cxx_std_20)
+foreach(_case plain no_world two_frames user_surface bxdf)
+    add_test(NAME State_SessionRelease_${_case} COMMAND test_state_session_release ${_case})
+    set_tests_properties(State_SessionRelease_${_case} PROPERTIES
+        TIMEOUT 60
+        LABELS "state"
+        ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR}"
+    )
+endforeach()
