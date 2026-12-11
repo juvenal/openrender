@@ -86,6 +86,8 @@ set(light_sources
     ../lights/analyticLights.cpp
     ../lights/classicLight.cpp
     ../lights/lightRegistry.cpp
+    ../lights/lightSeam.cpp
+    ../lights/lightService.cpp
     ../lights/lightSampling.cpp
     ../lights/meshLight.cpp
 )

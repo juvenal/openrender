@@ -116,6 +116,7 @@ endfunction()
 # ---------------------------------------------------------------------------------------------------------------------------------
 
 lt_shader(lt_receiver)
+lt_shader(lt_time_disp)
 
 # The test-local shaders: one target the executables depend on
 get_property(LT_SHADER_OUTPUTS GLOBAL PROPERTY LT_SHADER_OUTPUTS)
@@ -178,3 +179,48 @@ endforeach()
 
 # LightKind_Params: light-abi.md rule 5 (unknown parameter, wrong type, wrong count, out of range) for the six analytic kinds
 light_test(LightKind_Params SOURCES test_kind_params.cpp TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading)
+
+# LightKind_Finite: light-abi.md rule 3 (no NaN or infinity) for the sphere's cone density at R / d down to 1e-12 and for a spot whose cone is wider than pi / 2.
+# Written red first (validation.md "Phase 5 opening"); the two fixes are in lightSampling.cpp and analyticLights.cpp, so it is registered unconditionally.
+light_test(LightKind_Finite SOURCES test_kind_finite.cpp TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading)
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 5 (US1 selection, US4 frame set, US6, US7, US8; FR-001, FR-008, FR-013, FR-023, FR-025, FR-027): the service core, the frame, the seam and the
+# installation. Registered with (compile-red: no CLightService, LightFrame or seam yet) until T066 moves them out of the guard. The SessionCounts
+# program uses none of the service API: it builds and passes on the starting tree, so it is registered unconditionally.
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+# the integrator doubles of tests/unit/registry (the pair check refuses "double-needs-missing"): compiled into the programs that render lt-frames-refused.rib
+set(LT_REGISTRY_DOUBLES ${CMAKE_SOURCE_DIR}/tests/unit/registry/integrator_doubles.cpp)
+
+light_executable(test_service_selection SOURCES test_service_selection.cpp)
+foreach(section Uniform Weights AllZero NeverAmbientOrCone)
+    light_ctest(LightService_Selection_${section} test_service_selection LABELS shading ARGS ${section})
+endforeach()
+
+light_test(LightService_Eligibility_NoState SOURCES test_service_eligibility_nostate.cpp LABELS shading)
+light_test(LightService_Purity SOURCES test_service_purity.cpp TIMEOUT 300 LABELS shading)
+
+light_executable(test_service_frame_lights SOURCES test_service_frame_lights.cpp ${LT_REGISTRY_DOUBLES})
+if(TARGET test_service_frame_lights)
+    target_include_directories(test_service_frame_lights PRIVATE ${CMAKE_SOURCE_DIR}/tests/unit/registry)
+endif()
+foreach(section MultiFrame SessionLight Fields)
+    light_ctest(LightService_FrameLights_${section} test_service_frame_lights TIMEOUT 300 LABELS shading ARGS ${section})
+endforeach()
+
+light_executable(test_service_session_counts SOURCES test_service_session_counts.cpp ${LT_REGISTRY_DOUBLES})
+target_include_directories(test_service_session_counts PRIVATE ${CMAKE_SOURCE_DIR}/tests/unit/registry)
+foreach(section frames nowend refused)
+    light_ctest(LightService_SessionCounts_${section} test_service_session_counts TIMEOUT 300 LABELS shading ARGS ${section})
+endforeach()
+
+light_test(LightService_NoRibRoute SOURCES test_service_no_rib_route.cpp LABELS shading)
+light_test(LightRegistry_Rsl2ServiceNotWired SOURCES test_light_rsl2_service.cpp LABELS shading)
+light_test(LightRegistry_TestKindSampled SOURCES test_light_testkind_service.cpp light_registry_testkind.cpp LABELS shading)
+
+# LightService_Reference_{cells,hits}: referenceFromState's P, Ns, cosAngle and shutter fractions (the Phase 5 review: it read Ps and the range-corrected time)
+light_executable(test_service_reference SOURCES test_service_reference.cpp)
+foreach(section cells hits)
+    light_ctest(LightService_Reference_${section} test_service_reference TIMEOUT 300 LABELS shading ARGS ${section})
+endforeach()

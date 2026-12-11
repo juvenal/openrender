@@ -265,7 +265,9 @@ namespace openrender::shading {
                 double falloff(double cosangle) const {
                     if (cosangle < std::cos((double)cone))
                         return 0.0;
-                    return std::pow(cosangle, (double)beta) * smoothstep(std::cos((double)cone), std::cos((double)cone - (double)delta), cosangle);
+                    // pow(negative, non-integer) is NaN: a cone wider than pi / 2 with a fractional beamdistribution has directions with a negative cosine, which light 0 (rule 3)
+                    const double f = std::pow(cosangle, (double)beta) * smoothstep(std::cos((double)cone), std::cos((double)cone - (double)delta), cosangle);
+                    return std::isfinite(f) ? f : 0.0;
                 }
         };
 
@@ -604,6 +606,10 @@ namespace openrender::shading {
                         double d0[3];
                         sub3(L.C, o, d0);
                         pdf = lm::sphereConePdf(L.R, len3(d0));
+                        if (!(pdf <= (double)FLT_MAX)) { // the cone is so narrow that its density overflows a float: no sample (rule 3)
+                            d = noSample(kClass);
+                            return;
+                        }
                     }
                     else {
                         bool ok;
@@ -632,7 +638,10 @@ namespace openrender::shading {
                     if (!L.insideOrOn(o)) {
                         double d0[3];
                         sub3(L.C, o, d0);
-                        pdf = (float)lm::sphereConePdf(L.R, len3(d0));
+                        const double p = lm::sphereConePdf(L.R, len3(d0));
+                        if (!(p <= (double)FLT_MAX))
+                            return; // as sampleDirect: no sample, measure NONE
+                        pdf = (float)p;
                         measure = OR_LIGHT_MEASURE_SOLID_ANGLE;
                         return;
                     }

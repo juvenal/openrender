@@ -28,6 +28,7 @@
 #define FRAME_H
 
 #include <atomic>
+#include <vector>
 
 #include "common/containers.h"
 #include "common/global.h"
@@ -139,6 +140,10 @@ class CRenderer {
         ////////////////////////////////////////////////////////////////////
         static CRendererContext *context;                                 // The renderer context (RenderMan Interface)
         static CArray<CShaderInstance *> *allLights;                      // An array of all allocated lights
+        // The frame's lights (spec 041, contracts/light-service.md "LightFrame"; rendererLightFrame.cpp). allLights owns every instance until endRenderer(): these keep no ownership.
+        static int frameLightsMark;                                       // allLights->numItems when the previous frame ended (every path); 0 at beginRenderer()
+        static std::vector<CShaderInstance *> frameActiveLights;          // The lights active at this frame's WorldBegin (raw, non-owning); cleared in beginRenderer() and endFrame()
+        static CAttributes *frameWorldAttributes;                         // The attributes at WorldBegin: a counted reference attached in beginFrame(), released in endFrame() (and endRenderer(), before the end-of-session check)
         static CTrie<CNamedCoordinateSystem *> *definedCoordinateSystems; // This holds the named coordinate systems defined for this context
         static openrender::shading::ShadingSystem *shadingSystem;         // The loaded shaders and how a name becomes one (they stick around for the entire rendering)
         static CTrie<CGlobalIdentifier *> *globalIdHash;                  // This holds global string to id mappings (light categories for example)

@@ -48,6 +48,11 @@
 #include "ri/texture/textureSystem.h"
 #include "shader.h"
 
+namespace openrender::shading {
+    class CLightService; // libshader/lights/lightService.h (spec 041)
+    struct LightFrame;   // libshader/lights/lightFrame.h
+} // namespace openrender::shading
+
 // Some forward definitions
 class CShaderInstance;
 class CVariable;
@@ -525,6 +530,14 @@ class CShadingContext final {
         // a bound light; nullptr (the default, and the imager's and every double's context) runs every light as a classic light.
         void setAreaLightSampler(openrender::shading::IAreaLightSampler *sampler) { areaLightSamplerObject = sampler; }
         openrender::shading::IAreaLightSampler *areaLightSampler() const { return areaLightSamplerObject; }
+
+        // ---- The light service (spec 041, contracts/light-service.md "Installation"): the service of the hider that owns this context (nullptr for a double's and the
+        // imager's), and the frame's lights the renderer core sets on every context between building them and joining the render threads (nullptr outside that window).
+        // Both are plain pointers: nothing is read, drawn or allocated until a consumer calls the service.
+        void setLightService(openrender::shading::CLightService *service) { lightServiceObject = service; }
+        openrender::shading::CLightService *lightService() const { return lightServiceObject; }
+        void setLightFrame(const openrender::shading::LightFrame *frame) { lightFrameObject = frame; }
+        const openrender::shading::LightFrame *lightFrame() const { return lightFrameObject; }
 
         void setIrradianceSampler(openrender::shading::IIrradianceSampler *sampler) { irradianceSamplerObject = sampler; }
         openrender::shading::IIrradianceSampler *irradianceSampler() const { return irradianceSamplerObject; }
@@ -1215,6 +1228,8 @@ class CShadingContext final {
         openrender::shading::IIlluminationHook *illuminationHookObject = nullptr; // See setIlluminationHook()
         openrender::shading::ITracer *tracerObject = nullptr;                     // See setTracer()
         openrender::shading::IAreaLightSampler *areaLightSamplerObject = nullptr;  // See setAreaLightSampler()
+        openrender::shading::CLightService *lightServiceObject = nullptr;          // See setLightService()
+        const openrender::shading::LightFrame *lightFrameObject = nullptr;         // See setLightFrame()
         openrender::shading::IClosureConsumer *closureConsumerObject = nullptr;    // See setClosureConsumer()
         const openrender::shading::ClosureFrame *closureFrameObject = nullptr;     // See setClosureFrame()
 

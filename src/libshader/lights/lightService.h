@@ -1,0 +1,123 @@
+/**
+ * Project: openRender
+ *
+ * File: lightService.h
+ *
+ * Description:
+ *   The light service (spec 041, contracts/light-service.md): one CLightService per hider thread, owned by CHider and installed on its context. Phase 5 is the core: the
+ *   reference batch, eligibility, selection, direct sampling and its density, and frame-wide emission, over the registered kinds and the frame's seam lights. The classic
+ *   and bound area kinds are Phases 8 and 10 (their entry points still answer UNSUPPORTED). The service draws, writes and allocates nothing until a consumer calls it,
+ *   keeps no counter and no global.
+ *
+ * Authors:
+ *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * Copyright (c) 2026, Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
+ *
+ * License: GNU Lesser General Public License (LGPL) 2.1
+ *
+ */
+#ifndef LIGHTSERVICE_H
+#define LIGHTSERVICE_H
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "lightFrame.h"
+
+class CShadingContext;
+
+namespace openrender::shading {
+
+    // An index into the per-call eligible list (a direct query) or into the frame's emission list (LightFrame::lights, then its seam lights); kind null is no light
+    struct OrLightHandle {
+            int index = -1;
+            const OrLightKindTable *kind = nullptr;
+    };
+
+    struct EligibleLight {
+            OrLightHandle handle;
+            uint64_t key;
+            uint8_t lightClass; // OrLightClass at the batch's first point
+            bool seam;
+            OrLightInstance *instance = nullptr; // the kind's instance: a seam light's own, null for an attributes light (its wrapper is Phase 8) and for the rsl2 slot
+    };
+
+    // The eligible lights of a batch in order: the current attributes' light sources, then the frame's seam lights; the ones that are not sampleable are listed too
+    struct EligibleLights {
+            std::vector<EligibleLight> lights;
+    };
+
+    // The answer of a direct query: per point numPoints, first[p] and count[p] into the entry arrays (one entry per point in this phase)
+    struct OrDirectAnswer {
+            int numPoints = 0;
+            std::vector<int> first, count;
+            std::vector<uint8_t> status, lightClass, measure;
+            std::vector<uint32_t> flags;
+            std::vector<OrLightHandle> light;
+            std::vector<float> wi, contribution, opacity, distance, pdf, pdfSelect;
+            std::vector<OrLightPoint> point;
+            std::vector<int> ordinal, category;
+            std::vector<float> nonDiffuse, nonSpecular;
+    };
+
+    struct OrEmissionAnswer {
+            int n = 0;
+            std::vector<uint8_t> status, positionMeasure, directionMeasure;
+            std::vector<uint32_t> flags;
+            std::vector<OrLightHandle> light;
+            std::vector<float> origin, direction, Le, pdfPosition, pdfDirection, pdfSelect;
+            std::vector<OrLightPoint> point;
+    };
+
+    // The caller's arrays, one entry per sample
+    struct OrEmissionPdfs {
+            float *pdfPosition, *pdfDirection;
+            uint8_t *positionMeasure, *directionMeasure, *status;
+    };
+
+    class CLightService {
+        public:
+            explicit CLightService(CShadingContext &owner) : owner_(owner) {}
+            CLightService(const CLightService &) = delete;
+            CLightService &operator=(const CLightService &) = delete;
+
+            // A reference batch from the current state: P and Ns are the state's P and N (VARIABLE_P and VARIABLE_N, set before any light runs), time is its shutter
+            // fractions (0..1; 0 for a state that has none) and cosAngle is cos(angle) for every point. nullopt when the context has no shading state (or none that holds
+            // attributes). P, Ns and time are the state's own arrays and stay valid until the shading call ends; cosAngle lives in the service and is overwritten by the
+            // next referenceFromState().
+            std::optional<OrLightRefBatch> referenceFromState(float angle, int category = 0);
+
+            EligibleLights eligibleLights(const OrLightRefBatch &ref);
+
+            // One light per point: u one number per point; weights one per eligible light (or null: uniform over the sampleable lights); light and pdfSelect one per point
+            void selectLight(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights, OrLightHandle *light, float *pdfSelect);
+
+            // One light at every point: u two numbers per point
+            OrDirectAnswer sampleLight(const OrLightRefBatch &ref, const EligibleLights &, OrLightHandle light, const float *u);
+
+            // selectLight(u[3p + 2]) then sampleLight(u[3p], u[3p + 1]) per point
+            OrDirectAnswer sampleDirect(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights = nullptr);
+
+            // The density sampleDirect would have drawn a given (light, point on it, wi) with; light, points and wi one per point. pdfSelect is the UNIFORM selection's
+            // (1 / the number of sampleable lights, 0 for a light that is not one): a consumer that passed weights to sampleDirect computes its own from them.
+            void pdfDirect(const OrLightRefBatch &ref, const EligibleLights &, const OrLightHandle *light, const OrLightPoint *points, const float *wi, float *pdf, uint8_t *measure,
+                           float *pdfSelect);
+
+            // Emission over the frame's lights (UNAVAILABLE with no LightFrame): u four numbers per sample, one time and one key per sample (the subpath roots)
+            OrEmissionAnswer sampleEmission(int n, const float *u, const float *time, const uint64_t *keys);
+            void pdfEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, OrEmissionPdfs *out);
+            void evalEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le, uint8_t *status);
+
+        private:
+            // "No state" (light-service.md): no shading state, or one whose attributes are null (shade() restores that on every exit)
+            bool noState() const;
+            CShadingContext &owner_;
+            std::vector<float> refCos_;  // the cone cosines of the last referenceFromState()
+            std::vector<float> refTime_; // the shutter-open fractions it hands out for a state that has none
+    };
+
+} // namespace openrender::shading
+
+#endif

@@ -114,8 +114,10 @@ namespace openrender::shading::lightmath {
     }
 
     double sphereConePdf(double R, double d) {
-        const double cosAlpha = std::sqrt(std::max(0.0, 1.0 - R * R / (d * d)));
-        return 1.0 / (2.0 * kPi * (1.0 - cosAlpha));
+        // 1 - cos a = sin^2 a / (1 + cos a) with sin^2 a = R^2 / d^2: the difference of two numbers close to 1 underflows to 0 below R / d of about 1e-8
+        const double s2 = std::min(1.0, R * R / (d * d));
+        const double cosAlpha = std::sqrt(1.0 - s2);
+        return (1.0 + cosAlpha) / (2.0 * kPi * s2);
     }
 
     void uniformSphere(double u1, double u2, double n[3]) {
@@ -131,8 +133,10 @@ namespace openrender::shading::lightmath {
         double axis[3], t[3], b[3];
         normalizeInto(toC, axis);
         bsdf::orthonormalBasis(axis, t, b);
-        const double cosAlpha = std::sqrt(std::max(0.0, 1.0 - R * R / (d * d)));
-        const double cosT = 1.0 - u1 * (1.0 - cosAlpha), sinT = std::sqrt(std::max(0.0, 1.0 - cosT * cosT)), phi = 2.0 * kPi * u2;
+        // 1 - cos t = u1 (1 - cos a) without the cancellation of 1 - cos a (see sphereConePdf), and sin^2 t = (1 - cos t)(1 + cos t)
+        const double s2 = std::min(1.0, R * R / (d * d));
+        const double cosAlpha = std::sqrt(1.0 - s2);
+        const double omc = u1 * (s2 / (1.0 + cosAlpha)), cosT = 1.0 - omc, sinT = std::sqrt(std::max(0.0, omc * (2.0 - omc))), phi = 2.0 * kPi * u2;
         double w[3];
         for (int i = 0; i < 3; ++i)
             w[i] = sinT * std::cos(phi) * t[i] + sinT * std::sin(phi) * b[i] + cosT * axis[i];

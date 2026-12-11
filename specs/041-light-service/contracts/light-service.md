@@ -47,8 +47,10 @@ class CLightService {
 public:
     explicit CLightService(CShadingContext &owner);
 
-    // A reference batch from the current state: P and N of every vertex (numVertices), cosAngle = cos(angle) as illuminance(P, N, angle),
-    // time = the shutter fractions, keys = the point keys. Call it inside a shading call; nullopt when the context has no shading state.
+    // A reference batch from the current state: P and N of every vertex (numVertices: VARIABLE_P and VARIABLE_N, the state's own arrays, set before
+    // any light runs), cosAngle = cos(angle) as illuminance(P, N, angle) (a buffer of the service, overwritten by the next referenceFromState()),
+    // time = the shutter fractions (0..1: ss->shutterFraction; 0 for a state that has none), keys = the point keys. Call it inside a shading call;
+    // nullopt when the context has no shading state.
     std::optional<OrLightRefBatch> referenceFromState(float angle, int category = 0);
 
     // The eligible lights (FR-008): the current attributes' lightSources in RIB order, filtered by category and the bound-light
@@ -65,7 +67,8 @@ public:
     // sampleDirect(ref, u) == selectLight(u[2]) then sampleLight(u[0], u[1]) per point (u: 3 numbers per point). Pure.
     OrDirectAnswer sampleDirect(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights = nullptr);
 
-    // The density sampleDirect would have drawn a given (light, point on it, wi) with, per point: pdf and measure (pdfSelect separately).
+    // The density sampleDirect would have drawn a given (light, point on it, wi) with, per point: pdf and measure (pdfSelect separately: it is the
+    // UNIFORM selection's, 1 / m for a sampleable light and 0 otherwise; a consumer that passed weights to sampleDirect computes its own from them).
     void pdfDirect(const OrLightRefBatch &ref, const EligibleLights &, const OrLightHandle *light, const OrLightPoint *points, const float *wi,
                    float *pdf, uint8_t *measure, float *pdfSelect);
 
@@ -80,6 +83,30 @@ public:
 };
 }
 ```
+
+### The types the API names (written by the Phase 5 tests, `serviceTestSupport.h`)
+
+```cpp
+namespace openrender::shading {
+struct OrLightHandle  { int index = -1; const OrLightKindTable *kind = nullptr; };   // index into the eligible list, or LightFrame::lights then the seam lights; kind null = no light
+struct EligibleLight  { OrLightHandle handle; uint64_t key; uint8_t lightClass; bool seam; };   // lightClass: OrLightClass of the batch's point 0 (a classic light's per-point classes: classic-adapter.md)
+struct EligibleLights { std::vector<EligibleLight> lights; };                     // in order: the attributes' lights, then the seam lights; the not-sampleable ones are listed too
+struct OrDirectAnswer {                                                           // SoA, indexable like OrDirectSamples; a test reads numPoints, first[p], count[p] and the entry arrays
+    int numPoints; /* per point: */ first, count; /* per entry: */ status, lightClass, measure, flags, light (OrLightHandle), wi, contribution, opacity, distance, pdf, pdfSelect, point, ordinal, category, nonDiffuse, nonSpecular;
+};
+struct OrEmissionAnswer { int n; status, positionMeasure, directionMeasure, flags, light, origin, direction, Le, pdfPosition, pdfDirection, pdfSelect, point; };   // per sample
+struct OrEmissionPdfs   { float *pdfPosition, *pdfDirection; uint8_t *positionMeasure, *directionMeasure, *status; };                                         // caller's arrays, one entry per sample
+struct LightFrame { const CShaderInstance *const *lights; int numLights; const CAttributes *worldAttributes; float worldMin[3], worldMax[3]; const SeamLight *seamLights; int numSeamLights; uint32_t frame, seed; };
+}
+```
+
+The arrays of an answer are indexed by entry (`first[p] + j`); how they are stored (the calling thread's arena, as the text above says, or vectors the answer owns) is the implementation's. Rules the Phase 5 tests pin beyond the text above:
+- `selectLight` with no sampleable light, or with every sampleable weight 0, returns `OrLightHandle{-1, nullptr}` and `pdfSelect` 0, and `sampleDirect` then answers `NO_SAMPLE` (measure `NONE`, pdf 0, zero contribution, `pdfSelect` 0).
+- `sampleLight` on a handle that is not sampleable (`AMBIENT`, `CONE`) answers a status other than `OK` and never calls the kind; on a seam light whose instance is null (the `rsl2` slot) it answers `NOT_WIRED` with the handle's own kind and substitutes no other.
+- With **no shading state** (`currentShadingState == nullptr` or its `currentAttributes == nullptr`) a direct query of a `classic` or `boundarea` light answers `UNAVAILABLE` (measure `NONE`, pdf 0, zero contribution) before the kind is called.
+- `sampleDirect`'s `u` is three numbers per point: `u[3p]` and `u[3p+1]` go to the chosen kind (as its two numbers), `u[3p+2]` selects; the chosen light's `pdfSelect` is its own field and `pdf` is the kind's own.
+- Selection by weights uses one weight per **eligible** light; a weight on a light that is not sampleable is ignored; the CDF runs over the sampleable lights in eligible order, `pdfSelect = w / sum w`.
+- The seam's lights reach a context only through `LightFrame::seamLights` (the core copies the provider's list into the frame when it builds it); the service reads nothing from the provider.
 
 The keyed helpers (`lightKeys.h`, header-inline, pure, `openrender::shading::lightkeys`) turn identities into the numbers the pure entries take
 (sampling-keys.md): `selectDraw(backend, point, j, n, depth)`, `lightDraw(backend, point, lightKey, j, n, depth)` and

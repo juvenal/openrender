@@ -63,6 +63,20 @@ def world(body, projection='Projection "orthographic"'):
     return "%s\nWorldBegin\n%sWorldEnd\n" % (projection, "".join("  " + l + "\n" if l else "\n" for l in body.splitlines()))
 
 
+def light(handle, intensity=1.0):
+    """One shipped point light with a string handle (an instance key of its own)."""
+    return 'LightSource "pointlight" "%s" "float intensity" [%s]\n' % (handle, number(intensity))
+
+
+def frame(number_, lights="", statements="", illuminate_off=(), world_head=""):
+    """One frame: FrameBegin, `statements` (Hider, Integrator ...), the camera, a world block holding `lights` and the receiver plane.
+    `illuminate_off` names session lights switched off before WorldBegin (Illuminate "<handle>" 0, which needs the handle of the statement)."""
+    off = "".join('Illuminate "%s" 0\n' % h for h in illuminate_off)
+    body = world_head + lights + receiver_plane()
+    return ("FrameBegin %d\n%s%sProjection \"orthographic\"\nWorldBegin\n%sWorldEnd\nFrameEnd\n"
+            % (number_, statements, off, "".join("  " + l + "\n" if l else "\n" for l in body.splitlines())))
+
+
 # ---- the scenes --------------------------------------------------------------------------------------------------------------
 
 def scene_receiver_plane():
@@ -70,8 +84,58 @@ def scene_receiver_plane():
         world(receiver_plane())
 
 
+def scene_frames_plain():
+    return header("lt-frames-plain", "two frames with no light: the receiver plane twice (LightService_Purity counts the preparations of a seam light)") + \
+        frame(1) + frame(2)
+
+
+def scene_frames_multi():
+    return header("lt-frames-multi", "two frames, one pointlight each (handles f1 and f2): each frame's emission set is its own light") + \
+        frame(1, light("f1")) + frame(2, light("f2", 2.0))
+
+
+def scene_frames_refused():
+    return header("lt-frames-refused", "frame 1 names an integrator whose pair check refuses it (a test double of tests/unit/registry) and holds the light f1; frame 2 renders with f2") + \
+        frame(1, light("f1"), 'Integrator "double-needs-missing"\n') + frame(2, light("f2", 2.0), 'Integrator "classic"\n')
+
+
+def scene_frames_session():
+    return header("lt-frames-session", "a light s0 before the first FrameBegin (a session light), then two frames with a light each (f1, f2)") + \
+        light("s0") + frame(1, light("f1")) + frame(2, light("f2", 2.0))
+
+
+def scene_frames_session_off():
+    return header("lt-frames-session-off", "as lt-frames-session, but Illuminate \"s0\" 0 before frame 2's WorldBegin") + \
+        light("s0") + frame(1, light("f1")) + frame(2, light("f2", 2.0), illuminate_off=("s0",))
+
+
+def scene_frames_attrs():
+    return header("lt-frames-attrs", "two frames, each with ShadingRate before WorldBegin (4 and 9) and a different one at the world's top level (16 and 25): the frame's world attributes hold the first") + \
+        frame(1, light("f1"), "ShadingRate 4\n", world_head="ShadingRate 16\n") + frame(2, light("f2", 2.0), "ShadingRate 9\n", world_head="ShadingRate 25\n")
+
+
+def scene_reference_motion():
+    return header("lt-reference-motion", "Shutter 2 6 and a plane that moves over it (MotionBegin [2 6]) with a displacement that reads time (so varying time is range-corrected to 2..6): the shading points carry shutter fractions between 0 and 1 (LightService_Reference)") + \
+        'Shutter 2 6\nProjection "orthographic"\nWorldBegin\n' + \
+        '  AttributeBegin\n    Color [0.25 0.5 0.75]\n    Displacement "lt_time_disp"\n    Bxdf "diffuse"\n    MotionBegin [2 6]\n      Translate 0 0 0\n      Translate 1 0 0\n    MotionEnd\n' + \
+        '    Polygon "P" [-2 -2 1  2 -2 1  2 2 1  -2 2 1]\n  AttributeEnd\nWorldEnd\n'
+
+
+def scene_frames_nowend():
+    return header("lt-frames-nowend", "a frame that opens its world block with one light and ends the session with no WorldEnd (the counts a session leaves)") + \
+        ('FrameBegin 1\nProjection "orthographic"\nWorldBegin\n  ' + light("f1"))
+
+
 SCENES = {
     "lt-receiver-plane.rib": scene_receiver_plane,
+    "lt-frames-plain.rib": scene_frames_plain,
+    "lt-frames-multi.rib": scene_frames_multi,
+    "lt-frames-refused.rib": scene_frames_refused,
+    "lt-frames-session.rib": scene_frames_session,
+    "lt-frames-session-off.rib": scene_frames_session_off,
+    "lt-frames-attrs.rib": scene_frames_attrs,
+    "lt-reference-motion.rib": scene_reference_motion,
+    "lt-frames-nowend.rib": scene_frames_nowend,
 }
 
 

@@ -97,6 +97,10 @@ typedef struct OrLightKindTable {
    - `pdf = 0` exactly when `measure` is `DELTA` or `NONE`, or when `status` is not `OK`.
    - Every `NO_SAMPLE` entry has a zero `contribution`.
    - No output is NaN or infinite, except `distance`, which is +∞ by convention for `DELTA_DIRECTION` and `INFINITE`.
+   - Two places where a finite answer needs a rule of its own (the Phase 4 review, `LightKind_Finite`): a `sphere` seen so far away that its cone density does not fit a float (`R/d` below about 1e-19, the pdf above `FLT_MAX`)
+     answers `NO_SAMPLE` (measure `NONE`, pdf 0, zero contribution), from `sampleDirect` and `pdfDirect` alike; the density itself is computed without the cancellation of `1 - cos a` (`(1 + cos a) / (2 pi sin^2 a)`),
+     so it is finite and within float rounding of the closed form down to `R/d` of 1e-12. A `spot` whose `coneangle` is above pi/2 and whose `beamdistribution` is not an integer has directions inside the cone with a negative
+     cosine, where `pow` is undefined: its falloff there is 0 (status `OK`, a zero contribution).
 4. **Unsupported is never zero.** A kind that cannot answer a query writes `OR_LIGHT_STATUS_UNSUPPORTED`. It never writes a zero sample that
    reads as "no light" (FR-016, US4-3). Two kinds do this:
    - `classic`: every emission entry;
