@@ -1,5 +1,7 @@
 # Developer Notes
 
+New to the project? [DEVELOPMENT_PROCESS.md](DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md) explains how a change reaches `master` and how versions are released.
+
 ## Project Status
 
 | Area | Status | Detail File |
@@ -271,6 +273,7 @@ defect with an empirical repro, not a code-reading-derived one").
 
 | File | Coverage |
 |------|----------|
+| [DEVELOPMENT_PROCESS.md](DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md) | Branches, test gates, nightly builds and releases, and how far their rollout has got |
 | [BUGS.md](DEVNOTES_DETAILS/BUGS.md) | Full open issues and resolved bugs with fix notes |
 | [RIB_GUIDE.md](DEVNOTES_DETAILS/RIB_GUIDE.md) | Standard RIB output, preamble headers, and `CRibGeometryContext` |
 | [RISPEC_GAPS.md](DEVNOTES_DETAILS/RISPEC_GAPS.md) | RenderMan Spec 3.2 compliance gaps |

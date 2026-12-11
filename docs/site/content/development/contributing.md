@@ -10,6 +10,7 @@ This site is built with Hugo from Markdown files in the openRender repository. C
 | Path | What it holds |
 |---|---|
 | `docs/site/content/` | The pages, one Markdown file each. `content/manual/reference/hiders.md` is served at `/manual/reference/hiders`. |
+| `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` | The text of [The development process](/development/process). Edit it there: the page is built from it. |
 | `docs/site/data/nav.yaml` | The sidebar: its groups, the order of the pages in them, the previous/next links and the title search. |
 | `docs/site/static/` | Images and other files served as they are, for example `static/images/` for a page's figures. |
 | `docs/site/themes/viewport/` | The theme. Its `README.md` documents the site settings and what a page may use. |
@@ -45,31 +46,10 @@ hugo --minify
 
 The validator reads every `href` and `src` in the built pages and reports each link to a page or file that does not exist, with the page it is on. It does not check anchors within a page, or external links.
 
-A push to `master` that changes `docs/site/` builds the site, runs the link validator and, when both pass, publishes it on GitHub Pages (`.github/workflows/deploy-site.yml`).
-
-## Tests that read the pages
-
-Two tests of the renderer's test suite read the documentation. Both run with `ctest` in a configured build directory.
-
-`AreaLight_DocPaths` (`tests/arealight/check_doc_paths.cmake`) reads every page under `docs/site/content/`, among other documents. On a page of this site it fails when:
-
-- a page says that `RiAreaLightSourceV` is the same as `RiLightSourceV`;
-- the RISpec table in `references/renderman-rispec.md` marks Area Light Sources as partial;
-- a page mentions `quadlight` or `spherelight` within about 250 characters of the words "area light" without saying, in the same passage, that those two shaders are deprecated;
-- no page under `manual/` documents `AreaLightSource` together with that deprecation.
-
-It needs no build. From the repository root (`ROOT` must be an absolute path):
-
-```
-cmake -DROOT="$PWD" -P tests/arealight/check_doc_paths.cmake
-```
-
-`PluginAbi_DocPaths` (`tests/plugins/checks/check_doc_paths.cmake`) reads `manual/reference/plugin-abi.md`, which must stay at that path. Every file path the page writes in backticks or links to must exist in the repository or among the installed headers, every interface version it states must equal the current version in that interface's header, and it must state the display and shadeop versions. Run it with:
-
-```
-ctest --test-dir build -R PluginAbi_DocPaths --output-on-failure
-```
+A push to `master` that changes `docs/site/` or one of the repository's files a page is built from builds the site, runs the link validator and, when both pass, publishes it on GitHub Pages (`.github/workflows/deploy-site.yml`).
 
 ## Pull requests
 
-Send changes as a pull request against `master`. Before you open it, build the site, run the link validator and, when you have touched a page the two tests read, run them too.
+Send changes as a pull request against `master`. Before you open it, build the site and run the link validator. [The development process](/development/process) describes what happens next.
+
+The renderer's tests never read the site, so a change to its pages can't break them. When a feature needs a check on its documentation, the check reads the developer documents in the repository instead.

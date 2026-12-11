@@ -9,6 +9,7 @@ aliases:
 Pages for people who build openRender from source or change it, and for people who write this documentation.
 
 - [Building from source](building/)
+- [The development process](process/)
 - [Contributing to the documentation](contributing/)
 - [Markdown guidelines](markdown-guidelines/)
 - [Release notes](releases/)
