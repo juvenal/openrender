@@ -52,6 +52,8 @@ typedef enum {
 #undef DEFLINKFUNC
 
 #include <math.h>
+#include <mutex>
+#include <stdio.h>
 #include <string.h>
 
 #include "common/global.h"
@@ -2154,18 +2156,32 @@ void	rsloerror(const char *s) {
 
 
 ///////////////////////////////////////////////////////////////////////
-// Function				:	parseShader
-// Description			:	Parse a shader
-// Return Value			:	Parsed shader if successful
+// Function				:	rsloParseMutex
+// Description			:	The parse lock (spec 052, E2). The parser's state is process-wide (flex and bison globals, currentData, the string
+//							slots), so two threads that load a shader at the same time corrupt each other. The renderer never does it
+//							(its one ShadingSystem serialises loads under its cache lock); the shading runtime library, with several
+//							sessions, does. The lock order is the cache lock of ShadingSystem, then this lock, then the arena lock
+//							(CArenaLockGuard).
+// Return Value			:	The mutex
 // Comments				:
-CShader	*parseShader(const char *shaderName,const char *name) {
+static std::mutex	&rsloParseMutex() {
+	static std::mutex	mutex;
+	return mutex;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShaderStream
+// Description			:	Parse a shader from an open stream (spec 052, E6: the one body of both entries)
+// Return Value			:	Parsed shader if successful; the stream is closed in every case
+// Comments				:	`name` is what the diagnostics call the shader (the path, or the logical name of a buffer). The two guards are
+//							declared before the first arenaBegin, outside its brace-matched scope, and held across both passes, so every
+//							return releases them. The parse allocates from globalArena in both passes, and with no renderer nobody else
+//							protects the arena.
+static CShader	*parseShaderStream(const char *shaderName,const char *name,FILE *fin) {
 	YY_BUFFER_STATE	oldState;
 
-	FILE	*fin;
-
-	fin						=	fopen(name,"r");
-
-	if (fin == NULL) return NULL;
+	std::lock_guard<std::mutex>	parseLock(rsloParseMutex());
+	CArenaLockGuard				arenaLock;
 
 	oldState				=	YY_CURRENT_BUFFER;
 	rslo_switch_to_buffer(rslo_create_buffer( fin, YY_BUF_SIZE ) );
@@ -2216,6 +2232,35 @@ CShader	*parseShader(const char *shaderName,const char *name) {
 		rslo_switch_to_buffer( oldState );
 		return cShader;
 	}
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShader
+// Description			:	Parse a shader file
+// Return Value			:	Parsed shader if successful
+// Comments				:
+CShader	*parseShader(const char *shaderName,const char *name) {
+	FILE	*fin	=	fopen(name,"r");
+
+	if (fin == NULL) return NULL;
+
+	return parseShaderStream(shaderName,name,fin);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShaderBuffer
+// Description			:	Parse a shader held in memory (spec 052, E6): the bytes of an .rslo file, under a logical name
+// Return Value			:	Parsed shader if successful
+// Comments				:	The bytes are read through fmemopen, so the two passes of the parser (the second one starts with fseek) see a
+//							stream as they do for a file; the caller keeps ownership of the bytes and they are not written
+CShader	*parseShaderBuffer(const char *logicalName,const void *bytes,size_t length) {
+	if (bytes == NULL || length == 0) return NULL;
+
+	FILE	*fin	=	fmemopen(const_cast<void *>(bytes),length,"r");
+
+	if (fin == NULL) return NULL;
+
+	return parseShaderStream(logicalName,logicalName,fin);
 }
 
 ///////////////////////////////////////////////////////////////////////

@@ -74,6 +74,12 @@ endif()
 add_custom_target(scene-interface-capture-baselines
     COMMENT "Capturing the spec 038 characterization references (an existing reference is never overwritten)")
 
+# Spec 052 (the shading runtime library): the same red-first convention. A new compiled test whose API does not exist yet, and a runtime-red
+# test, is registered inside `if(OPENRENDER_052_RED_TESTS)` in its suite's CMakeLists.txt; the option is ON only in a red-evidence configure (and
+# by hand), then back OFF. Each phase's green task removes the gating of its registrations; the option is deleted at the end of the spec (D1). It is
+# defined before the subdirectories because src/libshader/tests reads it too and is not below this directory.
+option(OPENRENDER_052_RED_TESTS "Register the spec 052 tests whose API does not exist yet (red first)" OFF)
+
 # Add test subdirectories
 add_subdirectory(framebuffer)
 add_subdirectory(imager)

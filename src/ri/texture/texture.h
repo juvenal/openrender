@@ -27,6 +27,8 @@
 #ifndef TEXTURE_H
 #define TEXTURE_H
 
+#include <atomic>
+
 #include "common/algebra.h"
 #include "common/containers.h"
 #include "common/global.h"
@@ -59,9 +61,13 @@ class CTextureInfoBase : public CFileResource {
 class CTexture : public CTextureInfoBase {
     public:
         CTexture(const char *name) : CTextureInfoBase(name) {
-            atomicIncrement(stats.numTextures);
-            if (stats.numTextures > stats.numPeakTextures)
-                stats.numPeakTextures = stats.numTextures;
+            // The peak is updated by every thread that makes a texture (several library sessions do, with no lock in common): a relaxed
+            // compare-exchange gives the same value the unsynchronised compare and store gave
+            const int count = atomicIncrement(stats.numTextures);
+            std::atomic_ref<int> peak(stats.numPeakTextures);
+            int seen = peak.load(std::memory_order_relaxed);
+            while (count > seen && !peak.compare_exchange_weak(seen, count, std::memory_order_relaxed)) {
+            }
         }
 
         virtual ~CTexture() {

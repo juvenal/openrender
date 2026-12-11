@@ -760,15 +760,24 @@ class CShadingContext final {
         // currentShadingState NULL (GitHub #59).
         static void setDefaultServices(CRendererServices *svc) { s_defaultServices = svc; }
 
-        // Returns the process-wide default services (for callers without an active context).
-        static CRendererServices *defaultServices() { return s_defaultServices; }
+        // Returns the default services (for callers without an active context): the calling thread's override when one is installed
+        // (installThreadServices, below), else the process-wide default.
+        static CRendererServices *defaultServices();
+
+        // Install `svc` as the services of THIS thread (spec 052, E1): newState(), getServices() and every load- or bind-time lookup
+        // of the engine (libshader::lookupVariable, lookupDSO, bindCoordinateSystem ...) read defaultServices(), so on this thread they
+        // reach `svc` and on every other thread nothing changes. Returns the thread's previous override (nullptr when it had none), so a
+        // caller restores it on every exit (an RAII guard, an exception included); nullptr removes the override and the process default
+        // is visible again on this thread. The shading runtime library installs its session's services around each call; the renderer
+        // never calls it, so its behaviour is unchanged. The setter above stays the process-wide one.
+        static CRendererServices *installThreadServices(CRendererServices *svc);
 
         // Returns services for the current state, falling back to the default singleton.
         // Called by rslBuiltins/rslOps so they do not depend on CRenderer directly.
         CRendererServices *getServices() const {
             if (currentShadingState && currentShadingState->services)
                 return currentShadingState->services;
-            return s_defaultServices;
+            return defaultServices();
         }
 
         // ---> Query wrappers (used by rslBuiltins / JIT runtime)

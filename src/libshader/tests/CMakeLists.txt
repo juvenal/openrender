@@ -743,3 +743,61 @@ if(OPENRENDER_HAVE_LLVM)
     set_tests_properties(Compiler_TimeGlobalsNode PROPERTIES TIMEOUT 120 LABELS "libshader;compiler;unit"
         ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;FIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/time_globals;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHADER_DIRS=${CMAKE_BINARY_DIR}/shaders:${OPENRENDER_PROBE_SHADER_DIR}")
 endif()
+
+# ---------------------------------------------------------------------------
+# Spec 052 (the shading runtime library), engine changes E2 to E7: the loader tests (label `libshader`). Red first (D1): they did not compile or
+# link before their change. Loader_ConcurrentParse was expected to pass on the starting tree (T033's exception); measured, it was red there
+# (9 of 9 runs: the parser's global state is corrupted); T051's TSan run with E2 removed is still recorded.
+#   Loader_ConcurrentParse     T033, E2/E5   two threads load the shipped .rslo set, and the JIT engine's lookups run during a compile
+#   Loader_BufferEqualsPath    T034, E6/E7   parseShaderBuffer / parseSloShaderBuffer equal the path routes (digest, then Ci/Oi on 256 points)
+#   Jit_BufferModules          T035, E4/E7   one logical name, two byte sets: two modules, own slots, own code (JIT builds)
+#   Jit_ReleaseModule          T036, E4      1,000 load/release cycles: no live module left, resident growth under 4 MB (JIT builds)
+# ---------------------------------------------------------------------------
+set(_052_loader_includes
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state
+    ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture
+    ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading
+    ${CMAKE_SOURCE_DIR}/tests/shading_contract ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR})
+set(_052_loader_libs openrender_common_flags libshader_shading openrendercommon Threads::Threads)
+if(OPENRENDER_HAVE_LLVM)
+    list(APPEND _052_loader_libs libRSLCompile) # loader_support.h compiles RSL source to .slo bytes through its memory entry
+endif()
+
+# T033: it uses neither State nor Texturing
+add_executable(test_loader_concurrent_parse test_loader_concurrent_parse.cpp)
+target_compile_features(test_loader_concurrent_parse PRIVATE cxx_std_20)
+target_include_directories(test_loader_concurrent_parse PRIVATE ${_052_loader_includes})
+target_link_libraries(test_loader_concurrent_parse PRIVATE ${_052_loader_libs})
+add_dependencies(test_loader_concurrent_parse openrender_shaders)
+add_test(NAME Loader_ConcurrentParse COMMAND test_loader_concurrent_parse ${CMAKE_BINARY_DIR}/shaders)
+set_tests_properties(Loader_ConcurrentParse PROPERTIES TIMEOUT 600 LABELS "libshader")
+
+if(TARGET state_only_sources)
+    # T034: the standalone harness of the shading contract builds attributes and a transform: the State-only sources
+    add_executable(test_loader_buffer_equals_path test_loader_buffer_equals_path.cpp)
+    target_compile_features(test_loader_buffer_equals_path PRIVATE cxx_std_20)
+    target_include_directories(test_loader_buffer_equals_path PRIVATE ${_052_loader_includes})
+    target_link_libraries(test_loader_buffer_equals_path PRIVATE ${_052_loader_libs} state_only_sources)
+    add_dependencies(test_loader_buffer_equals_path openrender_shaders)
+    add_test(NAME Loader_BufferEqualsPath COMMAND test_loader_buffer_equals_path ${CMAKE_BINARY_DIR}/shaders)
+    set_tests_properties(Loader_BufferEqualsPath PROPERTIES TIMEOUT 900 LABELS "libshader")
+endif()
+
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_jit_release_module test_jit_release_module.cpp)
+    target_compile_features(test_jit_release_module PRIVATE cxx_std_20)
+    target_include_directories(test_jit_release_module PRIVATE ${_052_loader_includes})
+    target_link_libraries(test_jit_release_module PRIVATE ${_052_loader_libs})
+    add_test(NAME Jit_ReleaseModule COMMAND test_jit_release_module)
+    set_tests_properties(Jit_ReleaseModule PROPERTIES TIMEOUT 900 LABELS "libshader")
+
+    if(TARGET state_only_sources AND TARGET plugin_shadeop_good)
+        add_executable(test_jit_buffer_modules test_jit_buffer_modules.cpp)
+        target_compile_features(test_jit_buffer_modules PRIVATE cxx_std_20)
+        target_include_directories(test_jit_buffer_modules PRIVATE ${_052_loader_includes})
+        target_link_libraries(test_jit_buffer_modules PRIVATE ${_052_loader_libs} state_only_sources)
+        add_dependencies(test_jit_buffer_modules plugin_shadeop_good)
+        add_test(NAME Jit_BufferModules COMMAND test_jit_buffer_modules $<TARGET_FILE_DIR:plugin_shadeop_good>)
+        set_tests_properties(Jit_BufferModules PROPERTIES TIMEOUT 300 LABELS "libshader")
+    endif()
+endif()

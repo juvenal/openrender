@@ -65,6 +65,19 @@ using namespace openrender::shading;
 // Default services pointer injected by src/ri/ at renderer startup.
 // nullptr until setDefaultServices() is called (standalone libshader mode).
 CRendererServices *CShadingContext::s_defaultServices = nullptr;
+
+// The services of this thread, when a caller installed its own (spec 052, E1); nullptr = the process default applies
+static thread_local CRendererServices *t_threadServices = nullptr;
+
+CRendererServices *CShadingContext::defaultServices() {
+    return t_threadServices != nullptr ? t_threadServices : s_defaultServices;
+}
+
+CRendererServices *CShadingContext::installThreadServices(CRendererServices *svc) {
+    CRendererServices *previous = t_threadServices;
+    t_threadServices = svc;
+    return previous;
+}
 openrender::shading::IIrradianceSampler *CShadingContext::s_defaultIrradianceSampler = nullptr;
 openrender::shading::IClosureConsumer *CShadingContext::s_defaultClosureConsumer = nullptr;
 
@@ -554,18 +567,21 @@ CShadingContext::~CShadingContext() {
 
     // Flush local counters to renderer stats (null in standalone libshader use)
     if (savedStats) {
-        savedStats->numIndirectDiffuseRays += numIndirectDiffuseRays;
-        savedStats->numIndirectDiffuseSamples += numIndirectDiffuseSamples;
-        savedStats->numOcclusionRays += numOcclusionRays;
-        savedStats->numOcclusionSamples += numOcclusionSamples;
-        savedStats->numIndirectDiffusePhotonmapLookups += numIndirectDiffusePhotonmapLookups;
-        savedStats->numShade += numShade;
-        savedStats->numSampled += numSampled;
-        savedStats->numShaded += numShaded;
-        savedStats->numTracedRays += numTracedRays;
-        savedStats->numReflectionRays += numReflectionRays;
-        savedStats->numTransmissionRays += numTransmissionRays;
-        savedStats->numGatherRays += numGatherRays;
+        // The contexts of several threads (or of several library sessions) flush into the one global CStats: atomic adds, as the counters' own
+        // other writers (atomicIncrement) are; the totals are what they were
+        auto flush = [](int &counter, int local) { std::atomic_ref<int>(counter).fetch_add(local, std::memory_order_relaxed); };
+        flush(savedStats->numIndirectDiffuseRays, numIndirectDiffuseRays);
+        flush(savedStats->numIndirectDiffuseSamples, numIndirectDiffuseSamples);
+        flush(savedStats->numOcclusionRays, numOcclusionRays);
+        flush(savedStats->numOcclusionSamples, numOcclusionSamples);
+        flush(savedStats->numIndirectDiffusePhotonmapLookups, numIndirectDiffusePhotonmapLookups);
+        flush(savedStats->numShade, numShade);
+        flush(savedStats->numSampled, numSampled);
+        flush(savedStats->numShaded, numShaded);
+        flush(savedStats->numTracedRays, numTracedRays);
+        flush(savedStats->numReflectionRays, numReflectionRays);
+        flush(savedStats->numTransmissionRays, numTransmissionRays);
+        flush(savedStats->numGatherRays, numGatherRays);
     }
 }
 
@@ -1801,7 +1817,7 @@ CShadingState *CShadingContext::newState() {
         // A state needs services with at least the built-in globals and a positive
         // grid size: the interpreter and the JIT index varying[VARIABLE_*] with no
         // bounds check (GitHub #59)
-        CRendererServices *svc = s_defaultServices;
+        CRendererServices *svc = defaultServices();
         if (svc == NULL) {
             static std::atomic<bool> s_warnedNoServices{false};
             if (!s_warnedNoServices.exchange(true))

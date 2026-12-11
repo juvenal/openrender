@@ -158,3 +158,12 @@ target_include_directories(test_thread_diagnostic_sink PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(test_thread_diagnostic_sink PRIVATE openrendercommon Threads::Threads)
 add_test(NAME Common_ThreadDiagnosticSink COMMAND test_thread_diagnostic_sink)
 set_tests_properties(Common_ThreadDiagnosticSink PROPERTIES TIMEOUT 60 LABELS "common;unit")
+
+# Spec 052 (T038, engine change E3): CArena::init()/tini() are reference counted and thread safe (it compiled on the starting tree and was red at
+# run time: init() was not counted).
+add_executable(test_common_arena_refcount test_common_arena_refcount.cpp)
+target_compile_features(test_common_arena_refcount PRIVATE cxx_std_20)
+target_include_directories(test_common_arena_refcount PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_common_arena_refcount PRIVATE openrendercommon Threads::Threads)
+add_test(NAME Common_ArenaRefcount COMMAND test_common_arena_refcount)
+set_tests_properties(Common_ArenaRefcount PROPERTIES TIMEOUT 120 LABELS "common;unit")

@@ -7,7 +7,7 @@
  * proves the shading library runs with no renderer behind it.
  *
  * Answers:
- *   maxGridSize                      64
+ *   maxGridSize                      64 (maxGridSizeValue; spec 052's grid tests raise it)
  *   numGlobalVariables/globalVariable the 29 built-in globals, built with parseVariable() from the
  *                                    declarations CRenderer::initDeclarations() registers (copied as text;
  *                                    ShadingContract_DoubleGlobalsMatchRenderer keeps the copy honest)
@@ -212,7 +212,8 @@ class CContractServices final : public CRendererServices {
         }
 
         // ---- CRendererServices: unchanged members ------------------------------------------------------
-        int maxGridSize() const override { return 64; }
+        int maxGridSizeValue = 64; // spec 052: a test that runs a 16 x 16 grid sets it before it builds its context
+        int maxGridSize() const override { return maxGridSizeValue; }
         int numGlobalVariables() const override {
             ++globalQueries;
             return (int)table.size();

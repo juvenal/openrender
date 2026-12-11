@@ -2,7 +2,7 @@
 # Spec 052 (tasks.md T021): sync the worktree (or the starting tree) to the Linux validation tree and verify it. Copied from spec 060's tool.
 #
 #   tools/sync_linux.sh --baseline <commit>       the starting tree: `git archive` of <commit> (REQUIRED, no default: no hash is written into this script),
-#                                                 without .specify/ and specs/052-shading-runtime-library, extracted over ${R}
+#                                                 without .specify/ (except .specify/memory, which tests/architecture/check_imageio_amendment.cmake reads) and specs/052-shading-runtime-library, extracted over ${R}
 #   tools/sync_linux.sh --tools                   only specs/052-shading-runtime-library/tools/oracle.py and oracle/excluded-scenes.txt, to the host tree
 #                                                 (the baseline export leaves the spec directory out and the byte oracle must run there)
 #   tools/sync_linux.sh --fetch <remote> <local>  copy one file of the host tree (a path relative to ${R}) to <local> on this machine
@@ -56,10 +56,10 @@ if [ "${1:-}" = "--baseline" ]; then
     fi
     check_disk
     ssh ${SSHO} "${H}" "mkdir -p '${R}'"
-    git -C "${WT}" archive --format=tar "${HASH}" -- . ":(exclude).specify" ":(exclude)${SPECDIR}" | ssh ${SSHO} "${H}" "tar -x -C '${R}'"
+    git -C "${WT}" archive --format=tar "${HASH}" -- . ":(exclude).specify/extensions" ":(exclude).specify/integrations" ":(exclude).specify/scripts" ":(exclude).specify/templates" ":(exclude).specify/workflows" ":(exclude).specify/.gitignore" ":(exclude).specify/extensions.yml" ":(exclude).specify/feature.json" ":(exclude).specify/init-options.json" ":(exclude).specify/integration.json" ":(exclude)${SPECDIR}" | ssh ${SSHO} "${H}" "tar -x -C '${R}'"
     # the manifest comes from the archive's own bytes, not from the working tree
     TMP="$(mktemp -d)"
-    git -C "${WT}" archive --format=tar "${HASH}" -- . ":(exclude).specify" ":(exclude)${SPECDIR}" | tar -x -C "${TMP}"
+    git -C "${WT}" archive --format=tar "${HASH}" -- . ":(exclude).specify/extensions" ":(exclude).specify/integrations" ":(exclude).specify/scripts" ":(exclude).specify/templates" ":(exclude).specify/workflows" ":(exclude).specify/.gitignore" ":(exclude).specify/extensions.yml" ":(exclude).specify/feature.json" ":(exclude).specify/init-options.json" ":(exclude).specify/integration.json" ":(exclude)${SPECDIR}" | tar -x -C "${TMP}"
     ( cd "${TMP}" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256 ) > "${SNAP}/manifest-base.sha256"
     rm -rf "${TMP}"
     rsync -c -e "${RSH}" "${SNAP}/manifest-base.sha256" "${H}:${R}/manifest.sha256"
