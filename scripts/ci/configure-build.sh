@@ -25,20 +25,20 @@ args=(
 if [ "$(uname -s)" = Darwin ]; then
     brew_prefix="$(brew --prefix)"
     export PATH="${brew_prefix}/opt/bison/bin:${brew_prefix}/opt/flex/bin:${PATH}"
-    llvm_config="${brew_prefix}/opt/llvm/bin/llvm-config"
-    args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3)
+    # setup-vcpkg.sh built the libraries already; CMakeLists.txt finds them through these variables.
+    export VCPKG_ROOT="${HOME}/.vcpkg" VCPKG_INSTALLED_DIR="${HOME}/.cache/vcpkg-installed"
+    args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DVCPKG_MANIFEST_INSTALL=OFF)
     cores="$(sysctl -n hw.ncpu)"
 else
-    llvm_config=/usr/lib/llvm-18/bin/llvm-config
+    args+=(-DLLVM_DIR="$(/usr/lib/llvm-18/bin/llvm-config --cmakedir)")
     cores="$(nproc)"
 fi
-# A missing LLVM would turn the JIT off quietly and drop its tests, so it is an error here.
-args+=(-DLLVM_DIR="$("${llvm_config}" --cmakedir)")
 
 ccache --zero-stats
-cmake "${args[@]}"
-if ! grep -q '^OPENRENDER_ENABLE_JIT:BOOL=ON$' build/CMakeCache.txt; then
-    echo "configure-build.sh: the JIT was turned off" >&2
+cmake "${args[@]}" | tee configure.log
+# A missing LLVM would turn the JIT off quietly and drop its tests, so it is an error here.
+if ! grep -q 'Found LLVM .* -- JIT shader path enabled' configure.log; then
+    echo "configure-build.sh: LLVM was not found, so the JIT is off" >&2
     exit 1
 fi
 cmake --build build --parallel "${cores}"

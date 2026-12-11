@@ -7,3 +7,4 @@ tests/rslcompile/check_doc_paths.cmake:list(FILTER _all_names EXCLUDE REGEX "^do
 tests/rslcompile/check_doc_paths.cmake:        if(_ref MATCHES "[ \t*?=<>|;,&(){}\\[]" OR _ref MATCHES "^(https?:|mailto:|/usr|/opt|/Users|/home|\\$|~|<prefix>|build|docs/site/|\\.\\.?/?$)" OR _ref STREQUAL "")
 tests/networks/check_doc_paths.cmake:        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")
 tests/closures/check_doc_paths.cmake:        if(_p MATCHES "[ *{}<>$|(),;=]" OR NOT _p MATCHES "^(src|tests|specs|docs|shaders|examples|DEVNOTES_DETAILS)/" OR _p MATCHES "^docs/site/")
+.github/workflows/test-suite.yml:            grep -v '^docs/site/' changed.txt > renderer.txt || true

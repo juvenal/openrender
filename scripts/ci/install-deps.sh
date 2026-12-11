@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Install what a GitHub-hosted runner needs to build and test openRender.
-# Ubuntu 24.04 is the supported Linux baseline; macOS uses Homebrew.
+# Ubuntu 24.04 is the supported Linux baseline; macOS takes the build tools from Homebrew
+# and the libraries from vcpkg (setup-vcpkg.sh).
 set -euo pipefail
 
 if [ "$(uname -s)" = Darwin ]; then
-    brew install ccache pkg-config libtiff libpng flex bison openexr llvm
+    brew install ccache pkg-config flex bison
     exit 0
 fi
 

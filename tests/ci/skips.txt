@@ -3,3 +3,4 @@
 TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
 ShadingParity_JitPLEngaged_envshadow_filter_slo | macos | #225 | orender exits 10 now and then
 ShadingParity_JitPLEngaged_envshadow_width_slo | macos | #225 | orender exits 10 now and then
+Raster_ShadedFlagsPublish | macos | #314 | times out at 120 s

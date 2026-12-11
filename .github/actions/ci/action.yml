@@ -20,12 +20,36 @@ runs:
       run: bash scripts/ci/install-deps.sh
 
     - name: Restore the compiler cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ccache
         key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}-${{ inputs.build-type }}-${{ github.sha }}
         restore-keys: |
           ccache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}-${{ inputs.build-type }}-
+
+    # macOS takes LLVM and the image libraries from vcpkg, at the version the shader references were
+    # made with. They are saved as soon as they are built, so a later failure does not lose them.
+    - name: Restore the macOS libraries
+      id: vcpkg
+      if: runner.os == 'macOS'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'CMake/vcpkg-triplets/*.cmake') }}
+
+    - name: Set up the macOS libraries
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        CACHED: ${{ steps.vcpkg.outputs.cache-hit }}
+      run: bash scripts/ci/setup-vcpkg.sh
+
+    - name: Save the macOS libraries
+      if: runner.os == 'macOS' && steps.vcpkg.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
     - name: Configure and build
       shell: bash
@@ -33,6 +57,13 @@ runs:
         COMPILER: ${{ inputs.compiler }}
         BUILD_TYPE: ${{ inputs.build-type }}
       run: bash scripts/ci/configure-build.sh
+
+    # Before the tests, so a failed test does not lose the cache.
+    - name: Save the compiler cache
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}-${{ inputs.build-type }}-${{ github.sha }}
 
     - name: Test
       shell: bash
