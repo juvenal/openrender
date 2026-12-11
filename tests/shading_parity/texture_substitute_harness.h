@@ -115,7 +115,11 @@ static SRunResult runSurface(CProbeContext *probe, CProgrammableShaderInstance *
     CMemPage *localMemory = NULL;
     memoryInit(localMemory);
     float **locals = surface->prepare(localMemory, ss->varying, ss->numVertices);
+    // The builtins take their scratch from the context's threadMemory and shade() rewinds it after the shader: do the same here
+    memBegin(probe->threadMemory);
     probe->execute(surface, locals);
+    memEnd(probe->threadMemory);
+    EXPECT_TRUE(probe->threadMemory->prev == nullptr); // back on the first page, which memoryTini asserts in a Debug build
 
     SRunResult r;
     for (int i = 0; i < kNumPoints; i++)

@@ -188,7 +188,11 @@ namespace {
                 CMemPage *localMemory = NULL;
                 memoryInit(localMemory);
                 float **locals = surface->prepare(localMemory, ss->varying, ss->numVertices);
+                // The builtins take their scratch from the context's threadMemory and shade() rewinds it after the shader: do the same here
+                memBegin(ctx->threadMemory);
                 ctx->execute(surface, locals);
+                memEnd(ctx->threadMemory);
+                CT_EXPECT(ctx->threadMemory->prev == nullptr); // back on the first page, which memoryTini asserts in a Debug build
                 SHarnessResult r;
                 for (int i = 0; i < 3; i++) {
                     r.ci.insert(r.ci.end(), ss->varying[VARIABLE_CI] + 3 * i, ss->varying[VARIABLE_CI] + 3 * i + 3);
