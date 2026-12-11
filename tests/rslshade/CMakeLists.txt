@@ -599,3 +599,18 @@ if(OPENRENDER_RSLSHADE_PACKAGE_TEST)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake)
 endif()
 
+
+# =====================================================================================================================================
+# Phase 12 (tasks T157 to T162): the documents. T157 was written first and seen red (T157a, validation.md section 30); T161 removed the gating: both are registered unconditionally.
+#   Shade_DocPaths            the guide (DEVNOTES_DETAILS/SHADING_LIBRARY.md) and the project documents agree with the header and the contract and say what the
+#                             contract says and nothing more (check_doc_paths.cmake); red until the documents exist
+#   Shade_DocPaths_Mutation   the check goes green on a scratch guide composed from the header and the contract and red, for its own reason, on each of 19 mutations
+#                             (run_doc_paths_mutation.cmake); it does not read the real guide, so it is green already
+# =====================================================================================================================================
+set(RSLS_DOC_ARGS -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DHEADER=${RSLS_PUBLIC_DIR}/RSLShade.h -DCONTRACTS=${CMAKE_SOURCE_DIR}/specs/052-shading-runtime-library/contracts)
+rsls_test(Shade_DocPaths LABELS "docs" TIMEOUT 120
+    COMMAND ${CMAKE_COMMAND} ${RSLS_DOC_ARGS} -DMODE=all -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+rsls_test(Shade_DocPaths_Mutation LABELS "docs" TIMEOUT 600
+    COMMAND ${CMAKE_COMMAND} ${RSLS_DOC_ARGS} -DCHECK=${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake -DWORK=${RSLS_WORK_ROOT}/Shade_DocPaths_Mutation/run
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_doc_paths_mutation.cmake)
+

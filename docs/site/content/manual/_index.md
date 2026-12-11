@@ -26,6 +26,7 @@ These pages explain openRender's non-standard and advanced features. They do not
 - [User Attributes And Options](/manual/reference/user-attributes-and-options)
 - [SL Functions](/manual/reference/sl-functions)
 - [Compiler library](/manual/reference/compiler-library)
+- [Shading library](/manual/reference/shading-library)
 {.index}
 
 ## Geometry, shading and lighting
