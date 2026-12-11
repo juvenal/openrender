@@ -188,6 +188,9 @@ class CContractServices final : public CRendererServices {
             setMessage(source, object, light, name, e);
         }
 
+        // Spec 052: answers a request itself (true) or leaves it to the table (false); default none, so every existing test is unchanged
+        std::function<bool(const openrender::shading::MatrixRequest &, openrender::shading::MatrixAnswer &)> matrixHook;
+
         SMatrixEntry &setMatrix(const char *name, ECoordinateSystem kind) {
             SMatrixEntry &e = matrices[name];
             e.kind = kind;
@@ -375,6 +378,11 @@ class CContractServices final : public CRendererServices {
             using namespace openrender::shading;
             calls.push_back("getMatrix");
             MatrixAnswer a;
+            // Spec 052: a test that answers some names itself (the instances' own "shader" and "light" spaces) gives the double a hook; null: none
+            if (matrixHook && matrixHook(r, a)) {
+                matrixCalls.push_back({r.name, r.object.ptr, r.shader.ptr, r.light.ptr, r.time, a.status});
+                return a;
+            }
             if (!matrixUnavailable) {
                 auto it = matrices.find(r.name);
                 // NoObject is decided by the kind of the name, as the header and the renderer decide it; the name "object"

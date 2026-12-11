@@ -349,3 +349,67 @@ target_include_directories(rslshade_test_retired PRIVATE ${RSLS_SOURCE_DIR} ${RS
 target_link_libraries(rslshade_test_retired PRIVATE libRSLShade_internal openrendercommon Threads::Threads ${CMAKE_DL_LIBS})
 add_dependencies(rslshade_test_retired rslshade_probes)
 rsls_test(Shade_RetiredAddressesBounded LABELS "us2;services" TIMEOUT 600 EXECUTABLE rslshade_test_retired ARGS --probes=${RSLS_PROBE_DIR})
+
+# =====================================================================================================================================
+# Phase 9 (tasks T125 to T132): lights, scenes and named outputs (US4). T125 to T128 were written first and seen red (validation.md section 24), and T131 removed the gating:
+# everything below is registered unconditionally. The test lights and surfaces (tests/rslshade/shaders/rsls_light_*,
+# rsls_lit_*, rsls_outputs) and the light probe (src/libshader/shade/probe/rsls_lightprobe.sl: the oracle loads it by path; the library embeds it, T130) are
+# compiled into the same directory as Phase 8's probes, which is outside the parity corpus.
+# =====================================================================================================================================
+set(RSLS_P9_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_light_point.sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_light_shadow.sl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_light_two.sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_attr.sl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_order.sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_diffuse.sl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_category.sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_count.sl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_lightsource.sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_lit_shadow.sl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_outputs.sl ${RSLS_SOURCE_DIR}/probe/rsls_lightprobe.sl)
+set(RSLS_P9_OUTPUTS "")
+foreach(_sl ${RSLS_P9_SOURCES})
+    get_filename_component(_sh ${_sl} NAME_WE)
+    add_custom_command(
+        OUTPUT ${RSLS_PROBE_DIR}/${_sh}.rslo
+        COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_PROBE_DIR}/${_sh}.rslo
+                -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        WORKING_DIRECTORY ${RSLS_PROBE_DIR} COMMENT "" VERBATIM)
+    list(APPEND RSLS_P9_OUTPUTS ${RSLS_PROBE_DIR}/${_sh}.rslo)
+    if(OPENRENDER_HAVE_LLVM AND NOT _sh STREQUAL "rsls_lightprobe")
+        add_custom_command(
+            OUTPUT ${RSLS_PROBE_DIR}/${_sh}.slo
+            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_PROBE_DIR}/${_sh}.slo
+                    -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -DJIT=ON -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            WORKING_DIRECTORY ${RSLS_PROBE_DIR} COMMENT "" VERBATIM)
+        list(APPEND RSLS_P9_OUTPUTS ${RSLS_PROBE_DIR}/${_sh}.slo)
+    endif()
+endforeach()
+add_custom_target(rslshade_light_shaders DEPENDS ${RSLS_P9_OUTPUTS})
+add_dependencies(rslshade_tests rslshade_light_shaders)
+
+# T126, T127: the lights, the scenes and the light parity, against the oracle's engine
+rsls_facade_executable(rslshade_test_lights test_lights.cpp)
+add_dependencies(rslshade_test_lights rslshade_light_shaders rslshade_engine_oracle)
+foreach(_pair "order:Shade_Lights_Order" "mixed:Shade_Lights_MixedFormats" "category:Shade_Lights_Category" "flags:Shade_Lights_NonDiffuseSpecular"
+              "ambient:Shade_Lights_Ambient" "none:Shade_NoLights" "alone:Shade_LightAlone" "errors:Shade_Scene_Refusals"
+              "concurrent:Shade_Scene_ConcurrentLight" "release:Shade_Scene_ReleaseWhileHeld" "lightsource:Shade_Lights_Lightsource"
+              "shadow:Shade_Lights_ShadowNoTracer" "flip:Shade_Phase9_NoUnsupported" "transform:Shade_Lights_Transform"
+              "twoblocks:Shade_LightAlone_TwoBlocks" "inuse:Shade_Scene_ChangeWhileInUse")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us4;lights" TIMEOUT 600 EXECUTABLE rslshade_test_lights
+        ARGS ${_mode} --probes=${RSLS_PROBE_DIR} --shipped=${RSLS_SHIPPED_SHADER_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/${_name})
+endforeach()
+rsls_test(Shade_EngineParity_Lights LABELS "us4;lights;parity" TIMEOUT 1800 EXECUTABLE rslshade_test_lights
+    ARGS parity --probes=${RSLS_PROBE_DIR} --shipped=${RSLS_SHIPPED_SHADER_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/Shade_EngineParity_Lights)
+
+# the named outputs
+rsls_facade_executable(rslshade_test_outputs test_outputs.cpp)
+add_dependencies(rslshade_test_outputs rslshade_light_shaders rslshade_engine_oracle)
+foreach(_pair "values:Shade_Outputs_Values" "untouched:Shade_Outputs_Untouched" "refused:Shade_Outputs_Refused" "buffers:Shade_Outputs_Buffers")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us4;outputs" TIMEOUT 600 EXECUTABLE rslshade_test_outputs
+        ARGS ${_mode} --probes=${RSLS_PROBE_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/${_name})
+endforeach()

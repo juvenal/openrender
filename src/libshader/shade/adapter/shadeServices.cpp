@@ -77,10 +77,12 @@ namespace openrender::rsls::detail {
             }
         }
 
-        // The instance a message source selects: the one bound to the evaluation's attributes. The library has no atmosphere, interior or exterior
-        // shader to bind and no light in an evaluation yet, so those answer "not found"
-        CShaderInstance *selectMessageInstance(openrender::shading::MessageSource source) {
+        // The instance a message source selects: the surface or the displacement bound to the evaluation's attributes, or, for the Light source, the light the
+        // loop is on (lightsource(), the engine's own handle). The library binds no atmosphere, interior or exterior shader, so those answer "not found"
+        CShaderInstance *selectMessageInstance(openrender::shading::MessageSource source, const openrender::shading::ShaderHandle &light) {
             using openrender::shading::MessageSource;
+            if (source == MessageSource::Light)
+                return light ? const_cast<CShaderInstance *>(static_cast<const CShaderInstance *>(light.ptr)) : nullptr; // the light the loop is on
             const SEvaluationMatrices *m = t_matrices;
             if (m == nullptr || m->attributes == nullptr)
                 return nullptr;
@@ -431,7 +433,7 @@ namespace openrender::rsls::detail {
         using namespace openrender::shading;
         MessageAnswer answer;
         answer.status = EQueryStatus::NotFound;
-        CShaderInstance *instance = selectMessageInstance(request.source);
+        CShaderInstance *instance = selectMessageInstance(request.source, request.light);
         if (instance == nullptr)
             return answer;
         EVariableType type = TYPE_FLOAT;
@@ -447,20 +449,41 @@ namespace openrender::rsls::detail {
             }
             bool unsafe = false;
             const bool storedIsString = type == TYPE_STRING;
-            switch (request.expected) {
-                case QueryType::String:
-                    unsafe = !storedIsString;
-                    break;
-                case QueryType::Triple:
-                    unsafe = storedIsString || numFloats > 3;
-                    break;
-                case QueryType::Matrix:
-                    unsafe = storedIsString || numFloats > 16;
-                    break;
-                case QueryType::Float:
-                default:
-                    unsafe = storedIsString;
-                    break;
+            if (request.source == MessageSource::Light) {
+                // lightsource(): RISpec 3.2 section 15.8, the parameter must have the destination's type (GitHub #115); a color, point, vector or normal is 3
+                // floats, a matrix 16, a float 1 (an array is none of them)
+                switch (request.expected) {
+                    case QueryType::String:
+                        unsafe = !storedIsString;
+                        break;
+                    case QueryType::Triple:
+                        unsafe = storedIsString || numFloats != 3;
+                        break;
+                    case QueryType::Matrix:
+                        unsafe = storedIsString || numFloats != 16;
+                        break;
+                    case QueryType::Float:
+                    default:
+                        unsafe = storedIsString || numFloats != 1;
+                        break;
+                }
+            }
+            else {
+                switch (request.expected) {
+                    case QueryType::String:
+                        unsafe = !storedIsString;
+                        break;
+                    case QueryType::Triple:
+                        unsafe = storedIsString || numFloats > 3;
+                        break;
+                    case QueryType::Matrix:
+                        unsafe = storedIsString || numFloats > 16;
+                        break;
+                    case QueryType::Float:
+                    default:
+                        unsafe = storedIsString;
+                        break;
+                }
             }
             if (unsafe) {
                 answer.status = EQueryStatus::TypeMismatch;
@@ -481,7 +504,7 @@ namespace openrender::rsls::detail {
         using namespace openrender::shading;
         ShaderNameAnswer answer;
         answer.status = EQueryStatus::NotFound;
-        CShaderInstance *instance = selectMessageInstance(request.source);
+        CShaderInstance *instance = selectMessageInstance(request.source, request.light);
         if (instance == nullptr)
             return answer;
         answer.status = EQueryStatus::Found;

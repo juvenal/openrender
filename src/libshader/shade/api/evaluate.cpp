@@ -121,6 +121,55 @@ namespace openrender::rsls::internal {
                 CShadingContext *context_ = nullptr;
         };
 
+        // A named output that passed the checks
+        struct SNamedOutput {
+                std::string name;
+                float *dest;
+                uint32_t channels;
+        };
+
+        // The values of a parameter of an instance bound as the surface, per point, from the shading state's locals (a uniform one is repeated for every point);
+        // false when the instance has no such parameter (or not with that many floats). The locals are read AFTER shade() has returned, which has rewound the
+        // thread's shaderStateMemory: they are still intact only because nothing allocates from that memory between the end of shade() and these reads (this
+        // function, the other reads of an evaluation and the memcpy of the outputs allocate nothing from it), and the slot stays ours until the call returns, so
+        // no other evaluation can reuse the context. A new allocation from the context between the two would overwrite them: keep these reads straight after shade()
+        bool readParameter(CShaderInstance *instance, CShadingState *ss, const std::string &name, int n, float *dest, uint32_t channels) {
+            CVariable *cv = nullptr;
+            int global = -1;
+            float scratch[64];
+            if (instance->getParameter(name.c_str(), scratch, &cv, &global) == FALSE || cv == nullptr || (uint32_t)cv->numFloats != channels)
+                return false;
+            const float *src = ss->locals[ACCESSOR_SURFACE][cv->entry];
+            const bool perPoint = cv->container != CONTAINER_UNIFORM && cv->container != CONTAINER_CONSTANT;
+            for (int i = 0; i < n; ++i)
+                for (uint32_t c = 0; c < channels; ++c)
+                    dest[(size_t)i * channels + c] = perPoint ? src[(size_t)i * channels + c] : src[c];
+            return true;
+        }
+
+        // Holds the evaluation over the lights it uses: while it lives no change of a light is made (SLightShare::uses), and each light stays alive
+        class CLightUse {
+            public:
+                CLightUse() = default;
+                ~CLightUse() {
+                    for (const std::shared_ptr<SLightShare> &l : lights_) {
+                        std::lock_guard<std::mutex> lock(l->m);
+                        --l->uses;
+                    }
+                }
+                void add(const std::shared_ptr<SLightShare> &l) {
+                    std::lock_guard<std::mutex> lock(l->m);
+                    ++l->uses;
+                    lights_.push_back(l);
+                }
+                const std::vector<std::shared_ptr<SLightShare>> &lights() const { return lights_; }
+                CLightUse(const CLightUse &) = delete;
+                CLightUse &operator=(const CLightUse &) = delete;
+
+            private:
+                std::vector<std::shared_ptr<SLightShare>> lights_;
+        };
+
         OrStatus refuse(CCallScope &scope, OrStatus status, const std::string &message) {
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_EVALUATE, "orRslsEvaluate: " + message);
             return status;
@@ -167,17 +216,24 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the evaluation, the batch and the outputs must each be given, with a structSize that holds structSize itself");
 
         // ---- what is evaluated ----
-        if (what.light != nullptr)
-            return refuse(scope, OR_STATUS_UNSUPPORTED, "evaluating a light is not available in this version of the library");
-        if (what.scene != nullptr)
-            return refuse(scope, OR_STATUS_UNSUPPORTED, "a scene of lights is not available in this version of the library");
-        if (what.surface == nullptr && what.displacement == nullptr)
-            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "neither a surface nor a displacement instance is given");
-        OrRslsInstance *surface = what.surface, *displacement = what.displacement;
+        OrRslsInstance *surface = what.surface, *displacement = what.displacement, *light = what.light;
+        const OrRslsScene *scene = what.scene;
+        if (surface == nullptr && displacement == nullptr && light == nullptr)
+            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "neither a surface, a displacement nor a light instance is given");
         if (surface != nullptr && (!isInstance(surface) || surface->shader->session != s || surface->role != OR_RSLS_ROLE_SURFACE))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the surface is not a surface instance of this session");
         if (displacement != nullptr && (!isInstance(displacement) || displacement->shader->session != s || displacement->role != OR_RSLS_ROLE_DISPLACEMENT))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the displacement is not a displacement instance of this session");
+        if (light != nullptr) {
+            if (!isInstance(light) || light->shader->session != s || light->role != OR_RSLS_ROLE_LIGHT || !light->share)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the light is not a light instance of this session");
+            if (surface != nullptr || displacement != nullptr)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, "a light is evaluated alone: it is exclusive with a surface and a displacement");
+            if (scene != nullptr)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, "a light is evaluated alone: it takes no scene");
+        }
+        if (scene != nullptr && (!isScene(scene) || scene->session != s))
+            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the scene is not a scene of this session");
 
         // ---- the batch ----
         SBatchView view;
@@ -186,18 +242,49 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, why);
 
         // ---- the outputs ----
-        if (outputs.numExtra != 0 || outputs.extra != nullptr)
-            return refuse(scope, OR_STATUS_UNSUPPORTED, "named output parameters are not read in this version of the library");
-        if (outputs.L != nullptr || outputs.Cl != nullptr || outputs.Ol != nullptr)
-            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "L, Cl and Ol are the outputs of a light evaluation");
+        if (outputs.numExtra != 0 && outputs.extra == nullptr)
+            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "numExtra is " + std::to_string(outputs.numExtra) + " and extra is NULL");
+        const bool wantsLight = outputs.L != nullptr || outputs.Cl != nullptr || outputs.Ol != nullptr;
+        if (wantsLight && light == nullptr)
+            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "L, Cl and Ol are the outputs of a light evaluation, and no light instance is given");
         const bool wantsSurface = surface != nullptr && (outputs.Ci != nullptr || outputs.Oi != nullptr);
         const bool wantsDisplaced = outputs.P != nullptr || outputs.N != nullptr;
-        if ((surface != nullptr && !wantsSurface && !wantsDisplaced) || (surface == nullptr && !wantsDisplaced))
+        if (light != nullptr && !wantsLight)
+            return refuse(scope, OR_STATUS_BAD_ARGUMENT, "no output is asked for: give L, Cl and Ol for a light");
+        if (light == nullptr && ((surface != nullptr && !wantsSurface && !wantsDisplaced) || (surface == nullptr && !wantsDisplaced)))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "no output is asked for: give Ci and Oi for a surface, P and N for a displacement");
         if ((outputs.Ci != nullptr || outputs.Oi != nullptr) && surface == nullptr)
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "Ci and Oi are the outputs of a surface, and no surface instance is given");
         if (wantsDisplaced && displacement == nullptr)
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "P and N are the outputs of a displacement, and no displacement instance is given");
+
+        // the named outputs: output parameters of the surface, each checked before anything is run or written (a refused set writes nothing)
+        std::vector<SNamedOutput> named;
+        for (size_t k = 0; k < outputs.numExtra; ++k) {
+            const OrRslsOutput &o = outputs.extra[k];
+            const std::string label = "extra[" + std::to_string(k) + "]" + (o.name != nullptr ? std::string(" '") + o.name + "'" : std::string());
+            if (o.name == nullptr || *o.name == '\0')
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": the name of the output is empty");
+            if (surface == nullptr)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": named outputs are read from a surface instance, and none is given (a displacement or a light alone has none to read)");
+            const SParamInfo *p = nullptr;
+            for (const SParamInfo &q : surface->shader->parameters)
+                if (q.name == o.name)
+                    p = &q;
+            if (p == nullptr)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": " + surface->shader->name + " has no parameter of that name");
+            if (!p->output)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": " + surface->shader->name + "." + o.name + " is not an output parameter");
+            if (p->type == OR_RSLS_VAR_STRING)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": " + surface->shader->name + "." + o.name + " is a string: only numeric outputs are read");
+            if (p->arraySize != 0)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": " + surface->shader->name + "." + o.name + " is an array: only single values are read");
+            if (o.floatsPerPoint != p->channels)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": " + surface->shader->name + "." + o.name + " has " + std::to_string(p->channels) + " floats per point and floatsPerPoint is " + std::to_string(o.floatsPerPoint));
+            if (o.dest == nullptr)
+                return refuse(scope, OR_STATUS_BAD_ARGUMENT, label + ": the buffer is NULL");
+            named.push_back({o.name, o.dest, p->channels});
+        }
 
         // ---- the instances are this evaluation's alone ----
         struct SHold {
@@ -216,6 +303,26 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             if (displacement->inUse.exchange(true))
                 return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the displacement instance is in use by another evaluation");
             holdDisplacement.in = displacement;
+        }
+
+        // the lights of the scene, or the one alone: counted as in use for the length of the evaluation
+        CLightUse lightUse;
+        if (scene != nullptr) {
+            std::vector<std::shared_ptr<SLightShare>> copy;
+            {
+                std::lock_guard<std::mutex> lock(const_cast<OrRslsScene *>(scene)->m);
+                copy = scene->lights;
+            }
+            for (const std::shared_ptr<SLightShare> &l : copy)
+                lightUse.add(l);
+        }
+        if (light != nullptr)
+            lightUse.add(light->share);
+        SLightProbe *probe = nullptr;
+        if (light != nullptr) {
+            probe = lightProbeOf(s, scope);
+            if (probe == nullptr)
+                return refuse(scope, OR_STATUS_ERROR, "the light probe is not available (see the records)");
         }
 
         // ---- the matrices of this evaluation ----
@@ -257,7 +364,12 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             attributes.a->bindSurface(ShaderGroupRef::retain(surface->instance));
         if (displacement != nullptr)
             attributes.a->bindDisplacement(ShaderGroupRef::retain(displacement->instance));
-        matrices.attributes = attributes.a; // what surface(), displacement() and shadername() read
+        if (probe != nullptr)
+            attributes.a->bindSurface(ShaderGroupRef::retain(probe->instance)); // a light alone runs through the probe surface
+        // the lights, in the order they were added: the engine's own light path runs them (iterateLights), as the renderer's lights are
+        for (const std::shared_ptr<SLightShare> &l : lightUse.lights())
+            attributes.a->addLight(l->instance);
+        matrices.attributes = attributes.a; // what surface(), displacement(), lightsource() and shadername() read
 
         CBatchSource source(attributes.a, view);
         const int n = (int)view.numPoints;
@@ -295,11 +407,17 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
         g.gridV = (int)view.gridV;
         g.rayType = RayType::Camera;
         g.hitMode = HitMode::Shade;
-        g.pass = surface == nullptr ? ShadingPass::DisplaceOnly : ShadingPass::Full;
+        g.pass = surface == nullptr && probe == nullptr ? ShadingPass::DisplaceOnly : ShadingPass::Full;
         g.shutterOpen = s->settings.preview.shutterOpen;
         g.dtime = s->settings.preview.shutterClose - s->settings.preview.shutterOpen;
         ctx.shade(g, source);
         ss->pointKeysFromRays = FALSE;
+
+        // the named outputs first: a parameter that cannot be read after the run (it was checked before it) is an internal failure of the call, OR_STATUS_ERROR,
+        // and nothing else is written then
+        for (const SNamedOutput &o : named)
+            if (!readParameter(surface->instance, ss, o.name, n, o.dest, o.channels))
+                return refuse(scope, OR_STATUS_ERROR, "the output '" + o.name + "' could not be read after the run");
 
         if (outputs.Ci != nullptr)
             std::memcpy(outputs.Ci, ss->varying[VARIABLE_CI], 3 * (size_t)n * sizeof(float));
@@ -309,6 +427,27 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             std::memcpy(outputs.P, ss->varying[VARIABLE_P], 3 * (size_t)n * sizeof(float));
         if (outputs.N != nullptr)
             std::memcpy(outputs.N, ss->varying[VARIABLE_N], 3 * (size_t)n * sizeof(float));
+        if (probe != nullptr) {
+            // a light alone, from the probe's outputs. Where the probe's illuminance ran (`ran`): the light's own L, Cl and Ol; where it did not (an ambient
+            // light, a point outside a spot's cone): L = 0, Cl = ambient() and Ol = (1, 1, 1), the opacity of a light whose shader never sets it
+            std::vector<float> ran((size_t)n), cl(3 * (size_t)n), ol(3 * (size_t)n), lv(3 * (size_t)n), amb(3 * (size_t)n);
+            bool ok = readParameter(probe->instance, ss, "ran", n, ran.data(), 1) && readParameter(probe->instance, ss, "outCl", n, cl.data(), 3) &&
+                      readParameter(probe->instance, ss, "outOl", n, ol.data(), 3) && readParameter(probe->instance, ss, "outL", n, lv.data(), 3) &&
+                      readParameter(probe->instance, ss, "outAmbient", n, amb.data(), 3);
+            if (!ok)
+                return refuse(scope, OR_STATUS_ERROR, "the light probe's outputs could not be read");
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < 3; ++c) {
+                    const size_t k = (size_t)3 * i + c;
+                    const bool lit = ran[(size_t)i] != 0.0f;
+                    if (outputs.L != nullptr)
+                        outputs.L[k] = lit ? lv[k] : 0.0f;
+                    if (outputs.Cl != nullptr)
+                        outputs.Cl[k] = lit ? cl[k] : amb[k];
+                    if (outputs.Ol != nullptr)
+                        outputs.Ol[k] = lit ? ol[k] : 1.0f;
+                }
+        }
         return OR_STATUS_OK;
     }
     catch (const std::bad_alloc &) {

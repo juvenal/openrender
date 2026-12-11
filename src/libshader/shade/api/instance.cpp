@@ -113,6 +113,12 @@ namespace openrender::rsls::internal {
             }
         }
 
+        // A light's categories are made again after its values are set (gotcha 40, GitHub #199): a __category given after the other parameters must be seen
+        void makeCategories(const OrRslsInstance &in) {
+            if (in.role == OR_RSLS_ROLE_LIGHT && in.instance != nullptr)
+                in.instance->createCategories();
+        }
+
         // Binds a new engine instance for `in` with `xform`, the values applied in order. Null (with the engine's records) when the bind failed.
         CShaderInstance *bindInstance(OrRslsInstance &in, CXform *xform) {
             OrRslsShader &sh = *in.shader;
@@ -126,6 +132,8 @@ namespace openrender::rsls::internal {
                 return nullptr;
             for (const SSetValue &v : in.values)
                 applyValue(instance, v);
+            if (in.role == OR_RSLS_ROLE_LIGHT)
+                instance->createCategories();
             return instance;
         }
 
@@ -154,7 +162,39 @@ namespace openrender::rsls::internal {
                 bool held_;
         };
 
+        // What keeps a change of an instance out of an evaluation that uses it. A surface or displacement instance has one evaluation at a time (CInUse); a light
+        // has any number (a scene's lights are shared), counted in its share: a change waits for none to be running and then holds the share's lock, so that none
+        // starts inside it
+        class CChangeGuard {
+            public:
+                explicit CChangeGuard(OrRslsInstance &in) {
+                    if (in.share) {
+                        lock_ = std::unique_lock<std::mutex>(in.share->m);
+                        held_ = in.share->uses == 0;
+                    }
+                    else {
+                        inUse_.reset(new CInUse(in));
+                        held_ = inUse_->held();
+                    }
+                }
+                bool held() const { return held_; }
+                CChangeGuard(const CChangeGuard &) = delete;
+                CChangeGuard &operator=(const CChangeGuard &) = delete;
+
+            private:
+                std::unique_lock<std::mutex> lock_;
+                std::unique_ptr<CInUse> inUse_;
+                bool held_ = false;
+        };
+
         void freeInstance(OrRslsInstance *in) {
+            if (in->share) {
+                // a light: the share (the engine instance, the transform and the shader reference) goes with its last holder, a scene may hold it
+                in->magic = 0;
+                in->share.reset();
+                delete in;
+                return;
+            }
             in->magic = 0;
             if (in->instance != nullptr) {
                 // the engine's contexts key caches by this address: they forget it before an evaluation takes them (SEngine::retired)
@@ -238,6 +278,10 @@ OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, con
             return OR_STATUS_ERROR;
         }
         sh->references.fetch_add(1);
+        if (role == OR_RSLS_ROLE_LIGHT) {
+            // the light's engine instance, transform and shader reference move to a share that a scene can hold too
+            in->share = std::make_shared<SLightShare>(sh, in->instance, in->xform);
+        }
         *out = in.release();
         return OR_STATUS_OK;
     }
@@ -293,12 +337,13 @@ static OrStatus setValues(OrRslsInstance *in, const char *name, bool isString, O
         else
             v.floats.assign(floats, floats + items * p->channels);
 
-        CInUse guard(*in);
+        CChangeGuard guard(*in);
         if (!guard.held())
             return refuse(sh.name + " is in use by an evaluation: a value cannot be set now");
         {
             CServicesGuard services(sh.session);
             applyValue(in->instance, v);
+            makeCategories(*in);
         }
         for (size_t k = 0; k < in->values.size(); ++k)
             if (in->values[k].name == v.name) {
@@ -339,7 +384,7 @@ OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *in, const float 
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_BIND, "orRslsInstanceSetTransform: the matrix is NULL");
             return OR_STATUS_BAD_ARGUMENT;
         }
-        CInUse guard(*in);
+        CChangeGuard guard(*in);
         if (!guard.held()) {
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_BIND, "orRslsInstanceSetTransform: " + sh.name + " is in use by an evaluation: it cannot be re-bound now");
             return OR_STATUS_BAD_ARGUMENT;
@@ -359,10 +404,17 @@ OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *in, const float 
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_BIND, "the engine could not bind " + sh.name + " again (see the records of the engine)");
             return OR_STATUS_ERROR;
         }
+        // the engine's contexts key caches by the old instance's address: they forget it before an evaluation takes them (SEngine::retired)
+        retireInstanceAddress(sh.session, in->instance);
         in->instance->detach();
         in->xform->detach();
         in->instance = instance;
         in->xform = xform;
+        if (in->share) {
+            // the share's own references were the ones just given up (a light's instance and transform belong to the share): the share now holds the new ones
+            in->share->instance = instance;
+            in->share->xform = xform;
+        }
         std::memcpy(in->from, allZero(from, 16) ? kIdentity : from, sizeof(in->from));
         in->hasFrom1 = from1 != nullptr;
         if (from1 != nullptr)

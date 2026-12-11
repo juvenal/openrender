@@ -341,6 +341,14 @@ namespace openrender::rsls {
     struct Outputs {
             std::span<float> Ci, Oi; // a surface
             std::span<float> P, N;   // a displacement: the displaced position and normal
+            std::span<float> L, Cl, Ol; // a light evaluated alone (L points from the light toward the point)
+            /// Output parameters of the surface read after the run: floatsPerPoint floats a point (1, 3 or 16: the parameter's own), a uniform one repeated.
+            struct Named {
+                    std::string name;
+                    std::span<float> dest;
+                    uint32_t floatsPerPoint = 1;
+            };
+            std::vector<Named> extra;
     };
 
     namespace detail {
@@ -493,10 +501,53 @@ namespace openrender::rsls {
             std::shared_ptr<detail::SessionState> state_;
     };
 
-    /// What an evaluation runs: a surface and/or a displacement (the displacement runs first). Lights and scenes come with a later version.
+    /// A scene of lights: the lights in the order they were added. A scene keeps a light alive after the Instance that made it is destroyed, and sees a later
+    /// change of the light (a change is refused while an evaluation uses it). Changing a scene that an evaluation is using is the caller's error.
+    class Scene {
+        public:
+            Scene() = default;
+            Scene(const Scene &) = delete;
+            Scene &operator=(const Scene &) = delete;
+            Scene(Scene &&o) noexcept : handle_(std::exchange(o.handle_, nullptr)), state_(std::move(o.state_)) {}
+            Scene &operator=(Scene &&o) noexcept {
+                if (this != &o) {
+                    reset();
+                    handle_ = std::exchange(o.handle_, nullptr);
+                    state_ = std::move(o.state_);
+                }
+                return *this;
+            }
+            ~Scene() { reset(); }
+
+            /// Adds a light instance (role Light, of the scene's session). A light of another session or an instance that is not a light is OR_STATUS_BAD_ARGUMENT.
+            Status addLight(const Instance &light) {
+                Status status(orRslsSceneAddLight(handle_, light.handle()), {}, 0);
+                return status;
+            }
+            void clear() noexcept { orRslsSceneClear(handle_); }
+            const OrRslsScene *handle() const { return handle_; }
+            explicit operator bool() const { return handle_ != nullptr; }
+            void reset() noexcept {
+                if (handle_ != nullptr)
+                    orRslsSceneRelease(handle_);
+                handle_ = nullptr;
+                state_.reset();
+            }
+
+        private:
+            friend class Session;
+            Scene(OrRslsScene *handle, std::shared_ptr<detail::SessionState> state) : handle_(handle), state_(std::move(state)) {}
+            OrRslsScene *handle_ = nullptr;
+            std::shared_ptr<detail::SessionState> state_;
+    };
+
+    /// What an evaluation runs: a surface and/or a displacement (the displacement runs first) over a scene of lights, or one light alone (exclusive with the
+    /// others: L, Cl and Ol of the outputs).
     struct Evaluation {
             Instance *surface = nullptr;
             Instance *displacement = nullptr;
+            Instance *light = nullptr;
+            const Scene *scene = nullptr;
     };
 
     /// A session: move-only, destroyed in its destructor. Every Session (and, in later versions, every Shader, Instance and Scene of it)
@@ -594,6 +645,15 @@ namespace openrender::rsls {
                 return Expected<Shader>(Shader(shader, state_));
             }
 
+            /// A new, empty scene of lights.
+            Expected<Scene> createScene() {
+                OrRslsScene *scene = nullptr;
+                const OrStatus code = orRslsSceneCreate(handle_, &scene);
+                if (code != OR_STATUS_OK || scene == nullptr)
+                    return Expected<Scene>(Status(code, {}, 0));
+                return Expected<Scene>(Scene(scene, state_));
+            }
+
             Expected<Shader> loadMemory(std::string_view name, std::span<const std::byte> bytes, Format format = Format::Auto) {
                 OrRslsShader *shader = nullptr;
                 OrRslsResult *result = nullptr;
@@ -629,10 +689,13 @@ namespace openrender::rsls {
                                           " points read");
                     if (!batch.sampleKey.empty() && batch.sampleKey.size() < (batch.sampleKeyStride == 0 ? 1u : (size_t)(n - 1) * batch.sampleKeyStride + 1))
                         return refuse("Batch.sampleKey is shorter than its stride and the points read");
-                    const std::pair<const char *, std::span<float> *> outs[] = {{"Ci", &outputs.Ci}, {"Oi", &outputs.Oi}, {"P", &outputs.P}, {"N", &outputs.N}};
+                    const std::pair<const char *, std::span<float> *> outs[] = {{"Ci", &outputs.Ci}, {"Oi", &outputs.Oi}, {"P", &outputs.P}, {"N", &outputs.N}, {"L", &outputs.L}, {"Cl", &outputs.Cl}, {"Ol", &outputs.Ol}};
                     for (const auto &o : outs)
                         if (!o.second->empty() && o.second->size() < 3 * (size_t)n)
                             return refuse(std::string("Outputs.") + o.first + " holds " + std::to_string(o.second->size()) + " floats, fewer than 3 * " + std::to_string(n));
+                    for (const Outputs::Named &e : outputs.extra)
+                        if (e.dest.size() < (size_t)e.floatsPerPoint * n)
+                            return refuse("Outputs.extra '" + e.name + "' holds " + std::to_string(e.dest.size()) + " floats, fewer than " + std::to_string(e.floatsPerPoint) + " * " + std::to_string(n));
                 }
                 OrRslsBatch b{};
                 b.structSize = sizeof(b);
@@ -673,10 +736,20 @@ namespace openrender::rsls {
                 o.Oi = outputs.Oi.empty() ? nullptr : outputs.Oi.data();
                 o.P = outputs.P.empty() ? nullptr : outputs.P.data();
                 o.N = outputs.N.empty() ? nullptr : outputs.N.data();
+                o.L = outputs.L.empty() ? nullptr : outputs.L.data();
+                o.Cl = outputs.Cl.empty() ? nullptr : outputs.Cl.data();
+                o.Ol = outputs.Ol.empty() ? nullptr : outputs.Ol.data();
+                std::vector<OrRslsOutput> extra;
+                for (Outputs::Named &e : outputs.extra)
+                    extra.push_back({e.name.c_str(), e.dest.empty() ? nullptr : e.dest.data(), e.floatsPerPoint});
+                o.extra = extra.empty() ? nullptr : extra.data();
+                o.numExtra = extra.size();
                 OrRslsEvaluation w{};
                 w.structSize = sizeof(w);
                 w.surface = what.surface != nullptr ? what.surface->handle() : nullptr;
                 w.displacement = what.displacement != nullptr ? what.displacement->handle() : nullptr;
+                w.light = what.light != nullptr ? what.light->handle() : nullptr;
+                w.scene = what.scene != nullptr ? what.scene->handle() : nullptr;
                 OrRslsResult *result = nullptr;
                 const OrStatus code = orRslsEvaluate(handle_, &w, &b, &o, &result);
                 return detail::takeResult(code, result);

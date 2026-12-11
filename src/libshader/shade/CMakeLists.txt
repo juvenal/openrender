@@ -45,6 +45,19 @@ set(RSLSHADE_TEXTURE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ri/texture/imageInputRgbe.cpp
     ${CMAKE_SOURCE_DIR}/src/ri/texture/imageInputTiff.cpp
     ${CMAKE_SOURCE_DIR}/src/ri/texture/textureSystem.cpp)
+# the light probe (T125, T130): compiled by oshader at build time and embedded as a byte array (research R14); not a shipped shader
+set(RSLSHADE_PROBE_RSLO ${CMAKE_CURRENT_BINARY_DIR}/probe/rsls_lightprobe.rslo)
+set(RSLSHADE_PROBE_CPP ${CMAKE_CURRENT_BINARY_DIR}/probe/lightProbeData.cpp)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/probe)
+add_custom_command(
+    OUTPUT ${RSLSHADE_PROBE_CPP}
+    COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/probe/rsls_lightprobe.sl -DOUT=${RSLSHADE_PROBE_RSLO}
+            -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${RSLSHADE_PROBE_RSLO} -DOUTPUT=${RSLSHADE_PROBE_CPP} -P ${CMAKE_CURRENT_SOURCE_DIR}/probe/embed.cmake
+    DEPENDS oshader ${CMAKE_CURRENT_SOURCE_DIR}/probe/rsls_lightprobe.sl ${CMAKE_CURRENT_SOURCE_DIR}/probe/embed.cmake ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/probe COMMENT "" VERBATIM)
+set_source_files_properties(${RSLSHADE_PROBE_CPP} PROPERTIES GENERATED TRUE)
+
 set(RSLSHADE_API_SOURCES
     api/capabilities.cpp
     api/diagnostics.cpp
@@ -54,8 +67,10 @@ set(RSLSHADE_API_SOURCES
     api/objects.cpp
     api/parameters.cpp
     api/result.cpp
+    api/scene.cpp
     api/session.cpp
     api/version.cpp
+    ${RSLSHADE_PROBE_CPP}
     adapter/batchSource.cpp
     adapter/shadeServices.cpp
     adapter/textureHost.cpp)

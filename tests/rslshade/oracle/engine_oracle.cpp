@@ -62,9 +62,9 @@
 #include "oracle/parity_support.h"
 #include "ri/state/attributes.h"
 #include "ri/state/declarations.h"
+#include "ri/state/xform.h"
 #include "ri/texture/textureResolver.h"
 #include "ri/texture/textureSystem.h"
-#include "ri/state/xform.h"
 
 using namespace openrender::shading;
 using namespace rslsparity;
@@ -192,6 +192,48 @@ namespace {
         return out;
     }
 
+    // A light of a scene: `shader@format[,name=v1:v2:v3][,name=s:text]` (floats, or a string after `s:`), added in the order given
+    struct SLightSpec {
+            std::string shader, format;
+            std::vector<std::pair<std::string, std::vector<float>>> floats;
+            std::vector<std::pair<std::string, std::string>> strings;
+            std::vector<float> xform; // 16 floats: the light's "shader" space (`from`), empty = identity
+    };
+
+    SLightSpec parseLightSpec(const std::string &text) {
+        SLightSpec spec;
+        std::stringstream ss(text);
+        std::string item;
+        bool first = true;
+        while (std::getline(ss, item, ',')) {
+            if (first) {
+                const size_t at = item.find('@');
+                spec.shader = item.substr(0, at);
+                spec.format = at == std::string::npos ? "rslo" : item.substr(at + 1);
+                first = false;
+                continue;
+            }
+            const size_t eq = item.find('=');
+            if (eq == std::string::npos)
+                continue;
+            const std::string name = item.substr(0, eq), value = item.substr(eq + 1);
+            if (value.compare(0, 2, "s:") == 0) {
+                spec.strings.emplace_back(name, value.substr(2));
+                continue;
+            }
+            std::vector<float> v;
+            std::stringstream vs(value);
+            std::string num;
+            while (std::getline(vs, num, ':'))
+                v.push_back((float)atof(num.c_str()));
+            if (name == "xform")
+                spec.xform = v;
+            else
+                spec.floats.emplace_back(name, v);
+        }
+        return spec;
+    }
+
     struct SOptions {
             std::vector<std::string> dirs, only;
             std::string out;
@@ -203,12 +245,69 @@ namespace {
             bool masks = false; // print the attributes' used-parameter mask of each shader (a diagnostic, not a record)
             std::vector<std::pair<std::string, float>> sets;
             std::vector<std::pair<std::string, std::string>> strings; // --string=name=value: a string parameter set
-            std::string textureDir;                                    // --texture-dir=<dir>: texture() reads <dir>/<name> through a texture system of the engine's
+            std::string textureDir;                                   // --texture-dir=<dir>: texture() reads <dir>/<name> through a texture system of the engine's
+            std::vector<SLightSpec> lights;                           // --light=<spec>: the lights bound to a surface case, in order (Phase 9)
+            std::vector<std::string> outputs;                         // --outputs=a,b: output parameters of the surface read after the run, appended to the record's data
+            std::string probeDir;                                     // --probe-dir=<dir>: where rsls_lightprobe.rslo is (a light shader is run alone through it)
+            std::vector<float> lightXform;                            // --xform=<16 floats, ':'-separated>: the "shader" space of the light run alone
     };
 
     struct SChildResult {
             std::vector<SOracleEntry> entries;
     };
+
+    // A light's transform as the library's BindOptions.from makes it: `from` as given and `to` its inverse (common/algebra.h's invertm)
+    void setXform(CXform *x, const std::vector<float> &m) {
+        if (m.size() != 16)
+            return;
+        memcpy(x->from, m.data(), 16 * sizeof(float));
+        invertm(x->to, x->from);
+    }
+
+    // The directory (of the oracle's list) that holds <name>.<ext>
+    std::string findDir(const std::vector<std::string> &dirs, const std::string &name, const std::string &ext) {
+        for (const std::string &d : dirs)
+            if (std::ifstream(d + "/" + name + "." + ext).good())
+                return d;
+        return dirs.empty() ? std::string() : dirs.front();
+    }
+
+    // Writes a spec's values into an instance the way a statement's parameter list would, then makes its categories (gotcha 40: after the parameters)
+    void applyLightSpec(CShaderInstance *inst, const SLightSpec &spec) {
+        // the engine's parameter-list rule, as the library applies a value (api/instance.cpp applyValue): a point, vector or normal goes through the
+        // instance's transform, a colour and a float are copied
+        for (const auto &kv : spec.floats) {
+            const char *nm = kv.first.c_str();
+            const void *vals = kv.second.data();
+            inst->setParameters(1, &nm, &vals);
+        }
+        for (const auto &kv : spec.strings) {
+            const char *nm = kv.first.c_str();
+            const char *text = kv.second.c_str();
+            const void *vals = &text;
+            inst->setParameters(1, &nm, &vals);
+        }
+        inst->createCategories();
+    }
+
+    // The values of an output parameter of the surface, per point (a uniform one is repeated for every point); empty when the instance has none of that name
+    std::vector<float> readOutput(CShaderInstance *inst, CShadingState *ss, const std::string &name, int n, int &channels) {
+        std::vector<float> out;
+        CVariable *cv = nullptr;
+        int global = -1;
+        float scratch[64];
+        channels = 0;
+        if (inst->getParameter(name.c_str(), scratch, &cv, &global) == FALSE || cv == nullptr)
+            return out;
+        const float *src = ss->locals[ACCESSOR_SURFACE][cv->entry];
+        channels = cv->numFloats;
+        const bool perPoint = cv->container != CONTAINER_UNIFORM && cv->container != CONTAINER_CONSTANT;
+        out.resize((size_t)n * (size_t)channels);
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < channels; ++c)
+                out[(size_t)i * channels + c] = perPoint ? src[(size_t)i * channels + c] : src[c];
+        return out;
+    }
 
     // One shader x format: every shape and parameter set. Runs in the child process.
     void runShader(const SOptions &opt, const std::string &dir, const std::string &name, const std::string &format, std::vector<SOracleEntry> &out) {
@@ -230,6 +329,35 @@ namespace {
         svc.objectIdentity = true;
         svc.setMatrix("object", COORDINATE_OBJECT);
         svc.retrieveHook = [](const char *variable) { return CDeclarations::find(variable); };
+        // the instances' own "shader" and "light" spaces, and "current" at bind time, as the library's adapter answers them (adapter/shadeServices.cpp): the
+        // transform an instance was bound with, and its shutter-close key
+        svc.matrixHook = [](const MatrixRequest &r, MatrixAnswer &a) {
+            const CShaderInstance *owner = nullptr;
+            ECoordinateSystem kind = COORDINATE_SHADER;
+            if (strcmp(r.name, "shader") == 0 && r.shader) {
+                owner = static_cast<const CShaderInstance *>(r.shader.ptr);
+                kind = COORDINATE_SHADER;
+            }
+            else if (strcmp(r.name, "light") == 0 && r.light) {
+                owner = static_cast<const CShaderInstance *>(r.light.ptr);
+                kind = COORDINATE_LIGHT;
+            }
+            else if (strcmp(r.name, "current") == 0 && r.phase == EMatrixPhase::Bind && r.shader) {
+                owner = static_cast<const CShaderInstance *>(r.shader.ptr);
+                kind = COORDINATE_CURRENT;
+            }
+            if (owner == nullptr || owner->xform == nullptr)
+                return false;
+            a.status = EQueryStatus::Found;
+            a.kind = kind;
+            a.from = owner->xform->from;
+            a.to = owner->xform->to;
+            if (owner->xform->next != nullptr) {
+                a.from1 = owner->xform->next->from;
+                a.to1 = owner->xform->next->to;
+            }
+            return true;
+        };
         loadertest::registerStandardSpaces(svc);
         if (globalArena.top == nullptr)
             globalArena.init();
@@ -284,6 +412,8 @@ namespace {
                 CAttributes *attrs = new CAttributes();
                 CXform *xform = new CXform();
                 xform->attach();
+                if (desc->type == SL_LIGHTSOURCE)
+                    setXform(xform, !opt.lights.empty() && opt.lights[0].xform.size() == 16 ? opt.lights[0].xform : opt.lightXform);
                 COracleHost host;
                 CShaderInstance *inst = system.bind({name.c_str(), desc->type, format.c_str(), nullptr, &resolver}, attrs, xform, host);
                 SOracleRecord rec = base;
@@ -313,17 +443,54 @@ namespace {
                         if (kv.first == p.name && p.kind == kParamFloat)
                             values.assign(1, kv.second);
                     if (!values.empty())
-                        memcpy(v->defaultValue, values.data(), values.size() * sizeof(float));                }
+                        memcpy(v->defaultValue, values.data(), values.size() * sizeof(float));
+                }
                 for (const auto &kv : opt.strings) {
                     const char *nm = kv.first.c_str();
                     const char *text = kv.second.c_str();
                     const void *vals = &text;
                     inst->setParameters(1, &nm, &vals);
                 }
+                CShaderInstance *probe = nullptr;
                 if (desc->type == SL_SURFACE)
                     attrs->bindSurface(ShaderGroupRef::retain(inst));
-                else
+                else if (desc->type == SL_DISPLACEMENT)
                     attrs->bindDisplacement(ShaderGroupRef::retain(inst));
+                else if (desc->type == SL_LIGHTSOURCE) {
+                    // a light alone: the embedded probe surface over a one-light scene (research R14)
+                    loadertest::CDirResolver probeResolver(opt.probeDir);
+                    CXform *probeXform = new CXform();
+                    probeXform->attach();
+                    probe = system.bind({"rsls_lightprobe", SL_SURFACE, "rslo", nullptr, &probeResolver}, attrs, probeXform, host);
+                    if (probe == nullptr) {
+                        rec.status = kOracleLoadFailed;
+                        entry.record = rec;
+                        out.push_back(entry);
+                        continue;
+                    }
+                    // the light's own values: the first --light spec (its floats and strings, then the categories), as a statement's parameter list is applied
+                    if (!opt.lights.empty())
+                        applyLightSpec(inst, opt.lights[0]);
+                    inst->createCategories();
+                    attrs->addLight(inst);
+                    attrs->bindSurface(ShaderGroupRef::retain(probe));
+                }
+                // the scene of a surface case: its lights, in the order given
+                if (desc->type == SL_SURFACE)
+                    for (const SLightSpec &spec : opt.lights) {
+                        const std::string lightDir = findDir(opt.dirs, spec.shader, spec.format);
+                        loadertest::CDirResolver lightResolver(lightDir);
+                        CXform *lightXform = new CXform();
+                        lightXform->attach();
+                        setXform(lightXform, spec.xform);
+                        CShaderInstance *light = system.bind({spec.shader.c_str(), SL_LIGHTSOURCE, spec.format.c_str(), nullptr, &lightResolver}, attrs, lightXform, host);
+                        if (light == nullptr) {
+                            fprintf(stderr, "engine_oracle: light %s@%s did not bind\n", spec.shader.c_str(), spec.format.c_str());
+                            continue;
+                        }
+                        applyLightSpec(light, spec);
+                        attrs->addLight(light);
+                    }
 
                 if (opt.masks && shape == opt.shapes.front() && set == opt.paramSets.front()) {
                     printf("mask %s %s 0x%08x\n", name.c_str(), format.c_str(), attrs->usedParameters);
@@ -375,10 +542,40 @@ namespace {
                 ss->pointKeysFromRays = FALSE;
 
                 rec.numPoints = (uint32_t)n;
-                const float *first = desc->type == SL_DISPLACEMENT ? ss->varying[VARIABLE_P] : ss->varying[VARIABLE_CI];
-                const float *second = desc->type == SL_DISPLACEMENT ? ss->varying[VARIABLE_N] : ss->varying[VARIABLE_OI];
-                entry.data.assign(first, first + 3 * n);
-                entry.data.insert(entry.data.end(), second, second + 3 * n);
+                if (desc->type == SL_LIGHTSOURCE) {
+                    // L, Cl, Ol of the light alone, from the probe's outputs (the rule of the library: where the probe's illuminance ran, the light's own values;
+                    // where it did not, the light is an ambient one: L = 0, Cl = ambient(), Ol = 1)
+                    int ch = 0;
+                    const std::vector<float> ran = readOutput(probe, ss, "ran", n, ch), cl = readOutput(probe, ss, "outCl", n, ch), ol = readOutput(probe, ss, "outOl", n, ch),
+                                             lv = readOutput(probe, ss, "outL", n, ch), amb = readOutput(probe, ss, "outAmbient", n, ch);
+                    std::vector<float> L(3 * n, 0.0f), Cl(3 * n, 0.0f), Ol(3 * n, 1.0f);
+                    if (ran.size() == (size_t)n && cl.size() == (size_t)3 * n && ol.size() == (size_t)3 * n && lv.size() == (size_t)3 * n && amb.size() == (size_t)3 * n)
+                        for (int i = 0; i < n; ++i)
+                            for (int c = 0; c < 3; ++c) {
+                                const bool lit = ran[i] != 0.0f;
+                                L[3 * i + c] = lit ? lv[3 * i + c] : 0.0f;
+                                Cl[3 * i + c] = lit ? cl[3 * i + c] : amb[3 * i + c];
+                                Ol[3 * i + c] = lit ? ol[3 * i + c] : 1.0f;
+                            }
+                    else
+                        rec.status = kOracleCrashed; // the probe's outputs could not be read: the record says so
+                    entry.data = L;
+                    entry.data.insert(entry.data.end(), Cl.begin(), Cl.end());
+                    entry.data.insert(entry.data.end(), Ol.begin(), Ol.end());
+                }
+                else {
+                    const float *first = desc->type == SL_DISPLACEMENT ? ss->varying[VARIABLE_P] : ss->varying[VARIABLE_CI];
+                    const float *second = desc->type == SL_DISPLACEMENT ? ss->varying[VARIABLE_N] : ss->varying[VARIABLE_OI];
+                    entry.data.assign(first, first + 3 * n);
+                    entry.data.insert(entry.data.end(), second, second + 3 * n);
+                    // the named outputs of the surface, in the order asked, each n x channels floats
+                    if (desc->type == SL_SURFACE)
+                        for (const std::string &o : opt.outputs) {
+                            int ch = 0;
+                            const std::vector<float> v = readOutput(inst, ss, o, n, ch);
+                            entry.data.insert(entry.data.end(), v.begin(), v.end());
+                        }
+                }
                 rec.numFloats = (uint32_t)entry.data.size();
                 entry.record = rec;
                 out.push_back(entry);
@@ -434,6 +631,18 @@ int main(int argc, char **argv) {
         }
         else if (const char *v = value("texture-dir"))
             opt.textureDir = v;
+        else if (const char *v = value("light"))
+            opt.lights.push_back(parseLightSpec(v));
+        else if (const char *v = value("outputs"))
+            opt.outputs = splitList(v, ',');
+        else if (const char *v = value("probe-dir"))
+            opt.probeDir = v;
+        else if (const char *v = value("xform")) {
+            std::stringstream xs(v);
+            std::string num;
+            while (std::getline(xs, num, ':'))
+                opt.lightXform.push_back((float)atof(num.c_str()));
+        }
         else if (a == "--masks")
             opt.masks = true;
         else if (const char *v = value("omit"))

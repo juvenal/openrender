@@ -43,6 +43,7 @@ namespace openrender::rsls::internal {
 
     constexpr uint32_t kShaderMagic = 0x48535352u;   // "RSSH"
     constexpr uint32_t kInstanceMagic = 0x4E495352u; // "RSIN"
+    constexpr uint32_t kSceneMagic = 0x4E435352u;    // "RSCN"
 
     // One parameter of a loaded shader, as the engine describes it: strings stay valid as long as the shader
     struct SParamInfo {
@@ -74,6 +75,19 @@ namespace openrender::rsls::internal {
             bool forgetAll = false;   // the list was cleared while this context was behind: it forgets everything it keyed by an instance's address
     };
 
+    // The surface a light is run through when it is evaluated alone (research R14, src/libshader/shade/probe/rsls_lightprobe.sl, embedded as bytes): its own
+    // shading system, description and instance, made on first use. It holds no reference to the session (the session owns the engine that owns it).
+    struct SLightProbe {
+            SLightProbe() = default;
+            ~SLightProbe();
+            SLightProbe(const SLightProbe &) = delete;
+            SLightProbe &operator=(const SLightProbe &) = delete;
+            std::unique_ptr<openrender::shading::ShadingSystem> system;
+            CShader *description = nullptr; // owned by the system
+            CShaderInstance *instance = nullptr;
+            CXform *xform = nullptr;
+    };
+
     // What a session owns of the engine: the services every call installs, the pool of contexts (one per concurrent evaluation) and the
     // shadeop registry. Made with the session's first load; freed with the session's last reference.
     struct SEngine {
@@ -90,6 +104,10 @@ namespace openrender::rsls::internal {
             // its bound parameter lists, its shader key), and a later instance may be made at a freed one's address: each context forgets the retired
             // addresses when an evaluation takes it, before it runs anything (CShadingContext::forgetShaderInstances). Guarded by `lock`
             std::vector<const void *> retired;
+
+            // the light probe, made by the first evaluation of a light alone
+            std::mutex probeLock;
+            std::unique_ptr<SLightProbe> probe;
     };
 
     // The most addresses SEngine::retired holds: a context that is behind when the list would grow past it is marked to forget everything instead,
@@ -137,6 +155,26 @@ struct OrRslsShader {
         std::vector<openrender::rsls::internal::SParamInfo> parameters;
 };
 
+namespace openrender::rsls::internal {
+
+    // The engine instance of a LIGHT, shared by the caller's handle and by every scene it was added to: a scene keeps its lights alive after the caller
+    // releases its handle, and sees a later change of the light (a value, a transform). `uses` counts the evaluations running over it: a change is refused while
+    // it is not zero (as for a surface instance in use), and an evaluation waits while one is being made. Owns one reference of the engine instance, of its
+    // transform and of the loaded shader.
+    struct SLightShare {
+            SLightShare(OrRslsShader *shaderOwned, CShaderInstance *instanceOwned, CXform *xformOwned) : instance(instanceOwned), xform(xformOwned), shader(shaderOwned) {}
+            ~SLightShare();
+            SLightShare(const SLightShare &) = delete;
+            SLightShare &operator=(const SLightShare &) = delete;
+            std::mutex m;
+            int uses = 0;
+            CShaderInstance *instance;
+            CXform *xform;
+            OrRslsShader *shader;
+    };
+
+} // namespace openrender::rsls::internal
+
 // An instance of a loaded shader, bound with a transform of its own
 struct OrRslsInstance {
         uint32_t magic = openrender::rsls::internal::kInstanceMagic;
@@ -150,12 +188,30 @@ struct OrRslsInstance {
         float from1[16];
         std::vector<openrender::rsls::internal::SSetValue> values;
         std::atomic<bool> inUse{false};
+        // a LIGHT: the engine instance, its transform and the shader reference belong to this (and to the scenes the light is in); instance and xform
+        // above are then mirrors of the share's, kept in step by orRslsInstanceSetTransform
+        std::shared_ptr<openrender::rsls::internal::SLightShare> share;
+};
+
+// A scene of lights: the lights in the order they were added, each shared with the instance handle it came from
+struct OrRslsScene {
+        uint32_t magic = openrender::rsls::internal::kSceneMagic;
+        OrRslsSession *session = nullptr; // a reference is held
+        std::vector<std::shared_ptr<openrender::rsls::internal::SLightShare>> lights;
+        std::mutex m; // guards `lights` against a copy by a concurrent evaluation; changing a scene that is in use is the caller's error
 };
 
 namespace openrender::rsls::internal {
 
     bool isShader(const OrRslsShader *sh);
     bool isInstance(const OrRslsInstance *in);
+    bool isScene(const OrRslsScene *sc);
+
+    // The light probe of the session's engine, made on first use; null (and a record on `scope`) when it could not be made
+    SLightProbe *lightProbeOf(OrRslsSession *session, CCallScope &scope);
+
+    // Frees a scene: its light references, then its reference of the session
+    void freeScene(OrRslsScene *sc);
 
     // Releases one reference of a shader (the last one frees it: the system, then the module, then the session reference)
     void releaseShaderReference(OrRslsShader *sh);
