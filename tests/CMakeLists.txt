@@ -175,6 +175,7 @@ add_subdirectory(link)
 add_subdirectory(plugins)
 add_subdirectory(convergence)
 add_subdirectory(architecture)
+add_subdirectory(lts) # LTS verification (ctest -L '^lts$'); see tests/lts/README.md and docs/RELEASING.md
 
 # GitHub #56: tests make scratch files through ScopedTempDir (tests/support/scopedTempDir.h) and leave nothing behind.
 # TestTmp_NoRawTmp is a source scan (no git); TestTmp_NoLeak is opt-in (-DOPENRENDER_TMP_LEAK_TEST=ON, label tmp_leak): it runs the scratch-using tests with a
