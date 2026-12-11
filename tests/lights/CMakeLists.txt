@@ -118,6 +118,9 @@ endfunction()
 lt_shader(lt_receiver)
 lt_shader(lt_time_disp)
 lt_shader(lt_category_light)
+foreach(_s lt_moving_default lt_scales lt_environment lt_time_shadow lt_solar_cone lt_solar_cone_angle lt_solar_delta lt_two_construct lt_loop lt_nocl lt_cull_all)
+    lt_shader(${_s})
+endforeach()
 
 # The test-local shaders: one target the executables depend on
 get_property(LT_SHADER_OUTPUTS GLOBAL PROPERTY LT_SHADER_OUTPUTS)
@@ -233,4 +236,57 @@ endforeach()
 light_executable(test_service_eligibility SOURCES test_service_eligibility.cpp)
 foreach(section Category CategoryInverted CategoryZero IlluminateOff)
     light_ctest(LightService_Eligibility_${section} test_service_eligibility TIMEOUT 300 LABELS shading ARGS ${section})
+endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 7 (US2 groundwork; FR-014, FR-016, FR-021): the load-time visibility evidence (CShader::lightVisibilityEvidence) and the cone marker (CShadedLight::cone).
+# Written red first (validation.md "Phase 7": both programs failed to build on the missing fields); T085 moved them out of the red guard, so they are registered
+# unconditionally. The `slo` runs need the JIT. `LightAdapter_ConeMarker-sources` scans the seven `distant` writes of the sources for a `cone` write beside each.
+# ---------------------------------------------------------------------------------------------------------------------------------
+set(LT_P7_FORMATS rslo)
+if(OPENRENDER_HAVE_LLVM)
+    list(APPEND LT_P7_FORMATS slo)
+endif()
+light_executable(test_adapter_classification SOURCES test_adapter_classification.cpp)
+light_executable(test_adapter_cone_marker SOURCES test_adapter_cone_marker.cpp)
+foreach(fmt ${LT_P7_FORMATS})
+    light_ctest(LightAdapter_SelfShadowingClassification-${fmt} test_adapter_classification TIMEOUT 300 LABELS shading ARGS ${fmt})
+    light_ctest(LightAdapter_ConeMarker-${fmt} test_adapter_cone_marker TIMEOUT 300 LABELS shading ARGS ${fmt})
+endforeach()
+light_ctest(LightAdapter_ConeMarker-sources test_adapter_cone_marker LABELS shading ARGS sources)
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 8 (US2; FR-014 to FR-018, FR-021, SC-004): the classic adapter. Registered with RED until T098 moves them out of the guard: they build (the service API exists since
+# Phase 5) and fail by assertion, because the classic kind answers UNSUPPORTED. The `slo` runs need the JIT.
+# ---------------------------------------------------------------------------------------------------------------------------------
+set(LT_P8_FORMATS rslo)
+if(OPENRENDER_HAVE_LLVM)
+    list(APPEND LT_P8_FORMATS slo)
+endif()
+set(LT_P8_SHIPPED arealight distantlight finite mtorDirectionalLight rayarea raypoint pointlight quadlight raydistant shadowdistant shadowspot shadowpoint shadowarea spherelight
+                  spotlight windowlight uberlight)
+light_executable(test_adapter_equals RED SOURCES test_adapter_equals.cpp)
+foreach(shader ${LT_P8_SHIPPED})
+    foreach(fmt ${LT_P8_FORMATS})
+        light_ctest(LightAdapter_Equals_${shader}-${fmt} test_adapter_equals RED TIMEOUT 300 LABELS shading ARGS ${shader} ${fmt})
+    endforeach()
+endforeach()
+light_executable(test_adapter_culled RED SOURCES test_adapter_culled.cpp)
+light_ctest(LightAdapter_Culled test_adapter_culled RED LABELS shading)
+light_executable(test_adapter_scales RED SOURCES test_adapter_scales.cpp)
+light_ctest(LightAdapter_CategoryAndScales test_adapter_scales RED LABELS shading)
+light_executable(test_adapter_moving RED SOURCES test_adapter_moving.cpp)
+foreach(fmt ${LT_P8_FORMATS})
+    light_ctest(LightAdapter_MovingDefaults-${fmt} test_adapter_moving RED TIMEOUT 300 LABELS "shading;shading_parity" ARGS ${fmt})
+endforeach()
+light_executable(test_adapter_gate RED SOURCES test_adapter_gate.cpp)
+light_ctest(LightAdapter_ClosuresGate test_adapter_gate RED LABELS "shading;closuremode")
+light_executable(test_adapter_state_restored RED SOURCES test_adapter_state_restored.cpp)
+light_ctest(LightAdapter_StateRestored test_adapter_state_restored RED LABELS shading)
+light_executable(test_adapter_classes RED SOURCES test_adapter_classes.cpp)
+light_ctest(LightAdapter_Classes test_adapter_classes RED LABELS shading ARGS classes)
+light_ctest(LightAdapter_EmissionUnsupported test_adapter_classes RED LABELS shading ARGS emission)
+light_executable(test_kind_agrees_with_shipped RED SOURCES test_kind_agrees_with_shipped.cpp)
+foreach(k Point Spot Distant)
+    light_ctest(LightKind_${k}_AgreesWithShipped test_kind_agrees_with_shipped RED LABELS shading ARGS ${k})
 endforeach()

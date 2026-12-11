@@ -126,6 +126,8 @@ class CShadedLight {
         float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
                                    // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
                                    // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
+        bool cone;                 // spec 041: true only for an entry saved by the end of a solar block that was a cone (a bare solar(), or solar(axis, angle > 0)): the classic
+                                   // adapter reports it as CONE and never selects it. Written at every save site (ralloc does not zero), fresh and recycled entries alike.
         bool distant;              // spec 060: true only for an entry saved by the end of a solar block (the light is at infinity). The receiver side of a traced
                                    // shadow() reads it to end its ray past the world bound; false for illuminate, every ambient entry and the photon hook's.
                                    // Written at every save site (ralloc does not zero), on fresh and on recycled entries.
@@ -248,6 +250,10 @@ class CShadingState {
         // Spec 035 (the lighting gate, FR-019): non-zero while a `closures` surface runs through executeClosures. Set and cleared only by the
         // surface step (closureStep.cpp, an RAII guard); read at the four funnels of closuremode.md through CShadingContext::lightingGateClosed()
         int lightingSuppressed = 0;
+
+        // Spec 041: true from the begin of a solar block that is a cone until its end saves the entry (the entry's `cone`); false outside a solar block. Written by the solar
+        // begin sites (the interpreter's SOLAR1/SOLAR2, jitSolar0Begin, jitSolarBegin), read by the two solar end sites
+        bool solarCone = false;
 
         CShaderInstance *currentShaderInstance; // The current shader instance that's executing
         float **currentLocals = nullptr;        // Its locals while a .slo shader runs (the JIT's light ends save the output variables from them), else null

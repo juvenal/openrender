@@ -316,7 +316,7 @@ DEFOPCODE(Illuminate3, "illuminate", 4, ILLUMINATE3EXPR_PRE, NULL_EXPR, NULL_EXP
         const float *L = varying[VARIABLE_L];                                                                                  \
         float *Lsave = nullptr;                                                                                                \
                                                                                                                                \
-        saveLighting(Lsave, false);                                                                                            \
+        saveLighting(Lsave, false, false);                                                                                     \
         for (int i = 0; i < numVertices; ++i, ++tags) {                                                                        \
             if (*tags) {                                                                                                       \
                 (*tags)--;                                                                                                     \
@@ -372,6 +372,7 @@ DEFOPCODE(EndIlluminate, "endilluminate", 0, ILLUMINATEEND_PRE, NULL_EXPR, NULL_
     else {                                              \
         /* spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before */ \
         const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
+        currentShadingState->solarCone = true; /* spec 041: a bare solar() is a cone */ \
         const float noNs[3] = {0, 0, 0};                \
         const float *Ns = currentShadingState->Ns;      \
         const float *costheta = currentShadingState->costheta; \
@@ -422,12 +423,14 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
         const float *costheta = currentShadingState->costheta;          \
         /* spec 060: L by the length rule and the cone precedence of solarCone.h; the angle is read per point */ \
         const libshader::SolarWorld world = libshader::solarWorld(this->rendererWorldBmin(), this->rendererWorldBmax()); \
+        bool solarCone_ = false; /* spec 041: a cone when any active point's solar is one */ \
                                                                         \
         for (int i = numVertices; i > 0; --i, ++tags) {                 \
             if (*tags) {                                                \
                 (*tags)++;                                              \
             }                                                           \
             else {                                                      \
+                solarCone_ = solarCone_ || libshader::solarIsCone(Nf, *thetaf); \
                 libshader::solarVector(Nf, *thetaf, Ns, *costheta, world, L); \
                 if (dotvv(Ns, L) > -(*costheta) * lengthv(L)) {         \
                     (*tags)++;                                          \
@@ -441,6 +444,7 @@ DEFOPCODE(Solar1, "solar", 1, SOLAR1EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, P
             Ns += 3;                                                    \
             ++costheta;                                                 \
         }                                                               \
+        currentShadingState->solarCone = solarCone_;                    \
     }
 
 #endif
@@ -469,7 +473,7 @@ DEFOPCODE(Solar2, "solar", 3, SOLAR2EXPR_PRE, NULL_EXPR, NULL_EXPR, SOLAR2EXPR_P
         const float *L = varying[VARIABLE_L];           \
         float *Lsave = nullptr;                         \
                                                         \
-        saveLighting(Lsave, true);                      \
+        saveLighting(Lsave, true, currentShadingState->solarCone); \
         for (int i = 0; i < numVertices; ++i, ++tags) { \
             if (*tags) {                                \
                 (*tags)--;                              \

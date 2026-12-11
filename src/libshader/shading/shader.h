@@ -144,6 +144,11 @@ class CShader : public CFileResource {
         // visibility() set the bits in usedParameters because their rays carry a time; a frame that only calls them is still).
         unsigned int timeGlobals;
 
+        // Spec 041 (FR-014, FR-021): true when the shader calls shadow(), visibility(), transmission() or environment() itself, which is how a light that traces its own
+        // shadow rays is told from one that does not (the classic adapter's visibility rule, contracts/visibility.md). Read, never written to the object: the .rslo loader sets it
+        // from the functions the code resolves, the .slo loader from the op_* functions the module declares. A separate field, not a SHADERFLAGS_* bit (`flags` is published).
+        bool lightVisibilityEvidence;
+
         unsigned int flags; // shadows of parent data (to support hcShaders)
         CShaderData *data;  // Additional data (owned by CShader)
 

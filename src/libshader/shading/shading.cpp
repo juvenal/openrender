@@ -1850,6 +1850,7 @@ CShadingState *CShadingContext::newState() {
         newState->services = svc;
         newState->diffuseReady = FALSE;
         newState->lightingSuppressed = 0;
+        newState->solarCone = false;
         newState->pointKeys = new openrender::sampling::SampleKey[mgs * 3]();
         bytes += mgs * 3 * sizeof(openrender::sampling::SampleKey);
         newState->batchKey = 0;
@@ -2518,6 +2519,7 @@ void CShadingContext::callAmbient(float *result) {
             ss->alights->savedState[0] = NULL;
             ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
             ss->alights->distant = false; // never a currentLight (spec 060); ralloc does not zero
+            ss->alights->cone = false;    // spec 041: not a solar block
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2740,6 +2742,7 @@ void CShadingContext::prepareAmbient() {
             ss->alights->savedState[0] = NULL;
             ss->alights->savedOl = NULL; // an ambient entry is never copied in (spec 059); ralloc does not zero
             ss->alights->distant = false; // never a currentLight (spec 060); ralloc does not zero
+            ss->alights->cone = false;    // spec 041: not a solar block
             ss->alights->lightTags = NULL;
             ss->alights->instance = NULL;
             ss->alights->next = NULL;
@@ -2975,6 +2978,7 @@ void CShadingContext::jitIlluminateEnd(int *tags, int n, int *numActive, int *nu
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
         memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
         cLight->distant = false; // spec 060: the end of illuminate; fresh and recycled entries alike
+        cLight->cone = false;    // spec 041: an illuminate is never a cone
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
         // Copy -L into savedState[0] (mirrors interpreter: mulvf(Lsave, L, -1))
         const float *L = ss->varying[VARIABLE_L];
@@ -3024,12 +3028,14 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
     float *L = ss->varying[VARIABLE_L];
     const float *Ns = ss->Ns;
     const float *costheta = ss->costheta;
+    bool cone = false; // spec 041: a cone when any active point's solar is one (libshader::solarIsCone)
 
     for (int i = 0; i < n; ++i, ++tags, L += 3, Ns += 3, ++costheta) {
         if (*tags) {
             (*tags)++;
         }
         else {
+            cone = cone || libshader::solarIsCone(Nf + sf * i, *(thetaf + st * i));
             libshader::solarVector(Nf + sf * i, *(thetaf + st * i), Ns, *costheta, world, L);
             const float lLen = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
             const float dot = Ns[0] * L[0] + Ns[1] * L[1] + Ns[2] * L[2];
@@ -3040,6 +3046,7 @@ void CShadingContext::jitSolarBegin(const float *Nf, int sf, const float *thetaf
             }
         }
     }
+    ss->solarCone = cone; // spec 041
 }
 
 // -----------------------------------------------------------------------
@@ -3059,6 +3066,8 @@ void CShadingContext::jitSolar0Begin(int *tags, int n, int *numActive, int * /*n
                 hook->solarBegin(nullptr, nullptr);
         return;
     }
+
+    ss->solarCone = true; // spec 041: a bare solar() is a cone
 
     // spec 060: L is a cone of PI about the receiver's head-on direction, D_w long (solarCone.h); no culling, as before
     const libshader::SolarWorld world = libshader::solarWorld(rendererWorldBmin(), rendererWorldBmax());
@@ -3124,6 +3133,7 @@ void CShadingContext::jitSolarEnd(int *tags, int n, int *numActive, int *numPass
         memcpy(cLight->savedState[1], ss->varying[VARIABLE_CL], sizeof(float) * 3 * numVertices);
         memcpy(cLight->savedOl, ss->varying[VARIABLE_OL], sizeof(float) * 3 * numVertices); // spec 059, FR-008
         cLight->distant = true; // spec 060: the end of solar; fresh and recycled entries alike
+        cLight->cone = ss->solarCone; // spec 041: set by this block's begin; a recycled entry is written too
         jitSaveLightOutputs(cLight, cInst, ss, threadMemory);
 
         // Save -normalize(L) into savedState[0] for active vertices (mirrors SOLAREND_PRE)

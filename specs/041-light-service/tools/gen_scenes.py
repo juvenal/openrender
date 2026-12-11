@@ -136,6 +136,136 @@ def scene_frames_nowend():
         ('FrameBegin 1\nProjection "orthographic"\nWorldBegin\n  ' + light("f1"))
 
 
+# ---- Phase 8: the classic adapter (US2) -------------------------------------------------------------------------------------
+
+# The 17 shipped lights of SC-004, each as a classic LightSource at the camera origin over the receiver plane (z = 1, an 8 x 8 frame of pixel hits). A light that reads
+# a shadow map names the file the scene's own first frame renders (MAP_FRAME below), so the lookup is real; the others trace their own rays or read none.
+ADAPTER_LIGHTS = [
+    # (shader, parameter text, shadow map names the scene makes)
+    ("arealight", "", ()),
+    ("distantlight", "", ()),
+    ("finite", "", ()),
+    ("mtorDirectionalLight", '"string shadowname" ["lt-adapter-mtor.sm"]', ("lt-adapter-mtor",)),
+    ("rayarea", "", ()),
+    ("raypoint", '"float numSamples" [4] "float blur" [0.1]', ()),
+    ("pointlight", "", ()),
+    ("quadlight", '"float numSamples" [2]', ()),
+    ("raydistant", "", ()),
+    ("shadowdistant", '"string shadowname" ["lt-adapter-shadowdistant.sm"]', ("lt-adapter-shadowdistant",)),
+    ("shadowspot", '"string shadowname" ["lt-adapter-shadowspot.sm"]', ("lt-adapter-shadowspot",)),
+    ("shadowpoint", "", ()),
+    ("shadowarea", "", ()),
+    ("spherelight", '"float radius" [0.2] "float numSamples" [2]', ()),
+    ("spotlight", '"float coneangle" [0.6]', ()),
+    ("windowlight", "", ()),
+    ("uberlight", '"float intensity" [2]', ()),
+]
+
+
+def adapter_map_frame(mapname):
+    """Frame 1 of a scene whose light reads a shadow map: a 64 x 64 depth image seen from the light (the camera origin, looking along +z, 90 degrees), an occluder at z = 0.5
+    that covers x >= 0, and the MakeShadow that reads it (as specs/060-shadow-consistency/tools/gen_scenes.py's map frame: the zfile driver writes a strip TIFF). No Bxdf: the
+    surface cannot emit closures, so the test's consumer is never called for this frame."""
+    return ("FrameBegin 1\n"
+            "  Format 64 64 1\n"
+            "  PixelSamples 1 1\n"
+            '  PixelFilter "box" 1 1\n'
+            '  Display "%s.tif" "zfile" "z"\n'
+            '  Projection "perspective" "fov" 90\n'
+            "  Clipping 0.1 100\n"
+            "  WorldBegin\n"
+            "    AttributeBegin\n"
+            '      Surface "matte"\n'
+            '      Polygon "P" [0 -50 0.5  50 -50 0.5  50 50 0.5  0 50 0.5]\n'
+            "    AttributeEnd\n"
+            "  WorldEnd\n"
+            "FrameEnd\n"
+            'MakeShadow "%s.tif" "%s.sm"\n') % (mapname, mapname, mapname)
+
+
+def adapter_plane(half=4.0, z=1.0, colour=(0.25, 0.5, 0.75)):
+    """The receiver plane of the adapter scenes: receiver_plane() with the vertex order reversed, so that its normal points to -z, toward the lights at the camera origin.
+    (With receiver_plane's order the normal points to +z, away from them, and every light whose illuminate has no cone of its own, pointlight and the others, culls every
+    point by the receiver-side test Ns . L > -costheta |L|: measured in the first run of the Phase 8 tests, which left no entry for those lights.)"""
+    p = [(-half, half, z), (half, half, z), (half, -half, z), (-half, -half, z)]
+    points = "  ".join(vec(*q) for q in p)
+    return ("AttributeBegin\n"
+            "  Color [%s]\n"
+            '  Bxdf "diffuse"\n'
+            '  Polygon "P" [%s]\n'
+            "AttributeEnd\n") % (vec(*colour), points)
+
+
+def adapter_frame(lights, maps=(), statements="", plane=None, number_=2):
+    """The scene's frame that is shaded: `lights` (RIB text, declared before WorldBegin so the world's default light is not bound) over the receiver plane. A scene with maps
+    renders them in frame 1 first."""
+    head = "".join(adapter_map_frame(m) for m in maps)
+    body = plane if plane is not None else adapter_plane()
+    return head + ("FrameBegin %d\n%s%s%s" % (number_, statements, 'Projection "orthographic"\n', lights)) + \
+        "WorldBegin\n" + "".join("  " + l + "\n" if l else "\n" for l in body.splitlines()) + "WorldEnd\nFrameEnd\n"
+
+
+def make_adapter_scene(shader, params, maps):
+    handle = "adapter"
+    text = 'LightSource "%s" "%s" %s\n' % (shader, handle, params)
+    return header("lt-adapter-%s" % shader, "SC-004: the shipped light %s as a classic LightSource at the camera origin over the receiver plane (8 x 8 pixel hits)%s" %
+                  (shader, "; frame 1 renders its shadow map" if maps else "")) + adapter_frame(text, maps)
+
+
+def scene_adapter_moving():
+    # camera motion moves the light's "shader" space: lt_moving_default's default for `Plight` is the space's origin, whose x is -2 t in camera space (tests/cellshading
+    # space-light-camera scenes, GitHub #285); Cl is the default's x plus 10 in every channel
+    return header("lt-adapter-moving", "GitHub #285 through the adapter: a light whose position default is the origin of its own moving \"shader\" space (lt_moving_default: Cl = x + 10); the camera moves 2 units over the shutter; the light is bound inside the world block, as the cellshading scene does (the world's default light is bound at WorldBegin as well)") + \
+        ('FrameBegin 1\nShutter 0 1\nProjection "orthographic"\nClipping 0.1 100\nMotionBegin [0 1]\n  Translate 0 0 5\n  Translate -2 0 5\nMotionEnd\n'
+         'WorldBegin\n  LightSource "lt_moving_default" "m"\n  AttributeBegin\n    Bxdf "diffuse"\n    Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]\n  AttributeEnd\nWorldEnd\nFrameEnd\n')
+
+
+def scene_adapter_scales():
+    lights = 'LightSource "lt_scales" "s" "string __category" ["catA,catB"] "float __nondiffuse" [0.25] "float __nonspecular" [0.5]\n'
+    return header("lt-adapter-scales", "LightAdapter_CategoryAndScales: lt_scales, a light with two categories, __nondiffuse 0.25 and __nonspecular 0.5") + adapter_frame(lights)
+
+
+def scene_adapter_culled():
+    lights = 'LightSource "spotlight" "c" "float coneangle" [0.7] "float conedeltaangle" [0.05]\n'
+    return header("lt-adapter-culled", "LightAdapter_Culled: a spotlight of cone 0.7 radians at the camera origin looking along +z over the receiver plane: the pixels near the axis are inside, the outer ones outside") + adapter_frame(lights)
+
+
+def scene_adapter_classes():
+    lights = ('LightSource "ambientlight" "amb"\nLightSource "lt_solar_cone" "cone"\nLightSource "lt_solar_cone_angle" "coneangle"\nLightSource "lt_solar_delta" "delta"\n'
+              'LightSource "lt_two_construct" "two"\nLightSource "lt_loop" "loop"\nLightSource "lt_cull_all" "cull"\nLightSource "lt_nocl" "nocl"\nLightSource "pointlight" "pt"\n')
+    return header("lt-adapter-classes", "LightAdapter_Classes: an ambient light, the solar cone and delta test lights, a two-construct light, a loop of three, a light that culls every point, one that never sets Cl, and a point light") + adapter_frame(lights)
+
+
+def scene_adapter_default():
+    return header("lt-adapter-default", "LightAdapter_Classes: no light is declared, so WorldBegin binds the world's default light (defaultlight, ambient)") + adapter_frame("")
+
+
+def scene_adapter_state():
+    lights = ('LightSource "lt_category_light" "a" "string __category" ["catA"]\nLightSource "lt_category_light" "b" "string __category" ["catB"] "float intensity" [2]\n'
+              'LightSource "lt_solar_cone" "cone"\nLightSource "pointlight" "pt"\n')
+    return header("lt-adapter-state", "LightAdapter_StateRestored and the gate test: two category lights, a cone solar and a point light") + adapter_frame(lights)
+
+
+def scene_kind_agrees(name, light_text, description):
+    return header("lt-kind-%s" % name, description) + adapter_frame(light_text)
+
+
+def scene_kind_point():
+    return scene_kind_agrees("point", 'LightSource "pointlight" "p" "float intensity" [2.5] "color lightcolor" [0.9 0.5 0.2] "point from" [0.25 -0.125 -1]\n',
+                             "LightKind_Point_AgreesWithShipped: pointlight with parameters, over the receiver plane")
+
+
+def scene_kind_spot():
+    return scene_kind_agrees("spot", 'LightSource "spotlight" "p" "float intensity" [2.5] "color lightcolor" [0.9 0.5 0.2] "point from" [0.25 -0.125 -1] "point to" [0.5 0.25 1] '
+                             '"float coneangle" [0.5] "float conedeltaangle" [0.1] "float beamdistribution" [2]\n',
+                             "LightKind_Spot_AgreesWithShipped: spotlight with parameters (the cone covers part of the plane), over the receiver plane")
+
+
+def scene_kind_distant():
+    return scene_kind_agrees("distant", 'LightSource "distantlight" "p" "float intensity" [2.5] "color lightcolor" [0.9 0.5 0.2] "point from" [1 2 -3] "point to" [1.5 2.5 -2]\n',
+                             "LightKind_Distant_AgreesWithShipped: distantlight with parameters, over the receiver plane")
+
+
 SCENES = {
     "lt-receiver-plane.rib": scene_receiver_plane,
     "lt-frames-plain.rib": scene_frames_plain,
@@ -147,7 +277,18 @@ SCENES = {
     "lt-reference-motion.rib": scene_reference_motion,
     "lt-eligibility.rib": scene_eligibility,
     "lt-frames-nowend.rib": scene_frames_nowend,
+    "lt-adapter-moving.rib": scene_adapter_moving,
+    "lt-adapter-scales.rib": scene_adapter_scales,
+    "lt-adapter-culled.rib": scene_adapter_culled,
+    "lt-adapter-classes.rib": scene_adapter_classes,
+    "lt-adapter-default.rib": scene_adapter_default,
+    "lt-adapter-state.rib": scene_adapter_state,
+    "lt-kind-point.rib": scene_kind_point,
+    "lt-kind-spot.rib": scene_kind_spot,
+    "lt-kind-distant.rib": scene_kind_distant,
 }
+for _shader, _params, _maps in ADAPTER_LIGHTS:
+    SCENES["lt-adapter-%s.rib" % _shader] = (lambda sh=_shader, pa=_params, ma=_maps: make_adapter_scene(sh, pa, ma))
 
 
 # ---- the tool ----------------------------------------------------------------------------------------------------------------
