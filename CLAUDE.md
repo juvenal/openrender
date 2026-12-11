@@ -1331,7 +1331,7 @@ not in the agent definitions.
    when `DEFINED LLVM_ENABLE_RTTI AND NOT LLVM_ENABLE_RTTI` (`OPENRENDER_LLVM_NO_RTTI_FLAG`, root `CMakeLists.txt`; a per-source property in `src/libshader/shading/CMakeLists.txt`,
    every configuration), never the whole tree: `shading.cpp` uses `typeid` and `bxdfInstance.cpp` a `dynamic_cast`. A new source that handles `llvm::Error` or derives from an LLVM class
    goes on that list; `Link_JitRttiMatchesLLVM` reads the compile lines of the two files. A `-fno-rtti` object also emits its own weak copy of the typeinfo of what it throws, which archcheck
-   ignores (`isStdTypeinfo`: unversioned `_ZTISt`/`_ZTSSt` only). Debug JIT shading is not validated: #295's asserts abort most Debug tests.
+   ignores (`isStdTypeinfo`: unversioned `_ZTISt`/`_ZTSSt` only). Debug JIT shading is only partly validated: since #295 was fixed, only the `shading_parity` and `shading_contract` labels have been run in Debug with the JIT on, and they still have failures (#17, #309, #310, #311).
 
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,

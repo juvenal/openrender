@@ -32,6 +32,7 @@
 #include "common/variable.h"
 #include "libshader/shading/dsoHandle.h"
 #include "libshader/shading/rendererServices.h"
+#include "ri/texture/texture3d.h"
 #include "ri/texture/textureSystem.h"
 
 // What one call to the texture system looked like.
@@ -170,14 +171,21 @@ class CTextureServices : public CRendererServices {
         };
         std::vector<S3DCall> calls3d;
         int resolveSize = 4;
-        char tokenByte = 0;
+        // The storage behind the token: zeroed, sized and aligned as a CTexture3d, with no object constructed in it. Shading reads
+        // the token's dataSize (the channel floats per sample) to size its scratch, so that member holds resolveSize, as a real
+        // texture's would, and nothing outside this storage is read or written.
+        alignas(CTexture3d) unsigned char tokenStorage[sizeof(CTexture3d)] = {};
 
         CTextureSystem *textureSystem() override { return system; }
 
         // The token getTexture3d() hands out. Only calls made with it are recorded and answered; a handle
         // from getCache() (the irradiance cache an occlusion() call resolves through the same forwarders)
         // goes to the wrapped services.
-        CTexture3d *token3d() { return reinterpret_cast<CTexture3d *>(&tokenByte); }
+        CTexture3d *token3d() {
+            CTexture3d *token = reinterpret_cast<CTexture3d *>(tokenStorage);
+            token->dataSize = resolveSize;
+            return token;
+        }
 
         int texture3dResolve(CTexture3d *t, int n, const char **names, int *entry, int *size) override {
             if (t != token3d())
