@@ -1,0 +1,28 @@
+# Report C and C++ files whose formatting a pull request breaks. It never fails because of them.
+name: Formatting
+
+on:
+  pull_request:
+    branches: [master, "release/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: format-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: format
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Install clang-format
+        run: pipx install clang-format==23.1.5
+      # A pull request is checked out as a merge commit whose first parent is the base branch.
+      - name: Check the changed files
+        run: bash scripts/ci/check-format.sh HEAD^1 >> "${GITHUB_STEP_SUMMARY}"
