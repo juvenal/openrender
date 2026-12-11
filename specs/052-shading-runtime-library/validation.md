@@ -181,7 +181,16 @@ LLVM 15 (`OPENRENDER_LLVM_MIN_VERSION`): checked by the coordinator against the 
 
 ## 12. Red evidence, mutation runs, added tests (D4), Linux results, findings reported, SC table
 
-(later phases)
+**Findings reported to the maintainer, not fixed and not filed (the coordinator's list; later phases add rows):**
+
+| # | Finding | Where | Status |
+|---|---|---|---|
+| F1 | A `.slo` whose parameter default is `texture3d()` crashes at bind (`orender` exits 139; a SIGSEGV in the generated init function: the JIT init reads the call's derivative globals through `stuffInit[SL_GLOBAL_OPERAND] = nullptr`). The `.rslo` of it binds. It is the starting tree's behaviour (emitter, `rslOps.cpp` and `sloBackend.cpp` unchanged). | 16.3 | open; the maintainer decides whether to file it; `Loader_InitNoTexture` does not bind that `.slo` and says so |
+| F2 | LLVM 18.1.x's `jitlink::InProcessMemoryManager` never unmaps what a removed dylib allocated (8 KB per materialised module). | 16.1 | worked around in the engine (`#if LLVM_VERSION_MAJOR == 18`); an upstream report is the maintainer's call |
+| F3 | `Loader_ConcurrentParse` was red on the starting tree (the `.rslo` parser's global state is corrupted by two concurrent loads): the case for E2. | 14 | fixed by E2 |
+| F4 | The engine's log initialises itself on first use with a plain `bool` (`_log_init_done`); two threads that log first can race (the header calls it benign). The 052 tests initialise it before they start threads. | 15 | open, benign |
+
+(Later phases: red evidence, mutation runs, added tests, the SC table.)
 
 ## 13. Linux baseline (Phase 2, T021 to T029)
 
@@ -317,3 +326,65 @@ T058: `sync_linux.sh` (final-tree mode; 8230 files synced and verified by `sha25
 ### 16.6 The same on macOS (the swap gate opened)
 
 Full rebuild (`texture.cpp` and the tests changed; the JIT memory manager is not compiled on the Mac's LLVM): the ten tests 10 of 10; G2 3 of 3; `-L architecture` 49; `TestTmp_NoRawTmp`; `-L link` 11; `-L common` 29; `-L texture_only` 4; `-L texture_tile` 22; `-L shading_contract` 106; `-L shading_system` 11; `-L libshader` 47; `-L shading_parity` 1514; `-L gi_split` 11; `-L '^gi_determinism$'` 23; `-L plugin_abi` 72; `State_SessionRelease_` 5; the byte oracle 1144 renders, **0 differing**; the sweep **1028 of 1028**; the everyday run **3373 of 3373**. No Mac test failed.
+
+## 17. Phase 5: the tests of the skeleton and the first public surface, written first and seen red (T063 to T076)
+
+Configured `-DOPENRENDER_052_RED_TESTS=ON` (`s052-p5-red-config`), the four gated programs built one at a time (`s052-p5-red-build-<target>`, `-j4`, `caffeinate -i`, swap gate before every job), then `ctest -R '^Shade_'`; reconfigured with the option OFF afterwards (`s052-p5-off-config`). Every registration of `tests/rslshade/CMakeLists.txt` is behind the option until T084; an everyday configure registers nothing of this phase (the label `rslshade` is added to the opt-in `TestTmp_NoLeak`, and `add_subdirectory(rslshade)` follows `rslcompile`).
+
+| test (ctest name) | file | red result, as observed |
+|---|---|---|
+| `Shade_ApiVersion`, `Shade_Capabilities` | tests/rslshade/test_api.cpp (`rslshade_test_api`, shared library) | compile error: `'RSLShade.h' file not found`; not run |
+| `Shade_ApiStructSize` | tests/rslshade/test_api.cpp (`rslshade_test_api_internal`, `RSLS_TEST_INTERNAL`) | compile error, the same |
+| `Shade_DiagnosticCap`, `Shade_SinkRestore` | tests/rslshade/test_diagnostics.cpp | compile error, the same (and `api/testSeam.h` does not exist) |
+| `Shade_Limits` | tests/rslshade/test_limits.cpp | compile error, the same |
+| `Shade_HeaderStrictC17`, `Shade_CxxWrapper` | tests/rslshade/check_header.cmake (`-DMODE=c`, `-DMODE=cxx`) | FATAL_ERROR: `RSLShade.h does not exist` |
+| `Shade_SymbolTable` (label `link`) | tests/rslshade/check_symbol_table.cmake | FATAL_ERROR: `libRSLShade does not exist: build the tree first` |
+| `Shade_NoExitGrep` (`rslshade;architecture`) | tests/rslshade/noexit_allowlist.txt, 043's `rslc_noexit_grep` | exit 2: `.../rsls_lightprobe_data.cpp does not exist (build the tree first)` |
+| `Shade_NoEnvironment` (`rslshade;architecture`) | tests/rslshade/check_no_environment.cmake (and `rslshade_test_api noenv`) | FATAL_ERROR: `no source under src/libshader/shade: an empty scan proves nothing` |
+| `Shade_NoGit` | tests/rslshade/check_no_git.cmake | FATAL_ERROR: `src/libshader/shade/CMakeLists.txt does not exist` |
+
+`ctest -R '^Shade_'`: 12 of 12 not passing (6 failed on their scripts, 6 not run because their program did not build). `Common_StateOwnership`, `Link_InfoRuntimeNotCoLinked`, `TestTmp_NoRawTmp` and `Docs_NoSiteDependency` pass, as in the baseline (T069's unguarded append is not made: it is T077's).
+
+**Mutations the scripts carry (run at T084):** `check_header.cmake` `-DMUTATE=cxx-in-c-header|engine-include|engine-type|filename`; `check_symbol_table.cmake` `-DMUTATE=export-extra|empty|leak-state`; `check_no_git.cmake` and `check_no_environment.cmake` `-DMUTATE_FILE=<scratch file>`; `Shade_NoExitGrep`'s mutation is an `exit(` planted in a scratch copy of the scan root (the program's own, as 043's).
+
+**Seams the white-box tests fix (T082 and T083 implement them; `src/libshader/shade/api/testSeam.h`, not installed):** `openrender::rsls::internal::sessionSettings(const OrRslsSession *)` returning what a session kept (`maxGridSize`, `maxConcurrentEvaluations`, `textureMemory` after the clamp, `seed`, `maxStoredDiagnostics`, the host table copy, the preview settings, the shadeop directories) and `class CCallScope(OrRslsSession *, OrRslsResult **, const char *object)` with `record(severity, category, message, engineCode)`: the per-call capture every public entry constructs (the header comment of test_diagnostics.cpp has the contract of both).
+
+**Left for later phases, on purpose:** the "a reserved feature asked for at bind is `OR_STATUS_UNSUPPORTED` naming it" half of `Shade_Capabilities` (there is no bind in this phase: it goes with `orRslsInstanceCreate`'s tests, T093); `Shade_NoEnvironment`'s Phase 7 corpus half (T093); `Shade_Limits`' oversized-batch half (T094) and slot-wait half (T136).
+
+## 18. Phase 5: the skeleton and the first public surface, implemented (T077 to T086)
+
+**What was built.** `src/libshader/shade/` (new): `CMakeLists.txt` (`libRSLShade_api_obj`, `libRSLShade_state_obj`, `libRSLShade_texture_obj`, the shared `libRSLShade` and the static `libRSLShade_internal`), `exports.txt` and `exports.map`, `public/RSLShade.h` (strict C17) and `public/RSLShade.hpp` (C++20, `openrender::rsls`: `apiVersion()`, `capabilities()`, `Status`, `Expected<T>`, `Diagnostic`, `SessionDesc`, `HostServices` with its exception-catching trampoline, `Session`), and `api/{version,capabilities,diagnostics,result,session}.cpp` with `api/internal.h` and `api/testSeam.h`. The State and Texturing objects are the library's own private copies (the nine and eight sources of research R4 and R5, on the narrow include paths of the isolation tests, staged copies of `ri_config.h`, `ray.h` and `map.h` in `build/rslshade_staging_include`), all PIC and hidden. `libRSLShade` links `openrendercommon` PUBLIC and `libRSLRuntime`, `openrendershadeop` and the image libraries PRIVATE; never `libRSLInfo`, the renderer or `libRIBImageIO`. `tests/unit/common` gained the unguarded `$<TARGET_FILE:libRSLShade_internal>` image and `-DREQUIRE=libRSLShade_internal` (a `REQUIRE` option in `state_ownership.cmake`). Nothing under `tests/architecture` changed (the allowlist is still 142 entries).
+
+**Session set-up.** `orRslsSessionCreate` takes, under one library-private process mutex that is never held across a callback: the once-per-process installation of the engine's hook table (`libshader::shaderParameterHooks()`), a reference on the private `CDeclarations` and a reference on the arena (`globalArena.init()`); they are given back when the session object is freed (the last reference), not at `orRslsSessionDestroy`. The session creates no texture system in this phase (when it does, `createTextureSystem` needs a non-null resolver: validation.md section 9). A diagnostic callback of the session cannot re-enter the library: a call made from it is refused with `OR_STATUS_ERROR` and one record (stored, not announced again).
+
+**Findings of the green step (none changes a decision):**
+- The engine cuts every report at `OS_MAX_PATH_LENGTH` (512 bytes) before any sink sees it (`diagnostics.cpp`, `dispatch`), so an ENGINE record can be no longer than that. `Shade_DiagnosticCap`'s "a message of 4 KiB is kept whole" assertion therefore raises the long text through the library's own record (`CCallScope::record`, which has no limit) and checks an engine text of 400 bytes unchanged, newline included; a test correction made at the green step, and reported. The contract says so now (c-api.md, Diagnostics).
+- archcheck classifies a build-tree file below `@build/src/libshader/` as Shading, so a first staging directory at `build/src/libshader/shade/staging_include` made the State and Texturing sources "include Shading" (6 violations, 2 failing cycles). The staging directory is `build/rslshade_staging_include`, outside every domain rule, as the test libraries' (`build/tests/...`) are: G1 is clean with no allowlist line.
+- Compile-only corrections of the tests: two `for` loops over `{&log.records, &stored}` mixed a `const` and a non-`const` pointer (explicit `const` cast); `check_header.cmake`'s C++ probe called `capabilities().hasJit < 0` (`-Wbool-compare` under `-Werror`; it asks `capabilities().formats == 0` now). `Shade_NoExitGrep` drops the `--file` of the light probe's generated source until that file exists (Phase 9).
+- The static image libraries reach `libRSLShade`'s link line twice and ld64 warned once; `-Wl,-no_warn_duplicate_libraries` (as `libRSLCompile`'s link has) silences it.
+
+**Green run (T084, option ON, macOS).** `Shade_ApiVersion`, `Shade_ApiStructSize` (including the `reservedRays` cases approved at T076a), `Shade_Capabilities`, `Shade_HeaderStrictC17`, `Shade_CxxWrapper`, `Shade_SymbolTable`, `Shade_NoEnvironment`, `Shade_NoGit`, `Shade_DiagnosticCap`, `Shade_SinkRestore`, `Shade_Limits` and `Common_StateOwnership` pass; `Shade_NoExitGrep` passed after the `--file` change. The gating was then removed from `tests/rslshade/CMakeLists.txt`, the tree reconfigured with the option OFF and rebuilt, and the guards run (below).
+
+**The symbol table.** `nm -gUm libRSLShade.1.0.0.dylib` exports 8 names, all `_orRsls*`: `ApiVersion`, `Capabilities`, `ResultDiagnostic`, `ResultDiagnosticCount`, `ResultDroppedCount`, `ResultRelease`, `SessionCreate`, `SessionDestroy`. The header declares every function of the contract; the ones no phase has implemented are not defined, so they are not exported. `otool -L`: `libRSLRuntime`, `libRIBShadeop`, `libRIBCommon`, `libSystem`, `libc++` (no `libRSLInfo`, no renderer).
+
+**Mutation runs (T084), each on a scratch copy or with a scratch file, all as required:**
+
+| check | mutation | result |
+|---|---|---|
+| `Shade_HeaderStrictC17` / `Shade_CxxWrapper` | none | green |
+| | `cxx-in-c-header` | red: the strict C17 compile fails |
+| | `engine-include` (an engine header included) | red, both modes: "includes libshader/shading/shading.h, which it may not" |
+| | `engine-type` (CShadingContext named in a comment) | red, both modes |
+| | `filename` (RSLCompile.h named in a comment) | red, both modes |
+| `Shade_SymbolTable` | none | green: 8 exports |
+| | `export-extra`, `empty`, `leak-state` | red, each |
+| `Shade_NoGit` | none / a scratch file with a git call | green (6 files) / red |
+| `Shade_NoEnvironment` | none / a scratch source with a getenv call | green (9 sources, the answers equal with `env -i`) / red |
+| `Shade_NoExitGrep` | a scratch copy of the scan root, unchanged / with an `exit(` planted in `api/version.cpp` | green (9 files, 0 violations) / red (1 violation) |
+| `Common_StateOwnership` | as registered / the `libRSLShade_internal` append dropped, `REQUIRE` kept | green (287 symbols, 22 images) / red: "the required image 'libRSLShade_internal' is not among the scanned images" |
+
+**Guards after the gating was removed (T084, option OFF, macOS; `s052-p5g-*`):** G0 the cache shows `OPENRENDER_052_RED_TESTS:BOOL=OFF` and `grep -rn 'if(OPENRENDER_052_RED_TESTS' tests src` finds nothing (0 lines; one comment of tests/CMakeLists.txt that spelled the pattern was reworded); G1 `-L architecture` 51 of 51 (49 and the two new, `Shade_NoExitGrep` and `Shade_NoEnvironment`) and `TestTmp_NoRawTmp` 1 of 1; G2 3 of 3; G3 `-L rslshade` 12 of 12; G4 `-L link` 12 of 12 (`Shade_SymbolTable` and the 11 of the baseline, `Link_InfoRuntimeNotCoLinked` among them, with `libRSLShade` in the build); `Common_StateOwnership` 1 of 1; `-L common` 29 of 29; the ten engine tests of Phases 3 and 4 10 of 10. The first run of G1 with the staging directory under `src/libshader` was red (finding above).
+
+**FR-002 audit (T085):** `git diff --cached --stat HEAD -- tests/architecture` is empty; `allowlist.txt` holds 142 entries, `domain-map.txt` and `metrics-baseline.txt` are untouched; archcheck reports no new edge for the private objects (G1 above). `Shade_NoExitGrep` is green with an empty allowlist (9 files scanned, 0 violations), so no allowlist line needs a justification.
+
+**Not run in this phase:** the Linux build of the library (Phase 6, T087 to T089: the version script and `--exclude-libs` are written but unproved on ELF), TSan, the byte oracle, the sweep and the everyday run (the engine sources were not touched in this phase; the three engine-test files of Phases 3 and 4 were re-run).

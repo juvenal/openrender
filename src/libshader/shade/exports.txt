@@ -1,0 +1,4 @@
+# macOS exported-symbols list of libRSLShade (spec 052, FR-034): only the C API leaves the library; the private State and Texturing copies, the
+# facade's classes and what it links stay private (Shade_SymbolTable). Functions the header declares and no phase has implemented yet are not
+# defined, so the pattern exports exactly what exists.
+_orRsls*

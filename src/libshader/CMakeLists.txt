@@ -32,5 +32,6 @@
 add_subdirectory(compiler)
 add_subdirectory(runtime)
 add_subdirectory(shading)
+add_subdirectory(shade)    # spec 052: libRSLShade, the shading runtime library (after shading: it links libRSLRuntime)
 add_subdirectory(metadata)
 add_subdirectory(tests)

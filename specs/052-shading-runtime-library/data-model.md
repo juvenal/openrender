@@ -20,7 +20,7 @@ that validate them and their states. Internal types are in *italics*.
   - *a reference on the private `CDeclarations`*, the once-per-process hooks installation and *one reference on the arena* (`globalArena.init()`), all taken at create under the library's process mutex; the arena reference is released (`tini()`) when the session object is freed, not at `orRslsSessionDestroy`;
   - *the light-category table*.
 - **Validation**:
-  - `structSize` at least the 1.0 size;
+  - `structSize` at least 8 bytes (`structSize` and `apiVersion`); a smaller `structSize` than the library's struct is read only up to it, and members past it are absent or take their defaults;
   - the API MAJOR is 1, otherwise `OR_STATUS_VERSION`;
   - `maxGridSize` is in 128..100000;
   - `maxConcurrentEvaluations` is in 1..256;

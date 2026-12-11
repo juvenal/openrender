@@ -1,0 +1,6 @@
+# Shade_NoExitGrep allow-list (spec 052, tasks.md T070): "<file glob> | <regex>[ | optional]", matched against the ORIGINAL text of a line
+# (never a line number); the glob is matched against the path relative to the scan root (src/libshader/shade). An entry whose file exists and
+# which matches nothing is stale and fails the test, unless it is marked optional. Format and program: tests/rslcompile/noexit_grep.cpp.
+#
+# The library's sources never end the process and never write to a standard stream, so the list is empty. An entry is added only with a
+# line of justification above it in validation.md (T085).

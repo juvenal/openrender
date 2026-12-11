@@ -16,7 +16,7 @@
 # An image from which nm reads no symbol at all is a FATAL_ERROR, never a pass (CLAUDE.md gotcha 43).
 #
 # Usage: cmake -DIMAGES=<a;b;...> -DCOMMON=<libRIBCommon> -DOWNED=<file>
-#              [-DTOKENS_FROM=<ri.h>] [-DEXCLUDE=<a;b;...>] -P state_ownership.cmake
+#              [-DTOKENS_FROM=<ri.h>] [-DEXCLUDE=<a;b;...>] [-DREQUIRE=<name;...>] -P state_ownership.cmake
 #
 # TOKENS_FROM adds every RI_* token declared in that header (EXTERN(RtToken)
 # groups): one definition per process matters, since tokens are compared by
@@ -59,6 +59,22 @@ endif()
 
 set(defs_by_symbol "")
 list(REMOVE_ITEM IMAGES "")   # optional targets that are not built expand to nothing
+# REQUIRE (spec 052): image names that must be among the scanned ones. A name that matches no scanned image is a FATAL_ERROR: an
+# append of the image that was dropped from the list would otherwise pass for want of anything to scan (gotcha 43).
+if(DEFINED REQUIRE)
+    foreach(required IN LISTS REQUIRE)
+        set(_found FALSE)
+        foreach(image IN LISTS IMAGES)
+            get_filename_component(_base "${image}" NAME)
+            if(_base MATCHES "${required}")
+                set(_found TRUE)
+            endif()
+        endforeach()
+        if(NOT _found)
+            message(FATAL_ERROR "state_ownership: the required image '${required}' is not among the scanned images")
+        endif()
+    endforeach()
+endif()
 foreach(image IN LISTS IMAGES)
     if(NOT EXISTS "${image}")
         message(FATAL_ERROR "state_ownership: image not built: ${image}")

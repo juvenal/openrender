@@ -31,11 +31,15 @@ endforeach()
 # internal archive (hidden definitions, read with nm -gUm on macOS). The target always exists: no TARGET_EXISTS guard, a missing
 # one fails the generate step instead of dropping out of the scan.
 list(APPEND _common_images "$<TARGET_FILE:libRSLCompile_internal>")
+# spec 052: libRSLShade exports only orRsls*, so the private State and Texturing copies it carries are read in the internal archive (hidden
+# definitions), unguarded for the same reason, and REQUIRE makes the test fail when the image is not among the scanned ones.
+list(APPEND _common_images "$<TARGET_FILE:libRSLShade_internal>")
 add_test(NAME Common_StateOwnership
     COMMAND ${CMAKE_COMMAND}
         "-DIMAGES=${_common_images}"
         "-DCOMMON=$<TARGET_FILE:openrendercommon>"
         "-DOWNED=${CMAKE_CURRENT_SOURCE_DIR}/owned-symbols.txt"
+        "-DREQUIRE=libRSLShade_internal"
         "-DTOKENS_FROM=${CMAKE_SOURCE_DIR}/src/ri/parse/ri.h"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/state_ownership.cmake)
 set_tests_properties(Common_StateOwnership PROPERTIES TIMEOUT 120 LABELS "common;unit")

@@ -7,6 +7,13 @@
 
 The names below are the contract. Field order inside a struct is the ABI: `structSize` comes first, and new fields are only appended within a MAJOR.
 
+**Structs (decided at the Phase 5 test approval).**
+- A caller sets `structSize` to the size of the struct it compiled against. The library reads a caller's struct and writes a library-filled one only up to `min(structSize, its own size)` bytes, for every such struct (`OrRslsCapabilities`, `OrRslsDiagnostic`, and the structs the caller fills), and never rewrites the caller's `structSize`.
+- A member past the caller's `structSize` is absent (a host function) or has its documented default (the preview settings). A `structSize` of 0 is refused with `OR_STATUS_BAD_ARGUMENT`, and so is one that cannot hold what the call needs: a session description needs `structSize` and `apiVersion` (8 bytes); a nested table needs its own `structSize` (4 bytes).
+- `OrRslsField` and `OrRslsOutput` are the one exception: they are element types of arrays the caller lays out, have no `structSize`, and are fixed within a MAJOR. The header says so.
+- Enumerations are plain C enums, 4 bytes wide (open: a value newer than the header may come back). A field that holds bits is a `uint32_t`.
+- `tests/rslshade/test_api.cpp` pins the size of every struct and the offset of the members of the three nested ones (LP64, macOS arm64 and Linux x86_64 agree).
+
 ## Version
 
 ```c
@@ -18,7 +25,7 @@ The names below are the contract. Field order inside a struct is the ABI: `struc
  *   1.0.0  first version: sessions, loading .rslo/.slo from a path or memory, instances, scenes of light
  *          instances, grid and point-set evaluation of surface, displacement and light shaders, the host table
  *          (attributes, options, renderer information, coordinate systems, texture files and images).
- *   Unstable within 1.x until the milestone closes (as RSLCompile.h): a MINOR step may break, and says so. */
+ *   Unstable within 1.x until the milestone closes (as the compiler API): a MINOR step may break, and says so. */
 OR_RSLS_API uint32_t orRslsApiVersion(void);
 ```
 
@@ -76,14 +83,16 @@ typedef struct OrRslsDiagnostic {
 } OrRslsDiagnostic;          /* strings valid for the duration of the callback, or as long as the result that stores it */
 typedef void (*OrRslsDiagnosticFn)(void *user, const OrRslsDiagnostic *diagnostic);
 
-OR_DECLARE_HANDLE(OrRslsResult);   /* per call: status, stored diagnostics (capped), dropped count */
+OR_DECLARE_HANDLE(OrRslsResult);   /* per call: the stored diagnostics (capped) and the dropped count; the status is the call's return value */
 OR_RSLS_API size_t   orRslsResultDiagnosticCount(const OrRslsResult *r);
 OR_RSLS_API OrStatus orRslsResultDiagnostic(const OrRslsResult *r, size_t index, OrRslsDiagnostic *out);
 OR_RSLS_API size_t   orRslsResultDroppedCount(const OrRslsResult *r);
 OR_RSLS_API void     orRslsResultRelease(OrRslsResult *r);  /* NULL is a no-op */
 ```
 
-- Every call that can fail takes an optional `OrRslsResult **result`. When the pointer is non-null, the call stores a result that the caller releases.
+- Every call with an `OrRslsResult **result` parameter takes it optional. When the pointer is non-null, the call stores a result that the caller releases, also when the call failed. The status of a call is its return value: the result has no status accessor, only its records and the count dropped.
+- The scene calls (`orRslsSceneCreate`, `orRslsSceneAddLight`, `orRslsSceneClear`, `orRslsSceneRelease`) have no `result` parameter: their failures reach the session's callback, and their status is the return value.
+- For category `ENGINE` the message is the engine's text unchanged, a trailing newline included. (The engine cuts a report at 512 bytes before it reaches any sink; the library's own records have no limit.)
 - The session callback sees every record as it happens.
 - The library never writes to stdout or stderr.
 
@@ -126,11 +135,12 @@ typedef struct OrRslsHostServices {
     int32_t (*resolveTexture)(void *user, const char *name, char *path, size_t capacity); /* 1: path written */
     int32_t (*describeImage)(void *user, const char *name, OrRslsImageInfo *out);       /* 1: the host holds this image */
     int32_t (*readImage)(void *user, const char *name, void *dest, size_t rowStride);   /* level 0, top row first */
-    void *reservedRays[4];             /* must be NULL in 1.0: rays are reserved, every trace misses */
+    void *reservedRays[4];             /* must be NULL in 1.0 (a non-NULL one is refused at session creation) */
 } OrRslsHostServices;
 ```
 
 **Rules.**
+0. **Reserved rays.** A non-NULL `reservedRays` entry is refused at `orRslsSessionCreate`: `OR_STATUS_BAD_ARGUMENT` and a record of category `USAGE` naming `reservedRays`. An entry past the `structSize` the caller gave is not read. With the members NULL every trace misses.
 1. Every member is optional. A missing member answers `UNAVAILABLE`, and the shader builtin degrades as the engine does with no services (not found, one warning per kind per process, as a record).
 2. Lifetime: an answer is valid until the evaluation call that asked returns (spec 026).
 3. Thread safety: callbacks run on the caller's thread and possibly on several threads at once (threading B).
@@ -145,6 +155,14 @@ typedef struct OrRslsHostServices {
    - A name is loaded once per session.
    - Environment and shadow maps come from files only in 1.0. A name the host holds in memory and a shader uses as an environment or shadow map gets one `OR_RSLS_CAT_TEXTURE` record naming `OR_RSLS_FEATURE_ENV_MEMORY`, status `OR_STATUS_OK`, and the engine's substitute.
 8. Locks: the library calls host callbacks while it holds internal locks (the arena lock during a `.rslo` parse, a bind's init and a texture synthesis; the texture system's load lock), and a diagnostic callback runs under them as well. A callback must therefore not wait for anything that a thread inside an `orRsls*` call holds or will release, and must not call the library (rule 4). The library checks the re-entry flag before it takes any lock, so a re-entering callback is refused, not deadlocked. `describeImage` and `readImage` run before the arena lock is taken.
+
+## Threads (decided at the Phase 5 test approval)
+
+- A **session** and a loaded **shader** may be used from several threads at once; the library serialises what it must.
+- An **instance** takes one evaluation at a time: a second, concurrent evaluation of the same instance is refused with `OR_STATUS_BAD_ARGUMENT`.
+- A **scene** may be read by concurrent evaluations. Changing a scene that is in use, or releasing any handle that is in use, is the caller's error.
+- A **result** belongs to one thread at a time.
+- Host callbacks run on the thread that called the library (rule 3 above).
 
 ## Session
 
