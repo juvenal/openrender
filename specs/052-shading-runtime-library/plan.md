@@ -120,7 +120,7 @@ Technical approach (research.md R1 to R22):
   - OpenImageIO stays in `libRIBImageIO` alone: the private copy is compiled without `HAVE_OIIO`.
 - [x] **Interface changes specified**:
   - the public C API (contracts/c-api.md) and the wrapper (contracts/cpp-wrapper.md);
-  - the engine changes E1 to E8 and T1 (contracts/engine-changes.md);
+  - the engine changes E1 to E10 and T1 (contracts/engine-changes.md);
   - the targets and package (contracts/targets-and-package.md).
 - [x] **No hider-specific special case.** No hider is touched. A preview batch is `RayType::Camera` with batch origin camera visibility (spec 058's rule).
 - [x] **Plug-in interfaces.** No shadeop, procedural or display interface changes. The new API is versioned in the spec 037 convention from 1.0.0 (FR-006).
@@ -154,7 +154,7 @@ specs/052-shading-runtime-library/
 ├── contracts/
 │   ├── c-api.md               # RSLShade.h (API 1.0.0)
 │   ├── cpp-wrapper.md         # RSLShade.hpp
-│   ├── engine-changes.md      # E1-E8, T1: the changes to existing code and their proofs
+│   ├── engine-changes.md      # E1-E10, T1: the changes to existing code and their proofs
 │   ├── targets-and-package.md # targets, symbols, install, package
 │   └── checks-and-tests.md    # every new and changed test
 ├── checklists/requirements.md
@@ -283,7 +283,7 @@ Each phase ends with `ctest -L architecture` and a report. The maintainer commit
      - `ExecutionSession::removeJITDylib` in Linux's LLVM 18 headers (E4).
    - Report any surprise before Phase 1.
 1. **Engine changes, image-neutral.**
-   - E1 to E8 and T1, each with its test written first (contracts/checks-and-tests.md, first table).
+   - E1 to E10 and T1, each with its test written first (contracts/checks-and-tests.md, first table).
    - Then the byte oracle, the byte guards and the sweep on macOS, and the same on Linux through the coordinator.
    - A difference stops the phase. It is a defect of the change, never a reason to re-capture.
 2. **Library skeleton and symbols.**

@@ -228,6 +228,8 @@ static	TRSLObjectFunction		functions[]	=	{
 
 		TShaderData						currentData;
 		std::vector<char>				currentStringSlots;		// Per variable: is it a string (becomes the payload's stringSlot)
+		std::vector<std::pair<std::string,std::string>>	currentSpaces;	// Spec 052 (E10): parameter name -> the named space its default is written in (becomes CShader::parameterSpaces)
+		std::string						pendingSpace;			// The space of the vector default being read (the next parameter takes it)
 
 									///////////////////////////////////////////////////////////////////////
 									// Function				:	numComponents
@@ -347,6 +349,10 @@ static	TRSLObjectFunction		functions[]	=	{
 													newVariable->accessor		=	currentData.accessorType;
 													newVariable->next			=	NULL;
 													cVariable->variable			=	newVariable;
+													if (!pendingSpace.empty()) {
+														currentSpaces.emplace_back(name,pendingSpace);
+														pendingSpace.clear();
+													}
 
 													// Is this a global variable ?
 													gVariable					=	libshader::lookupVariable(name);
@@ -843,6 +849,7 @@ rsloVectorIn:		SCRL_EQUAL
 				SCRL_TEXT_VALUE
 				SCRL_FLOAT_VALUE
 				{
+					if (currentData.passNumber == 2)	pendingSpace	=	$2;
 					$$[0]	=	$3;
 					$$[1]	=	$3;
 					$$[2]	=	$3;
@@ -856,6 +863,7 @@ rsloVectorIn:		SCRL_EQUAL
 				SCRL_FLOAT_VALUE
 				SCRL_CLOSE_SQR_PARANTHESIS
 				{
+					if (currentData.passNumber == 2)	pendingSpace	=	$2;
 					$$[0]	=	$4;
 					$$[1]	=	$5;
 					$$[2]	=	$6;
@@ -2212,6 +2220,8 @@ static CShader	*parseShaderStream(const char *shaderName,const char *name,FILE *
 	alloc();
 	currentData.passNumber				=	2;
 	currentStringSlots.clear();
+	currentSpaces.clear();
+	pendingSpace.clear();
 
 	// The second pass
 	arenaBegin(globalArena);
@@ -2441,6 +2451,7 @@ CShader	*shaderCreate(const char *shaderName) {
 	payload->codeEntryPoint				=	currentData.codeEntryPoint;
 	payload->initEntryPoint				=	currentData.initEntryPoint;
 
+	cShader->parameterSpaces			=	std::move(currentSpaces);
 	cShader->payload					=	payload;
 	cShader->backend					=	&rsloBackend();
 

@@ -29,6 +29,8 @@
 #define SHADER_H
 
 #include <atomic>
+#include <string>
+#include <utility>
 #include <vector>
 #include "shaderBackend.h" // SInitRerun
 #include "common/containers.h"
@@ -138,6 +140,10 @@ class CShader : public CFileResource {
         CVariable *parameters; // List of parameters
 
         int usedParameters;
+
+        // Spec 052 (E10): the named space ("shader", "world") a vector-valued parameter's default is written in, by parameter name. Filled by the
+        // .rslo loader from what it already parses and read only by the shading runtime library (OrRslsParameter.space); a .slo has none.
+        std::vector<std::pair<std::string, std::string>> parameterSpaces;
 
         // Spec 060 (US5): only the PARAMETER_TIME, PARAMETER_DTIME and PARAMETER_DPDTIME bits that come from the shader reading the
         // global `time`, `dtime` or `dPdtime` itself, never from a builtin's own row (shadow(), environment(), transmission() and

@@ -117,3 +117,126 @@ rsls_executable(rslshade_test_limits test_limits.cpp)
 target_include_directories(rslshade_test_limits PRIVATE ${RSLS_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/common)
 target_link_libraries(rslshade_test_limits PRIVATE libRSLShade_internal openrendercommon Threads::Threads)
 rsls_test(Shade_Limits EXECUTABLE rslshade_test_limits ARGS limits)
+
+# =====================================================================================================================================
+# Phase 7 (tasks T090 to T109): the engine oracle and the first user story's tests. They were written first and seen red behind
+# OPENRENDER_052_RED_TESTS (validation.md section 20), and T107 removed the gating. The oracle needs only the engine and the session of Phase 5:
+# it is what the facade must equal, bit for bit.
+# =====================================================================================================================================
+set(RSLS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+set(RSLS_SHIPPED_SHADER_DIR ${CMAKE_BINARY_DIR}/shaders)
+set(RSLS_ORACLE_DIR ${RSLS_WORK_ROOT}/oracle)
+file(MAKE_DIRECTORY ${RSLS_SHADER_DIR} ${RSLS_ORACLE_DIR})
+
+# ---- T091: the test shaders (never in shaders/ or tests/shaders/probes/); rsls_edit_a/b are compiled in memory by the tests -------------
+set(RSLS_SHADER_OUTPUTS "")
+foreach(_sh rsls_surface_params rsls_displace rsls_presence rsls_anchor)
+    set(_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl)
+    add_custom_command(
+        OUTPUT ${RSLS_SHADER_DIR}/${_sh}.rslo
+        COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_SHADER_DIR}/${_sh}.rslo
+                -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        WORKING_DIRECTORY ${RSLS_SHADER_DIR} COMMENT "" VERBATIM)
+    list(APPEND RSLS_SHADER_OUTPUTS ${RSLS_SHADER_DIR}/${_sh}.rslo)
+    if(OPENRENDER_HAVE_LLVM)
+        add_custom_command(
+            OUTPUT ${RSLS_SHADER_DIR}/${_sh}.slo
+            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_SHADER_DIR}/${_sh}.slo
+                    -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -DJIT=ON -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            WORKING_DIRECTORY ${RSLS_SHADER_DIR} COMMENT "" VERBATIM)
+        list(APPEND RSLS_SHADER_OUTPUTS ${RSLS_SHADER_DIR}/${_sh}.slo)
+    endif()
+endforeach()
+add_custom_target(rslshade_shaders DEPENDS ${RSLS_SHADER_OUTPUTS})
+add_dependencies(rslshade_tests rslshade_shaders)
+set(RSLS_ALL_SHADER_DIRS "${RSLS_SHIPPED_SHADER_DIR}:${RSLS_SHADER_DIR}")
+
+# ---- T090: the oracle: the engine driven directly, as a hider drives it (research R11) ------------------------------------------
+set(RSLS_ENGINE_INCLUDES
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state
+    ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture
+    ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer
+    ${CMAKE_SOURCE_DIR}/src/libshader/shading ${CMAKE_SOURCE_DIR}/src/display ${CMAKE_SOURCE_DIR}/tests/shading_contract
+    ${CMAKE_SOURCE_DIR}/src/libshader/tests ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_BINARY_DIR})
+rsls_executable(rslshade_engine_oracle oracle/engine_oracle.cpp)
+target_include_directories(rslshade_engine_oracle PRIVATE ${RSLS_ENGINE_INCLUDES} ${RSLS_SOURCE_DIR})
+target_link_libraries(rslshade_engine_oracle PRIVATE libRSLShade_internal openrendercommon Threads::Threads ${CMAKE_DL_LIBS})
+if(OPENRENDER_HAVE_LLVM)
+    target_compile_definitions(rslshade_engine_oracle PRIVATE SHADING_CONTRACT_HAVE_JIT=1)
+endif()
+add_dependencies(rslshade_engine_oracle openrender_shaders rslshade_shaders)
+
+# the fixture: one oracle file of the whole corpus, written once and read by the parity tests
+set(RSLS_ORACLE_FILE ${RSLS_ORACLE_DIR}/oracle.bin)
+rsls_test(Shade_OracleRecord LABELS "oracle" TIMEOUT 1200
+    COMMAND $<TARGET_FILE:rslshade_engine_oracle> --shaders=${RSLS_ALL_SHADER_DIRS} --out=${RSLS_ORACLE_FILE})
+set_tests_properties(Shade_OracleRecord PROPERTIES FIXTURES_SETUP rsls_oracle)
+
+# the oracle equals itself: two runs of the same oracle on a subset give byte-identical files (T099's own check; stays as a test)
+rsls_test(Shade_OracleDeterministic LABELS "oracle" TIMEOUT 600
+    COMMAND ${CMAKE_COMMAND} "-DORACLE=$<TARGET_FILE:rslshade_engine_oracle>" "-DSHADERS=${RSLS_ALL_SHADER_DIRS}"
+        "-DWORK=${RSLS_ORACLE_DIR}/determinism" -P ${CMAKE_CURRENT_SOURCE_DIR}/check_oracle_deterministic.cmake)
+
+# ---- the facade programs (the shared library, and the compiler for those that compile) -------------------------------------------
+function(rsls_facade_executable target)
+    rsls_executable(${target} ${ARGN})
+    target_link_libraries(${target} PRIVATE libRSLShade libRSLCompile Threads::Threads)
+    target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/tests)
+endfunction()
+
+# T092
+rsls_facade_executable(rslshade_test_compile_and_run test_compile_and_run.cpp)
+rsls_test(Shade_CompileAndRun LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_compile_and_run
+    ARGS --source=${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_surface_params.sl --oracle=${RSLS_ORACLE_FILE})
+set_tests_properties(Shade_CompileAndRun PROPERTIES FIXTURES_REQUIRED rsls_oracle)
+
+# T093
+rsls_facade_executable(rslshade_test_phase7 test_phase7.cpp)
+foreach(_mode rerun editloop displacement compileerror wrapper keyrule)
+    set(_name Shade_ParameterRerun)
+    if(_mode STREQUAL editloop)
+        set(_name Shade_EditLoop)
+    elseif(_mode STREQUAL displacement)
+        set(_name Shade_Displacement)
+    elseif(_mode STREQUAL compileerror)
+        set(_name Shade_CompileErrorNoLoad)
+    elseif(_mode STREQUAL wrapper)
+        set(_name Shade_CxxWrapperRun)
+    elseif(_mode STREQUAL keyrule)
+        set(_name Shade_InstanceKeyRule)
+    endif()
+    rsls_test(${_name} LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_phase7
+        ARGS ${_mode} --shaders=${RSLS_ALL_SHADER_DIRS} --oracle=${RSLS_ORACLE_FILE} --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+    set_tests_properties(${_name} PROPERTIES FIXTURES_REQUIRED rsls_oracle)
+endforeach()
+
+# T094
+rsls_facade_executable(rslshade_test_engine_parity test_engine_parity.cpp)
+rsls_test(Shade_EngineParity LABELS "us1;parity" TIMEOUT 1200 EXECUTABLE rslshade_test_engine_parity
+    ARGS parity --oracle=${RSLS_ORACLE_FILE} --shaders=${RSLS_ALL_SHADER_DIRS})
+set_tests_properties(Shade_EngineParity PROPERTIES FIXTURES_REQUIRED rsls_oracle)
+rsls_test(Shade_Limits_Oversized LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_engine_parity
+    ARGS oversized --shaders=${RSLS_ALL_SHADER_DIRS})
+rsls_test(Shade_BatchFields LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_engine_parity
+    ARGS fields --shaders=${RSLS_ALL_SHADER_DIRS})
+add_dependencies(rslshade_test_engine_parity rslshade_shaders)
+
+# T095
+rsls_facade_executable(rslshade_test_parameters test_parameters.cpp)
+rsls_test(Shade_ParametersEqualCompiler LABELS "us1" TIMEOUT 600 EXECUTABLE rslshade_test_parameters
+    ARGS --sources=${CMAKE_SOURCE_DIR}/shaders --includes=${CMAKE_SOURCE_DIR}/shaders/includes)
+
+# T096
+rsls_facade_executable(rslshade_test_presence test_presence.cpp)
+rsls_test(Shade_PresenceDefaults LABELS "us1" TIMEOUT 600 EXECUTABLE rslshade_test_presence
+    ARGS --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --shaders=${RSLS_ALL_SHADER_DIRS} --work=${RSLS_ORACLE_DIR})
+add_dependencies(rslshade_test_presence rslshade_engine_oracle)
+
+# T097
+rsls_facade_executable(rslshade_test_edit_loop_memory test_edit_loop_memory.cpp)
+rsls_test(Shade_EditLoopMemory LABELS "us1;memory" TIMEOUT 1200 EXECUTABLE rslshade_test_edit_loop_memory
+    ARGS --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders --iterations=1000 --growth-kb=4096)
+rsls_test(Shade_EditLoopMemory_LoadOnly LABELS "us1;memory" TIMEOUT 1200 EXECUTABLE rslshade_test_edit_loop_memory
+    ARGS --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders --iterations=1000 --growth-kb=4096 --load-only)

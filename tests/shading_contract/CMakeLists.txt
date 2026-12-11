@@ -503,6 +503,9 @@ add_contract_test_029(ShadingContract_OriginClassification test_shading_contract
 set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
 add_contract_test_029(ShadingContract_PointSourceInterp test_shading_contract_point_source CASE Interp)
 add_contract_test_029(ShadingContract_PointSourceJit test_shading_contract_point_source JIT CASE Jit)
+# Spec 052, E9: a source that provides I, du and dv has them left alone (red first: a build failure until providedParameters exists)
+add_contract_test_029(ShadingContract_PointSourceProvidedInterp test_shading_contract_point_source CASE ProvidedInterp)
+add_contract_test_029(ShadingContract_PointSourceProvidedJit test_shading_contract_point_source JIT CASE ProvidedJit)
 # Spec 056: ENABLED from the start; their red evidence on the starting tree is a failing run, not a disabled entry
 add_contract_test_029(ShadingContract_VolumeSegmentsInterp test_shading_contract_volume_segments CASE Interp)
 add_contract_test_029(ShadingContract_VolumeSegmentsJit test_shading_contract_volume_segments JIT CASE Jit)

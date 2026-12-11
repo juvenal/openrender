@@ -1480,8 +1480,12 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
             // Interpolate the various variables defined on the object
             src.interpolate(numVertices, varying, locals);
 
-            // Compute I (incident ray direction, camera space)
-            if (currentShadingState->services && currentShadingState->services->projection() == OPTIONS_PROJECTION_PERSPECTIVE) {
+            // Compute I (incident ray direction, camera space), unless the source provided it (E9)
+            const unsigned int provided = src.providedParameters();
+            if ((provided & PARAMETER_I) == PARAMETER_I) {
+                // the caller's I stays
+            }
+            else if (currentShadingState->services && currentShadingState->services->projection() == OPTIONS_PROJECTION_PERSPECTIVE) {
                 // For perspective: I = P (camera-space position is the ray direction * t)
                 memcpy(varying[VARIABLE_I], varying[VARIABLE_P], numVertices * 3 * sizeof(float));
             }
@@ -1528,8 +1532,10 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
                     if (dvd > 1.0f)
                         dvd = 1.0f;
 
-                    du[i] = dud;
-                    dv[i] = dvd;
+                    if ((provided & PARAMETER_DU) != PARAMETER_DU)
+                        du[i] = dud;
+                    if ((provided & PARAMETER_DV) != PARAMETER_DV)
+                        dv[i] = dvd;
                 }
             }
         }
@@ -1547,8 +1553,8 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         // Interpolate the various variables defined on the object
         src.interpolate(numVertices, varying, locals);
 
-        // Compute the I
-        if (currentRayDepth == 0) {
+        // Compute the I (unless the source provided it: E9)
+        if (currentRayDepth == 0 && (src.providedParameters() & PARAMETER_I) != PARAMETER_I) {
             if (currentShadingState->services && currentShadingState->services->projection() == OPTIONS_PROJECTION_PERSPECTIVE) {
                 memcpy(varying[VARIABLE_I], varying[VARIABLE_P], numVertices * 3 * sizeof(float));
             }

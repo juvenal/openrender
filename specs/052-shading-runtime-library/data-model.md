@@ -84,10 +84,11 @@ that validate them and their states. Internal types are in *italics*.
   - `Cs`, `Os`: 3 floats each;
   - `sampleKey`: 64-bit.
 - **Presence**: `P` is required. Everything else is optional. An absent field is not invented by the library: it is left as the engine's `shade()` leaves a field that the point source does not sample. Phase 3 reads spec 026's presence rules and `shade()`, and the guide states the resulting value per field, pinned by `Shade_PresenceDefaults`.
+  - *The protocol (settled at the Phase 7 test review).* A primitive's `sample()` clears from the `parameters` reference the bits of what it supplies and `complete()` fills the rest, so the library's batch source clears the bit of every field the batch gives: an omitted `s`, `t`, `Cs`, `Os` is the engine's own (`s = u`, `t = v`, the attributes' colour and opacity) and `N` is derived from `Ng`; `I`, `du` and `dv` are `shade()`'s to compute unless the source names them (`IPointSource::providedParameters`, engine change E9): given, they are shown as given; omitted, they are the engine's own (`I = P`; `du`, `dv` the footprint rule on a grid, 0 on a point set). Both `N` and `Ng` given: both are seen as given; only `N`: `Ng = N`; neither: `Ng` is zero and `N` is (0, 1, 0). `u`, `v` omitted: the grid position (0 on a point set); `time`, `dPdu`, `dPdv`, `dPdtime` omitted: zero. The library's source is the oracle's (validation.md section 20).
 - **Validation**:
   - `numPoints` is in 1..`maxGridSize`;
   - for a grid, `gridU * gridV == numPoints` and `gridU, gridV >= 1`;
-  - a stride is 0 (one value for all points) or the field's width.
+  - a stride is 0 (one value for all points) or at least the field's width (3 or 1, 1 for `sampleKey`; more for padded vectors), counted in the field's own elements; a stride shorter than the width, a stride with no data and a required field with no data are refused with a record naming the member (`Shade_BatchFields`); `numPoints` is checked, and `gridU * gridV` computed in 64 bits, before any array is read.
 - **Keys**: `seed` and `batchId` give the sample and batch keys when `sampleKey` is absent (R12).
 
 ### Evaluation (`orRslsEvaluate`)

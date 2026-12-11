@@ -226,3 +226,18 @@ if(TARGET state_only_sources)
         add_dependencies(rslcompile_tests test_link_compiler_colink_runtime test_link_compiler_colink_info)
     endif()
 endif()
+
+# --- Spec 052 (Phase 7; FR-003, SC-008, tasks.md T098): Link_ShadeCompileRuntime ------------------------------------------------------------
+# A program that links libRSLCompile and libRSLShade and calls both (compile in memory, load, run one point); the checker runs it and reads the
+# dependencies: the program loads both libraries, libRSLShade loads libRSLRuntime, and none of the three names libRSLInfo. Written first and seen red
+# behind OPENRENDER_052_RED_TESTS (validation.md section 20); T107 removed the gating.
+add_executable(test_link_shade_compile_runtime shade_compile_runtime.cpp)
+target_compile_features(test_link_shade_compile_runtime PRIVATE cxx_std_20)
+target_include_directories(test_link_shade_compile_runtime PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/shade/public ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+target_link_libraries(test_link_shade_compile_runtime PRIVATE openrender_common_flags libRSLShade libRSLCompile)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeCompileRuntime)
+add_test(NAME Link_ShadeCompileRuntime
+    COMMAND ${CMAKE_COMMAND} "-DEXE=$<TARGET_FILE:test_link_shade_compile_runtime>" "-DSHADE_LIB=$<TARGET_FILE:libRSLShade>"
+        "-DCOMPILE_LIB=$<TARGET_FILE:libRSLCompile>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeCompileRuntime"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_shade_compile_runtime.cmake)
+set_tests_properties(Link_ShadeCompileRuntime PROPERTIES TIMEOUT 120 LABELS "link;rslshade")

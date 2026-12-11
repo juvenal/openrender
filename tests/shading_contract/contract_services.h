@@ -34,6 +34,7 @@
 #define TESTS_SHADING_CONTRACT_CONTRACT_SERVICES_H
 
 #include <cstdint>
+#include <functional>
 #include <cstring>
 #include <map>
 #include <string>
@@ -287,8 +288,16 @@ class CContractServices final : public CRendererServices {
         }
         // The shader loader resolves every global a shader names (Ci, P, ...) through this lookup, so the double
         // answers it from its own table of the 29 built-in globals; any other name is not a variable.
+        // Spec 052: a test that wants the renderer's own declarations (their usage markers, the "st" variable) sets retrieveHook; the default, empty,
+        // is the table below and every existing test is unchanged.
+        std::function<CVariable *(const char *)> retrieveHook;
+        // Spec 052: true answers the "object" system (when the test registered it with setMatrix) even though no object is shaded, as the shading
+        // runtime library does for a batch with no object matrix; the default, false, is the NoObject answer every existing test expects.
+        bool objectIdentity = false;
         CVariable *retrieveVariable(const char *name) const override {
             calls.push_back("retrieveVariable");
+            if (retrieveHook)
+                return retrieveHook(name);
             for (const CVariable &v : table)
                 if (strcmp(v.name, name) == 0)
                     return const_cast<CVariable *>(&v);
@@ -368,7 +377,7 @@ class CContractServices final : public CRendererServices {
                 auto it = matrices.find(r.name);
                 // NoObject is decided by the kind of the name, as the header and the renderer decide it; the name "object"
                 // (not in the table) keeps answering it, as before
-                if (!r.object && (strcmp(r.name, "object") == 0 || (it != matrices.end() && it->second.kind == COORDINATE_OBJECT))) {
+                if (!objectIdentity && !r.object && (strcmp(r.name, "object") == 0 || (it != matrices.end() && it->second.kind == COORDINATE_OBJECT))) {
                     a.status = EQueryStatus::NoObject;
                     a.kind = COORDINATE_OBJECT;
                 }

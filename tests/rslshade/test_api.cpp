@@ -152,7 +152,7 @@ namespace {
         EXPECT(c.structSize == sizeof(c)); // the library leaves the caller's structSize alone
         EXPECT(c.apiVersion == OR_RSLS_API_VERSION);
         // formats: the .rslo interpreter always, the .slo JIT exactly when the build has LLVM (never silently the other one)
-        EXPECT_MSG(c.formats == (OR_RSLS_FORMAT_RSLO | (expectLlvm ? OR_RSLS_FORMAT_SLO : 0u)), "formats " << c.formats);
+        EXPECT_MSG(c.formats == (OR_RSLS_FORMAT_RSLO | (expectLlvm ? (uint32_t)OR_RSLS_FORMAT_SLO : 0u)), "formats " << c.formats);
         EXPECT(c.hasJit == (expectLlvm ? 1 : 0));
         EXPECT((c.formats & OR_RSLS_FORMAT_SLO) != 0 ? c.hasJit == 1 : c.hasJit == 0);
         EXPECT_MSG(c.shaderTypes == (OR_RSLS_TYPE_SURFACE | OR_RSLS_TYPE_DISPLACEMENT | OR_RSLS_TYPE_LIGHT), "shaderTypes " << c.shaderTypes);
@@ -360,6 +360,70 @@ namespace {
             OrRslsSession *s = nullptr;
             EXPECT(orRslsSessionCreate(&desc, &s, nullptr) == OR_STATUS_BAD_ARGUMENT && s == nullptr);
             EXPECT(!log.records.empty() && log.records[0].message.find("host") != std::string::npos);
+        }
+        // a structSize that ends INSIDE a member: the member counts only when it is wholly covered, so the half pointer a naive copy would leave is
+        // never followed. The caller's memory past the cut is garbage on purpose (0xA5).
+        {
+            // a session desc of 12 bytes: `host` (8..16) is cut in half, so it is absent; the apiVersion (4..8) is whole
+            std::vector<unsigned char> buf(sizeof(OrRslsSessionDesc), 0xA5);
+            auto *d = reinterpret_cast<OrRslsSessionDesc *>(buf.data());
+            d->structSize = 12;
+            d->apiVersion = OR_RSLS_API_VERSION;
+            OrRslsSession *s = nullptr;
+            EXPECT(orRslsSessionCreate(d, &s, nullptr) == OR_STATUS_OK && s != nullptr);
+            if (s != nullptr) {
+                EXPECT(sessionSettings(s).host.structSize == 0 && sessionSettings(s).host.getAttribute == nullptr && sessionSettings(s).host.user == nullptr);
+                EXPECT(sessionSettings(s).maxGridSize == 256 && sessionSettings(s).shadeopDirs.empty());
+                EXPECT(sessionSettings(s).preview.clipFar == (float)C_INFINITY); // `preview` (16..24) is beyond the cut too
+                orRslsSessionDestroy(s);
+            }
+            // 20 bytes: host (8..16) is whole, preview (16..24) is cut: the host table is read, the preview settings are the defaults
+            OrRslsHostServices host;
+            fullHost(host, &marker);
+            OrRslsPreviewSettings garbage;
+            std::memset(&garbage, 0xA5, sizeof(garbage));
+            d->host = &host;
+            d->preview = &garbage;
+            d->structSize = 20;
+            EXPECT(orRslsSessionCreate(d, &s, nullptr) == OR_STATUS_OK && s != nullptr);
+            if (s != nullptr) {
+                EXPECT(sessionSettings(s).host.getAttribute == hostGetAttribute);
+                EXPECT(sessionSettings(s).preview.shutterClose == 1.0f && sessionSettings(s).preview.perspective == 1);
+                orRslsSessionDestroy(s);
+            }
+        }
+        {
+            // a host table of 20 bytes: `user` (8..16) is whole, `getAttribute` (16..24) is cut in half, so it is absent
+            std::vector<unsigned char> buf(sizeof(OrRslsHostServices), 0xA5);
+            auto *host = reinterpret_cast<OrRslsHostServices *>(buf.data());
+            host->structSize = 20;
+            host->user = &marker;
+            OrRslsSessionDesc desc = defaultDesc(nullptr);
+            desc.host = host;
+            OrRslsSession *s = nullptr;
+            EXPECT(orRslsSessionCreate(&desc, &s, nullptr) == OR_STATUS_OK && s != nullptr);
+            if (s != nullptr) {
+                const auto &kept = sessionSettings(s).host;
+                EXPECT(kept.user == &marker && kept.getAttribute == nullptr && kept.getMatrix == nullptr && kept.reservedRays[0] == nullptr);
+                EXPECT(kept.structSize == 16); // the size that was read: rounded down to the last whole member
+                orRslsSessionDestroy(s);
+            }
+        }
+        {
+            // preview settings of 10 bytes: shutterOpen (4..8) is whole, shutterClose (8..12) is cut, so it has its default
+            OrRslsPreviewSettings p;
+            std::memset(&p, 0xA5, sizeof(p));
+            p.structSize = 10;
+            p.shutterOpen = 0.25f;
+            OrRslsSessionDesc desc = defaultDesc(nullptr);
+            desc.preview = &p;
+            OrRslsSession *s = nullptr;
+            EXPECT(orRslsSessionCreate(&desc, &s, nullptr) == OR_STATUS_OK && s != nullptr);
+            if (s != nullptr) {
+                const auto &kept = sessionSettings(s).preview;
+                EXPECT(kept.shutterOpen == 0.25f && kept.shutterClose == 1.0f && kept.perspective == 1 && kept.imagePlane == 1.0f);
+                orRslsSessionDestroy(s);
+            }
         }
         // a non-NULL reserved ray member is refused at session creation, BAD_ARGUMENT with a USAGE record naming "reservedRays"; a member past the
         // structSize the caller gave is not read, so the same non-NULL pointer there is no refusal

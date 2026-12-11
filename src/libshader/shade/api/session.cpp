@@ -65,18 +65,6 @@ namespace openrender::rsls::internal {
             CDeclarations::release();
         }
 
-        // The caller's struct, at most min(structSize, sizeof) bytes of it, the rest zero; false when its structSize is 0 or cannot hold
-        // structSize itself
-        template <typename T>
-        bool readStruct(const T *in, T &out, uint32_t &bytes) {
-            if (in == nullptr || in->structSize < sizeof(uint32_t))
-                return false;
-            std::memset(&out, 0, sizeof(T));
-            bytes = in->structSize < sizeof(T) ? in->structSize : (uint32_t)sizeof(T);
-            std::memcpy(&out, in, bytes);
-            return true;
-        }
-
         OrRslsPreviewSettings defaultPreview() {
             OrRslsPreviewSettings p;
             std::memset(&p, 0, sizeof(p));

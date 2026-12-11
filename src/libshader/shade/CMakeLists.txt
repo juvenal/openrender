@@ -48,9 +48,16 @@ set(RSLSHADE_TEXTURE_SOURCES
 set(RSLSHADE_API_SOURCES
     api/capabilities.cpp
     api/diagnostics.cpp
+    api/evaluate.cpp
+    api/instance.cpp
+    api/load.cpp
+    api/objects.cpp
+    api/parameters.cpp
     api/result.cpp
     api/session.cpp
-    api/version.cpp)
+    api/version.cpp
+    adapter/batchSource.cpp
+    adapter/shadeServices.cpp)
 
 add_library(libRSLShade_state_obj OBJECT ${RSLSHADE_STATE_SOURCES})
 add_library(libRSLShade_texture_obj OBJECT ${RSLSHADE_TEXTURE_SOURCES})
@@ -81,7 +88,7 @@ set_target_properties(libRSLShade_api_obj PROPERTIES INCLUDE_DIRECTORIES
 
 target_compile_options(libRSLShade_api_obj PRIVATE
     -Wall -Wextra -Wimplicit-fallthrough -Wmissing-declarations -Wnull-dereference -Wshadow
-    $<$<COMPILE_LANGUAGE:CXX>:-Wpedantic -Wsuggest-override>)
+    $<$<COMPILE_LANGUAGE:CXX>:-Wpedantic>) # no -Wsuggest-override: the engine's own shader.h (CProgrammableShaderInstance) overrides without the keyword
 if(OPENRENDER_HAVE_LLVM)
     target_compile_definitions(libRSLShade_api_obj PRIVATE RSLSHADE_WITH_SLO=1)
 endif()

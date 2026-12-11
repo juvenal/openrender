@@ -21,6 +21,9 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstring>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -65,6 +68,8 @@ struct OrRslsSession {
         OrRslsDiagnosticFn callback = nullptr;
         void *callbackUser = nullptr;
         bool holdsProcessState = false; // the arena and the declarations were taken for this session
+        std::mutex engineMutex;
+        std::shared_ptr<void> engine; // the SEngine (api/objects.h), made with the session's first load or evaluation
 };
 
 // The object behind OrRslsResult: one call's records, capped, and what was dropped.
@@ -113,6 +118,23 @@ namespace openrender::rsls::internal {
             CDiagnosticSink *previous_ = nullptr;
             CCallScope *outer_ = nullptr; // the scope this one shadows on the thread
     };
+
+    // Reads a caller's struct (spec 052, FR-007): at most min(structSize, sizeof(T)) bytes of it, the rest zero, and a member counts only when it is
+    // wholly covered by the structSize the caller gave. The copied byte count is rounded down to a multiple of alignof(T), so that a structSize that
+    // ends inside a pointer (a session description of 12 bytes, a host table of 20) leaves that member zero, never half a pointer that the library
+    // would then follow; a structSize of 4 to alignof(T) - 1 keeps structSize alone. Every read of a caller's struct goes through this function.
+    // `bytes` is the count actually copied. False when `in` is null or its structSize cannot hold structSize itself.
+    template <typename T> bool readStruct(const T *in, T &out, uint32_t &bytes) {
+        if (in == nullptr || in->structSize < sizeof(uint32_t))
+            return false;
+        std::memset(&out, 0, sizeof(T));
+        size_t n = in->structSize < sizeof(T) ? in->structSize : sizeof(T);
+        constexpr size_t granule = alignof(T);
+        n = n >= granule ? n - n % granule : sizeof(uint32_t);
+        std::memcpy(&out, in, n);
+        bytes = (uint32_t)n;
+        return true;
+    }
 
     // The session's settings, for the tests (api/testSeam.h) and for the other entries of the library
     const SSessionSettings &sessionSettings(const OrRslsSession *session);

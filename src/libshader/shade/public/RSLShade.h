@@ -312,10 +312,27 @@ OR_RSLS_API void orRslsSceneClear(OrRslsScene *sc);
 OR_RSLS_API void orRslsSceneRelease(OrRslsScene *sc);
 
 /* ---- evaluation ---- */
+/*
+ * One per-point field: `data` is NULL when the field is absent. `stride` counts elements of the field's own type from one point's value to
+ * the next: floats for the float fields (a packed array of vectors has stride 3, a scalar array stride 1) and uint64_t for sampleKey. 0 is
+ * one value for every point; any other value must be at least the field's width (3 or 1; 1 for sampleKey), more for padded vectors. The
+ * library checks the descriptors before it reads an array: a stride shorter than the width, a stride with no data and a required field
+ * with no data are OR_STATUS_BAD_ARGUMENT, with a record that names the member, and nothing of the caller's arrays is read or written.
+ */
 typedef struct OrRslsField {
         const void *data;
-        uint32_t stride; /* in elements: 0 = one value for all */
-} OrRslsField;           /* an element of an array the caller lays out: no structSize, fixed within a MAJOR */
+        uint32_t stride;
+} OrRslsField; /* an element of an array the caller lays out: no structSize, fixed within a MAJOR */
+/*
+ * A batch of points, in camera space. numPoints is 1 to the session's maxGridSize, refused beyond it (never chunked); a grid has
+ * gridU * gridV == numPoints (checked in 64 bits), a point set ignores gridU and gridV. P is required; every other field is optional.
+ *
+ * What a batch leaves out is the engine's own, as for a primitive of the renderer: s = u and t = v, Cs and Os are the attributes' colour
+ * and opacity ((1, 1, 1)), N is derived from Ng, I = P (a perspective camera) and, on a grid, du and dv follow from the footprint; a batch
+ * that gives I, du or dv has them shown as given. Ng omitted with N given is the N; both omitted is a zero Ng and an N of (0, 1, 0). u and v
+ * omitted are the point's position in the grid (0 for a point set); time, dPdu, dPdv and dPdtime omitted are zero. sampleKey omitted is
+ * mix(seed, batchId, index). objectToCamera and worldToCamera, all zero, are the identity.
+ */
 typedef struct OrRslsBatch {
         uint32_t structSize;
         OrRslsShape shape;

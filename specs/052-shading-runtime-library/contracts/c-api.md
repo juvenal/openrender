@@ -303,7 +303,7 @@ Lights run in the order they were added, through the engine's own light path. Th
 
 ```c
 typedef enum OrRslsShape { OR_RSLS_SHAPE_GRID = 1, OR_RSLS_SHAPE_POINTS = 2 } OrRslsShape;
-typedef struct OrRslsField { const void *data; uint32_t stride; } OrRslsField; /* stride in elements: 0 = one value for all */
+typedef struct OrRslsField { const void *data; uint32_t stride; } OrRslsField; /* stride in elements of the field's type: 0 = one value for all, else at least the width (3 or 1) */
 typedef struct OrRslsBatch {
     uint32_t structSize;
     OrRslsShape shape;
@@ -339,6 +339,9 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
 - **Grid.** For a grid, `gridU * gridV == numPoints`, and `Du`/`Dv`/`area` follow from the grid.
 - **Point set.** A point set has no derivatives, so filtered lookups have a zero footprint and `calculatenormal` degrades as in the engine.
 - **Instances in use.** An instance in use by another concurrent evaluation is refused.
+- **Version 1.0 of this implementation, up to Phase 7.** Evaluating a light (`light`), a scene (`scene`) and named output parameters (`extra`) are refused with `OR_STATUS_UNSUPPORTED` and a record; the scene functions are declared and not yet defined (so not exported). Surfaces and displacements are evaluated, a displacement first when both are given.
+- **The descriptors are checked before any array is read.** `numPoints` (1 to `maxGridSize`, `gridU * gridV` in 64 bits), the shape, every field's stride (0, or at least the width) and its data (required for `P`, none with a stride), the outputs asked for (`Ci`/`Oi` need a surface, `P`/`N` a displacement). A refusal is `OR_STATUS_BAD_ARGUMENT` with a record naming the member, and nothing of the caller's arrays is read or written.
+- **What a batch omits is the engine's own** (the presence protocol, validation.md section 20): see the comment above `OrRslsBatch` in `RSLShade.h`.
 - **Determinism.** The result is a function of the instances' shaders and parameters, the scene, the batch (`seed`, `batchId`, keys) and the host's answers, whatever the thread.
 
 ## Status mapping

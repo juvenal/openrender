@@ -25,12 +25,16 @@
 #ifndef OPENRENDER_RSLSHADE_HPP
 #define OPENRENDER_RSLSHADE_HPP
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -278,6 +282,223 @@ namespace openrender::rsls {
 
     } // namespace detail
 
+    enum class Format { Auto = OR_RSLS_FORMAT_AUTO,
+                        Rslo = OR_RSLS_FORMAT_RSLO,
+                        Slo = OR_RSLS_FORMAT_SLO };
+    enum class ShaderType { Surface = OR_RSLS_TYPE_SURFACE,
+                            Displacement = OR_RSLS_TYPE_DISPLACEMENT,
+                            Light = OR_RSLS_TYPE_LIGHT };
+    enum class Role { Surface = OR_RSLS_ROLE_SURFACE,
+                      Displacement = OR_RSLS_ROLE_DISPLACEMENT,
+                      Light = OR_RSLS_ROLE_LIGHT };
+    enum class VarType { Float = OR_RSLS_VAR_FLOAT,
+                         Color = OR_RSLS_VAR_COLOR,
+                         Point = OR_RSLS_VAR_POINT,
+                         Vector = OR_RSLS_VAR_VECTOR,
+                         Normal = OR_RSLS_VAR_NORMAL,
+                         Matrix = OR_RSLS_VAR_MATRIX,
+                         String = OR_RSLS_VAR_STRING };
+    enum class Shape { Grid = OR_RSLS_SHAPE_GRID,
+                       Points = OR_RSLS_SHAPE_POINTS };
+
+    /// One parameter of a loaded shader, a value.
+    struct Parameter {
+            std::string name, space;
+            VarType type = VarType::Float;
+            bool varying = false, output = false;
+            uint32_t arraySize = 0; // 0 scalar
+            std::vector<float> defaults;
+            std::vector<std::string> defaultStrings;
+    };
+
+    /// What an instance is bound with: its key (0 = the library's rule), its "shader" space and, for a moving one, the shutter-close key.
+    struct BindOptions {
+            uint64_t instanceKey = 0;
+            std::array<float, 16> from{}; // all zero = the identity
+            std::optional<std::array<float, 16>> from1;
+    };
+
+    /// One per-point field of a batch: a view of the caller's floats. `stride` counts floats from one point to the next (the field's width,
+    /// or more for padded vectors; 0 = one value for every point). An empty span is an absent field.
+    struct Field {
+            std::span<const float> data;
+            uint32_t stride = 0;
+    };
+
+    /// A batch of points: non-owning views, valid for the call. P is required; the others are optional. The presence protocol is the engine's:
+    /// what a batch leaves out the engine fills (s = u, t = v, the attributes' Cs and Os, N from Ng, I = P, du and dv from the footprint).
+    struct Batch {
+            Shape shape = Shape::Grid;
+            uint32_t numPoints = 0, gridU = 0, gridV = 0;
+            Field P, N, Ng, I, u, v, du, dv, s, t, dPdu, dPdv, time, dPdtime, Cs, Os;
+            std::span<const uint64_t> sampleKey;
+            uint32_t sampleKeyStride = 0; // uint64 elements; 0 = one key for every point
+            uint64_t seed = 0, batchId = 0;
+            std::optional<std::array<float, 16>> objectToCamera, objectToCamera1, worldToCamera;
+    };
+
+    /// The caller's output arrays (3 floats a point each); a span shorter than 3 * numPoints is refused before the call.
+    struct Outputs {
+            std::span<float> Ci, Oi; // a surface
+            std::span<float> P, N;   // a displacement: the displaced position and normal
+    };
+
+    namespace detail {
+
+        inline OrRslsField toField(const Field &f) {
+            OrRslsField out;
+            out.data = f.data.empty() ? nullptr : f.data.data();
+            out.stride = f.stride;
+            return out;
+        }
+
+        // The widest read of a field of `width` floats over `numPoints` points: what the span must hold
+        inline size_t floatsNeeded(const Field &f, uint32_t width, uint32_t numPoints) {
+            return f.stride == 0 ? width : (size_t)(numPoints - 1) * f.stride + width;
+        }
+
+    } // namespace detail
+
+    class Instance {
+        public:
+            Instance() = default;
+            Instance(const Instance &) = delete;
+            Instance &operator=(const Instance &) = delete;
+            Instance(Instance &&o) noexcept : handle_(std::exchange(o.handle_, nullptr)), state_(std::move(o.state_)) {}
+            Instance &operator=(Instance &&o) noexcept {
+                if (this != &o) {
+                    reset();
+                    handle_ = std::exchange(o.handle_, nullptr);
+                    state_ = std::move(o.state_);
+                }
+                return *this;
+            }
+            ~Instance() { reset(); }
+
+            /// Sets a float-valued parameter (`channels` floats per item: 1, 3 or 16; `arrayLength` 0 for a scalar).
+            Status set(std::string_view name, VarType type, uint32_t channels, std::span<const float> values, uint32_t arrayLength = 0) {
+                OrRslsResult *result = nullptr;
+                const std::string n(name);
+                const OrStatus code = orRslsInstanceSetFloats(handle_, n.c_str(), static_cast<OrRslsVarType>(type), channels, arrayLength, values.data(), &result);
+                return detail::takeResult(code, result);
+            }
+            /// Sets a string-valued parameter (one string, or an array of `values.size()` when the parameter is an array).
+            Status set(std::string_view name, std::span<const std::string_view> values) {
+                OrRslsResult *result = nullptr;
+                const std::string n(name);
+                std::vector<std::string> copies(values.begin(), values.end());
+                std::vector<const char *> pointers;
+                for (const std::string &c : copies)
+                    pointers.push_back(c.c_str());
+                const OrStatus code = orRslsInstanceSetStrings(handle_, n.c_str(), values.size() > 1 ? (uint32_t)values.size() : 0u, pointers.data(), &result);
+                return detail::takeResult(code, result);
+            }
+            /// A re-bind with a new "shader" space (the values are applied again).
+            Status setTransform(const std::array<float, 16> &from, const std::array<float, 16> *from1 = nullptr) {
+                OrRslsResult *result = nullptr;
+                const OrStatus code = orRslsInstanceSetTransform(handle_, from.data(), from1 != nullptr ? from1->data() : nullptr, &result);
+                return detail::takeResult(code, result);
+            }
+
+            OrRslsInstance *handle() const { return handle_; }
+            explicit operator bool() const { return handle_ != nullptr; }
+            void reset() noexcept {
+                if (handle_ != nullptr)
+                    orRslsInstanceRelease(handle_);
+                handle_ = nullptr;
+                state_.reset();
+            }
+
+        private:
+            friend class Shader;
+            Instance(OrRslsInstance *handle, std::shared_ptr<detail::SessionState> state) : handle_(handle), state_(std::move(state)) {}
+            OrRslsInstance *handle_ = nullptr;
+            std::shared_ptr<detail::SessionState> state_;
+    };
+
+    class Shader {
+        public:
+            Shader() = default;
+            Shader(const Shader &) = delete;
+            Shader &operator=(const Shader &) = delete;
+            Shader(Shader &&o) noexcept : handle_(std::exchange(o.handle_, nullptr)), state_(std::move(o.state_)) {}
+            Shader &operator=(Shader &&o) noexcept {
+                if (this != &o) {
+                    reset();
+                    handle_ = std::exchange(o.handle_, nullptr);
+                    state_ = std::move(o.state_);
+                }
+                return *this;
+            }
+            ~Shader() { reset(); }
+
+            std::string name() const { return orRslsShaderName(handle_); }
+            ShaderType type() const { return static_cast<ShaderType>(orRslsShaderType(handle_)); }
+            Format format() const { return static_cast<Format>(orRslsShaderFormat(handle_)); }
+            uint64_t contentHash() const { return orRslsShaderContentHash(handle_); }
+
+            std::vector<Parameter> parameters() const {
+                std::vector<Parameter> out;
+                const size_t n = orRslsShaderParameterCount(handle_);
+                for (size_t i = 0; i < n; ++i) {
+                    OrRslsParameter p{};
+                    p.structSize = sizeof(p);
+                    if (orRslsShaderParameter(handle_, i, &p) != OR_STATUS_OK)
+                        continue;
+                    Parameter q;
+                    q.name = p.name != nullptr ? p.name : "";
+                    q.space = p.space != nullptr ? p.space : "";
+                    q.type = static_cast<VarType>(p.type);
+                    q.varying = p.varying != 0;
+                    q.output = p.output != 0;
+                    q.arraySize = p.arraySize;
+                    if (p.defaultFloats != nullptr)
+                        q.defaults.assign(p.defaultFloats, p.defaultFloats + p.numFloats);
+                    for (uint32_t k = 0; k < p.numStrings; ++k)
+                        q.defaultStrings.emplace_back(p.defaultStrings[k] != nullptr ? p.defaultStrings[k] : "");
+                    out.push_back(std::move(q));
+                }
+                return out;
+            }
+
+            Expected<Instance> instantiate(Role role, const BindOptions &options = {}) {
+                OrRslsBindOptions o{};
+                o.structSize = sizeof(o);
+                o.instanceKey = options.instanceKey;
+                for (size_t i = 0; i < 16; ++i)
+                    o.from[i] = options.from[i];
+                o.from1 = options.from1 ? options.from1->data() : nullptr;
+                OrRslsInstance *handle = nullptr;
+                OrRslsResult *result = nullptr;
+                const OrStatus code = orRslsInstanceCreate(handle_, static_cast<OrRslsRole>(role), &o, &handle, &result);
+                Status status = detail::takeResult(code, result);
+                if (code != OR_STATUS_OK || handle == nullptr)
+                    return Expected<Instance>(std::move(status));
+                return Expected<Instance>(Instance(handle, state_));
+            }
+
+            OrRslsShader *handle() const { return handle_; }
+            explicit operator bool() const { return handle_ != nullptr; }
+            void reset() noexcept {
+                if (handle_ != nullptr)
+                    orRslsShaderRelease(handle_);
+                handle_ = nullptr;
+                state_.reset();
+            }
+
+        private:
+            friend class Session;
+            Shader(OrRslsShader *handle, std::shared_ptr<detail::SessionState> state) : handle_(handle), state_(std::move(state)) {}
+            OrRslsShader *handle_ = nullptr;
+            std::shared_ptr<detail::SessionState> state_;
+    };
+
+    /// What an evaluation runs: a surface and/or a displacement (the displacement runs first). Lights and scenes come with a later version.
+    struct Evaluation {
+            Instance *surface = nullptr;
+            Instance *displacement = nullptr;
+    };
+
     /// A session: move-only, destroyed in its destructor. Every Session (and, in later versions, every Shader, Instance and Scene of it)
     /// must be gone before RiBegin of a renderer in the same process.
     class Session {
@@ -286,6 +507,7 @@ namespace openrender::rsls {
             Session(const Session &) = delete;
             Session &operator=(const Session &) = delete;
             Session(Session &&other) noexcept : handle_(std::exchange(other.handle_, nullptr)), state_(std::move(other.state_)) {}
+            friend class Shader;
             Session &operator=(Session &&other) noexcept {
                 if (this != &other) {
                     reset();
@@ -297,7 +519,7 @@ namespace openrender::rsls {
             ~Session() { reset(); }
 
             static Expected<Session> create(const SessionDesc &desc) {
-                auto state = std::make_unique<detail::SessionState>();
+                auto state = std::make_shared<detail::SessionState>();
                 state->host = desc.host;
                 state->onDiagnostic = desc.onDiagnostic;
 
@@ -362,6 +584,104 @@ namespace openrender::rsls {
                 return Expected<Session>(std::move(s));
             }
 
+            Expected<Shader> loadFile(const std::string &path, Format format = Format::Auto) {
+                OrRslsShader *shader = nullptr;
+                OrRslsResult *result = nullptr;
+                const OrStatus code = orRslsShaderLoadFile(handle_, path.c_str(), static_cast<OrRslsFormat>(format), &shader, &result);
+                Status status = detail::takeResult(code, result);
+                if (code != OR_STATUS_OK || shader == nullptr)
+                    return Expected<Shader>(std::move(status));
+                return Expected<Shader>(Shader(shader, state_));
+            }
+
+            Expected<Shader> loadMemory(std::string_view name, std::span<const std::byte> bytes, Format format = Format::Auto) {
+                OrRslsShader *shader = nullptr;
+                OrRslsResult *result = nullptr;
+                const std::string n(name);
+                const OrStatus code = orRslsShaderLoadMemory(handle_, n.c_str(), bytes.data(), bytes.size(), static_cast<OrRslsFormat>(format), &shader, &result);
+                Status status = detail::takeResult(code, result);
+                if (code != OR_STATUS_OK || shader == nullptr)
+                    return Expected<Shader>(std::move(status));
+                return Expected<Shader>(Shader(shader, state_));
+            }
+
+            /// Evaluates the batch. An output span shorter than the batch needs, and a field span shorter than its stride and point count say it
+            /// reads, are refused here (OR_STATUS_BAD_ARGUMENT, one Usage record) before the C call: nothing outside a span is ever touched.
+            Status evaluate(const Evaluation &what, const Batch &batch, Outputs &outputs) {
+                auto refuse = [](const std::string &message) {
+                    Diagnostic d;
+                    d.severity = Severity::Error;
+                    d.category = Category::Usage;
+                    d.message = message;
+                    return Status(OR_STATUS_BAD_ARGUMENT, std::vector<Diagnostic>{d}, 0);
+                };
+                const uint32_t n = batch.numPoints;
+                struct SNamed {
+                        const char *name;
+                        const Field &field;
+                        uint32_t width;
+                };
+                if (n > 0) {
+                    const SNamed fields[] = {{"P", batch.P, 3}, {"N", batch.N, 3}, {"Ng", batch.Ng, 3}, {"I", batch.I, 3}, {"u", batch.u, 1}, {"v", batch.v, 1}, {"du", batch.du, 1}, {"dv", batch.dv, 1}, {"s", batch.s, 1}, {"t", batch.t, 1}, {"dPdu", batch.dPdu, 3}, {"dPdv", batch.dPdv, 3}, {"time", batch.time, 1}, {"dPdtime", batch.dPdtime, 3}, {"Cs", batch.Cs, 3}, {"Os", batch.Os, 3}};
+                    for (const SNamed &f : fields)
+                        if (!f.field.data.empty() && f.field.data.size() < detail::floatsNeeded(f.field, f.width, n))
+                            return refuse(std::string("Batch.") + f.name + " holds " + std::to_string(f.field.data.size()) + " floats, fewer than its stride and " + std::to_string(n) +
+                                          " points read");
+                    if (!batch.sampleKey.empty() && batch.sampleKey.size() < (batch.sampleKeyStride == 0 ? 1u : (size_t)(n - 1) * batch.sampleKeyStride + 1))
+                        return refuse("Batch.sampleKey is shorter than its stride and the points read");
+                    const std::pair<const char *, std::span<float> *> outs[] = {{"Ci", &outputs.Ci}, {"Oi", &outputs.Oi}, {"P", &outputs.P}, {"N", &outputs.N}};
+                    for (const auto &o : outs)
+                        if (!o.second->empty() && o.second->size() < 3 * (size_t)n)
+                            return refuse(std::string("Outputs.") + o.first + " holds " + std::to_string(o.second->size()) + " floats, fewer than 3 * " + std::to_string(n));
+                }
+                OrRslsBatch b{};
+                b.structSize = sizeof(b);
+                b.shape = static_cast<OrRslsShape>(batch.shape);
+                b.numPoints = batch.numPoints;
+                b.gridU = batch.gridU;
+                b.gridV = batch.gridV;
+                b.P = detail::toField(batch.P);
+                b.N = detail::toField(batch.N);
+                b.Ng = detail::toField(batch.Ng);
+                b.I = detail::toField(batch.I);
+                b.u = detail::toField(batch.u);
+                b.v = detail::toField(batch.v);
+                b.du = detail::toField(batch.du);
+                b.dv = detail::toField(batch.dv);
+                b.s = detail::toField(batch.s);
+                b.t = detail::toField(batch.t);
+                b.dPdu = detail::toField(batch.dPdu);
+                b.dPdv = detail::toField(batch.dPdv);
+                b.time = detail::toField(batch.time);
+                b.dPdtime = detail::toField(batch.dPdtime);
+                b.Cs = detail::toField(batch.Cs);
+                b.Os = detail::toField(batch.Os);
+                b.sampleKey.data = batch.sampleKey.empty() ? nullptr : batch.sampleKey.data();
+                b.sampleKey.stride = batch.sampleKeyStride;
+                b.seed = batch.seed;
+                b.batchId = batch.batchId;
+                if (batch.objectToCamera)
+                    for (size_t i = 0; i < 16; ++i)
+                        b.objectToCamera[i] = (*batch.objectToCamera)[i];
+                b.objectToCamera1 = batch.objectToCamera1 ? batch.objectToCamera1->data() : nullptr;
+                if (batch.worldToCamera)
+                    for (size_t i = 0; i < 16; ++i)
+                        b.worldToCamera[i] = (*batch.worldToCamera)[i];
+                OrRslsOutputs o{};
+                o.structSize = sizeof(o);
+                o.Ci = outputs.Ci.empty() ? nullptr : outputs.Ci.data();
+                o.Oi = outputs.Oi.empty() ? nullptr : outputs.Oi.data();
+                o.P = outputs.P.empty() ? nullptr : outputs.P.data();
+                o.N = outputs.N.empty() ? nullptr : outputs.N.data();
+                OrRslsEvaluation w{};
+                w.structSize = sizeof(w);
+                w.surface = what.surface != nullptr ? what.surface->handle() : nullptr;
+                w.displacement = what.displacement != nullptr ? what.displacement->handle() : nullptr;
+                OrRslsResult *result = nullptr;
+                const OrStatus code = orRslsEvaluate(handle_, &w, &b, &o, &result);
+                return detail::takeResult(code, result);
+            }
+
             OrRslsSession *handle() const { return handle_; }
             explicit operator bool() const { return handle_ != nullptr; }
 
@@ -375,7 +695,7 @@ namespace openrender::rsls {
 
         private:
             OrRslsSession *handle_ = nullptr;
-            std::unique_ptr<detail::SessionState> state_;
+            std::shared_ptr<detail::SessionState> state_; // shared with every Shader and Instance: the host's functions outlive the session handle
     };
 
 } // namespace openrender::rsls
