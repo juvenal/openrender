@@ -94,12 +94,6 @@ namespace {
             std::string dir_;
     };
 
-    // Held for the lookup and the teardown of a texture system: they update the engine's global statistics counters (see opSynthesis)
-    std::mutex &textureStatsLock() {
-        static std::mutex m;
-        return m;
-    }
-
     std::atomic<int> g_completed{0};
     std::atomic<int> g_failed{0};
 
@@ -164,11 +158,6 @@ namespace {
             opt.samples = 1;
             opt.traceSamples = 1;
             opt.stream = {openrender::sampling::Backend::Sobol, {0, 0}, 0};
-            // The lookup and the teardown of a texture update the engine's global statistics counters with plain stores (a documented, benign
-            // race between render threads), which says nothing about the arena lock: the two threads do them one at a time, so that a
-            // ThreadSanitizer run of this test reports the arena lock and nothing else. The synthesis (the handle above) is not serialised: it
-            // is what the lock is for.
-            std::lock_guard<std::mutex> guard(textureStatsLock());
             system->texturePoint(handle, opt, system->perthread(0), 0.5f, 0.5f, rgb);
         }
         mark(SEvent::End, "synthesis");
@@ -176,7 +165,6 @@ namespace {
             failed("the texture handle is null");
         else if (rgb[0] < 0)
             failed("the texture lookup wrote nothing");
-        std::lock_guard<std::mutex> guard(textureStatsLock());
         delete system;
     }
 

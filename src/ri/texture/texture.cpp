@@ -30,6 +30,8 @@
 #include "imageInput.h"
 #include "common/memory.h"
 #include "ri_config.h"
+#include <atomic>
+
 #include "common/stats.h"
 #include "texmake.h"
 #include "textureInternal.h"
@@ -49,6 +51,20 @@
 #include <tiffio.h>
 #include <unistd.h> // getpid()
 #include <vector>
+
+// The texture counters are global (CStats) and are updated by every thread of every texture system, which several library sessions on
+// several threads own at once (spec 052, FR-026): relaxed atomic updates, the same values the plain updates gave. The block's own mutex
+// protects the block, not these.
+static inline int statsAdd(int &counter, int delta) {
+    return std::atomic_ref<int>(counter).fetch_add(delta, std::memory_order_relaxed);
+}
+
+static inline void statsRaiseTo(int &peak, int value) {
+    std::atomic_ref<int> p(peak);
+    int seen = p.load(std::memory_order_relaxed);
+    while (value > seen && !p.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
+    }
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CTexBlockThreadData
@@ -191,8 +207,8 @@ static inline void textureMemFlush(CTextureBlock *entry, TexturePerthread *pt, i
 #endif
 
         if (--cBlock->refCount == 0) {
-            stats.textureSize -= cBlock->size;
-            stats.textureMemory -= cBlock->size;
+            statsAdd(stats.textureSize, -cBlock->size);
+            statsAdd(stats.textureMemory, -cBlock->size);
 
             delete[] (unsigned char *)cBlock->data;
             cBlock->data = NULL;
@@ -216,12 +232,10 @@ static inline void textureMemFlush(CTextureBlock *entry, TexturePerthread *pt, i
 // Return Value			:	Pointer to the new texture
 // Comments				:
 static inline unsigned char *textureAllocateBlock(CTextureBlock *entry, TexturePerthread *pt) {
-    stats.textureSize += entry->size;
-    if (stats.peakTextureSize < stats.textureSize) {
-        stats.peakTextureSize = stats.textureSize;
-    }
-    stats.textureMemory += entry->size;
-    stats.transferredTextureData += entry->size;
+    const int size = statsAdd(stats.textureSize, entry->size) + entry->size;
+    statsRaiseTo(stats.peakTextureSize, size);
+    statsAdd(stats.textureMemory, entry->size);
+    statsAdd(stats.transferredTextureData, entry->size);
 
     pt->usedMemory += entry->size;
 
@@ -908,7 +922,7 @@ static inline void textureLoadBlock(CTextureBlock *entry, CTileSource *source, i
     }
 
     // Update the state
-    stats.numTextureMisses++;
+    statsAdd(stats.numTextureMisses, 1);
 
     // Allocate space for the texture
     assert(entry->data == NULL);
@@ -989,8 +1003,8 @@ static inline void textureUnregisterBlock(CTextureBlock *cEntry) {
     // assert(cEntry->refCount == 0);//? bad idea?
 
     if (cEntry->data != NULL) {
-        stats.textureSize -= cEntry->size;
-        stats.textureMemory -= cEntry->size;
+        statsAdd(stats.textureSize, -cEntry->size);
+        statsAdd(stats.textureMemory, -cEntry->size);
         // how to deal with this??
         for (int i = 0; i < cEntry->cache->numThreads; ++i) {
             if (cEntry->threadData[i].data != NULL) {

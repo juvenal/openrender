@@ -29,7 +29,11 @@
 #pragma GCC diagnostic ignored "-Wpedantic"
 #include <llvm/Bitcode/BitcodeReader.h>
 #include <llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h>
+#include <llvm/ExecutionEngine/Orc/ExecutorProcessControl.h>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
+#include <llvm/ExecutionEngine/Orc/MapperJITLinkMemoryManager.h>
+#include <llvm/ExecutionEngine/Orc/MemoryMapper.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/Metadata.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/DynamicLibrary.h>
@@ -58,8 +62,28 @@ CLLVMJitEngine::CLLVMJitEngine() {
     llvm::InitializeNativeTargetAsmPrinter();
     llvm::InitializeNativeTargetAsmParser();
 
-    auto jitOrErr = llvm::orc::LLJITBuilder()
-                        .create();
+    llvm::orc::LLJITBuilder builder;
+#if LLVM_VERSION_MAJOR == 18
+    // LLVM 18.1's default in-process JITLink memory manager (jitlink::InProcessMemoryManager) never unmaps what a removed
+    // dylib allocated: each module that was materialised leaves its two 4 KB pages (8 KB) mapped for the life of the process,
+    // although deallocate() runs (measured on Ubuntu 24.04, LLVM 18.1.3: 1000 load/remove cycles leave 2000 mappings; the heap
+    // is flat; spec 052, Jit_ReleaseModule). The mapper-based manager releases every reservation it made, so it is the manager
+    // of this engine's executor control. The code it places is the same; only where the pages come from differs. Checked on 18
+    // only: other versions keep LLJIT's default.
+    {
+        auto memMgr = llvm::orc::MapperJITLinkMemoryManager::CreateWithMapper<llvm::orc::InProcessMemoryMapper>(1024 * 1024);
+        if (memMgr) {
+            auto epc = llvm::orc::SelfExecutorProcessControl::Create(nullptr, nullptr, std::move(*memMgr));
+            if (epc)
+                builder.setExecutorProcessControl(std::move(*epc));
+            else
+                llvm::consumeError(epc.takeError());
+        }
+        else
+            llvm::consumeError(memMgr.takeError());
+    }
+#endif
+    auto jitOrErr = builder.create();
     if (!jitOrErr) {
         log_error("Failed to create LLJIT instance: {}", llvm::toString(jitOrErr.takeError()));
         return;

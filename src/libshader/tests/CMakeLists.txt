@@ -752,6 +752,8 @@ endif()
 #   Loader_BufferEqualsPath    T034, E6/E7   parseShaderBuffer / parseSloShaderBuffer equal the path routes (digest, then Ci/Oi on 256 points)
 #   Jit_BufferModules          T035, E4/E7   one logical name, two byte sets: two modules, own slots, own code (JIT builds)
 #   Jit_ReleaseModule          T036, E4      1,000 load/release cycles: no live module left, resident growth under 4 MB (JIT builds)
+#   Loader_InitNoTexture       Phase 4, E3   a parameter default that names a texture, environment, shadow or 3D texture file cannot reach the
+#                                            arena lock a second time (bind's step 7 holds it): .rslo and .slo, bound against renderer-like services
 # ---------------------------------------------------------------------------
 set(_052_loader_includes
     ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state
@@ -781,6 +783,15 @@ if(TARGET state_only_sources)
     add_dependencies(test_loader_buffer_equals_path openrender_shaders)
     add_test(NAME Loader_BufferEqualsPath COMMAND test_loader_buffer_equals_path ${CMAKE_BINARY_DIR}/shaders)
     set_tests_properties(Loader_BufferEqualsPath PROPERTIES TIMEOUT 900 LABELS "libshader")
+endif()
+
+if(OPENRENDER_HAVE_LLVM AND TARGET state_only_sources)
+    add_executable(test_loader_init_no_texture test_loader_init_no_texture.cpp)
+    target_compile_features(test_loader_init_no_texture PRIVATE cxx_std_20)
+    target_include_directories(test_loader_init_no_texture PRIVATE ${_052_loader_includes} ${CMAKE_SOURCE_DIR}/tests/shading_system)
+    target_link_libraries(test_loader_init_no_texture PRIVATE ${_052_loader_libs} state_only_sources)
+    add_test(NAME Loader_InitNoTexture COMMAND test_loader_init_no_texture)
+    set_tests_properties(Loader_InitNoTexture PROPERTIES TIMEOUT 300 LABELS "libshader")
 endif()
 
 if(OPENRENDER_HAVE_LLVM)

@@ -158,10 +158,10 @@ O-1 `Link_InfoRuntimeNotCoLinked` covers the library as a checked image, with a 
 
 **Purpose**: the same proofs on Ubuntu 24.04, GCC 13, `-Werror`, LLVM 18, before the library exists.
 
-- [ ] T058 Disk and sync: `${SSH} 'df -m /home | tail -1'` at least 2048 MB free, then `sh specs/052-shading-runtime-library/tools/sync_linux.sh` (the final-tree mode: every tracked and untracked-but-not-ignored file of the worktree, with the manifest check). Name every file this phase removed or renamed with `--remove` (none expected). The sync never deletes.
-- [ ] T059 **(long)** Remote build: `${SSH} '~/.claude/bin/cpujob s052-l-build3 cmake --build build -j2'`, chunked. Any new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference`, gotcha 4a) is fixed in the source, never suppressed; re-sync and rebuild after a fix.
-- [ ] T060 Remote engine tests: the nine tests of T050 (`Jit_BufferModules` and `Jit_ReleaseModule` on LLVM 18; `fmemopen` through `Loader_BufferEqualsPath` on glibc, plan Risks), the byte guards G2 and `-L architecture`. Record the pass counts and `Jit_ReleaseModule`'s measured growth (D3).
-- [ ] T061 **(long)** Remote inertness: the oracle `--check base --case A --jobs 2 --resume build/052-oracle-p3.ckpt` against `oracle/base-linux.json`, the sweep in chunks and the everyday run in chunks at `-j2`: equal to T026, T027 and T028.
+- [X] T058 Disk and sync: `${SSH} 'df -m /home | tail -1'` at least 2048 MB free, then `sh specs/052-shading-runtime-library/tools/sync_linux.sh` (the final-tree mode: every tracked and untracked-but-not-ignored file of the worktree, with the manifest check). Name every file this phase removed or renamed with `--remove` (none expected). The sync never deletes.
+- [X] T059 **(long)** Remote build: `${SSH} '~/.claude/bin/cpujob s052-l-build3 cmake --build build -j2'`, chunked. Any new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference`, gotcha 4a) is fixed in the source, never suppressed; re-sync and rebuild after a fix.
+- [X] T060 Remote engine tests: the nine tests of T050 (`Jit_BufferModules` and `Jit_ReleaseModule` on LLVM 18; `fmemopen` through `Loader_BufferEqualsPath` on glibc, plan Risks), the byte guards G2 and `-L architecture`. Record the pass counts and `Jit_ReleaseModule`'s measured growth (D3).
+- [X] T061 **(long)** Remote inertness: the oracle `--check base --case A --jobs 2 --resume build/052-oracle-p3.ckpt` against `oracle/base-linux.json`, the sweep in chunks and the everyday run in chunks at `-j2`: equal to T026, T027 and T028.
 - [ ] T062 Phase 4 gate: validation.md holds the Linux results; PAUSE, report and wait for the coordinator.
 
 **Checkpoint**: the engine changes are image-neutral on both platforms.
