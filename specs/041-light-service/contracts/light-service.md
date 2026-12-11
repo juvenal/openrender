@@ -122,7 +122,7 @@ power = mean over samples of  Le * w / (pdfPosition * pdfDirection * pdfSelect)
 | `point` | `I`, `pdfPosition` DELTA, `pdfDirection = 1/(4π)` | `4π I` |
 | `spot` | `I falloff(dir)`, `pdfPosition` DELTA, `pdfDirection` uniform sphere | the falloff integral of light-abi.md |
 | `distant` | `E`, `pdfPosition = 1/(π R_w²)`, `pdfDirection` DELTA | `E π R_w²` |
-| `rect`, `mesh`, `boundarea` | `Le w`, `pdfPosition = 1/A`, `pdfDirection = w/π` (cosine; `1/(2π)` uniform and `Le` = `Cl` at unit distance for `boundarea`) | `π I A` (one-sided; `boundarea`: `π intensity totalArea`) |
+| `rect`, `mesh`, `boundarea` | `Le w`, `pdfPosition = 1/A`, `pdfDirection = w/π` (cosine; two-sided `rect`: `w/(2π)`; `1/(2π)` uniform and `Le` = `Cl` at unit distance for `boundarea`) | `π I A` (one-sided; two-sided `2π I A`; `boundarea`: `π intensity totalArea`) |
 | `sphere` | `Le w`, `pdfPosition = 1/(4π R²)`, `pdfDirection = w/π` | `4π² I R²` |
 | `environment` | `Le`, `pdfPosition = 1/(π R_w²)`, `pdfDirection = 1/(4π)` | `4π² I R_w²` |
 

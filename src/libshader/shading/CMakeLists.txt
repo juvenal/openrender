@@ -86,6 +86,7 @@ set(light_sources
     ../lights/analyticLights.cpp
     ../lights/classicLight.cpp
     ../lights/lightRegistry.cpp
+    ../lights/lightSampling.cpp
     ../lights/meshLight.cpp
 )
 list(APPEND shading_sources ${light_sources})

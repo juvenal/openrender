@@ -21,8 +21,13 @@ namespace lighttest {
     }
 
     void fail(const char *file, int line, const std::string &what) {
-        std::printf("FAIL %s:%d: %s\n", file, line, what.c_str());
-        ++failureCount();
+        // a test that loops over thousands of samples can fail thousands of times: the first kMaxPrinted are shown, the rest are counted
+        constexpr int kMaxPrinted = 40;
+        const int n = ++failureCount();
+        if (n <= kMaxPrinted)
+            std::printf("FAIL %s:%d: %s\n", file, line, what.c_str());
+        else if (n == kMaxPrinted + 1)
+            std::printf("  ... further failed checks are counted and not printed\n");
     }
 
     bool checkInt(const char *file, int line, const char *expr, long long a, long long b) {

@@ -144,3 +144,37 @@ light_ctest(LightService_SubpathKeys test_light_sites LABELS common ARGS Subpath
 
 # LightService_NoServicesStep: green on arrival (kRendererServicesVersion is 2.9.0); its evidence is the mutation of tasks.md T035
 light_test(LightService_NoServicesStep SOURCES test_light_no_services_step.cpp LABELS shading)
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 4 (US1, US4 analytic part; FR-009, FR-010, FR-012, SC-001, SC-002, SC-005): the six analytic kinds, direct and emission, no renderer. Registered with
+# until T048 moves them out of the guard: they build against the stubs of Phase 3 and fail by assertion until the math of tasks.md Phase 4 is written.
+# ---------------------------------------------------------------------------------------------------------------------------------
+set(LT_KIND_TIMEOUT 300)
+
+light_executable(test_kind_rect SOURCES test_kind_rect.cpp)
+foreach(section Irradiance PdfIntegral PdfAgreement Behind Degenerate Parallelogram)
+    light_ctest(LightKind_Rect_${section} test_kind_rect TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading ARGS ${section})
+endforeach()
+
+light_executable(test_kind_sphere SOURCES test_kind_sphere.cpp)
+foreach(section OutsideIrradiance Inside PdfIntegral PdfAgreement ZeroRadius)
+    light_ctest(LightKind_Sphere_${section} test_kind_sphere TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading ARGS ${section})
+endforeach()
+
+light_executable(test_kind_environment SOURCES test_kind_environment.cpp)
+foreach(section Irradiance PdfIntegral Distance)
+    light_ctest(LightKind_Environment_${section} test_kind_environment TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading ARGS ${section})
+endforeach()
+
+light_executable(test_kind_delta SOURCES test_kind_delta.cpp)
+foreach(kind Point Spot Distant)
+    light_ctest(LightKind_${kind}_ClosedForm test_kind_delta TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading ARGS ${kind})
+endforeach()
+
+light_executable(test_kind_emission_power SOURCES test_kind_emission_power.cpp)
+foreach(kind Point Spot Distant Rect Sphere Environment)
+    light_ctest(LightKind_${kind}_EmittedPower test_kind_emission_power TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading ARGS ${kind})
+endforeach()
+
+# LightKind_Params: light-abi.md rule 5 (unknown parameter, wrong type, wrong count, out of range) for the six analytic kinds
+light_test(LightKind_Params SOURCES test_kind_params.cpp TIMEOUT ${LT_KIND_TIMEOUT} LABELS shading)

@@ -21,22 +21,28 @@
 #ifndef LIGHTKINDSUPPORT_H
 #define LIGHTKINDSUPPORT_H
 
+#include <cfloat>
+#include <cmath>
 #include <cstring>
 
 #include "common/diagnostics.h"
 #include "lightAbi.h"
 
-// The one definition of an instance of the kinds that answer nothing yet: the kind's name, for diagnostics
+// The one definition of an instance: a base the kinds derive from (the analytic kinds add their parameters), deleted through its virtual destructor. A kind that
+// answers nothing yet (the stubs) makes the base itself.
 struct OrLightInstance {
-        const char *kind;
+        explicit OrLightInstance(const char *kindName) : kind(kindName) {}
+        virtual ~OrLightInstance() = default;
+        const char *kind; // the kind's name, for diagnostics
 };
 
 namespace openrender::shading::lightkind {
 
     struct SParamSpec {
             const char *name;
-            int type;  // OR_LIGHT_PARAM_*
-            int count; // the number of values the type carries
+            int type;                           // OR_LIGHT_PARAM_*
+            int count;                          // the number of values the type carries
+            double lo = -DBL_MAX, hi = DBL_MAX; // the range of each value (a NaN or an infinity is always out of range)
     };
 
     inline const SParamSpec kIntensity = {"intensity", OR_LIGHT_PARAM_FLOAT, 1};
@@ -62,12 +68,28 @@ namespace openrender::shading::lightkind {
                       spec->name, spec->count, spec->type);
                 return false;
             }
+            if (spec->type == OR_LIGHT_PARAM_STRING || spec->type == OR_LIGHT_PARAM_HANDLE)
+                continue;
+            const float *v = static_cast<const float *>(p.values);
+            for (int k = 0; k < spec->count; ++k)
+                if (!std::isfinite(v[k]) || (double)v[k] < spec->lo || (double)v[k] > spec->hi) {
+                    error(CODE_RANGE, "Light kind \"%s\": parameter \"%s\" has a value out of range (%g); the light is not created\n", kind, spec->name, (double)v[k]);
+                    return false;
+                }
         }
         return true;
     }
 
-    inline OrLightInstance *makeInstance(const char *kind) { return new OrLightInstance{kind}; }
+    inline OrLightInstance *makeInstance(const char *kind) { return new OrLightInstance(kind); }
     inline void destroyInstance(OrLightInstance *instance) { delete instance; }
+
+    // The values of the parameter `name` of a validated list, or nullptr when it was not given (the caller keeps its default)
+    inline const float *paramValues(int numParams, const OrLightParam *params, const char *name) {
+        for (int i = 0; i < numParams; ++i)
+            if (params[i].name != nullptr && std::strcmp(params[i].name, name) == 0)
+                return static_cast<const float *>(params[i].values);
+        return nullptr;
+    }
 
     // The entry points of a kind that answers nothing: Status is OR_LIGHT_STATUS_UNSUPPORTED, or OR_LIGHT_STATUS_NOT_WIRED for the rsl2 slot.
     template <int Status, int Class>

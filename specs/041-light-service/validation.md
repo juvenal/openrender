@@ -135,3 +135,49 @@ Mutation runs (each restored; `git diff` against the index empty afterwards; the
 | M4 | the subpath selection keyed with the light (`lightKeys.h`) | `LightService_SubpathKeys` fails (the selection no longer equals the contract's sub-stream, and differs between two lights, in all three backends); `LightService_SamplingSites` passes |
 
 Process: every Mac job went through `cpujob` behind a swap gate of 1 GiB that scripts enforced before each job (the jobs waited when it was low); the mutation scripts restored files with `cp -p` and, for the three that had been compiled, `touch`, so a mutated object cannot survive.
+
+## Phase 4: the analytic kinds (tests first; implementation 2026-12-11)
+
+### Tests (24, `-L light_service`, labels `shading`; sources in `tests/lights/`)
+
+`LightKind_Rect_{Irradiance,PdfIntegral,PdfAgreement,Behind,Degenerate,Parallelogram}`, `LightKind_Sphere_{OutsideIrradiance,Inside,PdfIntegral,PdfAgreement,ZeroRadius}`, `LightKind_Environment_{Irradiance,PdfIntegral,Distance}`, `LightKind_{Point,Spot,Distant}_ClosedForm`, `LightKind_{Point,Spot,Distant,Rect,Sphere,Environment}_EmittedPower`, `LightKind_Params` (the two coordinator additions: parameter refusals per kind with the contract's code and exactly one diagnostic, `destroy(nullptr)`; degenerate and NaN world bounds in the Distant and Environment emission tests). The sources of the closed forms are independent of the code under test (Lambert/Arvo rectangle form factor, Van Oosterom-Strakosh solid angle, RISpec 3.2 standard shaders, Simpson integrals, spherical-cap geometry).
+
+Monte Carlo plan (the bound is 5 sigma / sqrt(N) and must be at most the cap, 2% of the expected value unless a tighter one is stated; constants are held to 16 FLT_EPSILON):
+
+| Test family | N | batch | cap | closed form |
+|---|---|---|---|---|
+| Rect / Parallelogram irradiance (3 channels, front, beside, behind two-sided) | 16 | 4096 | 1% of expected | Lambert / Arvo polygon formula at the reference point (also for the parallelogram; on the axis cross-checked by the corner form factor) |
+| Rect, Parallelogram, Sphere, Environment integral of pdf | 16 (Sphere 32) | 256 x 512 strata, jittered | 1% | the integral equals 1 (a probability density) |
+| Sphere outside irradiance (on and off axis) | 16 | 4096 | 1% | cap solid angle `2 pi (1 - cos a)`, `E = pi Le sin^2 a` |
+| Sphere inside / on the sphere, E[z^2] | 16 | 8192 | 2% | uniform on the sphere: 1/3 |
+| Environment irradiance, E[wi_z^2] | 16 | 16384 | 2% | `pi Le`, 1/3 |
+| Emission power (point, spot, distant, rect, sphere, environment), E[(d.N)^2/pdf], E[s/pdf], E[\|q\|^2/R^2/pdf] | 16 | 8192 to 131072 | 2% | analytic moments of the cosine hemisphere, uniform sphere and unit disk; spot power by Simpson on the RISpec falloff |
+
+### Red evidence (Linux, GCC 13 -Werror, `OPENRENDER_041_RED_TESTS=ON`, against Phase 3's stubs)
+
+Run 1: 24 of 24 failed: 20 by assertion (the stub answers `UNSUPPORTED`, e.g. `test_kind_rect.cpp:95: o.status[e] == OR_LIGHT_STATUS_OK: 2 != 0`; 692 failed checks in all) and 4 not built (a GCC 13 `-Wformat-truncation` in `test_kind_delta.cpp` and a wrong target name in my script). Run 2 after the fixes: `Point/Spot/Distant_ClosedForm` and `LightKind_Params` fail by assertion, 4 of 4.
+
+### Implementation (T044 to T047)
+
+`lightSampling.{h,cpp}` (`openrender::shading::lightmath`: Urena spherical rectangle, area-to-solid-angle, sphere cone, uniform sphere, disk, cosine hemisphere); `analyticLights.cpp` (six kinds through one `Entry<Kind>` template, so a table's `sampleDirect` and `pdfDirect` call one density function, computed from the returned floats in double); `lightKindSupport.h` (`OrLightInstance` is a base class, `checkParams` refuses non-finite and out-of-range values). Contract changes: spot angles in radians (defaults radians(30), radians(5) stored as float), the parameter ranges, the two-sided rect `pdfDirection` `|d.N|/(2 pi)`, the distant and environment disk centred `R_w` behind the bound's centre, `R_w` 0.5 for an invalid bound.
+
+One test change after the first green run, with the numbers: `LightKind_Sphere_PdfIntegral` at N = 16 gave a bound of 1.019% on the narrow-cone case (mean 0.99903, sigma 0.00815) against the 1% cap, so the check refused its own evidence; N went to 32 (bound 0.87%, mean 0.99917). The cap was not widened and the code was not changed.
+
+### Results
+
+- Linux (GCC 13 -Werror, `-j2`, option OFF): `-L light_service` 36 of 36 (12 + 24); `-L 'architecture|link'` 60 of 60; `TestTmp_NoRawTmp|Docs_NoSiteDependency` 3 of 3.
+- macOS (cache OFF, build and tests at `-j4`): `-L light_service` 36 of 36; `-L 'architecture|link'` 60 of 60; scans 3 of 3.
+- `tests/architecture/` untouched; `kRendererServicesVersion` still `{2, 9, 0}`; `OPENRENDER_041_RED_TESTS` OFF and no Phase 4 registration is inside the guard.
+
+### Mutation runs (Linux; each restored, `cmp` against the backup, final rebuild green)
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 | rect `pdfDirect` uses a second expression (`1/(float)(1/p)`) | `LightKind_Rect_PdfAgreement` fails (`0x3fa72b69 != 0x3fa72b68`); the other 6 pass |
+| M2 | rect emission draws uniform directions but reports the cosine pdf | `LightKind_Rect_EmittedPower` fails (`E[(d.N)^2/pdf]` off by 0.525, two-sided by 1.048) |
+| M3 | sphere cone density with `cos a = R/d` for the cap | `Sphere_PdfIntegral` (mean off by 0.97) and `Sphere_OutsideIrradiance` (`pdf/coneDensity` 0.0253) fail |
+| M4 | spot without the smoothstep (hard edge) | `Spot_ClosedForm` (0.4561 vs 0.4299) and `Spot_EmittedPower` fail |
+| M5 | `checkParams` without the type comparison | `LightKind_Params` fails (create returns an instance for a wrongly typed `to`, `edge1`) |
+| M6 | the bound validity checks removed (loop and diagonal) | `Distant_EmittedPower` and `Environment_EmittedPower` fail (non-finite origins, `pdfPosition` 0) |
+
+Two mutations did not count the first time and were redone: M3 and M4 did not compile (`-Werror=unused-*`, so the tests ran against the unmutated binary and passed), and M6 removing only the loop's `isfinite` is an equivalent mutant (the `diag2` check rejects the same bounds), so the redo removes both.

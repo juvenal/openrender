@@ -101,8 +101,13 @@ typedef struct OrLightKindTable {
    reads as "no light" (FR-016, US4-3). Two kinds do this:
    - `classic`: every emission entry;
    - `rsl2`: it is never created.
-5. **Instances.** `create` returns null and reports one diagnostic (`CODE_RANGE` or `CODE_BADTOKEN`) for an unknown parameter, a
-   wrong type or count, or a value out of range. Unknown parameters are refused, never ignored. `destroy` takes null.
+5. **Instances.** `create` returns null and reports exactly one diagnostic for a refused parameter list; `destroy` takes null. A parameter is refused when it is
+   - **unknown** (`CODE_BADTOKEN`: unknown parameters are refused, never ignored);
+   - of the **wrong type** or the **wrong count** (`CODE_RANGE`);
+   - **out of range** (`CODE_RANGE`): a NaN or an infinity in any value of any kind, a sphere's `radius` below 0, a spot's `coneangle` below 0 or above pi,
+     `conedeltaangle` below 0, `beamdistribution` below 0. The boundary values (`radius` 0, `coneangle` 0 and pi, `conedeltaangle` 0, `beamdistribution` 0) are
+     accepted: the light then answers `NO_SAMPLE` where it cannot light.
+   The message names the kind and the parameter. `LightKind_Params` pins every case.
 6. **The host.** It is opaque. For the built-ins it is the calling thread's `CShadingContext`. the direct queries of `classic` and
    `boundarea` require `ref->n == currentShadingState->numVertices`, and answer `UNAVAILABLE` for every point when there is no current shading state
    (`currentShadingState == nullptr` or its `currentAttributes == nullptr`: light-service.md "Where a direct query is defined") or the count differs. The emission queries of `boundarea` have no such condition (classic-adapter.md).
@@ -138,7 +143,7 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | Kind | Parameters (defaults) | Convention |
 |---|---|---|
 | `point` | `intensity` 1, `lightcolor` (1,1,1), `from` (0,0,0) | `Li = I c / r²`, RISpec `pointlight` |
-| `spot` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1), `coneangle` 30°, `conedeltaangle` 5°, `beamdistribution` 2 | RISpec `spotlight` |
+| `spot` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1), `coneangle` radians(30), `conedeltaangle` radians(5), `beamdistribution` 2 | RISpec `spotlight`; the angles are **radians**, as in the shipped shader, the defaults radians(30) and radians(5) stored as float |
 | `distant` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1) | `Li = I c` along `-(to - from)`, RISpec `distantlight` |
 | `rect` | `intensity`, `lightcolor`, `P0`, `edge1`, `edge2`, `twosided` 0 | `Le = I c`; one-sided along `edge1 x edge2` |
 | `sphere` | `intensity`, `lightcolor`, `center`, `radius` 1 | `Le = I c`, outward only: inside or on the sphere the whole sphere is sampled uniformly by area with `pdf = r^2/(A |cos θl|)`, finite, and the contribution is zero |
@@ -149,6 +154,14 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | `rsl2` | none | `create` reports `CODE_INCAPABLE` "RSL 2.0 plausible lights are not available in this build (spec 047)" and returns null |
 
 Since tasks.md Phase 3 every built-in has its `create` (the parameters above are checked: an unknown name is `CODE_BADTOKEN`, a wrong type or count `CODE_RANGE`, each one diagnostic and a null return) and every query entry set. The queries of every kind except `rsl2` are stubs answering `OR_LIGHT_STATUS_UNSUPPORTED` until their phase (4: the six analytic kinds, 8: `classic`, 9: `mesh` and `boundarea`); the `rsl2` queries answer `OR_LIGHT_STATUS_NOT_WIRED`. The stubs and the shared parameter check are `lightKindSupport.h`.
+
+Emission conventions (pinned by `LightKind_*_EmittedPower`):
+- `rect` and `sphere` sample the position uniformly by area (`pdfPosition = 1/A`) and the direction by cosine about the emitter's normal: one-sided `pdfDirection = |d.N|/pi`;
+  a two-sided `rect` picks either side with probability 1/2, so its `pdfDirection = |d.N|/(2 pi)`.
+- `distant` and `environment` start on the disk of radius `R_w` perpendicular to the ray's direction, centred `R_w` behind the **centre** of the world bound
+  (against the direction); `pdfPosition = 1/(pi R_w^2)`. `R_w` is half the diagonal of the bound passed to `prepare`; an empty bound (+infinity / -infinity), a bound with a NaN or an
+  infinity, or an absent one gives a diagonal of 1, so `R_w = 0.5` (`libshader::solarWorld`'s rule), with finite, positive densities and finite origins.
+- `point` and `spot` emit from `from` with `pdfPosition` DELTA (0) and `pdfDirection = 1/(4 pi)`; a spot sample outside the cone has `Le` 0 and status OK or `NO_SAMPLE`.
 
 Emission support:
 - `point`, `spot`, `distant`, `rect`, `sphere`, `mesh`, `environment` and `boundarea` support emission;
