@@ -22,12 +22,16 @@
 #ifndef RSLSHADE_API_TESTSEAM_H
 #define RSLSHADE_API_TESTSEAM_H
 
+#include "api/handles.h"
 #include "api/internal.h"
 
 namespace openrender::rsls::internal {
     // The number of retired instance addresses the session's engine holds (api/objects.h: SEngine::retired), and its bound
     size_t retiredAddressCount(OrRslsSession *session);
     constexpr size_t kMaxRetiredAddressesSeam = 256;
+    // The object a session HANDLE names (handles are opaque values, not addresses: api/handles.h); nullptr when it is not live. For the white-box tests that make a
+    // CCallScope on a session they created through the public API.
+    inline OrRslsSession *sessionObject(OrRslsSession *handle) { return resolve(handle); }
 } // namespace openrender::rsls::internal
 
 #endif

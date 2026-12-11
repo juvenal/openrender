@@ -29,6 +29,7 @@
 
 #include "RSLShade.h"
 #include "adapter/shadeServices.h"
+#include "api/handles.h"
 #include "api/internal.h"
 #include "libshader/shading/shadingSystem.h"
 
@@ -40,10 +41,6 @@ class CShadingContext;
 struct CSloModule;
 
 namespace openrender::rsls::internal {
-
-    constexpr uint32_t kShaderMagic = 0x48535352u;   // "RSSH"
-    constexpr uint32_t kInstanceMagic = 0x4E495352u; // "RSIN"
-    constexpr uint32_t kSceneMagic = 0x4E435352u;    // "RSCN"
 
     // One parameter of a loaded shader, as the engine describes it: strings stay valid as long as the shader
     struct SParamInfo {
@@ -141,7 +138,6 @@ struct OrRslsShader {
         ~OrRslsShader(); // the system (the description), then the module
         OrRslsShader(const OrRslsShader &) = delete;
         OrRslsShader &operator=(const OrRslsShader &) = delete;
-        uint32_t magic = openrender::rsls::internal::kShaderMagic;
         std::atomic<int> references{1}; // the caller's, then one per instance
         OrRslsSession *session = nullptr;
         std::unique_ptr<openrender::shading::ShadingSystem> system;
@@ -177,7 +173,6 @@ namespace openrender::rsls::internal {
 
 // An instance of a loaded shader, bound with a transform of its own
 struct OrRslsInstance {
-        uint32_t magic = openrender::rsls::internal::kInstanceMagic;
         OrRslsShader *shader = nullptr; // a reference is held
         OrRslsRole role = OR_RSLS_ROLE_SURFACE;
         uint64_t key = 0;
@@ -195,17 +190,12 @@ struct OrRslsInstance {
 
 // A scene of lights: the lights in the order they were added, each shared with the instance handle it came from
 struct OrRslsScene {
-        uint32_t magic = openrender::rsls::internal::kSceneMagic;
         OrRslsSession *session = nullptr; // a reference is held
         std::vector<std::shared_ptr<openrender::rsls::internal::SLightShare>> lights;
         std::mutex m; // guards `lights` against a copy by a concurrent evaluation; changing a scene that is in use is the caller's error
 };
 
 namespace openrender::rsls::internal {
-
-    bool isShader(const OrRslsShader *sh);
-    bool isInstance(const OrRslsInstance *in);
-    bool isScene(const OrRslsScene *sc);
 
     // The light probe of the session's engine, made on first use; null (and a record on `scope`) when it could not be made
     SLightProbe *lightProbeOf(OrRslsSession *session, CCallScope &scope);

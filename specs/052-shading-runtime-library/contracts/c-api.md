@@ -96,6 +96,15 @@ OR_RSLS_API void     orRslsResultRelease(OrRslsResult *r);  /* NULL is a no-op *
 - The session callback sees every record as it happens.
 - The library never writes to stdout or stderr.
 
+### Output of the engine and of shaders (approved by the coordinator at Phase 10, with E12; `Shade_NoStdStreams`)
+
+The engine prints from three places that no `error()` call reaches: a shader's `printf()` (the engine writes the formatted line to stdout), a shader's `debug()` (the engine writes the text `Debug` and a newline to stderr) and the JIT's `llvm::errs()` ("JIT session error", reached when LLVM refuses a module). FR-024 says nothing of the library reaches stdout or stderr, so the rule is:
+
+1. **A record, never a stream.** What the engine prints during a call of the library is delivered as a record of category `OR_RSLS_CAT_ENGINE`, severity `OR_RSLS_INFO` (a shader's `printf()` and `debug()`) or `OR_RSLS_WARNING` (the JIT's own message), message = the printed text unchanged (a `printf` line carries its trailing newline, as an engine `error()` text does), through the session's callback and the call's result like any other record. The engine's three print sites are re-pointed at the thread-local sink of `libRIBCommon`'s diagnostics (E12 in `engine-changes.md`, built on `installThreadDiagnosticSink` where that fits, not beside it: null by default, where the sites write to stdout and stderr exactly as today, so the renderer's every image, file and shader byte is unchanged).
+2. **The documented exception**, stated in the guide and `engine-changes.md`: the engine's developer switches, `OPENRENDER_DUMP_JIT_IR` and `ORENDER_INSTR_LEVEL`, still write to stderr when the host sets them; the library's own code reads neither, `Shade_NoEnvironment` scans for it, and `Shade_NoStdStreams` sets neither.
+3. A sink is never left installed when a call ends: an RAII guard removes it on every exit, an exception included.
+4. A host that wants a shader's `printf()` on its console reads the records; a host that wants none ignores the records of category `ENGINE` and severity `INFO` in its callback (the API has no severity filter).
+
 ## Host service table
 
 ```c
@@ -163,6 +172,14 @@ typedef struct OrRslsHostServices {
 - A **scene** may be read by concurrent evaluations. Changing a scene that is in use, or releasing any handle that is in use, is the caller's error.
 - A **result** belongs to one thread at a time.
 - Host callbacks run on the thread that called the library (rule 3 above).
+
+## Handles and allocation failure (Phase 10, T141, T142; approved by the coordinator)
+
+**Handles are opaque values, not addresses.** A session, loaded shader, instance or scene handle packs a kind, a slot index and a generation (`api/handles.h`) and is resolved through a table at every entry: a stale handle is never dereferenced, whatever happens to the memory the object had. A released handle's slot goes back to a free list with its generation bumped, so a handle value is never the value of an earlier handle, and the table grows with the number of LIVE handles, not with the number of create and release cycles. Readers take no lock (slots live in chunks that are never freed; every field read is an atomic); creating and releasing a handle take one mutex. The generation is 32 bits and wraps: after 2^32 reuses of one slot a handle released that long ago names the slot's current object again (a program that holds one handle at a time and cycles it 4 billion times can see it; nothing else can). The library is built for 64-bit targets only (a handle is 64 bits wide). Releasing a handle while another thread uses it stays the caller's error (Threads, above).
+
+**A refused handle is a failure with a record.** A call that gets a handle that is not live (released, never made, of another kind, or a child of a destroyed session) returns `OR_STATUS_BAD_ARGUMENT` and, when it was given a `result` pointer, stores a result with one record (category `USAGE`) that names the entry and says why. The session's diagnostic callback is NOT called for it (the session may be gone, and with it the caller's `user`). A scene call has no result parameter: a scene of a destroyed session has nowhere to put a record, and the status alone says it. A release function given a stale handle does nothing.
+
+**Allocation failure.** The library's own code (`api/`, `adapter/`) reports a failed allocation as `OR_STATUS_OUT_OF_MEMORY`, hands back no handle, and leaves the session usable; no exception crosses the C boundary (every entry catches). Inside the engine's `.rslo` load, bind and evaluation a `std::bad_alloc` unwinds to the library's entry with no library or engine lock held and the arena restored (RAII), and the result is the same status. **LLVM is built without exceptions**: an allocation failure inside LLVM (a `.slo` load, the first evaluation of a `.slo`, which compiles it) ends the process, as `COMPILER_LIBRARY.md` already says of the compiler; the test of allocation failure does not inject while LLVM runs. Engine paths that need more than a small RAII repair are listed in `validation.md` section 27 as limits and are not rewritten.
 
 ## Session
 

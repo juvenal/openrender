@@ -62,6 +62,7 @@ set(RSLSHADE_API_SOURCES
     api/capabilities.cpp
     api/diagnostics.cpp
     api/evaluate.cpp
+    api/handles.cpp
     api/instance.cpp
     api/load.cpp
     api/objects.cpp

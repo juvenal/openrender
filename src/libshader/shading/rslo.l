@@ -1,6 +1,14 @@
 %option never-interactive
 %option noyywrap
 %option nounput noinput
+%{
+// The characters no rule matches (flex's default rule) go through the engine-text sink (spec 052, E12): a library that writes nothing to the process's
+// streams takes them as a record; with no thread sink they are written to stdout exactly as flex's own ECHO writes them. NOT `%option nodefault`: that
+// makes the scanner call yy_fatal_error, which exits the process.
+#include "common/diagnostics.h"
+#undef ECHO
+#define ECHO engineText(ENGINE_TEXT_SCANNER, rslotext, (size_t)rsloleng, stdout)
+%}
 %%
 \#\!parameters										return SCRL_PARAMETERS;
 \#\!variables										return SCRL_VARIABLES;

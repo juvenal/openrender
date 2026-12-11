@@ -94,7 +94,9 @@ CLLVMJitEngine::CLLVMJitEngine() {
     // can name the unresolved symbols in the diagnostic.
     jit->getExecutionSession().setErrorReporter([this](llvm::Error err) {
         const std::string text = llvm::toString(std::move(err));
-        llvm::errs() << "JIT session error: " << text << "\n";
+        // the thread's sink may take it (spec 052, E12: a record of the library's call); with none it goes to stderr as llvm::errs() wrote it (both are fd 2, unbuffered)
+        const std::string line = "JIT session error: " + text + "\n";
+        engineText(ENGINE_TEXT_JIT, line.data(), line.size(), stderr);
         std::lock_guard<std::mutex> lock(sessionErrorMutex_);
         if (!sessionErrors_.empty())
             sessionErrors_ += " ";

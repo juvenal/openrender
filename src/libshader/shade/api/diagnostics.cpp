@@ -18,6 +18,7 @@
  *
  */
 
+#include <cstdio>
 #include "api/internal.h"
 
 #include <new>
@@ -54,7 +55,14 @@ namespace openrender::rsls::internal {
         previous_ = installThreadDiagnosticSink(this);
     }
 
+    OrStatus refuseHandle(OrRslsResult **result, const char *entry, const std::string &what) {
+        CCallScope scope(nullptr, nullptr, 1000, result, "");
+        scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_USAGE, std::string(entry) + ": " + what);
+        return OR_STATUS_BAD_ARGUMENT;
+    }
+
     CCallScope::~CCallScope() {
+        flushScannerText();
         installThreadDiagnosticSink(previous_);
         t_scope = outer_;
     }
@@ -88,41 +96,48 @@ namespace openrender::rsls::internal {
     }
 
     void CCallScope::record(OrRslsSeverity severity, OrRslsCategory category, const std::string &message, int32_t engineCode) {
-        SStoredRecord rec;
-        rec.severity = severity;
-        rec.category = category;
-        rec.engineCode = engineCode;
-        rec.object = object_;
-        rec.message = message;
+        // record() is called from deep inside the engine (report() below), so it never throws: a record that cannot be made or stored is counted as dropped
         try {
-            if (result_ != nullptr) {
-                if (result_->stored.size() < cap_)
-                    result_->stored.push_back(rec);
-                else
+            SStoredRecord rec;
+            rec.severity = severity;
+            rec.category = category;
+            rec.engineCode = engineCode;
+            rec.object = object_;
+            rec.message = message;
+            try {
+                if (result_ != nullptr) {
+                    if (result_->stored.size() < cap_)
+                        result_->stored.push_back(rec);
+                    else
+                        ++result_->dropped;
+                }
+            }
+            catch (...) {
+                // out of memory while storing: the record is counted as dropped, the callback still sees it
+                if (result_ != nullptr)
                     ++result_->dropped;
+            }
+            // the callback sees every record as it happens; a record raised while a callback runs (a refused re-entry) is stored but not announced
+            // again, so a callback that always calls the library cannot recurse
+            if (callback_ != nullptr && t_callbackDepth == 0) {
+                OrRslsDiagnostic d;
+                d.structSize = sizeof(d);
+                d.severity = rec.severity;
+                d.category = rec.category;
+                d.engineCode = rec.engineCode;
+                d.object = rec.object.c_str();
+                d.message = rec.message.c_str();
+                CHostCallbackGuard inCallback;
+                try {
+                    callback_(user_, &d);
+                }
+                catch (...) {
+                }
             }
         }
         catch (...) {
-            // out of memory while storing: the record is counted as dropped, the callback still sees it
             if (result_ != nullptr)
                 ++result_->dropped;
-        }
-        // the callback sees every record as it happens; a record raised while a callback runs (a refused re-entry) is stored but not announced
-        // again, so a callback that always calls the library cannot recurse
-        if (callback_ != nullptr && t_callbackDepth == 0) {
-            OrRslsDiagnostic d;
-            d.structSize = sizeof(d);
-            d.severity = rec.severity;
-            d.category = rec.category;
-            d.engineCode = rec.engineCode;
-            d.object = rec.object.c_str();
-            d.message = rec.message.c_str();
-            CHostCallbackGuard inCallback;
-            try {
-                callback_(user_, &d);
-            }
-            catch (...) {
-            }
         }
     }
 
@@ -140,6 +155,54 @@ namespace openrender::rsls::internal {
                 break;
         }
         record(mapped, OR_RSLS_CAT_ENGINE, message != nullptr ? message : "", (int32_t)code);
+    }
+
+    // The engine's own text (common/diagnostics.h, E12): what a shader prints and what the engine would write to stdout or stderr is a record of this call
+    // (c-api.md, "Output of the engine and of shaders"). The scanner's unmatched characters arrive one rule match at a time and are joined into one record,
+    // written when the scope ends.
+    bool CCallScope::engineText(EEngineText kind, const char *text, size_t length) {
+        try {
+            switch (kind) {
+                case ENGINE_TEXT_PRINTF:
+                    record(OR_RSLS_INFO, OR_RSLS_CAT_ENGINE, std::string(text, length), (int32_t)CODE_PRINTF);
+                    return true;
+                case ENGINE_TEXT_DEBUG:
+                    record(OR_RSLS_INFO, OR_RSLS_CAT_ENGINE, std::string(text, length), (int32_t)CODE_LOG);
+                    return true;
+                case ENGINE_TEXT_JIT:
+                    record(OR_RSLS_WARNING, OR_RSLS_CAT_ENGINE, std::string(text, length), (int32_t)CODE_LOG);
+                    return true;
+                case ENGINE_TEXT_SCANNER:
+                    scannerText_.append(text, length);
+                    return true;
+            }
+        }
+        catch (...) {
+            return true; // out of memory: the text is dropped, and still not written to the process's streams
+        }
+        return false;
+    }
+
+    void CCallScope::flushScannerText() noexcept {
+        if (scannerText_.empty())
+            return;
+        try {
+            std::string shown;
+            for (unsigned char c : scannerText_) {
+                if (c >= 0x20 && c < 0x7f) {
+                    shown += (char)c;
+                }
+                else {
+                    char hex[8];
+                    std::snprintf(hex, sizeof(hex), "\\x%02x", c);
+                    shown += hex;
+                }
+            }
+            scannerText_.clear();
+            record(OR_RSLS_WARNING, OR_RSLS_CAT_ENGINE, "the .rslo reader skipped characters it does not recognise: " + shown, (int32_t)CODE_BADFILE);
+        }
+        catch (...) {
+        }
     }
 
 } // namespace openrender::rsls::internal

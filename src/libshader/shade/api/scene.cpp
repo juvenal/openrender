@@ -25,7 +25,7 @@
 
 extern "C" {
 
-OR_RSLS_API OrStatus orRslsSceneCreate(OrRslsSession *s, OrRslsScene **out) {
+OR_RSLS_API OrStatus orRslsSceneCreate(OrRslsSession *sessionHandle, OrRslsScene **out) {
     using namespace openrender::rsls::internal;
     if (out == nullptr)
         return OR_STATUS_BAD_ARGUMENT;
@@ -33,13 +33,20 @@ OR_RSLS_API OrStatus orRslsSceneCreate(OrRslsSession *s, OrRslsScene **out) {
     try {
         if (CCallScope::refuseReentry("orRslsSceneCreate"))
             return OR_STATUS_ERROR;
-        if (!isSession(s) || s->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsSession *s = resolve(sessionHandle);
+        if (s == nullptr || s->closed.load())
+            return OR_STATUS_BAD_ARGUMENT; // a scene call has no result parameter and a destroyed session's callback is not called
         CCallScope scope(s, nullptr, "");
         std::unique_ptr<OrRslsScene> sc(new OrRslsScene());
         s->references.fetch_add(1); // the scene keeps the session alive, as a shader does
         sc->session = s;
-        *out = sc.release();
+        OrRslsScene *handle = makeHandle(sc.get());
+        if (handle == nullptr) {
+            freeScene(sc.release()); // gives the session reference back
+            return OR_STATUS_OUT_OF_MEMORY;
+        }
+        sc.release();
+        *out = handle;
         return OR_STATUS_OK;
     }
     catch (const std::bad_alloc &) {
@@ -50,15 +57,17 @@ OR_RSLS_API OrStatus orRslsSceneCreate(OrRslsSession *s, OrRslsScene **out) {
     }
 }
 
-OR_RSLS_API OrStatus orRslsSceneAddLight(OrRslsScene *sc, OrRslsInstance *light) {
+OR_RSLS_API OrStatus orRslsSceneAddLight(OrRslsScene *sceneHandle, OrRslsInstance *lightHandle) {
     using namespace openrender::rsls::internal;
     try {
         if (CCallScope::refuseReentry("orRslsSceneAddLight"))
             return OR_STATUS_ERROR;
-        if (!isScene(sc) || sc->session->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsScene *sc = resolve(sceneHandle);
+        if (sc == nullptr || sc->session->closed.load())
+            return OR_STATUS_BAD_ARGUMENT; // no result parameter, and the session's callback is not called once it is destroyed
         CCallScope scope(sc->session, nullptr, "");
-        if (!isInstance(light)) {
+        OrRslsInstance *light = resolve(lightHandle);
+        if (light == nullptr) {
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_USAGE, "orRslsSceneAddLight: the light is not an instance handle");
             return OR_STATUS_BAD_ARGUMENT;
         }
@@ -82,9 +91,10 @@ OR_RSLS_API OrStatus orRslsSceneAddLight(OrRslsScene *sc, OrRslsInstance *light)
     }
 }
 
-OR_RSLS_API void orRslsSceneClear(OrRslsScene *sc) {
+OR_RSLS_API void orRslsSceneClear(OrRslsScene *sceneHandle) {
     using namespace openrender::rsls::internal;
-    if (!isScene(sc))
+    OrRslsScene *sc = resolve(sceneHandle);
+    if (sc == nullptr)
         return;
     try {
         if (CCallScope::refuseReentry("orRslsSceneClear"))
@@ -100,13 +110,16 @@ OR_RSLS_API void orRslsSceneClear(OrRslsScene *sc) {
     }
 }
 
-OR_RSLS_API void orRslsSceneRelease(OrRslsScene *sc) {
+OR_RSLS_API void orRslsSceneRelease(OrRslsScene *sceneHandle) {
     using namespace openrender::rsls::internal;
-    if (!isScene(sc))
+    OrRslsScene *sc = resolve(sceneHandle);
+    if (sc == nullptr)
         return;
     try {
         if (CCallScope::refuseReentry("orRslsSceneRelease"))
             return;
+        if (!dropHandle(sceneHandle))
+            return; // another thread released it first
         freeScene(sc);
     }
     catch (...) {

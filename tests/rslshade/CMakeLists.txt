@@ -259,7 +259,8 @@ set(RSLS_PROBE_DIR ${CMAKE_CURRENT_BINARY_DIR}/probes)
 file(MAKE_DIRECTORY ${RSLS_PROBE_DIR})
 set(RSLS_PROBE_OUTPUTS "")
 foreach(_sh rsls_probe_attribute rsls_probe_option rsls_probe_rendererinfo rsls_probe_message_surface rsls_probe_message_disp
-            rsls_probe_shadername rsls_probe_matrix rsls_probe_matrix_lit rsls_probe_attr_tex rsls_probe_texture rsls_probe_environment rsls_probe_trace)
+            rsls_probe_shadername rsls_probe_matrix rsls_probe_matrix_lit rsls_probe_attr_tex rsls_probe_texture rsls_probe_environment rsls_probe_trace
+            rsls_probe_print rsls_det)
     set(_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl)
     add_custom_command(
         OUTPUT ${RSLS_PROBE_DIR}/${_sh}.rslo
@@ -413,3 +414,120 @@ foreach(_pair "values:Shade_Outputs_Values" "untouched:Shade_Outputs_Untouched" 
     rsls_test(${_name} LABELS "us4;outputs" TIMEOUT 600 EXECUTABLE rslshade_test_outputs
         ARGS ${_mode} --probes=${RSLS_PROBE_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/${_name})
 endforeach()
+
+# =====================================================================================================================================
+# Phase 10 (tasks T133 to T145): failures, sessions and lifetimes (US5). T133 to T139 were written first and seen red (T140, validation.md section 26), and
+# T144 removed the gating: everything below is registered unconditionally. The two probe shaders they add (rsls_probe_print: printf() and debug();
+# rsls_det: random() and noise()) are compiled into the probe directory above, outside the parity corpus.
+# =====================================================================================================================================
+# T133, T134: the corpus, the unloadable shaders and the engine's own printing
+rsls_facade_executable(rslshade_test_bad_inputs test_bad_inputs.cpp)
+target_link_libraries(rslshade_test_bad_inputs PRIVATE openrendercommon) # threadSinkClean() reads the thread's diagnostic sink
+add_dependencies(rslshade_test_bad_inputs rslshade_probes rslshade_shaders rslshade_light_shaders)
+set(_bad_args "")
+if(OPENRENDER_HAVE_LLVM)
+    # the helper that makes a .slo of a future format from a good one, with the project's own LLVM (no crafted binary)
+    find_package(LLVM REQUIRED CONFIG)
+    llvm_map_components_to_libnames(_rsls_patch_llvm_libs core bitreader bitwriter support)
+    add_executable(rslshade_slo_patch slo_patch.cpp)
+    target_compile_features(rslshade_slo_patch PRIVATE cxx_std_20)
+    target_include_directories(rslshade_slo_patch SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_compile_definitions(rslshade_slo_patch PRIVATE ${LLVM_DEFINITIONS})
+    target_link_libraries(rslshade_slo_patch PRIVATE ${_rsls_patch_llvm_libs})
+    add_dependencies(rslshade_test_bad_inputs rslshade_slo_patch)
+    list(APPEND _bad_args --slo-patch=$<TARGET_FILE:rslshade_slo_patch>)
+endif()
+# the missing shadeop module: spec 037's probe shader calls an operand of a module this library's session never has
+add_dependencies(rslshade_test_bad_inputs plugin_shadeop_probe)
+list(APPEND _bad_args --dso-shader=${CMAKE_BINARY_DIR}/tests/plugins/shadeop/shaders/probe.rslo)
+foreach(_pair "corpus:Shade_BadInputs" "unloadable:Shade_UnloadableShaders" "streams:Shade_NoStdStreams")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us5;failures" TIMEOUT 600 EXECUTABLE rslshade_test_bad_inputs
+        ARGS ${_mode} --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR} ${_bad_args})
+endforeach()
+
+# allocation failure (operator new replaced in the program: where it can be provoked)
+rsls_facade_executable(rslshade_test_oom test_oom.cpp)
+target_link_libraries(rslshade_test_oom PRIVATE openrendercommon)
+add_dependencies(rslshade_test_oom rslshade_probes rslshade_shaders rslshade_light_shaders)
+rsls_test(Shade_OutOfMemory LABELS "us5;failures" TIMEOUT 900 EXECUTABLE rslshade_test_oom
+    ARGS --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+
+# T135: two sessions with two hosts
+rsls_facade_executable(rslshade_test_sessions test_sessions.cpp)
+target_link_libraries(rslshade_test_sessions PRIVATE openrendercommon)
+add_dependencies(rslshade_test_sessions rslshade_probes rslshade_shaders rslshade_light_shaders)
+rsls_test(Shade_Sessions LABELS "us5;sessions" TIMEOUT 1800 EXECUTABLE rslshade_test_sessions
+    ARGS compare --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR} --shipped=${RSLS_SHIPPED_SHADER_DIR} --work=${RSLS_WORK_ROOT}/Shade_Sessions)
+rsls_test(Shade_Sessions_Churn LABELS "us5;sessions" TIMEOUT 600 EXECUTABLE rslshade_test_sessions
+    ARGS churn --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR} --shipped=${RSLS_SHIPPED_SHADER_DIR})
+
+# T136: threads
+rsls_facade_executable(rslshade_test_concurrency test_concurrency.cpp)
+target_link_libraries(rslshade_test_concurrency PRIVATE openrendercommon)
+add_dependencies(rslshade_test_concurrency rslshade_probes rslshade_shaders rslshade_light_shaders)
+foreach(_pair "eight:Shade_Concurrency" "shared:Shade_Concurrency_SharedInstance" "slots:Shade_Concurrency_Slots" "slots:Shade_Limits_Wait"
+              "churn:Shade_Concurrency_SessionChurn")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us5;concurrency" TIMEOUT 600 EXECUTABLE rslshade_test_concurrency
+        ARGS ${_mode} --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+endforeach()
+
+# T137: lifetimes (the engine's object counters are read directly, so the program links libRIBCommon, which holds them)
+rsls_facade_executable(rslshade_test_lifetimes test_lifetimes.cpp)
+target_link_libraries(rslshade_test_lifetimes PRIVATE openrendercommon)
+add_dependencies(rslshade_test_lifetimes rslshade_probes rslshade_shaders rslshade_light_shaders)
+foreach(_pair "orders:Shade_Lifetimes" "shuffled:Shade_Lifetimes_Shuffled" "generation:Shade_Lifetimes_Generation")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us5;lifetimes" TIMEOUT 900 EXECUTABLE rslshade_test_lifetimes
+        ARGS ${_mode} --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+endforeach()
+# the leak check: macOS `leaks` over the shuffled run (best effort: it reports unreachable memory only); on Linux it is NOT RUN here (an ASan tree is needed)
+if(APPLE)
+    find_program(RSLS_LEAKS_TOOL leaks)
+    if(RSLS_LEAKS_TOOL)
+        rsls_test(Shade_Lifetimes_Leaks LABELS "us5;lifetimes;leaks" TIMEOUT 900
+            COMMAND ${RSLS_LEAKS_TOOL} --atExit -- $<TARGET_FILE:rslshade_test_lifetimes> orders --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+    endif()
+endif()
+
+# T141: the handle table (white box: the internal archive, api/handles.h)
+rsls_executable(rslshade_test_handles test_handles.cpp)
+target_compile_definitions(rslshade_test_handles PRIVATE RSLS_TEST_INTERNAL=1)
+target_include_directories(rslshade_test_handles PRIVATE ${RSLS_SOURCE_DIR} ${RSLS_ENGINE_INCLUDES} ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public)
+target_link_libraries(rslshade_test_handles PRIVATE libRSLShade_internal libRSLCompile openrendercommon Threads::Threads ${CMAKE_DL_LIBS})
+add_dependencies(rslshade_test_handles rslshade_shaders)
+foreach(_mode forged nogrowth values)
+    rsls_test(Shade_Handles_${_mode} LABELS "us5;handles" TIMEOUT 600 EXECUTABLE rslshade_test_handles ARGS ${_mode} --shaders=${RSLS_SHADER_DIR})
+endforeach()
+
+# E12: the engine-text sink of common/diagnostics (the renderer's output is what it was; the process sink is never asked)
+rsls_facade_executable(rslshade_test_engine_text test_engine_text.cpp)
+target_link_libraries(rslshade_test_engine_text PRIVATE openrendercommon)
+foreach(_mode nosink taken declined processsink)
+    rsls_test(Shade_EngineText_${_mode} LABELS "us5;enginetext" TIMEOUT 60 EXECUTABLE rslshade_test_engine_text ARGS ${_mode})
+endforeach()
+
+# T138: determinism
+rsls_facade_executable(rslshade_test_determinism test_determinism.cpp)
+target_link_libraries(rslshade_test_determinism PRIVATE openrendercommon)
+add_dependencies(rslshade_test_determinism rslshade_probes)
+rsls_test(Shade_Determinism LABELS "us5;determinism" TIMEOUT 600 EXECUTABLE rslshade_test_determinism ARGS --probes=${RSLS_PROBE_DIR})
+
+# T139: the RTTI boundary, and the scan of the facade's own sources with its mutation run
+rsls_facade_executable(rslshade_test_rtti_boundary test_rtti_boundary.cpp)
+target_link_libraries(rslshade_test_rtti_boundary PRIVATE openrendercommon)
+add_dependencies(rslshade_test_rtti_boundary rslshade_probes rslshade_shaders rslshade_light_shaders)
+rsls_test(Shade_RttiBoundary LABELS "us5;rtti" TIMEOUT 300 EXECUTABLE rslshade_test_rtti_boundary
+    ARGS --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+rsls_test(Shade_RttiBoundary_Scan LABELS "us5;rtti;guard" TIMEOUT 60
+    COMMAND ${CMAKE_COMMAND} -DDIR=${RSLS_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_rtti_scan.cmake)
+rsls_test(Shade_RttiBoundary_ScanMutation LABELS "us5;rtti;guard" TIMEOUT 60
+    COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rtti_mutated -DEXPECT_HIT=ON -P ${CMAKE_CURRENT_SOURCE_DIR}/check_rtti_scan.cmake)
+

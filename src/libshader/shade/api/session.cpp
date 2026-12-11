@@ -27,6 +27,7 @@
 #include <new>
 #include <string>
 
+#include "api/handles.h"
 #include "api/internal.h"
 #include "common/global.h"
 #include "common/memory.h"
@@ -85,19 +86,17 @@ namespace openrender::rsls::internal {
 
     } // namespace
 
-    bool isSession(const OrRslsSession *session) {
-        return session != nullptr && session->magic == kSessionMagic;
-    }
-
-    const SSessionSettings &sessionSettings(const OrRslsSession *session) {
-        return session->settings;
+    const SSessionSettings &sessionSettings(const OrRslsSession *handle) {
+        // the seam of api/testSeam.h and the tests take the handle the caller has; a handle that is not live reads as the defaults
+        static const SSessionSettings none;
+        const OrRslsSession *session = resolve(handle);
+        return session != nullptr ? session->settings : none;
     }
 
     void releaseSessionReference(OrRslsSession *session) {
         if (session->references.fetch_sub(1) != 1)
             return;
         const bool held = session->holdsProcessState;
-        session->magic = 0;
         delete session;
         if (held)
             releaseProcessState();
@@ -220,7 +219,13 @@ OR_RSLS_API OrStatus orRslsSessionCreate(const OrRslsSessionDesc *desc, OrRslsSe
 
         acquireProcessState();
         s->holdsProcessState = true;
-        *out = s.release();
+        OrRslsSession *handle = makeHandle(s.get());
+        if (handle == nullptr) {
+            releaseSessionReference(s.release()); // frees the session and gives the process state back
+            return OR_STATUS_OUT_OF_MEMORY;
+        }
+        s.release();
+        *out = handle;
         return OR_STATUS_OK;
     }
     catch (const std::bad_alloc &) {
@@ -231,16 +236,18 @@ OR_RSLS_API OrStatus orRslsSessionCreate(const OrRslsSessionDesc *desc, OrRslsSe
     }
 }
 
-OR_RSLS_API void orRslsSessionDestroy(OrRslsSession *s) {
+OR_RSLS_API void orRslsSessionDestroy(OrRslsSession *handle) {
     using namespace openrender::rsls::internal;
-    if (!isSession(s))
-        return;
+    OrRslsSession *s = resolve(handle);
+    if (s == nullptr)
+        return; // not a live session handle (destroyed already, or never one): nothing to do
     try {
         if (CCallScope::refuseReentry("orRslsSessionDestroy"))
             return;
-        if (s->closed.exchange(true))
-            return; // already destroyed: the creator's reference was given back then
-        releaseSessionReference(s);
+        if (!dropHandle(handle))
+            return; // another thread destroyed it first
+        s->closed.store(true);
+        releaseSessionReference(s); // the creator's reference; the children's keep the object until they are released
     }
     catch (...) {
     }

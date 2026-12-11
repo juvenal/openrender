@@ -863,5 +863,5 @@ void CProgrammableShaderInstance::refreshMovingDefaults(float **locals, int numV
 // Comments				:	You can trigger this function from the compiled shader
 //							code by debug ("f=o")
 void debugFunction(float *) {
-    fprintf(stderr, "Debug\n");
+    engineText(ENGINE_TEXT_DEBUG, "Debug\n", 6, stderr);
 }

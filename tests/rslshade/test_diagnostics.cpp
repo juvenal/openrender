@@ -88,7 +88,7 @@ namespace {
         expected.push_back({OR_RSLS_WARNING, OR_RSLS_CAT_PARAMETER, 0, "the library's own record"});
         OrRslsResult *r = nullptr;
         {
-            CCallScope scope(s, &r, "probe_shader");
+            CCallScope scope(openrender::rsls::internal::sessionObject(s), &r, "probe_shader");
             scope.record(OR_RSLS_WARNING, OR_RSLS_CAT_PARAMETER, "the library's own record");
             for (int i = 0; i < engineRecords; ++i)
                 expected.push_back(raiseEngine(i));
@@ -142,7 +142,7 @@ namespace {
             const std::string engineText(400, 'e');
             OrRslsResult *r = nullptr;
             {
-                CCallScope scope(s, &r, "");
+                CCallScope scope(openrender::rsls::internal::sessionObject(s), &r, "");
                 scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_LOAD, name);
                 error(CODE_BADFILE, "%s\n", engineText.c_str());
             }
@@ -163,7 +163,7 @@ namespace {
             SLog log;
             OrRslsSession *s = makeSession(&log, 2);
             {
-                CCallScope scope(s, nullptr, "x");
+                CCallScope scope(openrender::rsls::internal::sessionObject(s), nullptr, "x");
                 for (int i = 0; i < 7; ++i)
                     raiseEngine(i);
             }
@@ -175,7 +175,7 @@ namespace {
             OrRslsSession *s = makeSession(nullptr, 4);
             OrRslsResult *r = nullptr;
             {
-                CCallScope scope(s, &r, "x");
+                CCallScope scope(openrender::rsls::internal::sessionObject(s), &r, "x");
                 for (int i = 0; i < 9; ++i)
                     raiseEngine(i);
             }
@@ -236,7 +236,7 @@ namespace {
         // a call that raises engine reports, and a call with no result
         {
             {
-                CCallScope scope(s, &r, "probe");
+                CCallScope scope(openrender::rsls::internal::sessionObject(s), &r, "probe");
                 error(CODE_BADFILE, "inside the scope\n");
             }
             expectInstalled(&host, "after a scope that raised an engine error");
@@ -299,7 +299,7 @@ namespace {
                 orRslsSessionCreate(&desc, &s, nullptr);
                 if (s != nullptr) {
                     {
-                        CCallScope scope(s, nullptr, w->tag);
+                        CCallScope scope(openrender::rsls::internal::sessionObject(s), nullptr, w->tag);
                         error(CODE_BADFILE, "%s error %d\n", w->tag, i);
                         warning(CODE_RANGE, "%s warning %d\n", w->tag, i);
                     }

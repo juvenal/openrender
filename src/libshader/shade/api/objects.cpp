@@ -71,7 +71,10 @@ namespace openrender::rsls::internal {
 
     static_assert(kMaxRetiredAddresses == kMaxRetiredAddressesSeam, "the test seam names the engine's bound");
 
-    size_t retiredAddressCount(OrRslsSession *session) {
+    size_t retiredAddressCount(OrRslsSession *handle) {
+        OrRslsSession *session = resolve(handle); // the seam takes the handle the caller has
+        if (session == nullptr)
+            return 0;
         SEngine &engine = engineOf(session);
         std::lock_guard<std::mutex> lock(engine.lock);
         return engine.retired.size();
@@ -83,10 +86,6 @@ namespace openrender::rsls::internal {
 
     CServicesGuard::~CServicesGuard() {
         CShadingContext::installThreadServices(previous_);
-    }
-
-    bool isScene(const OrRslsScene *sc) {
-        return sc != nullptr && sc->magic == kSceneMagic;
     }
 
     SLightProbe::~SLightProbe() {
@@ -156,25 +155,15 @@ namespace openrender::rsls::internal {
 
     void freeScene(OrRslsScene *sc) {
         OrRslsSession *session = sc->session;
-        sc->magic = 0;
         delete sc; // the lights: each share is released (the last holder of a share frees the engine instance and the shader reference)
         if (session != nullptr)
             releaseSessionReference(session);
-    }
-
-    bool isShader(const OrRslsShader *sh) {
-        return sh != nullptr && sh->magic == kShaderMagic;
-    }
-
-    bool isInstance(const OrRslsInstance *in) {
-        return in != nullptr && in->magic == kInstanceMagic;
     }
 
     void releaseShaderReference(OrRslsShader *sh) {
         if (sh->references.fetch_sub(1) != 1)
             return;
         OrRslsSession *session = sh->session;
-        sh->magic = 0;
         delete sh; // the instances are gone (each held a reference): the description with its system, then the module
         if (session != nullptr)
             releaseSessionReference(session);

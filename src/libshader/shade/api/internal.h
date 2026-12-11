@@ -44,10 +44,9 @@ namespace openrender::rsls::internal {
             std::vector<std::string> shadeopDirs;
     };
 
-    // A handle carries a word that is checked on entry and cleared when the object is freed: a stale handle is refused while its memory is
-    // still there (research R13).
-    constexpr uint32_t kSessionMagic = 0x53534C52u; // "RLSS"
-    constexpr uint32_t kResultMagic = 0x53524C52u;  // "RLRS"
+    // A result carries a word that is checked on entry and cleared when it is freed. The session, shader, instance and scene handles are not
+    // addresses: they are resolved through the handle table (api/handles.h, research R13).
+    constexpr uint32_t kResultMagic = 0x53524C52u; // "RLRS"
 
     struct SStoredRecord {
             OrRslsSeverity severity = OR_RSLS_INFO;
@@ -61,7 +60,6 @@ namespace openrender::rsls::internal {
 
 // The object behind OrRslsSession: reference counted by its children, closed by orRslsSessionDestroy, freed with the last reference.
 struct OrRslsSession {
-        uint32_t magic = openrender::rsls::internal::kSessionMagic;
         std::atomic<int> references{1}; // the creator's, then one per child
         std::atomic<bool> closed{false};
         openrender::rsls::internal::SSessionSettings settings;
@@ -101,6 +99,8 @@ namespace openrender::rsls::internal {
 
             // the engine's report (CDiagnosticSink)
             void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) override;
+            // the engine's own text (common/diagnostics.h, E12): a record of this call, never a write to the process's streams
+            bool engineText(EEngineText kind, const char *text, size_t length) override;
 
             // True while a callback of this thread is running (a diagnostic callback, or one of the host's services): a call into the library then is
             // a re-entry (c-api.md, rule 4)
@@ -114,6 +114,8 @@ namespace openrender::rsls::internal {
 
         private:
             void begin(OrRslsDiagnosticFn callback, void *user, uint32_t maxStored, OrRslsResult **result, const char *object);
+            void flushScannerText() noexcept;
+            std::string scannerText_; // the .rslo scanner's unmatched characters, one record when the scope ends
 
             OrRslsDiagnosticFn callback_ = nullptr;
             void *user_ = nullptr;
@@ -151,12 +153,12 @@ namespace openrender::rsls::internal {
         return true;
     }
 
-    // The session's settings, for the tests (api/testSeam.h) and for the other entries of the library
-    const SSessionSettings &sessionSettings(const OrRslsSession *session);
+    // The settings of the session a HANDLE names (the seam of api/testSeam.h and the tests have the handle); the library's own code reads `session->settings`
+    const SSessionSettings &sessionSettings(const OrRslsSession *handle);
 
-    // True when `session` is a live session handle (its word is intact)
-    bool isSession(const OrRslsSession *session);
-
+    // A refused handle (released, never made, of another kind, or whose session is destroyed): when the caller passed a result pointer it gets a result with
+    // one record that says so (the session's own callback is not called: the session may be gone). Returns OR_STATUS_BAD_ARGUMENT.
+    OrStatus refuseHandle(OrRslsResult **result, const char *entry, const std::string &what);
     // Releases one reference of a session (the last one frees it, and gives back the process-wide state the session held)
     void releaseSessionReference(OrRslsSession *session);
 

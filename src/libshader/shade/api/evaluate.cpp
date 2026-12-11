@@ -60,6 +60,21 @@ namespace openrender::rsls::internal {
                         }
                         engine.freed.wait(lock);
                     }
+                    // a failure after the slot is taken (an allocation below) gives it back: the destructor of a constructor that throws does not run
+                    struct SGiveBack {
+                            SEngine &engine;
+                            std::unique_lock<std::mutex> &lock;
+                            int index;
+                            bool armed = true;
+                            ~SGiveBack() {
+                                if (!armed)
+                                    return;
+                                if (!lock.owns_lock())
+                                    lock.lock();
+                                engine.slots[(size_t)index].busy = false;
+                                engine.freed.notify_one();
+                            }
+                    } giveBack{engine, lock, index_};
                     if (!engine.slots[index_].context) {
                         // made here, under this thread's services: the state it allocates is sized by them
                         lock.unlock();
@@ -105,6 +120,7 @@ namespace openrender::rsls::internal {
                         context_->forgetAllShaderInstances();
                     else if (!fresh.empty())
                         context_->forgetShaderInstances(fresh.data(), fresh.size());
+                    giveBack.armed = false;
                 }
                 ~CSlot() {
                     std::lock_guard<std::mutex> lock(engine_.lock);
@@ -194,7 +210,7 @@ namespace openrender::rsls::internal {
 
 extern "C" {
 
-OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *whatIn, const OrRslsBatch *batchIn, OrRslsOutputs *outputsIn, OrRslsResult **result) {
+OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *sessionHandle, const OrRslsEvaluation *whatIn, const OrRslsBatch *batchIn, OrRslsOutputs *outputsIn, OrRslsResult **result) {
     using namespace openrender::rsls::internal;
     using namespace openrender::rsls::detail;
     using namespace openrender::shading;
@@ -203,8 +219,11 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
     try {
         if (CCallScope::refuseReentry("orRslsEvaluate"))
             return OR_STATUS_ERROR;
-        if (!isSession(s) || s->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsSession *s = resolve(sessionHandle);
+        if (s == nullptr)
+            return refuseHandle(result, "orRslsEvaluate", "the session is not a live session handle (destroyed, or never one)");
+        if (s->closed.load())
+            return refuseHandle(result, "orRslsEvaluate", "the session is destroyed");
         CCallScope scope(s, result, "");
 
         // ---- the structs: only what the caller's structSize covers ----
@@ -216,23 +235,24 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the evaluation, the batch and the outputs must each be given, with a structSize that holds structSize itself");
 
         // ---- what is evaluated ----
-        OrRslsInstance *surface = what.surface, *displacement = what.displacement, *light = what.light;
-        const OrRslsScene *scene = what.scene;
-        if (surface == nullptr && displacement == nullptr && light == nullptr)
+        // the handles the caller gave, turned into objects; one that is not a live handle of its kind is refused like one of another session
+        if (what.surface == nullptr && what.displacement == nullptr && what.light == nullptr)
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "neither a surface, a displacement nor a light instance is given");
-        if (surface != nullptr && (!isInstance(surface) || surface->shader->session != s || surface->role != OR_RSLS_ROLE_SURFACE))
+        OrRslsInstance *surface = resolve(what.surface), *displacement = resolve(what.displacement), *light = resolve(what.light);
+        OrRslsScene *scene = resolve(what.scene);
+        if (what.surface != nullptr && (surface == nullptr || surface->shader->session != s || surface->role != OR_RSLS_ROLE_SURFACE))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the surface is not a surface instance of this session");
-        if (displacement != nullptr && (!isInstance(displacement) || displacement->shader->session != s || displacement->role != OR_RSLS_ROLE_DISPLACEMENT))
+        if (what.displacement != nullptr && (displacement == nullptr || displacement->shader->session != s || displacement->role != OR_RSLS_ROLE_DISPLACEMENT))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the displacement is not a displacement instance of this session");
-        if (light != nullptr) {
-            if (!isInstance(light) || light->shader->session != s || light->role != OR_RSLS_ROLE_LIGHT || !light->share)
+        if (what.light != nullptr) {
+            if (light == nullptr || light->shader->session != s || light->role != OR_RSLS_ROLE_LIGHT || !light->share)
                 return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the light is not a light instance of this session");
             if (surface != nullptr || displacement != nullptr)
                 return refuse(scope, OR_STATUS_BAD_ARGUMENT, "a light is evaluated alone: it is exclusive with a surface and a displacement");
             if (scene != nullptr)
                 return refuse(scope, OR_STATUS_BAD_ARGUMENT, "a light is evaluated alone: it takes no scene");
         }
-        if (scene != nullptr && (!isScene(scene) || scene->session != s))
+        if (what.scene != nullptr && (scene == nullptr || scene->session != s))
             return refuse(scope, OR_STATUS_BAD_ARGUMENT, "the scene is not a scene of this session");
 
         // ---- the batch ----
@@ -310,7 +330,7 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
         if (scene != nullptr) {
             std::vector<std::shared_ptr<SLightShare>> copy;
             {
-                std::lock_guard<std::mutex> lock(const_cast<OrRslsScene *>(scene)->m);
+                std::lock_guard<std::mutex> lock(scene->m);
                 copy = scene->lights;
             }
             for (const std::shared_ptr<SLightShare> &l : copy)

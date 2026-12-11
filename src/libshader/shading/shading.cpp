@@ -5256,7 +5256,7 @@ void CShadingContext::jitPrintf(const char *const *fmt, int sf, void *const *ope
         }
         *tmp = '\0';
 
-        printf("%s", output);
+        engineText(ENGINE_TEXT_PRINTF, output, strlen(output), stdout);
     }
 }
 
@@ -5280,7 +5280,7 @@ void CShadingContext::jitDebug(int n, const int *tags) {
     for (int i = 0; i < n; ++i) {
         if (tags && tags[i])
             continue;
-        fprintf(stderr, "Debug\n");
+        engineText(ENGINE_TEXT_DEBUG, "Debug\n", 6, stderr);
     }
 }
 

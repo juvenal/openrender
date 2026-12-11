@@ -16,6 +16,7 @@
  *
  */
 
+#include "api/handles.h"
 #include "api/parameters.h"
 
 #include <cstring>
@@ -104,14 +105,16 @@ namespace openrender::rsls::internal {
 extern "C" {
 
 OR_RSLS_API size_t orRslsShaderParameterCount(const OrRslsShader *sh) {
-    return openrender::rsls::internal::isShader(sh) ? sh->parameters.size() : 0;
+    const OrRslsShader *o = openrender::rsls::internal::resolve(sh);
+    return o != nullptr ? o->parameters.size() : 0;
 }
 
-OR_RSLS_API OrStatus orRslsShaderParameter(const OrRslsShader *sh, size_t index, OrRslsParameter *out) {
+OR_RSLS_API OrStatus orRslsShaderParameter(const OrRslsShader *shaderHandle, size_t index, OrRslsParameter *out) {
     using namespace openrender::rsls::internal;
     if (CCallScope::refuseReentry("orRslsShaderParameter"))
         return OR_STATUS_ERROR;
-    if (!isShader(sh) || out == nullptr || out->structSize == 0 || index >= sh->parameters.size())
+    const OrRslsShader *sh = resolve(shaderHandle);
+    if (sh == nullptr || out == nullptr || out->structSize == 0 || index >= sh->parameters.size())
         return OR_STATUS_BAD_ARGUMENT;
     const SParamInfo &p = sh->parameters[index];
     OrRslsParameter filled;

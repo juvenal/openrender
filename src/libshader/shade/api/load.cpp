@@ -175,7 +175,14 @@ namespace openrender::rsls::internal {
             // the shader keeps the session alive
             s->references.fetch_add(1);
             sh->session = s;
-            *out = sh.release();
+            OrRslsShader *handle = makeHandle(sh.get());
+            if (handle == nullptr) {
+                // the table could not grow: the shader gives back its session reference with its destructor path (releaseShaderReference)
+                releaseShaderReference(sh.release());
+                return OR_STATUS_OUT_OF_MEMORY;
+            }
+            sh.release();
+            *out = handle;
             return OR_STATUS_OK;
         }
 
@@ -194,7 +201,7 @@ namespace openrender::rsls::internal {
 
 extern "C" {
 
-OR_RSLS_API OrStatus orRslsShaderLoadFile(OrRslsSession *s, const char *path, OrRslsFormat format, OrRslsShader **out, OrRslsResult **result) {
+OR_RSLS_API OrStatus orRslsShaderLoadFile(OrRslsSession *sessionHandle, const char *path, OrRslsFormat format, OrRslsShader **out, OrRslsResult **result) {
     using namespace openrender::rsls::internal;
     if (result != nullptr)
         *result = nullptr;
@@ -204,8 +211,11 @@ OR_RSLS_API OrStatus orRslsShaderLoadFile(OrRslsSession *s, const char *path, Or
     try {
         if (CCallScope::refuseReentry("orRslsShaderLoadFile"))
             return OR_STATUS_ERROR;
-        if (!isSession(s) || s->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsSession *s = resolve(sessionHandle);
+        if (s == nullptr)
+            return refuseHandle(result, "orRslsShaderLoadFile", "the session is not a live session handle (destroyed, or never one)");
+        if (s->closed.load())
+            return refuseHandle(result, "orRslsShaderLoadFile", "the session is destroyed");
         if (path == nullptr || *path == '\0') {
             CCallScope scope(s, result, "");
             return fail(scope, OR_STATUS_BAD_ARGUMENT, OR_RSLS_CAT_USAGE, "orRslsShaderLoadFile: the path is empty");
@@ -226,7 +236,7 @@ OR_RSLS_API OrStatus orRslsShaderLoadFile(OrRslsSession *s, const char *path, Or
     }
 }
 
-OR_RSLS_API OrStatus orRslsShaderLoadMemory(OrRslsSession *s, const char *logicalName, const void *bytes, size_t length, OrRslsFormat format, OrRslsShader **out, OrRslsResult **result) {
+OR_RSLS_API OrStatus orRslsShaderLoadMemory(OrRslsSession *sessionHandle, const char *logicalName, const void *bytes, size_t length, OrRslsFormat format, OrRslsShader **out, OrRslsResult **result) {
     using namespace openrender::rsls::internal;
     if (result != nullptr)
         *result = nullptr;
@@ -236,8 +246,11 @@ OR_RSLS_API OrStatus orRslsShaderLoadMemory(OrRslsSession *s, const char *logica
     try {
         if (CCallScope::refuseReentry("orRslsShaderLoadMemory"))
             return OR_STATUS_ERROR;
-        if (!isSession(s) || s->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsSession *s = resolve(sessionHandle);
+        if (s == nullptr)
+            return refuseHandle(result, "orRslsShaderLoadMemory", "the session is not a live session handle (destroyed, or never one)");
+        if (s->closed.load())
+            return refuseHandle(result, "orRslsShaderLoadMemory", "the session is destroyed");
         // the bytes are copied before the engine sees them: the caller's buffer is never held, and the engine's reader gets a block it may
         // read to its end
         std::vector<unsigned char> copy;
@@ -253,13 +266,16 @@ OR_RSLS_API OrStatus orRslsShaderLoadMemory(OrRslsSession *s, const char *logica
     }
 }
 
-OR_RSLS_API void orRslsShaderRelease(OrRslsShader *sh) {
+OR_RSLS_API void orRslsShaderRelease(OrRslsShader *shaderHandle) {
     using namespace openrender::rsls::internal;
-    if (!isShader(sh))
+    OrRslsShader *sh = resolve(shaderHandle);
+    if (sh == nullptr)
         return;
     try {
         if (CCallScope::refuseReentry("orRslsShaderRelease"))
             return;
+        if (!dropHandle(shaderHandle))
+            return; // another thread released it first
         releaseShaderReference(sh);
     }
     catch (...) {
@@ -267,19 +283,23 @@ OR_RSLS_API void orRslsShaderRelease(OrRslsShader *sh) {
 }
 
 OR_RSLS_API const char *orRslsShaderName(const OrRslsShader *sh) {
-    return openrender::rsls::internal::isShader(sh) ? sh->name.c_str() : "";
+    const OrRslsShader *o = openrender::rsls::internal::resolve(sh);
+    return o != nullptr ? o->name.c_str() : "";
 }
 
 OR_RSLS_API OrRslsShaderType orRslsShaderType(const OrRslsShader *sh) {
-    return openrender::rsls::internal::isShader(sh) ? sh->type : (OrRslsShaderType)0;
+    const OrRslsShader *o = openrender::rsls::internal::resolve(sh);
+    return o != nullptr ? o->type : (OrRslsShaderType)0;
 }
 
 OR_RSLS_API OrRslsFormat orRslsShaderFormat(const OrRslsShader *sh) {
-    return openrender::rsls::internal::isShader(sh) ? sh->format : OR_RSLS_FORMAT_AUTO;
+    const OrRslsShader *o = openrender::rsls::internal::resolve(sh);
+    return o != nullptr ? o->format : OR_RSLS_FORMAT_AUTO;
 }
 
 OR_RSLS_API uint64_t orRslsShaderContentHash(const OrRslsShader *sh) {
-    return openrender::rsls::internal::isShader(sh) ? sh->contentHash : 0;
+    const OrRslsShader *o = openrender::rsls::internal::resolve(sh);
+    return o != nullptr ? o->contentHash : 0;
 }
 
 } // extern "C"

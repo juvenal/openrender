@@ -190,12 +190,10 @@ namespace openrender::rsls::internal {
         void freeInstance(OrRslsInstance *in) {
             if (in->share) {
                 // a light: the share (the engine instance, the transform and the shader reference) goes with its last holder, a scene may hold it
-                in->magic = 0;
                 in->share.reset();
                 delete in;
                 return;
             }
-            in->magic = 0;
             if (in->instance != nullptr) {
                 // the engine's contexts key caches by this address: they forget it before an evaluation takes them (SEngine::retired)
                 retireInstanceAddress(in->shader->session, in->instance);
@@ -214,7 +212,7 @@ namespace openrender::rsls::internal {
 
 extern "C" {
 
-OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, const OrRslsBindOptions *options, OrRslsInstance **out, OrRslsResult **result) {
+OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *shaderHandle, OrRslsRole role, const OrRslsBindOptions *options, OrRslsInstance **out, OrRslsResult **result) {
     using namespace openrender::rsls::internal;
     if (result != nullptr)
         *result = nullptr;
@@ -224,8 +222,11 @@ OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, con
     try {
         if (CCallScope::refuseReentry("orRslsInstanceCreate"))
             return OR_STATUS_ERROR;
-        if (!isShader(sh) || !isSession(sh->session) || sh->session->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsShader *sh = resolve(shaderHandle);
+        if (sh == nullptr)
+            return refuseHandle(result, "orRslsInstanceCreate", "the shader is not a live shader handle (released, or never one)");
+        if (sh->session->closed.load())
+            return refuseHandle(result, "orRslsInstanceCreate", "the session of the shader " + sh->name + " is destroyed");
         CCallScope scope(sh->session, result, sh->name.c_str());
         if ((int)role != OR_RSLS_ROLE_SURFACE && (int)role != OR_RSLS_ROLE_DISPLACEMENT && (int)role != OR_RSLS_ROLE_LIGHT) {
             scope.record(OR_RSLS_ERROR, OR_RSLS_CAT_BIND, "the role " + std::to_string((int)role) + " is not surface (1), displacement (2) or light (4)");
@@ -282,7 +283,13 @@ OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, con
             // the light's engine instance, transform and shader reference move to a share that a scene can hold too
             in->share = std::make_shared<SLightShare>(sh, in->instance, in->xform);
         }
-        *out = in.release();
+        OrRslsInstance *handle = makeHandle(in.get());
+        if (handle == nullptr) {
+            freeInstance(in.release()); // gives back what the instance holds (the engine instance, the transform, the shader reference)
+            return OR_STATUS_OUT_OF_MEMORY;
+        }
+        in.release();
+        *out = handle;
         return OR_STATUS_OK;
     }
     catch (const std::bad_alloc &) {
@@ -293,15 +300,18 @@ OR_RSLS_API OrStatus orRslsInstanceCreate(OrRslsShader *sh, OrRslsRole role, con
     }
 }
 
-static OrStatus setValues(OrRslsInstance *in, const char *name, bool isString, OrRslsVarType type, uint32_t channels, uint32_t arrayLength, const float *floats, const char *const *strings, OrRslsResult **result, const char *entry) {
+static OrStatus setValues(OrRslsInstance *instanceHandle, const char *name, bool isString, OrRslsVarType type, uint32_t channels, uint32_t arrayLength, const float *floats, const char *const *strings, OrRslsResult **result, const char *entry) {
     using namespace openrender::rsls::internal;
     if (result != nullptr)
         *result = nullptr;
     try {
         if (CCallScope::refuseReentry(entry))
             return OR_STATUS_ERROR;
-        if (!isInstance(in) || !isShader(in->shader) || in->shader->session->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsInstance *in = resolve(instanceHandle);
+        if (in == nullptr)
+            return refuseHandle(result, entry, "the instance is not a live instance handle (released, or never one)");
+        if (in->shader->session->closed.load())
+            return refuseHandle(result, entry, "the session of the instance is destroyed");
         OrRslsShader &sh = *in->shader;
         CCallScope scope(sh.session, result, sh.name.c_str());
         auto refuse = [&](const std::string &message) {
@@ -361,23 +371,26 @@ static OrStatus setValues(OrRslsInstance *in, const char *name, bool isString, O
     }
 }
 
-OR_RSLS_API OrStatus orRslsInstanceSetFloats(OrRslsInstance *in, const char *name, OrRslsVarType type, uint32_t channels, uint32_t arrayLength, const float *values, OrRslsResult **result) {
-    return setValues(in, name, false, type, channels, arrayLength, values, nullptr, result, "orRslsInstanceSetFloats");
+OR_RSLS_API OrStatus orRslsInstanceSetFloats(OrRslsInstance *instanceHandle, const char *name, OrRslsVarType type, uint32_t channels, uint32_t arrayLength, const float *values, OrRslsResult **result) {
+    return setValues(instanceHandle, name, false, type, channels, arrayLength, values, nullptr, result, "orRslsInstanceSetFloats");
 }
 
-OR_RSLS_API OrStatus orRslsInstanceSetStrings(OrRslsInstance *in, const char *name, uint32_t arrayLength, const char *const *values, OrRslsResult **result) {
-    return setValues(in, name, true, OR_RSLS_VAR_STRING, 0, arrayLength, nullptr, values, result, "orRslsInstanceSetStrings");
+OR_RSLS_API OrStatus orRslsInstanceSetStrings(OrRslsInstance *instanceHandle, const char *name, uint32_t arrayLength, const char *const *values, OrRslsResult **result) {
+    return setValues(instanceHandle, name, true, OR_RSLS_VAR_STRING, 0, arrayLength, nullptr, values, result, "orRslsInstanceSetStrings");
 }
 
-OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *in, const float from[16], const float *from1, OrRslsResult **result) {
+OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *instanceHandle, const float from[16], const float *from1, OrRslsResult **result) {
     using namespace openrender::rsls::internal;
     if (result != nullptr)
         *result = nullptr;
     try {
         if (CCallScope::refuseReentry("orRslsInstanceSetTransform"))
             return OR_STATUS_ERROR;
-        if (!isInstance(in) || !isShader(in->shader) || in->shader->session->closed.load())
-            return OR_STATUS_BAD_ARGUMENT;
+        OrRslsInstance *in = resolve(instanceHandle);
+        if (in == nullptr)
+            return refuseHandle(result, "orRslsInstanceSetTransform", "the instance is not a live instance handle (released, or never one)");
+        if (in->shader->session->closed.load())
+            return refuseHandle(result, "orRslsInstanceSetTransform", "the session of the instance is destroyed");
         OrRslsShader &sh = *in->shader;
         CCallScope scope(sh.session, result, sh.name.c_str());
         if (from == nullptr) {
@@ -429,13 +442,16 @@ OR_RSLS_API OrStatus orRslsInstanceSetTransform(OrRslsInstance *in, const float 
     }
 }
 
-OR_RSLS_API void orRslsInstanceRelease(OrRslsInstance *in) {
+OR_RSLS_API void orRslsInstanceRelease(OrRslsInstance *instanceHandle) {
     using namespace openrender::rsls::internal;
-    if (!isInstance(in))
+    OrRslsInstance *in = resolve(instanceHandle);
+    if (in == nullptr)
         return;
     try {
         if (CCallScope::refuseReentry("orRslsInstanceRelease"))
             return;
+        if (!dropHandle(instanceHandle))
+            return; // another thread released it first
         freeInstance(in);
     }
     catch (...) {

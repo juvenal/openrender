@@ -132,15 +132,20 @@ namespace rslstest {
     struct SGuarded {
             unsigned char *base = nullptr;
             size_t page = 0;
+            size_t mapped = 0;
             unsigned char *at = nullptr;
+            // `bytes` end exactly at the start of a PROT_NONE page; the mapping before it is as many pages as `bytes` needs (a buffer larger than one page, as 16
+            // floats a point over 256 points is on a 4 KiB-page machine, used to start below the mapping: Linux, found by the Linux run of Phase 9)
             explicit SGuarded(size_t bytes) {
                 page = (size_t)sysconf(_SC_PAGESIZE);
-                base = (unsigned char *)mmap(nullptr, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-                mprotect(base + page, page, PROT_NONE);
-                at = base + page - bytes;
+                const size_t pages = (bytes + page - 1) / page;
+                mapped = (pages + 1) * page;
+                base = (unsigned char *)mmap(nullptr, mapped, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+                mprotect(base + pages * page, page, PROT_NONE);
+                at = base + pages * page - bytes;
                 std::memset(at, 0, bytes);
             }
-            ~SGuarded() { munmap(base, 2 * page); }
+            ~SGuarded() { munmap(base, mapped); }
             SGuarded(const SGuarded &) = delete;
             SGuarded &operator=(const SGuarded &) = delete;
     };
