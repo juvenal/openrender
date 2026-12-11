@@ -156,8 +156,11 @@ namespace openrender::rsls::internal {
 
         void freeInstance(OrRslsInstance *in) {
             in->magic = 0;
-            if (in->instance != nullptr)
+            if (in->instance != nullptr) {
+                // the engine's contexts key caches by this address: they forget it before an evaluation takes them (SEngine::retired)
+                retireInstanceAddress(in->shader->session, in->instance);
                 in->instance->detach();
+            }
             if (in->xform != nullptr)
                 in->xform->detach();
             OrRslsShader *shader = in->shader;

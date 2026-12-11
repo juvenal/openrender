@@ -260,9 +260,11 @@ class CContractServices final : public CRendererServices {
         void texture3dLookup(CTexture3d *, float *, const float *, const float *, float) override { calls.push_back("texture3dLookup"); }
         void texture3dStore(CTexture3d *, const float *, const float *, const float *, float) override { calls.push_back("texture3dStore"); }
 
+        // Spec 052: a test that wants texture() to work gives the double a system it made (default none: every existing test is unchanged)
+        CTextureSystem *textureSystemValue = nullptr;
         CTextureSystem *textureSystem() override {
             calls.push_back("textureSystem");
-            return nullptr;
+            return textureSystemValue;
         }
 
         // Get or create, as the header says: the same name always gets the same id, and an id is >= 1

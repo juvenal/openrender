@@ -98,12 +98,32 @@ namespace rslstest {
         return out;
     }
 
+    // RSLS_TEST_FILLED_HOST=1: every session of the program is made with a host table that has all five members and answers "not found" / "no image" to
+    // everything (Phase 8: the parity and compile-and-run tests must stay green with a host table filled)
+    inline const OrRslsHostServices &emptyHost() {
+        static OrRslsHostServices table = [] {
+            OrRslsHostServices t;
+            std::memset(&t, 0, sizeof(t));
+            t.structSize = sizeof(t);
+            t.getAttribute = [](void *, OrRslsScope, const char *, OrRslsValueType, OrRslsValue *out) { out->status = OR_RSLS_NOT_FOUND; };
+            t.getMatrix = [](void *, const char *, OrRslsMatrixAnswer *out) { out->status = OR_RSLS_NOT_FOUND; };
+            t.resolveTexture = [](void *, const char *, char *, size_t) -> int32_t { return 0; };
+            t.describeImage = [](void *, const char *, OrRslsImageInfo *) -> int32_t { return 0; };
+            t.readImage = [](void *, const char *, void *, size_t) -> int32_t { return 0; };
+            return t;
+        }();
+        return table;
+    }
+
     inline OrRslsSessionDesc defaultDesc(SLog *log) {
         OrRslsSessionDesc desc{};
         desc.structSize = sizeof(desc);
         desc.apiVersion = OR_RSLS_API_VERSION;
         desc.diagnostic = log != nullptr ? onDiagnostic : nullptr;
         desc.diagnosticUser = log;
+        const char *filled = std::getenv("RSLS_TEST_FILLED_HOST");
+        if (filled != nullptr && filled[0] == '1')
+            desc.host = &emptyHost();
         return desc;
     }
 

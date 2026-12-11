@@ -102,10 +102,15 @@ namespace openrender::rsls::internal {
             // the engine's report (CDiagnosticSink)
             void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) override;
 
-            // True while a diagnostic callback of this thread is running: a call into the library then is a re-entry (c-api.md, rule 4)
+            // True while a callback of this thread is running (a diagnostic callback, or one of the host's services): a call into the library then is
+            // a re-entry (c-api.md, rule 4)
             static bool inCallback();
-            // The re-entry rule: when the thread is inside a callback, records an error on the scope that is running the callback and returns true
+            // The re-entry rule: when the thread is inside a callback, records an error on the scope that is running the callback and returns true.
+            // Every entry that can take a lock or change state calls it first of all (before any lock: c-api.md rule 8)
             static bool refuseReentry(const char *entry);
+            // A record on the innermost scope of this thread (the host-service adapter's: a callback that threw, an image that was refused); nothing
+            // when the thread has no scope
+            static void recordOnCurrent(OrRslsSeverity severity, OrRslsCategory category, const std::string &message);
 
         private:
             void begin(OrRslsDiagnosticFn callback, void *user, uint32_t maxStored, OrRslsResult **result, const char *object);
@@ -117,6 +122,16 @@ namespace openrender::rsls::internal {
             OrRslsResult *result_ = nullptr;
             CDiagnosticSink *previous_ = nullptr;
             CCallScope *outer_ = nullptr; // the scope this one shadows on the thread
+    };
+
+    // RAII: a host callback of the library's caller is running on this thread. Every call the library makes into the host's table is made inside
+    // one, so an orRsls* entry that finds the thread inside it refuses (CCallScope::refuseReentry).
+    class CHostCallbackGuard {
+        public:
+            CHostCallbackGuard();
+            ~CHostCallbackGuard();
+            CHostCallbackGuard(const CHostCallbackGuard &) = delete;
+            CHostCallbackGuard &operator=(const CHostCallbackGuard &) = delete;
     };
 
     // Reads a caller's struct (spec 052, FR-007): at most min(structSize, sizeof(T)) bytes of it, the rest zero, and a member counts only when it is

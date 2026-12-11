@@ -5,7 +5,7 @@
  *
  * Description:
  *   The white-box seam of tests/rslshade (spec 052, Phase 5): what the first public surface leaves out and the tests need. Not installed, and
- *   not part of the API: a test that includes it links libRSLShade_internal. It names two things (api/internal.h defines them):
+ *   not part of the API: a test that includes it links libRSLShade_internal. It names these (api/internal.h and api/objects.cpp define them):
  *
  *     openrender::rsls::internal::sessionSettings(session)   what a session kept of the structs it was given
  *     openrender::rsls::internal::CCallScope                 the per-call capture every public entry constructs
@@ -23,5 +23,11 @@
 #define RSLSHADE_API_TESTSEAM_H
 
 #include "api/internal.h"
+
+namespace openrender::rsls::internal {
+    // The number of retired instance addresses the session's engine holds (api/objects.h: SEngine::retired), and its bound
+    size_t retiredAddressCount(OrRslsSession *session);
+    constexpr size_t kMaxRetiredAddressesSeam = 256;
+} // namespace openrender::rsls::internal
 
 #endif

@@ -725,6 +725,13 @@ class CShadingContext final {
 
         // Shading state management functions
         void updateState();                // Add a variable into the shading state
+        // A library that creates and frees shader instances while this context lives (spec 052, libRSLShade) must tell the context which
+        // instances are gone: the parameter-list lookups (plHash, jitPlHash: the texture handle, the bound parameters), the last shader key and the
+        // shader-key cache are keyed by the instance's ADDRESS, and a new instance made at a freed one's address would take its stale entries.
+        // The renderer frees no instance while its contexts live and never calls this. Not for a context that is running a shade() call
+        void forgetShaderInstances(const void *const *instances, size_t count);
+        // The same for every instance: all the lookups, the last shader key and the whole shader-key cache (a context that has fallen too far behind the library's list of retired instances)
+        void forgetAllShaderInstances();
         CShadingState *newState();         // Allocate a new shading state (nullptr without usable services)
         void freeState(CShadingState *);   // Destroy a shading state
         void deleteState(CShadingState *); // Delete a shading state

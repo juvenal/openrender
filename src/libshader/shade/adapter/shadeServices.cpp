@@ -17,6 +17,7 @@
 
 #include "adapter/shadeServices.h"
 
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 
@@ -26,6 +27,8 @@
 #include "declarations.h"
 #include "libshader/shading/dsoHandle.h"
 #include "libshader/shading/shader.h"
+#include "libshader/shading/shaderRefs.h"
+#include "ri/state/attributes.h"
 #include "shadeop/shadeopModule.h"
 #include "xform.h"
 
@@ -47,6 +50,57 @@ namespace openrender::rsls::detail {
         // The systems the renderer names itself (CRenderer::findCoordinateSystem's built-in ones) and the colour spaces
         const SSpace kSpaces[] = {{"current", COORDINATE_CURRENT}, {"world", COORDINATE_WORLD}, {"shader", COORDINATE_SHADER}, {"camera", COORDINATE_CAMERA}, {"screen", COORDINATE_SCREEN}, {"raster", COORDINATE_RASTER}, {"NDC", COORDINATE_NDC}, {"light", COORDINATE_LIGHT}, {"rgb", COLOR_RGB}, {"hsv", COLOR_HSV}, {"hsl", COLOR_HSL}, {"xyz", COLOR_XYZ}, {"CIE", COLOR_CIE}, {"yiq", COLOR_YIQ}, {"xyY", COLOR_XYY}};
 
+        using openrender::rsls::internal::CCallScope;
+        using openrender::rsls::internal::CHostCallbackGuard;
+
+        // What a host answered for a named coordinate system, kept so that the engine's pointers stay valid "until the end of the shading call"
+        // (a bind's init and an evaluation both ask). One store per thread, refreshed on every request of a name: a node of the map keeps its address.
+        struct SHostMatrix {
+                float from[16], to[16], from1[16], to1[16];
+        };
+        thread_local std::map<std::string, SHostMatrix> t_hostMatrices;
+
+        // The stored value cannot be copied safely into a destination of the expected type (FR-013, spec 026's rule). A float destination is one float
+        // and a string destination one pointer, so a host value with more of them is refused too (the engine copies `count` of them)
+        bool copyIsUnsafe(bool storedIsString, int count, openrender::shading::QueryType expected) {
+            using openrender::shading::QueryType;
+            switch (expected) {
+                case QueryType::String:
+                    return !storedIsString || count > 1;
+                case QueryType::Triple:
+                    return storedIsString || count > 3;
+                case QueryType::Matrix:
+                    return storedIsString || count > 16;
+                case QueryType::Float:
+                default:
+                    return storedIsString || count > 1;
+            }
+        }
+
+        // The instance a message source selects: the one bound to the evaluation's attributes. The library has no atmosphere, interior or exterior
+        // shader to bind and no light in an evaluation yet, so those answer "not found"
+        CShaderInstance *selectMessageInstance(openrender::shading::MessageSource source) {
+            using openrender::shading::MessageSource;
+            const SEvaluationMatrices *m = t_matrices;
+            if (m == nullptr || m->attributes == nullptr)
+                return nullptr;
+            const CAttributes *a = m->attributes;
+            switch (source) {
+                case MessageSource::Surface:
+                    return a->surface() ? shaderInstanceOf(a->surface()) : nullptr;
+                case MessageSource::Displacement:
+                    return a->displacement() ? shaderInstanceOf(a->displacement()) : nullptr;
+                case MessageSource::Atmosphere:
+                    return a->atmosphere() ? shaderInstanceOf(a->atmosphere()) : nullptr;
+                case MessageSource::Interior:
+                    return a->interior() ? shaderInstanceOf(a->interior()) : nullptr;
+                case MessageSource::Exterior:
+                    return a->exterior() ? shaderInstanceOf(a->exterior()) : nullptr;
+                default:
+                    return nullptr;
+            }
+        }
+
     } // namespace
 
     CEvaluationScope::CEvaluationScope(const SEvaluationMatrices *matrices) : previous_(t_matrices) {
@@ -67,6 +121,7 @@ namespace openrender::rsls::detail {
         }
         shadeops_.reset(new CShadeopRegistry);
         shadeops_->beginFrame((int)settings.maxConcurrentEvaluations);
+        textures_.reset(new CSessionTextures(settings.host, (int)settings.maxConcurrentEvaluations, settings.textureMemory));
     }
 
     CShadeServices::~CShadeServices() = default;
@@ -221,10 +276,8 @@ namespace openrender::rsls::detail {
                 space = &s;
                 break;
             }
-        if (space == nullptr) {
-            answer.status = EQueryStatus::NotFound;
-            return answer;
-        }
+        if (space == nullptr)
+            return hostMatrix(request.name);
         const bool bind = request.phase == EMatrixPhase::Bind;
         const float *from = kIdentity, *to = kIdentity;
         const CXform *moving = nullptr;
@@ -267,6 +320,172 @@ namespace openrender::rsls::detail {
             answer.from1 = moving->next->from;
             answer.to1 = moving->next->to;
         }
+        return answer;
+    }
+
+    // The named systems the library does not answer itself are the host's (c-api.md rule 6): at shade time and at bind time alike
+    openrender::shading::MatrixAnswer CShadeServices::hostMatrix(const char *name) const {
+        using namespace openrender::shading;
+        MatrixAnswer answer;
+        const OrRslsHostServices &host = settings_.host;
+        if (host.getMatrix == nullptr) {
+            answer.status = EQueryStatus::Unavailable; // the engine's one warning per kind, and the identity
+            return answer;
+        }
+        OrRslsMatrixAnswer given;
+        std::memset(&given, 0, sizeof(given));
+        given.structSize = sizeof(given);
+        given.status = OR_RSLS_NOT_FOUND;
+        try {
+            CHostCallbackGuard guard;
+            host.getMatrix(host.user, name, &given);
+        }
+        catch (...) {
+            CCallScope::recordOnCurrent(OR_RSLS_WARNING, OR_RSLS_CAT_SERVICE, std::string("the host's getMatrix threw an exception for \"") + name + "\"; answered as unavailable");
+            answer.status = EQueryStatus::Unavailable;
+            return answer;
+        }
+        if (given.status == OR_RSLS_UNAVAILABLE) {
+            answer.status = EQueryStatus::Unavailable;
+            return answer;
+        }
+        if (given.status != OR_RSLS_FOUND) {
+            answer.status = EQueryStatus::NotFound;
+            return answer;
+        }
+        SHostMatrix &store = t_hostMatrices[name];
+        std::memcpy(store.from, given.from, sizeof(store.from));
+        std::memcpy(store.to, given.to, sizeof(store.to));
+        answer.status = EQueryStatus::Found;
+        answer.kind = COORDINATE_CUSTOM;
+        answer.from = store.from;
+        answer.to = store.to;
+        if (given.hasShutterClose != 0) {
+            std::memcpy(store.from1, given.from1, sizeof(store.from1));
+            std::memcpy(store.to1, given.to1, sizeof(store.to1));
+            answer.from1 = store.from1;
+            answer.to1 = store.to1;
+        }
+        return answer;
+    }
+
+    // attribute(), option(), rendererinfo(): the host's getAttribute, one request per call (spec 026)
+    void CShadeServices::getAttribute(const openrender::shading::AttributeRequest &request, openrender::shading::AttributeValue &answer) const {
+        using namespace openrender::shading;
+        answer.status = EQueryStatus::Unavailable;
+        const OrRslsHostServices &host = settings_.host;
+        if (host.getAttribute == nullptr || request.name == nullptr)
+            return;
+        OrRslsValue given;
+        std::memset(&given, 0, sizeof(given));
+        given.structSize = sizeof(given);
+        given.status = OR_RSLS_NOT_FOUND;
+        try {
+            CHostCallbackGuard guard;
+            host.getAttribute(host.user, static_cast<OrRslsScope>(request.scope), request.name, static_cast<OrRslsValueType>(request.expected), &given);
+        }
+        catch (...) {
+            CCallScope::recordOnCurrent(OR_RSLS_WARNING, OR_RSLS_CAT_SERVICE, std::string("the host's getAttribute threw an exception for \"") + request.name + "\"; answered as unavailable");
+            answer.status = EQueryStatus::Unavailable;
+            return;
+        }
+        switch (given.status) {
+            case OR_RSLS_UNAVAILABLE:
+                answer.status = EQueryStatus::Unavailable;
+                return;
+            case OR_RSLS_TYPE_MISMATCH:
+                answer.status = EQueryStatus::TypeMismatch;
+                return;
+            case OR_RSLS_FOUND:
+                break;
+            default:
+                answer.status = EQueryStatus::NotFound;
+                return;
+        }
+        const bool isString = given.type == OR_RSLS_VALUE_STRING;
+        const int count = given.count > (uint32_t)INT_MAX ? INT_MAX : (int)given.count;
+        if (count < 1 || (isString ? given.strings == nullptr || given.strings[0] == nullptr : given.floats == nullptr)) {
+            answer.status = EQueryStatus::NotFound; // "found" with nothing in it is not an answer
+            return;
+        }
+        answer.type = isString ? TYPE_STRING : TYPE_FLOAT;
+        answer.count = count;
+        if (copyIsUnsafe(isString, count, request.expected)) {
+            answer.status = EQueryStatus::TypeMismatch; // the destination stays untouched, nothing was copied
+            return;
+        }
+        // At most 16 floats or one string pointer are kept, in the answer's own storage; the strings stay the host's, valid until the evaluation returns
+        if (isString) {
+            const char *first = given.strings[0];
+            std::memcpy(answer.inlineValue, &first, sizeof(first));
+        }
+        else {
+            std::memcpy(answer.inlineValue, given.floats, sizeof(float) * (size_t)count);
+        }
+        answer.data = answer.inlineValue;
+        answer.status = EQueryStatus::Found;
+    }
+
+    // surface(), displacement(), atmosphere(), incident(), opposite(), lightsource(): the instances of the evaluation answer (spec 026, FR-006)
+    openrender::shading::MessageAnswer CShadeServices::getMessage(const openrender::shading::MessageRequest &request) const {
+        using namespace openrender::shading;
+        MessageAnswer answer;
+        answer.status = EQueryStatus::NotFound;
+        CShaderInstance *instance = selectMessageInstance(request.source);
+        if (instance == nullptr)
+            return answer;
+        EVariableType type = TYPE_FLOAT;
+        int numFloats = 0;
+        const bool shaped = instance->getParameterShape(request.name, type, numFloats);
+        if (shaped) {
+            if (request.destBytes != 0) {
+                const size_t bytes = (type == TYPE_STRING) ? (size_t)numFloats * sizeof(char *) : (size_t)numFloats * sizeof(float);
+                if (bytes > request.destBytes) {
+                    answer.status = EQueryStatus::TypeMismatch;
+                    return answer;
+                }
+            }
+            bool unsafe = false;
+            const bool storedIsString = type == TYPE_STRING;
+            switch (request.expected) {
+                case QueryType::String:
+                    unsafe = !storedIsString;
+                    break;
+                case QueryType::Triple:
+                    unsafe = storedIsString || numFloats > 3;
+                    break;
+                case QueryType::Matrix:
+                    unsafe = storedIsString || numFloats > 16;
+                    break;
+                case QueryType::Float:
+                default:
+                    unsafe = storedIsString;
+                    break;
+            }
+            if (unsafe) {
+                answer.status = EQueryStatus::TypeMismatch;
+                return answer;
+            }
+        }
+        CVariable *variable = nullptr;
+        int globalIndex = -1;
+        if (instance->getParameter(request.name, request.dest, request.wantVariable ? &variable : nullptr, request.wantVariable ? &globalIndex : nullptr) != FALSE) {
+            answer.status = EQueryStatus::Found;
+            answer.variable = variable;
+            answer.globalIndex = request.wantVariable ? globalIndex : -1;
+        }
+        return answer;
+    }
+
+    openrender::shading::ShaderNameAnswer CShadeServices::getShaderName(const openrender::shading::ShaderNameRequest &request) const {
+        using namespace openrender::shading;
+        ShaderNameAnswer answer;
+        answer.status = EQueryStatus::NotFound;
+        CShaderInstance *instance = selectMessageInstance(request.source);
+        if (instance == nullptr)
+            return answer;
+        answer.status = EQueryStatus::Found;
+        answer.name = instance->getName();
         return answer;
     }
 

@@ -27,7 +27,7 @@ namespace openrender::rsls::internal {
     namespace {
 
         thread_local CCallScope *t_scope = nullptr; // the innermost scope of this thread
-        thread_local bool t_inCallback = false;     // a diagnostic callback of this thread is running
+        thread_local int t_callbackDepth = 0;       // a callback (a diagnostic callback or one of the host's) of this thread is running: its depth
 
     } // namespace
 
@@ -60,15 +60,31 @@ namespace openrender::rsls::internal {
     }
 
     bool CCallScope::inCallback() {
-        return t_inCallback;
+        return t_callbackDepth > 0;
     }
 
+    // The re-entry rule (c-api.md rules 4 and 8). Every entry that can take a lock or change state calls it FIRST, before it looks at its arguments,
+    // takes the session's or the engine's lock or constructs its own scope: a callback that re-enters is refused, never made to wait for a lock the
+    // outer call holds. The record goes to the scope that is running the callback (the outer call's result and the session's diagnostic sink).
     bool CCallScope::refuseReentry(const char *entry) {
-        if (!t_inCallback)
+        if (t_callbackDepth == 0)
             return false;
         if (t_scope != nullptr)
-            t_scope->record(OR_RSLS_ERROR, OR_RSLS_CAT_USAGE, std::string(entry) + " was called from a diagnostic callback of the library, which is not allowed");
+            t_scope->record(OR_RSLS_ERROR, OR_RSLS_CAT_USAGE, std::string(entry) + " was called from a callback (a host service or a diagnostic callback of the library), which is not allowed");
         return true;
+    }
+
+    void CCallScope::recordOnCurrent(OrRslsSeverity severity, OrRslsCategory category, const std::string &message) {
+        if (t_scope != nullptr)
+            t_scope->record(severity, category, message);
+    }
+
+    CHostCallbackGuard::CHostCallbackGuard() {
+        ++t_callbackDepth;
+    }
+
+    CHostCallbackGuard::~CHostCallbackGuard() {
+        --t_callbackDepth;
     }
 
     void CCallScope::record(OrRslsSeverity severity, OrRslsCategory category, const std::string &message, int32_t engineCode) {
@@ -93,7 +109,7 @@ namespace openrender::rsls::internal {
         }
         // the callback sees every record as it happens; a record raised while a callback runs (a refused re-entry) is stored but not announced
         // again, so a callback that always calls the library cannot recurse
-        if (callback_ != nullptr && !t_inCallback) {
+        if (callback_ != nullptr && t_callbackDepth == 0) {
             OrRslsDiagnostic d;
             d.structSize = sizeof(d);
             d.severity = rec.severity;
@@ -101,13 +117,12 @@ namespace openrender::rsls::internal {
             d.engineCode = rec.engineCode;
             d.object = rec.object.c_str();
             d.message = rec.message.c_str();
-            t_inCallback = true;
+            CHostCallbackGuard inCallback;
             try {
                 callback_(user_, &d);
             }
             catch (...) {
             }
-            t_inCallback = false;
         }
     }
 

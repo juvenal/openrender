@@ -16,6 +16,7 @@
  */
 
 #include "api/objects.h"
+#include "api/testSeam.h"
 
 #include "config.h"
 #include "libshader/shading/shader.h"
@@ -39,6 +40,29 @@ namespace openrender::rsls::internal {
         if (!session->engine)
             session->engine = std::make_shared<SEngine>(session->settings);
         return *static_cast<SEngine *>(session->engine.get());
+    }
+
+    void retireInstanceAddress(OrRslsSession *session, const void *address) {
+        SEngine &engine = engineOf(session);
+        std::lock_guard<std::mutex> lock(engine.lock);
+        engine.retired.push_back(address);
+        if (engine.retired.size() > kMaxRetiredAddresses) {
+            // a context that has not forgotten the whole list cannot be brought up to date from a shorter one: it forgets everything when it is taken
+            for (SSlot &slot : engine.slots)
+                if (slot.context && slot.retiredSeen < engine.retired.size())
+                    slot.forgetAll = true;
+            engine.retired.clear();
+            for (SSlot &slot : engine.slots)
+                slot.retiredSeen = 0;
+        }
+    }
+
+    static_assert(kMaxRetiredAddresses == kMaxRetiredAddressesSeam, "the test seam names the engine's bound");
+
+    size_t retiredAddressCount(OrRslsSession *session) {
+        SEngine &engine = engineOf(session);
+        std::lock_guard<std::mutex> lock(engine.lock);
+        return engine.retired.size();
     }
 
     CServicesGuard::CServicesGuard(OrRslsSession *session) {

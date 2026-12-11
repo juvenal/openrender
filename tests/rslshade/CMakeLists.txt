@@ -191,6 +191,9 @@ rsls_facade_executable(rslshade_test_compile_and_run test_compile_and_run.cpp)
 rsls_test(Shade_CompileAndRun LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_compile_and_run
     ARGS --source=${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_surface_params.sl --oracle=${RSLS_ORACLE_FILE})
 set_tests_properties(Shade_CompileAndRun PROPERTIES FIXTURES_REQUIRED rsls_oracle)
+rsls_test(Shade_CompileAndRun_FilledHost LABELS "us1;us2" TIMEOUT 300 EXECUTABLE rslshade_test_compile_and_run
+    ARGS --source=${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_surface_params.sl --oracle=${RSLS_ORACLE_FILE} ENV RSLS_TEST_FILLED_HOST=1)
+set_tests_properties(Shade_CompileAndRun_FilledHost PROPERTIES FIXTURES_REQUIRED rsls_oracle)
 
 # T093
 rsls_facade_executable(rslshade_test_phase7 test_phase7.cpp)
@@ -217,6 +220,10 @@ rsls_facade_executable(rslshade_test_engine_parity test_engine_parity.cpp)
 rsls_test(Shade_EngineParity LABELS "us1;parity" TIMEOUT 1200 EXECUTABLE rslshade_test_engine_parity
     ARGS parity --oracle=${RSLS_ORACLE_FILE} --shaders=${RSLS_ALL_SHADER_DIRS})
 set_tests_properties(Shade_EngineParity PROPERTIES FIXTURES_REQUIRED rsls_oracle)
+# Phase 8 (T123): the same comparison with a host table whose five members answer "not found" to everything
+rsls_test(Shade_EngineParity_FilledHost LABELS "us1;us2;parity" TIMEOUT 1200 EXECUTABLE rslshade_test_engine_parity
+    ARGS parity --oracle=${RSLS_ORACLE_FILE} --shaders=${RSLS_ALL_SHADER_DIRS} ENV RSLS_TEST_FILLED_HOST=1)
+set_tests_properties(Shade_EngineParity_FilledHost PROPERTIES FIXTURES_REQUIRED rsls_oracle)
 rsls_test(Shade_Limits_Oversized LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_engine_parity
     ARGS oversized --shaders=${RSLS_ALL_SHADER_DIRS})
 rsls_test(Shade_BatchFields LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_engine_parity
@@ -240,3 +247,105 @@ rsls_test(Shade_EditLoopMemory LABELS "us1;memory" TIMEOUT 1200 EXECUTABLE rslsh
     ARGS --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders --iterations=1000 --growth-kb=4096)
 rsls_test(Shade_EditLoopMemory_LoadOnly LABELS "us1;memory" TIMEOUT 1200 EXECUTABLE rslshade_test_edit_loop_memory
     ARGS --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders --iterations=1000 --growth-kb=4096 --load-only)
+
+# =====================================================================================================================================
+# Phase 8 (tasks T110 to T123): the host services and the textures (US2). T110 to T117 are written first and seen red (T118, validation.md
+# section 22); T123 removed the gating: everything below is registered unconditionally.
+# The probe shaders (tests/rslshade/shaders/rsls_probe_*.sl, T110) are compiled into a directory of their own, build/tests/rslshade/probes,
+# which is NOT in RSLS_ALL_SHADER_DIRS: the parity corpus (Shade_EngineParity, the oracle) is every shader of that list, and a probe that
+# asks the host for an answer would join it with no host in the oracle.
+# =====================================================================================================================================
+set(RSLS_PROBE_DIR ${CMAKE_CURRENT_BINARY_DIR}/probes)
+file(MAKE_DIRECTORY ${RSLS_PROBE_DIR})
+set(RSLS_PROBE_OUTPUTS "")
+foreach(_sh rsls_probe_attribute rsls_probe_option rsls_probe_rendererinfo rsls_probe_message_surface rsls_probe_message_disp
+            rsls_probe_shadername rsls_probe_matrix rsls_probe_matrix_lit rsls_probe_attr_tex rsls_probe_texture rsls_probe_environment rsls_probe_trace)
+    set(_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_sh}.sl)
+    add_custom_command(
+        OUTPUT ${RSLS_PROBE_DIR}/${_sh}.rslo
+        COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_PROBE_DIR}/${_sh}.rslo
+                -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+        WORKING_DIRECTORY ${RSLS_PROBE_DIR} COMMENT "" VERBATIM)
+    list(APPEND RSLS_PROBE_OUTPUTS ${RSLS_PROBE_DIR}/${_sh}.rslo)
+    if(OPENRENDER_HAVE_LLVM)
+        add_custom_command(
+            OUTPUT ${RSLS_PROBE_DIR}/${_sh}.slo
+            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_sl} -DOUT=${RSLS_PROBE_DIR}/${_sh}.slo
+                    -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes -DJIT=ON -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            DEPENDS ${_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+            WORKING_DIRECTORY ${RSLS_PROBE_DIR} COMMENT "" VERBATIM)
+        list(APPEND RSLS_PROBE_OUTPUTS ${RSLS_PROBE_DIR}/${_sh}.slo)
+    endif()
+endforeach()
+add_custom_target(rslshade_probes DEPENDS ${RSLS_PROBE_OUTPUTS})
+add_dependencies(rslshade_tests rslshade_probes)
+
+# T111, T112, T117: the services against a host that answers what the test says
+rsls_facade_executable(rslshade_test_services test_services.cpp)
+add_dependencies(rslshade_test_services rslshade_probes rslshade_shaders)
+foreach(_pair "attribute:Shade_Services_Attribute" "option:Shade_Services_Option" "rendererinfo:Shade_Services_RendererInfo"
+              "matrix:Shade_Services_Matrix" "matrixmotion:Shade_Services_MatrixMotion" "message:Shade_Services_Message"
+              "shadername:Shade_Services_ShaderName" "mismatch:Shade_TypeMismatch" "reentry:Shade_Services_Reentry" "throws:Shade_Services_Throwing")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us2;services" TIMEOUT 300 EXECUTABLE rslshade_test_services
+        ARGS ${_mode} --probes=${RSLS_PROBE_DIR} --shaders=${RSLS_SHADER_DIR})
+endforeach()
+
+# T113: the matrix answer's mirror, and its two mutation runs (a member on either side only must fail, by the check's own text)
+set(_mirror_args "-DINTERNAL_HEADER=${CMAKE_SOURCE_DIR}/src/libshader/shading/serviceTypes.h" "-DC_HEADER=${RSLS_PUBLIC_DIR}/RSLShade.h"
+    "-DMAP=${RSLS_PUBLIC_DIR}/matrix-mirror.txt")
+rsls_test(Shade_MatrixMirror LABELS "us2" TIMEOUT 60
+    COMMAND ${CMAKE_COMMAND} ${_mirror_args} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_matrix_mirror.cmake)
+rsls_test(Shade_MatrixMirror_MutateInternal LABELS "us2" TIMEOUT 60
+    COMMAND ${CMAKE_COMMAND} ${_mirror_args} -DMUTATE_INTERNAL=extraMember -P ${CMAKE_CURRENT_SOURCE_DIR}/check_matrix_mirror.cmake)
+set_tests_properties(Shade_MatrixMirror_MutateInternal PROPERTIES PASS_REGULAR_EXPRESSION "the internal member 'extraMember' has no entry in the map")
+rsls_test(Shade_MatrixMirror_MutateC LABELS "us2" TIMEOUT 60
+    COMMAND ${CMAKE_COMMAND} ${_mirror_args} -DMUTATE_C=extraMember -P ${CMAKE_CURRENT_SOURCE_DIR}/check_matrix_mirror.cmake)
+set_tests_properties(Shade_MatrixMirror_MutateC PROPERTIES PASS_REGULAR_EXPRESSION "the C member 'extraMember' has no entry in the map")
+
+# T114: the private declarations against the renderer's order (white-box: the internal archive, no renderer)
+rsls_executable(rslshade_test_globals_mirror test_globals_mirror.cpp)
+target_include_directories(rslshade_test_globals_mirror PRIVATE ${RSLS_ENGINE_INCLUDES} ${RSLS_SOURCE_DIR})
+target_compile_definitions(rslshade_test_globals_mirror PRIVATE RSLS_TEST_INTERNAL=1)
+target_link_libraries(rslshade_test_globals_mirror PRIVATE libRSLShade_internal openrendercommon Threads::Threads ${CMAKE_DL_LIBS})
+rsls_test(Shade_GlobalsMirror LABELS "us2" TIMEOUT 120 EXECUTABLE rslshade_test_globals_mirror
+    ARGS --rendererc=${CMAKE_SOURCE_DIR}/src/common/rendererc.h --declarations=${CMAKE_SOURCE_DIR}/src/ri/state/declarations.cpp)
+
+# the mutation run of Shade_GlobalsMirror (T123): a copy of rendererc.h whose first two constants swap their NAMES (P and Ps trade places in the list)
+# must fail with the ORDER text: the order is the test's one anchor that is not the table
+file(READ ${CMAKE_SOURCE_DIR}/src/common/rendererc.h _rendererc)
+string(REPLACE "VARIABLE_P = 0;" "VARIABLE_PS = 0;" _rendererc_mutated "${_rendererc}")
+string(REPLACE "VARIABLE_PS = 1;" "VARIABLE_P = 1;" _rendererc_mutated "${_rendererc_mutated}")
+file(WRITE ${RSLS_WORK_ROOT}/Shade_GlobalsMirror_Mutated/rendererc.h "${_rendererc_mutated}")
+rsls_test(Shade_GlobalsMirror_Mutated LABELS "us2" TIMEOUT 120 EXECUTABLE rslshade_test_globals_mirror
+    ARGS --rendererc=${RSLS_WORK_ROOT}/Shade_GlobalsMirror_Mutated/rendererc.h --declarations=${CMAKE_SOURCE_DIR}/src/ri/state/declarations.cpp)
+set_tests_properties(Shade_GlobalsMirror_Mutated PROPERTIES PASS_REGULAR_EXPRESSION "ORDER \\(anchor: rendererc.h VARIABLE_")
+
+# T115, T116: textures and rays, against the oracle's engine
+rsls_facade_executable(rslshade_test_textures test_textures.cpp)
+target_link_libraries(rslshade_test_textures PRIVATE PNG::PNG)
+add_dependencies(rslshade_test_textures rslshade_probes rslshade_engine_oracle)
+foreach(_pair "file:Shade_TextureFile" "memory:Shade_TextureMemoryParity" "stable:Shade_TextureNameStable" "missing:Shade_TextureMissing"
+              "envmem:Shade_TextureEnvMemory" "absurd:Shade_TextureAbsurdImage" "throws:Shade_TextureHostThrows" "reuse:Shade_TextureInstanceReuse")
+    string(REPLACE ":" ";" _p "${_pair}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    rsls_test(${_name} LABELS "us2;textures" TIMEOUT 600 EXECUTABLE rslshade_test_textures
+        ARGS ${_mode} --probes=${RSLS_PROBE_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/${_name})
+endforeach()
+rsls_facade_executable(rslshade_test_no_tracer test_no_tracer.cpp)
+add_dependencies(rslshade_test_no_tracer rslshade_probes rslshade_engine_oracle)
+rsls_test(Shade_NoTracer LABELS "us2;services" TIMEOUT 300 EXECUTABLE rslshade_test_no_tracer
+    ARGS --probes=${RSLS_PROBE_DIR} --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${RSLS_WORK_ROOT}/Shade_NoTracer)
+
+# E11 (the review of SEngine::retired): the list of retired instance addresses stays bounded under churn, and the idle contexts still read the right texture.
+# White box: the internal archive and the seam of api/testSeam.h.
+rsls_executable(rslshade_test_retired test_retired.cpp)
+target_compile_definitions(rslshade_test_retired PRIVATE RSLS_TEST_INTERNAL=1)
+target_include_directories(rslshade_test_retired PRIVATE ${RSLS_SOURCE_DIR} ${RSLS_ENGINE_INCLUDES})
+target_link_libraries(rslshade_test_retired PRIVATE libRSLShade_internal openrendercommon Threads::Threads ${CMAKE_DL_LIBS})
+add_dependencies(rslshade_test_retired rslshade_probes)
+rsls_test(Shade_RetiredAddressesBounded LABELS "us2;services" TIMEOUT 600 EXECUTABLE rslshade_test_retired ARGS --probes=${RSLS_PROBE_DIR})

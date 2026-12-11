@@ -62,12 +62,29 @@
 #include "oracle/parity_support.h"
 #include "ri/state/attributes.h"
 #include "ri/state/declarations.h"
+#include "ri/texture/textureResolver.h"
+#include "ri/texture/textureSystem.h"
 #include "ri/state/xform.h"
 
 using namespace openrender::shading;
 using namespace rslsparity;
 
 namespace {
+
+    // texture() reads <dir>/<name>: what a host's resolveTexture gives the library when it answers that path
+    class CDirTextureResolver final : public CTextureFileResolver {
+        public:
+            explicit CDirTextureResolver(std::string d) : dir(std::move(d)) {}
+            int locate(char *result, const char *name) const override {
+                const std::string path = dir + "/" + name;
+                if (!std::ifstream(path).good())
+                    return FALSE;
+                strncpy(result, path.c_str(), OS_MAX_PATH_LENGTH - 1);
+                result[OS_MAX_PATH_LENGTH - 1] = '\0';
+                return TRUE;
+            }
+            std::string dir;
+    };
 
     // The bind host: instance keys 1, 2, 3 ... (the facade's own rule is its business: no shader of the corpus draws from its key unless it
     // calls random() and then the parity of that draw is the facade's to match: see research R12)
@@ -185,6 +202,8 @@ namespace {
             uint32_t omit = 0, tag = 0;
             bool masks = false; // print the attributes' used-parameter mask of each shader (a diagnostic, not a record)
             std::vector<std::pair<std::string, float>> sets;
+            std::vector<std::pair<std::string, std::string>> strings; // --string=name=value: a string parameter set
+            std::string textureDir;                                    // --texture-dir=<dir>: texture() reads <dir>/<name> through a texture system of the engine's
     };
 
     struct SChildResult {
@@ -214,6 +233,21 @@ namespace {
         loadertest::registerStandardSpaces(svc);
         if (globalArena.top == nullptr)
             globalArena.init();
+        // a texture system of the engine's own, over the directory, when the run asks for one (the library's: one per session, same settings)
+        static CDirTextureResolver *textureResolver = nullptr;
+        if (!opt.textureDir.empty()) {
+            textureResolver = new CDirTextureResolver(opt.textureDir);
+            CTextureSystemSettings ts;
+            memset(&ts, 0, sizeof(ts));
+            ts.numThreads = 1;
+            ts.maxMemory = 64 << 20;
+            ts.resolver = textureResolver;
+            ts.diskCacheEnabled = false;
+            ts.diskCacheDirectory = nullptr;
+            identitym(ts.toWorld);
+            ts.loadMutex = nullptr;
+            svc.textureSystemValue = createTextureSystem(ts);
+        }
         CShadingContext::setDefaultServices(&svc);
         CShadingContext ctx(0);
         ctx.updateState();
@@ -279,7 +313,12 @@ namespace {
                         if (kv.first == p.name && p.kind == kParamFloat)
                             values.assign(1, kv.second);
                     if (!values.empty())
-                        memcpy(v->defaultValue, values.data(), values.size() * sizeof(float));
+                        memcpy(v->defaultValue, values.data(), values.size() * sizeof(float));                }
+                for (const auto &kv : opt.strings) {
+                    const char *nm = kv.first.c_str();
+                    const char *text = kv.second.c_str();
+                    const void *vals = &text;
+                    inst->setParameters(1, &nm, &vals);
                 }
                 if (desc->type == SL_SURFACE)
                     attrs->bindSurface(ShaderGroupRef::retain(inst));
@@ -387,6 +426,14 @@ int main(int argc, char **argv) {
             opt.shapes = splitList(v, ',');
         else if (const char *v = value("paramsets"))
             opt.paramSets = splitList(v, ',');
+        else if (const char *v = value("string")) {
+            const std::string t = v;
+            const size_t eq = t.find('=');
+            if (eq != std::string::npos)
+                opt.strings.emplace_back(t.substr(0, eq), t.substr(eq + 1));
+        }
+        else if (const char *v = value("texture-dir"))
+            opt.textureDir = v;
         else if (a == "--masks")
             opt.masks = true;
         else if (const char *v = value("omit"))

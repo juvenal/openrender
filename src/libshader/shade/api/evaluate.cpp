@@ -77,6 +77,34 @@ namespace openrender::rsls::internal {
                         }
                     }
                     context_ = engine.slots[index_].context.get();
+                    // before it runs anything, the context forgets what it keyed by the address of an instance that has been freed since: the retired
+                    // addresses it has not seen, or everything when the list was cleared while it was behind (SEngine::retired, kMaxRetiredAddresses)
+                    std::vector<const void *> fresh;
+                    bool forgetAll = false;
+                    if (!lock.owns_lock())
+                        lock.lock();
+                    SSlot &slot = engine.slots[index_];
+                    forgetAll = slot.forgetAll;
+                    slot.forgetAll = false;
+                    if (slot.retiredSeen < engine.retired.size()) {
+                        fresh.assign(engine.retired.begin() + (std::ptrdiff_t)slot.retiredSeen, engine.retired.end());
+                        slot.retiredSeen = engine.retired.size();
+                    }
+                    // every context has forgotten the list: it starts again (a context made later has nothing to forget)
+                    bool all = true;
+                    for (const SSlot &other : engine.slots)
+                        if (other.context && other.retiredSeen != engine.retired.size())
+                            all = false;
+                    if (all) {
+                        engine.retired.clear();
+                        for (SSlot &other : engine.slots)
+                            other.retiredSeen = 0;
+                    }
+                    lock.unlock();
+                    if (forgetAll)
+                        context_->forgetAllShaderInstances();
+                    else if (!fresh.empty())
+                        context_->forgetShaderInstances(fresh.data(), fresh.size());
                 }
                 ~CSlot() {
                     std::lock_guard<std::mutex> lock(engine_.lock);
@@ -229,6 +257,7 @@ OR_RSLS_API OrStatus orRslsEvaluate(OrRslsSession *s, const OrRslsEvaluation *wh
             attributes.a->bindSurface(ShaderGroupRef::retain(surface->instance));
         if (displacement != nullptr)
             attributes.a->bindDisplacement(ShaderGroupRef::retain(displacement->instance));
+        matrices.attributes = attributes.a; // what surface(), displacement() and shadername() read
 
         CBatchSource source(attributes.a, view);
         const int n = (int)view.numPoints;

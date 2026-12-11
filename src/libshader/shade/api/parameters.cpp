@@ -109,6 +109,8 @@ OR_RSLS_API size_t orRslsShaderParameterCount(const OrRslsShader *sh) {
 
 OR_RSLS_API OrStatus orRslsShaderParameter(const OrRslsShader *sh, size_t index, OrRslsParameter *out) {
     using namespace openrender::rsls::internal;
+    if (CCallScope::refuseReentry("orRslsShaderParameter"))
+        return OR_STATUS_ERROR;
     if (!isShader(sh) || out == nullptr || out->structSize == 0 || index >= sh->parameters.size())
         return OR_STATUS_BAD_ARGUMENT;
     const SParamInfo &p = sh->parameters[index];

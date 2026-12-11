@@ -912,6 +912,57 @@ static uint64_t shaderNameKey(const char *name) {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CShadingContext
+// Method				:	forgetShaderInstances
+// Description			:	Drop everything this context keyed by the address of an instance that no longer exists (spec 052)
+// Return Value			:	-
+// Comments				:	Never called by the renderer, which frees no instance while its contexts live
+void CShadingContext::forgetShaderInstances(const void *const *instances, size_t count) {
+    auto gone = [&](const void *p) {
+        for (size_t k = 0; k < count; ++k)
+            if (instances[k] == p)
+                return true;
+        return false;
+    };
+    for (int i = 0; i < PL_HASH_SIZE; i++) {
+        CPLLookup **tables[2] = {&plHash[i], &jitPlHash[i]};
+        for (CPLLookup **head : tables) {
+            CPLLookup **link = head;
+            while (*link != NULL) {
+                CPLLookup *cLookup = *link;
+                if (gone(cLookup->instance)) {
+                    *link = cLookup->next;
+                    delete cLookup;
+                }
+                else
+                    link = &cLookup->next;
+            }
+        }
+    }
+    shaderKeyInstance = nullptr;
+    for (ShaderKeyCacheEntry &e : shaderKeyCache)
+        if (gone(e.instance))
+            e.instance = nullptr;
+}
+
+void CShadingContext::forgetAllShaderInstances() {
+    for (int i = 0; i < PL_HASH_SIZE; i++) {
+        CPLLookup *cLookup;
+        while ((cLookup = plHash[i]) != NULL) {
+            plHash[i] = cLookup->next;
+            delete cLookup;
+        }
+        while ((cLookup = jitPlHash[i]) != NULL) {
+            jitPlHash[i] = cLookup->next;
+            delete cLookup;
+        }
+    }
+    shaderKeyInstance = nullptr;
+    for (ShaderKeyCacheEntry &e : shaderKeyCache)
+        e.instance = nullptr;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CShadingContext
 // Method				:	drawCounters
 // Description			:	The occurrence counters of a call site of the shader
 //							that is executing (spec 039)

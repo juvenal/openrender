@@ -57,7 +57,8 @@ set(RSLSHADE_API_SOURCES
     api/session.cpp
     api/version.cpp
     adapter/batchSource.cpp
-    adapter/shadeServices.cpp)
+    adapter/shadeServices.cpp
+    adapter/textureHost.cpp)
 
 add_library(libRSLShade_state_obj OBJECT ${RSLSHADE_STATE_SOURCES})
 add_library(libRSLShade_texture_obj OBJECT ${RSLSHADE_TEXTURE_SOURCES})

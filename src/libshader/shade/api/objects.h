@@ -70,6 +70,8 @@ namespace openrender::rsls::internal {
     struct SSlot {
             std::unique_ptr<CShadingContext> context;
             bool busy = false;
+            size_t retiredSeen = 0;   // how much of SEngine::retired this context has forgotten
+            bool forgetAll = false;   // the list was cleared while this context was behind: it forgets everything it keyed by an instance's address
     };
 
     // What a session owns of the engine: the services every call installs, the pool of contexts (one per concurrent evaluation) and the
@@ -84,7 +86,19 @@ namespace openrender::rsls::internal {
             std::mutex lock;
             std::condition_variable freed;
             std::vector<SSlot> slots;
+            // The addresses of the engine instances this session has freed. A shading context keys caches by an instance's address (its texture handles,
+            // its bound parameter lists, its shader key), and a later instance may be made at a freed one's address: each context forgets the retired
+            // addresses when an evaluation takes it, before it runs anything (CShadingContext::forgetShaderInstances). Guarded by `lock`
+            std::vector<const void *> retired;
     };
+
+    // The most addresses SEngine::retired holds: a context that is behind when the list would grow past it is marked to forget everything instead,
+    // and the list is cleared. So the list, and the work an idle context does when it wakes, are bounded whatever the churn (a burst that opens
+    // several slots, then single-threaded create and release for the life of the session)
+    constexpr size_t kMaxRetiredAddresses = 256;
+
+    // Records that an engine instance was freed, so that no context keeps what it keyed by the address (see SEngine::retired)
+    void retireInstanceAddress(OrRslsSession *session, const void *address);
 
     // The session's engine, made on first use
     SEngine &engineOf(OrRslsSession *session);
