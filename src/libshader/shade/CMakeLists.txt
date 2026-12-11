@@ -162,6 +162,17 @@ elseif(UNIX)
     set_property(TARGET libRSLShade APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 endif()
 
+# ---- install (spec 052, T153; contracts/targets-and-package.md "Install and package") ---------------------------------------------------
+# libRSLShade joins the exported set `openRenderTargets` as openRender::RSLShade. Its headers, RSLShade.h and RSLShade.hpp, are in OPENRENDER_PUBLIC_HEADERS and
+# go to OPENRENDER_INCLUDE_INSTALL_DIR through the one install(FILES) rule. On macOS the install name follows libRSLRuntime's rule (set above: @rpath for the
+# self-contained layout, <prefix>/lib for FHS). No ALIAS and no compatibility symlink: this is a new name. The package config adds no find_dependency (the image
+# libraries are private to a shared library).
+install(TARGETS libRSLShade EXPORT openRenderTargets
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    INCLUDES DESTINATION "${OPENRENDER_INCLUDE_INSTALL_DIR}")
+
 # ---- the internal archive: the shared library's exact objects; not installed, not exported -------------------------------------------
 # For the white-box tests (tests/rslshade: the seam of api/testSeam.h) and for Common_StateOwnership, which reads the private copies'
 # hidden definitions here.

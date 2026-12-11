@@ -38,6 +38,7 @@ All shared libraries carry `VERSION` and `SOVERSION` metadata (e.g. `libRIBRende
 | `libRSLCompile.dylib` | RSL shader compiler library (spec 043): the public C API `RSLCompile.h` and its C++20 wrapper `RSLCompile.hpp`, behind `oshader`; `libshader_compiler.dylib` is a compatibility symlink for one release | `/usr/local/lib/libRSLCompile.dylib` |
 | `libRSLInfo.dylib` | Shader metadata API and `.rslo` inspection reader (`sloinfo`); `libshader_runtime.dylib` is a compatibility symlink for one release | `/usr/local/lib/libRSLInfo.dylib` |
 | `libRSLRuntime.dylib` | Shading engine and shader loaders (JIT-callable `op_*`/`rsl_*` ops + builtins); `libshader_shading.dylib` is a compatibility symlink for one release | `/usr/local/lib/libRSLRuntime.dylib` |
+| `libRSLShade.dylib` | Shading runtime library (spec 052): a C API over the shading engine for a program that is not a renderer, `RSLShade.h` and its C++20 wrapper `RSLShade.hpp`; it loads `libRSLRuntime` and `libRIBCommon` itself. A new name: no alias and no compatibility symlink | `/usr/local/lib/libRSLShade.dylib` |
 | `libRIBShadeop.dylib` | Shader DSO operands (spec 037): module scanning, the version check, the declaration parser and the per-thread state of shadeop modules; the renderer, the shading engine and the shader compiler link it | `/usr/local/lib/libRIBShadeop.dylib` |
 | `libRIBCommon.dylib` | Infrastructure every other library uses: diagnostics, the scratch arena, statistics, RI tokens, `CVariable`, math and sampling | `/usr/local/lib/libRIBCommon.dylib` |
 | `libRIBImageIO.dylib` | Image I/O utility library (spec 048): the only image of the install that carries OpenImageIO; installed only in a build configured with `OPENRENDER_ENABLE_OIIO=ON`; shared only (there is no `libRIBImageIO` static archive); only `orimageio::` symbols are exported | `/usr/local/lib/libRIBImageIO.dylib` |
@@ -114,7 +115,7 @@ target_link_libraries(app PRIVATE openRender::RIBRender_static)  # pulls the sha
 
 | Component | Targets | Needs at `find_package()` time |
 |-----------|---------|--------------------------------|
-| `Shared` (always) | `openRender::RIBRender`, `RIBVector`, `RIBOut`, `RSLRuntime`, `RSLInfo`, `RSLCompile`, `RIBShadeop`, `RIBCommon` (the old names `shader_shading`, `shader_runtime` and `shader_compiler` are kept as aliases for one release) | nothing; the shared libraries are self-contained |
+| `Shared` (always) | `openRender::RIBRender`, `RIBVector`, `RIBOut`, `RSLRuntime`, `RSLInfo`, `RSLCompile`, `RSLShade`, `RIBShadeop`, `RIBCommon` (the old names `shader_shading`, `shader_runtime` and `shader_compiler` are kept as aliases for one release) | nothing; the shared libraries are self-contained |
 | `Static` (optional) | `openRender::RIBRender_static`, `RIBVector_static`, `RIBOut_static`, `RSLInfo_static` (`shader_runtime_static` is kept as an alias for one release), `RSLCompile_static` (`shader_compiler_static` is kept as an alias for one release), `RIBShadeop_static`, `RIBCommon_static` | TIFF, PNG, Threads (+ OpenEXR/Imath when built with OpenEXR), and the shared targets: `RIBRender_static` links `RSLRuntime` and the shared `RIBCommon` |
 
 If the static component's dependencies aren't found, plain `find_package(openRender)` still succeeds with only the shared targets. `COMPONENTS Static` as a requirement fails and names the missing dependency. Point CMake at the install with `-DCMAKE_PREFIX_PATH=<prefix>`.
@@ -171,6 +172,8 @@ The installed set is exactly `OPENRENDER_PUBLIC_HEADERS` (`CMake/openRenderPubli
 - `rslo.h` - the `.rslo` inspection API (`libRSLInfo`)
 - `RSLCompile.h` - the shader compiler's public C API (`libRSLCompile`, spec 043); strict C17, includes `orplugin.h`
 - `RSLCompile.hpp` - C++20 convenience wrapper over `RSLCompile.h` (`openrender::rslc`: `Session`, `Result`, `Options`); optional
+- `RSLShade.h` - the shading runtime library's public C API (`libRSLShade`, spec 052); strict C17, includes `orplugin.h`
+- `RSLShade.hpp` - C++20 convenience wrapper over `RSLShade.h` (`openrender::rsls`: `Session`, `Shader`, `Instance`, `Batch`, `Outputs`); optional
 - `shadeop.h` - Shader DSO operand interface
 
 Headers are included by file name alone (`#include "dsply.h"`). The CMake package (`find_package(openRender)`) puts the layout's include directory on every `openRender::` target and sets `openRender_INCLUDE_DIR`, so a consumer needs no extra flag. `examples/display/simpledisplay.c` is a display driver that builds against this directory alone.
@@ -262,6 +265,7 @@ Installed to: `${OPENRENDER_DOCDIR}` → `/usr/local/share/doc/`
 │   ├── libribVector.{dylib,a}  # compat aliases (case-sensitive volumes only)
 │   ├── libribOut.{dylib,a}  # compat aliases (case-sensitive volumes only)
 │   ├── libRSLCompile.{dylib,a}  # the shader compiler library (versioned: libRSLCompile.1.dylib)
+│   ├── libRSLShade.dylib    # the shading runtime library (versioned: libRSLShade.1.dylib); shared only
 │   └── libshader_{compiler,runtime,shading}.*  # compatibility symlinks for one release
 ├── include/             # self-contained layout; the FHS layout uses include/openRender/ instead
 │   ├── dlo.h
@@ -274,6 +278,8 @@ Installed to: `${OPENRENDER_DOCDIR}` → `/usr/local/share/doc/`
 │   ├── rslo.h
 │   ├── RSLCompile.h
 │   ├── RSLCompile.hpp
+│   ├── RSLShade.h
+│   ├── RSLShade.hpp
 │   └── shadeop.h
 ├── displays/            # Display driver modules (.dsply; .dll on Windows)
 │   ├── framebuffer.dsply

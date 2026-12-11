@@ -241,3 +241,25 @@ add_test(NAME Link_ShadeCompileRuntime
         "-DCOMPILE_LIB=$<TARGET_FILE:libRSLCompile>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeCompileRuntime"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_shade_compile_runtime.cmake)
 set_tests_properties(Link_ShadeCompileRuntime PROPERTIES TIMEOUT 120 LABELS "link;rslshade")
+
+# --- Spec 052 (Phase 11; FR-034, O-1, O-11, N-1; tasks.md T149, T150): the co-link with the renderer and the O-1 mutation -------------------------------------
+# Written first and seen red behind OPENRENDER_052_RED_TESTS (validation.md section 28); T154 removed the gating.
+add_executable(test_link_shade_renderer_colink shade_renderer_colink.cpp)
+target_compile_features(test_link_shade_renderer_colink PRIVATE cxx_std_20)
+target_include_directories(test_link_shade_renderer_colink PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse
+    ${CMAKE_SOURCE_DIR}/src/libshader/shade/public ${CMAKE_SOURCE_DIR}/src/include)
+target_link_libraries(test_link_shade_renderer_colink PRIVATE openrender_common_flags ribRender libRSLShade openrendercommon ${CMAKE_DL_LIBS})
+add_dependencies(test_link_shade_renderer_colink openrender_shaders rslshade_shaders)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeRendererCoLink)
+add_test(NAME Link_ShadeRendererCoLink
+    COMMAND ${CMAKE_COMMAND} "-DEXE=$<TARGET_FILE:test_link_shade_renderer_colink>" "-DSHADER=${CMAKE_BINARY_DIR}/tests/rslshade/shaders/rsls_anchor.rslo"
+        "-DRIB_LIB=$<TARGET_FILE:ribRender>" "-DSHADE_LIB=$<TARGET_FILE:libRSLShade>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeRendererCoLink"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_shade_renderer_colink.cmake)
+set_tests_properties(Link_ShadeRendererCoLink PROPERTIES TIMEOUT 300 LABELS "link;rslshade"
+    ENVIRONMENT "SHADERS=${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+
+add_test(NAME Link_ShadeInfoMutation
+    COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DCHECK=${CMAKE_CURRENT_SOURCE_DIR}/check_info_runtime_not_colinked.cmake"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cwd/Link_ShadeInfoMutation" -P ${CMAKE_CURRENT_SOURCE_DIR}/run_shade_info_mutation.cmake)
+set_tests_properties(Link_ShadeInfoMutation PROPERTIES TIMEOUT 600 LABELS "link")
+

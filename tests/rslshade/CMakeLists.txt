@@ -531,3 +531,71 @@ rsls_test(Shade_RttiBoundary_Scan LABELS "us5;rtti;guard" TIMEOUT 60
 rsls_test(Shade_RttiBoundary_ScanMutation LABELS "us5;rtti;guard" TIMEOUT 60
     COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rtti_mutated -DEXPECT_HIT=ON -P ${CMAKE_CURRENT_SOURCE_DIR}/check_rtti_scan.cmake)
 
+
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    set(RSLC_PACKAGE_JOBS 4)
+else()
+    set(RSLC_PACKAGE_JOBS 2)
+endif()
+option(OPENRENDER_RSLSHADE_PACKAGE_TEST "Spec 052: register Shade_PackageConsumerFHS (opt-in; builds and installs a second tree)" OFF)
+
+# ---- T146 to T148: the consumer, and its in-tree reference ------------------------------------------------------------------------------------------------
+# The same two sources built against THIS tree (the build directory's libraries and the source tree's public headers) give the reference the package test compares
+# the installed run with: what a consumer of the package prints equals what the in-tree library prints (SC-001). T153 installed the library and T154 removed the
+# gating: everything below is registered unconditionally.
+# The free disk space the package run needs before it starts: twice what one run was measured to use, plus 2 GB, never under 4 GB on macOS or 3 GB on Linux
+# (where /home must keep 2 GB free); validation.md section 29 has the measurement. The opposite-layout (FHS) run builds a second tree: its own floor.
+if(APPLE)
+    set(RSLS_PACKAGE_MIN_FREE_GB 4) # provisional until the macOS run is measured (validation.md section 29)
+else()
+    set(RSLS_PACKAGE_MIN_FREE_GB 3) # measured: the DESTDIR holds 74 MB, 2 x 0.07 + 2 = 2.2 GB, raised to the Linux floor of 3 GB
+endif()
+# the opposite-layout run builds a second tree: measured on Linux (Shade_PackageConsumerFHS, 864 s) it used 333,314 kB under its work directory, DESTDIR included,
+# so 2 x 0.33 + 2 = 2.7 GB, raised to the Linux floor of 3 GB. NOT measured on macOS (the run was made once, T155): the floor there is 2 x 1.3 GB (the size of
+# this tree's own build directory, an upper bound of a second tree of the same sources) + 2 GB, rounded up to 5 GB.
+if(APPLE)
+    set(RSLS_PACKAGE_FHS_MIN_FREE_GB 5)
+else()
+    set(RSLS_PACKAGE_FHS_MIN_FREE_GB 3)
+endif()
+foreach(_lang c cpp)
+    add_executable(rslshade_consume_intree_${_lang} consumer/consume.${_lang})
+    target_compile_features(rslshade_consume_intree_${_lang} PRIVATE cxx_std_20)
+    target_include_directories(rslshade_consume_intree_${_lang} PRIVATE ${RSLS_PUBLIC_DIR} ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${RSLS_ORPLUGIN_DIR})
+    target_link_libraries(rslshade_consume_intree_${_lang} PRIVATE libRSLShade libRSLCompile)
+endforeach()
+set(RSLS_PACKAGE_ARGS
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -DCONSUMER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/consumer
+    -DINTREE_C=$<TARGET_FILE:rslshade_consume_intree_c>
+    -DINTREE_CPP=$<TARGET_FILE:rslshade_consume_intree_cpp>
+    -DINSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
+    -DHAVE_LLVM=$<BOOL:${OPENRENDER_HAVE_LLVM}>
+    -DJOBS=${RSLC_PACKAGE_JOBS}
+    -DMIN_FREE_GB=${RSLS_PACKAGE_MIN_FREE_GB})
+if(CMAKE_GENERATOR)
+    list(APPEND RSLS_PACKAGE_ARGS "-DGENERATOR=${CMAKE_GENERATOR}")
+endif()
+rsls_test(Shade_PackageConsumer LABELS "package" TIMEOUT 1200
+    COMMAND ${CMAKE_COMMAND} -DMODE=everyday ${RSLS_PACKAGE_ARGS} -DWORK_DIR=${RSLS_WORK_ROOT}/Shade_PackageConsumer/run
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake)
+set_tests_properties(Shade_PackageConsumer PROPERTIES RESOURCE_LOCK or052-package) # the install of the build tree runs one at a time
+# the mutation runs: each must FAIL FOR ITS OWN REASON (the runner's own message names it), never because something else is wrong: the test passes only when
+# the output says so (PASS_REGULAR_EXPRESSION replaces the exit code), so a base that is red for another reason makes the mutation tests red too
+set(_mut_empty_libdir_text "the consumer did not configure.*libRSLShade")
+set(_mut_wrong_header_text "consumer-build failed.*RSLShade\\.h")
+foreach(_mut empty-libdir wrong-header)
+    string(REPLACE "-" "" _mutname ${_mut})
+    string(REPLACE "-" "_" _muttext ${_mut})
+    rsls_test(Shade_PackageConsumer_Mutation_${_mutname} LABELS "package" TIMEOUT 1200
+        COMMAND ${CMAKE_COMMAND} -DMODE=everyday ${RSLS_PACKAGE_ARGS} -DMUTATE=${_mut} -DDESTDIR_NAME=or052-install-${_mutname} -DWORK_DIR=${RSLS_WORK_ROOT}/Shade_PackageConsumer_Mutation_${_mutname}/run
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake)
+    set_tests_properties(Shade_PackageConsumer_Mutation_${_mutname} PROPERTIES RESOURCE_LOCK or052-package PASS_REGULAR_EXPRESSION "${_mut_${_muttext}_text}")
+endforeach()
+if(OPENRENDER_RSLSHADE_PACKAGE_TEST)
+    rsls_test(Shade_PackageConsumerFHS LABELS "rslshade-package" TIMEOUT 14400
+        COMMAND ${CMAKE_COMMAND} -DMODE=opposite ${RSLS_PACKAGE_ARGS} -DMIN_FREE_GB=${RSLS_PACKAGE_FHS_MIN_FREE_GB} -DWORK_DIR=${CMAKE_BINARY_DIR}/or052-package-fhs
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/run_package_consumer.cmake)
+endif()
+
