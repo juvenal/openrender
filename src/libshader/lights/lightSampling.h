@@ -70,6 +70,8 @@ namespace openrender::shading::lightmath {
     void diskPoint(const double c[3], const double n[3], double R, double u1, double u2, double p[3]);
     // A unit vector in the hemisphere about the unit normal n with density cos / pi
     void cosineHemisphere(const double n[3], double u1, double u2, double w[3]);
+    // A direction uniform on the hemisphere about the unit vector n: cos theta = u1, the azimuth 2 pi u2 (density 1 / (2 pi))
+    void uniformHemisphere(const double n[3], double u1, double u2, double w[3]);
 
 } // namespace openrender::shading::lightmath
 

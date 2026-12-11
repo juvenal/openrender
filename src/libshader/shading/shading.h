@@ -55,6 +55,7 @@ namespace openrender::shading {
     struct LightFrame;   // libshader/lights/lightFrame.h
 } // namespace openrender::shading
 struct OrLightRefBatch; // libshader/lights/lightAbi.h
+struct OrLightPoint;    // libshader/lights/lightAbi.h
 
 // Some forward definitions
 class CShaderInstance;
@@ -695,6 +696,14 @@ class CShadingContext final {
         }
         // The sub-stream bindDraws() bound for the call in progress (a copy of it is the key of what the call produces, spec 040)
         const openrender::sampling::SubstreamKey &boundDraws() const { return drawCursor; }
+        // Test observers (spec 041, Phase 10): the draw dimension the next keyed draw takes, and how many states the free list holds; an emission run puts both back as it found them
+        uint32_t boundDrawDimension() const { return drawCursorDim; }
+        int freeStateCount() const {
+            int count = 0;
+            for (const CShadingState *s = freeStates; s != nullptr; s = s->next)
+                ++count;
+            return count;
+        }
 
         // Point `sample` of the pair `pair` of the sub-stream bindDraws() bound: the
         // hemisphere of the irradiance cache, drawn by sample index as trace() draws its
@@ -882,6 +891,16 @@ class CShadingContext final {
                 std::vector<float> P, N, Ng, dPdu, dPdv, uvst; // the nine globals of the emitter points: 3 n each for the vectors, 4 n for (u, v, s, t)
         };
         BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+
+        // ---- The bound classic light's emission (spec 041, Phase 10, contracts/classic-adapter.md "The state an emission run uses"): Cl, per sample, of `light` at points[i] toward dir[i] with the
+        // receiver at unit distance (Ps = P + dir), the shader run 0-D in a state of its own, inside a shading call or outside any. The sample's key and time are the caller's (keys[i] is the
+        // subpath root; the point key of sample i is that key alone, never its position in the chunk). Cl is the SUM over the entries that keep the point (as serviceSampleBoundLight); `kept`
+        // (optional) says per sample whether any entry did. The current state, inShadow, the draw cursor and its dimension are what they were on every exit. Returns false (UNAVAILABLE) with no
+        // sampler, no frame attributes, no services, or the illumination hook on.
+        // The key of a light as the sampling keys name it (sampling-keys.md: mix(shader name, instance key)), the `lightKey` of the bound light's photon-site position draws
+        static uint64_t boundLightKey(CShaderInstance *light);
+        bool serviceEmitBoundLight(CShaderInstance *light, const openrender::shading::LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys,
+                                   float *Cl, uint8_t *kept = nullptr);
 
         // ---> JIT per-vertex prepare helpers (called from rslBuiltins C wrappers)
         void prepareAmbient();
@@ -1314,6 +1333,7 @@ class CShadingContext final {
         // ---- The shared helpers of the light loop (spec 041, contracts/classic-adapter.md "The shared helpers"): iterateLights is beginLightRun, a loop of runClassicLight or
         // iterateBoundAreaLight, and endLightRun; the classic adapter of the light service (Phase 8) uses the same three and restoreLightRun. A LightRunScope is built IN PLACE
         // (in iterateLights' block), never copied and never moved: the published counts it owns are put back exactly once, by its destructor, after endLightRun.
+        struct EmissionStateScope; // serviceEmitBoundLight's guard (shading.cpp)
         struct LightRunScope {
                 CShadingState *ss;
                 SPublishedCounts published;

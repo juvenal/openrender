@@ -118,7 +118,7 @@ endfunction()
 lt_shader(lt_receiver)
 lt_shader(lt_time_disp)
 lt_shader(lt_category_light)
-foreach(_s lt_bound_moving lt_moving_default lt_scales lt_environment lt_time_shadow lt_solar_cone lt_solar_cone_angle lt_solar_delta lt_two_construct lt_loop lt_nocl lt_cull_all)
+foreach(_s lt_random_bound lt_bound_two lt_bound_moving lt_moving_default lt_scales lt_environment lt_time_shadow lt_solar_cone lt_solar_cone_angle lt_solar_delta lt_two_construct lt_loop lt_nocl lt_cull_all)
     lt_shader(${_s})
 endforeach()
 
@@ -328,4 +328,29 @@ endforeach()
 light_executable(test_service_stale_list SOURCES test_service_stale_list.cpp)
 foreach(fmt ${LT_P9_FORMATS})
     light_ctest(LightService_EligibleLights_OtherBatch-${fmt} test_service_stale_list TIMEOUT 300 LABELS shading ARGS ${fmt})
+endforeach()
+
+# The bound light's sample carries the sum of its entries (Phase 9 follow-up): serviceSampleBoundLight sums the entries that keep the point
+light_executable(test_bound_two SOURCES test_bound_two.cpp)
+foreach(fmt ${LT_P9_FORMATS})
+    light_ctest(LightBound_TwoConstructs-${fmt} test_bound_two TIMEOUT 300 LABELS "shading;shading_parity" ARGS ${fmt})
+endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 10 (US4; FR-002, FR-019, SC-005, decisions 3 and 9): the bound light's emission, inside or outside a shading call, and the mesh kind's emission (T118 to T120 implement it: no
+# longer behind the red guard).
+# ---------------------------------------------------------------------------------------------------------------------------------
+light_executable(test_bound_emitted_power SOURCES test_bound_emitted_power.cpp)
+light_executable(test_bound_emission_density SOURCES test_bound_emission_density.cpp)
+light_executable(test_bound_emission_outside_shading SOURCES test_bound_emission_outside_shading.cpp)
+light_executable(test_bound_emission_selection SOURCES test_bound_emission_selection.cpp)
+foreach(fmt ${LT_P9_FORMATS})
+    light_ctest(LightBound_EmittedPower-${fmt} test_bound_emitted_power TIMEOUT 300 LABELS shading ARGS ${fmt})
+    light_ctest(LightBound_EmissionDensity-${fmt} test_bound_emission_density TIMEOUT 300 LABELS shading ARGS ${fmt})
+    light_ctest(LightBound_EmittedPower_TwoConstructs-${fmt} test_bound_emitted_power TIMEOUT 300 LABELS shading ARGS ${fmt} two)
+    light_ctest(LightBound_EmissionSelection-${fmt} test_bound_emission_selection TIMEOUT 300 LABELS shading ARGS ${fmt})
+    light_ctest(LightBound_EmissionOutsideShading-${fmt} test_bound_emission_outside_shading TIMEOUT 600 LABELS shading ARGS ${fmt})
+endforeach()
+foreach(section EmittedPower EmissionDensity EmissionNoSampler EmissionNoEmitters)
+    light_ctest(LightKind_Mesh_${section} test_kind_mesh TIMEOUT 600 LABELS shading ARGS ${section})
 endforeach()

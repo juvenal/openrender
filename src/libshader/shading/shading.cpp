@@ -24,6 +24,7 @@
 //  Description			:
 //
 ////////////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <math.h>
@@ -51,7 +52,8 @@
 #include "rslOps.h" // libshader::concatStrings/formatStrings
 #include "shaderRefs.h"
 #include "shading.h"
-#include "libshader/lights/lightAbi.h" // OrLightRefBatch (CShadingContext::serviceRunClassicLight)
+#include "libshader/lights/lightAbi.h"
+#include "libshader/lights/lightFrame.h" // OrLightRefBatch (CShadingContext::serviceRunClassicLight)
 #include "specularTerm.h"
 #include "common/stats.h"
 #include "texture.h"
@@ -2371,7 +2373,8 @@ CShadingContext::ClassicLightRun CShadingContext::serviceRunClassicLight(CShader
 // The bound classic light's direct sample (spec 041, contracts/classic-adapter.md "serviceSampleBoundLight"): what ONE iteration of iterateBoundAreaLight's loop does, with the caller's
 // draws. The emitter points are drawn through the context's IAreaLightSampler at the batch's shutter fractions; the light shader runs once, 0-D, over a composite table of the receiver's
 // globals with the nine light-surface globals replaced; the moving defaults are refreshed at the batch's fractions (FR-019: iterateBoundAreaLight reads them at shutter open, #294, and is
-// not touched). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, whose emitter cosine and 1 / r^2 are inside it (FR-020). The state is the state
+// not touched). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, the SUM over the entries the light pushed that keep the point (a light with several
+// illuminate constructs gives all of them, as iterateBoundAreaLight does), whose emitter cosine and 1 / r^2 are inside it (FR-020). The state is the state
 // before (restoreLightRun), and what the run took from the thread arena is given back.
 CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1,
                                                                            const float *u2) {
@@ -2437,10 +2440,13 @@ CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShad
         ss->shadingDim = savedDim;
         memEnd(shaderStateMemory);
 
-        // the first entry the light pushed (execution order: the last of the list): one sample per point; a construct that left no entry leaves every point culled
-        const CShadedLight *first = nullptr;
+        // Every entry the light pushed, as iterateBoundAreaLight keeps and sums every one: a point is a sample when ANY entry keeps it (tag 0), its Cl is the SUM of the Cl of those entries and
+        // its Ol the one a surface sees after its illuminance loop: the loop walks the list newest first, so the last entry it processes is the FIRST EXECUTED construct that keeps the point;
+        // a light that pushed no entry culls every point
+        std::vector<const CShadedLight *> executed;
         for (const CShadedLight *e = ss->lights; e != nullptr; e = e->next)
-            first = e;
+            executed.push_back(e);
+        std::reverse(executed.begin(), executed.end());
         for (int i = 0; i < n; ++i) {
             out.pdfA[(size_t)i] = pdfA[i];
             for (int k = 0; k < 3; ++k) {
@@ -2454,11 +2460,17 @@ CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShad
             out.uvst[4 * (size_t)i + 1] = lightBuffer[VARIABLE_V][i];
             out.uvst[4 * (size_t)i + 2] = lightBuffer[VARIABLE_S][i];
             out.uvst[4 * (size_t)i + 3] = lightBuffer[VARIABLE_T][i];
-            if (first != nullptr && pdfA[i] > 0.0f && first->lightTags[i] == 0) {
-                out.tags[(size_t)i] = 0;
-                for (int k = 0; k < 3; ++k) {
-                    out.Cl[3 * (size_t)i + (size_t)k] = first->savedState[1][3 * i + k];
-                    out.Ol[3 * (size_t)i + (size_t)k] = first->savedOl[3 * i + k];
+            if (pdfA[i] > 0.0f) {
+                for (const CShadedLight *e : executed) {
+                    if (e->lightTags[i] != 0)
+                        continue;
+                    const bool firstKept = out.tags[(size_t)i] != 0;
+                    out.tags[(size_t)i] = 0;
+                    for (int k = 0; k < 3; ++k) {
+                        out.Cl[3 * (size_t)i + (size_t)k] += e->savedState[1][3 * i + k];
+                        if (firstKept)
+                            out.Ol[3 * (size_t)i + (size_t)k] = e->savedOl[3 * i + k];
+                    }
                 }
             }
         }
@@ -2469,6 +2481,180 @@ CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShad
     } // the published counts go back here
     memEnd(threadMemory);
     return out;
+}
+
+// The guard of an emission run (spec 041, FR-019): takes a state off the free list (or newState()), makes it current and puts everything back on every exit, normal or not: the current state
+// pointer, inShadow, the draw cursor and its dimension, and the state itself on the free list. The previous state's fields are never written.
+struct CShadingContext::EmissionStateScope {
+        explicit EmissionStateScope(CShadingContext &c) : ctx(c), saved(c.currentShadingState), savedInShadow(c.inShadow), savedCursor(c.drawCursor), savedCursorDim(c.drawCursorDim) {
+            if (ctx.freeStates == nullptr)
+                ctx.freeStates = ctx.newState();
+            if (ctx.freeStates == nullptr)
+                return;
+            ss = ctx.freeStates;
+            ctx.freeStates = ss->next;
+            ctx.inShadow = FALSE;
+            ctx.currentShadingState = ss;
+        }
+        ~EmissionStateScope() {
+            if (ss != nullptr) {
+                for (int a = 0; a < NUM_ACCESSORS; a++)
+                    ss->locals[a] = NULL;
+                ss->lights = NULL;
+                ss->alights = NULL;
+                ss->freeLights = NULL;
+                ss->currentLight = NULL;
+                ss->currentShaderInstance = NULL;
+                ss->currentLightInstance = nullptr;
+                ss->currentLocals = nullptr;
+                ss->costheta = nullptr;
+                ss->shutterFraction = nullptr;
+                ss->pointKeysFromRays = FALSE;
+                ss->next = ctx.freeStates;
+                ctx.freeStates = ss;
+            }
+            ctx.currentShadingState = saved;
+            ctx.drawCursor = savedCursor;
+            ctx.drawCursorDim = savedCursorDim;
+            ctx.inShadow = savedInShadow;
+        }
+        EmissionStateScope(const EmissionStateScope &) = delete;
+        EmissionStateScope &operator=(const EmissionStateScope &) = delete;
+
+        CShadingContext &ctx;
+        CShadingState *saved;
+        CShadingState *ss = nullptr; // the state of our own
+        int savedInShadow;
+        openrender::sampling::SubstreamKey savedCursor;
+        uint32_t savedCursorDim;
+};
+
+uint64_t CShadingContext::boundLightKey(CShaderInstance *light) { return openrender::sampling::detail::mix(shaderNameKey(light->getName()), light->instanceKey); }
+
+// Cl of a bound classic light's emission (see the declaration). The setup is shadeVolumeSegments()' list for a 0-D state of its own, with what fillPointKeys() resets, per chunk of at most
+// maxGridSize() samples; each chunk is wrapped in memBegin(shaderStateMemory) and memBegin(threadMemory), and Cl is copied out before the memEnds, so a chunk leaves nothing in the arenas.
+bool CShadingContext::serviceEmitBoundLight(CShaderInstance *light, const openrender::shading::LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time,
+                                            const uint64_t *keys, float *Cl, uint8_t *kept) {
+    using namespace openrender::sampling;
+    for (int i = 0; i < n; ++i) {
+        Cl[3 * i] = Cl[3 * i + 1] = Cl[3 * i + 2] = 0.0f;
+        if (kept != nullptr)
+            kept[i] = 0;
+    }
+    CRendererServices *svc = getServices();
+    if (light == nullptr || n < 0 || svc == nullptr || areaLightSamplerObject == nullptr || frame.worldAttributes == nullptr || svc->hasIlluminationHook())
+        return false;
+    if (n == 0)
+        return true;
+    EmissionStateScope scope(*this);
+    if (scope.ss == nullptr)
+        return false;
+    CShadingState *const ss = scope.ss;
+    const uint64_t shaderKey = boundLightKey(light);
+    setShadedObject(nullptr, openrender::shading::ObjectHandle{}, frame.worldAttributes);
+    const int mgs = svc->maxGridSize();
+    const int numVaryings = ss->numVaryings;
+
+    for (int first = 0; first < n; first += mgs) {
+        const int m = (n - first) < mgs ? (n - first) : mgs;
+
+        ss->numVertices = ss->numRealVertices = m;
+        ss->numUvertices = ss->numVvertices = 0;
+        ss->shadingDim = SHADING_0D;
+        ss->numActive = m;
+        ss->numPassive = 0;
+        memset(ss->tags, 0, m * sizeof(int));
+        ss->lights = NULL;
+        ss->alights = NULL;
+        ss->currentLight = NULL;
+        ss->currentGather = NULL;
+        ss->freeLights = NULL;
+        ss->lightsExecuted = FALSE;
+        ss->ambientLightsExecuted = FALSE;
+        ss->lightCategory = 0;
+        ss->lightSideN = nullptr;
+        ss->lightingSuppressed = 0;
+        ss->volumeSegment = FALSE;
+        for (int a = 0; a < NUM_ACCESSORS; a++)
+            ss->locals[a] = NULL;
+
+        // every varying zero, then the nine light-surface globals from the points, Ps = P + direction, and the shutter fractions
+        float **varying = ss->varying;
+        for (int j = 0; j < numVaryings; j++) {
+            const CVariable *var = svc->globalVariable(j);
+            if (var == NULL || var->container == CONTAINER_UNIFORM || var->container == CONTAINER_CONSTANT)
+                continue;
+            memset(varying[j], 0, (size_t)var->numFloats * m * (ss->isString[j] ? sizeof(char *) : sizeof(float)));
+        }
+        for (int i = 0; i < m; i++) {
+            const OrLightPoint &pt = points[first + i];
+            const float *d = dir + 3 * (size_t)(first + i);
+            for (int k = 0; k < 3; k++) {
+                varying[VARIABLE_P][3 * i + k] = pt.P[k];
+                varying[VARIABLE_N][3 * i + k] = pt.N[k];
+                varying[VARIABLE_NG][3 * i + k] = pt.Ng[k];
+                varying[VARIABLE_DPDU][3 * i + k] = pt.dPdu[k];
+                varying[VARIABLE_DPDV][3 * i + k] = pt.dPdv[k];
+                varying[VARIABLE_PS][3 * i + k] = pt.P[k] + d[k];
+            }
+            varying[VARIABLE_U][i] = pt.u;
+            varying[VARIABLE_V][i] = pt.v;
+            varying[VARIABLE_S][i] = pt.s;
+            varying[VARIABLE_T][i] = pt.t;
+            varying[VARIABLE_TIME][i] = time != nullptr ? time[first + i] : 0.0f;
+        }
+        ss->shutterFraction = varying[VARIABLE_TIME];
+        clearLightGlobals(varying, m);
+        memset(ss->Ns, 0, 3 * (size_t)m * sizeof(float)); // Ns 0 and costheta -1: no construct culls the sample
+
+        // the points carry the caller's keys alone: the answer of a sample is the same whichever chunk, thread or position it falls in
+        for (int i = 0; i < m; i++) {
+            SampleKey k;
+            k.full = k.path = keys[first + i];
+            k.pixelSampleIndex = -1;
+            k.kind = static_cast<uint8_t>(SampleKind::Cell);
+            ss->pointKeys[i] = k;
+        }
+        ss->pointKeysFromRays = TRUE;
+        ss->batchKey = openrender::sampling::detail::mix(keys[first], shaderKey, 0xE0155103ull, (uint64_t)first);
+        resetCallSiteOccurrences(ss->callSiteOccurrence);
+        ss->irradianceBatch.reset();
+        drawCursor = SubstreamKey{0, 0};
+        drawCursorDim = 0;
+
+        memBegin(shaderStateMemory);
+        memBegin(threadMemory);
+        float *ct = (float *)ralloc(sizeof(float) * m, shaderStateMemory);
+        for (int i = 0; i < m; i++)
+            ct[i] = -1.0f;
+        ss->costheta = ct;
+        ss->currentLightInstance = light;
+        ss->currentShaderInstance = light;
+        ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, m);
+        light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], m, ss->shutterFraction);
+        light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
+
+        // the sum of the Cl of the entries that keep the point, copied out before the arenas go back
+        for (const CShadedLight *e = ss->lights; e != nullptr; e = e->next) {
+            for (int i = 0; i < m; i++) {
+                if (e->lightTags[i] != 0)
+                    continue;
+                for (int k = 0; k < 3; k++)
+                    Cl[3 * (size_t)(first + i) + (size_t)k] += e->savedState[1][3 * i + k];
+                if (kept != nullptr)
+                    kept[first + i] = 1;
+            }
+        }
+        ss->lights = NULL;
+        ss->freeLights = NULL;
+        for (int a = 0; a < NUM_ACCESSORS; a++)
+            ss->locals[a] = NULL;
+        memEnd(threadMemory);
+        memEnd(shaderStateMemory);
+        ss->pointKeysFromRays = FALSE;
+        ss->currentShaderInstance = NULL;
+    }
+    return true;
 }
 
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance) {

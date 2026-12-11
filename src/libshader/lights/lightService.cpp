@@ -621,36 +621,6 @@ namespace openrender::shading {
 
     namespace {
 
-        // The emission set of the frame: the seam lights that can emit. The classic and bound kinds join in Phase 10 (their entry points answer UNSUPPORTED today); the
-        // frame's own `lights` are those kinds' instances.
-        struct EmissionLight {
-                OrLightHandle handle;
-                const SeamLight *seam;
-        };
-
-        std::vector<EmissionLight> emissionSet(const LightFrame *frame) {
-            std::vector<EmissionLight> out;
-            if (frame == nullptr)
-                return out;
-            for (int i = 0; i < frame->numSeamLights; ++i) {
-                const SeamLight &s = frame->seamLights[i];
-                if (s.kind == nullptr || s.instance == nullptr || isClassicKind(s.kind))
-                    continue;
-                out.push_back(EmissionLight{OrLightHandle{frame->numLights + i, s.kind}, &s});
-            }
-            return out;
-        }
-
-        const SeamLight *seamOfHandle(const LightFrame *frame, const OrLightHandle &h) {
-            if (frame == nullptr || h.kind == nullptr)
-                return nullptr;
-            const int i = h.index - frame->numLights;
-            if (i < 0 || i >= frame->numSeamLights)
-                return nullptr;
-            const SeamLight *s = &frame->seamLights[i];
-            return (s->kind == h.kind && s->instance != nullptr) ? s : nullptr;
-        }
-
         // The subpath root a sample's key names (sampling-keys.md: the emission query's `keys` are the roots' `full`)
         sampling::SampleKey rootOfKey(uint64_t full) {
             sampling::SampleKey k;
@@ -662,6 +632,58 @@ namespace openrender::shading {
         }
 
     } // namespace
+
+    // The emitting lights of the frame in order: the frame's own bound lights that emit (class `boundarea`, the service's wrapper of the shader instance), then the seam lights. A classic
+    // light is not in the set (FR-016), nor is a bound light whose controls are `off` or that has no emitting area, which the photon pass skips too.
+    std::vector<EmissionLight> CLightService::emissionLights(const LightFrame *frame) {
+        std::vector<EmissionLight> out;
+        if (frame == nullptr)
+            return out;
+        IAreaLightSampler *sampler = owner_.areaLightSampler();
+        for (int i = 0; i < frame->numLights && sampler != nullptr; ++i) {
+            const CShaderInstance *inst = frame->lights[i];
+            if (inst == nullptr || (inst->flags & SHADERFLAGS_NONAMBIENT) == 0)
+                continue;
+            const AreaLightInfo info = sampler->areaLight(owner_, inst);
+            if (!info.bound || !(info.totalArea > 0.0) || resolveAreaLightControls(0, AreaLightMode::Unset, info).mode == AreaLightMode::Off)
+                continue;
+            OrLightInstance *w = boundWrapper(const_cast<CShaderInstance *>(inst));
+            if (w != nullptr)
+                out.push_back(EmissionLight{OrLightHandle{i, boundAreaLightTable()}, boundAreaLightTable(), w});
+        }
+        for (int i = 0; i < frame->numSeamLights; ++i) {
+            const SeamLight &s = frame->seamLights[i];
+            if (s.kind == nullptr || s.instance == nullptr || isClassicKind(s.kind))
+                continue;
+            out.push_back(EmissionLight{OrLightHandle{frame->numLights + i, s.kind}, s.kind, s.instance});
+        }
+        return out;
+    }
+
+    // The kind and instance a handle returned by sampleEmission names; false for a handle that names none
+    bool CLightService::emissionOf(const LightFrame *frame, const OrLightHandle &h, const OrLightKindTable **kind, OrLightInstance **instance) {
+        if (frame == nullptr || h.kind == nullptr || h.index < 0)
+            return false;
+        if (h.index < frame->numLights) {
+            if (h.kind != boundAreaLightTable() || frame->lights[h.index] == nullptr)
+                return false;
+            OrLightInstance *w = boundWrapper(const_cast<CShaderInstance *>(frame->lights[h.index]));
+            if (w == nullptr)
+                return false;
+            *kind = h.kind;
+            *instance = w;
+            return true;
+        }
+        const int i = h.index - frame->numLights;
+        if (i >= frame->numSeamLights)
+            return false;
+        const SeamLight &s = frame->seamLights[i];
+        if (s.kind != h.kind || s.instance == nullptr || isClassicKind(s.kind))
+            return false;
+        *kind = s.kind;
+        *instance = s.instance;
+        return true;
+    }
 
     OrEmissionAnswer CLightService::sampleEmission(int n, const float *u, const float *time, const uint64_t *keys) {
         OrEmissionAnswer a;
@@ -682,38 +704,39 @@ namespace openrender::shading {
         const LightFrame *frame = owner_.lightFrame();
         if (frame == nullptr)
             return a;
-        const std::vector<EmissionLight> set = emissionSet(frame);
+        // the frame's own lights cannot be classified without the context's area-light sampler (which of them is bound, and how large): UNAVAILABLE, not an empty set
+        if (frame->numLights > 0 && owner_.areaLightSampler() == nullptr)
+            return a;
+        const std::vector<EmissionLight> set = emissionLights(frame);
         const int m = (int)set.size();
         if (m == 0) {
             std::fill(a.status.begin(), a.status.end(), (uint8_t)OR_LIGHT_STATUS_NO_SAMPLE);
             return a;
         }
         const sampling::Backend backend = owner_.samplingConfig().backend;
-        std::vector<int> pick(k);
+        std::vector<std::vector<size_t>> picked((size_t)m);
         for (size_t i = 0; i < k; ++i) {
             const float sel = sampling::get1D(backend, sampling::substream(rootOfKey(keys[i]), 0, sampling::kLightSubpathSite, 0, 0, 1), 0, 0);
-            pick[i] = std::clamp((int)std::floor((double)sel * m), 0, m - 1);
+            picked[(size_t)std::clamp((int)std::floor((double)sel * m), 0, m - 1)].push_back(i);
         }
-        std::vector<uint8_t> status(k), pm(k), dm(k);
-        std::vector<uint32_t> flags(k);
-        std::vector<float> origin(3 * k), direction(3 * k), Le(3 * k), pp(k), pd(k);
-        std::vector<OrLightPoint> point(k);
         for (int light = 0; light < m; ++light) {
-            bool any = false;
-            for (size_t i = 0; i < k; ++i)
-                any = any || pick[i] == light;
-            if (!any)
+            const std::vector<size_t> &idx = picked[(size_t)light];
+            if (idx.empty())
                 continue;
-            std::fill(status.begin(), status.end(), (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED);
-            std::fill(pm.begin(), pm.end(), (uint8_t)OR_LIGHT_MEASURE_NONE);
-            std::fill(dm.begin(), dm.end(), (uint8_t)OR_LIGHT_MEASURE_NONE);
-            std::fill(flags.begin(), flags.end(), 0u);
-            std::fill(origin.begin(), origin.end(), 0.0f);
-            std::fill(direction.begin(), direction.end(), 0.0f);
-            std::fill(Le.begin(), Le.end(), 0.0f);
-            std::fill(pp.begin(), pp.end(), 0.0f);
-            std::fill(pd.begin(), pd.end(), 0.0f);
-            std::fill(point.begin(), point.end(), OrLightPoint{});
+            // the samples this light was drawn for, alone: a sample's answer never depends on its neighbours
+            const size_t c = idx.size();
+            std::vector<float> cu(4 * c), ct(c);
+            std::vector<uint64_t> ck(c);
+            for (size_t j = 0; j < c; ++j) {
+                std::memcpy(&cu[4 * j], u + 4 * idx[j], 4 * sizeof(float));
+                ct[j] = time[idx[j]];
+                ck[j] = keys[idx[j]];
+            }
+            std::vector<uint8_t> status(c, (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED), pm(c, (uint8_t)OR_LIGHT_MEASURE_NONE), dm(c, (uint8_t)OR_LIGHT_MEASURE_NONE);
+            std::vector<uint32_t> flags(c, 0u);
+            std::vector<float> origin(3 * c, 0.0f), direction(3 * c, 0.0f), Le(3 * c, 0.0f), pp(c, 0.0f), pd(c, 0.0f);
+            std::vector<OrLightPoint> point(c);
+            std::memset(point.data(), 0, c * sizeof(OrLightPoint));
             OrEmissionSamples out;
             std::memset(&out, 0, sizeof(out));
             out.status = status.data();
@@ -726,25 +749,24 @@ namespace openrender::shading {
             out.pdfPosition = pp.data();
             out.pdfDirection = pd.data();
             out.point = point.data();
-            const SeamLight &s = *set[(size_t)light].seam;
-            s.kind->sampleEmission(s.instance, nullptr, n, u, time, keys, &out);
-            for (size_t i = 0; i < k; ++i) {
-                if (pick[i] != light)
-                    continue;
-                a.status[i] = status[i];
-                a.positionMeasure[i] = pm[i];
-                a.directionMeasure[i] = dm[i];
-                a.flags[i] = flags[i];
-                a.light[i] = set[(size_t)light].handle;
-                for (int c = 0; c < 3; ++c) {
-                    a.origin[3 * i + c] = origin[3 * i + c];
-                    a.direction[3 * i + c] = direction[3 * i + c];
-                    a.Le[3 * i + c] = Le[3 * i + c];
+            const EmissionLight &e = set[(size_t)light];
+            e.kind->sampleEmission(e.instance, hostOf(), (int)c, cu.data(), ct.data(), ck.data(), &out);
+            for (size_t j = 0; j < c; ++j) {
+                const size_t i = idx[j];
+                a.status[i] = status[j];
+                a.positionMeasure[i] = pm[j];
+                a.directionMeasure[i] = dm[j];
+                a.flags[i] = flags[j];
+                a.light[i] = e.handle;
+                for (int q = 0; q < 3; ++q) {
+                    a.origin[3 * i + q] = origin[3 * j + q];
+                    a.direction[3 * i + q] = direction[3 * j + q];
+                    a.Le[3 * i + q] = Le[3 * j + q];
                 }
-                a.pdfPosition[i] = pp[i];
-                a.pdfDirection[i] = pd[i];
+                a.pdfPosition[i] = pp[j];
+                a.pdfDirection[i] = pd[j];
                 a.pdfSelect[i] = (float)(1.0 / (double)m);
-                a.point[i] = point[i];
+                a.point[i] = point[j];
             }
         }
         return a;
@@ -754,16 +776,12 @@ namespace openrender::shading {
         const LightFrame *frame = owner_.lightFrame();
         const size_t k = (size_t)std::max(n, 0);
         std::vector<bool> done(k, false);
-        std::vector<float> pp(k), pd(k);
-        std::vector<uint8_t> st(k);
         for (size_t i = 0; i < k; ++i) {
             out->pdfPosition[i] = 0.0f;
             out->pdfDirection[i] = 0.0f;
             out->positionMeasure[i] = OR_LIGHT_MEASURE_NONE;
             out->directionMeasure[i] = OR_LIGHT_MEASURE_NONE;
             out->status[i] = frame == nullptr ? OR_LIGHT_STATUS_UNAVAILABLE : OR_LIGHT_STATUS_NO_SAMPLE;
-        }
-        for (size_t i = 0; i < k; ++i) {
             if (light[i].kind == classicLightTable()) { // a classic light cannot emit (FR-016, US4-3): UNSUPPORTED, never a zero that reads as "no light"
                 out->status[i] = OR_LIGHT_STATUS_UNSUPPORTED;
                 done[i] = true;
@@ -772,26 +790,36 @@ namespace openrender::shading {
         for (size_t i = 0; i < k; ++i) {
             if (done[i])
                 continue;
-            const SeamLight *s = seamOfHandle(frame, light[i]);
-            if (s == nullptr) {
-                done[i] = true;
-                continue;
-            }
-            std::fill(pp.begin(), pp.end(), 0.0f);
-            std::fill(pd.begin(), pd.end(), 0.0f);
-            std::fill(st.begin(), st.end(), (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED);
-            s->kind->pdfEmission(s->instance, nullptr, n, points, dir, pp.data(), pd.data(), st.data());
+            const OrLightKindTable *kind = nullptr;
+            OrLightInstance *instance = nullptr;
+            const bool known = emissionOf(frame, light[i], &kind, &instance);
+            // the points of this light, alone
+            std::vector<size_t> idx;
             for (size_t q = i; q < k; ++q)
                 if (!done[q] && light[q].index == light[i].index && light[q].kind == light[i].kind) {
+                    idx.push_back(q);
                     done[q] = true;
-                    out->status[q] = st[q];
-                    out->pdfPosition[q] = pp[q];
-                    out->pdfDirection[q] = pd[q];
-                    // a delta position or direction has density 0 and a measure of its own
-                    out->positionMeasure[q] = st[q] != OR_LIGHT_STATUS_OK ? (uint8_t)OR_LIGHT_MEASURE_NONE : (pp[q] == 0.0f ? (uint8_t)OR_LIGHT_MEASURE_DELTA : (uint8_t)OR_LIGHT_MEASURE_AREA);
-                    out->directionMeasure[q] =
-                        st[q] != OR_LIGHT_STATUS_OK ? (uint8_t)OR_LIGHT_MEASURE_NONE : (pd[q] == 0.0f ? (uint8_t)OR_LIGHT_MEASURE_DELTA : (uint8_t)OR_LIGHT_MEASURE_SOLID_ANGLE);
                 }
+            if (!known)
+                continue;
+            const size_t c = idx.size();
+            std::vector<OrLightPoint> cp(c);
+            std::vector<float> cd(3 * c), pp(c, 0.0f), pd(c, 0.0f);
+            std::vector<uint8_t> st(c, (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED);
+            for (size_t j = 0; j < c; ++j) {
+                cp[j] = points[idx[j]];
+                std::memcpy(&cd[3 * j], dir + 3 * idx[j], 3 * sizeof(float));
+            }
+            kind->pdfEmission(instance, hostOf(), (int)c, cp.data(), cd.data(), pp.data(), pd.data(), st.data());
+            for (size_t j = 0; j < c; ++j) {
+                const size_t q = idx[j];
+                out->status[q] = st[j];
+                out->pdfPosition[q] = pp[j];
+                out->pdfDirection[q] = pd[j];
+                // a delta position or direction has density 0 and a measure of its own
+                out->positionMeasure[q] = st[j] != OR_LIGHT_STATUS_OK ? (uint8_t)OR_LIGHT_MEASURE_NONE : (pp[j] == 0.0f ? (uint8_t)OR_LIGHT_MEASURE_DELTA : (uint8_t)OR_LIGHT_MEASURE_AREA);
+                out->directionMeasure[q] = st[j] != OR_LIGHT_STATUS_OK ? (uint8_t)OR_LIGHT_MEASURE_NONE : (pd[j] == 0.0f ? (uint8_t)OR_LIGHT_MEASURE_DELTA : (uint8_t)OR_LIGHT_MEASURE_SOLID_ANGLE);
+            }
         }
     }
 
@@ -800,13 +828,9 @@ namespace openrender::shading {
         const LightFrame *frame = owner_.lightFrame();
         const size_t k = (size_t)std::max(n, 0);
         std::vector<bool> done(k, false);
-        std::vector<float> le(3 * k);
-        std::vector<uint8_t> st(k);
         for (size_t i = 0; i < k; ++i) {
             status[i] = frame == nullptr ? OR_LIGHT_STATUS_UNAVAILABLE : OR_LIGHT_STATUS_NO_SAMPLE;
             Le[3 * i] = Le[3 * i + 1] = Le[3 * i + 2] = 0.0f;
-        }
-        for (size_t i = 0; i < k; ++i) {
             if (light[i].kind == classicLightTable()) { // as pdfEmission
                 status[i] = OR_LIGHT_STATUS_UNSUPPORTED;
                 done[i] = true;
@@ -815,21 +839,34 @@ namespace openrender::shading {
         for (size_t i = 0; i < k; ++i) {
             if (done[i])
                 continue;
-            const SeamLight *s = seamOfHandle(frame, light[i]);
-            if (s == nullptr) {
-                done[i] = true;
-                continue;
-            }
-            std::fill(le.begin(), le.end(), 0.0f);
-            std::fill(st.begin(), st.end(), (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED);
-            s->kind->evalEmission(s->instance, nullptr, n, points, dir, time, keys, le.data(), st.data());
+            const OrLightKindTable *kind = nullptr;
+            OrLightInstance *instance = nullptr;
+            const bool known = emissionOf(frame, light[i], &kind, &instance);
+            std::vector<size_t> idx;
             for (size_t q = i; q < k; ++q)
                 if (!done[q] && light[q].index == light[i].index && light[q].kind == light[i].kind) {
+                    idx.push_back(q);
                     done[q] = true;
-                    status[q] = st[q];
-                    for (int c = 0; c < 3; ++c)
-                        Le[3 * q + c] = le[3 * q + c];
                 }
+            if (!known)
+                continue;
+            const size_t c = idx.size();
+            std::vector<OrLightPoint> cp(c);
+            std::vector<float> cd(3 * c), ct(c), le(3 * c, 0.0f);
+            std::vector<uint64_t> ck(c);
+            std::vector<uint8_t> st(c, (uint8_t)OR_LIGHT_STATUS_UNSUPPORTED);
+            for (size_t j = 0; j < c; ++j) {
+                cp[j] = points[idx[j]];
+                std::memcpy(&cd[3 * j], dir + 3 * idx[j], 3 * sizeof(float));
+                ct[j] = time[idx[j]];
+                ck[j] = keys[idx[j]];
+            }
+            kind->evalEmission(instance, hostOf(), (int)c, cp.data(), cd.data(), ct.data(), ck.data(), le.data(), st.data());
+            for (size_t j = 0; j < c; ++j) {
+                status[idx[j]] = st[j];
+                for (int q = 0; q < 3; ++q)
+                    Le[3 * idx[j] + q] = le[3 * j + q];
+            }
         }
     }
 

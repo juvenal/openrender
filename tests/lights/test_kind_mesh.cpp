@@ -24,18 +24,34 @@
  *                         object-space normal), every sample's pdf equals r^2 / (|cos| totalArea) from that point and normal, and E[1 / pdf] is the sum of the triangles' solid angles
  *                         (the faces are coplanar and do not overlap), at every receiver point.
  *
- * Red on the Phase 8 tree: the kind is a stub answering UNSUPPORTED (and does not reach the sampler: the service gives it no host).
+ *   EmittedPower          (Phase 10) the kind's emission on the double's quad (area 4, normal -z): 32 batches of 2048 samples; every sample is OK with the position measure AREA and the direction
+ *                         measure SOLID_ANGLE, an origin on the quad, a unit direction in the emitter's hemisphere, Le = (2, 1, 0.5) (the kind's radiance, no cosine inside, no
+ *                         GEOMETRY_IN_CONTRIBUTION), pdfPosition 1 / A and pdfDirection |d . N| / pi (cosine); the estimator Le w / (pdfPosition pdfDirection pdfSelect), w = |d . N|, has
+ *                         the power pi A Le = (8 pi, 4 pi, 2 pi) (light-service.md "Emission estimators"; constant, so held to float rounding, 1e-5 relative), pdfEmission and evalEmission at the
+ *                         sample's own point and direction equal the sample's densities and Le bit for bit.
+ *   EmissionDensity       (Phase 10) the reported emission densities against what is drawn, as LightBound_EmissionDensity does for the bound light: ten equal bins of x, of y, of cos^2 theta
+ *                         (a cosine-weighted direction has P(cos <= c) = c^2) and of the azimuth (chi-square at p = 0.001), and E[h / pdf] = integral of h for h = x^2 (4/3), y^2, (d . N)^2
+ *                         (2 pi / 3) and (d . N) d_x^2 (pi / 4), against mcStats.h.
+ *   EmissionUnavailable   (Phase 10) with no area-light sampler, or an identity that names a light with no emitters, every emission sample is UNAVAILABLE with measure NONE, pdf 0 and a zero Le,
+ *                         and pdfEmission and evalEmission of such a point give no density and a zero Le: no crash, nothing non-finite.
+ *
+ * Red on the Phase 8 tree: the kind is a stub answering UNSUPPORTED (and does not reach the sampler: the service gives it no host). The Phase 10 sections are red on the Phase 9 tree for the
+ * same reason (its emission entry points are stubs, and the service gives them no host).
  */
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 
-#include "boundTestSupport.h"
+#include "emissionTestSupport.h"
 #include "mcStats.h"
 
 using namespace lighttest;
 using namespace lighttest::bound;
+using namespace lighttest::emission;
 
 namespace {
 
@@ -445,11 +461,178 @@ namespace {
         });
     }
 
+    // ---- Phase 10: the emission of the mesh kind ---------------------------------------------------------------------------------------
+
+    constexpr double kPiM = 3.14159265358979323846;
+
+    // the one mesh seam light of a service with the sampler double installed; false when it could not be made
+    struct MeshEmitter {
+            SeamSet seams;
+            int dummy = 0;
+            std::unique_ptr<StandaloneService> s;
+            std::unique_ptr<QuadSampler> quad;
+            bool ok = false;
+            explicit MeshEmitter(uint64_t key, bool installSampler = true) {
+                ok = addMeshLe(seams, &dummy, key);
+                s = std::make_unique<StandaloneService>(seams);
+                quad = std::make_unique<QuadSampler>(kP0, kE1, kE2);
+                if (installSampler)
+                    s->context->setAreaLightSampler(quad.get());
+            }
+    };
+
+    void emittedPower() {
+        MeshEmitter m(811);
+        LT_CHECK(m.ok);
+        const int batches = 32, per = 2048;
+        std::vector<std::vector<double>> est(3, std::vector<double>((size_t)batches, 0.0));
+        long samples = 0, notOk = 0, badMeasure = 0, badFlag = 0, badSelect = 0, offQuad = 0, badDir = 0, wrongSide = 0, badLe = 0, badPdf = 0, badAgree = 0;
+        for (int b = 0; b < batches; ++b) {
+            const Query q = makeQuery(m.s->frame, per, 0x3E5A0000ull + (uint64_t)b, (uint32_t)(b * per));
+            const Asked r = ask(*m.s->service, q);
+            if (!r.allOk) {
+                for (int i = 0; i < per; ++i)
+                    notOk += r.a.status[(size_t)i] != OR_LIGHT_STATUS_OK;
+                continue;
+            }
+            double sum[3] = {0, 0, 0};
+            for (int i = 0; i < per; ++i) {
+                const size_t s = (size_t)i;
+                ++samples;
+                badMeasure += r.a.positionMeasure[s] != OR_LIGHT_MEASURE_AREA || r.a.directionMeasure[s] != OR_LIGHT_MEASURE_SOLID_ANGLE;
+                badFlag += (r.a.flags[s] & OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION) != 0;
+                badSelect += r.a.pdfSelect[s] != 1.0f;
+                const float *o = &r.a.origin[3 * s], *d = &r.a.direction[3 * s];
+                offQuad += o[0] < -1.0001f || o[0] > 1.0001f || o[1] < -1.0001f || o[1] > 1.0001f || std::fabs(o[2] - 2.0f) > 1e-4f;
+                const double dl = std::sqrt((double)d[0] * d[0] + (double)d[1] * d[1] + (double)d[2] * d[2]);
+                badDir += std::fabs(dl - 1.0) > 1e-5;
+                const double c = -(double)d[2]; // d . N, N = -z
+                wrongSide += c < -1e-6;
+                for (int k = 0; k < 3; ++k) {
+                    badLe += bitsOf(r.a.Le[3 * s + (size_t)k]) != bitsOf(kLe[k]);
+                    const double denom = (double)r.a.pdfPosition[s] * (double)r.a.pdfDirection[s] * (double)r.a.pdfSelect[s];
+                    sum[k] += denom > 0.0 ? (double)r.a.Le[3 * s + (size_t)k] * c / denom : 0.0;
+                }
+                badPdf += std::fabs(r.a.pdfPosition[s] - 0.25) > 4.0 * FLT_EPSILON * 0.25 || std::fabs((double)r.a.pdfDirection[s] - c / kPiM) > 8.0 * FLT_EPSILON * (c / kPiM) + 1e-6 / kPiM;
+                bool agree = r.pdfStatus[s] == OR_LIGHT_STATUS_OK && r.evalStatus[s] == OR_LIGHT_STATUS_OK;
+                agree = agree && bitsOf(r.pdfPosition[s]) == bitsOf(r.a.pdfPosition[s]) && bitsOf(r.pdfDirection[s]) == bitsOf(r.a.pdfDirection[s]);
+                agree = agree && r.pdfPm[s] == r.a.positionMeasure[s] && r.pdfDm[s] == r.a.directionMeasure[s];
+                for (int k = 0; k < 3; ++k)
+                    agree = agree && bitsOf(r.evalLe[3 * s + (size_t)k]) == bitsOf(r.a.Le[3 * s + (size_t)k]);
+                badAgree += !agree;
+            }
+            for (int k = 0; k < 3; ++k)
+                est[(size_t)k][(size_t)b] = sum[k] / per;
+        }
+        std::printf("  mesh emission: %ld samples; %ld not OK, %ld wrong measures, %ld with the bound light's flag, %ld with pdfSelect != 1, %ld origins off the quad, %ld directions not unit, %ld on the wrong "
+                    "side, %ld Le != (2, 1, 0.5), %ld pdfs off (1 / A, |cos| / pi), %ld pdfEmission/evalEmission disagreements\n",
+                    samples, notOk, badMeasure, badFlag, badSelect, offQuad, badDir, wrongSide, badLe, badPdf, badAgree);
+        LT_CHECK_INT(samples, (long)batches * per);
+        LT_CHECK_INT(notOk, 0);
+        LT_CHECK_INT(badMeasure, 0);
+        LT_CHECK_INT(badFlag, 0);
+        LT_CHECK_INT(badSelect, 0);
+        LT_CHECK_INT(offQuad, 0);
+        LT_CHECK_INT(badDir, 0);
+        LT_CHECK_INT(wrongSide, 0);
+        LT_CHECK_INT(badLe, 0);
+        LT_CHECK_INT(badPdf, 0);
+        LT_CHECK_INT(badAgree, 0);
+        if (samples == 0)
+            return;
+        // the estimator Le w / (pdfPosition pdfDirection pdfSelect) is constant: pi A Le per channel, held to float rounding
+        for (int k = 0; k < 3; ++k)
+            LT_CHECK_NEAR(est[(size_t)k][0], kPiM * 4.0 * kLe[k], 1e-5 * kPiM * 4.0 * kLe[k]);
+        // (no mcCheck: the estimator is the same number for every sample, so its sigma is rounding)
+    }
+
+    void emissionDensity() {
+        MeshEmitter m(812);
+        LT_CHECK(m.ok);
+        const int batches = 64, per = 4096, bins = 10;
+        std::vector<long> binX((size_t)bins, 0), binY((size_t)bins, 0), binCos2((size_t)bins, 0), binAz((size_t)bins, 0);
+        std::vector<double> eX2((size_t)batches), eY2((size_t)batches), eC2((size_t)batches), eDx2((size_t)batches);
+        long samples = 0, notOk = 0;
+        auto clampBin = [&](double v) { return (size_t)std::min(bins - 1, std::max(0, (int)std::floor(v * bins))); };
+        for (int b = 0; b < batches; ++b) {
+            const Query q = makeQuery(m.s->frame, per, 0xD3510000ull + (uint64_t)b, (uint32_t)(b * per));
+            const openrender::shading::OrEmissionAnswer a = m.s->service->sampleEmission(q.n, q.u.data(), q.time.data(), q.keys.data());
+            double sx = 0, sy = 0, sc = 0, sd = 0;
+            for (int i = 0; i < per; ++i) {
+                const size_t s = (size_t)i;
+                if (a.status[s] != OR_LIGHT_STATUS_OK) {
+                    ++notOk;
+                    continue;
+                }
+                ++samples;
+                const double x = a.origin[3 * s], y = a.origin[3 * s + 1];
+                const double dx = a.direction[3 * s], dy = a.direction[3 * s + 1], c = -(double)a.direction[3 * s + 2];
+                const double pp = a.pdfPosition[s], pd = a.pdfDirection[s];
+                binX[clampBin((x + 1.0) / 2.0)]++;
+                binY[clampBin((y + 1.0) / 2.0)]++;
+                binCos2[clampBin(c * c)]++; // a cosine-weighted direction: P(cos <= c) = c^2
+                binAz[clampBin((std::atan2(dy, dx) + kPiM) / (2.0 * kPiM))]++;
+                sx += x * x / pp;
+                sy += y * y / pp;
+                sc += c * c / pd;
+                sd += c * dx * dx / pd;
+            }
+            eX2[(size_t)b] = sx / per;
+            eY2[(size_t)b] = sy / per;
+            eC2[(size_t)b] = sc / per;
+            eDx2[(size_t)b] = sd / per;
+        }
+        std::printf("  mesh emission density: %ld samples, %ld not OK\n", samples, notOk);
+        LT_CHECK_INT(samples, (long)batches * per);
+        LT_CHECK_INT(notOk, 0);
+        if (samples == 0)
+            return;
+        const std::pair<const char *, const std::vector<long> *> hist[] = {{"x in ten equal bins", &binX}, {"y in ten equal bins", &binY}, {"cos^2 theta in ten equal bins (cosine-weighted)", &binCos2},
+                                                                           {"the azimuth about the normal in ten equal bins", &binAz}};
+        for (const auto &h : hist) {
+            double stat = 0;
+            const double expected = (double)samples / bins;
+            for (long c : *h.second)
+                stat += ((double)c - expected) * ((double)c - expected) / expected;
+            std::printf("  DRAWN %s: chi-square %.2f (critical %.2f at p = 0.001)\n", h.first, stat, chiSquareCritical(bins - 1));
+            LT_CHECK(stat < chiSquareCritical(bins - 1));
+        }
+        mcCheck(__FILE__, __LINE__, "mesh emission: E[x^2 / pdfPosition] = 4/3", batches, [&](int b) { return eX2[(size_t)b]; }, 4.0 / 3.0);
+        mcCheck(__FILE__, __LINE__, "mesh emission: E[y^2 / pdfPosition] = 4/3", batches, [&](int b) { return eY2[(size_t)b]; }, 4.0 / 3.0);
+        mcCheck(__FILE__, __LINE__, "mesh emission: E[(d . N)^2 / pdfDirection] = 2 pi / 3", batches, [&](int b) { return eC2[(size_t)b]; }, 2.0 * kPiM / 3.0);
+        mcCheck(__FILE__, __LINE__, "mesh emission: E[(d . N) d_x^2 / pdfDirection] = pi / 4", batches, [&](int b) { return eDx2[(size_t)b]; }, kPiM / 4.0);
+    }
+
+    // no area-light sampler, or an identity that names a light with no emitters: UNAVAILABLE at every sample, nothing sampled, nothing non-finite
+    void emissionUnavailable(bool withEmptySampler) {
+        MeshEmitter m(withEmptySampler ? 814 : 813, false);
+        LT_CHECK(m.ok);
+        EmptySampler empty;
+        if (withEmptySampler)
+            m.s->context->setAreaLightSampler(&empty);
+        const int n = 256;
+        const Query q = makeQuery(m.s->frame, n, 0xE0A41100ull);
+        const Asked r = ask(*m.s->service, q);
+        long unavailable = 0, badFields = 0;
+        for (int i = 0; i < n; ++i) {
+            const size_t s = (size_t)i;
+            unavailable += r.a.status[s] == OR_LIGHT_STATUS_UNAVAILABLE;
+            badFields += r.a.positionMeasure[s] != OR_LIGHT_MEASURE_NONE || r.a.directionMeasure[s] != OR_LIGHT_MEASURE_NONE || r.a.pdfPosition[s] != 0.0f || r.a.pdfDirection[s] != 0.0f;
+            for (int k = 0; k < 3; ++k)
+                badFields += r.a.Le[3 * s + (size_t)k] != 0.0f || !std::isfinite(r.a.origin[3 * s + (size_t)k]) || !std::isfinite(r.a.direction[3 * s + (size_t)k]);
+        }
+        std::printf("  mesh emission with %s: %ld of %d samples UNAVAILABLE, %ld fields that are not the zeros of no sample\n", withEmptySampler ? "a light with no emitters" : "no sampler", unavailable, n,
+                    badFields);
+        LT_CHECK_INT(unavailable, n);
+        LT_CHECK_INT(badFields, 0);
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: test_kind_mesh <SolidAngleConversion|DensityAgainstDraws|PdfAgreement|NoSampler|NoEmitters|AreaProportional|DensityOnScene>\n");
+        std::fprintf(stderr, "usage: test_kind_mesh <SolidAngleConversion|DensityAgainstDraws|PdfAgreement|NoSampler|NoEmitters|AreaProportional|DensityOnScene|EmittedPower|EmissionDensity|"
+                             "EmissionNoSampler|EmissionNoEmitters>\n");
         return 2;
     }
     const std::string section = argv[1];
@@ -467,6 +650,14 @@ int main(int argc, char **argv) {
         areaProportional();
     else if (section == "DensityOnScene")
         densityOnScene();
+    else if (section == "EmittedPower")
+        emittedPower();
+    else if (section == "EmissionDensity")
+        emissionDensity();
+    else if (section == "EmissionNoSampler")
+        emissionUnavailable(false);
+    else if (section == "EmissionNoEmitters")
+        emissionUnavailable(true);
     else
         return 2;
     return LT_RESULT(("LightKind_Mesh_" + section).c_str());

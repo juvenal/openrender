@@ -89,6 +89,13 @@ namespace openrender::shading {
             uint8_t *positionMeasure, *directionMeasure, *status;
     };
 
+    // One light of the emission set (light-service.md "Emission set"): the handle sampleEmission returns, the kind and the kind's instance
+    struct EmissionLight {
+            OrLightHandle handle;
+            const OrLightKindTable *kind;
+            OrLightInstance *instance;
+    };
+
     class CLightService {
         public:
             explicit CLightService(CShadingContext &owner) : owner_(owner) {}
@@ -135,6 +142,8 @@ namespace openrender::shading {
             std::map<const CShaderInstance *, OrLightInstance *> classicWrappers_, boundWrappers_;
             OrLightInstance *classicWrapper(CShaderInstance *light);
             OrLightInstance *boundWrapper(CShaderInstance *light);
+            std::vector<EmissionLight> emissionLights(const LightFrame *frame);
+            bool emissionOf(const LightFrame *frame, const OrLightHandle &h, const OrLightKindTable **kind, OrLightInstance **instance);
             OrLightHost *hostOf(); // the calling thread's shading context, as the host the built-in kinds cast back (lightAbi.h)
             OrDirectAnswer classicAnswer(const OrLightRefBatch &ref, const EligibleLight &light);
     };

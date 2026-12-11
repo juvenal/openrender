@@ -30,8 +30,10 @@
 #include "libshader/shading/shader.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shading.h"
+#include "lightFrame.h"
 #include "lightKindSupport.h"
 #include "lightRegistry.h"
+#include "lightSampling.h"
 
 namespace openrender::shading {
 
@@ -295,8 +297,174 @@ namespace openrender::shading {
             }
         }
 
+        // ---- the emission of a bound light (Phase 10, contracts/classic-adapter.md "Emission") -----------------------------------------------------------------------------------
+        // The position is drawn by area over the emitters, from the photon-site stream of the sample's key (spec 057, FR-019: substream(root, lightKey, kAreaLightPhotonSite, 0, 0, 1)); the
+        // direction is uniform on the hemisphere about the emitter's normal, from u[2], u[3]; Le is the shader's Cl with the receiver at unit distance (serviceEmitBoundLight), which carries
+        // the emitter cosine. u[0], u[1] are not read: the position is the sample key's.
+
+        // The density of the direction, one expression shared by the sample and pdfEmission (rule 2): 1 / (2 pi) on the emitter's side of its normal, 0 off it
+        float boundDirectionPdf(const float *dir, const float *N) {
+            double c = 0.0, nl = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                c += (double)dir[k] * N[k];
+                nl += (double)N[k] * N[k];
+            }
+            return (nl > 0.0 && c > 0.0) ? (float)(1.0 / (2.0 * 3.14159265358979323846)) : 0.0f;
+        }
+
+        // the context, the sampler's information and the frame, or false (UNAVAILABLE)
+        bool boundEmitter(OrLightHost *host, BoundAreaInstance *b, CShadingContext **ctxOut, openrender::shading::AreaLightInfo *info, const openrender::shading::LightFrame **frame) {
+            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
+            if (ctx == nullptr || b == nullptr || b->shader == nullptr || ctx->areaLightSampler() == nullptr || ctx->lightFrame() == nullptr)
+                return false;
+            *info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
+            if (!info->bound || !(info->totalArea > 0.0))
+                return false;
+            *ctxOut = ctx;
+            *frame = ctx->lightFrame();
+            return true;
+        }
+
+        void clearEmission(OrEmissionSamples *out, int i, uint8_t status) {
+            out->status[i] = status;
+            out->positionMeasure[i] = OR_LIGHT_MEASURE_NONE;
+            out->directionMeasure[i] = OR_LIGHT_MEASURE_NONE;
+            out->flags[i] = 0;
+            for (int k = 0; k < 3; ++k)
+                out->origin[3 * i + k] = out->direction[3 * i + k] = out->Le[3 * i + k] = 0.0f;
+            out->pdfPosition[i] = out->pdfDirection[i] = 0.0f;
+            std::memset(&out->point[i], 0, sizeof(OrLightPoint));
+        }
+
+        void boundSampleEmission(OrLightInstance *instance, OrLightHost *host, int n, const float *u, const float *time, const uint64_t *keys, OrEmissionSamples *out) {
+            for (int i = 0; i < n; ++i)
+                clearEmission(out, i, OR_LIGHT_STATUS_UNAVAILABLE);
+            CShadingContext *ctx = nullptr;
+            openrender::shading::AreaLightInfo info;
+            const openrender::shading::LightFrame *frame = nullptr;
+            BoundAreaInstance *b = asBound(instance);
+            if (n <= 0 || !boundEmitter(host, b, &ctx, &info, &frame))
+                return;
+            namespace smp = openrender::sampling;
+            const size_t c = (size_t)n;
+            // the emitter points: one pair per sample from the photon site of its key
+            const uint64_t lightKey = CShadingContext::boundLightKey(b->shader);
+            std::vector<float> u1(c), u2(c), P(3 * c), N(3 * c), Ng(3 * c), dPdu(3 * c), dPdv(3 * c), U(c), V(c), S(c), T(c), pdfA(c, 0.0f);
+            std::vector<float *> table((size_t)VARIABLE_CONSTANTWIDTH + 1, nullptr);
+            table[VARIABLE_P] = P.data();
+            table[VARIABLE_N] = N.data();
+            table[VARIABLE_NG] = Ng.data();
+            table[VARIABLE_DPDU] = dPdu.data();
+            table[VARIABLE_DPDV] = dPdv.data();
+            table[VARIABLE_U] = U.data();
+            table[VARIABLE_V] = V.data();
+            table[VARIABLE_S] = S.data();
+            table[VARIABLE_T] = T.data();
+            for (size_t i = 0; i < c; ++i) {
+                smp::SampleKey root;
+                root.full = root.path = keys[i];
+                root.pixelSampleIndex = -1;
+                root.kind = static_cast<uint8_t>(smp::SampleKind::Cell);
+                const smp::Sample2D d = smp::get2D(ctx->samplingConfig().backend, smp::substream(root, lightKey, smp::kAreaLightPhotonSite, 0, 0, 1), 0, 0);
+                u1[i] = d.u;
+                u2[i] = d.v;
+            }
+            ctx->areaLightSampler()->sampleEmitters(*ctx, b->shader, n, u1.data(), u2.data(), time, table.data(), pdfA.data());
+            // the directions, uniform on the hemisphere about each point's normal
+            std::vector<OrLightPoint> pts(c);
+            std::vector<float> dir(3 * c, 0.0f), Cl(3 * c, 0.0f);
+            std::vector<uint8_t> kept(c, 0);
+            std::memset(pts.data(), 0, c * sizeof(OrLightPoint));
+            for (size_t i = 0; i < c; ++i) {
+                for (int k = 0; k < 3; ++k) {
+                    pts[i].P[k] = P[3 * i + (size_t)k];
+                    pts[i].N[k] = N[3 * i + (size_t)k];
+                    pts[i].Ng[k] = Ng[3 * i + (size_t)k];
+                    pts[i].dPdu[k] = dPdu[3 * i + (size_t)k];
+                    pts[i].dPdv[k] = dPdv[3 * i + (size_t)k];
+                }
+                pts[i].u = U[i];
+                pts[i].v = V[i];
+                pts[i].s = S[i];
+                pts[i].t = T[i];
+                double nn[3] = {pts[i].N[0], pts[i].N[1], pts[i].N[2]};
+                const double nl = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                if (!(pdfA[i] > 0.0f) || !(nl > 0.0))
+                    continue;
+                for (int k = 0; k < 3; ++k)
+                    nn[k] /= nl;
+                double w[3];
+                openrender::shading::lightmath::uniformHemisphere(nn, (double)u[4 * i + 2], (double)u[4 * i + 3], w);
+                for (int k = 0; k < 3; ++k)
+                    dir[3 * i + (size_t)k] = (float)w[k];
+            }
+            if (!ctx->serviceEmitBoundLight(b->shader, *frame, n, pts.data(), dir.data(), time, keys, Cl.data(), kept.data()))
+                return; // the shader could not run (no frame attributes, no services, the illumination hook): UNAVAILABLE
+            const float pdfPosition = (float)(1.0 / info.totalArea);
+            for (size_t i = 0; i < c; ++i) {
+                const bool sample = pdfA[i] > 0.0f && kept[i] != 0;
+                if (!sample) {
+                    clearEmission(out, (int)i, OR_LIGHT_STATUS_NO_SAMPLE); // no emitter point here, or the run left no entry at it
+                    continue;
+                }
+                out->status[i] = OR_LIGHT_STATUS_OK;
+                out->positionMeasure[i] = OR_LIGHT_MEASURE_AREA;
+                out->directionMeasure[i] = OR_LIGHT_MEASURE_SOLID_ANGLE;
+                out->flags[i] = OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION;
+                for (int k = 0; k < 3; ++k) {
+                    out->origin[3 * i + (size_t)k] = pts[i].P[k];
+                    out->direction[3 * i + (size_t)k] = dir[3 * i + (size_t)k];
+                    out->Le[3 * i + (size_t)k] = Cl[3 * i + (size_t)k];
+                }
+                out->pdfPosition[i] = pdfPosition;
+                out->pdfDirection[i] = boundDirectionPdf(&dir[3 * i], pts[i].N);
+                out->point[i] = pts[i];
+            }
+        }
+
+        void boundPdfEmission(OrLightInstance *instance, OrLightHost *host, int n, const OrLightPoint *points, const float *dir, float *pdfPosition, float *pdfDirection, uint8_t *status) {
+            CShadingContext *ctx = nullptr;
+            openrender::shading::AreaLightInfo info;
+            const openrender::shading::LightFrame *frame = nullptr;
+            const bool have = boundEmitter(host, asBound(instance), &ctx, &info, &frame);
+            for (int i = 0; i < n; ++i) {
+                pdfPosition[i] = pdfDirection[i] = 0.0f;
+                if (!have) {
+                    status[i] = OR_LIGHT_STATUS_UNAVAILABLE;
+                    continue;
+                }
+                const float pd = boundDirectionPdf(dir + 3 * i, points[i].N);
+                if (!(pd > 0.0f)) {
+                    status[i] = OR_LIGHT_STATUS_NO_SAMPLE; // off the emitter's side: nothing is emitted that way
+                    continue;
+                }
+                status[i] = OR_LIGHT_STATUS_OK;
+                pdfPosition[i] = (float)(1.0 / info.totalArea);
+                pdfDirection[i] = pd;
+            }
+        }
+
+        void boundEvalEmission(OrLightInstance *instance, OrLightHost *host, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le,
+                               uint8_t *status) {
+            CShadingContext *ctx = nullptr;
+            openrender::shading::AreaLightInfo info;
+            const openrender::shading::LightFrame *frame = nullptr;
+            BoundAreaInstance *b = asBound(instance);
+            for (int i = 0; i < n; ++i) {
+                status[i] = OR_LIGHT_STATUS_UNAVAILABLE;
+                Le[3 * i] = Le[3 * i + 1] = Le[3 * i + 2] = 0.0f;
+            }
+            if (n <= 0 || !boundEmitter(host, b, &ctx, &info, &frame))
+                return;
+            std::vector<uint8_t> kept((size_t)n, 0);
+            if (!ctx->serviceEmitBoundLight(b->shader, *frame, n, points, dir, time, keys, Le, kept.data()))
+                return;
+            for (int i = 0; i < n; ++i)
+                status[i] = kept[(size_t)i] != 0 ? OR_LIGHT_STATUS_OK : OR_LIGHT_STATUS_NO_SAMPLE;
+        }
+
         const OrLightKindTable kBoundArea = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "boundarea", nullptr, 0, createBoundArea, openrender::shading::lightkind::destroyInstance, boundPrepare,
-                                             boundClassify, boundSampleDirect, boundPdfDirect, Unsupported::sampleEmission, Unsupported::pdfEmission, Unsupported::evalEmission};
+                                             boundClassify, boundSampleDirect, boundPdfDirect, boundSampleEmission, boundPdfEmission, boundEvalEmission};
         OR_LIGHT_STUB_TABLE(kRsl2, "rsl2", createRsl2, NotWired);
 
         // every emission entry of a classic light is UNSUPPORTED (FR-016, US4-3): the stubs' emission entries

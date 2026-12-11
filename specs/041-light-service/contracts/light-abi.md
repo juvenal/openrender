@@ -157,7 +157,7 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | `boundarea` | `shader` (handle), `info` (the `AreaLightInfo`) | the bound light (classic-adapter.md) |
 | `rsl2` | none | `create` reports `CODE_INCAPABLE` "RSL 2.0 plausible lights are not available in this build (spec 047)" and returns null |
 
-Since tasks.md Phase 3 every built-in has its `create` (the parameters above are checked: an unknown name is `CODE_BADTOKEN`, a wrong type or count `CODE_RANGE`, each one diagnostic and a null return) and every query entry set. The queries of every kind except `rsl2` are stubs answering `OR_LIGHT_STATUS_UNSUPPORTED` until their phase (4: the six analytic kinds, 8: `classic`, 9: `mesh` and `boundarea`); the `rsl2` queries answer `OR_LIGHT_STATUS_NOT_WIRED`. The stubs and the shared parameter check are `lightKindSupport.h`.
+Since tasks.md Phase 3 every built-in has its `create` (the parameters above are checked: an unknown name is `CODE_BADTOKEN`, a wrong type or count `CODE_RANGE`, each one diagnostic and a null return) and every query entry set. The queries of every kind except `rsl2` are stubs answering `OR_LIGHT_STATUS_UNSUPPORTED` until their phase (4: the six analytic kinds, 8: `classic`, 9: `mesh` and `boundarea`); the `rsl2` queries answer `OR_LIGHT_STATUS_NOT_WIRED`. Since Phase 10 the emission entries of `boundarea` and `mesh` are real too (classic-adapter.md "Emission"); `classic` emission stays `UNSUPPORTED`. The stubs and the shared parameter check are `lightKindSupport.h`.
 
 Emission conventions (pinned by `LightKind_*_EmittedPower`):
 - `rect` and `sphere` sample the position uniformly by area (`pdfPosition = 1/A`) and the direction by cosine about the emitter's normal: one-sided `pdfDirection = |d.N|/pi`;

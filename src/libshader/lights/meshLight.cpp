@@ -26,6 +26,7 @@
 #include "libshader/shading/shading.h"
 #include "lightKindSupport.h"
 #include "lightRegistry.h"
+#include "lightSampling.h"
 
 namespace openrender::shading {
 
@@ -203,9 +204,137 @@ namespace openrender::shading {
             }
         }
 
-        // emission is Phase 10: UNSUPPORTED until then
+        // ---- emission (Phase 10): the kind emits from the emitters of its bound light, one-sided, cosine-weighted about the emitter's normal ------------------------------------------
+        // pdfPosition = 1 / totalArea, pdfDirection = |d . N| / pi (one expression, shared by the sample and pdfEmission), Le = intensity x lightcolor on the side the normal faces (no cosine
+        // inside it: the estimator is Le w / (pdfPosition pdfDirection) with w = |d . N|); UNAVAILABLE with no sampler or no emitting area, as the direct queries
+
+        double meshCosine(const float *dir, const float *N) {
+            double c = 0.0, nl = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                c += (double)dir[k] * N[k];
+                nl += (double)N[k] * N[k];
+            }
+            return nl > 0.0 ? c / std::sqrt(nl) : 0.0;
+        }
+
+        float meshDirectionPdf(const float *dir, const float *N) {
+            const double c = meshCosine(dir, N);
+            return c > 0.0 ? (float)(c / 3.14159265358979323846) : 0.0f;
+        }
+
+        void clearMeshEmission(OrEmissionSamples *out, int i, uint8_t status) {
+            out->status[i] = status;
+            out->positionMeasure[i] = OR_LIGHT_MEASURE_NONE;
+            out->directionMeasure[i] = OR_LIGHT_MEASURE_NONE;
+            out->flags[i] = 0;
+            for (int k = 0; k < 3; ++k)
+                out->origin[3 * i + k] = out->direction[3 * i + k] = out->Le[3 * i + k] = 0.0f;
+            out->pdfPosition[i] = out->pdfDirection[i] = 0.0f;
+            std::memset(&out->point[i], 0, sizeof(OrLightPoint));
+        }
+
+        void meshSampleEmission(OrLightInstance *instance, OrLightHost *host, int n, const float *u, const float *time, const uint64_t *, OrEmissionSamples *out) {
+            for (int i = 0; i < n; ++i)
+                clearMeshEmission(out, i, OR_LIGHT_STATUS_UNAVAILABLE);
+            MeshInstance *m = asMesh(instance);
+            CShadingContext *ctx = nullptr;
+            double totalArea = 0.0;
+            if (n <= 0 || !emitterArea(host, m, &ctx, &totalArea))
+                return;
+            const size_t c = (size_t)n;
+            std::vector<float> P(3 * c), N(3 * c), Ng(3 * c), dPdu(3 * c), dPdv(3 * c), U(c), V(c), S(c), T(c), u1(c), u2(c), pdfA(c, 0.0f);
+            std::vector<float *> table((size_t)VARIABLE_CONSTANTWIDTH + 1, nullptr);
+            table[VARIABLE_P] = P.data();
+            table[VARIABLE_N] = N.data();
+            table[VARIABLE_NG] = Ng.data();
+            table[VARIABLE_DPDU] = dPdu.data();
+            table[VARIABLE_DPDV] = dPdv.data();
+            table[VARIABLE_U] = U.data();
+            table[VARIABLE_V] = V.data();
+            table[VARIABLE_S] = S.data();
+            table[VARIABLE_T] = T.data();
+            for (size_t i = 0; i < c; ++i) {
+                u1[i] = u[4 * i];
+                u2[i] = u[4 * i + 1];
+            }
+            ctx->areaLightSampler()->sampleEmitters(*ctx, m->emitters, n, u1.data(), u2.data(), time, table.data(), pdfA.data());
+            const float pdfPosition = (float)(1.0 / totalArea);
+            for (size_t i = 0; i < c; ++i) {
+                double nn[3] = {N[3 * i], N[3 * i + 1], N[3 * i + 2]};
+                const double nl = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                if (!(pdfA[i] > 0.0f) || !(nl > 0.0)) {
+                    clearMeshEmission(out, (int)i, OR_LIGHT_STATUS_NO_SAMPLE);
+                    continue;
+                }
+                for (int k = 0; k < 3; ++k)
+                    nn[k] /= nl;
+                double w[3];
+                openrender::shading::lightmath::cosineHemisphere(nn, (double)u[4 * i + 2], (double)u[4 * i + 3], w);
+                out->status[i] = OR_LIGHT_STATUS_OK;
+                out->positionMeasure[i] = OR_LIGHT_MEASURE_AREA;
+                out->directionMeasure[i] = OR_LIGHT_MEASURE_SOLID_ANGLE;
+                out->flags[i] = 0;
+                OrLightPoint &pt = out->point[i];
+                std::memset(&pt, 0, sizeof(pt));
+                for (int k = 0; k < 3; ++k) {
+                    out->direction[3 * i + (size_t)k] = (float)w[k];
+                    out->origin[3 * i + (size_t)k] = P[3 * i + (size_t)k];
+                    out->Le[3 * i + (size_t)k] = m->intensity * m->lightcolor[k];
+                    pt.P[k] = P[3 * i + (size_t)k];
+                    pt.N[k] = N[3 * i + (size_t)k];
+                    pt.Ng[k] = Ng[3 * i + (size_t)k];
+                    pt.dPdu[k] = dPdu[3 * i + (size_t)k];
+                    pt.dPdv[k] = dPdv[3 * i + (size_t)k];
+                }
+                pt.u = U[i];
+                pt.v = V[i];
+                pt.s = S[i];
+                pt.t = T[i];
+                out->pdfPosition[i] = pdfPosition;
+                out->pdfDirection[i] = meshDirectionPdf(&out->direction[3 * i], pt.N);
+            }
+        }
+
+        void meshPdfEmission(OrLightInstance *instance, OrLightHost *host, int n, const OrLightPoint *points, const float *dir, float *pdfPosition, float *pdfDirection, uint8_t *status) {
+            CShadingContext *ctx = nullptr;
+            double totalArea = 0.0;
+            const bool have = emitterArea(host, asMesh(instance), &ctx, &totalArea);
+            for (int i = 0; i < n; ++i) {
+                pdfPosition[i] = pdfDirection[i] = 0.0f;
+                if (!have) {
+                    status[i] = OR_LIGHT_STATUS_UNAVAILABLE;
+                    continue;
+                }
+                const float pd = meshDirectionPdf(dir + 3 * i, points[i].N);
+                status[i] = pd > 0.0f ? OR_LIGHT_STATUS_OK : OR_LIGHT_STATUS_NO_SAMPLE; // behind the emitter, in its plane: nothing is emitted that way
+                if (pd > 0.0f) {
+                    pdfPosition[i] = (float)(1.0 / totalArea);
+                    pdfDirection[i] = pd;
+                }
+            }
+        }
+
+        void meshEvalEmission(OrLightInstance *instance, OrLightHost *host, int n, const OrLightPoint *points, const float *dir, const float *, const uint64_t *, float *Le, uint8_t *status) {
+            MeshInstance *m = asMesh(instance);
+            CShadingContext *ctx = nullptr;
+            double totalArea = 0.0;
+            const bool have = emitterArea(host, m, &ctx, &totalArea);
+            for (int i = 0; i < n; ++i) {
+                for (int k = 0; k < 3; ++k)
+                    Le[3 * i + k] = 0.0f;
+                if (!have) {
+                    status[i] = OR_LIGHT_STATUS_UNAVAILABLE;
+                    continue;
+                }
+                status[i] = OR_LIGHT_STATUS_OK;
+                if (meshCosine(dir + 3 * i, points[i].N) > 0.0)
+                    for (int k = 0; k < 3; ++k)
+                        Le[3 * i + k] = m->intensity * m->lightcolor[k];
+            }
+        }
+
         const OrLightKindTable kMesh = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "mesh", nullptr, 0, createMesh, openrender::shading::lightkind::destroyInstance, meshPrepare, meshClassify,
-                                        meshSampleDirect, meshPdfDirect, Unsupported::sampleEmission, Unsupported::pdfEmission, Unsupported::evalEmission};
+                                        meshSampleDirect, meshPdfDirect, meshSampleEmission, meshPdfEmission, meshEvalEmission};
 
     } // namespace
 

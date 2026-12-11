@@ -163,4 +163,12 @@ namespace openrender::shading::lightmath {
             w[i] = l[0] * t[i] + l[1] * b[i] + l[2] * n[i];
     }
 
+    void uniformHemisphere(const double n[3], double u1, double u2, double w[3]) {
+        double t[3], b[3];
+        bsdf::orthonormalBasis(n, t, b);
+        const double z = u1, r = std::sqrt(std::max(0.0, 1.0 - z * z)), phi = 2.0 * kPi * u2;
+        for (int i = 0; i < 3; ++i)
+            w[i] = r * std::cos(phi) * t[i] + r * std::sin(phi) * b[i] + z * n[i];
+    }
+
 } // namespace openrender::shading::lightmath

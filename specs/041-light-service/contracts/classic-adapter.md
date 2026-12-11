@@ -123,8 +123,11 @@ across formats) and the format's own precision.
   The light's own `time` GLOBAL (a shader that reads `time`) is the state's, unchanged: the globals of the receiver are not the batch's inputs.
 - **`serviceSampleBoundLight(light, info, ref, u1, u2)`** is one iteration of `iterateBoundAreaLight`'s loop with the caller's draws (`iterateBoundAreaLight` is not edited): the context's
   `IAreaLightSampler` draws the emitter points at `ref.time`, the light runs once, 0-D, over a composite table of the receiver's globals with the nine light-surface globals replaced,
-  the moving defaults are refreshed at `ref.time`, and the first entry the light pushed gives `Cl` and `Ol` (a construct that pushed nothing, or a point the light's own cone culled, or a
-  point the sampler could not draw, is a culled point). No `V / (n pdfA)` and no probe. The `boundarea` kind's `sampleDirect` fills `measure AREA`, `pdf (float)(1 / totalArea)` (one
+  the moving defaults are refreshed at `ref.time`, and **every entry the light pushed** is read, as `iterateBoundAreaLight` keeps and sums every one: the sample's `Cl` is the SUM of the
+  `Cl` of the entries whose tag is 0 at the point (a light with two `illuminate` constructs gives both), a point is a sample when ANY entry keeps it (a point the first construct's cone
+  culls and the second keeps is a sample with the second's `Cl` and `Ol`), and its `Ol` is the **first executed** such entry's: `illuminance` walks the light list newest first, so the last entry a surface processes, and the `Ol` it sees after the loop (gotcha 48), is the first construct executed (measured by 052 against the engine). The category and the direction stay
+  the emitter point's. A light that pushed no entry, a point every entry culled and a point the sampler could not draw are culled points. No `V / (n pdfA)` and no probe. Pinned by
+  `LightBound_TwoConstructs` (`lt_bound_two`: two constructs that together equal `arealight`, the first inside a narrower cone, the second over the hemisphere and 0 inside that cone). The `boundarea` kind's `sampleDirect` fills `measure AREA`, `pdf (float)(1 / totalArea)` (one
   expression for the sample and `pdfDirect`), `flags GEOMETRY_IN_CONTRIBUTION`, `wi` and `distance` toward the emitter point, and the point's nine globals; a culled point is NO_SAMPLE.
 - **Who is eligible.** A light made by `AreaLightSource` is `boundarea`, class AREA, in the list, unless the receiver is among its own emitters (`receiver->areaLight == light`), the controls
   resolve to `off` or to no samples (`resolveAreaLightControls`, as `iterateBoundAreaLight` resolves them), or the light has no emitting area: those are not listed at all. Spec 057's
@@ -181,19 +184,30 @@ BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light
    `V / (n pdfA)` is applied, and no probe is traced.
 5. `restoreLightRun(scope)`.
 
-**Emission** (FR-019):
-- `sampleEmission`: the position through `sampleEmitters` (`pdfPosition = 1/totalArea`), the direction uniform on the hemisphere about
-  the emitter's `N` (`pdfDirection = 1/(2π)`, the photon pass's choice), and `Le` = the shader's `Cl` with the receiver at
-  `Ps = P + direction` (unit distance), run in a 0-D state of its own (below) (`GEOMETRY_IN_CONTRIBUTION`).
-- `pdfEmission` and `evalEmission` take the caller's `OrLightPoint` (the nine globals the sample returned, or a hit's) and recompute
-  the same quantities without sampling.
+**Emission** (FR-019; Phase 10 decisions, 2026-12-11):
+- `sampleEmission`: the position through `sampleEmitters` with the draws of the photon-site stream of the sample's key, `substream(root, lightKey, kAreaLightPhotonSite, 0, 0, 1)` (spec 057's
+  keying, `lightKey = CShadingContext::boundLightKey(shader)`), so `u[0]` and `u[1]` are NOT read for a bound light (`pdfPosition = (float)(1 / totalArea)`); the direction uniform on the hemisphere
+  about the emitter's `N` from `u[2]` and `u[3]` (`pdfDirection = 1/(2π)` on the emitter's side of `N`, 0 off it: one function shared by the sample and `pdfEmission`); and `Le` = the shader's
+  `Cl` with the receiver at `Ps = P + direction` (unit distance), the SUM over the entries that keep the point, as the direct sample (`GEOMETRY_IN_CONTRIBUTION`). A sample is a sample when
+  the sampler drew a point and any entry kept it; otherwise `NO_SAMPLE` (a run that pushes no entry gives `NO_SAMPLE` at every sample). `UNAVAILABLE` only for what the member below lists, and
+  for a frame that has lights of its own but a context with no area-light sampler (the service cannot say which of them is bound).
+- `pdfEmission` and `evalEmission` take the caller's `OrLightPoint` (the nine globals the sample returned, or a hit's) and recompute the same quantities without sampling; `evalEmission`
+  runs the shader at the caller's point, direction, `time` and key, so it equals the sample's `Le` bit for bit. A direction off the emitter's side has no emission density (`NO_SAMPLE`).
+- A sample's answer depends on its key, its four draws and its time alone: not on the other samples of the query, on its place in a chunk of `maxGridSize()` samples, or on the current state.
+  `LightBound_EmissionOutsideShading` asks samples at the ends and across the boundary of a chunk alone and in the batch.
+- **The emission set** (`CLightService::emissionLights`): the frame's own lights that `AreaLightSource` bound, with an emitting area and controls that are not `off` (the photon pass's rule),
+  in frame order, then the seam lights; `pdfSelect = 1/m_e`. A classic light is never in it and a classic handle answers `UNSUPPORTED`. Handles returned by `sampleEmission` are the only
+  ones `pdfEmission` and `evalEmission` take (a frame light's index is its place in `LightFrame::lights`, a seam light's is `numLights + i`); they are not the handles of `eligibleLights`.
+- **The `mesh` kind** emits from the emitters of its bound light: position by area (`1/totalArea`, `u[0]`, `u[1]`), direction cosine-weighted about the emitter's normal (`|d . N| / π`,
+  `u[2]`, `u[3]`), `Le = intensity x lightcolor` on the side the normal faces (no cosine inside it, no `GEOMETRY_IN_CONTRIBUTION`), so the power is `π totalArea Le`; with no sampler or no emitting
+  area every emission query answers `UNAVAILABLE`.
 
 **The state an emission run uses.** Inside a shading call or outside, the one entry is:
 
 ```cpp
 // shading.h: a PUBLIC MEMBER of CShadingContext: Cl (3 floats per sample) of `light` at points[i] toward dir[i], the receiver at unit distance
 bool CShadingContext::serviceEmitBoundLight(CShaderInstance *light, const LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time,
-                           const uint64_t *keys, float *Cl);
+                           const uint64_t *keys, float *Cl, uint8_t *kept = nullptr);   // kept[i] = 1 when any entry keeps sample i (Cl[i] is their sum)
 ```
 
 1. A guard, `EmissionStateScope`, saves `currentShadingState`, `inShadow` and the draw cursor, takes a state off the free list (or
@@ -217,7 +231,7 @@ bool CShadingContext::serviceEmitBoundLight(CShaderInstance *light, const LightF
    - the state is the photon pass's in the points it also fixes (`SHADING_0D`, no lights, `Ns` 0), as `photon.cpp:170-236` sets its own.
 3. `prepare`, `refreshMovingDefaults`, `illuminate`; `Cl` is read from the entry the run pushed and copied out.
 
-It answers `UNAVAILABLE` only when there is no `LightFrame`, no area-light sampler, no shading state can be created (no services), or
+The point key of sample i is `keys[i]` alone (a subpath root), never its place in the chunk. It answers `UNAVAILABLE` (returns false) only when there is no `LightFrame` (no `worldAttributes`), no area-light sampler, no shading state can be created (no services), or
 the illumination hook is on (a photon pass, where the light constructs call the hook and push no entry).
 
 **#294 (FR-019).** Only the service's entries call `refreshMovingDefaults`. `iterateBoundAreaLight`, `callAmbient`, `prepareAmbient`

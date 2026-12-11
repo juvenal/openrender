@@ -324,6 +324,33 @@ def scene_bound_disk():
                        BOUND_DISK_BLOCK, '  Attribute "arealight" "int samples" [1024]\n')
 
 
+def scene_bound_two():
+    return bound_scene("lt-bound-two", "LightBound_TwoConstructs: the quad probe under lt_bound_two (two illuminate constructs that together equal arealight: the first inside a cone of 0.6 radians about the emitter's normal, the second over the hemisphere and 0 inside the cone; intensity 10); 1024 samples of iterateBoundAreaLight for the reference",
+                       BOUND_QUAD_BLOCK.replace('"arealight"', '"lt_bound_two"'), '  Attribute "arealight" "int samples" [1024]\n')
+
+
+def scene_bound_random():
+    return bound_scene("lt-bound-random", "LightBound_EmissionOutsideShading: the quad probe under lt_random_bound (a bound light whose Cl calls random()); the emission queries of the test double hider and of the harness consumer use it",
+                       BOUND_QUAD_BLOCK.replace('"arealight"', '"lt_random_bound"'))
+
+
+def scene_bound_cull():
+    return bound_scene("lt-bound-cull", "LightBound_EmissionGuard: the quad probe under lt_cull_all (a bound light whose only construct culls every point: an emission run that leaves no entry)",
+                       BOUND_QUAD_BLOCK.replace('"arealight"', '"lt_cull_all"'))
+
+
+def scene_bound_select():
+    head = header("lt-bound-select", "LightBound_EmissionSelection: two bound lights of different areas (the quad probe's, 4, and a 1 x 1 quad at x = -3, area 1) and a classic pointlight over the diffuse receiver; a seam point light is added by the test")
+    body = ('Projection "orthographic"\nClipping 0.1 100\nWorldBegin\n'
+            "  AttributeBegin\n" + "".join("    " + l + "\n" for l in BOUND_QUAD_BLOCK.splitlines()) + "  AttributeEnd\n"
+            "  AttributeBegin\n"
+            '    AreaLightSource "arealight" 2 "float intensity" [10]\n    Surface "constant"\n    Polygon "P" [-3 -0.5 1.5  -3 0.5 1.5  -3 0.5 2.5  -3 -0.5 2.5]\n'
+            "  AttributeEnd\n"
+            '  LightSource "pointlight" 3 "float intensity" [5] "point from" [0 0 2]\n'
+            "  Illuminate 1 1\n  Illuminate 2 1\n" + "".join("  " + l + "\n" for l in bound_receiver().splitlines()) + "WorldEnd\n")
+    return head + body
+
+
 def scene_bound_off():
     return bound_scene("lt-bound-off", "LightBound_Off: the quad probe with Attribute \"arealight\" \"string mode\" [\"off\"] on the receiver: the bound light is not eligible", BOUND_QUAD_BLOCK, '  Attribute "arealight" "string mode" ["off"]\n')
 
@@ -391,6 +418,10 @@ SCENES = {
     "lt-kind-distant.rib": scene_kind_distant,
     "lt-bound-quad.rib": scene_bound_quad,
     "lt-bound-disk.rib": scene_bound_disk,
+    "lt-bound-two.rib": scene_bound_two,
+    "lt-bound-random.rib": scene_bound_random,
+    "lt-bound-cull.rib": scene_bound_cull,
+    "lt-bound-select.rib": scene_bound_select,
     "lt-bound-off.rib": scene_bound_off,
     "lt-bound-mixed.rib": scene_bound_mixed,
     "lt-bound-noemitter.rib": scene_bound_noemitter,

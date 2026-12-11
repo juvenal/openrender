@@ -547,3 +547,67 @@ Two things the mutation runs found in the tests, both fixed: the first M7 did no
 
 - The two statements about a NULL time conflict (state's own against zeros); resolved as zeros (see above). Reported to the coordinator.
 - `sampleEmitters` is given `ref.time`, a 0..1 fraction. `iterateBoundAreaLight` gives it `varying[VARIABLE_TIME]`, which is the fraction unless a shader of the receiver reads `time` (then `complete()` rescales it to shutter units). For a shutter other than the unit interval the two differ in that case; not changed (`iterateBoundAreaLight` is not edited; the Phase 9 scenes use `Shutter 0 1`).
+
+
+## Phase 9 follow-up: a bound light's sample carries every entry (T101a)
+
+**The gap.** `serviceSampleBoundLight` kept only the first entry the light pushed, while `iterateBoundAreaLight` scales and keeps every one: a bound light with two `illuminate` constructs lost energy in the service. **Decision (coordinator):** the sample's `Cl` is the sum of the `Cl` of the entries whose tag is 0 at the point, a point is a sample when any entry is, its `Ol` is the first executed such entry's (illuminance walks the list newest first, so a surface sees the first construct's `Ol` after the loop; the coordinator's precision, 052 measured it), the category and the direction stay the emitter point's (classic-adapter.md "Phase 9 decisions").
+
+**Test, written first.** `tests/lights/shaders/lt_bound_two.sl`: two constructs that together equal `arealight` (the first inside a cone of 0.6 radians about the emitter's normal gives all of arealight's `Cl` and `Ol` 0.25; the second over the hemisphere gives all of it outside that cone and 0 inside, `Ol` 0.5; so the expected `Ol` is 0.25 inside the cone and 0.5 outside). `LightBound_TwoConstructs-{rslo,slo}` (`test_bound_two.cpp`, scene `lt-bound-two.rib`): per sample the contribution is arealight's own value at the sampled emitter point (1e-4), `Ol` is 0.25 inside the cone and 0.5 outside, samples inside and outside the cone both occur, no point is without a sample, and the mean irradiance passes `mcCheck` against the closed form of the probe and every point agrees with the entries of the public `iterateLights`.
+
+**Red evidence (macOS, tree with the first-entry-only code, which is also the mutation "first entry only").** Both formats: `47221 points without a sample`, `0 samples outside the cone`, `107169 wrong Ol channels`, mean irradiance 39.69 against 104.08 (bound 0.93), 81 of 81 points outside 5 standard errors of the closed form and of the reference's mean (Linux: both fail as well). The inside-the-cone samples had the right `Cl` (worst relative error 2.96e-07), which is why the test also asserts the samples outside it.
+
+**The `Ol` rule (coordinator's precision).** `illuminance` walks the light list newest first, so the last entry a surface processes, and the `Ol` it sees after the loop, is the FIRST construct executed. The sample's `Ol` is therefore the first executed entry's among those that keep the point: 0.25 inside the cone of `lt_bound_two` (both constructs keep the point), 0.5 outside (only the second does). The test asserts exactly that; the first version of the code (and test) took the last entry's.
+
+**Mutations (macOS; each restored, the tree rebuilt, `light_service` 144 of 144).**
+
+| Mutation | Result |
+|---|---|
+| first entry only (the tree before the fix, which is the red evidence above) | `LightBound_TwoConstructs-{rslo,slo}` fail: 47221 points without a sample, 0 samples outside the cone, mean 39.69 against 104.08 |
+| `Ol` is the last kept entry's (`if (firstKept || true)`) | both fail: 107169 wrong `Ol` channels (every inside-the-cone point), every `Cl`, sample and energy check still passes |
+
+**Green (macOS).** Both pass with the sum; `light_service` 144 of 144 (142 plus the two), `shading_parity|light_globals|closuremode|volume|arealight|architecture|link` 1902 of 1902, `libshader|rslcompile|shading_system|shaderformat` 90 of 90. `iterateBoundAreaLight` is untouched (the diff hunks are inside `serviceSampleBoundLight`).
+
+## Phase 10 tests (T114 to T116), written red-first
+
+Files: `tests/lights/emissionTestSupport.h` (the state snapshot and its comparison, the queries and the asks), `test_bound_emitted_power.cpp`, `test_bound_emission_density.cpp`, `test_bound_emission_outside_shading.cpp`, the sections `EmittedPower`, `EmissionDensity`, `EmissionNoSampler`, `EmissionNoEmitters` of `test_kind_mesh.cpp`; shaders `lt_random_bound.sl`; scenes `lt-bound-random.rib`, `lt-bound-cull.rib`. Two inert test observers were added to `shading.h` (`boundDrawDimension()`, `freeStateCount()`); no behaviour.
+
+| Test | What it pins |
+|---|---|
+| `LightBound_EmittedPower-{rslo,slo}` | quad probe, 32 x 2048 samples: every sample OK, measures AREA/SOLID_ANGLE, flag GEOMETRY_IN_CONTRIBUTION, pdfSelect 1, origin on the quad, unit direction in the emitter's hemisphere, Le = 10 (d . N) per channel (1e-4), power pi x 10 x 4 by `mcCheck` with `Le / (pdfPosition pdfDirection pdfSelect)`, `pdfEmission`/`evalEmission` at the sample's own point bit for bit |
+| `LightBound_EmissionDensity-{rslo,slo}` | the reported densities against what is drawn: bins of y, z, cos theta and the azimuth (chi-square p = 0.001), `pdfPosition` = 1/totalArea and `pdfDirection` = 1/(2 pi), `E[h/pdf]` for h = y^2, (z-2)^2, (d.N)^2, d_y^2 and the product. It is the only test that reads the density values, so a mutation that reports the cosine density for the uniform draws (the weight of the power stays the constant pi I A) fails this and no other |
+| `LightBound_EmissionOutsideShading-{rslo,slo}` | `arealight`, `lt_random_bound` (random() in Cl) and `lt_cull_all` (a run that pushes no entry) asked inside a shading call (consumer hook, draws made non-default first) and in a double hider's rendering loop (`lt_emission_double`, no shading call; and again with the context's state pointer set to null): n = 2 maxGridSize() + 5 answered; the answers inside and outside are equal bit for bit; asking twice gives the same answer; Le of `lt_random_bound` takes at least 100 values in [0.5, 1]; after each ask, after an early exit (no area-light sampler: UNAVAILABLE) and after a failed run (NO_SAMPLE) the state pointer and its fields, `inShadow`, the draw cursor and its dimension, the free-list length and the thread arena's top are as before |
+| `LightKind_Mesh_EmittedPower`, `_EmissionDensity`, `_EmissionNoSampler`, `_EmissionNoEmitters` | the mesh kind's emission: power pi A Le per channel (constant, 1e-5, and `mcCheck`), cosine-weighted direction (`|d.N|/pi`), position 1/A, bins and `E[h/pdf]`, and UNAVAILABLE with no sampler or no emitters |
+
+**Finding while writing them.** A hider's context holds a current shading state outside any shading call (a dormant one), so the guard test records which it is and also runs with the pointer set to null.
+
+**Red evidence.** macOS (`OPENRENDER_041_RED_TESTS=ON`, `-j4`): 10 of 10 fail by assertion (`LightBound_EmittedPower-*`: 0 of 65536 samples OK; `_EmissionDensity-*`: 0 of 262144; `_EmissionOutsideShading-*`: 0 of 517 OK, early exit answers UNSUPPORTED not UNAVAILABLE; mesh sections: 0 samples, 0 of 256 UNAVAILABLE). Linux (GCC 13 `-Werror`, `-j2`): all 12 (those plus the two TwoConstructs) fail, every target builds. The guard checks hold trivially until the emission exists; their power is shown by mutation (a) at T122.
+
+**Mutations planned for T122 (each must fail what is named).** (a) the guard does not restore on an early exit: `LightBound_EmissionOutsideShading-*` (state fields, cursor, dimension, free list); (b) the run takes its keys from the current state: `LightBound_EmissionOutsideShading-*` (inside differs from outside; `lt_random_bound`); (c) the reported `pdfDirection` becomes `|d . N| / pi` in the one function the sample and `pdfEmission` share, the draws unchanged: only `LightBound_EmissionDensity-*` fails.
+
+**A bug of the test found by the Linux red run.** `disturbDraws` gave `bindDraws` a one-element counts array; `bindDraws` indexes it by vertex, and the first red build crashed `LightBound_EmissionOutsideShading-slo` on Linux (SegFault, no output) while macOS ran. The array is 64 entries now and the program turns off stdout buffering so a crash keeps its lines. After it, both formats fail by assertion on both platforms (rslo and slo: 0 of 517 samples OK, early exit answers UNSUPPORTED instead of UNAVAILABLE).
+
+
+## Phase 10 implementation (T117 to T123)
+
+### What was written
+- `CShadingContext::serviceEmitBoundLight(light, frame, n, points, dir, time, keys, Cl, kept)` (`shading.{h,cpp}`) with the guard `EmissionStateScope` (a nested struct, not a friend): it saves `currentShadingState`, `inShadow`, the draw cursor and `drawCursorDim`, takes a state off the free list (or `newState()`) and puts all of them back, and the state on the free list, in its destructor. Per chunk of at most `maxGridSize()` samples the state is set up with the list of `shadeVolumeSegments()` (0-D, the nine light-surface globals from the points, `Ps = P + dir`, `time`, `Ns` 0, `costheta` -1, the point keys `keys[i]` alone, a batch key from the light and the chunk's first key, the world attributes) and what `fillPointKeys()` resets; each chunk is wrapped in `memBegin(shaderStateMemory)` and `memBegin(threadMemory)` and `Cl` (the sum over the entries that keep the point) is copied out before the `memEnd`s. `boundLightKey()` is the sampling key of a light. The illumination-hook test reads `getServices()`, not the `SVC` macro: with no current state the macro would dereference null (found by the Linux run of the test with the pointer nulled).
+- `boundarea` emission (`classicLight.cpp`): the position from the photon-site stream of the sample's key, the direction uniform on the hemisphere (`lightmath::uniformHemisphere`, new), `pdfDirection` one function shared by the sample and `pdfEmission`, `evalEmission` runs the shader at the caller's point. `mesh` emission (`meshLight.cpp`): position by area, cosine direction, `Le = intensity x lightcolor`.
+- `lightService.cpp`: the emission set (`emissionLights`: the frame's bound lights that emit, then the seam lights), the kind and instance of a handle (`emissionOf`), the host passed to every kind, the samples of one light gathered and asked alone (a sample never depends on its neighbours), `pdfEmission` and `evalEmission` by handle; `UNAVAILABLE` for a frame with lights of its own and no area-light sampler.
+- The Phase 10 registrations are out of the red guard.
+
+### Results
+macOS: `LightBound_Emi*`, `LightKind_Mesh_Emi*` and `LightBound_TwoConstructs` 15 of 15; `light_service` 158 of 158; the Phase 9 labels (`shading_parity|light_globals|closuremode|volume|arealight|architecture|link` 1902, `libshader|rslcompile|shading_system|shaderformat` 90) and `-L gi_split` (11) all pass; the oracle: 1144 renders, 0 differing; the determinism sweep 1028 of 1028; `LightBound_EmissionOutsideShading` repeated 6 times, no crash.
+
+### Mutations (macOS; each restored, the tree rebuilt, `light_service` 158 of 158)
+| Mutation | Fails |
+|---|---|
+| (a) the guard puts back nothing (state pointer, `inShadow`, draw cursor and dimension) | 10 of 15: `LightBound_EmissionOutsideShading-*` and every test that runs the emission inside a shading call (the state pointer is left on the freed state) |
+| (b) the run takes its point keys from the current state | `LightBound_EmissionOutsideShading-{rslo,slo}` only (inside differs from outside) |
+| (c) `pdfDirection` reported as `|d . N| / pi`, the draws unchanged | `LightBound_EmissionDensity-{rslo,slo}` only (the power's weight stays the constant pi I A) |
+| (d) the point key is `keys[i] + i`, the key by position in the chunk | `LightBound_EmissionOutsideShading-{rslo,slo}` only (the sample alone against in the batch) |
+
+### Found while writing the tests
+- The sampler's `N` is not unit length (it carries the polygon's scale); the shader normalizes it, the tests do too.
+- A hider's context holds a dormant state outside a shading call whose counts are not to be read: the snapshot of the guard test copies the points' contents only inside a shading call (the first Linux crash was a read of a dormant state).
+- A mutation that is on disk while the tree is synced to Linux is synced with it (the first Linux run of this phase ran mutation (a)): the Linux chains were redone on the restored tree.
