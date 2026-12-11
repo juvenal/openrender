@@ -7,6 +7,10 @@ on:
     paths:
       - 'docs/site/**'
       - '.github/workflows/deploy-site.yml'
+      # What the Roadmap page's figures are measured from: a change here runs the check that they are current.
+      - 'tests/architecture/allowlist.txt'
+      - 'tests/architecture/metrics-baseline.txt'
+      - 'DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md'
   workflow_dispatch:
   workflow_call:
 
@@ -49,6 +53,14 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
+
+      # Only warns: an outdated figure never stops a deployment.
+      - name: Check the Roadmap page's figures
+        run: |
+          if ! out=$(python3 ../tools/roadmap-figures.py 2>&1); then
+            echo "$out"
+            echo "::warning file=docs/site/data/roadmap.yaml,title=Roadmap figures out of date::$(echo "$out" | tail -n 8 | tr '\n' ';') Run docs/tools/roadmap-figures.py --write"
+          fi
 
       - name: Build with Hugo
         env:

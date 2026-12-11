@@ -1,0 +1,36 @@
+{{- /* The "now" diagram's red arrows. Context: data/roadmap.yaml's `violations`. Returns a dict:
+  "arrows": one per pair of boxes: path, x and y of the label, edges;
+  "from": the number of edges that leave each box; "others": the pairs the diagram has no boxes for. */ -}}
+{{- $boxes := dict
+  "SceneInterface" (slice 10 10 170 44) "Display" (slice 200 10 170 44) "GraphicsState" (slice 10 100 120 52)
+  "Hiders" (slice 200 88 78 88) "Shading" (slice 296 88 74 88) "Core" (slice 120 212 140 64)
+  "Geometry" (slice 10 312 170 58) "Texturing" (slice 200 312 170 58) "PlugIns" (slice 10 392 360 44) -}}
+{{- $drawn := dict "Hiders-Core" (dict "path" "M240,176 C240,190 232,202 226,210" "x" "246" "y" "197") -}}
+{{- $arrows := slice -}}{{- $others := slice -}}{{- $from := dict -}}
+{{- range . -}}
+  {{- $a := .from -}}{{- $b := .to -}}
+  {{- if in (slice "ShaderDSO" "Procedures") $a -}}{{- $a = "PlugIns" -}}{{- end -}}
+  {{- if in (slice "ShaderDSO" "Procedures") $b -}}{{- $b = "PlugIns" -}}{{- end -}}
+  {{- $from = merge $from (dict $a (add .edges (index $from $a | default 0))) -}}
+  {{- $p := index $boxes $a -}}{{- $q := index $boxes $b -}}
+  {{- if or (not $p) (not $q) (eq $a $b) -}}
+    {{- $others = $others | append . -}}
+  {{- else -}}
+    {{- $arrow := index $drawn (printf "%s-%s" $a $b) -}}
+    {{- if not $arrow -}}
+      {{- /* A straight line between the boxes' centres, cut at their borders. */ -}}
+      {{- $px := add (index $p 0) (div (index $p 2) 2.0) -}}{{- $py := add (index $p 1) (div (index $p 3) 2.0) -}}
+      {{- $qx := add (index $q 0) (div (index $q 2) 2.0) -}}{{- $qy := add (index $q 1) (div (index $q 3) 2.0) -}}
+      {{- $dx := sub $qx $px -}}{{- $dy := sub $qy $py -}}
+      {{- $ax := math.Max (math.Abs $dx) 0.001 -}}{{- $ay := math.Max (math.Abs $dy) 0.001 -}}
+      {{- $s := math.Min (div (index $p 2) 2.0 $ax) (div (index $p 3) 2.0 $ay) -}}
+      {{- $e := sub 1.0 (math.Min (div (index $q 2) 2.0 $ax) (div (index $q 3) 2.0 $ay)) -}}
+      {{- $m := div (add $s $e) 2.0 -}}
+      {{- $arrow = dict
+        "path" (printf "M%.1f,%.1f L%.1f,%.1f" (add $px (mul $dx $s)) (add $py (mul $dy $s)) (add $px (mul $dx $e)) (add $py (mul $dy $e)))
+        "x" (add $px (mul $dx $m) 5.0 | printf "%.1f") "y" (add $py (mul $dy $m) 3.0 | printf "%.1f") -}}
+    {{- end -}}
+    {{- $arrows = $arrows | append (merge $arrow (dict "edges" .edges)) -}}
+  {{- end -}}
+{{- end -}}
+{{- return (dict "arrows" $arrows "from" $from "others" $others) -}}

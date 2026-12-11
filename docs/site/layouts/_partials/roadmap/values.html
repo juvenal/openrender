@@ -1,0 +1,21 @@
+{{- /* The figures of data/roadmap.yaml (the context), with the ones computed from it. */ -}}
+{{- $f := .figures -}}
+{{- $gone := sub $f.edges_first $f.edges -}}
+{{- $done := len (where .road "state" "done") -}}
+{{- $now := len (where .road "state" "now") -}}
+{{- if ne $now 1 -}}{{- errorf "roadmap: data/roadmap.yaml marks %d stops of the road as now, not 1" $now -}}{{- end -}}
+{{- $stops := len .road -}}
+{{- $hiders := index (where .domains "class" "Hiders") 0 -}}
+{{- $users := slice -}}
+{{- range .domains -}}{{- if .now -}}{{- $users = $users | append .name -}}{{- end -}}{{- end -}}
+{{- return merge $f (dict
+  "edges_gone" $gone
+  "edges_gone_exact" (printf "%.1f" (div (mul $gone 100.0) $f.edges_first))
+  "edges_gone_percent" (int (math.Round (div (mul $gone 100.0) $f.edges_first)))
+  "hider_refs" $hiders.now
+  "core_users" $users
+  "merged" (len .merged)
+  "stops_left" (sub $stops $done)
+  "road_done" (printf "%.1f" (div (mul $done 100.0) $stops))
+  "road_now" (printf "%.1f" (div (mul (add $done 1) 100.0) $stops))
+) -}}

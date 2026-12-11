@@ -1,0 +1,5 @@
+{{- /* A text of data/roadmap.yaml: its {figure} names become the figures, then it is Markdown. An unknown name fails the build. */ -}}
+{{- $s := .text -}}
+{{- range $k, $x := .v -}}{{- if not (reflect.IsSlice $x) -}}{{- $s = replace $s (printf "{%s}" $k) (string $x) -}}{{- end -}}{{- end -}}
+{{- with findRE `\{[a-z_]+\}` $s -}}{{- errorf "roadmap: unknown figure %v in data/roadmap.yaml" . -}}{{- end -}}
+{{- $s | markdownify -}}
