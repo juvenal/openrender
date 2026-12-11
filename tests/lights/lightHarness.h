@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "closureConsumer.h"
+#include "common/diagnostics.h"
 #include "libshader/shading/shading.h"
 
 namespace lighttest {
@@ -62,6 +63,67 @@ namespace lighttest {
 #define LT_RESULT(name) lighttest::result(name)
 
 namespace lighttest {
+
+    // ---- diagnostics ------------------------------------------------------------------------------------------------------------
+
+    // Records every diagnostic reported through common/diagnostics.h while it is installed (process wide) and restores the previous sink on
+    // destruction. Thread safe: report() may be called from any thread.
+    class CaptureSink : public CDiagnosticSink {
+        public:
+            struct Record {
+                    EErrorCode code;
+                    EDiagnosticSeverity severity;
+                    std::string message;
+            };
+            CaptureSink() : previous_(installDiagnosticSink(this)) {}
+            ~CaptureSink() override { installDiagnosticSink(previous_); }
+            CaptureSink(const CaptureSink &) = delete;
+            CaptureSink &operator=(const CaptureSink &) = delete;
+
+            void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) override {
+                std::lock_guard<std::mutex> lock(mutex_);
+                records_.push_back({code, severity, message});
+            }
+            int total() const {
+                std::lock_guard<std::mutex> lock(mutex_);
+                return (int)records_.size();
+            }
+            int countContaining(const char *text) const {
+                std::lock_guard<std::mutex> lock(mutex_);
+                int n = 0;
+                for (const Record &r : records_)
+                    if (r.message.find(text) != std::string::npos)
+                        ++n;
+                return n;
+            }
+            int countOfSeverity(EDiagnosticSeverity severity) const {
+                std::lock_guard<std::mutex> lock(mutex_);
+                int n = 0;
+                for (const Record &r : records_)
+                    if (r.severity == severity)
+                        ++n;
+                return n;
+            }
+            // The first record (code and severity -1 when there is none)
+            Record first() const {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (records_.empty())
+                    return Record{(EErrorCode)-1, (EDiagnosticSeverity)-1, ""};
+                return records_.front();
+            }
+            void clear() {
+                std::lock_guard<std::mutex> lock(mutex_);
+                records_.clear();
+            }
+
+        private:
+            mutable std::mutex mutex_;
+            std::vector<Record> records_;
+            CDiagnosticSink *previous_;
+    };
+
+    // The text of a source file of the tree (LT_SOURCE_DIR is the repository root, defined by tests/lights/CMakeLists.txt); "" when it cannot be read
+    std::string readSourceFile(const std::string &relativePath);
 
     // ---- the recorder ------------------------------------------------------------------------------------------------------------
 

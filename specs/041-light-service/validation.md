@@ -79,3 +79,59 @@ All tasks T001 to T015 are done on both platforms. The CMake option `OPENRENDER_
 - `-R 'TestTmp_NoRawTmp|Docs_NoSiteDependency'`: 3 of 3 pass. `gen_scenes.py --check`: 1 scene, 0 problems. `-L architecture`: 49 of 49, no allowlist change.
 - `--target lights_shaders`: `lt_receiver.rslo` (148 bytes) and `lt_receiver.slo` (2464 bytes) written.
 - Harness smoke (not kept): a temporary test (`light_test` with a throwaway source, removed again with its CMake line) ran the harness through `ctest` under `cpujob` on the receiver plane for reyes, zbuffer and raytrace: 0 errors and 0 warnings; raytrace 1 batch of 64 points (64 records, 0 duplicates); reyes and zbuffer 4 batches of 324 points, 289 distinct records and **35 duplicates with 0 conflicts** (vertices shared by neighbouring grids carry the same key and the same values). A test that counts entries therefore counts distinct keys, not points. The `mcCheck` line and `integrateSphere` (the uniform density integrates to 1 within 1e-12) ran too.
+
+## Phase 3: the interface, the registry, the sites and the keys (tests first; 2026-12-11)
+
+### mcCheck's bound cap (coordinator request, put in `mcStats.h` with the Phase 3 tests)
+
+`mcCheck(file, line, what, n, batch, expected, McCap cap = {})` now fails unless **both** the mean is within `5 sigma / sqrt(N)` **and** the bound itself is small: `bound <= 2% of |expected|` by default; a test may state a tighter `cap.relative` (a value above 0.02 is refused, never accepted); an expected value of 0 needs an explicit `cap.absolute` (without one it fails); with both given the smaller limit applies. The printed line carries the limit. Verified with a throwaway test through `ctest` (removed again with its CMake line): a tight estimator passes; an estimator with sigma 1.07 at N=8 whose mean is exactly right fails (bound 1.89 > 0.02); an expected 0 with no absolute cap fails, with `absolute = 1e-3` passes; a relative cap of 0.05 fails; a cap of 1e-4 the noise cannot meet fails (bound 4.4e-4).
+
+### Harness additions
+
+`lighttest::CaptureSink` (diagnostic capture, as `cltest::CaptureSink`), `readSourceFile()` (reads a file of the tree through `LT_SOURCE_DIR`, a compile definition of `light_harness`).
+
+### Tests written (all registered with `RED`: absent unless `OPENRENDER_041_RED_TESTS=ON`)
+
+| File | ctest entries | Labels |
+|---|---|---|
+| `tests/lights/test_light_registry.cpp` + `light_registry_testkind.cpp` | `LightRegistry_{Builtins,NewerMinor,WrongMajor,SmallTable,Collision,AliasCollision,TestKind,Rsl2Refuses}` (one program, the section is the argument) | light_service;shading |
+| `tests/lights/test_light_abi_layout.cpp` + `light_layout_c17.c` | `LightAbi_Layout` | light_service;shading |
+| `tests/lights/test_light_sites.cpp` | `LightService_SamplingSites`, `LightService_SubpathKeys` | light_service;common |
+| `tests/lights/test_light_no_services_step.cpp` | `LightService_NoServicesStep` | light_service;shading |
+
+### Red evidence (configure `-DOPENRENDER_041_RED_TESTS=ON`, build each target, run, configure OFF)
+
+- `test_light_registry`: `fatal error: 'lightAbi.hpp' file not found` (both of its sources). `test_LightAbi_Layout`: `fatal error: 'lightAbi.h' file not found` (the C17 source and the C++ source). `test_light_sites`: `fatal error: 'lightKeys.h' file not found`. Each target exits 2.
+- `test_LightService_NoServicesStep` builds (exit 0) and **passes on arrival** (0.38 s): its evidence is the mutation of T035 (change `kRendererServicesVersion` itself).
+- `ctest -L light_service` with the option ON: 12 tests; the 11 whose targets do not build are `***Not Run`, `LightService_NoServicesStep` passes. With the option OFF: 0 tests, `ctest -N` 4393, cache `OPENRENDER_041_RED_TESTS:BOOL=OFF`.
+- Because a build stops at the first missing header, the rest of each test was type-checked against stand-ins of the contract's types (`clang++ -fsyntax-only` with a throwaway `lightAbi.h`, `lightAbi.hpp`, `lightRegistry.h`, `lightKeys.h` and the four site constants kept outside the tree): no error or warning with `-Wall -Wextra`, and the C17 source passes `-std=c17 -Wall -Wextra -Wpedantic`. The contract's layout figures were measured the same way (a throwaway C program printing `sizeof` and `offsetof`), and equal the figures the tests pin.
+
+### Decisions the tests pin that T028 and T033 must follow (and the contract file be updated where it differs)
+
+1. `selectDraw` takes the depth (sampling-keys.md's table keys the selection with `depth`, its helper list omits it): `selectDraw(backend, point, j, n, depth)`.
+2. Every keyed helper takes the sampling backend first (`samplingConfig().backend`), in `namespace openrender::shading::lightkeys`: `subpathRoot(frame, seed, index)`, `lightKey32(k)`, `lightDraw(backend, point, lightKey, j, n, depth)`, `subpathDraws(backend, frame, seed, index, lightKey)` returning `{root, select, position, direction}`, `kSubpathSalt` = 0x11A5.
+3. The registry functions are `openrender::shading::registerLightKind(table, origin)` and `findLightKind(name)` (header `lightRegistry.h`); `OR_REGISTER_LIGHT` is in `lightAbi.hpp` and hands the getter to `orLightAddPending`; the registry's diagnostics name the family `light` ("the light plug-in ...", from `checkPluginVersion`).
+4. A refusal reports exactly one diagnostic (version, table size, name or alias collision); a newer MINOR exactly one warning; `rsl2`'s `create` one `CODE_INCAPABLE` error naming RSL 2.0 and spec 047 per call.
+5. The C header may not contain `std::`, `namespace `, `template`, or a C++ standard header; the version-history table must contain `Version history`, `| 1.0.0 |` and `Spec 041`.
+
+### Phase 3 implementation (T028 to T036; 2026-12-11)
+
+Tests approved by the coordinator before any implementation; none was changed afterwards.
+
+Written (all new, `src/libshader/lights/`): `lightAbi.h` (strict C17, version history in its comment), `lightAbi.hpp` (`OR_REGISTER_LIGHT`), `lightRegistry.{h,cpp}` (`CLightRegistry`, `kLightFamily`, `registerLightKind`, `findLightKind`, `registerBuiltinLights`, the pending list `orLightAddPending`), `analyticLights.cpp` (point, spot, distant, rect, sphere, environment), `meshLight.cpp`, `classicLight.cpp` (classic, boundarea, rsl2), `lightKeys.h`, and `lightKindSupport.h` (the shared parameter check and the stub entry points: one more file than the tasks list, internal, replaced piece by piece in Phases 4, 8 and 9). `src/common/sampling.h`: the four constants and their comment lines (nothing else); `src/libshader/shading/CMakeLists.txt`: the four `.cpp` files listed one by one; `tests/lights/CMakeLists.txt`: the Phase 3 registrations moved out of the red guard (the `RED` keyword and the option stay for later phases). The contracts (`light-abi.md`, `sampling-keys.md`, `light-service.md`) carry the final spelling.
+
+Results (macOS):
+- Build exit 0 (one incremental attempt). `-L light_service`: 12 of 12 pass (the 8 registry sections, `LightAbi_Layout`, `LightService_SamplingSites`, `LightService_SubpathKeys`, `LightService_NoServicesStep`). `ctest -N`: 4405 tests (4393 + 12), `OPENRENDER_041_RED_TESTS` OFF, no registration inside the guard.
+- `-L 'architecture|link'`: 60 of 60 pass; `tests/architecture/` is identical to `84270f42` (no allowlist line); `-R 'TestTmp_NoRawTmp|Docs_NoSiteDependency'`: 3 of 3. `kRendererServicesVersion` is still `{2, 9, 0}`.
+- The files changed against `84270f42` outside `tests/lights/` and the spec: `src/common/sampling.h`, `src/libshader/shading/CMakeLists.txt`, `tests/CMakeLists.txt` and the new `src/libshader/lights/*`.
+
+Mutation runs (each restored; `git diff` against the index empty afterwards; the final rebuild and the 12 tests green again):
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 (T035) | `kRendererServicesVersion` in `rendererServices.h` changed to `{2, 9, 1}`, the test's object built | build fails: `static assertion failed due to requirement 'kRendererServicesVersion.patch == 0'`; `git diff 84270f42 -- rendererServices.h` empty after the restore |
+| M2 | the table-size floor at 96 (`offsetof(evalEmission)` without `+ sizeof`) | `LightRegistry_SmallTable` fails (the 103-byte table is accepted: no diagnostic, registered); the other 7 registry tests pass |
+| M3 | aliases neither checked nor registered (`names_.add(..., nullptr, 0, ...)`) | `LightRegistry_Collision`, `LightRegistry_AliasCollision` and `LightRegistry_TestKind` fail; the other 5 pass |
+| M4 | the subpath selection keyed with the light (`lightKeys.h`) | `LightService_SubpathKeys` fails (the selection no longer equals the contract's sub-stream, and differs between two lights, in all three backends); `LightService_SamplingSites` passes |
+
+Process: every Mac job went through `cpujob` behind a swap gate of 1 GiB that scripts enforced before each job (the jobs waited when it was low); the mutation scripts restored files with `cp -p` and, for the three that had been compiled, `touch`, so a mutated object cannot survive.

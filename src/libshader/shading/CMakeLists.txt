@@ -80,6 +80,16 @@ set(closure_sources
 )
 list(APPEND shading_sources ${closure_sources})
 
+# Spec 041 (light service): the light-kind table, its registry, the ten built-in kinds and the keyed draws live in ../lights and join this library.
+# Listed one by one, like the closure sources.
+set(light_sources
+    ../lights/analyticLights.cpp
+    ../lights/classicLight.cpp
+    ../lights/lightRegistry.cpp
+    ../lights/meshLight.cpp
+)
+list(APPEND shading_sources ${light_sources})
+
 flex_file(rslo.l lex.rslo.cpp rslo)
 bison_file(rslo.y rslo_generated.cpp rslo)
 list(APPEND shading_sources rslo_generated.cpp)

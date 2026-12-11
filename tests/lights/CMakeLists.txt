@@ -37,6 +37,8 @@ add_library(light_harness STATIC lightHarness.cpp)
 target_compile_features(light_harness PUBLIC cxx_std_20)
 target_include_directories(light_harness PUBLIC ${LT_INCLUDES})
 target_link_libraries(light_harness PUBLIC openrender_common_flags ribRender libRSLRuntime openrendercommon)
+# the tests that read a header or a source (the version history, the site list) find the tree through this
+target_compile_definitions(light_harness PUBLIC LT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 # light_executable(<target> [RED] <source>...): an executable that links the harness; with RED it exists only when OPENRENDER_041_RED_TESTS is ON
 function(light_executable target)
@@ -118,3 +120,27 @@ lt_shader(lt_receiver)
 # The test-local shaders: one target the executables depend on
 get_property(LT_SHADER_OUTPUTS GLOBAL PROPERTY LT_SHADER_OUTPUTS)
 add_custom_target(lights_shaders DEPENDS ${LT_SHADER_OUTPUTS})
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 3 (US8, FR-006, FR-007, FR-013, FR-022, FR-023): the interface, the registry, the sites and the keys. Written red first (their red evidence is
+# in validation.md "Phase 3": each target failed to build on its first missing header); T034 moved them out of the red guard, so they are registered
+# unconditionally now.
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+# LightRegistry_*: one program, one section per process (a registry nobody else touched). light_registry_testkind.cpp defines a kind outside the core.
+light_executable(test_light_registry SOURCES test_light_registry.cpp light_registry_testkind.cpp)
+foreach(section Builtins NewerMinor WrongMajor SmallTable Collision AliasCollision TestKind Rsl2Refuses)
+    light_ctest(LightRegistry_${section} test_light_registry LABELS shading ARGS ${section})
+endforeach()
+
+# LightAbi_Layout: lightAbi.h as strict C17 (light_layout_c17.c) and as C++20
+set_source_files_properties(light_layout_c17.c PROPERTIES COMPILE_OPTIONS "-std=c17;-Wall;-Wextra;-Wpedantic;-Werror")
+light_test(LightAbi_Layout SOURCES test_light_abi_layout.cpp light_layout_c17.c LABELS shading)
+
+# LightService_SamplingSites and LightService_SubpathKeys: the call sites of sampling.h and the keyed helpers of lightKeys.h
+light_executable(test_light_sites SOURCES test_light_sites.cpp)
+light_ctest(LightService_SamplingSites test_light_sites LABELS common ARGS Sites)
+light_ctest(LightService_SubpathKeys test_light_sites LABELS common ARGS SubpathKeys)
+
+# LightService_NoServicesStep: green on arrival (kRendererServicesVersion is 2.9.0); its evidence is the mutation of tasks.md T035
+light_test(LightService_NoServicesStep SOURCES test_light_no_services_step.cpp LABELS shading)

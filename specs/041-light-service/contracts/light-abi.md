@@ -15,12 +15,20 @@ quotes it, and `LightService_DocPaths` compares the two. No test reads the docum
 
 | Version | Change |
 |---|---|
-| 1.0.0 | Spec 041. The table (name, aliases, create, destroy, prepare, classify, sampleDirect, pdfDirect, sampleEmission, pdfEmission, evalEmission), the batch records, the measures and the statuses. Built-ins register through it (D8). 1.x is unstable until spec 055: a breaking change steps MINOR and says so here. Moves independently of `kRendererServicesVersion`, the closure ABI and the RSL language version (D22). |
+| 1.0.0 | Spec 041. The table (name, aliases, create, destroy, prepare, classify, sampleDirect, pdfDirect, sampleEmission, pdfEmission, evalEmission), the batch records, the measures and the statuses. Built-ins register through it (D8). It starts at 1.0.0 (maintainer, 2026-12-10). 1.x is unstable until spec 055: a breaking change steps MINOR and says so here. Moves independently of `kRendererServicesVersion`, the closure ABI and the RSL language version (D22). |
 
 Spec 051 (run-time loading) adds an exported `orLightAbiVersion` query symbol and loads the same table. No MAJOR step is needed for it:
 the table already carries `structSize` and `abiVersion`, and the host is opaque.
 
-## Types (normative shape; the exact spelling is fixed at implement)
+## Types (the final spelling, as `lightAbi.h` has it since tasks.md T028)
+
+The block below is the shape. Where `lightAbi.h` spells more: the enumerators carry explicit values (status `OK` 0 to `NOT_WIRED` 4, class
+`DELTA_POSITION` 0 to `NOT_WIRED_CLASS` 6, measure `NONE` 0 to `AREA` 3, flags 1, 2 and 4, visibility quality `EXACT` 0 and `APPROXIMATE` 1); the
+parameter types are the anonymous-enum constants `OR_LIGHT_PARAM_FLOAT` (1), `_COLOR`, `_POINT`, `_VECTOR`, `_STRING` and `_HANDLE`; `OrLightInstance` and
+`OrLightHost` are `OR_DECLARE_HANDLE` handles; `OrVisibilityQuality` and `OrVisibilityResult` (visibility.md) are in the same header. The header is
+strict C17, is not installed until spec 051, and the C++ service structs (`OrLightHandle`, `OrDirectAnswer`, `OrEmissionAnswer`, `OrEmissionPdfs`,
+`EligibleLights`) are not in it. The sizes and offsets are pinned by `LightAbi_Layout` (LP64: `OrLightPoint` 76, `OrLightRefBatch` 56,
+`OrLightFrameView` 36, `OrDirectSamples` 136, `OrEmissionSamples` 80, `OrLightKindTable` 104).
 
 ```c
 typedef struct OrLightInstance OrLightInstance;   /* opaque, owned by the kind */
@@ -105,6 +113,10 @@ typedef struct OrLightKindTable {
 
 ## Registry
 
+- The names are `openrender::shading::registerLightKind`, `findLightKind`, `lightRegistry()` (a `CLightRegistry`), `kLightFamily`, `registerBuiltinLights(CLightRegistry &)` and the
+  ten table getters (`pointLightTable()` ... `rsl2LightTable()`) in `lightRegistry.h`; `OR_REGISTER_LIGHT` and `orLightAddPending` are global, in `lightAbi.hpp`
+  and `lightRegistry.cpp`. A refusal reports **exactly one** diagnostic and registers nothing; a newer MINOR loads with exactly one warning; the family
+  is named `light` ("the light plug-in ...", from `checkPluginVersion`).
 - `bool registerLightKind(const OrLightKindTable *table, const char *origin)` applies the checks in this order:
   1. null or empty name: refused;
   2. `checkPluginVersion(kLightFamily, table->header.abiVersion, origin)`: an unsupported MAJOR is refused, a newer MINOR loads with
@@ -135,6 +147,8 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | `classic` | `shader` (handle: a light `CShaderInstance *`) | the adapter (classic-adapter.md) |
 | `boundarea` | `shader` (handle), `info` (the `AreaLightInfo`) | the bound light (classic-adapter.md) |
 | `rsl2` | none | `create` reports `CODE_INCAPABLE` "RSL 2.0 plausible lights are not available in this build (spec 047)" and returns null |
+
+Since tasks.md Phase 3 every built-in has its `create` (the parameters above are checked: an unknown name is `CODE_BADTOKEN`, a wrong type or count `CODE_RANGE`, each one diagnostic and a null return) and every query entry set. The queries of every kind except `rsl2` are stubs answering `OR_LIGHT_STATUS_UNSUPPORTED` until their phase (4: the six analytic kinds, 8: `classic`, 9: `mesh` and `boundarea`); the `rsl2` queries answer `OR_LIGHT_STATUS_NOT_WIRED`. The stubs and the shared parameter check are `lightKindSupport.h`.
 
 Emission support:
 - `point`, `spot`, `distant`, `rect`, `sphere`, `mesh`, `environment` and `boundarea` support emission;

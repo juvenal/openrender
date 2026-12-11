@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 #include "ri/parse/ri.h"
 #include "support/scopedTempDir.h"
@@ -320,6 +321,12 @@ namespace lighttest {
         SessionState &s = state();
         std::lock_guard<std::mutex> lock(s.lock);
         return s.result;
+    }
+
+    std::string readSourceFile(const std::string &relativePath) {
+        std::ifstream in(std::string(LT_SOURCE_DIR) + "/" + relativePath);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return text;
     }
 
     std::string workDir() {

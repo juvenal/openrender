@@ -52,18 +52,60 @@ namespace lighttest {
         return r;
     }
 
-    // Runs `batch(i)` for i in [0, n) and checks the estimates against `expected`; prints one line with N, sigma, the mean and the bound
-    inline McResult mcCheck(const char *file, int line, const char *what, int n, const std::function<double(int)> &batch, double expected) {
+    // How small the bound itself must be. A large sigma makes 5 sigma / sqrt(N) pass anything, so a check also asserts that the bound is small
+    // against the value it checks: bound <= relative * |expected|, with relative at most 2% (a test may state a tighter figure, never a looser
+    // one). An expected value of 0 has no relative scale: the test then states an explicit absolute cap (absolute >= 0) and the bound must be
+    // within it. When both are given for a non-zero expected value, the smaller limit applies. Raise N to meet the cap; never loosen it.
+    struct McCap {
+            double relative = 0.02; // at most 0.02; a larger value is refused
+            double absolute = -1.0; // < 0: none (an expected value of 0 then fails: it needs one)
+    };
+    inline constexpr double kMcMaxRelativeBound = 0.02;
+
+    // The limit the bound is held to for `expected`, or a negative number with `why` set when the cap itself is not acceptable
+    inline double mcBoundLimit(double expected, const McCap &cap, std::string *why) {
+        if (!(cap.relative > 0.0) || cap.relative > kMcMaxRelativeBound) {
+            if (why != nullptr)
+                *why = "the relative cap must be in (0, 0.02]: a looser one is never accepted";
+            return -1.0;
+        }
+        const double rel = cap.relative * std::fabs(expected);
+        if (expected == 0.0) {
+            if (cap.absolute < 0.0) {
+                if (why != nullptr)
+                    *why = "an expected value of 0 needs an explicit absolute cap on the bound";
+                return -1.0;
+            }
+            return cap.absolute;
+        }
+        return cap.absolute >= 0.0 ? std::fmin(rel, cap.absolute) : rel;
+    }
+
+    // Runs `batch(i)` for i in [0, n) and checks the estimates against `expected`: the mean is within the bound (5 sigma / sqrt(N)) AND the bound
+    // is within the cap (default 2% of |expected|). Prints one line with N, sigma, the mean, the bound and the limit it was held to.
+    inline McResult mcCheck(const char *file, int line, const char *what, int n, const std::function<double(int)> &batch, double expected, const McCap &cap = McCap()) {
         std::vector<double> estimates;
         estimates.reserve((size_t)(n > 0 ? n : 0));
         for (int i = 0; i < n; ++i)
             estimates.push_back(batch(i));
         const McResult r = mcEvaluate(estimates, expected);
-        std::printf("  MC %s: N=%d sigma=%.6g mean=%.9g expected=%.9g |dev|=%.6g bound=%.6g (%.0f sigma/sqrt(N)) %s\n", what, r.n, r.sigma, r.mean, r.expected, r.deviation, r.bound,
-                    kMcSigmas, r.ok ? "ok" : "FAIL");
+        std::string why;
+        const double limit = mcBoundLimit(expected, cap, &why);
+        const bool boundSmall = limit >= 0.0 && r.n >= 2 && r.bound <= limit;
+        std::printf("  MC %s: N=%d sigma=%.6g mean=%.9g expected=%.9g |dev|=%.6g bound=%.6g (%.0f sigma/sqrt(N)) limit=%.6g %s\n", what, r.n, r.sigma, r.mean, r.expected,
+                    r.deviation, r.bound, kMcSigmas, limit, (r.ok && boundSmall) ? "ok" : "FAIL");
+        char text[320];
         if (!r.ok) {
-            char text[256];
             std::snprintf(text, sizeof(text), "%s: |mean - expected| = %.6g exceeds %.6g (N=%d, sigma=%.6g)", what, r.deviation, r.bound, r.n, r.sigma);
+            fail(file, line, text);
+        }
+        if (limit < 0.0) {
+            std::snprintf(text, sizeof(text), "%s: %s", what, why.c_str());
+            fail(file, line, text);
+        }
+        else if (!boundSmall) {
+            std::snprintf(text, sizeof(text), "%s: the bound %.6g exceeds its limit %.6g (N=%d, sigma=%.6g): raise N, the check proves nothing at this noise", what, r.bound,
+                          limit, r.n, r.sigma);
             fail(file, line, text);
         }
         return r;

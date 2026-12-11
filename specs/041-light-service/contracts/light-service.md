@@ -81,8 +81,9 @@ public:
 }
 ```
 
-The keyed helpers (`lightKeys.h`, header-inline, pure) turn identities into the numbers the pure entries take (sampling-keys.md):
-`selectDraw(point, j, n)`, `lightDraw(point, lightKey, j, n, depth)` and `subpathDraws(frame, seed, index, lightKey)`.
+The keyed helpers (`lightKeys.h`, header-inline, pure, `openrender::shading::lightkeys`) turn identities into the numbers the pure entries take
+(sampling-keys.md): `selectDraw(backend, point, j, n, depth)`, `lightDraw(backend, point, lightKey, j, n, depth)` and
+`subpathDraws(backend, frame, seed, index, lightKey)`, with `subpathRoot` and `lightKey32`.
 
 ## Measures (the table `LIGHT_SERVICE.md` quotes; FR-004)
 
