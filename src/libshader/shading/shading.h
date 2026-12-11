@@ -871,6 +871,18 @@ class CShadingContext final {
         };
         ClassicLightRun serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
 
+        // ---- The bound classic light's direct sample (spec 041, contracts/classic-adapter.md "serviceSampleBoundLight"): ONE iteration of iterateBoundAreaLight's loop with the CALLER's
+        // draws, for the light service. It applies no V / (n pdfA) and probes no visibility; it returns the shader's own Cl (its emitter cosine and 1 / r^2 inside it, FR-020) and the
+        // emitter point's nine light-surface globals. The moving defaults and the emitter points are read at ref.time. iterateBoundAreaLight is not touched.
+        struct BoundLightSample {
+                bool available = false;                       // false: no state, a batch that is not the state's, or no area-light sampler
+                int n = 0;
+                std::vector<float> Cl, Ol, pdfA;              // 3 n, 3 n and n: the light's Cl and Ol, and the density by area of each emitter point (0: no point)
+                std::vector<int> tags;                        // n: non-zero where the light's own cone culled the point (or the construct left nothing)
+                std::vector<float> P, N, Ng, dPdu, dPdv, uvst; // the nine globals of the emitter points: 3 n each for the vectors, 4 n for (u, v, s, t)
+        };
+        BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+
         // ---> JIT per-vertex prepare helpers (called from rslBuiltins C wrappers)
         void prepareAmbient();
         void prepareDiffuse();
@@ -1316,6 +1328,7 @@ class CShadingContext final {
                         const float *lightSideN = nullptr;
                         CShaderInstance *currentShaderInstance = nullptr, *currentLightInstance = nullptr;
                         float **lightLocals = nullptr;
+                        const float *shutterFraction = nullptr; // the state's own fractions, put back after a run that read the batch's (ref.time)
                         int *tags = nullptr;
                         std::vector<float> Ps, Ns, L, Cl, Ol;
                         std::vector<int> lightingTags, zeroTags;
@@ -1328,7 +1341,10 @@ class CShadingContext final {
         // iterateLights' prologue after the published counts: the state's lighting fields for this run. `sideN` is iterateLights' `inShadow == FALSE`: only then is lightSideN
         // snapshotted (and cleared by endLightRun); a nested call from a shadow must not overwrite the outer run's snapshot. With `forService` the previous values are saved
         // into the scope, `lights` and `freeLights` are both nulled and the state's tags point at a zeroed buffer.
-        void beginLightRun(LightRunScope &scope, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying, bool sideN, bool forService);
+        // `runFraction` (forService only): the shutter fractions the run reads in place of the state's (ss->shutterFraction: the moving defaults, the coordinate-system lookups), the
+        // reference batch's `time`; restoreLightRun puts the state's own back (classic-adapter.md, "ref.time is what the run uses")
+        void beginLightRun(LightRunScope &scope, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying, bool sideN, bool forService,
+                           const float *runFraction = nullptr);
         // one classic light's run: clearLightGlobals, memBegin, currentLightInstance, prepare, refreshMovingDefaults (GitHub #285), illuminate, memEnd
         void runClassicLight(CShaderInstance *light, int numVertices, float **varying);
         // iterateLights' epilogue: lightSideN back to null (when beginLightRun set it) and currentShaderInstance

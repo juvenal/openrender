@@ -269,6 +269,106 @@ def scene_kind_distant():
                              "LightKind_Distant_AgreesWithShipped: distantlight with parameters, over the receiver plane")
 
 
+# ---- Phase 9: the bound classic light and the mesh kind (US3, US1-5) -------------------------------------------------------
+
+# The mesh scene's emitter: a planar mesh in the object-space plane z = x, points (s, y, s) of the (s, y) pairs of MESH_PARAM_POINTS, under `Translate 3 0 2` and the NON-UNIFORM
+# `Scale 1 3 0.5`. Five faces of very different areas (the last two are small), one of them DEGENERATE (collinear points: no area, no draw). tests/lights/boundTestSupport.h
+# holds the same table (the test checks that its areas add up to the totalArea the renderer reports, so a drift between the two is a failure, not a silent mismatch).
+MESH_PARAM_POINTS = [(0, 0), (2, 0), (0, 2), (3, 0), (2, 0.5), (0.5, 2), (0, 2.2), (1, 0), (1, 2), (2, 2), (1, 3)]
+MESH_FACES = [(0, 1, 2), (1, 3, 4), (2, 5, 6), (0, 7, 1), (8, 9, 10)]  # A 2.0, B 0.25, C 0.05, D degenerate, E 0.5 (areas of the (s, y) triangles)
+MESH_SCALE = (1.0, 3.0, 0.5)
+MESH_TRANSLATE = (3.0, 0.0, 2.0)
+
+
+def mesh_world_point(sy):
+    s_, y_ = sy
+    return (MESH_TRANSLATE[0] + MESH_SCALE[0] * s_, MESH_TRANSLATE[1] + MESH_SCALE[1] * y_, MESH_TRANSLATE[2] + MESH_SCALE[2] * s_)
+
+
+def mesh_faces_facing(toward):
+    """The faces with the winding that makes each normal ((p1 - p0) x (p2 - p0)) point toward `toward` (a world point): the mesh is one-sided."""
+    out = []
+    for f in MESH_FACES:
+        p = [mesh_world_point(MESH_PARAM_POINTS[i]) for i in f]
+        e1 = [p[1][k] - p[0][k] for k in range(3)]
+        e2 = [p[2][k] - p[0][k] for k in range(3)]
+        n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+        d = sum(n[k] * (toward[k] - p[0][k]) for k in range(3))
+        out.append(f if d >= 0 else (f[0], f[2], f[1]))
+    return out
+
+
+def bound_receiver(attrs=""):
+    """The receiver of the bound-light scenes: a diffuse plane at z = 4, x and y in [-1, 1], its normal toward -z (the winding of adapter_plane), under `attrs`."""
+    p = [(-1, 1, 4), (1, 1, 4), (1, -1, 4), (-1, -1, 4)]
+    return ("AttributeBegin\n%s  Color [0.25 0.5 0.75]\n  Bxdf \"diffuse\"\n  Polygon \"P\" [%s]\nAttributeEnd\n") % (attrs, "  ".join(vec(*q) for q in p))
+
+
+def bound_scene(name, description, emitter_block, receiver_attrs="", after_light="", head="", projection='Projection "orthographic"\nClipping 0.1 100\n'):
+    """A world holding one bound light (`AreaLightSource ... 1` in its own attribute block, switched on again by Illuminate 1 1 as spec 057's probes do) and the receiver."""
+    return header(name, description) + head + projection + "WorldBegin\n" + \
+        "".join("  " + l + "\n" if l else "\n" for l in ("AttributeBegin\n" + emitter_block + "AttributeEnd\nIlluminate 1 1\n" + after_light + bound_receiver(receiver_attrs)).splitlines()) + "WorldEnd\n"
+
+
+BOUND_QUAD_BLOCK = ('AreaLightSource "arealight" 1 "float intensity" [10]\nSurface "constant"\nPolygon "P" [3 -1 1  3 -1 3  3 1 3  3 1 1]\n')
+BOUND_DISK_BLOCK = ('AreaLightSource "arealight" 1 "float intensity" [10]\nSurface "constant"\nTranslate 3 0 2\nDisk 0 1.2 360\n')
+
+
+def scene_bound_quad():
+    return bound_scene("lt-bound-quad", "LightBound_Irradiance_quad: spec 057's quad probe (the shipped arealight, intensity 10, one quad at x = 3 facing -x, 2 x 2) over a diffuse receiver at z = 4; the receiver asks for 1024 samples of iterateBoundAreaLight (the reference the service is compared with)",
+                       BOUND_QUAD_BLOCK, '  Attribute "arealight" "int samples" [1024]\n')
+
+
+def scene_bound_disk():
+    return bound_scene("lt-bound-disk", "LightBound_Irradiance_disk: spec 057's disk probe (the shipped arealight, intensity 10, a disk of radius 1.2 centred at (3, 0, 2) in the plane z = 2 facing +z) over a diffuse receiver at z = 4; 1024 samples of iterateBoundAreaLight for the reference",
+                       BOUND_DISK_BLOCK, '  Attribute "arealight" "int samples" [1024]\n')
+
+
+def scene_bound_off():
+    return bound_scene("lt-bound-off", "LightBound_Off: the quad probe with Attribute \"arealight\" \"string mode\" [\"off\"] on the receiver: the bound light is not eligible", BOUND_QUAD_BLOCK, '  Attribute "arealight" "string mode" ["off"]\n')
+
+
+def scene_bound_mixed():
+    return bound_scene("lt-bound-mixed", "LightBound_MixedScene: the quad probe and a classic pointlight (handle 2): classes AREA and DELTA_POSITION", BOUND_QUAD_BLOCK,
+                       after_light='LightSource "pointlight" 2 "float intensity" [5] "point from" [0 0 0]\n')
+
+
+def scene_bound_noemitter():
+    return bound_scene("lt-bound-noemitter", "LightBound_NoEmitter: a bound light whose block holds only a Points primitive (a kind that cannot emit): spec 057 reports it once, and the light is not eligible",
+                       'AreaLightSource "arealight" 1\nSurface "constant"\nPoints "P" [3 0 2] "constantwidth" [0.1]\n')
+
+
+def scene_bound_selfskip():
+    # the emitter is IN VIEW and carries the Bxdf, so the consumer shades it: a receiver among the light's own emitters (receiver->areaLight == the light)
+    emitter = 'AreaLightSource "arealight" 1 "float intensity" [10]\nColor [0.8 0.8 0.2]\nBxdf "diffuse"\nPolygon "P" [-0.5 -0.5 2  0.5 -0.5 2  0.5 0.5 2  -0.5 0.5 2]\n'
+    return bound_scene("lt-bound-selfskip", "LightBound_SelfSkip: the bound light's emitter is visible and shaded by the consumer: for it the light is not eligible; for the receiver plane behind it, it is", emitter)
+
+
+def scene_bound_mesh():
+    faces = mesh_faces_facing((0.0, 0.0, 4.0))
+    idx = "  ".join(" ".join(str(i) for i in f) for f in faces)
+    pts = "  ".join("%s %s %s" % (number(s_), number(y_), number(s_)) for s_, y_ in MESH_PARAM_POINTS)
+    emitter = ('AreaLightSource "arealight" 1 "float intensity" [10]\nSurface "constant"\nTranslate %s\nScale %s\nPointsPolygons [%s] [%s] "P" [%s]\n' %
+               (vec(*MESH_TRANSLATE), vec(*MESH_SCALE), " ".join("3" for _ in faces), idx, pts))
+    return bound_scene("lt-bound-mesh", "LightKind_Mesh_*: an AreaLightSource mesh of five triangles of very different areas in the tilted plane z = x, under Translate 3 0 2 and the non-uniform Scale 1 3 0.5, one of them degenerate; the receiver switches the bound light off, so only a seam mesh light lights it",
+                       emitter, '  Attribute "arealight" "string mode" ["off"]\n')
+
+
+def scene_bound_moving():
+    # camera motion moves the bound light's "shader" space: lt_bound_moving's default for Pspace is the space's origin, whose x is -2 t in camera space (spec 057 gotcha 50 and GitHub #294:
+    # iterateBoundAreaLight reads such a default at shutter open, the service at the point's own fraction)
+    return header("lt-bound-moving", "LightBound_MovingDefault294: a bound light whose parameter default is the origin of its own moving \"shader\" space (lt_bound_moving: Cl = x + 10); the camera moves 2 units over the shutter; the light is declared at the world origin") + \
+        ('Shutter 0 1\nProjection "orthographic"\nClipping 0.1 100\nMotionBegin [0 1]\n  Translate 0 0 5\n  Translate -2 0 5\nMotionEnd\n'
+         'WorldBegin\n  AttributeBegin\n    AreaLightSource "lt_bound_moving" 1\n    Surface "constant"\n    Polygon "P" [3 -1 -4  3 -1 -2  3 1 -2  3 1 -4]\n  AttributeEnd\n  Illuminate 1 1\n'
+         '  AttributeBegin\n    Attribute "arealight" "int samples" [16]\n    Bxdf "diffuse"\n    Polygon "P" [-1 1 -1  1 1 -1  1 -1 -1  -1 -1 -1]\n  AttributeEnd\nWorldEnd\n')
+
+
+def scene_bound_emitter_motion():
+    return header("lt-bound-emitter-motion", "LightBound_EmitterMotion: the quad probe's emitter translates by (0, 1.5, 0) over the shutter (MotionBegin [0 1]); the receiver is static") + \
+        ('Shutter 0 1\nProjection "orthographic"\nClipping 0.1 100\nWorldBegin\n  AttributeBegin\n    AreaLightSource "arealight" 1 "float intensity" [10]\n    Surface "constant"\n'
+         '    MotionBegin [0 1]\n      Translate 0 0 0\n      Translate 0 1.5 0\n    MotionEnd\n    Polygon "P" [3 -1 1  3 -1 3  3 1 3  3 1 1]\n  AttributeEnd\n  Illuminate 1 1\n' + bound_receiver('  Attribute "arealight" "int samples" [16]\n').replace("\n", "\n  ").rstrip(" ") + 'WorldEnd\n')
+
+
 SCENES = {
     "lt-receiver-plane.rib": scene_receiver_plane,
     "lt-frames-plain.rib": scene_frames_plain,
@@ -289,6 +389,15 @@ SCENES = {
     "lt-kind-point.rib": scene_kind_point,
     "lt-kind-spot.rib": scene_kind_spot,
     "lt-kind-distant.rib": scene_kind_distant,
+    "lt-bound-quad.rib": scene_bound_quad,
+    "lt-bound-disk.rib": scene_bound_disk,
+    "lt-bound-off.rib": scene_bound_off,
+    "lt-bound-mixed.rib": scene_bound_mixed,
+    "lt-bound-noemitter.rib": scene_bound_noemitter,
+    "lt-bound-selfskip.rib": scene_bound_selfskip,
+    "lt-bound-mesh.rib": scene_bound_mesh,
+    "lt-bound-moving.rib": scene_bound_moving,
+    "lt-bound-emitter-motion.rib": scene_bound_emitter_motion,
 }
 for _shader, _params, _maps in ADAPTER_LIGHTS:
     SCENES["lt-adapter-%s.rib" % _shader] = (lambda sh=_shader, pa=_params, ma=_maps: make_adapter_scene(sh, pa, ma))

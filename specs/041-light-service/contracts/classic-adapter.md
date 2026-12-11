@@ -112,6 +112,29 @@ across formats) and the format's own precision.
 - **The ABI form.** `OrDirectSamples` has a fixed capacity the host chooses before the kind runs, which a light with a loop cannot know; the classic kind's table entries
   (`classify`, `sampleDirect`) are real and fill up to the capacity given, but the light service uses `runClassic` directly.
 
+## Phase 9 decisions (coordinator-approved with the Phase 9 tests, 2026-12-11)
+
+- **`ref.time` is what the run uses.** For the service, the classic run and the bound run both evaluate everything that depends on the shutter at the reference batch's `time`, not at the
+  state's own fractions: the moving parameter defaults (`refreshMovingDefaults(locals, n, ss->shutterFraction)` reads the fractions of the RUN), the shader's own coordinate-system
+  lookups (`CSpaceCursor` reads the same field) and, for a bound light, the emitter points (`sampleEmitters` is given `ref.time`). `beginLightRun(forService)` points `ss->shutterFraction`
+  at the batch's `time` for the run and `restoreLightRun` puts the state's pointer back (`LightAdapter_StateRestored` snapshots it). A NULL `time` is a buffer of zeros (shutter open), as a
+  NULL `cosAngle` is (light-abi.md) and a NULL `Ns` is a buffer of zero normals; the batch's fingerprint hashes the same zeros (light-service.md). Pinned by `LightAdapter_MovingDefaults`
+  (`lt_moving_default` over the batch with every fraction replaced by 0 gives the shutter-open value, by 0.75 the value there) and `LightBound_MovingDefault294`, `LightBound_EmitterMotion`.
+  The light's own `time` GLOBAL (a shader that reads `time`) is the state's, unchanged: the globals of the receiver are not the batch's inputs.
+- **`serviceSampleBoundLight(light, info, ref, u1, u2)`** is one iteration of `iterateBoundAreaLight`'s loop with the caller's draws (`iterateBoundAreaLight` is not edited): the context's
+  `IAreaLightSampler` draws the emitter points at `ref.time`, the light runs once, 0-D, over a composite table of the receiver's globals with the nine light-surface globals replaced,
+  the moving defaults are refreshed at `ref.time`, and the first entry the light pushed gives `Cl` and `Ol` (a construct that pushed nothing, or a point the light's own cone culled, or a
+  point the sampler could not draw, is a culled point). No `V / (n pdfA)` and no probe. The `boundarea` kind's `sampleDirect` fills `measure AREA`, `pdf (float)(1 / totalArea)` (one
+  expression for the sample and `pdfDirect`), `flags GEOMETRY_IN_CONTRIBUTION`, `wi` and `distance` toward the emitter point, and the point's nine globals; a culled point is NO_SAMPLE.
+- **Who is eligible.** A light made by `AreaLightSource` is `boundarea`, class AREA, in the list, unless the receiver is among its own emitters (`receiver->areaLight == light`), the controls
+  resolve to `off` or to no samples (`resolveAreaLightControls`, as `iterateBoundAreaLight` resolves them), or the light has no emitting area: those are not listed at all. Spec 057's
+  one-time report is made by the first `areaLight()` call and is never repeated per call.
+- **`mesh`** reaches the context through the host (the service passes the shading context to every seam kind). `Le = intensity x lightcolor` on the side the emitter's normal faces;
+  `pdf = (float)((r^2 / |cos thetaL|) / totalArea)`, the one expression of the sample and `pdfDirect`; a point behind the emitter, in its plane or below a cosine of 1e-6 is NO_SAMPLE
+  (measure NONE, pdf 0, zero contribution). With no area-light sampler on the context, or an identity that names no bound light or one with no emitting area, every query answers
+  **UNAVAILABLE** (status UNAVAILABLE, measure NONE, pdf 0, a zero contribution, nothing non-finite; the list carries the class NOT_WIRED, so it is never selected; `pdfDirect` gives 0 and
+  NONE): the light has nothing to sample from, which is the state the host has not got, not a point that happens to have no sample. `LightKind_Mesh_NoSampler` and `_NoEmitters` pin it.
+
 ## Classes decided statically
 
 - **`AMBIENT`.** `!(light->flags & SHADERFLAGS_NONAMBIENT)`: not run, `NO_SAMPLE`, `measure NONE`.

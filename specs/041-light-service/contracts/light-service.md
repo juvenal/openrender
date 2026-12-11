@@ -93,6 +93,14 @@ namespace openrender::shading {
 struct OrLightHandle  { int index = -1; const OrLightKindTable *kind = nullptr; };   // index into the eligible list, or LightFrame::lights then the seam lights; kind null = no light
 struct EligibleLight  { OrLightHandle handle; uint64_t key; uint8_t lightClass; bool seam; };   // lightClass: OrLightClass of the batch's point 0 (a classic light's per-point classes: classic-adapter.md)
 struct EligibleLights { std::vector<EligibleLight> lights; };                     // in order: the attributes' lights, then the seam lights; the not-sampleable ones are listed too
+
+**An `EligibleLights` is valid only for the reference batch it was made for** (decided with the Phase 9 tests, 2026-12-11). `eligibleLights(ref)` runs each classic light once over `ref` and
+keeps the run in the list (classic-adapter.md "Phase 8 decisions"); the class of a light in the list is the class it has at that batch. So a list is not a handle on the light: it is a
+property of `ref`. The rule is **detection by value**, not a warning to callers: a list that holds a stored run also holds a 64-bit fingerprint of the inputs the run depended on (`n`, and
+the values of `P`, `Ns`, `cosAngle` and `time`, a NULL `Ns`, `cosAngle` or `time` hashed as the buffer of zeros the run treats it as, so NULL and an explicit zero buffer are the same batch; `Ng` and `wo` are not inputs of a classic run), and `sampleLight` and `sampleDirect` given a batch whose fingerprint
+differs answer **UNAVAILABLE at every point** (status UNAVAILABLE, measure NONE, pdf 0, a zero contribution) rather than a sample of another batch. A copy of the batch with the same
+values in other buffers is the same batch. A list with no stored run (seam and bound lights only) is not checked: its answers are recomputed on every call, and its classes are those of
+the batch it was made for. `LightService_EligibleLights_OtherBatch` pins it.
 struct OrDirectAnswer {                                                           // SoA, indexable like OrDirectSamples; a test reads numPoints, first[p], count[p] and the entry arrays
     int numPoints; /* per point: */ first, count; /* per entry: */ status, lightClass, measure, flags, light (OrLightHandle), wi, contribution, opacity, distance, pdf, pdfSelect, point, ordinal, category, nonDiffuse, nonSpecular;
 };

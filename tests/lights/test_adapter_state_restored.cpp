@@ -13,6 +13,9 @@
  * status OK: a service that answers UNSUPPORTED restores nothing and would pass vacuously), snapshots again and compares. After state B the cache is also USED: the public
  * iterateLights with the same category must take the cached path (the list head unchanged, the entries equal), which is what an atmosphere's illuminance after the call sees.
  *
+ * ss->shutterFraction is part of the snapshot (pointer and the n fractions): a run over a batch with other fractions (ref.time, a RefCopy at 0.5) swaps the state's pointer for the run
+ * and must put it back.
+ *
  * The thread arena: 250 further calls of the adapter (4 lights each) leave `threadMemory` (page, free pointer and free size) exactly as it was: the entries a run saves live in the arena
  * only until the run's result is destroyed (classic-adapter.md "Phase 8 decisions"), so thousands of samples in one shading call do not grow it.
  *
@@ -22,10 +25,11 @@
 #include <cstring>
 #include <mutex>
 
-#include "adapterTestSupport.h"
+#include "boundTestSupport.h"
 
 using namespace lighttest;
 using namespace lighttest::adapter;
+using namespace lighttest::bound;
 
 namespace {
 
@@ -39,6 +43,8 @@ namespace {
 
     struct Snap {
             const float *costheta;
+            const float *shutterFraction;
+            std::vector<float> shutterFractionContent;
             int lightsExecuted, lightCategory;
             const CShadedLight *lights, *freeLights;
             const float *lightSideN;
@@ -77,6 +83,9 @@ namespace {
         const size_t n3 = 3 * (size_t)n;
         Snap s;
         s.costheta = ss->costheta;
+        s.shutterFraction = ss->shutterFraction;
+        if (ss->shutterFraction != nullptr)
+            s.shutterFractionContent.assign(ss->shutterFraction, ss->shutterFraction + n);
         s.lightsExecuted = ss->lightsExecuted;
         s.lightCategory = ss->lightCategory;
         s.lights = ss->lights;
@@ -127,6 +136,7 @@ namespace {
                 d += std::string(" ") + what;
         };
         note(a.costheta == b.costheta, "costheta");
+        note(a.shutterFraction == b.shutterFraction && sameVec(a.shutterFractionContent, b.shutterFractionContent), "shutterFraction");
         note(a.lightsExecuted == b.lightsExecuted, "lightsExecuted");
         note(a.lightCategory == b.lightCategory, "lightCategory");
         note(a.lights == b.lights, "lights");
@@ -160,6 +170,19 @@ namespace {
                 for (int j = 0; j < a.count[(size_t)p]; ++j)
                     if (a.status[(size_t)(a.first[(size_t)p] + j)] == OR_LIGHT_STATUS_OK)
                         ++ok;
+        }
+        // and over a batch whose own shutter fractions are not the state's (ref.time is what the run reads: the state's pointer is swapped for the run and must come back)
+        {
+            const RefCopy other(ref, 0.5f);
+            const EligibleLights el2 = svc.eligibleLights(other.batch);
+            std::vector<float> u2(2 * (size_t)other.batch.n, 0.5f);
+            for (const auto &e : el2.lights) {
+                const OrDirectAnswer a = svc.sampleLight(other.batch, el2, e.handle, u2.data());
+                for (int p = 0; p < a.numPoints; ++p)
+                    for (int j = 0; j < a.count[(size_t)p]; ++j)
+                        if (a.status[(size_t)(a.first[(size_t)p] + j)] == OR_LIGHT_STATUS_OK)
+                            ++ok;
+            }
         }
         (void)ctx;
         return ok;

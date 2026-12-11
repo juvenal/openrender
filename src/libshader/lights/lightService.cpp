@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "libshader/shading/areaLightControls.h"
 #include "libshader/shading/lightCategory.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shading.h"
@@ -87,6 +88,28 @@ namespace openrender::shading {
                     s.capacity = (int)k;
                 }
         };
+
+        // 64-bit FNV-1a over a batch's inputs to a classic run: n, then the bytes of P, Ns, cosAngle and time, a NULL Ns, cosAngle or time as a buffer of zeros (what the run uses)
+        uint64_t fingerprintOf(const OrLightRefBatch &ref) {
+            uint64_t h = 1469598103934665603ull;
+            auto mixBytes = [&](const void *data, size_t bytes) {
+                const unsigned char *b = static_cast<const unsigned char *>(data);
+                for (size_t i = 0; i < bytes; ++i) {
+                    h ^= b[i];
+                    h *= 1099511628211ull;
+                }
+            };
+            const int n = std::max(ref.n, 0);
+            const std::vector<float> zeros(3 * (size_t)n, 0.0f);
+            mixBytes(&ref.n, sizeof(ref.n));
+            if (ref.P != nullptr)
+                mixBytes(ref.P, 3 * (size_t)n * sizeof(float));
+            mixBytes(ref.Ns != nullptr ? ref.Ns : zeros.data(), 3 * (size_t)n * sizeof(float));
+            mixBytes(ref.cosAngle != nullptr ? ref.cosAngle : zeros.data(), (size_t)n * sizeof(float));
+            mixBytes(ref.time != nullptr ? ref.time : zeros.data(), (size_t)n * sizeof(float));
+            return h;
+        }
+
 
         // n points and `entries` entries (the per-entry arrays); the points' first and count are the caller's (one entry each by default)
         void sizeAnswerEntries(OrDirectAnswer &a, int n, size_t k) {
@@ -188,6 +211,20 @@ namespace openrender::shading {
     CLightService::~CLightService() {
         for (auto &kv : classicWrappers_)
             classicLightTable()->destroy(kv.second);
+        for (auto &kv : boundWrappers_)
+            boundAreaLightTable()->destroy(kv.second);
+    }
+
+    OrLightHost *CLightService::hostOf() { return reinterpret_cast<OrLightHost *>(&owner_); }
+
+    OrLightInstance *CLightService::boundWrapper(CShaderInstance *light) {
+        auto it = boundWrappers_.find(light);
+        if (it != boundWrappers_.end())
+            return it->second;
+        OrLightInstance *w = makeBoundAreaInstance(light);
+        if (w != nullptr)
+            boundWrappers_[light] = w;
+        return w;
     }
 
     OrLightInstance *CLightService::classicWrapper(CShaderInstance *light) {
@@ -242,11 +279,19 @@ namespace openrender::shading {
                 e.handle = OrLightHandle{(int)out.lights.size(), classicLightTable()};
                 e.key = inst->instanceKey;
                 e.seam = false;
-                bool bound = false;
+                AreaLightInfo areaInfo;
                 if ((inst->flags & SHADERFLAGS_NONAMBIENT) != 0 && owner_.areaLightSampler() != nullptr)
-                    bound = owner_.areaLightSampler()->areaLight(owner_, inst).bound;
-                if (bound) {
-                    e.lightClass = (uint8_t)OR_LIGHT_NOT_WIRED_CLASS;
+                    areaInfo = owner_.areaLightSampler()->areaLight(owner_, inst);
+                if (areaInfo.bound) {
+                    // a light made by AreaLightSource (Phase 9): the receiver among its own emitters does not see it, nor a receiver whose controls say off, nor a light with no emitting
+                    // area; the others are `boundarea`, class AREA. (Spec 057's one-time report was made by the first areaLight() call: it is not repeated per call.)
+                    const CAttributes *receiver = owner_.currentShadingState->currentAttributes;
+                    const AreaLightControls controls = resolveAreaLightControls(receiver->areaLightSamples, static_cast<AreaLightMode>(static_cast<uint8_t>(receiver->areaLightMode)), areaInfo);
+                    if (receiver->areaLight == static_cast<const CShaderGroupRefTarget *>(inst) || controls.mode == AreaLightMode::Off || !(areaInfo.totalArea > 0.0) || controls.samples <= 0)
+                        continue;
+                    e.handle = OrLightHandle{(int)out.lights.size(), boundAreaLightTable()};
+                    e.lightClass = (uint8_t)OR_LIGHT_AREA;
+                    e.instance = boundWrapper(inst);
                 }
                 else if ((inst->flags & SHADERFLAGS_NONAMBIENT) == 0) {
                     e.lightClass = (uint8_t)OR_LIGHT_AMBIENT;
@@ -257,15 +302,19 @@ namespace openrender::shading {
                     run->n = ref.n;
                     run->lightClass = OR_LIGHT_AMBIENT;
                     e.run = run;
+                    out.fingerprinted = true;
                 }
                 else {
                     e.instance = classicWrapper(inst);
                     auto run = std::make_shared<ClassicRun>(runClassic(owner_, e.instance, ref));
                     e.lightClass = run->available ? run->lightClass : (uint8_t)OR_LIGHT_NOT_WIRED_CLASS;
                     e.run = run;
+                    out.fingerprinted = true;
                 }
                 out.lights.push_back(e);
             }
+            if (out.fingerprinted)
+                out.fingerprint = fingerprintOf(ref);
         }
         // the frame's seam lights, after them, at every reference point
         const LightFrame *frame = owner_.lightFrame();
@@ -293,7 +342,7 @@ namespace openrender::shading {
                     e.lightClass = OR_LIGHT_NOT_WIRED_CLASS;
                 else {
                     std::fill(cls.begin(), cls.end(), (uint8_t)OR_LIGHT_NOT_WIRED_CLASS);
-                    s.kind->classify(s.instance, nullptr, &probe, cls.data());
+                    s.kind->classify(s.instance, hostOf(), &probe, cls.data());
                     e.lightClass = cls[0];
                 }
                 out.lights.push_back(e);
@@ -354,7 +403,7 @@ namespace openrender::shading {
     namespace {
 
         // One light, the whole batch: what the kind (or the service, for a state the kind cannot answer in) writes for every point, into a scratch
-        void runDirect(const bool noState, const OrLightRefBatch &ref, const EligibleLight &light, const float *u, int uStride, DirectScratch &s) {
+        void runDirect(OrLightHost *host, const bool noState, const OrLightRefBatch &ref, const EligibleLight &light, const float *u, int uStride, DirectScratch &s) {
             const OrLightKindTable *kind = light.handle.kind;
             std::vector<float> u2((size_t)ref.n * 2);
             for (int p = 0; p < ref.n; ++p) {
@@ -379,7 +428,7 @@ namespace openrender::shading {
                     fill(OR_LIGHT_STATUS_UNAVAILABLE, light.lightClass);
                     return;
                 }
-                kind->sampleDirect(light.instance, nullptr, &ref, u2.data(), &s.s);
+                kind->sampleDirect(light.instance, host, &ref, u2.data(), &s.s);
                 return;
             }
             if (light.instance == nullptr) { // the slot exists and nothing is behind it (rsl2)
@@ -394,7 +443,7 @@ namespace openrender::shading {
                 fill(OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS);
                 return;
             }
-            kind->sampleDirect(light.instance, nullptr, &ref, u2.data(), &s.s);
+            kind->sampleDirect(light.instance, host, &ref, u2.data(), &s.s);
         }
 
     } // namespace
@@ -439,11 +488,16 @@ namespace openrender::shading {
                 setStatus(a, p, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_NOT_WIRED_CLASS, OrLightHandle{}, 0.0f);
             return a;
         }
+        if (el.fingerprinted && fingerprintOf(ref) != el.fingerprint) { // another batch than the list was made for
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS, handle, 1.0f);
+            return a;
+        }
         const EligibleLight &light = el.lights[(size_t)handle.index];
         if (light.handle.kind == classicLightTable())
             return classicAnswer(ref, light);
         DirectScratch s(ref.n);
-        runDirect(noState(), ref, light, u, 2, s);
+        runDirect(hostOf(), noState(), ref, light, u, 2, s);
         for (int p = 0; p < ref.n; ++p)
             copyEntry(a, p, s, light.handle, 1.0f);
         return a;
@@ -452,6 +506,11 @@ namespace openrender::shading {
     OrDirectAnswer CLightService::sampleDirect(const OrLightRefBatch &ref, const EligibleLights &el, const float *u, const float *weights) {
         OrDirectAnswer a;
         sizeAnswer(a, ref.n);
+        if (el.fingerprinted && fingerprintOf(ref) != el.fingerprint) { // another batch than the list was made for: nothing is sampled from it
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS, OrLightHandle{}, 0.0f);
+            return a;
+        }
         std::vector<OrLightHandle> chosen((size_t)ref.n);
         std::vector<float> ps((size_t)ref.n), us((size_t)ref.n);
         for (int p = 0; p < ref.n; ++p)
@@ -507,7 +566,7 @@ namespace openrender::shading {
                 continue;
             }
             DirectScratch s(ref.n);
-            runDirect(none, ref, el.lights[(size_t)idx], u, 3, s);
+            runDirect(hostOf(), none, ref, el.lights[(size_t)idx], u, 3, s);
             for (int q = p; q < ref.n; ++q)
                 if (!done[(size_t)q] && chosen[(size_t)q].index == idx) {
                     copyEntry(a, q, s, chosen[(size_t)q], ps[(size_t)q]);
@@ -540,11 +599,11 @@ namespace openrender::shading {
                 continue;
             }
             const EligibleLight &e = el.lights[(size_t)h.index];
-            const bool runnable = e.instance != nullptr && sampleableClass(e.lightClass) && !isClassicKind(h.kind);
+            const bool runnable = e.instance != nullptr && sampleableClass(e.lightClass) && h.kind != classicLightTable();
             if (runnable) {
                 std::fill(kp.begin(), kp.end(), 0.0f);
                 std::fill(km.begin(), km.end(), (uint8_t)OR_LIGHT_MEASURE_NONE);
-                h.kind->pdfDirect(e.instance, nullptr, &ref, points, wi, kp.data(), km.data());
+                h.kind->pdfDirect(e.instance, hostOf(), &ref, points, wi, kp.data(), km.data());
             }
             for (int q = p; q < ref.n; ++q)
                 if (!done[(size_t)q] && light[q].index == h.index && light[q].kind == h.kind) {

@@ -51,6 +51,9 @@ namespace openrender::shading {
             const ClassicEntry &at(int ordinal, int p) const { return entries[(size_t)ordinal * (size_t)n + (size_t)p]; }
     };
 
+    // The boundarea kind's instance of a light bound by AreaLightSource (the table's create with the "shader" handle)
+    OrLightInstance *makeBoundAreaInstance(const CShaderInstance *shader);
+
     // The classic kind instance of a shader instance (the table's create with the "shader" handle), and the shader instance an instance wraps (nullptr for another kind or a null handle)
     OrLightInstance *makeClassicInstance(const CShaderInstance *shader);
     CShaderInstance *classicShaderOf(const OrLightInstance *instance);

@@ -55,6 +55,10 @@ namespace openrender::shading {
     // The eligible lights of a batch in order: the current attributes' light sources, then the frame's seam lights; the ones that are not sampleable are listed too
     struct EligibleLights {
             std::vector<EligibleLight> lights;
+            // A list that holds a stored run is valid only for the batch it was made for (light-service.md): the fingerprint of that batch's inputs to a classic run (n and the values of
+            // P, Ns, cosAngle and time, a NULL Ns, cosAngle or time hashed as the zeros the run treats it as). sampleLight and sampleDirect answer UNAVAILABLE for a batch with another.
+            bool fingerprinted = false;
+            uint64_t fingerprint = 0;
     };
 
     // The answer of a direct query: per point numPoints, first[p] and count[p] into the entry arrays (one entry per point in this phase)
@@ -128,8 +132,10 @@ namespace openrender::shading {
             std::vector<float> refCos_;  // the cone cosines of the last referenceFromState()
             std::vector<float> refTime_; // the shutter-open fractions it hands out for a state that has none
             // the classic kind's instance of each attributes light this service has listed (made on first use, destroyed with the service)
-            std::map<const CShaderInstance *, OrLightInstance *> classicWrappers_;
+            std::map<const CShaderInstance *, OrLightInstance *> classicWrappers_, boundWrappers_;
             OrLightInstance *classicWrapper(CShaderInstance *light);
+            OrLightInstance *boundWrapper(CShaderInstance *light);
+            OrLightHost *hostOf(); // the calling thread's shading context, as the host the built-in kinds cast back (lightAbi.h)
             OrDirectAnswer classicAnswer(const OrLightRefBatch &ref, const EligibleLight &light);
     };
 

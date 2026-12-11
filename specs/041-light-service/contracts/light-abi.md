@@ -151,7 +151,7 @@ All built-in parameters are in camera space. A RIB route, when one exists, will 
 | `distant` | `intensity`, `lightcolor`, `from` (0,0,0), `to` (0,0,1) | `Li = I c` along `-(to - from)`, RISpec `distantlight` |
 | `rect` | `intensity`, `lightcolor`, `P0`, `edge1`, `edge2`, `twosided` 0 | `Le = I c`; one-sided along `edge1 x edge2` |
 | `sphere` | `intensity`, `lightcolor`, `center`, `radius` 1 | `Le = I c`, outward only: inside or on the sphere the whole sphere is sampled uniformly by area with `pdf = r^2/(A |cos θl|)`, finite, and the contribution is zero |
-| `mesh` | `intensity`, `lightcolor`, `emitters` (handle: a bound light's identity) | `Le = I c`, one-sided along the emitter normal, through `IAreaLightSampler` |
+| `mesh` | `intensity`, `lightcolor`, `emitters` (handle: a bound light's identity) | `Le = I c`, one-sided along the emitter normal, through `IAreaLightSampler` reached by the host (the shading context); with no sampler or no emitting area every query answers UNAVAILABLE (classic-adapter.md "Phase 9 decisions") |
 | `environment` | `intensity`, `lightcolor` | constant `Le = I c` from every direction |
 | `classic` | `shader` (handle: a light `CShaderInstance *`) | the adapter (classic-adapter.md) |
 | `boundarea` | `shader` (handle), `info` (the `AreaLightInfo`) | the bound light (classic-adapter.md) |

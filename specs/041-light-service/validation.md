@@ -466,3 +466,84 @@ T094 approved by the coordinator (2026-12-11): the tests, the independent-refere
 4. **Scene fragility between platforms, found on Linux.** The first `lt-adapter-moving.rib` copied the cellshading scene, whose light is IN the receiver's plane: `Ns . L` is rounding noise there, and 14 of 1024 points were culled on Linux and none on macOS. The light is now 3 units in front of a plane whose normal faces it.
 5. **A friend in `CShadingContext` fails `ShadingScope_Greps` S1c**: `ClassicLightRun` first declared one; its members are public now.
 6. The recycled `instance` of a cached light entry (Phase 7) is unchanged and still for the bug queue; the classic adapter is not affected.
+
+## Phase 9 tests (T101 to T106), written red-first
+
+Registered under the red guard, 32 ctest entries in 6 programs (T102 per hider, T103, T104, T104a, T105, and one more from the coordinator's review), none implemented. They compile against the Phase 5 API, so their red is by assertion.
+
+| Test | Program | What it asserts |
+|---|---|---|
+| `LightBound_Irradiance_{quad,disk}-{rslo,slo}-{reyes,zbuffer,raytrace}` (12) | `test_bound_irradiance.cpp` | SC-003: the service's estimate on spec 057's quad and disk probes (the shipped arealight, intensity 10, the receiver at z = 4; closed form by double-precision quadrature, which reproduces probe_expected.py's 1.178695 for the quad) converges: `mcCheck` on the mean over the points of 1024 calls (5 sigma and at most 2%), every point within 5 of its own standard errors of the closed form and of 5 combined standard errors of `iterateBoundAreaLight`'s 1024-sample estimate, and the rms relative error falls by at least a fifth at each factor of four (16, 64, 256 samples; a half is expected) |
+| `LightBound_Measure-{rslo,slo}` | `test_bound_measure.cpp` | US3-2, FR-020: `measure AREA`, class AREA, flags exactly `GEOMETRY_IN_CONTRIBUTION`, `pdf` 1/totalArea (4), `pdfSelect` 1, opacity 1, Cl above 0, the light point on the emitter (x = 3, y and z in range, the normal -x), `wi` toward it, `distance` its length; `pdfDirect` at each sample's own point and direction returns the same pdf and measure bit for bit |
+| `LightBound_NoEmitter-{rslo,slo}` | same | US3-3: a bound light whose block holds only a `Points` primitive is never in the eligible list (40 calls per batch), and spec 057's "has no emitting geometry" report appears once in the session |
+| `LightBound_MixedScene-{rslo,slo}` | same | US3-4: the bound light (class AREA, measure AREA) and a classic pointlight (DELTA_POSITION, DELTA) in one list |
+| `LightBound_SelfSkip-{rslo,slo}` | same | edge case: the emitter is visible and shaded by the consumer; for its own points the light is not eligible, for the receiver plane it is |
+| `LightBound_Off-{rslo,slo}` | same | FR-020: `Attribute "arealight" "string mode" ["off"]` on the receiver: not eligible |
+| `LightBound_MovingDefault294-{rslo,slo}` | `test_bound_moving_default.cpp` | FR-019, #294: `lt_bound_moving` (Cl = x of the "shader" space origin + 10) under camera motion: at shutter fraction 0 the service equals `iterateBoundAreaLight` (10); at the point's fraction t the service gives 10 - 2 t while the reference stays 10; the header says the expectation flips when #294 is fixed |
+| `LightBound_EmitterMotion-rslo` | `test_bound_emitter_motion.cpp` | the emitter translates by (0, 1.5, 0) in `MotionBegin`: with the same draws the service's emitter point at fraction t is the point at 0 plus (0, 1.5 t, 0) for t in 0, 0.25, 0.5, 0.75, 1; normal unchanged; a seam point light answers bit for bit the same at every fraction |
+| `LightKind_Mesh_SolidAngleConversion` | `test_kind_mesh.cpp` | US1-5 with an `IAreaLightSampler` double (a 2 x 2 quad): `pdf = r^2 / (|cos thetaL| A)` from the sample's own point and normal for receivers in front, beside and tilted; a receiver IN the emitter's plane (cos 0) and one BEHIND it answer NO_SAMPLE (measure NONE, pdf 0, zero contribution); class AREA, measure SOLID_ANGLE, Le = (2, 1, 0.5) |
+| `LightKind_Mesh_DensityAgainstDraws` | same | the density against what the kind DRAWS, not against its own formula: E[1/pdf] over area-uniform draws is the quad's solid angle (Van Oosterom and Strakosh) and E[(n.w)+/pdf] its Lambert irradiance (polygon closed form), `mcCheck` at N = 64 batches of 1024 |
+| `LightKind_Mesh_PdfAgreement` | same | `pdfDirect` at the sample's own point and direction returns its pdf and measure bit for bit |
+| `LightKind_Mesh_AreaProportional` | same | the real emitter set (`lt-bound-mesh.rib`: five triangles of areas 6.71, 0.84, 0.17, 0 (degenerate) and 1.68 in a tilted plane under `Translate 3 0 2` and the NON-UNIFORM `Scale 1 3 0.5`, the bound light switched off on the receiver): chi-square at p = 0.001 (3 degrees of freedom, 16.266) of 102400 draws against the TRANSFORMED areas, the degenerate face never drawn, every point inside a triangle, and the sampler's `totalArea` equals the sum of the areas (9.39148561 against 9.39148551, measured) |
+| `LightKind_Mesh_DensityOnScene` | same | on that scene: the point's normal is the true normal of the transformed triangle (inverse transpose of the non-uniform scale), every pdf equals r^2 / (|cos| totalArea) from it, and E[1/pdf] is the sum of the triangles' solid angles at every receiver point |
+| `LightService_EligibleLights_OtherBatch-{rslo,slo}` | `test_service_stale_list.cpp` | the coordinator's point 1, below |
+
+Scenes: nine new in `gen_scenes.py` (45 in all); the test light `lt_bound_moving`; `boundTestSupport.h` (closed forms, the mesh table, a seam-frame scope, an `IAreaLightSampler` double, a PCG and the p = 0.001 chi-square quantiles of spec 057's frequency checks).
+
+### An EligibleLights is valid only for its batch (contract and test)
+
+`eligibleLights(ref)` keeps each classic light's run, and `sampleLight` only compared `ref.n` before answering from it, so a list used with another batch of the same n gave samples of the first batch. Proposed and pinned: DETECT it. A list that holds a stored run holds a 64-bit fingerprint of the batch's inputs to a classic run (n and the values of P, Ns, cosAngle and time: not Ng and wo, which the run does not read; by value, so a copy in other buffers is the same batch), and `sampleLight` and `sampleDirect` answer UNAVAILABLE at every point for a batch with another fingerprint. A list with no stored run (seam and bound lights only) is not checked: its answers are recomputed per call. Written into light-service.md under `EligibleLights`; `LightService_EligibleLights_OtherBatch` pins it (a copy gives the same answer bit for bit; a changed P, Ns, cone cosine or shutter fraction gives UNAVAILABLE for both entry points; a list made for the changed batch answers it).
+
+### Mutations to run at T112 to T113 (contracts/tests.md; each must fail what is named, and the mesh one must fail ONLY the density tests)
+
+| Mutation | Must fail | Must still pass |
+|---|---|---|
+| `mesh`'s pdf drops its r^2 (the sample's point and `Le` untouched) | `SolidAngleConversion`, `DensityAgainstDraws`, `DensityOnScene` | `AreaProportional` (the draws are the same), `PdfAgreement` (sample and pdfDirect share the expression) |
+| the service skips `refreshMovingDefaults` on the bound light | `LightBound_MovingDefault294` | the rest |
+| the bound sample applies `V / (n pdfA)` (the renderer's own weight) | `LightBound_Irradiance_*`, `LightBound_Measure` | |
+| the stale-list check is removed | `LightService_EligibleLights_OtherBatch` | |
+| the receiver skip (`receiver->areaLight == light`) is removed | `LightBound_SelfSkip` | |
+| the controls `off` are ignored | `LightBound_Off` | |
+
+### Red evidence
+
+Linux (Ubuntu 24.04, GCC 13 `-Werror`, `-j2`, the red option ON for the run, OFF in the tree's cache before and after): the eight targets and `lights_shaders` (`lt_bound_moving`) build clean; all 32 entries fail, each for the missing implementation. Measured by the parts that already work: the reference (`iterateBoundAreaLight`, 1024 entries per point) is within 5 standard errors of the closed form at every point of the quad and disk scenes in every hider (64 points under raytrace, 81 under reyes), so the scenes and the quadrature agree; spec 057's report appears once for the no-emitter scene (40 calls per batch); the mesh scene's sampler reports totalArea 9.39148561 against the five faces' 9.39148551 (the degenerate face and the non-uniform scale included); the self-skip scene has one batch of the emitter's own points and one of the receiver plane. The bound light is listed (as not wired) for the no-emitter, self-skip and off scenes, its samples are UNAVAILABLE, the mesh kind answers UNAVAILABLE (class not wired), and the stale list answers the 256 changed points from the stored run.
+
+macOS (the red option ON for the run, OFF again in the cache afterwards): the same eight targets build and the same 32 entries fail with the same numbers (the reference within 5 standard errors of the closed form at 0 of 64 or 81 points in every one of the twelve irradiance entries, the no-emitter report once, totalArea 9.39148561 against 9.39148551, 510 moving-default points without a service sample, 256 stale-list points answered from the stored run). Both build trees' caches hold `OPENRENDER_041_RED_TESTS:BOOL=OFF` (read back from `CMakeCache.txt` on each machine).
+
+## Phase 9 implementation (T107 to T113)
+
+T107 approved by the coordinator (2026-12-11), with two additions written with the implementation: (1) `ref.time` is what the run uses; (2) a mesh seam light with no area-light sampler, or with an identity that names a light with no emitters, answers without a sample and without a crash. Detection of a stale list by value approved, a NULL Ns, cosAngle or time hashed as the zeros the run treats it as.
+
+### What was written
+
+- `CShadingContext::serviceSampleBoundLight(light, info, ref, u1, u2)` (public, shading.h/.cpp, beside `serviceRunClassicLight`; `iterateBoundAreaLight` is not edited: its body is identical to the one in the starting blob, `git cat-file -p 0b9a2fe3...`, 119 lines, no difference): one iteration of its loop with the caller's draws; the emitter points are drawn through the context's `IAreaLightSampler`, the light runs once 0-D over a composite varying table, `refreshMovingDefaults` at `ref.time`, the first entry's Cl and Ol; no `V / (n pdfA)`, no probe; the state and the thread arena as before.
+- **ref.time.** `beginLightRun(forService)` takes the batch's fractions (`runFraction`) and points `ss->shutterFraction` at them for the run; `restoreLightRun` puts the state's back. Both the classic and the bound run read the moving defaults, the coordinate-system lookups and (bound) the emitter points at `ref.time`. A NULL `time`, `cosAngle` or `Ns` is a buffer of zeros (the contract says so in classic-adapter.md "Phase 9 decisions"; the coordinator's two statements, "NULL: the state's own" for time and "0 for the last two" for the fingerprint, are reconciled as zeros: shutter open). Pinned for the classic light by `LightAdapter_MovingDefaults` (`lt_moving_default` over the batch with every fraction replaced by 0 gives 10 at every point, by 0.75 gives 8.5) and by `LightAdapter_StateRestored` (the snapshot holds `ss->shutterFraction` and the run's batch has fractions of its own); for the bound light by `LightBound_MovingDefault294` and `LightBound_EmitterMotion`.
+- `src/libshader/lights/classicLight.cpp`: the `boundarea` table is real (classify AREA; `sampleDirect` fills measure AREA, `pdf (float)(1 / totalArea)`, flags GEOMETRY_IN_CONTRIBUTION, `wi` and `distance` toward the emitter point, the point's nine globals; a culled point or a point the sampler could not draw is NO_SAMPLE; `pdfDirect` returns the same expression).
+- `src/libshader/lights/meshLight.cpp`: the `mesh` kind is real (reaches the context through the host; `Le = intensity x lightcolor`; `pdf = (float)((r^2 / |cos thetaL|) / totalArea)`, one expression for the sample and `pdfDirect`; NO_SAMPLE behind the emitter, in its plane or below cosine 1e-6; UNAVAILABLE with no sampler or no emitting area, classified NOT_WIRED so never selected).
+- `src/libshader/lights/lightService.{h,cpp}`: the service passes the shading context as the host to every seam kind; a light made by `AreaLightSource` is listed as `boundarea` (class AREA) unless the receiver is among its emitters, the controls resolve to off or to no samples, or it has no area (those are not listed; spec 057's report is the first `areaLight()` call's, once); `eligibleLights` stores the batch fingerprint (FNV-1a over n and the values of P, Ns, cosAngle, time) in a list that holds a stored run, and `sampleLight` and `sampleDirect` answer UNAVAILABLE at every point for another batch; `pdfDirect` runs the bound kind.
+
+### Results
+
+- macOS: `-L light_service` 142 of 142 (the 108 of Phases 1 to 8 and the 34 of Phase 9); `shading_parity|light_globals|closuremode|volume|arealight|architecture|link` 1900 of 1900; `libshader|rslcompile|shading_system|shaderformat` 90 of 90 (the `.rslo` and `.slo` bytes unchanged); byte oracle 0 of 1144 differing; the determinism sweep (`-L '^determinism-sweep$' -j2`) 1028 of 1028.
+- Linux (GCC 13 `-Werror`): the same three labels 142, 1900 and 90, all passing; byte oracle 0 of 1144 differing; the tree's cache `OPENRENDER_041_RED_TESTS:BOOL=OFF` (read back at the end of the run).
+- Recorded series (macOS; Linux agrees): quad on raytrace, mean over the points 82.2356 against the closed form 82.1306 (bound 0.31, N 1024, sigma 2.0), rms relative error 0.0400, 0.0197, 0.0089 at 16, 64 and 256 samples (ratios 0.49 and 0.45); quad on reyes and zbuffer 0.0374, 0.0193, 0.0097; disk on raytrace 0.1415, 0.0695, 0.0351 and on reyes 0.1428, 0.0776, 0.0391 (ratios 0.49 to 0.54, a half expected); `.rslo` and `.slo` give the same numbers. `LightKind_Mesh_*`: chi-square 2.937 (3 dof, critical 16.266) with the triangles drawn 73177, 9217, 1765 and 18241 times of 102400 against 73143, 9143, 1829 and 18286 expected and none on the degenerate face; E[1/pdf] 0.89372 against the solid angle 0.89318 (bound 0.0042), E[(n.w)+/pdf] 0.77660 against 0.77604 (bound 0.0053), the scene's mean 1.00052 (bound 0.009); pdfDirect equals the sample's pdf at 256 of 256 points.
+
+### Mutations (macOS; each restored, the tree rebuilt, `light_service` 142 of 142)
+
+| # | Mutation | Failing | Still passing |
+|---|---|---|---|
+| M1 | `mesh`'s pdf uses r in place of r^2 | `LightKind_Mesh_SolidAngleConversion`, `_DensityAgainstDraws`, `_DensityOnScene` | `_AreaProportional` (the draws are the same), `_PdfAgreement`, `_NoSampler`, `_NoEmitters` |
+| M2 | the bound sample skips `refreshMovingDefaults` | `LightBound_MovingDefault294-{rslo,slo}` | |
+| M3 | the bound sample multiplies Cl by totalArea (the renderer's own weight) | `LightBound_Irradiance_*` and `LightBound_Measure-{rslo,slo}` (the first run of this mutation left Measure green: `Measure` now also checks Cl against the shader's own value, intensity x cosine / r^2) | |
+| M4 | the stale-list check is removed | `LightService_EligibleLights_OtherBatch-{rslo,slo}` | |
+| M5 | the receiver skip is removed | `LightBound_SelfSkip-{rslo,slo}` | |
+| M6 | the controls `off` are ignored | `LightBound_Off-{rslo,slo}` | |
+| M7 | the run keeps the state's fractions (ref.time ignored) | `LightBound_MovingDefault294-{rslo,slo}`, `LightAdapter_MovingDefaults-{rslo,slo}` (the 0 and 0.75 checks) | `LightBound_EmitterMotion` (the emitter points take ref.time directly, not through the state's fractions), `LightAdapter_StateRestored` |
+
+Two things the mutation runs found in the tests, both fixed: the first M7 did not compile (an unused parameter under `-Werror`) and so ran the old binaries, which proved nothing; M3 left `Measure` green.
+
+### Findings
+
+- The two statements about a NULL time conflict (state's own against zeros); resolved as zeros (see above). Reported to the coordinator.
+- `sampleEmitters` is given `ref.time`, a 0..1 fraction. `iterateBoundAreaLight` gives it `varying[VARIABLE_TIME]`, which is the fraction unless a shader of the receiver reads `time` (then `complete()` rescales it to shutter units). For a shutter other than the unit interval the two differ in that case; not changed (`iterateBoundAreaLight` is not edited; the Phase 9 scenes use `Shutter 0 1`).

@@ -14,15 +14,16 @@
 #include <cstdio>
 #include <mutex>
 
-#include "adapterTestSupport.h"
+#include "boundTestSupport.h"
 
 using namespace lighttest;
 using namespace lighttest::adapter;
+using namespace lighttest::bound;
 
 int main(int argc, char **argv) {
     const std::string format = argc > 1 ? argv[1] : "rslo";
     std::mutex lock;
-    long points = 0, late = 0, veryLate = 0, notEqual = 0, wrongValue = 0, noSample = 0;
+    long points = 0, late = 0, veryLate = 0, notEqual = 0, wrongValue = 0, noSample = 0, openBad = 0, fractionBad = 0;
     CHarnessConsumer consumer([&](CShadingContext &ctx, const ClosureBatch &batch, CRecorder &) {
         CShaderInstance *light = findLight(ctx, "lt_moving_default");
         if (light == nullptr || ctx.lightService() == nullptr)
@@ -33,6 +34,21 @@ int main(int argc, char **argv) {
         if (!ref.has_value())
             return;
         const OrDirectAnswer a = adapterAnswer(*svc, *ref, light);
+        // ref.time is what the run uses (classic-adapter.md): the batch with every fraction replaced by 0 gives the shutter-open value at every point, by 0.75 the value there
+        {
+            const RefCopy r0(*ref, 0.0f), r75(*ref, 0.75f);
+            const OrDirectAnswer a0 = adapterAnswer(*svc, r0.batch, light), a75 = adapterAnswer(*svc, r75.batch, light);
+            for (int i = 0; i < batch.numPoints; ++i) {
+                if (i >= a0.numPoints || i >= a75.numPoints || a0.count[(size_t)i] != 1 || a75.count[(size_t)i] != 1) {
+                    ++openBad;
+                    continue;
+                }
+                if (std::fabs(a0.contribution[3 * (size_t)a0.first[(size_t)i]] - 10.0f) > 1e-3f)
+                    ++openBad;
+                if (std::fabs(a75.contribution[3 * (size_t)a75.first[(size_t)i]] - (10.0f - 2.0f * 0.75f)) > 1e-3f)
+                    ++fractionBad;
+            }
+        }
         const std::vector<const CShadedLight *> entries = runReference(ctx, *ref, light);
         if (entries.size() != 1) {
             ++noSample;
@@ -72,13 +88,15 @@ int main(int argc, char **argv) {
     LT_CHECK(!o.rib.empty());
     const SessionResult r = runSession(o);
     LT_CHECK_INT(r.errors, 0);
-    std::printf("  %s: %ld points (%ld with t > 0.25, %ld with t > 0.75), %ld unequal components, %ld values off 10 - 2 t, %ld missing samples\n", format.c_str(), points, late, veryLate,
-                notEqual, wrongValue, noSample);
+    std::printf("  %s: %ld points (%ld with t > 0.25, %ld with t > 0.75), %ld unequal components, %ld values off 10 - 2 t, %ld missing samples; with every fraction replaced by 0 %ld points are not 10, by 0.75 %ld are not 8.5\n", format.c_str(), points, late, veryLate,
+                notEqual, wrongValue, noSample, openBad, fractionBad);
     LT_CHECK(points > 0);
     LT_CHECK(late > 0);
     LT_CHECK(veryLate > 0);
     LT_CHECK_INT(noSample, 0);
     LT_CHECK_INT(notEqual, 0);
     LT_CHECK_INT(wrongValue, 0);
+    LT_CHECK_INT(openBad, 0);     // every fraction replaced by 0: the shutter-open value (10) at every point
+    LT_CHECK_INT(fractionBad, 0); // every fraction replaced by 0.75: 10 - 1.5
     return LT_RESULT(("LightAdapter_MovingDefaults-" + format).c_str());
 }

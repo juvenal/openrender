@@ -23,7 +23,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
+#include <vector>
 
 #include "libshader/shading/shader.h"
 #include "libshader/shading/shaderRefs.h"
@@ -54,7 +56,21 @@ namespace openrender::shading {
                 shader = const_cast<CShaderInstance *>(static_cast<const CShaderInstance *>(static_cast<const void *const *>(p[0].values)[0]));
             return new ClassicInstance(shader);
         }
-        OrLightInstance *createBoundArea(int n, const OrLightParam *p) { return checkParams("boundarea", n, p, kBoundAreaParams) ? makeInstance("boundarea") : nullptr; }
+        // The boundarea kind's instance: the bound light's shader instance (its identity is the emitter set's key); null: every query answers UNAVAILABLE
+        struct BoundAreaInstance : OrLightInstance {
+                explicit BoundAreaInstance(CShaderInstance *s) : OrLightInstance("boundarea"), shader(s) {}
+                CShaderInstance *shader;
+        };
+        OrLightInstance *createBoundArea(int n, const OrLightParam *p) {
+            if (!checkParams("boundarea", n, p, kBoundAreaParams))
+                return nullptr;
+            CShaderInstance *shader = nullptr;
+            for (int i = 0; i < n; ++i)
+                if (std::strcmp(p[i].name, "shader") == 0)
+                    shader = const_cast<CShaderInstance *>(static_cast<const CShaderInstance *>(static_cast<const void *const *>(p[i].values)[0]));
+            return new BoundAreaInstance(shader);
+        }
+        BoundAreaInstance *asBound(OrLightInstance *i) { return (i != nullptr && std::strcmp(i->kind, "boundarea") == 0) ? static_cast<BoundAreaInstance *>(i) : nullptr; }
 
         // The RSL 2.0 plausible light has no implementation before spec 047: it refuses, and nothing else is created in its place
         OrLightInstance *createRsl2(int, const OrLightParam *) {
@@ -177,7 +193,110 @@ namespace openrender::shading {
             }
         }
 
-        OR_LIGHT_STUB_TABLE(kBoundArea, "boundarea", createBoundArea, Unsupported);
+        // ---- boundarea: the direct entries (Phase 9); emission is Phase 10 ------------------------------------------------------------------------------------------------------
+
+        void boundPrepare(OrLightInstance *, OrLightHost *, const OrLightFrameView *) {}
+
+        // a bound light that reaches a list is AREA (eligibleLights has applied the receiver skip, the controls and the area)
+        void boundClassify(OrLightInstance *, OrLightHost *, const OrLightRefBatch *ref, uint8_t *lightClass) {
+            for (int i = 0; i < ref->n; ++i)
+                lightClass[i] = OR_LIGHT_AREA;
+        }
+
+        void setEntry(OrDirectSamples *out, int i, uint8_t status, uint8_t cls) {
+            out->first[i] = i;
+            out->count[i] = 1;
+            out->status[i] = status;
+            out->lightClass[i] = cls;
+            out->measure[i] = OR_LIGHT_MEASURE_NONE;
+            out->flags[i] = 0;
+            out->pdf[i] = 0.0f;
+            out->distance[i] = 0.0f;
+            out->ordinal[i] = 0;
+            out->category[i] = 0;
+            out->nonDiffuse[i] = 0.0f;
+            out->nonSpecular[i] = 0.0f;
+            for (int k = 0; k < 3; ++k)
+                out->wi[3 * i + k] = out->contribution[3 * i + k] = 0.0f;
+            for (int k = 0; k < 3; ++k)
+                out->opacity[3 * i + k] = 1.0f;
+            std::memset(&out->point[i], 0, sizeof(OrLightPoint));
+        }
+
+        // One sample per point: the light's own Cl at the point the caller's draw (u1, u2) names on the emitters, measure AREA, pdf 1 / totalArea, the geometry term in Cl
+        void boundSampleDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const float *u, OrDirectSamples *out) {
+            BoundAreaInstance *b = asBound(instance);
+            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
+            const int n = std::min(ref->n, out->capacity);
+            openrender::shading::AreaLightInfo info;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && ctx->areaLightSampler() != nullptr)
+                info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
+            CShadingContext::BoundLightSample s;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && info.bound && info.totalArea > 0.0) {
+                std::vector<float> u1((size_t)ref->n), u2((size_t)ref->n);
+                for (int i = 0; i < ref->n; ++i) {
+                    u1[(size_t)i] = u[2 * (size_t)i];
+                    u2[(size_t)i] = u[2 * (size_t)i + 1];
+                }
+                s = ctx->serviceSampleBoundLight(b->shader, info, *ref, u1.data(), u2.data());
+            }
+            const float pdf = (float)(1.0 / info.totalArea); // the one expression of sampleDirect and pdfDirect
+            for (int i = 0; i < n; ++i) {
+                if (!s.available) {
+                    setEntry(out, i, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS);
+                    continue;
+                }
+                if (!(s.pdfA[(size_t)i] > 0.0f) || s.tags[(size_t)i] != 0) { // no emitter point here, or the light's own cone culled the receiver
+                    setEntry(out, i, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_AREA);
+                    continue;
+                }
+                setEntry(out, i, OR_LIGHT_STATUS_OK, OR_LIGHT_AREA);
+                OrLightPoint &pt = out->point[i];
+                for (int k = 0; k < 3; ++k) {
+                    pt.P[k] = s.P[3 * (size_t)i + (size_t)k];
+                    pt.N[k] = s.N[3 * (size_t)i + (size_t)k];
+                    pt.Ng[k] = s.Ng[3 * (size_t)i + (size_t)k];
+                    pt.dPdu[k] = s.dPdu[3 * (size_t)i + (size_t)k];
+                    pt.dPdv[k] = s.dPdv[3 * (size_t)i + (size_t)k];
+                    out->contribution[3 * i + k] = s.Cl[3 * (size_t)i + (size_t)k];
+                    out->opacity[3 * i + k] = s.Ol[3 * (size_t)i + (size_t)k];
+                }
+                pt.u = s.uvst[4 * (size_t)i];
+                pt.v = s.uvst[4 * (size_t)i + 1];
+                pt.s = s.uvst[4 * (size_t)i + 2];
+                pt.t = s.uvst[4 * (size_t)i + 3];
+                double d[3], r2 = 0.0;
+                for (int k = 0; k < 3; ++k) {
+                    d[k] = (double)pt.P[k] - (double)ref->P[3 * i + k];
+                    r2 += d[k] * d[k];
+                }
+                const double r = std::sqrt(r2);
+                for (int k = 0; k < 3; ++k)
+                    out->wi[3 * i + k] = r > 0.0 ? (float)(d[k] / r) : 0.0f;
+                out->distance[i] = (float)r;
+                out->measure[i] = OR_LIGHT_MEASURE_AREA;
+                out->flags[i] = OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION;
+                out->pdf[i] = pdf;
+            }
+        }
+
+        // the density by area, the same number for every point (a sample's own point included: rule 2)
+        void boundPdfDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const OrLightPoint *, const float *, float *pdf, uint8_t *measure) {
+            BoundAreaInstance *b = asBound(instance);
+            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
+            double area = 0.0;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && ctx->areaLightSampler() != nullptr) {
+                const openrender::shading::AreaLightInfo info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
+                area = info.bound ? info.totalArea : 0.0;
+            }
+            for (int i = 0; i < ref->n; ++i) {
+                pdf[i] = area > 0.0 ? (float)(1.0 / area) : 0.0f;
+                measure[i] = area > 0.0 ? (uint8_t)OR_LIGHT_MEASURE_AREA : (uint8_t)OR_LIGHT_MEASURE_NONE;
+            }
+        }
+
+        const OrLightKindTable kBoundArea = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "boundarea", nullptr, 0, createBoundArea, openrender::shading::lightkind::destroyInstance, boundPrepare,
+                                             boundClassify, boundSampleDirect, boundPdfDirect, Unsupported::sampleEmission, Unsupported::pdfEmission, Unsupported::evalEmission};
         OR_LIGHT_STUB_TABLE(kRsl2, "rsl2", createRsl2, NotWired);
 
         // every emission entry of a classic light is UNSUPPORTED (FR-016, US4-3): the stubs' emission entries
@@ -195,6 +314,12 @@ namespace openrender::shading {
         const void *handle[1] = {shader};
         const OrLightParam param{"shader", OR_LIGHT_PARAM_HANDLE, 1, handle};
         return createClassic(1, &param);
+    }
+
+    OrLightInstance *makeBoundAreaInstance(const CShaderInstance *shader) {
+        const void *handle[1] = {shader};
+        const OrLightParam param{"shader", OR_LIGHT_PARAM_HANDLE, 1, handle};
+        return createBoundArea(1, &param);
     }
 
     CShaderInstance *classicShaderOf(const OrLightInstance *instance) {
