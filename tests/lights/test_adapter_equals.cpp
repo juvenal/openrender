@@ -14,7 +14,7 @@
  *
  * Each side is the first light run of its shading call (research R13), so random() and the point-keyed rays of the ray-tracing lights draw the same streams. The recorder is
  * mutex guarded and keeps the first numRealVertices points of each batch. The harness asserts the number of compared records is greater than 0 and EQUAL to the scene's expected
- * count (points x entries per point x the 4 records of an entry), and that the points seen are the 64 of the frame: an empty map cannot pass. The numbers are printed.
+ * count (points x entries per point x the 6 records of an entry), and that the points seen are the 64 of the frame: an empty map cannot pass. The numbers are printed.
  *
  * #115 bounds the claim: each format against ITS OWN reference (the `.slo` run is compared with a `.slo` reference), never one format against the other.
  *
@@ -38,13 +38,16 @@ namespace {
     int entriesPerPoint(const std::string &) { return 1; }
 
     constexpr int kPointsInFrame = 64; // 8 x 8 pixels, one camera hit each, the plane covers the frame
-    constexpr int kRecordsPerEntry = 4;
+    constexpr int kRecordsPerEntry = 6;
 
     struct Side {
             RecordMap map;
             long points = 0, batches = 0;
             long nonZeroCl = 0;
-            long compared = 0, listed = 0, lightsInState = 0;
+            long compared = 0, listed = 0, lightsInState = 0, conflicts = 0, duplicates = 0;
+            float probeCl[3][3] = {}, probeOl[3][3] = {}; // the reference's Cl and Ol at points 0, 20 and 40 of the first batch (printed)
+            float refL[3] = {}, refP[3] = {}, adLP[3] = {}, adWi[3] = {}; // point 0: the reference's L and P, the adapter's light point and wi (printed)
+            bool haveFirst = false;
     };
 
     Side runSide(const std::string &shader, const std::string &format, bool useAdapter) {
@@ -64,6 +67,14 @@ namespace {
             if (useAdapter) {
                 const OrDirectAnswer a = adapterAnswer(*svc, *ref, light);
                 recordAdapter(rec, batch, *ref, a, light->instanceKey);
+                if (!side.haveFirst && a.count[0] > 0) {
+                    side.haveFirst = true;
+                    for (int k = 0; k < 3; ++k) {
+                        side.adLP[k] = a.point[(size_t)a.first[0]].P[k];
+                        side.adWi[k] = a.wi[3 * (size_t)a.first[0] + (size_t)k];
+                        side.refP[k] = ref->P[k];
+                    }
+                }
             }
             else {
                 int total = 0;
@@ -72,10 +83,31 @@ namespace {
                 for (const CActiveLight *a = ctx.currentShadingState->currentAttributes->lightSources; a != nullptr; a = a->next)
                     ++side.lightsInState;
                 recordReference(rec, batch, *ref, entries, light->instanceKey);
+                if (!side.haveFirst && !entries.empty() && batch.numPoints > 40) {
+                    side.haveFirst = true;
+                    const int at[3] = {0, 20, 40};
+                    for (int k = 0; k < 3; ++k) {
+                        side.refL[k] = entries[0]->savedState[0][k];
+                        side.refP[k] = ref->P[k];
+                    }
+                    for (int q = 0; q < 3; ++q)
+                        for (int k = 0; k < 3; ++k) {
+                            side.probeCl[q][k] = entries[0]->savedState[1][3 * at[q] + k];
+                            side.probeOl[q][k] = entries[0]->savedOl[3 * at[q] + k];
+                        }
+                }
                 for (const CShadedLight *e : entries)
                     for (int i = 0; i < batch.numPoints; ++i)
-                        if (e->lightTags[i] == 0 && (e->savedState[1][3 * i] != 0.0f || e->savedState[1][3 * i + 1] != 0.0f || e->savedState[1][3 * i + 2] != 0.0f))
-                            ++side.nonZeroCl;
+                        if (e->lightTags[i] == 0) {
+                            const float *Cl = e->savedState[1] + 3 * i;
+                            bool lit = false, finite = true;
+                            for (int k = 0; k < 3; ++k) {
+                                lit = lit || Cl[k] != 0.0f;
+                                finite = finite && std::isfinite(Cl[k]);
+                            }
+                            if (lit && finite)
+                                ++side.nonZeroCl; // a light that is NaN or black proves nothing: the count is of lit, finite samples
+                        }
             }
         });
         SessionOptions o;
@@ -91,6 +123,8 @@ namespace {
         const SessionResult r = runSession(o);
         LT_CHECK_INT(r.errors, 0);
         side.map = consumer.recorder().snapshot();
+        side.conflicts = consumer.recorder().conflicts();
+        side.duplicates = consumer.recorder().duplicates();
         return side;
     }
 
@@ -102,15 +136,83 @@ int main(int argc, char **argv) {
         return 2;
     }
     const std::string shader = argv[1], format = argv[2];
+    // The first session of a process is not like the later ones: for windowlight, whose defaults are in "world" space, the light vector of the first session differs by an ulp
+    // from the one every later session makes (measured: L.z -0.99999994 against -1, 35 of 64 Cl differ with it), whichever of the two sides runs first. The cause is not the adapter
+    // (iterateLights shows it too) and is reported to the maintainer; the comparison is made between two LATER sessions, after one the test discards.
+    (void)runSide(shader, format, false);
     const Side adapter = runSide(shader, format, true);
     const Side reference = runSide(shader, format, false);
+
+    // The one light that is black on both sides and is not the adapter's fault; none is known (an entry names the light, the format and the reason)
+    struct BlackException {
+            const char *shader, *format, *reason;
+    };
+    // arealight, rayarea and shadowarea are the shaders of a light bound by AreaLightSource: they read the emitter's own P and N (illuminate(P, N, PI/2), N = normalize(N)), which a
+    // LightSource has not (N is 0), so as a classic light their Cl is NaN at every point in both formats (measured). The equality (NaN bits included) is still asserted; that
+    // they light a receiver is the business of the bound-light tests (LightBound_*, Phase 9).
+    static const char *const kAreaReason = "a bound-light shader run as a LightSource: no emitter P and N, Cl is NaN (tested bound by LightBound_*)";
+    // uberlight under the JIT: its `nearedge` defaults to 0, so ShapeLightVolume's smoothstep (cuton - nearedge, cuton, z) has two equal edges. The interpreter answers 1 for z above the
+    // edge (a step); rsl_smoothstep (libshader/shading/rslOps.cpp) answers 0 whenever the edges differ by less than 1e-20, so the volume factor is 0 at every point and the .slo light is
+    // black (measured with a probe copy of the shader that returned the factor in Ol: .rslo 1 and .slo 0 at the same points; the .rslo form lights 56 of 64). A .slo defect, reported to
+    // the maintainer; the adapter's equality with iterateLights is still asserted.
+    static const char *const kUberReason = ".slo defect: rsl_smoothstep returns 0 for equal edges (uberlight's nearedge 0), the interpreter 1: the .slo light is black";
+    static const std::vector<BlackException> kBlackExceptions = {{"arealight", "rslo", kAreaReason}, {"arealight", "slo", kAreaReason}, {"rayarea", "rslo", kAreaReason},
+                                                                 {"rayarea", "slo", kAreaReason},   {"shadowarea", "rslo", kAreaReason}, {"shadowarea", "slo", kAreaReason},
+                                                                 {"uberlight", "slo", kUberReason}};
+    bool excepted = false;
+    for (const BlackException &b : kBlackExceptions)
+        if (shader == b.shader && format == b.format) {
+            excepted = true;
+            std::printf("  exception: %s\n", b.reason);
+        }
 
     const size_t expected = (size_t)kPointsInFrame * (size_t)entriesPerPoint(shader) * (size_t)kRecordsPerEntry;
     LT_CHECK_INT(reference.points, kPointsInFrame); // the frame's points, seen by the hook of the reference session
     LT_CHECK_INT(adapter.points, kPointsInFrame);
     LT_CHECK_INT(reference.map.size(), expected); // an empty or short reference cannot pass
-    std::printf("  %s (%s): %ld points in %ld batches, %zu reference records, %zu adapter records, %ld (point, entry) pairs with a non-zero Cl (the state's list held %ld entries, %ld lights active)\n", shader.c_str(), format.c_str(),
+    std::printf("  %s (%s): %ld points in %ld batches, %zu reference records, %zu adapter records, %ld (point, entry) pairs with a finite non-zero Cl (the state's list held %ld entries, %ld lights active)\n", shader.c_str(), format.c_str(),
                 reference.points, reference.batches, reference.map.size(), adapter.map.size(), reference.nonZeroCl, reference.listed, reference.lightsInState);
+    for (int q = 0; q < 3; ++q)
+        std::printf("  reference Cl, Ol at point %d: (%g, %g, %g) (%g, %g, %g)\n", 20 * q, reference.probeCl[q][0], reference.probeCl[q][1], reference.probeCl[q][2], reference.probeOl[q][0],
+                    reference.probeOl[q][1], reference.probeOl[q][2]);
+    std::printf("  point 0: P (%.9g, %.9g, %.9g); reference L (%.9g, %.9g, %.9g); adapter light point (%.9g, %.9g, %.9g) wi (%.9g, %.9g, %.9g)\n", reference.refP[0], reference.refP[1],
+                reference.refP[2], reference.refL[0], reference.refL[1], reference.refL[2], adapter.adLP[0], adapter.adLP[1], adapter.adLP[2], adapter.adWi[0], adapter.adWi[1], adapter.adWi[2]);
+    std::printf("  recorder conflicts %ld and %ld, duplicates %ld and %ld (adapter, reference)\n", adapter.conflicts, reference.conflicts, adapter.duplicates, reference.duplicates);
+    // a light that is black on both sides proves nothing: some point of the reference must have a Cl, unless the light is on the exception list
+    if (!excepted)
+        LT_CHECK(reference.nonZeroCl > 0);
+    LT_CHECK_INT(adapter.conflicts, 0);
+    LT_CHECK_INT(reference.conflicts, 0);
+    {
+        // which of the four records of an entry differ (0 the light point, 1 Cl, 2 Ol, 3 the flag), to tell a wrong light point from a wrong colour
+        long byK[6] = {0, 0, 0, 0, 0, 0};
+        for (const auto &kv : adapter.map) {
+            auto it = reference.map.find(kv.first);
+            if (it != reference.map.end() && it->second != kv.second && kv.first.k >= 0 && kv.first.k < 6)
+                ++byK[kv.first.k];
+        }
+        int shown = 0;
+        for (const auto &kv : adapter.map) {
+            auto it = reference.map.find(kv.first);
+            if (it == reference.map.end() || it->second == kv.second || shown >= 3)
+                continue;
+            ++shown;
+            std::printf("  first differences: k %d adapter (", kv.first.k);
+            for (uint32_t b : kv.second) {
+                float f;
+                std::memcpy(&f, &b, 4);
+                std::printf(" %.9g", (double)f);
+            }
+            std::printf(" ) reference (");
+            for (uint32_t b : it->second) {
+                float f;
+                std::memcpy(&f, &b, 4);
+                std::printf(" %.9g", (double)f);
+            }
+            std::printf(" )\n");
+        }
+        std::printf("  differing records by kind (light point, Cl, Ol, flag, distance and wi, receiver P): %ld %ld %ld %ld %ld %ld\n", byK[0], byK[1], byK[2], byK[3], byK[4], byK[5]);
+    }
     checkRecordsEqual(__FILE__, __LINE__, ("adapter against iterateLights, " + shader + " " + format).c_str(), adapter.map, reference.map, expected);
     return LT_RESULT(("LightAdapter_Equals_" + shader + "-" + format).c_str());
 }

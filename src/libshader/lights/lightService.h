@@ -21,12 +21,15 @@
 #define LIGHTSERVICE_H
 
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "lightFrame.h"
 
 class CShadingContext;
+class CShaderInstance;
 
 namespace openrender::shading {
 
@@ -36,12 +39,17 @@ namespace openrender::shading {
             const OrLightKindTable *kind = nullptr;
     };
 
+    struct ClassicRun; // classicLight.h: what one run of a classic light left (internal)
+
     struct EligibleLight {
             OrLightHandle handle;
             uint64_t key;
             uint8_t lightClass; // OrLightClass at the batch's first point
             bool seam;
-            OrLightInstance *instance = nullptr; // the kind's instance: a seam light's own, null for an attributes light (its wrapper is Phase 8) and for the rsl2 slot
+            OrLightInstance *instance = nullptr; // the kind's instance: a seam light's own, the service's classic wrapper for an attributes light, null for the rsl2 slot
+            // an attributes light's one run over the reference batch the list was made for (classic-adapter.md: the light runs ONCE per eligibleLights call, so a light that draws
+            // from the sample stream draws the same numbers as illuminance's run); null for every other light
+            std::shared_ptr<const ClassicRun> run;
     };
 
     // The eligible lights of a batch in order: the current attributes' light sources, then the frame's seam lights; the ones that are not sampleable are listed too
@@ -80,6 +88,7 @@ namespace openrender::shading {
     class CLightService {
         public:
             explicit CLightService(CShadingContext &owner) : owner_(owner) {}
+            ~CLightService();
             CLightService(const CLightService &) = delete;
             CLightService &operator=(const CLightService &) = delete;
 
@@ -118,6 +127,10 @@ namespace openrender::shading {
             CShadingContext &owner_;
             std::vector<float> refCos_;  // the cone cosines of the last referenceFromState()
             std::vector<float> refTime_; // the shutter-open fractions it hands out for a state that has none
+            // the classic kind's instance of each attributes light this service has listed (made on first use, destroyed with the service)
+            std::map<const CShaderInstance *, OrLightInstance *> classicWrappers_;
+            OrLightInstance *classicWrapper(CShaderInstance *light);
+            OrDirectAnswer classicAnswer(const OrLightRefBatch &ref, const EligibleLight &light);
     };
 
 } // namespace openrender::shading

@@ -9,15 +9,18 @@
  *   record*        the two sides' records, keyed (point key, light key = instanceKey, ordinal, k), the numbers the SC-004 comparison is made of
  *
  * Record layout (k): 0 the light point (receiver P + savedState[0], the same float expression on both sides), 1 Cl, 2 Ol, 3 {flag}: 0 a sample, 1 culled (lightTags != 0, or
- * NO_SAMPLE), and -1 - status for any other status (so an answer that is not a sample shows its status in a failure). A culled entry records zeros for k 0 to 2: what a
- * culled point's Cl and Ol are is not part of the contract, only that it is culled.
+ * NO_SAMPLE), and -1 - status for any other status (so an answer that is not a sample shows its status in a failure), 4 {distance, wi}: |L| (+infinity for a distant entry) and
+ * L / |L|, 5 the receiver's P of the batch (so a difference of the INPUTS of the two runs is told from one of their results). A culled entry records zeros for k 0 to 2 and 4:
+ * what a culled point's Cl and Ol are is not part of the contract, only that it is culled.
  */
 #ifndef TESTS_LIGHTS_ADAPTER_TEST_SUPPORT_H
 #define TESTS_LIGHTS_ADAPTER_TEST_SUPPORT_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -76,7 +79,12 @@ namespace lighttest::adapter {
         CShadingState *ss = ctx.currentShadingState;
         std::vector<int> tags((size_t)ref.n, 0);
         int numActive = ref.n, numPassive = 0;
+        // a light runs with the state's own tags (execute.cpp tagStart), not with the `tags` argument, which only fills the lighting-tag cache: every point active, as the adapter's
+        // zeroed buffer makes them (classic-adapter.md step 2: "the test zeroes the tags before calling iterateLights")
+        const std::vector<int> savedTags(ss->tags, ss->tags + ref.n);
+        std::fill(ss->tags, ss->tags + ref.n, 0);
         ctx.iterateLights(ref.P, ref.Ns, ref.cosAngle, ref.n, tags.data(), numActive, numPassive, saveCat, FALSE, ss->varying, ss->currentShaderInstance);
+        std::copy(savedTags.begin(), savedTags.end(), ss->tags);
         std::vector<const CShadedLight *> newestFirst;
         if (totalEntries != nullptr)
             *totalEntries = 0;
@@ -91,13 +99,16 @@ namespace lighttest::adapter {
 
     // ---- the records -------------------------------------------------------------------------------------------------------------
 
-    inline void recordSample(CRecorder &rec, const ClosureBatch &batch, int i, uint64_t lightKey, int ordinal, const float *lightPoint, const float *Cl, const float *Ol, float flag) {
-        static const float zeros[3] = {0.0f, 0.0f, 0.0f};
+    inline void recordSample(CRecorder &rec, const ClosureBatch &batch, int i, uint64_t lightKey, int ordinal, const float *lightPoint, const float *Cl, const float *Ol, float flag,
+                             const float *distanceAndWi, const float *receiverP) {
+        static const float zeros[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         const bool culled = flag != 0.0f;
         rec.recordPoint(batch, i, lightKey, ordinal, 0, culled ? zeros : lightPoint, 3);
         rec.recordPoint(batch, i, lightKey, ordinal, 1, culled ? zeros : Cl, 3);
         rec.recordPoint(batch, i, lightKey, ordinal, 2, culled ? zeros : Ol, 3);
         rec.recordPoint(batch, i, lightKey, ordinal, 3, &flag, 1);
+        rec.recordPoint(batch, i, lightKey, ordinal, 4, culled ? zeros : distanceAndWi, 4);
+        rec.recordPoint(batch, i, lightKey, ordinal, 5, receiverP, 3);
     }
 
     // the reference side: the entries of one light, execution order; the light point is P + L with the same float add the adapter does
@@ -106,7 +117,11 @@ namespace lighttest::adapter {
             const CShadedLight *e = entries[ord];
             for (int i = 0; i < ref.n; ++i) {
                 const float Lp[3] = {ref.P[3 * i] + e->savedState[0][3 * i], ref.P[3 * i + 1] + e->savedState[0][3 * i + 1], ref.P[3 * i + 2] + e->savedState[0][3 * i + 2]};
-                recordSample(rec, batch, i, lightKey, (int)ord, Lp, e->savedState[1] + 3 * i, e->savedOl + 3 * i, e->lightTags[i] != 0 ? 1.0f : 0.0f);
+                const float *L = e->savedState[0] + 3 * i;
+                const float len = std::sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
+                const float dw[4] = {e->distant ? std::numeric_limits<float>::infinity() : len, len > 0.0f ? L[0] / len : 0.0f, len > 0.0f ? L[1] / len : 0.0f,
+                                     len > 0.0f ? L[2] / len : 0.0f};
+                recordSample(rec, batch, i, lightKey, (int)ord, Lp, e->savedState[1] + 3 * i, e->savedOl + 3 * i, e->lightTags[i] != 0 ? 1.0f : 0.0f, dw, ref.P + 3 * i);
             }
         }
     }
@@ -122,7 +137,8 @@ namespace lighttest::adapter {
                     flag = 1.0f;
                 else if (st != OR_LIGHT_STATUS_OK)
                     flag = -1.0f - (float)st;
-                recordSample(rec, batch, p, lightKey, j, a.point[e].P, &a.contribution[3 * e], &a.opacity[3 * e], flag);
+                const float dw[4] = {a.distance[e], a.wi[3 * e], a.wi[3 * e + 1], a.wi[3 * e + 2]};
+                recordSample(rec, batch, p, lightKey, j, a.point[e].P, &a.contribution[3 * e], &a.opacity[3 * e], flag, dw, ref.P + 3 * p);
             }
     }
 

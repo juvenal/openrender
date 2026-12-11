@@ -214,15 +214,18 @@ def make_adapter_scene(shader, params, maps):
 
 def scene_adapter_moving():
     # camera motion moves the light's "shader" space: lt_moving_default's default for `Plight` is the space's origin, whose x is -2 t in camera space (tests/cellshading
-    # space-light-camera scenes, GitHub #285); Cl is the default's x plus 10 in every channel
-    return header("lt-adapter-moving", "GitHub #285 through the adapter: a light whose position default is the origin of its own moving \"shader\" space (lt_moving_default: Cl = x + 10); the camera moves 2 units over the shutter; the light is bound inside the world block, as the cellshading scene does (the world's default light is bound at WorldBegin as well)") + \
+    # space-light-camera scenes, GitHub #285); Cl is the default's x plus 10 in every channel. The light sits 3 units in front of the receiver plane (TransformBegin keeps it on
+    # after the block), whose normal faces it: the cellshading scene has the light IN the plane, where Ns . L is rounding noise and a few points are culled on one platform and not
+    # on the other (measured on Linux), so no point may depend on it.
+    return header("lt-adapter-moving", "GitHub #285 through the adapter: a light whose position default is the origin of its own moving \"shader\" space (lt_moving_default: Cl = x + 10), 3 units in front of the receiver; the camera moves 2 units over the shutter; the light is bound inside the world block (the world's default light is bound at WorldBegin as well)") + \
         ('FrameBegin 1\nShutter 0 1\nProjection "orthographic"\nClipping 0.1 100\nMotionBegin [0 1]\n  Translate 0 0 5\n  Translate -2 0 5\nMotionEnd\n'
-         'WorldBegin\n  LightSource "lt_moving_default" "m"\n  AttributeBegin\n    Bxdf "diffuse"\n    Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]\n  AttributeEnd\nWorldEnd\nFrameEnd\n')
+         'WorldBegin\n  TransformBegin\n    Translate 0 0 -3\n    LightSource "lt_moving_default" "m"\n  TransformEnd\n'
+         '  AttributeBegin\n    Bxdf "diffuse"\n    Polygon "P" [-10 10 0  10 10 0  10 -10 0  -10 -10 0]\n  AttributeEnd\nWorldEnd\nFrameEnd\n')
 
 
 def scene_adapter_scales():
-    lights = 'LightSource "lt_scales" "s" "string __category" ["catA,catB"] "float __nondiffuse" [0.25] "float __nonspecular" [0.5]\n'
-    return header("lt-adapter-scales", "LightAdapter_CategoryAndScales: lt_scales, a light with two categories, __nondiffuse 0.25 and __nonspecular 0.5") + adapter_frame(lights)
+    lights = 'LightSource "lt_scales" "s" "string __category" ["catA,catB"] "float __nondiffuse" [0.25] "float __nonspecular" [0.5]\nLightSource "pointlight" "pt"\n'
+    return header("lt-adapter-scales", "LightAdapter_CategoryAndScales: lt_scales, a light with two categories, __nondiffuse 0.25 and __nonspecular 0.5, and a plain pointlight (the control)") + adapter_frame(lights)
 
 
 def scene_adapter_culled():

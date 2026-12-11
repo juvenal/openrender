@@ -13,6 +13,9 @@
  * status OK: a service that answers UNSUPPORTED restores nothing and would pass vacuously), snapshots again and compares. After state B the cache is also USED: the public
  * iterateLights with the same category must take the cached path (the list head unchanged, the entries equal), which is what an atmosphere's illuminance after the call sees.
  *
+ * The thread arena: 250 further calls of the adapter (4 lights each) leave `threadMemory` (page, free pointer and free size) exactly as it was: the entries a run saves live in the arena
+ * only until the run's result is destroyed (classic-adapter.md "Phase 8 decisions"), so thousands of samples in one shading call do not grow it.
+ *
  * Red on the Phase 6 tree: the classic samples are UNSUPPORTED, so the "the adapter ran" check fails (the state comparison alone would pass).
  */
 #include <cstdio>
@@ -170,7 +173,8 @@ int main() {
     long okA = 0, okB = 0;
     int pointsInBatch = 0;
     std::string diffA, diffB, diffAfterUse;
-    bool cachedPath = false, cacheEntries = false;
+    bool cachedPath = false, cacheEntries = false, arenaMoved = true;
+    long arenaOk = 0;
     CHarnessConsumer consumer([&](CShadingContext &ctx, const ClosureBatch &, CRecorder &) {
         std::lock_guard<std::mutex> l(lock);
         CShadingState *ss = ctx.currentShadingState;
@@ -201,6 +205,17 @@ int main() {
         const Snap afterB = snapshot(ss);
         diffB = differences(beforeB, afterB);
 
+        // the arena: a thousand more calls (every light of the scene each) leave the thread arena where it was (the entries a run saves are given back when it ends), so thousands of
+        // samples in one shading call cannot grow it
+        {
+            CMemPage *pageBefore = ctx.threadMemory;
+            char *memBefore = ctx.threadMemory->memory;
+            const int availBefore = ctx.threadMemory->availableSize;
+            for (int rep = 0; rep < 250; ++rep)
+                arenaOk += runAdapter(ctx, *svc, *ref) > 0 ? 1 : 0;
+            arenaMoved = !(ctx.threadMemory == pageBefore && ctx.threadMemory->memory == memBefore && ctx.threadMemory->availableSize == availBefore);
+        }
+
         // what an illuminance after the call sees: the same cache, taken as valid
         std::vector<int> tags((size_t)ref->n, 0);
         int numActive = ref->n, numPassive = 0;
@@ -227,6 +242,8 @@ int main() {
     LT_CHECK(okB > 0);
     LT_CHECK(diffA.empty());
     LT_CHECK(diffB.empty());
+    LT_CHECK_INT(arenaOk, 250); // every one of the 250 repeated calls produced samples
+    LT_CHECK(!arenaMoved);      // and the thread arena is exactly where it was
     LT_CHECK(cachedPath);
     LT_CHECK(diffAfterUse.empty());
     return LT_RESULT("LightAdapter_StateRestored");

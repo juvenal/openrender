@@ -91,6 +91,27 @@ ordinal) equal, bit for bit, the entries a separate render of the same scene lea
 `iterateLights(P, N, costheta, ...)` at the same point. The bounds are #115 (`lightsource()` between formats: a claim per format, not
 across formats) and the format's own precision.
 
+## Phase 8 decisions (coordinator-approved with the Phase 8 tests, 2026-12-11)
+
+- **A CONE sample** (`e->cone`: `solar()`, or `solar(axis, angle > 0)`) has **status OK** at a point the construct did not cull, with `measure NONE`, `flags` 0 (no DELTA bit),
+  `L`, `Cl` and `Ol` filled as for any entry, and is never selected (`lightClass CONE` is not sampleable). A culled point of it is NO_SAMPLE like any other.
+- **A construct that culled every point leaves no entry**, so such a light's answer has `count 0` at every point (`lt_cull_all`). A construct that culled some points leaves an
+  entry whose culled points are NO_SAMPLE with a zero contribution. Every point therefore has the same number of entries.
+- **One run per `eligibleLights` call.** `eligibleLights(ref)` runs each classic light that has an `illuminate` or `solar` construct once over `ref` and keeps the run in the
+  returned `EligibleLight` (`run`); its `lightClass` is the class of the light's entries (the first entry's; `DELTA_POSITION` for a light that left none; `NOT_WIRED_CLASS` when the
+  batch is not the state's). `sampleLight` and `sampleDirect` answer from that run and never run the light again, so a light that draws from the sample stream (`random()`, a keyed
+  ray) draws the numbers `illuminance`'s own first run draws (R13). An ambient light (no `SHADERFLAGS_NONAMBIENT`) is never run: class AMBIENT, one NO_SAMPLE entry per point.
+  A light bound by `AreaLightSource` is not classic and is not wired here (Phase 9).
+- **`sampleDirect` over a classic light** picks one of its entries per point with `u[0]` (each with probability `1 / numEntries`, folded into `pdfSelect`, so `contribution /
+  pdfSelect` stays unbiased); `sampleLight` returns every entry. A point with no entry answers NO_SAMPLE.
+- **The arena.** `serviceRunClassicLight` returns a `ClassicLightRun` that holds the pointers of the entries (`saveLighting` allocates the nodes from `threadMemory`) and a
+  `TMemCheckpoint` taken before the run: when the object dies the arena is given back to the checkpoint. `runClassic` (`classicLight.h`) copies every entry into the service's own
+  storage (heap vectors, owned by the answer) before the object dies, so the thread arena is where it was when the call returns, however many samples a call makes: it does not grow
+  across calls inside one shading call. Nothing the service allocates from `threadMemory` outlives the call, and the entries of the caller's cache (`lights`, `freeLights`) are never
+  recycled (both are null for the run).
+- **The ABI form.** `OrDirectSamples` has a fixed capacity the host chooses before the kind runs, which a light with a loop cannot know; the classic kind's table entries
+  (`classify`, `sampleDirect`) are real and fill up to the capacity given, but the light service uses `runClassic` directly.
+
 ## Classes decided statically
 
 - **`AMBIENT`.** `!(light->flags & SHADERFLAGS_NONAMBIENT)`: not run, `NO_SAMPLE`, `measure NONE`.

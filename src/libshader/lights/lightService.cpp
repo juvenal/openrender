@@ -25,6 +25,7 @@
 #include "libshader/shading/lightCategory.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shading.h"
+#include "classicLight.h"
 #include "lightKeys.h"
 #include "lightRegistry.h"
 
@@ -87,13 +88,12 @@ namespace openrender::shading {
                 }
         };
 
-        void sizeAnswer(OrDirectAnswer &a, int n) {
-            const size_t k = (size_t)std::max(n, 0);
+        // n points and `entries` entries (the per-entry arrays); the points' first and count are the caller's (one entry each by default)
+        void sizeAnswerEntries(OrDirectAnswer &a, int n, size_t k) {
+            const size_t np = (size_t)std::max(n, 0);
             a.numPoints = n;
-            a.first.resize(k);
-            a.count.assign(k, 1);
-            for (size_t p = 0; p < k; ++p)
-                a.first[p] = (int)p;
+            a.first.assign(np, 0);
+            a.count.assign(np, 0);
             a.status.assign(k, OR_LIGHT_STATUS_NO_SAMPLE);
             a.lightClass.assign(k, OR_LIGHT_NOT_WIRED_CLASS);
             a.measure.assign(k, OR_LIGHT_MEASURE_NONE);
@@ -110,6 +110,37 @@ namespace openrender::shading {
             a.category.assign(k, 0);
             a.nonDiffuse.assign(k, 0.0f);
             a.nonSpecular.assign(k, 0.0f);
+        }
+
+        void sizeAnswer(OrDirectAnswer &a, int n) {
+            const size_t k = (size_t)std::max(n, 0);
+            sizeAnswerEntries(a, n, k);
+            for (size_t p = 0; p < k; ++p) {
+                a.first[p] = (int)p;
+                a.count[p] = 1;
+            }
+        }
+
+        // entry q of the answer: the ClassicEntry of the run, with its handle, ordinal and the selection probability
+        void putClassicEntry(OrDirectAnswer &a, size_t q, const ClassicEntry &e, int ordinal, const OrLightHandle &h, float pdfSelect) {
+            a.status[q] = e.status;
+            a.lightClass[q] = e.lightClass;
+            a.measure[q] = e.measure;
+            a.flags[q] = e.flags;
+            a.light[q] = h;
+            for (int k = 0; k < 3; ++k) {
+                a.wi[3 * q + k] = e.wi[k];
+                a.contribution[3 * q + k] = e.contribution[k];
+                a.opacity[3 * q + k] = e.opacity[k];
+            }
+            a.distance[q] = e.distance;
+            a.pdf[q] = e.pdf;
+            a.pdfSelect[q] = pdfSelect;
+            a.point[q] = e.point;
+            a.ordinal[q] = ordinal;
+            a.category[q] = e.category;
+            a.nonDiffuse[q] = e.nonDiffuse;
+            a.nonSpecular[q] = e.nonSpecular;
         }
 
         // The entry of point p of the answer: what the scratch holds for it, or a NO_SAMPLE if the kind wrote no single entry
@@ -154,6 +185,21 @@ namespace openrender::shading {
 
     } // namespace
 
+    CLightService::~CLightService() {
+        for (auto &kv : classicWrappers_)
+            classicLightTable()->destroy(kv.second);
+    }
+
+    OrLightInstance *CLightService::classicWrapper(CShaderInstance *light) {
+        auto it = classicWrappers_.find(light);
+        if (it != classicWrappers_.end())
+            return it->second;
+        OrLightInstance *w = makeClassicInstance(light);
+        if (w != nullptr)
+            classicWrappers_[light] = w;
+        return w;
+    }
+
     bool CLightService::noState() const {
         return owner_.currentShadingState == nullptr || owner_.currentShadingState->currentAttributes == nullptr;
     }
@@ -184,8 +230,9 @@ namespace openrender::shading {
 
     EligibleLights CLightService::eligibleLights(const OrLightRefBatch &ref, int category) {
         EligibleLights out;
-        // the current attributes' lights, in RIB order, filtered by the category with the rule iterateLights applies. Phase 6 lists them with the class their flags give and does
-        // not run them: the classic wrapper is Phase 8 (a light without SHADERFLAGS_NONAMBIENT is AMBIENT; a classic light with it is not sampleable until the adapter classifies it)
+        // the current attributes' lights, in RIB order, filtered by the category with the rule iterateLights applies. A light without SHADERFLAGS_NONAMBIENT is AMBIENT, decided from the
+        // flags (never run). A classic light is run ONCE here over `ref` (classic-adapter.md: the entries it leaves decide its class, and sampleLight answers from the same run, so the
+        // light's draws are the ones illuminance's run makes); a light bound by AreaLightSource is not classic (Phase 9: not wired here yet)
         if (!noState()) {
             for (const CActiveLight *l = owner_.currentShadingState->currentAttributes->lightSources; l != nullptr; l = l->next) {
                 CShaderInstance *inst = lightInstanceOf(*l);
@@ -194,8 +241,29 @@ namespace openrender::shading {
                 EligibleLight e;
                 e.handle = OrLightHandle{(int)out.lights.size(), classicLightTable()};
                 e.key = inst->instanceKey;
-                e.lightClass = (inst->flags & SHADERFLAGS_NONAMBIENT) != 0 ? (uint8_t)OR_LIGHT_NOT_WIRED_CLASS : (uint8_t)OR_LIGHT_AMBIENT;
                 e.seam = false;
+                bool bound = false;
+                if ((inst->flags & SHADERFLAGS_NONAMBIENT) != 0 && owner_.areaLightSampler() != nullptr)
+                    bound = owner_.areaLightSampler()->areaLight(owner_, inst).bound;
+                if (bound) {
+                    e.lightClass = (uint8_t)OR_LIGHT_NOT_WIRED_CLASS;
+                }
+                else if ((inst->flags & SHADERFLAGS_NONAMBIENT) == 0) {
+                    e.lightClass = (uint8_t)OR_LIGHT_AMBIENT;
+                    e.instance = classicWrapper(inst);
+                    auto run = std::make_shared<ClassicRun>();
+                    run->available = true;
+                    run->ambient = true;
+                    run->n = ref.n;
+                    run->lightClass = OR_LIGHT_AMBIENT;
+                    e.run = run;
+                }
+                else {
+                    e.instance = classicWrapper(inst);
+                    auto run = std::make_shared<ClassicRun>(runClassic(owner_, e.instance, ref));
+                    e.lightClass = run->available ? run->lightClass : (uint8_t)OR_LIGHT_NOT_WIRED_CLASS;
+                    e.run = run;
+                }
                 out.lights.push_back(e);
             }
         }
@@ -331,6 +399,38 @@ namespace openrender::shading {
 
     } // namespace
 
+    // The answer of a classic light (classic-adapter.md "Samples of a classic light"): one entry per execution of its illuminate or solar construct, at every point, in execution
+    // order (`ordinal`); nothing but the status where the batch is not the state's or there is no state (UNAVAILABLE); one NO_SAMPLE of class AMBIENT for an ambient light, which is
+    // never run; and no entry at all for a light whose constructs culled every point. The run is the one eligibleLights made (a seam light of the classic kind runs here).
+    OrDirectAnswer CLightService::classicAnswer(const OrLightRefBatch &ref, const EligibleLight &light) {
+        OrDirectAnswer a;
+        std::shared_ptr<const ClassicRun> run = light.run;
+        if (!run && light.instance != nullptr && !noState())
+            run = std::make_shared<ClassicRun>(runClassic(owner_, light.instance, ref));
+        if (noState() || !run || !run->available || run->n != ref.n) {
+            sizeAnswer(a, ref.n);
+            for (int p = 0; p < ref.n; ++p) {
+                setStatus(a, p, OR_LIGHT_STATUS_UNAVAILABLE, light.lightClass, light.handle, 1.0f);
+            }
+            return a;
+        }
+        if (run->ambient) {
+            sizeAnswer(a, ref.n);
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_AMBIENT, light.handle, 1.0f);
+            return a;
+        }
+        const size_t num = (size_t)run->numEntries, n = (size_t)std::max(ref.n, 0);
+        sizeAnswerEntries(a, ref.n, n * num);
+        for (size_t p = 0; p < n; ++p) {
+            a.first[p] = (int)(p * num);
+            a.count[p] = (int)num;
+            for (size_t j = 0; j < num; ++j)
+                putClassicEntry(a, p * num + j, run->at((int)j, (int)p), (int)j, light.handle, 1.0f);
+        }
+        return a;
+    }
+
     OrDirectAnswer CLightService::sampleLight(const OrLightRefBatch &ref, const EligibleLights &el, OrLightHandle handle, const float *u) {
         OrDirectAnswer a;
         sizeAnswer(a, ref.n);
@@ -340,6 +440,8 @@ namespace openrender::shading {
             return a;
         }
         const EligibleLight &light = el.lights[(size_t)handle.index];
+        if (light.handle.kind == classicLightTable())
+            return classicAnswer(ref, light);
         DirectScratch s(ref.n);
         runDirect(noState(), ref, light, u, 2, s);
         for (int p = 0; p < ref.n; ++p)
@@ -367,6 +469,43 @@ namespace openrender::shading {
             if (done[(size_t)p])
                 continue;
             const int idx = chosen[(size_t)p].index;
+            if (chosen[(size_t)p].kind == classicLightTable()) {
+                // a classic light: one of its entries per point, chosen by u[0] (1 / numEntries each, folded into pdfSelect so contribution / pdfSelect stays unbiased)
+                const EligibleLight &cl = el.lights[(size_t)idx];
+                const OrDirectAnswer whole = classicAnswer(ref, cl);
+                for (int q = p; q < ref.n; ++q)
+                    if (!done[(size_t)q] && chosen[(size_t)q].index == idx) {
+                        done[(size_t)q] = true;
+                        const int num = whole.count[(size_t)q];
+                        const size_t base = (size_t)whole.first[(size_t)q];
+                        if (num <= 0) { // every construct culled this point: nothing to sample
+                            setStatus(a, q, OR_LIGHT_STATUS_NO_SAMPLE, cl.lightClass, chosen[(size_t)q], ps[(size_t)q]);
+                            continue;
+                        }
+                        const float u0 = std::isfinite(u[3 * q]) ? u[3 * q] : 0.0f;
+                        const int j = std::clamp((int)std::floor((double)u0 * num), 0, num - 1);
+                        const size_t e = base + (size_t)j, t = (size_t)q;
+                        a.light[t] = chosen[t];
+                        a.pdfSelect[t] = ps[t] / (float)num;
+                        a.status[t] = whole.status[e];
+                        a.lightClass[t] = whole.lightClass[e];
+                        a.measure[t] = whole.measure[e];
+                        a.flags[t] = whole.flags[e];
+                        for (int k = 0; k < 3; ++k) {
+                            a.wi[3 * t + k] = whole.wi[3 * e + k];
+                            a.contribution[3 * t + k] = whole.contribution[3 * e + k];
+                            a.opacity[3 * t + k] = whole.opacity[3 * e + k];
+                        }
+                        a.distance[t] = whole.distance[e];
+                        a.pdf[t] = whole.pdf[e];
+                        a.point[t] = whole.point[e];
+                        a.ordinal[t] = whole.ordinal[e];
+                        a.category[t] = whole.category[e];
+                        a.nonDiffuse[t] = whole.nonDiffuse[e];
+                        a.nonSpecular[t] = whole.nonSpecular[e];
+                    }
+                continue;
+            }
             DirectScratch s(ref.n);
             runDirect(none, ref, el.lights[(size_t)idx], u, 3, s);
             for (int q = p; q < ref.n; ++q)
@@ -566,6 +705,12 @@ namespace openrender::shading {
             out->status[i] = frame == nullptr ? OR_LIGHT_STATUS_UNAVAILABLE : OR_LIGHT_STATUS_NO_SAMPLE;
         }
         for (size_t i = 0; i < k; ++i) {
+            if (light[i].kind == classicLightTable()) { // a classic light cannot emit (FR-016, US4-3): UNSUPPORTED, never a zero that reads as "no light"
+                out->status[i] = OR_LIGHT_STATUS_UNSUPPORTED;
+                done[i] = true;
+            }
+        }
+        for (size_t i = 0; i < k; ++i) {
             if (done[i])
                 continue;
             const SeamLight *s = seamOfHandle(frame, light[i]);
@@ -601,6 +746,12 @@ namespace openrender::shading {
         for (size_t i = 0; i < k; ++i) {
             status[i] = frame == nullptr ? OR_LIGHT_STATUS_UNAVAILABLE : OR_LIGHT_STATUS_NO_SAMPLE;
             Le[3 * i] = Le[3 * i + 1] = Le[3 * i + 2] = 0.0f;
+        }
+        for (size_t i = 0; i < k; ++i) {
+            if (light[i].kind == classicLightTable()) { // as pdfEmission
+                status[i] = OR_LIGHT_STATUS_UNSUPPORTED;
+                done[i] = true;
+            }
         }
         for (size_t i = 0; i < k; ++i) {
             if (done[i])

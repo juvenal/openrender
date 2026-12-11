@@ -51,6 +51,7 @@
 #include "rslOps.h" // libshader::concatStrings/formatStrings
 #include "shaderRefs.h"
 #include "shading.h"
+#include "libshader/lights/lightAbi.h" // OrLightRefBatch (CShadingContext::serviceRunClassicLight)
 #include "specularTerm.h"
 #include "common/stats.h"
 #include "texture.h"
@@ -2315,6 +2316,52 @@ void CShadingContext::restoreLightRun(LightRunScope &scope, int numVertices, flo
     memcpy(varying[VARIABLE_CL], sv.Cl.data(), n3 * sizeof(float));
     memcpy(varying[VARIABLE_OL], sv.Ol.data(), n3 * sizeof(float));
     memcpy(ss->lightingTags, sv.lightingTags.data(), (size_t)numVertices * sizeof(int));
+}
+
+void CShadingContext::ClassicLightRun::release() {
+    if (owner != nullptr) {
+        memRestore(mark, owner->threadMemory);
+        owner = nullptr;
+    }
+    entries.clear();
+    available = false;
+}
+
+// The classic adapter's run (spec 041, contracts/classic-adapter.md "serviceRunClassicLight"). The five steps are the contract's: (1) no state, or a batch that is not the state's, is
+// not available; (2) beginLightRun with forService (both `lights` and `freeLights` nulled, a zeroed tag buffer, published counts (n, 0)); (3) runClassicLight, which refreshes the moving
+// defaults itself (FR-014); (4) the entries pushed since step 2, reversed into execution order; (5) restoreLightRun: the state is the state before. The lighting gate is not consulted
+// (FR-017): an integrator's call is outside the surface step. The entries are allocated from the thread arena by saveLighting: a mark taken before the run is given back when the
+// ClassicLightRun dies, so a service that runs a light thousands of times in one shading call keeps the arena where it was.
+CShadingContext::ClassicLightRun CShadingContext::serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref) {
+    ClassicLightRun out;
+    CShadingState *ss = currentShadingState;
+    if (ss == nullptr || ss->currentAttributes == nullptr || light == nullptr || ref.n != ss->numVertices || ref.n <= 0 || ref.P == nullptr || ref.Ns == nullptr)
+        return out;
+    const int n = ref.n;
+    out.available = true;
+    out.owner = this;
+    memSave(out.mark, threadMemory);
+
+    std::vector<float> zeroCos;
+    const float *cosAngle = ref.cosAngle;
+    if (cosAngle == nullptr) { // NULL means 0: the hemisphere about Ns
+        zeroCos.assign((size_t)n, 0.0f);
+        cosAngle = zeroCos.data();
+    }
+    const std::vector<int> zeroTags((size_t)n, 0);
+    float **varying = ss->varying;
+    {
+        LightRunScope scope(ss, n, 0); // every point active, as illuminance outside any conditional
+        beginLightRun(scope, ref.P, ref.Ns, cosAngle, n, zeroTags.data(), 0, varying, true, true);
+        runClassicLight(light, n, varying);
+        std::vector<const CShadedLight *> newestFirst;
+        for (const CShadedLight *e = ss->lights; e != nullptr; e = e->next)
+            newestFirst.push_back(e);
+        out.entries.assign(newestFirst.rbegin(), newestFirst.rend());
+        endLightRun(scope, scope.save->currentShaderInstance);
+        restoreLightRun(scope, n, varying);
+    } // the published counts go back here
+    return out;
 }
 
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance) {

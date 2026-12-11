@@ -33,6 +33,7 @@
 #include "common/algebra.h"
 #include "common/containers.h"
 #include "common/global.h"
+#include "common/memory.h" // TMemCheckpoint (CShadingContext::ClassicLightRun)
 #include "libshader/shading/illuminationHook.h"
 #include "libshader/shading/irradianceBatch.h"
 #include "libshader/shading/irradianceSampler.h"
@@ -53,6 +54,7 @@ namespace openrender::shading {
     class CLightService; // libshader/lights/lightService.h (spec 041)
     struct LightFrame;   // libshader/lights/lightFrame.h
 } // namespace openrender::shading
+struct OrLightRefBatch; // libshader/lights/lightAbi.h
 
 // Some forward definitions
 class CShaderInstance;
@@ -836,6 +838,38 @@ class CShadingContext final {
         // interpreter's runLights/runCategoryLights macro wrappers in execute.cpp)
         void iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int inShadow, float **varying, CShaderInstance *cInstance);
         void iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance);
+
+        // ---- The classic adapter's run (spec 041, contracts/classic-adapter.md "serviceRunClassicLight"): one classic light over a reference batch, for the light service. The
+        // entries it pushed are in execution order and live in the thread arena (saveLighting allocates them there): they are valid until the ClassicLightRun is destroyed, which gives
+        // the arena back to the mark taken before the run, so a service that answers thousands of samples in one shading call never grows the arena. A caller copies what it needs
+        // into its own storage first and allocates nothing from threadMemory while it holds one. The shading state is exactly the one before the call (restoreLightRun).
+        struct ClassicLightRun {
+                bool available = false;                    // false: no shading state, or ref.n is not the state's numVertices (the service answers UNAVAILABLE)
+                std::vector<const CShadedLight *> entries; // one per execution of an illuminate or solar construct that ended with an active point
+                ClassicLightRun() = default;
+                ClassicLightRun(const ClassicLightRun &) = delete;
+                ClassicLightRun &operator=(const ClassicLightRun &) = delete;
+                ClassicLightRun(ClassicLightRun &&other) noexcept { *this = std::move(other); }
+                ClassicLightRun &operator=(ClassicLightRun &&other) noexcept {
+                    if (this != &other) {
+                        release();
+                        available = other.available;
+                        entries = std::move(other.entries);
+                        owner = other.owner;
+                        mark = other.mark;
+                        other.owner = nullptr;
+                        other.available = false;
+                    }
+                    return *this;
+                }
+                ~ClassicLightRun() { release(); }
+
+                // set by serviceRunClassicLight (no friend: the shading context's only friend is CProgrammableShaderInstance, ShadingScope_Greps S1c)
+                CShadingContext *owner = nullptr; // non-null while the arena mark is held
+                TMemCheckpoint mark{};
+                void release();
+        };
+        ClassicLightRun serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
 
         // ---> JIT per-vertex prepare helpers (called from rslBuiltins C wrappers)
         void prepareAmbient();
