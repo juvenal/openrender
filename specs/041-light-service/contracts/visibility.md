@@ -43,3 +43,10 @@ The probe never runs a volume step (spec 056: `occluded` is a probe). Transmitta
 An `EXACT` request answered approximately always has `valid = false`.
 
 `LightVisibility_ExactNeverSilent` uses a light double that can only answer approximately, and checks every row of this table.
+
+## Decisions of Phase 11 (2026-12-11)
+
+- **The answer carries what the probe needs.** `sampleLight` and `sampleDirect` annotate every entry of an `OrDirectAnswer` with `excludeLight` (the identity the probe must not be blocked by: the bound light's shader instance for `boundarea`, the `emitters` of a `mesh`, null otherwise) and `lightKey`, taken from the `EligibleLights` the answer was made against (a handle's index is a place in that list, so `visibility()` could not find them alone). An answer built by hand leaves both empty: no exclusion, key 0.
+- **The probe's key** is `childKey(pointKey, ray.depth, kLightVisibilitySite, lightKey32(lightKey), ordinal)` with `ray.depth = rayDepth() + 1`, as `iterateBoundAreaLight` keys its shadow rays (`kAreaLightShadowSite`, the sample index); the point key is the state's `pointKeys[p]` (zero with no state).
+- **The limit** is read through the services (`getAttribute(Option, "MaxRayDepth")`) and compared with `rayDepth()` before probing; a context whose services do not answer probes as normal. A context with neither its own tracer nor the services' answers APPROXIMATE without calling `libshader::occluded` (which would warn).
+- **A probe whose ends touch** (`dist <= bias` or `<= C_EPSILON`) is not traced and is EXACT with transmittance 1, as `iterateBoundAreaLight` treats it. With no `LightFrame` an infinite entry cannot be ended at a world bound: APPROXIMATE.

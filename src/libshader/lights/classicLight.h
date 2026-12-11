@@ -58,6 +58,9 @@ namespace openrender::shading {
     OrLightInstance *makeClassicInstance(const CShaderInstance *shader);
     CShaderInstance *classicShaderOf(const OrLightInstance *instance);
 
+    // The identity a `boundarea` instance stands for (the bound light's shader instance: what the emitters registry and the probes' exclusion know it by); nullptr for another kind
+    const CShaderInstance *boundAreaShaderOf(const OrLightInstance *instance);
+
     // Runs the light once (never for an ambient one) through CShadingContext::serviceRunClassicLight, copies every entry into the result and gives the thread arena back
     ClassicRun runClassic(CShadingContext &context, OrLightInstance *instance, const OrLightRefBatch &ref);
 

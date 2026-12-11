@@ -193,6 +193,10 @@ BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light
   for a frame that has lights of its own but a context with no area-light sampler (the service cannot say which of them is bound).
 - `pdfEmission` and `evalEmission` take the caller's `OrLightPoint` (the nine globals the sample returned, or a hit's) and recompute the same quantities without sampling; `evalEmission`
   runs the shader at the caller's point, direction, `time` and key, so it equals the sample's `Le` bit for bit. A direction off the emitter's side has no emission density (`NO_SAMPLE`).
+- **The batch key of an emission run is the light's alone** (`mix(boundLightKey, tag)`, decided at the start of Phase 11; the Phase 10 code mixed in the chunk's first key and offset). It is the stream of a
+  light shader's UNIFORM draw, the one draw a point does not own, so a uniform draw in an emitting light's shader is one number for every sample of the light, in any chunk, alone or in a batch. (No RSL
+  source reaches it today: the compiler refuses `uniform float r = random();` and `= urandom();`, "Can not assign to uniform variable", measured with oshader.) `LightBound_EmissionBatchKey` pins the
+  expression by a source scan with a fixture that must fail.
 - A sample's answer depends on its key, its four draws and its time alone: not on the other samples of the query, on its place in a chunk of `maxGridSize()` samples, or on the current state.
   `LightBound_EmissionOutsideShading` asks samples at the ends and across the boundary of a chunk alone and in the batch.
 - **The emission set** (`CLightService::emissionLights`): the frame's own lights that `AreaLightSource` bound, with an emitting area and controls that are not `off` (the photon pass's rule),

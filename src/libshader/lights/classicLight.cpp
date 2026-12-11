@@ -495,6 +495,11 @@ namespace openrender::shading {
         return c != nullptr ? c->shader : nullptr;
     }
 
+    const CShaderInstance *boundAreaShaderOf(const OrLightInstance *instance) {
+        const BoundAreaInstance *b = (instance != nullptr && std::strcmp(instance->kind, "boundarea") == 0) ? static_cast<const BoundAreaInstance *>(instance) : nullptr;
+        return b != nullptr ? b->shader : nullptr;
+    }
+
     ClassicRun runClassic(CShadingContext &context, OrLightInstance *instance, const OrLightRefBatch &ref) {
         ClassicRun out;
         ClassicInstance *c = asClassic(instance);

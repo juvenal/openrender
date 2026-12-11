@@ -31,6 +31,8 @@
 class CShadingContext;
 class CShaderInstance;
 
+class CShaderGroupRefTarget;
+
 namespace openrender::shading {
 
     // An index into the per-call eligible list (a direct query) or into the frame's emission list (LightFrame::lights, then its seam lights); kind null is no light
@@ -72,6 +74,10 @@ namespace openrender::shading {
             std::vector<OrLightPoint> point;
             std::vector<int> ordinal, category;
             std::vector<float> nonDiffuse, nonSpecular;
+            // Per entry, filled by sampleLight and sampleDirect for visibility() (empty in an answer built by hand: no light excluded, key 0): the identity the entry's probe must not be
+            // blocked by (the bound light's emitters for `boundarea`, the `emitters` of a `mesh`, null otherwise) and the light's key
+            std::vector<const CShaderGroupRefTarget *> excludeLight;
+            std::vector<uint64_t> lightKey;
     };
 
     struct OrEmissionAnswer {
@@ -132,7 +138,14 @@ namespace openrender::shading {
             void pdfEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, OrEmissionPdfs *out);
             void evalEmission(int n, const OrLightHandle *light, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le, uint8_t *status);
 
+            // Visibility (visibility.md): one result per ENTRY of `answer` (out has answer.status.size() elements), the entry's probe running from the reference point of the point it belongs to
+            // (first[p], count[p]) to the entry's light point, or the world bound's exit along wi. `requested` says what the caller needs: `valid` is whether the result meets it. Phase 11 stub:
+            // every result is approximate (transmittance 1, valid only against APPROXIMATE) until the probe is written
+            void visibility(const OrLightRefBatch &ref, const OrDirectAnswer &answer, OrVisibilityQuality requested, OrVisibilityResult *out);
+
         private:
+            OrDirectAnswer sampleLightImpl(const OrLightRefBatch &ref, const EligibleLights &, OrLightHandle light, const float *u);
+            OrDirectAnswer sampleDirectImpl(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights);
             // "No state" (light-service.md): no shading state, or one whose attributes are null (shade() restores that on every exit)
             bool noState() const;
             CShadingContext &owner_;

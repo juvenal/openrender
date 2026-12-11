@@ -30,6 +30,8 @@
 #include "common/pluginAbi.h"
 #include "lightAbi.h"
 
+class CShaderGroupRefTarget;
+
 namespace openrender::shading {
 
     // The plug-in family the version check applies to: interface "light", MAJOR 1 (1.0.0) supported.
@@ -75,6 +77,9 @@ namespace openrender::shading {
     const OrLightKindTable *classicLightTable();     // classicLight.cpp
     const OrLightKindTable *boundAreaLightTable();   // classicLight.cpp
     const OrLightKindTable *rsl2LightTable();        // classicLight.cpp
+
+    // The identity a `mesh` instance emits from (its `emitters` parameter: the bound light whose emitter set it samples), nullptr for another kind (meshLight.cpp)
+    const CShaderGroupRefTarget *meshEmittersOf(const OrLightInstance *instance);
 
 } // namespace openrender::shading
 

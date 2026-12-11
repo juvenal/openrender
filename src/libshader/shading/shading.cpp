@@ -2616,7 +2616,7 @@ bool CShadingContext::serviceEmitBoundLight(CShaderInstance *light, const openre
             ss->pointKeys[i] = k;
         }
         ss->pointKeysFromRays = TRUE;
-        ss->batchKey = openrender::sampling::detail::mix(keys[first], shaderKey, 0xE0155103ull, (uint64_t)first);
+        ss->batchKey = openrender::sampling::detail::mix(shaderKey, 0xE0155103ull); // the light's alone: a uniform draw never depends on the chunk or on the samples around it
         resetCallSiteOccurrences(ss->callSiteOccurrence);
         ss->irradianceBatch.reset();
         drawCursor = SubstreamKey{0, 0};

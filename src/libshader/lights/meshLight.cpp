@@ -340,4 +340,9 @@ namespace openrender::shading {
 
     const OrLightKindTable *meshLightTable() { return &kMesh; }
 
+    const CShaderGroupRefTarget *meshEmittersOf(const OrLightInstance *instance) {
+        const MeshInstance *m = (instance != nullptr && std::strcmp(instance->kind, "mesh") == 0) ? static_cast<const MeshInstance *>(instance) : nullptr;
+        return m != nullptr ? m->emitters : nullptr;
+    }
+
 } // namespace openrender::shading

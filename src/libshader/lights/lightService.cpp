@@ -22,10 +22,13 @@
 #include <cmath>
 #include <cstring>
 
+#include "common/algebra.h"
+#include "ray.h"
 #include "libshader/shading/areaLightControls.h"
 #include "libshader/shading/lightCategory.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shading.h"
+#include "libshader/shading/traceCalls.h"
 #include "classicLight.h"
 #include "lightKeys.h"
 #include "lightRegistry.h"
@@ -480,7 +483,7 @@ namespace openrender::shading {
         return a;
     }
 
-    OrDirectAnswer CLightService::sampleLight(const OrLightRefBatch &ref, const EligibleLights &el, OrLightHandle handle, const float *u) {
+    OrDirectAnswer CLightService::sampleLightImpl(const OrLightRefBatch &ref, const EligibleLights &el, OrLightHandle handle, const float *u) {
         OrDirectAnswer a;
         sizeAnswer(a, ref.n);
         if (handle.kind == nullptr || handle.index < 0 || handle.index >= (int)el.lights.size()) {
@@ -503,7 +506,7 @@ namespace openrender::shading {
         return a;
     }
 
-    OrDirectAnswer CLightService::sampleDirect(const OrLightRefBatch &ref, const EligibleLights &el, const float *u, const float *weights) {
+    OrDirectAnswer CLightService::sampleDirectImpl(const OrLightRefBatch &ref, const EligibleLights &el, const float *u, const float *weights) {
         OrDirectAnswer a;
         sizeAnswer(a, ref.n);
         if (el.fingerprinted && fingerprintOf(ref) != el.fingerprint) { // another batch than the list was made for: nothing is sampled from it
@@ -573,6 +576,40 @@ namespace openrender::shading {
                     done[(size_t)q] = true;
                 }
         }
+        return a;
+    }
+
+    namespace {
+
+        // visibility() needs, per entry, the identity the probe excludes and the light's key: they are taken from the list the answer was made against
+        void annotate(OrDirectAnswer &a, const EligibleLights &el) {
+            const size_t e = a.status.size();
+            a.excludeLight.assign(e, nullptr);
+            a.lightKey.assign(e, 0);
+            for (size_t i = 0; i < e; ++i) {
+                const OrLightHandle &h = a.light[i];
+                if (h.kind == nullptr || h.index < 0 || h.index >= (int)el.lights.size())
+                    continue;
+                const EligibleLight &l = el.lights[(size_t)h.index];
+                a.lightKey[i] = l.key;
+                if (h.kind == boundAreaLightTable())
+                    a.excludeLight[i] = boundAreaShaderOf(l.instance);
+                else if (h.kind == meshLightTable())
+                    a.excludeLight[i] = meshEmittersOf(l.instance);
+            }
+        }
+
+    } // namespace
+
+    OrDirectAnswer CLightService::sampleLight(const OrLightRefBatch &ref, const EligibleLights &el, OrLightHandle handle, const float *u) {
+        OrDirectAnswer a = sampleLightImpl(ref, el, handle, u);
+        annotate(a, el);
+        return a;
+    }
+
+    OrDirectAnswer CLightService::sampleDirect(const OrLightRefBatch &ref, const EligibleLights &el, const float *u, const float *weights) {
+        OrDirectAnswer a = sampleDirectImpl(ref, el, u, weights);
+        annotate(a, el);
         return a;
     }
 
@@ -867,6 +904,119 @@ namespace openrender::shading {
                 for (int q = 0; q < 3; ++q)
                     Le[3 * idx[j] + q] = le[3 * j + q];
             }
+        }
+    }
+
+    // Visibility (contracts/visibility.md). One result per entry. The rows, in order: an entry with no contribution (not a sample, or class AMBIENT, CONE or NOT_WIRED) is exact and 0; an entry whose
+    // light traces its own visibility, a context with no tracer, and a context at the trace depth limit are APPROXIMATE with transmittance 1 (valid only against an APPROXIMATE request); every
+    // other entry is probed by libshader::occluded from the reference point to the light point (the world bound's exit along wi for DELTA_DIRECTION and INFINITE) and is EXACT, 0 if blocked, else 1.
+    // No result is EXACT unless a probe that ignores no occluder produced it or the entry has no contribution.
+    void CLightService::visibility(const OrLightRefBatch &ref, const OrDirectAnswer &answer, OrVisibilityQuality requested, OrVisibilityResult *out) {
+        const size_t entries = answer.status.size();
+        auto set = [&](size_t e, float transmittance, uint8_t quality) {
+            for (int c = 0; c < OR_LIGHT_MAX_CHANNELS; ++c)
+                out[e].transmittance[c] = transmittance;
+            out[e].quality = quality;
+            out[e].valid = (quality == OR_VISIBILITY_EXACT || requested == OR_VISIBILITY_APPROXIMATE) ? 1 : 0;
+        };
+        std::vector<int> pointOf(entries, -1);
+        for (int p = 0; p < answer.numPoints && (size_t)p < answer.first.size(); ++p)
+            for (int e = answer.first[(size_t)p]; e < answer.first[(size_t)p] + answer.count[(size_t)p]; ++e)
+                if (e >= 0 && (size_t)e < entries)
+                    pointOf[(size_t)e] = p;
+
+        // the context's own limits, read once: a tracer to probe with, and whether the context is at the maximum ray depth (CHider::occluded itself reports "unblocked" there, so an EXACT
+        // answer taken from it would be silently wrong): the limit is read through the services and compared with the context's depth BEFORE probing; with no answer the service probes as normal
+        CRendererServices *svc = owner_.getServices();
+        const bool haveTracer = owner_.tracer() != nullptr || (svc != nullptr && svc->tracer() != nullptr);
+        bool atLimit = false;
+        if (svc != nullptr) {
+            AttributeValue maxDepth;
+            svc->getAttribute(AttributeRequest{AttributeScope::Option, ObjectHandle{}, "MaxRayDepth", QueryType::Float}, maxDepth);
+            if (maxDepth.status == EQueryStatus::Found && maxDepth.data != nullptr && maxDepth.count >= 1)
+                atLimit = owner_.rayDepth() >= (int)(static_cast<const float *>(maxDepth.data)[0] + 0.5f);
+        }
+        const LightFrame *frame = owner_.lightFrame();
+        const CShadingState *ss = owner_.currentShadingState;
+        const float bias = (ss != nullptr && ss->currentAttributes != nullptr) ? ss->currentAttributes->bias : 0.0f;
+
+        for (size_t e = 0; e < entries; ++e) {
+            const uint8_t cls = answer.lightClass[e];
+            if (answer.status[e] != OR_LIGHT_STATUS_OK || cls == OR_LIGHT_AMBIENT || cls == OR_LIGHT_CONE || cls == OR_LIGHT_NOT_WIRED_CLASS || pointOf[e] < 0) {
+                set(e, 0.0f, OR_VISIBILITY_EXACT); // nothing to let through
+                continue;
+            }
+            if ((answer.flags[e] & OR_LIGHT_FLAG_TRACES_OWN_VISIBILITY) != 0 || !haveTracer || atLimit) {
+                set(e, 1.0f, OR_VISIBILITY_APPROXIMATE);
+                continue;
+            }
+            const int p = pointOf[e];
+            float from[3], to[3];
+            for (int k = 0; k < 3; ++k)
+                from[k] = ref.P[3 * p + k];
+            if (cls == OR_LIGHT_DELTA_DIRECTION || cls == OR_LIGHT_INFINITE) {
+                // the exit of the world bound along wi (spec 056's rule for a ray with no finite end); with no frame there is no bound to end the ray at
+                if (frame == nullptr) {
+                    set(e, 1.0f, OR_VISIBILITY_APPROXIMATE);
+                    continue;
+                }
+                double tNear = 0.0, tFar = 1e300;
+                bool inside = true;
+                for (int k = 0; k < 3 && inside; ++k) {
+                    const double o = from[k], d = answer.wi[3 * e + (size_t)k];
+                    if (frame->worldMin[k] > frame->worldMax[k]) {
+                        inside = false;
+                    }
+                    else if (d == 0.0) {
+                        inside = o >= frame->worldMin[k] && o <= frame->worldMax[k];
+                    }
+                    else {
+                        double t0 = (frame->worldMin[k] - o) / d, t1 = (frame->worldMax[k] - o) / d;
+                        if (t0 > t1)
+                            std::swap(t0, t1);
+                        tNear = std::max(tNear, t0);
+                        tFar = std::min(tFar, t1);
+                    }
+                }
+                const double exitT = inside && tFar >= 0.0 && std::isfinite(tFar) ? tFar : 0.0;
+                for (int k = 0; k < 3; ++k)
+                    to[k] = (float)((double)from[k] + exitT * (double)answer.wi[3 * e + (size_t)k]);
+            }
+            else {
+                for (int k = 0; k < 3; ++k)
+                    to[k] = answer.point[e].P[k];
+            }
+            CRay ray;
+            double len = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                ray.from[k] = from[k];
+                ray.dir[k] = to[k] - from[k];
+                len += (double)ray.dir[k] * ray.dir[k];
+            }
+            const float dist = (float)std::sqrt(len);
+            if (!(dist > bias && dist > C_EPSILON)) { // the points touch: nothing between them
+                set(e, 1.0f, OR_VISIBILITY_EXACT);
+                continue;
+            }
+            for (int k = 0; k < 3; ++k)
+                ray.dir[k] /= dist;
+            ray.time = ref.time != nullptr ? ref.time[p] : 0.0f;
+            ray.flags = ATTRIBUTES_FLAGS_TRANSMISSION_VISIBLE;
+            ray.t = dist - bias;
+            ray.tmin = bias;
+            ray.da = ray.db = 0.0f;
+            ray.depth = static_cast<uint16_t>(owner_.rayDepth() + 1);
+            const uint64_t lightKey = e < answer.lightKey.size() ? answer.lightKey[e] : 0;
+            sampling::SampleKey pointKey{};
+            if (ss != nullptr && ss->pointKeys != nullptr && p < ss->numVertices)
+                pointKey = ss->pointKeys[p];
+            ray.key = sampling::childKey(pointKey, ray.depth, sampling::kLightVisibilitySite, lightkeys::lightKey32(lightKey), (uint32_t)(e < answer.ordinal.size() ? answer.ordinal[e] : 0));
+            ray.cameraImportance = false;
+            ray.object = nullptr;
+            ray.child = nullptr;
+            const CShaderGroupRefTarget *exclude = e < answer.excludeLight.size() ? answer.excludeLight[e] : nullptr;
+            const bool blocked = libshader::occluded(owner_, &ray, exclude);
+            set(e, blocked ? 0.0f : 1.0f, OR_VISIBILITY_EXACT);
         }
     }
 

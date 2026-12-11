@@ -354,3 +354,28 @@ endforeach()
 foreach(section EmittedPower EmissionDensity EmissionNoSampler EmissionNoEmitters)
     light_ctest(LightKind_Mesh_${section} test_kind_mesh TIMEOUT 600 LABELS shading ARGS ${section})
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 11 (US5; FR-021, SC-007): visibility (T128 implements it: no longer behind the red guard). LightBound_EmissionBatchKey is Phase 10's follow-up (the batch key of an emission run is the light's alone).
+# ---------------------------------------------------------------------------------------------------------------------------------
+light_executable(test_visibility_contract SOURCES test_visibility_contract.cpp)
+light_ctest(LightVisibility_ExactNeverSilent test_visibility_contract LABELS shading)
+light_executable(test_visibility_render SOURCES test_visibility_render.cpp)
+light_executable(test_visibility_maxdepth SOURCES test_visibility_maxdepth.cpp)
+light_executable(test_bound_emission_batchkey SOURCES test_bound_emission_batchkey.cpp)
+light_ctest(LightBound_EmissionBatchKey test_bound_emission_batchkey LABELS shading)
+light_ctest(LightBound_EmissionBatchKey_Fixture test_bound_emission_batchkey LABELS shading ARGS fixture)
+if(TEST LightBound_EmissionBatchKey_Fixture)
+    set_tests_properties(LightBound_EmissionBatchKey_Fixture PROPERTIES WILL_FAIL TRUE) # the scan of the old assignment must fail
+endif()
+foreach(hider reyes zbuffer raytrace)
+    light_ctest(LightVisibility_Exact_occluder-${hider} test_visibility_render TIMEOUT 300 LABELS "shading;shading_parity" ARGS occluder ${hider})
+    light_ctest(LightVisibility_Exact_clear-${hider} test_visibility_render TIMEOUT 300 LABELS "shading;shading_parity" ARGS clear ${hider})
+    light_ctest(LightVisibility_EmitterNeverBlocksItself-${hider} test_visibility_render TIMEOUT 300 LABELS shading ARGS emitter ${hider})
+    foreach(fmt ${LT_P9_FORMATS})
+        light_ctest(LightVisibility_SelfShadowing-${hider}-${fmt} test_visibility_render TIMEOUT 300 LABELS shading ARGS self ${hider} ${fmt})
+        light_ctest(LightVisibility_SelfShadowingClear-${hider}-${fmt} test_visibility_render TIMEOUT 300 LABELS shading ARGS selfclear ${hider} ${fmt})
+    endforeach()
+    light_ctest(LightVisibility_MaxDepth-${hider}-limit test_visibility_maxdepth TIMEOUT 300 LABELS shading ARGS ${hider} 0)
+    light_ctest(LightVisibility_MaxDepth-${hider}-below test_visibility_maxdepth TIMEOUT 300 LABELS shading ARGS ${hider} 1)
+endforeach()
