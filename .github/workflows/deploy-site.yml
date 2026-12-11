@@ -7,6 +7,9 @@ on:
     paths:
       - 'docs/site/**'
       - '.github/workflows/deploy-site.yml'
+      # What the development process page is built from.
+      - 'DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md'
+      - 'DEVNOTES_DETAILS/images/development-process.svg'
       # What the Roadmap page's figures are measured from: a change here runs the check that they are current.
       - 'tests/architecture/allowlist.txt'
       - 'tests/architecture/metrics-baseline.txt'

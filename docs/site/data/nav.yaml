@@ -73,6 +73,7 @@ groups:
     section: /development
     pages:
       - /development/building
+      - /development/process
       - /development/contributing
       - /development/markdown-guidelines
       - /manual/reference/source-at-a-first-glance

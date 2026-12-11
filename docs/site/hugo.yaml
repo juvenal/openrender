@@ -58,6 +58,19 @@ markup:
         block: true
         title: true
 
+# A mounts list replaces Hugo's own, so the site's folders are named first. The last two bring in the developers' document
+# on the development process and its diagram, the only copy of both; content/development/_content.gotmpl makes the page.
+module:
+  mounts:
+    - { source: archetypes, target: archetypes }
+    - { source: assets, target: assets }
+    - { source: content, target: content }
+    - { source: data, target: data }
+    - { source: layouts, target: layouts }
+    - { source: static, target: static }
+    - { source: ../../DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md, target: assets/devdocs/development-process.md }
+    - { source: ../../DEVNOTES_DETAILS/images/development-process.svg, target: static/images/development-process.svg }
+
 minify:
   tdewolff:
     html:

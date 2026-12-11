@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 400" font-family="system-ui, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="500" fill="#e9edf2">
+<title>openRender's branches and test gates</title>
+<!-- Used by DEVELOPMENT_PROCESS.md. It carries its own background: it is shown on light and on dark pages. -->
+<rect width="1160" height="400" rx="12" fill="#151a20"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="12">
+<path d="M40 210H1120" stroke="#6f9dff"/>
+<path d="M110 210C170 210 160 85 220 85H350C420 85 410 210 480 210" stroke="#9aa4b1" stroke-width="8"/>
+<path d="M740 210C800 210 790 315 850 315H1120" stroke="#e9edf2"/>
+</g>
+<g fill="#151a20" stroke="#e9edf2" stroke-width="5">
+<circle cx="110" cy="210" r="11"/><circle cx="620" cy="210" r="11"/><circle cx="900" cy="210" r="11"/><circle cx="1040" cy="210" r="11"/><circle cx="970" cy="315" r="11"/><circle cx="1075" cy="315" r="11"/>
+</g>
+<g fill="#ff5a72" stroke="#151a20" stroke-width="5"><circle cx="480" cy="210" r="19"/><circle cx="850" cy="315" r="19"/></g>
+<text x="40" y="255" font-weight="700" fill="#8fb4ff">master</text>
+<text x="285" y="60" text-anchor="middle">Spec or fix branch</text>
+<text x="480" y="262" text-anchor="middle" font-weight="700" fill="#ff8093">Master gate</text>
+<g text-anchor="middle">
+<text x="620" y="180">Nightly</text><text x="900" y="180">Nightly</text><text x="1040" y="180">Nightly</text>
+<text x="850" y="366" font-weight="700" fill="#ff8093">Full suite</text>
+<text x="970" y="366">v1.0.0</text><text x="1075" y="366">v1.0.1</text>
+</g>
+<text x="1120" y="284" text-anchor="end" font-weight="700">release/1.0</text>
+</svg>
