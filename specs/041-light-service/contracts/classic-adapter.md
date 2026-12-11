@@ -27,7 +27,7 @@ void restoreLightRun(LightRunScope &);                                          
   every entry is freshly allocated from the thread arena. `iterateLights` itself keeps `freeLights = lights; lights = NULL`.
 - `iterateLights` becomes `beginLightRun` + a loop of `runClassicLight` or `iterateBoundAreaLight` + `endLightRun`. Its statements and
   their order do not change. The guards are:
-  - the byte oracle (1038 scenes, macOS and Linux);
+  - the byte oracle (1144 scenes, macOS and Linux);
   - the `shading_parity` and `light_globals` suites;
   - the determinism sweep.
 - `iterateBoundAreaLight` is **not edited**.

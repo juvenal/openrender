@@ -66,7 +66,7 @@ Expected:
 ```
 
 Expected:
-- the oracle reports 1038 of 1038 identical;
+- the oracle reports 1144 of 1144 identical;
 - `-L architecture` passes with `tests/architecture/allowlist.txt` unchanged;
 - the full run has the starting tree's pass set plus the new tests, with no reference re-captured;
 - the sweep has the same entry list (1028) and is all green;

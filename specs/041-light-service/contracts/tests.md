@@ -91,7 +91,7 @@ format". A `-slo` entry is disabled in a JIT-less build (GitHub #281's rule).
 | Test | Checks |
 |---|---|
 | `LightService_DocPaths` (`light_service`) | `LIGHT_SERVICE.md` quotes `OR_LIGHT_ABI_VERSION`, the version-history table and the measure table of light-service.md; `RENDER_ARCHITECTURE_REFERENCES.md` §4.3 and §13 name the guide; `CLOSURES.md`'s 041/042 lines read as settled (C-2). It reads developer documents only, never `docs/site` |
-| the byte oracle (`specs/041-light-service/tools/oracle.py`) | 1038 scenes; images, files and hashes equal the starting tree's record (macOS and Linux) |
+| the byte oracle (`specs/041-light-service/tools/oracle.py`) | 1144 scenes; images, files and hashes equal the starting tree's record (macOS and Linux) |
 | every pre-existing test | green with no reference re-captured and no threshold changed; `-L architecture` with no new allowlist line; the sweep's entry list and results unchanged |
 
 **Mutation runs (verified once, recorded in validation.md).** Each mutation below must make the named tests fail:

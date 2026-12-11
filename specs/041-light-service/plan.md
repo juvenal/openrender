@@ -35,7 +35,7 @@ and no `ITracer` member, and `kRendererServicesVersion` stays 2.9.0.
 **Draws.** They are pure functions of the numbers passed in. Keyed helpers turn a point's identity into those numbers through new sites
 `0xFF30` to `0xFF33` (range `0xFF30` to `0xFF3F`), and a light subpath has a key root of its own.
 
-**Inertness.** Nothing runs without a consumer, so every image, file, key and shader byte is identical. The byte oracle (1038 scenes,
+**Inertness.** Nothing runs without a consumer, so every image, file, key and shader byte is identical. The byte oracle (1144 scenes,
 macOS and Linux), the full suite, the sweep and `-L architecture` prove it.
 
 ## Technical Context

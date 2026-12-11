@@ -569,7 +569,7 @@ recorded on the starting tree **before the first source or test edit**: the bran
 merged), with the commit recorded in `base-macos.commit.txt`.
 
 After the change, with no consumer:
-- every image, data file and hash of the oracle's 1038 scenes is identical;
+- every image, data file and hash of the oracle's 1144 scenes is identical;
 - every pre-existing test passes with no reference re-captured and no threshold changed;
 - the determinism sweep's entry list and results are identical;
 - `-L architecture` passes with no new allowlist line;
