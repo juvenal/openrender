@@ -17,6 +17,7 @@ tree() { # a fresh clean tree
     echo 'if(p MATCHES "^docs/site/")' > tests/skip.cmake
     echo 'tests/skip.cmake:if(p MATCHES "^docs/site/")' > tests/support/site_dependency_allowlist.txt
     echo "      - 'docs/site/**'" > .github/workflows/deploy-site.yml
+    echo "        working-directory: docs/site" > .github/workflows/check-site.yml
 }
 expect() { # expect <0|1> <what>
     sh "$check" "$work/t" > "$work/log" 2>&1

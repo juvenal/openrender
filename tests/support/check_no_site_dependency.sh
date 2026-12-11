@@ -5,7 +5,7 @@
 #      tests/support/site_dependency_allowlist.txt (lines that only skip the site);
 #   2. a developer document (CLAUDE.md, DEVNOTES.md, NEWS.md, DEVNOTES_DETAILS/) refers to it: no exception;
 #   3. the allowlist holds a line that no longer exists.
-# The site's own deployment workflow is exempt. It is a text scan: a glob over all of docs/ is not seen. No git.
+# The site's own workflows (deploy-site.yml, check-site.yml) are exempt. It is a text scan: a glob over all of docs/ is not seen. No git.
 #
 # usage: check_no_site_dependency.sh <source root>
 root="${1:?source root}"
@@ -24,7 +24,7 @@ find CMakeLists.txt tests src CMake scripts -type f \( -name CMakeLists.txt -o -
     -o -name '*.sh' -o -name '*.py' -o -name '*.lua' -o -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \
     -o -name '*.m' -o -name '*.mm' -o -name '*.swift' -o -name '*.y' -o -name '*.l' \) \
     ! -path 'tests/support/check_no_site_dependency*.sh' -exec grep -nE "$pattern" /dev/null {} + > "$work/code.raw"
-find .github/workflows -type f ! -name deploy-site.yml -exec grep -nE "$pattern" /dev/null {} + >> "$work/code.raw"
+find .github/workflows -type f ! -name deploy-site.yml ! -name check-site.yml -exec grep -nE "$pattern" /dev/null {} + >> "$work/code.raw"
 # Whole-line comments may name the site ("# ..." and "// ..."; a C directive has no blank after its '#').
 grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|#+[[:space:]]|#$)' "$work/code.raw" > "$work/code"
 find CLAUDE.md DEVNOTES.md NEWS.md DEVNOTES_DETAILS -type f -name '*.md' \
