@@ -61,3 +61,21 @@ Baseline: 84270f42
 ### Phase 1 state
 
 All tasks T001 to T015 are done on both platforms. The CMake option `OPENRENDER_041_RED_TESTS` does not exist yet (Phase 2 creates it). Nothing under `src/`, `tests/`, `CMake/` or `shaders/` changed (`git diff --stat 84270f42 -- src tests CMake shaders` is empty).
+
+## Phase 2: test infrastructure (2026-12-11; `tests/` and spec files only, no `src/` edit)
+
+### What was written
+
+- `tests/lights/CMakeLists.txt`: the option `OPENRENDER_041_RED_TESTS` (default OFF); the static library `light_harness` (built unconditionally); the helpers `light_executable`, `light_ctest` and `light_test` (a `RED` keyword defines the target or the test only when the option is ON); `lt_shader()` and the `lights_shaders` target; `LT_SHADERPATH` = `OPENRENDER_TEST_SHADERPATH` then the suite's shader directory. `tests/CMakeLists.txt`: `add_subdirectory(lights)` after `arealight`, and `light_service` in the opt-in `TestTmp_NoLeak` label list.
+- `tests/lights/lightHarness.{h,cpp}`: check macros (`LT_CHECK*`), `CRecorder` (mutex guarded, keyed by (point key full, light key, ordinal, k), bit patterns, duplicates and conflicts counted, `recordPoint` refuses an index at or above `numPoints` = `numRealVertices` and counts it), `compareRecords` and `checkRecordsEqual` (fails when the expected count is 0, when either map's size differs from it, or when the maps differ), `CHarnessConsumer` (counts, then calls a `std::function` hook), `runSession` (an archive or a scene function, hider, format, threads, closure mode, `camerahits`, the consumer installed as the process default; the archive goes to a `ScopedTempDir`), `parseCommandLine` (hider name, `-t:N`, a section). No service call is written.
+- `tests/lights/mcStats.h`: `mcEvaluate`/`mcCheck` (N batch estimates, sigma, `|mean - expected| <= 5 sigma / sqrt(N)`, a printed line with N, sigma, mean and bound; fewer than 2 batches or a non-finite estimate fails) and `integrateSphere` (an equal-solid-angle stratified quadrature, centre or hash-jittered, deterministic).
+- `specs/041-light-service/tools/gen_scenes.py`: table-driven, standard library only, `--check`, `--list`; helpers `header`, `receiver_plane`, `world`; one scene, `tests/lights/scenes/lt-receiver-plane.rib`.
+- `tests/lights/shaders/lt_receiver.sl` (registered with `lt_shader`; both `.rslo` and `.slo` compile into `build/tests/lights/shaders`).
+
+### Results (macOS)
+
+- Build `cmake --build build --config Release -j4`: exit 0, no new warning; `liblight_harness.a` linked.
+- `ctest -N -L light_service`: 0 tests; `ctest -N` total 4393 (the Phase 1 count). `OPENRENDER_041_RED_TESTS` is OFF in the cache, and nothing is registered inside the guard.
+- `-R 'TestTmp_NoRawTmp|Docs_NoSiteDependency'`: 3 of 3 pass. `gen_scenes.py --check`: 1 scene, 0 problems. `-L architecture`: 49 of 49, no allowlist change.
+- `--target lights_shaders`: `lt_receiver.rslo` (148 bytes) and `lt_receiver.slo` (2464 bytes) written.
+- Harness smoke (not kept): a temporary test (`light_test` with a throwaway source, removed again with its CMake line) ran the harness through `ctest` under `cpujob` on the receiver plane for reyes, zbuffer and raytrace: 0 errors and 0 warnings; raytrace 1 batch of 64 points (64 records, 0 duplicates); reyes and zbuffer 4 batches of 324 points, 289 distinct records and **35 duplicates with 0 conflicts** (vertices shared by neighbouring grids carry the same key and the same values). A test that counts entries therefore counts distinct keys, not points. The `mcCheck` line and `integrateSphere` (the uniform density integrates to 1 within 1e-12) ran too.
