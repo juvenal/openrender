@@ -1,0 +1,32 @@
+name: Release gate
+
+on:
+  pull_request:
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  suite:
+    name: suite
+    uses: ./.github/workflows/test-suite.yml
+    with:
+      tests: full
+
+  # The check the branch rules require. It lives in a workflow that runs only for its own branch:
+  # GitHub counts a skipped check as passed, so it must never be reported for the other branch.
+  release-gate:
+    name: release-gate
+    needs: suite
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the suite
+        env:
+          RESULT: ${{ needs.suite.result }}
+        run: '[ "${RESULT}" = success ]'

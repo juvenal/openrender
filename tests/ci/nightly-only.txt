@@ -1,0 +1,22 @@
+# Tests too slow for the gate on pull requests into master. Nightlies and releases run them.
+# A test not listed here is in the gate. The opt-in long labels are left out by scripts/ci/run_ctest.py.
+# Starting list: every test over 14 s on the maintainer's Mac, 2026-12-11.
+# test | reason
+SloGates_JitlessDisabled | 207 s
+Sampling_Discrepancy | 156 s
+Sampling_CameraSeedsPerFrame | 155 s
+ShadingParity_JitPL_trace_samples_cone | 109 s
+Visual_teapot-motion-raytrace | 61 s
+ShadingParity_JitPLEngaged_trace_samples_cone_slo | 41 s
+ShadingParity_JitPLEngaged_trace_samples_cone_rslo | 37 s
+PluginAbi_InstallLayouts | 24 s
+Blobby_Tolerance | 23 s
+Parity_csg-sphere-cube-difference-1600-raytrace-reyes | 23 s
+Parity_csg-sphere-cube-difference-1600-raytrace-zbuffer | 21 s
+ImageIO_AbsentBuild | 19 s
+Convergence_occlusion-raytrace | 19 s
+Sloinfo_Output137 | 19 s
+CellShade_ReyesByteIdentical | 18 s
+Convergence_glossy-mirror-raytrace | 18 s
+AreaLight_ThreadIdentity | 17 s
+Compiler_PackageConsumer | 17 s

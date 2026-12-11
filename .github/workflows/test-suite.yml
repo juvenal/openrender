@@ -1,0 +1,127 @@
+# The test jobs shared by the gates. Not run on its own.
+name: Test suite
+
+on:
+  workflow_call:
+    inputs:
+      tests:
+        description: gate or full (see scripts/ci/run_ctest.py)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      site: ${{ steps.diff.outputs.site }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Find what changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          code=true
+          site=false
+          # A pull request is tested as a merge commit whose first parent is the base branch.
+          # Anything else is tested as code.
+          if [ "${EVENT}" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt
+            grep -qv '^docs/site/' changed.txt || code=false
+            if grep -q '^docs/site/' changed.txt; then site=true; fi
+          fi
+          echo "code=${code}" >> "${GITHUB_OUTPUT}"
+          echo "site=${site}" >> "${GITHUB_OUTPUT}"
+
+  linux:
+    name: linux
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and test
+        uses: ./.github/actions/ci
+        with:
+          compiler: gcc
+          build-type: Release
+          tests: ${{ inputs.tests }}
+
+  macos:
+    name: macos
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and test
+        uses: ./.github/actions/ci
+        with:
+          compiler: apple-clang
+          build-type: Release
+          tests: ${{ inputs.tests }}
+
+  site:
+    name: site
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      HUGO_VERSION: 0.152.2 # keep equal to deploy-site.yml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Install Hugo
+        run: |
+          curl -fsSL -o hugo.deb "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.deb"
+          sudo dpkg -i hugo.deb
+          sudo snap install dart-sass
+      - name: Build the site and check its links
+        working-directory: docs/site
+        run: |
+          hugo --minify
+          ../tools/link-validator.sh public
+
+  # The one result the gates read. A skipped or cancelled job counts as a failure unless the
+  # change did not need it.
+  result:
+    name: result
+    needs: [changes, linux, macos, site]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check every job that was needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          SITE: ${{ needs.changes.outputs.site }}
+          LINUX: ${{ needs.linux.result }}
+          MACOS: ${{ needs.macos.result }}
+          SITE_RESULT: ${{ needs.site.result }}
+        run: |
+          set -euo pipefail
+          echo "changes=${CHANGES} linux=${LINUX} macos=${MACOS} site=${SITE_RESULT} (code=${CODE}, site=${SITE})"
+          [ "${CHANGES}" = success ]
+          if [ "${CODE}" != false ]; then
+            [ "${LINUX}" = success ]
+            [ "${MACOS}" = success ]
+          fi
+          if [ "${SITE}" != false ]; then
+            [ "${SITE_RESULT}" = success ]
+          fi
