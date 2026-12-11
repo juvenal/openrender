@@ -117,6 +117,7 @@ endfunction()
 
 lt_shader(lt_receiver)
 lt_shader(lt_time_disp)
+lt_shader(lt_category_light)
 
 # The test-local shaders: one target the executables depend on
 get_property(LT_SHADER_OUTPUTS GLOBAL PROPERTY LT_SHADER_OUTPUTS)
@@ -223,4 +224,13 @@ light_test(LightRegistry_TestKindSampled SOURCES test_light_testkind_service.cpp
 light_executable(test_service_reference SOURCES test_service_reference.cpp)
 foreach(section cells hits)
     light_ctest(LightService_Reference_${section} test_service_reference TIMEOUT 300 LABELS shading ARGS ${section})
+endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 6 (US7, FR-008): the category rule the service's eligibleLights and iterateLights share. Written red first (validation.md "Phase 6": Category and
+# CategoryInverted failed by assertion on Phase 5's placeholder filter, the other two passed on arrival); T072 moved it out of the red guard, so it is registered unconditionally.
+# ---------------------------------------------------------------------------------------------------------------------------------
+light_executable(test_service_eligibility SOURCES test_service_eligibility.cpp)
+foreach(section Category CategoryInverted CategoryZero IlluminateOff)
+    light_ctest(LightService_Eligibility_${section} test_service_eligibility TIMEOUT 300 LABELS shading ARGS ${section})
 endforeach()

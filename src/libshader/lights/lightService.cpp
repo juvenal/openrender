@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "libshader/shading/lightCategory.h"
 #include "libshader/shading/shaderRefs.h"
 #include "libshader/shading/shading.h"
 #include "lightKeys.h"
@@ -157,8 +158,7 @@ namespace openrender::shading {
         return owner_.currentShadingState == nullptr || owner_.currentShadingState->currentAttributes == nullptr;
     }
 
-    std::optional<OrLightRefBatch> CLightService::referenceFromState(float angle, int category) {
-        (void)category;
+    std::optional<OrLightRefBatch> CLightService::referenceFromState(float angle) {
         if (noState())
             return std::nullopt;
         const CShadingState *ss = owner_.currentShadingState;
@@ -182,14 +182,14 @@ namespace openrender::shading {
         return ref;
     }
 
-    EligibleLights CLightService::eligibleLights(const OrLightRefBatch &ref) {
+    EligibleLights CLightService::eligibleLights(const OrLightRefBatch &ref, int category) {
         EligibleLights out;
-        // the current attributes' lights, in RIB order. Phase 5 lists them with the class their flags give and does not run them: the classic wrapper and the category
-        // filter are Phases 8 and 6 (a light without SHADERFLAGS_NONAMBIENT is AMBIENT; a classic light with it is not sampleable until the adapter classifies it)
+        // the current attributes' lights, in RIB order, filtered by the category with the rule iterateLights applies. Phase 6 lists them with the class their flags give and does
+        // not run them: the classic wrapper is Phase 8 (a light without SHADERFLAGS_NONAMBIENT is AMBIENT; a classic light with it is not sampleable until the adapter classifies it)
         if (!noState()) {
             for (const CActiveLight *l = owner_.currentShadingState->currentAttributes->lightSources; l != nullptr; l = l->next) {
                 CShaderInstance *inst = lightInstanceOf(*l);
-                if (inst == nullptr)
+                if (inst == nullptr || !libshader::lightMatchesCategory(inst, category))
                     continue;
                 EligibleLight e;
                 e.handle = OrLightHandle{(int)out.lights.size(), classicLightTable()};

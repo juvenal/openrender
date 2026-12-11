@@ -87,9 +87,11 @@ namespace openrender::shading {
             // fractions (0..1; 0 for a state that has none) and cosAngle is cos(angle) for every point. nullopt when the context has no shading state (or none that holds
             // attributes). P, Ns and time are the state's own arrays and stay valid until the shading call ends; cosAngle lives in the service and is overwritten by the
             // next referenceFromState().
-            std::optional<OrLightRefBatch> referenceFromState(float angle, int category = 0);
+            std::optional<OrLightRefBatch> referenceFromState(float angle);
 
-            EligibleLights eligibleLights(const OrLightRefBatch &ref);
+            // `category` is illuminance's saveCat (0: every light, a positive value: the lights in that category, a negative one: those outside it); the one rule iterateLights
+            // applies (libshader::lightMatchesCategory) filters the attributes' lights. It is an argument, not a property of the batch: the batch is the C struct of the ABI.
+            EligibleLights eligibleLights(const OrLightRefBatch &ref, int category = 0);
 
             // One light per point: u one number per point; weights one per eligible light (or null: uniform over the sampleable lights); light and pdfSelect one per point
             void selectLight(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights, OrLightHandle *light, float *pdfSelect);

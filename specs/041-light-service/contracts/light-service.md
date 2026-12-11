@@ -51,11 +51,13 @@ public:
     // any light runs), cosAngle = cos(angle) as illuminance(P, N, angle) (a buffer of the service, overwritten by the next referenceFromState()),
     // time = the shutter fractions (0..1: ss->shutterFraction; 0 for a state that has none), keys = the point keys. Call it inside a shading call;
     // nullopt when the context has no shading state.
-    std::optional<OrLightRefBatch> referenceFromState(float angle, int category = 0);
+    std::optional<OrLightRefBatch> referenceFromState(float angle);
 
-    // The eligible lights (FR-008): the current attributes' lightSources in RIB order, filtered by category and the bound-light
-    // self-skip, then the frame's seam lights. Each with its handle, key and class at that batch (classes per point for classic).
-    EligibleLights eligibleLights(const OrLightRefBatch &ref);
+    // The eligible lights (FR-008): the current attributes' lightSources in RIB order, filtered by `category` (illuminance's saveCat: 0 every light, positive the
+    // lights in that category, negative those outside it; the rule iterateLights applies, libshader::lightMatchesCategory) and the bound-light self-skip, then
+    // the frame's seam lights. Each with its handle, key and class at that batch (classes per point for classic). The category is an ARGUMENT, not a field of
+    // the batch (the batch is the C struct of the ABI, and a reference to a buffer that is reused between shading calls cannot carry it).
+    EligibleLights eligibleLights(const OrLightRefBatch &ref, int category = 0);
 
     // Selection: uniform over the sampleable eligible lights, or by `weights` (one per eligible light, >= 0) when given.
     // u: one number per point. Out: the handle and pdfSelect per point (NO_SAMPLE when nothing is sampleable or all weights are 0).
@@ -160,7 +162,7 @@ power = mean over samples of  Le * w / (pdfPosition * pdfDirection * pdfSelect)
 
 ## Eligibility and selection (FR-008)
 
-- **Order.** The current shading state's `currentAttributes->lightSources` in RIB order, filtered by the batch's category by **the
+- **Order.** The current shading state's `currentAttributes->lightSources` in RIB order, filtered by the `category` argument of `eligibleLights` by **the
   one function `iterateLights` also calls** (`libshader::lightMatchesCategory(light, saveCat)`, `src/libshader/shading/lightCategory.h`,
   the statements of `iterateLights`' `validLight` block moved unchanged in tasks.md Phase 6: no second copy of the rule), then the
   seam lights in their order. With no current state (above) the order is the seam lights only.

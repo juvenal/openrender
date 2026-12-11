@@ -27,6 +27,7 @@
 #ifndef SHADING_H
 #define SHADING_H
 
+#include <memory>
 #include <vector>
 
 #include "common/algebra.h"
@@ -435,6 +436,27 @@ typedef struct TObjectHash {
         TObjectHash *next;
         TObjectHash *shadeNext;
 } TObjectHash;
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	SPublishedCounts
+// Description			:	The counts a light is entered with (GitHub #100). A light reads them from the shading state when it starts (the interpreter at execute(),
+//							the JIT through op_entry_counts), so they are published for the run of the lights and the state's own are put back afterwards: a count
+//							left behind would be read by the next light that runs from a place that publishes nothing.
+// Comments				:	Not copyable and not movable. (Moved here unchanged from shading.cpp, spec 041, so that CShadingContext::LightRunScope can own one.)
+struct SPublishedCounts {
+        CShadingState *ss;
+        int savedActive, savedPassive;
+        SPublishedCounts(CShadingState *state, int active, int passive) : ss(state), savedActive(state->numActive), savedPassive(state->numPassive) {
+            ss->numActive = active;
+            ss->numPassive = passive;
+        }
+        ~SPublishedCounts() {
+            ss->numActive = savedActive;
+            ss->numPassive = savedPassive;
+        }
+        SPublishedCounts(const SPublishedCounts &) = delete;
+        SPublishedCounts &operator=(const SPublishedCounts &) = delete;
+};
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CShadingContext
@@ -1236,6 +1258,43 @@ class CShadingContext final {
         // Spec 057: run one bound area light for the points of the shading call in progress: n samples, each a 0-D run of the light
         // shader over the sampled emitter points, weighted by V / (n pdfA). iterateLights' bound branch (shading.cpp).
         void iterateBoundAreaLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, int numVertices, float **varying);
+
+        // ---- The shared helpers of the light loop (spec 041, contracts/classic-adapter.md "The shared helpers"): iterateLights is beginLightRun, a loop of runClassicLight or
+        // iterateBoundAreaLight, and endLightRun; the classic adapter of the light service (Phase 8) uses the same three and restoreLightRun. A LightRunScope is built IN PLACE
+        // (in iterateLights' block), never copied and never moved: the published counts it owns are put back exactly once, by its destructor, after endLightRun.
+        struct LightRunScope {
+                CShadingState *ss;
+                SPublishedCounts published;
+                bool sideNSet = false; // beginLightRun took the lightSideN snapshot (and endLightRun clears it): iterateLights' inShadow == FALSE
+                bool forService = false;
+                // forService only: what beginLightRun overwrote (classic-adapter.md R8), given back by restoreLightRun. Allocated by beginLightRun when `forService`;
+                // iterateLights saves, copies and allocates nothing: this stays a null pointer.
+                struct ServiceSave {
+                        const float *costheta = nullptr;
+                        int lightsExecuted = 0, lightCategory = 0;
+                        CShadedLight *lights = nullptr, *freeLights = nullptr;
+                        const float *lightSideN = nullptr;
+                        CShaderInstance *currentShaderInstance = nullptr, *currentLightInstance = nullptr;
+                        float **lightLocals = nullptr;
+                        int *tags = nullptr;
+                        std::vector<float> Ps, Ns, L, Cl, Ol;
+                        std::vector<int> lightingTags, zeroTags;
+                };
+                std::unique_ptr<ServiceSave> save;
+                LightRunScope(CShadingState *state, int numActive, int numPassive) : ss(state), published(state, numActive, numPassive) {}
+                LightRunScope(const LightRunScope &) = delete;
+                LightRunScope &operator=(const LightRunScope &) = delete;
+        };
+        // iterateLights' prologue after the published counts: the state's lighting fields for this run. `sideN` is iterateLights' `inShadow == FALSE`: only then is lightSideN
+        // snapshotted (and cleared by endLightRun); a nested call from a shadow must not overwrite the outer run's snapshot. With `forService` the previous values are saved
+        // into the scope, `lights` and `freeLights` are both nulled and the state's tags point at a zeroed buffer.
+        void beginLightRun(LightRunScope &scope, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying, bool sideN, bool forService);
+        // one classic light's run: clearLightGlobals, memBegin, currentLightInstance, prepare, refreshMovingDefaults (GitHub #285), illuminate, memEnd
+        void runClassicLight(CShaderInstance *light, int numVertices, float **varying);
+        // iterateLights' epilogue: lightSideN back to null (when beginLightRun set it) and currentShaderInstance
+        void endLightRun(LightRunScope &scope, CShaderInstance *cInstance);
+        // the service only: every field beginLightRun overwrote, back byte for byte
+        void restoreLightRun(LightRunScope &scope, int numVertices, float **varying);
 
         // The globals of the shading state before a light runs: L = 0, Cl = 0, Ol = (1, 1, 1) (GitHub #236, spec 059 FR-007; RISpec 3.2 section 12.2:
         // a light starts opaque). Called before every light run: iterateLights, iterateBoundAreaLight (on its composite table), callAmbient,

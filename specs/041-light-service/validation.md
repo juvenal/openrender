@@ -264,3 +264,91 @@ Red (Linux, with the two old reads put back): both sections fail for both reason
 Fix: `P` is `VARIABLE_P`, `Ns` is `VARIABLE_N`, `time` is `ss->shutterFraction` (a state that has none gets a zero-filled buffer: the shutter-open fraction). Documentation: `pdfDirect`'s `pdfSelect` is the uniform selection's (a consumer that passed weights to `sampleDirect` computes its own), in `lightService.h` and `light-service.md`; `cosAngle` lives in the service and is overwritten by the next `referenceFromState()`, so "valid until the shading call ends" now applies to `P`, `Ns` and `time` only.
 
 Green: `-L light_service` 54 of 54 on Linux and on macOS.
+
+## Phase 6: the `iterateLights` refactor (tests first; 2026-12-11)
+
+### Statement map of today's `iterateLights` (`src/libshader/shading/shading.cpp:2233-2322`, the tree at the end of Phase 5), and where each statement lands
+
+The refactor moves statements, in the same order, and changes none. The five places where a move could change an image are marked **(risk)** and discussed below the table. `iterateBoundAreaLight`, the three ambient runners and the JIT/interpreter callers are not edited. `SPublishedCounts` (an anonymous-namespace struct of shading.cpp) moves unchanged into `shading.h` so that `LightRunScope` can own one; its other users in shading.cpp keep using it.
+
+| # | Line | Today's statement | Lands in |
+|---|---|---|---|
+| 0 | 2233-2235 | the ten-argument overload: `iterateLights(..., 0, inShadow, ...)` | stays |
+| 1 | 2240 | `if (lightingGateClosed()) return;` | stays in `iterateLights` |
+| 2 | 2243 | `CShadingState *ss = currentShadingState;` | stays |
+| 3 | 2244 | `int curLightingValid = ss->lightsExecuted;` | stays |
+| 4 | 2245 | `int runCat = abs(saveCat);` | `lightMatchesCategory` (computed inside it) |
+| 5 | 2246 | `int invertCatMatch = (saveCat < 0);` | `lightMatchesCategory` |
+| 6 | 2248-2255 | the cache test: `lightCategory == saveCat`, `memcmp` of `lN`, `lP` (against `Ps`), `lT`, the tags loop | stays |
+| 7 | 2257 | `if (!curLightingValid) {` | stays |
+| 8 | 2258 | `const CAttributes *currentAttributes = ss->currentAttributes;` | stays (the loop reads it) |
+| 9 | 2259 | `const SPublishedCounts published(ss, numActive, numPassive);` | the constructor of `LightRunScope`, built in place at the same position (the scope owns it; destroyed at the end of the `if` block as today, after statement 27) |
+| 10 | 2260 | `ss->lightsExecuted = TRUE;` | `beginLightRun` |
+| 11 | 2261 | `ss->costheta = lT;` | `beginLightRun` |
+| 12 | 2262 | `ss->lightCategory = saveCat;` | `beginLightRun` |
+| 13 | 2263 | `memcpy(varying[VARIABLE_PS], lP, ...)` | `beginLightRun` |
+| 14 | 2264 | `memcpy(ss->Ns, lN, ...)` | `beginLightRun` |
+| 15 | 2265 | `memcpy(ss->lightingTags, tags, ...)` | `beginLightRun` |
+| 16 | 2267-2268 | `ss->freeLights = ss->lights; ss->lights = NULL;` (**unconditional**: before the `inShadow` test) | `beginLightRun` (the `forService` branch nulls both and keeps the old values in the scope: unreachable from `iterateLights`) |
+| 17 | 2270 | `if (inShadow == FALSE) {` | stays in `iterateLights` **(risk 1)** |
+| 18 | 2273-2276 | the `lightSideN` snapshot (`if (lightSideNStore != nullptr) { memcpy; lightSideN = store; }`) | `beginLightRun`, **called with `inShadow == FALSE`** as a flag **(risk 1)** |
+| 19 | 2277 | `for (CActiveLight *cLight = currentAttributes->lightSources; ...)` | stays |
+| 20 | 2278 | `CShaderInstance *light = lightInstanceOf(*cLight);` | stays |
+| 21 | 2280-2295 | the `validLight` block (zero matches all; no `categories` matches only inverted; else membership of `abs(saveCat)`, inverted when `saveCat < 0`) | `libshader::lightMatchesCategory(light, saveCat)` in the new `lightCategory.h`, the statements verbatim (**risk 2**); `iterateLights` keeps `int validLight = lightMatchesCategory(light, saveCat);` |
+| 22 | 2297 | `if (validLight && (light->flags & SHADERFLAGS_NONAMBIENT)) {` | stays |
+| 23 | 2300-2302 | `AreaLightInfo areaInfo; if (areaLightSamplerObject != nullptr) areaInfo = ...->areaLight(*this, light);` | stays |
+| 24 | 2304-2306 | `if (areaInfo.bound) iterateBoundAreaLight(...)` | stays (`iterateBoundAreaLight` is not edited) |
+| 25 | 2308-2314 | the `else` body: `clearLightGlobals`, `memBegin(shaderStateMemory)`, `ss->currentLightInstance = light`, `ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(...)`, `light->refreshMovingDefaults(...)` (#285: unchanged, #294 stays), `light->illuminate(this, ...)`, `memEnd(shaderStateMemory)` | `runClassicLight(light, numVertices, varying)`, the seven statements in this order **(risk 3)** |
+| 26 | 2318 | `ss->lightSideN = nullptr;` (inside the `inShadow == FALSE` block, after the loop) | `endLightRun`, only when the scope's `sideNSet` flag is set (it is exactly `inShadow == FALSE`) **(risk 1)** |
+| 27 | 2320 | `ss->currentShaderInstance = cInstance;` | `endLightRun` |
+| 28 | 2321 | the `}` that ends the block: `published`'s destructor puts `numActive`/`numPassive` back | the scope's destructor (the `LightRunScope` is a local of the same block) **(risk 4)** |
+
+The new function is: gate test, `ss`, `curLightingValid`, the cache test, `if (!curLightingValid) { LightRunScope scope = beginLightRun(...); if (inShadow == FALSE) for (...) { validLight = lightMatchesCategory(...); if (validLight && NONAMBIENT) { areaInfo...; bound ? iterateBoundAreaLight : runClassicLight } } endLightRun(scope, cInstance); }`. `restoreLightRun` and the `forService` branch are for the classic adapter (Phase 8) and have no caller here.
+
+Where a move could change an image, and what guards it:
+1. **`lightSideN`** is set and cleared only when `inShadow == FALSE` today; a nested call with `inShadow` true (a `shadow()` inside a light) must neither snapshot nor clear it, or it would overwrite the outer run's snapshot. `T070` text puts the snapshot into `beginLightRun` unconditionally; this plan gives the helper the `inShadow == FALSE` fact as an argument and keeps the reset conditional on it. (The contract's `beginLightRun` signature gains one `bool` for it.)
+2. **The category block** is one function with the identical statements; `eligibleLights` calls the same one. A test compares both against the scene (`LightService_Eligibility_*`, below) and the oracle covers every scene with a `__category`.
+3. **Order inside a light's run** (`clearLightGlobals` before `memBegin`, `currentLightInstance` before `prepare`, `refreshMovingDefaults` between `prepare` and `illuminate`) is kept literally; it is the part that decides what a light reads.
+4. **Destruction order**: today `published` is destroyed after `currentShaderInstance = cInstance`; the scope must be destroyed after `endLightRun`, so it is a local of the `if (!curLightingValid)` block, not a member of anything longer-lived.
+5. **`freeLights = lights; lights = NULL`** runs on every path of the block, `inShadow` or not, and before the snapshot.
+Guards: the byte oracle (1144 scenes, both platforms), `-L shading_parity`, `light_globals`, `volume`, `arealight`, `closuremode`, `closures`, `networks`, `cellshading`, `shadow060`, the determinism sweep, `Shaders_BytesUnchanged`/`Compiler_Bytes137` (no compiler file is edited).
+
+### Phase 6 tests (T068a, T068b) and red evidence
+
+`LightService_Eligibility_{Category,CategoryInverted,CategoryZero,IlluminateOff}` (`tests/lights/test_service_eligibility.cpp`; scene `lt-eligibility.rib`; light `tests/lights/shaders/lt_category_light.sl`, which declares `__category` because the shipped lights do not, so the RIB's `"string __category"` would not bind): five lights declared before WorldBegin (a world with no active light gets the default light, a fifth one): `la` ("a"), `lb` ("a,b"), `lc` (none), `ld` ("b"), `le` ("a", switched off with `Illuminate`). In a consumer hook (raytrace, one thread, `closures`) the test builds the batch with `referenceFromState(pi/2, category)` (the category travels with the batch), lists `eligibleLights`, then calls the public `iterateLights` with the same category (unit normals, the cone of the sphere, the state's tags zeroed, every point active) and reads the state's light list with its own reader (the instance key of every `CShadedLight`). The two sets must be equal and equal to the scene's: `+a` gives la, lb; `-a` gives lc, ld; `0` gives la, lb, lc, ld; `le` is in none (`IlluminateOff` checks all three categories and that `le` is a light of the frame).
+
+Red (Linux, option ON, GCC 13): `Category` fails by assertion (`eligibleLights lists { ld lb lc la }, iterateLights ran { lb la }`), `CategoryInverted` fails by assertion (`... { ld lb lc la }, iterateLights ran { ld lc }`): Phase 5's `eligibleLights` lists every attributes light whatever the category. `CategoryZero` and `IlluminateOff` pass on arrival, as the task predicted (the zero category and the switched-off light are already right). `LightService_Eligibility_NoState` (Phase 5) still passes. Option reconfigured OFF afterwards.
+
+Two things the first runs showed (test, not code): the state's `N` at the consumer is the primitive's, not a unit vector, and a light culls a point whose `N . L` exceeds `|L|`, so illuminance's own call passes the unit normal (the test normalizes it); and `ss->tags` must be zero for the lights to run (under a Bxdf no surface ran and set them), as the contract's SC-004 reference call does.
+
+API note (corrected at the T068c review): the category is an explicit argument, `eligibleLights(ref, category = 0)`; `referenceFromState(angle)` carries none. A first draft remembered the category by the batch's `P` pointer, which the review refused: varying buffers are reused between shading calls, so a later hand-made batch could inherit a stale category. The C struct `OrLightRefBatch` is unchanged.
+
+### Phase 6 review decisions and implementation (T069 to T072; 2026-12-11)
+
+Approved at T068c: the four tests; the statement map; the `lightSideN` deviation (the snapshot and its reset only when `inShadow == FALSE`, the fact passed to `beginLightRun` and recorded in the scope: `tasks.md` T069/T070 and `classic-adapter.md` corrected). Not approved and changed: the category remembered by the batch's `P` pointer (varying buffers are reused between shading calls, so a later hand-made batch could inherit a stale one): the category is an explicit argument, `eligibleLights(ref, category = 0)`, and `referenceFromState(angle)` has none; the two call sites of `test_service_eligibility.cpp`, `light-service.md` and `data-model.md` follow.
+
+Written: `src/libshader/shading/lightCategory.h` (`libshader::lightMatchesCategory(light, saveCat)`: the `validLight` block verbatim: zero matches every light; a null `categories` list matches only an inverted category; an empty list matches nothing, so only the inverted category matches it; else membership of `abs(saveCat)`, inverted when `saveCat < 0`); in `shading.h` `SPublishedCounts` (moved unchanged from shading.cpp's anonymous namespace; not copyable) and the private `LightRunScope` (built in place in iterateLights' block, never copied or moved, owns the counts so they restore exactly once, in its destructor, after `endLightRun`) with `beginLightRun`, `runClassicLight`, `endLightRun`, `restoreLightRun`; in `shading.cpp` the new `iterateLights` as the statement map says. `iterateLights`' own path saves, copies and allocates nothing new: everything the service needs (`forService`: the previous fields, copies of `Ps`, `Ns`, `L`, `Cl`, `Ol` and the lighting tags, a zeroed tags buffer, `lights` and `freeLights` both nulled) lives in a `ServiceSave` the scope allocates only when `forService`; the scope's pointer to it is null on iterateLights' path. `restoreLightRun` and the `forService` branch have no caller yet (the classic adapter, Phase 8, tests them). `eligibleLights` applies `lightMatchesCategory` to the attributes' lights.
+
+Measurement (one light-heavy reyes scene: `specs/041-light-service/tools/lights-bench.rib`: 16 point lights, five plastic spheres and a matte floor, 1280 x 960, PixelSamples 3, ShadingRate 0.05, `orender -t:2`, macOS, through cpujob), wall time and the image hash:
+
+| | run 1 | run 2 | run 3 | image sha256 (first 16) |
+|---|---|---|---|---|
+| before (the Phase 5 tree) | 7.97 s | 7.95 s | 8.24 s | 3eb57f36f60f283a |
+| after, first set (machine load 20) | 9.14 s | 8.16 s | 8.15 s | 3eb57f36f60f283a |
+| after, second set (load 6) | 8.10 s | 8.00 s | 7.95 s | 3eb57f36f60f283a |
+
+The first run after a build was the outlier; the quiet set equals the before set within its own spread, and the image is byte for byte the same.
+
+### Phase 6 results
+
+- macOS (`-j4`, cache OFF): `-L light_service` 58 of 58 (the 54 and the four eligibility tests); `-L 'architecture|link'` 60 of 60 (no allowlist line); `shading_parity` 1514, `light_globals` 68, `volume` 234, `arealight` 272, `closuremode` 61, `closures` 140, `networks` 171, `cellshading` 131, `shadow060` 421, each all passing; `Shaders_BytesUnchanged|Compiler_Bytes137` 2 of 2; the byte oracle (1144 scenes) 0 differing; `-L '^determinism$'` 169 of 169; `-L '^determinism-sweep$'` 1028 of 1028 (slices 350, 350, 328).
+- Linux (GCC 13 -Werror, `-j2`): `light_service` 58 of 58; `architecture|link` 60 of 60; `shading_parity`, `light_globals`, `volume`, `arealight`, `closuremode`, `closures`, `networks`, `cellshading`, `shadow060`, `Shaders_BytesUnchanged|Compiler_Bytes137` all passing (see the logs in `build/chain/p6l-label-*`); byte oracle 1144 scenes 0 differing; `-L '^determinism$'` 169 of 169; `-L '^determinism-sweep$'` 1028 of 1028 (slices 350, 350, 328); the counts of every label are the macOS ones.
+- The benchmark image is byte for byte the Phase 5 one (hash above), so the refactor moved no pixel of a light-heavy reyes scene.
+
+### Mutations (macOS; each restored, `git diff` empty afterwards, the final rebuild and `-L light_service` 58 of 58)
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 | `runClassicLight` with `refreshMovingDefaults` after `illuminate` | the 8 `ShutterSpaceLight_camera_*` tests fail (a light's default in a moving space is read at shutter open); a first run with `-R 'ShutterSpace_'` matched only the surface tests (44) and passed: the light tests are `ShutterSpaceLight_` |
+| M2 | `lightMatchesCategory` without the inversion | `LightService_Eligibility_CategoryInverted` and the three `LightCategory_minus-a-*` scenes fail |
+| M3 | the `lightSideN` snapshot unconditional (`beginLightRun(..., true, ...)`) | **no test sees it**: 1769 tests of `shadow060`, `volume`, `shading_parity`, `arealight` and `light_globals` pass. No scene could: `inShadow` is true only while a `transmission()` or traced `shadow()` traces its rays, and the shaders those rays hit run in a state of their own (`enterRayLevel` takes one from the free list, and `lightSideN` is a field of the state), so a nested `iterateLights` with `inShadow` true snapshots and clears its own state's `lightSideN`, never the outer run's. The condition is kept because it is what the function did, and because a future caller that reuses a state would otherwise corrupt it silently; it is not observable today |

@@ -121,6 +121,16 @@ def scene_reference_motion():
         '    Polygon "P" [-2 -2 1  2 -2 1  2 2 1  -2 2 1]\n  AttributeEnd\nWorldEnd\n'
 
 
+def scene_eligibility():
+    def cat_light(handle, categories=None):
+        c = (' "string __category" ["%s"]' % categories) if categories else ""
+        return 'LightSource "lt_category_light" "%s"%s\n' % (handle, c)
+    # the lights are declared BEFORE WorldBegin: a world with no light active at WorldBegin gets the default light bound there, which would be a fifth active light
+    lights = cat_light("la", "a") + cat_light("lb", "a,b") + cat_light("lc") + cat_light("ld", "b") + cat_light("le", "a") + 'Illuminate "le" 0\n'
+    return header("lt-eligibility", "five lights of lt_category_light declared before WorldBegin: la (category a), lb (a and b), lc (none), ld (b) and le (a, switched off with Illuminate), over the receiver plane (LightService_Eligibility_*)") + \
+        'Projection "orthographic"\n' + lights + 'WorldBegin\n' + "".join("  " + l + "\n" if l else "\n" for l in receiver_plane().splitlines()) + 'WorldEnd\n'
+
+
 def scene_frames_nowend():
     return header("lt-frames-nowend", "a frame that opens its world block with one light and ends the session with no WorldEnd (the counts a session leaves)") + \
         ('FrameBegin 1\nProjection "orthographic"\nWorldBegin\n  ' + light("f1"))
@@ -135,6 +145,7 @@ SCENES = {
     "lt-frames-session-off.rib": scene_frames_session_off,
     "lt-frames-attrs.rib": scene_frames_attrs,
     "lt-reference-motion.rib": scene_reference_motion,
+    "lt-eligibility.rib": scene_eligibility,
     "lt-frames-nowend.rib": scene_frames_nowend,
 }
 

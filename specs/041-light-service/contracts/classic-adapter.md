@@ -8,15 +8,21 @@ The files are `src/libshader/lights/classicLight.cpp` (the `classic` and `bounda
 
 ```cpp
 // shading.h, private
-struct LightRunScope;   // what beginLightRun overwrote: Ps, Ns, costheta, lightingTags, lightsExecuted, lightCategory, lights, freeLights,
-                        // lightSideN, currentShaderInstance, currentLightInstance, locals[ACCESSOR_LIGHTSOURCE], the published counts,
-                        // and (adapter only) copies of the L, Cl and Ol varyings
-LightRunScope beginLightRun(const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int numActive, int numPassive,
-                            int saveCat, float **varying, bool forService);
-void runClassicLight(CShaderInstance *light, int numVertices, float **varying);  // clearLightGlobals, memBegin, prepare, refreshMovingDefaults, illuminate, memEnd
-void endLightRun(LightRunScope &, CShaderInstance *cInstance);                    // iterateLights' epilogue: lightSideN = nullptr, currentShaderInstance
-void restoreLightRun(LightRunScope &);                                            // the service only: every field back, byte for byte
+struct LightRunScope;   // what beginLightRun overwrote: the published counts (always); for the service only (a ServiceSave the scope allocates): Ps, Ns, costheta, lightingTags,
+                        // lightsExecuted, lightCategory, lights, freeLights, lightSideN, currentShaderInstance, currentLightInstance, locals[ACCESSOR_LIGHTSOURCE], the state's tags
+                        // pointer, and copies of the L, Cl and Ol varyings. Built IN PLACE; never copied, never moved (SPublishedCounts is not copyable).
+LightRunScope scope(ss, numActive, numPassive);   // iterateLights' block (the published counts: statement 9 of the old function)
+void beginLightRun(LightRunScope &, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying,
+                   bool sideN /* iterateLights: inShadow == FALSE */, bool forService);
+void runClassicLight(CShaderInstance *light, int numVertices, float **varying);  // clearLightGlobals, memBegin, currentLightInstance, prepare, refreshMovingDefaults, illuminate, memEnd
+void endLightRun(LightRunScope &, CShaderInstance *cInstance);                    // iterateLights' epilogue: lightSideN = nullptr (only if beginLightRun set it), currentShaderInstance
+void restoreLightRun(LightRunScope &, int numVertices, float **varying);         // the service only: every field back, byte for byte (the counts: the scope's destructor)
 ```
+
+- **`sideN`**: iterateLights snapshots `lightSideN` and clears it only when `inShadow == FALSE` (a `shadow()` called from a light runs nested lights with `inShadow` true and
+  must not overwrite the outer run's snapshot). The fact is passed to `beginLightRun` and recorded in the scope, so `endLightRun` clears exactly what it set.
+- **Not returned by value**: the scope owns the published counts, which restore exactly once, in its destructor, after `endLightRun`; it is constructed in place in the block.
+- **No new work on iterateLights' path**: it copies none of Ps, Ns, L, Cl, Ol, saves no field and allocates nothing (`forService` false: the scope's save pointer stays null).
 
 - **`SPublishedCounts` belongs to the scope** until `endLightRun` (the RAII object `iterateLights` constructs inside its
   `if (!curLightingValid)` block); **the closed-gate early return and the `curLightingValid` test stay in `iterateLights`** (they decide

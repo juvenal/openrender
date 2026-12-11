@@ -57,6 +57,7 @@
 #include "texture3d.h"
 #include "textureCalls.h"
 #include "irradianceCalls.h"
+#include "lightCategory.h"
 #include "traceCalls.h"
 #include "ray.h"
 
@@ -2180,25 +2181,6 @@ int CShadingContext::rendererInfo(void *dest, const char *name, CVariable **, in
 
 namespace {
 
-// The counts a light is entered with (GitHub #100). A light reads them from the shading state when it starts
-// (the interpreter at execute(), the JIT through op_entry_counts), so they are published for the run of the lights
-// and the state's own are put back afterwards: a count left behind would be read by the next light that runs
-// from a place that publishes nothing.
-struct SPublishedCounts {
-        CShadingState *ss;
-        int savedActive, savedPassive;
-        SPublishedCounts(CShadingState *state, int active, int passive) : ss(state), savedActive(state->numActive), savedPassive(state->numPassive) {
-            ss->numActive = active;
-            ss->numPassive = passive;
-        }
-        ~SPublishedCounts() {
-            ss->numActive = savedActive;
-            ss->numPassive = savedPassive;
-        }
-        SPublishedCounts(const SPublishedCounts &) = delete;
-        SPublishedCounts &operator=(const SPublishedCounts &) = delete;
-};
-
 // The counts of a batch whose tags are all there is to go by: a point is active exactly when its tag is 0 (the JIT
 // keeps its counters in a stack slot of its own and the helpers it calls are handed only the tags).
 void countsFromTags(const int *tags, int n, int &active, int &passive) {
@@ -2234,6 +2216,106 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
     iterateLights(lP, lN, lT, numVertices, tags, numActive, numPassive, 0, inShadow, varying, cInstance);
 }
 
+// The prologue of a light run: the state's lighting fields for it (spec 041: the statements of iterateLights, moved unchanged and in the same order). The published counts are the
+// scope's (constructed before this call). `sideN` is iterateLights' `inShadow == FALSE`.
+void CShadingContext::beginLightRun(LightRunScope &scope, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying, bool sideN, bool forService) {
+    CShadingState *ss = scope.ss;
+    if (forService) {
+        // the service's call is outside any shading statement: what it overwrites comes back byte for byte (restoreLightRun), and its run starts with no cached entry to recycle
+        scope.forService = true;
+        scope.save = std::make_unique<LightRunScope::ServiceSave>();
+        LightRunScope::ServiceSave &sv = *scope.save;
+        sv.costheta = ss->costheta;
+        sv.lightsExecuted = ss->lightsExecuted;
+        sv.lightCategory = ss->lightCategory;
+        sv.lights = ss->lights;
+        sv.freeLights = ss->freeLights;
+        sv.lightSideN = ss->lightSideN;
+        sv.currentShaderInstance = ss->currentShaderInstance;
+        sv.currentLightInstance = ss->currentLightInstance;
+        sv.lightLocals = ss->locals[ACCESSOR_LIGHTSOURCE];
+        sv.tags = ss->tags;
+        const size_t n3 = 3 * (size_t)numVertices, n1 = (size_t)numVertices;
+        sv.Ps.assign(varying[VARIABLE_PS], varying[VARIABLE_PS] + n3);
+        sv.Ns.assign(ss->Ns, ss->Ns + n3);
+        sv.L.assign(varying[VARIABLE_L], varying[VARIABLE_L] + n3);
+        sv.Cl.assign(varying[VARIABLE_CL], varying[VARIABLE_CL] + n3);
+        sv.Ol.assign(varying[VARIABLE_OL], varying[VARIABLE_OL] + n3);
+        sv.lightingTags.assign(ss->lightingTags, ss->lightingTags + n1);
+        sv.zeroTags.assign(n1, 0);
+        ss->tags = sv.zeroTags.data(); // a light runs with the state's tags (the interpreter's tagStart)
+    }
+    ss->lightsExecuted = TRUE;
+    ss->costheta = lT;
+    ss->lightCategory = saveCat;
+    memcpy(varying[VARIABLE_PS], lP, numVertices * 3 * sizeof(float));
+    memcpy(ss->Ns, lN, numVertices * 3 * sizeof(float));
+    memcpy(ss->lightingTags, tags, numVertices * sizeof(int));
+
+    if (forService) {
+        // `saveLighting` recycles the nodes of freeLights and overwrites their contents: the caller's cached entries must stay whole
+        ss->freeLights = nullptr;
+        ss->lights = nullptr;
+    }
+    else {
+        ss->freeLights = ss->lights;
+        ss->lights = NULL;
+    }
+
+    if (sideN) {
+        // The side normal of a shadow() called from a light (spec 056, research R7): a snapshot of the surface's N taken before
+        // any light runs, because a light may overwrite the global N (an area light writes its own normal into it)
+        if (ss->lightSideNStore != nullptr) {
+            memcpy(ss->lightSideNStore, varying[VARIABLE_N], numVertices * 3 * sizeof(float));
+            ss->lightSideN = ss->lightSideNStore;
+        }
+        scope.sideNSet = true;
+    }
+}
+
+// One classic light's run (the else branch of iterateLights' loop, moved unchanged)
+void CShadingContext::runClassicLight(CShaderInstance *light, int numVertices, float **varying) {
+    CShadingState *ss = currentShadingState;
+    clearLightGlobals(varying, numVertices);
+    memBegin(shaderStateMemory);
+    ss->currentLightInstance = light;
+    ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices);
+    light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], numVertices, ss->shutterFraction); // GitHub #285
+    light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
+    memEnd(shaderStateMemory);
+}
+
+void CShadingContext::endLightRun(LightRunScope &scope, CShaderInstance *cInstance) {
+    CShadingState *ss = scope.ss;
+    if (scope.sideNSet)
+        ss->lightSideN = nullptr;
+    ss->currentShaderInstance = cInstance;
+}
+
+void CShadingContext::restoreLightRun(LightRunScope &scope, int numVertices, float **varying) {
+    CShadingState *ss = scope.ss;
+    if (!scope.forService || !scope.save)
+        return;
+    const LightRunScope::ServiceSave &sv = *scope.save;
+    const size_t n3 = 3 * (size_t)numVertices;
+    ss->tags = sv.tags;
+    ss->lightsExecuted = sv.lightsExecuted;
+    ss->costheta = sv.costheta;
+    ss->lightCategory = sv.lightCategory;
+    ss->lights = sv.lights;
+    ss->freeLights = sv.freeLights;
+    ss->lightSideN = sv.lightSideN;
+    ss->currentShaderInstance = sv.currentShaderInstance;
+    ss->currentLightInstance = sv.currentLightInstance;
+    ss->locals[ACCESSOR_LIGHTSOURCE] = sv.lightLocals;
+    memcpy(varying[VARIABLE_PS], sv.Ps.data(), n3 * sizeof(float));
+    memcpy(ss->Ns, sv.Ns.data(), n3 * sizeof(float));
+    memcpy(varying[VARIABLE_L], sv.L.data(), n3 * sizeof(float));
+    memcpy(varying[VARIABLE_CL], sv.Cl.data(), n3 * sizeof(float));
+    memcpy(varying[VARIABLE_OL], sv.Ol.data(), n3 * sizeof(float));
+    memcpy(ss->lightingTags, sv.lightingTags.data(), (size_t)numVertices * sizeof(int));
+}
+
 void CShadingContext::iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance) {
     // The lighting gate (spec 035, FR-019): a `closures` surface runs no light, classic or bound. Return before touching `lights`,
     // `lightsExecuted` or the lighting cache.
@@ -2242,8 +2324,6 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
 
     CShadingState *ss = currentShadingState;
     int curLightingValid = ss->lightsExecuted;
-    int runCat = abs(saveCat);
-    int invertCatMatch = (saveCat < 0);
 
     if (curLightingValid) {
         curLightingValid = (ss->lightCategory == saveCat);
@@ -2256,43 +2336,15 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
 
     if (!curLightingValid) {
         const CAttributes *currentAttributes = ss->currentAttributes;
-        const SPublishedCounts published(ss, numActive, numPassive);
-        ss->lightsExecuted = TRUE;
-        ss->costheta = lT;
-        ss->lightCategory = saveCat;
-        memcpy(varying[VARIABLE_PS], lP, numVertices * 3 * sizeof(float));
-        memcpy(ss->Ns, lN, numVertices * 3 * sizeof(float));
-        memcpy(ss->lightingTags, tags, numVertices * sizeof(int));
-
-        ss->freeLights = ss->lights;
-        ss->lights = NULL;
+        // Built in place: the published counts it owns are put back once, by its destructor at the end of this block, after endLightRun (spec 041)
+        LightRunScope scope(ss, numActive, numPassive);
+        beginLightRun(scope, lP, lN, lT, numVertices, tags, saveCat, varying, inShadow == FALSE, false);
 
         if (inShadow == FALSE) {
-            // The side normal of a shadow() called from a light (spec 056, research R7): a snapshot of the surface's N taken before
-            // any light runs, because a light may overwrite the global N (an area light writes its own normal into it)
-            if (ss->lightSideNStore != nullptr) {
-                memcpy(ss->lightSideNStore, varying[VARIABLE_N], numVertices * 3 * sizeof(float));
-                ss->lightSideN = ss->lightSideNStore;
-            }
             for (CActiveLight *cLight = currentAttributes->lightSources; cLight != NULL; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
 
-                int validLight = (saveCat == 0);
-                if (!validLight) {
-                    if (light->categories != NULL) {
-                        for (const int *cCat = light->categories; (*cCat != 0); cCat++) {
-                            if (*cCat == runCat) {
-                                validLight = TRUE;
-                                break;
-                            }
-                        }
-                        if (invertCatMatch)
-                            validLight = !validLight;
-                    }
-                    else {
-                        validLight = invertCatMatch;
-                    }
-                }
+                int validLight = libshader::lightMatchesCategory(light, saveCat);
 
                 if (validLight && (light->flags & SHADERFLAGS_NONAMBIENT)) {
                     // A light created by AreaLightSource runs once per sample on points of its emitters (spec 057); a context with
@@ -2305,19 +2357,12 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
                         iterateBoundAreaLight(light, areaInfo, numVertices, varying);
                     }
                     else {
-                        clearLightGlobals(varying, numVertices);
-                        memBegin(shaderStateMemory);
-                        ss->currentLightInstance = light;
-                        ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices);
-                        light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], numVertices, ss->shutterFraction); // GitHub #285
-                        light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
-                        memEnd(shaderStateMemory);
+                        runClassicLight(light, numVertices, varying);
                     }
                 }
             }
-            ss->lightSideN = nullptr;
         }
-        ss->currentShaderInstance = cInstance;
+        endLightRun(scope, cInstance);
     }
 }
 

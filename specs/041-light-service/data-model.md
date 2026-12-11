@@ -67,7 +67,8 @@ It keys the 2D draws and the probe rays (R5, R6).
 | `cosAngle` | 1 float or null | the `illuminance` cone's cosine (`costheta`). Null means 0: the hemisphere about `Ns`, as `illuminance(P, N, PI/2)` |
 | `time` | 1 float | the point's shutter fraction (`ss->shutterFraction`) |
 | `keys` | `SampleKey` | the points' identities (spec 039) for the keyed helpers |
-| `category` | one int for the batch | `saveCat` semantics: 0 is every light, a positive value is the lights in that category, a negative value is those outside it |
+
+The category of `saveCat` semantics (0 is every light, a positive value is the lights in that category, a negative value is those outside it) is not a field of the batch: `CLightService::eligibleLights(ref, category = 0)` takes it as an argument.
 
 ### Direct light sample (`OrDirectSample`, SoA in `OrDirectAnswer`)
 
