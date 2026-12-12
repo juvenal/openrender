@@ -22,11 +22,15 @@ Red circles are test gates. The version numbers are examples.
 ## How a change reaches master
 
 1. Work on a branch made from `master`, in its own worktree.
-2. The branch is pushed and a pull request into `master` is opened.
+2. The branch is pushed and a pull request into `master` is opened. Its description follows the template: what changes and why, a `Closes #NN` line if it closes an issue, then what was tested and which images or test references changed.
 3. The branch must contain the latest `master` and pass the master gate. When `master` moves on, the branch is updated and tested again.
 4. The maintainer merges it with a merge commit. No approval is required.
 
 A change that touches only the documentation site doesn't run the renderer's tests. The site is built and its links are checked instead. A change to this document or its diagram gets both, because the site shows them.
+
+Pull requests into `master` or a release branch also get a formatting report: clang-format lists the changed C and C++ files under `src/` and `tests/` that it would change, counting only files that are new or were already formatted. CodeQL scans the C and C++ code and the workflows every night, and can be started by hand. Its results go to the repository's Security tab; it doesn't run on pull requests. Both only report and never block a merge.
+
+Dependabot checks the GitHub Actions used by the workflows and by the shared CI action once a week and opens one pull request with the updates. Its pull requests go through the master gate like any other.
 
 ## What each gate tests
 
@@ -88,7 +92,7 @@ Each package is installed on a clean machine and renders a scene with `.rslo` an
 | Step | When | Status |
 |---|---|---|
 | Tests run on pull requests without blocking | Alongside specs 041 and 052 | Done ([#313](https://github.com/juvenal/openrender/pull/313)) |
-| Dependabot, templates, CodeQL and formatting reports | Alongside specs 041 and 052 | In progress |
+| Dependabot, templates, CodeQL and formatting reports | Alongside specs 041 and 052 | Done ([#315](https://github.com/juvenal/openrender/pull/315)) |
 | `master` and release branches protected | After 041 and 052, before 042 | Planned |
 | Nightly builds and release workflows | During 042 | Planned |
 | Release rehearsal, nothing published | Before 042 merges | Planned |
