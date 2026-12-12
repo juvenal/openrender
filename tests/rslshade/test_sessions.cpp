@@ -42,6 +42,14 @@ namespace {
         host.setFloats(OR_RSLS_SCOPE_ATTRIBUTE, "f", {a ? 2.5f : -1.5f}, OR_RSLS_VALUE_FLOAT);
         host.setFloats(OR_RSLS_SCOPE_ATTRIBUTE, "c", a ? std::vector<float>{1, 2, 3} : std::vector<float>{-4, 5, -6}, OR_RSLS_VALUE_TRIPLE);
         host.setString(OR_RSLS_SCOPE_ATTRIBUTE, "s", {a ? "hello" : "world"});
+        // the same three names in the option and renderer-information scopes, with answers of their own: the .rslo half of the corpus alone (a build without
+        // the JIT) must still tell the two hosts apart, so the corpus does not lean on the .slo half for its size
+        host.setFloats(OR_RSLS_SCOPE_OPTION, "f", {a ? 7.25f : -3.75f}, OR_RSLS_VALUE_FLOAT);
+        host.setFloats(OR_RSLS_SCOPE_OPTION, "c", a ? std::vector<float>{0.25f, 0.5f, 0.75f} : std::vector<float>{-8, 9, -10}, OR_RSLS_VALUE_TRIPLE);
+        host.setString(OR_RSLS_SCOPE_OPTION, "s", {a ? "alpha" : "beta"});
+        host.setFloats(OR_RSLS_SCOPE_RENDERERINFO, "f", {a ? 11.5f : -6.5f}, OR_RSLS_VALUE_FLOAT);
+        host.setFloats(OR_RSLS_SCOPE_RENDERERINFO, "c", a ? std::vector<float>{3, 2, 1} : std::vector<float>{-1, -2, -3}, OR_RSLS_VALUE_TRIPLE);
+        host.setString(OR_RSLS_SCOPE_RENDERERINFO, "s", {a ? "one" : "two"});
         float m[16], inv[16];
         if (a) {
             scaleTranslate(m, 2, 3, 4, 10, 20, 30);
@@ -60,7 +68,7 @@ namespace {
             uint64_t hash;
     };
 
-    // The host-dependent probes and the shipped surfaces: one fingerprint each (the grid, defaults; the probes with the parameters that reach the host)
+    // The host-dependent probes (attribute(), option(), rendererinfo(), a named space, a texture) and the shipped surfaces: one fingerprint each (the grid, defaults; the probes with the parameters that reach the host)
     std::vector<SPrint> corpusOf(char which) {
         std::vector<SPrint> prints;
         CHost host;
@@ -75,19 +83,25 @@ namespace {
         };
         for (uint8_t fmt : formats()) {
             const std::string f = fmt == 2 ? ".slo" : ".rslo";
-            // attribute(): a float, a triple and a string
-            for (int kind : {0, 1, 3}) {
-                SProbe p(session, probePath(g_probes, "rsls_probe_attribute", fmt), formatOf(fmt), OR_RSLS_ROLE_SURFACE);
-                if (p.instance == nullptr)
-                    continue;
-                setString(p.instance, "name", kind == 0 ? "f" : kind == 1 ? "c"
-                                                                          : "s");
-                setFloat(p.instance, "kind", (float)kind);
-                setString(p.instance, "expect", which == 'A' ? "hello" : "world");
-                const SOut out = evaluateBoth(session, p.instance, nullptr, makeBatch(false));
-                std::vector<float> d = out.ci;
-                d.insert(d.end(), out.oi.begin(), out.oi.end());
-                note(std::string("attribute ") + std::to_string(kind) + f, d);
+            // attribute(), option() and rendererinfo(): a float, a triple and a string each
+            for (const char *family : {"attribute", "option", "rendererinfo"}) {
+                for (int kind : {0, 1, 3}) {
+                    SProbe p(session, probePath(g_probes, std::string("rsls_probe_") + family, fmt), formatOf(fmt), OR_RSLS_ROLE_SURFACE);
+                    if (p.instance == nullptr)
+                        continue;
+                    setString(p.instance, "name", kind == 0 ? "f" : kind == 1 ? "c"
+                                                                              : "s");
+                    setFloat(p.instance, "kind", (float)kind);
+                    const bool isA = which == 'A';
+                    const std::string fam = family;
+                    const char *expect = fam == "attribute" ? (isA ? "hello" : "world") : fam == "option" ? (isA ? "alpha" : "beta")
+                                                                                                          : (isA ? "one" : "two");
+                    setString(p.instance, "expect", expect);
+                    const SOut out = evaluateBoth(session, p.instance, nullptr, makeBatch(false));
+                    std::vector<float> d = out.ci;
+                    d.insert(d.end(), out.oi.begin(), out.oi.end());
+                    note(std::string(family) + " " + std::to_string(kind) + f, d);
+                }
             }
             // a host-named coordinate system
             {
