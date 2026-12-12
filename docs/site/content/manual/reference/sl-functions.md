@@ -122,7 +122,7 @@ illuminance([string category,] point position) { ... }
 illuminance([string category,] point position, vector axis, float angle) { ... }
 ```
 
-The three-argument `diffuse()` runs the lights at `P` and adds only those whose direction lies within `angle` of `N`; the one-argument form uses the surface's `P` and a half-angle of π/2.
+The three-argument `diffuse(P, N, angle)` is an openRender extension of RISpec 3.2, which defines only `diffuse(N)`. It runs the lights at `P`, and with c = `N . normalize(L)` a light adds `(1 - __nondiffuse) * c * Cl` only when c is above `cos(angle)` and above 0: a light outside the cone or behind the surface adds nothing, whatever the angle. Pass a normalized `N` for `angle` to be the cone's half-angle. The one-argument form uses the surface's `P` and a half-angle of π/2.
 
 In `illuminance`, a category `"name"` selects the lights whose `__category` contains name, `"-name"` excludes them, and `""` or no category means all lights.
 
