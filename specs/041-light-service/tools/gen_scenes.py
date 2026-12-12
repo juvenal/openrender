@@ -351,6 +351,58 @@ def scene_bound_select():
     return head + body
 
 
+VIS_OCCLUDER = ["AttributeBegin", '  Attribute "visibility" "int transmission" [%d]', '  Polygon "P" [1.5 -3 0.5  1.5 -3 4.5  1.5 3 4.5  1.5 3 0.5]', "AttributeEnd"]
+VIS_BACKDROP = ["AttributeBegin", '  Polygon "P" [5 -3 0.5  5 -3 4.5  5 3 4.5  5 3 0.5]', "AttributeEnd"]
+
+
+def vis_scene(name, description, flagged, lights=(), options=""):
+    """Phase 11: a diffuse receiver at z = 4 (x, y in [-1, 1], facing the camera), a wall at x = 1.5 between it and the lights at x = 3 (flagged `Attribute "visibility" "int transmission" [1]` or not;
+    out of the camera's view), and an unflagged backdrop at x = 5 that gives the world bound a far side beyond the wall; `lights` are RIB lines before the receiver; `options` are Option lines before the world."""
+    lines = ["Projection \"orthographic\"", "Clipping 0.1 100", "WorldBegin"]
+    for l in VIS_BACKDROP + [t % (1 if flagged else 0) if "%d" in t else t for t in VIS_OCCLUDER] + list(lights):
+        lines.append("  " + l)
+    for l in bound_receiver().splitlines():
+        lines.append("  " + l)
+    lines.append("WorldEnd")
+    return header(name, description) + options + "\n".join(lines) + "\n"
+
+
+def scene_vis_occluder():
+    return vis_scene("lt-vis-occluder", "LightVisibility_Exact_occluder: a flagged opaque wall at x = 1.5 between the receiver (x in [-1, 1], z = 4) and the seam rect light the test adds at x = 3", True)
+
+
+def scene_vis_clear():
+    return vis_scene("lt-vis-clear", "LightVisibility_Exact_clear: the same occluder, not flagged (it does not block a transmission probe)", False)
+
+
+VIS_CLASSIC = ['LightSource "shadowspot" 1 "point from" [3 0 2] "point to" [0 0 4]', 'LightSource "pointlight" 2 "float intensity" [5] "point from" [3 0 2]',
+               'LightSource "distantlight" 3 "point from" [0 0 0] "point to" [-1 0 1]']
+
+
+def scene_vis_self():
+    return vis_scene("lt-vis-self", "LightVisibility_SelfShadowing: shadowspot (visibility evidence), pointlight and distantlight behind a flagged wall", True, VIS_CLASSIC)
+
+
+def scene_vis_self_clear():
+    return vis_scene("lt-vis-self-clear", "LightVisibility_SelfShadowing control: the same lights, the occluder not flagged", False, VIS_CLASSIC)
+
+
+def scene_vis_emitter():
+    block = BOUND_QUAD_BLOCK.replace('Polygon', 'Attribute "visibility" "int transmission" [1]\nPolygon')
+    return bound_scene("lt-vis-emitter", "LightVisibility_Exact: the quad probe's emitter flagged transmission visible: it must not block a sample of its own light (a boundarea light, or a mesh seam light with its identity)", block)
+
+
+def scene_vis_maxdepth(depth):
+    return vis_scene("lt-vis-maxdepth%d" % depth, "LightVisibility_MaxDepth: the flagged occluder scene under Option \"trace\" \"maxdepth\" %d (camera hits are at depth 0)" % depth, True, options='Option "trace" "int maxdepth" [%d]\n' % depth)
+
+
+def scene_det_mixed():
+    bound = ["AttributeBegin"] + ["  " + l for l in BOUND_QUAD_BLOCK.splitlines()] + ["AttributeEnd", "Illuminate 1 1"]
+    classic = ['LightSource "shadowspot" 2 "point from" [3 0 2] "point to" [0 0 4]', 'LightSource "pointlight" 3 "float intensity" [5] "point from" [3 0 2]',
+               'LightSource "distantlight" 4 "point from" [0 0 0] "point to" [-1 0 1]']
+    return vis_scene("lt-det-mixed", "LightService_ThreadIdentity: a flagged wall between the receiver and a bound arealight (quad at x = 3), a shadowspot, a pointlight and a distantlight, in a 64 x 64 frame so that every camera hider has several buckets to spread over its threads", True, bound + classic)
+
+
 def scene_bound_off():
     return bound_scene("lt-bound-off", "LightBound_Off: the quad probe with Attribute \"arealight\" \"string mode\" [\"off\"] on the receiver: the bound light is not eligible", BOUND_QUAD_BLOCK, '  Attribute "arealight" "string mode" ["off"]\n')
 
@@ -429,6 +481,7 @@ SCENES = {
     "lt-vis-emitter.rib": scene_vis_emitter,
     "lt-vis-maxdepth0.rib": lambda: scene_vis_maxdepth(0),
     "lt-vis-maxdepth1.rib": lambda: scene_vis_maxdepth(1),
+    "lt-det-mixed.rib": scene_det_mixed,
     "lt-bound-off.rib": scene_bound_off,
     "lt-bound-mixed.rib": scene_bound_mixed,
     "lt-bound-noemitter.rib": scene_bound_noemitter,

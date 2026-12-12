@@ -908,7 +908,7 @@ namespace openrender::shading {
     }
 
     // Visibility (contracts/visibility.md). One result per entry. The rows, in order: an entry with no contribution (not a sample, or class AMBIENT, CONE or NOT_WIRED) is exact and 0; an entry whose
-    // light traces its own visibility, a context with no tracer, and a context at the trace depth limit are APPROXIMATE with transmittance 1 (valid only against an APPROXIMATE request); every
+    // light traces its own visibility, a context with no tracer, a context at the trace depth limit, and a context whose limit cannot be read (the services do not answer MaxRayDepth, or there are none: a probe the hider refuses at the limit would answer "unblocked" and could not be told from a clear one) are APPROXIMATE with transmittance 1 (valid only against an APPROXIMATE request); every
     // other entry is probed by libshader::occluded from the reference point to the light point (the world bound's exit along wi for DELTA_DIRECTION and INFINITE) and is EXACT, 0 if blocked, else 1.
     // No result is EXACT unless a probe that ignores no occluder produced it or the entry has no contribution.
     void CLightService::visibility(const OrLightRefBatch &ref, const OrDirectAnswer &answer, OrVisibilityQuality requested, OrVisibilityResult *out) {
@@ -926,15 +926,17 @@ namespace openrender::shading {
                     pointOf[(size_t)e] = p;
 
         // the context's own limits, read once: a tracer to probe with, and whether the context is at the maximum ray depth (CHider::occluded itself reports "unblocked" there, so an EXACT
-        // answer taken from it would be silently wrong): the limit is read through the services and compared with the context's depth BEFORE probing; with no answer the service probes as normal
+        // answer taken from it would be silently wrong): the limit is read through the services and compared with the context's depth BEFORE probing; a limit it cannot read is treated like the limit itself (the renderer's services always answer, so a production context is never in that state)
         CRendererServices *svc = owner_.getServices();
         const bool haveTracer = owner_.tracer() != nullptr || (svc != nullptr && svc->tracer() != nullptr);
-        bool atLimit = false;
+        bool atLimit = false, limitKnown = false;
         if (svc != nullptr) {
             AttributeValue maxDepth;
             svc->getAttribute(AttributeRequest{AttributeScope::Option, ObjectHandle{}, "MaxRayDepth", QueryType::Float}, maxDepth);
-            if (maxDepth.status == EQueryStatus::Found && maxDepth.data != nullptr && maxDepth.count >= 1)
+            if (maxDepth.status == EQueryStatus::Found && maxDepth.data != nullptr && maxDepth.count >= 1) {
+                limitKnown = true;
                 atLimit = owner_.rayDepth() >= (int)(static_cast<const float *>(maxDepth.data)[0] + 0.5f);
+            }
         }
         const LightFrame *frame = owner_.lightFrame();
         const CShadingState *ss = owner_.currentShadingState;
@@ -946,7 +948,7 @@ namespace openrender::shading {
                 set(e, 0.0f, OR_VISIBILITY_EXACT); // nothing to let through
                 continue;
             }
-            if ((answer.flags[e] & OR_LIGHT_FLAG_TRACES_OWN_VISIBILITY) != 0 || !haveTracer || atLimit) {
+            if ((answer.flags[e] & OR_LIGHT_FLAG_TRACES_OWN_VISIBILITY) != 0 || !haveTracer || atLimit || !limitKnown) {
                 set(e, 1.0f, OR_VISIBILITY_APPROXIMATE);
                 continue;
             }

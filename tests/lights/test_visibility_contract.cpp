@@ -13,7 +13,9 @@
  *   NONE       a NO_SAMPLE or UNSUPPORTED entry and an entry of class AMBIENT or CONE: no probe, transmittance 0, EXACT, valid for both requests (an entry with no contribution is exact).
  *   MIXED      two points with entries of every row: the results are in entry order, each probe starts at its own point, and the probe count is the number of probed entries.
  *   NEVERSILENT  over every row and both requests: a result that is APPROXIMATE with an EXACT request has valid == false; EXACT quality is only ever reported with a probe made or no contribution.
- * The max-depth row needs a services object that answers MaxRayDepth: it is LightVisibility_MaxDepth (a real hider), not this test.
+ *   DEPTH      the depth rule with the services double of tests/shading_contract (default services answering MaxRayDepth): at the limit, with services that do not answer MaxRayDepth and with no
+ *              services at all (the limit cannot be read, so a refused probe could not be told from a clear one): APPROXIMATE, transmittance 1, no probe, valid false against EXACT; one level below
+ *              the limit: probed. (LightVisibility_MaxDepth has the same rule with a real hider.)
  *
  * Red on the Phase 10 tree: visibility() is a stub that answers every entry approximately.
  */
@@ -27,6 +29,7 @@
 #include "attributes.h"
 #include "libshader/shading/tracer.h"
 #include "serviceTestSupport.h"
+#include "shading_contract/contract_services.h"
 
 using namespace lighttest;
 using namespace lighttest::service;
@@ -102,12 +105,24 @@ namespace {
 
     const OrVisibilityQuality kRequests[2] = {OR_VISIBILITY_EXACT, OR_VISIBILITY_APPROXIMATE};
 
+    // The renderer's services answer MaxRayDepth (the double of tests/shading_contract installed as the default services): a context that probes must be able to read the limit it is under.
+    // `answers` false: the services are there and do not answer (NotFound); `none`: no services at all.
     struct Rig {
             SeamSet seams;
+            CContractServices services;
             StandaloneService s;
             RecordingTracer tracer;
-            Rig() : s(seams) { s.context->setTracer(&tracer); }
-            ~Rig() { s.context->setTracer(nullptr); }
+            static CContractServices &prepare(CContractServices &svc, bool answers, bool none, float maxDepth) {
+                if (answers)
+                    svc.setFloat(openrender::shading::AttributeScope::Option, nullptr, "MaxRayDepth", maxDepth);
+                CShadingContext::setDefaultServices(none ? nullptr : &svc);
+                return svc;
+            }
+            explicit Rig(bool answers = true, bool none = false, float maxDepth = 10.0f) : s((prepare(services, answers, none, maxDepth), seams)) { s.context->setTracer(&tracer); }
+            ~Rig() {
+                s.context->setTracer(nullptr);
+                CShadingContext::setDefaultServices(nullptr);
+            }
     };
 
     // the invariants of "never silent" for one result: `probed` says a probe was made for it, `noContribution` that the entry has none
@@ -253,6 +268,46 @@ namespace {
         }
     }
 
+    // The depth rule (visibility.md "The depth rule"): the service reads the limit through the services and compares it with the context's ray depth BEFORE probing. At or past the limit
+    // the hider refuses the probe and answers "unblocked", so an EXACT answer taken from it would be silently wrong: APPROXIMATE, transmittance 1, no probe. A limit the service cannot read
+    // (services that do not answer MaxRayDepth, or no services at all) is the same: it cannot tell that the probe would be refused, and says so (the answer of a context with no tracer).
+    // One level below the limit it probes.
+    void depthRows() {
+        struct Case {
+                const char *name;
+                bool answers, none;
+                float maxDepth;
+                bool probes;
+        };
+        const Case cases[] = {{"at the limit (MaxRayDepth 0, depth 0)", true, false, 0.0f, false},
+                              {"one level below the limit (MaxRayDepth 1, depth 0)", true, false, 1.0f, true},
+                              {"services that do not answer MaxRayDepth", false, false, 0.0f, false},
+                              {"no services at all", true, true, 0.0f, false}};
+        for (const Case &cs : cases) {
+            for (const OrVisibilityQuality req : kRequests) {
+                Rig rig(cs.answers, cs.none, cs.maxDepth);
+                rig.tracer.block = true; // an opaque occluder in front of the sample: the probe, when made, is blocked
+                RefPoints ref({V3{0, 0, 0}});
+                Entry e;
+                const auto answer = makeAnswer({e}, {0}, 1);
+                OrVisibilityResult out[1];
+                rig.s.service->visibility(ref.batch, answer, req, out);
+                const std::string what = std::string("DEPTH ") + cs.name + (req == OR_VISIBILITY_EXACT ? " EXACT" : " APPROXIMATE");
+                LT_CHECK_INT(rig.tracer.probes, cs.probes ? 1 : 0);
+                if (cs.probes) {
+                    LT_CHECK_INT(out[0].quality, OR_VISIBILITY_EXACT);
+                    LT_CHECK_BITS(out[0].transmittance[0], 0.0f);
+                }
+                else {
+                    LT_CHECK_INT(out[0].quality, OR_VISIBILITY_APPROXIMATE);
+                    LT_CHECK_INT(out[0].valid, req == OR_VISIBILITY_EXACT ? 0 : 1);
+                    LT_CHECK_BITS(out[0].transmittance[0], 1.0f);
+                }
+                neverSilent(what, out[0], req, rig.tracer.probes > 0, false);
+            }
+        }
+    }
+
     void mixedRows() {
         for (const OrVisibilityQuality req : kRequests) {
             Rig rig;
@@ -299,6 +354,7 @@ int main() {
     ownRows();
     noTracerRows();
     noneRows();
+    depthRows();
     mixedRows();
     return LT_RESULT("LightVisibility_ExactNeverSilent");
 }

@@ -6,7 +6,7 @@
 #
 # Copies every tracked and untracked-but-not-ignored file of the worktree to ${R} on ${H} with rsync (checksums, no
 # delete), writes a manifest.sha256 on this machine, copies it and runs `sha256sum -c` on the host. --remove names
-# retired files to delete on the host first (the sync never deletes). Only ${R} is touched: the script refuses to
+# retired files to delete on the host first; a file the PREVIOUS sync copied that is gone from the worktree is deleted on the host automatically (files.prev against files.list). Only ${R} is touched: the script refuses to
 # run if it is anything but the openrender-041 tree, or one of the other trees of the host. Every ssh and rsync names
 # the host key alias (SSHO) so the address resolves to the known key. In zsh a host-path pair is written "${H}:path":
 # $H:path is a modifier.
@@ -53,11 +53,28 @@ if [ "${#removals[@]}" -gt 0 ]; then
     done
 fi
 
+# the files the previous sync copied (files.list is rewritten below): a file that is no longer in the worktree is deleted on the host, so a deletion on this machine never leaves a stale file there
+# (a stale tests/lights/shaders/lt_uniform_bound.sl once failed Compiler_NoNewShadowWarnings on the host)
+if [ -f "${SNAP}/files.list" ]; then cp "${SNAP}/files.list" "${SNAP}/files.prev"; else : > "${SNAP}/files.prev"; fi
+
 # files.list: NUL separated, only files that exist in the worktree (a staged deletion is not synced)
 git -C "${WT}" ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
     if [ -f "${WT}/${f}" ] || [ -L "${WT}/${f}" ]; then printf '%s\0' "${f}"; fi
 done > "${SNAP}/files.list"
 n=$(tr -cd '\0' < "${SNAP}/files.list" | wc -c | tr -d ' ')
+
+# deleted since the previous sync: in files.prev, not in files.list (paths hold no newline)
+tr '\0' '\n' < "${SNAP}/files.prev" | sort > "${SNAP}/files.prev.txt"
+tr '\0' '\n' < "${SNAP}/files.list" | sort > "${SNAP}/files.now.txt"
+while IFS= read -r gone; do
+    [ -n "${gone}" ] || continue
+    case "${gone}" in
+        /*|*..*) echo "sync_linux.sh: refusing to remove ${gone}" >&2; exit 2 ;;
+    esac
+    # shellcheck disable=SC2086
+    ssh ${SSHO} "${H}" "rm -f '${R}/${gone}'"
+    echo "sync_linux.sh: removed on the host (deleted here): ${gone}"
+done < <(comm -23 "${SNAP}/files.prev.txt" "${SNAP}/files.now.txt")
 
 ( cd "${WT}" && xargs -0 shasum -a 256 < "${SNAP}/files.list" > "${SNAP}/manifest.sha256" )
 

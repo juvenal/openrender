@@ -379,3 +379,12 @@ foreach(hider reyes zbuffer raytrace)
     light_ctest(LightVisibility_MaxDepth-${hider}-limit test_visibility_maxdepth TIMEOUT 300 LABELS shading ARGS ${hider} 0)
     light_ctest(LightVisibility_MaxDepth-${hider}-below test_visibility_maxdepth TIMEOUT 300 LABELS shading ARGS ${hider} 1)
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 12 (US6; SC-006): the service's answers are identical at any thread count, on every camera hider. Green on arrival (no implementation): registered outside the red guard. The label
+# `determinism` adds the three to the default determinism set (169 to 172).
+# ---------------------------------------------------------------------------------------------------------------------------------
+light_executable(test_service_thread_identity SOURCES test_service_thread_identity.cpp)
+foreach(hider reyes zbuffer raytrace)
+    light_ctest(LightService_ThreadIdentity_${hider} test_service_thread_identity TIMEOUT 900 LABELS "shading;determinism" ARGS ${hider} ${LT_P9_FORMATS})
+endforeach()
