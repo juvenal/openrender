@@ -5,7 +5,7 @@
 set -euo pipefail
 
 if [ "$(uname -s)" = Darwin ]; then
-    brew install ccache pkg-config flex bison
+    brew install ccache pkg-config flex bison lua
     exit 0
 fi
 
