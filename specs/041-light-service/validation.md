@@ -680,3 +680,40 @@ A scratch file `specs/041-light-service/scratch-sync-probe.txt` (outside `src/` 
 
 ### Closing runs of the phase
 `^determinism$` 172 of 172 and `-L architecture` 49 of 49 on macOS and on Linux (GCC 13 -Werror); `-L light_service` 191 of 191 on both (macOS after the mutations' final rebuild, Linux in its closing chain); the oracle, run because the visibility fix is in `lightService.cpp`: 1144 renders, 0 differing, on both; `OPENRENDER_041_RED_TESTS` OFF in both caches.
+
+
+## Phase 13 test (T137), written red-first
+
+`tests/lights/check_doc_paths.cmake` (`cmake -DSOURCE_DIR=<repo> -P`, `cmake_minimum_required(VERSION 3.19)` for the policies of `IN_LIST` and `string(JOIN)`: the first Linux run stopped on `IN_LIST` as a script error rather than an assertion, which is how that line came to be), registered as `LightService_DocPaths` (label `light_service`) inside the red guard; it reads developer documents only and names no page of the documentation site (the site path is spelled in two pieces where it is tested for), so `Docs_NoSiteDependency` needs no allowlist line. It checks: (1) `DEVNOTES_DETAILS/LIGHT_SERVICE.md` exists and states "light ABI version M.m.p" equal to `OR_LIGHT_ABI_VERSION` of `lightAbi.h`; (2) the guide's history table has a row for each row of the header's table; (3) the guide quotes the measure table of `light-service.md`: one table line of the guide holds both the field cell and the measure cell of every row; (4) `RENDER_ARCHITECTURE_REFERENCES.md` names the guide in section 4.3 and in the section 13 row of spec 041; (5) `CLOSURES.md` "Decisions implemented, and what is left" reads "**041** (the light service" and "**042** (the direct integrator" and no longer "**041** (the direct integrator"; (6) every path the guide quotes in backticks exists; (7) the guide names no site page and holds no 40-digit hexadecimal word.
+
+Red evidence (`OPENRENDER_041_RED_TESTS=ON`, no build needed: the test is a script; macOS and Linux give the same six lines): `missing document: DEVNOTES_DETAILS/LIGHT_SERVICE.md`; the section 4.3 and the section 13 row do not name it; the 041 and 042 lines of CLOSURES.md do not read as above and the 041 line still reads "the direct integrator". `TestTmp_NoRawTmp` and `Docs_NoSiteDependency{,_Fixture}` pass with the new script in the tree. Both caches are OFF afterwards.
+
+## Phase 13: the documents (T139 to T144, T146; 2026-12-11)
+
+No `src/` file changed in this phase, so no build and no oracle run were needed; the checks below are the ones the documents have.
+
+### What was written
+- `DEVNOTES_DETAILS/LIGHT_SERVICE.md` (new): the interface and its version history (light ABI version 1.0.0), the ten kinds and their parameters, the measure table quoted from `contracts/light-service.md`, the classes and statuses, eligibility, selection, the frame's light set and the seam, the classic adapter (one sample per construct, the restored state, the batch's time, the evidence and the eleven lights), the bound light (the sum of entries, C-1, emission and its state, #294), visibility, the sites and keys, the consumer's estimators, what stays, what was found. No commit hash and no page of the site.
+- `RENDER_ARCHITECTURE_REFERENCES.md`: section 4.3 now says what was built and four differences from the sketch (batched, measures as fields, `OrLightPoint`, the geometry term inside a bound light's contribution); its "open for 041's clarify" bullet is settled (`TRACES_OWN_VISIBILITY`, `APPROXIMATE`); the section 13 row of 041 names the guide.
+- `CLOSURES.md`: "Decisions implemented, and what is left" says 041 (the light service) is built with no consumer yet and leaves 042 as the direct integrator and its consumer.
+- `DEVNOTES.md` (one status row), `NEWS.md` and `ChangeLog.md` (one entry each, in the files' style; no closing keyword anywhere, no commit hash).
+- The site page `area-lights.md` has a new section, "A bound light as the renderer's own interface sees it" (the geometry term already in the light, the density by area, the emission convention), written for the page's readers and from the spec's own sources. It names no Pixie or Pixar text; no developer document, test or build file points at it (`Docs_NoSiteDependency`).
+- `specs/041-light-service/proposed/claude-md-gotcha-54.md`: the CLAUDE.md edits, as text, for the maintainer (T145 stays unticked and `CLAUDE.md` is untouched).
+
+### T142: DOMAIN_BOUNDARIES.md, no line needed
+The allowlist and the metrics baseline are the same as master's (`git diff master -- tests/architecture` is empty), and `-L architecture` passes 49 of 49 on both platforms: spec 041 adds no include or link edge outside Principle VIII's table (the hider installs a Shading object, the core builds a frame value that Shading owns, Shading includes nothing of Hiders or Core), and opens, closes or narrows no entry. No edit was made to the registry.
+
+### `LightService_DocPaths_Mutation` (registered with label `light_service`, scratch tree `build/tests/lights/doc_paths_mutation`, never the system temporary directory)
+The script copies the six files the check reads into a scratch tree (a placeholder for every other path the guide quotes), runs the check unchanged (it must pass) and then breaks one thing in a fresh copy per run; each of the 15 runs must fail with the check's own message:
+`version`, `history_row`, `measure_line`, `measure_row`, `section_4_3`, `section_13`, `closures_041_new`, `closures_041_old`, `closures_042`, `missing_path`, `site_page` (the site path is built in two pieces so the script itself passes `Docs_NoSiteDependency`), `commit_hash`, `missing_guide`, `no_version`, `guide_history_row`.
+Red-first for the mutation test itself: with a `check_doc_paths.cmake` that always passes, all 15 runs fail with "the check passed on the broken copy" (run by hand in a scratch directory, then deleted); with the real check it passes in 0.31 s.
+
+### The site gate (copy of `docs-tools/gate.sh` pointed at this worktree, output under `build/gate-out-041`)
+Strict builds of the site with Hugo 0.152 (plain with strict links, minified) and 0.170 (minified): no warning, no error, no deprecation. The link validator on the minified build prints nothing; the anchor check on the plain build prints 0. The document tests of the docs worktree (copy pointed at this one, `LightService_DocPaths` added): `PluginAbi`, `AreaLight`, `Cell`, `Closure`, `Network`, `Compiler` and `LightService` DocPaths all exit 0. The Pixie grep over the site content lists `content/history.md` only. The default builds hold no Pixar text, directory or figure (0, 0, 0 for both). The drafts build (the Pixar reproductions, which the default builds exclude) lists unresolved links and 42 anchors, all in `references/pixars-renderman/rispec-33/` pages (the reproductions' own cross-references), none in a page this spec touches. Found on the way: the first run of the document tests failed `AreaLight_DocPaths` (D5: the guide named `quadlight` and `spherelight` beside "area light" without the deprecation pointer); the guide now says they are deprecated since spec 057, and the check passes.
+
+### Results
+| Check | macOS | Linux (Ubuntu 24.04, GCC 13 -Werror) |
+|---|---|---|
+| `OPENRENDER_041_RED_TESTS` in the cache | OFF | OFF |
+| `-R 'DocPaths\|^Docs_NoSiteDependency\|TestTmp_NoRawTmp'` | 11 of 11 (`LightService_DocPaths`, `LightService_DocPaths_Mutation`, `AreaLight_`, `Cell_`, `Closure_`, `Compiler_`, `Network_`, `PluginAbi_DocPaths`, `Docs_NoSiteDependency{,_Fixture}`, `TestTmp_NoRawTmp`) | 11 of 11 (the same tests) |
+| `-L architecture` | 49 of 49 | 49 of 49 |

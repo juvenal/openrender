@@ -247,9 +247,10 @@ statements). Bxdf interface version 1.1.0 is what makes it possible, and nothing
 ## Decisions implemented, and what is left
 
 Implemented: D13 to D19 (the closure data model, its registry, the shared BSDF math), D22 (the version moves independently) and part of
-D28 (the surface step and the interim rules). Left to later specs: **036** (RSL 2.0 layers: capable `Surface`s, the `sl:` Bxdfs, the
-closure-emitting shaders), **041** (the direct integrator and its consumer), **042** (the integrator selection: IR-017, IR-018 and IR-026
-retire there), **049** (OSL closures through the same registry), **051** and **052** (the plug-in interfaces: these headers become public),
+D28 (the surface step and the interim rules). **041** (the light service: the lights an integrator samples, `DEVNOTES_DETAILS/LIGHT_SERVICE.md`)
+is built and has no consumer yet. Left to later specs: **036** (RSL 2.0 layers: capable `Surface`s, the `sl:` Bxdfs, the
+closure-emitting shaders), **042** (the direct integrator and its consumer of the light service and of these trees: the integrator selection;
+IR-017, IR-018 and IR-026 retire there), **049** (OSL closures through the same registry), **051** and **052** (the plug-in interfaces: these headers become public),
 (spec 058 made the camera-hit ray type uniform at its source, so the consumer sees `Camera` for every camera-visible batch). GitHub #126 (a JIT surface using `illuminance(P)` alone gathers no light) and #236 are open and
 not touched.
 

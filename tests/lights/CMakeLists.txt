@@ -388,3 +388,12 @@ light_executable(test_service_thread_identity SOURCES test_service_thread_identi
 foreach(hider reyes zbuffer raytrace)
     light_ctest(LightService_ThreadIdentity_${hider} test_service_thread_identity TIMEOUT 900 LABELS "shading;determinism" ARGS ${hider} ${LT_P9_FORMATS})
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 13 (US9; FR-029, SC-010): the documents tell the truth. LightService_DocPaths reads developer documents only (it names no page of the documentation site).
+# LightService_DocPaths_Mutation breaks each of its checks in turn in a scratch copy under the build tree and requires the check to fail with its own message.
+# ---------------------------------------------------------------------------------------------------------------------------------
+add_test(NAME LightService_DocPaths COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+add_test(NAME LightService_DocPaths_Mutation COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/doc_paths_mutation -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
+set_tests_properties(LightService_DocPaths LightService_DocPaths_Mutation PROPERTIES TIMEOUT 120 LABELS "light_service")

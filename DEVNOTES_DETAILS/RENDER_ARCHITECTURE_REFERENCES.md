@@ -482,9 +482,33 @@ public:
 - Measures (area vs solid angle, whether selection probability is folded in,
   delta/environment lights) must be documented.
 - Samples come from 039's stream (integrator-owned dimensions).
-- **Open for 041's clarify**: when a classic adapter light computes its own
-  shadow (shadow map inside the light shader), how is that reported against
-  `VisibilityQuality::Exact` (§5.6)?
+- **Settled by 041**: a classic adapter light that computes its own shadow
+  (a shadow map or a traced `shadow()` inside the light shader) carries the
+  flag `TRACES_OWN_VISIBILITY`, and a visibility query for it answers
+  `APPROXIMATE` with `valid` false for an `EXACT` request, never a silent
+  "unblocked" (§5.6).
+
+**Built by spec 041** (the guide is `DEVNOTES_DETAILS/LIGHT_SERVICE.md`). The
+service is `CLightService`, one per hider thread, over a registered table of
+light kinds (light ABI 1.0.0, ten built-ins). It differs from the sketch above
+in four ways:
+
+- **Batched.** A query takes a reference batch of points and answers a
+  structure of arrays (`OrDirectSamples`, `OrEmissionSamples`), the shape the
+  hiders already shade in; there is no per-sample virtual call.
+- **Measures are fields.** Every density carries its measure (`SOLID_ANGLE`,
+  `AREA`, `DELTA`, `NONE`), and `pdfSelect` is separate and never folded into
+  `pdf`; the table is in the guide.
+- **`OrLightPoint`** (the nine light-surface globals) replaces `SurfacePoint`
+  as the position on a light, so a bound light's shader runs at the sampled
+  point and a consumer can hand the same record back to `pdfEmission`.
+- **A bound light carries its geometry term inside its contribution** (the
+  shipped `arealight` shader owns the emitter cosine and 1/r^2); its `pdf` is
+  the position density, `1 / totalArea`.
+
+Sample numbers come from the keyed sites `0xFF30` to `0xFF3F` of
+`src/common/sampling.h`; nothing in a scene reaches the service until spec
+042's integrator calls it.
 
 ---
 
@@ -1058,7 +1082,7 @@ New-spec numbers (041–055) are provisional, confirmed at `specify`; the plan f
 | 037 plugin-abi-semver | §9, D7, D22 |
 | 039 sampling-foundation | §2.6 (`Sample2D`), §4.3, §8.1 |
 | 040 gi-determinism | — (unchanged) |
-| 041 light-service | §4, D10, D30 |
+| 041 light-service | §4, D10, D30. Built: the light service, the light ABI 1.0.0 with ten kinds, the classic adapter, the bound light and its emission, visibility queries; see `DEVNOTES_DETAILS/LIGHT_SERVICE.md`. |
 | 042 direct-integrator (milestone) | §1.2, §5, §6, D6, D28 |
 | 043 shader-compiler-library | D12, D25 |
 | 044–047 RSL 2.0 layers 1–4 | D11–D12, §3.4 (layer 4), D15 |
