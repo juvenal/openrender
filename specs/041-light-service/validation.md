@@ -717,3 +717,82 @@ Strict builds of the site with Hugo 0.152 (plain with strict links, minified) an
 | `OPENRENDER_041_RED_TESTS` in the cache | OFF | OFF |
 | `-R 'DocPaths\|^Docs_NoSiteDependency\|TestTmp_NoRawTmp'` | 11 of 11 (`LightService_DocPaths`, `LightService_DocPaths_Mutation`, `AreaLight_`, `Cell_`, `Closure_`, `Compiler_`, `Network_`, `PluginAbi_DocPaths`, `Docs_NoSiteDependency{,_Fixture}`, `TestTmp_NoRawTmp`) | 11 of 11 (the same tests) |
 | `-L architecture` | 49 of 49 | 49 of 49 |
+
+
+## Phase 14: macOS validation (2026-12-12)
+
+### T147 the build
+`cpujob 041-final-build cmake --build build --config Release -j4` (the existing incremental tree: Phase 13 changed documents and test CMake only): exit 0. The one line a grep for "warning" finds is the name of the target `test_libshader_no_new_shadow_warnings`, not a compiler warning; no warning comes from a file of this spec (`-Werror`).
+
+### T148 the byte oracle
+`oracle.py --check base --case A --jobs 2` (`cpujob 041-final-oracle`, one attempt, 237 s): checked 1144 renders (1144 scenes) against `oracle/base-macos.json`: 0 differing. `OPENRENDER_041_RED_TESTS` is OFF in the cache.
+
+### T152 what changed against the starting tree (`84270f42`)
+- `git diff 84270f42` is empty for `src/libshader/shading/rendererServices.h`, `tracer.h`, `areaLightSampler.h`, every file of `src/libshader/compiler/`, `shaders/`, `src/libshader/closures/bsdfMath.h`, `tests/architecture/allowlist.txt` and `tests/architecture/ribvector-core-residual.txt`.
+- `kRendererServicesVersion` is `{2, 9, 0}` (`rendererServices.h:207`).
+- No reference, baseline, `*.sha256` or `expected` file under `tests/` is in the diff.
+- `git diff --name-only 84270f42 -- src tests CMake shaders CMakeLists.txt` lists 177 paths: 17 in `src/libshader/lights/` (the new directory), 135 under `tests/lights/` (the new test directory) and the 25 below.
+  - `src/common/sampling.h`
+  - `src/libshader/shading/CMakeLists.txt`
+  - `src/libshader/shading/execute.cpp`
+  - `src/libshader/shading/lightCategory.h`
+  - `src/libshader/shading/llvmJitMetadata.cpp`
+  - `src/libshader/shading/rslo.y`
+  - `src/libshader/shading/rsloInit.cpp`
+  - `src/libshader/shading/shader.cpp`
+  - `src/libshader/shading/shader.h`
+  - `src/libshader/shading/shaderOpcodes.h`
+  - `src/libshader/shading/shading.cpp`
+  - `src/libshader/shading/shading.h`
+  - `src/libshader/shading/sloLoader.cpp`
+  - `src/libshader/shading/sloMetadata.h`
+  - `src/libshader/shading/solarCone.h`
+  - `src/ri/CMakeLists.txt`
+  - `src/ri/hiders/hider.cpp`
+  - `src/ri/hiders/hider.h`
+  - `src/ri/hiders/photon.cpp`
+  - `src/ri/render/renderer.cpp`
+  - `src/ri/render/renderer.h`
+  - `src/ri/render/rendererLightFrame.cpp`
+  - `src/ri/render/rendererLightFrame.h`
+  - `src/ri/render/rendererStatics.cpp`
+  - `tests/CMakeLists.txt`
+
+Compared with plan.md's "Project Structure", every one of them is named there except five, each a consequence of a named edit and none of them a behaviour change:
+- `src/libshader/shading/rsloInit.cpp` (one line: the init-time `saveLighting` stub macro takes the third argument `saveLighting` now has);
+- `src/libshader/shading/shader.cpp` (one line: `lightVisibilityEvidence = false` in the shader's constructor);
+- `src/libshader/shading/solarCone.h` (the helper `solarIsCone`, the cone marker's rule beside `solarVector`'s);
+- `src/ri/CMakeLists.txt` (two lines: the new `render/rendererLightFrame.cpp` in both library lists);
+- `src/ri/render/rendererLightFrame.{h,cpp}` (plan.md says "LightFrame build/set/clear in renderFrame"; the build lives in these two new files, called from `renderFrame()`).
+`src/ri/hiders/photon.cpp` is the one-line `cone` write approved by the maintainer on 2026-12-10 (T083).
+
+### T149 the everyday run: INCOMPLETE, 124 tests not yet run (found 2026-12-12, reported to the coordinator)
+`mac-p14b.sh` ran `-LE 'determinism-sweep|gi_determinism_long' -I 1,1828 / 1829,2628 / 2629,3431` at `-j4`: **3431 tests, all passed** (1828 + 800 + 803; the junit files are `build/041-final-full-*.xml`). The slice ends were the positions recorded at T009, when the list had 3431 positions; with the 193 tests of this spec the list has **3555** (`ctest -N -LE ...`: Total Tests 3555), and `-I` counts positions of the filtered list, so **positions 3432 to 3555 were never run**. They are exactly the 124 baseline tests that are absent from the junit files (`LibShader_` 31, `ArchFixture_` 22, `ShadeopAbi_` 19, `ProceduresAbi_` 9, `Convergence_` 8, `Compiler_` 6, `SceneInterface_` 5, ... , `Texture3dChannels_` 4); no new test of the spec is among them. My error: the slice ends of `mac-p14b.sh` were copied from the old list and not recomputed. The tail is `mac-p14d.sh` (`-I 3432,3555,1`), not yet run.
+What the 3431 that ran show against `oracle/everyday-base-macos.txt` (3362 tests, 3361 passed, one skipped: `LibShader_Format_rslo_lower_minor`, which is in the missing tail): 3238 baseline tests ran and every one has the baseline's result (0 changed); the 193 new tests all passed; the 124 missing are the tail. So the baseline's one skip is neither confirmed nor gone until the tail runs.
+
+### T150 the determinism sets
+- `-L '^determinism$' -j2`: 172 of 172 passed (the baseline's 169 plus `LightService_ThreadIdentity_{reyes,zbuffer,raytrace}`); every baseline entry has its baseline result.
+- The sweep entry list equals `oracle/sweep-list-base.txt` (the diff is empty); `-L '^determinism-sweep$' -j2` in four slices (1-260, 261-520, 521-780, 781-1028): 260 + 260 + 260 + 248 = **1028 of 1028** passed, equal to `oracle/sweep-base-macos.txt` entry by entry (0 missing, 0 new, 0 different).
+
+### T151 architecture
+`-L architecture -j4`: 49 of 49, the same set and results as `oracle/arch-base-macos.txt`; the allowlist and the residual list are the starting tree's (T152).
+
+### T149 resolved: the tail, and the whole everyday run
+`mac-p14d.sh` (`-I 3432,3555,1`, `-j4`, the coordinator's background job) passed **124 of 124** in 36.5 s; `LibShader_Format_rslo_lower_minor` is skipped, as in the baseline. The four junit files together hold **3555 tests: 3554 passed, 1 skipped** (that skip), 0 failed. Against `oracle/everyday-base-macos.txt` (3362: 3361 passed, 1 skipped): no baseline test is missing, none has a different result, and the 193 new tests are the only additions (3362 + 193 = 3555). The baseline's failing set was that one skip and it is the same one now.
+
+## T153 SC-009 against the starting tree (macOS)
+| Measure | Result |
+|---|---|
+| References re-captured | 0 (no reference, baseline, `*.sha256` or `expected` file under `tests/` is in the diff; `git diff --name-only 84270f42 -- src tests CMake shaders CMakeLists.txt` touches `tests/CMakeLists.txt` and `tests/lights/` only) |
+| Thresholds widened | 0 (no existing test file was edited; the new tests state their own tolerances, each from a measured standard deviation or a closed form, none relaxed to pass) |
+| Tests disabled | 0 |
+| New allowlist lines | 0 (`tests/architecture/allowlist.txt` and `ribvector-core-residual.txt` equal the starting tree's; `-L architecture` 49 of 49) |
+| Services, format and `op_*` steps | none: `kRendererServicesVersion` `{2, 9, 0}`, `rendererServices.h`, `tracer.h`, `areaLightSampler.h`, the compiler and `shaders/` unchanged |
+| New tests | 193, all label `light_service` (`LightAdapter_` 47, `LightBound_` 39, `LightKind_` 39, `LightService_` 29, `LightVisibility_` 28, `LightRegistry_` 10, `LightAbi_` 1), `-L light_service` 193 of 193; the default determinism set grows by three (169 to 172) |
+| Byte oracle | 1144 of 1144 renders identical to `oracle/base-macos.json` |
+| Everyday run | 3555 tests, 3554 passed, 1 skipped (the baseline's) |
+| Determinism | `^determinism$` 172 of 172; sweep 1028 of 1028, list and results equal the baseline's |
+| Architecture | 49 of 49 |
+| Mutation results | recorded phase by phase above (Phases 4, 5, 6, 7, 8, 10, 11, 12 and the document test of Phase 13): every mutation fails the test named for it, each restored with `cmp`/`git diff` empty and the tree rebuilt |
+| Measured self-shadowing set | equals FR-021's eleven (`shadowspot`, `shadowarea`, `shadowpoint`, `shadowdistant`, `rayarea`, `raypoint`, `raydistant`, `uberlight`, `mtorDirectionalLight`, `quadlight`, `spherelight`); Phase 7 section |
+| Still open (found, not fixed, reported to the maintainer) | #294 (a bound light's moving defaults; pinned by `LightBound_MovingDefault294`); `uberlight` black under `.slo` (`rsl_smoothstep` with two equal edges); a recycled `CShadedLight` keeps the `instance` it was first made for; `sampleEmitters`' time units when the receiver reads `time` or the shutter is not 0 to 1; `windowlight`'s first session differs by one unit in the last place |
