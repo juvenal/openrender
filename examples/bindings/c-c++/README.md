@@ -14,8 +14,9 @@ interface in C, Python and Lua.
 | Compiler | Xcode Command Line Tools (`clang`) or Homebrew `gcc` | `clang` or `gcc` |
 | openRender build | `cmake --build build --config Release` from project root | same |
 
-The Makefile links against `openrender/lib/libRIBRender` and includes `ri.h` from
-`openrender/include`: it expects a self-contained install in the repository's
+The Makefile links against `openrender/lib/libRIBRender` and `libRIBCommon`
+(on Linux both are needed) and includes `ri.h` from `openrender/include`:
+it expects a self-contained install in the repository's
 `openrender/` directory. Configure with
 `-DCMAKE_INSTALL_PREFIX="$(pwd)/openrender"` from the repository root, then run
 `cmake --install build` (a plain `cmake --build` does not write that directory).

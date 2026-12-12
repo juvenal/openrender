@@ -182,7 +182,7 @@ and `<prefix>/lib`.
 
 ```sh
 # C: compile against the installed headers and library, then render in the program's own process
-cc first_scene.c -I"$ORENDERHOME/include" -L"$ORENDERHOME/lib" -lRIBRender -Wl,-rpath,"$ORENDERHOME/lib" -o first_scene
+cc first_scene.c -I"$ORENDERHOME/include" -L"$ORENDERHOME/lib" -lRIBRender -lRIBCommon -Wl,-rpath,"$ORENDERHOME/lib" -o first_scene
 ./first_scene                  # renders first_scene.tif
 ./first_scene scene.rib        # writes the scene as RIB instead
 
@@ -396,6 +396,10 @@ self-contained install, `<prefix>/include/openRender` for a system install.
 | `libRIBOut` | `openRender::RIBOut` | a program that only writes RIB; it does not contain the renderer, and `RiBegin(RI_NULL)` reports that rendering is not available |
 | static archives | `openRender::RIBRender_static`, `openRender::RIBOut_static` | the same, linked into the program |
 
+Link `libRIBCommon` (`openRender::RIBCommon`) as well: the `RI_*` tokens (`RI_PLASTIC`, `RI_FOV` and the rest) live there. On
+macOS `libRIBRender` and `libRIBOut` re-export it, so a link without it happens to work there; on Linux it fails with
+`undefined reference to symbol 'RI_...'`. The static archives bring it in themselves.
+
 With CMake, the installed package gives the targets, with their include directory and dependencies:
 
 ```cmake
@@ -403,7 +407,7 @@ cmake_minimum_required(VERSION 3.19)
 project(myscene C)
 find_package(openRender CONFIG REQUIRED)   # set CMAKE_PREFIX_PATH to the install prefix
 add_executable(myscene myscene.c)
-target_link_libraries(myscene PRIVATE openRender::RIBRender)
+target_link_libraries(myscene PRIVATE openRender::RIBRender openRender::RIBCommon)
 ```
 
 Without CMake, name the include directory and the library yourself, as in "A first scene". Add an rpath (or set
