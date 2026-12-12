@@ -15,6 +15,7 @@ groups:
       - /manual/reference/user-attributes-and-options
       - /manual/reference/conditional-rib
       - /manual/reference/rib-resources
+      - /manual/reference/ri-api
       - /manual/reference/hiders
       - /manual/reference/display-drivers
       - /manual/reference/occlusion-culling

@@ -1,0 +1,12 @@
+{{- /* /manual/reference/ri-api/ is built from the developers' document docs/RI_API.md, which hugo.yaml mounts. Edit the
+       document, never a copy of it here. Its title line goes (the theme prints the title), and the links that are relative
+       to it become links to the repository on GitHub. */ -}}
+{{ with resources.Get "devdocs/ri-api.md" }}
+  {{ $title := replaceRE `(?s)\A# ([^\n]*)\n.*` "$1" .Content }}
+  {{ $text := replaceRE `\A# [^\n]*\n` "" .Content }}
+  {{ $text = replaceRE `\]\(\.\./` "](https://github.com/juvenal/openrender/blob/master/" $text }}
+  {{ $text = replaceRE `\]\(([A-Za-z0-9_./-]+\.md)` "](https://github.com/juvenal/openrender/blob/master/docs/$1" $text }}
+  {{ $.AddPage (dict "path" "ri-api" "title" $title "content" (dict "mediaType" "text/markdown" "value" $text)) }}
+{{ else }}
+  {{ errorf "docs/RI_API.md, the source of /manual/reference/ri-api/, is missing" }}
+{{ end }}

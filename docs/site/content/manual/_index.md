@@ -22,6 +22,7 @@ These pages explain openRender's non-standard and advanced features. They do not
 - [Performance / Quality Tips](/manual/reference/performance-and-quality-tips)
 - [Conditional RIB](/manual/reference/conditional-rib)
 - [RIB Resources](/manual/reference/rib-resources)
+- [The RenderMan Interface in C, Python and Lua](/manual/reference/ri-api)
 - [Ptc API](/manual/reference/ptc-api)
 - [User Attributes And Options](/manual/reference/user-attributes-and-options)
 - [SL Functions](/manual/reference/sl-functions)
