@@ -194,7 +194,7 @@
 
 - [X] T068a [P] [US1] Extend `gen_scenes.py` and write `tests/lights/test_service_eligibility.cpp`: `LightService_Eligibility_{Category,CategoryInverted,CategoryZero,IlluminateOff}`: a scene of lights with and without `__category` (a shipped `pointlight` with the RIB parameter `"string __category" ["key"]`; if that does not bind under the shipped shader, a test light in `tests/lights/shaders/`) and one switched off with `Illuminate`; for a positive, a negative and a zero category the eligible set of `eligibleLights` equals the set `iterateLights` ran, read from a second render that calls the public `iterateLights` and reads `ss->lights` with the test's own reader; an `Illuminate`-off light is in neither (FR-008). Category and CategoryInverted are red by assertion on Phase 5's placeholder; CategoryZero and IlluminateOff may be green on arrival (record which).
 - [X] T068b [US7] Register the four tests inside the red guard; reconfigure `build` with the option ON, build the target, run it (ask the coordinator first, `041-p6-red`) and record the red set, then reconfigure with `OFF`.
-- [ ] T068c [US7] **TEST-APPROVAL PAUSE (Phase 6)**: stop and present to the coordinator the tests and the red evidence.
+- [X] T068c [US7] **TEST-APPROVAL PAUSE (Phase 6)**: stop and present to the coordinator the tests and the red evidence.
 
 ### Implementation
 
@@ -392,13 +392,13 @@
 
 **Purpose**: the same proofs on the second platform. Starts only after the coordinator has accepted and committed Phase 14 (never validate Linux a tree macOS has not accepted). One remote chain at a time; each job in the background through the remote `cpujob`; `df -k /home` shows 2 GB or more free before every sync and build.
 
-- [ ] T154 Sync the final tree: `specs/041-light-service/tools/sync_linux.sh --remove <each file the branch deleted since the baseline sync>` (the sync never deletes); verify the manifest check passes; the compared tree is `${R}` only.
-- [ ] T155 Remote build under GCC 13 `-Werror`: `ssh ${SSHO} "${H}" "cd '${R}' && df -k /home && ~/.claude/bin/cpujob 041-linux-build cmake --build build --config Release -j2"` (background; split on exit 124). GCC has caught array-bounds and sign-compare errors Clang missed (no `std::sort` on tiny arrays; unsigned flag comparisons); a warning here is fixed in the same files and re-run.
-- [ ] T156 Remote label run: `ctest --test-dir build -L light_service -j2 --output-on-failure` through remote `cpujob` (label `041-linux-label`): every test passes (the `-slo` entries included with the JIT).
-- [ ] T157 Remote oracle check: `rm -f build/041-oracle-check.resume` then `~/.claude/bin/cpujob 041-linux-oracle-check python3 -I specs/041-light-service/tools/oracle.py --check base --case A --jobs 2 --resume build/041-oracle-check.resume` against `oracle/base-linux.json`: zero differences.
-- [ ] T158 Remote everyday run (`-LE 'determinism-sweep|gi_determinism_long' -j2`, label `041-linux-full`) and `-L architecture` (label `041-linux-arch`): the failing set equals `oracle/everyday-base-linux.txt` and `oracle/arch-base-linux.txt`.
-- [ ] T159 Remote default determinism set (`-L '^determinism$' -j2`: 172) and the sweep in `-R` slices that each fit 2700 s: the entry count (1028) and every result equal `oracle/sweep-base-linux.txt`.
-- [ ] T160 Copy the remote results back (`rsync -e "ssh ${SSHO}" "${H}:${R}/<file>" ...`), append the Linux record to `validation.md` and stage it.
+- [X] T154 Sync the final tree: `specs/041-light-service/tools/sync_linux.sh --remove <each file the branch deleted since the baseline sync>` (the sync never deletes); verify the manifest check passes; the compared tree is `${R}` only.
+- [X] T155 Remote build under GCC 13 `-Werror`: `ssh ${SSHO} "${H}" "cd '${R}' && df -k /home && ~/.claude/bin/cpujob 041-linux-build cmake --build build --config Release -j2"` (background; split on exit 124). GCC has caught array-bounds and sign-compare errors Clang missed (no `std::sort` on tiny arrays; unsigned flag comparisons); a warning here is fixed in the same files and re-run.
+- [X] T156 Remote label run: `ctest --test-dir build -L light_service -j2 --output-on-failure` through remote `cpujob` (label `041-linux-label`): every test passes (the `-slo` entries included with the JIT).
+- [X] T157 Remote oracle check: `rm -f build/041-oracle-check.resume` then `~/.claude/bin/cpujob 041-linux-oracle-check python3 -I specs/041-light-service/tools/oracle.py --check base --case A --jobs 2 --resume build/041-oracle-check.resume` against `oracle/base-linux.json`: zero differences.
+- [X] T158 Remote everyday run (`-LE 'determinism-sweep|gi_determinism_long' -j2`, label `041-linux-full`) and `-L architecture` (label `041-linux-arch`): the failing set equals `oracle/everyday-base-linux.txt` and `oracle/arch-base-linux.txt`.
+- [X] T159 Remote default determinism set (`-L '^determinism$' -j2`: 172) and the sweep in `-R` slices that each fit 2700 s: the entry count (1028) and every result equal `oracle/sweep-base-linux.txt`.
+- [X] T160 Copy the remote results back (`rsync -e "ssh ${SSHO}" "${H}:${R}/<file>" ...`), append the Linux record to `validation.md` and stage it.
 
 **Checkpoint 15 (coordinator review)**: the Linux results equal the macOS ones: zero oracle differences, sweep and failing sets equal to the Linux baseline, GCC 13 `-Werror` clean, `-L architecture` green.
 
