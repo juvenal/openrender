@@ -25,3 +25,7 @@ Two remedies, which can be combined:
   P += amt * h * normalize(N);
   N = calculatenormal(P);
   ```
+
+## None of this explains it
+
+If a render, a shader compile or a run still looks wrong, report it with the [bug report form](https://github.com/juvenal/openrender/issues/new?template=bug.yml) on GitHub. It asks what happens and what you expected, the command and the smallest RIB scene or shader that shows the problem, the openRender version or commit, and the platform. Search the [open issues](https://github.com/juvenal/openrender/issues) first: the problem may already be known.
