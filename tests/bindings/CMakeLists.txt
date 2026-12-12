@@ -14,11 +14,12 @@ set(_run ${CMAKE_CURRENT_SOURCE_DIR}/run_first_scene.cmake)
 set(_reference ${CMAKE_CURRENT_SOURCE_DIR}/first_scene.rib)
 set(_samples ${CMAKE_SOURCE_DIR}/examples/bindings)
 
-# The C sample is compiled as the documentation shows it: C, ri.h, the renderer library
+# The C sample is compiled as the documentation shows it: C, ri.h, the renderer library and libRIBCommon (the RI_* tokens;
+# only macOS re-exports it through libRIBRender)
 add_executable(bindings_first_scene ${_samples}/c-c++/first_scene.c)
 set_target_properties(bindings_first_scene PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 target_include_directories(bindings_first_scene PRIVATE ${CMAKE_SOURCE_DIR}/src/ri/parse)
-target_link_libraries(bindings_first_scene PRIVATE openrender_common_flags ribRender)
+target_link_libraries(bindings_first_scene PRIVATE openrender_common_flags ribRender openrendercommon)
 add_dependencies(bindings_first_scene openrender_shaders file)
 
 foreach(_name C CRib RenderRib)

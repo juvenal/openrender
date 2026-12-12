@@ -12,7 +12,7 @@ INCLUDE_DIR     := $(OPENRENDER_ROOT)/openrender/include
 LIB_DIR         := $(OPENRENDER_ROOT)/openrender/lib
 
 CFLAGS  := -std=c99 -Wall -O2 -I$(INCLUDE_DIR)
-LDFLAGS := -L$(LIB_DIR) -lRIBRender
+LDFLAGS := -L$(LIB_DIR) -lRIBRender -lRIBCommon
 
 # macOS: supply the Xcode SDK sysroot and embed a loader-relative rpath
 ifeq ($(UNAME_S), Darwin)
