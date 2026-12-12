@@ -51,6 +51,7 @@
 #include "rslOps.h" // libshader::concatStrings/formatStrings
 #include "shaderRefs.h"
 #include "shading.h"
+#include "diffuseTerm.h"
 #include "specularTerm.h"
 #include "common/stats.h"
 #include "texture.h"
@@ -2515,9 +2516,24 @@ void CShadingContext::callAmbient(float *result) {
     }
 }
 
-void CShadingContext::callDiffuse(float *result, const float *Nf) {
+// A varying array of 3 floats per point from an operand with the stride `step` in floats (0 for a uniform operand, which has one value)
+static const float *broadcastVector3(const float *v, int step, int n, CMemPage *&memory) {
+    if (step != 0)
+        return v;
+    float *b = (float *)ralloc(n * 3 * sizeof(float), memory);
+    for (int i = 0; i < n; ++i) {
+        b[3 * i] = v[0];
+        b[3 * i + 1] = v[1];
+        b[3 * i + 2] = v[2];
+    }
+    return b;
+}
+
+// nfStep is the normal's stride in floats: 0 for a uniform normal, which is read once and not past its end (GitHub #245)
+void CShadingContext::callDiffuse(float *result, const float *NfIn, int nfStep) {
     CShadingState *ss = currentShadingState;
     const int n = ss->numVertices;
+    const float *Nf = broadcastVector3(NfIn, nfStep, n, threadMemory);
     const int *tags = ss->tags;
     float **varying = ss->varying;
     CShaderInstance *cInst = ss->currentShaderInstance;
@@ -2568,6 +2584,51 @@ void CShadingContext::callDiffuse(float *result, const float *Nf) {
                 result[3 * i + 1] += coeff * Cl[3 * i + 1];
                 result[3 * i + 2] += coeff * Cl[3 * i + 2];
             }
+        }
+    }
+}
+
+// diffuse(P, N, angle) (GitHub #245): the lights run for the operand P, N and cos(angle) of each point (the cache of iterateLights reruns them when
+// any of the three differs from the last run), and the per-point term is the interpreter's (diffuseTerm.h). The steps are the operands' strides in floats.
+void CShadingContext::callDiffuseCone(float *result, const float *PIn, int pStep, const float *NIn, int nStep, const float *angle, int angleStep) {
+    CShadingState *ss = currentShadingState;
+    const int n = ss->numVertices;
+    const int *tags = ss->tags;
+    float **varying = ss->varying;
+    CShaderInstance *cInst = ss->currentShaderInstance;
+    const float *P = broadcastVector3(PIn, pStep, n, threadMemory);
+    const float *N = broadcastVector3(NIn, nStep, n, threadMemory);
+
+    float *costheta = (float *)ralloc(n * sizeof(float), threadMemory);
+    for (int i = 0; i < n; ++i)
+        costheta[i] = libshader::diffuseConeCosine(angle[angleStep * i]);
+    int numActive, numPassive;
+    countsFromTags(tags, n, numActive, numPassive);
+    iterateLights(P, N, costheta, n, const_cast<int *>(tags), numActive, numPassive, inShadow, varying, cInst);
+
+    // Like the interpreter, only the active points are initialised
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0)
+            result[3 * i] = result[3 * i + 1] = result[3 * i + 2] = 0.0f;
+    }
+    for (CShadedLight *light = ss->lights; light; light = light->next) {
+        const int *ltags = light->lightTags;
+        const float *L = light->savedState[0];
+        const float *Cl = light->savedState[1];
+        const float *nd = nullptr;
+        int ndStep = 0;
+        const CShaderInstance *inst = light->instance;
+        if (inst && (inst->flags & SHADERFLAGS_NONDIFFUSE)) {
+            const CLightShaderData *lightData = (const CLightShaderData *)inst->data;
+            nd = light->savedState[2 + lightData->nonDiffuseIndex];
+            ndStep = lightData->nonDiffuseStep;
+        }
+        for (int i = 0; i < n; ++i) {
+            if (tags[i] != 0)
+                continue;
+            if (ltags != nullptr && ltags[i] != 0)
+                continue;
+            libshader::diffuseConeAccumulate(result + 3 * i, N + 3 * i, L + 3 * i, Cl + 3 * i, nd ? nd[ndStep * i] : 0.0f, costheta[i]);
         }
     }
 }

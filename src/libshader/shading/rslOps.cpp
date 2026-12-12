@@ -806,13 +806,23 @@ void op_ambient_batch(float *result, int n [[maybe_unused]], const int *tags) {
         ctx->callAmbient(result);
 }
 
-void op_diffuse_batch(float *result, int sr, const float *Nf, int sn [[maybe_unused]], int n, const int *tags) {
+// sn: the normal's stride in floats (0 for a uniform normal), so a uniform operand is not read past its end (GitHub #245).
+void op_diffuse_batch(float *result, int sr, const float *Nf, int sn, int n, const int *tags) {
     (void)sr;
     (void)n;
     (void)tags;
     CShadingContext *ctx = libshader::activeContext();
     if (ctx)
-        ctx->callDiffuse(result, Nf);
+        ctx->callDiffuse(result, Nf, sn);
+}
+
+// diffuse(P, N, angle): sp, sn, sa are the operands' strides in floats (0 for a uniform operand) (GitHub #245).
+void op_diffuse_cone_batch(float *result, const float *P, int sp, const float *N, int sn, const float *angle, int sa, int n, const int *tags) {
+    (void)n;
+    (void)tags;
+    CShadingContext *ctx = libshader::activeContext();
+    if (ctx)
+        ctx->callDiffuseCone(result, P, sp, N, sn, angle, sa);
 }
 
 // sn, sv, sr: the operands' strides in floats (0 for a uniform operand), so a
