@@ -46,6 +46,7 @@
 #include "shaderRefs.h"
 #include "shaderPl.h"
 #include "shading.h"
+#include "diffuseTerm.h"
 #include "specularTerm.h"
 #include "attributes.h"
 #include "textureCalls.h"

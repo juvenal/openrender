@@ -51,6 +51,8 @@ set(_contract_shader_names
     cv_surface_occlusion cv_surface_indirect cv_incident_probe
     # spec 057: the bound-light branch of iterateLights (contract-only shaders; they touch neither shader manifest)
     ca_light_const ca_light_cat ca_light_nondiffuse ca_light_writen ca_light_encode ca_surface_sum ca_surface_sum_cat ca_surface_diffuse ca_light_nonspecular ca_light_nondiffuse_uniform ca_light_nonspecular_uniform ca_surface_specular
+    # GitHub #245: diffuse(P, N, angle)
+    dc_light dc_one dc_unifn dc_varying dc_uniform dc_order_ab dc_order_ba
     # GitHub #197: solar() lights that set __nondiffuse and __nonspecular
     ca_light_solar_nondiffuse ca_light_solar_nonspecular ca_light_nd_ns
     # spec 059: a bound light's Ol is saved per entry and never scaled
@@ -448,6 +450,8 @@ if(TARGET state_only_sources)
     or029_contract_program(test_shading_contract_message_side SOURCES message_side_main.cpp case_message_side.cpp)
     # Spec 057: the bound-light branch of iterateLights with a double sampler and tracer (moved out of the red block by T074)
     or029_contract_program(test_shading_contract_area_light RENDERED SOURCES area_light_main.cpp case_area_light.cpp)
+    # GitHub #245: diffuse(P, N, angle) in the interpreter and in the JIT
+    or029_contract_program(test_shading_contract_diffuse_cone RENDERED SOURCES diffuse_cone_main.cpp case_diffuse_cone.cpp)
     # Spec 058 (#267): the camera ray type at the source. The matrix is rendered (it reads the producer's batches through shadeBatchObserver).
     or029_contract_program(test_shading_contract_camera_ray_type RENDERED SOURCES camera_ray_type_main.cpp case_camera_ray_type.cpp)
     # The classify-only test of libshader::BatchOrigin and the classifier's rule table (spec 058; its red evidence was the build failure of this one
@@ -508,6 +512,14 @@ add_contract_test_029(ShadingContract_VolumeSegmentsInterp test_shading_contract
 add_contract_test_029(ShadingContract_VolumeSegmentsJit test_shading_contract_volume_segments JIT CASE Jit)
 add_contract_test_029(ShadingContract_MessageSideInterp test_shading_contract_message_side CASE Interp)
 add_contract_test_029(ShadingContract_MessageSideJit test_shading_contract_message_side JIT CASE Jit)
+# GitHub #245: diffuse(P, N, angle) in both formats
+add_contract_test_029(ShadingContract_DiffuseConeInterp test_shading_contract_diffuse_cone CASE Interp)
+add_contract_test_029(ShadingContract_DiffuseConeJit test_shading_contract_diffuse_cone JIT CASE Jit)
+foreach(_t ShadingContract_DiffuseConeInterp ShadingContract_DiffuseConeJit)
+    if(TEST ${_t})
+        set_tests_properties(${_t} PROPERTIES LABELS "shading_contract;shading_parity;diffuse_cone")
+    endif()
+endforeach()
 # Spec 057 (moved out of the red block by T074)
 add_contract_test_029(ShadingContract_AreaLightInterp test_shading_contract_area_light CASE Interp)
 add_contract_test_029(ShadingContract_AreaLightJit test_shading_contract_area_light JIT CASE Jit)

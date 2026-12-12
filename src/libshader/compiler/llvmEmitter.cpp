@@ -2402,6 +2402,26 @@ static bool emitFunction(const IRFunction &irFn,
                 auto *fn = declareOp(mod, "op_ambient_batch", ty);
                 B.CreateCall(fn, {dst, numVerts, tags});
             }
+            else if (op == "diffuse" && ins.operands.size() == 3) {
+                // diffuse(P, N, angle) [P, N, angle] (GitHub #245): the form of "c=pnf". The one-operand form below is "c=n".
+                // op_diffuse_cone_batch(result, P, sp, N, sn, angle, sa, n, tags): the strides let a uniform operand be read once
+                auto [p, sp] = getVar(ins, 0);
+                auto [nrm, sn] = getVar(ins, 1);
+                auto [ang, sa] = getVar(ins, 2);
+                if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"P", p != nullptr}, {"N", nrm != nullptr}, {"angle", ang != nullptr}}))
+                    return false;
+                auto *ty = llvm::FunctionType::get(voidTy,
+                                                   {ptrTy, ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, i32Ty, ptrTy}, false);
+                auto *fn = declareOp(mod, "op_diffuse_cone_batch", ty);
+                B.CreateCall(fn, {dst, p, B.getInt32(sp), nrm, B.getInt32(sn), ang, B.getInt32(sa), numVerts, tags});
+            }
+            else if (op == "diffuse" && ins.operands.size() != 1) {
+                emitterMessage(
+                        "llvmEmitter: in '%s', the operands of 'diffuse' do not resolve "
+                        "(expected 1 or 3 operands, got %zu)\n",
+                        std::string(func->getName()).c_str(), ins.operands.size());
+                return false;
+            }
             else if (op == "diffuse") {
                 auto [nf, sn] = getVar(ins, 0);
                 if (!operandsOk(ins, 0, {{"dst", dst != nullptr}, {"nf", nf != nullptr}}))

@@ -46,6 +46,7 @@
 #include "shader.h"
 #include "shaderPayload.h"
 #include "shading.h"
+#include "diffuseTerm.h"
 #include "specularTerm.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////

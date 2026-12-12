@@ -787,7 +787,8 @@ class CShadingContext final {
 
         // ---> Lighting batch operations for JIT path (same semantics as interpreter)
         void callAmbient(float *result);
-        void callDiffuse(float *result, const float *Nf);
+        void callDiffuse(float *result, const float *Nf, int nfStep = 3);
+        void callDiffuseCone(float *result, const float *P, int pStep, const float *N, int nStep, const float *angle, int angleStep);
         void callSpecular(float *result, const float *Nf, int nfStep, const float *V, int vStep, const float *roughness, int roughnessStep);
         void callPhong(float *result, const float *Nf, int nfStep, const float *V, int vStep, const float *size, int sizeStep);
 

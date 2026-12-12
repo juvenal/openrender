@@ -903,7 +903,6 @@ DEFLIGHTFUNC(Diffuse, "diffuse", "c=n", DIFFUSEEXPR_PRE, DIFFUSEEXPR, DIFFUSEEXP
     float *costheta = (float *)ralloc(numVertices * sizeof(float), threadMemory); \
     const float *cosangle;                                                        \
     const float *op3;                                                             \
-    vector Ltmp;                                                                  \
     float *res;                                                                   \
     const float *op2;                                                             \
     operand(0, res, float *);                                                     \
@@ -911,7 +910,7 @@ DEFLIGHTFUNC(Diffuse, "diffuse", "c=n", DIFFUSEEXPR_PRE, DIFFUSEEXPR, DIFFUSEEXP
     operand(2, op2, const float *);                                               \
     operand(3, op3, const float *);                                               \
     for (int i = 0; i < numVertices; ++i)                                         \
-        costheta[i] = (float)cos(op3[i]);                                         \
+        costheta[i] = libshader::diffuseConeCosine(op3[i]);                       \
     N = op2;                                                                      \
     runLights(P, N, costheta);                                                    \
     (void)P;                                                                      \
@@ -949,14 +948,8 @@ DEFLIGHTFUNC(Diffuse, "diffuse", "c=n", DIFFUSEEXPR_PRE, DIFFUSEEXPR, DIFFUSEEXP
         cosangle = costheta;                                                      \
         tags = tagStart;
 
-#define DIFFUSE2EXPR                                           \
-    normalizev(Ltmp, L);                                       \
-    const float coefficient = (1.0f - nd[0]) * dotvv(N, Ltmp); \
-    if (coefficient > *cosangle) {                             \
-        R[COMP_R] += coefficient * Cl[COMP_R];                 \
-        R[COMP_G] += coefficient * Cl[COMP_G];                 \
-        R[COMP_B] += coefficient * Cl[COMP_B];                 \
-    }
+// GitHub #245: the term is shared with the JIT's callDiffuseCone (diffuseTerm.h): the cone is tested with N.L before __nondiffuse is applied and a light never subtracts
+#define DIFFUSE2EXPR libshader::diffuseConeAccumulate(R, N, L, Cl, nd[0], *cosangle);
 
 #define DIFFUSE2EXPR_UPDATE \
     R += 3;                 \
