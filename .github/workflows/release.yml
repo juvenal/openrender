@@ -17,7 +17,7 @@ jobs:
       metadata: ${{ steps.parse_tag.outputs.METADATA }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -64,7 +64,7 @@ jobs:
 
       - name: Create Draft Release
         id: create_draft
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           prerelease: ${{ steps.parse_tag.outputs.PRERELEASE != '' }}
@@ -86,7 +86,7 @@ jobs:
       OPENRENDER_VERSION_BUILD_METADATA: ${{ needs.create-release.outputs.metadata }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up CMake Version in CMakeLists.txt
         run: |
@@ -123,7 +123,7 @@ jobs:
           echo "vcpkg_root=$RUNNER_TEMP/vcpkg" >> "$GITHUB_OUTPUT"
 
       - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-x64-osx-openrender-${{ hashFiles('vcpkg.json') }}
@@ -172,7 +172,7 @@ jobs:
           tar -czf ../openrender-macos-fhs-x86_64-${{ needs.create-release.outputs.version }}.tar.gz -C fhs_staging/usr/local .
 
       - name: Upload artifacts to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             openrender-macos-selfcontained-x86_64-${{ needs.create-release.outputs.version }}.tar.gz
@@ -181,7 +181,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload self-contained folder for universal merge
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-sc-x86_64
           path: build-sc/staging_dir/opt/openrender/
@@ -194,7 +194,7 @@ jobs:
       OPENRENDER_VERSION_BUILD_METADATA: ${{ needs.create-release.outputs.metadata }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up CMake Version in CMakeLists.txt
         run: |
@@ -222,7 +222,7 @@ jobs:
           echo "vcpkg_root=$RUNNER_TEMP/vcpkg" >> "$GITHUB_OUTPUT"
 
       - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-arm64-osx-openrender-${{ hashFiles('vcpkg.json') }}
@@ -267,7 +267,7 @@ jobs:
           tar -czf ../openrender-macos-fhs-arm64-${{ needs.create-release.outputs.version }}.tar.gz -C fhs_staging/opt/homebrew .
 
       - name: Upload artifacts to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             openrender-macos-selfcontained-arm64-${{ needs.create-release.outputs.version }}.tar.gz
@@ -276,7 +276,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload self-contained folder for universal merge
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-sc-arm64
           path: build-sc/staging_dir/opt/openrender/
@@ -286,13 +286,13 @@ jobs:
     runs-on: macos-14
     steps:
       - name: Download x86_64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: macos-sc-x86_64
           path: x86_64
 
       - name: Download arm64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: macos-sc-arm64
           path: arm64
@@ -330,7 +330,7 @@ jobs:
           tar -czf openrender-macos-selfcontained-universal-${{ needs.create-release.outputs.version }}.tar.gz -C universal .
 
       - name: Upload universal artifacts to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             openrender-macos-selfcontained-universal-${{ needs.create-release.outputs.version }}.tar.gz
@@ -346,7 +346,7 @@ jobs:
       OPENRENDER_VERSION_BUILD_METADATA: ${{ needs.create-release.outputs.metadata }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up CMake Version in CMakeLists.txt
         run: |
@@ -383,7 +383,7 @@ jobs:
           tar -czf ../openrender-linux-fhs-x86_64-${{ needs.create-release.outputs.version }}.tar.gz -C fhs_staging/home/linuxbrew/.linuxbrew .
 
       - name: Upload artifacts to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             openrender-linux-selfcontained-x86_64-${{ needs.create-release.outputs.version }}.tar.gz
@@ -399,7 +399,7 @@ jobs:
       OPENRENDER_VERSION_BUILD_METADATA: ${{ needs.create-release.outputs.metadata }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up CMake Version in CMakeLists.txt
         run: |
@@ -423,7 +423,7 @@ jobs:
           cpack -G DEB
 
       - name: Upload Debian Package to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: build/openrender-*-x86_64-ubuntu.deb
         env:
@@ -439,7 +439,7 @@ jobs:
       OPENRENDER_VERSION_BUILD_METADATA: ${{ needs.create-release.outputs.metadata }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install dependencies via dnf
         run: |
@@ -460,7 +460,7 @@ jobs:
           cpack -G RPM
 
       - name: Upload RPM Package to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: build/openrender-*-x86_64-fedora.rpm
         env:
@@ -471,7 +471,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download compiled FHS tarballs
         run: |
@@ -503,7 +503,7 @@ jobs:
               openrender.rb.template > openrender.rb
 
       - name: Upload Homebrew Formula to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: openrender.rb
         env:
