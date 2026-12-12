@@ -58,8 +58,10 @@ markup:
         block: true
         title: true
 
-# A mounts list replaces Hugo's own, so the site's folders are named first. The last two bring in the developers' document
+# A mounts list replaces Hugo's own, so the site's folders are named first. The next two bring in the developers' document
 # on the development process and its diagram, the only copy of both; content/development/_content.gotmpl makes the page.
+# The last brings in docs/RI_API.md, the only copy of the C, Python and Lua interface guide; content/manual/reference/_content.gotmpl
+# makes the page.
 module:
   mounts:
     - { source: archetypes, target: archetypes }
@@ -70,6 +72,7 @@ module:
     - { source: static, target: static }
     - { source: ../../DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md, target: assets/devdocs/development-process.md }
     - { source: ../../DEVNOTES_DETAILS/images/development-process.svg, target: static/images/development-process.svg }
+    - { source: ../RI_API.md, target: assets/devdocs/ri-api.md }
 
 minify:
   tdewolff:

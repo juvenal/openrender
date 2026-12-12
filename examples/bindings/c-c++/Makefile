@@ -12,7 +12,7 @@ INCLUDE_DIR     := $(OPENRENDER_ROOT)/openrender/include
 LIB_DIR         := $(OPENRENDER_ROOT)/openrender/lib
 
 CFLAGS  := -std=c99 -Wall -O2 -I$(INCLUDE_DIR)
-LDFLAGS := -L$(LIB_DIR) -lri
+LDFLAGS := -L$(LIB_DIR) -lRIBRender
 
 # macOS: supply the Xcode SDK sysroot and embed a loader-relative rpath
 ifeq ($(UNAME_S), Darwin)
@@ -26,15 +26,14 @@ else
   LDFLAGS += -Wl,-rpath,'$$ORIGIN/../../../openrender/lib'
 endif
 
-TARGET  := colorcircles
-SOURCES := colorcircles.c
+TARGETS := colorcircles first_scene
 
 .PHONY: all clean
 
-all: $(TARGET)
+all: $(TARGETS)
 
-$(TARGET): $(SOURCES)
+%: %.c
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
 
 clean:
-	$(RM) $(TARGET)
+	$(RM) $(TARGETS)

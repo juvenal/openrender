@@ -11,7 +11,7 @@ New to the project? [DEVELOPMENT_PROCESS.md](DEVNOTES_DETAILS/DEVELOPMENT_PROCES
 | Imager shaders | Complete — all 7 spec variables, thread-safe, spec-correct pipeline order (Exposure → Imager → Quantize) | [OSHADER_UPDATES.md](DEVNOTES_DETAILS/OSHADER_UPDATES.md) |
 | RIB output | Complete — unified init, standard preamble headers | [RIB_GUIDE.md](DEVNOTES_DETAILS/RIB_GUIDE.md) |
 | Framebuffer IPC display | Complete — Unified driver, macOS/Linux parity | [FRAMEBUFFER_GUIDE.md](DEVNOTES_DETAILS/FRAMEBUFFER_GUIDE.md) |
-| Language bindings | Complete — Python, Lua, C/C++ | [BINDINGS_GUIDE.md](DEVNOTES_DETAILS/BINDINGS_GUIDE.md) |
+| Language bindings | Complete — Python, Lua, C/C++ | [RI_API.md](docs/RI_API.md), [BINDINGS_GUIDE.md](DEVNOTES_DETAILS/BINDINGS_GUIDE.md) |
 | Geometry statements | Complete — in-place expansion, circularity detection | [GEOMETRY_STATEMENT.md](DEVNOTES_DETAILS/GEOMETRY_STATEMENT.md) |
 | Scene wireframe previewer | Complete — orender-wire (macOS Metal + Linux GTK4/OpenGL), libribpreview, full test suite | [VERIFICATION_LINUX_PREVIEW.md](DEVNOTES_DETAILS/VERIFICATION_LINUX_PREVIEW.md) |
 | Hider parity | Complete — shared `CSampler`/`CCompositor`/`CPixelFilterAccumulator` kernels converge reyes/raytrace on motion blur, transparency, matte, displacement, and depth-filter modes; D3/D4 (shading-interpolation model) remain a permanent, documented residual, not open work; D9 (DOF) was narrowed by spec 031's one-lens change: Reyes and the raytracer share `LensModel::circleOfConfusion`, and `Parity_dof` reads 9.92 (was 40.45) | [HIDER_PARITY.md](DEVNOTES_DETAILS/HIDER_PARITY.md) |
@@ -280,7 +280,8 @@ defect with an empirical repro, not a code-reading-derived one").
 | [BLOBBY_SURFACES.md](DEVNOTES_DETAILS/BLOBBY_SURFACES.md) | RiBlobby: the derived surface threshold, the opcode 4/5 erratum, the segment convolution, and the extraction walk |
 | [OSHADER_UPDATES.md](DEVNOTES_DETAILS/OSHADER_UPDATES.md) | Shader compiler and imager shader implementation |
 | [FRAMEBUFFER_GUIDE.md](DEVNOTES_DETAILS/FRAMEBUFFER_GUIDE.md) | Unified IPC framebuffer display architecture |
-| [BINDINGS_GUIDE.md](DEVNOTES_DETAILS/BINDINGS_GUIDE.md) | Python, Lua, and C++ language bindings |
+| [RI_API.md](docs/RI_API.md) | The RenderMan Interface in C, Python and Lua: sessions, parameter lists, building and loading, samples, every call (the user guide) |
+| [BINDINGS_GUIDE.md](DEVNOTES_DETAILS/BINDINGS_GUIDE.md) | Maintainers' notes on the Python and Lua bindings and their tests |
 | [GEOMETRY_STATEMENT.md](DEVNOTES_DETAILS/GEOMETRY_STATEMENT.md) | Geometry RIB statement implementation |
 | [HIDER_PARITY.md](DEVNOTES_DETAILS/HIDER_PARITY.md) | Stochastic vs. raytrace hider alignment |
 | [SUBDIVISION_SURFACES.md](DEVNOTES_DETAILS/SUBDIVISION_SURFACES.md) | Catmull-Clark/Loop subdivision surface cross-hider parity, hierarchical edits, and future OpenSubdiv evaluation |

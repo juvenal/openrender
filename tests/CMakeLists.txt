@@ -222,6 +222,8 @@ else()
     message(STATUS "Helpers_PrmanIntegratorLua skipped: no lua interpreter found")
 endif()
 
+add_subdirectory(bindings)              # the C, Python and Lua first-scene samples and docs/RI_API.md's call table (label bindings)
+
 # Print test information
 message(STATUS "Configured tests:")
 message(STATUS "  - test_64bit_portability")
