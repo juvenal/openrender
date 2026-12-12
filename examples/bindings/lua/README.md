@@ -2,7 +2,10 @@
 
 `colorcircles.lua` demonstrates how to drive openRender (or any RenderMan-compatible
 renderer) through the Lua `Ri` API. It generates a 101-frame animation of colored
-spheres arranged in a 3-D grid and rotating around the Z axis.
+spheres arranged in a 3-D grid and rotating around the Z axis. `first_scene.lua` is a
+smaller start: one lit sphere, the same scene as `../c-c++/first_scene.c` and
+`../python/first_scene.py`. [`docs/RI_API.md`](../../../docs/RI_API.md) explains the
+interface in C, Python and Lua.
 
 ## Prerequisites
 

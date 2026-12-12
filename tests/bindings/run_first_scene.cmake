@@ -1,0 +1,55 @@
+# Runs one of the first-scene samples of examples/bindings (docs/RI_API.md shows them) and checks what it made.
+#   -DMODE=rib     COMMAND writes first_scene.rib; it must equal REFERENCE once the "##" header lines are removed
+#   -DMODE=render  COMMAND renders; first_scene.tif must exist afterwards and must not be empty
+#   -DMODE=ribrender  COMMAND writes first_scene.rib; RENDERER then renders it; first_scene.tif as for render
+# COMMAND is the program and its arguments separated by '|'. The environment (SHADERS, ORENDERHOME, DISPLAYS) is the test's.
+foreach(_v MODE COMMAND)
+    if(NOT DEFINED ${_v})
+        message(FATAL_ERROR "run_first_scene: -D${_v}= is required")
+    endif()
+endforeach()
+
+string(REPLACE "|" ";" COMMAND "${COMMAND}")
+file(REMOVE first_scene.rib first_scene.tif)
+
+execute_process(COMMAND ${COMMAND} RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "run_first_scene: '${COMMAND}' exited with ${_rc}\n${_out}${_err}")
+endif()
+
+if(MODE STREQUAL "rib")
+    if(NOT DEFINED REFERENCE)
+        message(FATAL_ERROR "run_first_scene: -DREFERENCE= is required with MODE=rib")
+    endif()
+    if(NOT EXISTS first_scene.rib)
+        message(FATAL_ERROR "run_first_scene: '${COMMAND}' wrote no first_scene.rib")
+    endif()
+    file(STRINGS first_scene.rib _got)
+    list(FILTER _got EXCLUDE REGEX "^##")
+    file(STRINGS "${REFERENCE}" _want)
+    if(NOT _got STREQUAL _want)
+        string(REPLACE ";" "\n" _gotText "${_got}")
+        message(FATAL_ERROR "run_first_scene: first_scene.rib differs from ${REFERENCE}:\n${_gotText}")
+    endif()
+    return()
+endif()
+
+if(MODE STREQUAL "ribrender")
+    if(NOT DEFINED RENDERER OR NOT EXISTS first_scene.rib)
+        message(FATAL_ERROR "run_first_scene: MODE=ribrender needs -DRENDERER= and a first_scene.rib from '${COMMAND}'")
+    endif()
+    execute_process(COMMAND "${RENDERER}" first_scene.rib RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR "run_first_scene: ${RENDERER} first_scene.rib exited with ${_rc}\n${_out}${_err}")
+    endif()
+elseif(NOT MODE STREQUAL "render")
+    message(FATAL_ERROR "run_first_scene: unknown MODE '${MODE}'")
+endif()
+
+if(NOT EXISTS first_scene.tif)
+    message(FATAL_ERROR "run_first_scene: no first_scene.tif was written\n${_out}${_err}")
+endif()
+file(SIZE first_scene.tif _size)
+if(_size EQUAL 0)
+    message(FATAL_ERROR "run_first_scene: first_scene.tif is empty")
+endif()

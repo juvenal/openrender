@@ -40,8 +40,8 @@ jobs:
             grep -v '^docs/site/' changed.txt > renderer.txt || true
             [ -s renderer.txt ] || code=false
             cmp -s changed.txt renderer.txt || site=true
-            # The site builds one page from these; like any other file, they also need the renderer tests.
-            if grep -qxE 'DEVNOTES_DETAILS/(DEVELOPMENT_PROCESS\.md|images/development-process\.svg)' changed.txt; then site=true; fi
+            # The site builds pages from these; like any other file, they also need the renderer tests.
+            if grep -qxE 'DEVNOTES_DETAILS/(DEVELOPMENT_PROCESS\.md|images/development-process\.svg)|docs/RI_API\.md' changed.txt; then site=true; fi
           fi
           echo "code=${code}" >> "${GITHUB_OUTPUT}"
           echo "site=${site}" >> "${GITHUB_OUTPUT}"
