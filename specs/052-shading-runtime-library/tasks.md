@@ -428,14 +428,14 @@ O-1 `Link_InfoRuntimeNotCoLinked` covers the library as a checked image, with a 
 
 **Goal**: the same closing proof on Ubuntu 24.04, GCC 13, `-Werror`, LLVM 18, in the 052 tree only.
 
-- [ ] T171 Disk check (`df -m /home` at least 2048 MB), then `sh specs/052-shading-runtime-library/tools/sync_linux.sh --remove <every file this spec removed or renamed since T058, if any>` (the sync never deletes); `--tools` is not needed again.
-- [ ] T172 **(long)** Remote build: `${SSH} '~/.claude/bin/cpujob s052-l-final-build cmake --build build -j2'`, chunked. Any new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference`, gotcha 4a) is fixed in the source, never suppressed.
-- [ ] T173 **(long)** Remote library and guards, each its own remote cpujob at `-j2`: `-L rslshade`, `-L link` (`Shade_SymbolTable` with its mutations, `Link_ShadeCompileRuntime`, `Link_ShadeRendererCoLink` with `LD_DEBUG=bindings`, `Link_InfoRuntimeNotCoLinked` with the O-1 mutation), `-L architecture`, `-L plugin_abi`, G2, `-L rslcompile`, `-L shading_system`, `-L shading_contract`, `-L texture_only`, `-L libshader`, `Shade_PackageConsumer`. Record `Shade_EngineParity`'s counts (SC-002 on Linux) and `Shade_Sessions` (SC-006).
-- [ ] T174 **(long)** Remote everyday run in chunks (`-LE 'determinism-sweep|gi_determinism_long' -j2`) then the sweep in chunks (`-L '^determinism-sweep$' -j2`, about 26 minutes): the failing set equals T026's and T027's (SC-009).
-- [ ] T175 **(long)** Remote oracle `--check base --case A --jobs 2` against `oracle/base-linux.json` (0 differences); fetch the final record to `oracle/final-linux.json`.
-- [ ] T176 **(long)** The no-JIT configuration on Linux (D5; SC-011): after the disk check, `${SSH} 'cd ${R} && ~/.claude/bin/cpujob s052-l-nojit-config cmake -B build-nojit -S . -DOPENRENDER_ENABLE_JIT=OFF ...'`, build at `-j2`, run `-L 'rslshade|link|architecture'`; record; remove `build-nojit` on the host and record that it is gone and the free space after.
-- [ ] T177 **(long)** The opposite layout once (O-12): Linux's main tree is FHS, so the opt-in `Shade_PackageConsumerFHS` builds the self-contained layout in a scratch tree (disk checked first, removed afterwards). Record the result.
-- [ ] T178 Phase 14 gate: validation.md holds T171 to T177 and the figures; stage the fetched records; PAUSE and wait for the coordinator.
+- [X] T171 Disk check (`df -m /home` at least 2048 MB), then `sh specs/052-shading-runtime-library/tools/sync_linux.sh --remove <every file this spec removed or renamed since T058, if any>` (the sync never deletes); `--tools` is not needed again.
+- [X] T172 **(long)** Remote build: `${SSH} '~/.claude/bin/cpujob s052-l-final-build cmake --build build -j2'`, chunked. Any new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference`, gotcha 4a) is fixed in the source, never suppressed.
+- [X] T173 **(long)** Remote library and guards, each its own remote cpujob at `-j2`: `-L rslshade`, `-L link` (`Shade_SymbolTable` with its mutations, `Link_ShadeCompileRuntime`, `Link_ShadeRendererCoLink` with `LD_DEBUG=bindings`, `Link_InfoRuntimeNotCoLinked` with the O-1 mutation), `-L architecture`, `-L plugin_abi`, G2, `-L rslcompile`, `-L shading_system`, `-L shading_contract`, `-L texture_only`, `-L libshader`, `Shade_PackageConsumer`. Record `Shade_EngineParity`'s counts (SC-002 on Linux) and `Shade_Sessions` (SC-006).
+- [X] T174 **(long)** Remote everyday run in chunks (`-LE 'determinism-sweep|gi_determinism_long' -j2`) then the sweep in chunks (`-L '^determinism-sweep$' -j2`, about 26 minutes): the failing set equals T026's and T027's (SC-009).
+- [X] T175 **(long)** Remote oracle `--check base --case A --jobs 2` against `oracle/base-linux.json` (0 differences); fetch the final record to `oracle/final-linux.json`.
+- [X] T176 **(long)** The no-JIT configuration on Linux (D5; SC-011): after the disk check, `${SSH} 'cd ${R} && ~/.claude/bin/cpujob s052-l-nojit-config cmake -B build-nojit -S . -DOPENRENDER_ENABLE_JIT=OFF ...'`, build at `-j2`, run `-L 'rslshade|link|architecture'`; record; remove `build-nojit` on the host and record that it is gone and the free space after.
+- [X] T177 **(long)** The opposite layout once (O-12): Linux's main tree is FHS, so the opt-in `Shade_PackageConsumerFHS` builds the self-contained layout in a scratch tree (disk checked first, removed afterwards). Record the result.
+- [X] T178 Phase 14 gate: validation.md holds T171 to T177 and the figures; stage the fetched records; PAUSE and wait for the coordinator.
 
 ---
 
