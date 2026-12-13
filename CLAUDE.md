@@ -193,6 +193,7 @@ alternative to `-I` but is no longer required as a workaround.
 │   │   │                    formerly libshader_runtime)
 │   │   ├── shading/         the shading engine AND both shader loaders (parseShader in rslo.y, parseSloShader), ShadingSystem (the facade, cache and format
 │   │   │                    precedence), IShaderBackend, the group builder and its group (shaderGroup.{h,cpp}: ShaderGroupBuilder, CShaderGroup) and network (shaderNetwork.{h,cpp}: CShaderNetwork), bundles.{h,cpp} → libRSLRuntime (formerly libshader_shading)
+│   │   ├── lights/          the light service (spec 041) → libRSLRuntime: CLightService, the light ABI (lightAbi.h, 1.0.0), the registry, the ten kinds (analyticLights, meshLight, classicLight), the seam
 │   │   └── include/         RSLShading.h, RSLShadingState.h (API headers) and the internal ShaderMetadata.h (not installed)
 │   ├── oshader/            RSL→.rslo/.slo compiler CLI: a front end over RSLCompile.h and nothing else (oshader, oshader --jit)
 │   ├── rslo/, rsloinfo/, sloinfo/   Shader inspection CLIs (rslo/ holds only the ALIAS targets `rslo`/`rslo_static`; sloinfo reads shaders through ShaderMetadata.h only)
@@ -412,8 +413,9 @@ ctest --test-dir build -L gi_split_threads              # opt-in: photon keys at
 ctest --test-dir build -L '^gi_determinism$' -j4         # spec 040: the photon store, the cache store, the accept rule, a miss's record, the batch clamp, the files (22 tests)
 ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run photon forms (3 tests)
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
+ctest --test-dir build -L light_service -j4             # spec 041: the light kinds, the registry, the service, the classic adapter, the bound light, the emission, visibility, the keys, LightService_DocPaths{,_Mutation}
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
-ctest --test-dir build -L '^determinism$' -j2           # default determinism set (169): harness, tie and derivative tests, one demanding scene per family
+ctest --test-dir build -L '^determinism$' -j2           # default determinism set (172): harness, tie and derivative tests, one demanding scene per family
 ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1028 entries, 915 + the 80 of spec 060 and the 33 of spec 034; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
@@ -1182,7 +1184,7 @@ not in the agent definitions.
    **Spec 059 (L, Cl and Ol in light blocks), what it adds:**
    - *`Ol` is per light.* The `Ol` a light holds at the end of its `illuminate`/`solar` block is kept with its other saved values (`CShadedLight::savedOl`, `shading.h`; `savedState[0]` is -`L`, `[1]` is `Cl`, `[2 + i]` the parameters, so the layout
      `lightsource()`, `__nondiffuse` and `__nonspecular` read is untouched and an old `.slo` runs unchanged) and is copied into the surface's or volume's `Ol` on **that light's** `illuminance` pass, with its `L` and `Cl`
-     (`enterLight`, `ILLUMINATION_COPYIN`, shared by both opcode families and the JIT's `jitIlluminanceBegin`): one light's `Ol` never reaches the next pass. A bound area light's `Ol` starts at 1 and is not scaled by the `V / (n p_A)` weight.
+     (`enterLight`, `ILLUMINATION_COPYIN`, shared by both opcode families and the JIT's `jitIlluminanceBegin`): one light's `Ol` never reaches the next pass. A bound area light's `Ol` starts at 1 and is not scaled by the `V / (n p_A)` weight. Every save site also writes `CShadedLight::cone` (spec 041: true for a `solar` with a cone; written on fresh and recycled entries alike), which no reader of this item uses.
    - *The state after a loop is what it is (no restore).* `L`, `Cl` and `Ol` read 0 until the first light runs in the shading call, then hold the last light's values (`Ol` defaulting to 1); nothing restores them at the loop exit.
    - *The atmosphere starts clean.* `shade()`'s zeroing is not enough there (the atmosphere runs in the shaded surface's own state, which may hold a light's values): `zeroLightGlobals` zeroes `L`, `Cl` and `Ol` before an `Atmosphere` shader runs.
    - *Volume `illuminance` is an extension beyond RISpec 3.2 (section 12.3 and 13.3 define it for surfaces).* An `Interior` or `Exterior` step (gotcha 36) runs the lights of the **spawning** surface (its attributes' light sources, never the hit object's: with
@@ -1333,6 +1335,34 @@ not in the agent definitions.
    goes on that list; `Link_JitRttiMatchesLLVM` reads the compile lines of the two files. A `-fno-rtti` object also emits its own weak copy of the typeinfo of what it throws, which archcheck
    ignores (`isStdTypeinfo`: unversioned `_ZTISt`/`_ZTSSt` only). Debug JIT shading is not validated: #295's asserts abort most Debug tests.
 
+54. **The light service is one object per hider thread, inert without a consumer, and a bound light's contribution already holds its geometry term (spec 041).**
+   `CLightService` (`src/libshader/lights/lightService.{h,cpp}`) is a member of `CHider`, installed on the context the hider owns by its constructor, so every hider has it with no hider-specific code;
+   `CShadingContext::setLightService()`/`setLightFrame()` are its slots, `kRendererServicesVersion` stays 2.9.0 (no `CRendererServices` or `ITracer` member), and **nothing calls it until a consumer does**
+   (spec 042's direct integrator): every image, file and hash equals the tree before the spec (the byte oracle, 1144 scenes). The interface is `OrLightKindTable`, light ABI 1.0.0 (`lightAbi.h`, strict C17,
+   `lightRegistry.{h,cpp}`, `OR_REGISTER_LIGHT`; the header's history table is the source of the numbers): ten built-ins (`point`, `spot`, `distant`, `rect`, `sphere`, `environment`, `mesh`, `classic`,
+   `boundarea`, `rsl2`), batched queries (`OrLightRefBatch` in, structure-of-arrays out), every density with a measure (`SOLID_ANGLE`, `AREA`, `DELTA`, `NONE`) and `pdfSelect` never folded into `pdf`; the
+   table is quoted in `DEVNOTES_DETAILS/LIGHT_SERVICE.md` and `LightService_DocPaths` compares it with `specs/041-light-service/contracts/light-service.md`.
+   - *C-1.* A **bound** light (`boundarea`) returns the shader's `Cl`, which for `arealight.sl` **includes the emitter cosine and 1/r^2** (`GEOMETRY_IN_CONTRIBUTION`): its `pdf` is the position density
+     `1 / totalArea` (`measure AREA`) and a consumer applies no second `cos theta_l / r^2`. The C++ kinds give plain radiance or irradiance instead.
+   - *The classic adapter shares `iterateLights`' code and restores the state.* `iterateLights` is `beginLightRun` + `runClassicLight`/`iterateBoundAreaLight` + `endLightRun` (a statement-for-statement
+     move; the oracle, `shading_parity`, `light_globals` and the sweep guard it), and the service runs the same helpers with `forService`, which nulls `lights` AND `freeLights` for the run and restores every
+     field byte for byte (`LightRunScope`, `restoreLightRun`, `LightAdapter_StateRestored`). One sample per `illuminate`/`solar` construct that kept a point, in execution order. The adapter is defined inside a
+     shading call only (no state: `UNAVAILABLE`); a classic run uses the batch's `time`, not the state's fractions; an `EligibleLights` list is valid only for the batch it was made for (a fingerprint, answered
+     `UNAVAILABLE` otherwise).
+   - *`cone` and `lightVisibilityEvidence`.* `CShadedLight::cone` is written at every save site (`solarCone` from the `solar` begin sites; fresh and recycled entries alike, `ralloc` does not zero) and no
+     existing reader reads it; `CShader::lightVisibilityEvidence` (both loaders) marks the eleven shipped lights that trace their own shadow (`TRACES_OWN_VISIBILITY`), whose visibility is `APPROXIMATE`, `valid` false.
+   - *Visibility never answers an unsampled shadow as exact:* no tracer, the maximum ray depth (`CHider::occluded()` itself says "unblocked" there, GitHub #288) or a limit the services cannot answer is
+     `APPROXIMATE`; the probe's key is `childKey(pointKey, depth + 1, kLightVisibilitySite, lightKey32, ordinal)`.
+   - *A bound light's direct sample is the SUM of `Cl` over the entries that keep the point, its `Ol` the first executed construct's* (`illuminance` walks the light list newest first). Its emission runs in a 0-D
+     state of its own (`EmissionStateScope`, restored on every exit), draws the position from the photon-site stream of the sample's key, and its batch key is the light's alone.
+   - *Sites and keys.* `0xFF30` to `0xFF3F` in `src/common/sampling.h` are the service's (`kLightSelectSite`, `kLightDirectSite`, `kLightVisibilitySite`, `kLightSubpathSite`); every key is a function of identity
+     only, so the same calls give the same bits at -t:1 and -t:4 (`LightService_ThreadIdentity*`, in the default determinism set).
+   - *The seam is a test hook.* `setSeamLightProvider` (`lightSeam.h`) is how a test, and spec 042's tests, put a C++ kind into a frame: nothing reachable from RIB, `orender` or the bindings calls it
+     (`LightService_NoRibRoute`); the core prepares the seam instances once on the main thread.
+   - *#294 stays open and is pinned:* only the service's entries call `refreshMovingDefaults` for a bound light; `LightBound_MovingDefault294` flips its expectation when #294 is fixed.
+   - Found, not fixed (filed): #325 (`uberlight` is black under `.slo`: the JIT's `smoothstep` with equal edges), #326 (a recycled `CShadedLight` keeps the `instance` it was first made for),
+     #327 (`sampleEmitters`' time units when a receiver reads `time`), #328 (`windowlight`'s first session differs by one ulp), #329 (`RiEnd` inside an open world block leaks the frame). See `DEVNOTES_DETAILS/LIGHT_SERVICE.md`.
+
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
   `HAVE_OPENEXR`-gated), in-tree RGBE codec — no new dependencies
@@ -1461,8 +1491,16 @@ not in the agent definitions.
 - C++20, CMake >=3.19, `-Werror`; no new dependencies: one traced `shadow()` from every shader type (`libshader::shadowEndpoints`, `CShadedLight::distant`), a defined `L` inside `solar`, `shadow()`'s whole parameter set and four-point form, the deprecation warnings, the `timeGlobals` static-frame decision (`.slo` format 2.2.0),
   one texture-system family per kind and `MakeShadow` reading tiled TIFFs by content; `kRendererServicesVersion` stays 2.8.0 (060-shadow-consistency)
 - Storage: N/A; memory only; the probe scenes are generated files (`specs/060-shadow-consistency/tools/gen_scenes.py`) (060-shadow-consistency)
+- C++20 and C17 (`lightAbi.h` is strict C17), CMake >=3.19, `-Werror`; no new dependencies: the light service (`CLightService`, one per hider thread, `src/libshader/lights/`) over a registered table of ten light kinds
+  (light ABI 1.0.0), a classic adapter over `iterateLights`' shared helpers, the bound light and its emission, visibility queries, sites `0xFF30` to `0xFF3F`; inert without a consumer (041-light-service)
+- Storage: N/A; memory only; the scenes of `tests/lights/scenes` are generated files (`specs/041-light-service/tools/gen_scenes.py`) (041-light-service)
 
 ## Recent Changes
+- 041-light-service: the light service (GitHub #80): `CLightService`, one per hider thread, answers batched direct-light and emission queries for every kind of light through a registered table (light ABI 1.0.0;
+  point, spot, distant, rect, sphere, environment, mesh, the `classic` adapter that runs an RSL light with the state restored, the `boundarea` kind for `AreaLightSource`, `rsl2` refused), each density with a measure,
+  a visibility query that never answers an unsampled shadow as exact, keyed sites `0xFF30` to `0xFF3F`, and a seam for tests. `iterateLights` became shared helpers with the same output. Inert without a consumer
+  (spec 042): the byte oracle (1144 scenes), the default determinism set (172) and the sweep (1028) equal their baselines; no threshold widened, no reference re-captured, no services, format or `op_*` step.
+  Filed and open: #325, #326, #327, #328, #329; #294 stays open, pinned by `LightBound_MovingDefault294`. See `specs/041-light-service/`, gotcha 54.
 - 034-pattern-bxdf-networks: `Pattern "shader" "handle"` and `"reference <type> <name>" ["handle:output"]` parameters (issue #40): a node is a surface shader whose `output` parameters are its results; a `Surface`, `Displacement`, `Bxdf` or
   `Pattern` that reads one becomes a `CShaderGroup` (the terminal behind a `CShaderNetwork`), built by `ShaderGroupBuilder` after checks that run before any key. A reference resolves at its own statement; a refusal binds, defines and
   keys nothing. The nodes a shader reads run once per batch in dependency order, each behind the lighting gate over a private copy of the standard globals, lazily, `.rslo`, `.slo` and mixed, under every camera hider; a node's parameter

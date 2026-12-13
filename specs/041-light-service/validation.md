@@ -795,7 +795,7 @@ What the 3431 that ran show against `oracle/everyday-base-macos.txt` (3362 tests
 | Architecture | 49 of 49 |
 | Mutation results | recorded phase by phase above (Phases 4, 5, 6, 7, 8, 10, 11, 12 and the document test of Phase 13): every mutation fails the test named for it, each restored with `cmp`/`git diff` empty and the tree rebuilt |
 | Measured self-shadowing set | equals FR-021's eleven (`shadowspot`, `shadowarea`, `shadowpoint`, `shadowdistant`, `rayarea`, `raypoint`, `raydistant`, `uberlight`, `mtorDirectionalLight`, `quadlight`, `spherelight`); Phase 7 section |
-| Still open (found, not fixed, reported to the maintainer) | #294 (a bound light's moving defaults; pinned by `LightBound_MovingDefault294`); `uberlight` black under `.slo` (`rsl_smoothstep` with two equal edges); a recycled `CShadedLight` keeps the `instance` it was first made for; `sampleEmitters`' time units when the receiver reads `time` or the shutter is not 0 to 1; `windowlight`'s first session differs by one unit in the last place |
+| Still open (found, not fixed, filed 2026-12-13) | #294 (a bound light's moving defaults; pinned by `LightBound_MovingDefault294`); #325 (`uberlight` black under `.slo`: `rsl_smoothstep` with two equal edges); #326 (a recycled `CShadedLight` keeps the `instance` it was first made for); #327 (`sampleEmitters`' time units when the receiver reads `time` or the shutter is not 0 to 1); #328 (`windowlight`'s first session differs by one unit in the last place); #329 (`RiEnd` inside an open world block leaks the frame) |
 
 ## Phase 15: Linux validation (Ubuntu 24.04, GCC 13 `-Werror`, remote `cpujob -j2`; 2026-12-12)
 
