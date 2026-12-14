@@ -194,6 +194,17 @@ inline void texture3DflattenInterpolated(float *dest, int n, const float **data,
     }
 }
 ///////////////////////////////////////////////////////////////////////
+// Function				:	texture3Dzero
+// Description			:	Write zeros into every output channel (a lookup with no cache to read: GitHub #158)
+// Return Value			:	-
+// Comments				:	size is each channel's component count as the call declared it (resolve() has not run)
+inline void texture3Dzero(int n, float **data, const int *size) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < size[i]; j++)
+            data[i][j] = 0;
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	texture3Dunpack
 // Description			:	Unpack the data from a flat array
 // Return Value			:	-

@@ -4772,8 +4772,8 @@ void CShadingContext::jitOcclusionBatch(float *dst, int sd, const float *P, int 
         if (scratch->occlusionParams.pointHierarchyName != NULL)
             mode = ""; // prevent writes
         cache = this->rendererGetCache(scratch->occlusionParams.cacheHandle, mode, from, to);
-        if (!cache)
-            return;
+        // No cache (a name registered as another kind of 3D file, or no services): every point still gets irradianceLookup's
+        // "no joy" value, as the interpreter's IDEXPR does (GitHub #158)
         lookup->map = cache;
         if (scratch->occlusionParams.environmentMapName != NULL &&
             scratch->occlusionParams.environmentMapName[0] != 0)
@@ -4782,8 +4782,10 @@ void CShadingContext::jitOcclusionBatch(float *dst, int sd, const float *P, int 
             scratch->occlusionParams.pointHierarchyName[0] != 0)
             lookup->pointHierarchy = this->rendererGetTexture3d(scratch->occlusionParams.pointHierarchyName, FALSE, "_area", from, to, TRUE);
         this->rendererTexture3dResolve(cache, lookup->numChannels, lookup->channelName, lookup->channelEntry, lookup->channelSize);
+        if (cache == NULL)
+            lookup->sizeChannelsWithoutMap();
     }
-    assert(cache->dataSize == 7);
+    assert(cache == NULL || cache->dataSize == 7);
 
     scratch->occlusionParams.environment = lookup->environment;
     scratch->occlusionParams.pointHierarchy = lookup->pointHierarchy;
@@ -4827,7 +4829,10 @@ void CShadingContext::jitOcclusionBatch(float *dst, int sd, const float *P, int 
         libshader::irradianceLookup(*this, cache, C, JIT_IDX(P, sP, i), PduScaled, PdvScaled, JIT_IDX(N, sN, i));
         for (int channel = 0; channel < lookup->numChannels; ++channel)
             channelValues[channel] = channelBase[channel] + (size_t)i * lookup->channelSize[channel];
-        texture3Dunpack(C, lookup->numChannels, channelValues, lookup->channelEntry, lookup->channelSize);
+        if (cache != NULL)
+            texture3Dunpack(C, lookup->numChannels, channelValues, lookup->channelEntry, lookup->channelSize);
+        else
+            texture3Dzero(lookup->numChannels, channelValues, lookup->channelSize);
 
         float *out = JIT_IDX(dst, sd, i);
         if (sd == 1)
