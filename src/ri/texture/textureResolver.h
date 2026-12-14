@@ -25,13 +25,37 @@
 
 #include <string.h>
 
+#include <stddef.h>
+
 #include "common/global.h"
 #include "common/os.h"
+#include "imageInput.h" // CImageInfo
+
+// An image a resolver gives Texturing from memory, in place of a file (spec 052, T1). `pixels` is the whole level-0 image in the source's
+// native sample type (8-bit, 16-bit or float, as `info` says), row-major, `rowStride` bytes from the start of one row to the start of the next
+// (at least width * numChannels * bytesPerSample). The memory belongs to the resolver and stays valid until the lookup that asked for it returns
+// (Texturing copies it into its own buffer before it builds the mip levels).
+struct CProvidedImage {
+        CImageInfo info;
+        const void *pixels = nullptr;
+        size_t rowStride = 0;
+};
 
 // Finds texture-related files for Texturing, which may not call the renderer core
 class CTextureFileResolver {
     public:
         virtual ~CTextureFileResolver() = default;
+
+        // Gives `name` as an image in memory instead of a file (spec 052, T1; the shading runtime library's host holds its textures). Asked
+        // before locate(): a true answer fills `out` and the texture is built from it, the same pyramid a decoded file gives (the same size
+        // adjustment, the same reductions); false means "not mine" and the name is located as ever. The renderer's own resolver does not
+        // override it, so its lookups are byte for byte what they were. Called before any arena lock is taken, from whichever thread loads
+        // the texture, so it must be callable from several threads at once.
+        virtual bool provideImage(const char *name, CProvidedImage &out) const {
+            (void)name;
+            (void)out;
+            return false;
+        }
 
         // Writes the full path of `name` into `result` (OS_MAX_PATH_LENGTH bytes) and returns TRUE
         // when the file exists; FALSE otherwise. Must be callable from several threads at once.

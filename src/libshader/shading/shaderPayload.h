@@ -88,6 +88,12 @@ class CRsloPayload : public CRslPayload {
 //							the JIT compile failed
 class CSloPayload : public CRslPayload {
     public:
+        // `varyingSizes` of a .slo description is its own malloc (makeSloDescription); an .rslo's lives inside `memory`, which ~CRslPayload frees. Found by
+        // Shade_Lifetimes_Leaks (macOS `leaks`, spec 052): every .slo shader load leaked it, in the renderer as much as in the library.
+        ~CSloPayload() override {
+            free(varyingSizes);
+            varyingSizes = nullptr;
+        }
         TShaderJitEntry jitEntry = nullptr;     // JIT-compiled main entry (set at load time)
         TShaderJitEntry jitInitEntry = nullptr; // JIT-compiled init entry (nullptr if no #!Init)
 };

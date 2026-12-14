@@ -238,3 +238,22 @@ if(TARGET state_only_sources)
     set_tests_properties(Shading_TimeGlobalsLoaders PROPERTIES TIMEOUT 300 LABELS "shading_system;libshader"
         ENVIRONMENT "SHADING_CONTRACT_SHADERS=${SHADING_SYSTEM_SHADER_DIR}")
 endif()
+
+# Spec 052 (engine changes E8 and E3; red first, D1): the tests below did not compile before their change.
+if(TARGET state_only_sources)
+    # T037, E8: ShadingSystem::adopt
+    add_system_test_exe(test_shading_system_adopt test_adopt.cpp)
+    add_test(NAME ShadingSystem_Adopt COMMAND test_shading_system_adopt)
+    set_tests_properties(ShadingSystem_Adopt PROPERTIES TIMEOUT 120 LABELS "shading_system" ENVIRONMENT "${SHADING_SYSTEM_ENV}")
+
+    # T039, E3: the arena lock, its seam and the three users (a .rslo parse, ShadingSystem::bind's init, a texture synthesis). It needs
+    # the Texturing sources as well as the State ones, so it lives here and not in tests/unit/common.
+    if(TARGET texturing_only_sources)
+        add_system_test_exe(test_common_arena_lock_order test_arena_lock_order.cpp)
+        target_link_libraries(test_common_arena_lock_order PRIVATE texturing_only_sources)
+        add_dependencies(test_common_arena_lock_order openrender_shaders)
+        add_test(NAME Common_ArenaLockOrder COMMAND test_common_arena_lock_order
+                 ${CMAKE_BINARY_DIR}/shaders ${CMAKE_SOURCE_DIR}/tests/unit/image_input/fixtures)
+        set_tests_properties(Common_ArenaLockOrder PROPERTIES TIMEOUT 180 LABELS "common;unit" ENVIRONMENT "${SHADING_SYSTEM_ENV}")
+    endif()
+endif()

@@ -98,6 +98,9 @@ const char *colorCieSystem = "cie";
 ////////////////////////////////////////////////////////////////////
 CRendererContext *CRenderer::context = NULL;                                 // initialzied in beginRenderer
 CArray<CShaderInstance *> *CRenderer::allLights = NULL;                      // initialized in beginRenderer, destroyed in endRenderer
+int CRenderer::frameLightsMark = 0;                                          // spec 041: set in endFrame(), 0 in beginRenderer()
+std::vector<CShaderInstance *> CRenderer::frameActiveLights;                 // spec 041: taken in beginFrame(), cleared in endFrame()
+CAttributes *CRenderer::frameWorldAttributes = nullptr;                      // spec 041: attached in beginFrame(), released in endFrame() and endRenderer()
 CShaderInstance *CRenderer::imagerShader = nullptr;                          // initialized in beginFrame
 thread_local CShadingContext *CRenderer::activeContext = nullptr;            // set by the core when a render thread starts its loop
 CTrie<CNamedCoordinateSystem *> *CRenderer::definedCoordinateSystems = NULL; // initialized in initDeclarations, destroyed in shutdownDeclarations

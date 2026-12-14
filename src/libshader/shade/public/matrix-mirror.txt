@@ -1,0 +1,15 @@
+# The correspondence of the engine's answer to a coordinate-system lookup (MatrixAnswer, src/libshader/shading/serviceTypes.h, services 2.8.0) and
+# the C structure a host fills (OrRslsMatrixAnswer, RSLShade.h), member by member (spec 052, FR-014, data-model.md). Shade_MatrixMirror reads this
+# file and both headers and fails when a member exists on one side only, so the mirror cannot drift from the structure it copies. Not installed.
+#
+# matrix <internal member> = <C member> [<C member>...]
+# matrix c-only = <C members with no internal counterpart>
+# matrix cxx-only = <internal member>: <why the C structure does not carry it>
+
+matrix status = status
+matrix from = from
+matrix to = to
+matrix from1 = from1
+matrix to1 = to1
+matrix c-only = structSize hasShutterClose
+matrix cxx-only = kind: the library says what a host's name is (a custom system: the host cannot name another kind)

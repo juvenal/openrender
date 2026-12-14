@@ -169,19 +169,21 @@ bool CLLVMJitEngine::extractMetadataFromModule(const llvm::Module &mod, SLOShade
             info.timeGlobalsNode = 0;
         }
     }
-    else {
-        // (rfind(prefix, 0): LLVM 15's StringRef has startswith, 16 and later starts_with)
-        for (const llvm::Function &f : mod) {
-            if (!f.isDeclaration())
-                continue;
-            const std::string n = f.getName().str();
-            if (n.rfind("op_shadow", 0) == 0 || n.rfind("op_environment", 0) == 0 || n.rfind("op_transmission", 0) == 0 ||
-                n.rfind("op_visibility", 0) == 0) {
-                info.declaresTimeBuiltin = true;
-                break;
-            }
+
+    // Whether the module declares one of the four builtins whose ray carries a time (op_shadow*, op_environment*, op_transmission*, op_visibility*): the compatibility
+    // answer of a module with no timeglobals node (above), and, for every module, the self-shadowing evidence of a light (spec 041, FR-014)
+    // (rfind(prefix, 0): LLVM 15's StringRef has startswith, 16 and later starts_with)
+    for (const llvm::Function &f : mod) {
+        if (!f.isDeclaration())
+            continue;
+        const std::string n = f.getName().str();
+        if (n.rfind("op_shadow", 0) == 0 || n.rfind("op_environment", 0) == 0 || n.rfind("op_transmission", 0) == 0 || n.rfind("op_visibility", 0) == 0) {
+            info.declaresVisibilityBuiltin = true;
+            break;
         }
     }
+    if (!info.hasTimeGlobalsNode)
+        info.declaresTimeBuiltin = info.declaresVisibilityBuiltin;
 
     // Confirm this is really a JIT-callable shader: a defined (not merely
     // declared) function named `info.name` with the entry signature

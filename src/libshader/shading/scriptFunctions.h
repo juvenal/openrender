@@ -783,7 +783,7 @@ DEFFUNC(Match, "match", "f=ss", FUN3SEXPR_PRE, MATCHEXPR, FUN3EXPR_UPDATE(1, 1, 
 #define PRINTFEXPR                        \
     if (vertexN < numRealVertices) {      \
         PRINTEXPR(output, res, opf, ops); \
-        printf("%s", output);             \
+        engineText(ENGINE_TEXT_PRINTF, output, strlen(output), stdout);\
     }
 
 #define PRINTF_UPDATE                        \

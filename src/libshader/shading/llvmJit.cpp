@@ -29,7 +29,11 @@
 #pragma GCC diagnostic ignored "-Wpedantic"
 #include <llvm/Bitcode/BitcodeReader.h>
 #include <llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h>
+#include <llvm/ExecutionEngine/Orc/ExecutorProcessControl.h>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
+#include <llvm/ExecutionEngine/Orc/MapperJITLinkMemoryManager.h>
+#include <llvm/ExecutionEngine/Orc/MemoryMapper.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/Metadata.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/DynamicLibrary.h>
@@ -58,8 +62,28 @@ CLLVMJitEngine::CLLVMJitEngine() {
     llvm::InitializeNativeTargetAsmPrinter();
     llvm::InitializeNativeTargetAsmParser();
 
-    auto jitOrErr = llvm::orc::LLJITBuilder()
-                        .create();
+    llvm::orc::LLJITBuilder builder;
+#if LLVM_VERSION_MAJOR == 18
+    // LLVM 18.1's default in-process JITLink memory manager (jitlink::InProcessMemoryManager) never unmaps what a removed
+    // dylib allocated: each module that was materialised leaves its two 4 KB pages (8 KB) mapped for the life of the process,
+    // although deallocate() runs (measured on Ubuntu 24.04, LLVM 18.1.3: 1000 load/remove cycles leave 2000 mappings; the heap
+    // is flat; spec 052, Jit_ReleaseModule). The mapper-based manager releases every reservation it made, so it is the manager
+    // of this engine's executor control. The code it places is the same; only where the pages come from differs. Checked on 18
+    // only: other versions keep LLJIT's default.
+    {
+        auto memMgr = llvm::orc::MapperJITLinkMemoryManager::CreateWithMapper<llvm::orc::InProcessMemoryMapper>(1024 * 1024);
+        if (memMgr) {
+            auto epc = llvm::orc::SelfExecutorProcessControl::Create(nullptr, nullptr, std::move(*memMgr));
+            if (epc)
+                builder.setExecutorProcessControl(std::move(*epc));
+            else
+                llvm::consumeError(epc.takeError());
+        }
+        else
+            llvm::consumeError(memMgr.takeError());
+    }
+#endif
+    auto jitOrErr = builder.create();
     if (!jitOrErr) {
         log_error("Failed to create LLJIT instance: {}", llvm::toString(jitOrErr.takeError()));
         return;
@@ -70,7 +94,9 @@ CLLVMJitEngine::CLLVMJitEngine() {
     // can name the unresolved symbols in the diagnostic.
     jit->getExecutionSession().setErrorReporter([this](llvm::Error err) {
         const std::string text = llvm::toString(std::move(err));
-        llvm::errs() << "JIT session error: " << text << "\n";
+        // the thread's sink may take it (spec 052, E12: a record of the library's call); with none it goes to stderr as llvm::errs() wrote it (both are fd 2, unbuffered)
+        const std::string line = "JIT session error: " + text + "\n";
+        engineText(ENGINE_TEXT_JIT, line.data(), line.size(), stderr);
         std::lock_guard<std::mutex> lock(sessionErrorMutex_);
         if (!sessionErrors_.empty())
             sessionErrors_ += " ";
@@ -118,6 +144,7 @@ CLLVMJitEngine &CLLVMJitEngine::getInstance() {
 // CLLVMJitEngine::getCachedMetadata
 // =========================================================================
 bool CLLVMJitEngine::getCachedMetadata(const std::string &shaderName, SLOShaderInfo &info) const {
+    std::lock_guard<std::mutex> lock(compileMutex_); // spec 052, E5: another thread may be inserting into the cache
     auto it = metaCache_.find(shaderName);
     if (it == metaCache_.end())
         return false;
@@ -296,6 +323,181 @@ int CLLVMJitEngine::bindShadeops(const std::string &shaderName,
 // CLLVMJitEngine::lookupInitEntry
 // =========================================================================
 TShaderJitEntry CLLVMJitEngine::lookupInitEntry(const std::string &shaderName) {
+    std::lock_guard<std::mutex> lock(compileMutex_); // spec 052, E5: another thread may be inserting into the cache
     auto it = initCache_.find(shaderName);
     return (it != initCache_.end()) ? it->second : nullptr;
+}
+
+// =========================================================================
+// CLLVMJitEngine::compileShaderFromBuffer (spec 052, E4)
+// =========================================================================
+CSloModule *CLLVMJitEngine::compileShaderFromBuffer(const std::string &logicalName, const void *bytes, size_t length) {
+    if (!jit) {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\": the JIT is not available\n", logicalName.c_str());
+        return nullptr;
+    }
+    if (bytes == nullptr || length == 0) {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\": no bytes\n", logicalName.c_str());
+        return nullptr;
+    }
+
+    std::lock_guard<std::mutex> lock(compileMutex_);
+
+    // Parse the bitcode once, from the caller's bytes (not copied, not written)
+    std::unique_ptr<llvm::MemoryBuffer> buffer =
+        llvm::MemoryBuffer::getMemBuffer(llvm::StringRef(static_cast<const char *>(bytes), length), logicalName, /*RequiresNullTerminator=*/false);
+    auto ctx = std::make_unique<llvm::LLVMContext>();
+    auto moduleOrErr = llvm::parseBitcodeFile(buffer->getMemBufferRef(), *ctx);
+    if (!moduleOrErr) {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\": the bytes are not LLVM bitcode (%s)\n", logicalName.c_str(),
+              llvm::toString(moduleOrErr.takeError()).c_str());
+        return nullptr;
+    }
+    auto &module = *moduleOrErr;
+
+    // The format record, as compileShader() checks it
+    {
+        SFormatVersion format{1, 0, 0};
+        const bool recorded = readFormat(*module, format);
+        if (!formatVersionReadable(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+            error(CODE_BADFILE,
+                  "Cannot load JIT shader \"%s\" (from memory): its .slo format is %d.%d.%d%s, this library reads %d.%d.%d "
+                  "(same major, minor up to %d). Recompile it with `oshader --jit`.\n",
+                  logicalName.c_str(), format.major, format.minor, format.patch,
+                  recorded ? "" : " (it has no readable format record, which counts as 1.0.0)", SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR,
+                  SLO_FORMAT_PATCH, SLO_FORMAT_MINOR);
+            return nullptr;
+        }
+    }
+
+    std::unique_ptr<CSloModule> out(new CSloModule);
+    out->logicalName = logicalName;
+
+    // The named metadata, before the module goes to the JIT
+    bool hasInit = false;
+    if (extractMetadataFromModule(*module, out->info)) {
+        const llvm::NamedMDNode *initMD = module->getNamedMetadata("openrender.shader.hasinit");
+        hasInit = (initMD && initMD->getNumOperands() > 0);
+    }
+    if (const llvm::NamedMDNode *slots = module->getNamedMetadata("openrender.shader.shadeops")) {
+        for (unsigned i = 0; i < slots->getNumOperands(); ++i) {
+            const llvm::MDNode *entry = slots->getOperand(i);
+            const auto *name = entry->getNumOperands() >= 2 ? llvm::dyn_cast<llvm::MDString>(entry->getOperand(0)) : nullptr;
+            const auto *proto = entry->getNumOperands() >= 2 ? llvm::dyn_cast<llvm::MDString>(entry->getOperand(1)) : nullptr;
+            if (name == nullptr || proto == nullptr) {
+                error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (from memory): its DSO operand list is malformed. Recompile it with `oshader --jit`.\n",
+                      logicalName.c_str());
+                return nullptr;
+            }
+            out->shadeopSlots.emplace_back(name->getString().str(), proto->getString().str());
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> errLock(sessionErrorMutex_);
+        sessionErrors_.clear();
+    }
+
+    // A dylib of its own, with the runtime's symbols visible in it
+    auto dylibOrErr = jit->createJITDylib("slo-buffer:" + logicalName + ":" + std::to_string(++moduleSerial_));
+    if (!dylibOrErr) {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (from memory): %s\n", logicalName.c_str(), llvm::toString(dylibOrErr.takeError()).c_str());
+        return nullptr;
+    }
+    llvm::orc::JITDylib &dylib = *dylibOrErr;
+    out->dylib = &dylib;
+
+    // Whatever fails from here removes the dylib again
+    auto fail = [&](const std::string &text) -> CSloModule * {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (from memory): %s\n", logicalName.c_str(), text.c_str());
+        if (llvm::Error err = jit->getExecutionSession().removeJITDylib(dylib))
+            llvm::consumeError(std::move(err));
+        return nullptr;
+    };
+
+    auto generatorOrErr = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(jit->getDataLayout().getGlobalPrefix());
+    if (!generatorOrErr)
+        return fail(llvm::toString(generatorOrErr.takeError()));
+    dylib.addGenerator(std::move(*generatorOrErr));
+
+    if (auto err = jit->addIRModule(dylib, llvm::orc::ThreadSafeModule(std::move(module), std::move(ctx))))
+        return fail(llvm::toString(std::move(err)));
+
+    // The main entry
+    auto symOrErr = jit->lookup(dylib, logicalName);
+    if (!symOrErr) {
+        std::string text = llvm::toString(symOrErr.takeError());
+        {
+            std::lock_guard<std::mutex> errLock(sessionErrorMutex_);
+            if (!sessionErrors_.empty())
+                text += " (" + sessionErrors_ + ")";
+        }
+        // Binding fails when the module calls a runtime entry that no longer exists (an older ABI)
+        return fail("the .slo is stale or incompatible with this library and must be recompiled with `oshader --jit`. " + text);
+    }
+    out->entry = reinterpret_cast<TShaderJitEntry>(symOrErr->getValue());
+
+    // The slot array of the DSO operands
+    if (!out->shadeopSlots.empty()) {
+        auto arrayOrErr = jit->lookup(dylib, logicalName + ".shadeops");
+        if (!arrayOrErr)
+            return fail("its DSO slot array is missing (" + llvm::toString(arrayOrErr.takeError()) + "). Recompile it with `oshader --jit`.");
+        out->shadeopArray = reinterpret_cast<void **>(arrayOrErr->getValue());
+    }
+
+    // The init section
+    if (hasInit) {
+        auto initOrErr = jit->lookup(dylib, logicalName + "_init");
+        if (initOrErr)
+            out->initEntry = reinterpret_cast<TShaderJitEntry>(initOrErr->getValue());
+        else
+            llvm::consumeError(initOrErr.takeError());
+    }
+
+    ++liveModules_;
+    return out.release();
+}
+
+// =========================================================================
+// CLLVMJitEngine::bindShadeops (a buffer module)
+// =========================================================================
+int CLLVMJitEngine::bindShadeops(CSloModule &module,
+                                 const std::function<void *(const std::string &, const std::string &)> &resolve,
+                                 std::string *failedName, std::string *failedPrototype) {
+    std::lock_guard<std::mutex> lock(compileMutex_);
+    if (module.shadeopSlots.empty() || module.shadeopArray == nullptr)
+        return -1;
+    for (size_t k = 0; k < module.shadeopSlots.size(); ++k) {
+        void *entry = resolve(module.shadeopSlots[k].first, module.shadeopSlots[k].second);
+        if (entry == nullptr) {
+            if (failedName)
+                *failedName = module.shadeopSlots[k].first;
+            if (failedPrototype)
+                *failedPrototype = module.shadeopSlots[k].second;
+            return static_cast<int>(k);
+        }
+        module.shadeopArray[k] = entry;
+    }
+    return -1;
+}
+
+// =========================================================================
+// CLLVMJitEngine::releaseModule / liveModuleCount
+// =========================================================================
+void CLLVMJitEngine::releaseModule(CSloModule *module) {
+    if (module == nullptr)
+        return;
+    std::lock_guard<std::mutex> lock(compileMutex_);
+    if (module->dylib != nullptr && jit) {
+        if (llvm::Error err = jit->getExecutionSession().removeJITDylib(*module->dylib))
+            error(CODE_BADFILE, "Cannot release JIT shader \"%s\": %s\n", module->logicalName.c_str(), llvm::toString(std::move(err)).c_str());
+    }
+    if (liveModules_ > 0)
+        --liveModules_;
+    delete module;
+}
+
+size_t CLLVMJitEngine::liveModuleCount() const {
+    std::lock_guard<std::mutex> lock(compileMutex_);
+    return liveModules_;
 }

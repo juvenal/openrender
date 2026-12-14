@@ -54,11 +54,13 @@
 #include "emitterRegistry.h"
 #include "hider.h"
 #include "libshader/closures/closureFrame.h"
+#include "libshader/lights/lightSeam.h"
 #include "hiderAbi.hpp"
 #include "hiderRegistry.h"
 #include "renderer.h"
 #include "rendererContext.h"
 #include "rendererFrame.h"
+#include "rendererLightFrame.h"
 #include "rendererProcedures.h"
 #include "rendererTransport.h"
 #include "transport/integratorRegistry.h"
@@ -130,6 +132,7 @@ void CRenderer::beginRenderer(CRendererContext *c, const char *ribFile, const ch
 
     // Init the light sources we use
     allLights = new CArray<CShaderInstance *>;
+    lightFrameBeginRenderer(); // spec 041: the frame mark is 0, nothing is active yet
 
     // Record the start overhead
     stats.rendererStartOverhead = osCPUTime() - startTime;
@@ -148,6 +151,9 @@ void CRenderer::beginRenderer(CRendererContext *c, const char *ribFile, const ch
 // Return Value			:	-
 // Comments				:
 void CRenderer::endRenderer() {
+    // The frame's light state, if a frame never ended: before the end-of-session check, which a counted reference kept past it would fail (spec 041)
+    lightFrameShutdown();
+
     // Ditch the allocated lights
     CShaderInstance **array = allLights->array;
     int size = allLights->numItems;
@@ -302,6 +308,9 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // Make a local copy of the options
     copyOptions(o);
+
+    // The lights active at WorldBegin and the attributes it begins with, for the frame's LightFrame (spec 041): released in endFrame() on every path
+    lightFrameBegin(a);
 
     // The emitter registry of the frame's area lights: before any world-block statement runs (spec 057)
     beginEmitterFrame(o);
@@ -897,6 +906,10 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 void CRenderer::endFrame() {
     int i;
 
+    // No context points at the frame's lights and the frame and the world attributes are released, before anything else goes (spec 041): a refused or aborted frame
+    // built none, and this is the one place every path passes
+    lightFrameEnd();
+
     // The test observer reads the emitter registry while the registry and its roots still exist (spec 057)
     notifyEmitterObserver();
 
@@ -1143,6 +1156,7 @@ void CRenderer::renderFrame() {
     // The frame's "static for shading" decision (spec 054): once, here on the main thread, after the world block is read and before any
     // render thread exists; uninstalled when the threads are joined
     installFrameShadingTime();
+    lightFrameBuild(openrender::shading::seamLightProvider()); // spec 041: the frame's lights (the one place the seam provider is asked), on the main thread, before the threads exist
     if (contexts != NULL) {
         for (int c = 0; c < numThreads; c++)
             if (contexts[c] != NULL)
@@ -1202,6 +1216,7 @@ void CRenderer::renderFrame() {
         }
     }
 
-    // No render thread is left to read the frame's shading times (spec 054)
+    // No render thread is left to read the frame's lights or its shading times (specs 041, 054)
+    lightFrameClearContexts();
     uninstallFrameShadingTime();
 }

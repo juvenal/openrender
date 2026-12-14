@@ -29,6 +29,8 @@
 #define SHADER_H
 
 #include <atomic>
+#include <string>
+#include <utility>
 #include <vector>
 #include "shaderBackend.h" // SInitRerun
 #include "common/containers.h"
@@ -139,10 +141,19 @@ class CShader : public CFileResource {
 
         int usedParameters;
 
+        // Spec 052 (E10): the named space ("shader", "world") a vector-valued parameter's default is written in, by parameter name. Filled by the
+        // .rslo loader from what it already parses and read only by the shading runtime library (OrRslsParameter.space); a .slo has none.
+        std::vector<std::pair<std::string, std::string>> parameterSpaces;
+
         // Spec 060 (US5): only the PARAMETER_TIME, PARAMETER_DTIME and PARAMETER_DPDTIME bits that come from the shader reading the
         // global `time`, `dtime` or `dPdtime` itself, never from a builtin's own row (shadow(), environment(), transmission() and
         // visibility() set the bits in usedParameters because their rays carry a time; a frame that only calls them is still).
         unsigned int timeGlobals;
+
+        // Spec 041 (FR-014, FR-021): true when the shader calls shadow(), visibility(), transmission() or environment() itself, which is how a light that traces its own
+        // shadow rays is told from one that does not (the classic adapter's visibility rule, contracts/visibility.md). Read, never written to the object: the .rslo loader sets it
+        // from the functions the code resolves, the .slo loader from the op_* functions the module declares. A separate field, not a SHADERFLAGS_* bit (`flags` is published).
+        bool lightVisibilityEvidence;
 
         unsigned int flags; // shadows of parent data (to support hcShaders)
         CShaderData *data;  // Additional data (owned by CShader)

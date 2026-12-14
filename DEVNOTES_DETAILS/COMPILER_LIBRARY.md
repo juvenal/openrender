@@ -145,6 +145,10 @@ Exit codes: 0 success; 1 usage error or a preprocessor fatal error; 2 a preproce
 error (the compile fails and no object is written); 3 a compile error or the RSL 2.0 refusal; 255 a compiler fatal
 error. A source with preprocessor errors and parse errors exits 2.
 
+## Compile, then run
+
+A program that wants to run the shader it just compiled in the same process links `libRSLShade` as well: compile to memory with this library, then load the object with `orRslsShaderLoadMemory`. The guide is `DEVNOTES_DETAILS/SHADING_LIBRARY.md` (RSLShade API 1.0.0).
+
 ## Tests
 
 `ctest -L rslcompile` (the characterisation of `oshader`'s output, the bytes of the 138 shaders in both formats, the

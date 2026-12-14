@@ -22,6 +22,7 @@
 
 #include <functional>
 
+#include "libshader/lights/lightService.h"       // CLightService (Shading; Hiders -> Shading is allowed): one per hider, installed on its context (spec 041)
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
 #include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
@@ -148,6 +149,7 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         CCellShader *cellShader = nullptr;
 
         CShadingContext context; // declared first: built before, destroyed after, the rest of the hider
+        openrender::shading::CLightService lightService{context}; // after the context: built with a reference to it, destroyed before it (spec 041)
 };
 
 #endif

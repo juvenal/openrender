@@ -507,6 +507,9 @@ add_contract_test_029(ShadingContract_OriginClassification test_shading_contract
 set_tests_properties(ShadingContract_OriginClassification PROPERTIES LABELS "shading_contract;camera_ray_type")
 add_contract_test_029(ShadingContract_PointSourceInterp test_shading_contract_point_source CASE Interp)
 add_contract_test_029(ShadingContract_PointSourceJit test_shading_contract_point_source JIT CASE Jit)
+# Spec 052, E9: a source that provides I, du and dv has them left alone (red first: a build failure until providedParameters exists)
+add_contract_test_029(ShadingContract_PointSourceProvidedInterp test_shading_contract_point_source CASE ProvidedInterp)
+add_contract_test_029(ShadingContract_PointSourceProvidedJit test_shading_contract_point_source JIT CASE ProvidedJit)
 # Spec 056: ENABLED from the start; their red evidence on the starting tree is a failing run, not a disabled entry
 add_contract_test_029(ShadingContract_VolumeSegmentsInterp test_shading_contract_volume_segments CASE Interp)
 add_contract_test_029(ShadingContract_VolumeSegmentsJit test_shading_contract_volume_segments JIT CASE Jit)
@@ -646,3 +649,15 @@ add_test(NAME CameraRayType_SourceScan_Fixture
     COMMAND ${CMAKE_COMMAND} -DFIXTURE=ON -DSCAN_DIR=${CMAKE_CURRENT_SOURCE_DIR}/camera_ray_type_fixture -P ${CMAKE_CURRENT_SOURCE_DIR}/check_camera_ray_type.cmake)
 set_tests_properties(CameraRayType_SourceScan CameraRayType_SourceScan_Fixture PROPERTIES TIMEOUT 120 LABELS "shading_contract;camera_ray_type")
 set_tests_properties(CameraRayType_SourceScan_Fixture PROPERTIES WILL_FAIL TRUE)
+
+# Spec 052 (T032, E1): ShadingServices_ThreadScope (red until CShadingContext::installThreadServices existed; registered unconditionally since the
+# engine-change phase). The program links the shading library and libRIBCommon only (it builds no attributes, no transform, no state-only source).
+if(OPENRENDER_SHADING_CONTRACT_TESTS)
+    add_executable(test_shading_services_thread_scope test_services_thread_scope.cpp)
+    target_compile_features(test_shading_services_thread_scope PRIVATE cxx_std_20)
+    target_compile_definitions(test_shading_services_thread_scope PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
+    target_include_directories(test_shading_services_thread_scope PRIVATE ${SHADING_CONTRACT_INCLUDES})
+    target_link_libraries(test_shading_services_thread_scope PRIVATE openrender_common_flags libshader_shading openrendercommon Threads::Threads)
+    add_test(NAME ShadingServices_ThreadScope COMMAND test_shading_services_thread_scope)
+    set_tests_properties(ShadingServices_ThreadScope PROPERTIES TIMEOUT 120 LABELS "shading_contract")
+endif()

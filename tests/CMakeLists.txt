@@ -110,7 +110,9 @@ add_subdirectory(unit/registry)         # spec 030: hider and integrator registr
 option(OPENRENDER_057_RED_TESTS "Spec 057: configure arealight tests that are red until their phase (none is behind this option now)" OFF)
 
 add_subdirectory(arealight)             # spec 057: area-light geometry (every test registered; nothing is behind OPENRENDER_057_RED_TESTS now)
+add_subdirectory(lights)                # spec 041: the light service (label light_service)
 add_subdirectory(rslcompile)            # spec 043: the shader compiler library (Phase 0: the oshader transcript guard and its captures)
+add_subdirectory(rslshade)              # spec 052: the shading runtime library (libRSLShade); after rslcompile: Shade_NoExitGrep reuses rslc_noexit_grep
 
 # Spec 035 (closure tree and BSDF): the same red-first convention. A new compiled test that cannot compile yet lives in its own executable
 # inside `if(OPENRENDER_035_RED_TESTS)` in tests/closures/CMakeLists.txt; the option is ON only in a red-evidence configure (and by
@@ -184,7 +186,7 @@ set_tests_properties(TestTmp_NoRawTmp PROPERTIES TIMEOUT 60 LABELS "tmp_leak_sca
 option(OPENRENDER_TMP_LEAK_TEST "Register TestTmp_NoLeak (GitHub #56): a nested ctest run with a private TMPDIR" OFF)
 if(OPENRENDER_TMP_LEAK_TEST)
     add_test(NAME TestTmp_NoLeak COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/support/check_no_tmp_leak.sh ${CMAKE_BINARY_DIR}
-             -L "shading_parity|libshader|image_input|texture_tile|csg|shading_system|rib_parse|photon_map|closures|networks")
+             -L "shading_parity|libshader|image_input|texture_tile|csg|shading_system|rib_parse|photon_map|closures|networks|light_service|rslshade")
     set_tests_properties(TestTmp_NoLeak PROPERTIES TIMEOUT 1800 LABELS "tmp_leak" RUN_SERIAL TRUE)
 endif()
 

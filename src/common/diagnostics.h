@@ -28,6 +28,8 @@
 #ifndef DIAGNOSTICS_H
 #define DIAGNOSTICS_H
 
+#include <cstddef>
+#include <cstdio>
 #include "global.h" // The global header file
 
 // Error codes for the error function (Used by sfError)
@@ -76,6 +78,16 @@ typedef enum {
     DIAGNOSTIC_SEVERE
 } EDiagnosticSeverity;
 
+// Text the engine prints itself, outside error()/warning()/info() (spec 052, E12): a shader's printf() and debug(), the JIT's own message, and the characters
+// the .rslo scanner does not match (flex's default rule). With no thread sink that takes it, each site writes where it always did, byte for byte; a library
+// that must write nothing to the process's streams installs a thread sink (installThreadDiagnosticSink) whose engineText() takes the text as a record.
+typedef enum {
+    ENGINE_TEXT_PRINTF,  // a shader's printf(): one formatted line per shaded point, a trailing newline included when the format has one (stdout)
+    ENGINE_TEXT_DEBUG,   // a shader's debug(): "Debug\n" (stderr)
+    ENGINE_TEXT_JIT,     // a message of the LLVM JIT that reaches llvm::errs() (stderr)
+    ENGINE_TEXT_SCANNER  // characters the .rslo scanner did not match (stdout)
+} EEngineText;
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CDiagnosticSink
 // Description			:	Where diagnostics go. Scene Interface installs one
@@ -89,6 +101,15 @@ class CDiagnosticSink {
 
         // message is the fully formatted text
         virtual void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) = 0;
+
+        // The engine's own text (EEngineText). Called only on the CALLING THREAD's sink, never on the process sink, so a renderer that installed a process sink
+        // prints exactly what it printed before. Return true when the text was taken; false (the default) leaves the site to write it where it always did.
+        virtual bool engineText(EEngineText kind, const char *text, size_t length) {
+            (void)kind;
+            (void)text;
+            (void)length;
+            return false;
+        }
 };
 
 // Installs sink process-wide (nullptr = the default rules) and returns the
@@ -104,6 +125,9 @@ CDiagnosticSink *installThreadDiagnosticSink(CDiagnosticSink *sink);
 // error -> stderr; warning -> stdout; info -> stdout only at INFO verbosity
 // or more.
 void diagnosticsPrintDefault(EDiagnosticSeverity severity, const char *message);
+
+// The engine's own text: the thread's sink when it takes it, else `fallback` (stdout or stderr) exactly as the sites wrote it. Never throws, never takes a lock.
+void engineText(EEngineText kind, const char *text, size_t length, FILE *fallback);
 
 void error(EErrorCode, const char *, ...);
 void warning(EErrorCode, const char *, ...);

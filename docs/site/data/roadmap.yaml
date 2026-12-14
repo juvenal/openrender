@@ -50,7 +50,7 @@ stats:
   - value: "12 → 0"
     text: "symbols the shading library borrows from the core at load time; it now links on its own"
   - value: "{merged} / {specs_total}"
-    text: "roadmap specs merged; shader networks (034) are the latest"
+    text: "roadmap specs merged; the light service (041) and the shading runtime library (052) are the latest"
   - value: "0"
     text: >-
       images changed by accident. Six specs changed images on purpose: 027, 039, 040, 056, 054's shading rate, and
@@ -75,7 +75,9 @@ now_text: >-
   defined the light globals in every light block and lets volume shaders gather light, and with #27 geometry no
   longer reaches the core at all. Spec 034 added shader networks: pattern nodes whose outputs feed the
   parameters of a surface or a Bxdf. Spec 058 types every camera hit at its source, and spec 060 gives
-  `shadow()` one traced form for every shader type. What remains is mostly the hiders' direct reads of the
+  `shadow()` one traced form for every shader type. Spec 041 added the light service, one interface that answers
+  for every kind of light what it gives a point and where it starts a path; nothing calls it until spec 042's
+  integrator. Spec 052 made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct reads of the
   renderer core.
 
 # The three choices. state: now (on master) or next.
@@ -242,6 +244,11 @@ merged:
     text: >-
       The photon map and the irradiance cache, and the files they write, are the same at any thread or process
       count.
+  - id: "041"
+    title: "Light service"
+    text: >-
+      One interface answers, for every kind of light, what it gives a point and where it starts a path, each
+      density with its measure. Nothing calls it until the direct integrator (042) does.
   - id: "043"
     title: "Compiler library"
     text: >-
@@ -252,6 +259,11 @@ merged:
     text: >-
       An optional OpenImageIO backend decodes, bakes and displays images from the first utility library; the legacy
       paths stay byte-identical and selectable.
+  - id: "052"
+    title: "Shading runtime library"
+    text: >-
+      `libRSLShade` runs compiled shaders for a program that is not a renderer, such as an editor preview, through
+      a versioned C API.
   - id: "054"
     title: "Shading rate"
     text: >-
@@ -291,14 +303,14 @@ road:
     id: "058 · 060"
     title: "Camera ray type · shadow()"
     text: "every camera hit typed at its source; one traced shadow() for every shader type (merged)"
-  - state: "now"
+  - state: "done"
     id: "041"
     title: "Light service"
-    text: "direct and emission sampling, three light kinds (being specified)"
-  - state: "milestone"
+    text: "direct and emission sampling for every kind of light (merged)"
+  - state: "now"
     id: "042"
     title: "Direct integrator: PBR"
-    text: "on reyes, zbuffer and raytrace"
+    text: "the milestone, on reyes, zbuffer and raytrace"
   - state: "next"
     id: "044–047 · 036"
     title: "RSL 2.0"
@@ -319,11 +331,10 @@ beside:
   - "**034** shader networks: pattern nodes wired into materials (merged)"
   - "**043** shader compiler as a versioned library, needed before RSL 2.0 (merged)"
   - "**048** OpenImageIO as an image backend, ahead of OSL (merged)"
+  - "**052** a public shading runtime library for editor previews (merged)"
 
 after:
   - "**051** run-time loading for every plug-in type, plus light, display and sample filters"
-  - >-
-    **052** a public shading runtime library for editor previews (being specified, beside 041)
   - "**055** native JIT lowering, the next performance step for compiled shaders"
   - "API and ABI reach MAJOR version 2 once the series ends"
 
@@ -380,9 +391,9 @@ risks:
     title: "A long, strictly ordered critical path"
     text: >-
       {stops_left} stops remain on the road to the path tracer, and each one depends on the stop before. A slip
-      early on, especially in 041, pushes back everything after it.
+      early on, especially in 042, pushes back everything after it.
     guard: >-
-      Two items in flight at once. The off-path specs (034, 043, 048, and now 052) fill idle capacity, and each spec
+      Two items in flight at once. The off-path specs (034, 043, 048 and 052) fill idle capacity, and each spec
       is a mergeable slice that delivers value alone.
   - level: "med"
     label: "Medium"

@@ -113,6 +113,14 @@ A trimmed surface emits only where the trim keeps it: every sample point is test
 
 Points, curves, implicit surfaces and DSO primitives cannot emit: they stay ordinary geometry, and the light reports once how many it skipped. A CSG leaf emits from the whole leaf, not only from its part of the solid, with a warning.
 
+## A bound light as the renderer's own interface sees it
+
+openRender has one internal interface, the light service, through which a renderer component asks any light what it gives a point, and where it would start a path. A light made by `AreaLightSource` is one of its kinds, and nothing about the way you write a scene changes: the service is not called by any hider today, so a render is exactly what it was. What the interface fixes is the meaning of the numbers a bound light gives, so that a future integrator reads them correctly:
+
+- **The geometry term is already in the light.** The value a bound light returns for a point is what its shader computes, which for the shipped `arealight` already holds the emitter's cosine and the 1/r² falloff. A consumer must not apply them a second time. For a rectangle, sphere or mesh light written in C++ (kinds that have no RIB statement) the value is the plain radiance instead, and the consumer applies the geometry itself.
+- **The density is by area.** A bound light is sampled uniformly by area over its emitters, so the density it reports is `1` over the total emitter area, in units of area, and not a density by direction.
+- **Emission.** When the light is asked where a path would start, the point is drawn by area on the emitters, as the photon pass draws it, and the direction is drawn uniformly over the hemisphere on the side of the emitter's normal. The power the draws add up to for the shipped shader is pi times `intensity` times the total area.
+
 ## Photons and motion
 
 A photon pass (`Hider "photon"`) emits each photon of a bound light from a point on its emitters, so caustic and global photon maps see the light's real shape.

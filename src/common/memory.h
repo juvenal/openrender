@@ -30,7 +30,9 @@
 #include "global.h"
 #include "os.h"
 
+#include <mutex>
 #include <string.h>
+#include <thread>
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CMemPage
@@ -126,15 +128,52 @@ typedef struct {
 //							process-wide instance.
 // Comments				:	constexpr-constructed, so a global CArena is
 //							constant-initialized (no static-init ordering).
+//							init() and tini() are reference counted (spec 052,
+//							E3): the first init() makes the pages, the last
+//							tini() frees them, and a tini() with no init()
+//							before it changes nothing. They take a counter
+//							lock of their own (never the arena lock below), so
+//							several threads may call them at once. The
+//							renderer, the RIB writer, the preview and the data
+//							viewer pair one init() with one tini() around a
+//							session, as before; the shading runtime library
+//							holds a count for the life of a session, which keeps
+//							the arena alive across a renderer session opened
+//							inside it.
 class CArena {
     public:
-        constexpr CArena() : top(nullptr) {}
+        constexpr CArena() : top(nullptr), holders(0) {}
 
         CMemPage *top; // The current page of the stack
 
-        void init() { memoryInit(top); }
-        void tini() { memoryTini(top); }
+        void init();
+        void tini();
+
+    private:
+        int holders; // The init() calls not yet matched by a tini(); guarded by the counter lock in memory.cpp
 };
+
+///////////////////////////////////////////////////////////////////////
+// The arena lock (spec 052, E3). The users of globalArena that run on a library's threads, with no renderer to serialise
+// them, take it: the .rslo parse (both passes allocate from the arena), the bind-time init of ShadingSystem::bind and Texturing's
+// synthesis of an unbaked image. Nothing is taken while holding it. One definer: libRIBCommon (the arena itself is one).
+// The renderer's own uses of the arena stay unlocked: its one render thread does them, or its threads serialise on their own
+// locks, as before.
+std::mutex &globalArenaMutex();
+
+// RAII over globalArenaMutex(): locks in the constructor, unlocks in the destructor. Not copyable. It is also the test seam
+// (null in production): while an observer is set, it is called with the lock held, with `acquired` true right after the mutex was
+// taken and false right before it is released, and the thread that did it.
+class CArenaLockGuard {
+    public:
+        CArenaLockGuard();
+        ~CArenaLockGuard();
+        CArenaLockGuard(const CArenaLockGuard &) = delete;
+        CArenaLockGuard &operator=(const CArenaLockGuard &) = delete;
+};
+
+// Install (or, with nullptr, remove) the observer of CArenaLockGuard. Tests only.
+void setArenaLockObserver(void (*observer)(bool acquired, std::thread::id thread));
 
 inline void *ralloc(int size, CArena &arena) { return ralloc(size, arena.top); }
 inline char *rstrdup(const char *string, CArena &arena) { return rstrdup(string, arena.top); }

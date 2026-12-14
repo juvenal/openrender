@@ -61,6 +61,19 @@ CDiagnosticSink *installThreadDiagnosticSink(CDiagnosticSink *sink) {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	engineText
+// Description			:	The engine's own text (spec 052, E12): to the thread's sink when it takes it, else exactly where the site wrote it before
+// Return Value			:
+// Comments				:	The process sink is never asked: the renderer prints what it printed.
+void engineText(EEngineText kind, const char *text, size_t length, FILE *fallback) {
+    if (threadSink != nullptr && threadSink->engineText(kind, text, length))
+        return;
+    fwrite(text, 1, length, fallback);
+    if (fallback == stderr)
+        fflush(stderr);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	diagnosticsPrintDefault
 // Description			:	RiErrorPrint's stream rules, implemented once
 // Return Value			:

@@ -31,9 +31,9 @@ namespace sstest {
             std::atomic<int> loads{0}, instantiates{0}, initialises{0}, executes{0};
             std::vector<std::string> events; // "load", "instantiate", "initialise", "getParameter(__category)", "setParameters"
             std::mutex lock;
-            int loadDelayMs = 0; // makes concurrent first requests overlap
+            std::atomic<int> loadDelayMs{0}; // makes concurrent first requests overlap (read by load() on any thread)
             // initialise(): the arena's top page, before and during the call (the facade must wrap the call in arenaBegin/End)
-            const char *arenaDuring = nullptr;
+            std::atomic<const char *> arenaDuring{nullptr}; // written by initialise() on whichever thread binds: atomic, so it is no race for a tool that watches
             void event(const std::string &e) {
                 std::lock_guard<std::mutex> guard(lock);
                 events.push_back(e);

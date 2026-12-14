@@ -1,0 +1,5 @@
+host: juvenal@172.16.32.138 (ubuntu-2404-desktop), tree openrender-041
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+base-tree.sha256: c5c1f23f6267848c04a596d6767ee99a0d50cfe0a4c69da1613da5a702c66c9d
+date: Fri Dec 11 2026 (re-recorded with tests/networks/shaders on the SHADERS list; the first record, 118 failures, is superseded)
+scenes: 1144 (1130 exit 0, 14 exit 255; the same 14 as macOS and as spec 058's baseline; every network-* scene exits 0)
