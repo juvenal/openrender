@@ -976,6 +976,8 @@ CSysConversionExpression::CSysConversionExpression(int t, const char *opcodeStr,
     this->opcode = opcodeStr;
     this->system = strdup(sysName);
     this->first = ft;
+    this->normalFrom = false;
+    this->normalFromTarget = "camera";
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1006,7 +1008,16 @@ void CSysConversionExpression::getCode(FILE *out, CVariable *dest) {
 
     lock(op1, first);
 
-    out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), system, op1);
+    if (normalFrom) {
+        // A normal in a named space is not transformed as a vector (GitHub #125): it takes the inverse transpose,
+        // the "to" matrix transposed, which ntransform's two-space form applies. The second space is "camera", the
+        // identity at bind time and while shading; "current" is the instance's own transform at bind time (a
+        // bind-time default would be transformed twice), so it is not used.
+        out_printf(out, "\tntransform\t(\"n=SSn\")  %s  %s  \"%s\"  %s \n", dest->codeName(), system, normalFromTarget, op1);
+    }
+    else {
+        out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), system, op1);
+    }
 
     release(op1);
 }
@@ -3053,7 +3064,12 @@ void getConversion(FILE *out, CVariable *dest, CExpression *first) {
 // Comments				:
 CExpression *getConversion(int type, const char *system, CExpression *first) {
     if (type & SLC_VECTOR) {
-        if (type & (SLC_VVECTOR | SLC_VNORMAL))
+        if (type & SLC_VNORMAL) {
+            CSysConversionExpression *e = new CSysConversionExpression(type, opcodeVectorFrom, system, getConversion(SLC_VECTOR | (type & SLC_SUB_TYPE_MASK) | (first->type & SLC_UNIFORM), first));
+            e->normalFrom = true;
+            return e;
+        }
+        else if (type & SLC_VVECTOR)
             return new CSysConversionExpression(type, opcodeVectorFrom, system, getConversion(SLC_VECTOR | (type & SLC_SUB_TYPE_MASK) | (first->type & SLC_UNIFORM), first));
         else if (type & SLC_VPOINT)
             return new CSysConversionExpression(type, opcodePointFrom, system, getConversion(SLC_VECTOR | (type & SLC_SUB_TYPE_MASK) | (first->type & SLC_UNIFORM), first));

@@ -3433,9 +3433,10 @@ static bool emitFunction(const IRFunction &irFn,
             // Layer G — vfrom: the vector "space" (...) constructor, named ->
             // current with the "from" matrix (the interpreter's VFROMEXPR).
             // GitHub #124: it used to call op_vtransform/op_ntransform, which
-            // go current -> named. The compiler emits vfrom for normals too
-            // (#125); nfrom is never emitted and has no interpreter opcode,
-            // so it is lowered the same way.
+            // go current -> named. The compiler no longer emits vfrom for
+            // normals (they are ntransform(space, "camera"), #125); nfrom is
+            // never emitted and has no interpreter opcode, so it is lowered
+            // the same way.
             // ================================================================
             else if (op == "vfrom" || op == "nfrom") {
                 if (!operandsOk(ins, 2, {}))

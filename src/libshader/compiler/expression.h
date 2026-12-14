@@ -233,6 +233,8 @@ class CSysConversionExpression : public CExpression {
         CExpression *first;
         const char *opcode;
         const char *system;
+        bool normalFrom;                  // a normal cast (GitHub #125): ntransform(system, normalFromTarget, first), not the vector opcode
+        const char *normalFromTarget;
 };
 
 ///////////////////////////////////////////////////////////////////////
