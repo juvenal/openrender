@@ -23,8 +23,8 @@
  * T051's ThreadSanitizer run with E2 removed as its red proof. Measured on the starting tree (macOS, Release): it IS red, every run
  * (9 of 9): a flex fatal error ("end of buffer missed"), a wrong parse ("syntax error" then a different description), a crash, and,
  * once, the .slo half's "a lookup ... gave a different answer". E5 is still verified by reading the code (no race detector covers the
- * JIT: the TSan tree forces it off) and E2's absence still gets its TSan run at T051. It is registered behind OPENRENDER_052_RED_TESTS
- * only to keep it with the others of the phase.
+ * JIT: the TSan tree forces it off) and E2's absence still gets its TSan run at T051. It is registered
+ * unconditionally, like the others of the phase.
  *
  *   argv[1] the directory of the compiled shipped shaders (build/shaders)
  */

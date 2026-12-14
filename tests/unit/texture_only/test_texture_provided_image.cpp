@@ -24,8 +24,8 @@
  * The shape the test relies on (T049 defines it in textureResolver.h): CProvidedImage { CImageInfo info; const void *pixels;
  * size_t rowStride; }, pixels in the source's native sample type, row-major, rowStride bytes per row.
  *
- * Red on the starting tree: provideImage and CProvidedImage do not exist (a build failure). Registered behind
- * OPENRENDER_052_RED_TESTS until T1 lands.
+ * Red on the starting tree: provideImage and CProvidedImage do not exist (a build failure). It was
+ * written first and seen red; it is registered unconditionally since T1 landed.
  *
  *   argv[1] tests/unit/image_input/fixtures
  *   argv[2] tests/unit/texture_tile/fixtures    (nonpot_rgb.png)

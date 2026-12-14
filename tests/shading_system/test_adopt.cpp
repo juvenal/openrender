@@ -15,8 +15,8 @@
  * before: one load per name, cached.
  *
  * The description is built here by hand over the "tst" test backend of test_backend.h; its payload counts its destruction.
- * Red on the starting tree: adopt does not exist (a build failure); the program is registered behind
- * OPENRENDER_052_RED_TESTS until E8 lands.
+ * Red on the starting tree: adopt does not exist (a build failure); it was written first and
+ * seen red, and is registered unconditionally since E8 landed.
  */
 #include "test_backend.h"
 

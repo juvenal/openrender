@@ -21,7 +21,7 @@
  *     compiler library's rule (spec 043). The measured figure is printed and recorded; the bound is never raised.
  *
  * Red on the starting tree: compileShaderFromBuffer, releaseModule, liveModuleCount, CSloModule and parseSloShaderBuffer
- * do not exist (a build failure). JIT builds only; registered behind OPENRENDER_052_RED_TESTS until E4 and E7 land.
+ * do not exist (a build failure). JIT builds only; seen red, and registered unconditionally since E4 and E7 landed.
  */
 #include <cstdio>
 #include <cstring>

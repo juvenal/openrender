@@ -28,8 +28,8 @@
  * released. The seam sees only the arena lock, so lock ORDER is not asserted here: it is the ThreadSanitizer run's job
  * (its deadlock detector reports an inversion), and this test is one of the programs that run covers.
  *
- * Red on the starting tree: there is no arena lock and no seam (a build failure). Registered behind
- * OPENRENDER_052_RED_TESTS until E3 lands.
+ * Red on the starting tree: there is no arena lock and no seam (a build failure). It was
+ * written first and seen red; it is registered unconditionally since E3 landed.
  *
  *   argv[1] the directory of the compiled shipped shaders (build/shaders), argv[2] tests/unit/image_input/fixtures
  */

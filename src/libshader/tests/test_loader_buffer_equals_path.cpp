@@ -25,7 +25,7 @@
  * that does not repeat on its own would make "equal" meaningless, and is reported.
  *
  * Red on the starting tree: parseShaderBuffer does not exist (a link failure) and neither does parseSloShaderBuffer
- * (a build failure); registered behind OPENRENDER_052_RED_TESTS until E6 and E7 land.
+ * (a build failure); seen red, and registered unconditionally since E6 and E7 landed.
  *
  *   argv[1] the directory of the compiled shipped shaders (build/shaders)
  */

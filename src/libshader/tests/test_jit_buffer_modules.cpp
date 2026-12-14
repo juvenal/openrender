@@ -29,8 +29,8 @@
  *   - release removes a module (liveModuleCount) and leaves the other running.
  *
  * Red on the starting tree: compileShaderFromBuffer, releaseModule, liveModuleCount, the module-keyed bindShadeops,
- * CSloModule and parseSloShaderBuffer do not exist (a build failure). JIT builds only; registered behind
- * OPENRENDER_052_RED_TESTS until E4 and E7 land.
+ * CSloModule and parseSloShaderBuffer do not exist (a build failure). JIT builds only; seen red, and
+ * registered unconditionally since E4 and E7 landed.
  *
  *   argv[1] the directory of the shadeop fixture module (tests/plugins/shadeop, the `probe_add` operand)
  */

@@ -20,7 +20,7 @@
 // Red on the starting tree, for a runtime reason (it compiles): init() is not counted, so "init twice, tini once"
 // leaves no arena. The threaded part is run only after the single-thread checks pass: on the starting tree an
 // uncounted init()/tini() from two threads is a double free, and the red run would then end in a crash instead of
-// a report. The test is behind OPENRENDER_052_RED_TESTS until E3 lands.
+// a report. The test was seen red and is registered unconditionally since E3.
 
 #include <atomic>
 #include <cstdio>

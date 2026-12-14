@@ -20,8 +20,8 @@
  * own services double, over a process default that is a third double. Every query is counted on the double that
  * answered it, so a lookup that reached the wrong double is a failure, not only a wrong pointer.
  *
- * Red on the starting tree: installThreadServices does not exist (a build failure), so the program is registered behind
- * OPENRENDER_052_RED_TESTS until E1 lands.
+ * Red on the starting tree: installThreadServices does not exist (a build failure); it was written first and
+ * seen red, and is registered unconditionally since E1 landed.
  */
 #include <atomic>
 #include <condition_variable>
