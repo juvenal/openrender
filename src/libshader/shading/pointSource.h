@@ -38,6 +38,12 @@ namespace openrender::shading {
             virtual const CSurface *surface() const = 0;          // opaque, for the observers' reports
             virtual unsigned int requestedParameters() const = 0; // PARAMETER_* the caller needs sampled
 
+            // Spec 052, E9: the incident vector and the parametric steps are the caller's when it says so. A mask of PARAMETER_I, PARAMETER_DU and
+            // PARAMETER_DV (each tested whole: `(mask & PARAMETER_DU) == PARAMETER_DU`) names the members of those three that the caller wrote into
+            // the context's varyings before shade() and that shade() then leaves alone: it computes I (P at ray depth 0) and, for a grid, du and dv
+            // (the footprint rule) only for the ones not named. The default, 0, is every hider: shade() computes them as it always did.
+            virtual unsigned int providedParameters() const { return 0; }
+
             // CSurface::sample(start, count, varying, locals, parameters): fills the varyings of points [start, start + count);
             // reads and may change `parameters`, as before the interface existed.
             virtual void sample(int start, int count, float **varying, float ***locals, unsigned int &parameters) const = 0;

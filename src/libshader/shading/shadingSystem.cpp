@@ -44,6 +44,20 @@ namespace openrender::shading {
         return attributeFormat != nullptr ? attributeFormat : (optionFormat != nullptr ? optionFormat : OPENRENDER_DEFAULT_FORMAT);
     }
 
+    bool ShadingSystem::adopt(CShader *desc) {
+        assert(desc != nullptr);
+
+        std::lock_guard<std::mutex> guard(cacheMutex);
+
+        CFileResource *present = nullptr;
+        if (cache->find(desc->name, present))
+            return false;
+
+        // Cached under the description's own name, as a loaded one is (find())
+        cache->insert(desc->name, desc);
+        return true;
+    }
+
     CShader *ShadingSystem::find(const ShaderRequest &request) {
         assert(request.name != nullptr);
 
@@ -123,10 +137,15 @@ namespace openrender::shading {
             host.registerLight(instance);
         }
 
-        // 7. the bind-time init, inside a region of the global arena
-        arenaBegin(globalArena);
-        desc->backend->initialise(*instance);
-        arenaEnd(globalArena);
+        // 7. the bind-time init, inside a region of the global arena, under the arena lock (spec 052, E3: with no renderer the
+        //    library's threads are the only ones that serialise the arena's users; the guard is declared before arenaBegin because
+        //    arenaBegin/arenaEnd are brace-matched macros)
+        {
+            CArenaLockGuard arenaLock;
+            arenaBegin(globalArena);
+            desc->backend->initialise(*instance);
+            arenaEnd(globalArena);
+        }
 
         // 8.
         return instance;

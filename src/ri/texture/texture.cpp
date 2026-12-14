@@ -30,6 +30,8 @@
 #include "imageInput.h"
 #include "common/memory.h"
 #include "ri_config.h"
+#include <atomic>
+
 #include "common/stats.h"
 #include "texmake.h"
 #include "textureInternal.h"
@@ -49,6 +51,20 @@
 #include <tiffio.h>
 #include <unistd.h> // getpid()
 #include <vector>
+
+// The texture counters are global (CStats) and are updated by every thread of every texture system, which several library sessions on
+// several threads own at once (spec 052, FR-026): relaxed atomic updates, the same values the plain updates gave. The block's own mutex
+// protects the block, not these.
+static inline int statsAdd(int &counter, int delta) {
+    return std::atomic_ref<int>(counter).fetch_add(delta, std::memory_order_relaxed);
+}
+
+static inline void statsRaiseTo(int &peak, int value) {
+    std::atomic_ref<int> p(peak);
+    int seen = p.load(std::memory_order_relaxed);
+    while (value > seen && !p.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
+    }
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CTexBlockThreadData
@@ -191,8 +207,8 @@ static inline void textureMemFlush(CTextureBlock *entry, TexturePerthread *pt, i
 #endif
 
         if (--cBlock->refCount == 0) {
-            stats.textureSize -= cBlock->size;
-            stats.textureMemory -= cBlock->size;
+            statsAdd(stats.textureSize, -cBlock->size);
+            statsAdd(stats.textureMemory, -cBlock->size);
 
             delete[] (unsigned char *)cBlock->data;
             cBlock->data = NULL;
@@ -216,12 +232,10 @@ static inline void textureMemFlush(CTextureBlock *entry, TexturePerthread *pt, i
 // Return Value			:	Pointer to the new texture
 // Comments				:
 static inline unsigned char *textureAllocateBlock(CTextureBlock *entry, TexturePerthread *pt) {
-    stats.textureSize += entry->size;
-    if (stats.peakTextureSize < stats.textureSize) {
-        stats.peakTextureSize = stats.textureSize;
-    }
-    stats.textureMemory += entry->size;
-    stats.transferredTextureData += entry->size;
+    const int size = statsAdd(stats.textureSize, entry->size) + entry->size;
+    statsRaiseTo(stats.peakTextureSize, size);
+    statsAdd(stats.textureMemory, entry->size);
+    statsAdd(stats.transferredTextureData, entry->size);
 
     pt->usedMemory += entry->size;
 
@@ -534,19 +548,10 @@ class CSynthesizedPyramid {
         int validHeight = 0;
 };
 
-///////////////////////////////////////////////////////////////////////
-// Function				:	synthesisMutex
-// Description			:	The process-wide lock the pyramid synthesis holds (spec 027, research R13):
-//							synthesis decodes into globalArena, which is shared by every thread, so two
-//							syntheses must not overlap whatever texture system asked for them. It holds no
-//							data and is a function-local static, so it needs no init or teardown and works
-//							with no texture system.
-// Return Value			:	The mutex
-// Comments				:
-static std::mutex &synthesisMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
+// The lock the pyramid synthesis holds is the arena lock, globalArenaMutex() (spec 052, E3; before it, a lock of this file's own, spec 027,
+// research R13): synthesis decodes into globalArena, which is shared by every thread, so two syntheses must not overlap whatever texture
+// system asked for them, and neither may a synthesis and another user of the arena (the .rslo parse and the bind-time init of Shading
+// take the same lock). It is taken through CArenaLockGuard in an explicit block around the arena region.
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	reduceSynthesizedPyramidLevel
@@ -711,17 +716,77 @@ static std::shared_ptr<CSynthesizedPyramid> buildSynthesizedPyramid(const char *
     // must be read only after that scope closes.
     bool readOk;
 
-    synthesisMutex().lock();
-    arenaBegin(globalArena);
+    {
+        CArenaLockGuard arenaLock; // released after arenaEnd below, at the end of this block
+        arenaBegin(globalArena);
 
-    int bytesPerSample = (info.bitsPerSample == 8) ? (int)sizeof(unsigned char) : (info.bitsPerSample == 16) ? (int)sizeof(unsigned short)
-                                                                                                              : (int)sizeof(float);
-    size_t decodeSize = (size_t)info.width * info.height * info.numChannels * bytesPerSample;
-    void *decodedData = ralloc(decodeSize, globalArena);
+        int bytesPerSample = (info.bitsPerSample == 8) ? (int)sizeof(unsigned char) : (info.bitsPerSample == 16) ? (int)sizeof(unsigned short)
+                                                                                                                  : (int)sizeof(float);
+        size_t decodeSize = (size_t)info.width * info.height * info.numChannels * bytesPerSample;
+        void *decodedData = ralloc(decodeSize, globalArena);
 
-    readOk = input->readImage(decodedData);
+        readOk = input->readImage(decodedData);
 
-    if (readOk) {
+        if (readOk) {
+            if (info.bitsPerSample == 8) {
+                buildSynthesizedPyramidTyped<unsigned char>(info, decodedData, pyramid.get());
+            }
+            else if (info.bitsPerSample == 16) {
+                buildSynthesizedPyramidTyped<unsigned short>(info, decodedData, pyramid.get());
+            }
+            else {
+                assert(info.bitsPerSample == 32);
+                buildSynthesizedPyramidTyped<float>(info, decodedData, pyramid.get());
+            }
+        }
+
+        arenaEnd(globalArena);
+    }
+
+    input->close();
+
+    if (!readOk) {
+        return std::shared_ptr<CSynthesizedPyramid>();
+    }
+
+    return pyramid;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	buildSynthesizedPyramidFromMemory
+// Description			:	The pyramid of buildSynthesizedPyramid(), built from an image a resolver provided in memory (spec 052, T1)
+// Return Value			:	The pyramid, or nullptr for an image that cannot be one (a size or sample type it does not know, a stride
+//							shorter than a row)
+// Comments				:	The provided pixels are copied, row by row at the provided stride, into an arena buffer, and from there the
+//							file route's body runs unchanged (the same size adjustment, 2 x 2 reductions and periodic wrap): the two
+//							routes differ only in where the arena buffer's bytes come from. The arena lock is taken in an explicit
+//							block around the arena region, as the file route takes it; the host's own callbacks ran before it.
+static std::shared_ptr<CSynthesizedPyramid> buildSynthesizedPyramidFromMemory(const CImageInfo &info, const void *pixels, size_t rowStride) {
+    if (pixels == NULL || info.width <= 0 || info.height <= 0 || info.numChannels <= 0 || (info.bitsPerSample != 8 && info.bitsPerSample != 16 && info.bitsPerSample != 32)) {
+        error(CODE_BADFILE, "A provided texture image has a size or sample type that cannot be used (%d x %d, %d channels, %d bits)\n", info.width, info.height, info.numChannels, info.bitsPerSample);
+        return std::shared_ptr<CSynthesizedPyramid>();
+    }
+
+    const size_t bytesPerSample = (size_t)info.bitsPerSample / 8;
+    const size_t tightRow = (size_t)info.width * info.numChannels * bytesPerSample;
+    if (rowStride < tightRow) {
+        error(CODE_BADFILE, "A provided texture image has a row stride of %zu bytes, shorter than its %zu byte rows\n", rowStride, tightRow);
+        return std::shared_ptr<CSynthesizedPyramid>();
+    }
+
+    std::shared_ptr<CSynthesizedPyramid> pyramid = std::make_shared<CSynthesizedPyramid>();
+    pyramid->numChannels = info.numChannels;
+    pyramid->bitsPerSample = info.bitsPerSample;
+    pyramid->isFloatFormat = info.isFloatFormat;
+
+    {
+        CArenaLockGuard arenaLock; // released after arenaEnd below, at the end of this block
+        arenaBegin(globalArena);
+
+        unsigned char *decodedData = (unsigned char *)ralloc(tightRow * (size_t)info.height, globalArena);
+        for (int y = 0; y < info.height; y++)
+            memcpy(decodedData + (size_t)y * tightRow, (const unsigned char *)pixels + (size_t)y * rowStride, tightRow);
+
         if (info.bitsPerSample == 8) {
             buildSynthesizedPyramidTyped<unsigned char>(info, decodedData, pyramid.get());
         }
@@ -729,18 +794,10 @@ static std::shared_ptr<CSynthesizedPyramid> buildSynthesizedPyramid(const char *
             buildSynthesizedPyramidTyped<unsigned short>(info, decodedData, pyramid.get());
         }
         else {
-            assert(info.bitsPerSample == 32);
             buildSynthesizedPyramidTyped<float>(info, decodedData, pyramid.get());
         }
-    }
 
-    arenaEnd(globalArena);
-    synthesisMutex().unlock();
-
-    input->close();
-
-    if (!readOk) {
-        return std::shared_ptr<CSynthesizedPyramid>();
+        arenaEnd(globalArena);
     }
 
     return pyramid;
@@ -865,7 +922,7 @@ static inline void textureLoadBlock(CTextureBlock *entry, CTileSource *source, i
     }
 
     // Update the state
-    stats.numTextureMisses++;
+    statsAdd(stats.numTextureMisses, 1);
 
     // Allocate space for the texture
     assert(entry->data == NULL);
@@ -946,8 +1003,8 @@ static inline void textureUnregisterBlock(CTextureBlock *cEntry) {
     // assert(cEntry->refCount == 0);//? bad idea?
 
     if (cEntry->data != NULL) {
-        stats.textureSize -= cEntry->size;
-        stats.textureMemory -= cEntry->size;
+        statsAdd(stats.textureSize, -cEntry->size);
+        statsAdd(stats.textureMemory, -cEntry->size);
         // how to deal with this??
         for (int i = 0; i < cEntry->cache->numThreads; ++i) {
             if (cEntry->threadData[i].data != NULL) {
@@ -2880,6 +2937,22 @@ static void writeTextureCacheEntry(const char *sourcePath, const std::string &fi
 // Comments				:
 CTexture *textureLoadTexture(const char *name, const CTextureFileResolver *resolver, CTextureCache *cache, bool diskCacheEnabled, const char *diskCacheDirectory, EImageBackend imageBackend) {
     char fn[OS_MAX_PATH_LENGTH];
+
+    // An image the resolver holds in memory (spec 052, T1) is built into the same pyramid a decoded file gives, with no file, no TIFF
+    // probe and no disk cache. The renderer's resolver provides none, so for it this is one virtual call that answers false.
+    if (resolver != NULL) {
+        CProvidedImage provided;
+        if (resolver->provideImage(name, provided)) {
+            std::shared_ptr<CSynthesizedPyramid> pyramid = buildSynthesizedPyramidFromMemory(provided.info, provided.pixels, provided.rowStride);
+            if (!pyramid)
+                return NULL;
+            if (pyramid->bitsPerSample == 8)
+                return readSynthesizedTexture<unsigned char>(name, pyramid, cache);
+            if (pyramid->bitsPerSample == 16)
+                return readSynthesizedTexture<unsigned short>(name, pyramid, cache);
+            return readSynthesizedTexture<float>(name, pyramid, cache);
+        }
+    }
 
     if (textureLocate(resolver, fn, name) == FALSE) {
         return NULL;

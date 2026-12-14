@@ -29,6 +29,7 @@
 #include "global.h"
 #include "os.h"
 #include "stats.h"
+#include <atomic>
 
 //	The initial zone size
 #define ZONE_INIT_SIZE 500000
@@ -42,13 +43,75 @@
 // The process-wide scratch arena
 CArena globalArena;
 
+///////////////////////////////////////////////////////////////////////
+// Function				:	arenaCounterMutex
+// Description			:	Guards the init()/tini() counts of every CArena. Its own lock, never the arena lock: a thread that holds
+//							globalArenaMutex() may create or release a count (a library session that is destroyed inside a callback)
+//							and a thread that holds only a count may take the arena lock.
+// Comments				:	function-local, so it exists whenever it is first asked for
+static std::mutex &arenaCounterMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Method				:	CArena::init
+// Description			:	The first call makes the arena; the later ones count
+// Comments				:
+void CArena::init() {
+    std::lock_guard<std::mutex> guard(arenaCounterMutex());
+    if (holders++ == 0)
+        memoryInit(top);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Method				:	CArena::tini
+// Description			:	The call that matches the first init() frees the arena; a call with no init() before it does nothing
+// Comments				:
+void CArena::tini() {
+    std::lock_guard<std::mutex> guard(arenaCounterMutex());
+    if (holders == 0)
+        return;
+    if (--holders == 0)
+        memoryTini(top);
+}
+
+///////////////////////////////////////////////////////////////////////
+// The arena lock and its seam (spec 052, E3)
+std::mutex &globalArenaMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+static std::atomic<void (*)(bool, std::thread::id)> &arenaLockObserver() {
+    static std::atomic<void (*)(bool, std::thread::id)> observer{nullptr};
+    return observer;
+}
+
+void setArenaLockObserver(void (*observer)(bool acquired, std::thread::id thread)) {
+    arenaLockObserver().store(observer);
+}
+
+CArenaLockGuard::CArenaLockGuard() {
+    globalArenaMutex().lock();
+    if (void (*observer)(bool, std::thread::id) = arenaLockObserver().load())
+        observer(true, std::this_thread::get_id());
+}
+
+CArenaLockGuard::~CArenaLockGuard() {
+    if (void (*observer)(bool, std::thread::id) = arenaLockObserver().load())
+        observer(false, std::this_thread::get_id());
+    globalArenaMutex().unlock();
+}
+
 // Some global variables
-static int allocatedZoneMemory = 0;
-static int freedZoneMemory = 0;
-static int allocatedPages = 0;
-static int freedPages = 0;
+// Atomic (relaxed): pages are made and freed on several threads at once, and, since spec 052, by several library sessions that share no lock
+static std::atomic<int> allocatedZoneMemory{0};
+static std::atomic<int> freedZoneMemory{0};
+static std::atomic<int> allocatedPages{0};
+static std::atomic<int> freedPages{0};
 static int memoryPageSize = ZONE_BASE_SIZE;
-static float lastPagingTime = 0;
+static std::atomic<float> lastPagingTime{0};
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	memoryInit
@@ -92,7 +155,7 @@ CMemPage *memoryNewPage(int size) {
         memoryPageSize		+=	ZONE_INCREMENT_SIZE;	// Increase the page size
     }
     */
-    lastPagingTime = time;
+    lastPagingTime.store(time, std::memory_order_relaxed);
 
     if (memoryPageSize > size) {
         size = memoryPageSize;
@@ -111,12 +174,17 @@ CMemPage *memoryNewPage(int size) {
     assert(isAligned64(newPage->base));
 
     // Stats update
-    allocatedPages++;
-    allocatedZoneMemory += size;
-    stats.zoneMemory += size;
-
-    if (stats.zoneMemory > stats.peakZoneMemory)
-        stats.peakZoneMemory = stats.zoneMemory;
+    allocatedPages.fetch_add(1, std::memory_order_relaxed);
+    allocatedZoneMemory.fetch_add(size, std::memory_order_relaxed);
+    {
+        // stats.zoneMemory and its peak are plain ints that every thread that makes a page updates (atomic_ref, relaxed: the same values as before)
+        std::atomic_ref<int> zone(stats.zoneMemory);
+        std::atomic_ref<int> peak(stats.peakZoneMemory);
+        const int now = zone.fetch_add(size, std::memory_order_relaxed) + size;
+        int seen = peak.load(std::memory_order_relaxed);
+        while (now > seen && !peak.compare_exchange_weak(seen, now, std::memory_order_relaxed)) {
+        }
+    }
 
     return newPage;
 }
@@ -128,9 +196,9 @@ CMemPage *memoryNewPage(int size) {
 // Comments				:
 void memoryDeletePage(CMemPage *cPage) {
     // Stats update
-    freedPages++;
-    freedZoneMemory += cPage->totalSize;
-    stats.zoneMemory -= cPage->totalSize;
+    freedPages.fetch_add(1, std::memory_order_relaxed);
+    freedZoneMemory.fetch_add(cPage->totalSize, std::memory_order_relaxed);
+    std::atomic_ref<int>(stats.zoneMemory).fetch_sub(cPage->totalSize, std::memory_order_relaxed);
 
     free_untyped(cPage->base);
     delete cPage;

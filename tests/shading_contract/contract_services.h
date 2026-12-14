@@ -7,7 +7,7 @@
  * proves the shading library runs with no renderer behind it.
  *
  * Answers:
- *   maxGridSize                      64
+ *   maxGridSize                      64 (maxGridSizeValue; spec 052's grid tests raise it)
  *   numGlobalVariables/globalVariable the 29 built-in globals, built with parseVariable() from the
  *                                    declarations CRenderer::initDeclarations() registers (copied as text;
  *                                    ShadingContract_DoubleGlobalsMatchRenderer keeps the copy honest)
@@ -34,6 +34,7 @@
 #define TESTS_SHADING_CONTRACT_CONTRACT_SERVICES_H
 
 #include <cstdint>
+#include <functional>
 #include <cstring>
 #include <map>
 #include <string>
@@ -187,6 +188,9 @@ class CContractServices final : public CRendererServices {
             setMessage(source, object, light, name, e);
         }
 
+        // Spec 052: answers a request itself (true) or leaves it to the table (false); default none, so every existing test is unchanged
+        std::function<bool(const openrender::shading::MatrixRequest &, openrender::shading::MatrixAnswer &)> matrixHook;
+
         SMatrixEntry &setMatrix(const char *name, ECoordinateSystem kind) {
             SMatrixEntry &e = matrices[name];
             e.kind = kind;
@@ -212,7 +216,8 @@ class CContractServices final : public CRendererServices {
         }
 
         // ---- CRendererServices: unchanged members ------------------------------------------------------
-        int maxGridSize() const override { return 64; }
+        int maxGridSizeValue = 64; // spec 052: a test that runs a 16 x 16 grid sets it before it builds its context
+        int maxGridSize() const override { return maxGridSizeValue; }
         int numGlobalVariables() const override {
             ++globalQueries;
             return (int)table.size();
@@ -258,9 +263,11 @@ class CContractServices final : public CRendererServices {
         void texture3dLookup(CTexture3d *, float *, const float *, const float *, float) override { calls.push_back("texture3dLookup"); }
         void texture3dStore(CTexture3d *, const float *, const float *, const float *, float) override { calls.push_back("texture3dStore"); }
 
+        // Spec 052: a test that wants texture() to work gives the double a system it made (default none: every existing test is unchanged)
+        CTextureSystem *textureSystemValue = nullptr;
         CTextureSystem *textureSystem() override {
             calls.push_back("textureSystem");
-            return nullptr;
+            return textureSystemValue;
         }
 
         // Get or create, as the header says: the same name always gets the same id, and an id is >= 1
@@ -286,8 +293,16 @@ class CContractServices final : public CRendererServices {
         }
         // The shader loader resolves every global a shader names (Ci, P, ...) through this lookup, so the double
         // answers it from its own table of the 29 built-in globals; any other name is not a variable.
+        // Spec 052: a test that wants the renderer's own declarations (their usage markers, the "st" variable) sets retrieveHook; the default, empty,
+        // is the table below and every existing test is unchanged.
+        std::function<CVariable *(const char *)> retrieveHook;
+        // Spec 052: true answers the "object" system (when the test registered it with setMatrix) even though no object is shaded, as the shading
+        // runtime library does for a batch with no object matrix; the default, false, is the NoObject answer every existing test expects.
+        bool objectIdentity = false;
         CVariable *retrieveVariable(const char *name) const override {
             calls.push_back("retrieveVariable");
+            if (retrieveHook)
+                return retrieveHook(name);
             for (const CVariable &v : table)
                 if (strcmp(v.name, name) == 0)
                     return const_cast<CVariable *>(&v);
@@ -363,11 +378,16 @@ class CContractServices final : public CRendererServices {
             using namespace openrender::shading;
             calls.push_back("getMatrix");
             MatrixAnswer a;
+            // Spec 052: a test that answers some names itself (the instances' own "shader" and "light" spaces) gives the double a hook; null: none
+            if (matrixHook && matrixHook(r, a)) {
+                matrixCalls.push_back({r.name, r.object.ptr, r.shader.ptr, r.light.ptr, r.time, a.status});
+                return a;
+            }
             if (!matrixUnavailable) {
                 auto it = matrices.find(r.name);
                 // NoObject is decided by the kind of the name, as the header and the renderer decide it; the name "object"
                 // (not in the table) keeps answering it, as before
-                if (!r.object && (strcmp(r.name, "object") == 0 || (it != matrices.end() && it->second.kind == COORDINATE_OBJECT))) {
+                if (!objectIdentity && !r.object && (strcmp(r.name, "object") == 0 || (it != matrices.end() && it->second.kind == COORDINATE_OBJECT))) {
                     a.status = EQueryStatus::NoObject;
                     a.kind = COORDINATE_OBJECT;
                 }

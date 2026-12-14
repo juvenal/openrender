@@ -49,6 +49,12 @@ namespace openrender::shading {
             // The RIB's parameters are set by the caller afterwards.
             CShaderInstance *bind(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host);
 
+            // Insert a description a caller loaded itself (spec 052, E8: the shading runtime library loads from bytes, with its own loader),
+            // under its own name. Refused (false, desc untouched and still the caller's) when the name is present: the first description
+            // of a name wins, as for a loaded one (#167). After a true the system owns desc, as it owns a loaded one: find() and bind() answer it
+            // with no backend load(), and the system's destruction frees it. The renderer never calls it.
+            bool adopt(CShader *desc);
+
             // The attribute, else the option, else OPENRENDER_DEFAULT_FORMAT
             static const char *resolvePreference(const char *attributeFormat, const char *optionFormat);
 

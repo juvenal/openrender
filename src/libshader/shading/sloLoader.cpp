@@ -142,11 +142,9 @@ static void parseSloStringDefaults(const std::string &text, char **slots, int nu
     }
 }
 
-CShader *parseSloShader(const char *shaderName, const char *sloPath) {
-    SLOShaderInfo info;
-    if (!CLLVMJitEngine::extractMetadataFromFile(sloPath, info) || !info.valid())
-        return nullptr; // no embedded metadata → fall back to .rslo
-
+// Turns the metadata a module carries into the description the engine runs (spec 033; spec 052, E7: the one place both entries use, so a
+// field a later spec adds at load lands once). The payload's entry points are filled by the caller.
+static CShader *makeSloDescription(const char *shaderName, const SLOShaderInfo &info) {
     // Construct with the logical shader name, matching parseShader()'s own `new CShader(shaderName)` (rslo.y) for the .rslo path --
     // NOT the full .slo file path. CFileResource::name backs CShader::getName(), which is the return value of RSL's shadername()
     // builtin; it must be the logical name ("wood", not "/path/to/wood.slo"). It is also the key the shading system caches the
@@ -154,8 +152,8 @@ CShader *parseSloShader(const char *shaderName, const char *sloPath) {
     //
     // GitHub issue #3 (spec 017-jit-builtin-function-coverage, US5): this used to construct `new CShader(sloPath)` instead, so
     // shadername()'s no-arg overload returned the .slo file's full path under --jit instead of the shader's logical name --
-    // silently wrong, no error. Nothing else in this function (or its caller) reads `sh->name` expecting a path -- the
-    // JIT-compile call just below already takes `sloPath` as its own explicit argument.
+    // silently wrong, no error. Nothing else in this function (or its callers) reads `sh->name` expecting a path -- the
+    // JIT-compile call of parseSloShader takes `sloPath` as its own explicit argument.
     CShader *sh = new CShader(shaderName);
     sh->type = sloShaderType(info.typeName);
 
@@ -296,6 +294,17 @@ CShader *parseSloShader(const char *shaderName, const char *sloPath) {
 
     sh->analyse(payload->numGlobals); // populates flags / CLightShaderData for light shaders
 
+    return sh;
+}
+
+CShader *parseSloShader(const char *shaderName, const char *sloPath) {
+    SLOShaderInfo info;
+    if (!CLLVMJitEngine::extractMetadataFromFile(sloPath, info) || !info.valid())
+        return nullptr; // no embedded metadata → fall back to .rslo
+
+    CShader *sh = makeSloDescription(shaderName, info);
+    CSloPayload *payload = static_cast<CSloPayload *>(sh->payload);
+
     // Eagerly compile the JIT so that jitInitEntry is available when init() is
     // called at shader-bind time (before the first prepare() is ever called).
     {
@@ -327,6 +336,52 @@ CShader *parseSloShader(const char *shaderName, const char *sloPath) {
         }
     }
 
+    return sh;
+}
+
+// Load a CShader from the bytes of an .slo (spec 052, E7). The module the bytes were compiled into is the caller's: release it with
+// CLLVMJitEngine::releaseModule() after the last use of the description. Every refusal is reported through error() and returns nullptr
+// (this entry is for a library that has no log: nothing here goes to log_*).
+CShader *parseSloShaderBuffer(const char *logicalName, const void *bytes, size_t length, CSloModule **module) {
+    if (module == nullptr) {
+        error(CODE_BUG, "parseSloShaderBuffer(\"%s\"): no place to return the module to\n", logicalName != nullptr ? logicalName : "");
+        return nullptr;
+    }
+    *module = nullptr;
+    if (logicalName == nullptr || logicalName[0] == '\0') {
+        error(CODE_BADFILE, "Cannot load a JIT shader from memory: it has no name\n");
+        return nullptr;
+    }
+
+    CLLVMJitEngine &jit = CLLVMJitEngine::getInstance();
+    CSloModule *m = jit.compileShaderFromBuffer(logicalName, bytes, length);
+    if (m == nullptr)
+        return nullptr; // compileShaderFromBuffer said why
+
+    if (!m->info.valid()) {
+        error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (from memory): it carries no embedded metadata. Recompile it with `oshader --jit`.\n", logicalName);
+        jit.releaseModule(m);
+        return nullptr;
+    }
+
+    // The DSO operands the module calls, bound under the services of the calling thread (E1), as parseSloShader binds them on every load
+    std::string failedName, failedPrototype;
+    const int failed = jit.bindShadeops(
+        *m, [](const std::string &name, const std::string &prototype) -> void * { return libshader::lookupDSO(name.c_str(), prototype.c_str()); },
+        &failedName, &failedPrototype);
+    if (failed >= 0) {
+        error(CODE_BADFILE, "Error in shader \"%s\" (\"Failed to locate DSO function %s (%s)\") (v%d.%d.%d, .slo format %d.%d.%d)\n", logicalName,
+              failedName.c_str(), failedPrototype.c_str(), VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR,
+              SLO_FORMAT_PATCH);
+        jit.releaseModule(m);
+        return nullptr;
+    }
+
+    CShader *sh = makeSloDescription(logicalName, m->info);
+    CSloPayload *payload = static_cast<CSloPayload *>(sh->payload);
+    payload->jitEntry = m->entry;
+    payload->jitInitEntry = m->initEntry;
+    *module = m;
     return sh;
 }
 #endif // OPENRENDER_HAVE_LLVM

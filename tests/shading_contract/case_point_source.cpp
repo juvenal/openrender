@@ -111,7 +111,137 @@ namespace {
         }
     }
 
+    // A flat patch facing the camera that states which of I, du and dv it provides (spec 052, E9: IPointSource::providedParameters)
+    class CProvidingSource final : public IPointSource {
+        public:
+            CProvidingSource(const CAttributes *a, unsigned int provided) : attrs(a), provides(provided) {}
+            const CAttributes *attributes() const override { return attrs; }
+            uint64_t stableId() const override { return 7; }
+            const CSurface *surface() const override { return nullptr; }
+            unsigned int requestedParameters() const override { return PARAMETER_DERIVATIVE | PARAMETER_P | PARAMETER_N; }
+            unsigned int providedParameters() const override { return provides; }
+            void sample(int start, int count, float **varying, float ***, unsigned int &) const override {
+                for (int i = start; i < start + count; i++) {
+                    const float u = varying[VARIABLE_U][i];
+                    const float v = varying[VARIABLE_V][i];
+                    initv(varying[VARIABLE_P] + 3 * i, u, v, 1);
+                    initv(varying[VARIABLE_PS] + 3 * i, u, v, 1);
+                    initv(varying[VARIABLE_DPDU] + 3 * i, 1, 0, 0);
+                    initv(varying[VARIABLE_DPDV] + 3 * i, 0, 1, 0);
+                    initv(varying[VARIABLE_NG] + 3 * i, 0, 0, 1);
+                    initv(varying[VARIABLE_N] + 3 * i, 0, 0, 1);
+                }
+            }
+            void interpolate(int, float **, float ***) const override {}
+
+        private:
+            const CAttributes *attrs;
+            unsigned int provides;
+    };
+
+    // The values a caller that provides I, du and dv writes before shade(): not what the engine would compute
+    void presetProvided(CShadingState *ss, int n) {
+        for (int i = 0; i < n; i++) {
+            ss->varying[VARIABLE_U][i] = 0.1f * (i + 1);
+            ss->varying[VARIABLE_V][i] = 0.05f * (i + 1);
+            ss->varying[VARIABLE_TIME][i] = 0;
+            initv(ss->varying[VARIABLE_I] + 3 * i, 0.3f + 0.01f * i, 0.4f, 0.5f);
+            ss->varying[VARIABLE_DU][i] = 0.123f + 0.001f * i;
+            ss->varying[VARIABLE_DV][i] = 0.456f + 0.001f * i;
+        }
+    }
+
+    bool keptI(CShadingState *ss, int n) {
+        for (int i = 0; i < n; i++) {
+            const float *I = ss->varying[VARIABLE_I] + 3 * i;
+            if (I[0] != 0.3f + 0.01f * i || I[1] != 0.4f || I[2] != 0.5f)
+                return false;
+        }
+        return true;
+    }
+    bool keptDu(CShadingState *ss, int n) {
+        for (int i = 0; i < n; i++)
+            if (ss->varying[VARIABLE_DU][i] != 0.123f + 0.001f * i)
+                return false;
+        return true;
+    }
+    bool keptDv(CShadingState *ss, int n) {
+        for (int i = 0; i < n; i++)
+            if (ss->varying[VARIABLE_DV][i] != 0.456f + 0.001f * i)
+                return false;
+        return true;
+    }
+
 } // namespace
+
+// E9 (spec 052): a source that provides I, du and dv has them left alone by shade(); one that does not (the default) has them computed as before.
+// Red on the starting tree: a build failure (IPointSource has no providedParameters).
+int casePointSourceProvided(bool jit) {
+    CContractServices svc;
+    CRecordingSink sink;
+    CDiagnosticSink *previous = installDiagnosticSink(&sink);
+    {
+        CHarness h(svc, 8);
+        CShadingContext &ctx = *h.context;
+        CShadingState *ss = ctx.currentShadingState;
+        CProgrammableShaderInstance *surface = h.load("cm_standalone", jit);
+        CT_EXPECT(surface != nullptr);
+        if (surface == nullptr)
+            return contract_test::finish();
+        h.attributes->bindSurface(ShaderGroupRef::retain(surface));
+
+        auto shadeBatch = [&](BatchShape shape, unsigned int provided) {
+            const int gu = 3, gv = 2, n = shape == BatchShape::Grid ? gu * gv : 4;
+            presetProvided(ss, n);
+            CProvidingSource source(h.attributes, provided);
+            ShaderGlobals g;
+            g.numPoints = n;
+            g.shape = shape;
+            g.gridU = shape == BatchShape::Grid ? gu : n;
+            g.gridV = shape == BatchShape::Grid ? gv : 1;
+            g.rayType = RayType::Camera;
+            g.hitMode = HitMode::Shade;
+            g.pass = ShadingPass::Full;
+            ctx.shade(g, source);
+            expectSurfaceColour(ss, n);
+            return n;
+        };
+
+        for (BatchShape shape : {BatchShape::Grid, BatchShape::PointSet}) {
+            const char *name = shape == BatchShape::Grid ? "grid" : "point set";
+            printf("  %s, %s\n", name, jit ? "slo" : "rslo");
+            const bool grid = shape == BatchShape::Grid;
+            // nothing provided (the default): I = P at ray depth 0; on a grid also du and dv are the engine's
+            int n = shadeBatch(shape, 0);
+            CT_EXPECT(!keptI(ss, n));
+            if (grid) {
+                CT_EXPECT(!keptDu(ss, n));
+                CT_EXPECT(!keptDv(ss, n));
+            }
+            // everything provided: left alone
+            n = shadeBatch(shape, PARAMETER_I | PARAMETER_DU | PARAMETER_DV);
+            CT_EXPECT(keptI(ss, n));
+            CT_EXPECT(keptDu(ss, n));
+            CT_EXPECT(keptDv(ss, n));
+            // each alone
+            n = shadeBatch(shape, PARAMETER_I);
+            CT_EXPECT(keptI(ss, n));
+            if (grid) {
+                CT_EXPECT(!keptDu(ss, n));
+                CT_EXPECT(!keptDv(ss, n));
+            }
+            if (grid) {
+                n = shadeBatch(shape, PARAMETER_DU);
+                CT_EXPECT(!keptI(ss, n) && keptDu(ss, n) && !keptDv(ss, n));
+                n = shadeBatch(shape, PARAMETER_DV);
+                CT_EXPECT(!keptI(ss, n) && !keptDu(ss, n) && keptDv(ss, n));
+            }
+        }
+    }
+    CT_EXPECT(sink.count(CODE_NOTSTARTED, DIAGNOSTIC_WARNING) == 0);
+    installDiagnosticSink(previous);
+    return contract_test::finish();
+}
 
 int casePointSource(bool jit) {
     CContractServices svc;

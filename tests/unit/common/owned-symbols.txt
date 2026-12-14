@@ -48,3 +48,11 @@ RGBE_WritePixels
 RGBE_ReadPixels
 RGBE_WritePixels_RLE
 RGBE_ReadPixels_RLE
+
+# --- Spec 052 (E3): the arena lock and the counted init/tini. One definer, libRIBCommon (gotcha 22). setArenaLockObserver is not listed:
+#     its mangled name holds std::thread::id, which libc++ and libstdc++ spell differently. ---
+_Z16globalArenaMutexv                           # globalArenaMutex()
+_ZN6CArena4initEv                               # CArena::init()
+_ZN6CArena4tiniEv                               # CArena::tini()
+_ZN15CArenaLockGuardC2Ev                        # CArenaLockGuard::CArenaLockGuard()
+_ZN15CArenaLockGuardD2Ev                        # CArenaLockGuard::~CArenaLockGuard()

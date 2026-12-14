@@ -88,3 +88,14 @@ if(OPENRENDER_TEXTURE_ONLY_TESTS)
         TIMEOUT 60
         LABELS "texture_only;unit")
 endif()
+
+# Spec 052 (T040, change T1): TextureSystem_ProvidedImage (red until CTextureFileResolver::provideImage and CProvidedImage existed).
+if(OPENRENDER_TEXTURE_ONLY_TESTS)
+    add_executable(test_texture_provided_image test_texture_provided_image.cpp)
+    target_link_libraries(test_texture_provided_image PRIVATE texturing_only_sources)
+    add_test(NAME TextureSystem_ProvidedImage
+        COMMAND test_texture_provided_image
+            ${CMAKE_SOURCE_DIR}/tests/unit/image_input/fixtures
+            ${CMAKE_SOURCE_DIR}/tests/unit/texture_tile/fixtures)
+    set_tests_properties(TextureSystem_ProvidedImage PROPERTIES TIMEOUT 120 LABELS "texture_only;unit")
+endif()

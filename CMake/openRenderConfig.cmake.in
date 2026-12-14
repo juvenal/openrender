@@ -15,6 +15,14 @@
 #                                 never linked into a program together with RSLRuntime
 #     openRender::RSLCompile      RSL compiler library (spec 043; formerly shader_compiler,
 #                                 kept as an alias for one release)
+#     openRender::RSLShade        shading runtime library (spec 052): a C API over the shading
+#                                 engine for a program that is not a renderer, RSLShade.h and
+#                                 RSLShade.hpp; link it with RSLCompile to compile and run a
+#                                 shader. It loads RSLRuntime and RIBCommon itself (they are
+#                                 not needed on the link line), adds no find_dependency (its
+#                                 image libraries are private), and must be used with every
+#                                 session destroyed before RiBegin when a renderer is in the
+#                                 same process.
 #     openRender::RIBShadeop      shader DSO operands (spec 037): scanning, the
 #                                 version check, the declaration parser and the
 #                                 per-thread state of shadeop modules; the

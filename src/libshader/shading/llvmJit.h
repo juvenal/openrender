@@ -34,6 +34,7 @@ namespace llvm {
     class LLVMContext;
     class Module;
     namespace orc {
+        class JITDylib;
         class LLJIT;
     }
 } // namespace llvm
@@ -46,6 +47,21 @@ namespace llvm {
  * @param tags Pointer to the activity tags array.
  */
 typedef void (*TShaderJitEntry)(int numVertices, void ***stuff, int *tags);
+
+/**
+ * @brief A shader module compiled from a buffer (spec 052, E4): it owns its JITDylib, so loading the same logical name again, with
+ *        other bytes or for another session, makes another module and touches no name-keyed record of the engine; releaseModule()
+ *        removes the dylib and with it the code. Made by CLLVMJitEngine::compileShaderFromBuffer.
+ */
+struct CSloModule {
+        std::string logicalName;                  // the name the caller loaded it under (the name of the shader's entry in its module)
+        llvm::orc::JITDylib *dylib = nullptr;     // the module's own dylib
+        TShaderJitEntry entry = nullptr;          // the shader's main entry
+        TShaderJitEntry initEntry = nullptr;      // the init section's entry, nullptr when the shader has none
+        std::vector<std::pair<std::string, std::string>> shadeopSlots; // the DSO operands it calls: name and prototype per slot
+        void **shadeopArray = nullptr;            // its own slot array, one pointer per slot (bound by bindShadeops)
+        SLOShaderInfo info;                       // the metadata the module carries (valid() says whether it carried any)
+};
 
 /**
  * @brief CLLVMJitEngine manages the LLVM JIT infrastructure in the renderer.
@@ -83,6 +99,37 @@ class CLLVMJitEngine {
          * @return true if the metadata was found and parsed, false otherwise.
          */
         static bool extractMetadataFromFile(const std::string &filename, SLOShaderInfo &info);
+
+        /**
+         * @brief Compiles a shader from the bytes of an .slo file (spec 052, E4), into a JITDylib of its own.
+         *
+         * The bitcode is parsed once from the buffer, its format record checked as compileShader() checks it, and the module added to
+         * a new dylib (with the process-symbol generator, so the runtime's op_* and rsl_* entries resolve). The main entry, the
+         * init entry and the slot array are looked up in that dylib. No name-keyed cache of the engine is read or written, so the
+         * same logical name loaded twice, with the same or other bytes, gives two modules. Every refusal is reported through error()
+         * and returns nullptr; the library is never called from here. Release the module with releaseModule().
+         *
+         * @param logicalName The shader's name (the name of its entry function in the module).
+         * @return The module, or nullptr.
+         */
+        CSloModule *compileShaderFromBuffer(const std::string &logicalName, const void *bytes, size_t length);
+
+        /**
+         * @brief Removes a buffer module's dylib (ExecutionSession::removeJITDylib) and frees the module. nullptr is ignored.
+         */
+        void releaseModule(CSloModule *module);
+
+        /**
+         * @brief The buffer modules compiled and not yet released (the one observable of "a released module's code is gone").
+         */
+        size_t liveModuleCount() const;
+
+        /**
+         * @brief Binds the DSO operands of a buffer module: as bindShadeops(name, ...) for its own slot list and its own slot array.
+         */
+        int bindShadeops(CSloModule &module,
+                         const std::function<void *(const std::string &name, const std::string &prototype)> &resolve,
+                         std::string *failedName = nullptr, std::string *failedPrototype = nullptr);
 
         /**
          * @brief Look up an already-compiled init entry for the given shader name.
@@ -125,7 +172,11 @@ class CLLVMJitEngine {
 
     private:
         std::unique_ptr<llvm::orc::LLJIT> jit;
-        std::mutex compileMutex_;
+        // Guards every map below and the module count. mutable: getCachedMetadata() is const and, with several sessions, runs while another
+        // thread compiles (spec 052, E5)
+        mutable std::mutex compileMutex_;
+        size_t liveModules_ = 0;     // the buffer modules not yet released
+        unsigned long moduleSerial_ = 0; // makes the name of each buffer module's dylib unique
         std::unordered_map<std::string, TShaderJitEntry> cache_;
         std::unordered_map<std::string, TShaderJitEntry> initCache_;
         std::unordered_map<std::string, SLOShaderInfo> metaCache_;

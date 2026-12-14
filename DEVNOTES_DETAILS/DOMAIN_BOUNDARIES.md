@@ -227,6 +227,7 @@ request. Run `ctest -L architecture` locally before review.
     notice because its include-list parse read nothing. Spec 033 fixed the parse and filters those two directories out of the shading
     directory's include path (`src/libshader/shading/CMakeLists.txt`); see `specs/033-shading-system-backends/validation.md` section 4, F-7.)
   - `libRIBImageIO` is the first utility library built as its own target (spec 048).
+  - DB-023 and `libRSLShade` (spec 052): a second Shading target. It compiles the Graphics State sources and the Texturing sources it needs privately, into its own objects with hidden visibility (`libRSLShade_state_obj`, `libRSLShade_texture_obj`), and exports only the `orRsls*` functions, so it adds no include or link edge that the allowed-dependency table forbids; `libRIBRender` and `libRSLRuntime` are not re-packaged. DB-024 is unchanged and no entry moves to Resolved.
 - **Size**: not a dependency edge; tracked by review and by the architecture check.
 - **Direction**: per-domain include visibility first, then per-domain OBJECT targets as each layer
   lands.

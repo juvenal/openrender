@@ -1,0 +1,9 @@
+# Linux version script of libRSLShade (spec 052, FR-034): the same list as exports.txt. Hidden visibility and --exclude-libs hide the library's
+# own code and the static archives it links, but libstdc++ marks its templates visible, so the weak std:: instantiations the facade uses would
+# still be exported; only the C API is global here, everything else is local (Shade_SymbolTable).
+{
+    global:
+        orRsls*;
+    local:
+        *;
+};

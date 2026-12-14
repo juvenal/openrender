@@ -13,10 +13,14 @@ int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "";
     if (strcmp(which, "Interp") == 0)
         return casePointSource(false);
+    if (strcmp(which, "ProvidedInterp") == 0)
+        return casePointSourceProvided(false);
 #ifdef SHADING_CONTRACT_HAVE_JIT
     if (strcmp(which, "Jit") == 0)
         return casePointSource(true);
+    if (strcmp(which, "ProvidedJit") == 0)
+        return casePointSourceProvided(true);
 #endif
-    fprintf(stderr, "usage: %s Interp|Jit\n", argv[0]);
+    fprintf(stderr, "usage: %s Interp|Jit|ProvidedInterp|ProvidedJit\n", argv[0]);
     return 2;
 }

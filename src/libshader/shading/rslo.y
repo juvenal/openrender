@@ -52,6 +52,8 @@ typedef enum {
 #undef DEFLINKFUNC
 
 #include <math.h>
+#include <mutex>
+#include <stdio.h>
 #include <string.h>
 
 #include "common/global.h"
@@ -227,6 +229,8 @@ static	TRSLObjectFunction		functions[]	=	{
 
 		TShaderData						currentData;
 		std::vector<char>				currentStringSlots;		// Per variable: is it a string (becomes the payload's stringSlot)
+		std::vector<std::pair<std::string,std::string>>	currentSpaces;	// Spec 052 (E10): parameter name -> the named space its default is written in (becomes CShader::parameterSpaces)
+		std::string						pendingSpace;			// The space of the vector default being read (the next parameter takes it)
 
 									///////////////////////////////////////////////////////////////////////
 									// Function				:	numComponents
@@ -346,6 +350,10 @@ static	TRSLObjectFunction		functions[]	=	{
 													newVariable->accessor		=	currentData.accessorType;
 													newVariable->next			=	NULL;
 													cVariable->variable			=	newVariable;
+													if (!pendingSpace.empty()) {
+														currentSpaces.emplace_back(name,pendingSpace);
+														pendingSpace.clear();
+													}
 
 													// Is this a global variable ?
 													gVariable					=	libshader::lookupVariable(name);
@@ -845,6 +853,7 @@ rsloVectorIn:		SCRL_EQUAL
 				SCRL_TEXT_VALUE
 				SCRL_FLOAT_VALUE
 				{
+					if (currentData.passNumber == 2)	pendingSpace	=	$2;
 					$$[0]	=	$3;
 					$$[1]	=	$3;
 					$$[2]	=	$3;
@@ -858,6 +867,7 @@ rsloVectorIn:		SCRL_EQUAL
 				SCRL_FLOAT_VALUE
 				SCRL_CLOSE_SQR_PARANTHESIS
 				{
+					if (currentData.passNumber == 2)	pendingSpace	=	$2;
 					$$[0]	=	$4;
 					$$[1]	=	$5;
 					$$[2]	=	$6;
@@ -2158,18 +2168,32 @@ void	rsloerror(const char *s) {
 
 
 ///////////////////////////////////////////////////////////////////////
-// Function				:	parseShader
-// Description			:	Parse a shader
-// Return Value			:	Parsed shader if successful
+// Function				:	rsloParseMutex
+// Description			:	The parse lock (spec 052, E2). The parser's state is process-wide (flex and bison globals, currentData, the string
+//							slots), so two threads that load a shader at the same time corrupt each other. The renderer never does it
+//							(its one ShadingSystem serialises loads under its cache lock); the shading runtime library, with several
+//							sessions, does. The lock order is the cache lock of ShadingSystem, then this lock, then the arena lock
+//							(CArenaLockGuard).
+// Return Value			:	The mutex
 // Comments				:
-CShader	*parseShader(const char *shaderName,const char *name) {
+static std::mutex	&rsloParseMutex() {
+	static std::mutex	mutex;
+	return mutex;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShaderStream
+// Description			:	Parse a shader from an open stream (spec 052, E6: the one body of both entries)
+// Return Value			:	Parsed shader if successful; the stream is closed in every case
+// Comments				:	`name` is what the diagnostics call the shader (the path, or the logical name of a buffer). The two guards are
+//							declared before the first arenaBegin, outside its brace-matched scope, and held across both passes, so every
+//							return releases them. The parse allocates from globalArena in both passes, and with no renderer nobody else
+//							protects the arena.
+static CShader	*parseShaderStream(const char *shaderName,const char *name,FILE *fin) {
 	YY_BUFFER_STATE	oldState;
 
-	FILE	*fin;
-
-	fin						=	fopen(name,"r");
-
-	if (fin == NULL) return NULL;
+	std::lock_guard<std::mutex>	parseLock(rsloParseMutex());
+	CArenaLockGuard				arenaLock;
 
 	oldState				=	YY_CURRENT_BUFFER;
 	rslo_switch_to_buffer(rslo_create_buffer( fin, YY_BUF_SIZE ) );
@@ -2200,6 +2224,8 @@ CShader	*parseShader(const char *shaderName,const char *name) {
 	alloc();
 	currentData.passNumber				=	2;
 	currentStringSlots.clear();
+	currentSpaces.clear();
+	pendingSpace.clear();
 
 	// The second pass
 	arenaBegin(globalArena);
@@ -2220,6 +2246,35 @@ CShader	*parseShader(const char *shaderName,const char *name) {
 		rslo_switch_to_buffer( oldState );
 		return cShader;
 	}
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShader
+// Description			:	Parse a shader file
+// Return Value			:	Parsed shader if successful
+// Comments				:
+CShader	*parseShader(const char *shaderName,const char *name) {
+	FILE	*fin	=	fopen(name,"r");
+
+	if (fin == NULL) return NULL;
+
+	return parseShaderStream(shaderName,name,fin);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	parseShaderBuffer
+// Description			:	Parse a shader held in memory (spec 052, E6): the bytes of an .rslo file, under a logical name
+// Return Value			:	Parsed shader if successful
+// Comments				:	The bytes are read through fmemopen, so the two passes of the parser (the second one starts with fseek) see a
+//							stream as they do for a file; the caller keeps ownership of the bytes and they are not written
+CShader	*parseShaderBuffer(const char *logicalName,const void *bytes,size_t length) {
+	if (bytes == NULL || length == 0) return NULL;
+
+	FILE	*fin	=	fmemopen(const_cast<void *>(bytes),length,"r");
+
+	if (fin == NULL) return NULL;
+
+	return parseShaderStream(logicalName,logicalName,fin);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -2400,6 +2455,7 @@ CShader	*shaderCreate(const char *shaderName) {
 	payload->codeEntryPoint				=	currentData.codeEntryPoint;
 	payload->initEntryPoint				=	currentData.initEntryPoint;
 
+	cShader->parameterSpaces			=	std::move(currentSpaces);
 	cShader->payload					=	payload;
 	cShader->backend					=	&rsloBackend();
 
