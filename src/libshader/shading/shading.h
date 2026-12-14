@@ -27,11 +27,13 @@
 #ifndef SHADING_H
 #define SHADING_H
 
+#include <memory>
 #include <vector>
 
 #include "common/algebra.h"
 #include "common/containers.h"
 #include "common/global.h"
+#include "common/memory.h" // TMemCheckpoint (CShadingContext::ClassicLightRun)
 #include "libshader/shading/illuminationHook.h"
 #include "libshader/shading/irradianceBatch.h"
 #include "libshader/shading/irradianceSampler.h"
@@ -47,6 +49,13 @@
 #include "common/sampling.h"
 #include "ri/texture/textureSystem.h"
 #include "shader.h"
+
+namespace openrender::shading {
+    class CLightService; // libshader/lights/lightService.h (spec 041)
+    struct LightFrame;   // libshader/lights/lightFrame.h
+} // namespace openrender::shading
+struct OrLightRefBatch; // libshader/lights/lightAbi.h
+struct OrLightPoint;    // libshader/lights/lightAbi.h
 
 // Some forward definitions
 class CShaderInstance;
@@ -120,6 +129,8 @@ class CShadedLight {
         float *savedOl;            // the light's Ol (3 floats per vertex), as it left it (spec 059, FR-008): copied into the surface's
                                    // Ol with L and Cl on this light's illuminance pass. NULL for an ambient entry (never copied in).
                                    // A field of its own so that savedState[2 + i] does not move: a .slo compiled before reads the same slots.
+        bool cone;                 // spec 041: true only for an entry saved by the end of a solar block that was a cone (a bare solar(), or solar(axis, angle > 0)): the classic
+                                   // adapter reports it as CONE and never selects it. Written at every save site (ralloc does not zero), fresh and recycled entries alike.
         bool distant;              // spec 060: true only for an entry saved by the end of a solar block (the light is at infinity). The receiver side of a traced
                                    // shadow() reads it to end its ray past the world bound; false for illuminate, every ambient entry and the photon hook's.
                                    // Written at every save site (ralloc does not zero), on fresh and on recycled entries.
@@ -242,6 +253,10 @@ class CShadingState {
         // Spec 035 (the lighting gate, FR-019): non-zero while a `closures` surface runs through executeClosures. Set and cleared only by the
         // surface step (closureStep.cpp, an RAII guard); read at the four funnels of closuremode.md through CShadingContext::lightingGateClosed()
         int lightingSuppressed = 0;
+
+        // Spec 041: true from the begin of a solar block that is a cone until its end saves the entry (the entry's `cone`); false outside a solar block. Written by the solar
+        // begin sites (the interpreter's SOLAR1/SOLAR2, jitSolar0Begin, jitSolarBegin), read by the two solar end sites
+        bool solarCone = false;
 
         CShaderInstance *currentShaderInstance; // The current shader instance that's executing
         float **currentLocals = nullptr;        // Its locals while a .slo shader runs (the JIT's light ends save the output variables from them), else null
@@ -432,6 +447,27 @@ typedef struct TObjectHash {
 } TObjectHash;
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	SPublishedCounts
+// Description			:	The counts a light is entered with (GitHub #100). A light reads them from the shading state when it starts (the interpreter at execute(),
+//							the JIT through op_entry_counts), so they are published for the run of the lights and the state's own are put back afterwards: a count
+//							left behind would be read by the next light that runs from a place that publishes nothing.
+// Comments				:	Not copyable and not movable. (Moved here unchanged from shading.cpp, spec 041, so that CShadingContext::LightRunScope can own one.)
+struct SPublishedCounts {
+        CShadingState *ss;
+        int savedActive, savedPassive;
+        SPublishedCounts(CShadingState *state, int active, int passive) : ss(state), savedActive(state->numActive), savedPassive(state->numPassive) {
+            ss->numActive = active;
+            ss->numPassive = passive;
+        }
+        ~SPublishedCounts() {
+            ss->numActive = savedActive;
+            ss->numPassive = savedPassive;
+        }
+        SPublishedCounts(const SPublishedCounts &) = delete;
+        SPublishedCounts &operator=(const SPublishedCounts &) = delete;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CShadingContext
 // Description			:	Holds thread specific stuff
 // Comments				:
@@ -525,6 +561,14 @@ class CShadingContext final {
         // a bound light; nullptr (the default, and the imager's and every double's context) runs every light as a classic light.
         void setAreaLightSampler(openrender::shading::IAreaLightSampler *sampler) { areaLightSamplerObject = sampler; }
         openrender::shading::IAreaLightSampler *areaLightSampler() const { return areaLightSamplerObject; }
+
+        // ---- The light service (spec 041, contracts/light-service.md "Installation"): the service of the hider that owns this context (nullptr for a double's and the
+        // imager's), and the frame's lights the renderer core sets on every context between building them and joining the render threads (nullptr outside that window).
+        // Both are plain pointers: nothing is read, drawn or allocated until a consumer calls the service.
+        void setLightService(openrender::shading::CLightService *service) { lightServiceObject = service; }
+        openrender::shading::CLightService *lightService() const { return lightServiceObject; }
+        void setLightFrame(const openrender::shading::LightFrame *frame) { lightFrameObject = frame; }
+        const openrender::shading::LightFrame *lightFrame() const { return lightFrameObject; }
 
         void setIrradianceSampler(openrender::shading::IIrradianceSampler *sampler) { irradianceSamplerObject = sampler; }
         openrender::shading::IIrradianceSampler *irradianceSampler() const { return irradianceSamplerObject; }
@@ -652,6 +696,14 @@ class CShadingContext final {
         }
         // The sub-stream bindDraws() bound for the call in progress (a copy of it is the key of what the call produces, spec 040)
         const openrender::sampling::SubstreamKey &boundDraws() const { return drawCursor; }
+        // Test observers (spec 041, Phase 10): the draw dimension the next keyed draw takes, and how many states the free list holds; an emission run puts both back as it found them
+        uint32_t boundDrawDimension() const { return drawCursorDim; }
+        int freeStateCount() const {
+            int count = 0;
+            for (const CShadingState *s = freeStates; s != nullptr; s = s->next)
+                ++count;
+            return count;
+        }
 
         // Point `sample` of the pair `pair` of the sub-stream bindDraws() bound: the
         // hemisphere of the irradiance cache, drawn by sample index as trace() draws its
@@ -796,6 +848,60 @@ class CShadingContext final {
         // interpreter's runLights/runCategoryLights macro wrappers in execute.cpp)
         void iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int inShadow, float **varying, CShaderInstance *cInstance);
         void iterateLights(const float *lP, const float *lN, const float *lT, int numVertices, int *tags, int &numActive, int &numPassive, int saveCat, int inShadow, float **varying, CShaderInstance *cInstance);
+
+        // ---- The classic adapter's run (spec 041, contracts/classic-adapter.md "serviceRunClassicLight"): one classic light over a reference batch, for the light service. The
+        // entries it pushed are in execution order and live in the thread arena (saveLighting allocates them there): they are valid until the ClassicLightRun is destroyed, which gives
+        // the arena back to the mark taken before the run, so a service that answers thousands of samples in one shading call never grows the arena. A caller copies what it needs
+        // into its own storage first and allocates nothing from threadMemory while it holds one. The shading state is exactly the one before the call (restoreLightRun).
+        struct ClassicLightRun {
+                bool available = false;                    // false: no shading state, or ref.n is not the state's numVertices (the service answers UNAVAILABLE)
+                std::vector<const CShadedLight *> entries; // one per execution of an illuminate or solar construct that ended with an active point
+                ClassicLightRun() = default;
+                ClassicLightRun(const ClassicLightRun &) = delete;
+                ClassicLightRun &operator=(const ClassicLightRun &) = delete;
+                ClassicLightRun(ClassicLightRun &&other) noexcept { *this = std::move(other); }
+                ClassicLightRun &operator=(ClassicLightRun &&other) noexcept {
+                    if (this != &other) {
+                        release();
+                        available = other.available;
+                        entries = std::move(other.entries);
+                        owner = other.owner;
+                        mark = other.mark;
+                        other.owner = nullptr;
+                        other.available = false;
+                    }
+                    return *this;
+                }
+                ~ClassicLightRun() { release(); }
+
+                // set by serviceRunClassicLight (no friend: the shading context's only friend is CProgrammableShaderInstance, ShadingScope_Greps S1c)
+                CShadingContext *owner = nullptr; // non-null while the arena mark is held
+                TMemCheckpoint mark{};
+                void release();
+        };
+        ClassicLightRun serviceRunClassicLight(CShaderInstance *light, const OrLightRefBatch &ref);
+
+        // ---- The bound classic light's direct sample (spec 041, contracts/classic-adapter.md "serviceSampleBoundLight"): ONE iteration of iterateBoundAreaLight's loop with the CALLER's
+        // draws, for the light service. It applies no V / (n pdfA) and probes no visibility; it returns the shader's own Cl (its emitter cosine and 1 / r^2 inside it, FR-020) and the
+        // emitter point's nine light-surface globals. The moving defaults and the emitter points are read at ref.time. iterateBoundAreaLight is not touched.
+        struct BoundLightSample {
+                bool available = false;                       // false: no state, a batch that is not the state's, or no area-light sampler
+                int n = 0;
+                std::vector<float> Cl, Ol, pdfA;              // 3 n, 3 n and n: the light's Cl and Ol, and the density by area of each emitter point (0: no point)
+                std::vector<int> tags;                        // n: non-zero where the light's own cone culled the point (or the construct left nothing)
+                std::vector<float> P, N, Ng, dPdu, dPdv, uvst; // the nine globals of the emitter points: 3 n each for the vectors, 4 n for (u, v, s, t)
+        };
+        BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+
+        // ---- The bound classic light's emission (spec 041, Phase 10, contracts/classic-adapter.md "The state an emission run uses"): Cl, per sample, of `light` at points[i] toward dir[i] with the
+        // receiver at unit distance (Ps = P + dir), the shader run 0-D in a state of its own, inside a shading call or outside any. The sample's key and time are the caller's (keys[i] is the
+        // subpath root; the point key of sample i is that key alone, never its position in the chunk). Cl is the SUM over the entries that keep the point (as serviceSampleBoundLight); `kept`
+        // (optional) says per sample whether any entry did. The current state, inShadow, the draw cursor and its dimension are what they were on every exit. Returns false (UNAVAILABLE) with no
+        // sampler, no frame attributes, no services, or the illumination hook on.
+        // The key of a light as the sampling keys name it (sampling-keys.md: mix(shader name, instance key)), the `lightKey` of the bound light's photon-site position draws
+        static uint64_t boundLightKey(CShaderInstance *light);
+        bool serviceEmitBoundLight(CShaderInstance *light, const openrender::shading::LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys,
+                                   float *Cl, uint8_t *kept = nullptr);
 
         // ---> JIT per-vertex prepare helpers (called from rslBuiltins C wrappers)
         void prepareAmbient();
@@ -1216,12 +1322,56 @@ class CShadingContext final {
         openrender::shading::IIlluminationHook *illuminationHookObject = nullptr; // See setIlluminationHook()
         openrender::shading::ITracer *tracerObject = nullptr;                     // See setTracer()
         openrender::shading::IAreaLightSampler *areaLightSamplerObject = nullptr;  // See setAreaLightSampler()
+        openrender::shading::CLightService *lightServiceObject = nullptr;          // See setLightService()
+        const openrender::shading::LightFrame *lightFrameObject = nullptr;         // See setLightFrame()
         openrender::shading::IClosureConsumer *closureConsumerObject = nullptr;    // See setClosureConsumer()
         const openrender::shading::ClosureFrame *closureFrameObject = nullptr;     // See setClosureFrame()
 
         // Spec 057: run one bound area light for the points of the shading call in progress: n samples, each a 0-D run of the light
         // shader over the sampled emitter points, weighted by V / (n pdfA). iterateLights' bound branch (shading.cpp).
         void iterateBoundAreaLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, int numVertices, float **varying);
+
+        // ---- The shared helpers of the light loop (spec 041, contracts/classic-adapter.md "The shared helpers"): iterateLights is beginLightRun, a loop of runClassicLight or
+        // iterateBoundAreaLight, and endLightRun; the classic adapter of the light service (Phase 8) uses the same three and restoreLightRun. A LightRunScope is built IN PLACE
+        // (in iterateLights' block), never copied and never moved: the published counts it owns are put back exactly once, by its destructor, after endLightRun.
+        struct EmissionStateScope; // serviceEmitBoundLight's guard (shading.cpp)
+        struct LightRunScope {
+                CShadingState *ss;
+                SPublishedCounts published;
+                bool sideNSet = false; // beginLightRun took the lightSideN snapshot (and endLightRun clears it): iterateLights' inShadow == FALSE
+                bool forService = false;
+                // forService only: what beginLightRun overwrote (classic-adapter.md R8), given back by restoreLightRun. Allocated by beginLightRun when `forService`;
+                // iterateLights saves, copies and allocates nothing: this stays a null pointer.
+                struct ServiceSave {
+                        const float *costheta = nullptr;
+                        int lightsExecuted = 0, lightCategory = 0;
+                        CShadedLight *lights = nullptr, *freeLights = nullptr;
+                        const float *lightSideN = nullptr;
+                        CShaderInstance *currentShaderInstance = nullptr, *currentLightInstance = nullptr;
+                        float **lightLocals = nullptr;
+                        const float *shutterFraction = nullptr; // the state's own fractions, put back after a run that read the batch's (ref.time)
+                        int *tags = nullptr;
+                        std::vector<float> Ps, Ns, L, Cl, Ol;
+                        std::vector<int> lightingTags, zeroTags;
+                };
+                std::unique_ptr<ServiceSave> save;
+                LightRunScope(CShadingState *state, int numActive, int numPassive) : ss(state), published(state, numActive, numPassive) {}
+                LightRunScope(const LightRunScope &) = delete;
+                LightRunScope &operator=(const LightRunScope &) = delete;
+        };
+        // iterateLights' prologue after the published counts: the state's lighting fields for this run. `sideN` is iterateLights' `inShadow == FALSE`: only then is lightSideN
+        // snapshotted (and cleared by endLightRun); a nested call from a shadow must not overwrite the outer run's snapshot. With `forService` the previous values are saved
+        // into the scope, `lights` and `freeLights` are both nulled and the state's tags point at a zeroed buffer.
+        // `runFraction` (forService only): the shutter fractions the run reads in place of the state's (ss->shutterFraction: the moving defaults, the coordinate-system lookups), the
+        // reference batch's `time`; restoreLightRun puts the state's own back (classic-adapter.md, "ref.time is what the run uses")
+        void beginLightRun(LightRunScope &scope, const float *lP, const float *lN, const float *lT, int numVertices, const int *tags, int saveCat, float **varying, bool sideN, bool forService,
+                           const float *runFraction = nullptr);
+        // one classic light's run: clearLightGlobals, memBegin, currentLightInstance, prepare, refreshMovingDefaults (GitHub #285), illuminate, memEnd
+        void runClassicLight(CShaderInstance *light, int numVertices, float **varying);
+        // iterateLights' epilogue: lightSideN back to null (when beginLightRun set it) and currentShaderInstance
+        void endLightRun(LightRunScope &scope, CShaderInstance *cInstance);
+        // the service only: every field beginLightRun overwrote, back byte for byte
+        void restoreLightRun(LightRunScope &scope, int numVertices, float **varying);
 
         // The globals of the shading state before a light runs: L = 0, Cl = 0, Ol = (1, 1, 1) (GitHub #236, spec 059 FR-007; RISpec 3.2 section 12.2:
         // a light starts opaque). Called before every light run: iterateLights, iterateBoundAreaLight (on its composite table), callAmbient,

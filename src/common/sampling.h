@@ -622,9 +622,18 @@ namespace openrender::sampling {
     //   0xFF21  kAreaLightShadowSite   the shadow ray keys of an area-light sample        (spec 057)
     //   0xFF22  kAreaLightPhotonSite   the emission points of a bound light in the photon pass (spec 057)
     //   0xFF23-0xFF2F  reserved for spec 057. Spec 040 must not use 0xFF20-0xFF2F.
+    //   0xFF30  kLightSelectSite      the light selection of a direct query                          (spec 041)
+    //   0xFF31  kLightDirectSite      the position or direction on the chosen light                  (spec 041)
+    //   0xFF32  kLightVisibilitySite  the probe ray of an exact visibility query                     (spec 041)
+    //   0xFF33  kLightSubpathSite     a light-subpath start: selection, position and direction       (spec 041)
+    //   0xFF34-0xFF3F  reserved for spec 041.
     inline constexpr uint16_t kAreaLightSampleSite = 0xFF20;
     inline constexpr uint16_t kAreaLightShadowSite = 0xFF21;
     inline constexpr uint16_t kAreaLightPhotonSite = 0xFF22;
+    inline constexpr uint16_t kLightSelectSite = 0xFF30;
+    inline constexpr uint16_t kLightDirectSite = 0xFF31;
+    inline constexpr uint16_t kLightVisibilitySite = 0xFF32;
+    inline constexpr uint16_t kLightSubpathSite = 0xFF33;
 
 } // namespace openrender::sampling
 

@@ -55,6 +55,7 @@ CShader::CShader(const char *name) : CFileResource(name) {
     parameters = NULL;
     usedParameters = 0;
     timeGlobals = 0;
+    lightVisibilityEvidence = false;
     flags = 0;
     data = NULL;
     backend = nullptr;

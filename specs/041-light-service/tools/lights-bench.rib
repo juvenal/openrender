@@ -1,0 +1,60 @@
+Display "bench.tif" "file" "rgb"
+Format 1280 960 1
+PixelSamples 3 3
+ShadingRate 0.05
+Hider "reyes"
+Projection "perspective" "fov" 45
+Translate 0 -1.5 7
+Rotate -20 1 0 0
+WorldBegin
+  LightSource "pointlight" 1 "float intensity" [6] "point from" [3 2 -1] "color lightcolor" [1 0.5 0.5]
+  LightSource "pointlight" 2 "float intensity" [7] "point from" [2.77164 2.5 0.14805] "color lightcolor" [0.5 1 0.5]
+  LightSource "pointlight" 3 "float intensity" [8] "point from" [2.12132 3 1.12132] "color lightcolor" [0.5 0.5 1]
+  LightSource "pointlight" 4 "float intensity" [6] "point from" [1.14805 3.5 1.77164] "color lightcolor" [1 0.5 0.5]
+  LightSource "pointlight" 5 "float intensity" [7] "point from" [1.83697e-16 2 2] "color lightcolor" [0.5 1 0.5]
+  LightSource "pointlight" 6 "float intensity" [8] "point from" [-1.14805 2.5 1.77164] "color lightcolor" [0.5 0.5 1]
+  LightSource "pointlight" 7 "float intensity" [6] "point from" [-2.12132 3 1.12132] "color lightcolor" [1 0.5 0.5]
+  LightSource "pointlight" 8 "float intensity" [7] "point from" [-2.77164 3.5 0.14805] "color lightcolor" [0.5 1 0.5]
+  LightSource "pointlight" 9 "float intensity" [8] "point from" [-3 2 -1] "color lightcolor" [0.5 0.5 1]
+  LightSource "pointlight" 10 "float intensity" [6] "point from" [-2.77164 2.5 -2.14805] "color lightcolor" [1 0.5 0.5]
+  LightSource "pointlight" 11 "float intensity" [7] "point from" [-2.12132 3 -3.12132] "color lightcolor" [0.5 1 0.5]
+  LightSource "pointlight" 12 "float intensity" [8] "point from" [-1.14805 3.5 -3.77164] "color lightcolor" [0.5 0.5 1]
+  LightSource "pointlight" 13 "float intensity" [6] "point from" [-5.51091e-16 2 -4] "color lightcolor" [1 0.5 0.5]
+  LightSource "pointlight" 14 "float intensity" [7] "point from" [1.14805 2.5 -3.77164] "color lightcolor" [0.5 1 0.5]
+  LightSource "pointlight" 15 "float intensity" [8] "point from" [2.12132 3 -3.12132] "color lightcolor" [0.5 0.5 1]
+  LightSource "pointlight" 16 "float intensity" [6] "point from" [2.77164 3.5 -2.14805] "color lightcolor" [1 0.5 0.5]
+  AttributeBegin
+    Surface "plastic"
+    Color [0.3 0.5 0.9]
+    Translate -2 0.8 0
+    Sphere 0.8 -0.8 0.8 360
+  AttributeEnd
+  AttributeBegin
+    Surface "plastic"
+    Color [0.4 0.5 0.8]
+    Translate -1 0.8 0.5
+    Sphere 0.8 -0.8 0.8 360
+  AttributeEnd
+  AttributeBegin
+    Surface "plastic"
+    Color [0.5 0.5 0.7]
+    Translate 0 0.8 1
+    Sphere 0.8 -0.8 0.8 360
+  AttributeEnd
+  AttributeBegin
+    Surface "plastic"
+    Color [0.6 0.5 0.6]
+    Translate 1 0.8 1.5
+    Sphere 0.8 -0.8 0.8 360
+  AttributeEnd
+  AttributeBegin
+    Surface "plastic"
+    Color [0.7 0.5 0.5]
+    Translate 2 0.8 2
+    Sphere 0.8 -0.8 0.8 360
+  AttributeEnd
+  AttributeBegin
+    Surface "matte"
+    Polygon "P" [-8 0 -8 8 0 -8 8 0 8 -8 0 8]
+  AttributeEnd
+WorldEnd

@@ -190,6 +190,7 @@ void CPhotonHider::renderingLoop() {
                         (*alights)->savedState[0] = NULL; /* ambient lights do not use tags or save L */
                         (*alights)->savedOl = NULL;       /* nor Ol: never copied in (spec 059); ralloc does not zero */
                         (*alights)->distant = false;      /* never a currentLight (spec 060); ralloc does not zero */
+                        (*alights)->cone = false;         /* spec 041: not a solar block */
                         (*alights)->lightTags = NULL;
                         (*alights)->instance = NULL;
                         (*alights)->next = NULL;

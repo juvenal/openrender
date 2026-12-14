@@ -141,6 +141,7 @@ set(ri_sources
 	render/renderer.cpp
 	render/rendererTransport.cpp
 	render/rendererFrame.cpp
+	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
 	render/rendererClipping.cpp
 	render/rendererContext.cpp
@@ -448,6 +449,7 @@ list(REMOVE_ITEM ribVector_sources
     render/remoteChannel.cpp
     render/renderer.cpp
     render/rendererFrame.cpp
+    render/rendererLightFrame.cpp
     render/rendererTransport.cpp
     render/rendererContext.cpp
     render/rendererDeclarations.cpp

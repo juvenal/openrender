@@ -81,6 +81,18 @@ namespace libshader {
         return k;
     }
 
+    // Whether a point's solar is a cone of directions rather than the one direction of rule 1 (spec 041, the cone marker of the saved entry): solar() and a zero-length or
+    // non-finite axis are a cone of PI about the placeholder axis; solar(axis, angle) is a cone when angle > 0 and the direction `axis` otherwise (a NaN angle too).
+    // Mirrors the first lines of solarVector: change one with the other.
+    inline bool solarIsCone(const float *axis, float angle) {
+        if (axis != nullptr) {
+            const double length = sqrt((double)axis[0] * axis[0] + (double)axis[1] * axis[1] + (double)axis[2] * axis[2]);
+            if (length > 0 && length < (double)FLT_MAX)
+                return angle > 0;
+        }
+        return true;
+    }
+
     // L for one point of a solar block. `axis` is null for solar() (no arguments); `Ns` and `costheta` are the receiver's illuminance axis and cone cosine.
     inline void solarVector(const float *axis, float angle, const float *Ns, float costheta, const SolarWorld &world, float *L) {
         const float kPi = 3.14159265358979f; // the float PI an RSL shader (and the compiler's illuminance(P) short form) carries

@@ -290,6 +290,7 @@ CShader *parseSloShader(const char *shaderName, const char *sloPath) {
     }
     sh->usedParameters = info.usedParameters;
     sh->timeGlobals = libshader::sloTimeGlobals(info.hasTimeGlobalsNode, info.timeGlobalsNode, info.usedParameters, info.declaresTimeBuiltin);
+    sh->lightVisibilityEvidence = info.declaresVisibilityBuiltin; // spec 041, FR-014: read from the module, nothing written to it
     sh->flags = 0;
     sh->data = nullptr;
 

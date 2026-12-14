@@ -203,6 +203,7 @@ static	TRSLObjectFunction		functions[]	=	{
 				int						currentArgument;		// The current argument number
 				unsigned int			usedParameters;			// Used parameters by this shader
 				unsigned int			timeGlobals;			// The time bits of usedParameters that a global operand gave (spec 060), never a builtin's row
+				int						visibilityEvidence;		// The code resolved a call of shadow, visibility, transmission or environment (spec 041, FR-014)
 				TCode					*currentOpcodePlace;	// Points to the code that should holds the opcode
 				TArgument				*currentArgumentPlace;	// Points to the current argument that should hold the argument
 				int						hasPendingFloat;		// Pass 2: a one-float constant operand whose TArgument is not written yet (see takeCallSite)
@@ -674,6 +675,9 @@ static	TRSLObjectFunction		functions[]	=	{
 															if (libshader::rsloPrototypeMatches(functions[i].prototype,currentData.currentPrototype)) {
 																currentData.usedParameters	|=	functions[i].usedParameters;
 																opcode						=	functions[i].entryPoint;
+																// spec 041: all four are functions, never opcodes, so this branch sees every form (the four-point shadow included)
+																if (strcmp(functions[i].name,"shadow") == 0 || strcmp(functions[i].name,"visibility") == 0 || strcmp(functions[i].name,"transmission") == 0 || strcmp(functions[i].name,"environment") == 0)
+																	currentData.visibilityEvidence = TRUE;
 																break;
 															}
 														}
@@ -2401,6 +2405,7 @@ CShader	*shaderCreate(const char *shaderName) {
 
 	cShader->usedParameters				=	currentData.usedParameters;
 	cShader->timeGlobals				=	currentData.timeGlobals;
+	cShader->lightVisibilityEvidence	=	currentData.visibilityEvidence != 0;
 
 	cShader->type						=	currentData.shaderType;
 
