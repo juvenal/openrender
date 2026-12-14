@@ -488,12 +488,13 @@ foreach(_pair "orders:Shade_Lifetimes" "shuffled:Shade_Lifetimes_Shuffled" "gene
     rsls_test(${_name} LABELS "us5;lifetimes" TIMEOUT 900 EXECUTABLE rslshade_test_lifetimes
         ARGS ${_mode} --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
 endforeach()
-# the leak check: macOS `leaks` over the shuffled run (best effort: it reports unreachable memory only); on Linux it is NOT RUN here (an ASan tree is needed)
+# the leak check: macOS `leaks` over the orders run (best effort: it reports unreachable memory only); on Linux it is NOT RUN here (an ASan tree is needed).
+# run_leaks.sh keeps leaks off ctest's pipe and, when leaks has not exited after 120 s, prints the processes and their samples and fails (GitHub #338)
 if(APPLE)
     find_program(RSLS_LEAKS_TOOL leaks)
     if(RSLS_LEAKS_TOOL)
-        rsls_test(Shade_Lifetimes_Leaks LABELS "us5;lifetimes;leaks" TIMEOUT 900
-            COMMAND ${RSLS_LEAKS_TOOL} --atExit -- $<TARGET_FILE:rslshade_test_lifetimes> orders --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
+        rsls_test(Shade_Lifetimes_Leaks LABELS "us5;lifetimes;leaks" TIMEOUT 300
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/run_leaks.sh 120 $<TARGET_FILE:rslshade_test_lifetimes> orders --shaders=${RSLS_SHADER_DIR} --probes=${RSLS_PROBE_DIR})
     endif()
 endif()
 

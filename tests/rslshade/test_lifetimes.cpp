@@ -8,7 +8,7 @@
 //                  every order (the property State_SessionRelease_* pins for the renderer's default surface, commit 81c03839)
 //                - at the end both counters are back to what they were: nothing leaks
 //   shuffled   Shade_Lifetimes_Shuffled: 300 rounds of create and destroy with the release order shuffled (a seeded generator): the same properties, and the
-//              resident size of the process does not grow (bound 4096 KiB after the first 60 rounds, a measurement printed)
+//              memory the process dirtied does not grow (privateKiB(): bound 4096 KiB after the first 60 rounds, a measurement printed)
 //   generation Shade_Lifetimes_Generation: a released handle is never reused for another object (FR-027, the generation word of research R13): over 4000 instances,
 //              400 shaders, 800 scenes and 100 sessions created and released one after the other, no handle value of a kind repeats
 //
@@ -194,13 +194,14 @@ namespace {
                     releaseStep(s, order[k]);
             }
             if (round == warm)
-                afterWarm = residentKiB();
+                afterWarm = privateKiB();
         }
-        const long end = residentKiB();
+        const long end = privateKiB();
         const SCounts now = counts();
-        printf("lifetimes shuffled: %d rounds, resident %ld KiB after round %d and %ld KiB after round %d (growth %ld KiB; bound 4096)\n", rounds, afterWarm, warm, end, rounds, end - afterWarm);
+        printf("lifetimes shuffled: %d rounds, private memory %ld KiB after round %d and %ld KiB after round %d (growth %ld KiB; bound 4096)\n", rounds, afterWarm, warm, end, rounds, end - afterWarm);
         EXPECT_MSG(now.shaders == base.shaders && now.instances == base.instances, "objects leaked: " << now.shaders - base.shaders << " descriptions, " << now.instances - base.instances << " instances");
-        EXPECT_MSG(afterWarm < 0 || end - afterWarm < 4096, "the resident size grew by " << end - afterWarm << " KiB over " << rounds - warm << " rounds");
+        EXPECT_MSG(afterWarm >= 0 && end >= 0, "the private memory cannot be read (after round " << warm << ": " << afterWarm << ", at the end: " << end << ")");
+        EXPECT_MSG(afterWarm < 0 || end < 0 || end - afterWarm < 4096, "the private memory grew by " << end - afterWarm << " KiB over " << rounds - warm << " rounds");
     }
 
     void generation() {
