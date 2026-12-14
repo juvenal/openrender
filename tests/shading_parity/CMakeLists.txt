@@ -203,6 +203,23 @@ if(OPENRENDER_HAVE_LLVM)
     )
 endif()
 
+# GitHub #125: a normal written in a named space (normal "space" (...)) reaches
+# the current space through the inverse transpose of the space's from matrix on
+# both backends, in a shader body and in a bind-time parameter default; under a
+# non-uniform scale a vector transform would give another answer. Renders through
+# the orender CLI and checks a float pixel against the value derived by hand.
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_shading_parity_normal_cast_inverse_transpose test_normal_cast_inverse_transpose.cpp)
+    target_link_libraries(test_shading_parity_normal_cast_inverse_transpose PRIVATE openrender_common_flags)
+    target_compile_features(test_shading_parity_normal_cast_inverse_transpose PRIVATE cxx_std_20)
+    add_test(NAME ShadingParity_NormalCastInverseTranspose COMMAND test_shading_parity_normal_cast_inverse_transpose)
+    set_tests_properties(ShadingParity_NormalCastInverseTranspose PROPERTIES
+        TIMEOUT 60
+        LABELS "shading_parity"
+        ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
+    )
+endif()
+
 # GitHub #55: an optional parameter list's diagnostics ("Unknown parameter",
 # the uniform-channel warning) are printed once per call site by both
 # backends; the JIT used to drop the list unread. Renders a real fixture
