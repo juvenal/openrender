@@ -421,7 +421,7 @@ ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run ph
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -L light_service -j4             # spec 041: the light kinds, the registry, the service, the classic adapter, the bound light, the emission, visibility, the keys, LightService_DocPaths{,_Mutation}
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
-ctest --test-dir build -L '^determinism$' -j2           # default determinism set (172): harness, tie and derivative tests, one demanding scene per family
+ctest --test-dir build -L '^determinism$' -j2           # default determinism set (173): harness, tie and derivative tests, one demanding scene per family
 ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1028 entries, 915 + the 80 of spec 060 and the 33 of spec 034; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
