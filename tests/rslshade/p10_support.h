@@ -31,22 +31,28 @@ namespace rslsp10 {
 
     using namespace rslsprobe;
 
-    // resident set size in KiB (-1 when unreadable)
-    inline long residentKiB() {
+    // The memory the process itself has dirtied, in KiB (-1 when unreadable): on macOS the physical footprint (TASK_VM_INFO's phys_footprint, what Activity
+    // Monitor shows: dirty private pages, compressed ones included), on Linux the anonymous resident memory (RssAnon). Not the resident set size: that also
+    // counts the clean pages of the loaded libraries, which the system evicts and reads back as it likes, so under memory pressure (a loaded CI runner) it
+    // moves by megabytes with no allocation behind it (GitHub #340: 4512 KiB on a hosted macOS runner, while locally it moved between -1776 and +992 KiB).
+    inline long privateKiB() {
 #if defined(__APPLE__)
-        mach_task_basic_info info;
-        mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-        if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) != KERN_SUCCESS)
+        task_vm_info_data_t info;
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS)
             return -1;
-        return (long)(info.resident_size / 1024);
+        return (long)(info.phys_footprint / 1024);
 #else
-        FILE *f = fopen("/proc/self/statm", "r");
+        FILE *f = fopen("/proc/self/status", "r");
         if (f == nullptr)
             return -1;
-        long size = 0, resident = 0;
-        const int got = fscanf(f, "%ld %ld", &size, &resident);
+        char line[256];
+        long kib = -1;
+        while (fgets(line, sizeof(line), f) != nullptr)
+            if (sscanf(line, "RssAnon: %ld kB", &kib) == 1)
+                break;
         fclose(f);
-        return got == 2 ? resident * (sysconf(_SC_PAGESIZE) / 1024) : -1;
+        return kib;
 #endif
     }
 
