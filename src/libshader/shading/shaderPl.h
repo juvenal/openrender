@@ -190,6 +190,14 @@ class CTexture3dLookup : public CPLLookup {
         int channelIndex[TEXTURE3D_MAX_CHANNELS];
         int channelEntry[TEXTURE3D_MAX_CHANNELS];
         int channelSize[TEXTURE3D_MAX_CHANNELS]; // Entry points for every channel
+        int channelBytes[TEXTURE3D_MAX_CHANNELS]; // The size of every channel's destination in bytes, as the call declared it (occlusion/indirectdiffuse)
+
+        // With no map to resolve against, a channel is as large as its destination (a count of floats, as resolve() gives it): the
+        // lookup writes zeros of that size. Idempotent, it runs on every call while there is no map (GitHub #158)
+        void sizeChannelsWithoutMap() {
+            for (int i = 0; i < numChannels; i++)
+                channelSize[i] = channelBytes[i] / (int)sizeof(float);
+        }
 };
 
 ///////////////////////////////////////////////////////////////////////

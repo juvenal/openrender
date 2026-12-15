@@ -206,6 +206,8 @@ DEFSHORTFUNC(TraceV, "trace", "c=pv!", TRACEEXPR_PRE, TRACEEXPR, TRACEEXPR_UPDAT
             scratch->occlusionParams.pointHierarchyName[0] != 0)                                                                              \
             lookup->pointHierarchy = this->rendererGetTexture3d(scratch->occlusionParams.pointHierarchyName, FALSE, "_area", from, to, TRUE); \
         this->rendererTexture3dResolve(cache, lookup->numChannels, lookup->channelName, lookup->channelEntry, lookup->channelSize);         \
+        if (cache == NULL)                                                                                                                    \
+            lookup->sizeChannelsWithoutMap();                                                                                                 \
     }                                                                                                                                         \
     float *dPdu = (float *)ralloc(numVertices * 6 * sizeof(float), threadMemory);                                                             \
     float *dPdv = dPdu + numVertices * 3;                                                                                                     \
@@ -235,7 +237,10 @@ DEFSHORTFUNC(TraceV, "trace", "c=pv!", TRACEEXPR_PRE, TRACEEXPR, TRACEEXPR_UPDAT
     scratch->traceParams.samples = *op3;                                                               \
     DRAW_BIND(*op3)                                                                                    \
     libshader::irradianceLookup(*this, cache, C, op1, dPdu, dPdv, op2);                                \
-    texture3Dunpack(C, lookup->numChannels, channelValues, lookup->channelEntry, lookup->channelSize); \
+    if (cache != NULL)                                                                                 \
+        texture3Dunpack(C, lookup->numChannels, channelValues, lookup->channelEntry, lookup->channelSize); \
+    else                                                                                               \
+        texture3Dzero(lookup->numChannels, channelValues, lookup->channelSize);                        \
     if (__occlusion)                                                                                   \
         *res = C[3];                                                                                   \
     else                                                                                               \
