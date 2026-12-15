@@ -57,7 +57,7 @@ class CImplicit : public CSurface {
         CImplicitModule *module; // The loaded module (attached), or NULL when it did not load or initialize
         void *data;              // Implicit data
         float stepSize;          // The step size for the matching
-        float scaleFactor;       // The scale factor for the transformation
+        float scaleFactor;       // The fraction of the field's value (an object-space distance) the march steps by
 };
 
 #endif

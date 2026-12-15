@@ -57,7 +57,9 @@ CImplicit::CImplicit(CAttributes *a, CXform *x, int frame, CImplicitModule *load
         }
     }
 
-    scaleFactor = (float)pow((double)fabs(determinantm(xform->from)), 1 / 3.0) * sf * (float)0.5;
+    // The step is a fraction of the field's value, which is a distance in the object's space: the march converts it to the ray's parameter
+    // with the length of the ray's direction in that space (the transform's scale is in it, GitHub #144)
+    scaleFactor = sf * (float)0.5;
 
     atomicIncrement(stats.numGprims);
 }
@@ -110,8 +112,17 @@ void CImplicit::intersect(IRayContext &, CRay *ray) {
     if (module == NULL)
         return;
 
-    if (dotvv(ray->dir, ray->dir) < 0)
+    // The field, its bounds and its gradient are the plug-in's, in the object's space: march along the ray carried into that space (at the ray's
+    // time when the object moves), as CDLObject does. The parameter t is the same in both spaces; the direction is not unit length there.
+    vector oFrom, oDir;
+    openrender::motion::transformRay(oFrom, oDir, xform, ray);
+
+    const float oDirLength2 = dotvv(oDir, oDir);
+    if (!(oDirLength2 > 0) || !std::isfinite(oDirLength2))
         return;
+
+    // The ray parameter per unit of object-space distance
+    const float stepScale = scaleFactor / sqrtf(oDirLength2);
 
     tmin = ray->tmin;
     tmax = ray->t;
@@ -119,21 +130,21 @@ void CImplicit::intersect(IRayContext &, CRay *ray) {
     // Find an intersection if any
     if (intersectBox(bmin, bmax, ray->from, ray->dir, ray->invDir, tmin, tmax)) {
         lastT = tmin;
-        lastP[0] = (float)(ray->from[0] + ray->dir[0] * lastT);
-        lastP[1] = (float)(ray->from[1] + ray->dir[1] * lastT);
-        lastP[2] = (float)(ray->from[2] + ray->dir[2] * lastT);
+        lastP[0] = (float)(oFrom[0] + oDir[0] * lastT);
+        lastP[1] = (float)(oFrom[1] + oDir[1] * lastT);
+        lastP[2] = (float)(oFrom[2] + oDir[2] * lastT);
         lastF = module->eval(lastdF, data, lastP, openrender::motion::pluginTime(*ray));
 
-        dt = (float)fabs(lastF) * scaleFactor;
+        dt = (float)fabs(lastF) * stepScale;
 
     martchLoop:;
         t = lastT + dt;
         if (t > tmax)
             return;
 
-        P[0] = (float)(ray->from[0] + ray->dir[0] * t);
-        P[1] = (float)(ray->from[1] + ray->dir[1] * t);
-        P[2] = (float)(ray->from[2] + ray->dir[2] * t);
+        P[0] = (float)(oFrom[0] + oDir[0] * t);
+        P[1] = (float)(oFrom[1] + oDir[1] * t);
+        P[2] = (float)(oFrom[2] + oDir[2] * t);
         assert(dotvv(P, P) >= 0);
         F = module->eval(dF, data, P, openrender::motion::pluginTime(*ray));
 
@@ -143,7 +154,7 @@ void CImplicit::intersect(IRayContext &, CRay *ray) {
             goto martchLoop;
         }
         else if (dt > C_EPSILON) { // Are we still going ?
-            dt = absf(F) * scaleFactor;
+            dt = absf(F) * stepScale;
 
             movvv(lastP, P);
             movvv(lastdF, dF);
@@ -249,7 +260,6 @@ void CImplicit::shade(IRayContext &context, int numRays, CRay **rays) {
     // normal, so the hit gets a local orthonormal tangent frame (dPdu, dPdv), scaled by the object's bound extent so that the 2-D path's
     // clamp of du at 1 binds when the ray's footprint reaches the size of the object, as it does at the size of a patch. The 2-D path
     // takes du, dv, Du(), Dv(), area() from that frame and the ray's footprint, and the hit modes apply as to any 2-D hit.
-    // The field itself is still evaluated in camera space (GitHub #144).
     float extent = fmaxf(bmax[0] - bmin[0], fmaxf(bmax[1] - bmin[1], bmax[2] - bmin[2]));
     if (!(extent > 0) || !std::isfinite(extent))
         extent = 1;
