@@ -2,12 +2,34 @@
 
 **Feature Branch**: `042-direct-integrator`
 **Created**: 2026-12-14
-**Status**: Draft (specify stage); three questions are marked NEEDS CLARIFICATION and twelve more are listed with recommendations in "Open questions for clarify"; starting tree `3a332e31` (master)
+**Status**: Clarified 2026-12-15 (clarify stage); no NEEDS CLARIFICATION marker is left; starting tree `3a332e31` (master)
 **Input**: GitHub issue #81 (new capability, layer L6d, the PBR milestone, "Spec 042: direct integrator on reyes, zbuffer and raytrace"); the maintainer's task of 2026-12-14; `DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` section 1.2 (compatibility matrix), section 5 (integrator API: lifecycle, work units, capability negotiation, services, shading points, exact versus approximate visibility, transport facade), section 6 (the direct integrator: pipeline, estimators, pseudocode, lighting strategies, validation tests), section 8.1 (shading rate) and decisions D1 to D6, D13, D15 to D21, D28 and D30 (D1 to D30 as context); issue #324 (spec 062: MIS weighting is 042's, and 042 defines the pdf contract 062's environment light is tested against). Base: `master` at `3a332e31`, with specs 030 (hider and integrator registry), 035 (closure tree, BSDF, `Bxdf`), 039, 041 (light service), 054 (`ShadingRate` in every hider), 056, 057, 058 and 060 merged. Downstream: 050 (path tracer), 062 (environment light), 036/049 (closure-capable shaders).
 
 ## Clarifications
 
-None yet: this is the specify stage. The questions that need the maintainer are in "Open questions for clarify"; the three that change scope or a stored decision carry the marker in the requirement they affect.
+### Session 2026-12-15
+
+The maintainer answered nine questions, each with the recommended option.
+
+- Q: Does D20 (lighting per visibility sample) hold on reyes and zbuffer? -> A: Yes, on all three camera hiders. The plan MUST prove a reyes and zbuffer design before tasks, with raytrace delivered first; if no design is found, the plan stops and asks the maintainer to amend D20 (FR-030).
+- Q: Which intensity convention? -> A: The RSL convention. Every light contribution is multiplied by pi, so `Bxdf "diffuse" "Kd" [k]` lights exactly as `Surface "matte" "Kd" [k]`. Emission is added unscaled (FR-012).
+- Q: Does `direct` sample the BSDF and use MIS? -> A: Yes. One BSDF-sampled direction per light sample for a non-delta light, weighted by the power heuristic, traced only to find the emitter it hits. A tracer query that finds the emitter a ray hits is allowed (a MINOR services step if needed) (FR-034, FR-035).
+- Q: What is the D6 option? -> A: `Option "shade" "string surfacefallback"` and the same `Attribute`; values `emission` (default), `hybrid`, `error`; the attribute wins. `error` reports one `CODE_INCAPABLE` per shader per frame, sets `RiLastError` (`orender` exits -1) and renders the default surface (FR-017, FR-019).
+- Q: Does a built-in Bxdf emit? -> A: Add the built-in Bxdf `emissive`: a `uniform_edf` tree with a `color emittance` (FR-052).
+- Q: Who casts shadows? -> A: Only objects with `Attribute "visibility" "int transmission" [1]` (the rule of spec 057); documented (FR-011).
+- Q: How many samples per light? -> A: Every eligible light is sampled. A delta light takes 1 sample; a non-delta light takes `n` from `Integrator "direct" "int lightsamples"` (default 1). Spec 057's `arealight` count is not reused; its `off` is honoured (FR-013).
+- Q: Ambient lights under `direct`? -> A: Skipped, with one notice per frame (FR-016).
+- Q: Volume shaders? -> A: The split rule: `Atmosphere` unchanged; `Interior` and `Exterior` apply only to rays a `Surface` shader spawns; a `Bxdf` object with a volume shader gets one notice per frame, until VDF closures (FR-021).
+
+Questions settled by the code or a recorded decision, not asked:
+
+- A `Bxdf` under `classic` (Q8): IR-026 stays the permanent rule of that cell. Evidence: D2 and FR-038 (`classic` byte-identical) and the existing behaviour (substitute surface, one warning per Bxdf name per frame).
+- `photon` with `direct` (Q7): refused by the existing pair check (`CODE_LIMIT`, no output). Evidence: D26, D28 and the 030 pair check.
+- The zbuffer row (Q6): a cell like the others, lighting at time 0, no AOV channels beyond today's. Evidence: spec 054 RQ5.
+- The corner closure-tree rule (Q13): as FR-031. Evidence: D20 ("detail confirmed at 054 clarify").
+- The plastic tolerance (see the Clarifications): recorded at the first measurement, approved by the maintainer when recorded, never widened. Evidence: the standing rule against widening thresholds (FR-039).
+- The consumer-contract amendment and the sample-point shading scope (Q14, FR-050, FR-051): required. Evidence: C-1 and C-2 (`closureConsumer.h` forbids the calls and gives no output; classic and bound lights answer `UNAVAILABLE` outside a shading call). The maintainer approves the amended headers at the plan's pause.
+- The capability names and the sample-site block (Q15): taken as written, re-checked at plan against `0xFF40`-`0xFF4F`.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -56,7 +78,7 @@ A maintainer runs one table-driven suite over every hider x integrator x materia
 **Acceptance Scenarios**:
 
 1. **Given** `reyes`, `zbuffer` and `raytrace` with `classic` and with `direct`, and a `Surface` and a `Bxdf` material, **When** the 12 cells run, **Then** each renders with the behaviour of the cell rules of FR-020.
-2. **Given** `photon`, **When** `direct` is selected, **Then** the frame is refused with the existing explicit pair diagnostic and writes no output (see Q7); `photon` + `classic` is today's behaviour.
+2. **Given** `photon`, **When** `direct` is selected, **Then** the frame is refused with the existing explicit pair diagnostic and writes no output (see the Clarifications); `photon` + `classic` is today's behaviour.
 3. **Given** the extension rows (`AreaLightSource`, `Interior`/`Exterior`/`Atmosphere`, `closuremode` `color`/`both`/`closures`, a `Bxdf` under `classic`), **When** they run, **Then** each follows its stated rule.
 
 ---
@@ -89,7 +111,7 @@ A maintainer runs the whole existing suite, the byte oracle and the determinism 
 **Acceptance Scenarios**:
 
 1. **Given** the existing scenes, **When** they render with this spec's code, **Then** each is byte-identical to the starting tree; no reference is re-captured and no threshold changes.
-2. **Given** a `Bxdf` bound under `classic`, **When** it renders, **Then** the object renders with the substitute surface and one warning per Bxdf name per frame, exactly as today (see Q8 for the decision this fixes).
+2. **Given** a `Bxdf` bound under `classic`, **When** it renders, **Then** the object renders with the substitute surface and one warning per Bxdf name per frame, exactly as today (the permanent rule, see the Clarifications).
 3. **Given** the interim-rule documents, **When** read, **Then** they call the three behaviours the rules of the `classic` integrator and say what `direct` does instead.
 
 ---
@@ -106,7 +128,7 @@ A maintainer renders one diffuse scene through the three camera hiders under `di
 
 1. **Given** the diffuse scene under `direct` on reyes, zbuffer and raytrace, **When** the pairs are compared, **Then** each is within its parity threshold, which is set from the measured run-to-run noise (spec 039's methodology) and never widened. Parity is asserted over the camera hiders only; photon is not a subject.
 2. **Given** a `Bxdf "diffuse"` plane and `Surface "matte"` under the same light, **When** compared, **Then** they agree within the measured noise: the intensity convention of FR-012 makes them equal.
-3. **Given** `Bxdf "plastic"` and `Surface "plastic"` (with `Ka` 0), **When** compared, **Then** the diffuse-only part (`Ks` 0) agrees within the noise and the full material within a tolerance recorded at plan time from the measured difference of the two highlight models; the tolerance is fixed at the first measurement and never widened afterwards (Q12).
+3. **Given** `Bxdf "plastic"` and `Surface "plastic"` (with `Ka` 0), **When** compared, **Then** the diffuse-only part (`Ks` 0) agrees within the noise and the full material within a tolerance recorded at plan time from the measured difference of the two highlight models; the tolerance is fixed at the first measurement and never widened afterwards (see the Clarifications).
 
 ---
 
@@ -114,7 +136,7 @@ A maintainer renders one diffuse scene through the three camera hiders under `di
 
 A tree with an `uniform_edf` component adds its emittance to the point's radiance; the weight of `transparent` is the object's presence; `holdout` cuts the object out; `Oi = Os`, and the radiance is premultiplied by `Os` as RISpec 3.2 Appendix A writes `matte`, `metal` and `plastic`.
 
-**Why this priority**: the issue names EDF emission, and D16 names presence; below the P1 stories because the shipped Bxdfs emit nothing, so it is exercised by the test vehicle until Q9 is answered.
+**Why this priority**: the issue names EDF emission, and D16 names presence; below the P1 stories because the shipped Bxdfs emit nothing, so it is exercised by the test vehicle until `emissive` (FR-052) exists.
 
 **Independent Test**: the `cldbl` test backend (035) adds the tree a test asks for; the radiance of each tree shape equals its hand-computed value.
 
@@ -132,7 +154,7 @@ An author of the path tracer (050) or the environment light (062) reads one docu
 
 **Why this priority**: 041 and #324 leave it to this spec; it is P2 because the lighting of US1 stands alone with light sampling only.
 
-**Independent Test**: unit tests on the conversion and on the weights; a glossy-surface-and-small-light scene whose light-sampling-only and MIS estimates agree within the noise (Q2).
+**Independent Test**: unit tests on the conversion and on the weights; a glossy-surface-and-small-light scene whose light-sampling-only and MIS estimates agree within the noise.
 
 **Acceptance Scenarios**:
 
@@ -174,9 +196,9 @@ The guide, the reference document, the interim-rule table and the roadmap descri
 Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANGE` report per frame, as the interim rules did (`ClosureFrame`'s once-per-frame set).
 
 - **No light reaches the object.** A `Bxdf` object with no eligible light renders its emission only (black without one); no diagnostic. This is physics, not a drop-off.
-- **Ambient lights.** A light with no `nonambient` flag (class `AMBIENT`) has no direction and no lobe to evaluate; it is not used under `direct`, and one notice per frame names the effect. `plastic.sl`'s `Ka * ambient()` has no counterpart in `Bxdf "plastic"`.
+- **Ambient lights.** A light with no `nonambient` flag (class `AMBIENT`) has no direction and no lobe to evaluate; it is skipped under `direct`, and one notice per frame names the effect. `plastic.sl`'s `Ka * ambient()` has no counterpart in `Bxdf "plastic"`.
 - **A cone `solar`** (class `CONE`, never selected by the service) and the `rsl2` slot are not used; one notice per light per frame.
-- **Delta lobes** (`dielectric` at roughness 0, `reflection`, `refraction`): light sampling cannot hit a delta lobe and `direct` spawns no secondary ray, so the lobe adds nothing but its emission; one notice per Bxdf per frame says so. (If Q2 is yes, a delta lobe's sampled direction is traced only to find an emitter, so a mirror shows a light's emission and no other surface.)
+- **Delta lobes** (`dielectric` at roughness 0, `reflection`, `refraction`): light sampling cannot hit a delta lobe and `direct` spawns no secondary ray, so the lobe adds nothing but its emission; one notice per Bxdf per frame says so. (Since `direct` samples the BSDF too (FR-035), a delta lobe's sampled direction is traced only to find an emitter, so a mirror shows a light's emission and no other surface.)
 - **Grazing and below the horizon**: zero contribution, never NaN or negative; the shading frame is the tree's own.
 - **Secondary hits.** A `Bxdf` object that a `Surface` shader's `trace()`, `gather()`, `transmission()` or `environment("raytrace")` hits is lit at the hit, in line, by the same estimator (it has no deferral to a visibility sample); `direct` adds no ray beyond its shadow probes, and `trace()` from a classic shader behaves as under `classic`.
 - **Instances and scoping.** An object instance takes the `Bxdf` current at `ObjectInstance` (035); the last of `Surface` and `Bxdf` in a scope governs (D5); the light eligibility is the object's attribute scope.
@@ -194,27 +216,27 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 
 **Selection, interface, capabilities**
 
-- **FR-001**: `Integrator "direct"` MUST be a registered built-in integrator (name `direct`, no alias), reachable through the existing `Integrator` statement, `RiIntegrator`, `ribOut`, the Python and Lua helpers with no grammar change (spec 030). An unknown parameter is the existing error. The parameters it defines are listed in the guide (Q5).
+- **FR-001**: `Integrator "direct"` MUST be a registered built-in integrator (name `direct`, no alias), reachable through the existing `Integrator` statement, `RiIntegrator`, `ribOut`, the Python and Lua helpers with no grammar change (spec 030). An unknown parameter is the existing error. Its parameters are `"int lightsamples"` (default 1, at least 1; FR-013) and the ones the guide lists.
 - **FR-002**: The integrator interface MUST step to **2.1.0** (a MINOR step; breaking within 2.x until spec 055 is allowed and MUST say so in the history table of `integratorAbi.h`): it appends the host services and the slot or slots by which the hider hands the integrator its shading work (the history row of 2.0.0 anticipates `render` and the host services), checked by `structSize`. `classic`'s table keeps its behaviour: it has no new slot to run, and its `configure`/`prepare`/`finish` counts are unchanged.
-- **FR-003**: The capability vocabulary MUST gain the reserved names `light-sampling`, `ray-occlusion` and `surface-closures` at 1.0.0 (a MINOR step of the same version). `direct` MUST require them. Reyes, zbuffer and raytrace MUST provide them; photon MUST NOT (it renders no camera image), so `Hider "photon"` with `Integrator "direct"` is refused by the existing pair check with its existing `CODE_LIMIT` message (D26, D28; Q7). A hider provides `ray-occlusion` only when it answers occlusion for the frame's shadow-casting objects (an assumption the plan checks for reyes and zbuffer).
+- **FR-003**: The capability vocabulary MUST gain the reserved names `light-sampling`, `ray-occlusion` and `surface-closures` at 1.0.0 (a MINOR step of the same version). `direct` MUST require them. Reyes, zbuffer and raytrace MUST provide them; photon MUST NOT (it renders no camera image), so `Hider "photon"` with `Integrator "direct"` is refused by the existing pair check with its existing `CODE_LIMIT` message (D26, D28). A hider provides `ray-occlusion` only when it answers occlusion for the frame's shadow-casting objects (an assumption the plan checks for reyes and zbuffer).
 - **FR-004**: The integrator MUST live in the Transport domain and use Shading's light service, closure registry and BSDF table only through their interfaces; it MUST NOT include a Hiders, Scene Interface or renderer-core file (Principle VIII; D30). No line is added to `tests/architecture/allowlist.txt`; `ctest -L architecture` passes.
 - **FR-005**: Colour in new interfaces MUST use `Spectrum` (D18); a closure-tree weight stays three channels (D17).
 
 **Lighting estimator**
 
 - **FR-010**: For each shaded visibility point of a `Bxdf`-governed object, `direct` MUST compute the outgoing radiance as the emission of the tree plus the sum, over the eligible lights, of `f * Li * V * |cos theta| * w` (reference 6.2): a delta light divides by the selection probability only; a non-delta light by the light-sampling density times the selection probability; a bound light uses its `Cl` as delivered (C-1: no second `cos theta_l / r^2`). `f` and its densities come from `OrBsdfTable` (D19); the lights come from the light service; neither is reimplemented.
-- **FR-011**: `V` MUST be the service's visibility query with `Approximate` quality requested (reference 6.3), so a light that traces its own shadow is used as computed and every other light is tested by a shadow probe. An occluder casts a shadow only if it carries `Attribute "visibility" "int transmission" [1]`, the rule of spec 057 FR-023 (Q11).
-- **FR-012**: The radiometric convention MUST be stated once, in the guide, and pinned by a test. [NEEDS CLARIFICATION: Q3, recommended: the RSL convention. The integrator multiplies every light contribution by pi, for every light kind, so a light of a given `intensity` lights `Bxdf "diffuse" "Kd" [k]` exactly as it lights `Surface "matte" "Kd" [k]` under `classic` (RSL's diffuse has no 1/pi). Emission is added unscaled, as a radiance in the units of `Ci`. The alternative is the physical convention (no pi), under which a scene's brightness changes when a `Surface` is replaced by a `Bxdf`.]
-- **FR-013**: The lights sampled, the number of samples per light and the controls MUST be fixed by the guide and tested (Q5). The eligible set is the one `illuminance` uses, through the service's `eligibleLights`; `off` controls of a bound light (057) are honoured by the service.
+- **FR-011**: `V` MUST be the service's visibility query with `Approximate` quality requested (reference 6.3), so a light that traces its own shadow is used as computed and every other light is tested by a shadow probe. An occluder casts a shadow only if it carries `Attribute "visibility" "int transmission" [1]`, the rule of spec 057 FR-023, a maintainer decision of 2026-12-15 that the guide documents: objects that cast no area-light shadow today cast none under `direct`.
+- **FR-012**: The radiometric convention MUST be stated once, in the guide, and pinned by a test: the RSL convention. The integrator multiplies every light contribution by pi, for every light kind, so a light of a given `intensity` lights `Bxdf "diffuse" "Kd" [k]` exactly as it lights `Surface "matte" "Kd" [k]` under `classic` (RSL's diffuse has no 1/pi). Emission is added unscaled, as a radiance in the units of `Ci`.
+- **FR-013**: The lights sampled, the number of samples per light and the controls are fixed as follows and tested. Every eligible light is sampled (selection probability 1): a delta light takes one sample; a non-delta light takes `n` samples per visibility sample, `n` being `Integrator "direct" "int lightsamples"` (default 1; a value below 1 is the existing parameter error). Spec 057's `arealight` sample count is not reused; its `off` is honoured by the service. The eligible set is the one `illuminance` uses, through the service's `eligibleLights`; `off` controls of a bound light (057) are honoured by the service.
 - **FR-014**: `__nondiffuse` and `__nonspecular` of a light MUST scale the diffuse-like (`diffuse`, `oren_nayar`) and the glossy (`microfacet`, `reflection`) lobes of the tree as classic `diffuse()` and `specular()` scale their terms; `__category` is applied by the service's eligibility.
 - **FR-015**: A tree's presence, holdout and `uniform_edf` emission MUST be read through the tree accessors (035 FR-006); `Oi = Os`; the radiance MUST be premultiplied by `Os` (Appendix A of RISpec 3.2, 035 B1). The integrator never walks a tree by hand.
-- **FR-016**: A delta lobe, an ambient light, a cone `solar` light and the `rsl2` slot MUST be handled by the edge-case rules above, each with its once-per-frame notice; none is a silent zero.
+- **FR-016**: A delta lobe, an ambient light (skipped under `direct`, one notice per frame), a cone `solar` light and the `rsl2` slot MUST be handled by the edge-case rules above, each with its once-per-frame notice; none is a silent zero.
 
 **Materials, fallback and the cell rules**
 
-- **FR-017**: The D6 fallback MUST be selectable by an `Option` and an `Attribute` of one new token, the attribute winning over the option, with values `emission` (default), `hybrid` and `error`; a bad value is `CODE_RANGE` and keeps the previous one. The token goes through the four layers of the attributes system (token, RIB parse, storage in `CAttributes`/`COptions`, pre-declaration) and through `ribOut` and the bindings' helpers. Name and scope: Q4. Under `classic` the value has no effect.
+- **FR-017**: The D6 fallback MUST be selectable by an `Option` and an `Attribute` of one new token, the attribute winning over the option, with values `emission` (default), `hybrid` and `error`; a bad value is `CODE_RANGE` and keeps the previous one. The token goes through the four layers of the attributes system (token, RIB parse, storage in `CAttributes`/`COptions`, pre-declaration) and through `ribOut` and the bindings' helpers. The token is `Option "shade" "string surfacefallback"` and `Attribute "shade" "string surfacefallback"`. Under `classic` the value has no effect.
 - **FR-018**: Under `direct`, a `Surface`-governed object MUST be shaded as it is today (the shader runs with the lighting gate open, its `Ci` is the object's radiance and its `Oi` its opacity) for `emission`, and `hybrid` MUST render the same (D6). A scene of `Surface`-only objects therefore renders byte-identically under `classic` and under `direct` with the default (US3, SC-003). IR-017 does not fire under `direct`.
-- **FR-019**: With `error`, a `Surface`-only object under `direct` MUST produce one `CODE_INCAPABLE` error per shader name per frame naming the shader and the setting, set `RiLastError` (so `orender` exits -1, as for any error) and render with the default surface (RISpec 3.2 section 4.2.4, as spec 035 FR-026 defines it, never a user-bound `Surface`); the frame is not refused (Q4).
+- **FR-019**: With `error`, a `Surface`-only object under `direct` MUST produce one `CODE_INCAPABLE` error per shader name per frame naming the shader and the setting, set `RiLastError` (so `orender` exits -1, as for any error) and render with the default surface (RISpec 3.2 section 4.2.4, as spec 035 FR-026 defines it, never a user-bound `Surface`); the frame is not refused (Surface statements run after the frame is resolved).
 - **FR-020**: The behaviour of every (integrator, governing material, `closuremode`) cell MUST be one table in the guide, tested by the matrix suite (FR-040):
 
   | Integrator | Governing | `closuremode` | Behaviour |
@@ -222,17 +244,17 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
   | `classic` | none | any | the no-shader path, as today |
   | `classic` | `Surface` | `color` | as today |
   | `classic` | `Surface` | `both`, `closures` | as today (IR-017 and IR-018 become the rules of this cell, text unchanged) |
-  | `classic` | `Bxdf` | ignored | the substitute surface and one warning per Bxdf name per frame (IR-026 becomes this cell's rule, Q8) |
+  | `classic` | `Bxdf` | ignored | the substitute surface and one warning per Bxdf name per frame (IR-026 becomes this cell's permanent rule) |
   | `direct` | none | any | the no-shader path, as today |
   | `direct` | `Surface` | any | FR-018 (`emission`, `hybrid`) or FR-019 (`error`) |
   | `direct` | `Bxdf` | ignored | lit by the integrator (FR-010 to FR-016) |
 
-- **FR-021**: `Interior`, `Exterior` and `Atmosphere` MUST behave under `direct` as follows (Q10): `Atmosphere` runs on the integrated colour and opacity of each camera hit as today; `Interior` and `Exterior` apply to the rays a `Surface` shader spawns, as spec 056 defines; the shadow probes of the light service run no volume step (041); a `Bxdf` object with a volume shader bound reports one notice per frame that its volume shader is not used for its own transport.
+- **FR-021**: `Interior`, `Exterior` and `Atmosphere` MUST behave under `direct` as follows (until VDF closures, specs 049/050): `Atmosphere` runs on the integrated colour and opacity of each camera hit as today; `Interior` and `Exterior` apply to the rays a `Surface` shader spawns, as spec 056 defines; the shadow probes of the light service run no volume step (041); a `Bxdf` object with a volume shader bound reports one notice per frame that its volume shader is not used for its own transport.
 - **FR-022**: `AreaLightSource` MUST light `Bxdf` objects under `direct` on every camera hider; its emitter geometry is ordinary geometry shaded by its own `Surface` or `Bxdf` (057, 041).
 
 **Hiders, rates and trees (D20)**
 
-- **FR-030**: Under `direct`, geometry MUST be evaluated per hit, the material (the closure tree, the shading normal, patterns) per cell at `ShadingRate`, and the lighting per visibility sample, on reyes, zbuffer and raytrace alike (D20, confirmed 2026-10-15; 054 FR-070). [NEEDS CLARIFICATION: Q1, this is the largest cost of the spec. The requirement is D20 as written. On raytrace it fits the hit-to-cell mapping (054 FR-063). On reyes and zbuffer no rasterizer hook lights a point at a sample; the recommendation is to keep D20 and make the plan prove a design (carry trees to the sample, light there) before tasks, with raytrace delivered first. Lighting at the cells' vertices on reyes and zbuffer would be the same fidelity as `classic`, but it would amend D20 and make the three hiders differ; it is not chosen here and the report says so.]
+- **FR-030**: Under `direct`, geometry MUST be evaluated per hit, the material (the closure tree, the shading normal, patterns) per cell at `ShadingRate`, and the lighting per visibility sample, on reyes, zbuffer and raytrace alike (D20, confirmed 2026-10-15 and again at clarify 2026-12-15; 054 FR-070). On raytrace it fits the hit-to-cell mapping (054 FR-063), and raytrace is delivered first. On reyes and zbuffer no rasterizer hook lights a point at a sample today, so the plan MUST prove a design (carry trees to the sample, light there) before tasks are written. If the plan finds no design, it stops and asks the maintainer to amend D20; it MUST NOT silently light at the cells' vertices.
 - **FR-031**: The corner closure-tree rule MUST be defined and tested (054 FR-063 and FR-070, 035 A6): the four corner trees of a cell are first tested for the same shape (equal node structure and component ids, in the stable node order of 035); trees of the same shape are blended by the hit's interpolation weights, parameter by parameter (normals renormalised, weights and roughness blended, `eta` and distribution names taken from the corner of greatest weight); otherwise one corner's tree is chosen with probability proportional to its weight, by a key of the visibility sample (D20), so the result is a pure function of the sample.
 - **FR-032**: Every one of FR-030's rules MUST be implemented once, generically, for every hider that provides the capabilities; no hider-specific special case (Principle VIII rule 3). Shading results MUST NOT depend on which hider drives them beyond what visibility sampling itself changes.
 - **FR-033**: `ShadingRate`, `PixelSamples` and `Option "shadingrate" "camerahits"` keep their meaning: `ShadingRate` is the shading (material) rate, `PixelSamples` is visibility; `camerahits` `hits` under `direct` shades the material per hit.
@@ -240,12 +262,13 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 **MIS**
 
 - **FR-034**: The pdf contract MUST be defined in the guide and by code: the solid-angle light-sampling density for every non-delta kind; the conversion of a bound light's area density at the receiving point (`pdf_A * r^2 / |cos theta_l|`, with the emitter normal from the sample's light point); the BSDF density from `OrBsdfTable::pdf`; the power-heuristic weight `w = p^2 / (p_l^2 + p_b^2)` and its delta rules (US7). It MUST be testable with doubles and without the integrator, so spec 062 can test an environment light's pdfs against it.
-- **FR-035**: Whether `direct` also samples the BSDF and combines the strategies by that weight is [NEEDS CLARIFICATION: Q2, recommended yes: for a non-delta light, one BSDF-sampled direction per light sample, traced only to find the emitter it hits (its emission, no shading of the hit beyond that), weighted by the power heuristic; light sampling alone is noisy for a glossy surface under a small light. If yes, the plan adds an "identify the emitter a ray hits" query on the tracing interface (a possible MINOR step of the services; `kRendererServicesVersion` stays 2.9.0 unless it does), and the BSDF-sampled ray is not a bounce. If no, FR-034 stands and the BSDF strategy is spec 050's.]
+- **FR-035**: For a non-delta light, `direct` MUST also take one BSDF-sampled direction per light sample and combine the two strategies by the FR-034 power-heuristic weight. The BSDF-sampled ray is traced only to find the emitter it hits (its emission, no shading of the hit beyond that) and is not a bounce. The plan adds an "identify the emitter a ray hits" query on the tracing interface; this is allowed as a MINOR step of the services (`kRendererServicesVersion` stays 2.9.0 unless it does, A7). A delta light takes weight 1 for light sampling; a delta lobe takes weight 1 for BSDF sampling and is never evaluated by light sampling.
 
 **Contracts that move**
 
 - **FR-050**: The 035 consumer contract MUST be amended so an integrator can be a consumer (Discrepancy C-1): the consumer may call the light service from `consume`, and the interface MUST give the lit colour and opacity of each real point a defined destination that the hider reads (or replace the hook by one that does). The two 035 contract documents, their headers and their tests (`Closure_*`, `ClosureDet_*`) change in step, with no behaviour change when no consumer is installed.
 - **FR-051**: The integrator MUST be able to evaluate classic and bound lights at a set of sample points outside the grid's own shading call (Discrepancy C-2), through an entry point that opens a 0-D shading state for the purpose and restores the previous one on every exit, as the light service's emission path does. A MINOR step of the light interface or of Shading's entry points, if needed, MUST say so in its history table.
+- **FR-052**: A built-in Bxdf `emissive` MUST be registered (a registration, not an interface change): a `uniform_edf` tree with a `color emittance` parameter, so emission is reachable from RIB and tested end to end under `direct`. Under `classic` it follows the Bxdf-under-`classic` cell rule (substitute surface). The exact registered name is confirmed at plan against the Bxdf registry.
 
 **Determinism**
 
@@ -280,7 +303,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 - **SC-005**: Reyes, zbuffer and raytrace agree on the diffuse scene within the parity metric (8 x 8 block average) at thresholds recorded from the measured noise; and `Bxdf "diffuse"` against `Surface "matte"` agrees within the noise.
 - **SC-006**: The plastic comparison: diffuse-only part within the noise; full plastic within the tolerance recorded at plan from the measured difference of the two highlight models, which the spec's validation names; the value is not changed afterwards.
 - **SC-007**: Direct renders are byte-identical at `-t:1` against `-t:4` and under `-P:2` on every camera hider, in the default determinism set (new thread-identity tests) and in the sweep (new entries).
-- **SC-008**: The MIS contract: the converted bound-light density equals the rect kind's solid-angle density for the same quad; `w_l + w_b = 1` over a grid of density pairs; and (if Q2 is yes) the MIS estimate and the light-only estimate agree within the noise on a glossy-under-small-light scene while the MIS variance is lower.
+- **SC-008**: The MIS contract: the converted bound-light density equals the rect kind's solid-angle density for the same quad; `w_l + w_b = 1` over a grid of density pairs; and  the MIS estimate and the light-only estimate agree within the noise on a glossy-under-small-light scene while the MIS variance is lower.
 - **SC-009**: EDF emission, presence and holdout (US6) equal their hand-computed values on the `cldbl` vehicle.
 - **SC-010**: The cost of `direct` against `classic` on a reference scene on each hider is measured and recorded (reference 6.5: closure-evaluation overhead); it is a recorded figure, not a pass/fail, unless the plan sets a budget.
 - **SC-011**: The guide states the conventions and the cell rules and `Direct_DocPaths` passes.
@@ -294,7 +317,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 - **A5**: No shipped shader is closure-capable until spec 036, so `direct` lights `Bxdf` objects and the test vehicle's trees only; D15 (a bind-time error for an RSL shader bound as `Bxdf` that calls `illuminance`) has no case yet.
 - **A6**: A light service query is made from the thread that owns the hider's context (041 A5).
 - **A7**: `kRendererServicesVersion` stays 2.9.0 unless the plan needs a tracing member (FR-035).
-- **A8**: The integrator and capability interface versions step to 2.1.0 (FR-002); the closure ABI (1.0.0) and the Bxdf interface (1.1.0) change only if Q9 adds a built-in (a Bxdf-table MINOR is not needed for a new registration).
+- **A8**: The integrator and capability interface versions step to 2.1.0 (FR-002); the closure ABI (1.0.0) and the Bxdf interface (1.1.0) change only if the `emissive` Bxdf (FR-052) needs one (a Bxdf-table MINOR is not needed for a new registration).
 
 ## Out of scope
 
@@ -317,30 +340,14 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 
 - **C-1 (the consumer contract does not fit an integrator).** `closureConsumer.h` forbids the consumer from calling the context's shading entry points and its batch record is read-only with no output; the light service's classic and `boundarea` kinds run light shaders in the caller's shading state through `iterateLights`' helpers, and `direct` must write a radiance (and `Oi = Os`) somewhere the hider reads. **FR-050:** the plan MUST amend the 035 contract: the consumer may call the light service from `consume`, and the interface gains a defined output (the lit colour and opacity of each real point) or its replacement; the two 035 documents and their tests (`Closure_*`, `ClosureDet_*`) change in step. This is a contract change, not a change of a D-decision.
 - **C-2 (the service is defined only inside a shading call).** A classic or bound light answers `UNAVAILABLE` outside a shading call, but D20 lights at a visibility sample, outside the grid's shading call, on reyes and zbuffer, and on raytrace's cells when lighting is deferred from them. The plan MUST give the integrator a way to evaluate classic and bound lights at a set of sample points (a 0-D state opened for the purpose, as 041's emission path does), which may require a MINOR step of the light interface or of Shading's entry points; **FR-051** records it.
-- **C-3 (D20 and the hiders).** D20's "lighting per visibility sample" is satisfied on raytrace by the existing hit-to-cell mapping; on reyes and zbuffer it needs carrying trees to samples (reference 8.2) or deferring lighting. One reading, lighting at the grid vertices on those two hiders, would amend D20; this spec states D20 as binding and asks (Q1).
-- **C-4 (document numbering).** `CLOSURES.md` and the spec 035 text describe IR-017, IR-018 and IR-026 as "replaced by 042". This spec reads that as: the rules stop being interim and become the cell rules of `classic` (Q8); under `direct` they do not fire.
-- **C-5 (parity of the unit convention).** See Q3: without a stated convention the issue's plastic comparison cannot agree by construction (a factor of pi in the diffuse term).
+- **C-3 (D20 and the hiders).** D20's "lighting per visibility sample" is satisfied on raytrace by the existing hit-to-cell mapping; on reyes and zbuffer it needs carrying trees to samples (reference 8.2) or deferring lighting. One reading, lighting at the grid vertices on those two hiders, would amend D20; this spec states D20 as binding and asks (settled at clarify: D20 stands, FR-030).
+- **C-4 (document numbering).** `CLOSURES.md` and the spec 035 text describe IR-017, IR-018 and IR-026 as "replaced by 042". This spec reads that as: the rules stop being interim and become the cell rules of `classic`; under `direct` they do not fire.
+- **C-5 (parity of the unit convention).** Settled at clarify (FR-012): without a stated convention the issue's plastic comparison cannot agree by construction (a factor of pi in the diffuse term).
 - No D-decision is changed by this spec. Decisions satisfied by it: D1, D2 (FR-038), D3, D5, D6 (FR-017 to FR-019), D16 (FR-015), D17 to D19 (FR-005, FR-010), D20 (FR-030, with the risk of C-3), D21 (FR-003), D26 (FR-003), D28 (FR-040), D30 (FR-004).
 
 ## Open questions for clarify
 
-Q1 to Q3 are the NEEDS CLARIFICATION markers above. Each question below carries the recommendation the requirements already assume.
-
-- **Q1 (FR-030, D20 on reyes and zbuffer).** Keep per-visibility-sample lighting on all three hiders? Recommended: yes; the plan proves a design before tasks; raytrace first. If the plan finds it infeasible, it stops and asks (an amendment of D20 is the maintainer's).
-- **Q2 (FR-035, BSDF sampling and MIS).** Recommended: include one BSDF-sampled direction per light sample with the power-heuristic weight, for non-delta lights; the contract (FR-034) is delivered either way.
-- **Q3 (FR-012, intensity convention).** Recommended: the RSL convention with one factor of pi on every light contribution; the alternative is physical units.
-- **Q4 (FR-017, FR-019, the D6 option).** Recommended: `Option "shade" "string surfacefallback"` and the same `Attribute`, values `emission` (default), `hybrid`, `error`, the attribute winning; `error` reports per shader per frame and renders the substitute surface (not a refused frame, because Surface statements run after the frame is resolved).
-- **Q5 (FR-013, FR-001, samples and controls).** Recommended: every eligible sampleable light is sampled (the sum `illuminance` performs, selection probability 1); a delta light takes one sample; a non-delta light takes `n` samples per visibility sample, `n` an integrator parameter `"int lightsamples"` defaulting to 1 (the pixel samples average the rest); spec 057's `arealight` sample count is not reused (its `off` is honoured by the service).
-- **Q6 (the zbuffer row).** Recommended: zbuffer is a cell like the others: lighting at time 0 (054 RQ5), no AOV channels beyond what it provides today; a `Display` asking more is the existing diagnostic.
-- **Q7 (the photon row, FR-003).** Recommended: refuse `photon` + `direct` through the pair check, with the existing message (one error, no output); the user selects `classic` for the photon frame.
-- **Q8 (a `Bxdf` under `classic`, C-4).** Recommended: keep IR-026 exactly (the substitute surface and one warning per Bxdf name per frame) as the permanent rule; it keeps `classic` byte-identical. Alternatives (refuse the frame; light it as `direct` would) both change images or break D2.
-- **Q9 (EDF emission from RIB).** No built-in Bxdf emits. Recommended: add one built-in Bxdf, name provisional `emissive`, a `uniform_edf` tree with a `color emittance` (a registration, not an interface change), so emission is reachable and testable end to end; otherwise emission is tested only on `cldbl` until spec 036.
-- **Q10 (FR-021, volume cells).** Recommended: as FR-021 (Atmosphere unchanged; Interior/Exterior only for a `Surface`'s rays; one notice for a `Bxdf` object with a volume shader), until VDF closures (049/050).
-- **Q11 (FR-011, who casts shadows).** Recommended: the transmission-visibility rule of 057 (an explicit flag), documented, so objects that cast no area-light shadow today cast none under `direct`; the alternative (every object shadows) would be the first default to differ between lights.
-- **Q12 (SC-006, plastic tolerance).** Recommended: two parts (`Ks` 0 within the noise; full plastic within a tolerance recorded at the first measurement, named in the spec's validation, approved by the maintainer when recorded and never widened).
-- **Q13 (FR-031, the corner rule).** The rule is D20's (054 delegates the detail here); recommended as FR-031 writes it; the choice among corners uses the same key as the light draws' parent.
-- **Q14 (FR-050, FR-051).** Recommended: amend the 035 consumer contract and give the integrator a sample-point shading scope, as C-1 and C-2 say; the maintainer approves the amended headers at the plan's pause.
-- **Q15 (FR-003, FR-036).** The capability names and the sample-site block are proposals (recommended as written); the block is re-checked at plan.
+All fifteen questions were answered or settled at the clarify stage of 2026-12-15; see the Clarifications section. The plan re-checks the capability names and the sample-site block (Q15) and proves the reyes and zbuffer design (Q1).
 
 ## References
 
