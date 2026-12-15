@@ -5,7 +5,7 @@
 # time (the fixture's directory is a generator expression). Every scene is raytrace, 32 x 32, one thread, pixel (16, 16).
 #
 # The surface is the plug-in fixture of tests/plugins/implicit (|P| - 1, bounds +-1.2). The scenes put the eye INSIDE its unit sphere (no
-# camera translate): the raytracer evaluates the field in camera space (GitHub #144), so a field surface elsewhere draws nothing. The
+# camera translate). The
 # centre ray meets the sphere at t = 1 with I parallel to N, so the footprint is da * t = 0.0625 (fov 90, 32 pixels, one pixel under
 # camerahits "hits"; ShadingRate 1 under "cells", where an implicit surface has no cell and takes the per-hit fallback). A plastic sphere
 # near the top-left corner is shaded before the implicit surface in the same frame, which leaves its u, v and derivatives in the shading
