@@ -111,6 +111,7 @@ option(OPENRENDER_057_RED_TESTS "Spec 057: configure arealight tests that are re
 
 add_subdirectory(arealight)             # spec 057: area-light geometry (every test registered; nothing is behind OPENRENDER_057_RED_TESTS now)
 add_subdirectory(lights)                # spec 041: the light service (label light_service)
+add_subdirectory(direct)                # spec 042: the direct integrator (label direct); after lights: it links light_harness
 add_subdirectory(rslcompile)            # spec 043: the shader compiler library (Phase 0: the oshader transcript guard and its captures)
 add_subdirectory(rslshade)              # spec 052: the shading runtime library (libRSLShade); after rslcompile: Shade_NoExitGrep reuses rslc_noexit_grep
 

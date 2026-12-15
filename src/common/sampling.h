@@ -627,6 +627,12 @@ namespace openrender::sampling {
     //   0xFF32  kLightVisibilitySite  the probe ray of an exact visibility query                     (spec 041)
     //   0xFF33  kLightSubpathSite     a light-subpath start: selection, position and direction       (spec 041)
     //   0xFF34-0xFF3F  reserved for spec 041.
+    //   0xFF40-0xFF4F  reserved for spec 062 (#324).
+    //   0xFF50  kDirectBsdfSite       the BSDF strategy's lobe and direction (occurrence = light ordinal, sample index = j)   (spec 042)
+    //   0xFF51  kDirectCornerSite     the corner choice of a blended closure tree                                          (spec 042)
+    //   0xFF52  kDirectMisProbeSite   the probe ray of the BSDF strategy                                                   (spec 042)
+    //   0xFF53  kDirectLayerSite      the key of the k-th transparent layer of a visibility sample                         (spec 042)
+    //   0xFF54-0xFF5F  reserved for spec 042.
     inline constexpr uint16_t kAreaLightSampleSite = 0xFF20;
     inline constexpr uint16_t kAreaLightShadowSite = 0xFF21;
     inline constexpr uint16_t kAreaLightPhotonSite = 0xFF22;
@@ -634,6 +640,10 @@ namespace openrender::sampling {
     inline constexpr uint16_t kLightDirectSite = 0xFF31;
     inline constexpr uint16_t kLightVisibilitySite = 0xFF32;
     inline constexpr uint16_t kLightSubpathSite = 0xFF33;
+    inline constexpr uint16_t kDirectBsdfSite = 0xFF50;
+    inline constexpr uint16_t kDirectCornerSite = 0xFF51;
+    inline constexpr uint16_t kDirectMisProbeSite = 0xFF52;
+    inline constexpr uint16_t kDirectLayerSite = 0xFF53;
 
 } // namespace openrender::sampling
 
