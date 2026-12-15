@@ -652,6 +652,7 @@ void COcclusionLookup::bind(const char *name, int &opIndex, int step, void *data
 
             channelIndex[numChannels] = opIndex;
             channelSize[numChannels] = step;
+            channelBytes[numChannels] = step;
             channelName[numChannels] = name;
             numChannels++;
         }

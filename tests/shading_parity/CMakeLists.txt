@@ -220,6 +220,20 @@ if(OPENRENDER_HAVE_LLVM)
     )
 endif()
 
+# GitHub #158: occlusion() and indirectdiffuse() write their result on both backends when getCache() answers nothing
+# (the cache handle names a point cloud the frame already holds). Renders through orender, as the test above.
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_shading_parity_jit_occlusion_no_cache test_jit_occlusion_no_cache.cpp)
+    target_link_libraries(test_shading_parity_jit_occlusion_no_cache PRIVATE openrender_common_flags)
+    target_compile_features(test_shading_parity_jit_occlusion_no_cache PRIVATE cxx_std_20)
+    add_test(NAME ShadingParity_JitOcclusionNoCache COMMAND test_shading_parity_jit_occlusion_no_cache)
+    set_tests_properties(ShadingParity_JitOcclusionNoCache PROPERTIES
+        TIMEOUT 60
+        LABELS "shading_parity"
+        ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
+    )
+endif()
+
 # GitHub #55: an optional parameter list's diagnostics ("Unknown parameter",
 # the uniform-channel warning) are printed once per call site by both
 # backends; the JIT used to drop the list unread. Renders a real fixture
