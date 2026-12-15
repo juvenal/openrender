@@ -163,7 +163,7 @@ class CShader : public CFileResource {
 
         // The deprecated spellings this description has warned about (spec 060, FR-019): one bit each, set with fetch_or so that the warning is printed once per
         // shader description however many threads, call sites and points meet the spelling. Mutable: an instance reaches its description through a const pointer.
-        enum : unsigned { DEPRECATED_SHADOW_NAME = 1, DEPRECATED_SAMPLEBASE = 2 };
+        enum : unsigned { DEPRECATED_SHADOW_NAME = 1, DEPRECATED_SAMPLEBASE = 2, UNKNOWN_GATHER_CATEGORY = 4 }; // the last: a gather() category that is not "", "illuminance" or "samplepattern" (GitHub #202)
         mutable std::atomic<unsigned> deprecationWarned{0};
         // True for the first caller of `spelling` on this description
         bool firstDeprecation(unsigned spelling) const { return (deprecationWarned.fetch_or(spelling) & spelling) == 0; }

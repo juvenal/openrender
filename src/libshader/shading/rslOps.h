@@ -267,6 +267,10 @@ int op_gather_end(int *numActive, int *numPassive);
  * CUniformLiftingPass can promote it to a single-element uniform slot, so
  * the per-vertex walk below must not blindly advance a uniform source's
  * pointer the way the raw P/D/sampleCone signature previously did. */
+/* op_gatherHeader_v3: the same for a gather() whose category is not the literal "" or "illuminance" (GitHub #202). `category` points at the category
+ * string: "" and "illuminance" gather, "samplepattern" makes the sample rays and traces none, any other name warns once per shader and gathers. A .slo
+ * compiled before #202, and one that names "" or "illuminance", calls _v2, which is the plain gather. */
+void op_gatherHeader_v3(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite, const char *const *category);
 void op_gatherHeader_v2(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite);
 
 /* -----------------------------------------------------------------------

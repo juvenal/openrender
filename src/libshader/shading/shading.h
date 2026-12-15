@@ -640,7 +640,7 @@ class CShadingContext final {
         // computation, excluding the operand()-based output-variable binding,
         // which is bytecode-specific and stays in the interpreter macro. The
         // caller fills in the returned bundle's outputs/nonShadeOutputs arrays.
-        CGatherBundle *gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut);
+        CGatherBundle *gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut, const char *category = nullptr);
 
         // gatherHeader() per-vertex ray setup, called from both the interpreter
         // (giFunctions.h GATHERHEADEREXPR) and the LLVM JIT op_gatherHeader
@@ -997,7 +997,7 @@ class CShadingContext final {
         // promote a literal sampleCone expression to a single-element uniform
         // slot). A blind fixed advance here would walk a uniform source's
         // pointer past its one-element allocation.
-        void jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite = 0);
+        void jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite = 0, const char *category = nullptr);
 
         // ---> JIT wrappers for derivative and geometric built-ins (Layer G)
         // These call CShadingContext::duFloat/dvFloat/duVector/dvVector which
