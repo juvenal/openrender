@@ -1,8 +1,8 @@
 // Spec 052 (libRSLShade) Shade_EditLoopMemory (FR-016, SC-007; tasks T097): the editor's loop, load -> instantiate -> evaluate -> release,
-// 1,000 times per format with the bytes alternating between two versions of one shader (the same logical name), in one session. The resident
-// size after the first --warm (100) iterations (the caches have settled) and after the last differs by less than --growth-kb (first bound 4096, a
-// bound from a measurement this test prints; it is not widened to pass: validation.md records the measured growth). A library that keeps a
-// description, a module or a JIT image per load grows by the size of one per iteration and fails it.
+// 1,000 times per format with the bytes alternating between two versions of one shader (the same logical name), in one session. The private memory
+// (privateKiB(): what the process dirtied, not the resident set) after the first --warm (100) iterations (the caches have settled) and after the last
+// differs by less than --growth-kb (first bound 4096, a bound from a measurement this test prints; it is not widened to pass: validation.md records the
+// measured growth). A library that keeps a description, a module or a JIT image per load grows by the size of one per iteration and fails it.
 //
 // With --load-only the loop is load and release alone (no instance, no evaluation): the second variant of T108's measurement.
 //
@@ -21,22 +21,27 @@ using namespace rslstest;
 
 namespace {
 
-    // resident set size in KiB
-    long residentKiB() {
+    // The memory the process itself has dirtied, in KiB (-1 when unreadable): on macOS the physical footprint (TASK_VM_INFO's phys_footprint), on Linux the
+    // anonymous resident memory (RssAnon). Not the resident set size: that also counts the clean pages of the loaded libraries, which the system evicts and
+    // reads back under memory pressure, so on a loaded CI runner it moves by megabytes with nothing allocated (GitHub #340; p10_support.h's privateKiB()).
+    long privateKiB() {
 #if defined(__APPLE__)
-        mach_task_basic_info info;
-        mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-        if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) != KERN_SUCCESS)
+        task_vm_info_data_t info;
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS)
             return -1;
-        return (long)(info.resident_size / 1024);
+        return (long)(info.phys_footprint / 1024);
 #else
-        FILE *f = fopen("/proc/self/statm", "r");
+        FILE *f = fopen("/proc/self/status", "r");
         if (f == nullptr)
             return -1;
-        long size = 0, resident = 0;
-        const int got = fscanf(f, "%ld %ld", &size, &resident);
+        char line[256];
+        long kib = -1;
+        while (fgets(line, sizeof(line), f) != nullptr)
+            if (sscanf(line, "RssAnon: %ld kB", &kib) == 1)
+                break;
         fclose(f);
-        return got == 2 ? resident * (sysconf(_SC_PAGESIZE) / 1024) : -1;
+        return kib;
 #endif
     }
 
@@ -91,14 +96,14 @@ int main(int argc, char **argv) {
             }
             orRslsShaderRelease(sh);
             if (i + 1 == warm)
-                settled = residentKiB();
+                settled = privateKiB();
         }
-        last = residentKiB();
+        last = privateKiB();
         const long growth = last - settled;
-        printf("%s: %d iterations, resident %ld KiB after %d, %ld KiB after %d: growth %ld KiB (bound %ld)\n", cf == OR_RSLC_FORMAT_SLO ? "slo" : "rslo", iterations, settled, warm, last, iterations, growth, growthLimit);
+        printf("%s: %d iterations, private memory %ld KiB after %d, %ld KiB after %d: growth %ld KiB (bound %ld)\n", cf == OR_RSLC_FORMAT_SLO ? "slo" : "rslo", iterations, settled, warm, last, iterations, growth, growthLimit);
         EXPECT_MSG(bad == 0, bad << " iterations failed to load, bind or give the right value");
-        EXPECT_MSG(settled >= 0 && last >= 0, "the resident size cannot be read");
-        EXPECT_MSG(growth < growthLimit, "resident growth " << growth << " KiB over " << (iterations - warm) << " iterations (bound " << growthLimit << ")");
+        EXPECT_MSG(settled >= 0 && last >= 0, "the private memory cannot be read");
+        EXPECT_MSG(growth < growthLimit, "private memory growth " << growth << " KiB over " << (iterations - warm) << " iterations (bound " << growthLimit << ")");
     }
     orRslsSessionDestroy(session);
     return finish("edit loop memory");
