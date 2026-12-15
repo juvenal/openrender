@@ -65,7 +65,9 @@ virtual int intersectEmitters(CShadingContext &, const CShaderGroupRefTarget *li
 implemented by the hiders' sampler over the frame's registry. **`kRendererServicesVersion` 2.9.0 -> 2.10.0**, history row: "Spec 042. A MINOR
 step, additive with a default body: `IAreaLightSampler::intersectEmitters`, the nearest point of a bound light's emitter tables along a ray.
 No implementer or double changes to compile." Documents that quote 2.9.0 move with it (`rendererServices.h`'s table, gotcha 28,
-`SHADING_LIBRARY.md`, NEWS; `Shade_DocPaths` reads the header).
+`SHADING_LIBRARY.md`, NEWS; `Shade_DocPaths` reads the header). One existing test pins 2.9.0 and moves with it, pre-approved by the maintainer on
+2026-12-15 and recorded in `validation.md`: `tests/lights/test_light_no_services_step.cpp` (`LightService_NoServicesStep`, tasks T056a); it is one
+of the nine existing files that move (`contracts/tests.md` section 7).
 
 Set aside (research R10): an `ITracer` nearest-hit query that accepts the light's emitter objects whatever their visibility flags, on the true
 geometry: services 2.10.0, plus an edit of Geometry's three emitter-identity gates (`surface.cpp`); the hit is on the true surface while the
@@ -88,6 +90,13 @@ receiver: the composite `sampleLight` builds, with the point given instead of dr
 scope (else `UNAVAILABLE`, as `sampleLight`).
 
 Service entry: `OrDirectAnswer CLightService::evalLight(const OrLightRefBatch &, const EligibleLights &, OrLightHandle, const float *wi)`.
+
+Existing tests that pin the 1.0.0 version or the `OrLightKindTable` size move with this step, pre-approved by the maintainer on 2026-12-15 and
+recorded in `validation.md`: `tests/lights/light_layout_c17.c` (tasks T054a) and `tests/lights/test_light_abi_layout.cpp` (`LightAbi_Layout`, T054b).
+Together with the services pin of section 4 they are three of the nine existing files that move (`contracts/tests.md` section 7). The 1.1.0 step also
+moves, pre-approved the same day (analyze Q1 A): the `newerMinor` table of `tests/lights/test_light_registry.cpp` (1.1.0 is no longer "newer": it
+becomes 1.2.0, T054d), the two positional `OrLightKindTable`s of `light_registry_testkind.cpp` and `test_service_selection.cpp` (the trailing
+`nullptr` for `evalDirect`, T054c) and the `version` and `history_row` mutations of `check_doc_paths_mutation.cmake` (T058a).
 
 ## 6. Tests (label `direct_mis`; `direct` too)
 

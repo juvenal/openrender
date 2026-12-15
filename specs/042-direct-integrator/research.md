@@ -8,7 +8,7 @@ written into the tasks (R3.7).
 **Maintainer decisions of 2026-12-15** (M1 to M8, each the option this research recommended; the record is in `plan.md`, "Decisions record"):
 M1 the deferred design with a 2x stop gate (R3.7), M2 the emitter tables and services 2.10.0 (R10), M3 light ABI 1.1.0 (R10), M4 the consumer
 amendment (R5), M5 the C services and film tables (R7, R8), M6 the plastic tolerance at first measurement with a stop (R16), M7 holdout (R2),
-M8 the two pre-approved moves (`contracts/tests.md` section 7). The alternatives below are kept as the record of what was set aside.
+M8 the two pre-approved moves (`contracts/tests.md` section 7), to which the tasks stage added three pre-approved pin moves that M2 and M3 cause by construction (`light_layout_c17.c`, `test_light_abi_layout.cpp`, `test_light_no_services_step.cpp`) and the analyze stage four more (`integrator_doubles.cpp`, `light_registry_testkind.cpp`, `test_service_selection.cpp`, `test_light_registry.cpp`, and two further mutations of `check_doc_paths_mutation.cmake`): nine existing files move in all. The alternatives below are kept as the record of what was set aside.
 
 Decisions relied on (`DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` section 0): D1, D2, D3, D5, D6, D7, D8, D16, D17, D18, D19, D20,
 D21, D22, D26, D28, D30. **No D-decision is changed by this plan.** R3 is the proof FR-030 asks for: D20 holds on reyes and zbuffer as written.
@@ -63,8 +63,10 @@ unarmed camera `Grid` batch (`CODE_BUG`), and reyes and zbuffer provide `surface
 path can light at the vertices silently (FR-030).
 
 **Atmosphere order.** `shade()` runs the atmosphere before `deliverClosures` (`shading.cpp:1741-1749`, `:1768`), which would fog `Ci = 0` of
-a `Bxdf` batch. Under `direct` the atmosphere of a `Bxdf` batch runs after the consumer's outputs are copied (per-hit path) or on the lit
-result in the hider's resolve (deferred path); classic plans keep today's order (`contracts/estimator-and-cells.md` section 3).
+a `Bxdf` batch. Under `direct` the atmosphere of a `Bxdf` batch runs after the consumer's outputs are copied (per-hit path) or, on the deferred
+paths, on a staging buffer the film writer fills, inside the sample-point scope, before the hider writes the final colour, opacity and `Ci` channel
+slots (decided at analyze, 2026-12-15, Q3 A). Stated limit: a fog that changes `Oi` does not revisit the depth and opacity decisions already taken
+(R3.1), so it never culls or reveals fragments behind it. Classic plans keep today's order (`contracts/estimator-and-cells.md` section 3).
 
 **Holdout** (FR-015, US6 AS3): a grid whose every vertex tree has a holdout weight of at least 1 adds `RASTER_MATTE` to the bits
 `shadeGrid` publishes (the hider's matte behaviour, as an attribute `Matte` gives today); a partial holdout `h` scales the radiance by `1 - h`
@@ -452,8 +454,8 @@ the pattern of `CRaytracer::attachCellShader`.
 A frame without `Integrator "direct"` installs no frame consumer and no capture consumer, so `planSurfaceStep` takes today's rows, no grid gets
 `RASTER_DEFERRED_LIGHTING`, no deferred pool or key array is allocated, the resolve finds nothing and is skipped, and the integrator's `render` is
 never called. The only change a classic frame executes is a not-taken branch per drawn pixel and an 8-byte null field per fragment. Proof: the
-byte oracle (`specs/052-shading-runtime-library/tools/oracle.py`, copied to `specs/042-direct-integrator/tools/oracle.py` with this spec's scene
-list) over every existing scene, starting tree against spec tree, macOS and Linux, plus the everyday run, the default determinism set and the
+byte oracle (`specs/041-light-service/tools/oracle.py`, the same tool as 052's apart from the spec number, copied to
+`specs/042-direct-integrator/tools/oracle.py` with this spec's scene list) over every existing scene, starting tree against spec tree, macOS and Linux, plus the everyday run, the default determinism set and the
 sweep, as specs 041 and 052 did. **`Surface`-only scenes under `direct`** (SC-003) take the same path as classic for every object (no `Bxdf`, so
 no tree, no deferral): byte-identical by the same argument, tested per hider.
 

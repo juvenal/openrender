@@ -51,6 +51,9 @@ class CShadingContext::SamplePointScope {     // non-copyable, RAII
   public:
     SamplePointScope(CShadingContext &, const SamplePointBatch &);
     ~SamplePointScope();
+    // Runs the atmosphere shader bound in the shaded object's attributes over the n points, on the caller's staged colour and opacity
+    // (stride 3, n entries), writing the result back; camera rays only (pathDepth == 0, as shade()); zeroLightGlobals first; a no-op with none bound.
+    void runAtmosphere(float *Ci, float *Oi);
 };
 ```
 

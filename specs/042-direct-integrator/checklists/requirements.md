@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain (the three carried at specify, in FR-012 (Q3), FR-030 (Q1) and FR-035 (Q2), were resolved at clarify on 2026-12-15; the plan decisions M1 to M8 were taken on 2026-12-15 and are recorded in the spec's Clarifications and in `plan.md`; re-checked at plan)
-- [x] Requirements are testable and unambiguous (FR-001 to FR-051; the three marked ones state their recommended reading)
+- [x] Requirements are testable and unambiguous (FR-001 to FR-052; the three marked ones state their recommended reading)
 - [x] Success criteria are measurable (SC-001 to SC-011; tolerances come from measurement at plan time, never from a guess, as FR-039 says)
 - [x] Success criteria do not depend on a technology choice beyond the project's own interfaces
 - [x] All acceptance scenarios are defined (9 user stories)

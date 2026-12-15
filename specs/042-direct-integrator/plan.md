@@ -55,7 +55,7 @@ no widened threshold.
 |---|---|---|
 | I Clean code | one estimator, one resolve, one corner rule, shared by every hider and path | pass |
 | II Language | C++20; the ABI headers strict C17 | pass |
-| III TDD | every task pair is test then code; red before green; tolerances measured | pass (enforced by tasks) |
+| III TDD | every task pair is test then code; red before green (a test of earlier-built behaviour may be green on arrival with a recorded mutation, FR-039 as amended 2026-12-15); tolerances measured | pass (enforced by tasks) |
 | IV CLI | `orender` exits -1 on the `error` fallback and on a refused pair, like today's errors | pass |
 | V Dependencies | none added | pass |
 | VI Platforms | macOS and Linux validation, GCC 13 `-Werror` | pass |
@@ -111,12 +111,12 @@ that were set aside, and the reasons, stay in `research.md`.
 | M5 | **A C `OrTransportServices` table and a C `OrTransportFilm` table now.** The built-in `direct` uses them. Spec 064 extends them. | research R7, R8, `contracts/integrator-abi-2.1.md` |
 | M6 | **Plastic tolerance.** The diffuse-only comparison (`Ks 0`) uses the noise tolerance now. The full-plastic tolerance is recorded at its first measurement, in Phase 3. **That task stops for the maintainer's approval**, and the value is never widened afterwards. | research R16, `contracts/tests.md` section 4, spec US5 AS3 and SC-006 |
 | M7 | **Holdout.** A grid that is full holdout at every vertex takes the matte path. A partial holdout scales the radiance only, with one notice per frame. | research R2, `contracts/estimator-and-cells.md` section 1 |
-| M8 | **Pre-approved moves.** Two moves are approved ahead of time: re-capturing `tests/unit/scene_interface/reference/declared_set.txt` (126 -> 127 variables, the one `surfacefallback` line), and the `tests/lights/check_doc_paths_mutation.cmake:160` edit (1.0.0 -> 1.1.0). The implementer records each in `validation.md`. **Any other re-capture or test edit still stops.** | `contracts/tests.md` section 7 |
+| M8 | **Pre-approved moves.** Two moves are approved ahead of time: re-capturing `tests/unit/scene_interface/reference/declared_set.txt` (126 -> 127 variables, the one `surfacefallback` line), and the `tests/lights/check_doc_paths_mutation.cmake:160` edit (1.0.0 -> 1.1.0). The implementer records each in `validation.md`. **Any other re-capture or test edit still stops.** Three more moves were pre-approved on 2026-12-15 (tasks-stage Q1 a) as by-construction consequences of M2 and M3, with the same recording rule: `tests/lights/light_layout_c17.c` and `tests/lights/test_light_abi_layout.cpp` (light ABI 1.1.0 and the new table size: tasks T054a, T054b) and `tests/lights/test_light_no_services_step.cpp` (services 2.10.0: T056a). Four more were pre-approved on 2026-12-15 at the analyze stage (Q1 A), because the 1.1.0 and 2.1.0 steps break existing tests by construction: the trailing `nullptr` of the positional tables in `tests/unit/registry/integrator_doubles.cpp` (T043a) and `tests/lights/light_registry_testkind.cpp` and `test_service_selection.cpp` (T054c), the `newerMinor` table of `tests/lights/test_light_registry.cpp` (1.1.0 becomes 1.2.0: T054d) and the `version` and `history_row` mutations of `check_doc_paths_mutation.cmake` (lines 122 to 127: T058a). The list of existing items that move is therefore **nine files**. | `contracts/tests.md` section 7 |
 
 Two more points recorded the same day:
 
 - **Correction:** #158 is merged on master (`64907f9b`), so it is no longer open. #144, #202 and #166 are still in progress in the bug-fix session, and master is merged into this branch before implement. After that merge, the scenes that record images are re-measured if any of these fixes landed (research R14).
-- **The atmosphere-order fix is part of this plan.** `shade()` runs the atmosphere before `deliverClosures` (`shading.cpp:1741-1749` against `:1768`). For a `Bxdf` batch it would therefore fog `Ci = 0`, and the consumer's output would then overwrite the fog. Under `direct`, a `Bxdf` batch's atmosphere runs on the lit colour instead: after the consumer's outputs are copied on the per-hit path, or in the hider's resolve on the deferred path. Classic plans keep today's order, byte for byte (research R2, `contracts/estimator-and-cells.md` section 3). Phase 2 implements the Shading rule; Phases 3 and 5 test it per path.
+- **The atmosphere-order fix is part of this plan.** `shade()` runs the atmosphere before `deliverClosures` (`shading.cpp:1741-1749` against `:1768`). For a `Bxdf` batch it would therefore fog `Ci = 0`, and the consumer's output would then overwrite the fog. Under `direct`, a `Bxdf` batch's atmosphere runs on the lit colour instead: after the consumer's outputs are copied on the per-hit path, or, on the deferred paths, on a staging buffer inside the sample-point scope (`SamplePointScope::runAtmosphere`) before the hider writes the final colour, opacity and `Ci` channels. A fog that changes `Oi` does not revisit the depth and opacity decisions already taken (a stated limit). Classic plans keep today's order, byte for byte (research R2, `contracts/estimator-and-cells.md` section 3). Phase 2 implements the Shading rule; Phases 3 and 5 test it per path.
 
 ## Version steps
 
@@ -131,7 +131,15 @@ Two more points recorded the same day:
 
 - Under `classic`, and for `Surface`-only scenes under `direct`: none, proved by the byte oracle.
 - New references only for new `direct` scenes, captured once.
-- One existing reference and one existing test file move by construction: `declared_set.txt` and the light-guide mutation test (decision M8, pre-approved, each recorded in `validation.md`).
+- Nine existing files move by construction, each pre-approved and recorded in `validation.md`:
+  - `tests/unit/scene_interface/reference/declared_set.txt` (the one `surfacefallback` line; decision M8);
+  - `tests/lights/check_doc_paths_mutation.cmake` (the light-guide mutation test; decision M8);
+  - `tests/lights/light_layout_c17.c` and `tests/lights/test_light_abi_layout.cpp` (light ABI 1.1.0 and the new `OrLightKindTable` size; decision M3; tasks T054a, T054b);
+  - `tests/lights/test_light_no_services_step.cpp` (services 2.10.0; decision M2; task T056a);
+  - `tests/lights/check_doc_paths_mutation.cmake` again, its `version` and `history_row` mutations (lines 122 to 127, retargeted to 1.2.0; analyze Q1 A; T058a);
+  - `tests/lights/test_light_registry.cpp` (`newerMinor` 1.1.0 becomes 1.2.0; T054d);
+  - `tests/unit/registry/integrator_doubles.cpp`, `tests/lights/light_registry_testkind.cpp` and `tests/lights/test_service_selection.cpp` (the new trailing `nullptr` of their positional tables, if `-Wmissing-field-initializers` fires under `-Werror`; T043a, T054c).
+  Any other existing test that pins a value this spec moves stops the work (the standing stop, tasks T042 and T016).
 - Documents quoting the stepped versions are edited in step: `LIGHT_SERVICE.md`, `SHADING_LIBRARY.md`, NEWS.md and ChangeLog.md (`Shade_DocPaths`
   requires them to name the header's `kRendererServicesVersion`, so they gain the 042 entry naming 2.10.0), `PLUGIN_ABI.md`, `CLOSURES.md`, and
   gotcha 28's history in the CLAUDE.md addition drafted in the spec directory.
@@ -152,8 +160,9 @@ Every phase ends with `ctest -L architecture` green and a pause for the maintain
    - `ClosureFrame::transport` and the FR-020 rows in `planSurfaceStep` (Surface fallback, `error`).
    - The consumer amendment, the frame slot and the pre-world recompute; the sample-point scope.
    - The atmosphere-order rule in `shade()` (a `Bxdf` batch's atmosphere runs on the lit colour; classic order unchanged).
-   - The MIS contract header; light ABI 1.1.0 `evalDirect` for the kinds (with the pre-approved M8 edit of `check_doc_paths_mutation.cmake:160`,
-     recorded in `validation.md`); `CEmitterSet::intersect` and `intersectEmitters` (services 2.10.0).
+   - The MIS contract header; light ABI 1.1.0 `evalDirect` for the kinds (with the pre-approved M8 edit of `check_doc_paths_mutation.cmake:160` and
+     the two pre-approved pin edits `light_layout_c17.c` and `test_light_abi_layout.cpp`, T054a and T054b, each recorded in `validation.md`);
+     `CEmitterSet::intersect` and `intersectEmitters` (services 2.10.0, with the pre-approved pin edit of `test_light_no_services_step.cpp`, T056a).
    - The corner rule (`closureTreeBlend`) and its descriptors; the `emissive` Bxdf.
    - The estimator against doubles, with no hider: the convention, delta and area lights, the notices, `__nondiffuse`/`__nonspecular`, no NaN.
 3. **US1 + US8 on raytrace** (raytrace first). Raytrace starts providing the three capabilities here.
@@ -166,7 +175,7 @@ Every phase ends with `ctest -L architecture` green and a pause for the maintain
    - `Bxdf` under classic as a cell rule on all hiders (classic needs no capability); the interim-rule texts.
 5. **D20 on reyes, then zbuffer.**
    - The cost gate first (M1): stop and report if reyes direct exceeds 2x raytrace direct's time or 2x classic reyes's peak RSS.
-   - Then the capture armed in `shadeGrid`'s grid and point branches and `shadeStrata`, the hook (with the null store for other grids), the pin, the resolve, the keys and layers, the strata, `ShadingInterpolation "constant"`, the atmosphere after the resolve, and the `Ci` channels.
+   - Then the capture armed in `shadeGrid`'s grid and point branches and `shadeStrata`, the hook (with the null store for other grids), the pin, the resolve, the keys and layers, the strata, `ShadingInterpolation "constant"`, the atmosphere on the staged result before the final write, and the `Ci` channels.
    - Reyes, then zbuffer, add the three capabilities to their provides arrays in this phase.
    - US1, US3 and US8 on reyes and zbuffer: the Phase 3 and 4 tests' reyes and zbuffer rows.
 
@@ -174,7 +183,7 @@ Every phase ends with `ctest -L architecture` green and a pause for the maintain
    provides the capabilities yet); after Phases 3 and 4, it renders on raytrace and is refused on reyes and zbuffer; from Phase 5 on, it renders
    on all three. No phase lights at the vertices: the frame consumer refuses an unarmed camera grid.
 6. **US2 + US5**: the matrix suite; hider parity; `Bxdf "diffuse"` against `matte`; plastic.
-7. **US6**: emission, presence and holdout on the `cldbl` vehicle; `emissive` end to end.
+7. **US6**: emission, presence and holdout on test Bxdf tables registered with `registerBxdf` (not the `cldbl` backend: under `direct` a `Surface` object takes the fallback colour path, so `cldbl`'s trees never reach `direct`); `emissive` end to end.
 8. **US7**: MIS in the estimator end to end; `Direct_MisAgreement`.
 9. **US9 and validation.**
    - The guide `DIRECT_INTEGRATOR.md` and the other documents (FR-041), and `Direct_DocPaths`.

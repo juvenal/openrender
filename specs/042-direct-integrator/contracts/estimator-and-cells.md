@@ -56,8 +56,13 @@ exits 0. Only the `error` fallback (section 2) and a refused pair are errors.
   overwrite the fog. One Shading rule fixes the order for every path:
   - when the plan delivers to a consumer that writes outputs (the frame consumer's per-hit path), `shade()` runs the atmosphere **after** the
     outputs are copied into `Ci`/`Oi`;
-  - when the batch is captured for deferral, `shade()` does not run the atmosphere; the hider runs it on the lit result: the reyes and zbuffer
-    resolve and the cell path, in the sample-point scope over the batch after `render`, before the film writes;
+  - when the batch is captured for deferral, `shade()` does not run the atmosphere; the hider runs it on the lit result (the reyes and zbuffer
+    resolve and the cell path; decided 2026-12-15, analyze Q3 A). The film record given to `render` is a **staging buffer** (colour and opacity per
+    sample). After `render` the hider runs the atmosphere on the staged colour and opacity inside the sample-point scope over the batch
+    (`SamplePointScope::runAtmosphere`, `consumer-and-scope.md` section 4), then writes the final colour, opacity and `Ci`-fed channel slots to
+    the fragments (before compositing) or to the bundle's `Ci`/`Oi`. **Limit, stated in the guide:** a fog that changes `Oi` does not revisit the
+    culling and depth decisions the rasterizer already took (they are final before the deferral, research R3.1), so it never culls or reveals
+    fragments behind it;
   - every other plan (every classic frame, every `Surface` object) keeps today's order, byte for byte.
   For a `Bxdf` object the atmosphere therefore runs per visibility sample rather than per vertex: new behaviour of a new cell, not a change to an
   existing one. Test: `Direct_Atmosphere_{reyes,zbuffer,raytrace,hits}` (a `fog` atmosphere over a lit `Bxdf` plane equals the fog of the lit

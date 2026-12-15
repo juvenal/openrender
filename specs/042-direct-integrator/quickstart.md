@@ -42,7 +42,8 @@ Any existing scene with `Integrator "direct"` added renders byte-identically to 
 ## 4. `classic` is untouched (US4, SC-004)
 
 ```bash
-~/.claude/bin/cpujob 042-oracle python3 specs/042-direct-integrator/tools/oracle.py --base <starting-tree build> --spec build
+rm -f build/042-oracle-check.resume
+~/.claude/bin/cpujob 042-oracle python3 -I specs/042-direct-integrator/tools/oracle.py --check base --case A --jobs 2 --resume build/042-oracle-check.resume   # against oracle/base-macos.json, recorded by --record base on the starting tree
 ~/.claude/bin/cpujob 042-everyday ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-on-failure
 ~/.claude/bin/cpujob 042-det ctest --test-dir build -L '^determinism$' -j2 --output-on-failure
 ~/.claude/bin/cpujob 042-arch ctest --test-dir build -L architecture -j4 --output-on-failure
@@ -54,12 +55,13 @@ Expected: the oracle reports no differing output; the everyday and determinism r
 ## 5. The spec's own suites
 
 ```bash
-~/.claude/bin/cpujob 042-direct ctest --test-dir build -L direct -j4 --output-on-failure        # everything of the spec
-~/.claude/bin/cpujob 042-matrix ctest --test-dir build -L direct_matrix -j4 --output-on-failure # 16 cells + extension rows (SC-002)
-~/.claude/bin/cpujob 042-parity ctest --test-dir build -L direct_parity -j4 --output-on-failure # SC-005, SC-006
-~/.claude/bin/cpujob 042-mis ctest --test-dir build -L direct_mis -j4 --output-on-failure       # SC-008
-~/.claude/bin/cpujob 042-sweep ctest --test-dir build -L '^determinism-sweep$' -j2              # SC-007 (1064 entries)
-~/.claude/bin/cpujob 042-cost ctest --test-dir build -L '^direct-cost$' -j2                     # SC-010, recorded figures only
+~/.claude/bin/cpujob 042-direct ctest --test-dir build -L '^direct$' -j4 --output-on-failure        # everything of the spec (anchor every -L: `-L direct` also selects the parts and `direct-cost`)
+~/.claude/bin/cpujob 042-matrix ctest --test-dir build -L '^direct_matrix$' -j4 --output-on-failure # 16 cells + extension rows (SC-002)
+~/.claude/bin/cpujob 042-parity ctest --test-dir build -L '^direct_parity$' -j4 --output-on-failure # SC-005, SC-006
+~/.claude/bin/cpujob 042-mis ctest --test-dir build -L '^direct_mis$' -j4 --output-on-failure       # SC-008
+~/.claude/bin/cpujob 042-sweep ctest --test-dir build -L '^determinism-sweep$' -j2                  # SC-007 (1064 entries)
+# the cost run exists only in a tree configured with -DOPENRENDER_042_COST_TESTS=ON (default OFF), one job at a time:
+~/.claude/bin/cpujob 042-cost ctest --test-dir build -L '^direct-cost$' -j1                         # SC-010, recorded figures only
 ```
 
 ## 6. The photon cell (US2 AS2)

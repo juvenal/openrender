@@ -79,8 +79,9 @@ Size (R3.7): about `numVertices x numKeys x (tree bytes + 52)`.
 | `context` | the writer's |
 | `writeSamples(context, first, n, radiance, opacity)` | 3 + 3 floats per sample, `first + n <= work->n`; called once or more per `render`, every sample written exactly once |
 
-Implementers in 042: the reyes/zbuffer resolve (fragment colour and the `Ci`-fed channel slots), the cell shader (the hit's `Ci`/`Oi` in the
-primary bundle's varyings), the consumer path (`ClosureBatch::Ci`/`Oi`).
+Implementers in 042: the reyes/zbuffer resolve and the cell shader, whose writers are **staging buffers** (colour and opacity per sample): the hider
+runs the atmosphere on the staged values inside the sample-point scope, then writes the final colour, opacity and `Ci`-fed channel slots (the
+fragments) or the hit's `Ci`/`Oi` (the primary bundle's varyings); and the consumer path (`ClosureBatch::Ci`/`Oi`, the atmosphere after the copy).
 
 ## 6. Integrator frame view (`OrIntegratorFrame` 2.1.0)
 
@@ -103,7 +104,8 @@ Input record `SamplePointBatch`: `n`, `P`, `N` (the tree's shading normal, or `N
 `batchKey`, the shaded object (opaque surface, `ObjectHandle`, attributes). Effect: a 0-D state from the free list with those globals, every
 other global zero; on destruction the previous state, `inShadow`, the draw cursor and the free list are restored on every exit (exceptions
 included). Nesting: allowed (a probe traced from inside it shades in its own state). Invariant (`Direct_SampleScope_StateRestored`): the
-fields 041's `LightAdapter_StateRestored` checks are byte-identical before and after.
+fields 041's `LightAdapter_StateRestored` checks are byte-identical before and after. The scope also offers `runAtmosphere(Ci, Oi)`: the shaded object's atmosphere shader over the `n` points on the caller's staged colour and
+opacity, camera rays only (`pathDepth == 0`), `L`, `Cl`, `Ol` zeroed first, a no-op with none bound.
 
 ## 8. Cell tree field and the corner rule
 
@@ -120,7 +122,7 @@ Blend descriptors (internal, Shading): for each built-in component (`diffuse`, `
 | Consumer | Installed | Consumes | Output |
 |---|---|---|---|
 | capture (Hiders) | by `CHider::shadeSurface` on the hider's own context while a `DeferredCapture` guard is open (armed by `CReyes::shadeGrid`'s grid and point branches, `shadeStrata`, `CCellShader::ensure`), under `direct` only | `Bxdf` batches of those passes | `Ci = 0`, `Oi = Os * presence` (outputs); the owner's `CTreeField`; sets `RASTER_DEFERRED_LIGHTING` (grids) |
-| `direct`'s (Transport) | the frame slot, `beginFrame` to `endFrame`, under `direct` only | every other delivered batch (per-hit camera, fallback hits, raytrace point hits, secondary hits); an unarmed camera `Grid` batch is refused (`CODE_BUG`, black) | `ClosureBatch::Ci`, `Oi` through the estimator; the atmosphere runs after the copy |
+| `direct`'s (Transport) | the frame slot, `beginFrame` to `endFrame`, under `direct` only | every other delivered batch (per-hit camera, fallback hits, raytrace point hits, secondary hits); an unarmed camera `Grid` batch is refused (`CODE_BUG`, black) | `ClosureBatch::Ci`, `Oi` through the estimator; the atmosphere runs after the copy (`shade()`'s own step) |
 
 `ClosureBatch` (Shading) gains `const float *Os` and the outputs `float *Ci, *Oi` (null = no output; `deliverClosures` copies a written output
 into `VARIABLE_CI`/`VARIABLE_OI` before the arena is released).
