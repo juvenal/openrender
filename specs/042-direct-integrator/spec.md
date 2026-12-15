@@ -2,7 +2,7 @@
 
 **Feature Branch**: `042-direct-integrator`
 **Created**: 2026-12-14
-**Status**: Clarified 2026-12-15 (clarify stage); no NEEDS CLARIFICATION marker is left; starting tree `3a332e31` (master)
+**Status**: Clarified 2026-12-15 (clarify stage); plan decisions M1 to M8 taken 2026-12-15 (see "Session 2026-12-15, plan decisions"); no NEEDS CLARIFICATION marker and no open decision is left; starting tree `3a332e31` (master)
 **Input**: GitHub issue #81 (new capability, layer L6d, the PBR milestone, "Spec 042: direct integrator on reyes, zbuffer and raytrace"); the maintainer's task of 2026-12-14; `DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md` section 1.2 (compatibility matrix), section 5 (integrator API: lifecycle, work units, capability negotiation, services, shading points, exact versus approximate visibility, transport facade), section 6 (the direct integrator: pipeline, estimators, pseudocode, lighting strategies, validation tests), section 8.1 (shading rate) and decisions D1 to D6, D13, D15 to D21, D28 and D30 (D1 to D30 as context); issue #324 (spec 062: MIS weighting is 042's, and 042 defines the pdf contract 062's environment light is tested against). Base: `master` at `3a332e31`, with specs 030 (hider and integrator registry), 035 (closure tree, BSDF, `Bxdf`), 039, 041 (light service), 054 (`ShadingRate` in every hider), 056, 057, 058 and 060 merged. Downstream: 050 (path tracer), 062 (environment light), 036/049 (closure-capable shaders).
 
 ## Clarifications
@@ -31,6 +31,21 @@ Questions settled by the code or a recorded decision, not asked:
 - The consumer-contract amendment and the sample-point shading scope (Q14, FR-050, FR-051): required. Evidence: C-1 and C-2 (`closureConsumer.h` forbids the calls and gives no output; classic and bound lights answer `UNAVAILABLE` outside a shading call). The maintainer approves the amended headers at the plan's pause.
 - The capability names and the sample-site block (Q15): taken as written, re-checked at plan against `0xFF40`-`0xFF4F`.
 
+### Session 2026-12-15, plan decisions
+
+The plan put eight decisions to the maintainer; each was answered with the plan's recommended option (record: `plan.md`, "Decisions record").
+
+- M1 (FR-030, D20 kept as written): the deferred bucket-end design is approved. The first task of the reyes phase is a measured prototype; the implementer stops and reports if reyes direct takes more than 2x raytrace direct's time or more than 2x classic reyes's peak RSS.
+- M2 (FR-035): the emitter a BSDF-sampled ray hits is found on the light's own sampling tables (`CEmitterSet::intersect`, reached through `IAreaLightSampler::intersectEmitters` with a default body), with the existing `occluded` probe for visibility; `kRendererServicesVersion` steps 2.9.0 to 2.10.0 (additive).
+- M3 (FR-034, FR-051): light ABI 1.0.0 to 1.1.0, an optional `evalDirect` slot, and `CLightService::evalLight`.
+- M4 (FR-050): `IClosureConsumer` is amended (`Os` and optional `Ci`/`Oi` outputs in `ClosureBatch`, the light service and the sample-point scope permitted from `consume`, a frame consumer slot).
+- M5 (FR-002): the transport services (`OrTransportServices`) and the film (`OrTransportFilm`) are C tables now; spec 064 extends them.
+- M6 (US5 AS3, SC-006): the diffuse-only plastic comparison is held at the noise tolerance; the full-plastic tolerance is recorded at its first measurement (the raytrace phase), that task stops for the maintainer's approval, and the value is never widened afterwards.
+- M7 (FR-015): a grid that is full holdout at every vertex takes the matte path; a partial holdout scales the radiance only, with one notice per frame.
+- M8: two moves are pre-approved and recorded in `validation.md` by the implementer: the re-capture of `declared_set.txt` (126 to 127 variables, the `surfacefallback` line) and the edit of `tests/lights/check_doc_paths_mutation.cmake:160` (1.0.0 to 1.1.0). Any other re-capture or test edit still stops.
+- Recorded with them: the atmosphere-order fix (FR-021). `shade()` runs the atmosphere before the closure trees are delivered, so a `Bxdf` batch's atmosphere would fog `Ci = 0`; under `direct` it runs on the lit colour (after a consumer's outputs, or in the hider's resolve), and classic order is unchanged.
+- Correction to the starting point: #158 is merged on master (`64907f9b`); #144, #202 and #166 are in progress in the bug-fix session, and master is merged into the branch before implement.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### Measured starting point (2026-12-14, master `3a332e31`, by reading the source and the documents; nothing was built or rendered for this stage)
@@ -43,7 +58,7 @@ Questions settled by the code or a recorded decision, not asked:
 - **D20 and spec 054.** Under `classic`, lighting lives in `Ci`, produced per grid vertex (REYES, zbuffer) or per cell (raytrace camera hits) and interpolated. Spec 054 provides the hit-to-cell mapping (cell identity, corner indices, weights; its FR-063) and records as binding for this spec that lighting under a Bxdf integrator is per visibility sample and that the corner closure-tree rule is this spec's (054 FR-063, FR-070; 035 A6). No rasterizer hook lights a point at a visibility sample today: `stochasticQuad.h` and `zbufferQuad.h` interpolate vertex colours.
 - **Shadows.** A probe ray is blocked only by objects with `Attribute "visibility" "int transmission" [1]` (spec 057 FR-023, a maintainer decision); the default attribute flags do not set it.
 - **Sample sites.** `src/common/sampling.h` lists `0xFF20`-`0xFF2F` (057) and `0xFF30`-`0xFF3F` (041); the brief of #324 asks for `0xFF40`-`0xFF4F`. Nothing is reserved for this spec.
-- **Open bugs in this territory.** #158, #166, #144 and #202 (the maintainer's 042 blockers; all open at this stage), #294 (a bound light's moving-space defaults, pinned by `LightBound_MovingDefault294`), #279 (cell grids shade vertices no ray sees).
+- **Open bugs in this territory.** #158, #166, #144 and #202 (the maintainer's 042 blockers; all open at this stage; corrected 2026-12-15: #158 is merged on master, `64907f9b`), #294 (a bound light's moving-space defaults, pinned by `LightBound_MovingDefault294`), #279 (cell grids shade vertices no ray sees).
 
 ### What the maintainer's plan requires (the target)
 
@@ -128,7 +143,7 @@ A maintainer renders one diffuse scene through the three camera hiders under `di
 
 1. **Given** the diffuse scene under `direct` on reyes, zbuffer and raytrace, **When** the pairs are compared, **Then** each is within its parity threshold, which is set from the measured run-to-run noise (spec 039's methodology) and never widened. Parity is asserted over the camera hiders only; photon is not a subject.
 2. **Given** a `Bxdf "diffuse"` plane and `Surface "matte"` under the same light, **When** compared, **Then** they agree within the measured noise: the intensity convention of FR-012 makes them equal.
-3. **Given** `Bxdf "plastic"` and `Surface "plastic"` (with `Ka` 0), **When** compared, **Then** the diffuse-only part (`Ks` 0) agrees within the noise and the full material within a tolerance recorded at plan time from the measured difference of the two highlight models; the tolerance is fixed at the first measurement and never widened afterwards (see the Clarifications).
+3. **Given** `Bxdf "plastic"` and `Surface "plastic"` (with `Ka` 0), **When** compared, **Then** the diffuse-only part (`Ks` 0) agrees within the noise and the full material within a tolerance recorded at its first measurement (the raytrace phase) from the measured difference of the two highlight models, approved by the maintainer when recorded (that task stops for it) and never widened afterwards (M6, 2026-12-15).
 
 ---
 
@@ -262,7 +277,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 **MIS**
 
 - **FR-034**: The pdf contract MUST be defined in the guide and by code: the solid-angle light-sampling density for every non-delta kind; the conversion of a bound light's area density at the receiving point (`pdf_A * r^2 / |cos theta_l|`, with the emitter normal from the sample's light point); the BSDF density from `OrBsdfTable::pdf`; the power-heuristic weight `w = p^2 / (p_l^2 + p_b^2)` and its delta rules (US7). It MUST be testable with doubles and without the integrator, so spec 062 can test an environment light's pdfs against it.
-- **FR-035**: For a non-delta light, `direct` MUST also take one BSDF-sampled direction per light sample and combine the two strategies by the FR-034 power-heuristic weight. The BSDF-sampled ray is traced only to find the emitter it hits (its emission, no shading of the hit beyond that) and is not a bounce. The plan adds an "identify the emitter a ray hits" query on the tracing interface; this is allowed as a MINOR step of the services (`kRendererServicesVersion` stays 2.9.0 unless it does, A7). A delta light takes weight 1 for light sampling; a delta lobe takes weight 1 for BSDF sampling and is never evaluated by light sampling.
+- **FR-035**: For a non-delta light, `direct` MUST also take one BSDF-sampled direction per light sample and combine the two strategies by the FR-034 power-heuristic weight. The BSDF-sampled ray is traced only to find the emitter it hits (its emission, no shading of the hit beyond that) and is not a bounce. The plan adds an "identify the emitter a ray hits" query on the tracing interface; this is allowed as a MINOR step of the services (`kRendererServicesVersion` stays 2.9.0 unless it does, A7; settled at plan, M2: the emitter query is `IAreaLightSampler::intersectEmitters` and the version steps to 2.10.0). A delta light takes weight 1 for light sampling; a delta lobe takes weight 1 for BSDF sampling and is never evaluated by light sampling.
 
 **Contracts that move**
 
@@ -301,7 +316,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 - **SC-003**: A scene of `Surface`-only objects is byte-identical under `classic` and under `direct` (default fallback and `hybrid`) on reyes, zbuffer and raytrace.
 - **SC-004**: Under `classic`, the byte oracle over the existing scenes, the full everyday run, the default determinism set and `ctest -L architecture` equal the starting tree's: zero differing renders, zero re-captured references, zero widened thresholds, zero new allowlist lines.
 - **SC-005**: Reyes, zbuffer and raytrace agree on the diffuse scene within the parity metric (8 x 8 block average) at thresholds recorded from the measured noise; and `Bxdf "diffuse"` against `Surface "matte"` agrees within the noise.
-- **SC-006**: The plastic comparison: diffuse-only part within the noise; full plastic within the tolerance recorded at plan from the measured difference of the two highlight models, which the spec's validation names; the value is not changed afterwards.
+- **SC-006**: The plastic comparison: diffuse-only part within the noise; full plastic within the tolerance recorded at its first measurement from the measured difference of the two highlight models, approved by the maintainer then and named in the spec's validation; the value is not changed afterwards (M6).
 - **SC-007**: Direct renders are byte-identical at `-t:1` against `-t:4` and under `-P:2` on every camera hider, in the default determinism set (new thread-identity tests) and in the sweep (new entries).
 - **SC-008**: The MIS contract: the converted bound-light density equals the rect kind's solid-angle density for the same quad; `w_l + w_b = 1` over a grid of density pairs; and  the MIS estimate and the light-only estimate agree within the noise on a glossy-under-small-light scene while the MIS variance is lower.
 - **SC-009**: EDF emission, presence and holdout (US6) equal their hand-computed values on the `cldbl` vehicle.
@@ -310,14 +325,14 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 
 ## Assumptions
 
-- **A1**: Specs 030, 035, 039, 041, 054, 056, 057, 058 and 060 are in master at `3a332e31`. The four 042 blockers #158, #166, #144 and #202 are open: none is needed by a requirement here, but the matrix and parity scenes avoid implicit surfaces, depth of field (#166's noise) and `gather()` with a category, and the plan re-checks their state.
+- **A1**: Specs 030, 035, 039, 041, 054, 056, 057, 058 and 060 are in master at `3a332e31`. Of the four 042 blockers, #158 is merged on master (`64907f9b`, corrected 2026-12-15) and #166, #144 and #202 are in progress in the bug-fix session; master is merged into the branch before implement. None is needed by a requirement here, but the matrix and parity scenes avoid implicit surfaces, depth of field (#166's noise) and `gather()` with a category, and the plan re-checks their state.
 - **A2**: Visibility is binary occlusion with the probe semantics of `ITracer::occluded` (041 A2, 057 A3); transmittance is 0 or 1.
 - **A3**: Colour is three-channel `Spectrum` (D18).
 - **A4**: The scenes a user reaches are those with `LightSource` shaders and `AreaLightSource`; the C++ kinds are exercised by the test seam (041 FR-027); a RIB route for them is a later spec.
 - **A5**: No shipped shader is closure-capable until spec 036, so `direct` lights `Bxdf` objects and the test vehicle's trees only; D15 (a bind-time error for an RSL shader bound as `Bxdf` that calls `illuminance`) has no case yet.
 - **A6**: A light service query is made from the thread that owns the hider's context (041 A5).
-- **A7**: `kRendererServicesVersion` stays 2.9.0 unless the plan needs a tracing member (FR-035).
-- **A8**: The integrator and capability interface versions step to 2.1.0 (FR-002); the closure ABI (1.0.0) and the Bxdf interface (1.1.0) change only if the `emissive` Bxdf (FR-052) needs one (a Bxdf-table MINOR is not needed for a new registration).
+- **A7**: `kRendererServicesVersion` stays 2.9.0 unless the plan needs a tracing member (FR-035). Settled at plan (M2, 2026-12-15): it steps to 2.10.0, a MINOR additive step (`IAreaLightSampler::intersectEmitters`).
+- **A8**: The integrator and capability interface versions step to 2.1.0 (FR-002); the closure ABI (1.0.0) and the Bxdf interface (1.1.0) change only if the `emissive` Bxdf (FR-052) needs one (a Bxdf-table MINOR is not needed for a new registration). Settled at plan: closure ABI and Bxdf interface unchanged; the light ABI steps 1.0.0 to 1.1.0 (`evalDirect`, M3, 2026-12-15).
 
 ## Out of scope
 
@@ -333,7 +348,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 
 - **Spec 062 (#324)** takes `0xFF40`-`0xFF4F` and consumes FR-034; it follows 042 on the roadmap and is tested with doubles until 042 lands. A change to the pdf contract after 042 merges is a MINOR step at best.
 - **Specs 036 and 049** will implement closure-emitting shaders against the consumer; FR-050 (the consumer-contract change below) must land first or with them.
-- **The 042 blockers** #158, #166, #144, #202 and the open #279 and #294 are in the territory of this spec's scenes; their fixes may move images that the matrix and parity scenes record, so the plan re-measures them after any of them merges.
+- **The 042 blockers** #166, #144, #202 (in progress; #158 is merged, `64907f9b`) and the open #279 and #294 are in the territory of this spec's scenes; their fixes may move images that the matrix and parity scenes record, so the plan re-measures them after any of them merges.
 - **Files likely to collide**: `stochasticQuad.h`, `zbufferQuad.h` and `stochasticPrimitives.h` (generated), `shadingProducer.cpp`, `gridShading.cpp`, `cellShading.*` (054), `closureStep.cpp`, `shading.cpp`'s surface step and light helpers (041), `rendererTransport.*`, `integratorAbi.h`, `capability.h` and the hiders' `provides` arrays; no other open worktree edits them at this stage (the open ones are `fix/158` and `fix-338-340`).
 
 ## Discrepancies and conflicts (found at the specify stage)
@@ -347,7 +362,7 @@ Each has a defined behaviour; a diagnostic is one `CODE_INCAPABLE` or `CODE_RANG
 
 ## Open questions for clarify
 
-All fifteen questions were answered or settled at the clarify stage of 2026-12-15; see the Clarifications section. The plan re-checks the capability names and the sample-site block (Q15) and proves the reyes and zbuffer design (Q1).
+All fifteen questions were answered or settled at the clarify stage of 2026-12-15; see the Clarifications section. The plan re-checked the capability names and the sample-site block (Q15: taken as written; `0xFF50`-`0xFF53` used, `0xFF40`-`0xFF4F` reserved for 062) and proved the reyes and zbuffer design (Q1: D20 kept, M1). The plan decisions M1 to M8 are recorded in the Clarifications.
 
 ## References
 
