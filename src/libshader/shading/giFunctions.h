@@ -380,6 +380,8 @@ DEFSHORTFUNC(Photonmap2, "photonmap", "c=Sp!", PHOTONMAP2EXPR_PRE, PHOTONMAP2EXP
 #define GATHERHEADEREXPR_PRE                                                                    \
     plBegin(CGatherLookup, 5);                                                                  \
     const float *samples, *sampleCone;                                                          \
+    const char **category;                                                                      \
+    operand(0, category, const char **);                                                        \
     const float *P, *D;                                                                         \
     operand(1, P, const float *);                                                               \
     operand(2, D, const float *);                                                               \
@@ -387,7 +389,7 @@ DEFSHORTFUNC(Photonmap2, "photonmap", "c=Sp!", PHOTONMAP2EXPR_PRE, PHOTONMAP2EXP
     operand(4, samples, float *);                                                               \
                                                                                                 \
     float *dPdu, *dPdv;                                                                         \
-    lastGather = gatherHeaderBegin(lookup, P, *samples, dPdu, dPdv);                            \
+    lastGather = gatherHeaderBegin(lookup, P, *samples, dPdu, dPdv, category != nullptr ? *category : nullptr);                            \
                                                                                                 \
     CGatherVariable *var;                                                                       \
     int cOutput;                                                                                \

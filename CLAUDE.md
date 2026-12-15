@@ -655,6 +655,7 @@ not in the agent definitions.
    for the full inventory and verification detail.
    A `.slo` `illuminance()` honours its category argument (GitHub #200) through `op_illuminance_begin_v3`, emitted only for the 4- and 6-operand forms; a `.slo` compiled
    before that from a category form still calls `_v2` and runs every light until it is recompiled. `rsl_run_lights` and `rsl_run_category_lights` are gone. Since spec 059 the interpreter's 6-operand `illuminance(category, P, axis, angle)` honours its category too (it used to run every light).
+   `gather(category, ...)` reads its category in both backends (GitHub #202; RISpec 3.3 section 13): `""` and `"illuminance"` are the plain gather (every image unchanged), `"samplepattern"` makes the sample rays, records the `ray:` outputs and traces none (every active point takes the else block once per sample; the `surface:` outputs are left alone), and any other name warns once per shader (`CODE_BADTOKEN`, from `gatherHeaderBegin`) and gathers as `"illuminance"`. The JIT calls `op_gatherHeader_v3` (a trailing category string) only when the operand is not the literal `""` or `"illuminance"`, which keeps `op_gatherHeader_v2` and the bytes of every such `.slo`; a `.slo` compiled before #202 ignores the category until it is recompiled. No `.rslo`/`.slo` format, opcode or services step.
 13. **CSG is spatial trimming through a generic region hook (spec 021).**
    Every leaf of a solid's operand carries a `CRegionPredicate`
    (`CObject::region`, `object.h`), inherited by mesh children through
