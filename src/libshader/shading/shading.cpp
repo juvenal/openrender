@@ -5787,6 +5787,7 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
     const float temp = 1 / (float)(lastGather->numSamples);
     int numIntRays = 0;
     int numExtRays = 0;
+    int numPattern = 0;
     const CAttributes *cAttributes = currentShadingState->currentAttributes;
     const int sampleMotion = cAttributes->flags & ATTRIBUTES_FLAGS_SAMPLEMOTION;
     for (int i = 0; i < numRealVertices; ++i) {
@@ -5827,7 +5828,10 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
                 raysBase->time = time[0];
             raysBase->flags = ATTRIBUTES_FLAGS_DIFFUSE_VISIBLE | ATTRIBUTES_FLAGS_SPECULAR_VISIBLE;
             raysBase->tags = &tags[i];
-            if (dotvv(raysBase->dir, normalN) > 0) {
+            if (lastGather->patternOnly) {
+                rays[numPattern++] = raysBase;
+            }
+            else if (dotvv(raysBase->dir, normalN) > 0) {
                 rays[numExtRays++] = raysBase;
             }
             else {
@@ -5837,6 +5841,20 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
         raysBase++;
         normalN += 3;
         ++time;
+    }
+
+    // "samplepattern" (GitHub #202): no ray is traced. The ray: outputs are recorded as a trace would (the origin, the direction, the length: a miss's), every
+    // active point takes the miss path (the else block runs for it) and the surface: outputs are left alone
+    if (lastGather->patternOnly) {
+        float **nonShade = lastGather->nonShadeOutputs;
+        for (CGatherVariable *cVariable = lastGather->nonShadeOutputVars; cVariable != NULL; cVariable = cVariable->next)
+            cVariable->record(*nonShade++, numPattern, (CGatherRay **)rays, NULL);
+        for (int k = 0; k < numPattern; ++k)
+            ++*rays[k]->tags;
+        lastGather->numMisses = numPattern;
+        numActive -= numPattern;
+        numPassive += numPattern;
+        return numActive == 0;
     }
 
     bool shouldJump = false;
@@ -5920,7 +5938,7 @@ bool CShadingContext::gatherEndAdvance(CGatherBundle *&lastGather, int *&tags, i
 // and have no meaning outside the interpreter, so they stay in the caller. The
 // caller passes an already-bound CGatherLookup and fills the returned bundle's
 // outputs/nonShadeOutputs arrays (pre-allocated here) itself.
-CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut) {
+CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, const float *P, float samplesCount, float *&dPduOut, float *&dPdvOut, const char *category) {
     // The lighting gate (spec 035, FR-019): the count becomes 0, and gatherSample's gate branch then makes its one all-miss pass, so the
     // body runs for no point and the else for all of them. Without the gate a count of 0 or less (or a fraction below 1, or NaN) is no
     // pass at all (GitHub #257): gatherSample skips the construct.
@@ -5942,6 +5960,20 @@ CGatherBundle *CShadingContext::gatherHeaderBegin(const CGatherLookup *lookup, c
     lastGather->numMisses = 0;
     lastGather->label = scratch->traceParams.label;
     lastGather->numSamples = numPasses;
+
+    // The category (RISpec 3.3 section 13, GitHub #202): "" and "illuminance" are the plain gather, "samplepattern" makes the sample rays and traces none
+    // of them, anything else warns once per shader and is the plain gather (what every category did before)
+    if (category != nullptr && category[0] != '\0' && strcmp(category, "illuminance") != 0) {
+        if (strcmp(category, "samplepattern") == 0) {
+            lastGather->patternOnly = true;
+        }
+        else {
+            const CShaderInstance *running = currentShadingState->currentShaderInstance;
+            const CShader *description = running != nullptr ? running->shaderDescription() : nullptr;
+            if (description == nullptr || description->firstDeprecation(CShader::UNKNOWN_GATHER_CATEGORY))
+                warning(CODE_BADTOKEN, "gather(): unknown category \"%s\" (known: \"\", \"illuminance\", \"samplepattern\"); it gathers as \"illuminance\" (shader %s)\n", category, running != nullptr ? const_cast<CShaderInstance *>(running)->getName() : "?");
+        }
+    }
     assert(lastGather->label != NULL);
 
     float *dPdu = (float *)ralloc(numVertices * 6 * sizeof(float), threadMemory);
@@ -6019,7 +6051,7 @@ void CShadingContext::gatherHeaderRay(CGatherRay *ray, const float *P, const flo
 // gatherHeaderBegin()/gatherHeaderRay() the interpreter uses; the bind-loop ->
 // init() -> apply-uniform-overrides ordering below mirrors plBegin() exactly
 // (execute.cpp).
-void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite) {
+void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samplesCount, uint32_t callSite, const char *category) {
     CShadingState *ss = currentShadingState;
 
     // GATHERHEADEREXPR_PRE's plBegin(CGatherLookup, 5): the overrides go
@@ -6032,7 +6064,7 @@ void CShadingContext::jitGatherHeaderBegin(const char *const *names, void *const
     CGatherLookup *lookup = jitParameterList<CGatherLookup>(pl, callSite);
 
     float *dPdu, *dPdv;
-    CGatherBundle *lastGather = gatherHeaderBegin(lookup, P, samplesCount, dPdu, dPdv);
+    CGatherBundle *lastGather = gatherHeaderBegin(lookup, P, samplesCount, dPdu, dPdv, category);
 
     int cOutput = 0;
     for (CGatherVariable *var = lookup->outputs; var != NULL; var = var->next, cOutput++) {

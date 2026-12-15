@@ -1713,6 +1713,15 @@ void op_gatherHeader_v2(const char *const *names, void *const *valuePtrs, const 
                               samples, callSite);
 }
 
+void op_gatherHeader_v3(const char *const *names, void *const *valuePtrs, const int *steps, const int *isVarying, int numPairs, const float *P, int strideP, const float *D, int strideD, const float *sampleCone, int strideSampleCone, float samples, uint32_t callSite, const char *const *category) {
+    CShadingContext *ctx = libshader::activeContext();
+    if (!ctx)
+        return;
+    ctx->jitGatherHeaderBegin(names, valuePtrs, steps, isVarying, numPairs,
+                              P, strideP, D, strideD, sampleCone, strideSampleCone,
+                              samples, callSite, category != nullptr ? category[0] : nullptr);
+}
+
 // =========================================================================
 // illuminate / endilluminate (light shader construct, JIT .slo path)
 // =========================================================================

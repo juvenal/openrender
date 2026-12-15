@@ -1345,10 +1345,12 @@ static bool emitFunction(const IRFunction &irFn,
             // gather/gatherElse/gatherEnd below. IR operand layout (see
             // expression.cpp CGatherFunction::getCode, the sole producer of
             // this opcode's text): operands[0]=category (a ray-trace category
-            // string; unread by the interpreter's own GATHERHEADEREXPR_PRE/
-            // GATHEREXPR_PRE — gather() category filtering isn't implemented
-            // there, so the JIT must match by ignoring it too, not add
-            // filtering the interpreter lacks), [1]=P, [2]=D, [3]=sampleCone,
+            // string; both backends read it since GitHub #202: "" and
+            // "illuminance" are the plain gather, "samplepattern" traces no
+            // ray, anything else warns once per shader). The literal "" and
+            // "illuminance" keep op_gatherHeader_v2 (a plain gather, and the
+            // bytes of every such .slo unchanged); any other operand calls
+            // op_gatherHeader_v3 with the string), [1]=P, [2]=D, [3]=sampleCone,
             // [4]=samples, [5..]=alternating name/value pairs (the named
             // overrides bias/maxdist/samplebase/distribution/label, and any
             // surface:/ray: output bindings). Marshals those pairs with
@@ -1381,10 +1383,44 @@ static bool emitFunction(const IRFunction &irFn,
                                                      {ptrTy, ptrTy, ptrTy, ptrTy, i32Ty,
                                                       ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, f32Ty, i32Ty},
                                                      false);
-                auto *fn = declareOp(mod, "op_gatherHeader_v2", ghTy);
-                B.CreateCall(fn, {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs),
-                                  P, B.getInt32(sP), D, B.getInt32(sD), sampleCone, B.getInt32(ssc),
-                                  samplesVal, callSiteArg(B, ins)});
+                // The category is a string literal, or a compiler temporary that one vustring (or movess) gives a literal (the usual form) and nothing else writes
+                const std::string &cat = ins.operands[0].token;
+                std::string catLiteral = cat;
+                if (!cat.empty() && cat.front() != '"') {
+                    int writes = 0;
+                    std::string moved;
+                    for (const IRBlock &gb : irFn.blocks)
+                        for (const IRInstr &gi : gb.instrs) {
+                            if (gi.result != cat)
+                                continue;
+                            ++writes;
+                            if (gi.opcode == "vustring" || gi.opcode == "movess")
+                                for (const IROperand &go : gi.operands)
+                                    if (!go.token.empty() && go.token.front() == '"')
+                                        moved = go.token;
+                        }
+                    catLiteral = writes == 1 ? moved : std::string();
+                }
+                if (catLiteral == "\"\"" || catLiteral == "\"illuminance\"") {
+                    auto *fn = declareOp(mod, "op_gatherHeader_v2", ghTy);
+                    B.CreateCall(fn, {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs),
+                                      P, B.getInt32(sP), D, B.getInt32(sD), sampleCone, B.getInt32(ssc),
+                                      samplesVal, callSiteArg(B, ins)});
+                    continue;
+                }
+                auto *categoryPtr = getVar(ins, 0).first;
+                if (!categoryPtr) {
+                    emitterMessage("llvmEmitter: in '%s', the category operand of 'gather' does not resolve ('%s')\n", std::string(func->getName()).c_str(), cat.c_str());
+                    return false;
+                }
+                auto *gh3Ty = llvm::FunctionType::get(voidTy,
+                                                      {ptrTy, ptrTy, ptrTy, ptrTy, i32Ty,
+                                                       ptrTy, i32Ty, ptrTy, i32Ty, ptrTy, i32Ty, f32Ty, i32Ty, ptrTy},
+                                                      false);
+                auto *fn3 = declareOp(mod, "op_gatherHeader_v3", gh3Ty);
+                B.CreateCall(fn3, {pl.names, pl.values, pl.steps, pl.isVarying, B.getInt32(pl.numPairs),
+                                   P, B.getInt32(sP), D, B.getInt32(sD), sampleCone, B.getInt32(ssc),
+                                   samplesVal, callSiteArg(B, ins), categoryPtr});
                 continue;
             }
 
