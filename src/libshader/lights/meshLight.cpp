@@ -163,27 +163,82 @@ namespace openrender::shading {
                 if (!(pdfA[(size_t)i] > 0.0f))
                     continue;
                 float pdf;
-                double wi[3], dist;
-                if (!solidAnglePdf(ref->P + 3 * i, &P[3 * (size_t)i], &N[3 * (size_t)i], totalArea, &pdf, wi, &dist))
+                double wd[3], dist;
+                if (!solidAnglePdf(ref->P + 3 * i, &P[3 * (size_t)i], &N[3 * (size_t)i], totalArea, &pdf, wd, &dist))
+                    continue;
+                // Spec 042 (maintainer decision, 2026-12-15, option (a)): the entry is what meshEvalDirect returns for the sample's own direction, bit for bit. The float direction wi0 to the
+                // draw's point is the one reported; the point is the nearest emitter point along wi0 (the call meshEvalDirect makes); a ray that finds none keeps the draw's own point.
+                float wi0[3];
+                for (int k = 0; k < 3; ++k)
+                    wi0[k] = (float)wd[k];
+                OrLightPoint pt;
+                std::memset(&pt, 0, sizeof(pt));
+                float tHit = -1.0f;
+                if (ctx->areaLightSampler()->intersectEmitters(*ctx, m->emitters, 1, ref->P + 3 * i, wi0, &time[(size_t)i], &pt, &tHit) < 1) {
+                    for (int k = 0; k < 3; ++k) {
+                        pt.P[k] = P[3 * (size_t)i + (size_t)k];
+                        pt.N[k] = N[3 * (size_t)i + (size_t)k];
+                        pt.Ng[k] = Ng[3 * (size_t)i + (size_t)k];
+                        pt.dPdu[k] = dPdu[3 * (size_t)i + (size_t)k];
+                        pt.dPdv[k] = dPdv[3 * (size_t)i + (size_t)k];
+                    }
+                    pt.u = U[(size_t)i];
+                    pt.v = V[(size_t)i];
+                    pt.s = S[(size_t)i];
+                    pt.t = T[(size_t)i];
+                }
+                if (!solidAnglePdf(ref->P + 3 * i, pt.P, pt.N, totalArea, &pdf, wd, &dist))
                     continue;
                 out->status[i] = OR_LIGHT_STATUS_OK;
                 out->measure[i] = OR_LIGHT_MEASURE_SOLID_ANGLE;
                 out->pdf[i] = pdf;
                 out->distance[i] = (float)dist;
-                OrLightPoint &pt = out->point[i];
+                out->point[i] = pt;
                 for (int k = 0; k < 3; ++k) {
-                    out->wi[3 * i + k] = (float)wi[k];
+                    out->wi[3 * i + k] = wi0[k];
                     out->contribution[3 * i + k] = m->intensity * m->lightcolor[k]; // Le, one-sided: this side of the emitter
-                    pt.P[k] = P[3 * (size_t)i + (size_t)k];
-                    pt.N[k] = N[3 * (size_t)i + (size_t)k];
-                    pt.Ng[k] = Ng[3 * (size_t)i + (size_t)k];
-                    pt.dPdu[k] = dPdu[3 * (size_t)i + (size_t)k];
-                    pt.dPdv[k] = dPdv[3 * (size_t)i + (size_t)k];
                 }
-                pt.u = U[(size_t)i];
-                pt.v = V[(size_t)i];
-                pt.s = S[(size_t)i];
-                pt.t = T[(size_t)i];
+            }
+        }
+
+        // Spec 042 (light ABI 1.1.0): the entry along wi (3 floats per point): the nearest point of the emitters along the ray from the receiver, found by the sampler's
+        // intersectEmitters(), with the sample's own fields (the same density expression); NO_SAMPLE where the ray misses or the receiver is behind or edge-on
+        void meshEvalDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const float *wi, OrDirectSamples *out) {
+            MeshInstance *m = asMesh(instance);
+            CShadingContext *ctx = nullptr;
+            double totalArea = 0.0;
+            const int n = std::min(ref->n, out->capacity);
+            if (!emitterArea(host, m, &ctx, &totalArea)) {
+                for (int i = 0; i < n; ++i)
+                    setMeshEntry(out, i, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS);
+                return;
+            }
+            const size_t k1 = (size_t)std::max(n, 1);
+            std::vector<float> time(k1, 0.0f), t(k1, 0.0f);
+            std::vector<OrLightPoint> points(k1);
+            for (int i = 0; i < n; ++i)
+                time[(size_t)i] = ref->time != nullptr ? ref->time[i] : 0.0f;
+            // one ray at a time: a miss leaves its slot alone, so the hit count says nothing about which rays hit
+            for (int i = 0; i < n; ++i) {
+                setMeshEntry(out, i, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_AREA);
+                std::memset(&points[(size_t)i], 0, sizeof(OrLightPoint));
+                t[(size_t)i] = -1.0f;
+                if (ctx->areaLightSampler()->intersectEmitters(*ctx, m->emitters, 1, ref->P + 3 * i, wi + 3 * i, &time[(size_t)i], &points[(size_t)i], &t[(size_t)i]) < 1)
+                    continue;
+                const OrLightPoint &hit = points[(size_t)i];
+                float pdf;
+                double w[3], dist;
+                if (!solidAnglePdf(ref->P + 3 * i, hit.P, hit.N, totalArea, &pdf, w, &dist))
+                    continue;
+                out->status[i] = OR_LIGHT_STATUS_OK;
+                out->measure[i] = OR_LIGHT_MEASURE_SOLID_ANGLE;
+                out->pdf[i] = pdf;
+                out->distance[i] = (float)dist;
+                out->point[i] = hit;
+                for (int k = 0; k < 3; ++k) {
+                    out->wi[3 * i + k] = wi[3 * i + k]; // the caller's direction, as sampleDirect reports the one it found its point along
+                    out->contribution[3 * i + k] = m->intensity * m->lightcolor[k];
+                }
             }
         }
 
@@ -334,7 +389,7 @@ namespace openrender::shading {
         }
 
         const OrLightKindTable kMesh = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "mesh", nullptr, 0, createMesh, openrender::shading::lightkind::destroyInstance, meshPrepare, meshClassify,
-                                        meshSampleDirect, meshPdfDirect, meshSampleEmission, meshPdfEmission, meshEvalEmission};
+                                        meshSampleDirect, meshPdfDirect, meshSampleEmission, meshPdfEmission, meshEvalEmission, meshEvalDirect};
 
     } // namespace
 

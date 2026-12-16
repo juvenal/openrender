@@ -25,6 +25,8 @@ set(DR_INCLUDES
     ${CMAKE_SOURCE_DIR}/src/libshader/shading ${CMAKE_SOURCE_DIR}/src/common ${CMAKE_SOURCE_DIR}/tests
     # spec 041's Monte Carlo helper (mcStats.h) and harness are used as they are, never copied or edited
     ${CMAKE_SOURCE_DIR}/tests/lights
+    # the Bxdf tree helpers (bxdf_tree_support.h, test_support.h) of spec 035, used as they are
+    ${CMAKE_SOURCE_DIR}/tests/closures
     # the in-process session tests include renderer-core, state and hider headers as tests/closures and tests/lights do
     ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render
     ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/transport ${CMAKE_SOURCE_DIR}/src/ri/geometry
@@ -148,3 +150,100 @@ add_custom_target(direct_shaders DEPENDS ${DR_SHADER_OUTPUTS})
 
 # Direct_SamplingSites (registered unconditionally since T025): the four sites 0xFF50 to 0xFF53 of sampling.h and its comment list (spec 042 owns 0xFF50-0xFF5F, spec 062 0xFF40-0xFF4F)
 direct_test(Direct_SamplingSites SOURCES test_sampling_sites.cpp LABELS common)
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 2: the foundational tests (tasks.md T027 to T039). Registered RED by T040 (each failed to build on the Phase 1 tree); T062 removed the keywords, so they are registered unconditionally.
+# One executable per source; a section is the first argument, and the ctest name is the contracts/tests.md name.
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+# the part labels: direct_mis on the MIS contract, the light slot and the emitter query
+direct_executable(test_mis_contract SOURCES test_mis_contract.cpp)
+foreach(section SolidAngleFromArea WeightsSumToOne DeltaRules NoNan)
+    direct_ctest(Mis_${section} test_mis_contract LABELS direct_mis ARGS ${section})
+endforeach()
+
+direct_executable(test_closure_blend SOURCES test_closure_blend.cpp)
+foreach(section Equal Blend ZeroNormal ShapeChoice NullShape EightCorners NoDescriptor)
+    direct_ctest(ClosureBlend_${section} test_closure_blend LABELS closures ARGS ${section})
+endforeach()
+
+# Direct_AbiLayout: the headers as strict C17 (direct_layout_c17.c) and as C++20
+set_source_files_properties(direct_layout_c17.c PROPERTIES COMPILE_OPTIONS "-std=c17;-Wall;-Wextra;-Wpedantic;-Werror")
+direct_test(Direct_AbiLayout SOURCES test_abi_layout.cpp direct_layout_c17.c LABELS plugin_abi)
+
+direct_executable(test_consumer_amendment SOURCES test_consumer_amendment.cpp)
+foreach(section OutputsCopied NoOutputUnchanged FrameSlotPrecedence PreWorldBxdfParameters)
+    direct_ctest(Consumer_${section} test_consumer_amendment LABELS closures ARGS ${section})
+endforeach()
+
+direct_test(Direct_TableChecks SOURCES test_table_checks.cpp LABELS registry)
+
+direct_executable(test_direct_registered SOURCES test_direct_registered.cpp)
+direct_ctest(Direct_Registered test_direct_registered LABELS registry ARGS Registered)
+direct_ctest(Direct_Capabilities test_direct_registered LABELS registry ARGS Capabilities)
+foreach(hider reyes zbuffer raytrace photon)
+    direct_ctest(Direct_PairRefused_${hider} test_direct_registered LABELS registry ARGS PairRefused ${hider})
+endforeach()
+
+direct_executable(test_fallback_token SOURCES test_fallback_token.cpp)
+foreach(section Parse Scope BadValue Declared RoundTrip)
+    direct_ctest(Fallback_Token_${section} test_fallback_token LABELS state ARGS ${section})
+endforeach()
+direct_ctest(Fallback_Classic_NoEffect test_fallback_token LABELS state ARGS Classic_NoEffect)
+
+# the helpers of the two bindings (skipped, not failed, where the interpreter is absent), as spec 034's
+find_program(DR_PYTHON NAMES python3 python)
+find_program(DR_LUA NAMES lua lua5.4 lua5.3 luajit)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/python ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/lua)
+if(DR_PYTHON)
+    add_test(NAME Fallback_Token_Bindings_python COMMAND ${DR_PYTHON} ${CMAKE_SOURCE_DIR}/tests/python/test_prman_fallback.py
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/python)
+    set_tests_properties(Fallback_Token_Bindings_python PROPERTIES TIMEOUT 60 LABELS "direct;helpers"
+        ENVIRONMENT "PRMAN_PYTHON_DIR=${CMAKE_SOURCE_DIR}/src/python")
+else()
+    message(STATUS "Fallback_Token_Bindings_python skipped: no python3 found")
+endif()
+if(DR_LUA)
+    add_test(NAME Fallback_Token_Bindings_lua COMMAND ${DR_LUA} ${CMAKE_SOURCE_DIR}/tests/lua/test_prman_fallback.lua
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helpers_work/lua)
+    set_tests_properties(Fallback_Token_Bindings_lua PROPERTIES TIMEOUT 60 LABELS "direct;helpers"
+        ENVIRONMENT "PRMAN_LUA_DIR=${CMAKE_SOURCE_DIR}/src/lua")
+else()
+    message(STATUS "Fallback_Token_Bindings_lua skipped: no lua interpreter found")
+endif()
+
+direct_executable(test_sample_scope SOURCES test_sample_scope.cpp)
+foreach(section StateRestored Nesting ClassicEquals Unavailable Atmosphere)
+    direct_ctest(Direct_SampleScope_${section} test_sample_scope LABELS shading ARGS ${section})
+endforeach()
+
+direct_executable(test_plan_rows SOURCES test_plan_rows.cpp)
+foreach(section NoSurface SurfaceEmission SurfaceHybrid SurfaceError BxdfConsumer)
+    direct_ctest(Plan_Direct_${section} test_plan_rows LABELS closures ARGS ${section})
+endforeach()
+direct_ctest(Plan_Classic_Rows test_plan_rows LABELS closures ARGS ClassicRows)
+
+# one target; ClassicOrder's reference is the hash of the Phase 1 tree, captured with `emit` before shade() was edited
+direct_executable(test_atmosphere_order SOURCES test_atmosphere_order.cpp)
+direct_ctest(Direct_Atmosphere_Order test_atmosphere_order LABELS closures ARGS Order)
+direct_ctest(Direct_Atmosphere_ClassicOrder test_atmosphere_order LABELS closures ARGS ClassicOrder)
+
+direct_executable(test_light_evaldirect SOURCES test_light_evaldirect.cpp)
+foreach(section Rect Sphere Environment BoundArea Mesh Moving Null)
+    direct_ctest(LightKind_EvalDirect_${section} test_light_evaldirect LABELS "light_service;direct_mis" ARGS ${section})
+endforeach()
+direct_executable(test_emitter_intersect SOURCES test_emitter_intersect.cpp)
+direct_ctest(Emitter_IntersectMatchesSample test_emitter_intersect LABELS "arealight;direct_mis" ARGS Intersect)
+direct_ctest(Emitter_DefaultBody test_emitter_intersect LABELS "arealight;direct_mis" ARGS DefaultBody)
+direct_ctest(Emitter_IntersectTrim test_emitter_intersect LABELS "arealight;direct_mis" ARGS Trim)
+direct_test(Direct_LightAbi_1_1 SOURCES test_light_abi_1_1.cpp LABELS "light_service;direct_mis")
+
+direct_executable(test_emissive_bxdf SOURCES test_emissive_bxdf.cpp)
+direct_ctest(Bxdf_Emissive_Registry test_emissive_bxdf LABELS bxdf ARGS Registry)
+direct_ctest(Bxdf_Emissive_ClassicSubstitute test_emissive_bxdf LABELS bxdf ARGS ClassicSubstitute)
+
+direct_executable(test_estimator SOURCES test_estimator.cpp)
+foreach(section Convention DeltaOneSample AreaLightSamples MisBothStrategies NoEvalDirectKind BoundLightC1 NonDiffuseNonSpecular PremultipliedOs PresenceOnce NoLightEmissionOnly
+                GrazingBelowHorizon Notices Keys FilmExactlyOnce)
+    direct_ctest(Direct_Estimator_${section} test_estimator LABELS direct_mis ARGS ${section})
+endforeach()

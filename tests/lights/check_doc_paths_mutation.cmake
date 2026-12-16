@@ -119,11 +119,12 @@ function(mutate name file expected mode a)
 endfunction()
 
 # 1. the version of the header moves, the guide does not
-mutate(version "${_header}" "the header's version is 1.1.0"
-    REPLACE "OR_ABI_VERSION(1, 0, 0)" "OR_ABI_VERSION(1, 1, 0)")
+# (spec 042 steps the light ABI to 1.1.0 by decision M3, 2026-12-15: the mutations name the next version, 1.2.0)
+mutate(version "${_header}" "the header's version is 1.2.0"
+    REPLACE "OR_ABI_VERSION(1, 1, 0)" "OR_ABI_VERSION(1, 2, 0)")
 # 2. the header's history table gains a row the guide has not
-mutate(history_row "${_header}" "its version-history table has no row for 1.1.0"
-    REPLACE "\n *   |---|---|" "\n *   |---|---|\n *   | 1.1.0 | A row the guide does not have. |")
+mutate(history_row "${_header}" "its version-history table has no row for 1.2.0"
+    REPLACE "\n *   |---|---|" "\n *   |---|---|\n *   | 1.2.0 | A row the guide does not have. |")
 # 3. a line of the guide's measure table changes its measure
 mutate(measure_line "${_guide}" "no table line holds the measure row `pdfSelect` / probability"
     REPLACE "| `pdfSelect` | probability |" "| `pdfSelect` | likelihood |")
@@ -157,7 +158,7 @@ mutate(missing_guide "${_guide}" "missing document: DEVNOTES_DETAILS/LIGHT_SERVI
     REMOVE "")
 # 11. the guide no longer states its version
 mutate(no_version "${_guide}" "does not state 'light ABI version M.m.p'"
-    REPLACE "The light ABI version 1.0.0 is the current one" "The interface is at its first version")
+    REPLACE "The light ABI version 1.1.0 is the current one" "The interface is at its first version") # 1.1.0 since spec 042 (decision M3, 2026-12-15)
 # 12. a row of the guide's own history table is gone
 mutate(guide_history_row "${_guide}" "its version-history table has no row for 1.0.0"
     REPLACE "| 1.0.0 | Spec 041." "| one | Spec 041.")

@@ -469,21 +469,22 @@ void CSurface::interpolate(int, float **, float ***) const {
 // Return Value			:	-
 // Comments				:	Local buffers for every variable a sampler writes
 //							unconditionally, so no shading context is needed
-void CSurface::samplePoint(float u, float v, float *P, float *Ng) const {
-    float uu = u, vv = v, time = 0, dPdu[3], dPdv[3], dPdtime[3], Pw[4];
+void CSurface::samplePoint(float u, float v, float *P, float *Ng, float time) const {
+    float uu = u, vv = v, tm = time, dPdu[3], dPdv[3], dPdtime[3], Pw[4];
     float *varying[VARIABLE_CONSTANTWIDTH + 1];
     for (unsigned int k = 0; k <= VARIABLE_CONSTANTWIDTH; k++)
         varying[k] = NULL;
     varying[VARIABLE_U] = &uu;
     varying[VARIABLE_V] = &vv;
-    varying[VARIABLE_TIME] = &time;
+    varying[VARIABLE_TIME] = &tm;
     varying[VARIABLE_P] = P;
     varying[VARIABLE_DPDU] = dPdu;
     varying[VARIABLE_DPDV] = dPdv;
     varying[VARIABLE_NG] = Ng;
     varying[VARIABLE_DPDTIME] = dPdtime;
     varying[VARIABLE_PW] = Pw;
-    unsigned int up = PARAMETER_P | PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_NG | PARAMETER_BEGIN_SAMPLE;
+    // Shutter open reads the first motion key alone; a later time lets the primitive blend its keys at `time` (spec 042)
+    unsigned int up = PARAMETER_P | PARAMETER_DPDU | PARAMETER_DPDV | PARAMETER_NG | (time > 0.0f ? 0 : PARAMETER_BEGIN_SAMPLE);
     sample(0, 1, varying, NULL, up);
 }
 

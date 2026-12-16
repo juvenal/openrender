@@ -77,7 +77,9 @@ set(ri_sources
 	transport/builtinIntegrators.cpp
 	transport/capabilityCheck.cpp
 	transport/classicIntegrator.cpp
+	transport/directIntegrator.cpp
 	transport/integratorRegistry.cpp
+	transport/renderDispatch.cpp
 	hiders/builtinHiders.cpp
 	hiders/hider.cpp
 	hiders/hiderRegistry.cpp
@@ -140,6 +142,7 @@ set(ri_sources
 	render/remoteChannel.cpp
 	render/renderer.cpp
 	render/rendererTransport.cpp
+	render/transportServicesImpl.cpp
 	render/rendererFrame.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
@@ -421,7 +424,9 @@ list(REMOVE_ITEM ribVector_sources
     transport/builtinIntegrators.cpp
     transport/capabilityCheck.cpp
     transport/classicIntegrator.cpp
+    transport/directIntegrator.cpp
     transport/integratorRegistry.cpp
+    transport/renderDispatch.cpp
     geometry/csgCaps.cpp
     geometry/csgClassify.cpp
     geometry/csgDefinition.cpp
@@ -451,6 +456,7 @@ list(REMOVE_ITEM ribVector_sources
     render/rendererFrame.cpp
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
+    render/transportServicesImpl.cpp
     render/rendererContext.cpp
     render/rendererDeclarations.cpp
     render/displayHost.cpp

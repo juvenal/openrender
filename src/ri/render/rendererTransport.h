@@ -49,6 +49,8 @@ struct SFrameTransport {
         bool refused = false;                               // detected before the displays (an unsupported pair, a configure that failed): nothing built, no output file
         bool aborted = false;                               // detected after the displays (create returned NULL, prepare failed): no render thread runs
         SHiderTraits traits;                                // all false on a refused frame
+        OrIntegratorFrame frame = {};                       // the frame view the integrator reads (filled by attachFrameTransport, valid until endFrameTransport)
+        uint8_t surfaceFallbackOption = 0;                  // the option's value at frame begin: 0 emission, 1 hybrid, 2 error
         CHiderPeers peers;                                  // { contexts, numThreads }: owned by the slot, never a local; valid until endFrameTransport()
 };
 
@@ -58,6 +60,7 @@ const SFrameTransport &frameTransport();
 // Core-only (called by CRenderer).
 void beginFrameTransport(const COptions *o);           // resolve the hider and the integrator (unknown: error, fallback), check the pair, create and configure; traits
 void setFramePeers(CHider **contexts, int numThreads); // stores the peer group in the slot, before the construction loop
+void attachFrameTransport(CHider *const *contexts, int numThreads); // fills the frame view and hands (table, instance, frame) to every hider (CHider::attachTransport); for classic render is NULL: a no-op
 void prepareFrameTransport();                          // the integrator's prepare (the peers were stored by setFramePeers); a failure aborts the frame
 void abortFrameTransport();                            // a frame that fails after its displays began: aborted, traits cleared, the integrator destroyed without finish
 void finishFrameTransport();                           // the integrator's finish (when prepare returned OK) and destroy; start of endFrame

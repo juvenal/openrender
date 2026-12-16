@@ -607,6 +607,45 @@ namespace openrender::shading {
         return a;
     }
 
+    OrDirectAnswer CLightService::evalLight(const OrLightRefBatch &ref, const EligibleLights &el, OrLightHandle handle, const float *wi) {
+        OrDirectAnswer a;
+        sizeAnswer(a, ref.n);
+        if (handle.kind == nullptr || handle.index < 0 || handle.index >= (int)el.lights.size()) {
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, OR_LIGHT_STATUS_NO_SAMPLE, OR_LIGHT_NOT_WIRED_CLASS, OrLightHandle{}, 0.0f);
+            return a;
+        }
+        if (el.fingerprinted && fingerprintOf(ref) != el.fingerprint) { // another batch than the list was made for
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS, handle, 1.0f);
+            return a;
+        }
+        const EligibleLight &light = el.lights[(size_t)handle.index];
+        const OrLightKindTable *kind = light.handle.kind;
+        auto fill = [&](uint8_t status, uint8_t cls) {
+            for (int p = 0; p < ref.n; ++p)
+                setStatus(a, p, status, cls, light.handle, 1.0f);
+        };
+        if (!lightKindHasEvalDirect(kind))
+            fill(OR_LIGHT_STATUS_UNSUPPORTED, light.lightClass); // a delta kind: it has no density along a direction
+        else if (light.instance == nullptr)
+            fill(OR_LIGHT_STATUS_NOT_WIRED, OR_LIGHT_NOT_WIRED_CLASS);
+        else if (light.lightClass == OR_LIGHT_AMBIENT || light.lightClass == OR_LIGHT_CONE)
+            fill(OR_LIGHT_STATUS_UNSUPPORTED, light.lightClass);
+        else if (light.lightClass == OR_LIGHT_NOT_WIRED_CLASS)
+            fill(OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS);
+        else if (isClassicKind(kind) && noState())
+            fill(OR_LIGHT_STATUS_UNAVAILABLE, light.lightClass); // a bound light runs its shader over the current shading state
+        else {
+            DirectScratch s(ref.n);
+            kind->evalDirect(light.instance, hostOf(), &ref, wi, &s.s);
+            for (int p = 0; p < ref.n; ++p)
+                copyEntry(a, p, s, light.handle, 1.0f);
+        }
+        annotate(a, el);
+        return a;
+    }
+
     OrDirectAnswer CLightService::sampleDirect(const OrLightRefBatch &ref, const EligibleLights &el, const float *u, const float *weights) {
         OrDirectAnswer a = sampleDirectImpl(ref, el, u, weights);
         annotate(a, el);

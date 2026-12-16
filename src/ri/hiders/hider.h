@@ -26,6 +26,7 @@
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
 #include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
+#include "transport/integratorAbi.h" // OrIntegratorTable (Transport; Hiders -> Transport is allowed, hiderAbi.h includes it already)
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)
 #include "rayContext.h"                           // IRayContext (Geometry; Hiders -> Geometry is allowed)
 
@@ -103,6 +104,20 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         openrender::shading::AreaLightInfo areaLight(CShadingContext &ctx, const CShaderGroupRefTarget *light) override;
         void sampleEmitters(CShadingContext &ctx, const CShaderGroupRefTarget *light, int m, const float *u1, const float *u2, const float *time, float **out,
                             float *pdfA) override;
+        // Spec 042 (services 2.10.0): the nearest point of the light's emitters along each ray, through the frame's registry (areaLights.cpp)
+        int intersectEmitters(CShadingContext &ctx, const CShaderGroupRefTarget *light, int n, const float *origin, const float *dir, const float *time, OrLightPoint *points,
+                              float *t) override;
+
+        // The frame's integrator, as the core installs it (spec 042, FR-051; the pattern of attachCellShader: three pointers, no CRenderer:: read, R12). A hider whose integrator has
+        // a `render` slot hands its visibility samples to it (Phase 3 on); a frame whose table has none (classic) leaves the hider as it was. The core detaches at the end of the frame.
+        void attachTransport(const OrIntegratorTable *table, OrIntegratorInstance *instance, const OrIntegratorFrame *frame) {
+            integratorTable = table;
+            integratorInstance = instance;
+            integratorFrame = frame;
+        }
+        const OrIntegratorTable *transportTable() const { return integratorTable; }
+        OrIntegratorInstance *transportInstance() const { return integratorInstance; }
+        const OrIntegratorFrame *transportFrame() const { return integratorFrame; }
 
     protected:
         // The body of traceRay() with no depth rule: the camera's depth probe, the photon bounce and the continuation of a bundle's own rays
@@ -147,6 +162,11 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // The raytrace hider's cell shading of camera hits (spec 054, contracts/cell-shading.md section 3): null for every other hider and bundle
         CRayBundle *cellBundle = nullptr;
         CCellShader *cellShader = nullptr;
+
+        // The frame's integrator (spec 042, FR-051): set by attachTransport(), read by the hider that runs a `render` slot (Phase 3 on)
+        const OrIntegratorTable *integratorTable = nullptr;
+        OrIntegratorInstance *integratorInstance = nullptr;
+        const OrIntegratorFrame *integratorFrame = nullptr;
 
         CShadingContext context; // declared first: built before, destroyed after, the rest of the hider
         openrender::shading::CLightService lightService{context}; // after the context: built with a reference to it, destroyed before it (spec 041)

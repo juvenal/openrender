@@ -24,6 +24,7 @@
 #ifndef LIGHTREGISTRY_H
 #define LIGHTREGISTRY_H
 
+#include <cstddef>
 #include <mutex>
 
 #include "common/kindRegistry.h"
@@ -61,6 +62,11 @@ namespace openrender::shading {
     CLightRegistry &lightRegistry();
 
     bool registerLightKind(const OrLightKindTable *table, const char *origin);
+
+    // The optional evalDirect slot (light ABI 1.1.0): present when the table's structSize covers it and it is not null (a delta kind leaves it null)
+    inline bool lightKindHasEvalDirect(const OrLightKindTable *table) {
+        return table != nullptr && table->header.structSize >= offsetof(OrLightKindTable, evalDirect) + sizeof(table->evalDirect) && table->evalDirect != nullptr;
+    }
     const OrLightKindTable *findLightKind(const char *name);
 
     // Registers the ten built-in kinds (the call graph of the first use of lightRegistry())

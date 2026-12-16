@@ -94,7 +94,8 @@ namespace {
         // The process registry: `classic`, registered and found by name.
         CIntegratorRegistry &registry = integratorRegistry();
         REG_CHECK_MSG(sink.reports.list.empty(), "registering classic reports nothing; got:\n%s", sink.reports.text().c_str());
-        REG_CHECK_MSG(registry.size() == 1, "size %d", registry.size());
+        // spec 042 registers the built-in `direct` next to `classic` (maintainer decision 2026-12-15): two entries, `classic` first
+        REG_CHECK_MSG(registry.size() == 2, "size %d", registry.size());
         REG_CHECK(registry.at(0) != nullptr && std::strcmp(registry.at(0)->name, "classic") == 0);
         const CIntegratorRegistry::SLookup classic = registry.find("classic");
         REG_CHECK(classic.table != nullptr && classic.alias == nullptr);

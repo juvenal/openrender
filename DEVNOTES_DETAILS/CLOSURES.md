@@ -165,6 +165,15 @@ installed per context (`setClosureConsumer`) or, in a test, as the process defau
 hider, integrator, light or renderer-core type. `IShaderBackend` gains `emitsClosures()` and `executeClosures()` with default bodies; the
 `rslo` and `slo` backends answer "not capable", so they compile unchanged.
 
+Spec 042 amends the consumer with two additive members (2026-12-15, decision M4): `ClosureBatch` carries `Os` (the opacity the surface step computed) and, for a consumer whose
+`wantsOutput()` is true, writable `Ci` and `Oi` that the step copies back into the batch's colour and opacity after `consume` returns; the consumer may also be installed for the
+frame (`CShadingContext::setFrameClosureConsumer`, read after a context's own consumer and before the process default). With `wantsOutput()` false (the default) nothing is written
+back, so every consumer of the starting tree runs unchanged. Under the `direct` integrator the atmosphere runs after the consumer delivers (it needs the consumer's `Ci` and `Oi`);
+under `classic` its order is the old one. `closureTreeBlend` (`closures/closureBlend.h`) blends the corner trees of one visibility sample by weights, by the per-parameter
+blend descriptors of the registry (`closureBlendDescriptor`: `Lerp`, `Normal` for a renormalised direction, `Pick` for an index); trees of different shapes pick one corner by
+the cumulative weights against a number the caller draws. The fifth built-in Bxdf is `emissive` (one `uniform_edf` component, `color emittance`, default 1 1 1, connectable),
+the vehicle for emission under the `direct` integrator.
+
 A camera hit's batch is `Camera` in every camera hider, grids, cells and per-hit hits alike (spec 058, GitHub #267); `None` is a batch with no ray.
 
 ## The `Bxdf` statement and the Bxdf table

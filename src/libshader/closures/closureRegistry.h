@@ -42,6 +42,23 @@ namespace openrender::shading {
     // Interns a string parameter (the `microfacet` distribution): one stable pointer per content, owned by the registry
     const char *internClosureString(const char *text);
 
+    // How a component's parameter block blends across the corners of a visibility sample (spec 042, FR-031, research R9): the block's fields as LERP (floats and colours, linear),
+    // NORMAL (a 3-vector, linear then renormalised; a zero sum takes the corner of greatest weight) or PICK (bytes taken whole from the corner of greatest weight: eta, a distribution
+    // name, flags). Internal, not a closure-ABI change: the eight built-ins have one; a registered closure has none, which makes two trees holding it differ in shape.
+    enum class ClosureBlendKind : uint8_t { Lerp, Normal, Pick };
+    struct ClosureBlendField {
+            uint16_t offset; // in the parameter block
+            uint16_t size;   // in bytes: a multiple of 4 for Lerp, 12 for Normal
+            ClosureBlendKind kind;
+    };
+    struct ClosureBlendDescriptor {
+            const ClosureBlendField *fields;
+            int numFields;
+            uint32_t blockSize; // the block the fields cover
+    };
+    // The descriptor of a built-in closure id; nullptr for any other id
+    const ClosureBlendDescriptor *closureBlendDescriptor(int32_t id);
+
     // TEST HOOK, internal: how many times the registry has taken its registration lock. A lookup of a published entry never does, which
     // is what Closure_Registry_NoLock reads. Declared here and not in closureAbi.h so the plug-in interface carries no test hook.
     uint64_t closureRegistryLockCount();

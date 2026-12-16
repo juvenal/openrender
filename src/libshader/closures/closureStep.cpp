@@ -78,6 +78,17 @@ namespace openrender::shading {
             return plan;
 
         const ClosureFrame *frame = context.closureFrame();
+
+        // Spec 042 (FR-020): under the direct integrator a Surface takes the colour path whatever closuremode says (IR-017 never fires: no closures are asked of it), and `surfacefallback`
+        // decides what the integrator does with the batch (emission and hybrid keep the surface, whose colour the integrator then uses; error reports and takes the default surface)
+        if (frame != nullptr && frame->transport() == ClosureFrame::Transport::Direct) {
+            const SurfaceFallback fallback = resolveSurfaceFallback(attributes.surfaceFallback, frame->surfaceFallback());
+            if (fallback == SurfaceFallback::Error) {
+                interimSurfaceRefusedByFallback(const_cast<ClosureFrame &>(*frame), surface->getName());
+                surface = frame->defaultSurface();
+            }
+            return plan;
+        }
         const ClosureMode effective = resolveClosureMode(attributeMode, frame);
         if (effective == ClosureMode::Color)
             return plan;
@@ -261,7 +272,21 @@ namespace openrender::shading {
         batch.shape = globals.shape;
         batch.mode = plan.mode;
         batch.fromBxdf = plan.bxdf != nullptr;
+        batch.Os = state->varying[VARIABLE_OS];
+        // Spec 042 (FR-050): a consumer that asks for outputs gets Ci and Oi on the batch arena, starting at what the shading call holds (Ci 0 under a Bxdf, the colour a Surface made
+        // otherwise), and what it wrote is copied into VARIABLE_CI/VARIABLE_OI for the real points once consume returns
+        const bool wantsOutput = plan.consumer->wantsOutput();
+        if (wantsOutput && n > 0) {
+            batch.Ci = (float *)ralloc((int)(sizeof(float) * 3 * n), arena);
+            batch.Oi = (float *)ralloc((int)(sizeof(float) * 3 * n), arena);
+            memcpy(batch.Ci, state->varying[VARIABLE_CI], sizeof(float) * 3 * n);
+            memcpy(batch.Oi, state->varying[VARIABLE_OI], sizeof(float) * 3 * n);
+        }
         plan.consumer->consume(context, batch);
+        if (wantsOutput && n > 0) {
+            memcpy(state->varying[VARIABLE_CI], batch.Ci, sizeof(float) * 3 * n);
+            memcpy(state->varying[VARIABLE_OI], batch.Oi, sizeof(float) * 3 * n);
+        }
     }
 
 } // namespace openrender::shading

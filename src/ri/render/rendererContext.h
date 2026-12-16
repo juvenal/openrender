@@ -225,6 +225,7 @@ class CRendererContext : public CRiInterface, public CGeometryHost, public openr
         CXform *getXform(int);                                                            // Get the active XForm
         CAttributes *getAttributes(int) override;                                         // Get the active Attributes
         COptions *getOptions() override;                                                  // Get the active Options
+        const ShaderGroupRef &defaultSurfaceOfWorld() const { return worldDefaultSurface; } // The defaultsurface the world bound, or empty (spec 042: the direct integrator's refused Surface takes it)
         void getBasisSteps(int &uStep, int &vStep) override;                              // Get the active basis step sizes
         CShaderInstance *getShader(const char *, int, int, const char **, const void **); // Load a shader
         // Spec 034: a Surface, Displacement or Pattern whose parameter list holds reference parameters (or a Pattern node, `asNode`). The references are

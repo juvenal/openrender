@@ -145,6 +145,7 @@ CAttributes::CAttributes() {
 
     shaderFormat = nullptr; // No per-object override; falls through to option/compile-time default
     closureMode = EClosureMode::Unset;
+    surfaceFallback = SurfaceFallback::Unset;
     blobbyTolerance = -1;   // Unset: derive the cell size from the field extent (FR-025)
 
     globalMapName = NULL;
@@ -508,6 +509,7 @@ void CAttributes::restore(const CAttributes *other, int shading, int geometrymod
             free(shaderFormat);
         shaderFormat = (other->shaderFormat != NULL ? strdup(other->shaderFormat) : nullptr);
         closureMode = other->closureMode;
+        surfaceFallback = other->surfaceFallback;
         blobbyTolerance = other->blobbyTolerance;
 
         // Copy the user attributes
@@ -731,6 +733,13 @@ int CAttributes::find(const char *name, const char *category, EVariableType &typ
             type = TYPE_STRING;
             const char *spelling = closureModeName(closureMode);
             value = spelling != NULL ? spelling : "color";
+            return TRUE;
+        }
+        else if (strcmp(name, RI_SURFACEFALLBACK) == 0) {
+            // spec 042: attribute("shade:surfacefallback") answers the object level spelling, "emission" when no statement set it
+            type = TYPE_STRING;
+            const char *spelling = surfaceFallbackName(surfaceFallback);
+            value = spelling != NULL ? spelling : "emission";
             return TRUE;
         }
     }

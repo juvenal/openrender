@@ -42,6 +42,9 @@ namespace openrender::shading {
     void interimSurfaceNotClosureCapable(ClosureFrame &frame, const char *shaderName, ClosureMode mode);
     void interimClosuresWithoutConsumer(ClosureFrame &frame);
 
+    // Spec 042 (FR-017): `surfacefallback "error"` under the direct integrator and a Surface governs: one CODE_INCAPABLE error per shader name per frame, naming the shader and the setting
+    void interimSurfaceRefusedByFallback(ClosureFrame &frame, const char *shaderName);
+
     // IR-026: a Bxdf governs and no consumer is installed; one warning per Bxdf NAME per frame
     void interimBxdfWithoutConsumer(ClosureFrame &frame, const char *bxdfName);
 

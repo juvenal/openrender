@@ -298,6 +298,26 @@ bool CAreaTable::draw(double u1, double u2, CAreaSample &out) const {
     return true;
 }
 
+void CAreaTable::faceUV(const CAreaFace &f, double w0, double w1, double w2, double &u, double &v) const {
+    switch (map) {
+        case EAreaMap::PolygonTriangle:
+            u = w1 + w2;
+            v = u > 1e-12 ? w1 / u : 0.5;
+            break;
+        case EAreaMap::BilinearQuad: {
+            double P[3];
+            for (int k = 0; k < 3; k++)
+                P[k] = w0 * f.P[0][k] + w1 * f.P[1][k] + w2 * f.P[2][k];
+            inverseBilinear(quad, P, f.normal, u, v);
+            break;
+        }
+        default:
+            u = w0 * f.uv[0][0] + w1 * f.uv[1][0] + w2 * f.uv[2][0];
+            v = w0 * f.uv[0][1] + w1 * f.uv[1][1] + w2 * f.uv[2][1];
+            break;
+    }
+}
+
 CAreaTable makeTriangleTable(const float *v0, const float *v1, const float *v2) {
     CAreaTable t;
     t.map = EAreaMap::PolygonTriangle;

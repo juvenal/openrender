@@ -20,7 +20,10 @@
 #include <vector>
 
 #include "common/diagnostics.h"
+#include "hider.h"
 #include "hiderRegistry.h"
+#include "frameParams.h"
+#include "transportServicesImpl.h"
 #include "options.h"
 #include "renderer.h"
 #include "transport/capabilityCheck.h"
@@ -122,6 +125,7 @@ void beginFrameTransport(const COptions *o) {
     slot.traits.deepShadowOutput = provides(slot.named, OR_CAP_DEEP_SHADOW_OUTPUT);
 
     // Create and configure the integrator, before the displays: a failure refuses the frame like an unsupported pair.
+    slot.surfaceFallbackOption = o->surfaceFallback == SurfaceFallback::Hybrid ? 1 : o->surfaceFallback == SurfaceFallback::Error ? 2 : 0;
     slot.integratorInstance = slot.integrator->create();
 
     std::vector<OrIntegratorParameter> parameters(o->numIntegratorParameters > 0 ? o->numIntegratorParameters : 0);
@@ -153,13 +157,37 @@ void setFramePeers(CHider **contexts, int numThreads) {
     slot.peers.count = numThreads;
 }
 
+void attachFrameTransport(CHider *const *contexts, int numThreads) {
+    if (slot.refused || slot.aborted || slot.integratorInstance == nullptr || contexts == nullptr)
+        return;
+
+    // The film layout members stay zero until a hider stages samples (spec 042, Phase 5)
+    OrIntegratorFrame &f = slot.frame;
+    f = OrIntegratorFrame{};
+    f.structSize = sizeof(OrIntegratorFrame);
+    f.hiderName = slot.hider->name;
+    const openrender::FrameParams &fp = openrender::frameParams();
+    f.shutterOpen = fp.shutterOpen;
+    f.shutterClose = fp.shutterClose;
+    for (int k = 0; k < 3; ++k) {
+        f.worldMin[k] = CRenderer::worldBmin[k];
+        f.worldMax[k] = CRenderer::worldBmax[k];
+    }
+    f.samplingFrame = fp.sampling.frame;
+    f.samplingSeed = fp.sampling.seed;
+    f.surfaceFallbackOption = slot.surfaceFallbackOption;
+
+    for (int i = 0; i < numThreads; ++i)
+        if (contexts[i] != nullptr)
+            contexts[i]->attachTransport(slot.integrator, slot.integratorInstance, &slot.frame);
+}
+
 void prepareFrameTransport() {
     if (slot.refused || slot.aborted || slot.integratorInstance == nullptr)
         return;
 
-    const OrTransportHost host = {sizeof(OrTransportHost)};
-    const OrIntegratorFrame frame = {sizeof(OrIntegratorFrame)};
-    if (slot.integrator->prepare(slot.integratorInstance, &host, &frame) == OR_STATUS_OK) {
+    const OrTransportHost host = {sizeof(OrTransportHost), transportServices(), nullptr}; // no per-thread call context: prepare reaches no context
+    if (slot.integrator->prepare(slot.integratorInstance, &host, &slot.frame) == OR_STATUS_OK) {
         slot.prepared = true;
         return;
     }
@@ -180,9 +208,14 @@ void finishFrameTransport() {
     if (slot.integratorInstance == nullptr)
         return;
 
+    // The hiders let go of the integrator before it is finished and destroyed
+    for (int i = 0; i < slot.peers.count; ++i)
+        if (slot.peers.members != nullptr && slot.peers.members[i] != nullptr)
+            slot.peers.members[i]->attachTransport(nullptr, nullptr, nullptr);
+
     // finish is due once for every frame whose prepare returned OK; then the instance goes
     if (slot.prepared) {
-        const OrTransportHost host = {sizeof(OrTransportHost)};
+        const OrTransportHost host = {sizeof(OrTransportHost), transportServices(), nullptr};
         slot.integrator->finish(slot.integratorInstance, &host);
     }
     destroyIntegratorInstance();

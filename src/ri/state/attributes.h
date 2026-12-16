@@ -213,6 +213,9 @@ class CAttributes : public CRefCounter {
         // block like shaderFormat, so AttributeBegin inherits it and AttributeEnd restores the enclosing one's.
         EClosureMode closureMode;
 
+        // Attribute "shade" "surfacefallback" (spec 042): the object level value, Unset = not set (the option's decides). Copied with the other attributes
+        SurfaceFallback surfaceFallback;
+
         // Blobby implicit-surface fidelity (spec 015, FR-025). Negative
         // means "never set", in which case the cell size is derived from
         // the primitive's own field extent, so a scene that never sets it
