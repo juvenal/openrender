@@ -29,6 +29,18 @@ namespace directtest {
 
     inline int renderCount() { return transportDirectLifecycleCounts().render; }
 
+    // The hider the session runs on (Phase 3 tests: raytrace; Phase 5 adds the rows of reyes and zbuffer, selected by a trailing argument of the test)
+    inline std::string &testHider() {
+        static std::string hider = "raytrace";
+        return hider;
+    }
+    inline bool selectHider(const std::string &hider) {
+        if (hider != "raytrace" && hider != "reyes" && hider != "zbuffer")
+            return false;
+        testHider() = hider;
+        return true;
+    }
+
     // `prepend` is put before the scene's text (an Option line, for instance a frame seed)
     inline Rendered renderScene(const std::string &scene, SessionOptions options, const std::string &prepend = std::string()) {
         const std::string text = readSceneFile(scene);
@@ -50,7 +62,7 @@ namespace directtest {
 
     inline SessionOptions rayOptions(const std::string &cameraHits = "cells", int threads = 1) {
         SessionOptions o;
-        o.hider = "raytrace";
+        o.hider = testHider();
         o.cameraHits = cameraHits;
         o.threads = threads;
         o.size = 8;

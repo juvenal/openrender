@@ -37,6 +37,9 @@ class CTreeField {
         // 17 with strata, else 2 for the second-stage form, else 1
         static int numKeysFor(bool strata, bool secondStage) { return strata ? 17 : (secondStage ? 2 : 1); }
 
+        // The number of fields alive in the process (a test seam: a direct frame frees every field with its grid)
+        static int liveFields();
+
         CTreeField(int numVertices, int numKeys);
         ~CTreeField();
         CTreeField(const CTreeField &) = delete;

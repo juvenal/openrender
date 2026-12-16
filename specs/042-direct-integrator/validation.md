@@ -751,3 +751,121 @@ Every test of T085 failed under at least one mutation: `Fallback_Emission_*` (M1
 - Counts: `direct` 97 to 114 (the 17 new); `closures` 160, `closuremode` 62, `bxdf` 54 (no new member); architecture 51.
 - Names: contracts/estimator-and-cells.md lists `Fallback_*` without `_raytrace`; the tasks.md names are used. `Plan_Direct_RealFrame_raytrace` is new (the coordinator's request); the orender exit-status check is a section of `Fallback_Error_Diagnostic_raytrace`.
 - Open: the Phase 5 rows (reyes and zbuffer) of `Fallback_*` and `Direct_MixedSurfaceBxdf_*` (T097): the test files take the hider; `Mixed`'s mask uses alpha, which zbuffer does not write, so that row needs another mask on zbuffer; the scoping half of `AttributeWins` has no mutation of its own.
+
+## Phase 5 (US1 on reyes and zbuffer, the cost gate, D20 on the grids, T091 to T112)
+
+### T091 to T094 (2026-12-16): the cost gate (M1)
+
+**Method.** The harness is `tests/direct/cost/run_cost.cmake` (T091: `orender -t:4 <scene>` under `/usr/bin/time -l`, wall time to 0.01 s and peak resident set size, the load average
+before and after every run, FATAL on a refused frame or a missing display file, no pass or fail on a number). The scenes are the generated `tests/direct/cost/gate-*.rib` (400 x 300, PixelSamples 4 4,
+ShadingRate 1, box filter, two point lights, one bound quad area light, a ground plane, a plastic sphere, a diffuse sphere and a half-transparent polygon layer; classic variants use `Surface`, direct ones `Bxdf` and
+`Integrator "direct"`). The prototype (T092) is a working-tree patch of `src` only, saved as `specs/042-direct-integrator/tools/gate-prototype.patch` and reversed in T095: the real reference storage, the pin, the
+tree field, the arming of the capture around the grid's shading passes, the per-fragment material reference of the rasterizers (the four `stochastic*.h` hooks), the bucket's resolve that REconstructs every deferred sample
+(`reconstructSample`, the corner draw) and writes a CONSTANT colour in place of the lighting (no light sampling, no BSDF, no occlusion rays), reyes capabilities. It counts the resolved samples (`COSTGATE reyes resolved
+samples`) and, in the raytrace cell path, the lit cell hits (`COSTGATE raytrace lit cell hits`). Five alternating rounds (`DIRECT_COST_REPS=1`; each round its own `cpujob` of the four entries in the order classic reyes,
+direct reyes, direct raytrace, classic raytrace: `build/042-gate-r1.log` to `r5.log`; the per-run lines are `build/tests/direct/work/*/history.txt`). The machine was NOT free: other sessions kept the load average at
+6.0 to 9.6 during the runs (no cpujob of mine ran in parallel, but another session's build queued at the lock in between and its processes were still winding down); the wall times below are therefore noisy and
+inflated, the peak RSS is not load dependent.
+
+| Run | classic reyes (s / RSS bytes) | direct reyes prototype | direct raytrace | classic raytrace |
+|---|---|---|---|---|
+| 1 (load 6.0) | 1.54 / 55,787,520 | 0.17 / 83,312,640 | 1.34 / 136,511,488 | 0.68 |
+| 2 (load 9.6) | 0.71 / 55,623,680 | 0.23 / 82,018,304 | 1.83 / 193,773,568 | 0.89 |
+| 3 (load 9.5) | 0.64 / 55,656,448 | 0.21 / 82,395,136 | 1.93 / 178,503,680 | 0.94 |
+| 4 (load 8.8) | 0.58 / 55,754,752 | 0.21 / 81,674,240 | 1.94 / 147,701,760 | 0.98 |
+| 5 (load 8.4) | 0.78 / 54,706,176 | 0.33 / 82,264,064 | 2.89 / 119,521,280 | 1.28 |
+| median | 0.71 / 55,623,680 | 0.21 / 82,264,064 | 1.93 / 147,701,760 | 0.94 |
+
+Resolved samples (reyes) 2,106,870 in every run; lit cell hits (raytrace) 2,106,926 in every run (the two paths light the same samples, to 56 hits).
+
+**Ratios.** reyes direct time / raytrace direct time = 0.21 / 1.93 = **0.11** (runs one by one: 0.13, 0.13, 0.11, 0.11, 0.11); reyes direct peak RSS / classic reyes peak RSS = 82,264,064 / 55,623,680 = **1.48**
+(runs: 1.49, 1.47, 1.48, 1.46, 1.50). Both are within 2.
+
+**The extrapolation (advisor request).** The prototype's resolve lights nothing, so the time ratio above is a floor. The cost of the estimator per sample can be bounded from the raytrace side: direct raytrace minus
+classic raytrace = 1.93 - 0.94 = 0.99 s wall at -t:4 for 2.107 million lit hits (about 1.9 microseconds of CPU per hit, light sampling, BSDF and occlusion included; a lower bound, because the classic run also shades its cells).
+Adding that to the prototype: (0.21 + 0.99) / 1.93 = **0.62**; the most pessimistic reading, where ALL of the raytrace direct time is estimator cost, gives (0.21 + 1.93) / 1.93 = **1.11**. Both are under 2 on a loaded
+machine; the memory ratio carries no extrapolation (the staging buffers of the resolve are bounded by `maxGridSize` per chunk).
+
+**T094: both ratios are within 2: the gate passed, Phase 5 continues** (no maintainer stop). Caveat for the record: the timings above are from a loaded machine (load 6 to 9.6).
+
+### T096 to T100 (2026-12-16): the Phase 5 tests and their red evidence
+
+Written (all staged): `tests/direct/test_d20_grids.cpp` (new; sections HookClassicInert, MixedSurfaceOverBxdf, PointsCaptured, PinLifetime, ReconstructCorners, TransparentLayers, Constant, ZbufferTime0, TreeFieldLifetime, RasterEndOnly), `tests/direct/phase5Support.h` (the bucket-observer log and the sphere coverage helper), `tests/direct/fixtures/stochasticPrimitives.sha256` (`10ad7faa37257959563cfd5f5a91ead6be965784c3a79bebdaac0b8a5bc34961`, the starting tree's file, equal to the T001 record when re-measured with `shasum -a 256` before any edit of `src`), the new scenes `dr-d20-{reversed,trans,trans-plane-last,trans-sphere,layers}.rib` and `dr-identity-{reyes,zbuffer}.rib` (gen_scenes.py), and the hider argument of this spec's own Phase 3 and 4 sources (`phase3Support.h` `testHider()`/`selectHider()`, `test_closed_forms`, `test_aov_channels`, `test_per_hit_paths`, `test_fallback_images` with a geometric sphere mask for zbuffer, which writes no alpha, `test_d20_units`). No file that existed on `$BASE` was touched.
+
+New seams the tests need and T102 to T106 add (null in production): `src/ri/hiders/deferredReport.h` (`SDeferredReport`, `setDeferredObserver`), `CTreeField::liveFields()`.
+
+Registration: every row is RED-guarded in `tests/direct/CMakeLists.txt` (`direct_ctest(... RED ...)`; `test_d20_grids` is a RED executable; `direct_identity_test` takes `SCENE`). Configure `042-p5-red` (`-DOPENRENDER_042_RED_TESTS=ON`), build `042-p5-red-build` (`-k`), run `042-p5-red-run` (logs `build/042-p5-red*.log`), configure back to OFF (`042-p5-cfg-off2`, exit 0).
+
+| Row set | Result on the Phase 4 tree | Evidence |
+|---|---|---|
+| `D20_*` of `test_d20_grids` (15 ctest names: HookClassicInert, TransparentLayers_reyes, ZbufferTime0, TreeFieldLifetime, RasterEndOnly and {MixedSurfaceOverBxdf, PointsCaptured, PinLifetime, ReconstructCorners, Constant}_{reyes,zbuffer}) | red by build failure | `fatal error: 'hiders/deferredReport.h' file not found`; ctest "Not Run" |
+| `Direct_{PointLightClosedForm,BoundQuadIrradiance,BoundQuadShadowRule,SelfShadowingLight,Eligibility,NonDiffuseNonSpecular,AovChannels,Atmosphere,MixedSurfaceBxdf}_{reyes,zbuffer}` | red by assertion (18) | `Hider "reyes" cannot run integrator "direct": missing "light-sampling" 1.0.0; missing "ray-occlusion" 1.0.0; missing "surface-closures" 1.0.0`, render slot never called, 0 lit pixels (the bodies ran: every check names its section) |
+| `Fallback_{Emission_ByteIdentical,Hybrid_EqualsEmission,Error_Diagnostic,AttributeWins}_{reyes,zbuffer}` | red by assertion (8) | the same refusal; `accepted(frame)` false, 0 lit pixels, the expected fallback diagnostics absent |
+| `D20_Motion_reyes` | red by assertion | the same refusal, 0 lit pixels |
+| `Direct_{ThreadIdentity,NetIdentity}_{reyes,zbuffer}` | red by assertion (4) | orender exits non-zero on the refusal (`render_identity.cmake` FATAL_ERROR) |
+| `Fallback_Classic_NoEffect_{reyes,zbuffer}` | green on arrival (predicted) | the `classic` integrator on a grid hider is the Phase 4 behaviour; the test asserts its body ran (classic rows, no direct frame) |
+| `D20_FrameConsumerRefusesGrids_{reyes,zbuffer}` | green on arrival (predicted) | it runs under the classic integrator on the grid hider, where the probe consumer receives the real Grid batch and the unarmed-refusal path is Phase 3's; `driven == 1` asserted |
+| `Direct_PairRefused_{reyes,zbuffer}` | unchanged (still expect the refusal; flipped in T108) | not run red |
+
+Total of the 50 selected ctest entries: 46 failed (15 Not Run, 31 failed by assertion), 4 passed (the green-on-arrival ones).
+
+T100 (pause): the results are as tasks.md predicts (red by assertion where `direct` is refused, red by build failure where a new type or header is named, green on arrival only where the rule is classic). Approved by the coordinator under the implement autonomy (as predicted); the production tasks start.
+
+### T101 to T112 (2026-12-16): the implementation, the runs, the mutations, the oracle
+
+**Design as implemented.** `RASTER_DEFERRED_LIGHTING = 1 << 15` (not a dispatch bit: `stochasticPrimitives.h` is byte-identical, SHA-256 `10ad7faa37257959563cfd5f5a91ead6be965784c3a79bebdaac0b8a5bc34961`, pinned in `tests/direct/fixtures/stochasticPrimitives.sha256`). Each rasterizer store in a direct bucket
+(`deferStore()` in `stochasticQuad.h` and `stochasticPoint.h`; the equivalent writes in `zbufferQuad.h` and `zbufferPoint.h`) writes the sample's `CDeferredRef {grid, vertex, cu, cv, t}` (null for a grid that is not deferred or is matte). `CReyes::render` pins a deferred grid after
+`rasterDrawPrimitives` (`pinGrid`) and releases the pins after `rasterEnd` (`releasePinnedGrids`, the last reference deletes the grid). `rasterEnd` collects the bucket's deferred fragments (`collectDeferred`) and makes ONE call, `resolveVisibilitySamples`, before compositing. `shadeGrid`
+(2-D and 0-D) allocates a `CTreeField` of 17, 2 or 1 keys when the integrator renders and captures each stratum through `CHider::DeferredCapture`; `settleTreeField` drops a field no Bxdf wrote and marks a full-holdout grid `RASTER_MATTE`. `treeCapture.cpp` accepts `BatchShape::PointSet` as well as `Grid`.
+`resolveVisibilitySamples` (`visibilitySamples.cpp`) groups the items by object, chunks them at `maxGridSize`, reconstructs each sample (blended position, interpolated normal and tree, `I` the unit vector from the eye), calls the integrator's `render` with `OR_WORK_OPEN_SCOPE` into a staging film,
+runs the atmosphere on the staged colour in the sample point's scope and writes colour, the `Ci` channel slots and (only after an atmosphere ran) opacity back. Layer 0 keeps the sample key; a layer >= 1 takes `childKey(key, 0, kDirectLayerSite, layer, 0)`. T107: `attachFrameTransport`
+(`render/rendererTransport.cpp`, core code) fills `numExtraSamples`, `numCiChannels` and `ciChannelOffset[]` from `compChannelOrder`/`nonCompChannelOrder` (outputs of type `VARIABLE_CI`, three samples). T108: reyes provides `light-sampling`, `ray-occlusion`, `surface-closures` (7 capabilities), zbuffer provides the same three (5).
+Test seams (null in production): `deferredReport.h` (`SDeferredReport`, `setDeferredObserver`) and `CTreeField::liveFields()`.
+
+**Deviations and decisions to confirm.**
+1. zbuffer does not read `CRenderer::flags` for the deep-shadow test (a new Hiders to Core reference failed `Architecture_DomainBoundaries`): `directBucket = integratorRenders()`; the zbuffer hider provides no `deep-shadow-output`, so a deep-shadow frame never reaches it with a direct integrator.
+2. zbuffer refuses arbitrary output variables (a limit of the hider at the base: "Hider zbuffer cannot handle arbitrary output variables"), so the zbuffer row of `Direct_AovChannels` asks for the colour display only and checks that the colour is delivered; the reyes row carries the AOV channels.
+3. No `test_thread_identity_grids.cpp` was added: `Direct_{ThreadIdentity,NetIdentity}_{reyes,zbuffer}` reuse the hider-agnostic `test_thread_identity_raytrace` checker with the grid scenes (the four tests exist and pass; label `determinism` and `direct`).
+4. `-L raster` matches 0 tests (the label does not exist in this tree).
+5. `Direct_PairRefused_{reyes,zbuffer}` (T108): `test_direct_registered.cpp` now renders for every hider but `photon` (the flip, this spec's own test, pre-approved).
+6. `D20_RasterEndOnly` needed a test fix of my own: `stochastic.cpp` has unbalanced braces across macros at HEAD (172 open, 171 close), so `stripComments` also removes preprocessor lines (and continuations) before counting.
+7. Two tests of this phase were STRENGTHENED after the mutation run showed a surviving mutant (the T110 results below): `D20_MixedSurfaceOverBxdf` gained the `dr-d20-slope.rib` case and `D20_ReconstructCorners` now asks `distinct >= n - n/100` (it was `> 64`). Both are this phase's own new tests; no baseline test or reference was touched.
+
+**Gate (T091 to T095).** Unchanged from the section above: time reyes direct / raytrace direct = 0.11 (floor) to 1.11 (pessimistic reading), RSS reyes direct / classic reyes = 1.48; T094 not triggered; the prototype is reversed (T095), `cellShading.cpp` is at HEAD.
+
+**T109 runs (macOS, `OPENRENDER_ENABLE_JIT` default, Release, -j4; final code).**
+
+| Label | Result |
+|---|---|
+| `-L '^direct$'` | 164 / 164 (the final run after the mutation work: `build/042-p5-final-direct.log`) |
+| `-L '^direct_d20$'` | 25 / 25 (part of `direct`) |
+| `-L '^determinism$' -j2` | 179 / 179 (the baseline set plus the identity tests of Phases 3 and 5: two raytrace ones and the four new `Direct_{ThreadIdentity,NetIdentity}_{reyes,zbuffer}`; `build/042-p5-det2.log`; compare with `oracle/det-base-macos.txt`) |
+| `-L cellshading` | 131 / 131 |
+| `-L hiders` | 3 / 3 |
+| `-L shading_parity` | 1582 / 1582 |
+| `-L raster` | 0 tests (no such label) |
+| `-L '^closures$'` | 160 / 160 |
+| `-L registry` | 24 / 24 |
+| `-L visual -E slow -j4` | 2059 / 2059 |
+| `-L architecture` | 51 / 51, no allowlist or metrics line (final code: `build/042-p5-final-arch.log`) |
+| everyday run (`-LE 'determinism-sweep\|gi_determinism_long' -j4`) | 3904 tests: 3901 passed. The failing set is `Shade_PackageConsumer` and its two mutation tests (`_wrongheader`, `_emptylibdir`): the runner refuses with "3 GB free under build/tests/rslshade/work/..., 4 GB are required" (the volume holds 3.4 GB free when the test ran; nothing was installed or removed), and `LibShader_Format_rslo_lower_minor` (Skipped, as in the baseline). The three package tests are in `oracle/everyday-base-macos.txt` as Passed because the disk had room then: a disk-space condition of the machine, not this spec's code. |
+
+**T110 mutations** (each applied to the tree, the tree rebuilt, the named tests run, then reverted from backups; `git diff` after each revert shows only the Phase 5 edits):
+
+| Mutation | Test that failed | Failure |
+|---|---|---|
+| skip the pin (`if (false && ...) pinGrid`) | `D20_PinLifetime_reyes`, `_zbuffer` | the integrator's render slot was never called (the grids were deleted before the resolve; the pin counters read 0) |
+| drop the layer key (`item.key = key`) | `D20_TransparentLayers_reyes` | `duplicateKeys` = 2048 against 0 |
+| the resolve called from `deepShadowCompute()` | `D20_RasterEndOnly` | the call count is 2, and one call lies in the deep-shadow function |
+| read the strata key of the wrong shutter fraction (`DeferredCapture(..., 17 - k)`) | `D20_Motion_reyes` | the receding plane's shutter mean misses by 0.0225 against a bound of 0.0017 (N = 30, sigma 0.00187) |
+| (the same pin-free build) | also `D20_Constant_reyes`, `D20_ZbufferTime0`, `Direct_PointLightClosedForm_reyes` and `D20_Motion_reyes` | SEGFAULT: a use-after-free of an unpinned grid, as predicted |
+| drop the store after `nSample = &pixel->last` (the opaque `pixel->last` path) | `D20_MixedSurfaceOverBxdf_reyes` | "Mixed both: the integrator's render slot was never called" |
+| skip the null store of a non-deferred grid (M1) | `D20_MixedSurfaceOverBxdf_reyes`, only AFTER the strengthening | the first run SURVIVED: in `dr-fb-mixed` and its variants the nearer sphere is always drawn first (the queue goes by the bound's near depth) so the stale reference never met a Surface fragment. `dr-d20-slope.rib` (a tilted Bxdf plane whose bound reaches in front of the sphere, split at x = -0.01) draws the plane first and the sphere's store over it; with M1 the sphere's right-half pixels read 0.0603 against 0.956 (8 channel comparisons failed). zbuffer's own stores (`zbufferQuad.h`) were not mutated: its one opaque sample per position has no reuse path |
+| the weights of the reconstruction (1, 0, 0, 0): a vertex per sample | `D20_ReconstructCorners_zbuffer` at once; `_reyes` SURVIVED the first form of the test (`distinct > 64`: a reyes frame has more than 64 vertices) and fails with `distinct >= n - n/100` (1024 of 1024 in the correct tree) | |
+
+After the last revert the tree was rebuilt and `-L '^direct$'` (164 / 164) and `-L architecture` (51 / 51) were re-run green.
+
+**T111 oracle (macOS).** `oracle.py --check base --case A --jobs 2`: 1144 renders (1144 scenes), 0 differing (`build/042-p5-oracle.log`; source unchanged afterwards, the later edits are tests, scenes and the generator).
+
+**T112 Linux (Ubuntu 24.04, GCC 13 -Werror, -j2, tree openrender-042 only).** `df -k /home` 8,226,816 KB free before, 8,156,160 KB after. Synced (8763, then 8764 files, verified); remote build exit 0 with 0 warnings (twice: after the code, and the incremental build after the test edits); remote `-L '^direct$'` 164 / 164 (on the code, and again after the test edits);
+remote `-L architecture` 51 / 51; remote oracle `--check base --case A --jobs 2` against `oracle/base-linux.json`: 1144 renders, 0 differing (`build/042-linux-p5-oracle.log`).

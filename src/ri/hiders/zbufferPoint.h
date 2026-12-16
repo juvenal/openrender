@@ -21,6 +21,7 @@
 
 int i;
 const int flags = grid->flags;
+[[maybe_unused]] const bool deferredGrid = (flags & RASTER_DEFERRED_LIGHTING) != 0 && (flags & RASTER_MATTE) == 0; // spec 042 (D20): see zbufferQuad.h
 const int *bounds = grid->bounds;
 const float *vertices = grid->vertices;
 const float *sizes = grid->sizes;
@@ -81,6 +82,8 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
 
                         sample[0] = z;
                         storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));
+                        if (directBucket)
+                            deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, 0.0f) : nullptr;
                         if (flags & RASTER_MATTE) {
                             initv(sample, 0);
                         }

@@ -49,7 +49,8 @@ void CTreeCapture::consume(CShadingContext &context, const openrender::shading::
     using openrender::shading::BatchShape;
     using openrender::shading::RayType;
     // not the grid being captured: another batch of the same context, left to the consumer that would have had it
-    if (batch.shape != BatchShape::Grid || batch.rayType != RayType::Camera) {
+    // a grid, or the points of a point set the hider shades for the same capture (spec 042, D20)
+    if ((batch.shape != BatchShape::Grid && batch.shape != BatchShape::PointSet) || batch.rayType != RayType::Camera) {
         if (delegate_ != nullptr)
             delegate_->consume(context, batch);
         return;

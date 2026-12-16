@@ -21,6 +21,7 @@
 #define HIDER_H
 
 #include <functional>
+#include <vector>
 
 #include "libshader/lights/lightService.h"       // CLightService (Shading; Hiders -> Shading is allowed): one per hider, installed on its context (spec 041)
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
@@ -51,6 +52,8 @@ struct CGridShadeReport {
 
 // Installs the observer every full grid shading calls (nullptr uninstalls). For test programs only: null in production
 void setGridShadeObserver(void (*observer)(const CGridShadeReport &));
+
+struct SResolveItem; // visibilitySamples.h
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -126,6 +129,10 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         const OrIntegratorTable *transportTable() const { return integratorTable; }
         OrIntegratorInstance *transportInstance() const { return integratorInstance; }
         const OrIntegratorFrame *transportFrame() const { return integratorFrame; }
+
+        // Spec 042 (D20): light the deferred visibility samples of a bucket through the frame's integrator (visibilitySamples.cpp). Called by a rasterizer's rasterEnd only, once the bucket's
+        // samples are drawn and before they are composited; (bucketX, bucketY) take part in the batch keys
+        void resolveVisibilitySamples(std::vector<SResolveItem> &items, int bucketX, int bucketY);
 
     protected:
         // The body of traceRay() with no depth rule: the camera's depth probe, the photon bounce and the continuation of a bundle's own rays

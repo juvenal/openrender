@@ -23,6 +23,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 SCENE_DIR = os.path.join(ROOT, "tests", "direct", "scenes")
+COST_DIR = os.path.join(ROOT, "tests", "direct", "cost")
 SPEC_PATH = "specs/042-direct-integrator/tools/gen_scenes.py"
 
 # The three camera hiders of the spec's matrix, by the name a Hider statement takes (photon is never a parity subject).
@@ -461,6 +462,45 @@ def s_fb_mixed(kind):
                       camera(WINDOW, integrator=None), lamp("pointlight", "p0", position=(0.0, 0.0, -1.0), params=point_params(10.0)), world)
 
 
+def s_d20_mixed(kind):
+    """D20_MixedSurfaceOverBxdf: the draw order and the opacity of a Surface against a Bxdf, the stale-reference cases of the rasterizers' stores. `kind`: reversed (the sphere's
+    statement before the plane's), trans (a half-opaque Surface sphere in front of the plane), trans-sphere (that sphere alone), trans-plane-last (the plane's statement before the
+    half-opaque sphere's). The window, the light and the sphere are dr-fb-mixed's."""
+    name = "dr-d20-" + kind
+    sphere = fb_object('Surface "matte" "float Kd" [0.8] "float Ka" [0]', fb_sphere(0.0, 0.0, 1.5, 0.03), colour=(1.0, 0.7, 0.4), opacity=0.5 if kind.startswith("trans") else None)
+    plane = fb_object('Bxdf "diffuse" "float Kd" [0.8]', fb_plane(3.0), colour=(1.0, 1.0, 1.0))
+    # slope: a Bxdf plane tilted so that its bound reaches in front of the sphere (z = 0.66 at its near edge) while it lies behind the sphere over the window's right half
+    # (z = 1.5 + 4 x; the polygon is cut in two at x = -0.01, where z = 1.46, so the right half's bound still reaches in front of the sphere's 1.47): the rasterizer draws it first (the queue goes by the bound's near depth) and the sphere's opaque store then overwrites the plane's sample, which holds the
+    # plane's reference unless every store of a Surface fragment writes its (null) one. The plane faces the camera: the points run clockwise as in fb_plane.
+    pts = "  ".join(vec(x, y, round(1.5 + 4.0 * x, 6)) for x, y in ((-0.21, 0.15), (0.19, 0.15), (0.19, -0.15), (-0.21, -0.15)))
+    slope = ("AttributeBegin\n  Color [0.2 0.6 1]\n  Bxdf \"diffuse\" \"float Kd\" [0.8]\n  Polygon \"P\" [%s]\nAttributeEnd\n") % pts
+    world = {"reversed": sphere + plane, "trans": sphere + plane, "trans-plane-last": plane + sphere, "trans-sphere": sphere,
+             "slope": slope + sphere}[kind]
+    name_text = {"reversed": "the Surface sphere drawn before the Bxdf plane behind it",
+                 "trans": "a half-opaque Surface sphere in front of the Bxdf plane",
+                 "trans-plane-last": "the Bxdf plane drawn before the half-opaque Surface sphere",
+                 "trans-sphere": "the half-opaque Surface sphere alone",
+                 "slope": "a tilted Bxdf plane (near edge in front of the sphere, behind it over the right half) drawn before the Surface sphere"}[kind]
+    return scene_text(name, "D20_MixedSurfaceOverBxdf: %s" % name_text,
+                      camera(WINDOW, integrator=None), lamp("pointlight", "p0", position=(0.0, 0.0, -1.0), params=point_params(10.0)), world)
+
+
+
+def s_d20_layers():
+    """D20_TransparentLayers_reyes: two half-present Bxdf planes (z = 1.2 in front of z = 1.6) over an opaque one (z = 2): the composite is
+    a1 L1 + (1 - a1) (a2 L2 + (1 - a2) L3), L_i the plane's radiance under the point light on the axis (the planes cast no shadow without a transmission flag)."""
+    world = bxdf_plane(z=2.0, half=4.0, params='"float Kd" [0.8]')
+    for z in (1.6, 1.2):
+        world += ("AttributeBegin\n"
+                  "  Color [1 1 1]\n"
+                  "  Opacity [0.5 0.5 0.5]\n"
+                  '  Bxdf "diffuse" "float Kd" [0.8]\n'
+                  '  Polygon "P" [-4 4 %s  4 4 %s  4 -4 %s  -4 -4 %s]\n'
+                  "AttributeEnd\n") % ((number(z),) * 4)
+    return scene_text("dr-d20-layers", "D20_TransparentLayers_reyes: two half-present Bxdf planes in front of an opaque one", camera(),
+                      lamp("pointlight", "p0", params=point_params()), world)
+
+
 def s_cell(kind):
     """Cell_Classic_*: three objects with a Bxdf (diffuse, diffuse, plastic: two names) or an emissive one, or with no material statement (the reference)."""
     scopes = ("", "", "")
@@ -523,6 +563,14 @@ SCENES = {
     "dr-fb-mixed.rib": lambda: s_fb_mixed("both"),
     "dr-fb-mixed-plane.rib": lambda: s_fb_mixed("plane"),
     "dr-fb-mixed-sphere.rib": lambda: s_fb_mixed("sphere"),
+    "dr-d20-reversed.rib": lambda: s_d20_mixed("reversed"),
+    "dr-d20-trans.rib": lambda: s_d20_mixed("trans"),
+    "dr-d20-trans-plane-last.rib": lambda: s_d20_mixed("trans-plane-last"),
+    "dr-d20-trans-sphere.rib": lambda: s_d20_mixed("trans-sphere"),
+    "dr-d20-slope.rib": lambda: s_d20_mixed("slope"),
+    "dr-d20-layers.rib": s_d20_layers,
+    "dr-identity-reyes.rib": lambda: identity_scene("dr-identity-reyes", hider="reyes"),
+    "dr-identity-zbuffer.rib": lambda: identity_scene("dr-identity-zbuffer", hider="zbuffer"),
     "dr-cell-bxdf.rib": lambda: s_cell("bxdf"),
     "dr-cell-emissive.rib": lambda: s_cell("emissive"),
     "dr-cell-bare.rib": lambda: s_cell("bare"),
@@ -530,36 +578,105 @@ SCENES = {
 }
 
 
+# Phase 5 (the cost gate, T091, and SC-010's cost runs): one scene, three headers. Complete frames for orender (the cost runs time orender itself). A perspective view of a
+# ground plane, a plastic sphere, a diffuse sphere and a half-transparent diffuse layer, lit by two classic point lights and one bound quad light; PixelSamples 4 4,
+# ShadingRate 1, a static frame (no motion, no `time` shader). The classic variant binds Surface "plastic" and Surface "matte" in the place of the two Bxdf calls. No implicit
+# surface (GitHub #144), no depth of field (#166).
+def cost_scene(name, hider, direct):
+    text = header(name, "the cost runs (Direct_Cost_*): %s hider, %s; one scene, three headers (a plastic and a diffuse object, one transparent layer, two classic point lights, one bound quad light)" %
+                  (hider, "Integrator direct, Bxdf materials" if direct else "classic, Surface materials"))
+    text += 'FrameBegin 1\nDisplay "%s.tif" "file" "rgba"\nFormat 400 300 1\nPixelSamples 4 4\nShadingRate 1\nPixelFilter "box" 1 1\n' % name
+    text += 'Option "sampling" "int seed" [4242]\n'
+    text += 'Hider "%s"\n' % hider
+    if direct:
+        text += 'Integrator "direct"\n'
+    text += 'Projection "perspective" "fov" [45]\n'
+    text += lamp("pointlight", "p0", position=(3.0, 3.0, 0.0), params='"float intensity" [60]')
+    text += lamp("pointlight", "p1", position=(-4.0, 2.0, 2.0), params='"float intensity" [40]')
+    text += "WorldBegin\n"
+
+    def material(kind):
+        if direct:
+            return {"plastic": '"plastic" "float Kd" [0.5] "float Ks" [0.5] "float roughness" [0.1]', "diffuse": '"diffuse" "float Kd" [0.8]'}[kind]
+        return {"plastic": '"plastic" "float Ka" [0] "float Kd" [0.5] "float Ks" [0.5] "float roughness" [0.1]', "diffuse": '"matte" "float Ka" [0] "float Kd" [0.8]'}[kind]
+
+    keyword = "Bxdf" if direct else "Surface"
+    world = bound_quad_light(handle=1, intensity=20.0, corners=((-2, 1, 1), (2, 1, 1), (2, 3, 1), (-2, 3, 1)))
+    world += ("AttributeBegin\n"
+              "  Color [0.6 0.7 0.9]\n"
+              "  %s %s\n"
+              '  Polygon "P" [-12 -1.5 14  12 -1.5 14  12 -1.5 1  -12 -1.5 1]\n'
+              "AttributeEnd\n") % (keyword, material("diffuse"))
+    world += ("AttributeBegin\n"
+              "  Color [0.9 0.5 0.3]\n"
+              "  %s %s\n"
+              "  Translate -1.4 0 6\n"
+              "  Sphere 1.5 -1.5 1.5 360\n"
+              "AttributeEnd\n") % (keyword, material("plastic"))
+    world += ("AttributeBegin\n"
+              "  Color [0.4 0.8 0.4]\n"
+              "  %s %s\n"
+              "  Translate 1.8 0.3 7\n"
+              "  Sphere 1.2 -1.2 1.2 360\n"
+              "AttributeEnd\n") % (keyword, material("diffuse"))
+    world += ("AttributeBegin\n"
+              "  Color [1 1 1]\n"
+              "  Opacity [0.5 0.5 0.5]\n"
+              "  %s %s\n"
+              '  Polygon "P" [-0.5 1.2 4  2.5 1.2 4  2.5 -1.2 4  -0.5 -1.2 4]\n'
+              "AttributeEnd\n") % (keyword, material("diffuse"))
+    text += indent(world) + "WorldEnd\nFrameEnd\n"
+    return text
+
+
+COST_SCENES = {
+    "gate-classic-reyes.rib": lambda: cost_scene("gate-classic-reyes", "reyes", False),
+    "gate-direct-reyes.rib": lambda: cost_scene("gate-direct-reyes", "reyes", True),
+    "gate-direct-raytrace.rib": lambda: cost_scene("gate-direct-raytrace", "raytrace", True),
+    "cost-zbuffer-classic.rib": lambda: cost_scene("cost-zbuffer-classic", "zbuffer", False),
+    "cost-zbuffer-direct.rib": lambda: cost_scene("cost-zbuffer-direct", "zbuffer", True),
+    "cost-raytrace-classic.rib": lambda: cost_scene("cost-raytrace-classic", "raytrace", False),
+}
+
+
 # ---- the tool ----------------------------------------------------------------------------------------------------------------
 
-def write_all(directory):
+def write_table(directory, table):
     os.makedirs(directory, exist_ok=True)
-    for name, make in SCENES.items():
+    for name, make in table.items():
         with open(os.path.join(directory, name), "w", newline="\n") as f:
             f.write(make())
+
+
+def write_all(directory, cost_directory=None):
+    write_table(directory, SCENES)
+    if cost_directory is not None:
+        write_table(cost_directory, COST_SCENES)
 
 
 def check():
     scratch = tempfile.mkdtemp(prefix="042-gen-scenes-")
     try:
-        write_all(scratch)
+        scratch_cost = os.path.join(scratch, "cost")
+        write_all(scratch, scratch_cost)
         bad = 0
-        for name in sorted(SCENES):
-            committed = os.path.join(SCENE_DIR, name)
-            if not os.path.exists(committed):
-                print("MISSING: %s" % name)
-                bad += 1
-                continue
-            with open(committed, "rb") as a, open(os.path.join(scratch, name), "rb") as b:
-                if a.read() != b.read():
-                    print("DIFFERS: %s" % name)
+        for table, committed_dir, generated_dir in ((SCENES, SCENE_DIR, scratch), (COST_SCENES, COST_DIR, scratch_cost)):
+            for name in sorted(table):
+                committed = os.path.join(committed_dir, name)
+                if not os.path.exists(committed):
+                    print("MISSING: %s" % name)
                     bad += 1
-        present = sorted(n for n in os.listdir(SCENE_DIR) if n.endswith(".rib")) if os.path.isdir(SCENE_DIR) else []
-        for n in present:
-            if n not in SCENES:
-                print("NOT IN THE TABLE: %s" % n)
-                bad += 1
-        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES), bad))
+                    continue
+                with open(committed, "rb") as a, open(os.path.join(generated_dir, name), "rb") as b:
+                    if a.read() != b.read():
+                        print("DIFFERS: %s" % name)
+                        bad += 1
+            present = sorted(n for n in os.listdir(committed_dir) if n.endswith(".rib")) if os.path.isdir(committed_dir) else []
+            for n in present:
+                if n not in table:
+                    print("NOT IN THE TABLE: %s" % n)
+                    bad += 1
+        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES) + len(COST_SCENES), bad))
         return 1 if bad else 0
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -571,12 +688,12 @@ def main():
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list:
-        print("\n".join(sorted(SCENES)))
+        print("\n".join(sorted(SCENES) + sorted("cost/" + n for n in COST_SCENES)))
         return 0
     if args.check:
         return check()
-    write_all(SCENE_DIR)
-    print("gen_scenes.py: wrote %d scene(s) to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT)))
+    write_all(SCENE_DIR, COST_DIR)
+    print("gen_scenes.py: wrote %d scene(s) to %s and %d to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT), len(COST_SCENES), os.path.relpath(COST_DIR, ROOT)))
     return 0
 
 

@@ -28,6 +28,10 @@
 #define REYES_H
 
 #include <atomic>
+#include <vector>
+
+#include "common/sampling.h"
+#include "deferredReport.h"
 
 #include "common/global.h"
 #include "dicer.h"
@@ -40,6 +44,7 @@
 #include "shading.h"
 
 struct CGridSnap;
+class CTreeField;
 
 const unsigned int RASTER_DRAW_FRONT = 1 << 10;     // Draw the front of the primitive
 const unsigned int RASTER_DRAW_BACK = 1 << 11;      // Draw the back of the primitive
@@ -130,6 +135,7 @@ class CReyes : public CHider, public IDicer {
                 float *snapTerms;                             // (u, v, weight) terms: each position is a weighted sum of surface points
                 float *snapP;                                 // The positions in sample space, at shutter open then close
                 float *sizes;                                 // The size of the primitive (only makes sense for points)
+                CTreeField *treeField;                        // Spec 042 (D20): the trees a Bxdf's shading left at the vertices (NULL: the grid is a Surface's or the frame is classic); freed with the grid
                 EShadingDim dim;                              // Dimensionality (0,1 or 2)
                 float umin, umax, vmin, vmax;                 // The parametric range
                 int udiv, vdiv;                               // The number of division
@@ -283,6 +289,45 @@ class CReyes : public CHider, public IDicer {
 
     protected:
         float maxDepth; // The maximum opaque depth in the current bucket
+
+        // Spec 042 (D20, contracts/visibility-samples.md): lighting per visibility sample by deferral at the bucket's end. In a direct frame the rasterizers write, for every drawn
+        // sample, a material reference (CDeferredRef: the grid, the quad's v0 vertex, the interpolation weights and the sample's time) instead of a lit colour; rasterEnd resolves
+        // them (CHider::resolveVisibilitySamples) before compositing. A direct frame is a frame whose integrator renders, outside a deep shadow render.
+        struct CDeferredRef {
+                CRasterGrid *grid;
+                int vertex;     // the index of the quad's v0 vertex (a point's index for a point grid)
+                float cu, cv;   // the interpolation weights of the quad (the flatUV() values: 0 under ShadingInterpolation "constant")
+                float t;        // the sample's shutter fraction (the pixel's jt before strataSetup(); 0 on the z-buffer)
+        };
+        // Spec 042 (D20): the bucket-local state of the deferred lighting, allocated only in a direct frame. The references of the bucket come from a pool of fixed blocks that the
+        // rasterizer's begin rewinds; the sample key of every sample position of the bucket is kept for the resolve (the same cameraSample() call that sets a stochastic jitter returns it)
+        bool directBucket = false;                               // this bucket writes material references (a direct frame)
+        std::vector<CDeferredRef *> deferredBlocks;              // blocks of kDeferredBlock references, kept for the hider's life
+        size_t deferredUsed = 0;                                 // references handed out in this bucket
+        std::vector<openrender::sampling::SampleKey> sampleKeys; // the rasterizer's total width x total height, row-major (direct frames only)
+        static constexpr size_t kDeferredBlock = 4096;
+        CDeferredRef *newDeferredRef(CRasterGrid *grid, int vertex, float cu, float cv, float t) {
+            const size_t block = deferredUsed / kDeferredBlock;
+            if (block == deferredBlocks.size())
+                deferredBlocks.push_back(new CDeferredRef[kDeferredBlock]);
+            CDeferredRef *ref = deferredBlocks[block] + deferredUsed % kDeferredBlock;
+            deferredUsed++;
+            ref->grid = grid;
+            ref->vertex = vertex;
+            ref->cu = cu;
+            ref->cv = cv;
+            ref->t = t;
+            return ref;
+        }
+        // The grids the current bucket drew that hold deferred references, each held by one extra reference until the bucket's resolve has run (research R3.4)
+        std::vector<CRasterObject *> pinnedGrids;
+        void pinGrid(CRasterGrid *grid);
+        void releasePinnedGrids();
+        // The bucket's report for the test seam (deferredReport.h): reset before rasterBegin, filled by rasterEnd, completed and handed to the observer after the pins are released
+        SDeferredReport deferredReport;
+        // The end of the shading of a grid with a tree field: drops a field no Bxdf batch wrote, takes the matte path for a grid every vertex of which is a full holdout, marks the
+        // others as lit at the bucket's end. Returns the flag bits to publish with the shading.
+        int settleTreeField(CRasterGrid *grid, int numVertices);
 
         static int extraPrimitiveFlags; // These are the extra primitive flags
         static int numVertexSamples;    // The number of samples per pixel

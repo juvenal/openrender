@@ -33,6 +33,7 @@
 #include "reyesLensBounds.h"
 #include "state/frameParams.h"
 #include "state/frameShadingTime.h"
+#include "treeField.h"
 
 #include <algorithm>
 #include <climits>
@@ -207,6 +208,67 @@ void CReyes::prepareToRender() {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CReyes
+// Method				:	pinGrid
+// Description			:	Hold a grid with deferred references until the bucket's resolve has run (spec 042, research R3.4)
+// Return Value			:	-
+// Comments				:	One more reference under the grid's own mutex, the lock and counter flushObjects uses; the grid has at least this bucket's reference when this is called
+void CReyes::pinGrid(CRasterGrid *grid) {
+    osLock(grid->mutex);
+    grid->refCount++;
+    osUnlock(grid->mutex);
+    pinnedGrids.push_back(grid);
+    deferredReport.pinsTaken++;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
+// Method				:	releasePinnedGrids
+// Description			:	Let go of the grids the bucket pinned
+// Return Value			:	-
+// Comments				:	flushObjects' own step for each grid: the reference goes under the mutex and the last one deletes the grid
+void CReyes::releasePinnedGrids() {
+    for (CRasterObject *pinned : pinnedGrids) {
+        osLock(pinned->mutex);
+        pinned->refCount--;
+        deferredReport.pinsReleased++;
+        if (pinned->refCount == 0) {
+            deferredReport.pinsLastRef++;
+            deleteObject(pinned);
+        }
+        else {
+            osUnlock(pinned->mutex);
+        }
+    }
+    pinnedGrids.clear();
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
+// Method				:	settleTreeField
+// Description			:	Decide what a grid's tree field means once the grid has been shaded (spec 042, D20)
+// Return Value			:	The flag bits to publish with the shading
+// Comments				:	A field no Bxdf batch wrote (a Surface's grid) is dropped; a grid every vertex of which is a full holdout takes the matte path (M7: nothing to light); any
+//							other Bxdf's grid is lit at the bucket's end
+int CReyes::settleTreeField(CRasterGrid *grid, int numVertices) {
+    CTreeField *field = grid->treeField;
+    if (field == NULL)
+        return 0;
+
+    bool fullHoldout = field->hasKey(0);
+    for (int key = 0; fullHoldout && key < field->numKeys(); ++key)
+        for (int vertex = 0; fullHoldout && vertex < numVertices; ++vertex)
+            if (!field->hasKey(key) || !(field->holdout(key, vertex) >= 1.0f))
+                fullHoldout = false;
+    if (!field->hasKey(0) || fullHoldout) {
+        delete field;
+        grid->treeField = NULL;
+        return fullHoldout ? RASTER_MATTE : 0;
+    }
+    return RASTER_DEFERRED_LIGHTING;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CReyes
 // Method				:	~CReyes
 // Description			:	Dtor
 // Return Value			:	-
@@ -214,6 +276,9 @@ void CReyes::prepareToRender() {
 CReyes::~CReyes() {
     int x, y;
     CBucket *cBucket;
+
+    for (CDeferredRef *block : deferredBlocks)
+        delete[] block;
 
     osLock(bucketMutex);
 
@@ -342,6 +407,9 @@ void CReyes::render() {
     }
     osUnlock(bucketMutex);
 
+    // Spec 042: the bucket's report for the test seam (deferredReport.h)
+    deferredReport = SDeferredReport();
+
     // Init the rasterizer
     rasterBegin(bucketPixelWidth,
                 bucketPixelHeight,
@@ -368,6 +436,11 @@ void CReyes::render() {
 
                 // Render the grid
                 rasterDrawPrimitives(grid);
+
+                // A grid whose colour is lit at the bucket's end is held until the resolve has run: the draw above may have written references to it, and the deferral below
+                // would otherwise delete it in the last bucket that draws it (research R3.4)
+                if (grid->flags & RASTER_DEFERRED_LIGHTING)
+                    pinGrid(grid);
 
                 // Defer the object
                 CRasterObject *objectsToDelete = NULL;
@@ -478,6 +551,12 @@ void CReyes::render() {
 
     // Get the framebuffer
     rasterEnd(pixelBuffer, noObjects);
+
+    // The resolve (if any) has run: let go of the grids it needed
+    releasePinnedGrids();
+    if (const DeferredObserver observer = deferredObserver()) {
+        observer(deferredReport);
+    }
 
     // Flush the data to the out devices
     CRenderer::commit(bucketPixelLeft, bucketPixelTop, bucketPixelWidth, bucketPixelHeight, pixelBuffer);
@@ -918,8 +997,17 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Sanity check
             numGridsShaded++;
 
+            // Spec 042 (D20): a point set's Bxdf trees are captured per point, one key per sample time, and its colour is lit at the bucket's end like a grid's
+            CTreeField *field = NULL;
+            if (integratorRenders())
+                field = new CTreeField(numPoints, CTreeField::numKeysFor(false, (grid->flags & RASTER_MOVING) != 0));
+            grid->treeField = field;
+
             // Shade the points
-            shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
+            {
+                CHider::DeferredCapture capture(*this, field, 0);
+                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
+            }
 
             // Copy the point samples
             copySamples(numPoints, varying, grid->vertices, 0);
@@ -980,12 +1068,18 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else {
                 // Shade the points
-                shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
+                {
+                    CHider::DeferredCapture capture(*this, grid->treeField, 1);
+                    shadeSurface(object, numPoints, 1, SHADING_0D, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE, libshader::BatchOrigin::CameraVisibility);
+                }
 
                 // Copy the point samples
                 copySamples(numPoints, varying, grid->vertices, 1);
             }
         }
+
+        if (!Ponly)
+            shadedBits |= settleTreeField(grid, numPoints);
     }
     else {
         assert(grid->dim == SHADING_2D_GRID);
@@ -1061,8 +1155,17 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Sanity check
             numGridsShaded++;
 
+            // Spec 042 (D20): in a direct frame the Bxdf's trees are captured at each time key the grid is shaded at, and its colour is lit at the bucket's end
+            CTreeField *field = NULL;
+            if (integratorRenders())
+                field = new CTreeField(numVertices, CTreeField::numKeysFor(grid->hasStrata, (grid->flags & RASTER_MOVING) != 0));
+            grid->treeField = field;
+
             // Shade the sucker
-            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            {
+                CHider::DeferredCapture capture(*this, field, 0);
+                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
+            }
 
             // Save the vertex data. An output variable named P is the shader's P (camera space): the vertices' own P is
             // the P-only pass's, so nothing here projects it (GitHub #230)
@@ -1106,12 +1209,18 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             }
             else {
                 // Shade the sucker
-                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                {
+                    CHider::DeferredCapture capture(*this, grid->treeField, 1);
+                    shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
+                }
 
                 // Copy the vertex data (no projection: see the first stage)
                 copySamples(numVertices, varying, grid->vertices, 1);
             }
         }
+
+        if (!Ponly)
+            shadedBits |= settleTreeField(grid, numVertices);
     }
 
     // If we've been shading, reset the flags and unlock the mutex
@@ -1267,7 +1376,10 @@ int CReyes::shadeStrata(CRasterGrid *grid) {
     const bool moves = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 && object->moving();
 
     for (int k = 1; k <= openrender::kFrameTimeStrata; k++) {
-        shadeGridStratum(object, grid->udiv, grid->vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, k, moves);
+        {
+            CHider::DeferredCapture capture(*this, grid->treeField, k);
+            shadeGridStratum(object, grid->udiv, grid->vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, k, moves);
+        }
         if (k == openrender::kFrameTimeStrata) {
             copySamples(numVertices, varying, grid->vertices, 1);
         }
@@ -1343,6 +1455,7 @@ CReyes::CRasterGrid *CReyes::newGrid(CSurface *object, int points, int numVertic
         grid->sizes = NULL;
     }
     grid->hasStrata = false; // Set by shadeGrid() for a 2-D grid of a frame that shades over the shutter (Phase 5)
+    grid->treeField = NULL;  // Allocated by shadeGrid() for a Bxdf's grid in a direct frame (spec 042)
     grid->quadStratumBounds = NULL; // Allocated in insertGrid for moving quad grids
     grid->timeStrata = 0;
     grid->coverage = NULL; // Allocated by shadeGrid() when the object has a region
@@ -1401,6 +1514,7 @@ void CReyes::deleteObject(CRasterObject *dObject) {
         }
         if (grid->sizes != NULL)
             delete[] grid->sizes;
+        delete grid->treeField;
         delete grid;
     }
     else {

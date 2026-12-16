@@ -19,6 +19,9 @@
  * Every test asserts first that its body ran (no error, render slot called, lit pixels), so an integrator that is refused fails here with that line.
  *
  * Red on the Phase 2 tree: `direct` is refused on raytrace (one CODE_LIMIT error naming the missing capabilities) and nothing renders.
+ *
+ * Usage: test_closed_forms <Section> [raytrace|reyes|zbuffer]. Phase 5 (T097) registers the reyes and zbuffer rows of the same sections: the same scenes, the same closed forms
+ * and the same tolerances, the hider being the only difference. Red on the Phase 4 tree: `direct` is refused on reyes and zbuffer.
  */
 #include <cmath>
 #include <cstdio>
@@ -179,6 +182,10 @@ namespace {
 
 int main(int argc, char **argv) {
     const std::string which = argc > 1 ? argv[1] : "";
+    if (argc > 2 && !selectHider(argv[2])) {
+        std::printf("usage: test_closed_forms <section> [raytrace|reyes|zbuffer]\n");
+        return 2;
+    }
     if (which == "PointLightClosedForm")
         sectionPointLight();
     else if (which == "DiffuseVsMatte")
@@ -197,5 +204,5 @@ int main(int argc, char **argv) {
         std::printf("usage: test_closed_forms <PointLightClosedForm|DiffuseVsMatte|BoundQuadIrradiance|BoundQuadShadowRule|SelfShadowingLight|Eligibility|NonDiffuseNonSpecular>\n");
         return 2;
     }
-    return DR_RESULT(("Direct_" + which + "_raytrace").c_str());
+    return DR_RESULT(("Direct_" + which + "_" + testHider()).c_str());
 }

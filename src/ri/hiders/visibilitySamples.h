@@ -21,12 +21,31 @@
 #ifndef VISIBILITYSAMPLES_H
 #define VISIBILITYSAMPLES_H
 
+#include <vector>
+
 #include "common/memory.h"
 #include "common/sampling.h"
 #include "libshader/closures/closureAbi.h"
 #include "treeField.h"
 
 class CShadingContext;
+class CObject;
+
+// One deferred visibility sample of a bucket, as a rasterizer hands it to CHider::resolveVisibilitySamples (spec 042, D20, contracts/visibility-samples.md): the material it is lit
+// from (a tree field and four corners of it with their weights, at a shutter fraction), the sample's key (a layer behind the first has its own), and where the result goes. The
+// resolve knows nothing of fragments or z-buffer positions: both rasterizers fill the same item.
+struct SResolveItem {
+        const CTreeField *field;
+        CObject *object;     // the shaded object (its attributes' atmosphere, its stable identity)
+        const void *group;   // the items of one group are lit together, in the order of the first appearance of their group (a grid)
+        int corner[4];       // the field's vertices the sample blends
+        float weight[4];     // their bilinear weights
+        float t;             // the sample's shutter fraction (0 where the grid is not shaded over the shutter)
+        openrender::sampling::SampleKey key;
+        float *colour;       // 3 floats, written with the lit colour (premultiplied radiance)
+        float *opacity;      // 3 floats, overwritten only when an atmosphere shader ran over the sample
+        float *extra;        // the sample's extra floats (the Ci-fed channel slots get the colour), null with none
+};
 
 struct SVisibilitySample {
         float P[3], Ng[3], I[3], Os[3];

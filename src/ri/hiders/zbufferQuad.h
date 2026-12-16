@@ -31,6 +31,9 @@ const int flags = grid->flags;
 // (i, j)); the depth keeps the true u and v. With "smooth" cu and cv are u and v, bit for bit.
 const bool constantShading = (flags & RASTER_CONSTANT_SHADING) != 0;
 
+// Spec 042 (D20): a direct bucket keeps a material reference per sample; a grid that is not lit at the bucket's end (a Surface's, a matte one) stores none, so an earlier reference never survives it
+[[maybe_unused]] const bool deferredGrid = (flags & RASTER_DEFERRED_LIGHTING) != 0 && (flags & RASTER_MATTE) == 0;
+
 // Squared sample-space distance threshold for a sub-pixel top edge.
 // Scales with PixelSamples so the "shorter than 1 pixel" test stays correct
 // regardless of the super-sampling rate.
@@ -101,6 +104,10 @@ for (j = 0; j < vdiv; j++) {
                                                                                                                                               \
             sample[0] = z;                                                                                                                    \
             storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));                                                                                \
+            if (directBucket)                                                                                                                 \
+                deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), \
+                                                                                         constantShading ? 0.0f : u, constantShading ? 0.0f : v, 0.0f) \
+                                                                        : nullptr;                                                                \
             if (flags & RASTER_MATTE) {                                                                                                       \
                 initv(sample, 0);                                                                                                             \
             }                                                                                                                                 \

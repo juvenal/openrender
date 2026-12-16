@@ -179,7 +179,6 @@ void attachFrameTransport(CHider *const *contexts, int numThreads, openrender::s
     if (!attached)
         return;
 
-    // The film layout members stay zero until a hider stages samples (spec 042, Phase 5)
     OrIntegratorFrame &f = slot.frame;
     f = OrIntegratorFrame{};
     f.structSize = sizeof(OrIntegratorFrame);
@@ -194,6 +193,17 @@ void attachFrameTransport(CHider *const *contexts, int numThreads, openrender::s
     f.samplingFrame = fp.sampling.frame;
     f.samplingSeed = fp.sampling.seed;
     f.surfaceFallbackOption = slot.surfaceFallbackOption;
+
+    // The film layout (spec 042, Phase 5): the per-sample extra floats and the offsets of the display channels fed by Ci, in the core's own channel order (rendererDisplay.cpp,
+    // set by beginDisplays() before the hiders are built). A hider that lights its samples at the bucket's end writes the lit radiance into these slots, as the raytrace hider's
+    // per-hit scratch does for a Ci channel.
+    f.numExtraSamples = CRenderer::numExtraSamples;
+    for (int es = 0; es < CRenderer::numExtraCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
+        if (CRenderer::compChannelOrder[es * 4 + 3] == VARIABLE_CI && CRenderer::compChannelOrder[es * 4 + 1] == 3)
+            f.ciChannelOffset[f.numCiChannels++] = CRenderer::compChannelOrder[es * 4];
+    for (int es = 0; es < CRenderer::numExtraNonCompChannels && f.numCiChannels < OR_INTEGRATOR_MAX_CI_CHANNELS; ++es)
+        if (CRenderer::nonCompChannelOrder[es * 4 + 3] == VARIABLE_CI && CRenderer::nonCompChannelOrder[es * 4 + 1] == 3)
+            f.ciChannelOffset[f.numCiChannels++] = CRenderer::nonCompChannelOrder[es * 4];
 
     // An integrator with a `render` slot takes the Bxdf batches nobody captured through the frame consumer (decided by the table's own shape, never by its name), and its hiders get
     // the door to it

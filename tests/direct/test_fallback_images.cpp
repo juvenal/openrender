@@ -274,6 +274,30 @@ namespace {
         DR_CHECK(litCount(classic.result) >= 16);
     }
 
+    // The coverage of the Surface sphere (radius 0.03, centred, orthographic window +-0.05) at pixel (px, py) of an 8 x 8 frame: 1 fully covered, 0 not at all, -1 partial.
+    // The sphere-only frame's alpha says it, except on the z-buffer hider, which writes no opacity: there the pixel's four corners say it, geometrically
+    int sphereCoverage(const std::string &hider, const SessionResult &sphere, int px, int py, int size) {
+        if (hider != "zbuffer") {
+            const float alpha = pixelAt(sphere, px, py, 3);
+            return alpha == 1.0f ? 1 : (alpha == 0.0f ? 0 : -1);
+        }
+        const double w = 0.05, r = 0.03;
+        int inside = 0;
+        for (int cy = 0; cy < 2; ++cy)
+            for (int cx = 0; cx < 2; ++cx) {
+                const double x = -w + (px + cx) * 2.0 * w / size, y = w - (py + cy) * 2.0 * w / size;
+                inside += (x * x + y * y < r * r) ? 1 : 0;
+            }
+        if (inside == 4)
+            return 1;
+        if (inside > 0)
+            return -1;
+        // no corner inside: the circle can still clip an edge only when the pixel is closer than r to the centre along an axis
+        const double cx0 = -w + px * 2.0 * w / size, cx1 = -w + (px + 1) * 2.0 * w / size, cy0 = w - (py + 1) * 2.0 * w / size, cy1 = w - py * 2.0 * w / size;
+        const double nx = std::max(cx0, std::min(0.0, cx1)), ny = std::max(cy0, std::min(0.0, cy1));
+        return (nx * nx + ny * ny < r * r) ? -1 : 0;
+    }
+
     void sectionMixed(const std::string &hider) {
         SessionOptions o = optionsFor(hider, "rslo", 1, "cells", 8);
         const FbFrame mixed = renderFb("dr-fb-mixed.rib", o, "Integrator \"direct\"\n");
@@ -283,6 +307,7 @@ namespace {
         // the classic render of a Bxdf plane reports the substitute (IR-026), once: it is the control, not an error
         if (!frameClean("Mixed direct", mixed) || !frameClean("Mixed plane", plane) || !frameClean("Mixed sphere", sphere, 0, 0, 8))
             return;
+        const bool opacityWritten = hider != "zbuffer"; // the z-buffer hider writes no alpha: its "full" and "none" pixels come from the sphere's geometry
         DR_CHECK_INT(classic.result.errors, 0);
         DR_CHECK_INT(classic.result.warnings, 1);
         DR_CHECK(accepted(mixed));
@@ -293,17 +318,17 @@ namespace {
         const double centre = pointPlane(0, 0, 0.8, 10.0, 4.0);
         for (int py = 0; py < o.size; ++py)
             for (int px = 0; px < o.size; ++px) {
-                const float alpha = pixelAt(sphere.result, px, py, 3);
-                if (alpha == 1.0f) {
+                const int cover = sphereCoverage(hider, sphere.result, px, py, o.size);
+                if (cover == 1) {
                     ++full;
-                    for (int c = 0; c < 4; ++c)
+                    for (int c = 0; c < (opacityWritten ? 4 : 3); ++c)
                         DR_CHECK_BITS(pixelAt(mixed.result, px, py, c), pixelAt(classic.result, px, py, c)); // the sphere is the classic one, untouched by the plane
                     DR_CHECK(pixelAt(mixed.result, px, py, 0) > 0.0f);                                          // and lit: a covered pixel that is black proves nothing
                     DR_CHECK(std::fabs(pixelAt(mixed.result, px, py, 0) - pixelAt(plane.result, px, py, 0)) > 1e-3f); // it differs from the plane behind it
                 }
-                else if (alpha == 0.0f) {
+                else if (cover == 0) {
                     ++none;
-                    for (int c = 0; c < 4; ++c)
+                    for (int c = 0; c < (opacityWritten ? 4 : 3); ++c)
                         DR_CHECK_BITS(pixelAt(mixed.result, px, py, c), pixelAt(plane.result, px, py, c)); // the plane is the plane-only render, untouched by the sphere
                     for (int c = 0; c < 3; ++c)
                         worstPlane = std::max(worstPlane, std::fabs((double)pixelAt(mixed.result, px, py, c) -

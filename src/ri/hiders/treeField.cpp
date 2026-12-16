@@ -16,18 +16,29 @@
  */
 #include "treeField.h"
 
+#include <atomic>
 #include <cassert>
 #include <cstring>
 
 #include "libshader/closures/closureTree.h"
 
+namespace {
+    std::atomic<int> liveFieldCount{0};
+}
+
+int CTreeField::liveFields() {
+    return liveFieldCount.load();
+}
+
 CTreeField::CTreeField(int numVertices, int numKeys) : vertices(numVertices), keys(numKeys), data((size_t)(validNumKeys(numKeys) ? numKeys : 1)) {
     assert(validNumKeys(numKeys));
     if (!validNumKeys(numKeys))
         keys = 1;
+    liveFieldCount++;
 }
 
 CTreeField::~CTreeField() {
+    liveFieldCount--;
     for (KeyData &k : data)
         if (k.arena != nullptr)
             memoryTini(k.arena);

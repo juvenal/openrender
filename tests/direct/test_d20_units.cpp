@@ -10,6 +10,10 @@
  *   TreeFieldSize              CTreeField: numKeys 1 for a static cell, 2 for the second-stage form, 17 with strata; no other count
  *
  * Red on the Phase 2 tree: does not build (hiders/treeField.h, hiders/visibilitySamples.h and render/directFrameConsumer.h do not exist).
+ *
+ * Phase 5 (T097): FrameConsumerRefusesGrids and Motion take a trailing hider argument (`reyes`, `zbuffer`; none is raytrace) and register the rows
+ * D20_FrameConsumerRefusesGrids_{reyes,zbuffer} and D20_Motion_reyes. The first runs under the classic integrator on that hider (its probe consumer receives the
+ * real Grid batch of the frame), so it is green on arrival; the second is red until the rasterizer's strata are lit at the visibility samples.
  */
 #include <cmath>
 #include <cstdio>
@@ -203,9 +207,17 @@ namespace {
 int main(int argc, char **argv) {
     const std::string which = argc > 1 ? argv[1] : "";
     std::string name;
+    std::string suffix;
+    if (argc > 2) {
+        if (!selectHider(argv[2])) {
+            std::printf("usage: test_d20_units <section> [raytrace|reyes|zbuffer]\n");
+            return 2;
+        }
+        suffix = testHider() == "raytrace" ? "" : "_" + testHider();
+    }
     if (which == "FrameConsumerRefusesGrids") {
         sectionFrameConsumerRefusesGrids();
-        name = "D20_FrameConsumerRefusesGrids";
+        name = "D20_FrameConsumerRefusesGrids" + suffix;
     }
     else if (which == "ReconstructCorners") {
         sectionReconstructCorners();
@@ -213,7 +225,7 @@ int main(int argc, char **argv) {
     }
     else if (which == "Motion") {
         sectionMotion();
-        name = "D20_Motion_raytrace";
+        name = "D20_Motion_" + (suffix.empty() ? std::string("raytrace") : testHider());
     }
     else if (which == "TreeFieldSize") {
         sectionTreeFieldSize();

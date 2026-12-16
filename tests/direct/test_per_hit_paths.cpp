@@ -134,6 +134,12 @@ int main(int argc, char **argv) {
         sectionPoint("cells", "CellFallbackHit");
         name = "Direct_Hits_CellFallbackHit_raytrace";
     }
+    else if (which == "Atmosphere" && (arg == "reyes" || arg == "zbuffer")) {
+        // Phase 5 (T097): the atmosphere runs on the lit result in the bucket's resolve (T106); the same scenes and tolerance as the raytrace row
+        selectHider(arg);
+        sectionAtmosphere("cells");
+        name = "Direct_Atmosphere_" + arg;
+    }
     else if (which == "Atmosphere" && (arg == "cells" || arg == "hits")) {
         sectionAtmosphere(arg.c_str());
         name = std::string("Direct_Atmosphere_") + (arg == "cells" ? "raytrace" : "hits");
@@ -143,7 +149,7 @@ int main(int argc, char **argv) {
         name = "Direct_Hits_VolumeNotice_raytrace";
     }
     else {
-        std::printf("usage: test_per_hit_paths <CameraHitsHits|SecondaryHit|PointHit|CellFallbackHit|Atmosphere cells|hits|VolumeNotice>\n");
+        std::printf("usage: test_per_hit_paths <CameraHitsHits|SecondaryHit|PointHit|CellFallbackHit|Atmosphere cells|hits|reyes|zbuffer|VolumeNotice>\n");
         return 2;
     }
     return DR_RESULT(name.c_str());

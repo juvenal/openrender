@@ -10,6 +10,11 @@
  *   - dr_out is 0 everywhere and one warning names it.
  *
  * Red on the Phase 2 tree: `direct` is refused on raytrace (one error, nothing rendered, the displays get no data).
+ *
+ * Usage: test_aov_channels [AovChannels] [raytrace|reyes|zbuffer]. The reyes row (Phase 5, T097) runs the same checks: the resolve writes the Ci-fed channel slots of its
+ * fragments (T107); P and N are copied at the vertices as for any shader. The z-buffer hider has no extra samples at all, as today (hider.numExtraSamples is not read by
+ * zbuffer.cpp): it also refuses arbitrary output variables (a Display of Ci, P, N or a declared variable is disabled with an error, classic frame or not), so its row asks for the colour display
+ * alone and checks that the frame ran without an error and that the colour is lit.
  */
 #include <cmath>
 #include <cstdio>
@@ -70,7 +75,7 @@ namespace {
 
     float at(const Image &img, int px, int py, int k) { return img.data[((size_t)py * img.width + px) * img.samples + k]; }
 
-    void sectionAovChannels() {
+    void sectionAovChannels(const std::string &hider) {
         const std::string rib = readSceneFile("dr-plane-point.rib");
         DR_CHECK(!rib.empty());
         auto dir = scratchDir("aov");
@@ -91,25 +96,30 @@ namespace {
         RiErrorHandler(errorHandler);
         RiOption(RI_LIMITS, RI_NUMTHREADS, &threads, RI_NULL);
         RiOption(RI_SHADERFORMAT, "default", &format, RI_NULL);
-        RiHider("raytrace", RI_NULL);
-        RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
+        RiHider(const_cast<RtToken>(hider.c_str()), RI_NULL);
+        if (hider == "raytrace")
+            RiOption((RtToken) "shadingrate", (RtToken) "string camerahits", &hitsMode, RI_NULL);
         RiFormat(8, 8, 1);
         RiPixelSamples(4, 4);
         RiPixelFilter(RiBoxFilter, 1, 1);
         RiDeclare((RtToken) "dr_out", (RtToken) "varying float");
         RiCustomDisplay("aov-rgba", RI_RGBA, displayStart, displayData, displayFinish, RI_NULL);
-        RiCustomDisplay("+aov-ci", (RtToken) "Ci", displayStart, displayData, displayFinish, RI_NULL);
-        RiCustomDisplay("+aov-p", (RtToken) "P", displayStart, displayData, displayFinish, RI_NULL);
-        RiCustomDisplay("+aov-n", (RtToken) "N", displayStart, displayData, displayFinish, RI_NULL);
-        RiCustomDisplay("+aov-out", (RtToken) "dr_out", displayStart, displayData, displayFinish, RI_NULL);
+        // the z-buffer hider cannot handle arbitrary output variables (its own, older limit: "Hider zbuffer cannot handle arbitrary output variables"), so its row asks for the colour display alone
+        if (hider != "zbuffer") {
+            RiCustomDisplay("+aov-ci", (RtToken) "Ci", displayStart, displayData, displayFinish, RI_NULL);
+            RiCustomDisplay("+aov-p", (RtToken) "P", displayStart, displayData, displayFinish, RI_NULL);
+            RiCustomDisplay("+aov-n", (RtToken) "N", displayStart, displayData, displayFinish, RI_NULL);
+            RiCustomDisplay("+aov-out", (RtToken) "dr_out", displayStart, displayData, displayFinish, RI_NULL);
+        }
         RiReadArchive(const_cast<RtString>(path.c_str()), nullptr, RI_NULL);
         RiEnd();
 
         DR_CHECK_INT(g_errors, 0);
         DR_CHECK(renderCount() - before > 0); // the body ran: the integrator rendered
         const Image &rgba = g_images["aov-rgba"], &ci = g_images["+aov-ci"], &p = g_images["+aov-p"], &n = g_images["+aov-n"], &out = g_images["+aov-out"];
-        DR_CHECK(rgba.dataCalls > 0 && ci.dataCalls > 0 && p.dataCalls > 0 && n.dataCalls > 0 && out.dataCalls > 0);
-        if (!(rgba.dataCalls > 0 && ci.dataCalls > 0 && p.dataCalls > 0 && n.dataCalls > 0 && out.dataCalls > 0)) {
+        const bool delivered = rgba.dataCalls > 0 && (hider == "zbuffer" || (ci.dataCalls > 0 && p.dataCalls > 0 && n.dataCalls > 0 && out.dataCalls > 0));
+        DR_CHECK(delivered);
+        if (!delivered) {
             for (const auto &entry : g_images)
                 std::printf("  display \"%s\": %d data call(s), %d sample(s)\n", entry.first.c_str(), entry.second.dataCalls, entry.second.samples);
             for (const std::string &t : g_warningTexts)
@@ -117,6 +127,15 @@ namespace {
             return;
         }
         DR_CHECK_INT(rgba.samples, 4);
+        if (hider == "zbuffer") {
+            int litZ = 0;
+            for (int py = 0; py < 8; ++py)
+                for (int px = 0; px < 8; ++px)
+                    litZ += at(rgba, px, py, 0) > 0.0f ? 1 : 0;
+            std::printf("AovChannels zbuffer: lit %d of 64\n", litZ);
+            DR_CHECK_INT(litZ, 64);
+            return;
+        }
         DR_CHECK_INT(ci.samples, 3);
         DR_CHECK_INT(p.samples, 3);
         DR_CHECK_INT(n.samples, 3);
@@ -150,10 +169,11 @@ namespace {
 
 int main(int argc, char **argv) {
     const std::string which = argc > 1 ? argv[1] : "AovChannels";
-    if (which != "AovChannels") {
-        std::printf("usage: test_aov_channels [AovChannels]\n");
+    const std::string hider = argc > 2 ? argv[2] : "raytrace";
+    if (which != "AovChannels" || (hider != "raytrace" && hider != "reyes" && hider != "zbuffer")) {
+        std::printf("usage: test_aov_channels [AovChannels] [raytrace|reyes|zbuffer]\n");
         return 2;
     }
-    sectionAovChannels();
-    return DR_RESULT("Direct_AovChannels_raytrace");
+    sectionAovChannels(hider);
+    return DR_RESULT(("Direct_AovChannels_" + hider).c_str());
 }

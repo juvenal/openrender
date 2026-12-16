@@ -57,6 +57,15 @@ if ((_flags & RASTER_SHADE_HIDDEN) &&
     (void)cu;                                    \
     (void)cv;
 
+// Spec 042 (D20): in a direct bucket every fragment store writes the fragment's material reference: non-null for a grid whose colour is lit at the bucket's end, null for any other, so
+// a reused or recycled fragment never keeps the reference of an earlier one. v0 of the quad is the vertex the loop is on.
+[[maybe_unused]] const bool deferredGrid = (grid->flags & RASTER_DEFERRED_LIGHTING) != 0 && (grid->flags & RASTER_MATTE) == 0; // a matte grid is never lit
+[[maybe_unused]] const bool deferredMoving = (grid->flags & RASTER_MOVING) != 0;
+#define deferStore()                                                                                                                                     \
+    if (directBucket) {                                                                                                                                  \
+        nSample->deferred = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), cu, cv, deferredMoving ? pixel->jt : 0.0f) : nullptr; \
+    }
+
 #ifdef STOCHASTIC_EXTRA_SAMPLES
 const int displacement = 10 + CRenderer::numExtraSamples;
 (void)displacement; // Suppress unused variable warning
@@ -233,6 +242,7 @@ const float importance = grid->object->attributes->lodImportance;
         findSample(nSample, z);                            \
         nSample->z = z;                                    \
         flatUV();                                          \
+        deferStore();                                      \
         colorOpacityUpdate();                              \
         drawExtraSamples();                                \
         updateTransparent(depthFilterIf, depthFilterElse); \
@@ -281,6 +291,7 @@ const float importance = grid->object->attributes->lodImportance;
         nSample = &pixel->last;                                                                \
         nSample->z = z;                                                                        \
         flatUV();                                                                              \
+        deferStore();                                                                          \
         colorOpacityUpdate();                                                                  \
         drawExtraSamples();                                                                    \
         depthFilterIf();                                                                       \
@@ -331,6 +342,7 @@ const float importance = grid->object->attributes->lodImportance;
         findSample(nSample, z);                            \
         nSample->z = z;                                    \
         flatUV();                                          \
+        deferStore();                                      \
         colorOpacityUpdate();                              \
         drawExtraSamples();                                \
         updateTransparent(depthFilterIf, depthFilterElse); \
@@ -368,6 +380,7 @@ const float importance = grid->object->attributes->lodImportance;
         nSample = &pixel->last;                                                                \
         nSample->z = z;                                                                        \
         flatUV();                                                                              \
+        deferStore();                                                                          \
         colorOpacityUpdate();                                                                  \
         drawExtraSamples();                                                                    \
         depthFilterIf();                                                                       \
@@ -1029,6 +1042,7 @@ for (j = 0; j < vdiv; j++) {
 #endif
 #undef colorOpacityUpdate
 #undef flatUV
+#undef deferStore
 #undef shouldDrawFront
 #undef shouldDrawBack
 #undef checkPixel

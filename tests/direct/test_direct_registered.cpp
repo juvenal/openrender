@@ -8,7 +8,7 @@
  *   Capabilities      Direct_Capabilities: the three names are defined at 1.0.0 in capability.h and the vocabulary list; photon never provides them
  *   PairRefused <h>   Direct_PairRefused_{reyes,zbuffer,raytrace,photon}: an in-process frame with the hider and Integrator "direct": one CODE_LIMIT error
  *                     naming the missing capabilities, no output, RiLastError set, no hider built. T077 edited the raytrace row (the hider provides the three
- *                     capabilities now: the frame renders, no error); T108 edits the reyes and zbuffer rows; the photon row never changes.
+ *                     capabilities now: the frame renders, no error); T108 flipped the reyes and zbuffer rows the same way; the photon row never changes.
  *
  * Red on the Phase 1 tree: does not compile (OR_CAP_LIGHT_SAMPLING, directIntegrator.h) and, once it compiles, `direct` is unknown.
  */
@@ -109,8 +109,8 @@ namespace {
                 "AttributeEnd\nWorldEnd\nFrameEnd\n";
         RiLastError = RIE_NOERROR;
         const SessionResult r = runSession(o);
-        if (hider == "raytrace") {
-            // Spec 042, Phase 3 (T077): the raytrace hider provides light-sampling, ray-occlusion and surface-closures, so the pair is accepted and the frame is rendered through the integrator
+        if (hider != "photon") {
+            // Spec 042, Phase 3 (T077) for raytrace and Phase 5 (T108) for reyes and zbuffer: the hider provides light-sampling, ray-occlusion and surface-closures, so the pair is accepted and the frame is rendered through the integrator
             DR_CHECK_INT(r.errors, 0);
             DR_CHECK(RiLastError == RIE_NOERROR);
             DR_CHECK(r.dataCalls > 0);
