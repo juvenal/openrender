@@ -1,7 +1,7 @@
 ### oshader no-argument: exit 1
 --- stdout
 oshader - A RenderMan Shading Language Compiler
-openRender - Open Rendering Tools 1.0.0 (Adheres to the RenderMan Standard)
+openRender - Open Rendering Tools <version> (Adheres to the RenderMan Standard)
    (c) Copyright 2025-2026 by Juvenal A. Silva Jr.  All rights reserved.
 
        The RenderMan (R) Interface Procedures and RIB Protocol are:
@@ -34,7 +34,7 @@ Environment variables:
 ### oshader --help: exit 0
 --- stdout
 oshader - A RenderMan Shading Language Compiler
-openRender - Open Rendering Tools 1.0.0 (Adheres to the RenderMan Standard)
+openRender - Open Rendering Tools <version> (Adheres to the RenderMan Standard)
    (c) Copyright 2025-2026 by Juvenal A. Silva Jr.  All rights reserved.
 
        The RenderMan (R) Interface Procedures and RIB Protocol are:

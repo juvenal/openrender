@@ -163,13 +163,23 @@ set(OPENRENDER_VERSION_MINOR ${PROJECT_VERSION_MINOR})
 set(OPENRENDER_VERSION_PATCH ${PROJECT_VERSION_PATCH})
 set(OPENRENDER_VERSION ${PROJECT_VERSION})
 
-# Optional SemVer metadata (can be set via -D or environment)
-set(OPENRENDER_VERSION_PRERELEASE "" CACHE STRING "Pre-release label for openRender (e.g. alpha.1)")
-set(OPENRENDER_VERSION_BUILD_METADATA "" CACHE STRING "Build metadata for openRender (e.g. build.20260210)")
-
-if(NOT OPENRENDER_VERSION_PRERELEASE AND DEFINED ENV{OPENRENDER_VERSION_PRERELEASE})
+# SemVer pre-release marker and build metadata (GitHub #360).
+# The tracked pre-release is the moving "dev.N" below: bump N in the pull request that the Blender add-on must pin
+# (DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md, "Version marker"); the release commit of 1.0.0 sets it to empty. Precedence:
+# -DOPENRENDER_VERSION_PRERELEASE=<x> on the command line (an empty one means no marker), then a defined environment
+# variable of the same name (also empty: release.yml passes one for a vX.Y.Z tag), then the tracked default. The value is
+# resolved on every configure and never stored by this file, so a stale cache cannot hold an old marker; the build never asks git.
+# Only the string forms carry the marker; the numeric ones (rendererinfo, file headers, network protocol, SOVERSION) and
+# openRenderConfigVersion.cmake (a CMake package version holds no pre-release) stay MAJOR.MINOR.PATCH.
+set(OPENRENDER_VERSION_PRERELEASE_DEFAULT "dev.1")
+if(DEFINED CACHE{OPENRENDER_VERSION_PRERELEASE})
+    # given with -D: the cache value is the one read below
+elseif(DEFINED ENV{OPENRENDER_VERSION_PRERELEASE})
     set(OPENRENDER_VERSION_PRERELEASE "$ENV{OPENRENDER_VERSION_PRERELEASE}")
+else()
+    set(OPENRENDER_VERSION_PRERELEASE "${OPENRENDER_VERSION_PRERELEASE_DEFAULT}")
 endif()
+set(OPENRENDER_VERSION_BUILD_METADATA "" CACHE STRING "Build metadata for openRender (e.g. build.20260210)")
 
 if(NOT OPENRENDER_VERSION_BUILD_METADATA AND DEFINED ENV{OPENRENDER_VERSION_BUILD_METADATA})
     set(OPENRENDER_VERSION_BUILD_METADATA "$ENV{OPENRENDER_VERSION_BUILD_METADATA}")
@@ -776,6 +786,8 @@ write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/openRenderConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}"
     COMPATIBILITY SameMajorVersion)
+# openRenderConfigVersion.cmake reports MAJOR.MINOR.PATCH (1.0.0) for every build: a CMake package version is numeric and
+# cannot hold the pre-release marker (GitHub #360); only OPENRENDER_VERSION_STRING, `orender -v` and the packages carry it.
 
 install(EXPORT openRenderTargets
     NAMESPACE openRender::
