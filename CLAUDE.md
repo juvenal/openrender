@@ -25,6 +25,8 @@ Key CMake options: `USE_FLEX_BISON`, `INSTALL_SELFCONTAINED`,
 default OFF, needs OpenImageIO 3.0 or newer),
 `OPENRENDER_TSAN` (ThreadSanitizer, off by default), `OR037_RECAPTURE` (test baselines).
 
+**Version marker (GitHub #360).** `orender -v` prints `1.0.0-dev.N`: `N` is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`, bumped by the PR the Blender add-on must pin (the rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`); `-D`, then the environment variable (empty = no marker), override it; only string forms carry it (`Version_Banner`, label `version`).
+
 **flex and bison are mandatory.** No pre-generated parser sources are kept in
 the repo, so there is nothing to fall back to; the old `USE_FLEX_BISON=OFF`
 option promised a fallback that could only ever fail and has been removed.

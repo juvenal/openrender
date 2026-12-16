@@ -14,9 +14,11 @@ if(NOT INSTALL_SELFCONTAINED)
     set(CPACK_PACKAGE_VERSION_PATCH "${OPENRENDER_VERSION_PATCH}")
     
     # Formulate clean SemVer version without brackets for package managers
+    # A pre-release joins with "~" (not "-"), so dpkg and rpm sort 1.0.0~dev.N before 1.0.0 (GitHub #360); the
+    # version string of the programs keeps the SemVer "-".
     set(_cpack_ver "${OPENRENDER_VERSION}")
     if(OPENRENDER_VERSION_PRERELEASE)
-        set(_cpack_ver "${_cpack_ver}-${OPENRENDER_VERSION_PRERELEASE}")
+        set(_cpack_ver "${_cpack_ver}~${OPENRENDER_VERSION_PRERELEASE}")
     endif()
     if(OPENRENDER_VERSION_BUILD_METADATA)
         set(_cpack_ver "${_cpack_ver}+${OPENRENDER_VERSION_BUILD_METADATA}")
