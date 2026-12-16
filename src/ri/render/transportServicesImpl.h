@@ -27,7 +27,9 @@
 
 #include "libshader/lights/lightService.h"
 #include "libshader/shading/serviceTypes.h"
+#include "hiders/transportCalls.h"
 #include "libshader/shading/shading.h"
+#include "transport/renderDispatch.h"
 #include "transport/transportServices.h"
 
 class CAttributes;
@@ -53,5 +55,14 @@ struct STransportCall {
 
 // The table bound to every STransportCall (one constant: never freed)
 const OrTransportServices *transportServices();
+
+// The hiders' door to the integrator (spec 042, hiders/transportCalls.h): one object for the frame, shared by every hider thread, that builds an STransportCall over the hider's own
+// context for each render. resetFrameTransportCalls() clears the frame's once-per-frame failure report; the core calls it when it hands the object to the hiders.
+ITransportCalls *frameTransportCalls();
+void resetFrameTransportCalls();
+SRenderFailureReport &frameRenderFailureReport(); // the frame's one report, shared with the frame consumer
+
+// FR-021: a Bxdf object with an Interior or Exterior shader bound gets one notice per frame that the shader is not used for its own transport (a warning; the image is what it is without it)
+void noteVolumeShaders(CShadingContext &context, const CAttributes *attributes);
 
 #endif

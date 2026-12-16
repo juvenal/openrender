@@ -22,6 +22,7 @@
 #include "situation.h"
 #include "state/frameParams.h"
 #include "surfacePointSource.h"
+#include "treeCapture.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -66,6 +67,17 @@ void CHider::shadeSurface(CSurface *surface, int uVertices, int vVertices, EShad
     g.hitMode = cls.hitMode;
     g.transport = cls.transport;
     g.pass = cls.pass;
+
+    // Spec 042 (T073): an open DeferredCapture under an integrator that renders puts the capture consumer on this context for the call (its own slot: it wins over the frame's)
+    if (captureField != nullptr && integratorRenders()) {
+        IClosureConsumer *previous = context.ownClosureConsumer();
+        IClosureConsumer *fallback = previous != nullptr ? previous : (CShadingContext::frameClosureConsumer() != nullptr ? CShadingContext::frameClosureConsumer() : CShadingContext::defaultClosureConsumer());
+        CTreeCapture capture(*captureField, captureKey, fallback);
+        context.setClosureConsumer(&capture);
+        context.shade(g, source);
+        context.setClosureConsumer(previous);
+        return;
+    }
 
     context.shade(g, source);
 }

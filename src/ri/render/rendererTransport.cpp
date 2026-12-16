@@ -16,6 +16,7 @@
  */
 #include "rendererTransport.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@
 #include "hider.h"
 #include "hiderRegistry.h"
 #include "frameParams.h"
+#include "directFrameConsumer.h"
 #include "transportServicesImpl.h"
 #include "options.h"
 #include "renderer.h"
@@ -59,7 +61,17 @@ namespace {
         slot.traits = SHiderTraits();
     }
 
+    // The frame consumer of an integrator that renders (spec 042, FR-050): installed on the process-wide frame slot by attachFrameTransport, removed with the instance it renders through
+    std::unique_ptr<CDirectFrameConsumer> frameConsumer;
+
+    void removeFrameConsumer() {
+        if (frameConsumer != nullptr && CShadingContext::frameClosureConsumer() == frameConsumer.get())
+            CShadingContext::setFrameClosureConsumer(nullptr);
+        frameConsumer.reset();
+    }
+
     void destroyIntegratorInstance() {
+        removeFrameConsumer();
         if (slot.integratorInstance != nullptr) {
             slot.integrator->destroy(slot.integratorInstance);
             slot.integratorInstance = nullptr;
@@ -177,9 +189,19 @@ void attachFrameTransport(CHider *const *contexts, int numThreads) {
     f.samplingSeed = fp.sampling.seed;
     f.surfaceFallbackOption = slot.surfaceFallbackOption;
 
+    // An integrator with a `render` slot takes the Bxdf batches nobody captured through the frame consumer (decided by the table's own shape, never by its name), and its hiders get
+    // the door to it
+    const bool renders = integratorCanRender(slot.integrator);
+    if (renders) {
+        removeFrameConsumer();
+        frameConsumer.reset(new CDirectFrameConsumer(slot.integrator, slot.integratorInstance));
+        CShadingContext::setFrameClosureConsumer(frameConsumer.get());
+        resetFrameTransportCalls();
+    }
+
     for (int i = 0; i < numThreads; ++i)
         if (contexts[i] != nullptr)
-            contexts[i]->attachTransport(slot.integrator, slot.integratorInstance, &slot.frame);
+            contexts[i]->attachTransport(slot.integrator, slot.integratorInstance, &slot.frame, renders ? frameTransportCalls() : nullptr);
 }
 
 void prepareFrameTransport() {

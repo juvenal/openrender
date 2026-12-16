@@ -279,6 +279,20 @@ namespace openrender::shading {
 
     const OrClosureNode *closureTreeCopy(const OrClosureNode *tree, CMemPage *&arena) { return copyNode(tree, arena); }
 
+    // The structure, not the walk: closureEvaluateGeneric skips a component whose accumulated weight is zero, and a `transparent` component of weight 0 is a
+    // fully transparent object, which closureTreePresence() (0) cannot tell from a tree with none
+    bool closureTreeHasTransparent(const OrClosureNode *tree) {
+        if (tree == nullptr)
+            return false;
+        if (tree->id == OR_CLOSURE_MUL)
+            return closureTreeHasTransparent(((const OrClosureMul *)tree)->closure);
+        if (tree->id == OR_CLOSURE_ADD) {
+            const OrClosureAdd *a = (const OrClosureAdd *)tree;
+            return closureTreeHasTransparent(a->closureA) || closureTreeHasTransparent(a->closureB);
+        }
+        return tree->id == kClosureTransparent;
+    }
+
     float closureTreePresence(const OrClosureNode *tree) {
         SumVisit v{kClosureTransparent, Spectrum()};
         closureEvaluateGeneric(tree, v);

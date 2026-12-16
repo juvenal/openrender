@@ -139,6 +139,7 @@ namespace openrender::shading {
 
     // The accessors (FR-006): no walking by the caller. 0 for an empty tree.
     float closureTreePresence(const OrClosureNode *tree);                // the channel mean of the summed `transparent` weights
+    bool closureTreeHasTransparent(const OrClosureNode *tree);           // true when the tree holds a `transparent` component at all, whatever its weight (spec 042, FR-015)
     openrender::Spectrum closureTreeEmission(const OrClosureNode *tree); // the sum over `uniform_edf` of weight * emittance
     float closureTreeHoldout(const OrClosureNode *tree);                 // the channel mean of the summed `holdout` weights
 

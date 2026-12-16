@@ -143,6 +143,8 @@ endfunction()
 # ---------------------------------------------------------------------------------------------------------------------------------
 
 dr_shader(dr_receiver)
+dr_shader(dr_light)
+dr_shader(dr_probe)
 
 # The test-local shaders: one target the executables depend on
 get_property(DR_SHADER_OUTPUTS GLOBAL PROPERTY DR_SHADER_OUTPUTS)
@@ -247,3 +249,62 @@ foreach(section Convention DeltaOneSample AreaLightSamples MisBothStrategies NoE
                 GrazingBelowHorizon Notices Keys FilmExactlyOnce)
     direct_ctest(Direct_Estimator_${section} test_estimator LABELS direct_mis ARGS ${section})
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 3: US1 and US8 on the raytrace hider (tasks.md T065 to T070), registered RED by T071 (each failed on the Phase 2 tree: `direct` was refused on raytrace, or the
+# executable did not build); T077 removed the keywords, so they are registered unconditionally. The scenes are tests/direct/scenes/*.rib (specs/042-direct-integrator/tools/gen_scenes.py).
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+# the closed forms and the per-hit paths (T065, T066)
+direct_executable(test_closed_forms SOURCES test_closed_forms.cpp)
+foreach(section PointLightClosedForm BoundQuadIrradiance BoundQuadShadowRule SelfShadowingLight Eligibility NonDiffuseNonSpecular)
+    direct_ctest(Direct_${section}_raytrace test_closed_forms TIMEOUT 300 ARGS ${section})
+endforeach()
+direct_ctest(Direct_DiffuseVsMatte_raytrace test_closed_forms TIMEOUT 300 LABELS "direct_parity" ARGS DiffuseVsMatte)
+direct_executable(test_per_hit_paths SOURCES test_per_hit_paths.cpp)
+foreach(section CameraHitsHits SecondaryHit PointHit CellFallbackHit VolumeNotice)
+    direct_ctest(Direct_Hits_${section}_raytrace test_per_hit_paths TIMEOUT 300 ARGS ${section})
+endforeach()
+direct_ctest(Direct_Atmosphere_raytrace test_per_hit_paths TIMEOUT 300 ARGS Atmosphere cells)
+direct_ctest(Direct_Atmosphere_hits test_per_hit_paths TIMEOUT 300 ARGS Atmosphere hits)
+
+# D20 (T067): the render sections, and the unit sections that name the new types
+direct_executable(test_d20_raytrace SOURCES test_d20_raytrace.cpp)
+foreach(section DeferredEqualsInline Constant)
+    direct_ctest(D20_${section}_raytrace test_d20_raytrace TIMEOUT 600 LABELS "direct_d20" ARGS ${section})
+endforeach()
+direct_ctest(D20_WoNotLensRay test_d20_raytrace TIMEOUT 300 LABELS "direct_d20" ARGS WoNotLensRay)
+direct_executable(test_d20_units SOURCES test_d20_units.cpp)
+direct_ctest(D20_FrameConsumerRefusesGrids test_d20_units LABELS "direct_d20" ARGS FrameConsumerRefusesGrids)
+direct_ctest(D20_ReconstructCorners_raytrace test_d20_units LABELS "direct_d20" ARGS ReconstructCorners)
+direct_ctest(D20_Motion_raytrace test_d20_units TIMEOUT 600 LABELS "direct_d20" ARGS Motion)
+direct_ctest(D20_TreeFieldSize test_d20_units LABELS "direct_d20" ARGS TreeFieldSize)
+
+# the AOV channels (T068)
+direct_executable(test_aov_channels SOURCES test_aov_channels.cpp)
+direct_ctest(Direct_AovChannels_raytrace test_aov_channels TIMEOUT 300 ARGS AovChannels)
+
+# the thread and network identity (T069): orender on a complete scene, -t:1 against -t:4 and against -P:2, byte for byte, and the image is lit
+find_package(TIFF REQUIRED)
+add_executable(test_thread_identity_raytrace test_thread_identity_raytrace.cpp)
+target_compile_features(test_thread_identity_raytrace PRIVATE cxx_std_20)
+target_link_libraries(test_thread_identity_raytrace PRIVATE TIFF::TIFF)
+function(direct_identity_test name threads_b)
+    cmake_parse_arguments(ARG "RED" "" "LABELS" ${ARGN})
+    if(ARG_RED AND NOT OPENRENDER_042_RED_TESTS)
+        return()
+    endif()
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/scenes/dr-identity-raytrace.rib
+        -DTHREADS_A=1 -DTHREADS_B=${threads_b} -DSTATS=$<TARGET_FILE:test_thread_identity_raytrace> -DMIN_LIT=0.5 -DMIN_LEVELS=16
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/render_identity.cmake WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 900 LABELS "direct;${ARG_LABELS}"
+        ENVIRONMENT "SHADERS=${DR_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+endfunction()
+direct_identity_test(Direct_ThreadIdentity_raytrace 4 LABELS "determinism")
+direct_identity_test(Direct_NetIdentity_raytrace P:2 LABELS "determinism")
+
+# the plastic measurement (T070; T080 runs it, the maintainer approves the tolerance it suggests, T081)
+direct_executable(test_plastic_measure SOURCES test_plastic_measure.cpp)
+direct_ctest(Direct_PlasticMeasure_raytrace test_plastic_measure TIMEOUT 900 LABELS "direct_parity" ARGS Measure)

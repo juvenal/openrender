@@ -27,6 +27,7 @@
 #include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
 #include "transport/integratorAbi.h" // OrIntegratorTable (Transport; Hiders -> Transport is allowed, hiderAbi.h includes it already)
+#include "transport/renderDispatch.h"  // integratorCanRender (Transport)
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)
 #include "rayContext.h"                           // IRayContext (Geometry; Hiders -> Geometry is allowed)
 
@@ -35,6 +36,8 @@ static_assert(openrender::shading::kRendererServicesVersion.major == 2, "CHider 
 class CObject;
 class CCellShader;
 class CCellDicer;
+class CTreeField;
+class ITransportCalls;
 
 // A full grid shading as it happened (spec 054, data-model.md section 7): what the shared grid-shading function reports to the test seam
 struct CGridShadeReport {
@@ -110,11 +113,16 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
 
         // The frame's integrator, as the core installs it (spec 042, FR-051; the pattern of attachCellShader: three pointers, no CRenderer:: read, R12). A hider whose integrator has
         // a `render` slot hands its visibility samples to it (Phase 3 on); a frame whose table has none (classic) leaves the hider as it was. The core detaches at the end of the frame.
-        void attachTransport(const OrIntegratorTable *table, OrIntegratorInstance *instance, const OrIntegratorFrame *frame) {
+        // `calls` (spec 042, Phase 3) is how the hider hands a batch to the integrator: the core's implementation of the transport services over this hider's context (transportCalls.h)
+        void attachTransport(const OrIntegratorTable *table, OrIntegratorInstance *instance, const OrIntegratorFrame *frame, ITransportCalls *calls = nullptr) {
             integratorTable = table;
             integratorInstance = instance;
             integratorFrame = frame;
+            transportCalls = calls;
         }
+        // True when the frame's integrator takes visibility samples: the table's structSize covers its `render` slot and the slot is set (a 2.0.0 table and `classic` take the classic path
+        // for every object). Decided by the table's own shape, never by its name, so a registered integrator that copies the direct table is rendered through as the direct one is.
+        bool integratorRenders() const { return integratorTable != nullptr && integratorCanRender(integratorTable); }
         const OrIntegratorTable *transportTable() const { return integratorTable; }
         OrIntegratorInstance *transportInstance() const { return integratorInstance; }
         const OrIntegratorFrame *transportFrame() const { return integratorFrame; }
@@ -167,6 +175,31 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         const OrIntegratorTable *integratorTable = nullptr;
         OrIntegratorInstance *integratorInstance = nullptr;
         const OrIntegratorFrame *integratorFrame = nullptr;
+        ITransportCalls *transportCalls = nullptr;
+
+        // The deferred capture (spec 042, T073, data-model.md section 9): while a DeferredCapture guard is open and the frame's integrator renders, shadeSurface() installs the
+        // capture consumer on this hider's own context for the call: a Bxdf batch's trees, P, Ng, I and folded Oi go to `captureField` at time key `captureKey`, with Ci = 0 and
+        // Oi = Os * presence. The guard restores the previous target; a Surface batch is never delivered to a consumer, so a Surface is not captured.
+        CTreeField *captureField = nullptr;
+        int captureKey = 0;
+        class DeferredCapture {
+            public:
+                DeferredCapture(CHider &hider, CTreeField *field, int key) : hider_(hider), field_(hider.captureField), key_(hider.captureKey) {
+                    hider.captureField = field;
+                    hider.captureKey = key;
+                }
+                ~DeferredCapture() {
+                    hider_.captureField = field_;
+                    hider_.captureKey = key_;
+                }
+                DeferredCapture(const DeferredCapture &) = delete;
+                DeferredCapture &operator=(const DeferredCapture &) = delete;
+
+            private:
+                CHider &hider_;
+                CTreeField *field_;
+                int key_;
+        };
 
         CShadingContext context; // declared first: built before, destroyed after, the rest of the hider
         openrender::shading::CLightService lightService{context}; // after the context: built with a reference to it, destroyed before it (spec 041)

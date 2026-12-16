@@ -1757,7 +1757,9 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         };
         if (deferAtmosphere) {
             openrender::shading::deliverClosures(*this, plan, g, threadMemory);
-            runAtmosphereShader();
+            // a batch the consumer keeps for lighting later runs no atmosphere here: the hider runs it on the lit result (the captured Ci of 0 would be fogged for nothing)
+            if (!plan.consumer->defersAtmosphere(g))
+                runAtmosphereShader();
         }
         else
             runAtmosphereShader();

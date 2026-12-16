@@ -59,6 +59,9 @@ namespace openrender::shading {
             virtual void consume(CShadingContext &context, const ClosureBatch &batch) = 0;
             // Spec 042: true when the consumer writes ClosureBatch::Ci and Oi (the direct integrator's). The default is false: every 035 consumer is as it was.
             virtual bool wantsOutput() const { return false; }
+            // Spec 042 (FR-021, contracts/estimator-and-cells.md section 3): true when the consumer keeps this batch for lighting later (a hider's deferred capture): shade() then
+            // runs no atmosphere shader for it, the hider runs it on the lit result it stages (SamplePointScope::runAtmosphere). Asked with the batch's globals before delivery.
+            virtual bool defersAtmosphere(const ShaderGlobals &) const { return false; }
     };
 
 } // namespace openrender::shading

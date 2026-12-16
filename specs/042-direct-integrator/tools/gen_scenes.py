@@ -76,22 +76,25 @@ def receiver_plane(half=4.0, z=1.0, colour=(0.25, 0.5, 0.75), bxdf="diffuse"):
 
 
 def point_light(handle="p0", position=(0.0, 0.0, -2.0), intensity=10.0):
-    """One shipped point light with a string handle, declared before WorldBegin so the world's default light is not bound."""
-    return ('AttributeBegin\n'
+    """One shipped point light with a string handle, declared before WorldBegin so the world's default light is not bound. TransformBegin, not AttributeBegin:
+    a light is turned off by the AttributeEnd of the block it was made in (RISpec 3.2 section 3.4)."""
+    return ('TransformBegin\n'
             '  Translate %s\n'
             '  LightSource "pointlight" "%s" "float intensity" [%s]\n'
-            'AttributeEnd\n') % (vec(*position), handle, number(intensity))
+            'TransformEnd\n') % (vec(*position), handle, number(intensity))
 
 
 def bound_quad_light(handle=1, intensity=10.0, corners=((-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1))):
     """A bound quad light (spec 057): the shipped arealight on a quad; the emitter is ordinary geometry shaded by its own Surface "constant".
-    It belongs in the world block (the geometry it binds is created there): pass it to frame() as `world_lights`."""
+    It belongs in the world block (the geometry it binds is created there): pass it to frame() as `world_lights`. The light is on only inside its own
+    block (RISpec 3.2 section 3.4), so the `Illuminate` after it turns it on for the receivers that follow (as tests/arealight's scenes do)."""
     points = "  ".join(vec(*q) for q in corners)
     return ('AttributeBegin\n'
             '  AreaLightSource "arealight" %s "float intensity" [%s]\n'
             '  Surface "constant"\n'
             '  Polygon "P" [%s]\n'
-            'AttributeEnd\n') % (handle, number(intensity), points)
+            'AttributeEnd\n'
+            'Illuminate %s 1\n') % (handle, number(intensity), points, handle)
 
 
 def frame(lights, hider, integrator=None, receiver=None, world_lights="", projection='Projection "orthographic"'):
@@ -103,9 +106,297 @@ def frame(lights, hider, integrator=None, receiver=None, world_lights="", projec
 
 # ---- the scenes --------------------------------------------------------------------------------------------------------------
 
-# Phase 1 has no scene: the first ones (the receiver plane under a point light and under a bound quad, per hider) are added by the phase that
-# first renders through the integrator. The table is empty, so --check and --list work from the start.
-SCENES = {}
+# Phase 3 (raytrace). The in-process scenes (read by tests/direct through readSceneFile, rendered by the harness's session: it supplies the hider, the
+# format and the display) have no Hider, FrameBegin or Display statement; the identity scenes (rendered by orender) are complete frames.
+# Geometry: a receiver plane at z = 1 (normal toward the camera side), a screen window of +-WINDOW around the axis so one closed form holds over the
+# frame, a light behind the camera on the axis at z = -1 (so the light is 2 above the plane).
+WINDOW = 0.05
+
+
+SECONDARY_PIXEL_SAMPLES = None  # None: the harness default (4 x 4); set by the classic comparison (see s_secondary)
+
+
+def camera(window=WINDOW, integrator="direct"):
+    text = 'Integrator "%s"\n' % integrator if integrator else ""
+    return text + 'Projection "orthographic"\nScreenWindow %s\n' % vec(-window, window, -window, window)
+
+
+def bxdf_plane(z=1.0, half=4.0, bxdf="diffuse", params='"float Kd" [0.8]', colour=(1.0, 1.0, 1.0), extra=""):
+    """A receiver plane whose normal points to -z, shaded by `Bxdf` (the camera looks down +z)."""
+    p = [(-half, half, z), (half, half, z), (half, -half, z), (-half, -half, z)]
+    points = "  ".join(vec(*q) for q in p)
+    return ("AttributeBegin\n"
+            "  Color [%s]\n"
+            "%s"
+            '  Bxdf "%s" %s\n'
+            '  Polygon "P" [%s]\n'
+            "AttributeEnd\n") % (vec(*colour), indent(extra) if extra else "", bxdf, params, points)
+
+
+def surface_plane(z=1.0, half=4.0, surface='"matte" "float Kd" [0.8] "float Ka" [0]', colour=(1.0, 1.0, 1.0), extra=""):
+    p = [(-half, half, z), (half, half, z), (half, -half, z), (-half, -half, z)]
+    points = "  ".join(vec(*q) for q in p)
+    return ("AttributeBegin\n"
+            "  Color [%s]\n"
+            "%s"
+            "  Surface %s\n"
+            '  Polygon "P" [%s]\n'
+            "AttributeEnd\n") % (vec(*colour), indent(extra) if extra else "", surface, points)
+
+
+def lamp(shader, handle, position=(0.0, 0.0, -1.0), params=""):
+    return ('TransformBegin\n'
+            '  Translate %s\n'
+            '  LightSource "%s" "%s" %s\n'
+            'TransformEnd\n') % (vec(*position), shader, handle, params)
+
+
+def occluder(flagged, z=0.5, half=0.125):
+    """A plate that never shows to the camera; with transmission visibility it shadows a bound light (spec 057)."""
+    p = [(-half, half, z), (half, half, z), (half, -half, z), (-half, -half, z)]
+    points = "  ".join(vec(*q) for q in p)
+    return ("AttributeBegin\n"
+            '  Attribute "visibility" "int camera" [0]\n'
+            '%s'
+            '  Polygon "P" [%s]\n'
+            "AttributeEnd\n") % ('  Attribute "visibility" "int transmission" [1]\n' if flagged else "", points)
+
+
+def scene_text(name, description, cam, lights, world):
+    return header(name, description) + cam + lights + "WorldBegin\n" + indent(world) + "WorldEnd\n"
+
+
+def point_params(intensity=10.0):
+    return '"float intensity" [%s]' % number(intensity)
+
+
+def s_plane_point():
+    return scene_text("dr-plane-point", "Direct_PointLightClosedForm: Bxdf diffuse Kd 0.8 under a classic point light of intensity 10 at height 2", camera(),
+                      lamp("pointlight", "p0", params=point_params()), bxdf_plane())
+
+
+def s_plane_matte():
+    return scene_text("dr-plane-matte", "Direct_DiffuseVsMatte: the same plane as dr-plane-point with Surface matte (classic)", camera(integrator=None),
+                      lamp("pointlight", "p0", params=point_params()), surface_plane())
+
+
+def s_plane_quad():
+    return scene_text("dr-plane-quad", "Direct_BoundQuadIrradiance: Bxdf diffuse Kd 0.8 under a bound quad light (arealight, intensity 10, 2 x 2 at height 2)", camera(), "",
+                      bound_quad_light(handle=1, intensity=10.0) + bxdf_plane())
+
+
+def s_quad_occluder(flagged):
+    name = "dr-quad-occ-flagged" if flagged else "dr-quad-occ-clear"
+    return scene_text(name, "Direct_BoundQuadShadowRule: dr-plane-quad with a plate (transmission visibility %s) between the quad and the plane" % ("1" if flagged else "off"),
+                      camera(), "", bound_quad_light(handle=1, intensity=10.0) + occluder(flagged) + bxdf_plane())
+
+
+def s_self_shadow(kind, wall):
+    name = "dr-%s-%s" % (kind, "wall" if wall else "clear")
+    if kind == "spot":
+        light = lamp("shadowspot", "s0", params='"float intensity" [10] "point from" [0 0 0] "point to" [0 0 2]')
+    else:
+        light = lamp("pointlight", "p0", params=point_params())
+    return scene_text(name, "Direct_SelfShadowingLight: %s over the plane %s a flagged wall" % (kind, "behind" if wall else "without"), camera(), light,
+                      (occluder(True, z=0.5, half=3.0) if wall else "") + bxdf_plane())
+
+
+def s_eligibility():
+    lights = (lamp("dr_light", "e1", params='"float intensity" [10]') +
+              lamp("dr_light", "e2", params='"float intensity" [5] "string __category" ["a"]') +
+              lamp("dr_light", "e3", params='"float intensity" [20] "string __category" ["b"]') +
+              'Illuminate "e3" 0\n')
+    return scene_text("dr-elig", "Direct_Eligibility: three lights (10, 5 with __category a, 20 switched off with Illuminate): the sum over the eligible ones", camera(), lights, bxdf_plane())
+
+
+def s_scales(name, nd, ns, bxdf, params):
+    lights = lamp("dr_light", "n0", params='"float intensity" [10] "float nondiffuse" [%s] "float nonspecular" [%s]' % (number(nd), number(ns)))
+    return scene_text(name, "Direct_NonDiffuseNonSpecular: a light with __nondiffuse %s and __nonspecular %s over a %s plane" % (number(nd), number(ns), bxdf), camera(), lights,
+                      bxdf_plane(bxdf=bxdf, params=params))
+
+
+def s_secondary(mode, classic=False):
+    """The traced-scene row of Direct_Hits_SecondaryHit. `classic` is the reference: the same probe, light, camera and samples with no Integrator and a classic
+    matte receiver in place of the diffuse Bxdf (maintainer decision S1, 2026-12-16: a secondary hit is compared with the classic render of the same scene, not with
+    the closed form, because the classic trace() ray lands off its origin by a per-pixel shift that the closed form cannot see; when the engine issue is fixed the
+    rows return to the closed form)."""
+    probe = ("AttributeBegin\n"
+             '  Surface "dr_probe" "string mode" ["%s"]\n'
+             '  Polygon "P" [-4 4 1  4 4 1  4 -4 1  -4 -4 1]\n'
+             "AttributeEnd\n") % mode
+    samples = "" if SECONDARY_PIXEL_SAMPLES is None else "PixelSamples %d %d\n" % (SECONDARY_PIXEL_SAMPLES, SECONDARY_PIXEL_SAMPLES)
+    visible = 'Attribute "visibility" "int specular" [1]'
+    if classic:
+        name = "dr-secondary-%s-classic" % mode
+        description = "Direct_Hits_SecondaryHit reference: the classic render (matte receiver) of dr-secondary-%s" % mode
+        receiver = surface_plane(z=2.0, extra=visible)
+        cam = camera(integrator=None)
+    else:
+        name = "dr-secondary-" + mode
+        description = "Direct_Hits_SecondaryHit: a classic Surface at z = 1 whose ray (%s) finds a lit Bxdf plane at z = 2" % mode
+        receiver = bxdf_plane(z=2.0, extra=visible)
+        cam = camera()
+    return scene_text(name, description, cam + samples, lamp("pointlight", "p0", params=point_params()), probe + receiver)
+
+
+def s_points():
+    world = ("AttributeBegin\n"
+             "  Color [1 1 1]\n"
+             '  Bxdf "diffuse" "float Kd" [0.8]\n'
+             '  Points "P" [0 0 1] "constantwidth" [0.4]\n'
+             "AttributeEnd\n")
+    return scene_text("dr-points", "Direct_Hits_PointHit: one wide Bxdf point covering the frame, lit as a 0-D point set (every pixel is 0.8 * 10 / 4)", camera(),
+                      lamp("pointlight", "p0", params=point_params()), world)
+
+
+def fog():
+    return 'Atmosphere "fog" "float distance" [2.0] "color background" [0.1 0.1 0.1]\n'
+
+
+def s_fog_lit():
+    return scene_text("dr-fog-lit", "Direct_Atmosphere: the lit Bxdf plane under a fog (window +-0.005, so the lit value is 2.0 to 4e-5)", camera(0.005) + fog(),
+                      lamp("pointlight", "p0", params=point_params()), bxdf_plane())
+
+
+def s_fog_flat():
+    return scene_text("dr-fog-flat", "Direct_Atmosphere: Surface constant of the lit colour (2.0) under the same fog", camera(0.005, integrator=None) + fog(), "",
+                      surface_plane(surface='"constant"', colour=(2.0, 2.0, 2.0)))
+
+
+def s_volume():
+    extra = 'Interior "fog" "float distance" [1.0]\n'
+    return scene_text("dr-volume", "Direct_Hits_VolumeNotice: dr-plane-point with an Interior shader bound on the Bxdf object", camera(),
+                      lamp("pointlight", "p0", params=point_params()), bxdf_plane(extra=extra))
+
+
+def s_near():
+    """A light 0.7 above the plane in a window of +-1: lighting at the grid vertices and interpolating differs from lighting at the hit by a few percent."""
+    return scene_text("dr-plane-near", "D20_DeferredEqualsInline: Bxdf diffuse under a point light 0.7 above the plane, window +-1 (a vertex-lit grid would differ from a hit-lit one)",
+                      camera(1.0), lamp("pointlight", "p0", position=(0.0, 0.0, 0.3), params=point_params(1.0)), bxdf_plane())
+
+
+def s_interp(constant):
+    """A bilinear patch with Cs varying along u (0.2 to 1.0) at ShadingRate 16 (cells four pixels across): constant interpolation gives each cell its v0 corner's Cs."""
+    name = "dr-interp-constant" if constant else "dr-interp-smooth"
+    world = ("AttributeBegin\n"
+             "  ShadingRate 16\n"
+             '  ShadingInterpolation "%s"\n'
+             '  Bxdf "diffuse" "float Kd" [0.8]\n'
+             '  Patch "bilinear" "P" [-0.05 -0.05 1  -0.05 0.05 1  0.05 -0.05 1  0.05 0.05 1] "varying color Cs" [0.2 0.2 0.2  1 1 1  0.2 0.2 0.2  1 1 1]\n'
+             "AttributeEnd\n") % ("constant" if constant else "smooth")
+    return scene_text(name, "D20_Constant: ShadingInterpolation %s on a patch whose Cs runs 0.2 to 1 along u" % ("constant" if constant else "smooth"), camera(),
+                      lamp("pointlight", "p0", params=point_params()), world)
+
+
+def s_motion():
+    """The plane moves from z = 1 to z = 1.5 over the shutter under a static light: the time-averaged value is a closed form (17 time strata on the cells)."""
+    world = ("AttributeBegin\n"
+             "  Color [1 1 1]\n"
+             '  Bxdf "diffuse" "float Kd" [0.8]\n'
+             "  MotionBegin [0 1]\n"
+             "    Translate 0 0 0\n"
+             "    Translate 0 0 0.5\n"
+             "  MotionEnd\n"
+             '  Polygon "P" [-4 4 1  4 4 1  4 -4 1  -4 -4 1]\n'
+             "AttributeEnd\n")
+    return scene_text("dr-motion", "D20_Motion: a plane receding from z = 1 to z = 1.5 during the shutter under a point light on the axis", "Shutter 0 1\n" + camera(),
+                      lamp("pointlight", "p0", params=point_params()), world)
+
+
+def s_wo(lens):
+    """A perspective camera, pinhole or with a lens, over a glossy plane at z = 3: the spy integrator records the I the estimator is handed."""
+    name = "dr-wo-lens" if lens else "dr-wo-pinhole"
+    cam = 'Integrator "direct-spy"\nProjection "perspective" "fov" [30]\n' + ("DepthOfField 2.8 0.05 3\n" if lens else "")
+    return scene_text(name, "D20_WoNotLensRay: perspective, %s" % ("with a lens" if lens else "pinhole"), cam, lamp("pointlight", "p0", params=point_params()),
+                      bxdf_plane(z=3.0, bxdf="plastic", params='"float Kd" [0.3] "float Ks" [0.7] "float roughness" [0.3]'))
+
+
+def identity_scene(name, hider="raytrace"):
+    """A complete frame for orender: a classic point light, a bound quad light, a half-transparent Bxdf layer and a moving Bxdf sphere (-t:1 against -t:4, -P:2)."""
+    text = header(name, "Direct_ThreadIdentity and Direct_NetIdentity: a classic point light, a bound quad light, a transparent Bxdf layer and motion")
+    text += 'FrameBegin 1\nDisplay "%s.tif" "file" "rgba"\nFormat 48 48 1\nPixelSamples 3 3\nPixelFilter "box" 1 1\nShutter 0 1\n' % name
+    text += 'Option "sampling" "int seed" [4242]\n'
+    text += 'Hider "%s"\nIntegrator "direct"\n' % hider
+    text += 'Projection "orthographic"\nScreenWindow -2 2 -2 2\n'
+    text += lamp("pointlight", "p0", position=(1.0, 1.0, -2.0), params='"float intensity" [30]')
+    text += "WorldBegin\n"
+    world = bound_quad_light(handle=1, intensity=6.0, corners=((-1, -2, -1), (1, -2, -1), (1, 0, -1), (-1, 0, -1)))
+    world += ("AttributeBegin\n"
+              "  Color [0.9 0.5 0.3]\n"
+              '  Bxdf "diffuse" "float Kd" [0.8]\n'
+              "  MotionBegin [0 1]\n"
+              "    Translate -0.4 0 0\n"
+              "    Translate 0.4 0 0\n"
+              "  MotionEnd\n"
+              "  Translate 0 0 3\n"
+              '  Sphere 1 -1 1 360\n'
+              "AttributeEnd\n")
+    world += bxdf_plane(z=5.0, half=6.0, params='"float Kd" [0.7]', colour=(0.4, 0.6, 0.9))
+    world += ("AttributeBegin\n"
+              "  Color [1 1 1]\n"
+              "  Opacity [0.5 0.5 0.5]\n"
+              '  Bxdf "diffuse" "float Kd" [0.6]\n'
+              '  Polygon "P" [-1.5 1.5 1.5  -0.2 1.5 1.5  -0.2 0.2 1.5  -1.5 0.2 1.5]\n'
+              "AttributeEnd\n")
+    text += indent(world) + "WorldEnd\nFrameEnd\n"
+    return text
+
+
+def plastic_scene(name, direct, ks):
+    """Spec 042 M6: Surface plastic under classic against Bxdf plastic under direct, one light, no ambient (Ka 0): the measurement scene of T070."""
+    if direct:
+        material = '  Bxdf "plastic" "float Kd" [0.5] "float Ks" [%s] "float roughness" [0.1]\n' % number(ks)
+    else:
+        material = '  Surface "plastic" "float Ka" [0] "float Kd" [0.5] "float Ks" [%s] "float roughness" [0.1]\n' % number(ks)
+    world = ("AttributeBegin\n"
+             "  Color [0.8 0.8 0.8]\n"
+             "%s"
+             "  Translate 0 0 3\n"
+             '  Sphere 1 -1 1 360\n'
+             "AttributeEnd\n") % material
+    cam = 'Projection "orthographic"\nScreenWindow -1.5 1.5 -1.5 1.5\n'
+    if direct:
+        cam = 'Integrator "direct"\n' + cam
+    return scene_text(name, "Direct_PlasticMeasure: a sphere of plastic (Kd 0.5, Ks %s) under %s, one point light, no ambient" % (number(ks), "direct" if direct else "classic"), cam,
+                      lamp("pointlight", "p0", position=(-2.0, 2.0, -1.0), params='"float intensity" [40]') + 'Illuminate "p0" 1\n', world)
+
+
+SCENES = {
+    "dr-plane-point.rib": s_plane_point,
+    "dr-plane-matte.rib": s_plane_matte,
+    "dr-plane-quad.rib": s_plane_quad,
+    "dr-quad-occ-flagged.rib": lambda: s_quad_occluder(True),
+    "dr-quad-occ-clear.rib": lambda: s_quad_occluder(False),
+    "dr-spot-wall.rib": lambda: s_self_shadow("spot", True),
+    "dr-spot-clear.rib": lambda: s_self_shadow("spot", False),
+    "dr-point-wall.rib": lambda: s_self_shadow("point", True),
+    "dr-elig.rib": s_eligibility,
+    "dr-nd-0.rib": lambda: s_scales("dr-nd-0", 0.0, 0.0, "diffuse", '"float Kd" [0.8]'),
+    "dr-nd-half.rib": lambda: s_scales("dr-nd-half", 0.5, 0.0, "diffuse", '"float Kd" [0.8]'),
+    "dr-ns-0.rib": lambda: s_scales("dr-ns-0", 0.0, 0.0, "plastic", '"float Kd" [0.0] "float Ks" [1.0] "float roughness" [0.3]'),
+    "dr-ns-1.rib": lambda: s_scales("dr-ns-1", 0.0, 1.0, "plastic", '"float Kd" [0.0] "float Ks" [1.0] "float roughness" [0.3]'),
+    "dr-secondary-trace.rib": lambda: s_secondary("trace"),
+    "dr-secondary-environment.rib": lambda: s_secondary("environment"),
+    "dr-secondary-gather.rib": lambda: s_secondary("gather"),
+    "dr-secondary-trace-classic.rib": lambda: s_secondary("trace", classic=True),
+    "dr-secondary-environment-classic.rib": lambda: s_secondary("environment", classic=True),
+    "dr-secondary-gather-classic.rib": lambda: s_secondary("gather", classic=True),
+    "dr-points.rib": s_points,
+    "dr-fog-lit.rib": s_fog_lit,
+    "dr-fog-flat.rib": s_fog_flat,
+    "dr-volume.rib": s_volume,
+    "dr-plane-near.rib": s_near,
+    "dr-interp-constant.rib": lambda: s_interp(True),
+    "dr-interp-smooth.rib": lambda: s_interp(False),
+    "dr-motion.rib": s_motion,
+    "dr-wo-pinhole.rib": lambda: s_wo(False),
+    "dr-wo-lens.rib": lambda: s_wo(True),
+    "dr-identity-raytrace.rib": lambda: identity_scene("dr-identity-raytrace"),
+    "dr-plastic-classic-diffuse.rib": lambda: plastic_scene("dr-plastic-classic-diffuse", False, 0.0),
+    "dr-plastic-direct-diffuse.rib": lambda: plastic_scene("dr-plastic-direct-diffuse", True, 0.0),
+    "dr-plastic-classic-full.rib": lambda: plastic_scene("dr-plastic-classic-full", False, 0.5),
+    "dr-plastic-direct-full.rib": lambda: plastic_scene("dr-plastic-direct-full", True, 0.5),
+}
 
 
 # ---- the tool ----------------------------------------------------------------------------------------------------------------

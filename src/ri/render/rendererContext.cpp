@@ -1174,11 +1174,6 @@ void CRendererContext::RiWorldBegin(void) {
         }
     }
 
-    // Spec 042 (FR-050, R5): a frame consumer installed before the world block adds Cs and Os to the parameters of a Bxdf bound before WorldBegin, so the current attributes'
-    // usedParameters are recomputed once; with none installed nothing is called and the 035 bits stand
-    if (CShadingContext::frameClosureConsumer() != nullptr)
-        getAttributes(TRUE)->checkParameters();
-
     // Auto-bind defaultlight when no LightSource statement was given
     if (currentAttributes->lightSources == NULL) {
         CShaderInstance *cShader = getShader(RI_DEFAULTLIGHT, SL_LIGHTSOURCE, 0, NULL, NULL);
@@ -1193,6 +1188,12 @@ void CRendererContext::RiWorldBegin(void) {
     log_debug("RiWorldBegin: calling beginFrame");
     CRenderer::beginFrame(currentOptions, currentAttributes, currentXform);
     log_debug("RiWorldBegin: beginFrame returned, hiderFlags={}", CRenderer::hiderFlags.load());
+
+    // Spec 042 (FR-050, R5): the frame consumer is installed by beginFrame() (the integrator instance exists only from there), and it adds Cs and Os to the parameters of a Bxdf
+    // bound before WorldBegin, so the current attributes' usedParameters are recomputed once, before the world block's first object; with none installed nothing is called
+    // and the 035 bits stand
+    if (CShadingContext::frameClosureConsumer() != nullptr)
+        getAttributes(TRUE)->checkParameters();
 
     // Clear any camera-motion chain deep-copied by xformBegin().
     // Pre-world MotionBegin defines CAMERA motion, now captured in fromWorld1/toWorld1.

@@ -591,6 +591,7 @@ class CShadingContext final {
         // installs one per frame, a test the process default; the lookup is the context's, then the default, then none) and the per-frame
         // closure object the renderer core sets in beginFrame() (null for a context with none: scene mode Unset).
         void setClosureConsumer(openrender::shading::IClosureConsumer *consumer) { closureConsumerObject = consumer; }
+        openrender::shading::IClosureConsumer *ownClosureConsumer() const { return closureConsumerObject; } // spec 042: the context's own, for a guard that restores it
         openrender::shading::IClosureConsumer *closureConsumer() const {
             if (closureConsumerObject != nullptr)
                 return closureConsumerObject;

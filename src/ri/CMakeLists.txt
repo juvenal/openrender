@@ -86,6 +86,9 @@ set(ri_sources
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp
 	hiders/cellShading.cpp
+	hiders/treeField.cpp
+	hiders/treeCapture.cpp
+	hiders/visibilitySamples.cpp
 	hiders/areaLights.cpp
 	geometry/curves.cpp
 	geometry/bsplinePatchgrid.cpp
@@ -143,6 +146,7 @@ set(ri_sources
 	render/renderer.cpp
 	render/rendererTransport.cpp
 	render/transportServicesImpl.cpp
+	render/directFrameConsumer.cpp
 	render/rendererFrame.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
@@ -439,6 +443,9 @@ list(REMOVE_ITEM ribVector_sources
     hiders/shadingProducer.cpp
     hiders/gridShading.cpp
     hiders/cellShading.cpp
+    hiders/treeField.cpp
+    hiders/treeCapture.cpp
+    hiders/visibilitySamples.cpp
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp
@@ -457,6 +464,7 @@ list(REMOVE_ITEM ribVector_sources
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
     render/transportServicesImpl.cpp
+    render/directFrameConsumer.cpp
     render/rendererContext.cpp
     render/rendererDeclarations.cpp
     render/displayHost.cpp

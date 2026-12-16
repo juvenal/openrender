@@ -23,6 +23,7 @@
 #include <string>
 
 #include "common/diagnostics.h"
+#include "state/attributes.h"
 #include "common/sampling.h"
 #include "libshader/closures/closureFrame.h"
 #include "libshader/closures/closureTree.h"
@@ -57,6 +58,7 @@ namespace {
         batch.object = c.surface;
         batch.handle = c.handle.ptr != nullptr ? c.handle : ObjectHandle{work->object};
         batch.attributes = c.attributes != nullptr ? c.attributes : (c.context->currentShadingState != nullptr ? c.context->currentShadingState->currentAttributes : nullptr);
+        noteVolumeShaders(*c.context, batch.attributes);
         std::unique_ptr<CShadingContext::SamplePointScope> scope(new CShadingContext::SamplePointScope(*c.context, batch));
         if (!scope->entered())
             return OR_STATUS_ERROR;
@@ -221,6 +223,7 @@ namespace {
         const Backend backend = c.context->samplingConfig().backend;
         const uint16_t depth = (uint16_t)std::max(c.context->rayDepth(), 0);
         const SubstreamKey sub = substream(k, 0, site, occurrence, depth, 1);
+        index += sub.indexBase; // spec 039: the draw is get(sub, dim, indexBase + i), the pixel sample's slot of the sub-stream
         if (dims <= 1)
             out[0] = get1D(backend, sub, 0, index);
         else if (dims == 2) {
@@ -242,7 +245,7 @@ namespace {
         STransportCall &c = self(call);
         const ClosureFrame *frame = c.context != nullptr ? c.context->closureFrame() : nullptr;
         if (frame == nullptr || frame->firstInFrame(std::string("direct|") + (key != nullptr ? key : "")))
-            error(static_cast<EErrorCode>(code), "%s\n", message != nullptr ? message : "");
+            warning(static_cast<EErrorCode>(code), "%s\n", message != nullptr ? message : "");
     }
 
     const OrTransportServices kServices = {
@@ -271,4 +274,43 @@ const OrTransportServices *transportServices() {
         return s;
     }();
     return &services;
+}
+
+namespace {
+
+    SRenderFailureReport &theReport() {
+        static SRenderFailureReport report;
+        return report;
+    }
+
+    class CFrameTransportCalls final : public ITransportCalls {
+        public:
+            OrStatus render(CShadingContext &context, const OrIntegratorTable *table, OrIntegratorInstance *instance, const CSurface *surface, openrender::shading::ObjectHandle handle,
+                            const CAttributes *attributes, const OrRenderWork &work) override {
+                STransportCall call(context);
+                call.surface = surface;
+                call.handle = handle;
+                call.attributes = attributes;
+                const OrTransportHost host = {sizeof(OrTransportHost), transportServices(), &call};
+                return integratorRender(table, instance, &host, &work, theReport());
+            }
+    };
+
+} // namespace
+
+ITransportCalls *frameTransportCalls() {
+    static CFrameTransportCalls calls;
+    return &calls;
+}
+
+void resetFrameTransportCalls() { theReport().reported.store(false, std::memory_order_release); }
+
+SRenderFailureReport &frameRenderFailureReport() { return theReport(); }
+
+void noteVolumeShaders(CShadingContext &context, const CAttributes *attributes) {
+    if (attributes == nullptr || !(attributes->interior() || attributes->exterior()))
+        return;
+    const openrender::shading::ClosureFrame *frame = context.closureFrame();
+    if (frame == nullptr || frame->firstInFrame("direct|volume"))
+        warning(CODE_INCAPABLE, "Integrator \"direct\": volume shaders do not apply to a Bxdf object's own transport\n");
 }
