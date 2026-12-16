@@ -224,6 +224,8 @@ foreach(section NoSurface SurfaceEmission SurfaceHybrid SurfaceError BxdfConsume
     direct_ctest(Plan_Direct_${section} test_plan_rows LABELS closures ARGS ${section})
 endforeach()
 direct_ctest(Plan_Classic_Rows test_plan_rows LABELS closures ARGS ClassicRows)
+# Phase 6: the same row asserted on the plan alone (a clean failure for the mutant that takes the consumer row with no consumer)
+direct_ctest(Plan_Classic_BxdfNoConsumer test_plan_rows LABELS closures ARGS BxdfNoConsumer)
 
 # one target; ClassicOrder's reference is the hash of the Phase 1 tree, captured with `emit` before shade() was edited
 direct_executable(test_atmosphere_order SOURCES test_atmosphere_order.cpp)
@@ -417,4 +419,92 @@ if(OPENRENDER_042_COST_TESTS)
     direct_cost_test(Direct_Cost_zbuffer_classic cost-zbuffer-classic)
     direct_cost_test(Direct_Cost_zbuffer_direct cost-zbuffer-direct)
     direct_cost_test(Direct_Cost_raytrace_classic cost-raytrace-classic)
+endif()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 6 (tasks.md T113 to T118): US2 and US5. The matrix (one table, one driver, one ctest test per row), the hider parity, `diffuse` against `matte` and
+# plastic. Registered RED by T118 (validation.md holds the record: all green on arrival) and moved out of the guard by T121.
+# ---------------------------------------------------------------------------------------------------------------------------------
+find_package(TIFF REQUIRED)
+set(DR_ENV "SHADERS=${DR_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+
+# the image properties of the matrix driver and of the parity wrapper
+add_executable(test_matrix_image matrix/image_check.cpp)
+target_compile_features(test_matrix_image PRIVATE cxx_std_20)
+target_link_libraries(test_matrix_image PRIVATE TIFF::TIFF)
+
+# the matrix: every row of matrix/cells.txt is one test named like the row (run_cell.cmake documents the table)
+set(DR_CELLS ${CMAKE_CURRENT_SOURCE_DIR}/matrix/cells.txt)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DR_CELLS})
+file(STRINGS ${DR_CELLS} DR_CELL_LINES)
+set(DR_CELL_COUNT 0)
+foreach(line IN LISTS DR_CELL_LINES)
+    if(line MATCHES "^[ \t]*#" OR line MATCHES "^[ \t]*$")
+        continue()
+    endif()
+    if(NOT line MATCHES "^([a-z]+)[ \t]+([a-z]+)[ \t]+([A-Za-z]+)[ \t]+([^ \t]+)[ \t]+([^ \t]+)[ \t]+(.*)$")
+        message(FATAL_ERROR "tests/direct/matrix/cells.txt: a row has fewer than six fields: ${line}")
+    endif()
+    set(cell DirectMatrix_${CMAKE_MATCH_1}_${CMAKE_MATCH_2}_${CMAKE_MATCH_3})
+    if(NOT CMAKE_MATCH_4 STREQUAL "-")
+        set(cell ${cell}_${CMAKE_MATCH_4})
+    endif()
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${cell})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${cell} COMMAND ${CMAKE_COMMAND} -DTABLE=${DR_CELLS} -DROW=${cell} -DORENDER=$<TARGET_FILE:orender> -DIMG=$<TARGET_FILE:test_matrix_image>
+             -DSCENEDIR=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/matrix/run_cell.cmake WORKING_DIRECTORY ${work})
+    set_tests_properties(${cell} PROPERTIES TIMEOUT 300 LABELS "direct;direct_matrix" ENVIRONMENT "${DR_ENV}")
+    math(EXPR DR_CELL_COUNT "${DR_CELL_COUNT} + 1")
+endforeach()
+message(STATUS "tests/direct: ${DR_CELL_COUNT} matrix rows")
+
+# the driver's own failure capability (T114): the ctest entry passes only when the driver failed the fixture row for the stated reason
+foreach(which black neither absent)
+    if(which STREQUAL "absent")
+        set(test_name DirectMatrix_Driver_FailsOnAbsent)
+    elseif(which STREQUAL "black")
+        set(test_name DirectMatrix_Driver_FailsOnBlack)
+    else()
+        set(test_name DirectMatrix_Driver_FailsOnNeither)
+    endif()
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${test_name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${test_name} COMMAND ${CMAKE_COMMAND} -DWHICH=${which} -DDRIVER=${CMAKE_CURRENT_SOURCE_DIR}/matrix/run_cell.cmake -DORENDER=$<TARGET_FILE:orender>
+             -DIMG=$<TARGET_FILE:test_matrix_image> -DSCENEDIR=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/matrix/test_driver_fixture.cmake WORKING_DIRECTORY ${work})
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT 300 LABELS "direct;direct_matrix" ENVIRONMENT "${DR_ENV}")
+endforeach()
+
+# the hider parity (T115, SC-005): test_hider_parity of tests/visual, used as it is, at the threshold recorded for the pair in parity/thresholds.txt
+set(DR_PARITY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/parity)
+function(direct_parity_test a b)
+    set(name Parity_direct-diffuse-${a}-${b})
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/work/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DPARITY=$<TARGET_FILE:test_hider_parity> -DIMG=$<TARGET_FILE:test_matrix_image>
+             -DTHRESHOLDS=${DR_PARITY_DIR}/thresholds.txt -DKEY=${name} -DRIB_A=${DR_PARITY_DIR}/direct-diffuse-${a}.rib -DTIF_A=direct-diffuse-${a}.tif
+             -DRIB_B=${DR_PARITY_DIR}/direct-diffuse-${b}.rib -DTIF_B=direct-diffuse-${b}.tif -P ${DR_PARITY_DIR}/run_parity.cmake WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 600 LABELS "direct;direct_parity" ENVIRONMENT "${DR_ENV}")
+endfunction()
+direct_parity_test(reyes zbuffer)
+direct_parity_test(reyes raytrace)
+direct_parity_test(zbuffer raytrace)
+
+# Bxdf diffuse against Surface matte on the grid hiders (the raytrace row is Phase 3's), and plastic against Surface plastic on every camera hider (T116)
+foreach(hider reyes zbuffer)
+    direct_ctest(Direct_DiffuseVsMatte_${hider} test_closed_forms TIMEOUT 300 LABELS "direct_parity" ARGS DiffuseVsMatte ${hider})
+endforeach()
+direct_executable(test_plastic_vs_classic SOURCES test_plastic_vs_classic.cpp)
+foreach(hider reyes zbuffer raytrace)
+    direct_ctest(Direct_PlasticVsClassic_Diffuse_${hider} test_plastic_vs_classic TIMEOUT 900 LABELS "direct_parity" ARGS Diffuse ${hider})
+    direct_ctest(Direct_PlasticVsClassic_Full_${hider} test_plastic_vs_classic TIMEOUT 900 LABELS "direct_parity" ARGS Full ${hider})
+endforeach()
+direct_ctest(Direct_PlasticVsClassic_ToleranceFile test_plastic_vs_classic LABELS "direct_parity" ARGS ToleranceFile)
+# the noise measurement of T117 (opt-in, with the other measurements: label direct-cost only, never a pass or fail on a number)
+if(OPENRENDER_042_COST_TESTS)
+    foreach(hider reyes zbuffer raytrace)
+        set(work ${CMAKE_CURRENT_BINARY_DIR}/work/Direct_Measure_PlasticDiffuse_${hider})
+        file(MAKE_DIRECTORY ${work})
+        add_test(NAME Direct_Measure_PlasticDiffuse_${hider} COMMAND test_plastic_vs_classic Measure ${hider} WORKING_DIRECTORY ${work})
+        set_tests_properties(Direct_Measure_PlasticDiffuse_${hider} PROPERTIES TIMEOUT 2400 LABELS "direct-cost" ENVIRONMENT "${DR_ENV}")
+    endforeach()
 endif()

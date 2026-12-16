@@ -1,0 +1,15 @@
+# Spec 042, Phase 6 (T117): the recorded thresholds of the parity and plastic comparisons, written 2026-12-16 and never widened afterwards (a change is a maintainer decision and an edit
+# of this file, recorded in validation.md). One row per comparison: key, the mean, the sigma and the maximum of the measured run-to-run noise of the metric (the visual tests' metric: 8 x 8
+# block averages of the 8-bit values, the largest per-channel block difference, 8-bit units), then the threshold. The rule, written before the measurement:
+#   threshold = max(1.0, ceil_to_0.05(mean + 4 sigma)) of the noise pooled over the two hiders of a pair (29 seed pairs per hider: the same scene at the frame seeds 4243 to 4271 against seed 4242);
+#   the 1.0 is one 8-bit level: a block average of differences of at most one level cannot exceed 1, so the floor is the display's quantization and not a tolerance. (For the plastic rows the
+#   noise is the direct and the classic render of the diffuse sphere scene against themselves at another seed, 58 values; the zbuffer scene has no stochastic part with one point light: noise 0.)
+# Parity_*: measured by specs/042-direct-integrator/tools/measure_parity_noise.py (30 seeds, orender -t:2). PlasticDiffuse-*: Direct_Measure_PlasticDiffuse_<hider> (opt-in, label direct-cost).
+# Read by run_parity.cmake and by phase6Support.h; a missing file or a missing row fails the test that needs it.
+# key  mean  sigma  max  threshold
+Parity_direct-diffuse-reyes-zbuffer 0.5031 0.0738 0.7500 1.00
+Parity_direct-diffuse-reyes-raytrace 0.5057 0.0708 0.7500 1.00
+Parity_direct-diffuse-zbuffer-raytrace 0.4971 0.0715 0.6600 1.00
+PlasticDiffuse-reyes 0.2495 0.1154 0.5312 1.00
+PlasticDiffuse-zbuffer 0.0000 0.0000 0.0000 1.00
+PlasticDiffuse-raytrace 0.2899 0.1255 0.5781 1.00

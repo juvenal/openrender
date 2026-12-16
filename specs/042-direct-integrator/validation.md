@@ -869,3 +869,135 @@ After the last revert the tree was rebuilt and `-L '^direct$'` (164 / 164) and `
 
 **T112 Linux (Ubuntu 24.04, GCC 13 -Werror, -j2, tree openrender-042 only).** `df -k /home` 8,226,816 KB free before, 8,156,160 KB after. Synced (8763, then 8764 files, verified); remote build exit 0 with 0 warnings (twice: after the code, and the incremental build after the test edits); remote `-L '^direct$'` 164 / 164 (on the code, and again after the test edits);
 remote `-L architecture` 51 / 51; remote oracle `--check base --case A --jobs 2` against `oracle/base-linux.json`: 1144 renders, 0 differing (`build/042-linux-p5-oracle.log`).
+
+## Phase 6 (US2 and US5: the compatibility matrix, hider parity, `diffuse` against `matte`, plastic; T113 to T123)
+
+CLAUDE.md followed: the worktree copy of `## Spec-kit agent rules` (the section is identical in the main checkout's copy: `diff` of the section is empty, neither has uncommitted changes to it).
+
+### T113 to T116 (2026-12-16): what was written, and the predictions made BEFORE the red run
+
+Files (all staged): `tests/direct/matrix/{cells.txt, run_cell.cmake, test_driver_fixture.cmake, image_check.cpp}` and 13 matrix scenes, `tests/direct/parity/{run_parity.cmake}` and 3 parity scenes (`direct-diffuse-{reyes,zbuffer,raytrace}.rib`),
+`tests/direct/{test_plastic_vs_classic.cpp, phase6Support.h}`, the registrations in `tests/direct/CMakeLists.txt` (inside `if(OPENRENDER_042_RED_TESTS)`), the new scene tables of `specs/042-direct-integrator/tools/gen_scenes.py`
+(`MATRIX_SCENES`, `PARITY_SCENES`; `--check` covers `matrix/` and `parity/` now: 78 scenes, 0 problems). No file that existed on `$BASE` is edited.
+
+**The driver.** `run_cell.cmake` wraps a scene BODY (camera, lights, `WorldBegin ... WorldEnd`) in a complete frame (a float rgb display, 16 x 16, 4 x 4 samples, box filter, fixed frame seed, the row's `Hider`, `Integrator`
+and extension `Option`) and runs `orender -t:1` in the test's working directory. A row passes only when EVERY non-empty output line is matched by a stated diagnostic, EACH stated diagnostic matches exactly one line, the exit status is the
+stated one and the stated image property holds; a row that states a diagnostic must state its exit status. `test_matrix_image` (libtiff) reads the float display: `centre` (the centre 4 x 4 block against a closed form, never black),
+`same` (bit for bit, never black), `maxdiff`, `shadow`, `nonblack`. Vocabulary notes (deviations from the contract's sample table, none changes behaviour):
+- **`exit:-1` is orender's status 255** (the driver maps a negative value to `256 + n`).
+- **`refuse:CODE_LIMIT`** is checked as the refusal's text (`cannot run integrator "direct"`, exit 255, no file): the text does not print the code; the code itself is checked by the in-process `Direct_PairRefused_*`.
+- **`file:<name>`** is new (the photon map written by `photon classic`); **`image:as-plain`** (the classic picture of the frame with no extension option) and **`image:ir017`** (the same property) replace the contract's `ir017`/`ir018` pair for the rows below.
+- **`image:ir018` has no matrix row.** IR-018 needs a closure-capable Surface and `orender` can load none (no shipped shader is capable; precedence is IR-017 first for a shipped one): its cell is
+  `Cell_Classic_Surface_Closures_<hider>` (Phase 4, the 035 test backend). The `closuremode` rows under `classic` are IR-017 rows.
+- The warning text of IR-026 does not contain "substitute" (contracts/tests.md section 2's sample regex); the rows state the whole text's stable part.
+
+**Rows: 64** (`cells.txt`): the 16 base cells; AreaLightSource x 3 hiders; Atmosphere x 3; Interior x 3 and Exterior x 3; `closuremode` color/both/closures x {classic, direct} x 3 hiders (18); the fallback
+`emission`/`hybrid`/`error` under direct and `error` under classic x 3 hiders (12); `emissive` under classic and direct x 3 hiders (6). The driver's own fixtures: `DirectMatrix_Driver_FailsOnBlack`,
+`DirectMatrix_Driver_FailsOnNeither`, `DirectMatrix_Driver_FailsOnAbsent` (each passes only if the driver failed the fixture row for the stated reason).
+
+**Predictions (written before any run of these tests):**
+| Test set | Prediction |
+|---|---|
+| `DirectMatrix_{reyes,zbuffer}_direct_Bxdf_{interior,exterior}` (4 rows) | RED by assertion: the volume notice (FR-021) is written only from `directFrameConsumer.cpp` (the raytrace per-hit path); `CTreeCapture::consume` (the grid capture of reyes and zbuffer) calls `noteChannelsWithoutShader` and not `noteVolumeShaders`, and `Direct_Hits_VolumeNotice` only ever ran on raytrace |
+| the other 60 matrix rows | green on arrival (the Phase 3 to 5 tests already prove the behaviours); the photon `classic` rows and the IR-017/IR-026 text rows are the ones whose first run may show something unexpected |
+| `DirectMatrix_Driver_*` (3), `Direct_PlasticVsClassic_ToleranceFile`, `Direct_DiffuseVsMatte_{reyes,zbuffer}` | green on arrival (the fixtures prove the driver, the first two files prove existing values, the third is Phase 3's closed form on the grid hiders) |
+| `Direct_PlasticVsClassic_Diffuse_{reyes,zbuffer,raytrace}`, `Parity_direct-diffuse-*` | green on arrival once T117's thresholds exist (without `thresholds.txt` they are red by assertion: no threshold, no test) |
+| `Direct_PlasticVsClassic_Full_raytrace` | green (15.45 against 20.0, T080) |
+| `Direct_PlasticVsClassic_Full_{reyes,zbuffer}` | UNKNOWN. The 15.45 is a raytrace figure; a grid hider evaluates the classic `specular()` per vertex. A figure above 20.0 stops the phase (T120) |
+
+### T117 (2026-12-16): the thresholds, and how they were measured
+
+The rule was written into `specs/042-direct-integrator/tools/measure_parity_noise.py` before its first run (and is repeated in the header of `tests/direct/parity/thresholds.txt`): threshold = max(1.0, ceil to 0.05 of (mean + 4 sigma))
+of the run-to-run noise pooled over the pair's two hiders, where the noise of a hider is the visual tests' metric (8 x 8 block averages of the 8-bit values, the largest per-channel block difference) between the same scene at the
+frame seed 4242 and at each of the seeds 4243 to 4271 (29 values per hider). The floor of 1.0 is one 8-bit level, the quantization of the display: a block average of differences of at most one level cannot exceed 1. The rule was not
+changed after seeing a figure. Method: `cpujob 042-p6-noise` (`orender -t:2`, scratch outside the repository, deleted afterwards; the `-j2` rule is satisfied as the tool renders one frame at a time).
+
+| Pair | noise mean | sigma | max | mean + 4 sigma | threshold | cross-hider metric M at matching seeds (30): seed 0 / mean / max |
+|---|---|---|---|---|---|---|
+| reyes - zbuffer | 0.5031 | 0.0738 | 0.7500 | 0.80 | 1.00 (floor) | 0.17 / 0.198 / 0.38 |
+| reyes - raytrace | 0.5057 | 0.0708 | 0.7500 | 0.79 | 1.00 (floor) | 0.19 / 0.205 / 0.36 |
+| zbuffer - raytrace | 0.4971 | 0.0715 | 0.6600 | 0.78 | 1.00 (floor) | 0.23 / 0.267 / 0.41 |
+
+M is below the threshold at every seed of every pair (largest 0.41): the three hiders agree to within 0.4 of 255 on a diffuse scene, less than their own run-to-run noise (0.5). Per-hider noise: reyes 0.5117 / 0.0730 / 0.7500,
+zbuffer 0.4945 / 0.0749 / 0.6600, raytrace 0.4997 / 0.0692 / 0.6600 (mean / sigma / max). The diffuse-only plastic comparison (`Direct_Measure_PlasticDiffuse_<hider>`, 29 seed pairs of direct and of classic, 48 x 48, 4 x 4 samples):
+metric at seed 0 against the classic image 0.3281 (reyes), 0.3281 (zbuffer), 0.4062 (raytrace); noise mean / sigma / max 0.2495 / 0.1154 / 0.5312 (reyes), 0 / 0 / 0 (zbuffer: no stochastic part with one point light), 0.2899 / 0.1255 / 0.5781
+(raytrace); each threshold the floor 1.00 (the rule gives 0.72, 0.00 and 0.79 before the floor). The raytrace figure agrees with Phase 3's T080 (0.4062).
+
+### Plastic against Surface plastic, Full (the approved tolerance 20.0), first run
+
+`Direct_PlasticVsClassic_Full_*`: reyes 15.5625, zbuffer 15.5625, raytrace 15.4531 (Phase 3's T080: 15.4531). All three are within the approved 20.0; the two grid hiders were the unknown of the prediction table and they
+agree with the raytrace figure to 0.11: the difference is the C-6 stated difference (the Phong-like highlight of the classic `specular()` against the GGX lobe), common to the three hiders. Not widened, no edit of the tolerance file.
+
+### Red run (T118), registered under `OPENRENDER_042_RED_TESTS` (cache ON for the run, OFF afterwards)
+
+Build: `cpujob 042-p6-red-build` (targets `test_plastic_vs_classic`, `test_matrix_image`, `test_closed_forms`, `test_hider_parity`; no warning). Run: `cpujob 042-p6-red-run`, 79 tests (64 matrix rows, 3 driver fixtures, 3 parity, 2 DiffuseVsMatte, 7 plastic).
+Two defects of the NEW files showed first and were fixed before the record below (not red results): every row failed in 0.01 s because a semicolon in a comment of `cells.txt` split a line in CMake's list handling (the table now
+contains no semicolon or bracket); the AreaLightSource rows and the black fixture print the ambient notice (the scenes have no `LightSource`, so the renderer binds its default ambient light, `rendererContext.cpp`, and the integrator
+says once that it skips it): the rows now state that notice. The soft-shadow band is 0.45 to 0.85 of the clear value (the measured centre ratio is 0.685 on all three hiders: the centre 4 x 4 block of the picture sees the plate's
+penumbra, not the 0.572 of the exact centre point), a band that excludes both the umbra (0) and the unshadowed value (1).
+
+**Result: 79 of 79 green on arrival, no red entry.** Against the predictions: every prediction of "green on arrival" held; **the four predicted-red rows `DirectMatrix_{reyes,zbuffer}_direct_Bxdf_{interior,exterior}` are green**:
+the notice is written for the grid hiders too (by the per-batch hook `noteVolumeShaders(*c.context, batch.attributes)` at `transportServicesImpl.cpp:61`, which I had not read: I looked only at `treeCapture.cpp`), the first `-V` run shows
+`./cell.rib (25): Integrator "direct": volume shaders do not apply to a Bxdf object's own transport` once, the image at 2.0 (1.999922). The prediction was wrong, the code is right; there is nothing to fix in T120.
+
+### T119 (2026-12-16): the approval pause
+
+The record above did not match my predictions (the four Interior/Exterior rows on reyes and zbuffer were predicted red and are green), so I stopped and reported. The coordinator's answer (2026-12-16): the miss was in the prediction, not in the code; record it and the 79-of-79 green record as written, and continue. Because every row was green on arrival, T122 below had to show that the rows can fail, with two mutants added at the coordinator's request (the volume notice, the soft-shadow band).
+
+### T120 (2026-12-16): nothing red, nothing to fix in the earlier phases' files
+
+### T121 (2026-12-16): the guard removed, the labels run
+
+The registrations of T113 to T118 are outside `OPENRENDER_042_RED_TESTS` now (`tests/direct/CMakeLists.txt`, Phase 6 block; the `Direct_Measure_PlasticDiffuse_*` entries stay under `OPENRENDER_042_COST_TESTS`, label `direct-cost`). Cache: RED OFF, COST OFF. Build `cpujob 042-p6-build` (OFF, no warning).
+
+| Run | Result |
+|---|---|
+| `-L '^direct_matrix$' -j4` | 67 of 67 (64 rows + 3 driver fixtures) |
+| `-L '^direct_parity$' -j4` | 14 of 14 (3 parity, 2 DiffuseVsMatte on the grids, 6 plastic rows, the tolerance-file test, and Phase 3's `Direct_DiffuseVsMatte_raytrace` and `Direct_PlasticMeasure_raytrace`, which already carried the label) |
+| `-L '^direct$' -j4` | 243 of 243 (244 of 244 after the clean assertion below was added) |
+| `-L '^determinism$' -j2` (`build/042-p6-det.log`, 151 s) | **179 of 179** (no matrix or parity test carries the label) |
+| `-L architecture -j4` (`build/042-p6-arch.log`) | 51 of 51 |
+| `-L '^(closures|bxdf|closuremode)$' -j4` after the mutation run | 166 of 166 |
+
+### T122 (2026-12-16): mutation evidence
+
+Each mutant was applied by a scratch script outside the repository (backup of the file kept there), built (`cpujob 042-p6-mut-<name>`, `cmake --build build -j4`), run, and reverted with a fresh mtime; `git diff --quiet -- src` was true after every revert, and after the last one the tree was rebuilt and the labels above re-run green (`build/042-p6-final-build.log`, `042-p6-final-direct`, `042-p6-final-cb`). Logs: `build/042-p6-mut-<name>-{build,run}.log`.
+Harness gap (mine, found and fixed): the first run of mutant (c) was invalid. `shutil.copy2` preserved the backup's old mtime on revert, so `make` did not rebuild the reverted file and the run saw the previous mutant (M3). The helper now touches the file on revert; mutant (c) was redone from a verified-clean tree (`git diff --quiet`, `touch`).
+
+| Mutant | Where | Failed (of the tests run) | Notes |
+|---|---|---|---|
+| M1 one grid hider path renders black, no diagnostic | `visibilitySamples.cpp`: the film lambda of the deferred resolve writes zeros (it serves reyes AND zbuffer: the two share the resolve) | 21 of 80 (`^(DirectMatrix_|Parity_direct-diffuse|Direct_DiffuseVsMatte|Direct_PlasticVsClassic)`): all 12 reyes/zbuffer `direct_Bxdf` rows (base, arealight, atmosphere, interior, exterior, emissive), the 3 `Parity_direct-diffuse-*` (through the lit guard of `run_parity.cmake`: reyes-zbuffer would otherwise agree on two black images), `Direct_DiffuseVsMatte_{reyes,zbuffer}`, `Direct_PlasticVsClassic_{Diffuse,Full}_{reyes,zbuffer}` | the raytrace rows survive: its cells do not use this lambda. A black raytrace per-hit write (`directFrameConsumer.cpp`, scale 0) is killed by 7 of 244 `-L '^direct$'` (`Direct_Hits_{CameraHitsHits,SecondaryHit,PointHit,CellFallbackHit}_raytrace`, `D20_DeferredEqualsInline_raytrace`, `D20_WoNotLensRay`, `Direct_Atmosphere_hits`) and by NO matrix row (the matrix runs raytrace at the default `cells`): the raytrace matrix rows are killed by the pi, volume-notice and occlusion mutants below |
+| M2 `direct` runs on photon | `rendererTransport.cpp`: `if (false && !verdict.accepted)` | 8 of 25 (`DirectMatrix_photon|Direct_PairRefused|Registry_`): `DirectMatrix_photon_direct_{Bxdf,Surface}`, `Direct_PairRefused_photon`, `Registry_PairRefusal_{reyes,zbuffer,raytrace,photon}`, `Registry_ClassicPairs` | |
+| M3 the pi of FR-012 dropped | `directIntegrator.cpp`: `kPi = 1.0f` (shared by every hider) | 21 of 80: `DirectMatrix_{reyes,zbuffer,raytrace}_direct_Bxdf` and `_atmosphere`, `_interior`, `_exterior` (12), `Direct_DiffuseVsMatte_{reyes,zbuffer,raytrace}`, `Direct_PlasticVsClassic_{Diffuse,Full}_{reyes,zbuffer,raytrace}` | **the three `Parity_direct-diffuse-*` SURVIVE, as they must**: the pi is shared by every hider, so a hider-agreement test cannot see it; the closed-form tests do |
+| M3b a hider-specific scale (1/pi) | `visibilitySamples.cpp`: the film lambda scales the staged colour by 0.3183 (reyes and zbuffer only) | 18 of 80: the 10 reyes/zbuffer `direct_Bxdf` rows (base, atmosphere, interior, exterior, emissive), `Parity_direct-diffuse-reyes-raytrace`, `Parity_direct-diffuse-zbuffer-raytrace`, `Direct_DiffuseVsMatte_{reyes,zbuffer}`, `Direct_PlasticVsClassic_{Diffuse,Full}_{reyes,zbuffer}` | survivors, as expected: `Parity_direct-diffuse-reyes-zbuffer` (both hiders scaled alike) and the arealight rows (a ratio of two images) |
+| M4 GGX alpha squared | `builtinBxdfs.cpp`: `plasticBuild` passes `roughness * roughness` | **SURVIVES the Phase 6 tests** (75 of 75 of `Direct_PlasticVsClassic|Bxdf_Plastic|DirectMatrix_`) | the Full metric of the mutant is 5.50 (reyes), 5.47 (zbuffer), 5.48 (raytrace) against 15.56, 15.56, 15.45 for the true code: a sharper highlight is CLOSER to the classic `specular()` (Phong-like), so a tolerance of 20.0 on a block average cannot tell the two alpha mappings apart, in either direction. As the coordinator's instruction says, **20.0 is not tightened and nothing was edited**. The mutant is killed by the closure and Bxdf tests (6 of 164 of `-L '^(closures|bxdf)$'`: `Bxdf_Tree_plastic`, `Bxdf_ColorSamples`, `NetworkBxdf_PerPointTrees_{slo,rslo}`, `NetworkBxdf_NoReferenceTreesUnchanged`, `NetworkBxdf_ColorSamplesLiteralOnly`). Finding: `Direct_PlasticVsClassic_Full_*` guards against gross errors (the diffuse part, a missing lobe, a wrong scale), not the alpha convention |
+| (a) M3 of Phase 4: classic + Bxdf takes the consumer row with no consumer | `closureStep.cpp`: `if (false) {` in place of `if (bxdfConsumer == nullptr) {` | 21 of 243 (`-L '^direct$'`): by SEGFAULT 14 (`Cell_Classic_{Bxdf,Emissive}_Substitute_*` (6), `Direct_MixedSurfaceBxdf_*` (3), `Plan_Classic_Rows`, `Bxdf_Emissive_ClassicSubstitute`, `Direct_SampleScope_Unavailable`, `D20_HookClassicInert`), by the driver's assertion "orender exited Segmentation fault, the row states 0" the 6 `DirectMatrix_*_classic_Bxdf{,_emissive}` rows (and two driver fixtures whose reason text is the substitute path) | **a clean (non-crash) assertion was added:** `Plan_Classic_BxdfNoConsumer` (`test_plan_rows.cpp`, section `BxdfNoConsumer`): the plan of a Bxdf with no consumer anywhere builds no trees, delivers nothing, names no bxdf, keeps a non-null surface (the substitute) and says IR-026 once. Under the mutant it fails with 6 checks (`!p.plan.buildTrees`, `!p.plan.deliver`, `p.plan.bxdf == nullptr`, `p.surface != nullptr`, the IR-026 text count 0 != 1, total 0 != 1) and exits normally: an assertion, not a signal. It passes on the true tree |
+| (b) the attribute leaks its scope | `rendererContext.cpp`: the `attributeEnd()` macro copies the block's `surfaceFallback` onto the restored attributes | 4 of 244: `Fallback_AttributeWins_{raytrace,reyes,zbuffer}` and `Fallback_Token_Scope` | two earlier attempts were EQUIVALENT mutants, not surviving tests: skipping `surfaceFallback = other->surfaceFallback` in `CAttributes::restore` (244 of 244: `AttributeEnd` pops a stack of copies and never calls `restore`, that is the resource-restore path) and writing the attribute into `currentOptions` as well (only `Fallback_Token_RoundTrip` failed: the frame reads the option at frame begin, so a later write is unobservable) |
+| (c) the secondary hit's film write scaled | `directFrameConsumer.cpp`: x1.001 when `rayType != Camera` (above the 1.333e-4 bound of the phase 3 rows) | 1 of 244: `Direct_Hits_SecondaryHit_raytrace` | |
+| M5 the volume notice suppressed | `transportServicesImpl.cpp:61` (`noteVolumeShaders` in `openSamplePoints`, which every camera hider's deferred path calls) | 7 of 244: `DirectMatrix_{reyes,zbuffer,raytrace}_direct_Bxdf_{interior,exterior}` (6) and `Direct_Hits_VolumeNotice_raytrace` | the raytrace rows fail too: the raytrace cells also reach the notice through this call (not only through `directFrameConsumer.cpp:112` as I had supposed) |
+| M6 occlusion never blocks | `trace.cpp`: `CHider::occluded` returns false | 9 of 244: `DirectMatrix_{reyes,zbuffer,raytrace}_direct_Bxdf_arealight`, `Direct_BoundQuadShadowRule_{reyes,zbuffer,raytrace}`, `Direct_SelfShadowingLight_{reyes,zbuffer,raytrace}` | the ratio of the shadowed to the clear centre is 1.0, above the 0.85 of the band (the band excludes the umbra too: an always-blocked probe gives ratio 0) |
+
+Every mutant but M4 was killed; M4's survival is recorded as a finding (the Phase 3 decision to approve 20.0 stands).
+
+### Converge notes of Phase 6 (the deviations from `contracts/tests.md` section 2 and `tasks.md` T113 to T117, for the converge stage to reconcile)
+
+1. **Expectation vocabulary.** `contracts/tests.md` section 2's sample table lists `image:equal-classic`, `image:lit`, `image:substitute`, `image:default-surface`, `image:ir017`, `image:ir018`, `refuse:<code> nofile`, `warn:`/`error:`/`notice:`, `exit:<n>`. What `tests/direct/matrix/run_cell.cmake` implements: those, except (2) and (3), plus `image:as-plain`, `image:lit-soft-shadow`, `image:atmosphere`, `file:<name>`, `centre:`, `tol:`, `shadow:` (see its header, the single description of the table).
+2. **`image:ir018` has no matrix row.** IR-018 (closures with no consumer) needs a closure-capable Surface and `orender` can load none (precedence IR-026 > IR-017 > IR-018: a shipped Surface under `both` or `closures` is IR-017). Its cell is `Cell_Classic_Surface_Closures_<hider>` (Phase 4, the 035 test backend). `image:ir017` is therefore the same property as `image:as-plain` plus the stated warnings, and the `closuremode` rows under classic are IR-017 rows.
+3. **`refuse:CODE_LIMIT` is checked as the refusal text.** `orender` prints `Hider "<h>" cannot run integrator "<i>": ...; the frame is not rendered` without the code and exits 255; the row checks the text once, the exit status, and no display or map file. `CODE_LIMIT` itself is checked only in process (`Direct_PairRefused_*`).
+4. **`exit:-1` is 255** (the driver maps a negative value to `256 + n`); a row that states a warning, a notice or an error must state its exit.
+5. **IR-026's warning does not contain the word "substitute"** (the sample regex of the contract does): the rows state `Bxdf "<name>" is bound and no closure consumer is installed`.
+6. **A scene with no `LightSource` statement gets the default ambient light** (`rendererContext.cpp`, `defaultlight`), which `direct` skips with one notice (`Integrator "direct" skips ambient lights`, a warning, exit 0): the AreaLightSource rows state it. The contract text of FR-022 does not mention it.
+7. **FR-021's notice** (`Integrator "direct": volume shaders do not apply to a Bxdf object's own transport`) is written through `noteVolumeShaders` at `transportServicesImpl.cpp:61` for all three camera hiders (cells and grids), and at `directFrameConsumer.cpp:112` for the per-hit path; `contracts/estimator-and-cells.md` should say once per frame per path, not "per Bxdf object".
+8. **The soft-shadow property** (FR-022): the ratio of the centre block with the flagged plate to the same scene without it lies in 0.45 to 0.85 (measured 0.685 on all three hiders); the exact centre point's closed form (0.572) is not the block's.
+9. **The thresholds file.** `tests/direct/parity/thresholds.txt`: rows `<key> <mean> <sigma> <max> <threshold>`, rule `max(1.0, ceil_0.05(mean + 4 sigma))` over the pooled noise of the pair's two hiders (29 seed pairs each), written before the measurement; the floor of 1.0 is one 8-bit level. It holds the `Parity_direct-diffuse-*` rows and the diffuse-only `PlasticDiffuse-<hider>` rows (the T117 text lists the second group as "measured" only). `Direct_PlasticVsClassic_Full_*` reads `plastic_full_tolerance.txt` (20.0), never `thresholds.txt`.
+10. **`Direct_DiffuseVsMatte_{reyes,zbuffer}`** are the existing `test_closed_forms DiffuseVsMatte <hider>` section (the Phase 3 test was hider-generic already); they carry the label `direct_parity`, as Phase 3's raytrace row does.
+11. **Added beyond the task list:** `Plan_Classic_BxdfNoConsumer` (T122 extra (a)), `DirectMatrix_Driver_FailsOnAbsent` (the stated diagnostic that never prints; T114 names two fixtures), the Phase 6 scenes `tests/direct/matrix/*.rib` and `tests/direct/parity/direct-diffuse-*.rib` and their generator tables, `specs/042-direct-integrator/tools/measure_parity_noise.py`.
+12. **Findings, no action taken:** (i) the GGX alpha-squared mutant survives the plastic comparisons (M4 above); (ii) a hider-agreement test cannot see a pi shared by every hider (M3 above): the closed-form rows are what pins it; (iii) a black raytrace per-hit write is invisible to the matrix at the default `cameraHits` (`cells`).
+
+### T123 (2026-12-16): oracle and architecture
+
+`rm -f build/042-oracle-check.resume`, `cpujob 042-p6-oracle python3 -I specs/042-direct-integrator/tools/oracle.py --check base --case A --jobs 2 --resume build/042-oracle-check.resume` (`build/042-p6-oracle.log`, 273 s, run on the tree after the last mutant was reverted and rebuilt): **checked 1144 renders (1144 scenes) against base: 0 differing**. `-L architecture` (`cpujob 042-p6-arch`): 51 of 51. No file under `src/` differs from the Phase 5 commit (`git diff --cached --stat -- src` is empty).
+
+### Phase 6 files
+
+New: `tests/direct/matrix/{cells.txt, run_cell.cmake, test_driver_fixture.cmake, image_check.cpp}` and 13 scenes; `tests/direct/parity/{run_parity.cmake, thresholds.txt}` and 3 scenes; `tests/direct/{phase6Support.h, test_plastic_vs_classic.cpp}`; `specs/042-direct-integrator/tools/measure_parity_noise.py`. Edited (this spec's own files): `tests/direct/CMakeLists.txt`, `tests/direct/test_plan_rows.cpp` (the new section), `specs/042-direct-integrator/tools/gen_scenes.py`, `specs/042-direct-integrator/tasks.md` (T113 to T123 ticked), this file.

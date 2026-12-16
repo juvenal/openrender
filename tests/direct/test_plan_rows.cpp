@@ -150,6 +150,31 @@ namespace {
         });
     }
 
+    // Phase 6 (T122 extra (a)): the classic row for a Bxdf with no consumer, asserted on the plan alone, so a mutant that takes the consumer row with no consumer fails here by an
+    // assertion and not by the crash its null consumer causes later (the Phase 4 mutation M3 was caught only by SEGFAULT): no trees built, nothing delivered, no consumer in the plan,
+    // the substitute surface chosen, IR-026 said once
+    void sectionBxdfNoConsumer() {
+        inShading(kBxdfScene, [](CShadingContext &ctx) {
+            lighttest::CaptureSink sink;
+            ClosureFrame frame(ClosureMode::Unset);
+            IClosureConsumer *const ownConsumer = ctx.ownClosureConsumer();
+            IClosureConsumer *const defaultConsumer = CShadingContext::defaultClosureConsumer();
+            ctx.setClosureConsumer(nullptr);
+            CShadingContext::setDefaultClosureConsumer(nullptr);
+            DR_CHECK(ctx.closureConsumer() == nullptr || ctx.closureConsumer() == CShadingContext::frameClosureConsumer()); // the case under test: no consumer of the context or the process
+            const Planned p = planWith(ctx, frame, ClosureFrame::Transport::Classic, SurfaceFallback::Emission, ClosureMode::Unset, false);
+            CShadingContext::setDefaultClosureConsumer(defaultConsumer);
+            ctx.setClosureConsumer(ownConsumer);
+            DR_CHECK(!p.plan.buildTrees);
+            DR_CHECK(!p.plan.deliver);
+            DR_CHECK(p.plan.consumer == nullptr);
+            DR_CHECK(p.plan.bxdf == nullptr);
+            DR_CHECK(p.surface != nullptr); // the substitute surface, which runs on the colour path
+            DR_CHECK_INT(sink.countContaining("Bxdf \"diffuse\" is bound and no closure consumer is installed"), 1);
+            DR_CHECK_INT(sink.total(), 1);
+        });
+    }
+
     void sectionClassicRows() {
         inShading(kSurfaceScene, [](CShadingContext &ctx) {
             lighttest::CaptureSink sink;
@@ -189,12 +214,16 @@ int main(int argc, char **argv) {
         sectionSurfaceError();
     else if (which == "BxdfConsumer")
         sectionBxdfConsumer();
+    else if (which == "BxdfNoConsumer") {
+        sectionBxdfNoConsumer();
+        return DR_RESULT("Plan_Classic_BxdfNoConsumer");
+    }
     else if (which == "ClassicRows") {
         sectionClassicRows();
         return DR_RESULT("Plan_Classic_Rows");
     }
     else {
-        std::printf("usage: test_plan_rows <NoSurface|SurfaceEmission|SurfaceHybrid|SurfaceError|BxdfConsumer|ClassicRows>\n");
+        std::printf("usage: test_plan_rows <NoSurface|SurfaceEmission|SurfaceHybrid|SurfaceError|BxdfConsumer|BxdfNoConsumer|ClassicRows>\n");
         return 2;
     }
     return DR_RESULT(("Plan_Direct_" + which).c_str());

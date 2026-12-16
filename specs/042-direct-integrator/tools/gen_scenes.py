@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 SCENE_DIR = os.path.join(ROOT, "tests", "direct", "scenes")
 COST_DIR = os.path.join(ROOT, "tests", "direct", "cost")
+MATRIX_DIR = os.path.join(ROOT, "tests", "direct", "matrix")
+PARITY_DIR = os.path.join(ROOT, "tests", "direct", "parity")
 SPEC_PATH = "specs/042-direct-integrator/tools/gen_scenes.py"
 
 # The three camera hiders of the spec's matrix, by the name a Hider statement takes (photon is never a parity subject).
@@ -639,6 +641,128 @@ COST_SCENES = {
 }
 
 
+# ---- Phase 6 (US2 and US5): the matrix scenes and the parity scenes ----------------------------------------------------------
+# A matrix scene (tests/direct/matrix/*.rib) is a BODY: the camera, the classic lights and WorldBegin ... WorldEnd, with no Hider, Integrator, Display or Option
+# line. tests/direct/matrix/run_cell.cmake wraps it in a complete frame (a float rgb display of 16 x 16 pixels, 4 x 4 samples, the row's hider, integrator and
+# extension options), so the one body is the classic, the direct and the reference scene of a row. Geometry and values are the Phase 3 ones: a receiver plane at
+# z = 1, window +-0.05, a point light on the axis at z = -1, so a diffuse Kd 0.8 plane reads 0.8 * 10 / 4 = 2.0 at the centre.
+PHOTON_MAP = "matrix-photon.gpm"
+
+
+def photon_attribute():
+    return 'Attribute "photon" "string globalmap" ["%s"]\n' % PHOTON_MAP
+
+
+def m_surface(photon=False):
+    name = "matrix-surface-photon" if photon else "matrix-surface"
+    world = (photon_attribute() if photon else "") + surface_plane()
+    return scene_text(name, "DirectMatrix base cells: Surface matte (Kd 0.8, Ka 0) under a point light of intensity 10 at height 2%s" % (", with a photon map" if photon else ""),
+                      camera(integrator=None), lamp("pointlight", "p0", params=point_params()), world)
+
+
+def m_bxdf(photon=False):
+    name = "matrix-bxdf-photon" if photon else "matrix-bxdf"
+    world = (photon_attribute() if photon else "") + bxdf_plane()
+    return scene_text(name, "DirectMatrix base cells: Bxdf diffuse (Kd 0.8) under a point light of intensity 10 at height 2 (centre value 2.0)%s" % (", with a photon map" if photon else ""),
+                      camera(integrator=None), lamp("pointlight", "p0", params=point_params()), world)
+
+
+def m_black():
+    return scene_text("matrix-fixture-black", "DirectMatrix_Driver_FailsOnBlack: a Bxdf plane with no light, so every pixel is black",
+                      camera(integrator=None), "", bxdf_plane())
+
+
+def m_three():
+    return fb_three("matrix-surface-three", "DirectMatrix fallback and closuremode rows: Surface matte (plane, left sphere) and Surface plastic (right sphere), one point light",
+                    ['Surface "matte" "float Kd" [0.8]', 'Surface "matte" "float Kd" [0.8]', 'Surface "plastic"'])
+
+
+def m_arealight(shadowed):
+    """A bound 2 x 2 quad light at height 2 over the plane, window +-1; the shadowed scene has a flagged plate 0.5 above the plane (half size 0.15, never seen by the camera):
+    the plate hides the emitter coordinates |e| < 0.6 from the plane's centre, so the centre reads 0.572 of the unshadowed value (the closed form of quadPlaneOccluded): a
+    penumbra, not an umbra."""
+    name = "matrix-bxdf-arealight" if shadowed else "matrix-bxdf-arealight-clear"
+    world = bound_quad_light(handle=1, intensity=10.0) + (occluder(True, z=0.5, half=0.15) if shadowed else "") + bxdf_plane()
+    return scene_text(name, "DirectMatrix AreaLightSource rows: a bound quad light over a Bxdf plane%s" % (" with a flagged plate (soft shadow)" if shadowed else ", no plate (the reference)"),
+                      camera(1.0, integrator=None), "", world)
+
+
+def m_fog(flat):
+    if flat:
+        return scene_text("matrix-bxdf-fog-flat", "DirectMatrix Atmosphere rows: the reference, Surface constant of the lit colour (2.0) under the same fog",
+                          camera(0.005, integrator=None) + fog(), "", surface_plane(surface='"constant"', colour=(2.0, 2.0, 2.0)))
+    return scene_text("matrix-bxdf-fog", "DirectMatrix Atmosphere rows: the lit Bxdf plane under a fog (window +-0.005)", camera(0.005, integrator=None) + fog(),
+                      lamp("pointlight", "p0", params=point_params()), bxdf_plane())
+
+
+def m_volume(kind):
+    extra = '%s "fog" "float distance" [1.0]\n' % kind
+    return scene_text("matrix-bxdf-" + kind.lower(), "DirectMatrix %s rows: the lit Bxdf plane with an %s shader bound on it (one notice, the same image)" % (kind, kind),
+                      camera(integrator=None), lamp("pointlight", "p0", params=point_params()), bxdf_plane(extra=extra))
+
+
+def m_emissive():
+    return scene_text("matrix-emissive", "DirectMatrix emissive rows: Bxdf emissive (emittance 0.5) with a point light that the emissive lobe ignores (centre value 0.5)",
+                      camera(integrator=None), lamp("pointlight", "p0", params=point_params()), bxdf_plane(bxdf="emissive", params='"color emittance" [0.5 0.5 0.5]'))
+
+
+MATRIX_SCENES = {
+    "surface.rib": lambda: m_surface(),
+    "bxdf.rib": lambda: m_bxdf(),
+    "surface-photon.rib": lambda: m_surface(photon=True),
+    "bxdf-photon.rib": lambda: m_bxdf(photon=True),
+    "fixture-black.rib": m_black,
+    "surface-three.rib": m_three,
+    "bxdf-arealight.rib": lambda: m_arealight(True),
+    "bxdf-arealight-clear.rib": lambda: m_arealight(False),
+    "bxdf-fog.rib": lambda: m_fog(False),
+    "bxdf-fog-flat.rib": lambda: m_fog(True),
+    "bxdf-interior.rib": lambda: m_volume("Interior"),
+    "bxdf-exterior.rib": lambda: m_volume("Exterior"),
+    "emissive.rib": m_emissive,
+}
+
+
+# The parity scenes (SC-005): one complete 8-bit frame per camera hider, the same body, only the Hider line differs. A perspective view of a wall (z = 3) and a floor
+# (y = -1.5) that fill the frame (no silhouette but a sphere's), a Bxdf diffuse sphere between them, one classic point light and one bound quad light behind the camera;
+# the sphere carries transmission visibility so the bound light casts its soft shadow. Pixel values lie between about 0.1 and 0.6.
+PARITY_SEED = 4242
+
+
+def parity_scene(hider, seed=PARITY_SEED):
+    name = "direct-diffuse-" + hider
+    text = header(name, "Parity_direct-diffuse-*: a diffuse scene (wall, floor, sphere) under a point light and a bound quad light, Hider %s, Integrator direct" % hider)
+    text += 'FrameBegin 1\nDisplay "%s.tif" "file" "rgb"\nFormat 64 64 1\nPixelSamples 4 4\nPixelFilter "box" 1 1\n' % name
+    text += 'Option "sampling" "int seed" [%d]\n' % seed
+    text += 'Hider "%s"\nIntegrator "direct"\n' % hider
+    text += 'Projection "perspective" "fov" [50]\n'
+    text += lamp("pointlight", "p0", position=(1.5, 1.0, -1.0), params='"float intensity" [6]')
+    text += "WorldBegin\n"
+    world = bound_quad_light(handle=1, intensity=1.2, corners=((-1, 0, -1), (1, 0, -1), (1, 2, -1), (-1, 2, -1)))
+    world += ("AttributeBegin\n"
+              "  Color [0.8 0.7 0.6]\n"
+              '  Bxdf "diffuse" "float Kd" [0.8]\n'
+              '  Polygon "P" [-8 6 3  8 6 3  8 -6 3  -8 -6 3]\n'
+              "AttributeEnd\n")
+    world += ("AttributeBegin\n"
+              "  Color [0.6 0.7 0.8]\n"
+              '  Bxdf "diffuse" "float Kd" [0.8]\n'
+              '  Polygon "P" [-8 -1.5 -2  8 -1.5 -2  8 -1.5 3  -8 -1.5 3]\n'
+              "AttributeEnd\n")
+    world += ("AttributeBegin\n"
+              "  Color [0.9 0.5 0.4]\n"
+              '  Attribute "visibility" "int transmission" [1]\n'
+              '  Bxdf "diffuse" "float Kd" [0.8]\n'
+              "  Translate 0.3 -0.7 1.8\n"
+              "  Sphere 0.7 -0.7 0.7 360\n"
+              "AttributeEnd\n")
+    text += indent(world) + "WorldEnd\nFrameEnd\n"
+    return text
+
+
+PARITY_SCENES = {"direct-diffuse-%s.rib" % h: (lambda h=h: parity_scene(h)) for h in HIDERS}
+
+
 # ---- the tool ----------------------------------------------------------------------------------------------------------------
 
 def write_table(directory, table):
@@ -648,19 +772,26 @@ def write_table(directory, table):
             f.write(make())
 
 
-def write_all(directory, cost_directory=None):
+def write_all(directory, cost_directory=None, matrix_directory=None, parity_directory=None):
     write_table(directory, SCENES)
     if cost_directory is not None:
         write_table(cost_directory, COST_SCENES)
+    if matrix_directory is not None:
+        write_table(matrix_directory, MATRIX_SCENES)
+    if parity_directory is not None:
+        write_table(parity_directory, PARITY_SCENES)
 
 
 def check():
     scratch = tempfile.mkdtemp(prefix="042-gen-scenes-")
     try:
         scratch_cost = os.path.join(scratch, "cost")
-        write_all(scratch, scratch_cost)
+        scratch_matrix = os.path.join(scratch, "matrix")
+        scratch_parity = os.path.join(scratch, "parity")
+        write_all(scratch, scratch_cost, scratch_matrix, scratch_parity)
         bad = 0
-        for table, committed_dir, generated_dir in ((SCENES, SCENE_DIR, scratch), (COST_SCENES, COST_DIR, scratch_cost)):
+        for table, committed_dir, generated_dir in ((SCENES, SCENE_DIR, scratch), (COST_SCENES, COST_DIR, scratch_cost), (MATRIX_SCENES, MATRIX_DIR, scratch_matrix),
+                                                    (PARITY_SCENES, PARITY_DIR, scratch_parity)):
             for name in sorted(table):
                 committed = os.path.join(committed_dir, name)
                 if not os.path.exists(committed):
@@ -676,7 +807,7 @@ def check():
                 if n not in table:
                     print("NOT IN THE TABLE: %s" % n)
                     bad += 1
-        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES) + len(COST_SCENES), bad))
+        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES) + len(COST_SCENES) + len(MATRIX_SCENES) + len(PARITY_SCENES), bad))
         return 1 if bad else 0
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -688,12 +819,13 @@ def main():
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list:
-        print("\n".join(sorted(SCENES) + sorted("cost/" + n for n in COST_SCENES)))
+        print("\n".join(sorted(SCENES) + sorted("cost/" + n for n in COST_SCENES) + sorted("matrix/" + n for n in MATRIX_SCENES) + sorted("parity/" + n for n in PARITY_SCENES)))
         return 0
     if args.check:
         return check()
-    write_all(SCENE_DIR, COST_DIR)
-    print("gen_scenes.py: wrote %d scene(s) to %s and %d to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT), len(COST_SCENES), os.path.relpath(COST_DIR, ROOT)))
+    write_all(SCENE_DIR, COST_DIR, MATRIX_DIR, PARITY_DIR)
+    print("gen_scenes.py: wrote %d scene(s) to %s, %d to %s, %d to %s and %d to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT), len(COST_SCENES), os.path.relpath(COST_DIR, ROOT),
+                                                                                  len(MATRIX_SCENES), os.path.relpath(MATRIX_DIR, ROOT), len(PARITY_SCENES), os.path.relpath(PARITY_DIR, ROOT)))
     return 0
 
 
