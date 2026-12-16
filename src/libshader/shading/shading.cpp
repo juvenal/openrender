@@ -1297,8 +1297,10 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         // Spec 035, the closure surface step. The inline fast test: when neither the attribute nor the scene mode says anything the code below
         // runs as it always did, with no call; otherwise planSurfaceStep() decides the plan (and ORs the geometry a consumer needs into
         // usedParameters, only when it builds trees). A governing Bxdf is the third term: it replaces the surface that runs (IR-026) or runs none.
+        // Spec 042: the fourth term is a frame the direct integrator renders (the transport), whose plan applies `surfacefallback` to a Surface with no mode set.
         if (currentAttributes->closureMode != EClosureMode::Unset || (closureFrameObject != nullptr && closureFrameObject->sceneMode() != openrender::shading::ClosureMode::Unset) ||
-            currentAttributes->governingMaterial() == EMaterialBinding::Bxdf)
+            currentAttributes->governingMaterial() == EMaterialBinding::Bxdf ||
+            (closureFrameObject != nullptr && closureFrameObject->transport() == openrender::shading::ClosureFrame::Transport::Direct))
             plan = openrender::shading::planSurfaceStep(*this, *currentAttributes, surface, g, usedParameters);
 
         // Prepare the used parameters by the shaders

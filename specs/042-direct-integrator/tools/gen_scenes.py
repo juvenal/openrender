@@ -361,6 +361,123 @@ def plastic_scene(name, direct, ks):
                       lamp("pointlight", "p0", position=(-2.0, 2.0, -1.0), params='"float intensity" [40]') + 'Illuminate "p0" 1\n', world)
 
 
+# Phase 4 (the fallback and the cell rules). The in-process scenes below carry no Integrator, Hider or Option "shade" line: the test that reads one prepends what it
+# needs (`Integrator "direct"` for the direct render, nothing for the classic one), so the same file is the classic and the direct scene. A complete frame for
+# orender (the exit-status test) carries its own. Geometry: three objects in a window of +-FB_WINDOW, each a different material in the tests that need to tell them
+# apart: a background plane at z = 3, a sphere at (-0.6, 0, 1.5) and a sphere at (0.6, 0, 1.5), radius 0.6.
+FB_WINDOW = 1.5
+
+
+def fb_object(material, geometry, colour=(0.8, 0.8, 0.8), opacity=None, scope=""):
+    """One object in its own attribute block; `material` is a full statement ('Surface "matte"', 'Bxdf "diffuse"') or "" for none, `scope` extra attribute lines."""
+    body = "  Color [%s]\n" % vec(*colour)
+    if opacity is not None:
+        body += "  Opacity [%s]\n" % vec(opacity, opacity, opacity)
+    if scope:
+        body += indent(scope)
+    if material:
+        body += "  %s\n" % material
+    return "AttributeBegin\n" + body + indent(geometry) + "AttributeEnd\n"
+
+
+def fb_plane(z, x0=-4.0, x1=4.0, y0=-4.0, y1=4.0):
+    return 'Polygon "P" [%s]\n' % "  ".join(vec(*q) for q in ((x0, y1, z), (x1, y1, z), (x1, y0, z), (x0, y0, z)))
+
+
+def fb_sphere(x, y, z, r):
+    return "Translate %s\nSphere %s %s %s 360\n" % (vec(x, y, z), number(r), number(-r), number(r))
+
+
+def fb_light():
+    return lamp("pointlight", "p0", position=(0.5, 0.5, -2.0), params=point_params(12.0))
+
+
+def s_fb_mix():
+    """Fallback_Emission_ByteIdentical and the Hybrid, NoEffect and closuremode rows: a Surface-only scene that can fail. A lit matte plane, a plastic sphere, a half
+    opaque matte quad in front of both, a bound quad light (stochastic draws, in case direct moves the sample stream), a point light and a fog atmosphere."""
+    world = bound_quad_light(handle=1, intensity=6.0, corners=((-1, -2, -1), (1, -2, -1), (1, 0, -1), (-1, 0, -1)))
+    world += fb_object('Surface "matte" "float Kd" [0.8]', fb_plane(3.0), colour=(0.4, 0.6, 0.9))
+    world += fb_object('Surface "plastic"', fb_sphere(-0.5, 0.0, 1.5, 0.8), colour=(0.9, 0.5, 0.3))
+    world += fb_object('Surface "matte" "float Kd" [0.8]', fb_plane(1.0, 0.1, 1.4, -1.0, 1.0), colour=(0.8, 0.8, 0.2), opacity=0.5)
+    return scene_text("dr-fb-mix", "Fallback_Emission_ByteIdentical: Surface-only objects (matte, plastic, half opaque matte), a point light, a bound quad light and a fog",
+                      camera(FB_WINDOW, integrator=None) + fog(), fb_light(), world)
+
+
+def fb_three(name, description, materials, extra_cam="", scopes=("", "", ""), world_prefix=""):
+    """The three-object scene: plane, left sphere, right sphere with the given material statements ("" = none, so the world's default surface governs)."""
+    world = world_prefix
+    world += fb_object(materials[0], fb_plane(3.0), colour=(0.4, 0.6, 0.9), scope=scopes[0])
+    world += fb_object(materials[1], fb_sphere(-0.6, 0.0, 1.5, 0.6), colour=(0.9, 0.5, 0.3), scope=scopes[1])
+    world += fb_object(materials[2], fb_sphere(0.6, 0.0, 1.5, 0.6), colour=(0.3, 0.8, 0.5), scope=scopes[2])
+    return scene_text(name, description, camera(FB_WINDOW, integrator=None) + extra_cam, fb_light(), world)
+
+
+def s_fb_error():
+    return fb_three("dr-fb-error", "Fallback_Error_Diagnostic: the plane and the left sphere are matte, the right sphere is plastic (two shader names: two errors a frame)",
+                    ['Surface "matte" "float Kd" [0.8]', 'Surface "matte" "float Kd" [0.8]', 'Surface "plastic"'])
+
+
+def s_fb_error_ref():
+    return fb_three("dr-fb-error-nosurface", "Fallback_Error_Diagnostic reference: dr-fb-error with no Surface statement (the world's default surface governs each object)", ["", "", ""])
+
+
+def frame_for_orender(name, text, integrator, option):
+    """`text` (an in-process scene) as a complete frame for orender: an 8-bit rgba display of the same name, the raytrace hider, 4 x 4 samples."""
+    head = header(name, "Fallback_Error_Diagnostic: orender's exit status and image (the frame is rendered with the default surface, not refused)")
+    body = text.split("\n", 2)[2]  # drop the scene's own two comment lines
+    frame = ('FrameBegin 1\nDisplay "dr-fb-error.tif" "file" "rgba"\nFormat 16 16 1\nPixelSamples 4 4\nPixelFilter "box" 1 1\n'
+             'Hider "raytrace"\n')
+    if integrator:
+        frame += 'Integrator "%s"\n' % integrator
+    if option:
+        frame += 'Option "shade" "string surfacefallback" ["%s"]\n' % option
+    return head + frame + body + "FrameEnd\n"
+
+
+def s_fb_attr(option, scoped):
+    """AttributeWins: Option surfacefallback `option`; one matte sphere inside a block that sets the attribute to `scoped`, a plastic sphere and a constant plane outside it.
+    The three shaders have three names, so the errors say which objects the attribute reached: the attribute wins inside its block and is gone after AttributeEnd."""
+    name = "dr-fb-attr-%s" % option
+    world = fb_object('Surface "matte" "float Kd" [0.8]', fb_sphere(-0.6, 0.0, 1.5, 0.6), colour=(0.9, 0.5, 0.3),
+                      scope='Attribute "shade" "string surfacefallback" ["%s"]' % scoped)
+    world += fb_object('Surface "plastic"', fb_sphere(0.6, 0.0, 1.5, 0.6), colour=(0.3, 0.8, 0.5))
+    world += fb_object('Surface "constant"', fb_plane(3.0), colour=(0.4, 0.6, 0.9))
+    return scene_text(name, "Fallback_AttributeWins: Option surfacefallback %s, an attribute block with %s around the matte sphere, plastic and constant outside it" % (option, scoped),
+                      camera(FB_WINDOW, integrator=None) + 'Option "shade" "string surfacefallback" ["%s"]\n' % option, fb_light(), world)
+
+
+def s_fb_mixed(kind):
+    """Direct_MixedSurfaceBxdf: a Bxdf plane at z = 3 and a Surface matte sphere in front of it, a delta point light at (0, 0, -1) (no draws, so an object's ordinal cannot
+    move anything). `kind` is both, plane (the Bxdf plane alone) or sphere (the Surface sphere alone). The window is +-WINDOW (0.05), the closed-form window of Phase 3, where
+    the plane's value varies by 1e-4 (a window of +-1 gave 8.6e-5 against the 7.5e-5 bound on a first run: the pixel footprint against the closed form's own sub-grid), and the
+    sphere's radius is 0.03, so on the 8 x 8 grid its centre 12 pixels are fully covered."""
+    name = "dr-fb-mixed" + ("" if kind == "both" else "-" + kind)
+    world = ""
+    if kind in ("both", "plane"):
+        world += fb_object('Bxdf "diffuse" "float Kd" [0.8]', fb_plane(3.0), colour=(1.0, 1.0, 1.0))
+    if kind in ("both", "sphere"):
+        world += fb_object('Surface "matte" "float Kd" [0.8] "float Ka" [0]', fb_sphere(0.0, 0.0, 1.5, 0.03), colour=(1.0, 0.7, 0.4))
+    return scene_text(name, "Direct_MixedSurfaceBxdf: %s" % {"both": "a Bxdf plane behind a Surface sphere", "plane": "the Bxdf plane alone", "sphere": "the Surface sphere alone"}[kind],
+                      camera(WINDOW, integrator=None), lamp("pointlight", "p0", position=(0.0, 0.0, -1.0), params=point_params(10.0)), world)
+
+
+def s_cell(kind):
+    """Cell_Classic_*: three objects with a Bxdf (diffuse, diffuse, plastic: two names) or an emissive one, or with no material statement (the reference)."""
+    scopes = ("", "", "")
+    if kind == "surface":
+        mats = ['Surface "matte" "float Kd" [0.8]', 'Surface "matte" "float Kd" [0.8]', 'Surface "plastic"']
+        scopes = ('Attribute "shade" "string closuremode" ["closures"]',) * 3
+    elif kind == "bxdf":
+        mats = ['Bxdf "diffuse" "float Kd" [0.8]', 'Bxdf "diffuse" "float Kd" [0.8]', 'Bxdf "plastic"']
+    elif kind == "emissive":
+        mats = ['Bxdf "emissive"', 'Bxdf "emissive"', 'Bxdf "emissive"']
+    else:
+        mats = ["", "", ""]
+    return fb_three("dr-cell-" + kind, "Cell_Classic_*: three objects, %s" % {"bxdf": "Bxdf diffuse twice and plastic once", "emissive": "Bxdf emissive three times",
+                                                                             "surface": "Surface matte twice and plastic once, each with Attribute closuremode closures",
+                                                                             "bare": "no material statement (the substitute's reference)"}[kind], mats, scopes=scopes)
+
+
 SCENES = {
     "dr-plane-point.rib": s_plane_point,
     "dr-plane-matte.rib": s_plane_matte,
@@ -396,6 +513,20 @@ SCENES = {
     "dr-plastic-direct-diffuse.rib": lambda: plastic_scene("dr-plastic-direct-diffuse", True, 0.0),
     "dr-plastic-classic-full.rib": lambda: plastic_scene("dr-plastic-classic-full", False, 0.5),
     "dr-plastic-direct-full.rib": lambda: plastic_scene("dr-plastic-direct-full", True, 0.5),
+    "dr-fb-mix.rib": s_fb_mix,
+    "dr-fb-error.rib": s_fb_error,
+    "dr-fb-error-nosurface.rib": s_fb_error_ref,
+    "dr-fb-error-orender.rib": lambda: frame_for_orender("dr-fb-error-orender", s_fb_error(), "direct", "error"),
+    "dr-fb-error-nosurface-orender.rib": lambda: frame_for_orender("dr-fb-error-nosurface-orender", s_fb_error_ref(), None, None),
+    "dr-fb-attr-error.rib": lambda: s_fb_attr("error", "emission"),
+    "dr-fb-attr-emission.rib": lambda: s_fb_attr("emission", "error"),
+    "dr-fb-mixed.rib": lambda: s_fb_mixed("both"),
+    "dr-fb-mixed-plane.rib": lambda: s_fb_mixed("plane"),
+    "dr-fb-mixed-sphere.rib": lambda: s_fb_mixed("sphere"),
+    "dr-cell-bxdf.rib": lambda: s_cell("bxdf"),
+    "dr-cell-emissive.rib": lambda: s_cell("emissive"),
+    "dr-cell-bare.rib": lambda: s_cell("bare"),
+    "dr-cell-surface.rib": lambda: s_cell("surface"),
 }
 
 

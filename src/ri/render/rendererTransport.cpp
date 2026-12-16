@@ -25,6 +25,7 @@
 #include "hiderRegistry.h"
 #include "frameParams.h"
 #include "directFrameConsumer.h"
+#include "libshader/closures/closureFrame.h"
 #include "transportServicesImpl.h"
 #include "options.h"
 #include "renderer.h"
@@ -169,8 +170,13 @@ void setFramePeers(CHider **contexts, int numThreads) {
     slot.peers.count = numThreads;
 }
 
-void attachFrameTransport(CHider *const *contexts, int numThreads) {
-    if (slot.refused || slot.aborted || slot.integratorInstance == nullptr || contexts == nullptr)
+void attachFrameTransport(CHider *const *contexts, int numThreads, openrender::shading::ClosureFrame *closureFrame) {
+    // The transport the surface plan reads (spec 042, FR-020) is decided here for every frame, never left from an earlier one: Direct when the integrator renders, Classic otherwise
+    const bool attached = !(slot.refused || slot.aborted || slot.integratorInstance == nullptr || contexts == nullptr);
+    const bool renders = attached && integratorCanRender(slot.integrator);
+    if (closureFrame != nullptr)
+        closureFrame->setTransport(renders ? openrender::shading::ClosureFrame::Transport::Direct : openrender::shading::ClosureFrame::Transport::Classic);
+    if (!attached)
         return;
 
     // The film layout members stay zero until a hider stages samples (spec 042, Phase 5)
@@ -191,7 +197,6 @@ void attachFrameTransport(CHider *const *contexts, int numThreads) {
 
     // An integrator with a `render` slot takes the Bxdf batches nobody captured through the frame consumer (decided by the table's own shape, never by its name), and its hiders get
     // the door to it
-    const bool renders = integratorCanRender(slot.integrator);
     if (renders) {
         removeFrameConsumer();
         frameConsumer.reset(new CDirectFrameConsumer(slot.integrator, slot.integratorInstance));

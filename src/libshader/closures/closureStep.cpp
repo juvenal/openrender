@@ -57,7 +57,7 @@ namespace openrender::shading {
                 if (attributes.usedParameters & PARAMETER_MESSAGEPASSING)
                     plan.messageSurface = shaderInstanceOf(attributes.surface());
                 if (bxdfConsumer == nullptr) {
-                    // IR-026: the substitute surface renders, on the colour path
+                    // IR-026, the cell rule of `classic` for a Bxdf with no consumer: the substitute surface renders, on the colour path
                     interimBxdfWithoutConsumer(bxdfFrame != nullptr ? const_cast<ClosureFrame &>(*bxdfFrame) : ClosureFrame::fallback(), bxdf->table->name);
                     surface = interimSurfaceFor(*bxdf);
                     return plan;
@@ -95,7 +95,7 @@ namespace openrender::shading {
 
         ClosureFrame &reportFrame = frame != nullptr ? const_cast<ClosureFrame &>(*frame) : ClosureFrame::fallback();
 
-        // IR-017: a surface that cannot emit closures renders as color
+        // IR-017, the cell rule of `classic` for a Surface under closuremode both/closures: a surface that cannot emit closures renders as color
         // A group of several layers is asked through its terminal, the statement's own shader (spec 034, contracts/shader-group.md "Sites")
         CShaderInstance *const terminal = terminalOf(surface);
         const IShaderBackend *backend = terminal->shaderDescription()->backend;
@@ -116,7 +116,7 @@ namespace openrender::shading {
             plan.suppressLighting = true;
             plan.deliver = consumer != nullptr;
             if (consumer == nullptr)
-                interimClosuresWithoutConsumer(reportFrame); // IR-018: built, not delivered
+                interimClosuresWithoutConsumer(reportFrame); // IR-018, the cell rule of `classic` for `closures` with no consumer: built, not delivered
         }
         plan.consumer = consumer;
         plan.buildTrees = true;

@@ -308,3 +308,43 @@ direct_identity_test(Direct_NetIdentity_raytrace P:2 LABELS "determinism")
 # the plastic measurement (T070; T080 runs it, the maintainer approves the tolerance it suggests, T081)
 direct_executable(test_plastic_measure SOURCES test_plastic_measure.cpp)
 direct_ctest(Direct_PlasticMeasure_raytrace test_plastic_measure TIMEOUT 900 LABELS "direct_parity" ARGS Measure)
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 4: the fallback and the cell rules on the raytrace hider (tasks.md T083 to T084), the RED keywords of T085 are removed by T088. The Phase 5 rows for reyes and
+# zbuffer are the same executables with another hider argument (T097); the `classic` cell rules run on all three camera hiders from this phase.
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+# the shader formats the byte-identity rows run: rslo always, slo with the JIT (a -slo entry is not registered in a JIT-less build, GitHub #281's rule: here the same
+# test takes one more argument)
+set(DR_FORMATS rslo)
+if(OPENRENDER_HAVE_LLVM)
+    list(APPEND DR_FORMATS slo)
+endif()
+
+direct_executable(test_fallback_images SOURCES test_fallback_images.cpp)
+add_dependencies(test_fallback_images orender)
+direct_ctest(Fallback_Emission_ByteIdentical_raytrace test_fallback_images TIMEOUT 600 ARGS Emission raytrace ${DR_FORMATS})
+direct_ctest(Fallback_Hybrid_EqualsEmission_raytrace test_fallback_images TIMEOUT 300 ARGS Hybrid raytrace ${DR_FORMATS})
+# Fallback_Error_Diagnostic_raytrace also runs orender itself (the harness captures the diagnostics, so RiLastError is not observable in process): its exit status and
+# image are read from a real run of the scene of the same name, whose path the test takes as its third argument
+direct_ctest(Fallback_Error_Diagnostic_raytrace test_fallback_images TIMEOUT 300 ARGS Error raytrace $<TARGET_FILE:orender>)
+direct_ctest(Fallback_AttributeWins_raytrace test_fallback_images TIMEOUT 300 ARGS AttributeWins raytrace)
+direct_ctest(Fallback_Classic_NoEffect_raytrace test_fallback_images TIMEOUT 300 ARGS ClassicNoEffect raytrace ${DR_FORMATS})
+direct_ctest(Plan_Direct_RealFrame_raytrace test_fallback_images TIMEOUT 300 ARGS RealFramePlan raytrace)
+direct_ctest(Direct_MixedSurfaceBxdf_raytrace test_fallback_images TIMEOUT 300 ARGS Mixed raytrace)
+
+# the cell rules: the executable links the 035 delegating backend as it is (tests/closures/cldbl_backend.cpp) and reads its wrappers from that suite's shader directory
+direct_executable(test_cell_rules_classic SOURCES test_cell_rules_classic.cpp ${CMAKE_SOURCE_DIR}/tests/closures/cldbl_backend.cpp)
+add_dependencies(test_cell_rules_classic closures_shaders)
+function(direct_cldbl_ctest name exe)
+    direct_ctest(${name} ${exe} ${ARGN})
+    if(TEST ${name})
+        set_property(TEST ${name} PROPERTY ENVIRONMENT "SHADERS=${DR_SHADERPATH}:${CMAKE_BINARY_DIR}/tests/closures/shaders;ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=$<TARGET_FILE_DIR:file>")
+    endif()
+endfunction()
+foreach(hider reyes zbuffer raytrace)
+    direct_ctest(Cell_Classic_Bxdf_Substitute_${hider} test_cell_rules_classic TIMEOUT 300 ARGS BxdfSubstitute ${hider})
+    direct_cldbl_ctest(Cell_Classic_Surface_Closures_${hider} test_cell_rules_classic TIMEOUT 300 ARGS SurfaceClosures ${hider})
+    direct_ctest(Cell_Classic_Emissive_Substitute_${hider} test_cell_rules_classic TIMEOUT 300 ARGS EmissiveSubstitute ${hider})
+endforeach()
+direct_ctest(Cell_Direct_IR017_NotFired_raytrace test_cell_rules_classic TIMEOUT 300 ARGS DirectIr017 raytrace)

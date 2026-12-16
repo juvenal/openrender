@@ -28,6 +28,10 @@
 #include "hiderPeers.h"
 #include "transport/integratorAbi.h"
 
+namespace openrender::shading {
+    class ClosureFrame;
+}
+
 class CHider;
 class COptions;
 
@@ -60,7 +64,7 @@ const SFrameTransport &frameTransport();
 // Core-only (called by CRenderer).
 void beginFrameTransport(const COptions *o);           // resolve the hider and the integrator (unknown: error, fallback), check the pair, create and configure; traits
 void setFramePeers(CHider **contexts, int numThreads); // stores the peer group in the slot, before the construction loop
-void attachFrameTransport(CHider *const *contexts, int numThreads); // fills the frame view and hands (table, instance, frame) to every hider (CHider::attachTransport); for classic render is NULL: a no-op
+void attachFrameTransport(CHider *const *contexts, int numThreads, openrender::shading::ClosureFrame *closureFrame); // fills the frame view and hands (table, instance, frame) to every hider (CHider::attachTransport); for classic render is NULL: a no-op; sets the closure frame's transport on every call (Direct when the integrator renders, else Classic)
 void prepareFrameTransport();                          // the integrator's prepare (the peers were stored by setFramePeers); a failure aborts the frame
 void abortFrameTransport();                            // a frame that fails after its displays began: aborted, traits cleared, the integrator destroyed without finish
 void finishFrameTransport();                           // the integrator's finish (when prepare returned OK) and destroy; start of endFrame

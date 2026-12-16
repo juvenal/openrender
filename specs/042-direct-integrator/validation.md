@@ -636,3 +636,118 @@ Superseded by the S1 resolution below: the secondary rows now compare with the c
 **Converge note.** The secondary rows compare with the classic render only because of GitHub #362 (the sampler draws ignore `indexBase`, which makes the classic `trace()` ray land off its origin by a per-pixel constant: see "S1 diagnosis"). After #362 is fixed, the secondary rows return to the closed form (`pointPlane(x, y, Kd, I, 3.0)` against the pixel means, bound 1.5e-4 relative), the `dr-secondary-*-classic.rib` scenes and their generator entries are removed, and the diagnosis above is the record of why the rows were different. Until then the rows test what 042 owns (the integrator's lighting of a secondary hit equals the classic engine's) and not the engine's own ray.
 
 **T078 final runs after S1 (c)** (`cpujob 042-c-*`, logs `build/042-c-direct.log`, `042-c-d20.log`, `042-c-cl.log`, `042-c-arch.log`): `-L '^direct$'` **97 of 97**, `-L '^direct_d20$'` 7 of 7, `-L closures` 160 of 160, `-L architecture` 51 of 51. T078 is [X]. `OPENRENDER_042_RED_TESTS=OFF`, `OPENRENDER_042_COST_TESTS=OFF`.
+
+## Phase 4 (US3 and US4 on raytrace, T083 to T090)
+
+CLAUDE.md followed: the worktree copy (newer by commit time, no uncommitted change; the main checkout's copy also has the `Spec-kit agent rules` section).
+
+### T083 to T085 (2026-12-16): what was written and the red record (`cpujob 042-p4-red-configure`, `042-p4-red-build`, `042-p4-red-run2`; logs `build/042-p4-red-build2.log`, `build/042-p4-red-run2.log`; cache `OPENRENDER_042_RED_TESTS=ON` for the run, OFF again afterwards)
+
+Files: `tests/direct/test_fallback_images.cpp` (sections Emission, Hybrid, Error, AttributeWins, ClassicNoEffect, Mixed; hider argument, formats `rslo` and `slo`), `tests/direct/test_cell_rules_classic.cpp` (BxdfSubstitute, EmissiveSubstitute, SurfaceClosures, DirectIr017; links the 035 delegating backend `tests/closures/cldbl_backend.cpp` and reads that suite's wrappers `cl_probe` and `cl_cutcap` from `build/tests/closures/shaders` for IR-017 and IR-018), `tests/direct/phase4Support.h`, 14 scenes added to `specs/042-direct-integrator/tools/gen_scenes.py` (48 scenes, `--check` 0 problems), the registration in `tests/direct/CMakeLists.txt` (all inside the RED guard, label `direct` only, so the baseline counts of `closures`, `closuremode` and `bxdf` cannot move). The orender half of `Fallback_Error_Diagnostic_raytrace` (exit status exactly 255, the image written and equal to orender's picture of the same scene with no Surface statement, one printed diagnostic per shader name) is a section of the same test: it runs `orender` (third argument) on `dr-fb-error-orender.rib`, because the in-process harness's sink hides `RiLastError`; a refused frame also exits 255, so the written image is part of the assertion. Names: contracts/estimator-and-cells.md lists the `Fallback_*` rows without the `_raytrace` suffix; the tasks.md names are used.
+
+Every test asserts that its frame took the path it names: the Surface-only frames by lifecycle deltas (`create`, `prepare`, `finish` at least 1, `render` 0; `renderScene` of `phase3Support.h` cannot be used there because the render slot never runs), a lit-pixel count, and for the warning rows the exact message texts (pinned in `phase4Support.h`).
+
+| Test | Result on the Phase 3 tree | Prediction (tasks.md T085) |
+|---|---|---|
+| `Fallback_Emission_ByteIdentical_raytrace` (rslo and slo) | **red**: the four `closuremode closures` rows fail ("2 warning(s), expected 0 ... Surface "matte" does not emit closures: it renders as color under closuremode "closures""); the eight `closuremode` unset rows (cells and hits, rslo and slo) are byte-identical with `render slot calls 0, lit 256` | green on arrival |
+| `Fallback_Hybrid_EqualsEmission_raytrace` | green | green |
+| `Fallback_Classic_NoEffect_raytrace` | green | green |
+| `Fallback_AttributeWins_raytrace` | **red**: no error is reported anywhere ("a.result.errors == 2: 0 != 2", "b.result.errors == 1: 0 != 1") | green |
+| `Fallback_Error_Diagnostic_raytrace` | red, 12 checks: 0 errors where 2 are expected (also with two frames: 0 of 4), the image differs from the classic no-Surface render (256 of 256 pixels, largest 0.664), orender exits 0 where 255 is expected, no diagnostic printed | red |
+| `Direct_MixedSurfaceBxdf_raytrace` | green (after the scene change below); the plane against the closed form 2.4e-7, 12 full-coverage and 37 uncovered pixels | red if anything is missing |
+| `Cell_Direct_IR017_NotFired_raytrace` | red: IR-017 fires 2 times under `Integrator "direct"` for the Option `both`, the Option `closures` and the Attribute `closures` | red |
+| `Cell_Classic_Bxdf_Substitute_{reyes,zbuffer,raytrace}` | green (2 warnings, exact texts, bitwise equal to the no-material scene, with and without `Integrator "classic"`, at -t:4) | green |
+| `Cell_Classic_Emissive_Substitute_{reyes,zbuffer,raytrace}` | green (1 warning) | green |
+| `Cell_Classic_Surface_Closures_{reyes,zbuffer,raytrace}` | green (IR-017 once under `both` and `closures`; IR-018 once with no consumer, Ci 0, alpha kept except on zbuffer, none with a consumer) | green |
+
+The first run of `Direct_MixedSurfaceBxdf_raytrace` was red for a reason of the scene, not of the code: the plane against the closed form 8.59e-5 against 7.5e-5, because the window was +-1 and the pixel footprint against the closed form's single sample is large there. The scene was changed to the Phase 3 closed-form window (+-0.05) with the sphere's radius 0.03; the threshold is not changed (1.5e-4 times the centre value, as in Phase 3).
+
+**Finding (the cause of the three results that differ from the prediction).** `ClosureFrame::setTransport(Direct)` has no caller in `src/`: `renderer.cpp:beginFrame()` builds the frame's `ClosureFrame` with `setSurfaceFallback` and `setDefaultSurface` and says "the transport stays Classic until a frame runs the direct integrator (Phase 3)", and Phase 3 did not set it. Only `tests/direct/test_plan_rows.cpp` sets it (on a hand-built frame). So under `Integrator "direct"` the plan of `planSurfaceStep` never takes the Direct rows in a real frame: a `Surface` under `closuremode` `both`/`closures` still takes IR-017 (the Emission closures rows and `Cell_Direct_IR017_NotFired_raytrace`), and `error` reports nothing and renders the user's Surface (`Fallback_Error_*`, and `Fallback_AttributeWins_raytrace`, which needs an error to tell the attribute from the option). The fix is one line in this spec's own Phase 3 code (`attachFrameTransport` in `rendererTransport.cpp`, where `renders` is decided, calls the frame's `setTransport(Direct)`; the closure frame is `s_closureFrame` in `renderer.cpp`, so it needs a way to reach it, or `beginFrame()` sets it after `attachFrameTransport`). It is named by T087's "Fix whatever T083 and T084 found red on raytrace in the files of Phase 2/3 (record each)", but it is code and not a comment, and the results differ from the T085 prediction (Emission, AttributeWins red; Mixed green), so the T086 pause is not passed under "as predicted" and the work stopped here.
+
+### Planned mutations (T086 and T089; none run yet)
+
+| Test | Mutation |
+|---|---|
+| `Fallback_Emission_ByteIdentical_raytrace`, `Cell_Direct_IR017_NotFired_raytrace` | let Direct + Surface take IR-017 (the plan row of `planSurfaceStep`) |
+| `Fallback_Error_Diagnostic_raytrace`, `Fallback_AttributeWins_raytrace` | make `error` render the user's Surface (drop the replacement by `defaultSurface()`), and separately make the attribute lose to the option |
+| `Cell_Classic_Bxdf_Substitute_{reyes,zbuffer,raytrace}`, `Cell_Classic_Emissive_Substitute_*` | let Classic + Bxdf take the Direct row (no substitute surface, no IR-026 warning) |
+| `Fallback_Hybrid_EqualsEmission_raytrace` | make `hybrid` differ from `emission` (for instance `hybrid` takes the `error` branch) |
+| `Fallback_Classic_NoEffect_raytrace` | let the fallback token act under classic (`error` replaces the Surface under classic) |
+| `Cell_Classic_Surface_Closures_*` | change IR-017's text by one character, and make IR-018 fire with a consumer installed |
+| `Direct_MixedSurfaceBxdf_raytrace` | let the Bxdf batch's presence replace the Surface sphere's pixels (the sphere's mask pixels then differ from classic's) |
+
+Each is applied, the named test seen failing, and reverted, in T089; a mutation that fails no test is a finding (Phase 3's M4 was one).
+
+### T085 and T086 (2026-12-16): approved, and the defect fixed under T087
+
+T086: the red record above differs from the prediction (`Fallback_Emission_ByteIdentical_raytrace` and `Fallback_AttributeWins_raytrace` red, `Direct_MixedSurfaceBxdf_raytrace` green); **approved by the coordinator under the implement autonomy: red explained by the missing transport (Phase 3 defect), fixed under T087.** `Direct_MixedSurfaceBxdf_raytrace` green on arrival: its mutation (M7 below) is recorded.
+
+**The defect had two parts, both in this spec's own code (found by the first fix run).**
+
+1. `ClosureFrame::setTransport(Direct)` was never called in a real frame. Now `attachFrameTransport(contexts, numThreads, closureFrame)` (`src/ri/render/rendererTransport.{h,cpp}`) takes the frame's `ClosureFrame` and decides the transport on every call: `Direct` when the frame's integrator can render (the table's own shape, the test that already installs the frame consumer), `Classic` otherwise (a refused, aborted or classic frame included, which return early after setting it). `renderer.cpp:beginFrame()` passes `s_closureFrame`; the `ClosureFrame` is also new for every frame, so nothing stale can survive a frame. Smallest shape: no new slot, no new accessor, one new parameter at the single call site.
+2. The inline fast test of `CShadingContext::shade()` (`src/libshader/shading/shading.cpp`, spec 035's "no attribute or scene mode and no governing Bxdf: no call") skipped `planSurfaceStep()` for a Surface in a frame that sets no `closuremode`, so under `direct` the `error` fallback never ran there (found because after (1) alone `Fallback_Error_Diagnostic_raytrace` was still red, while `Fallback_Emission_ByteIdentical_raytrace` and `Plan_Direct_RealFrame_raytrace` were green: they set `closuremode closures`, which reaches the plan, and the Error scene sets none; `build/042-p4-fix-run.log`). A fourth term was added: a frame whose transport is Direct consults the plan. A classic frame does not (the inline test is unchanged for it, so every classic frame is the same code path; the oracle in T090 checks the bytes).
+
+A third finding, in a test: `isIr017` of `test_cell_rules_classic.cpp` required the text to begin with `Surface "`, but the harness prefixes the file and line (`.../scene.rib (28): Surface ...`); it now searches for it. (A bug of the new test, found by the control frame counting 0 where 2 were expected.)
+
+**The gap that let Phase 3 pass, closed:** `Plan_Direct_RealFrame_raytrace` (a section `RealFramePlan` of `test_fallback_images.cpp`) renders a real `Integrator "direct"` frame under `closuremode closures` with `surfacefallback error` (2 errors, IR-017 never fires), the same with no `closuremode` at all (2 errors: the fast test), a direct frame with the default fallback (0 errors, 0 warnings), then a classic frame in the same process (create delta 0, 0 errors, IR-017 twice: no stale Direct). Red with the transport unset (M8) and with the fast-test term removed (M9), below. `Plan_Direct_*` of `test_plan_rows.cpp` set the transport on a hand-built frame and stay as they were.
+
+After the fix, the Phase 4 rows (16 registered tests, `build/042-p4-fix2-run.log`): 16 of 16 pass.
+
+### The Mixed window (2026-12-16): why the plane differed from the closed form at +-1, and why +-0.05 is a measurement region
+
+The first Mixed run compared the direct plane (the plane-only render, which the mixed image equals bit for bit outside the sphere) with the closed form `Kd I d / (d^2 + x^2 + y^2)^(3/2)` (orthographic, d = 4, Kd 0.8, I 10) averaged over the pixel's 8 x 8 sub-grid: 8.59e-5 at a window of +-1 against a bound of 7.5e-5 (1.5e-4 times the centre value 0.5); at +-0.05 it is 2.4e-7.
+
+- **It is not the sphere's shadow, a reflection or the light's falloff.** The pixels compared are bitwise the plane-only render's (`DR_CHECK_BITS`), so the sphere does not touch them. A Surface object is not an occluder of the light under the default visibility attributes (only an object with `Attribute "visibility" "int transmission" [1]` shadows a light; were it one, the shadow cone of the r = 0.6 sphere would reach 0.96 on the plane and change those pixels, which it does not). A diffuse `Bxdf` traces no secondary ray, so there is no reflection. The falloff is modelled exactly: a wrong exponent or cosine would differ by percent at x = 1 (r^2 = 17 against 16), not by 1e-4.
+- **It is the sampling of a curved function over a pixel.** At +-1 a pixel is 0.25 wide on the plane; the renderer averages 16 pixel samples (`PixelSamples 4 4`, `PixelFilter` box 1 1, the harness's setting) of a function whose relative gradient is about 3x/r^2 = 0.18 per unit near the window's edge and whose relative curvature is of the order 0.1 per unit squared (estimates, to the order of magnitude), and the closed form averages the continuous pixel. The difference of a 16-sample stratified mean from the continuous mean is gradient times the mean offset of the sample positions plus curvature times the sample variance, so it scales with the square of the pixel width: 20 times fewer (0.0125 against 0.25) gives about 400 times less, and the measurement is 352 times less (8.59e-5 against 2.44e-7), the residual of the last being at the float arithmetic of the sum. The scaling is the evidence, not the estimate of the magnitudes. A defect (a wrong term, an unlit pixel) would not scale with the window.
+- So the narrowed window removes a second-order quadrature term of the test's reference, and the bound is unchanged (1.5e-4 of the centre, the Phase 3 closed-form bound); the closed form is the one Phase 3's point-light tests use (`pointPlane`, `pixelMean` of `phase3Support.h`). The scene changed (the window +-0.05 and the sphere's radius 0.03 so that 12 pixels are fully covered and 37 uncovered); the test also asserts those two counts, so a scene that delivered no sphere or no plane cannot pass.
+
+### T087 (2026-12-16): the interim rules named as the cell rules, in comments only
+
+`src/libshader/closures/closureInterim.h` (description and the three rows: "interim" became "the cell rules of `classic`", with the history stated) and three comments in `closureStep.cpp` (IR-017, IR-018, IR-026 call sites). No identifier, no message text, no behaviour changed (the function names `interim*` and the `firstInFrame` keys stay; the texts are pinned by `Cell_Classic_*` and `M6` and `M6b` below). `closureInterim.{h,cpp}` were clang-format clean before and after; `closureStep.cpp` was not clang-format clean at HEAD (40 warnings), so it was edited by hand and not formatted. The code changes of this phase beyond comments are the two defects above, in `rendererTransport.{h,cpp}`, `renderer.cpp` (one argument) and `shading.cpp` (one term in the inline test), approved by the coordinator under T087.
+
+### T088 (2026-12-16): the guard removed, runs with `OPENRENDER_042_RED_TESTS=OFF` and `OPENRENDER_042_COST_TESTS=OFF` (`cpujob 042-p4-cfg`, `042-p4-build` exit 0; logs `build/042-p4-*.log`)
+
+The RED keywords of the Phase 4 block are removed (the build dependencies `orender` and `closures_shaders` of the two executables are unconditional now). New ctest entries (all label `direct`, none `closures`, `closuremode` or `bxdf`): 17 (the 16 of the red run plus `Plan_Direct_RealFrame_raytrace`; the orender exit-status half is a section of `Fallback_Error_Diagnostic_raytrace`).
+
+| Run | Result |
+|---|---|
+| `-L '^direct$' -j4` | **114 of 114** (97 + 17) |
+| `-L '^closures$' -j4` | 160 of 160 (= Phase 3's) |
+| `-L closuremode -j4` | 62 of 62 (no Phase 4 test carries the label) |
+| `-L bxdf -j4` | 54 of 54 (no Phase 4 test carries the label) |
+| `-L architecture -j4` | 51 of 51 |
+
+### T089 (2026-12-16): mutation evidence (each applied, built, the Phase 4 rows run, reverted; `build/042-p4-mutations.txt`, logs `build/042-p4-M*-run.log`; the tree is back to the staged state: `git diff --quiet -- src tests`)
+
+| Mutation | Tests that failed (of the 16 Phase 4 rows) |
+|---|---|
+| M1 the Direct row of `planSurfaceStep` never taken (Direct + Surface takes IR-017) | `Cell_Direct_IR017_NotFired_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Fallback_Error_Diagnostic_raytrace`, `Plan_Direct_RealFrame_raytrace` |
+| M2 `error` renders the user's Surface (no replacement by the default surface) | `Fallback_Error_Diagnostic_raytrace` (the image against the default-surface render and orender's image); `Fallback_AttributeWins_raytrace` does not fail: it counts errors and diagnostics, not images |
+| M3 Classic + Bxdf takes the consumer row with no consumer (no IR-026 substitute) | `Cell_Classic_Bxdf_Substitute_{reyes,zbuffer,raytrace}` and `Cell_Classic_Emissive_Substitute_{reyes,zbuffer,raytrace}`, `Direct_MixedSurfaceBxdf_raytrace`: all by SEGFAULT (the null consumer is dereferenced), a crash and not an assertion; the mutation is detected, not cleanly |
+| M4 hybrid differs from emission (hybrid takes the error branch) | `Fallback_Hybrid_EqualsEmission_raytrace` |
+| M5 the fallback acts under classic (plan consulted in every frame, the transport test dropped) | `Fallback_Classic_NoEffect_raytrace`, `Cell_Classic_Surface_Closures_{reyes,zbuffer,raytrace}`, `Cell_Direct_IR017_NotFired_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Plan_Direct_RealFrame_raytrace` (the mutation as first written, the transport test alone, was not enough: the inline test of `shade()` does not consult the plan in a frame with no mode, so the fast-test term was mutated too) |
+| M6 IR-017's text changed by one character | `Cell_Classic_Surface_Closures_{reyes,zbuffer,raytrace}`, `Cell_Direct_IR017_NotFired_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Plan_Direct_RealFrame_raytrace` |
+| M6b IR-018's text changed by one character | `Cell_Classic_Surface_Closures_{reyes,zbuffer,raytrace}` |
+| M7 a Surface under direct is always replaced by the default surface (Mixed's mutation) | `Direct_MixedSurfaceBxdf_raytrace` (the sphere's pixels differ from classic's), `Fallback_Hybrid_EqualsEmission_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Fallback_Error_Diagnostic_raytrace`, `Cell_Direct_IR017_NotFired_raytrace`, `Plan_Direct_RealFrame_raytrace` |
+| M8 the transport never set to Direct (the Phase 3 defect restored) | `Cell_Direct_IR017_NotFired_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Fallback_Error_Diagnostic_raytrace`, `Plan_Direct_RealFrame_raytrace` (`Fallback_AttributeWins_raytrace` is not in this first run: the name filter of the first mutation script did not match it; see the second run) |
+| M9 the inline test of `shade()` without the Direct term | `Fallback_Error_Diagnostic_raytrace`, `Plan_Direct_RealFrame_raytrace` |
+
+**Second run (the filter fixed: `Fallback_AttributeWins_raytrace` had not been matched by the first one, a gap in the harness of the mutation run, not in the test):** M2 again (1 of 17: `Fallback_Error_Diagnostic_raytrace` only), M8 (5 of 17: `Cell_Direct_IR017_NotFired_raytrace`, `Fallback_AttributeWins_raytrace`, `Fallback_Emission_ByteIdentical_raytrace`, `Fallback_Error_Diagnostic_raytrace`, `Plan_Direct_RealFrame_raytrace`) and **M10 the attribute never wins (the option's value used): `Fallback_AttributeWins_raytrace` only** (1 of 17). The scoping half of that test (the attribute ends with its block) has no mutation of its own run; its assertions (plastic and constant not reported after the emission block, matte not reported after the error block) are made on the two scenes and cannot pass if the attribute leaked, but that was not mutated.
+
+Every test of T085 failed under at least one mutation: `Fallback_Emission_*` (M1, M5, M6, M7, M8), `Fallback_Hybrid_*` (M4, M7), `Fallback_Classic_NoEffect_*` (M5), `Fallback_AttributeWins_*` (M8, M10), `Cell_Classic_Bxdf_Substitute_*` and `Emissive_Substitute_*` (M3, by a crash), `Cell_Classic_Surface_Closures_*` (M5, M6, M6b), `Direct_MixedSurfaceBxdf_*` (M7), `Fallback_Error_Diagnostic_*` (M1, M2, M7, M8, M9), `Cell_Direct_IR017_NotFired_*` (M1, M6, M7, M8). The tree was reverted after each and is the staged tree (`git diff --quiet -- src tests`); the build tree was rebuilt clean afterwards (`build/042-p4-mutfinal-build.log`).
+
+### T090 (2026-12-16): inertness and architecture (`cpujob 042-p4-final-build`, `042-p4-final-direct`, `042-p4-final-arch`, `042-p4-oracle`)
+
+| Run | Result |
+|---|---|
+| clean rebuild after the mutations (exit 0), `-L '^direct$' -j4` | 114 of 114 |
+| `-L architecture -j4` | 51 of 51; no allowlist or metrics line added |
+| `oracle.py --check base --case A --jobs 2` (`build/042-p4-oracle.log`, 294 s) | **checked 1144 renders (1144 scenes) against base: 0 differing** (with the `shading.cpp` inline-test term and the transport edit in the tree: both are no-ops for a classic frame) |
+
+### Phase 4 summary for Checkpoint 4
+
+- Edited pre-existing files, all this spec's own code: `src/libshader/closures/closureInterim.h` and `closureStep.cpp` (comments only), `src/libshader/shading/shading.cpp` (one term of the inline test, approved by the coordinator as part of the T087 fix), `src/ri/render/rendererTransport.{h,cpp}` and `renderer.cpp` (the transport, approved), `tests/direct/CMakeLists.txt` and `specs/042-direct-integrator/tools/gen_scenes.py`. No existing test or reference edited or re-captured, no threshold widened or test disabled.
+- New files: `tests/direct/{test_fallback_images.cpp, test_cell_rules_classic.cpp, phase4Support.h}`, 14 scenes in `tests/direct/scenes/`.
+- Counts: `direct` 97 to 114 (the 17 new); `closures` 160, `closuremode` 62, `bxdf` 54 (no new member); architecture 51.
+- Names: contracts/estimator-and-cells.md lists `Fallback_*` without `_raytrace`; the tasks.md names are used. `Plan_Direct_RealFrame_raytrace` is new (the coordinator's request); the orender exit-status check is a section of `Fallback_Error_Diagnostic_raytrace`.
+- Open: the Phase 5 rows (reyes and zbuffer) of `Fallback_*` and `Direct_MixedSurfaceBxdf_*` (T097): the test files take the hider; `Mixed`'s mask uses alpha, which zbuffer does not write, so that row needs another mask on zbuffer; the scoping half of `AttributeWins` has no mutation of its own.
