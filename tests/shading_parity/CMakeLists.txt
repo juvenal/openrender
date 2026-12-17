@@ -185,6 +185,21 @@ if(OPENRENDER_HAVE_LLVM)
     )
 endif()
 
+# GitHub #273: iterateLights' light cache compares the cone cosines of a second illuminance with the
+# first one's (a copy), not with a pointer into released thread memory. Two loops with the same P and axis
+# and different angles, in both orders, over .rslo and .slo.
+if(OPENRENDER_HAVE_LLVM)
+    add_executable(test_shading_parity_light_cache_costheta test_light_cache_costheta.cpp)
+    target_link_libraries(test_shading_parity_light_cache_costheta PRIVATE openrender_common_flags)
+    target_compile_features(test_shading_parity_light_cache_costheta PRIVATE cxx_std_20)
+    add_test(NAME ShadingParity_LightCacheCostheta COMMAND test_shading_parity_light_cache_costheta)
+    set_tests_properties(ShadingParity_LightCacheCostheta PROPERTIES
+        TIMEOUT 240
+        LABELS "shading_parity"
+        ENVIRONMENT "OSHADER_BIN=$<TARGET_FILE:oshader>;ORENDER_BIN=$<TARGET_FILE:orender>;TEST_DISPLAYS_DIR=$<TARGET_FILE_DIR:file>"
+    )
+endif()
+
 # GitHub #123/#124: a point/vector written in a named space reaches the
 # current space the same way on both backends -- a light parameter default
 # (converted once at bind time, where the JIT has no shading context) and a

@@ -68,13 +68,23 @@ Creating a release line and publishing a version are separate steps. The maintai
 
 1. The maintainer picks a `master` commit.
 2. The full suite runs on it. If it passes, `release/X.Y` is created.
-3. A pull request raises the version on `master` to the next minor version.
+3. A pull request raises the version on `master` to the next minor version. The same pull request resets the version marker to `dev.1`.
 
 **To publish a version:**
 
 1. Changes go into `release/X.Y` through pull requests that pass the full suite.
 2. The full suite runs on the branch again.
 3. If it passes, the packages are built, the version is tagged `vX.Y.Z` and the release is published.
+
+## Version marker
+
+`orender -v` prints the version with a pre-release marker, `1.0.0-dev.N`, so two commits of `master` can be told apart and ordered. `N` is a whole number kept in the repository: the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`. The build never asks git for it.
+
+- **Who bumps it.** The pull request that the Blender add-on must pin raises `N` by one: a spec merge, or a fix the add-on depends on. The maintainer checks it at merge. A pull request that nothing needs to pin leaves it alone.
+- **How it orders.** `1.0.0-dev.3` sorts before `1.0.0-dev.10`, and both before `1.0.0`. The `.deb` and `.rpm` packages carry it as `1.0.0~dev.N`, which sorts the same way.
+- **What carries it.** The strings: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB, the display host info and the package names. The numbers stay `1.0.0`: `rendererinfo("version")`, file headers, the network protocol, the library SOVERSION and `openRenderConfigVersion.cmake` (a CMake package version cannot hold a pre-release).
+- **Overrides.** `-DOPENRENDER_VERSION_PRERELEASE=<label>` on the command line wins, then the environment variable of the same name, then the default. An empty value means no marker, a clean `1.0.0`: a `vX.Y.Z` release build passes one. Any SemVer pre-release is allowed, for example `alpha.1`.
+- **At 1.0.0.** The release commit sets the default to empty, and the marker is gone.
 
 ## Packages
 
