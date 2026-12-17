@@ -365,7 +365,7 @@ namespace openrender::shading {
                 root.full = root.path = keys[i];
                 root.pixelSampleIndex = -1;
                 root.kind = static_cast<uint8_t>(smp::SampleKind::Cell);
-                const smp::Sample2D d = smp::get2D(ctx->samplingConfig().backend, smp::substream(root, lightKey, smp::kAreaLightPhotonSite, 0, 0, 1), 0, 0);
+                const smp::Sample2D d = smp::drawAt2D(ctx->samplingConfig().backend, smp::substream(root, lightKey, smp::kAreaLightPhotonSite, 0, 0, 1), 0, 0);
                 u1[i] = d.u;
                 u2[i] = d.v;
             }
