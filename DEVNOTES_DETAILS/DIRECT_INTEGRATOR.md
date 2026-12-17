@@ -243,9 +243,9 @@ The run is in `validation.md`.
 
 - A direct render has no bounce: no indirect light, no caustic, no ambient (skipped with a notice), no solar cone (not sampled, with a notice).
 - A fog does not revisit culling (section 11).
-- The zbuffer hider shades at time 0 in every frame (spec 054, RQ5); its matte branch zeroes z, red and green only (a classic defect, not touched).
+- The zbuffer hider shades at time 0 in every frame (spec 054, RQ5); its matte branch keeps the depth and writes colour (0, 0, 0) since GitHub #364 (the alpha it writes stays 1: #367).
 - A partial holdout scales the radiance only (M7); the matte path is for a full holdout.
-- The delta-lobe notice is once per frame, not per Bxdf name.
+- The delta-lobe notice is once per frame, not per Bxdf name (GitHub #375: the work record carries no name).
 - A `Surface` object with `error` fallback renders with the default surface and sets `RiLastError`.
 - The secondary-hit rows of `Direct_Hits_SecondaryHit_raytrace` compare with the closed form of the plane, as the primary rows do (they compared with a classic render until GitHub #362 was fixed: a classic `trace()` ray had landed off its origin by a per-pixel constant). The `environment()` row takes 64 x 64 pixel samples: its jittered ray is noise that falls with the samples.
 - `kDirectMisProbeSite` is reserved and has no user; `kDirectLayerSite` is a `childKey` site only (section 9).

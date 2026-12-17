@@ -464,7 +464,7 @@ ctest --test-dir build -L '^link-package$'              # opt-in (configure with
 
 `-L direct` also selects `direct_matrix`, `direct_d20`, `direct_mis`, `direct_parity` and the opt-in `direct-cost`: use `-L '^direct$'`. Spec 042 adds 36 entries to the determinism sweep
 (`DeterminismSweep_direct-<scene>-<hider>-<format>`, from `tests/direct/determinism-scenes.cmake`, which takes `add_determinism_sweep` and its variables from `tests/visual`): the sweep is 1064
-entries, the default determinism set (`-L '^determinism$'`) 179, the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 4025 tests.
+entries, the default determinism set (`-L '^determinism$'`) 179, the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 4030 tests.
 
 The `plugin_abi` references (`tests/plugins/**/reference`) are captured once on the pre-change tree;
 `cmake --build build --target plugin-abi-capture-baselines` writes a missing one and refuses to
@@ -1454,7 +1454,7 @@ not in the agent definitions.
    - *Hand-off.* `OrTransportServices` and `OrTransportFilm` are the tables spec 064 appends to (a commit, a layout query and the filter, a later MINOR step); spec 062 (the environment light) takes the measure table and
      `misContract.h`. The film given to `render` today is a staging buffer; the hider writes the fragments or the hit.
    - *Known and recorded.* The cost: direct peak RSS is 2.0 (reyes), 2.4 (zbuffer) and 3.0 (raytrace) times its classic run on the gate scenes (5.7, 7.3 and 5.8 before the converge fix: every tree-field key and resolve chunk took a 1 MB zone page, now `memoryNewPageExact` and a per-hider scratch; `validation.md` Phase 10; the rest is the cells' frame-wide tree fields). The secondary-hit rows
-     compare with the plane's closed form again (GitHub #362 was fixed on master; the `environment()` row takes 64 x 64 samples). The zbuffer matte branch zeroes z, red and green only (classic). No bounce,
+     compare with the plane's closed form again (GitHub #362 was fixed on master; the `environment()` row takes 64 x 64 samples). The zbuffer matte branch keeps its depth and writes colour (0, 0, 0) since GitHub #364 (alpha stays 1: #367). No bounce,
      no ambient, no solar cone (notices). `Direct_DocPaths` reads `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` against the headers and the contracts (24 mutants); the `_moved` list of the existing tests it names is hard-coded.
 
 ## Active Technologies

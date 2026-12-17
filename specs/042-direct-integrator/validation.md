@@ -1021,8 +1021,8 @@ Design decisions made from the code before writing (each can fail):
 - **The oracle of the full holdout is the attribute `Matte`.** `Direct_Holdout_Full_*` compares the frame with a `dr_holdout_full` plane (the left half of the frame, in front of a lit `Bxdf "diffuse"` wall) against the same frame
   with the plane as `Surface "constant"` under `Matte 1`, bit for bit, plus the hand-computed values (the right half is the wall's closed form; the left half has no radiance and, on reyes and raytrace, opacity 0). The reference deliberately
   is a Surface (a Bxdf under `Matte 1` would be captured, get a field and `RASTER_DEFERRED_LIGHTING` as well as `RASTER_MATTE`, a combination nobody has tested).
-- **zbuffer's matte branch is not zero rgb.** `recordPixel` (`zbufferQuad.h`) does `initv(sample, 0)` for `RASTER_MATTE`, which zeroes the sample's z, red and green and leaves blue (pre-existing, classic; not touched: a fix moves classic output).
-  The zbuffer row therefore asserts the Matte comparison (which inherits the quirk), the wall's closed form and red and green zero on the covered half.
+- **zbuffer's matte branch is not zero rgb (as of this phase; fixed on master by GitHub #364, see "Master's c9954338" below).** `recordPixel` (`zbufferQuad.h`) did `initv(sample, 0)` for `RASTER_MATTE`, which zeroed the sample's z, red and green and left blue (pre-existing, classic; not touched then: a fix moves classic output).
+  The zbuffer row therefore asserted the Matte comparison (which inherits the quirk), the wall's closed form and red and green zero on the covered half (since the merge of #364 it asserts blue zero as well).
 - **zbuffer draws the nearest surface only and writes coverage as its alpha:** a half-present plane over a wall reads `0.5 L_front` there (not the composite), alpha 1; reyes and raytrace read `0.5 L_front + 0.5 L_wall`, alpha 1.
 - **Raytrace holdout is a per-hit decision** (T127): `CPrimaryBundle::postShade` negates the hit's local `sOpacity` for an object with the `Matte` attribute (the negative opacity goes on into the compositor, `pendingNonComp` and `pendingDepth`) and
   decides the continuation from the positive `Oi`; the cell path has no way to say "this hit is matte", so the decision needs a per-hit flag, not a negated `Oi` in the varyings.
@@ -1086,7 +1086,7 @@ All 21 rows of the phase run for every mutant. "Killed" = the listed rows failed
 (An attempt at mutant 6 as `if (false)` failed to compile under `-Werror` (unused variable) and was redone as the assignment above; nothing else came of it.)
 
 ### Observations that are not fixes (for the maintainer)
-- **zbuffer's matte branch zeroes z, red and green only** (`recordPixel`: `initv(sample, 0)`, sample[0] is z): a pre-existing classic defect; not touched (a fix moves classic output). `Direct_Holdout_Full_zbuffer` asserts red and green only on the covered half for that reason.
+- **zbuffer's matte branch zeroed z, red and green only** (`recordPixel`: `initv(sample, 0)`, sample[0] is z) when this was written: a pre-existing classic defect, fixed on master by GitHub #364 (`initv(sample + 1, 0)`); `Direct_Holdout_Full_zbuffer` now asserts red, green and blue on the covered half.
 - **`Option "shadingrate" "string camerahits" "hits"` on raytrace**: a full holdout there goes through the frame consumer (`directFrameConsumer.cpp`), not the cell path, so T127 does not reach it; it is not in the rows and was not measured. M7 names grids and T127 names `shadeHits`, so it was left alone; it needs a decision (a row, or a statement that `hits` is out of M7).
 - The matte decision of a cell is per leaf (every vertex of the leaf), as reyes's is per grid; a leaf that is only partly a full holdout takes the partial rule (the radiance scales, one notice), as a reyes grid does.
 
@@ -1430,7 +1430,7 @@ New row `Direct_Holdout_Full_CellFallback_raytrace` (section `HoldoutFullCellFal
 
 `spec.md` FR-015 (the S2 presence reading) and FR-021, FR-022 (notice wording, the default ambient light); `spec 035` FR-006 and `contracts/closure-abi.md` (the accessor `closureTreeHasTransparent`); `contracts/visibility-samples.md`, `estimator-and-cells.md` (presence, notice table: the rsl2 text, the volume notice once per frame per path, the delta-lobe notice as built), `contracts/mis-pdf.md` section 4 (M2: a static leaf's shutter-open table, a moving leaf at the ray's time, the quadric K=24 and Newton), `contracts/tests.md` section 8 (names carry the hider, the matrix vocabulary, the Phase 5 deviations 1 to 7 and the Phase 6 notes 1 to 12 as built, the secondary rows, the cell-fallback row, the cost tests), `research.md` (R2, Gap 1, the sites), `plan.md` (structure and "Converge notes": the invented names and the standing decisions #3, #7, #8, #10, #13, #14), `data-model.md` (sections 11 and 14), `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` (the sites, section 15 and 14), `sampling.h` (comments only).
 
-**Maintainer item (T163), not changed (decided exception).** The delta-lobe notice is **once per frame** in the code: the work record `OrRenderWork` carries no Bxdf name, so the integrator cannot count names. The earlier contract text said once per Bxdf name. The documents now say "per frame, as built". To make it per name the work record needs the name (an ABI 2.1.x MINOR step) and the test `Direct_Mis_DeltaLobe_*` an expectation.
+**Maintainer item (T163), decided 2026-12-17: ships per frame, as built; the per-name notice is #375.** The delta-lobe notice is **once per frame** in the code: the work record `OrRenderWork` carries no Bxdf name, so the integrator cannot count names. The earlier contract text said once per Bxdf name. The documents now say "per frame, as built". To make it per name the work record needs the name (an ABI 2.1.x MINOR step) and the test `Direct_Mis_DeltaLobe_*` an expectation.
 
 ### (f) Final validation, macOS (T165, T166)
 
@@ -1471,7 +1471,41 @@ Cost figures on Linux (peak resident set size, `-t:4`, the cost tests' median of
 
 Linux has no recorded "before" figures (Phase 9 measured memory on macOS only), so the Linux figures stand alone; they sit at or below the macOS ratios. Time is 2.6 to 3.3 times classic on Linux (macOS 2.0 to 2.7).
 
-### Not done in this phase: master's c9954338 (#364 / PR #371)
+### Master's c9954338 (#364 / PR #371): the widened zbuffer row, its mutation, and the merged-tree validation (2026-12-17)
 
-The coordinator asked for origin/master (c9954338: the zbuffer matte branch keeps its depth and writes colour (0, 0, 0)) to be merged into this branch and for `Direct_Holdout_Full_zbuffer` to check blue = 0 with a mutation run. The converge agent may not commit or merge, so neither was done. After the coordinator merges and commits, re-run (f) on the merged tree (macOS and Linux, oracle, sweep, everyday run), then widen the zbuffer row and run its mutation (revert the matte branch's blue zeroing, expect red, restore). The tests and tables above describe the tree before that merge.
+The coordinator committed the converge work (`8422f0bd`) and merged origin/master (`0f99bf32`, which brings c9954338: the zbuffer matte branch keeps its depth and writes colour (0, 0, 0); alpha stays 1, #367). This section replaces the earlier "not done" note.
 
+**The widened row.** `Direct_Holdout_Full_zbuffer` (section `HoldoutFull` of `tests/direct/test_emission_presence_holdout.cpp`) now asserts red, green **and blue** zero on the covered left half for every hider (the `isZbuffer() ? 2 : 3` channel count is gone); the alpha check (`!isZbuffer()`) is unchanged; the file's header note and the comment say so. Prediction (the brief's, given before the edit and noted in the transcript before the run): green. Result: **green** (three `left rgb` lines, each max deviation 0.000e+00 against limit 0; the wall rgb 3.578e-07 against 1.333e-04). The five `Direct_Holdout_Full_*` rows all pass.
+
+**Mutation run: the widened row does NOT detect the revert.** Mutant: `initv(sample + 1, 0)` back to `initv(sample, 0)` in `zbufferQuad.h` and `zbufferPoint.h` (the exact lines of `git show baf23d97`), rebuilt (`042-fin-mut-build`), `-R '^Direct_Holdout_Full|^ZbufferMatte'` (`build/042-fin-mut-run.keep.log`). Prediction written before reading the log: the row stays green, because in `dr-vh-holdout-full.rib` the holdout plane (nearest z 1) is nearer than the wall (z 2), the hider draws objects by nearest z, so the plane is drawn first: the mutant zeroes its depth, red and green and leaves blue at the cleared 0, and the wall fails the depth test against 0. No stale blue exists in this scene, and the `Matte 1` reference frame has the same blue. Result: **`Direct_Holdout_Full_zbuffer` green under the mutant, as predicted.** The control proves the mutant was compiled in: `ZbufferMatte_quad-blue`, `ZbufferMatte_quad-depth`, `ZbufferMatte_points-blue` and `ZbufferMatte_points-depth` went red (blue 1.0 against 0, green 0 against 1.0), `ZbufferMatte_quad-depth-reverse` stayed green; all four reds are #364's own tests. So the widened row asserts the behaviour (blue 0 now) but cannot separate #364's fix from its absence: it is not a regression guard for it, and the guard is `ZbufferMatte_*`. Making the row sensitive needs a scene where the holdout draws after a lit surface (the draw order follows the nearest z, so the lit surface must be the nearer one); that is a scene change, not made here. Restored with `git checkout -- src/ri/hiders/zbufferQuad.h src/ri/hiders/zbufferPoint.h`; `git diff HEAD -- src` is empty; rebuilt (`042-fin-rest-build`, exit 0); the five `Direct_Holdout_Full_*` rows and the five `ZbufferMatte_*` tests are green again.
+
+**Merged-tree validation, macOS** (clean incremental `-j4` build after the merge: exit 0, no first-party compiler warning; the only five warnings are ld's "ignoring duplicate libraries" notes, as at the starting tree; `/Volumes/Projects` had 1.8 to 3.3 GB free during the runs):
+
+| Run | Result |
+|---|---|
+| `-L '^direct$'` | **281 of 281** |
+| `-L architecture` | **51 of 51** |
+| `-L '^determinism$' -j2` | 178 of 179 on the first run: `SamplingJitDeterminism_gather` **Timeout at 169 s** (the machine's load average was 19 with other sessions' jobs running; the test takes 0.6 to 0.7 s). Re-run alone: Passed, 0.71 s, and 30 repeats passed. So **179 of 179**, recorded as a load timeout, not a change of the tree |
+| the byte oracle, `rm -f build/042-oracle-check.resume` first, `--check base --case A --jobs 2` (`build/042-fin-oracle.log`, 727 s) | **1144 renders, 1144 scenes, 0 differing** |
+| `-LE 'determinism-sweep\|gi_determinism_long' -j4` | 4030 tests, **4027 passed, 3 failed: `Shade_PackageConsumer`, `Shade_PackageConsumer_Mutation_emptylibdir`, `_wrongheader`**, all three the disk-space refusal of T111 ("run_package_consumer: 2 GB free under ..., 4 GB are required before the install and the consumer build: nothing was installed or removed"; the volume was shared with other sessions); `LibShader_Format_rslo_lower_minor` Skipped, as at the baseline. 4030 is the 4025 of the earlier table plus master's five `ZbufferMatte_*` tests. Not re-run: the volume had 3.3 GB free afterwards and 4 GB are required, and nothing outside this spec's own files was deleted to make room |
+| `-L '^determinism-sweep$' -j2` | **1064 of 1064** (987 s) |
+
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, tree synced with `tools/sync_linux.sh`: 8,869 files verified, after the widened test and before the document edits of this phase; every job through the remote `cpujob` at `-j2`; `/home` had 8.4 GB free):
+
+| Run | Result |
+|---|---|
+| build | exit 0, no warning |
+| `-L '^direct$'` | **281 of 281** |
+| `-L architecture` | **51 of 51** |
+| `-L '^determinism$'` | **179 of 179** |
+| the byte oracle | **1144 renders, 0 differing** (386 s) |
+| everyday run | 4030 tests, **4029 passed, 1 failed: `TextureTile_RenderByteIdentical` (#45, the permitted failure)**; `LibShader_Format_rslo_lower_minor` Skipped |
+| sweep (`-I 1,540` and `-I 541,2000`) | 540 of 540 and 524 of 524: **1064 of 1064** |
+
+Logs: `build/042-fin-*.log` (macOS), `build/linux-fin/042-lg-*.log` (Linux). `ctest -R DocPaths` after the document edits of this phase: macOS 12 of 12; Linux (re-synced, 8,869 files verified) 12 of 12.
+
+## Final maintainer decisions (2026-12-17)
+
+- **`Direct_Holdout_Full_zbuffer`, blue check.** The decision is to keep it as is. The row asserts the holdout contract (red, green, blue and alpha). Its scene draws the holdout first, so it cannot see a #364 regression, and that guard belongs to `ZbufferMatte_*`.
+- **`Shade_PackageConsumer` and its two mutation tests on macOS.** The decision is to accept the Linux pass. These tests refused on macOS for disk space (4 GB required, about 1 GB free on the volume) and passed on Linux in the same validation. They also passed on macOS earlier in this spec, at 4.9 GB free.
+- **T163, the delta-lobe notice.** It ships per frame, as built. The per-name notice is GitHub #375.
