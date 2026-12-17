@@ -11,7 +11,9 @@
  *                         composite 0.5 L_front + 0.5 L_wall on reyes and raytrace. zbuffer draws the nearest surface only and writes no opacity: the front object's radiance
  *                         0.5 L_front and coverage 1 (US6 AS3, D16)
  *   HoldoutFull           a plane every vertex of which is a full holdout, in front of a lit wall, takes the hider's matte path: the image equals, bit for bit, the same frame with
- *                         the plane as a Surface "constant" under Attribute Matte 1; no radiance, the wall hidden, opacity 0 (reyes, raytrace); no partial-holdout notice (M7)
+ *                         the plane as a Surface "constant" under Attribute Matte 1; no radiance, the wall hidden, opacity 0 (reyes, raytrace); no partial-holdout notice (M7).
+ *                         With a third argument `hits` (raytrace only, Direct_Holdout_Full_raytrace_hits, decided by the maintainer 2026-12-16) the same frame runs under
+ *                         Option "shadingrate" "string camerahits" ["hits"], the per-hit camera shading, against the Matte frame under the same option
  *   HoldoutPartial        a partial holdout 0.5 scales the radiance only: 0.5 L, opacity 1, and exactly one notice for the frame (M7)
  *   EmissiveRadiance      Bxdf "emissive" "color emittance" [0.2 0.4 0.6] with Os 0.5 renders 0.5 e, opacity 0.5; with no parameter the default emittance 1 renders 0.5 (FR-052)
  *   EmissiveIgnoresLights the same emissive plane under a much brighter light and a second one: the same image bit for bit
@@ -129,9 +131,10 @@ namespace {
         report("Presence over a wall alpha", maxDeviationConst(over.result, 3, 0, kSize, 1.0), kFloat);
     }
 
-    void sectionHoldoutFull() {
-        const Rendered holdout = renderScene("dr-vh-holdout-full.rib", rayOptions());
-        const Rendered matte = renderScene("dr-vh-holdout-full-matte.rib", rayOptions());
+    // cameraHits: "cells" (the default of every hider's row) or "hits" (the raytrace hider's per-hit camera shading, Phase 9: Direct_Holdout_Full_raytrace_hits)
+    void sectionHoldoutFull(const std::string &cameraHits = "cells") {
+        const Rendered holdout = renderScene("dr-vh-holdout-full.rib", rayOptions(cameraHits));
+        const Rendered matte = renderScene("dr-vh-holdout-full-matte.rib", rayOptions(cameraHits));
         const bool a = checkRendered("HoldoutFull", holdout);
         const bool b = checkRendered("HoldoutFull reference (Matte 1)", matte);
         if (!(a && b))
@@ -191,8 +194,10 @@ namespace {
 
 int main(int argc, char **argv) {
     const std::string which = argc > 1 ? argv[1] : "";
-    if (argc != 3 || !selectHider(argv[2])) {
-        std::printf("usage: test_emission_presence_holdout <Emission|EmissionPlusDiffuse|Presence|HoldoutFull|HoldoutPartial|EmissiveRadiance|EmissiveIgnoresLights> <reyes|zbuffer|raytrace>\n");
+    // the optional third argument is "hits" for the HoldoutFull section on the raytrace hider (Direct_Holdout_Full_raytrace_hits)
+    const bool hits = argc == 4 && std::string(argv[3]) == "hits";
+    if ((argc != 3 && !(argc == 4 && hits && which == "HoldoutFull")) || !selectHider(argv[2]) || (hits && testHider() != "raytrace")) {
+        std::printf("usage: test_emission_presence_holdout <Emission|EmissionPlusDiffuse|Presence|HoldoutFull|HoldoutPartial|EmissiveRadiance|EmissiveIgnoresLights> <reyes|zbuffer|raytrace> [hits: HoldoutFull on raytrace only]\n");
         return 2;
     }
     DR_CHECK(registerTreeVehicle());
@@ -210,7 +215,7 @@ int main(int argc, char **argv) {
         name = "Direct_Presence_";
     }
     else if (which == "HoldoutFull") {
-        sectionHoldoutFull();
+        sectionHoldoutFull(hits ? "hits" : "cells");
         name = "Direct_Holdout_Full_";
     }
     else if (which == "HoldoutPartial") {
@@ -229,5 +234,5 @@ int main(int argc, char **argv) {
         std::printf("unknown section %s\n", which.c_str());
         return 2;
     }
-    return DR_RESULT((name + testHider()).c_str());
+    return DR_RESULT((name + testHider() + (hits ? "_hits" : "")).c_str());
 }

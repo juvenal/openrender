@@ -537,3 +537,18 @@ foreach(hider reyes zbuffer raytrace)
     direct_ctest(Direct_Mis_DeltaLobe_${hider} test_mis_end_to_end TIMEOUT 900 LABELS direct_mis ARGS DeltaLobe ${hider})
     direct_ctest(Direct_Mis_NoEvalDirectNotice_${hider} test_mis_end_to_end LABELS direct_mis ARGS NoEvalDirectNotice ${hider})
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 9 (tasks.md T138 to T141, T147, T148): US9, the documents and the sweep. Registered RED by T140 (validation.md holds the record); out of the guard since T147 (the doc
+# checks), T148 (the sweep entries) and T141a (the per-hit holdout row).
+#   Direct_DocPaths, Direct_DocPaths_Mutation: the guide DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md against the headers and the contracts (check_doc_paths.cmake), and the check
+#   against 24 broken scratch copies (check_doc_paths_mutation.cmake; the scratch tree is under the build tree).
+#   Direct_Holdout_Full_raytrace_hits: the full-holdout plane of Phase 7 under `camerahits` `hits` (the maintainer's decision of 2026-12-16), against the Matte frame under the same option.
+#   DeterminismSweep_direct-*: the 36 sweep entries (determinism-scenes.cmake).
+# ---------------------------------------------------------------------------------------------------------------------------------
+add_test(NAME Direct_DocPaths COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+add_test(NAME Direct_DocPaths_Mutation COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/work/Direct_DocPaths_Mutation
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
+set_tests_properties(Direct_DocPaths Direct_DocPaths_Mutation PROPERTIES TIMEOUT 180 LABELS "direct")
+direct_ctest(Direct_Holdout_Full_raytrace_hits test_emission_presence_holdout ARGS HoldoutFull raytrace hits)
+include(${CMAKE_CURRENT_SOURCE_DIR}/determinism-scenes.cmake)

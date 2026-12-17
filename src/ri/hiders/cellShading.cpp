@@ -387,7 +387,7 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
             fallback[j]->da *= scale;
             fallback[j]->db *= scale;
         }
-        object->shade(hider, (int)fallback.size(), fallback.data());
+        hider.shadeCameraHits(object, (int)fallback.size(), fallback.data()); // spec 042 (M7): the same marking as the per-hit path; a classic frame is object->shade(...)
         for (size_t j = 0; j < fallback.size(); j++) {
             fallback[j]->da = differentials[j].first;
             fallback[j]->db = differentials[j].second;
@@ -431,7 +431,8 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
     std::vector<int> direct;
     std::vector<int> directSlot(numHits, -1);
     for (int i = 0; i < numHits; i++)
-        rays[i]->matteCell = false;
+        if (inCell[i])
+            rays[i]->matteCell = false; // a fallback hit's flag is the per-hit probe's (CHider::shadeCameraHits), written when it was shaded in step 2
     if (hider.integratorRenders() && hider.transportCalls != nullptr && !cells->fields.empty())
         for (int i = 0; i < numHits; i++)
             if (inCell[i]) {

@@ -26,6 +26,7 @@ SCENE_DIR = os.path.join(ROOT, "tests", "direct", "scenes")
 COST_DIR = os.path.join(ROOT, "tests", "direct", "cost")
 MATRIX_DIR = os.path.join(ROOT, "tests", "direct", "matrix")
 PARITY_DIR = os.path.join(ROOT, "tests", "direct", "parity")
+SWEEP_DIR = os.path.join(ROOT, "tests", "direct", "sweep")
 SPEC_PATH = "specs/042-direct-integrator/tools/gen_scenes.py"
 
 # The three camera hiders of the spec's matrix, by the name a Hider statement takes (photon is never a parity subject).
@@ -899,6 +900,66 @@ def parity_scene(hider, seed=PARITY_SEED):
 PARITY_SCENES = {"direct-diffuse-%s.rib" % h: (lambda h=h: parity_scene(h)) for h in HIDERS}
 
 
+# The determinism sweep scenes (Phase 9, tasks.md T139): the six single-feature scenes of the sweep (DeterminismSweep_direct-<scene>-<hider>-<format>), one complete 8-bit-safe
+# frame each for every camera hider and for both light-shader formats (`Option "shaderformat" "default"`: the lights run as .rslo or .slo; a Bxdf has no shader of its own).
+# Each renders at -t:1, the default thread count, -t:2, -t:4 and -P:2 (add_determinism_sweep) and requires its image bit-identical across them. They are small (40 x 40,
+# 3 x 3 samples): the sweep's cost is the number of entries, and the matrix and the parity scenes carry the image properties.
+SWEEP_FORMATS = ("rslo", "slo")
+SWEEP_NAMES = ("diffuse", "plastic", "arealight", "emissive", "transparent", "motion")
+
+
+def sweep_world(kind):
+    """The world block of one sweep scene; the camera is orthographic over +-2, the receivers behind the lights as in the identity scene."""
+    quad = bound_quad_light(handle=1, intensity=6.0, corners=((-1, -2, -1), (1, -2, -1), (1, 0, -1), (-1, 0, -1)))
+    wall = bxdf_plane(z=5.0, half=6.0, params='"float Kd" [0.7]', colour=(0.4, 0.6, 0.9))
+    ball = ("AttributeBegin\n"
+            "  Color [0.9 0.5 0.3]\n"
+            '  Attribute "visibility" "int transmission" [1]\n'
+            '  Bxdf "%s" %s\n'
+            "%s"
+            "  Translate 0 0 3\n"
+            '  Sphere 1 -1 1 360\n'
+            "AttributeEnd\n")
+    if kind == "diffuse":
+        return quad + wall + ball % ("diffuse", '"float Kd" [0.8]', "")
+    if kind == "plastic":
+        return quad + wall + ball % ("plastic", '"float Kd" [0.6] "float Ks" [0.5] "float roughness" [0.1]', "")
+    if kind == "arealight":
+        return quad + wall + ball % ("diffuse", '"float Kd" [0.8]', "")
+    if kind == "emissive":
+        return wall + ball % ("emissive", '"color emittance" [0.6 0.3 0.1]', "") + quad
+    if kind == "transparent":
+        layer = ("AttributeBegin\n"
+                 "  Color [1 1 1]\n"
+                 "  Opacity [0.5 0.5 0.5]\n"
+                 '  Bxdf "diffuse" "float Kd" [0.6]\n'
+                 '  Polygon "P" [-1.5 1.5 1.5  -0.2 1.5 1.5  -0.2 0.2 1.5  -1.5 0.2 1.5]\n'
+                 "AttributeEnd\n")
+        return quad + wall + ball % ("diffuse", '"float Kd" [0.8]', "") + layer
+    if kind == "motion":
+        return quad + wall + ball % ("diffuse", '"float Kd" [0.8]', "  MotionBegin [0 1]\n    Translate -0.4 0 0\n    Translate 0.4 0 0\n  MotionEnd\n")
+    raise ValueError("unknown sweep scene %r" % kind)
+
+
+def sweep_scene(kind, hider, fmt):
+    name = "direct-%s-%s-%s" % (kind, hider, fmt)
+    text = header(name, "DeterminismSweep_%s: the %s scene (%s) under Integrator direct, Hider %s, light shaders as %s, bit-identical at -t:1, -t:2, -t:4 and -P:2" % (name, kind, {
+        "diffuse": "a diffuse sphere and wall, a point light and a bound quad light", "plastic": "a plastic sphere and a diffuse wall, a point light and a bound quad light",
+        "arealight": "a diffuse sphere and wall under the bound quad light alone", "emissive": "an emissive sphere against a lit wall",
+        "transparent": "a half-transparent Bxdf layer in front of the sphere", "motion": "a sphere moving across the shutter"}[kind], hider, fmt))
+    text += 'FrameBegin 1\nDisplay "%s.tif" "file" "rgba"\nFormat 40 40 1\nPixelSamples 3 3\nPixelFilter "box" 1 1\nShutter 0 1\n' % name
+    text += 'Option "shaderformat" "default" ["%s"]\n' % fmt
+    text += 'Hider "%s"\nIntegrator "direct"\n' % hider
+    text += 'Projection "orthographic"\nScreenWindow -2 2 -2 2\n'
+    if kind != "arealight":
+        text += lamp("pointlight", "p0", position=(1.0, 1.0, -2.0), params='"float intensity" [30]')
+    text += "WorldBegin\n" + indent(sweep_world(kind)) + "WorldEnd\nFrameEnd\n"
+    return text
+
+
+SWEEP_SCENES = {"direct-%s-%s-%s.rib" % (k, h, f): (lambda k=k, h=h, f=f: sweep_scene(k, h, f)) for k in SWEEP_NAMES for h in HIDERS for f in SWEEP_FORMATS}
+
+
 # ---- the tool ----------------------------------------------------------------------------------------------------------------
 
 def write_table(directory, table):
@@ -908,7 +969,7 @@ def write_table(directory, table):
             f.write(make())
 
 
-def write_all(directory, cost_directory=None, matrix_directory=None, parity_directory=None):
+def write_all(directory, cost_directory=None, matrix_directory=None, parity_directory=None, sweep_directory=None):
     write_table(directory, SCENES)
     if cost_directory is not None:
         write_table(cost_directory, COST_SCENES)
@@ -916,6 +977,8 @@ def write_all(directory, cost_directory=None, matrix_directory=None, parity_dire
         write_table(matrix_directory, MATRIX_SCENES)
     if parity_directory is not None:
         write_table(parity_directory, PARITY_SCENES)
+    if sweep_directory is not None:
+        write_table(sweep_directory, SWEEP_SCENES)
 
 
 def check():
@@ -924,10 +987,11 @@ def check():
         scratch_cost = os.path.join(scratch, "cost")
         scratch_matrix = os.path.join(scratch, "matrix")
         scratch_parity = os.path.join(scratch, "parity")
-        write_all(scratch, scratch_cost, scratch_matrix, scratch_parity)
+        scratch_sweep = os.path.join(scratch, "sweep")
+        write_all(scratch, scratch_cost, scratch_matrix, scratch_parity, scratch_sweep)
         bad = 0
         for table, committed_dir, generated_dir in ((SCENES, SCENE_DIR, scratch), (COST_SCENES, COST_DIR, scratch_cost), (MATRIX_SCENES, MATRIX_DIR, scratch_matrix),
-                                                    (PARITY_SCENES, PARITY_DIR, scratch_parity)):
+                                                    (PARITY_SCENES, PARITY_DIR, scratch_parity), (SWEEP_SCENES, SWEEP_DIR, scratch_sweep)):
             for name in sorted(table):
                 committed = os.path.join(committed_dir, name)
                 if not os.path.exists(committed):
@@ -943,7 +1007,7 @@ def check():
                 if n not in table:
                     print("NOT IN THE TABLE: %s" % n)
                     bad += 1
-        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES) + len(COST_SCENES) + len(MATRIX_SCENES) + len(PARITY_SCENES), bad))
+        print("gen_scenes.py --check: %d scene(s), %d problem(s)" % (len(SCENES) + len(COST_SCENES) + len(MATRIX_SCENES) + len(PARITY_SCENES) + len(SWEEP_SCENES), bad))
         return 1 if bad else 0
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -955,13 +1019,13 @@ def main():
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list:
-        print("\n".join(sorted(SCENES) + sorted("cost/" + n for n in COST_SCENES) + sorted("matrix/" + n for n in MATRIX_SCENES) + sorted("parity/" + n for n in PARITY_SCENES)))
+        print("\n".join(sorted(SCENES) + sorted("cost/" + n for n in COST_SCENES) + sorted("matrix/" + n for n in MATRIX_SCENES) + sorted("parity/" + n for n in PARITY_SCENES) + sorted("sweep/" + n for n in SWEEP_SCENES)))
         return 0
     if args.check:
         return check()
-    write_all(SCENE_DIR, COST_DIR, MATRIX_DIR, PARITY_DIR)
-    print("gen_scenes.py: wrote %d scene(s) to %s, %d to %s, %d to %s and %d to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT), len(COST_SCENES), os.path.relpath(COST_DIR, ROOT),
-                                                                                  len(MATRIX_SCENES), os.path.relpath(MATRIX_DIR, ROOT), len(PARITY_SCENES), os.path.relpath(PARITY_DIR, ROOT)))
+    write_all(SCENE_DIR, COST_DIR, MATRIX_DIR, PARITY_DIR, SWEEP_DIR)
+    print("gen_scenes.py: wrote %d scene(s) to %s, %d to %s, %d to %s, %d to %s and %d to %s" % (len(SCENES), os.path.relpath(SCENE_DIR, ROOT), len(COST_SCENES), os.path.relpath(COST_DIR, ROOT),
+                                                                                  len(MATRIX_SCENES), os.path.relpath(MATRIX_DIR, ROOT), len(PARITY_SCENES), os.path.relpath(PARITY_DIR, ROOT), len(SWEEP_SCENES), os.path.relpath(SWEEP_DIR, ROOT)))
     return 0
 
 

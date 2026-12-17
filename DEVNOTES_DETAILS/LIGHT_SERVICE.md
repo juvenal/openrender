@@ -3,8 +3,7 @@
 Spec 041 (GitHub #80) adds the one place where an integrator asks "what does this light give this point?", and "where would a light start a
 path?". The **light service** (`CLightService`, `src/libshader/lights/lightService.{h,cpp}`) answers both for every kind of light the
 renderer has: the lights written in RSL, the lights bound by `AreaLightSource`, and a family of C++ kinds (point, spot, distant, rect,
-sphere, environment, mesh) that exist only as a table of functions. Nothing in a scene calls it yet: the consumer is spec 042's direct
-integrator, and a frame with no consumer is byte-identical to the tree before the spec (the byte oracle: 1144 scenes on macOS and on
+sphere, environment, mesh) that exist only as a table of functions. Its consumer is spec 042's `Integrator "direct"` (`DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`); nothing else calls it, and a frame with no consumer is byte-identical to the tree before the spec (the byte oracle: 1144 scenes on macOS and on
 Linux, none differing).
 
 The contracts and the reasons behind each decision are in `specs/041-light-service/` (`contracts/light-service.md`,
@@ -160,7 +159,7 @@ entry that keeps the point (a light with two `illuminate` constructs gives both)
 **C-1: the geometry is inside the contribution.** The shipped `arealight` shader multiplies by the emitter's cosine and 1/r^2, so a
 bound light's `contribution` already carries them (`GEOMETRY_IN_CONTRIBUTION`) and its `pdf` is the position density `1 / totalArea` with
 measure `AREA`. A consumer divides by that pdf and by `pdfSelect` and applies no second `cos theta_l / r^2`. The service gives no solid-angle
-density for it, and MIS between it and a BSDF sample is spec 042's. `LightBound_Measure` pins the form, and the irradiance of a bound
+density for it; MIS between it and a BSDF sample is the direct integrator's, which asks the emitter query (`IAreaLightSampler::intersectEmitters`) for the emitter's own density. `LightBound_Measure` pins the form, and the irradiance of a bound
 rectangle agrees with the closed form (`LightBound_Irradiance`).
 
 **Emission.** `sampleEmission` of a bound light takes its position through `sampleEmitters` from the photon-site draws of the sample's key
@@ -208,6 +207,8 @@ Documented, not computed by the service (`light-service.md`):
 - non-delta: `f * contribution * V * |cos theta| / (pdf * pdfSelect)`;
 - delta: `f * contribution * V * |cos theta| / pdfSelect`;
 - `boundarea`: `f * contribution * V * |cos theta| / (pdf * pdfSelect)`, with no second `cos theta_l / r^2`.
+
+The direct integrator (spec 042) is the first consumer: it weights both strategies with the power heuristic of `misContract.h` (`DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`, section 8), asks `evalDirect` for the light's value along a BSDF sample's direction, and says in one notice per kind when a light kind has no `evalDirect` (it is then sampled without MIS).
 
 ## What stays as it is, and what was found
 

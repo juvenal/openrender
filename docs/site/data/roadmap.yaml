@@ -76,8 +76,7 @@ now_text: >-
   longer reaches the core at all. Spec 034 added shader networks: pattern nodes whose outputs feed the
   parameters of a surface or a Bxdf. Spec 058 types every camera hit at its source, and spec 060 gives
   `shadow()` one traced form for every shader type. Spec 041 added the light service, one interface that answers
-  for every kind of light what it gives a point and where it starts a path; nothing calls it until spec 042's
-  integrator. Spec 052 made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct reads of the
+  for every kind of light what it gives a point and where it starts a path; spec 042's direct integrator is its first consumer. Spec 052 made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct reads of the
   renderer core.
 
 # The three choices. state: now (on master) or next.
@@ -116,9 +115,11 @@ transport:
   - label: "042 · milestone"
     title: "Integrator \"direct\""
     text: >-
-      The renderer integrates the light, on reyes, zbuffer and raytrace. It comes first with native C++ Bxdfs,
-      RIS-style. It computes direct lighting only, with no secondary bounces.
-    evidence: "spec 042 · decisions D1, D3"
+      The renderer integrates the light at every visibility sample, on reyes, zbuffer and raytrace, with native C++
+      Bxdfs, RIS-style. Each light and its BSDF companion are combined by multiple importance sampling. It computes
+      direct lighting only, with no secondary bounces; ambient lights, a solar cone and volume shaders on a Bxdf
+      object are not applied and say so.
+    evidence: "spec 042 · decisions D1, D3, D20"
   - label: "050 · milestone"
     title: "Integrator \"pathtracer\""
     text: >-
@@ -142,8 +143,8 @@ transport:
     title: "Standard RSL under direct"
     text: >-
       An object with only a `Surface` shader still renders under a physically based integrator. By default its `Ci`
-      counts as emission; a hybrid mode and an error mode can be chosen instead. Under `direct`, with no secondary
-      bounces, emission and hybrid render alike.
+      counts as emission; a hybrid mode and an error mode can be chosen instead (`surfacefallback`). Under `direct`,
+      with no secondary bounces, emission and hybrid render alike.
     evidence: "decisions D6, D28"
   - label: "054 · merged"
     title: "One meaning of ShadingRate"
@@ -169,7 +170,7 @@ matrix:
   columns: ["Material", "reyes / zbuffer + classic", "reyes / zbuffer + direct", "raytrace + direct", "raytrace + pathtracer", "photon hider"]
   rows:
     - ["`Surface` (RSL)", "native, today", "emission by default, hybrid or error (D6)", "as for reyes", "as for reyes", "today's illumination hook"]
-    - ["`Bxdf`, C++ plug-in", "to be settled in 042", "042, the milestone", "042", "050", "a diagnostic until Bxdf GI (053)"]
+    - ["`Bxdf`, C++ plug-in", "the substitute surface, with a warning", "042, the milestone: lit per visibility sample", "042: lit per hit", "050", "a diagnostic until Bxdf GI (053)"]
     - ["`Bxdf`, RSL 2.0", "to be settled", "after RSL 2.0 layers 4 and 5", "after layers 4 and 5", "after 050", "a diagnostic until Bxdf GI (053)"]
     - ["`Bxdf`, OSL", "to be settled", "after 049", "after 049", "049 and 050", "a diagnostic until Bxdf GI (053)"]
 

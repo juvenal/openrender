@@ -185,8 +185,8 @@ WorldEnd
 - **`Option`/`Attribute "shade" "string closuremode"`** takes `color` (today's behaviour), `both` or `closures`; a bad value is a
   `CODE_RANGE` error and the previous value stays. The attribute wins over the option. A block, a `SolidBegin` and an `ObjectBegin` save and
   restore it like any attribute.
-- **Interim behaviour** (until specs 036, 041 and 042). Shipped shaders are not closure capable, so under `both` or `closures` a surface
-  renders as `color`, with one warning per (shader, mode) per frame. A governing Bxdf with no consumer renders the default surface (the one
+- **Interim behaviour** (until spec 036; spec 042's `Integrator "direct"` lights a Bxdf, below). Shipped shaders are not closure capable, so under `both` or `closures` a surface
+  renders as `color`, with one warning per (shader, mode) per frame. Under `Integrator "classic"` a governing Bxdf with no consumer renders the default surface (the one
   `WorldBegin` binds; the no-shader path when a `Surface` was given before `WorldBegin`), never a user `Surface`, with one warning per Bxdf
   name per frame. See `CLOSURES.md`.
 - `ribOut` writes both statements at their positions; the Python and Lua helpers write `Bxdf` (see `BINDINGS_GUIDE.md`).
@@ -237,3 +237,18 @@ pixel, in `.rslo`, in `.slo` and with each layer in a different format, under ev
 - `ribOut` writes `Pattern` and the `reference` parameters at their positions and reads them back identically; the Python and Lua helpers write them (see `BINDINGS_GUIDE.md`); the
   preview ignores `Pattern`. Under `-P:N` the servers parse the RIB: the client returns.
 - The checks are `ctest -L networks` (`tests/networks/`).
+
+## `Integrator "direct"` (spec 042)
+
+```
+Integrator "direct" "int lightsamples" [4]
+Bxdf "plastic" "float Kd" [0.6] "float Ks" [0.5] "float roughness" [0.1]
+```
+
+`Integrator "direct"` (the default is `classic`, which executes nothing and changes no image) renders every object that has a `Bxdf` with direct lighting: each visibility sample is lit by
+every light in the scene, sampled by the light and by the BSDF and combined by the power heuristic. It works on `Hider "reyes"`, `"zbuffer"` and `"raytrace"` (the photon hider is refused by the pair check of spec 030, `CODE_LIMIT`). `"int lightsamples"` is the number of samples per non-delta light per visibility sample (default 1; below 1 is the existing parameter error). An object that has a classic `Surface`
+instead of a `Bxdf` follows `"string surfacefallback"` of `Option`/`Attribute "shade"`: `"emission"` (the default), `"hybrid"` or `"error"`. The `emissive` Bxdf (`color emittance`) is the light-emitting
+material; `Attribute "visibility" "int transmission" [1]` makes an object cast shadows for every light under `direct` (an object without it casts none), and `Matte`, a `holdout` closure and `transparent` act as the guide says (a full holdout is a
+matte hit on every hider, with `camerahits` `"cells"` or `"hits"`). Ambient lights, a solar cone and the volume shaders of a Bxdf object are not applied and say so once (a warning per frame or per light).
+The statement is the existing `Integrator` of spec 030; nothing new in the bindings (`Integrator "direct"` is written by the generic writers). The guide has the parameters, the notices and the matrix:
+`DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.

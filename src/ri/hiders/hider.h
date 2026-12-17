@@ -130,6 +130,11 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         OrIntegratorInstance *transportInstance() const { return integratorInstance; }
         const OrIntegratorFrame *transportFrame() const { return integratorFrame; }
 
+        // Spec 042 (Phase 9, M7): shade `numHits` camera hits of `object` one by one (the raytrace hider's per-hit camera shading, `camerahits` `hits`, and its cell fallback hits) and, under an
+        // integrator that renders, mark each hit whose closure tree is a full holdout (CRay::matteCell, which CPrimaryBundle::postShade composites as a Matte hit). Classic frames: exactly
+        // object->shade(*this, numHits, rays) and no write to a ray.
+        void shadeCameraHits(CSurface *object, int numHits, CRay **rays);
+
         // Spec 042 (D20): light the deferred visibility samples of a bucket through the frame's integrator (visibilitySamples.cpp). Called by a rasterizer's rasterEnd only, once the bucket's
         // samples are drawn and before they are composited; (bucketX, bucketY) take part in the batch keys
         void resolveVisibilitySamples(std::vector<SResolveItem> &items, int bucketX, int bucketY);

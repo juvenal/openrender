@@ -1207,3 +1207,190 @@ New: `tests/direct/test_mis_end_to_end.cpp`, seven scenes `tests/direct/scenes/d
 **Mutant (d) under the new rule** (delta weight 0 for the BSDF strategy, `042-p8-mut-d2-deltaweight0-*`): the three `Direct_Mis_DeltaLobe_*` fail, the both-lobes row with a largest relative deviation of **1.000** (the frame mean is 0) against the limit 1e-4, as well as the one-lobe mirror row (0 lit pixels). Killed; the source restored, `git diff --quiet -- src` clean, a clean rebuild after.
 
 **T135 done.** `OPENRENDER_042_RED_TESTS=OFF` (configure `042-p8-t135-configure`), `RED` removed from the DeltaLobe line, build `042-p8-build` clean. `-L '^direct_mis$'` 41 of 41; `-L '^direct$'` **277 of 277**; `-L '^light_service$'` 201 of 201; `-L architecture` 51 of 51. The oracle of T137 (1144, 0 differing) ran on the same `src` (no source change since); the test edit does not touch the renderer.
+
+## Phase 9 (US9: the documents, the sweep and the validation on both platforms; T138 to T155)
+
+### Starting state of the phase (2026-12-16)
+
+- Worktree `openrender-worktrees/042-direct-integrator`, branch `042-direct-integrator`, HEAD `a70e9332` (a merge of origin/master into the branch: master's `1.0.0-dev.N` version marker (#360, PR #363) and the light-cache
+  `costheta` fix (#273, PR #361) came with it). Phases 1 to 8 are committed (Phase 8 is `7653f91d`). `CLAUDE.md`'s "Spec-kit agent rules" section was compared between the worktree copy and the main checkout's copy
+  (identical, an empty diff): the worktree copy is the one followed. The main checkout's `git status` is clean.
+- Build of the merged tree: `cpujob 042-p9-merge-build` (configure and build, `build/042-p9-merge-*.log`), exit 0. Cache: `OPENRENDER_042_RED_TESTS=OFF`, `OPENRENDER_042_COST_TESTS=OFF`, JIT ON.
+- **Post-merge counts** (`ctest -N`, measured on the merged tree, not taken from T009 and T010): `-L '^determinism-sweep$'` **1028**, `-L '^determinism$'` **179**, `-L '^direct$'` **277**, `-L architecture` **51**,
+  the everyday selection (`-LE 'determinism-sweep|gi_determinism_long'`) **4019** (master's merge added the `tests/version` tests and #273's `ShadingParity` test; nothing of this spec moved). The Phase 9 totals are therefore
+  1028 + 36 = **1064** for the sweep and 179 for the default determinism set (the six identity tests of this spec are inside the 179 already: T069 and T098 registered them in Phases 3 and 5).
+- **The final oracle on the merged tree** (T151, run first because the merge brought two commits into `src`): `cpujob 042-final-oracle`, `oracle.py --check base --case A --jobs 2`, `build/042-final-oracle.log`:
+  **1144 renders, 1144 scenes, 0 differing** (240 s). Master's two merged commits (the version marker reaches `OrHostInfo` and `orender -v`, not the images; the `costheta` fix is outside the camera hiders) change no oracle
+  image, so no attribution against `adb2f669` was needed.
+
+### T138, T139 and the extra row: what was written, and the predictions made BEFORE the red run (2026-12-16)
+
+| File | What |
+|---|---|
+| `tests/direct/check_doc_paths.cmake` | `Direct_DocPaths`: 11 checks of `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` against `integratorAbi.h` (version and history rows), `lightAbi.h`, `rendererServices.h`, `misContract.h`, `sampling.h`, `capability.h`, `contracts/estimator-and-cells.md` section 2 (cell-rule rows), `contracts/mis-pdf.md` section 1 (measure rows), `spec.md` (the FR-012 and FR-011 sentences), the record of the moved existing tests, the section 13 row of `RENDER_ARCHITECTURE_REFERENCES.md`, every quoted repository path, no site page, no commit hash. Each check writes its own message |
+| `tests/direct/check_doc_paths_mutation.cmake` | `Direct_DocPaths_Mutation`: the control (the unmutated copies pass) and 24 broken scratch copies under the build tree, each required to fail with the message of its own check |
+| `specs/042-direct-integrator/tools/gen_scenes.py`, `tests/direct/sweep/*.rib` | the sweep table: 6 scenes (diffuse, plastic, arealight, emissive, transparent, motion) x 3 camera hiders x 2 formats = 36 complete frames (40 x 40, 3 x 3 samples, `Option "shaderformat" "default"`); `--check` 0 problems |
+| `tests/direct/determinism-scenes.cmake` | the 36 `add_determinism_sweep(direct-<scene>-<hider>-<format> ... FLOAT)` entries |
+| `tests/direct/test_emission_presence_holdout.cpp`, `tests/direct/CMakeLists.txt` | `Direct_Holdout_Full_raytrace_hits` (the maintainer's decision of 2026-12-16): the HoldoutFull section of Phase 7 with a third argument `hits`, both frames under `Option "shadingrate" "string camerahits" ["hits"]`; the Phase 9 block of the CMake file (all registrations behind `OPENRENDER_042_RED_TESTS`) |
+
+**Deviation 1 (the sweep is not hooked from `tests/visual/CMakeLists.txt`).** T139 says "hooked the way that file is hooked into the sweep" (`tests/cellshading/determinism-scenes.cmake` is included by one line of
+`tests/visual/CMakeLists.txt`). That line is an edit of an existing test file, which is a stop item of this phase. `tests/direct/CMakeLists.txt` includes its own `determinism-scenes.cmake` instead and reads the four variables
+`add_determinism_sweep` takes from its caller's scope (`DETERMINISM_SWEEP_LINE`, `DETERMINISM_DEFAULT_CONFIGS`, `DETERMINISM_SWEEP_LABELS`, `VISUAL_ENV`) from `tests/visual`'s directory with
+`get_directory_property(... DIRECTORY ... DEFINITION ...)`: without that the function (which `tests/direct`, added after `tests/visual`, does see) would register the entries with no label, no sampler line and no
+environment. The file fails at configure if any of the four is empty. The check: `ctest -N -L '^determinism-sweep$'` and `--show-only=json-v1` (the properties of one entry).
+
+**Deviation 2 (the guide was drafted before the red run).** T142 (the guide) was written while the machine was busy with the final oracle, before T140's red run, so `Direct_DocPaths` cannot be red on this tree by the guide's absence.
+Its red is reconstructed on a scratch copy of the sources without the guide (the same files the mutation run copies), below. Nothing in the tests was adapted to the guide's text after seeing it pass except the
+mistakes the first runs showed (a `;` inside a regular-expression match that CMake split into list elements, and the capability mutant's value, which the check's pattern could not read).
+
+**Predictions (written before any of the Phase 9 test runs).**
+
+| Test | Prediction |
+|---|---|
+| `Direct_DocPaths` on a copy without the guide | red: `missing document: DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` and nothing else of the guide's checks (they are skipped for a missing guide); the section 13 row check passes (that row is written) |
+| `Direct_DocPaths` on this tree | green (the guide, the section 13 row and the paths exist) |
+| `Direct_DocPaths_Mutation` | green: the control passes and each of the 24 copies fails with its own message |
+| `DeterminismSweep_direct-*` (36) | registered; green on arrival: the identity tests of Phases 3 and 5 already show thread and process identity for a frame of the same kind; the mutation evidence of a sweep entry is a thread-dependent frame (a mutant that makes the BSDF strategy read the thread index) |
+| `Direct_Holdout_Full_raytrace_hits` | **red by assertion.** Under `hits` the camera hits go through `CDirectFrameConsumer::consume`; nothing sets `CRay::matteCell` and `CPrimaryBundle::postShade` tests only the attribute. The integrator writes radiance 0 and opacity `Os`, so the plane's pixels are opaque black with alpha 1 where the Matte frame has alpha 0. Expected text: `a full-holdout plane against the Matte attribute: 32 of 64 pixels differ, largest difference 1` plus the left-alpha deviation 1.0. The rgb checks pass and `countWarnings(.., "partial holdout") == 0` passes (the notice is raised only for `0 < holdout < 1`) |
+
+### T140 and T141 (2026-12-16): the red run and the approval pause
+
+`cpujob 042-p9-red` (`-DOPENRENDER_042_RED_TESTS=ON`, configure `build/042-p9-red-cfg.log`, build of `test_emission_presence_holdout` `build/042-p9-red-build.log`, exit 0), then `cpujob 042-p9-red-run`
+(`ctest -R 'Direct_DocPaths|Direct_Holdout_Full_raytrace_hits|DeterminismSweep_direct-' -j2`, `build/042-p9-red-run.log`): **38 of 39 pass, 1 fails**, as predicted. `ctest -N -L '^determinism-sweep$'` prints **1064** with the option ON
+(1028 with it OFF); `--show-only=json-v1` of `DeterminismSweep_direct-diffuse-reyes-slo` shows the label `determinism-sweep` alone, the sampler line `Option "sampling" "sampler" ["sobol"]`, `--float`, the configurations
+`-t:1||-t:2|-t:4|-P:2`, the visual suite's environment and `TIMEOUT 1800`: the entries carry what a call from `tests/visual` would give them (Deviation 1).
+
+| Test | Prediction | Result |
+|---|---|---|
+| `Direct_DocPaths` on a copy without the guide | red, `missing document: DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` only | **as predicted** (`cpujob 042-p9-docred`: the guide moved aside, the check exit 1, one line `missing document: DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`, the guide moved back; the tree and the index are unchanged) |
+| `Direct_DocPaths` on this tree | green | green |
+| `Direct_DocPaths_Mutation` | green, 24 mutants | green (`cpujob 042-p9-docmut`: "the unmutated copies pass and each of the 24 broken copies fails with its own message") |
+| `DeterminismSweep_direct-*` (36) | green on arrival | **36 of 36 green** |
+| `Direct_Holdout_Full_raytrace_hits` | red by assertion: 32 of 64 pixels differ, largest difference 1, left alpha 1.0 | **as predicted**: `a full-holdout plane against the Matte attribute: 32 of 64 pixels differ, largest difference 1 (tolerance 0)`; `HoldoutFull left alpha (matte: opacity 0) [raytrace]: max deviation 1.000e+00 (limit 0.000e+00)`; the wall rgb (8.2e-07 of 1.3e-04) and the left rgb (0) pass; no partial-holdout notice |
+
+The red record matches the written prediction, so the approval pause (T141) is passed on the brief's pre-approval and recorded here, not stopped.
+
+### T141a: the per-hit full holdout (the maintainer's decision of 2026-12-16), source change and mutants
+
+**The cause, as predicted.** Under `camerahits` `hits` (and for a cell-fallback hit under `cells`) `CHider::traceGroups` / `CCellShader::shadeHits` call `object->shade(...)` directly; the batch reaches the frame consumer
+(`CDirectFrameConsumer::consume`), which has no ray access, so nothing set `CRay::matteCell` and `CPrimaryBundle::postShade` composited the plane as an opaque black hit.
+
+**Source changes (3 files edited, 1 new; all under `src/ri/hiders/`, Hiders includes Shading and Geometry's ray type only: no new include or link edge).**
+
+| File | Change and why |
+|---|---|
+| `src/ri/hiders/hitMatteProbe.h` (new) | `CHitMatteProbe`, an `IClosureConsumer` that forwards every call (`consume`, `wantsOutput`, `defersAtmosphere`) to the frame's consumer unchanged and, after `consume`, sets `CRay::matteCell` on each camera hit whose tree has `closureTreeHoldout >= 1` (M7: a full holdout takes the matte path; a partial one keeps the scaled radiance and its notice). A flag on the ray, not a negated varying `Oi` (the Phase 7 decision), and no `ClosureBatch` change, so no Shading interface step |
+| `src/ri/hiders/hider.h`, `shadingProducer.cpp` | `CHider::shadeCameraHits(object, n, rays)`: with `integratorRenders()` false it is exactly `object->shade(*this, n, rays)` (classic and every other frame: no ray is written, so the oracle's images cannot change); otherwise it clears the flag of each ray, puts the probe in front of the context's consumer for the call and restores it after |
+| `src/ri/hiders/trace.cpp` | the per-hit camera call (`bundle == cellBundle`, the `hits` path) goes through `shadeCameraHits`; secondary bundles keep `object->shade` |
+| `src/ri/hiders/cellShading.cpp` | the fallback hits of step 2 go through `shadeCameraHits`; step 3b clears the flag only for the in-cell hits (a fallback hit's flag is the probe's) |
+
+**Green.** After the change (`cpujob 042-p9-hits-build`, exit 0): `Direct_Holdout_Full_raytrace_hits` passes with the other `Direct_Holdout*`, `Direct_Emission*` and `Direct_Presence*` (16 of 16, `cpujob 042-p9-hits-run`).
+
+**Mutants (both restored, `git diff` of the two files empty afterwards).**
+- (hits) `closureTreeHoldout(...) >= 1.0f` replaced by `> 2.0f` in the probe (`042-p9-mut-hits`): `Direct_Holdout_Full_raytrace_hits` fails with `a full-holdout plane against the Matte attribute: 32 of 64 pixels differ, largest difference 1` while `Direct_Holdout_Full_raytrace` (the cell path) still passes: the new row is the one that pins the per-hit path.
+- (sweep) in the BSDF strategy's draw of `directIntegrator.cpp` the sample index plus a `thread_local` counter (`042-p9-mut-sweep`): all three of `DeterminismSweep_direct-diffuse-{reyes,zbuffer,raytrace}-rslo` fail: `87`, `87` and `99 value(s) differ between configurations (default) and -t:1` (and against `-t:2` and `-t:4`; `-P:2` DIFFERENT). A sweep entry therefore fails on a thread-dependent direct frame on every hider.
+- The hits fix needs the final oracle run again (it is a `src` change): T151.
+
+
+### T152 (2026-12-17): the cost figures, macOS
+
+`cpujob 042-cost-cfg` (configure `-DOPENRENDER_042_COST_TESTS=ON`, build, exit 0), `cpujob 042-cost` (`ctest -R '^Direct_Cost_(reyes|zbuffer|raytrace)_(classic|direct)$' -j1`, `build/042-cost.log`, 6 of 6 ran), then `cpujob 042-cost-off`: the cache reads
+`OPENRENDER_042_COST_TESTS=OFF` and `OPENRENDER_042_RED_TESTS=OFF`, `-N -L '^direct-cost$'` 0 tests. **The machine was loaded** (load average 12.6 to 13.5 before and after: other sessions), so the wall times are inflated; the peak
+resident size is the largest of three runs (reyes direct: 233, 303 and 315 MB). The tables of each run are `build/tests/direct/work/Direct_Cost_*/cost.txt`.
+
+| Hider | classic median s (runs) / max RSS | direct median s (runs) / max RSS | time ratio | RSS ratio |
+|---|---|---|---|---|
+| reyes | 0.46 (0.46, 0.46, 2.53) / 55,656,448 | 1.29 (1.19, 1.29, 1.53) / 315,064,320 | 2.8 | 5.66 |
+| zbuffer | 0.28 (0.28 x 3) / 31,997,952 | 0.91 (0.89, 0.91, 0.95) / 233,127,936 | 3.3 | 7.29 |
+| raytrace | 0.76 (0.74, 0.76, 0.78) / 34,193,408 | 1.56 (1.43, 1.56, 1.56) / 199,229,440 | 2.1 | 5.83 |
+
+**For the maintainer's decision (not stopped on: the task says "a recorded figure and not a pass/fail").** M1's gate compared reyes direct against two bounds (time no more than 2x raytrace direct, RSS no more than 2x classic reyes) on the prototype that lit nothing:
+1.48x RSS and 0.11x time. With the real resolve the time bound holds (reyes direct 1.29 s against raytrace direct 1.56 s: 0.83) but the RSS is **5.66 times** classic reyes's (315 MB against 56 MB; zbuffer 7.3 times; raytrace direct is 5.8 times its own classic run). Reyes direct against raytrace direct is 315 / 199 = 1.58.
+Raytrace direct has no bucket resolve and grows by about the same factor, so the growth is not specific to the deferred resolve; its cause was not investigated, and neither was whether the peak grows with the frame size or only with the bucket and the thread count (-t:4, one frame size).
+Whether that needs a change before the merge or is accepted (the guide, section 14, states the figures) is the maintainer's call.
+
+### T142 to T147 (2026-12-17): the documents
+
+| Task | What |
+|---|---|
+| T142 | `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` (17 sections: what it renders, versions, the two conventions, the cell rules and the fallback token, parameters and capabilities, D20, the estimator and its notices, the MIS contract, the sample sites, emission/presence/holdout and `emissive`, volumes/atmosphere/area lights, the matrix, the hand-off to 062 and 064, cost, limits, the existing tests that moved, where things are). The notice texts are the code's, and the guide says where they differ from the contract (delta, `rsl2`). The cost section holds the figures of T152 and section 10 the per-hit holdout sentence |
+| T143 | edited: `CLOSURES.md` (the accessor list gains `closureTreeHasTransparent` and the S2 presence reading; the interim-rule table says what spec 042 made of IR-017, IR-018 and IR-026; the "Decisions implemented" lines **041** and **042** read settled), `LIGHT_SERVICE.md` (the consumer exists; the MIS note; "What a consumer does"), `RENDER_ARCHITECTURE_REFERENCES.md` (section 5 and section 6 "as built" paragraphs; the section 13 row names the guide), `RIB_GUIDE.md` (the `Integrator "direct"` section; the interim bullet), `DEVNOTES.md` (the status row), NEWS and the ChangeLog (the foundations entry became the final one: no closing keyword, `kRendererServicesVersion` 2.10.0 named). Already correct from earlier phases and read, not edited: `PLUGIN_ABI.md` (the 2.1.0 row), `SHADING_LIBRARY.md` (the 2.10.0 sentence), `BINDINGS_GUIDE.md` (the `surfacefallback` section). **`DOMAIN_BOUNDARIES.md`: no line needed** (no allowlist line, no registry entry moved; the three blobs equal `oracle/start-index.txt`'s) |
+| T144 | `docs/site/data/roadmap.yaml` edited as data: the transport card of `direct`, the compatibility card, the matrix row of the C++ Bxdf, the light-service paragraph. `merged`, `road` and the choice chips are NOT edited (a spec is "merged" or "now" on the road when it is on master: the maintainer refreshes them with `docs/tools/roadmap-figures.py` when the spec lands). No test, build file or developer document names the site (`Docs_NoSiteDependency` green) |
+| T145, T146 | `claude-md-addition.md` drafted; the next free gotcha number was **56** (`grep -n '^[0-9]*\. ' CLAUDE.md`: the last was 55); applied to the **worktree** `CLAUDE.md` only (the main checkout's `git status` is clean). Edited: gotcha 56 new; gotcha 28's services history (2.10.0); the Hider and integrator registries paragraph; the Closure model paragraph; Testing (six lines, the `-L direct` note, the sweep count 1064); Repository layout (one line); Active Technologies (two lines); Recent Changes (one entry). "Spec-kit agent rules" is byte-identical to its text before the edit and to the main checkout's (`diff` empty) |
+| T146a | `claude-md-announcement.md` written and staged: it is sent by the coordinator after the commit |
+| T147 | `Direct_DocPaths` and `Direct_DocPaths_Mutation` out of the guard (the CMake file: no `RED`, no `if`); `cpujob 042-p9-docs`: `Direct_DocPaths`, `Direct_DocPaths_Mutation`, `LightService_DocPaths` (+ mutation), `Shade_DocPaths` (+ mutation), `PluginAbi_DocPaths`, `Closure_DocPaths`, `Docs_NoSiteDependency` (+ fixture), `TestTmp_NoRawTmp`: **11 of 11 pass**. `cpujob 042-p9-arch`: `-L architecture` **51 of 51** |
+
+Counts after T148 (`ctest -N`, the guards OFF, the cache `OPENRENDER_042_RED_TESTS=OFF`, `OPENRENDER_042_COST_TESTS=OFF`): `-L '^direct$'` **280** (277 + `Direct_DocPaths`, `Direct_DocPaths_Mutation` and `Direct_Holdout_Full_raytrace_hits`), `direct_matrix` 67, `direct_d20` 25, `direct_mis` 41, `direct_parity` 14, `-L '^determinism-sweep$'` **1064** (1028 + 36), `-L '^determinism$'` **179** (unchanged: the 36 sweep entries carry the `determinism-sweep` label only), the everyday selection **4022** (4019 + 3), `-L architecture` 51, `-L '^direct-cost$'` 0.
+
+**T151 (the final oracle, macOS, on the final source including the per-hit holdout change):** `cpujob 042-final-oracle`, `build/042-final-oracle.log`: **1144 renders (1144 scenes) against base: 0 differing** (241 s). The three architecture blobs (`allowlist.txt` `ffc0ad6c`, `ribvector-core-residual.txt` `55b05a6f`, `metrics-baseline.txt` `40870e57`) equal `oracle/start-index.txt`; `grep -rn gate-prototype src CMake` is empty; the cache shows both flags OFF.
+
+### T148 and T149 (2026-12-17): the sweep, macOS
+
+`cpujob 042-sweep ctest -L '^determinism-sweep$' -j2` (`build/042-sweep.log`, exit 0, 810 s, one run, no entry timed out, no split needed): **1064 of 1064 passed**. The entry list against `oracle/sweep-list-base.txt` (1028 names): **36 new, 0 missing, 0 changed status**, and the 36 new are exactly `DeterminismSweep_direct-<scene>-<hider>-<format>` (diffuse, plastic, arealight, emissive, transparent, motion; reyes, zbuffer, raytrace; rslo, slo). Every entry of the baseline passes, as it did at the starting tree (`oracle/sweep-base-macos.txt`: 1028 of 1028). No entry differs from its baseline. The mutant that shows the entries can fail is recorded above (T141a).
+(The junit file is `build/build/042-sweep.xml`: ctest resolves a relative `--output-junit` against the test directory. The verdicts above are read from the log's `Test #n: name ... Passed` lines.)
+
+### T150 (2026-12-17): the everyday run and the default determinism set, macOS
+
+`cpujob 042-everyday` (`ctest -LE 'determinism-sweep|gi_determinism_long' -j4`, `build/042-everyday.log`): **4022 of 4022 passed** (481 s). The baseline (`oracle/everyday-base-macos.txt`) has no failing test on macOS, so the failing set is the baseline's (empty). `Shade_PackageConsumer` passed (the volume had 4.9 GB free after it). `cpujob 042-det` (`-L '^determinism$' -j2`, `build/042-det.log`): **179 of 179 passed** (188 s). `-L '^direct$'`: 280 of 280 inside the everyday run. The test diff against the starting tree (`git diff --name-status e1261fff -- tests`): the files this spec added under `tests/direct/` and the moved existing tests of `DIRECT_INTEGRATOR.md` section 16 (each approved in its phase; none of them a threshold or reference re-capture), plus the files master's two merged commits changed (the `1.0.0-dev.N` version marker: `tests/version/*`, the two `oshader_transcript.txt` and `tests/rslcompile/run_transcript.cmake`; the `costheta` fix: `tests/shading_parity/*`). This phase edited no existing test or reference: no threshold widened, no reference re-captured, no test disabled.
+
+### Notes on the per-hit holdout change (T141a), for converge
+
+- **clang-format.** The HEAD versions of `trace.cpp`, `cellShading.cpp`, `shadingProducer.cpp` and `hider.h` are not clang-format clean, so those edits are hand-formatted in the surrounding style and the files were not run through `clang-format`; the new header `hitMatteProbe.h` was formatted.
+- **An unpinned behaviour change.** `CHider::shadeCameraHits` is also the call of a **cell-fallback** hit under `camerahits` `cells` (a hit no cell serves: an implicit surface, a DSO object, a hit outside the kept grids). Such a hit with a full-holdout tree is now composited as a Matte hit, as a cell hit is. No test pins it (`Direct_Holdout_Full_raytrace_hits` covers the per-hit path under `hits`; the cell path is `Direct_Holdout_Full_raytrace`). A converge item: either a fallback-hit holdout row or a statement that it is covered by the same code.
+- The probe covers a `hits` frame's camera hits only under an integrator that renders; under `classic` `shadeCameraHits` is `object->shade(...)` and the oracle (1144 scenes, 0 differing on macOS and on Linux) shows nothing changed.
+- **Phase 9 deviation record.** The brief pre-approved T154 (Linux) before the macOS validation was accepted and committed; `tasks.md` says T154 starts after that acceptance. The Linux run therefore covers the tree as staged, not as committed.
+
+### T155 traceability (2026-12-17): the success criteria and the requirements
+
+The task-to-requirement tables are in `tasks.md` ("Traceability"; Stories, Functional requirements, Success criteria, Plan decisions, Contract tests). This section gives the evidence each maps to: a passing test (name family; `-L '^direct$'` is 280 tests, 280 of 280 passing on macOS and on Linux) or a recorded figure with the section that holds it. Every test named here is in the 4022 of the macOS everyday run.
+
+| SC | Evidence (test family or figure) | Where recorded |
+|---|---|---|
+| SC-001 closed-form Lambertian under a point light | `Direct_PointLightClosedForm_*`, `Direct_BoundQuadIrradiance_*` (three hiders) | Phases 3 and 5 |
+| SC-002 the matrix | `DirectMatrix_*` (the 16 base cells plus the extension rows; `-L direct_matrix`, 67 tests) | Phase 6 |
+| SC-003 `Surface`-only byte identity | `Fallback_Emission_ByteIdentical_*`, `Fallback_Hybrid_EqualsEmission_*`, `Direct_MixedSurfaceBxdf_*` | Phases 4 and 5 |
+| SC-004 `classic` unchanged | the byte oracle, 1144 scenes, **0 differing** on macOS and on Linux (tree as staged, after the per-hit holdout change); the everyday runs; the default determinism set 179 of 179 on both; the sweep entries of the baseline 1028 of 1028 on macOS | T008, T151, T149, T150, T154 |
+| SC-005 parity | `Parity_direct-diffuse-*` (`-L direct_parity`, 14 tests; thresholds file of T117) | Phase 6 |
+| SC-006 plastic | `Direct_PlasticVsClassic_Diffuse_*` and `_Full_*` (the approved Full tolerance 20.0) | Phase 6, T080, T117 |
+| SC-007 thread and server identity | `Direct_ThreadIdentity_*`, `Direct_NetIdentity_*`, and the 36 new `DeterminismSweep_direct-*` entries (6 scenes, 3 hiders, 2 formats, `-t:1`, `-t:2`, `-t:4`, `-P:2`: 36 of 36 pass on macOS; the sweep mutant fails them) | Phases 3, 5 and 9 |
+| SC-008 MIS | `Mis_*`, `Direct_MisAgreement_*`, `Direct_Mis_*` (`-L direct_mis`, 41 tests), `LightKind_EvalDirect_*` | Phase 8 |
+| SC-009 emission, presence, holdout | `Direct_Emissive_*`, `Direct_Emission_*`, `Direct_Presence_*`, `Direct_Holdout_Full_*` (with the new `Direct_Holdout_Full_raytrace_hits`), `Direct_Holdout_Partial_*` | Phase 7 and the T141a note |
+| SC-010 cost | the six `Direct_Cost_*` runs: reyes 2.8x time and 5.66x peak RSS, zbuffer 3.3x and 7.29x, raytrace 2.1x and 5.83x (loaded machine; the figures are recorded, not gated; **for the maintainer's decision**) | the T152 section; guide section 14 |
+| SC-011 documents | `Direct_DocPaths` and `Direct_DocPaths_Mutation` (24 broken copies), `LightService_DocPaths`, `Shade_DocPaths`, `PluginAbi_DocPaths`, `Closure_DocPaths` (11 of 11 pass) | T142 to T147 |
+
+| FR | Test families that carry it |
+|---|---|
+| FR-001 to FR-005 (the integrator, ABI 2.1.0, capabilities, domain, `Spectrum`) | `Direct_AbiLayout`, `Direct_TableChecks`, `Direct_PairRefused_*`, `Plan_Direct_*`, `Plan_Classic_*`, `-L architecture` (51 of 51 on both platforms) |
+| FR-010 to FR-016 (the estimator, visibility, lights, `__nondiffuse` and `__nonspecular`, presence, delta and ambient notices) | `Direct_Estimator_*`, `Direct_Eligibility_*`, `Direct_NonDiffuseNonSpecular_*`, `Direct_SelfShadowingLight_*`, `Direct_BoundQuadShadowRule_*`, `Direct_Mis_Delta*`, `Direct_Presence_*`, `Direct_Emission*_*` |
+| FR-017 to FR-022 (the fallback token, the cell table, volumes and atmosphere, bound area lights) | `Fallback_*`, `Cell_Classic_*`, `Direct_Atmosphere_*`, `Direct_BoundQuad*_*`, `DirectMatrix_*` |
+| FR-030 to FR-033 (per-hit geometry, the corner rule, one implementation for every hider, `ShadingRate` meaning) | `D20_*` (`-L direct_d20`, 25 tests), `ClosureBlend_*`, `Consumer_*`, `Parity_direct-*` |
+| FR-034, FR-035 (the pdf contract, MIS) | `Mis_*`, `LightKind_EvalDirect_*`, `Emitter_IntersectMatchesSample` |
+| FR-036, FR-037 (keyed draws, thread and server identity) | `Direct_SamplingSites`, `Direct_ThreadIdentity_*`, `Direct_NetIdentity_*`, the 36 sweep entries |
+| FR-038 (`classic` unchanged) | the oracle (0 differing on both platforms), `Fallback_Classic_NoEffect_*` |
+| FR-039 (every new test seen red first) | the red records of each phase in this file; the Phase 9 red run (T140, 38 of 39 passed, the one red as predicted) |
+| FR-040 (the matrix) | `DirectMatrix_*`, `DirectMatrix_Driver_*` |
+| FR-041, FR-042 (documents; RISpec 3.2) | `Direct_DocPaths*`; the guide's conventions section; `Direct_DiffuseVsMatte_*`, `Direct_PlasticVsClassic_*` |
+| FR-050 to FR-052 (the consumer amendment, evaluation at sample points, the `emissive` Bxdf) | `Consumer_*`, `Direct_SampleScope_*`, `LightKind_EvalDirect_*`, `Bxdf_Emissive_*`, `Direct_Emissive_*` |
+
+Not repeated here: the evidence for FR-042's RISpec points beyond the two comparison families, which the guide's section 3 states.
+
+## Linux validation (T154, 2026-12-17; Ubuntu 24.04, GCC 13 `-Werror`, tree `openrender-042`, remote `cpujob` at `-j2`)
+
+**Order.** The brief pre-approved the Linux run before the macOS record was accepted and committed; `tasks.md` says T154 starts after that. The tree synced is the staged tree (HEAD `a70e9332` plus the Phase 9 changes). `/home` had 8.09 GB free before the sync and before every build (2 GB required). `sync_linux.sh` synced 8859 files and the manifest check passed. The remote cache has `OPENRENDER_042_RED_TESTS` and `OPENRENDER_042_COST_TESTS` OFF and the JIT ON.
+
+| Run | Result |
+|---|---|
+| build (`042-linux-build`, `-j2`, GCC 13 `-Werror`) | exit 0, 0 warnings and 0 errors in the log |
+| `-L '^direct$'` | 280 of 280 passed (15 s) |
+| `-L architecture` | 51 of 51 passed |
+| `-L '^determinism$'` | 179 of 179 passed (296 s) |
+| oracle `--check base --case A --jobs 2` (`oracle/base-linux.json`) | 1144 renders, **0 differing** (384 s) |
+| everyday `-LE 'determinism-sweep\|gi_determinism_long'` | 4022 tests, **4021 passed, 1 failed (`TextureTile_RenderByteIdentical`, #45, the known failure)**, `LibShader_Format_rslo_lower_minor` skipped: the failing set equals `oracle/everyday-base-linux.txt` (847 s) |
+
+**Linux sweep (T154).** Run as three `ctest -L '^determinism-sweep$' -I a,b -j2` slices, each its own `cpujob` (`-N` showed 355, 355 and 354 tests: exactly 1064): 771 s, 339 s and 60 s, all exit 0, **1064 of 1064 passed**. The entry list against `oracle/sweep-list-base.txt`: 36 new (all `DeterminismSweep_direct-*`), 0 missing; every baseline entry passes, as at the starting tree (`oracle/sweep-base-linux.txt`: 1028 of 1028). Logs copied back to `build/linux-042/`.
+
+**Linux cost run (T154, the opt-in `direct-cost` tests): not run.** The chain (`042-linux-cost-cfg`, `-build`, `-cost`, `-cost-off`) queued behind other sessions' remote `cpujob` jobs (`fix364-everyday`, then `fix364-sweep`, a lock held for more than an hour of my waiting) and was stopped by me at 02:08 before its first step ran; the remote cache still reads `OPENRENDER_042_COST_TESTS=OFF` and `OPENRENDER_042_RED_TESTS=OFF`. The cost is a recorded figure and not a pass/fail, and the macOS figures are recorded above. To be run when the remote lock is free, or accepted as macOS-only: `cmake -DOPENRENDER_042_COST_TESTS=ON`, build, `ctest -L '^direct-cost$' -j1`, then OFF.
+
+### T155 closing checks (2026-12-17)
+
+`-L '^direct$'`: 280 (macOS and Linux). Sweep 1064 (36 new), everyday 4022, default determinism set 179, architecture 51. Converge notes are in the Phase 5, 6, 7, 8 and 9 sections above and in the per-hit holdout notes.
