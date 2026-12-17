@@ -531,13 +531,35 @@ not in the agent definitions.
   determinism sweep and other long runs use `-j2`. `cpujob` refuses `-j8`,
   a bare `-j` or any count above 4. Never run a test binary directly: a
   hung one has no timeout.
-- Implement: run `ctest --test-dir build -L architecture` before reporting a
-  phase. Run clang-format with the repo's `.clang-format` on an edited file
-  only if it was clang-format clean before.
+- Implement and converge go one tasks.md phase at a time, and CI validates
+  each phase. Before reporting a phase, run these locally on macOS:
+  - the build;
+  - the phase's own test labels, with red/green and mutation evidence;
+  - `ctest --test-dir build -L architecture`.
+  Do not run the everyday suite locally, and do not validate on Linux per
+  phase.
+- After each phase report, the coordinator commits the phase in the
+  maintainer's name and pushes the spec branch. After the first implement
+  phase it opens a draft PR against master, and every later phase goes onto
+  that PR. CI then runs `master-gate` on macOS and Linux, about 15 to 19
+  minutes: every test except those in `tests/ci/nightly-only.txt`, which run
+  nightly. The next phase starts only when that run is green. Any failure is
+  reworked on the branch first.
+- Three things are left out of the gate. Run all three locally, on macOS and
+  Linux, once at the end of converge, before the final commit:
+  - the tests named in `tests/ci/nightly-only.txt`;
+  - the determinism sweep (`-L '^determinism-sweep$' -j2`);
+  - the byte oracle (`tools/oracle.py`).
+- `master` is protected. A PR merges only when `master-gate` passes on a
+  branch that is up to date with master. If master moves, merge it into the
+  spec branch before the PR is marked ready for review.
+- Run clang-format with the repo's `.clang-format` on an edited file only if
+  it was clang-format clean before.
 - Never write a task that depends on the merge (no post-merge steps, no
   merge-commit hashes). Registry entries move to Resolved with the spec number
-  and the date; issues close through a `Closes #NN` line the maintainer writes
-  in the merge commit.
+  and the date. Issues close through `Closes #NN`: the final converge commit
+  carries it, and so does the PR body, which lists every issue the spec
+  closes, the spec's own included.
 
 ## Known gotchas (hard-won, not written elsewhere)
 
