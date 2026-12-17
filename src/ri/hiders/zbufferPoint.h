@@ -82,7 +82,8 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                         sample[0] = z;
                         storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));
                         if (flags & RASTER_MATTE) {
-                            initv(sample, 0);
+                            // Matte: colour 0, keep the depth just written (GitHub #364)
+                            initv(sample + 1, 0);
                         }
                         else {
                             sample[1] = vertices[3];

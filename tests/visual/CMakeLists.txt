@@ -4504,6 +4504,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/arealight-scenes.cmake)
 # --- camerahitmode on every camera hider and primitive kind (GitHub #117), in a file of its own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/camerahitmode-scenes.cmake)
 
+# --- The zbuffer matte branch's sample (GitHub #364), in a file of its own ---
+include(${CMAKE_CURRENT_SOURCE_DIR}/zbuffer-matte-scenes.cmake)
+
 # --- A light's __category from the RIB (GitHub #199), in a file of its own ---
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightcategory-scenes.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/lightsource-scenes.cmake)

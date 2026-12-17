@@ -102,7 +102,8 @@ for (j = 0; j < vdiv; j++) {
             sample[0] = z;                                                                                                                    \
             storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));                                                                                \
             if (flags & RASTER_MATTE) {                                                                                                       \
-                initv(sample, 0);                                                                                                             \
+                /* Matte: colour 0, keep the depth just written (GitHub #364) */                                                             \
+                initv(sample + 1, 0);                                                                                                         \
             }                                                                                                                                 \
             else {                                                                                                                            \
                 const float cu = constantShading ? 0.0f : u;                                                                                  \
