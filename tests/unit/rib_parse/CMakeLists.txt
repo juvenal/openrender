@@ -127,3 +127,12 @@ add_test(NAME GzipRib_OrenderRender
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/gzip_rib_render
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_orender_gzip.cmake)
 set_tests_properties(GzipRib_OrenderRender PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #369: a RIB syntax error goes through the error handler as an error (RISpec 3.2 Appendix C.2.2, RIE_SYNTAX): it reaches
+# stderr, sets RiLastError so orender exits 255, and the frame is still rendered (the default handler continues).
+add_test(NAME RibParse_SyntaxErrorExit
+    COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DDISPLAYS=$<TARGET_FILE_DIR:file>
+            -DSHADERS=${OPENRENDER_TEST_SHADERPATH} -DORENDERHOME=${CMAKE_SOURCE_DIR}
+            -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/syntax_error_exit
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_syntax_error_exit.cmake)
+set_tests_properties(RibParse_SyntaxErrorExit PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
