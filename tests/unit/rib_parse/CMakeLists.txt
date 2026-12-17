@@ -136,3 +136,15 @@ add_test(NAME RibParse_SyntaxErrorExit
             -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/syntax_error_exit
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_syntax_error_exit.cmake)
 set_tests_properties(RibParse_SyntaxErrorExit PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #370: RIB strings have escape sequences (RISpec 3.2, RIB binding, Strings): the reader decodes them, the writer
+# escapes them, and a string written by the writer reads back as the same bytes.
+add_executable(test_rib_string_escapes test_rib_string_escapes.cpp)
+target_compile_features(test_rib_string_escapes PRIVATE cxx_std_20)
+target_include_directories(test_rib_string_escapes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_rib_string_escapes PRIVATE ribRender openrendercommon)
+foreach(mode parse write lineno roundtrip)
+    add_test(NAME RibStringEscapes_${mode} COMMAND test_rib_string_escapes ${mode})
+    set_tests_properties(RibStringEscapes_${mode} PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit"
+        ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+endforeach()
