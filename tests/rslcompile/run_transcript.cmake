@@ -13,7 +13,7 @@
 #
 # Every case runs from its own copy of CASES_DIR under WORK/<label> (a fresh directory), with SHADERS_INCLUDE, PPINC,
 # OPENRENDER_DUMP_IR, ORENDER_INSTR_LEVEL and ORENDER_INSTR_OUTPUT unset (unless the case sets them) and LC_ALL=C (the wildcard's
-# glob order); the scratch path is replaced by <WORK> in the text. The record is
+# glob order); the scratch path is replaced by <WORK> and the banner's version by <version> in the text. The record is
 #
 #   ### <label>: exit <n>
 #   --- stdout
@@ -124,6 +124,9 @@ foreach(_entry IN LISTS RSLC_CASES)
 
     string(REPLACE "${_dir}" "<WORK>" _out "${_out}")
     string(REPLACE "${_dir}" "<WORK>" _err "${_err}")
+    # the version in the banner moves with the tracked pre-release marker (GitHub #360): only that token is replaced
+    string(REGEX REPLACE "(Open Rendering Tools )[^ ]+( \\(Adheres)" "\\1<version>\\2" _out "${_out}")
+    string(REGEX REPLACE "(Open Rendering Tools )[^ ]+( \\(Adheres)" "\\1<version>\\2" _err "${_err}")
     set(_block "### ${_label}: exit ${_rc}\n--- stdout\n${_out}--- stderr\n${_err}--- files\n${_files_text}")
     math(EXPR RSLC_RECORD_COUNT "${RSLC_RECORD_COUNT} + 1")
     set(RSLC_RECORD_LABEL_${RSLC_RECORD_COUNT} "${_label}")
