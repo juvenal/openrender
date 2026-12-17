@@ -3175,7 +3175,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 // Return Value			:	-
 // Comments				:
 void	riberror(const char * /*s*/,...) {
-	warning(CODE_BADFILE,"RIB Parse error\n");
+	error(CODE_SYNTAX,"RIB Parse error\n");
 }
 
 ///////////////////////////////////////////////////////////////////////

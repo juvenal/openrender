@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- (2026-12-17) A RIB syntax error is now reported as an error, on stderr, and `orender` exits 255 (GitHub #369): the message went to stdout as a warning and the exit status was 0. The frame is still rendered, as RISpec 3.2 Appendix C.2.2 has it for the default "print" handler. The version marker is `1.0.0-dev.2`.
 - (2026-11-21) A light statement that failed (a missing shader, a wrong-type shader, `"null"`) left a pending instance key, so the random draws of the next light depended on whether the failed statement was present; every exit now clears it.
 - (2026-11-03) The interpreter's void shader DSO operands step varying arguments correctly: `DSOVOIDEXEC_PRE` held its argument pointers as `float **` while the steps are in bytes, so each pointer advanced four times too far per point (found by `ShadeopAbi_Jit_Void`, spec 038).
 
