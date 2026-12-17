@@ -225,24 +225,8 @@ namespace openrender::shading {
             std::memset(&out->point[i], 0, sizeof(OrLightPoint));
         }
 
-        // One sample per point: the light's own Cl at the point the caller's draw (u1, u2) names on the emitters, measure AREA, pdf 1 / totalArea, the geometry term in Cl
-        void boundSampleDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const float *u, OrDirectSamples *out) {
-            BoundAreaInstance *b = asBound(instance);
-            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
-            const int n = std::min(ref->n, out->capacity);
-            openrender::shading::AreaLightInfo info;
-            if (ctx != nullptr && b != nullptr && b->shader != nullptr && ctx->areaLightSampler() != nullptr)
-                info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
-            CShadingContext::BoundLightSample s;
-            if (ctx != nullptr && b != nullptr && b->shader != nullptr && info.bound && info.totalArea > 0.0) {
-                std::vector<float> u1((size_t)ref->n), u2((size_t)ref->n);
-                for (int i = 0; i < ref->n; ++i) {
-                    u1[(size_t)i] = u[2 * (size_t)i];
-                    u2[(size_t)i] = u[2 * (size_t)i + 1];
-                }
-                s = ctx->serviceSampleBoundLight(b->shader, info, *ref, u1.data(), u2.data());
-            }
-            const float pdf = (float)(1.0 / info.totalArea); // the one expression of sampleDirect and pdfDirect
+        // The entries of a bound light's samples: what boundSampleDirect and boundEvalDirect both write from a CShadingContext::BoundLightSample
+        void boundFill(OrDirectSamples *out, const OrLightRefBatch *ref, int n, const CShadingContext::BoundLightSample &s, float pdf) {
             for (int i = 0; i < n; ++i) {
                 if (!s.available) {
                     setEntry(out, i, OR_LIGHT_STATUS_UNAVAILABLE, OR_LIGHT_NOT_WIRED_CLASS);
@@ -280,6 +264,110 @@ namespace openrender::shading {
                 out->flags[i] = OR_LIGHT_FLAG_GEOMETRY_IN_CONTRIBUTION;
                 out->pdf[i] = pdf;
             }
+        }
+
+        // Spec 042 (maintainer decision, 2026-12-15, option (a)): a sample is what evalDirect returns for the sample's own direction, bit for bit. The caller's draw (u1, u2) names a point P0
+        // (the sampler's own table); the float direction wi0 from the receiver to P0 is the one this entry reports, the point is the nearest emitter point along wi0 (the same
+        // intersectEmitters call boundEvalDirect makes, so the same bits), and the light shader runs once there. Where the ray finds no emitter (a grazing point) the entry keeps P0.
+        // One sample per point: the light's own Cl at that point, measure AREA, pdf 1 / totalArea, the geometry term in Cl
+        void boundSampleDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const float *u, OrDirectSamples *out) {
+            BoundAreaInstance *b = asBound(instance);
+            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
+            const int n = std::min(ref->n, out->capacity);
+            openrender::shading::AreaLightInfo info;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && ctx->areaLightSampler() != nullptr)
+                info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
+            CShadingContext::BoundLightSample s;
+            std::vector<float> wi0;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && info.bound && info.totalArea > 0.0) {
+                const size_t k1 = (size_t)std::max(ref->n, 1);
+                std::vector<float> u1(k1), u2(k1), time(k1, 0.0f), pdfA(k1, 0.0f);
+                std::vector<float> P(3 * k1), N(3 * k1), Ng(3 * k1), dPdu(3 * k1), dPdv(3 * k1), U(k1), V(k1), S(k1), T(k1);
+                std::vector<float *> table((size_t)VARIABLE_CONSTANTWIDTH + 1, nullptr);
+                table[VARIABLE_P] = P.data();
+                table[VARIABLE_N] = N.data();
+                table[VARIABLE_NG] = Ng.data();
+                table[VARIABLE_DPDU] = dPdu.data();
+                table[VARIABLE_DPDV] = dPdv.data();
+                table[VARIABLE_U] = U.data();
+                table[VARIABLE_V] = V.data();
+                table[VARIABLE_S] = S.data();
+                table[VARIABLE_T] = T.data();
+                for (int i = 0; i < ref->n; ++i) {
+                    u1[(size_t)i] = u[2 * (size_t)i];
+                    u2[(size_t)i] = u[2 * (size_t)i + 1];
+                    time[(size_t)i] = ref->time != nullptr ? ref->time[i] : 0.0f;
+                }
+                ctx->areaLightSampler()->sampleEmitters(*ctx, b->shader, ref->n, u1.data(), u2.data(), time.data(), table.data(), pdfA.data());
+                std::vector<OrLightPoint> points(k1);
+                std::vector<uint8_t> hit(k1, 0);
+                wi0.assign(3 * k1, 0.0f);
+                for (int i = 0; i < ref->n; ++i) {
+                    std::memset(&points[(size_t)i], 0, sizeof(OrLightPoint));
+                    if (!(pdfA[(size_t)i] > 0.0f))
+                        continue; // no emitter point for this draw: the shader is not run for it
+                    double d[3], r2 = 0.0;
+                    for (int k = 0; k < 3; ++k) {
+                        d[k] = (double)P[3 * (size_t)i + (size_t)k] - (double)ref->P[3 * i + k];
+                        r2 += d[k] * d[k];
+                    }
+                    const double r = std::sqrt(r2);
+                    for (int k = 0; k < 3; ++k)
+                        wi0[3 * (size_t)i + (size_t)k] = r > 0.0 ? (float)(d[k] / r) : 0.0f;
+                    float t = -1.0f;
+                    hit[(size_t)i] = 1;
+                    if (ctx->areaLightSampler()->intersectEmitters(*ctx, b->shader, 1, ref->P + 3 * i, &wi0[3 * (size_t)i], &time[(size_t)i], &points[(size_t)i], &t) < 1) {
+                        OrLightPoint &pt = points[(size_t)i]; // the ray misses: the draw's own point
+                        for (int k = 0; k < 3; ++k) {
+                            pt.P[k] = P[3 * (size_t)i + (size_t)k];
+                            pt.N[k] = N[3 * (size_t)i + (size_t)k];
+                            pt.Ng[k] = Ng[3 * (size_t)i + (size_t)k];
+                            pt.dPdu[k] = dPdu[3 * (size_t)i + (size_t)k];
+                            pt.dPdv[k] = dPdv[3 * (size_t)i + (size_t)k];
+                        }
+                        pt.u = U[(size_t)i];
+                        pt.v = V[(size_t)i];
+                        pt.s = S[(size_t)i];
+                        pt.t = T[(size_t)i];
+                    }
+                }
+                s = ctx->serviceSampleBoundLight(b->shader, info, *ref, nullptr, nullptr, points.data(), hit.data());
+            }
+            boundFill(out, ref, n, s, (float)(1.0 / info.totalArea)); // the one expression of sampleDirect and pdfDirect
+            for (int i = 0; i < n && !wi0.empty(); ++i)
+                if (out->status[i] == OR_LIGHT_STATUS_OK)
+                    for (int k = 0; k < 3; ++k)
+                        out->wi[3 * i + k] = wi0[3 * (size_t)i + (size_t)k]; // the direction the point was found along: what evalDirect is given for this sample
+        }
+
+        // Spec 042 (light ABI 1.1.0): the entry along wi (3 floats per point): the emitter point is the nearest the ray from the receiver meets (IAreaLightSampler::intersectEmitters), the
+        // light shader runs once, 0-D, with the real receiver as sampleDirect's run does, and the entry has the same fields (wi is the caller's direction, as sampleDirect reports its own).
+        // Inside a shading call or a scope only (else UNAVAILABLE, as sampleDirect).
+        void boundEvalDirect(OrLightInstance *instance, OrLightHost *host, const OrLightRefBatch *ref, const float *wi, OrDirectSamples *out) {
+            BoundAreaInstance *b = asBound(instance);
+            CShadingContext *ctx = reinterpret_cast<CShadingContext *>(host);
+            const int n = std::min(ref->n, out->capacity);
+            openrender::shading::AreaLightInfo info;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && ctx->areaLightSampler() != nullptr)
+                info = ctx->areaLightSampler()->areaLight(*ctx, b->shader);
+            CShadingContext::BoundLightSample s;
+            if (ctx != nullptr && b != nullptr && b->shader != nullptr && info.bound && info.totalArea > 0.0) {
+                std::vector<OrLightPoint> points((size_t)std::max(ref->n, 1));
+                std::vector<uint8_t> hit((size_t)std::max(ref->n, 1), 0);
+                for (int i = 0; i < ref->n; ++i) {
+                    std::memset(&points[(size_t)i], 0, sizeof(OrLightPoint));
+                    const float time = ref->time != nullptr ? ref->time[i] : 0.0f;
+                    float t = -1.0f;
+                    // one ray at a time: a miss leaves its slot alone, so the hit count is the only word on which ray hit
+                    hit[(size_t)i] = ctx->areaLightSampler()->intersectEmitters(*ctx, b->shader, 1, ref->P + 3 * i, wi + 3 * i, &time, &points[(size_t)i], &t) > 0 ? 1 : 0;
+                }
+                s = ctx->serviceSampleBoundLight(b->shader, info, *ref, nullptr, nullptr, points.data(), hit.data());
+            }
+            boundFill(out, ref, n, s, (float)(1.0 / info.totalArea));
+            for (int i = 0; i < n; ++i)
+                if (out->status[i] == OR_LIGHT_STATUS_OK)
+                    for (int k = 0; k < 3; ++k)
+                        out->wi[3 * i + k] = wi[3 * i + k];
         }
 
         // the density by area, the same number for every point (a sample's own point included: rule 2)
@@ -464,13 +552,13 @@ namespace openrender::shading {
         }
 
         const OrLightKindTable kBoundArea = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "boundarea", nullptr, 0, createBoundArea, openrender::shading::lightkind::destroyInstance, boundPrepare,
-                                             boundClassify, boundSampleDirect, boundPdfDirect, boundSampleEmission, boundPdfEmission, boundEvalEmission};
+                                             boundClassify, boundSampleDirect, boundPdfDirect, boundSampleEmission, boundPdfEmission, boundEvalEmission, boundEvalDirect};
         OR_LIGHT_STUB_TABLE(kRsl2, "rsl2", createRsl2, NotWired);
 
         // every emission entry of a classic light is UNSUPPORTED (FR-016, US4-3): the stubs' emission entries
         const OrLightKindTable kClassic = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "classic", nullptr, 0, createClassic, openrender::shading::lightkind::destroyInstance,
                                            classicPrepare, classicClassify, classicSampleDirect, classicPdfDirect, Unsupported::sampleEmission, Unsupported::pdfEmission,
-                                           Unsupported::evalEmission};
+                                           Unsupported::evalEmission, nullptr};
 
     } // namespace
 

@@ -58,6 +58,20 @@ struct CAreaSample {
         float pdfA = 0;
 };
 
+///////////////////////////////////////////////////////////////////////
+// Class				:	CAreaHit
+// Description			:	The nearest point of a light's emitters along a ray (spec 042, M2: CEmitterSet::intersect)
+// Comments				:	The fields of CAreaSample, for the same surfaces and the same tables: P and Ng are the true surface's where
+//							the table's sample() takes them from the true surface, the flat face's where it takes them from the face.
+//							t is along the ray's direction as given (not normalised).
+struct CAreaHit {
+        const CSurface *leaf = nullptr;
+        float u = 0, v = 0;
+        float P[3] = {0, 0, 0};
+        float Ng[3] = {0, 0, 0};
+        float t = 0;
+};
+
 // Affine, PolygonTriangle and BilinearQuad draw from flat faces; Sphere, Disk, Cylinder and Cone are the analytic samplers of a quadric
 // (spec 057 phase 7): an equal-area map from the two numbers to the surface's own (u, v), and P and Ng evaluated on the true surface
 enum class EAreaMap { Affine, PolygonTriangle, BilinearQuad, Sphere, Disk, Cylinder, Cone };
@@ -102,6 +116,9 @@ class CAreaTable {
         // A point uniformly by area from (u1, u2) in [0, 1): u1 chooses the face in the cdf and is rescaled in double.
         // Fills leaf-local fields (u, v, P, Ng) of `out`; FALSE (and out untouched) when the table has no area.
         bool draw(double u1, double u2, CAreaSample &out) const;
+
+        // The leaf-local (u, v) of the point with barycentric weights (w0, w1, w2) in `face`: the same expressions draw() uses for the point it places there
+        void faceUV(const CAreaFace &face, double w0, double w1, double w2, double &u, double &v) const;
 };
 
 // The bin of `u` in a normalized cumulative table (cdf.back() == 1), never a zero-width one, and u rescaled into that bin

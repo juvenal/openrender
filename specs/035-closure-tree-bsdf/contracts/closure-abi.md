@@ -135,6 +135,7 @@ The accessors (FR-006) never require the consumer to walk the tree:
 | `float closureTreePresence(tree)` | the channel mean of the summed `transparent` weights; 0 when there is none (D16) |
 | `Spectrum closureTreeEmission(tree)` | the summed EDF contributions (`uniform_edf`: `weight * emittance`) |
 | `float closureTreeHoldout(tree)` | the channel mean of the summed `holdout` weights |
+| `bool closureTreeHasTransparent(tree)` | true when the tree holds a `transparent` component at all, whatever its weight (added by spec 042, FR-015: a consumer that reads presence as "the weight of `transparent` when there is one, 1 when there is none" tells a weight of 0, a fully transparent object, from an absent component, which `closureTreePresence` alone cannot) |
 
 ## BSDF table
 

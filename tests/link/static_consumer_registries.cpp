@@ -9,7 +9,7 @@
  * It exits 0 only if
  *   - the hider registry lists exactly `raytrace reyes zbuffer photon`, in that order, with the aliases `hidden` and
  *     `stochastic` on reyes and the `stochastic` alias deprecated;
- *   - the integrator registry lists exactly `classic`;
+ *   - the integrator registry lists exactly `classic` and `direct`, in that order (`direct` since spec 042);
  *   - the program renders one frame with each built-in hider under Integrator "classic": an image (a photon map for
  *     the photon hider) is written and no error is reported by the registries or the frame.
  * argv[1] is the shader format ("rslo", or "slo" in a JIT build).
@@ -96,8 +96,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < integrators.size(); ++i)
         std::printf("%s%s", i ? " " : "", integrators.at(i)->name);
     std::printf("\n");
-    if (integrators.size() != 1 || std::strcmp(integrators.at(0)->name, "classic") != 0) {
-        std::fprintf(stderr, "FAIL: expected exactly the integrator \"classic\"\n");
+    // 2026-12-15 (spec 042, maintainer-approved T042 edit): `direct` is a built-in too, registered by the call graph like `classic`; it was `size() != 1`
+    if (integrators.size() != 2 || std::strcmp(integrators.at(0)->name, "classic") != 0 || std::strcmp(integrators.at(1)->name, "direct") != 0) {
+        std::fprintf(stderr, "FAIL: expected exactly the integrators \"classic\" and \"direct\", in that order\n");
         ++failures;
     }
 

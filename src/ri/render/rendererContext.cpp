@@ -70,6 +70,7 @@
 #include "rendererFrame.h"
 #include "imageInput.h"
 #include "libshader/shading/shaderGroup.h"
+#include "libshader/shading/shading.h"
 #include "libshader/shading/shadingSystem.h"
 #include "searchPathResolver.h"
 #include "ri.h"
@@ -1187,6 +1188,12 @@ void CRendererContext::RiWorldBegin(void) {
     log_debug("RiWorldBegin: calling beginFrame");
     CRenderer::beginFrame(currentOptions, currentAttributes, currentXform);
     log_debug("RiWorldBegin: beginFrame returned, hiderFlags={}", CRenderer::hiderFlags.load());
+
+    // Spec 042 (FR-050, R5): the frame consumer is installed by beginFrame() (the integrator instance exists only from there), and it adds Cs and Os to the parameters of a Bxdf
+    // bound before WorldBegin, so the current attributes' usedParameters are recomputed once, before the world block's first object; with none installed nothing is called
+    // and the 035 bits stand
+    if (CShadingContext::frameClosureConsumer() != nullptr)
+        getAttributes(TRUE)->checkParameters();
 
     // Clear any camera-motion chain deep-copied by xformBegin().
     // Pre-world MotionBegin defines CAMERA motion, now captured in fromWorld1/toWorld1.
@@ -2462,6 +2469,15 @@ void CRendererContext::RiOptionV(const char *name, int n, const char *tokens[], 
                     options->closureMode = mode;
                 else
                     error(CODE_RANGE, "Unknown closuremode: \"%s\" (expected \"color\", \"both\" or \"closures\")\n", val);
+            }
+            else if (strcmp(tokens[i], RI_SURFACEFALLBACK) == 0) {
+                // spec 042: what the direct integrator does with a Surface; a bad value is CODE_RANGE and the previous value is kept
+                const char *val = ((const char **)params[i])[0];
+                SurfaceFallback mode;
+                if (surfaceFallbackFromName(val, mode))
+                    options->surfaceFallback = mode;
+                else
+                    error(CODE_RANGE, "Unknown surfacefallback: \"%s\" (expected \"emission\", \"hybrid\" or \"error\")\n", val);
             }
             else {
                 // An inline declaration ("string closuremode") is stripped and the statement is read again; a bare unknown token is an error
@@ -4474,6 +4490,15 @@ void CRendererContext::RiAttributeV(const char *name, int n, const char *tokens[
                         attributes->closureMode = mode;
                     else
                         error(CODE_RANGE, "Unknown closuremode: \"%s\" (expected \"color\", \"both\" or \"closures\")\n", val);
+                }
+                else if (strcmp(tokens[i], RI_SURFACEFALLBACK) == 0) {
+                    // spec 042: the object level value; a bad value is CODE_RANGE and the previous value is kept
+                    const char *val = ((const char **)params[i])[0];
+                    SurfaceFallback mode;
+                    if (surfaceFallbackFromName(val, mode))
+                        attributes->surfaceFallback = mode;
+                    else
+                        error(CODE_RANGE, "Unknown surfacefallback: \"%s\" (expected \"emission\", \"hybrid\" or \"error\")\n", val);
                 }
                 else {
                     CVariable var;

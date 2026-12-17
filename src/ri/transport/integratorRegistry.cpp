@@ -17,6 +17,7 @@
 
 #include "transport/integratorRegistry.h"
 
+#include <cstddef>
 #include <mutex>
 #include <vector>
 
@@ -44,7 +45,8 @@ bool CIntegratorRegistry::add(const OrIntegratorTable *table, const char *origin
     const SPluginVersionVerdict verdict = checkPluginVersion(kIntegratorFamily, table->header.abiVersion, origin);
     if (verdict.verdict == EPluginVerdict::Reject)
         return false;
-    if (!checkPluginTable(kIntegratorFamily, origin, &table->header, sizeof(OrIntegratorTable), table->header.abiVersion))
+    // The size floor is the 2.0.0 table, which ends at `finish` (spec 042, M5): a table that stops there registers and is never given work; render is read only when structSize covers it
+    if (!checkPluginTable(kIntegratorFamily, origin, &table->header, offsetof(OrIntegratorTable, render), table->header.abiVersion))
         return false;
 
     return names_.add(table, table->name, table->aliases, table->numAliases, origin);

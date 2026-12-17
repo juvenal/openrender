@@ -236,7 +236,8 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
 
     for (int i = 0; i < nr; i++, Ci += 3, Oi += 3) {
         CPrimaryRay *cRay = (CPrimaryRay *)r[i];
-        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0;
+        // A cell hit whose cell is a full holdout (Bxdf, `direct`, M7) is a matte hit like the attribute's: CCellShader::shadeHits says so on the ray
+        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0 || cRay->matteCell;
 
         for (int es = 0; es < numExtraCompChannels; es++) {
             const int sampleOffset = compChannelOrder[es * 4];
@@ -805,7 +806,10 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
 // The registration table of this hider (spec 030, contracts/hider-registration.md "Built-in registrations")
 namespace {
 
-    const OrCapability kRaytraceProvides[] = {{OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION}, {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION}};
+    // Spec 042 (T076, FR-003): the raytrace hider answers light-sampling (its contexts own the light service, 041), ray-occlusion (its tracer answers ITracer::occluded) and surface-closures
+    // (a Bxdf's trees reach the integrator through the deferred capture and the frame consumer), the three capabilities the direct integrator requires
+    const OrCapability kRaytraceProvides[] = {{OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION},   {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION}, {OR_CAP_LIGHT_SAMPLING, OR_CAP_VERSION},
+                                              {OR_CAP_RAY_OCCLUSION, OR_CAP_VERSION},    {OR_CAP_SURFACE_CLOSURES, OR_CAP_VERSION}};
 
     // The frame's cell shader (spec 054): thread 0, in the single-threaded frame setup, creates it; the other threads take a reference. Held weakly
     // here so that the frame's hiders own it and it goes with the last of them, before the surfaces it holds references to
@@ -839,7 +843,7 @@ namespace {
         nullptr,
         0,
         kRaytraceProvides,
-        2,
+        5,
         OR_HIDER_DISPATCH_BUCKETS,
         nullptr,
         raytraceCreate,

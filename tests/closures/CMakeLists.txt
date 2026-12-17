@@ -112,6 +112,10 @@ endforeach()
 cl_executable(test_closure_accessors test_accessors.cpp)
 cl_test(Closure_Accessors test_closure_accessors)
 
+# Closure_TreeHasTransparent (spec 042, S2: presence is the transparent weight when the component exists, 1 when absent)
+cl_executable(test_closure_has_transparent test_has_transparent.cpp)
+cl_test(Closure_TreeHasTransparent test_closure_has_transparent)
+
 # Phase 2 (US2): the BRDF math library, the five BSDF components and the tree-level BSDF table. Written red first (validation.md "Phase 2": each
 # executable failed to build on its first missing header, bsdf.hpp); T049 moved them out of the red block. The numerical tests (the chi-square and
 # furnace ones are long) get a long timeout.

@@ -215,6 +215,8 @@ void CHider::traceGroups(CRayBundle *bundle) {
                         // The cell shading of a frame that samples motion shades the time strata (CCellShader, kCellTimeStrata)
                         if (bundle == cellBundle && cellShader != nullptr && openrender::frameParams().cameraHits == CameraHitShading::Cells)
                             cellShader->shadeHits(*this, shadingGroups->object, numShading, shadingGroups->rays, varying);
+                        else if (bundle == cellBundle)
+                            shadeCameraHits(shadingGroups->object, numShading, shadingGroups->rays); // the per-hit camera shading: marks a full holdout under an integrator that renders (spec 042)
                         else
                             shadingGroups->object->shade(*this, numShading, shadingGroups->rays);
 

@@ -236,6 +236,34 @@ namespace openrender::shading {
         }
         const unsigned char kDielectricConnectable[] = {2, 1, 1, 1}; // ior: connectable, minimum exclusive
 
+        // ---- emissive (spec 042, FR-052) ------------------------------------------------------------------------------------------------
+        // The surface emits and scatters nothing: one `uniform_edf` of weight 1 whose emittance is the parameter. Weights carry no Os (the consumer applies Oi), so the
+        // emission is the emittance exactly; a connected emittance reaches the tree through buildPoint as every connectable colour does.
+        const OrBxdfParam kEmissiveParams[] = {
+            {"emittance", OR_BXDF_COLOR, {1.0f, 1.0f, 1.0f}, 0.0f, -1.0f, OR_BXDF_CLAMP, "radiance the surface emits, per channel"},
+        };
+        struct SEmissiveData {
+                float emittance[3];
+        };
+        OrBxdfData *emissiveCreate(const void *const *values, const OrBxdfDiagnostics *) {
+            SEmissiveData *d = new SEmissiveData;
+            std::memcpy(d->emittance, colour(values, 0), sizeof(d->emittance));
+            return reinterpret_cast<OrBxdfData *>(d);
+        }
+        void emissiveDestroy(OrBxdfData *data) { delete reinterpret_cast<SEmissiveData *>(data); }
+        const OrClosureNode *emissiveTree(const float emittance[3], const OrClosureAllocator *alloc) {
+            const float one[3] = {1.0f, 1.0f, 1.0f};
+            ClosureUniformEdfBlock block = {{emittance[0], emittance[1], emittance[2]}};
+            return component(alloc, kClosureUniformEdf, one, &block, sizeof(block));
+        }
+        const OrClosureNode *emissiveBuild(const OrBxdfData *data, const OrBxdfPoint *, const OrClosureAllocator *alloc) {
+            return emissiveTree(reinterpret_cast<const SEmissiveData *>(data)->emittance, alloc);
+        }
+        const OrClosureNode *emissiveBuildPoint(const OrBxdfData *, const void *const *values, const OrBxdfPoint *, const OrClosureAllocator *alloc) {
+            return emissiveTree(colour(values, 0), alloc);
+        }
+        const unsigned char kEmissiveConnectable[] = {1};
+
         template <size_t N>
         OrBxdfTable makeTable(const char *name, const OrBxdfParam (&params)[N], OrBxdfData *(*create)(const void *const *, const OrBxdfDiagnostics *), void (*destroy)(OrBxdfData *),
                               const OrClosureNode *(*build)(const OrBxdfData *, const OrBxdfPoint *, const OrClosureAllocator *), const unsigned char *connectable,
@@ -270,6 +298,11 @@ namespace openrender::shading {
     }
     const OrBxdfTable *dielectricBxdfTable() {
         static const OrBxdfTable t = makeTable("dielectric", kDielectricParams, dielectricCreate, dielectricDestroy, dielectricBuild, kDielectricConnectable, dielectricBuildPoint);
+        return &t;
+    }
+
+    const OrBxdfTable *emissiveBxdfTable() {
+        static const OrBxdfTable t = makeTable("emissive", kEmissiveParams, emissiveCreate, emissiveDestroy, emissiveBuild, kEmissiveConnectable, emissiveBuildPoint);
         return &t;
     }
 

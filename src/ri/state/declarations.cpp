@@ -76,6 +76,9 @@ void CDeclarations::acquire() {
     //
     ////////////////////////////////////////////////////////////////////////////////////////////
     // Define the options
+    // Option / Attribute "shade" "surfacefallback" (spec 042): declared first of the three, so that it is the last in the table (the newest is listed first) and no recorded variable
+    // changes its position: the declared-set reference gains one line, the last
+    declare(RI_SURFACEFALLBACK, "string");
     // Option "shadingrate" "camerahits" (spec 054): declared before spec 035's closuremode, so that every declared variable keeps its number (see below): the declared-set reference gains one line, the last
     declare(RI_CAMERAHITS, "string");
     // Option / Attribute "shade" "closuremode" (spec 035): declared before "samples" (only spec 054's camerahits comes earlier), for the same reason the

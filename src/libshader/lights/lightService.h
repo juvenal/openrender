@@ -125,6 +125,11 @@ namespace openrender::shading {
             // One light at every point: u two numbers per point
             OrDirectAnswer sampleLight(const OrLightRefBatch &ref, const EligibleLights &, OrLightHandle light, const float *u);
 
+            // Spec 042 (light ABI 1.1.0): one light at every point, along the directions the caller gives (wi, 3 floats per point): the kind's evalDirect, with the fields and the density
+            // measure sampleLight gives. A kind with no evalDirect (a delta kind, a classic light) answers UNSUPPORTED, a bound light outside a shading call or scope UNAVAILABLE, a direction
+            // that does not meet the light NO_SAMPLE. The answer has the per-entry annotations visibility() needs.
+            OrDirectAnswer evalLight(const OrLightRefBatch &ref, const EligibleLights &, OrLightHandle light, const float *wi);
+
             // selectLight(u[3p + 2]) then sampleLight(u[3p], u[3p + 1]) per point
             OrDirectAnswer sampleDirect(const OrLightRefBatch &ref, const EligibleLights &, const float *u, const float *weights = nullptr);
 

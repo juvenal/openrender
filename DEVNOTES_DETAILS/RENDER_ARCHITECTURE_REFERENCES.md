@@ -661,6 +661,12 @@ struct ITransportServices {
 
 The renderer exposes transport primitives; the integrator owns the algorithm.
 
+**As built (spec 042, integrator interface 2.1.0).** The shipped interface is smaller than the sketch above and is not this one. `OrIntegratorTable` (`src/ri/transport/integratorAbi.h`) gained one optional
+slot, `render`, after `finish`: the integrator is handed an `OrRenderWork` (a batch of visibility samples or points: positions, normals, keys, closure trees and the film to write) and the host's
+`OrTransportHost` (the transport services: light-service queries, `occluded`, the emitter query and the notice sink) and writes radiance and opacity through an `OrTransportFilm`. There is no film service, no
+sampler object and no `traceRadiance`: the hider owns the film and the integrator never walks a frame (`classic` has no `render` slot and executes nothing). Capabilities are the three of the guide (`light-sampling`,
+`ray-occlusion`, `surface-closures`). See `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
+
 ---
 
 ## 6. The direct integrator (the "raster" integrator)
@@ -749,6 +755,12 @@ void DirectIntegrator::render(IRenderServices& s, const RenderWork& work, Render
 - Chat 1 §7's checklist: identical geometric/attribute inputs; derivatives and
   texture filtering consistent; overhead of closure evaluation measured;
   grid-batched execution efficiency.
+
+**As built (spec 042).** `Integrator "direct"` lights `Bxdf` objects at every visibility sample, not per cell (D20): geometry per hit, material per cell, lighting per visibility sample. Reyes and zbuffer defer the
+lighting to the end of the bucket (the pin, the `CTreeField` of a grid's trees and the corner rule rebuild each sample's tree), the raytrace hider lights each hit. The estimator is one light sample with its BSDF companion
+under the power heuristic (`libshader/lights/misContract.h`), `lightsamples` per non-delta light, sites `0xFF50` to `0xFF53`; a bound area light takes the emitter query (`IAreaLightSampler::intersectEmitters`, services
+2.10.0, light ABI 1.1.0 `evalDirect`). Emission, presence and holdout come from the closure accessors (`emissive` is the fifth built-in Bxdf). Not built: global illumination, the ambient light, a solar cone, the volume
+shaders of a Bxdf object (each is a notice), and the pipeline's stage 7 stays the hider's. The guide is `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
 
 ---
 
@@ -1083,7 +1095,7 @@ New-spec numbers (041–055) are provisional, confirmed at `specify`; the plan f
 | 039 sampling-foundation | §2.6 (`Sample2D`), §4.3, §8.1 |
 | 040 gi-determinism | — (unchanged) |
 | 041 light-service | §4, D10, D30. Built: the light service, the light ABI 1.0.0 with ten kinds, the classic adapter, the bound light and its emission, visibility queries; see `DEVNOTES_DETAILS/LIGHT_SERVICE.md`. |
-| 042 direct-integrator (milestone) | §1.2, §5, §6, D6, D28 |
+| 042 direct-integrator (milestone) | §1.2, §5, §6, D6, D20, D28. Built: `Integrator "direct"` (integrator interface 2.1.0), deferred lighting on reyes, zbuffer and raytrace, MIS with the emitter query (light ABI 1.1.0, services 2.10.0), the `emissive` Bxdf and `surfacefallback`; see `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`. |
 | 043 shader-compiler-library | D12, D25 |
 | 044–047 RSL 2.0 layers 1–4 | D11–D12, §3.4 (layer 4), D15 |
 | 048 oiio-image-io | D23, D30, §11.3 |

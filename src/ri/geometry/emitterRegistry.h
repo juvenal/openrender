@@ -47,6 +47,8 @@ struct CEmitterLeaf {
         CSurface *surface; // attached by the set until the frame ends
         double area;
         CAreaTable table;
+        std::vector<CAreaFace> hitFaces = {}; // spec 042: the faces intersect() walks when the table has none of its own (an analytic quadric): a tessellation of the true surface
+        bool moving = false;                  // spec 042: the surface's own motion (CSurface::moving()): intersect() places its faces at the ray's time instead of reading the shutter-open hierarchy
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -85,6 +87,14 @@ class CEmitterSet {
         // resolved) gives pdfA = 0 and no leaf. Leaves and faces of zero area are never chosen.
         void sample(double u1, double u2, CAreaSample &out) const;
 
+        // The nearest point of the emitters along the ray origin + t * dir (t > 0, dir as given), over the same tables sample() draws from: the faces of the
+        // flat tables, the faces of a tessellation for an analytic quadric, each refined to the true surface where sample() takes its point from it; a trimmed
+        // surface accepts a hit only where its own trimAccepts does. After resolve(); pure and thread-safe (it reads the immutable tables), no ray flags, no
+        // shading context. FALSE (and out untouched) with no hit. `time` is the shutter fraction sample() is given: a leaf that does not move is read from the
+        // shutter-open hierarchy; a leaf that moves has its faces' corners placed at `time` through its own sample() (CSurface::samplePoint) for this call, so the
+        // hit is on the emitter where the point sample() draws at `time` lies (gotcha 46).
+        bool intersect(const float origin[3], const float dir[3], float time, CAreaHit &out) const;
+
         // Counters filled by resolution and reported once per light
         mutable int numUnsupported = 0; // primitives of the scope with no sampler
         mutable int numCsgLeaves = 0;   // leaves of solids, sampled without their region (D-4)
@@ -101,6 +111,22 @@ class CEmitterSet {
         mutable std::vector<CEmitterLeaf> leaves_;
         mutable std::vector<double> cdf_;
         mutable double totalArea_ = 0.0;
+
+        // The bounding hierarchy over every face of every leaf, built once in resolve() (spec 042)
+        struct HitFace {
+                int leaf;
+                int face;
+        };
+        struct HitNode {
+                double lo[3], hi[3];
+                int left, right;   // children, or -1
+                int first, count;  // a leaf node's range in hitFaces_
+        };
+        void buildHitHierarchy() const;
+        int buildHitNode(int first, int count) const;
+        mutable std::vector<HitFace> hitFaces_;
+        mutable std::vector<HitNode> hitNodes_;
+        mutable std::vector<int> movingLeaves_; // the leaves whose surface moves: not in the hierarchy, tested at the ray's time
 };
 
 ///////////////////////////////////////////////////////////////////////

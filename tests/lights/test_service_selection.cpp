@@ -74,7 +74,7 @@ namespace {
             c[p] = (uint8_t)(CLASS);                                                                                                               \
     }                                                                                                                                              \
     const OrLightKindTable k##KIND = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, NAME, nullptr, 0, create##KIND, destroyDouble, prepareNone, \
-                                      classify##KIND, sampleDirectCounted, pdfDirectNone, sampleEmissionNone, pdfEmissionNone, evalEmissionNone};  \
+                                      classify##KIND, sampleDirectCounted, pdfDirectNone, sampleEmissionNone, pdfEmissionNone, evalEmissionNone, nullptr}; /* evalDirect: spec 042 steps the light ABI by decision M3, 2026-12-15 */ \
     const OrLightKindTable *getter##KIND() { return &k##KIND; }
 
     LT_DOUBLE("lt_ambient", Ambient, OR_LIGHT_AMBIENT)

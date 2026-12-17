@@ -26,6 +26,7 @@
 
 #include <cstdint>
 
+#include "libshader/lights/lightAbi.h" // OrLightPoint: the point intersectEmitters answers (Shading owns the light ABI)
 #include "stateHandles.h" // CShaderGroupRefTarget: the identity of a light (Shading -> Graphics State)
 
 class CShadingContext;
@@ -64,6 +65,14 @@ namespace openrender::shading {
             // Thread-safety: per render thread, its own context. Re-enters Shading: never.
             virtual void sampleEmitters(CShadingContext &context, const CShaderGroupRefTarget *light, int m, const float *u1, const float *u2, const float *time,
                                         float **out, float *pdfA) = 0;
+
+            // Spec 042 (services 2.10.0, additive): for n rays (origin and direction in camera space, 3 floats each, `time` one float each), the nearest point of the light's
+            // emitters along each, over the same tables sampleEmitters() draws from (a trimmed surface accepts a hit only where its trim does). Writes points[i] (position,
+            // normal, the emitter's own surface parameters as sampleEmitters() gives them) and t[i], the distance along the ray's direction as given, and returns how many rays
+            // hit; a ray that misses leaves points[i] and t[i] alone and t[i] < 0 is never written. The default body answers no hit: a sampler that cannot find a point
+            // contributes nothing to a direct estimator's BSDF strategy. No ray flags and no visibility: it answers where the emitter is, not whether it is seen.
+            // Thread-safety: per render thread, its own context. Re-enters Shading: never.
+            virtual int intersectEmitters(CShadingContext &, const CShaderGroupRefTarget *, int, const float *, const float *, const float *, OrLightPoint *, float *) { return 0; }
     };
 
 } // namespace openrender::shading

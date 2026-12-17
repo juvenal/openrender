@@ -43,7 +43,7 @@ namespace openrender::shading {
 
 1. The interface names no hider, integrator, light or renderer-core type (FR-021). `ObjectHandle`, `SampleKey`, `RayType` and `BatchShape` are already Shading or Infra types (`serviceTypes.h`, `common/sampling.h`, `shaderGlobals.h`).
 2. `consume` may be called concurrently from several render threads, on different contexts. A consumer that aggregates synchronises itself.
-3. The consumer must not call back into the context's shading entry points (`shade`, `iterateLights`, ...) during `consume`.
+3. The consumer must not call back into the context's shading entry points (`shade`, `iterateLights`, ...) during `consume`. *(Amended 2026-12-15 by spec 042, decision M4: a consumer may open `CShadingContext::SamplePointScope` over the batch's points during `consume` and ask the light service and the tracer through it; it still does not call `shade`, `iterateLights` or `displace`.)*
 4. With no consumer installed, no tree leaves the step:
    - `both` takes the `color` path;
    - `closures` follows IR-018;

@@ -43,6 +43,10 @@
 #include "stochastic.h"
 #include "hiderAbi.hpp"
 #include "hiderRegistry.h"
+#include "treeField.h"
+#include "visibilitySamples.h"
+#include <algorithm>
+#include <unordered_set>
 
 // This macro is used to allocate fragments
 #define newFragment(__a)                                               \
@@ -182,6 +186,12 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     const openrender::sampling::CSamplingConfig &samplingCfg = context.samplingConfig();
     const bool wantLens = (CRenderer::flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
 
+    // Spec 042 (D20): a bucket of a frame whose integrator renders writes a material reference for every sample it draws (deep shadow maps are never deferred)
+    directBucket = integratorRenders() && !(CRenderer::flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING);
+    deferredUsed = 0;
+    if (directBucket)
+        sampleKeys.resize((size_t)totalWidth * (size_t)totalHeight);
+
     // Init the occlusion culler to zero
     initToZero();
     for (i = 0, pxi = CRenderer::pixelYsamples - CRenderer::ySampleOffset; i < sampleHeight; i++, pxi++) {
@@ -208,6 +218,8 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
             pixel->jy = sample.jitterY;
             pixel->jt = sample.timeStratum;
             pixel->jimp = sample.importance;
+            if (directBucket)
+                sampleKeys[(size_t)i * totalWidth + j] = sample.key;
             // The lens point scaled to sample units, so that v + jdx * c scatters a vertex by lens * dSampled * c,
             // c the signed circle of confusion in screen units (reyesLensBounds.h expands the bounds by |c| * |dSampled|)
             pixel->jdx = sample.lensU * fp.dSampledx;
@@ -253,6 +265,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
 
             cFragment = &pixel->last;
             cFragment->z = CRenderer::clipMax;
+            cFragment->deferred = NULL;
             initv(cFragment->color, 0);
             initv(cFragment->opacity, 0);
             cFragment->next = NULL;
@@ -265,6 +278,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
 
             cFragment = &pixel->first;
             cFragment->z = -C_INFINITY;
+            cFragment->deferred = NULL;
             initv(cFragment->color, 0);
             initv(cFragment->opacity, 0);
             cFragment->next = &pixel->last;
@@ -457,6 +471,80 @@ void CStochastic::rasterDrawPrimitives(CRasterGrid *grid){
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CStochastic
+// Method				:	collectDeferred
+// Description			:	Collect the bucket's deferred fragments as the items of the resolve (spec 042, D20)
+// Return Value			:	-
+// Comments				:	Called by rasterEnd before the fragments are composited, which then hands the items to CHider::resolveVisibilitySamples. Every fragment a direct bucket's rasterizer stored holds a material reference or none; the deferred ones
+//							become items, whose lit colour (and, after an atmosphere shader, opacity) go back into the fragment. A fragment behind the
+//							first deferred one of its sample is a transparent layer and takes a key of its own (kDirectLayerSite): two layers of one sample never share their draws
+void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
+    const DeferredObserver observer = deferredObserver();
+    std::unordered_set<const void *> pinned;
+    if (observer != nullptr)
+        pinned.insert(pinnedGrids.begin(), pinnedGrids.end());
+    std::vector<uint64_t> usedKeys;
+
+    for (int y = 0; y < sampleHeight; y++) {
+        CPixel *cPixel = fb[y];
+        for (int x = 0; x < sampleWidth; x++, cPixel++) {
+            const openrender::sampling::SampleKey &key = sampleKeys[(size_t)y * totalWidth + x];
+            int layer = 0;
+            for (CFragment *f = cPixel->first.next; f != NULL; f = f->next) {
+                if (f->z >= CRenderer::clipMax && f->deferred == NULL)
+                    continue; // the empty far sentinel
+                deferredReport.fragments++;
+                CDeferredRef *ref = f->deferred;
+                if (ref == NULL) {
+                    deferredReport.nullRefs++;
+                    continue;
+                }
+                if (observer != nullptr && pinned.find(ref->grid) == pinned.end()) {
+                    deferredReport.stale++;
+                    continue; // never read a grid the bucket did not pin
+                }
+                const CRasterGrid *grid = ref->grid;
+                const int udiv1 = grid->udiv + 1;
+                const bool point = (grid->flags & RASTER_POINT) != 0;
+
+                SResolveItem item;
+                item.field = grid->treeField;
+                item.object = grid->object;
+                item.group = grid;
+                item.corner[0] = ref->vertex;
+                item.corner[1] = point ? ref->vertex : ref->vertex + 1;
+                item.corner[2] = point ? ref->vertex : ref->vertex + udiv1;
+                item.corner[3] = point ? ref->vertex : ref->vertex + udiv1 + 1;
+                item.weight[0] = (1 - ref->cu) * (1 - ref->cv);
+                item.weight[1] = ref->cu * (1 - ref->cv);
+                item.weight[2] = (1 - ref->cu) * ref->cv;
+                item.weight[3] = ref->cu * ref->cv;
+                item.t = ref->t;
+                item.key = layer == 0 ? key : openrender::sampling::childKey(key, 0, openrender::sampling::kDirectLayerSite, (uint32_t)layer, 0);
+                item.colour = f->color;
+                item.opacity = f->opacity;
+                item.extra = f->extraSamples;
+                if (layer > 0)
+                    deferredReport.layerFragments++;
+                if (observer != nullptr)
+                    usedKeys.push_back(item.key.full);
+                items.push_back(item);
+                deferredReport.deferred++;
+                layer++;
+            }
+        }
+    }
+
+    if (observer != nullptr) {
+        std::sort(usedKeys.begin(), usedKeys.end());
+        for (size_t i = 1; i < usedKeys.size(); ++i)
+            if (usedKeys[i] == usedKeys[i - 1])
+                deferredReport.duplicateKeys++;
+    }
+
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CStochastic
 // Method				:	rasterEnd
 // Description			:	Get the image from the screen
 // Return Value			:	-
@@ -493,6 +581,17 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     }
 
     memBegin(context.threadMemory);
+
+    // Spec 042 (D20): light the deferred samples before they are composited
+    deferredReport.directBucket = directBucket;
+    deferredReport.poolBlocks = (int)deferredBlocks.size();
+    deferredReport.keyEntries = (int)sampleKeys.size();
+    deferredReport.liveTreeFields = CTreeField::liveFields();
+    if (directBucket) {
+        std::vector<SResolveItem> items;
+        collectDeferred(items);
+        resolveVisibilitySamples(items, context.currentXBucket, context.currentYBucket);
+    }
 
     // Collapse the samples (transparency composite)
     const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
@@ -1330,6 +1429,9 @@ namespace {
         {OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION},
         {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION},
         {OR_CAP_DEEP_SHADOW_OUTPUT, OR_CAP_VERSION},
+        {OR_CAP_LIGHT_SAMPLING, OR_CAP_VERSION},
+        {OR_CAP_RAY_OCCLUSION, OR_CAP_VERSION},
+        {OR_CAP_SURFACE_CLOSURES, OR_CAP_VERSION},
     };
 
     OrHiderInstance *reyesCreate(const OrHiderCreateInfo *info) {
@@ -1346,7 +1448,7 @@ namespace {
         kReyesAliases,
         2,
         kReyesProvides,
-        4,
+        7,
         OR_HIDER_DISPATCH_BUCKETS,
         nullptr,
         reyesCreate,

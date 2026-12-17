@@ -217,6 +217,9 @@ class COptions {
         // otherwise). Copied with the block by the memberwise copy, so FrameEnd restores it.
         EClosureMode closureMode;
 
+        // Option "shade" "surfacefallback" (spec 042): what the direct integrator does with a Surface-governed batch; the default is Emission, and classic stores and never reads it
+        SurfaceFallback surfaceFallback;
+
         TSearchpath *archivePath;    // RIB search path
         TSearchpath *proceduralPath; // Procedural primitive search path
         TSearchpath *texturePath;    // Texture search path

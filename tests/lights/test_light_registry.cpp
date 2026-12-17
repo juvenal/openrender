@@ -103,7 +103,7 @@ namespace {
     }
 
     void newerMinor() {
-        static const OrLightKindTable newer = makeTable("lt_newer_minor", OR_ABI_VERSION(1, 1, 0));
+        static const OrLightKindTable newer = makeTable("lt_newer_minor", OR_ABI_VERSION(1, 2, 0)); // 1.1.0 is the current version since spec 042 (decision M3, 2026-12-15)
         CaptureSink sink;
         LT_CHECK(registerLightKind(&newer, "test_light_registry"));
         LT_CHECK(findLightKind("lt_newer_minor") == &newer);

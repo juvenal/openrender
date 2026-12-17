@@ -85,6 +85,7 @@ CRendererServices *CShadingContext::installThreadServices(CRendererServices *svc
 }
 openrender::shading::IIrradianceSampler *CShadingContext::s_defaultIrradianceSampler = nullptr;
 openrender::shading::IClosureConsumer *CShadingContext::s_defaultClosureConsumer = nullptr;
+openrender::shading::IClosureConsumer *CShadingContext::s_frameClosureConsumer = nullptr;
 
 // George's extrapolated derivative extensions
 #define USE_EXTRAPOLATED_DERIV
@@ -1296,8 +1297,10 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         // Spec 035, the closure surface step. The inline fast test: when neither the attribute nor the scene mode says anything the code below
         // runs as it always did, with no call; otherwise planSurfaceStep() decides the plan (and ORs the geometry a consumer needs into
         // usedParameters, only when it builds trees). A governing Bxdf is the third term: it replaces the surface that runs (IR-026) or runs none.
+        // Spec 042: the fourth term is a frame the direct integrator renders (the transport), whose plan applies `surfacefallback` to a Surface with no mode set.
         if (currentAttributes->closureMode != EClosureMode::Unset || (closureFrameObject != nullptr && closureFrameObject->sceneMode() != openrender::shading::ClosureMode::Unset) ||
-            currentAttributes->governingMaterial() == EMaterialBinding::Bxdf)
+            currentAttributes->governingMaterial() == EMaterialBinding::Bxdf ||
+            (closureFrameObject != nullptr && closureFrameObject->transport() == openrender::shading::ClosureFrame::Transport::Direct))
             plan = openrender::shading::planSurfaceStep(*this, *currentAttributes, surface, g, usedParameters);
 
         // Prepare the used parameters by the shaders
@@ -1739,16 +1742,29 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         }
 
         // Is there an atmosphere shader ?
-        if (atmosphere != NULL) {
+        // Spec 042 (FR-021, contracts/estimator-and-cells.md section 3): when the plan delivers to a consumer that writes outputs, the atmosphere runs after the outputs are copied into
+        // Ci and Oi (it fogs the colour the consumer lit, not the Ci of 0 a Bxdf leaves); every other plan runs it where it always ran, before delivery
+        const bool deferAtmosphere = plan.buildTrees && plan.deliver && plan.consumer != nullptr && plan.consumer->wantsOutput();
+        auto runAtmosphereShader = [&]() {
+            if (atmosphere != NULL) {
 
-            // Do not execute atmosphere for non-camera rays
-            if (g.pathDepth == 0) {
-                // An atmosphere starts with L, Cl and Ol at 0, whatever the surface's last light loop left in the buffers (spec 059, FR-010).
-                // lightsExecuted is not reset: a cache hit restores each light's saved values on copy-in.
-                zeroLightGlobals(varying, numVertices);
-                libshader::groupExecute(*this, atmosphere, locals[ACCESSOR_ATMOSPHERE]);
+                // Do not execute atmosphere for non-camera rays
+                if (g.pathDepth == 0) {
+                    // An atmosphere starts with L, Cl and Ol at 0, whatever the surface's last light loop left in the buffers (spec 059, FR-010).
+                    // lightsExecuted is not reset: a cache hit restores each light's saved values on copy-in.
+                    zeroLightGlobals(varying, numVertices);
+                    libshader::groupExecute(*this, atmosphere, locals[ACCESSOR_ATMOSPHERE]);
+                }
             }
+        };
+        if (deferAtmosphere) {
+            openrender::shading::deliverClosures(*this, plan, g, threadMemory);
+            // a batch the consumer keeps for lighting later runs no atmosphere here: the hider runs it on the lit result (the captured Ci of 0 would be fogged for nothing)
+            if (!plan.consumer->defersAtmosphere(g))
+                runAtmosphereShader();
         }
+        else
+            runAtmosphereShader();
     }
 
     // A camera hit (a grid, points or a raytrace camera ray) with camerahitmode "primitive": the shaders ran, the opacity
@@ -1764,7 +1780,8 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
     }
 
     // Spec 035: hand the batch's closure trees to the consumer, before the batch's arena is released (a no-op without a plan that delivers)
-    if (plan.buildTrees)
+    // (a plan whose consumer writes outputs delivered above, before the atmosphere: spec 042)
+    if (plan.buildTrees && !(plan.deliver && plan.consumer != nullptr && plan.consumer->wantsOutput() && displaceOnly == FALSE))
         openrender::shading::deliverClosures(*this, plan, g, threadMemory);
 
     // Restore the thread memory
@@ -2451,8 +2468,7 @@ CShadingContext::ClassicLightRun CShadingContext::serviceRunClassicLight(CShader
 // illuminate constructs gives all of them, as iterateBoundAreaLight does), whose emitter cosine and 1 / r^2 are inside it (FR-020). The state is the state
 // before (restoreLightRun), and what the run took from the thread arena is given back.
 CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1,
-                                                                           const float *u2) {
-    (void)info;
+                                                                           const float *u2, const OrLightPoint *given, const uint8_t *hit) {
     BoundLightSample out;
     CShadingState *ss = currentShadingState;
     if (ss == nullptr || ss->currentAttributes == nullptr || light == nullptr || areaLightSamplerObject == nullptr || ref.n != ss->numVertices || ref.n <= 0 || ref.P == nullptr)
@@ -2498,7 +2514,27 @@ CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShad
         for (unsigned int var : replaced)
             composite[var] = lightBuffer[var];
 
-        areaLightSamplerObject->sampleEmitters(*this, light, n, u1, u2, time, lightBuffer, pdfA);
+        if (given == nullptr)
+            areaLightSamplerObject->sampleEmitters(*this, light, n, u1, u2, time, lightBuffer, pdfA);
+        else {
+            // the caller's points (evalDirect): the density is the sampler's own, 1 / totalArea, where the ray hit an emitter
+            const float density = info.totalArea > 0.0 ? (float)(1.0 / info.totalArea) : 0.0f;
+            for (int i = 0; i < n; ++i) {
+                const bool found = hit != nullptr && hit[i] != 0;
+                pdfA[i] = found ? density : 0.0f;
+                for (int k = 0; k < 3; ++k) {
+                    lightBuffer[VARIABLE_P][3 * i + k] = found ? given[i].P[k] : 0.0f;
+                    lightBuffer[VARIABLE_N][3 * i + k] = found ? given[i].N[k] : 0.0f;
+                    lightBuffer[VARIABLE_NG][3 * i + k] = found ? given[i].Ng[k] : 0.0f;
+                    lightBuffer[VARIABLE_DPDU][3 * i + k] = found ? given[i].dPdu[k] : 0.0f;
+                    lightBuffer[VARIABLE_DPDV][3 * i + k] = found ? given[i].dPdv[k] : 0.0f;
+                }
+                lightBuffer[VARIABLE_U][i] = found ? given[i].u : 0.0f;
+                lightBuffer[VARIABLE_V][i] = found ? given[i].v : 0.0f;
+                lightBuffer[VARIABLE_S][i] = found ? given[i].s : 0.0f;
+                lightBuffer[VARIABLE_T][i] = found ? given[i].t : 0.0f;
+            }
+        }
 
         float **const savedVarying = ss->varying;
         const EShadingDim savedDim = ss->shadingDim;
@@ -2602,6 +2638,130 @@ struct CShadingContext::EmissionStateScope {
         openrender::sampling::SubstreamKey savedCursor;
         uint32_t savedCursorDim;
 };
+
+// ---- The sample-point scope (spec 042, FR-051): see the declaration. The setup is shadeVolumeSegments()' list for a 0-D state of its own, with the globals the batch gives.
+CShadingContext::SamplePointScope::SamplePointScope(CShadingContext &context, const openrender::shading::SamplePointBatch &batch)
+    : context_(context), saved_(context.currentShadingState), savedInShadow_(context.inShadow), savedCursor_(context.drawCursor), savedCursorDim_(context.drawCursorDim), attributes_(batch.attributes) {
+    if (batch.n < 1 || batch.keys == nullptr || batch.P == nullptr || batch.time == nullptr)
+        return;
+    if (context_.freeStates == nullptr)
+        context_.freeStates = context_.newState();
+    if (context_.freeStates == nullptr)
+        return;
+    CShadingState *const ss = context_.freeStates;
+    CRendererServices *const svc = ss->services;
+    if (svc == nullptr || batch.n > svc->maxGridSize())
+        return; // nothing was taken: the state stays on the free list
+    context_.freeStates = ss->next;
+    ss_ = ss;
+    n_ = batch.n;
+    const int n = n_;
+
+    // The guard rails: a probe traced from inside shades in a state of its own, the shadow flag is clear
+    context_.inShadow = FALSE;
+    context_.currentShadingState = ss;
+    ss->volumeSegment = FALSE;
+    ss->postShader = NULL;
+    context_.setShadedObject(batch.object, batch.handle, batch.attributes);
+
+    ss->numVertices = ss->numRealVertices = n;
+    ss->numUvertices = ss->numVvertices = 0;
+    ss->shadingDim = SHADING_0D;
+    ss->numActive = n;
+    ss->numPassive = 0;
+    memset(ss->tags, 0, n * sizeof(int));
+    ss->lights = NULL;
+    ss->alights = NULL;
+    ss->currentLight = NULL;
+    ss->currentGather = NULL;
+    ss->freeLights = NULL;
+    ss->lightsExecuted = FALSE;
+    ss->ambientLightsExecuted = FALSE;
+    ss->lightCategory = 0;
+    ss->lightSideN = nullptr;
+    ss->lightingSuppressed = 0; // the gate is open: a classic light runs
+    for (int a = 0; a < NUM_ACCESSORS; a++)
+        ss->locals[a] = NULL;
+
+    // Every global zero, then the batch's
+    float **varying = ss->varying;
+    for (int j = 0; j < ss->numVaryings; j++) {
+        const CVariable *var = svc->globalVariable(j);
+        if (var == NULL || var->container == CONTAINER_UNIFORM || var->container == CONTAINER_CONSTANT)
+            continue;
+        memset(varying[j], 0, (size_t)var->numFloats * n * (ss->isString[j] ? sizeof(char *) : sizeof(float)));
+    }
+    memcpy(varying[VARIABLE_P], batch.P, 3 * (size_t)n * sizeof(float));
+    memcpy(varying[VARIABLE_N], batch.N != nullptr ? batch.N : batch.Ng, 3 * (size_t)n * sizeof(float));
+    memcpy(varying[VARIABLE_NG], batch.Ng != nullptr ? batch.Ng : batch.N, 3 * (size_t)n * sizeof(float));
+    if (batch.I != nullptr)
+        memcpy(varying[VARIABLE_I], batch.I, 3 * (size_t)n * sizeof(float));
+    memcpy(varying[VARIABLE_TIME], batch.time, (size_t)n * sizeof(float));
+    ss->shutterFraction = varying[VARIABLE_TIME]; // a point's time is the 0..1 fraction (GitHub #278)
+    memcpy(ss->Ns, varying[VARIABLE_N], 3 * (size_t)n * sizeof(float));
+
+    // The points carry the batch's identities, so what a light draws for a point is the same whichever thread or chunk runs it
+    for (int i = 0; i < n; i++)
+        ss->pointKeys[i] = batch.keys[i];
+    ss->pointKeysFromRays = TRUE;
+    ss->batchKey = batch.batchKey;
+    resetCallSiteOccurrences(ss->callSiteOccurrence);
+    ss->irradianceBatch.reset();
+    context_.drawCursor = openrender::sampling::SubstreamKey{0, 0};
+    context_.drawCursorDim = 0;
+
+    memSave(stateMemory_, context_.shaderStateMemory);
+    memSave(threadMemory_, context_.threadMemory);
+}
+
+CShadingContext::SamplePointScope::~SamplePointScope() {
+    if (ss_ == nullptr)
+        return;
+    memRestore(threadMemory_, context_.threadMemory);
+    memRestore(stateMemory_, context_.shaderStateMemory);
+    for (int a = 0; a < NUM_ACCESSORS; a++)
+        ss_->locals[a] = NULL;
+    ss_->lights = NULL;
+    ss_->alights = NULL;
+    ss_->freeLights = NULL;
+    ss_->currentLight = NULL;
+    ss_->currentShaderInstance = NULL;
+    ss_->currentLightInstance = nullptr;
+    ss_->currentLocals = nullptr;
+    ss_->costheta = nullptr;
+    ss_->shutterFraction = nullptr;
+    ss_->pointKeysFromRays = FALSE;
+    ss_->next = context_.freeStates;
+    context_.freeStates = ss_;
+    context_.currentShadingState = saved_;
+    context_.drawCursor = savedCursor_;
+    context_.drawCursorDim = savedCursorDim_;
+    context_.inShadow = savedInShadow_;
+}
+
+void CShadingContext::SamplePointScope::runAtmosphere(float *Ci, float *Oi) {
+    if (ss_ == nullptr || attributes_ == nullptr || Ci == nullptr || Oi == nullptr || context_.currentRayDepth != 0)
+        return;
+    CShaderInstance *atmosphere = shaderInstanceOf(attributes_->atmosphere());
+    if (atmosphere == nullptr)
+        return;
+    CShadingState *const ss = ss_;
+    float **varying = ss->varying;
+    memcpy(varying[VARIABLE_CI], Ci, 3 * (size_t)n_ * sizeof(float));
+    memcpy(varying[VARIABLE_OI], Oi, 3 * (size_t)n_ * sizeof(float));
+    zeroLightGlobals(varying, n_); // an atmosphere starts with L, Cl and Ol at 0 (spec 059, FR-010)
+    memBegin(context_.shaderStateMemory);
+    memBegin(context_.threadMemory);
+    ss->locals[ACCESSOR_ATMOSPHERE] = libshader::groupPrepare(atmosphere, context_.shaderStateMemory, varying, n_);
+    ss->currentShaderInstance = atmosphere;
+    libshader::groupExecute(context_, atmosphere, ss->locals[ACCESSOR_ATMOSPHERE]);
+    memEnd(context_.threadMemory);
+    memEnd(context_.shaderStateMemory);
+    ss->locals[ACCESSOR_ATMOSPHERE] = NULL;
+    ss->currentShaderInstance = NULL;
+    memcpy(Ci, varying[VARIABLE_CI], 3 * (size_t)n_ * sizeof(float));
+    memcpy(Oi, varying[VARIABLE_OI], 3 * (size_t)n_ * sizeof(float));
+}
 
 uint64_t CShadingContext::boundLightKey(CShaderInstance *light) { return openrender::sampling::detail::mix(shaderNameKey(light->getName()), light->instanceKey); }
 

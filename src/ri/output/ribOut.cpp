@@ -623,6 +623,10 @@ void CRibOut::RiOptionV(const char *name, int n, const char *tokens[], const voi
                 const char *val = ((const char **)params[i])[0];
                 out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
             }
+            else if (strcmp(tokens[i], RI_SURFACEFALLBACK) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 042
+                out("Option \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
             else {
                 CVariable var;
                 if (parseVariable(&var, NULL, tokens[i]) == TRUE && strcmp(var.name, tokens[i]) != 0) {
@@ -1252,6 +1256,10 @@ void CRibOut::RiAttributeV(const char *name, int n, const char *tokens[], const 
             }
             else if (strcmp(tokens[i], RI_CLOSUREMODE) == 0) {
                 const char *val = ((const char **)params[i])[0]; // spec 035, SC-008
+                out("Attribute \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
+            }
+            else if (strcmp(tokens[i], RI_SURFACEFALLBACK) == 0) {
+                const char *val = ((const char **)params[i])[0]; // spec 042
                 out("Attribute \"%s\" \"%s\" [\"%s\"]\n", name, tokens[i], val);
             }
             else {

@@ -136,7 +136,8 @@ namespace {
             destroyInstance,
             configureDouble,
             prepareDouble,
-            finishDouble};
+            finishDouble,
+            nullptr}; // render: spec 042 steps the integrator interface by decision M5, 2026-12-15 (the 2.1.0 slot after finish; a double never renders)
         return &table;
     }
 

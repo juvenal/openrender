@@ -27,6 +27,9 @@
 #ifndef STOCHASTIC_H
 #define STOCHASTIC_H
 
+#include <vector>
+
+#include "common/sampling.h"
 #include "rasterTie.h"
 #include "common/global.h"
 #include "occlusion.h"
@@ -66,6 +69,7 @@ class CStochastic : public CReyes, public COcclusionCuller {
                 CFragment *next;           // The next fragment wrt. depth
                 CFragment *prev;           // The previous fragment wrt. depth
                 float *extraSamples;       // Extra sample space
+                CDeferredRef *deferred;    // Spec 042 (D20): the material reference the bucket's resolve lights this fragment from; written by every store of a direct bucket (null for a grid that is not deferred), never read in a classic frame
         };
 
         ///////////////////////////////////////////////////////////////////////
@@ -93,6 +97,9 @@ class CStochastic : public CReyes, public COcclusionCuller {
 
         void filterSamples(int, CFragment **, float *);
         void deepShadowCompute();
+
+        // Spec 042 (D20): light the bucket's deferred fragments before they are composited (the reference pool and the sample keys are CReyes's)
+        void collectDeferred(std::vector<struct SResolveItem> &items);
 
         int totalWidth, totalHeight;
         CPixel **fb;

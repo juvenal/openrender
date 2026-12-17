@@ -147,6 +147,19 @@ void memoryTini(CMemPage *&stack) {
 // Return Value			:
 // Comments				:
 CMemPage *memoryNewPage(int size) {
+    if (memoryPageSize > size) {
+        size = memoryPageSize;
+    }
+    return memoryNewPageExact(size);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	memoryNewPageExact
+// Description			:	Allocate a new memory page of exactly "size" bytes (rounded to 8): no ZONE_BASE_SIZE minimum
+// Return Value			:
+// Comments				:	Spec 042 (converge, memory): an arena that knows what it needs (a tree field's key, the resolve's chunk) must not
+//							take a megabyte per use: thousands of such pages freed again make the allocator hold the touched megabytes
+CMemPage *memoryNewPageExact(int size) {
     float time = osCPUTime();
 
     // Are we allocating/deallocating too often ?
@@ -157,9 +170,6 @@ CMemPage *memoryNewPage(int size) {
     */
     lastPagingTime.store(time, std::memory_order_relaxed);
 
-    if (memoryPageSize > size) {
-        size = memoryPageSize;
-    }
     size = (size + 7) & (~7);
 
     CMemPage *newPage = new CMemPage;

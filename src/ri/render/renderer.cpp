@@ -844,6 +844,9 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
     // every context next to the sampling configuration, deleted in endFrame() on every path (a refused frame has no context to set it on).
     delete s_closureFrame;
     s_closureFrame = new openrender::shading::ClosureFrame(static_cast<openrender::shading::ClosureMode>(o->closureMode));
+    // Spec 042: the option's surfacefallback and the world's defaultsurface (the substitute of a Surface the direct integrator refuses); the transport is Classic here and attachFrameTransport() sets Direct when the frame's integrator renders
+    s_closureFrame->setSurfaceFallback(o->surfaceFallback);
+    s_closureFrame->setDefaultSurface(shaderInstanceOf(context->defaultSurfaceOfWorld()));
 
     if (!frameTransport().refused) {
         contexts = new CHider *[numThreads];
@@ -876,9 +879,12 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
             contexts[i]->shadingContext().updateState();
         }
 
-        // The integrator hears that the frame is built: after the per-thread hiders exist, before any render thread
-        if (!frameTransport().aborted)
+        // The integrator hears that the frame is built: after the per-thread hiders exist, before any render thread. The hiders get the integrator
+        // first (spec 042, FR-051), so a hider that runs a `render` slot finds it from its first sample
+        if (!frameTransport().aborted) {
+            attachFrameTransport(contexts, numThreads, s_closureFrame);
             prepareFrameTransport();
+        }
 
         if (frameTransport().aborted) {
             // Everything created for the frame goes at once: the hiders built so far (through the table's destroy), the

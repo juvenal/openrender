@@ -82,6 +82,8 @@ namespace openrender::shading {
     //   ("Breaking within 2.x"). The rules above apply as written from the release that closes the milestone.
     //
     // History
+    //   2.10.0 spec 042. A MINOR step, additive with a default body: IAreaLightSampler::intersectEmitters, the nearest point of a bound light's
+    //          emitter tables along a ray (areaLightSampler.h). No implementer or double changes to compile.
     //   2.9.0  spec 058 (GitHub #267). Breaking within 2.x (allowed before spec 055, see the rule above); no member, field or enumerator
     //          changed, RayType::None keeps the value 0 and ShaderGlobals' layout is unchanged:
     //          Changed:  ShaderGlobals::rayType is Camera for every batch shaded because the camera sees it, in every camera hider and on
@@ -204,7 +206,7 @@ namespace openrender::shading {
     //          Wording only, no version change (spec 038, made while 2.0.0 was current, before 2.1.0): getDSO also serves
     //          the .slo loader, which binds the DSO operands of a JIT-compiled module with it (the member, its signature
     //          and its result are unchanged).
-    inline constexpr InterfaceVersion kRendererServicesVersion{2, 9, 0};
+    inline constexpr InterfaceVersion kRendererServicesVersion{2, 10, 0};
 
     class ITracer; // tracer.h
 

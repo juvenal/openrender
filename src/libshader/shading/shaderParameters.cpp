@@ -47,7 +47,7 @@ namespace libshader {
             used |= shaderInstanceOf(attributes.displacement())->requiredParameters();
         if (surface != nullptr)
             used |= surface->requiredParameters();
-        if (bxdf != nullptr && CShadingContext::defaultClosureConsumer() != nullptr) {
+        if (bxdf != nullptr && (CShadingContext::frameClosureConsumer() != nullptr || CShadingContext::defaultClosureConsumer() != nullptr)) {
             used |= PARAMETER_CS | PARAMETER_OS;
             // Spec 034 (R12, FR-017): the nodes of a Bxdf's network run only when trees are built, that is only with a consumer, so their bits count only then;
             // with none the answer is the same Bxdf's without references and the frame's "static for shading" decision is unchanged

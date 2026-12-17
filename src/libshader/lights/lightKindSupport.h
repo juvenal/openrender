@@ -158,6 +158,6 @@ namespace openrender::shading::lightkind {
 
 // A table whose queries are the stubs of SStubQueries: no aliases, the kind's own create, the shared destroy
 #define OR_LIGHT_STUB_TABLE(var, kindName, createFn, Queries) \
-    const OrLightKindTable var = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, kindName, nullptr, 0, createFn, openrender::shading::lightkind::destroyInstance, Queries::prepare, Queries::classify, Queries::sampleDirect, Queries::pdfDirect, Queries::sampleEmission, Queries::pdfEmission, Queries::evalEmission}
+    const OrLightKindTable var = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, kindName, nullptr, 0, createFn, openrender::shading::lightkind::destroyInstance, Queries::prepare, Queries::classify, Queries::sampleDirect, Queries::pdfDirect, Queries::sampleEmission, Queries::pdfEmission, Queries::evalEmission, nullptr}
 
 #endif

@@ -49,41 +49,35 @@ AreaLightInfo CHider::areaLight(CShadingContext &, const CShaderGroupRefTarget *
     return info;
 }
 
-void CHider::sampleEmitters(CShadingContext &, const CShaderGroupRefTarget *light, int m, const float *u1, const float *u2, const float *time, float **out, float *pdfA) {
-    const CEmitterSet *set = emitterRegistry().find(light);
+namespace {
 
-    // One scratch table for the call: a buffer of one point for every global the leaf's sample() may write (it writes only what the
-    // primitive carries, but never through a null pointer), the nine light-surface globals pointing at the output slots
-    const int numGlobals = CDeclarations::numGlobals();
-    memBegin(context.threadMemory);
-    float **vary = (float **)ralloc(sizeof(float *) * numGlobals, context.threadMemory);
-    float ***locals = (float ***)ralloc(sizeof(float **) * NUM_ACCESSORS, context.threadMemory); // no shader locals bound
-    for (int a = 0; a < NUM_ACCESSORS; a++)
-        locals[a] = nullptr;
-    for (int g = 0; g < numGlobals; g++) {
-        const CVariable *var = CDeclarations::global(g);
-        const int bytes = (int)(var->numFloats * (sizeof(char *) > sizeof(float) ? sizeof(char *) : sizeof(float)));
-        vary[g] = (float *)ralloc(bytes, context.threadMemory);
-        memset(vary[g], 0, bytes);
+    // The scratch table of an emitter evaluation: a buffer of one point for every global the leaf's sample() may write (it writes only what the primitive carries, but
+    // never through a null pointer), no shader locals bound. Lives on the thread's memory for the length of one call.
+    struct EmitterScratch {
+            float **vary;
+            float ***locals;
+    };
+
+    EmitterScratch makeEmitterScratch(CMemPage *&memory) {
+        const int numGlobals = CDeclarations::numGlobals();
+        EmitterScratch scratch;
+        scratch.vary = (float **)ralloc(sizeof(float *) * numGlobals, memory);
+        scratch.locals = (float ***)ralloc(sizeof(float **) * NUM_ACCESSORS, memory); // no shader locals bound
+        for (int a = 0; a < NUM_ACCESSORS; a++)
+            scratch.locals[a] = nullptr;
+        for (int g = 0; g < numGlobals; g++) {
+            const CVariable *var = CDeclarations::global(g);
+            const int bytes = (int)(var->numFloats * (sizeof(char *) > sizeof(float) ? sizeof(char *) : sizeof(float)));
+            scratch.vary[g] = (float *)ralloc(bytes, memory);
+            memset(scratch.vary[g], 0, bytes);
+        }
+        return scratch;
     }
 
-    for (int i = 0; i < m; i++) {
-        CAreaSample s;
-        if (set != nullptr)
-            set->sample(u1[i], u2[i], s);
-        if (set == nullptr || s.leaf == nullptr || !(s.pdfA > 0.0f)) {
-            pdfA[i] = 0.0f;
-            for (int c = 0; c < 3; c++) {
-                out[VARIABLE_P][3 * i + c] = 0.0f;
-                out[VARIABLE_N][3 * i + c] = 0.0f;
-                out[VARIABLE_NG][3 * i + c] = 0.0f;
-                out[VARIABLE_DPDU][3 * i + c] = 0.0f;
-                out[VARIABLE_DPDV][3 * i + c] = 0.0f;
-            }
-            out[VARIABLE_U][i] = out[VARIABLE_V][i] = out[VARIABLE_S][i] = out[VARIABLE_T][i] = 0.0f;
-            continue;
-        }
-
+    // The nine light-surface globals of point `s` into slot i of `out`, at time `time`: the one body sampleEmitters() and intersectEmitters() share
+    void evaluateEmitterPoint(const EmitterScratch &scratch, const CAreaSample &s, float **out, int i, float time) {
+        float **vary = scratch.vary;
+        float ***locals = scratch.locals;
         // Evaluate the leaf at the drawn (u, v) at the receiver's time, as a ray hit would (the surface's own sample and interpolate)
         float *saved[VARIABLE_CONSTANTWIDTH + 1];
         for (unsigned int var = 0; var <= VARIABLE_CONSTANTWIDTH; var++)
@@ -97,7 +91,7 @@ void CHider::sampleEmitters(CShadingContext &, const CShaderGroupRefTarget *ligh
         vary[VARIABLE_V] = out[VARIABLE_V] + i;
         vary[VARIABLE_S] = out[VARIABLE_S] + i;
         vary[VARIABLE_T] = out[VARIABLE_T] + i;
-        float t0 = time[i];
+        float t0 = time;
         vary[VARIABLE_TIME] = &t0;
         *vary[VARIABLE_U] = s.u;
         *vary[VARIABLE_V] = s.v;
@@ -134,10 +128,92 @@ void CHider::sampleEmitters(CShadingContext &, const CShaderGroupRefTarget *ligh
             if (isZerovf(vary[VARIABLE_N]))
                 initv(vary[VARIABLE_N], 0.0f, 1.0f, 0.0f);
         }
-        pdfA[i] = s.pdfA;
 
         for (unsigned int var = 0; var <= VARIABLE_CONSTANTWIDTH; var++)
             vary[var] = saved[var];
     }
+
+    void zeroEmitterSlot(float **out, int i) {
+        for (int c = 0; c < 3; c++) {
+            out[VARIABLE_P][3 * i + c] = 0.0f;
+            out[VARIABLE_N][3 * i + c] = 0.0f;
+            out[VARIABLE_NG][3 * i + c] = 0.0f;
+            out[VARIABLE_DPDU][3 * i + c] = 0.0f;
+            out[VARIABLE_DPDV][3 * i + c] = 0.0f;
+        }
+        out[VARIABLE_U][i] = out[VARIABLE_V][i] = out[VARIABLE_S][i] = out[VARIABLE_T][i] = 0.0f;
+    }
+
+} // namespace
+
+
+void CHider::sampleEmitters(CShadingContext &, const CShaderGroupRefTarget *light, int m, const float *u1, const float *u2, const float *time, float **out, float *pdfA) {
+    const CEmitterSet *set = emitterRegistry().find(light);
+
+    memBegin(context.threadMemory);
+    const EmitterScratch scratch = makeEmitterScratch(context.threadMemory);
+    for (int i = 0; i < m; i++) {
+        CAreaSample s;
+        if (set != nullptr)
+            set->sample(u1[i], u2[i], s);
+        if (set == nullptr || s.leaf == nullptr || !(s.pdfA > 0.0f)) {
+            pdfA[i] = 0.0f;
+            zeroEmitterSlot(out, i);
+            continue;
+        }
+        evaluateEmitterPoint(scratch, s, out, i, time[i]);
+        pdfA[i] = s.pdfA;
+    }
     memEnd(context.threadMemory);
+}
+
+int CHider::intersectEmitters(CShadingContext &, const CShaderGroupRefTarget *light, int n, const float *origin, const float *dir, const float *time, OrLightPoint *points, float *t) {
+    const CEmitterSet *set = emitterRegistry().find(light);
+    if (set == nullptr || n <= 0)
+        return 0;
+    set->resolve(*this);
+
+    // the same evaluation sampleEmitters() does, into one set of local slots per ray, then copied into the point record
+    int hits = 0; // outside the memory scope: memBegin opens a block
+    memBegin(context.threadMemory);
+    const EmitterScratch scratch = makeEmitterScratch(context.threadMemory);
+    float P[3], N[3], Ng[3], dPdu[3], dPdv[3], u, v, s, tc;
+    float *slot[VARIABLE_CONSTANTWIDTH + 1] = {nullptr};
+    slot[VARIABLE_P] = P;
+    slot[VARIABLE_N] = N;
+    slot[VARIABLE_NG] = Ng;
+    slot[VARIABLE_DPDU] = dPdu;
+    slot[VARIABLE_DPDV] = dPdv;
+    slot[VARIABLE_U] = &u;
+    slot[VARIABLE_V] = &v;
+    slot[VARIABLE_S] = &s;
+    slot[VARIABLE_T] = &tc;
+    for (int i = 0; i < n; i++) {
+        CAreaHit hit;
+        if (!set->intersect(origin + 3 * i, dir + 3 * i, time[i], hit))
+            continue;
+        CAreaSample sample;
+        sample.leaf = hit.leaf;
+        sample.u = hit.u;
+        sample.v = hit.v;
+        sample.pdfA = set->totalArea() > 0.0 ? static_cast<float>(1.0 / set->totalArea()) : 0.0f;
+        evaluateEmitterPoint(scratch, sample, slot, 0, time[i]);
+        OrLightPoint &p = points[i];
+        memset(&p, 0, sizeof(p));
+        for (int c = 0; c < 3; c++) {
+            p.P[c] = P[c];
+            p.N[c] = N[c];
+            p.Ng[c] = Ng[c];
+            p.dPdu[c] = dPdu[c];
+            p.dPdv[c] = dPdv[c];
+        }
+        p.u = u;
+        p.v = v;
+        p.s = s;
+        p.t = tc;
+        t[i] = hit.t;
+        ++hits;
+    }
+    memEnd(context.threadMemory);
+    return hits;
 }

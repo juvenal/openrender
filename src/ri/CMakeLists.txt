@@ -77,13 +77,18 @@ set(ri_sources
 	transport/builtinIntegrators.cpp
 	transport/capabilityCheck.cpp
 	transport/classicIntegrator.cpp
+	transport/directIntegrator.cpp
 	transport/integratorRegistry.cpp
+	transport/renderDispatch.cpp
 	hiders/builtinHiders.cpp
 	hiders/hider.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp
 	hiders/cellShading.cpp
+	hiders/treeField.cpp
+	hiders/treeCapture.cpp
+	hiders/visibilitySamples.cpp
 	hiders/areaLights.cpp
 	geometry/curves.cpp
 	geometry/bsplinePatchgrid.cpp
@@ -140,6 +145,8 @@ set(ri_sources
 	render/remoteChannel.cpp
 	render/renderer.cpp
 	render/rendererTransport.cpp
+	render/transportServicesImpl.cpp
+	render/directFrameConsumer.cpp
 	render/rendererFrame.cpp
 	render/rendererLightFrame.cpp
 	render/rendererTransport.cpp
@@ -421,7 +428,9 @@ list(REMOVE_ITEM ribVector_sources
     transport/builtinIntegrators.cpp
     transport/capabilityCheck.cpp
     transport/classicIntegrator.cpp
+    transport/directIntegrator.cpp
     transport/integratorRegistry.cpp
+    transport/renderDispatch.cpp
     geometry/csgCaps.cpp
     geometry/csgClassify.cpp
     geometry/csgDefinition.cpp
@@ -434,6 +443,9 @@ list(REMOVE_ITEM ribVector_sources
     hiders/shadingProducer.cpp
     hiders/gridShading.cpp
     hiders/cellShading.cpp
+    hiders/treeField.cpp
+    hiders/treeCapture.cpp
+    hiders/visibilitySamples.cpp
     hiders/areaLights.cpp
     hiders/irradianceSampler.cpp
     hiders/occlusion.cpp
@@ -451,6 +463,8 @@ list(REMOVE_ITEM ribVector_sources
     render/rendererFrame.cpp
     render/rendererLightFrame.cpp
     render/rendererTransport.cpp
+    render/transportServicesImpl.cpp
+    render/directFrameConsumer.cpp
     render/rendererContext.cpp
     render/rendererDeclarations.cpp
     render/displayHost.cpp

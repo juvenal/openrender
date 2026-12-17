@@ -85,6 +85,17 @@ class CMemPage;
 namespace openrender::shading {
     class IClosureConsumer; // closures/closureConsumer.h (spec 035)
     class ClosureFrame;     // closures/closureFrame.h (spec 035)
+
+    // The input of CShadingContext::SamplePointScope (spec 042, data-model.md section 7): n points (1 .. maxGridSize) of a visibility sample batch and the shaded object of the batch
+    struct SamplePointBatch {
+            int n;
+            const float *P, *N, *Ng, *I, *time;   // stride 3 (time: 1); N is the tree's shading normal, or Ng when the tree has none
+            const sampling::SampleKey *keys;       // the points' sample identities
+            uint64_t batchKey;
+            const CSurface *object;                // setShadedObject's three
+            ObjectHandle handle;
+            const CAttributes *attributes;
+    };
 }
 class CActiveSample;
 class CPoints;
@@ -580,7 +591,16 @@ class CShadingContext final {
         // installs one per frame, a test the process default; the lookup is the context's, then the default, then none) and the per-frame
         // closure object the renderer core sets in beginFrame() (null for a context with none: scene mode Unset).
         void setClosureConsumer(openrender::shading::IClosureConsumer *consumer) { closureConsumerObject = consumer; }
-        openrender::shading::IClosureConsumer *closureConsumer() const { return closureConsumerObject != nullptr ? closureConsumerObject : s_defaultClosureConsumer; }
+        openrender::shading::IClosureConsumer *ownClosureConsumer() const { return closureConsumerObject; } // spec 042: the context's own, for a guard that restores it
+        openrender::shading::IClosureConsumer *closureConsumer() const {
+            if (closureConsumerObject != nullptr)
+                return closureConsumerObject;
+            return s_frameClosureConsumer != nullptr ? s_frameClosureConsumer : s_defaultClosureConsumer;
+        }
+        // Spec 042 (FR-050): the frame's consumer, between the context's own and the process default. The core installs it in beginFrame() and removes it in endFrame(), on the main thread
+        // while no render thread runs; with none installed every lookup is what it was.
+        static void setFrameClosureConsumer(openrender::shading::IClosureConsumer *consumer) { s_frameClosureConsumer = consumer; }
+        static openrender::shading::IClosureConsumer *frameClosureConsumer() { return s_frameClosureConsumer; }
         static void setDefaultClosureConsumer(openrender::shading::IClosureConsumer *consumer) { s_defaultClosureConsumer = consumer; }
         static openrender::shading::IClosureConsumer *defaultClosureConsumer() { return s_defaultClosureConsumer; } // what usedShaderParameters() reads (a Bxdf adds Cs and Os)
         void setClosureFrame(const openrender::shading::ClosureFrame *frame) { closureFrameObject = frame; }
@@ -907,7 +927,10 @@ class CShadingContext final {
                 std::vector<int> tags;                        // n: non-zero where the light's own cone culled the point (or the construct left nothing)
                 std::vector<float> P, N, Ng, dPdu, dPdv, uvst; // the nine globals of the emitter points: 3 n each for the vectors, 4 n for (u, v, s, t)
         };
-        BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2);
+        // Spec 042 (light ABI 1.1.0, evalDirect): with `given` non-null the emitter points are the caller's (found along the receiver's directions by IAreaLightSampler::intersectEmitters)
+        // instead of drawn from (u1, u2), which are not read then: given[i] is the point where hit[i] is non-zero, a ray that missed has pdfA 0 and no point; the rest of the run is the same.
+        BoundLightSample serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1, const float *u2,
+                                                 const OrLightPoint *given = nullptr, const uint8_t *hit = nullptr);
 
         // ---- The bound classic light's emission (spec 041, Phase 10, contracts/classic-adapter.md "The state an emission run uses"): Cl, per sample, of `light` at points[i] toward dir[i] with the
         // receiver at unit distance (Ps = P + dir), the shader run 0-D in a state of its own, inside a shading call or outside any. The sample's key and time are the caller's (keys[i] is the
@@ -918,6 +941,36 @@ class CShadingContext final {
         static uint64_t boundLightKey(CShaderInstance *light);
         bool serviceEmitBoundLight(CShaderInstance *light, const openrender::shading::LightFrame &frame, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys,
                                    float *Cl, uint8_t *kept = nullptr);
+
+        // ---- The sample-point scope (spec 042, FR-051, contracts/consumer-and-scope.md section 4): a 0-D state of its own over the n points of a SamplePointBatch, current for the
+        // scope's life, so the light service answers for the points (a classic light runs over them as illuminance would, with the points' keys and the batch's times, the lighting
+        // gate open) and a probe traced from inside shades in a state of its own. On every exit, exceptions included, the previous state, inShadow, the draw cursor and the free list
+        // are what they were and the thread arena is back where it was. Built in place, never copied; scopes nest.
+        class SamplePointScope {
+            public:
+                SamplePointScope(CShadingContext &context, const openrender::shading::SamplePointBatch &batch);
+                ~SamplePointScope();
+                SamplePointScope(const SamplePointScope &) = delete;
+                SamplePointScope &operator=(const SamplePointScope &) = delete;
+
+                // False when the batch was refused (n outside 1 .. maxGridSize, no keys, or no state could be made): nothing was entered and the scope does nothing
+                bool entered() const { return ss_ != nullptr; }
+
+                // The shaded object's atmosphere shader over the n points on the caller's staged colour and opacity (stride 3, n entries), the result written back; camera rays only
+                // (rayDepth() == 0, as shade()), L, Cl and Ol zeroed first, a no-op with none bound
+                void runAtmosphere(float *Ci, float *Oi);
+
+            private:
+                CShadingContext &context_;
+                CShadingState *saved_;
+                CShadingState *ss_ = nullptr;
+                int savedInShadow_;
+                openrender::sampling::SubstreamKey savedCursor_;
+                uint32_t savedCursorDim_;
+                const CAttributes *attributes_;
+                int n_ = 0;
+                TMemCheckpoint stateMemory_ = {}, threadMemory_ = {}; // the arenas as they were when the scope began (a scope is not a lexical block: memSave/memRestore)
+        };
 
         // ---> JIT per-vertex prepare helpers (called from rslBuiltins C wrappers)
         void prepareAmbient();
@@ -1545,6 +1598,7 @@ class CShadingContext final {
         static CRendererServices *s_defaultServices;
         static openrender::shading::IIrradianceSampler *s_defaultIrradianceSampler; // See setDefaultIrradianceSampler()
         static openrender::shading::IClosureConsumer *s_defaultClosureConsumer;     // See setDefaultClosureConsumer()
+        static openrender::shading::IClosureConsumer *s_frameClosureConsumer;       // See setFrameClosureConsumer()
 };
 
 

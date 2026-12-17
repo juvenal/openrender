@@ -69,7 +69,7 @@ namespace openrender::shading {
 
             private:
                 void registerBuiltins() {
-                    for (const OrBxdfTable *t : {diffuseBxdfTable(), plasticBxdfTable(), conductorBxdfTable(), dielectricBxdfTable()})
+                    for (const OrBxdfTable *t : {diffuseBxdfTable(), plasticBxdfTable(), conductorBxdfTable(), dielectricBxdfTable(), emissiveBxdfTable()})
                         addLocked(t, "built-in Bxdf");
                 }
 
