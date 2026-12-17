@@ -1,0 +1,27 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #364: a nearer green quad drawn after a matte quad. The matte branch zeroes the sample's depth, so the later, nearer quad fails the depth test and the pixel stays black: it must be green.
+# The zbuffer hider draws objects in order of their nearest z (CPqueue), not in RIB order, so a tilted or multi-point primitive whose
+# nearest z is smaller than the other's is drawn first even where it is farther at the probed pixel (4, 4).
+version 3.03
+Hider "zbuffer" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Quantize "rgba" 0 0 0 0
+Display "zbuffer-matte-quad-depth.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Translate 0 0 5
+WorldBegin
+  Surface "constant"
+  AttributeBegin
+    Color [0.5 0.5 0.5]
+    Matte 1
+    Polygon "P" [-1 -1 -2  1 -1 2  1 1 2  -1 1 -2]
+  AttributeEnd
+  AttributeBegin
+    Color [0 1 0]
+    Matte 0
+    Polygon "P" [-1 -1 -1  1 -1 -1  1 1 -1  -1 1 -1]
+  AttributeEnd
+WorldEnd
