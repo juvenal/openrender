@@ -1001,3 +1001,99 @@ Every mutant but M4 was killed; M4's survival is recorded as a finding (the Phas
 ### Phase 6 files
 
 New: `tests/direct/matrix/{cells.txt, run_cell.cmake, test_driver_fixture.cmake, image_check.cpp}` and 13 scenes; `tests/direct/parity/{run_parity.cmake, thresholds.txt}` and 3 scenes; `tests/direct/{phase6Support.h, test_plastic_vs_classic.cpp}`; `specs/042-direct-integrator/tools/measure_parity_noise.py`. Edited (this spec's own files): `tests/direct/CMakeLists.txt`, `tests/direct/test_plan_rows.cpp` (the new section), `specs/042-direct-integrator/tools/gen_scenes.py`, `specs/042-direct-integrator/tasks.md` (T113 to T123 ticked), this file.
+
+## Phase 7 (US6: emission, presence and holdout; `emissive` end to end; T124 to T130)
+
+CLAUDE.md followed: the worktree copy of `## Spec-kit agent rules` (the section is identical in the main checkout's copy: `diff` of the section is empty, neither has uncommitted changes to it).
+
+### T124 (2026-12-16): what was written, and the predictions made BEFORE the red run
+
+Files (all staged as they landed): `tests/direct/test_tree_vehicle.{h,cpp}` (five test Bxdf tables registered once per process with `registerBxdf`: `dr_edf`, `dr_diffuse_edf`, `dr_half_present`, `dr_holdout_full`,
+`dr_holdout_half`; each builds its tree through the allocator with its own helpers, and registers as a 1.1.0 table with no `connectable` array and no `buildPoint`, so it takes literals only),
+`tests/direct/test_emission_presence_holdout.cpp` (seven sections), 13 scenes `tests/direct/scenes/dr-vh-*.rib` and their table in `specs/042-direct-integrator/tools/gen_scenes.py`
+(`--check`: 91 scenes, 0 problems), the Phase 7 block of `tests/direct/CMakeLists.txt` (inside the red guard: one executable, 21 ctest rows `Direct_{Emission,EmissionPlusDiffuse,Presence,Holdout_Full,Holdout_Partial,Emissive_Radiance,Emissive_IgnoresLights}_{reyes,zbuffer,raytrace}`).
+No file that existed on `$BASE` is edited.
+
+The frame is Phase 3's (orthographic window +-0.05, 8 x 8 pixels, 4 x 4 samples, a point light of intensity 10 at z = -1): a Lambert plane at z = 1 reads Kd I h / r^3 (centre 2.0), a wall at z = 2 the same with h = 3.
+Tolerances: the closed forms 1.5e-4 of the centre (Phase 3's bound, same frame); constants (emission, opacity) 1e-5 absolute (float rounding, the measured deviations are printed and recorded below); bit-for-bit where a comparison is of two renders.
+
+Design decisions made from the code before writing (each can fail):
+- **The oracle of the full holdout is the attribute `Matte`.** `Direct_Holdout_Full_*` compares the frame with a `dr_holdout_full` plane (the left half of the frame, in front of a lit `Bxdf "diffuse"` wall) against the same frame
+  with the plane as `Surface "constant"` under `Matte 1`, bit for bit, plus the hand-computed values (the right half is the wall's closed form; the left half has no radiance and, on reyes and raytrace, opacity 0). The reference deliberately
+  is a Surface (a Bxdf under `Matte 1` would be captured, get a field and `RASTER_DEFERRED_LIGHTING` as well as `RASTER_MATTE`, a combination nobody has tested).
+- **zbuffer's matte branch is not zero rgb.** `recordPixel` (`zbufferQuad.h`) does `initv(sample, 0)` for `RASTER_MATTE`, which zeroes the sample's z, red and green and leaves blue (pre-existing, classic; not touched: a fix moves classic output).
+  The zbuffer row therefore asserts the Matte comparison (which inherits the quirk), the wall's closed form and red and green zero on the covered half.
+- **zbuffer draws the nearest surface only and writes coverage as its alpha:** a half-present plane over a wall reads `0.5 L_front` there (not the composite), alpha 1; reyes and raytrace read `0.5 L_front + 0.5 L_wall`, alpha 1.
+- **Raytrace holdout is a per-hit decision** (T127): `CPrimaryBundle::postShade` negates the hit's local `sOpacity` for an object with the `Matte` attribute (the negative opacity goes on into the compositor, `pendingNonComp` and `pendingDepth`) and
+  decides the continuation from the positive `Oi`; the cell path has no way to say "this hit is matte", so the decision needs a per-hit flag, not a negated `Oi` in the varyings.
+
+**Predictions (written before any run of these tests):**
+| Test set | Prediction |
+|---|---|
+| `Direct_Holdout_Full_raytrace` | RED by assertion: the cell path has no matte decision, so the plane's pixels are opaque black with alpha 1 (holdout 1 scales the radiance to 0 and `Oi = Os`), not the matte's alpha 0 and carved-out wall: `DR_CHECK_IMAGES` against the Matte frame fails, and so does the left alpha (the rgb checks pass) |
+| `Direct_Holdout_Full_reyes`, `_zbuffer` | green on arrival (`CReyes::settleTreeField` adds `RASTER_MATTE`, shared by reyes and zbuffer) |
+| the other 18 rows (every `Emission`, `EmissionPlusDiffuse`, `Presence`, `Holdout_Partial`, `Emissive_Radiance`, `Emissive_IgnoresLights` row on each hider) | green on arrival (Phases 2 to 5 built emission, presence and the partial holdout; the matrix already ran `emissive` at Os 1) |
+| a possible surprise, stated now | the raytrace presence composite (continuation rays through a cell-shaded half-present layer): predicted green from reading `postShade`, not yet seen |
+
+### T125 (2026-12-16): the red run (`cpujob 042-p7-red-configure`, `042-p7-red-build`, `042-p7-red-run`, `042-p7-red-values`; logs `build/042-p7-red-*.log`; cache `OPENRENDER_042_RED_TESTS=ON` for the run, OFF again afterwards)
+
+One defect of my NEW file showed first and was fixed before the record (not a red result): `test_tree_vehicle.cpp` did not build (`std::initializer_list` not found: a missing `#include <initializer_list>`).
+Run: 21 tests. **20 of 21 green on arrival; `Direct_Holdout_Full_raytrace` red by assertion, as predicted:** `a full-holdout plane against the Matte attribute: 32 of 64 pixels differ, largest difference 1 (tolerance 0)` and
+`HoldoutFull left alpha (matte: opacity 0) [raytrace]: max deviation 1.000e+00 (limit 0)`, while the rgb checks pass (wall closed form 8.2e-7, left half exactly 0): the plane renders as opaque black (alpha 1) where the attribute's
+matte gives alpha 0. Nothing else is red: **the record matches the prediction table**, including the surprise I flagged (the raytrace presence composite is green: 2.63e-6 against 3.0e-4).
+
+Measured deviations (the tolerances above were set a priori and are not tightened or loosened; the figures are for the record). Constants (rgb, e x Os): 1.2e-8 to 6.6e-8 on every hider; alpha exactly 0 deviation everywhere
+(1.0, 0.5, 0.25 as stated, coverage 1 on zbuffer). Closed forms (limit 3.0e-4 of the 2.0 centre, 1.33e-4 for the wall): EmissionPlusDiffuse 3.9e-6 to 4.3e-6 (reyes, raytrace) and 1.3e-6 (zbuffer); Presence alone 2.1e-6 (reyes, raytrace) /
+6.4e-7 (zbuffer); Presence Os 0.5 1.0e-6 / 3.2e-7; Presence over a wall 2.6e-6 (reyes, raytrace: the composite 0.5 L_front + 0.5 L_wall) and 6.4e-7 (zbuffer: 0.5 L_front only); HoldoutPartial 2.1e-6 / 6.4e-7; HoldoutFull wall 8.2e-7 / 3.6e-7;
+the emissive rows 1.2e-8 to 3.3e-8. The reyes and raytrace figures are equal to every printed digit on the rows that share a closed form. `Direct_Holdout_Full_zbuffer` is green with the Matte comparison bit for bit and red and green zero on the covered half.
+
+### T126 (2026-12-16): the approval pause
+
+The red and green-on-arrival record matches my written prediction (one red row, the predicted one; the rest green), so by the coordinator's advance approval the pause is passed and the record stands. Planned mutations for T129 (written now, each has to make the stated row fail;
+a survivor is recorded plainly and nothing is tightened): (1) emission scaled by pi: `Direct_Emission_*`, `Direct_Emissive_Radiance_*`, `Direct_EmissionPlusDiffuse_*`; (2) presence read as 1: `Direct_Presence_*`; (3) holdout applied to the opacity: `Direct_Holdout_Partial_{reyes,raytrace}` (zbuffer writes
+coverage, not opacity, and the radiance is unchanged: predicted to SURVIVE on zbuffer); (4) the matte decision skipped on reyes: `Direct_Holdout_Full_reyes` (and, if zbuffer shares `settleTreeField`, `_zbuffer`: predicted killed through the Matte comparison on both); (5) the emittance default read as 0:
+`Direct_Emissive_Radiance_*` through the `dr-vh-emissive-default` case; (6) the new T127 decision removed from the cell path: `Direct_Holdout_Full_raytrace` (the same rows as the red record).
+
+### T127 (2026-12-16): the raytrace full-holdout matte (the one source change of the phase)
+
+The fix the red row asked for, in the raytrace cell path, mirroring `CReyes::settleTreeField`'s rule (every vertex of the grid has holdout >= 1 -> the hider's matte path; nothing to light):
+| File | Change and why |
+|---|---|
+| `src/ri/core/ray.h` | `CRay::matteCell` (bool, default false): the cell shader's statement that this camera hit is a full holdout. A per-ray flag, not a negated `Oi` in the varyings: `CPrimaryBundle::postShade` decides the continuation (`transparent`) from the POSITIVE `Oi` and negates only its local `sOpacity` for the compositor, so a negative `varying` Oi would have changed the continuation and been negated twice |
+| `src/ri/hiders/treeField.{h,cpp}` | `CTreeField::fullHoldout(key)`: true when the key was written and every vertex has holdout >= 1, from a per-key counter kept in `set` (correct for a vertex set twice); O(1), read-only after the key's publication like the rest of the field |
+| `src/ri/hiders/cellShading.cpp` (`shadeHits`, step 3b) | assigns `matteCell` for every hit of the chunk (false first, so a continuation ray reusing its `CRay` never keeps a stale value); a hit whose leaf is a full holdout at the key(s) it uses (`stratum` and `stratum + 1`, or key 0) sets it and is NOT put in the `direct` list (not lit; a matte object runs no atmosphere, `shading.cpp`), so its colour stays the capture's 0 and its opacity the cell's `Os * presence` |
+| `src/ri/hiders/raytracer.cpp` (`CPrimaryBundle::postShade`) | `isMatteHit = (attribute MATTE) \|\| cRay->matteCell`: the existing negative-opacity path, unchanged |
+`settleTreeField` (reyes, zbuffer) is untouched. With no `Integrator "direct"` the flag is never set (only `shadeHits` writes it, and only for a hit with a tree field): every classic image is what it was (the oracle below).
+Result: all 21 rows green (`build/042-p7-t127-run.log`), `Direct_Holdout_Full_raytrace` included (bit for bit against the `Matte 1` frame).
+
+### T128 (2026-12-16): the tests out of the guard; the suites
+
+The Phase 7 block lost its `RED` keywords; cache `OPENRENDER_042_RED_TESTS=OFF`, `OPENRENDER_042_COST_TESTS=OFF` (checked in `CMakeCache.txt`). Full build `cmake --build build --config Release -j4`: clean, no warning of ours.
+`-L '^direct$' -j4`: **265 of 265** (Phase 6's 244 + 21). `-L '^(closures|bxdf|closuremode)$' -j4`: **166 of 166** (equal to Phase 6's figure); `-L '^closures$'` alone: 161 of 161 (taken after T127, so it is a post-change figure; the pre-change one was not recorded separately, the combined figure is the baseline comparison). `-L architecture`: **51 of 51**. `-L '^determinism$' -j2`: **179 of 179** (Phase 6's figure).
+
+### T129 (2026-12-16): the mutations (scratch harness outside the repo; each build `cpujob 042-p7-mut-<name>`, each file reverted and touched, `git diff --quiet -- src` against the staged tree after each, one clean rebuild at the end)
+
+All 21 rows of the phase run for every mutant. "Killed" = the listed rows failed; nothing else failed.
+| # | Mutant (file) | Rows that failed | Verdict |
+|---|---|---|---|
+| 1 | emission scaled by pi (`directIntegrator.cpp`: `p.Lo[k] = emission * pi`) | `Direct_Emission_*`, `Direct_EmissionPlusDiffuse_*`, `Direct_Emissive_Radiance_*`, `Direct_Emissive_IgnoresLights_*` x 3 hiders (12 rows) | killed |
+| 2 | presence read as 1 (`visibilitySamples.cpp`: `directPresence` returns 1) | `Direct_Presence_*` x 3 (3 rows; no other row has a `transparent` component) | killed |
+| 3a | holdout applied to the opacity at the integrator's film write (`directIntegrator.cpp`: opacity `os * (1 - holdout)`) | `Direct_Holdout_Partial_raytrace` only | **survives on reyes and zbuffer, by construction**: those hiders read the integrator's staged opacity back only when an atmosphere shader changed it (`resolveVisibilitySamples`), so the site has no observable on them |
+| 3b | holdout applied to the opacity where the capture folds it (`treeCapture.cpp`: `Oi = Os * presence * (1 - holdout)`) | `Direct_Holdout_Partial_{reyes,zbuffer,raytrace}` and `Direct_Holdout_Full_{reyes,raytrace}` (5 rows) | killed on every hider. **My prediction (zbuffer survives) was wrong for this site**: the folded `Oi` scales zbuffer's radiance too; it is right for 3a |
+| 4 | matte decision skipped on reyes (`reyes.cpp`: `fullHoldout = false` in `settleTreeField`) | `Direct_Holdout_Full_reyes` | killed on reyes. **Survives on zbuffer**: `Direct_Holdout_Full_zbuffer` passes with the matte path off, because zbuffer draws the nearest surface only and writes no opacity, so a full holdout (opaque zero radiance, hides the wall) and a matte (hides the wall, red and green zeroed by `initv`) are the same image there. No image row can separate them on zbuffer; recorded as a survivor, no value touched |
+| 5 | emittance default read as 0 (`builtinBxdfs.cpp`: `emissive`'s `emittance` default 0 0 0) | `Direct_Emissive_Radiance_*` x 3 (the `dr-vh-emissive-default` case) | killed |
+| 6 | the T127 decision removed from the cell path (`cellShading.cpp`: `matteCell` never set) | `Direct_Holdout_Full_raytrace` | killed (the same row as the red record) |
+(An attempt at mutant 6 as `if (false)` failed to compile under `-Werror` (unused variable) and was redone as the assignment above; nothing else came of it.)
+
+### Observations that are not fixes (for the maintainer)
+- **zbuffer's matte branch zeroes z, red and green only** (`recordPixel`: `initv(sample, 0)`, sample[0] is z): a pre-existing classic defect; not touched (a fix moves classic output). `Direct_Holdout_Full_zbuffer` asserts red and green only on the covered half for that reason.
+- **`Option "shadingrate" "string camerahits" "hits"` on raytrace**: a full holdout there goes through the frame consumer (`directFrameConsumer.cpp`), not the cell path, so T127 does not reach it; it is not in the rows and was not measured. M7 names grids and T127 names `shadeHits`, so it was left alone; it needs a decision (a row, or a statement that `hits` is out of M7).
+- The matte decision of a cell is per leaf (every vertex of the leaf), as reyes's is per grid; a leaf that is only partly a full holdout takes the partial rule (the radiance scales, one notice), as a reyes grid does.
+
+### T130 (2026-12-16): oracle and architecture
+
+`042-p7-oracle` (`oracle.py --check base --case A --jobs 2`, resume file deleted first): **1144 renders (1144 scenes), 0 differing** (the new `dr-vh-*` scenes are not in the oracle's corpus; they are `direct` scenes). `042-p7-arch` and, after the mutation rebuilds, `042-p7-arch2`: `-L architecture` **51 of 51** both times (no allowlist or metrics line moved: `ray.h`'s new member and `CTreeField::fullHoldout` add no include or link edge). `gen_scenes.py --check`: 91 scenes, 0 problems. Cache flags OFF; scratch (`build/042-p7-*.log`, the harness in the session scratchpad) is mine and small; /Volumes/Projects had 3.2 GB free at the end.
+
+### Phase 7 files
+
+New: `tests/direct/test_tree_vehicle.{h,cpp}`, `tests/direct/test_emission_presence_holdout.cpp`, 13 scenes `tests/direct/scenes/dr-vh-*.rib`. Source (T127): `src/ri/core/ray.h`, `src/ri/hiders/{treeField.h,treeField.cpp,cellShading.cpp,raytracer.cpp}`. Edited (this spec's own files): `tests/direct/CMakeLists.txt`, `specs/042-direct-integrator/tools/gen_scenes.py`, `specs/042-direct-integrator/tasks.md` (T124 to T130 ticked), this file. No file that existed before spec 042 had a test or reference edited.

@@ -61,6 +61,9 @@ class CRay {
         CSurface *object; // The intersection object (NULL if no intersection)
         float u, v;       // The parametric intersection coordinates on the object
         vector N;         // The normal vector at the intersection
+        // True for a camera hit that a cell shader found to be a full holdout (spec 042, M7): CCellShader::shadeHits writes it for every hit it shades, and the primary bundle
+        // treats the hit as a matte one (the Matte attribute's negative opacity) when it is set. False for every other hit.
+        bool matteCell = false;
 
         // ------------------> I N T E R M E D I A T E
         float jimp;     // The jittered importance (sampled automatically before tracing)

@@ -62,6 +62,8 @@ class CTreeField {
         const float *I(int key, int vertex) const { return at(key, vertex, &KeyData::I, 3); }
         const float *Oi(int key, int vertex) const { return at(key, vertex, &KeyData::Oi, 3); }
         float holdout(int key, int vertex) const { return hasKey(key) ? data[(size_t)key].holdout[(size_t)vertex] : 0.0f; }
+        // True when key `key` was written and every vertex of the field has a holdout of at least 1 there (M7: a full holdout, which the hider treats as a matte)
+        bool fullHoldout(int key) const { return hasKey(key) && data[(size_t)key].fullHoldoutVertices == vertices; }
 
     private:
         struct KeyData {
@@ -69,6 +71,7 @@ class CTreeField {
                 std::vector<float> P, Ng, I, Oi, holdout;
                 std::vector<const OrClosureNode *> trees;
                 CMemPage *arena = nullptr;
+                int fullHoldoutVertices = 0; // the number of vertices whose holdout is at least 1
         };
 
         const float *at(int key, int vertex, std::vector<float> KeyData::*member, int stride) const {

@@ -63,6 +63,10 @@ void CTreeField::set(int key, int vertex, const OrClosureNode *tree, const float
     std::memcpy(&k.Ng[(size_t)vertex * 3], Ng, 3 * sizeof(float));
     std::memcpy(&k.I[(size_t)vertex * 3], I, 3 * sizeof(float));
     std::memcpy(&k.Oi[(size_t)vertex * 3], Oi, 3 * sizeof(float));
+    if (k.holdout[(size_t)vertex] >= 1.0f)
+        --k.fullHoldoutVertices;
+    if (holdout >= 1.0f)
+        ++k.fullHoldoutVertices;
     k.holdout[(size_t)vertex] = holdout;
     k.trees[(size_t)vertex] = openrender::shading::closureTreeCopy(tree, k.arena);
 }

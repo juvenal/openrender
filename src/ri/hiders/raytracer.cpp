@@ -236,7 +236,8 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
 
     for (int i = 0; i < nr; i++, Ci += 3, Oi += 3) {
         CPrimaryRay *cRay = (CPrimaryRay *)r[i];
-        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0;
+        // A cell hit whose cell is a full holdout (Bxdf, `direct`, M7) is a matte hit like the attribute's: CCellShader::shadeHits says so on the ray
+        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0 || cRay->matteCell;
 
         for (int es = 0; es < numExtraCompChannels; es++) {
             const int sampleOffset = compChannelOrder[es * 4];

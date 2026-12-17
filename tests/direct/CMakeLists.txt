@@ -508,3 +508,19 @@ if(OPENRENDER_042_COST_TESTS)
         set_tests_properties(Direct_Measure_PlasticDiffuse_${hider} PROPERTIES TIMEOUT 2400 LABELS "direct-cost" ENVIRONMENT "${DR_ENV}")
     endforeach()
 endif()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 7 (tasks.md T124, T125): US6. Emission, presence and holdout of a closure tree on the test Bxdf tables of test_tree_vehicle.cpp (registered with registerBxdf: the
+# cldbl backend of spec 035 feeds no tree to `direct`), and the built-in `emissive` end to end. Seven sections on each of the three camera hiders. Registered RED by
+# T125 (validation.md holds the record); out of the guard since T128.
+# ---------------------------------------------------------------------------------------------------------------------------------
+direct_executable(test_emission_presence_holdout SOURCES test_emission_presence_holdout.cpp test_tree_vehicle.cpp)
+foreach(hider reyes zbuffer raytrace)
+    direct_ctest(Direct_Emission_${hider} test_emission_presence_holdout ARGS Emission ${hider})
+    direct_ctest(Direct_EmissionPlusDiffuse_${hider} test_emission_presence_holdout ARGS EmissionPlusDiffuse ${hider})
+    direct_ctest(Direct_Presence_${hider} test_emission_presence_holdout ARGS Presence ${hider})
+    direct_ctest(Direct_Holdout_Full_${hider} test_emission_presence_holdout ARGS HoldoutFull ${hider})
+    direct_ctest(Direct_Holdout_Partial_${hider} test_emission_presence_holdout ARGS HoldoutPartial ${hider})
+    direct_ctest(Direct_Emissive_Radiance_${hider} test_emission_presence_holdout ARGS EmissiveRadiance ${hider})
+    direct_ctest(Direct_Emissive_IgnoresLights_${hider} test_emission_presence_holdout ARGS EmissiveIgnoresLights ${hider})
+endforeach()

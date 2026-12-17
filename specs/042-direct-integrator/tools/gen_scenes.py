@@ -580,6 +580,85 @@ SCENES = {
 }
 
 
+# Phase 7 (US6, T124): emission, presence and holdout. The test Bxdf tables dr_edf, dr_diffuse_edf, dr_half_present, dr_holdout_full and dr_holdout_half
+# (tests/direct/test_tree_vehicle.cpp, registered by the test before the session) and the built-in `emissive`, on the closed-form frame of Phase 3: an orthographic window
+# of +-WINDOW, one point light behind the camera on the axis at z = -1 (a plane at z = 1 is two below it, a plane at z = 2 three), planes of +-4. The front object of the
+# presence and holdout scenes is a plane at z = 1 in front of a lit Bxdf diffuse wall at z = 2.
+def vplane(z, material, x0=-4.0, x1=4.0, colour=(1.0, 1.0, 1.0), opacity=None, scope=""):
+    return fb_object(material, fb_plane(z, x0, x1), colour=colour, opacity=opacity, scope=scope)
+
+
+def vwall():
+    return vplane(2.0, 'Bxdf "diffuse" "float Kd" [0.8]')
+
+
+def vscene(name, description, world, intensity=10.0, extra_lights=""):
+    return scene_text(name, description, camera(), lamp("pointlight", "p0", params=point_params(intensity)) + extra_lights, world)
+
+
+def s_vh_edf(variant):
+    material = 'Bxdf "dr_edf" "color emittance" [0.2 0.4 0.6]'
+    if variant == "bright":
+        return vscene("dr-vh-edf-bright", "Direct_Emission: dr-vh-edf with a light a thousand times as bright and a second one (the image is the same)", vplane(1.0, material), 10000.0,
+                      lamp("pointlight", "p1", position=(0.3, 0.2, -1.5), params=point_params(500.0)))
+    if variant == "os":
+        return vscene("dr-vh-edf-os", "Direct_Emission: dr_edf (emittance 0.2 0.4 0.6) with Os 0.5: radiance 0.5 e, opacity 0.5", vplane(1.0, material, opacity=0.5))
+    return vscene("dr-vh-edf", "Direct_Emission: dr_edf (emittance 0.2 0.4 0.6) under a point light of intensity 10: radiance e", vplane(1.0, material))
+
+
+def s_vh_diffuse_edf():
+    return vscene("dr-vh-diffuse-edf", "Direct_EmissionPlusDiffuse: dr_diffuse_edf (Kd 0.8, emittance 0.1 0.2 0.3) under a point light of intensity 10: the lit diffuse term plus e",
+                  vplane(1.0, 'Bxdf "dr_diffuse_edf" "float Kd" [0.8] "color emittance" [0.1 0.2 0.3]'))
+
+
+def s_vh_presence(kind):
+    half = 'Bxdf "dr_half_present" "float Kd" [0.8]'
+    if kind == "alone":
+        return vscene("dr-vh-presence-alone", "Direct_Presence: a half-present plane (dr_half_present) alone: radiance 0.5 L, opacity 0.5", vplane(1.0, half))
+    if kind == "os":
+        return vscene("dr-vh-presence-os", "Direct_Presence: a half-present plane with Os 0.5: Oi = Os x presence = 0.25", vplane(1.0, half, opacity=0.5))
+    return vscene("dr-vh-presence", "Direct_Presence: a half-present plane at z = 1 in front of a lit diffuse wall at z = 2: 0.5 L_front + 0.5 L_wall", vwall() + vplane(1.0, half))
+
+
+def s_vh_holdout(kind):
+    left = dict(x0=-4.0, x1=0.0)
+    if kind == "full":
+        return vscene("dr-vh-holdout-full", "Direct_Holdout_Full: the left half of the frame is a full holdout (dr_holdout_full) in front of a lit diffuse wall",
+                      vwall() + vplane(1.0, 'Bxdf "dr_holdout_full" "float Kd" [0.8]', **left))
+    if kind == "matte":
+        return vscene("dr-vh-holdout-full-matte", "Direct_Holdout_Full: the reference, the same half plane as a Surface constant with Attribute Matte 1",
+                      vwall() + vplane(1.0, 'Surface "constant"', scope="Matte 1", **left))
+    return vscene("dr-vh-holdout-half", "Direct_Holdout_Partial: dr_holdout_half (holdout 0.5, Kd 0.8) alone: radiance 0.5 L, opacity 1",
+                  vplane(1.0, 'Bxdf "dr_holdout_half" "float Kd" [0.8]'))
+
+
+def s_vh_emissive(variant):
+    if variant == "bright":
+        return vscene("dr-vh-emissive-bright", "Direct_Emissive_IgnoresLights: dr-vh-emissive with a light a thousand times as bright and a second one",
+                      vplane(1.0, 'Bxdf "emissive" "color emittance" [0.2 0.4 0.6]', opacity=0.5), 10000.0, lamp("pointlight", "p1", position=(0.3, 0.2, -1.5), params=point_params(500.0)))
+    if variant == "default":
+        return vscene("dr-vh-emissive-default", "Direct_Emissive_Radiance: Bxdf emissive with no parameter (emittance 1 1 1) and Os 0.5: radiance 0.5", vplane(1.0, 'Bxdf "emissive"', opacity=0.5))
+    return vscene("dr-vh-emissive", "Direct_Emissive_Radiance: Bxdf emissive (emittance 0.2 0.4 0.6) with Os 0.5 under a point light: radiance 0.5 e, opacity 0.5",
+                  vplane(1.0, 'Bxdf "emissive" "color emittance" [0.2 0.4 0.6]', opacity=0.5))
+
+
+SCENES.update({
+    "dr-vh-edf.rib": lambda: s_vh_edf("plain"),
+    "dr-vh-edf-bright.rib": lambda: s_vh_edf("bright"),
+    "dr-vh-edf-os.rib": lambda: s_vh_edf("os"),
+    "dr-vh-diffuse-edf.rib": s_vh_diffuse_edf,
+    "dr-vh-presence.rib": lambda: s_vh_presence("front"),
+    "dr-vh-presence-alone.rib": lambda: s_vh_presence("alone"),
+    "dr-vh-presence-os.rib": lambda: s_vh_presence("os"),
+    "dr-vh-holdout-full.rib": lambda: s_vh_holdout("full"),
+    "dr-vh-holdout-full-matte.rib": lambda: s_vh_holdout("matte"),
+    "dr-vh-holdout-half.rib": lambda: s_vh_holdout("half"),
+    "dr-vh-emissive.rib": lambda: s_vh_emissive("plain"),
+    "dr-vh-emissive-bright.rib": lambda: s_vh_emissive("bright"),
+    "dr-vh-emissive-default.rib": lambda: s_vh_emissive("default"),
+})
+
+
 # Phase 5 (the cost gate, T091, and SC-010's cost runs): one scene, three headers. Complete frames for orender (the cost runs time orender itself). A perspective view of a
 # ground plane, a plastic sphere, a diffuse sphere and a half-transparent diffuse layer, lit by two classic point lights and one bound quad light; PixelSamples 4 4,
 # ShadingRate 1, a static frame (no motion, no `time` shader). The classic variant binds Surface "plastic" and Surface "matte" in the place of the two Bxdf calls. No implicit

@@ -426,14 +426,21 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         }
 
     // 3b. Spec 042 (T074): a hit whose leaf holds a Bxdf's trees at both of its keys is lit at the hit, through the integrator (the colour of the cell is the black the capture left)
+    // A hit whose cell is a full holdout at its keys (every vertex of the leaf, the raytrace analogue of CReyes::settleTreeField's rule, M7) takes the hider's matte path:
+    // it is not lit (nothing to light, and a matte object runs no atmosphere) and its ray is marked, so CPrimaryBundle::postShade composites it as the Matte attribute does
     std::vector<int> direct;
     std::vector<int> directSlot(numHits, -1);
+    for (int i = 0; i < numHits; i++)
+        rays[i]->matteCell = false;
     if (hider.integratorRenders() && hider.transportCalls != nullptr && !cells->fields.empty())
         for (int i = 0; i < numHits; i++)
             if (inCell[i]) {
                 const CTreeField &field = *cells->fields[(size_t)hits[i].leaf];
                 const bool held = cells->numTimes > 1 ? field.hasKey(stratum[i]) && field.hasKey(stratum[i] + 1) : field.hasKey(0);
-                if (held) {
+                const bool matte = held && (cells->numTimes > 1 ? field.fullHoldout(stratum[i]) && field.fullHoldout(stratum[i] + 1) : field.fullHoldout(0));
+                if (matte)
+                    rays[i]->matteCell = true;
+                else if (held) {
                     directSlot[i] = (int)direct.size();
                     direct.push_back(i);
                 }
