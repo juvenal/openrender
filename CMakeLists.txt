@@ -407,6 +407,8 @@ message(STATUS "Found PNG: ${PNG_VERSION}")
 # ZLIB (may be keg-only on macOS)
 find_package(ZLIB REQUIRED)
 message(STATUS "Found ZLIB: ${ZLIB_VERSION}")
+# config.h: the RIB reader and writer take gzip through zlib (rib.y, rib.l, ribOut)
+set(HAVE_ZLIB 1)
 
 # Define openrendertiff_libs for use in subdirectories
 set(openrendertiff_libs TIFF::TIFF PNG::PNG)
