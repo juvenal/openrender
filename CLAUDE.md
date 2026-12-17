@@ -541,12 +541,15 @@ not in the agent definitions.
 - After each phase report, the coordinator commits the phase in the
   maintainer's name and pushes the spec branch. After the first implement
   phase it opens a draft PR against master, and every later phase goes onto
-  that PR. CI then runs the full suite on macOS and Linux, about 15 minutes.
-  The next phase starts only when that run is green. Any failure is reworked
-  on the branch first.
-- CI does not run the determinism sweep (`-L '^determinism-sweep$' -j2`) or
-  the byte oracle (`tools/oracle.py`). Run both locally, on macOS and Linux,
-  once at the end of converge, before the final commit.
+  that PR. CI then runs `master-gate` on macOS and Linux, about 15 to 19
+  minutes: every test except those in `tests/ci/nightly-only.txt`, which run
+  nightly. The next phase starts only when that run is green. Any failure is
+  reworked on the branch first.
+- Three things are left out of the gate. Run all three locally, on macOS and
+  Linux, once at the end of converge, before the final commit:
+  - the tests named in `tests/ci/nightly-only.txt`;
+  - the determinism sweep (`-L '^determinism-sweep$' -j2`);
+  - the byte oracle (`tools/oracle.py`).
 - `master` is protected. A PR merges only when `master-gate` passes on a
   branch that is up to date with master. If master moves, merge it into the
   spec branch before the PR is marked ready for review.
