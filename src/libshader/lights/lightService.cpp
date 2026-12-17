@@ -792,7 +792,7 @@ namespace openrender::shading {
         const sampling::Backend backend = owner_.samplingConfig().backend;
         std::vector<std::vector<size_t>> picked((size_t)m);
         for (size_t i = 0; i < k; ++i) {
-            const float sel = sampling::get1D(backend, sampling::substream(rootOfKey(keys[i]), 0, sampling::kLightSubpathSite, 0, 0, 1), 0, 0);
+            const float sel = sampling::drawAt1D(backend, sampling::substream(rootOfKey(keys[i]), 0, sampling::kLightSubpathSite, 0, 0, 1), 0, 0);
             picked[(size_t)std::clamp((int)std::floor((double)sel * m), 0, m - 1)].push_back(i);
         }
         for (int light = 0; light < m; ++light) {

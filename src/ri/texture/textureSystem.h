@@ -54,7 +54,7 @@ struct TextureSampleStream {
         openrender::sampling::SubstreamKey key;
         uint32_t dim;
 
-        float next() { return openrender::sampling::get1D(backend, key, dim++, 0); }
+        float next() { return openrender::sampling::drawAt1D(backend, key, dim++, 0); }
         void next2(float *r) {
             r[0] = next();
             r[1] = next();

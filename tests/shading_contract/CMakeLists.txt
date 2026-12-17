@@ -56,7 +56,9 @@ set(_contract_shader_names
     # GitHub #197: solar() lights that set __nondiffuse and __nonspecular
     ca_light_solar_nondiffuse ca_light_solar_nonspecular ca_light_nd_ns
     # spec 059: a bound light's Ol is saved per entry and never scaled
-    ca_light_ol)
+    ca_light_ol
+    # GitHub #362: the draws of the camera samples of one pixel
+    si_random si_cone)
 set(_shader_specs "")
 foreach(_b trace transmission visibility gather environment shadow occlusion indirectdiffuse)
     list(APPEND _shader_specs "replay_${_b}|${CMAKE_CURRENT_SOURCE_DIR}/replay/shaders/replay_${_b}.sl")
@@ -452,6 +454,8 @@ if(TARGET state_only_sources)
     or029_contract_program(test_shading_contract_area_light RENDERED SOURCES area_light_main.cpp case_area_light.cpp)
     # GitHub #245: diffuse(P, N, angle) in the interpreter and in the JIT
     or029_contract_program(test_shading_contract_diffuse_cone RENDERED SOURCES diffuse_cone_main.cpp case_diffuse_cone.cpp)
+    # GitHub #362: the draws of the camera samples of one pixel (rendered: it needs a shaded object and a tracer double)
+    or029_contract_program(test_shading_contract_sampler_indexbase RENDERED SOURCES sampler_indexbase_main.cpp case_sampler_indexbase.cpp)
     # Spec 058 (#267): the camera ray type at the source. The matrix is rendered (it reads the producer's batches through shadeBatchObserver).
     or029_contract_program(test_shading_contract_camera_ray_type RENDERED SOURCES camera_ray_type_main.cpp case_camera_ray_type.cpp)
     # The classify-only test of libshader::BatchOrigin and the classifier's rule table (spec 058; its red evidence was the build failure of this one
@@ -521,6 +525,14 @@ add_contract_test_029(ShadingContract_DiffuseConeJit test_shading_contract_diffu
 foreach(_t ShadingContract_DiffuseConeInterp ShadingContract_DiffuseConeJit)
     if(TEST ${_t})
         set_tests_properties(${_t} PROPERTIES LABELS "shading_contract;shading_parity;diffuse_cone")
+    endif()
+endforeach()
+# GitHub #362: the camera samples of one pixel draw different values at one call site (red on the starting tree: the draws ignore indexBase)
+add_contract_test_029(ShadingContract_SamplerIndexBaseInterp test_shading_contract_sampler_indexbase CASE Interp)
+add_contract_test_029(ShadingContract_SamplerIndexBaseJit test_shading_contract_sampler_indexbase JIT CASE Jit)
+foreach(_t ShadingContract_SamplerIndexBaseInterp ShadingContract_SamplerIndexBaseJit)
+    if(TEST ${_t})
+        set_tests_properties(${_t} PROPERTIES LABELS "shading_contract;sampling")
     endif()
 endforeach()
 # Spec 057 (moved out of the red block by T074)

@@ -1066,7 +1066,7 @@ openrender::sampling::SubstreamKey CShadingContext::drawSubstream(int vertex, ui
 void CShadingContext::keyedRandom(int vertex, uint32_t *counts, unsigned callSite, float *res, int n) {
     const openrender::sampling::SubstreamKey sub = drawSubstream(vertex, counts, callSite, 1);
     for (int k = 0; k < n; k++)
-        res[k] = openrender::sampling::get1D(sampling.backend, sub, (uint32_t)k, 0);
+        res[k] = openrender::sampling::drawAt1D(sampling.backend, sub, (uint32_t)k, 0);
 }
 
 void CShadingContext::resetDrawOccurrences() {
@@ -3000,7 +3000,7 @@ void CShadingContext::iterateBoundAreaLight(CShaderInstance *light, const openre
         // sees the same emitter points). A derivative-offset tail vertex carries its real vertex's key, hence its point
         for (int i = 0; i < numVertices; i++) {
             const SubstreamKey sub = substream(ss->pointKeys[i], shaderKey, kAreaLightSampleSite, 0, static_cast<uint16_t>(currentRayDepth), static_cast<uint32_t>(n));
-            const Sample2D d = get2D(sampling.backend, sub, 0, static_cast<uint32_t>(k));
+            const Sample2D d = drawAt2D(sampling.backend, sub, 0, static_cast<uint32_t>(k));
             u1[i] = d.u;
             u2[i] = d.v;
         }
