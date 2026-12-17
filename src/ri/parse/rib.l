@@ -1,4 +1,6 @@
 %{
+#include "common/ribString.h"
+
 // Saves information about a rib file
 typedef struct TRibFile {
 	int				ribLineno;
@@ -8,6 +10,12 @@ typedef struct TRibFile {
 } TRibFile;
 
 static	TRibFile	*ribStack	=	NULL;
+
+// A string may span lines (a backslash and a newline, RISpec 3.2): count them for the error messages
+static inline void ribCountLines(const char *text,int &lineno) {
+	for (; *text != '\0'; text++)
+		if (*text == '\n')	lineno++;
+}
 
 // Tell flex how to define yylex for pure parser
 #undef YY_DECL
@@ -158,7 +166,7 @@ ElseIf												return RIB_ELSEIF;
 Else												return RIB_ELSE;
 
 
-ReadArchive[ \t]*\"[^\"]*\"							{
+ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
 														char			fileName[256];
 														char			*start	=	strchr(ribtext,'\"');
 														char			location[OS_MAX_PATH_LENGTH];
@@ -169,6 +177,8 @@ ReadArchive[ \t]*\"[^\"]*\"							{
 														strcpy(fileName,start+1);
 
 														fileName[strlen(fileName)-1]	=	'\0';
+																					ribDecodeString(fileName);
+																					ribCountLines(ribtext,ribLineno);
 
 														options		=	renderMan ? renderMan->getOptions() : NULL;
 
@@ -219,7 +229,7 @@ version												return RIB_VERSION;
 \[													return RIB_ARRAY_BEGIN;
 \]													return RIB_ARRAY_END;
 
-\"[^\"]*\"											{   yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; return RIB_TEXT;}
+\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; ribDecodeString(yylval->string); return RIB_TEXT;}
 [+-]?([0-9]+|([0-9]*(\.[0-9]+)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 [+-]?([0-9]+|([0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 
