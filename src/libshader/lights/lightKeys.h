@@ -47,12 +47,12 @@ namespace openrender::shading::lightkeys {
 
     // The 1D light selection of a direct query at sample j of n: keyed by the point, the sample count and the depth, with no light in the key
     inline float selectDraw(sampling::Backend backend, const sampling::SampleKey &point, uint32_t j, uint32_t n, uint16_t depth) {
-        return sampling::get1D(backend, sampling::substream(point, 0, sampling::kLightSelectSite, 0, depth, n), 0, j);
+        return sampling::drawAt1D(backend, sampling::substream(point, 0, sampling::kLightSelectSite, 0, depth, n), 0, j);
     }
 
     // The 2D position or direction on the chosen light at sample j of n: the light is in the key
     inline sampling::Sample2D lightDraw(sampling::Backend backend, const sampling::SampleKey &point, uint64_t lightKey, uint32_t j, uint32_t n, uint16_t depth) {
-        return sampling::get2D(backend, sampling::substream(point, lightKey, sampling::kLightDirectSite, 0, depth, n), 0, j);
+        return sampling::drawAt2D(backend, sampling::substream(point, lightKey, sampling::kLightDirectSite, 0, depth, n), 0, j);
     }
 
     // A light-subpath start: the selection (no light in its key), then the position and the direction on the chosen light
@@ -65,10 +65,10 @@ namespace openrender::shading::lightkeys {
     inline SubpathDraws subpathDraws(sampling::Backend backend, uint32_t frame, uint32_t seed, uint32_t index, uint64_t lightKey) {
         SubpathDraws d;
         d.root = subpathRoot(frame, seed, index);
-        d.select = sampling::get1D(backend, sampling::substream(d.root, 0, sampling::kLightSubpathSite, 0, 0, 1), 0, 0);
+        d.select = sampling::drawAt1D(backend, sampling::substream(d.root, 0, sampling::kLightSubpathSite, 0, 0, 1), 0, 0);
         const sampling::SubstreamKey place = sampling::substream(d.root, lightKey, sampling::kLightSubpathSite, 1, 0, 1);
-        d.position = sampling::get2D(backend, place, 0, 0);
-        d.direction = sampling::get2D(backend, place, 1, 0);
+        d.position = sampling::drawAt2D(backend, place, 0, 0);
+        d.direction = sampling::drawAt2D(backend, place, 1, 0);
         return d;
     }
 

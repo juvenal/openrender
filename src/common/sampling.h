@@ -369,6 +369,13 @@ namespace openrender::sampling {
         return Sample4D{a.u, a.v, c.u, c.v};
     }
 
+    // The draws of a call site, as the camera samples of a pixel share them (GitHub #362): `i` is the call's own sample index and
+    // the sub-stream's `indexBase` (pixelSampleIndex * samplesPerCall, 0 for a cell or a root key) places it in the pixel's single set.
+    // Every consumer of a SubstreamKey from substream() draws through these; get1D..get4D stay pure functions of their arguments.
+    inline uint32_t indexAt(const SubstreamKey &k, uint32_t i) { return k.indexBase + i; }
+    inline float drawAt1D(Backend b, const SubstreamKey &k, uint32_t dim, uint32_t i) { return get1D(b, k, dim, indexAt(k, i)); }
+    inline Sample2D drawAt2D(Backend b, const SubstreamKey &k, uint32_t dim, uint32_t i) { return get2D(b, k, dim, indexAt(k, i)); }
+
     ///////////////////////////////////////////////////////////////////////
     // Names (Option "sampling" "sampler")
     ///////////////////////////////////////////////////////////////////////

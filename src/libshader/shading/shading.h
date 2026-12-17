@@ -709,7 +709,7 @@ class CShadingContext final {
         // hemisphere of the irradiance cache, drawn by sample index as trace() draws its
         // rays (spec 039, T076c).
         inline openrender::sampling::Sample2D drawBound2D(uint32_t pair, uint32_t sample) const {
-            return openrender::sampling::get2D(sampling.backend, drawCursor, pair, sample);
+            return openrender::sampling::drawAt2D(sampling.backend, drawCursor, pair, sample);
         }
 
         // The option block of a texture lookup (spec 027, FR-003): the scratch's texture and
@@ -743,13 +743,13 @@ class CShadingContext final {
         }
         inline openrender::sampling::Sample2D rayDraw2D(const openrender::sampling::SubstreamKey &k, uint32_t dim, uint32_t sample) {
             if (sampling.backend == openrender::sampling::Backend::Sobol)
-                return openrender::sampling::detail::sobolGet2DSeeded(raySeeds(k, dim, openrender::sampling::detail::kSalt2D), sample);
-            return openrender::sampling::get2D(sampling.backend, k, dim, sample);
+                return openrender::sampling::detail::sobolGet2DSeeded(raySeeds(k, dim, openrender::sampling::detail::kSalt2D), openrender::sampling::indexAt(k, sample));
+            return openrender::sampling::drawAt2D(sampling.backend, k, dim, sample);
         }
         inline float rayDraw1D(const openrender::sampling::SubstreamKey &k, uint32_t dim, uint32_t sample) {
             if (sampling.backend == openrender::sampling::Backend::Sobol)
-                return openrender::sampling::detail::sobolGet1DSeeded(raySeeds(k, dim, openrender::sampling::detail::kSalt1D), sample);
-            return openrender::sampling::get1D(sampling.backend, k, dim, sample);
+                return openrender::sampling::detail::sobolGet1DSeeded(raySeeds(k, dim, openrender::sampling::detail::kSalt1D), openrender::sampling::indexAt(k, sample));
+            return openrender::sampling::drawAt1D(sampling.backend, k, dim, sample);
         }
         inline void drawJitter4(const openrender::sampling::SubstreamKey *sub, int sample, float *out) {
             const openrender::sampling::Sample2D a = rayDraw2D(raySub(sub), 0, (uint32_t)sample);
@@ -769,7 +769,7 @@ class CShadingContext final {
         // The camera-importance stand-in of a ray that has none (every ray but a primary one):
         // drawn from the ray's own key, so it does not depend on what else was traced.
         inline float rayImportance(const openrender::sampling::SampleKey &key, uint16_t depth) {
-            return openrender::sampling::get1D(sampling.backend, openrender::sampling::substream(key, 0x1A9Full, 0, 0, depth, 1), 0, 0);
+            return openrender::sampling::drawAt1D(sampling.backend, openrender::sampling::substream(key, 0x1A9Full, 0, 0, depth, 1), 0, 0);
         }
         inline float drawTime(const openrender::sampling::SubstreamKey *sub, int sample) {
             return rayDraw1D(raySub(sub), 3, (uint32_t)sample);
@@ -1273,7 +1273,7 @@ class CShadingContext final {
     protected:
         // The keyed halves of the draw members above (shading.cpp)
         void keyedRandom(int vertex, uint32_t *counts, unsigned callSite, float *res, int n);
-        float keyedNext() { return openrender::sampling::get1D(sampling.backend, drawCursor, drawCursorDim++, 0); }
+        float keyedNext() { return openrender::sampling::drawAt1D(sampling.backend, drawCursor, drawCursorDim++, 0); }
 
         // See setSamplingConfig(). Sobol, seed 0, until the core sets it.
         openrender::sampling::CSamplingConfig sampling{openrender::sampling::Backend::Sobol, 0u, 0u, 1, 1, 0.0f};
