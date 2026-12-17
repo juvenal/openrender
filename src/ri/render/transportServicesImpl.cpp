@@ -223,7 +223,7 @@ namespace {
         const Backend backend = c.context->samplingConfig().backend;
         const uint16_t depth = (uint16_t)std::max(c.context->rayDepth(), 0);
         const SubstreamKey sub = substream(k, 0, site, occurrence, depth, 1);
-        index += sub.indexBase; // spec 039: the draw is get(sub, dim, indexBase + i), the pixel sample's slot of the sub-stream
+        index = indexAt(sub, index); // GitHub #362: the draw is get(sub, dim, indexBase + i), the pixel sample's slot of the sub-stream (the one add of indexBase)
         if (dims <= 1)
             out[0] = get1D(backend, sub, 0, index);
         else if (dims == 2) {

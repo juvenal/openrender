@@ -14,6 +14,10 @@
  *                         the plane as a Surface "constant" under Attribute Matte 1; no radiance, the wall hidden, opacity 0 (reyes, raytrace); no partial-holdout notice (M7).
  *                         With a third argument `hits` (raytrace only, Direct_Holdout_Full_raytrace_hits, decided by the maintainer 2026-12-16) the same frame runs under
  *                         Option "shadingrate" "string camerahits" ["hits"], the per-hit camera shading, against the Matte frame under the same option
+ *   HoldoutFullCellFallback  (raytrace only; the fourth argument is the directory of spec 037's implicit fixture module, which the scene reads through Option "searchpath" "procedural")
+ *                         the default `camerahits` "cells", an implicit surface: it has no cell, so its camera hit takes the per-hit fallback, where CHider::shadeCameraHits marks a full
+ *                         holdout as it marks Matte (Phase 9). The image equals, bit for bit, the same frame with the surface as a Surface "constant" under Attribute Matte 1; the
+ *                         frame's `numCellFallbackHits` grew (the surface is a fallback, not a cell); no radiance and opacity 0 on the covered left column, the lit wall on the right
  *   HoldoutPartial        a partial holdout 0.5 scales the radiance only: 0.5 L, opacity 1, and exactly one notice for the frame (M7)
  *   EmissiveRadiance      Bxdf "emissive" "color emittance" [0.2 0.4 0.6] with Os 0.5 renders 0.5 e, opacity 0.5; with no parameter the default emittance 1 renders 0.5 (FR-052)
  *   EmissiveIgnoresLights the same emissive plane under a much brighter light and a second one: the same image bit for bit
@@ -28,6 +32,7 @@
 #include <functional>
 #include <string>
 
+#include "common/stats.h"
 #include "directHarness.h"
 #include "phase3Support.h"
 #include "test_tree_vehicle.h"
@@ -155,6 +160,31 @@ namespace {
         DR_CHECK_INT(countWarnings(holdout.result, "partial holdout"), 0);
     }
 
+    // `directory` holds the fixture module (the test's fourth argument)
+    void sectionHoldoutFullCellFallback(const std::string &directory) {
+        const std::string search = "Option \"searchpath\" \"procedural\" [\"" + directory + "\"]\n";
+        const int fallbacks0 = stats.numCellFallbackHits.load();
+        const Rendered holdout = renderScene("dr-vh-holdout-implicit.rib", rayOptions("cells"), search);
+        const int fallbacks = stats.numCellFallbackHits.load() - fallbacks0;
+        const Rendered matte = renderScene("dr-vh-holdout-implicit-matte.rib", rayOptions("cells"), search);
+        const bool a = checkRendered("HoldoutFullCellFallback", holdout);
+        const bool b = checkRendered("HoldoutFullCellFallback reference (Matte 1)", matte);
+        if (!(a && b))
+            return;
+        std::printf("HoldoutFullCellFallback: %d fallback hit(s) in the holdout frame\n", fallbacks);
+        // the implicit surface is a fallback hit (it has no cell): the row is about that path, not the cell one
+        DR_CHECK(fallbacks > 0);
+        DR_CHECK(DR_CHECK_IMAGES("a full-holdout implicit surface (cell fallback) against the Matte attribute", holdout.result, matte.result, kSize * kSize, 0.0));
+        // the sphere covers the left column and not the right one: no radiance and no opacity on the left, the lit wall (three below the light) on the right
+        const double tol = kRelTolerance * pointPlane(0, 0, kKd, kI, 3.0);
+        for (int ch = 0; ch < 3; ++ch) {
+            report("HoldoutFullCellFallback wall rgb (right column)", maxDeviation(holdout.result, ch, 7, kSize, [](double x, double y) { return lambert(x, y, 3.0); }), tol);
+            report("HoldoutFullCellFallback left rgb (no radiance)", maxDeviationConst(holdout.result, ch, 0, 1, 0.0), 0.0);
+        }
+        report("HoldoutFullCellFallback left alpha (matte: opacity 0)", maxDeviationConst(holdout.result, 3, 0, 1, 0.0), 0.0);
+        DR_CHECK_INT(countWarnings(holdout.result, "partial holdout"), 0);
+    }
+
     void sectionHoldoutPartial() {
         const Rendered r = renderScene("dr-vh-holdout-half.rib", rayOptions());
         if (!checkRendered("HoldoutPartial", r, kSize * kSize))
@@ -196,8 +226,10 @@ int main(int argc, char **argv) {
     const std::string which = argc > 1 ? argv[1] : "";
     // the optional third argument is "hits" for the HoldoutFull section on the raytrace hider (Direct_Holdout_Full_raytrace_hits)
     const bool hits = argc == 4 && std::string(argv[3]) == "hits";
-    if ((argc != 3 && !(argc == 4 && hits && which == "HoldoutFull")) || !selectHider(argv[2]) || (hits && testHider() != "raytrace")) {
-        std::printf("usage: test_emission_presence_holdout <Emission|EmissionPlusDiffuse|Presence|HoldoutFull|HoldoutPartial|EmissiveRadiance|EmissiveIgnoresLights> <reyes|zbuffer|raytrace> [hits: HoldoutFull on raytrace only]\n");
+    const bool fallback = which == "HoldoutFullCellFallback";
+    if ((argc != 3 && !(argc == 4 && hits && which == "HoldoutFull") && !(argc == 4 && fallback)) || !selectHider(argv[2]) || ((hits || fallback) && testHider() != "raytrace")) {
+        std::printf("usage: test_emission_presence_holdout <Emission|EmissionPlusDiffuse|Presence|HoldoutFull|HoldoutPartial|EmissiveRadiance|EmissiveIgnoresLights> <reyes|zbuffer|raytrace> [hits: HoldoutFull on raytrace only]\n"
+                    "       test_emission_presence_holdout HoldoutFullCellFallback raytrace <directory of the implicit fixture module>\n");
         return 2;
     }
     DR_CHECK(registerTreeVehicle());
@@ -217,6 +249,10 @@ int main(int argc, char **argv) {
     else if (which == "HoldoutFull") {
         sectionHoldoutFull(hits ? "hits" : "cells");
         name = "Direct_Holdout_Full_";
+    }
+    else if (fallback) {
+        sectionHoldoutFullCellFallback(argv[3]);
+        name = "Direct_Holdout_Full_CellFallback_";
     }
     else if (which == "HoldoutPartial") {
         sectionHoldoutPartial();

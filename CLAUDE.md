@@ -424,7 +424,7 @@ ctest --test-dir build -L '^gi_determinism$' -j4         # spec 040: the photon 
 ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run photon forms (3 tests)
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -L light_service -j4             # spec 041: the light kinds, the registry, the service, the classic adapter, the bound light, the emission, visibility, the keys, LightService_DocPaths{,_Mutation}
-ctest --test-dir build -L '^direct$' -j4                # spec 042: the direct integrator (the matrix, D20, MIS, parity, emission, presence, holdout, the doc checks; 280 tests)
+ctest --test-dir build -L '^direct$' -j4                # spec 042: the direct integrator (the matrix, D20, MIS, parity, emission, presence, holdout, the doc checks; 281 tests)
 ctest --test-dir build -L '^direct_matrix$' -j4         # spec 042: the 16 base cells and the extension rows (fallback token, volumes, area lights, atmosphere, emissive, presence, holdout)
 ctest --test-dir build -L '^direct_d20$' -j4            # spec 042: deferred lighting on reyes and zbuffer (the pin, the tree field, the corner rule, the sample-point scope, the bucket resolve)
 ctest --test-dir build -L '^direct_mis$' -j4            # spec 042: the power heuristic, evalDirect, intersectEmitters, MIS agreement and the delta-lobe rows
@@ -464,7 +464,7 @@ ctest --test-dir build -L '^link-package$'              # opt-in (configure with
 
 `-L direct` also selects `direct_matrix`, `direct_d20`, `direct_mis`, `direct_parity` and the opt-in `direct-cost`: use `-L '^direct$'`. Spec 042 adds 36 entries to the determinism sweep
 (`DeterminismSweep_direct-<scene>-<hider>-<format>`, from `tests/direct/determinism-scenes.cmake`, which takes `add_determinism_sweep` and its variables from `tests/visual`): the sweep is 1064
-entries, the default determinism set (`-L '^determinism$'`) 179, the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 4022 tests.
+entries, the default determinism set (`-L '^determinism$'`) 179, the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 4025 tests.
 
 The `plugin_abi` references (`tests/plugins/**/reference`) are captured once on the pre-change tree;
 `cmake --build build --target plugin-abi-capture-baselines` writes a missing one and refuses to
@@ -1453,8 +1453,8 @@ not in the agent definitions.
      under `classic` it follows IR-026.
    - *Hand-off.* `OrTransportServices` and `OrTransportFilm` are the tables spec 064 appends to (a commit, a layout query and the filter, a later MINOR step); spec 062 (the environment light) takes the measure table and
      `misContract.h`. The film given to `render` today is a staging buffer; the hider writes the fragments or the hit.
-   - *Known and recorded.* The cost: reyes direct peak RSS is 5.7 times classic reyes's on the gate scene (zbuffer 7.3, raytrace 5.8 times its own classic run; `validation.md`, the cost section; the prototype measured 1.48; the cause is not investigated). The secondary-hit rows of
-     the matrix compare with `classic` scenes because the sampler draws of a secondary ray ignore `indexBase` (GitHub #362; the closed form returns when it is fixed). The zbuffer matte branch zeroes z, red and green only (classic). No bounce,
+   - *Known and recorded.* The cost: direct peak RSS is 2.0 (reyes), 2.4 (zbuffer) and 3.0 (raytrace) times its classic run on the gate scenes (5.7, 7.3 and 5.8 before the converge fix: every tree-field key and resolve chunk took a 1 MB zone page, now `memoryNewPageExact` and a per-hider scratch; `validation.md` Phase 10; the rest is the cells' frame-wide tree fields). The secondary-hit rows
+     compare with the plane's closed form again (GitHub #362 was fixed on master; the `environment()` row takes 64 x 64 samples). The zbuffer matte branch zeroes z, red and green only (classic). No bounce,
      no ambient, no solar cone (notices). `Direct_DocPaths` reads `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` against the headers and the contracts (24 mutants); the `_moved` list of the existing tests it names is hard-coded.
 
 ## Active Technologies
@@ -1603,8 +1603,7 @@ not in the agent definitions.
   the lighting to the end of the bucket through a pin, a tree field and a corner rule), with next-event estimation and MIS (power heuristic, `evalDirect`, the emitter query), `lightsamples`, the `emissive` Bxdf, presence and holdout (a full holdout
   is a matte hit on every hider, `camerahits` `hits` too), the `surfacefallback` token (`emission`, `hybrid`, `error`) and notices for what it does not light. Integrator interface 2.1.0, light ABI 1.1.0, `kRendererServicesVersion` 2.10.0, closure consumer
   amendments (`Os`, `Ci`, `Oi`, `wantsOutput`), `SamplePointScope`, `closureTreeBlend`, `closureTreeHasTransparent`. With `classic` every image, file, hash and shader byte equals the starting tree (the byte oracle, 1144 scenes, macOS and Linux). The determinism
-  sweep is 1064 entries (36 new). No threshold widened, no reference re-captured; the existing tests that moved are listed in `DIRECT_INTEGRATOR.md` section 16. Filed and open: #362 (the sampler draws ignore `indexBase`). Cost: reyes direct peak RSS 5.7 times classic's
-  (`validation.md`). See `specs/042-direct-integrator/` and `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
+  sweep is 1064 entries (36 new). No threshold widened, no reference re-captured; the existing tests that moved are listed in `DIRECT_INTEGRATOR.md` section 16. #362 (the sampler draws ignored `indexBase`) was fixed on master and merged in; the secondary-hit rows are closed forms again. Cost: peak RSS 2.0 (reyes), 2.4 (zbuffer) and 3.0 (raytrace) times classic's after the page-size fix (`validation.md`, Phase 10). See `specs/042-direct-integrator/` and `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
 - 052-shading-runtime-library: `libRSLShade`, the shading runtime library (GitHub #92): a host with no renderer creates a session, loads `.rslo` and `.slo` shaders from buffers, sets parameters, builds a scene of
   classic lights, evaluates a batch and reads named outputs, with its own answers to `attribute()`, `option()`, `rendererinfo()`, named spaces and textures, interpreter and JIT, several sessions at once. C API
   `RSLShade.h` 1.0.0 (strict C17) and `RSLShade.hpp`; shared only; `openRender::RSLShade`; links `libRSLRuntime`, never `libRSLInfo`; private, hidden copies of the State and Texturing sources. Fourteen engine

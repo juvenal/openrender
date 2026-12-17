@@ -232,12 +232,13 @@ src/ri/transport/
 ├── transportServices.h      new: OrTransportServices
 ├── capability.h             light-sampling, ray-occlusion, surface-closures
 ├── directIntegrator.{h,cpp} new: the table, configure, prepare, render, the estimator
+├── renderDispatch.{h,cpp}   new (converge: decision A, kept): integratorCanRender and integratorRender, the failure handling of a batch whose render fails
 └── builtinIntegrators.cpp   registers direct
 src/libshader/closures/
 ├── closureConsumer.h        Os, Ci, Oi, wantsOutput()
 ├── closureStep.{h,cpp}      the FR-020 rows, outputs copied, the transport flag
 ├── closureFrame.{h,cpp}     transport, fallback option
-├── closureBlend.{h,cpp}     new: the corner rule and descriptors
+├── closureBlend.{h,cpp}     new: the corner rule and the blend descriptors (ClosureBlendKind, ClosureBlendField, ClosureBlendDescriptor; closureBlendDescriptor(id) in closureRegistry.h)
 └── builtinBxdfs.cpp         emissive
 src/libshader/lights/
 ├── lightAbi.h               1.1.0: evalDirect
@@ -257,10 +258,12 @@ src/ri/hiders/
 ├── reyes.{h,cpp}            the tree field on CRasterGrid, the pin list, capture in shadeGrid/shadeStrata
 ├── shadingProducer.cpp      the capture consumer (shadeSurface, while a DeferredCapture guard is open)
 ├── visibilitySamples.{h,cpp}   new: resolveVisibilitySamples, reconstruction, the film writer
+├── treeField.{h,cpp}, treeCapture.{h,cpp}   new: CTreeField and the capture consumer (CTreeCapture)
+├── hitMatteProbe.h, deferredReport.h, transportCalls.h   new: the per-hit holdout probe, the deferred test seam, ITransportCalls (the hiders' door to the integrator)
 ├── cellShading.{h,cpp}      the cell tree field, render for Bxdf hits
 ├── hider.{h,cpp}            attachTransport, the area-light sampler's intersectEmitters
 └── raytracer.cpp            provides array
-src/ri/render/                the frame consumer install, the frame view, the services table, the pre-world recompute
+src/ri/render/                directFrameConsumer.{h,cpp} (the frame consumer), transportServicesImpl.{h,cpp} (the services table over an STransportCall), rendererTransport.{h,cpp} (attachFrameTransport: the frame view), rendererContext.h (defaultSurfaceOfWorld()), the pre-world recompute
 src/ri/ri.{h,cpp}, src/common/riVocabulary.h, riTokens.cpp, src/ri/state/{attributes,options,stateVocabulary}.h,
 src/ri/render/rendererContext.cpp, rendererDeclarations.cpp, src/ri/output/ (ribOut), src/python, src/lua   the token
 src/common/sampling.h         0xFF50-0xFF53, the 062 block reserved
@@ -282,3 +285,26 @@ null (R3.3). The alternative, a parallel array, would need a stable fragment ind
 - The optional `before_plan` and `after_plan` auto-commit hooks were declined (no commits by agents).
 - Nothing was built or rendered at this stage: the `cpujob` lock was held by another build, and no worktree build exists. The D20 verdict rests on
   the code, with the measured gate placed first in Phase 5.
+
+## Converge notes (2026-12-17): the implementation names the plan did not carry
+
+Accepted by the maintainer on 2026-12-15 as implementation detail and checked here against the code. None changes a contract; each is the answer to a question the plan left open.
+
+| Name | Where | What it is |
+|---|---|---|
+| `lightKindHasEvalDirect(table)` | `libshader/lights/lightRegistry.h` | true when a light kind's table (light ABI 1.1.0) covers and fills the `evalDirect` slot; the estimator asks it for the "sampled without MIS" notice |
+| `emissiveBxdfTable()` | `libshader/closures/bxdfRegistry.h` | the built-in `emissive` table (FR-052): `uniform_edf(emittance)`, no lobe |
+| `ClosureFrame::setTransport`, `setSurfaceFallback`, `setDefaultSurface` | `closures/closureFrame.h` | the per-frame inputs of the FR-020 cell rules: Classic or Direct (set in `attachFrameTransport`), the option's fallback, the world's `defaultsurface` (the substitute of a refused Surface) |
+| `resolveSurfaceFallback(attribute, option)` | `ri/state/stateVocabulary.h` | the attribute wins when set, else the option |
+| `CRendererContext::defaultSurfaceOfWorld()` | `ri/render/rendererContext.h` | the `defaultsurface` the world bound, or empty (what the refused Surface takes) |
+| `CAreaHit` | `ri/geometry/areaSampling.h` | the answer of `CEmitterSet::intersect` (point, normal, distance, area density) |
+| `SDirectLifecycleCounts`, `transportDirectLifecycleCounts()` | `ri/transport/directIntegrator.h` | counters of create/configure/prepare/render/finish/destroy, read by the lifecycle tests (null in production use) |
+| `SRenderFailureReport`, `integratorRender` | `ri/transport/renderDispatch.h` | the frame's once-per-frame `CODE_BUG` of a failed `render`; the failing batch is written black with opacity `Os` |
+| `OrTransportLight`, `OrTransportLightList`, `OrTransportDirectAnswer`, `OrTransportLobe` | `ri/transport/transportServices.h` | the C17 records of the services table (`contracts/integrator-abi-2.1.md` names the table; these are its element types) |
+| `STransportCall` | `ri/render/transportServicesImpl.h` | decision #8: the call context every services function receives (`call` of the table): the hider's shading context, the shaded object an `OR_WORK_OPEN_SCOPE` batch opens, the open scopes, the eligible-light list and its token |
+| `attachFrameTransport(contexts, n, closureFrame)` | `ri/render/rendererTransport.cpp` | fills the frame view (`OrIntegratorFrame`, incl. decision #7: `ciChannelOffset[16]`, the extra-sample offsets of the `Ci`-fed channels, from `compChannelOrder`/`nonCompChannelOrder`) and hands (table, instance, frame) to every hider |
+| `renderDispatch` | `ri/transport/renderDispatch.{h,cpp}` | decision A (kept): `integratorCanRender` and `integratorRender`, in Transport; `hider.h` includes the header |
+
+Standing decisions, as built: **#3** the frame consumer is a static slot of `CShadingContext` (`setFrameClosureConsumer`, `frameClosureConsumer()`), installed by the core for the frame and read by every thread; **#10** the emitter tables a light samples are the shutter-open ones for a static leaf (M2's wording "the tables"), and `CEmitterSet::intersect` places a leaf with its own motion at the ray's time, so `sample()` and `intersect()` agree at every shutter fraction (`LightKind_EvalDirect_Moving`); **#13** `ClosureBatch::Os` is always set, `Ci` and `Oi` only for a consumer whose `wantsOutput()` is true; **#14** `ClosureFrame`'s transport stayed Classic through Phase 2 and `attachFrameTransport` sets it to Direct from Phase 3 on, when the hider renders.
+
+Phase 5 as built (validation.md "Deviations and decisions to confirm", 1 to 7): the zbuffer reads `integratorRenders()` for the direct bucket and not `CRenderer::flags` (a new Hiders to Core reference failed the architecture check), it refuses arbitrary output variables as it does at the base, `D20_RasterEndOnly` strips preprocessor lines before counting braces (`stochastic.cpp` is unbalanced across macros at the starting tree), and the grid thread-identity rows reuse the raytrace checker; see `contracts/tests.md` section 8. Phase 6's twelve notes are `contracts/tests.md` section 8 as well. The sites `kDirectMisProbeSite` (reserved, unused) and `kDirectLayerSite` (a `childKey` site) are in `data-model.md` section 11.

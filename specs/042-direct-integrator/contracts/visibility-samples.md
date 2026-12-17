@@ -17,7 +17,7 @@ point branch, and `shadeStrata`; the point branch calls `shadeSurface` directly,
 `CHider::shadeSurface` (`shadingProducer.cpp`, the one funnel every hider batch goes through) installs the capture consumer on the context for
 the call when a guard is open and the frame is direct, restoring the previous consumer on return. For a `Bxdf` batch the consumer:
 
-- folds presence: it asks for outputs (`consumer-and-scope.md` section 1) and writes `Ci[i] = 0`, `Oi[i] = Os[i] * closureTreePresence(tree[i])`,
+- folds presence: it asks for outputs (`consumer-and-scope.md` section 1) and writes `Ci[i] = 0`, `Oi[i] = Os[i] * presence(tree[i])`, where presence is the weight of the `transparent` component when `closureTreeHasTransparent(tree[i])` and 1 when the tree has none (stop S2, 2026-12-16: `closureTreePresence` alone is 0 for a tree with no `transparent` component, which would hide every plain Bxdf),
   which `deliverClosures` copies into `VARIABLE_CI`/`VARIABLE_OI` before `shade()` returns, so `shadeGrid`'s opacity scan and
   `RASTER_TRANSPARENT` see it;
 - copies, for each real vertex, the tree (`closureTreeCopy`), `P`, `Ng`, `I`, the folded `Oi` and the holdout weight into the owner's tree

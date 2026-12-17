@@ -3,6 +3,7 @@
 Integrator "direct"
 Projection "orthographic"
 ScreenWindow -0.05 0.05 -0.05 0.05
+PixelSamples 64 64
 TransformBegin
   Translate 0 0 -1
   LightSource "pointlight" "p0" "float intensity" [10]

@@ -43,7 +43,7 @@ light:  (wi, C, point, p) = sampleLight(...)            keys: 041's kLightDirect
         Lo += pi / n * powerHeuristic(p_l, p_b) * f * L * V * |cos_i| / p_l
 BSDF:   (wi', f', p_b') = OrBsdfTable::sample(tree, wo, u)   u: kDirectBsdfSite (light ordinal, j)
         (C', point', p') = evalLight(..., wi')           NO_SAMPLE: the direction misses the light; contributes 0
-        p_l' as above; V' = occluded(receiver -> point', light excluded)   key: kDirectMisProbeSite (light ordinal, j)
+        p_l' as above; V' = occluded(receiver -> point', light excluded)   key: the visibility service's own (kLightVisibilitySite, 041); kDirectMisProbeSite (0xFF52) is reserved and unused
         Lo += pi / n * powerHeuristic(p_b', p_l') * f' * L' * V' * |cos_i'| / p_b'
 ```
 
@@ -54,7 +54,7 @@ traced only to find that light's emitter and its visibility; it shades nothing a
 
 `CEmitterSet::intersect(const float origin[3], const float dir[3], float time, CAreaHit &out) const` (`emitterRegistry.h`, Geometry):
 the nearest hit with the **same tables `sample()` draws from** (affine faces, bilinear quads, the analytic quadrics; a trimmed face accepts a
-hit only where `trimAccepts` does), through a bounding hierarchy over the faces built once in `resolve()`. Pure; no ray flags. Reached from
+hit only where `trimAccepts` does), through a bounding hierarchy over the faces built once in `resolve()`. **Time (converge, 2026-12-17):** the hierarchy holds the shutter-open tables of a static leaf, which is what `sample()` reads for it at any time; a leaf with its own motion (`CSurface::moving()`) is placed at the ray's `time` (its corners come from `samplePoint` at that time), so `sample()` and `intersect()` agree at every shutter fraction (`LightKind_EvalDirect_Moving`). A quadric's hit is found on a tessellation of the true surface (`hitFaces`, K = 24) refined by Newton iteration (decision B, 2026-12-15). Pure; no ray flags. Reached from
 Shading by a new `IAreaLightSampler` member:
 
 ```cpp

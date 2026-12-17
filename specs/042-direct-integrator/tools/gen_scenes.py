@@ -117,9 +117,6 @@ def frame(lights, hider, integrator=None, receiver=None, world_lights="", projec
 WINDOW = 0.05
 
 
-SECONDARY_PIXEL_SAMPLES = None  # None: the harness default (4 x 4); set by the classic comparison (see s_secondary)
-
-
 def camera(window=WINDOW, integrator="direct"):
     text = 'Integrator "%s"\n' % integrator if integrator else ""
     return text + 'Projection "orthographic"\nScreenWindow %s\n' % vec(-window, window, -window, window)
@@ -219,28 +216,23 @@ def s_scales(name, nd, ns, bxdf, params):
                       bxdf_plane(bxdf=bxdf, params=params))
 
 
-def s_secondary(mode, classic=False):
-    """The traced-scene row of Direct_Hits_SecondaryHit. `classic` is the reference: the same probe, light, camera and samples with no Integrator and a classic
-    matte receiver in place of the diffuse Bxdf (maintainer decision S1, 2026-12-16: a secondary hit is compared with the classic render of the same scene, not with
-    the closed form, because the classic trace() ray lands off its origin by a per-pixel shift that the closed form cannot see; when the engine issue is fixed the
-    rows return to the closed form)."""
+# The environment() probe's ray is jittered per sample: its worst pixel falls with the samples (5.2e-4 at the harness's 4 x 4, against a limit of 1.33e-4 at the centre
+# 0.889). The trace and gather rows are at 1e-5 or less on the harness default (since GitHub #362). Spec 042 converge, 2026-12-17.
+SECONDARY_PIXEL_SAMPLES = {"environment": 64}
+
+
+def s_secondary(mode):
+    """The traced-scene row of Direct_Hits_SecondaryHit: a classic Surface at z = 1 whose ray (trace, environment or gather) finds the lit Bxdf plane at z = 2, so
+    the pixel is the plane's closed form under a light 3 above it."""
+    n = SECONDARY_PIXEL_SAMPLES.get(mode)
+    samples = "" if n is None else "PixelSamples %d %d\n" % (n, n)
     probe = ("AttributeBegin\n"
              '  Surface "dr_probe" "string mode" ["%s"]\n'
              '  Polygon "P" [-4 4 1  4 4 1  4 -4 1  -4 -4 1]\n'
              "AttributeEnd\n") % mode
-    samples = "" if SECONDARY_PIXEL_SAMPLES is None else "PixelSamples %d %d\n" % (SECONDARY_PIXEL_SAMPLES, SECONDARY_PIXEL_SAMPLES)
-    visible = 'Attribute "visibility" "int specular" [1]'
-    if classic:
-        name = "dr-secondary-%s-classic" % mode
-        description = "Direct_Hits_SecondaryHit reference: the classic render (matte receiver) of dr-secondary-%s" % mode
-        receiver = surface_plane(z=2.0, extra=visible)
-        cam = camera(integrator=None)
-    else:
-        name = "dr-secondary-" + mode
-        description = "Direct_Hits_SecondaryHit: a classic Surface at z = 1 whose ray (%s) finds a lit Bxdf plane at z = 2" % mode
-        receiver = bxdf_plane(z=2.0, extra=visible)
-        cam = camera()
-    return scene_text(name, description, cam + samples, lamp("pointlight", "p0", params=point_params()), probe + receiver)
+    receiver = bxdf_plane(z=2.0, extra='Attribute "visibility" "int specular" [1]')
+    return scene_text("dr-secondary-" + mode, "Direct_Hits_SecondaryHit: a classic Surface at z = 1 whose ray (%s) finds a lit Bxdf plane at z = 2" % mode, camera() + samples,
+                      lamp("pointlight", "p0", params=point_params()), probe + receiver)
 
 
 def s_points():
@@ -538,9 +530,6 @@ SCENES = {
     "dr-secondary-trace.rib": lambda: s_secondary("trace"),
     "dr-secondary-environment.rib": lambda: s_secondary("environment"),
     "dr-secondary-gather.rib": lambda: s_secondary("gather"),
-    "dr-secondary-trace-classic.rib": lambda: s_secondary("trace", classic=True),
-    "dr-secondary-environment-classic.rib": lambda: s_secondary("environment", classic=True),
-    "dr-secondary-gather-classic.rib": lambda: s_secondary("gather", classic=True),
     "dr-points.rib": s_points,
     "dr-fog-lit.rib": s_fog_lit,
     "dr-fog-flat.rib": s_fog_flat,
@@ -633,6 +622,25 @@ def s_vh_holdout(kind):
                   vplane(1.0, 'Bxdf "dr_holdout_half" "float Kd" [0.8]'))
 
 
+# The cell-fallback holdout row (spec 042 converge, 2026-12-17; the maintainer's decision (b)): an implicit surface has no cell, so under camerahits "cells" its camera hit takes
+# the per-hit fallback, where CHider::shadeCameraHits marks a full holdout as it marks Matte. The fixture is spec 037's implicit module (|P| - 1, bound +-1.2); the test puts its
+# directory on the procedural search path. A sphere of radius 0.08 centred at (-0.05, 0, 1) covers the left half of the +-0.05 window and not its right column; the
+# lit wall is behind it at z = 2.
+IMPLICIT_FIXTURE_FILE = "good.dsply"
+
+
+def vimplicit_ball():
+    return "Translate %s\nScale 0.08 0.08 0.08\nGeometry \"implicit\" \"string file\" [\"%s\"]\n" % (vec(-0.05, 0.0, 1.0), IMPLICIT_FIXTURE_FILE)
+
+
+def s_vh_holdout_implicit(kind):
+    if kind == "full":
+        return vscene("dr-vh-holdout-implicit", "Direct_Holdout_Full_CellFallback: an implicit surface (no cell: the per-hit fallback under camerahits cells) with a full-holdout Bxdf in front of a lit diffuse wall",
+                      vwall() + fb_object('Bxdf "dr_holdout_full" "float Kd" [0.8]', vimplicit_ball(), colour=(1.0, 1.0, 1.0)))
+    return vscene("dr-vh-holdout-implicit-matte", "Direct_Holdout_Full_CellFallback: the reference, the same implicit surface as a Surface constant with Attribute Matte 1",
+                  vwall() + fb_object('Surface "constant"', vimplicit_ball(), colour=(1.0, 1.0, 1.0), scope="Matte 1"))
+
+
 def s_vh_emissive(variant):
     if variant == "bright":
         return vscene("dr-vh-emissive-bright", "Direct_Emissive_IgnoresLights: dr-vh-emissive with a light a thousand times as bright and a second one",
@@ -654,6 +662,8 @@ SCENES.update({
     "dr-vh-holdout-full.rib": lambda: s_vh_holdout("full"),
     "dr-vh-holdout-full-matte.rib": lambda: s_vh_holdout("matte"),
     "dr-vh-holdout-half.rib": lambda: s_vh_holdout("half"),
+    "dr-vh-holdout-implicit.rib": lambda: s_vh_holdout_implicit("full"),
+    "dr-vh-holdout-implicit-matte.rib": lambda: s_vh_holdout_implicit("matte"),
     "dr-vh-emissive.rib": lambda: s_vh_emissive("plain"),
     "dr-vh-emissive-bright.rib": lambda: s_vh_emissive("bright"),
     "dr-vh-emissive-default.rib": lambda: s_vh_emissive("default"),

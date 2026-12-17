@@ -17,6 +17,7 @@
 #include "treeField.h"
 
 #include <atomic>
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 
@@ -24,6 +25,7 @@
 
 namespace {
     std::atomic<int> liveFieldCount{0};
+    constexpr size_t kMinPageBytes = 4096;
 }
 
 int CTreeField::liveFields() {
@@ -40,8 +42,8 @@ CTreeField::CTreeField(int numVertices, int numKeys) : vertices(numVertices), ke
 CTreeField::~CTreeField() {
     liveFieldCount--;
     for (KeyData &k : data)
-        if (k.arena != nullptr)
-            memoryTini(k.arena);
+        if (k.first != nullptr)
+            memoryTini(k.first);
 }
 
 void CTreeField::set(int key, int vertex, const OrClosureNode *tree, const float P[3], const float Ng[3], const float I[3], const float Oi[3], float holdout) {
@@ -56,7 +58,10 @@ void CTreeField::set(int key, int vertex, const OrClosureNode *tree, const float
         k.Oi.assign((size_t)vertices * 3, 0.0f);
         k.holdout.assign((size_t)vertices, 0.0f);
         k.trees.assign((size_t)vertices, nullptr);
-        memoryInit(k.arena);
+        // the first page holds the copies of every vertex of the key at the size of this vertex's tree (the trees of one grid have one shape in practice); a tree that
+        // does not fit later makes its own page below, never a megabyte of the zone's
+        const size_t need = openrender::shading::closureTreeCopyBytes(tree);
+        k.first = k.arena = memoryNewPageExact((int)std::max<size_t>(need * (size_t)vertices, kMinPageBytes));
         k.filled = true;
     }
     std::memcpy(&k.P[(size_t)vertex * 3], P, 3 * sizeof(float));
@@ -68,5 +73,13 @@ void CTreeField::set(int key, int vertex, const OrClosureNode *tree, const float
     if (holdout >= 1.0f)
         ++k.fullHoldoutVertices;
     k.holdout[(size_t)vertex] = holdout;
+    const size_t need = openrender::shading::closureTreeCopyBytes(tree);
+    if (need > (size_t)k.arena->availableSize) {
+        // chain an exact page (ralloc would take the zone's megabyte) for this and the vertices still to come at this size
+        CMemPage *page = memoryNewPageExact((int)std::max(need * (size_t)(vertices - vertex), kMinPageBytes));
+        page->prev = k.arena;
+        k.arena->next = page;
+        k.arena = page;
+    }
     k.trees[(size_t)vertex] = openrender::shading::closureTreeCopy(tree, k.arena);
 }

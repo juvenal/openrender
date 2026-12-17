@@ -136,6 +136,8 @@ namespace openrender::shading {
 
     // A deep copy of a tree onto `arena` (typically a page that outlives the batch's)
     const OrClosureNode *closureTreeCopy(const OrClosureNode *tree, CMemPage *&arena);
+    // The bytes a closureTreeCopy() of `tree` takes from an arena (0 for a null tree)
+    size_t closureTreeCopyBytes(const OrClosureNode *tree);
 
     // The accessors (FR-006): no walking by the caller. 0 for an empty tree.
     float closureTreePresence(const OrClosureNode *tree);                // the channel mean of the summed `transparent` weights

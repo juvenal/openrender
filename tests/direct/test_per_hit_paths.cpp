@@ -46,31 +46,19 @@ namespace {
         DR_CHECK(dev <= kRelTolerance * centre);
     }
 
-    // A secondary hit is compared with the classic render of the same traced scene (a classic matte receiver, the same probe, light, camera hits and samples),
-    // at the same relative bound as the primary rows (maintainer decision S1, 2026-12-16). The closed form cannot be the reference here: the classic trace() ray
-    // lands off its origin by a per-pixel constant that the pixel's samples never average out (GitHub #362, validation.md "S1 diagnosis"); the rows return to the
-    // closed form once it is fixed.
+    // A secondary hit is lit at the hit, in line, by the same estimator: the closed form of the plane at z = 2 seen from the probe at z = 1 (the light is 3 above the
+    // plane), at the bound of the primary rows. (Until GitHub #362 was fixed this row compared with a classic render of the same scene, because the classic trace()
+    // ray landed off its origin by a per-pixel constant: spec 042 converge, 2026-12-17.)
     void sectionSecondaryHit() {
         for (const char *mode : {"trace", "environment", "gather"}) {
             const std::string name = std::string("SecondaryHit ") + mode;
             const Rendered r = renderScene(std::string("dr-secondary-") + mode + ".rib", rayOptions("hits"));
-            const Rendered c = renderScene(std::string("dr-secondary-") + mode + "-classic.rib", rayOptions("hits"));
             if (!checkRendered(name.c_str(), r, kSize * kSize))
                 continue;
-            if (c.result.errors != 0 || c.renders != 0 || litPixels(c.result) != kSize * kSize) {
-                std::printf("FAIL: %s: the classic reference did not render cleanly (%d error(s), %d direct render(s), %d lit pixel(s))\n", name.c_str(), c.result.errors, c.renders,
-                            litPixels(c.result));
-                DR_CHECK(false);
-                continue;
-            }
             const double centre = pointPlane(0, 0, kKd, kI, 3.0);
-            double worst = 0;
-            for (int py = 0; py < kSize; ++py)
-                for (int px = 0; px < kSize; ++px)
-                    for (int ch = 0; ch < 3; ++ch)
-                        worst = std::max(worst, std::fabs((double)pixelAt(r.result, px, py, ch) - (double)pixelAt(c.result, px, py, ch)));
-            std::printf("%s: max |direct - classic| = %.3e (limit %.3e)\n", name.c_str(), worst, kRelTolerance * centre);
-            DR_CHECK(worst <= kRelTolerance * centre);
+            const double dev = maxDeviation(r.result, 0.05, [](double x, double y) { return pointPlane(x, y, kKd, kI, 3.0); });
+            std::printf("%s: max |pixel - closed form| = %.3e (limit %.3e)\n", name.c_str(), dev, kRelTolerance * centre);
+            DR_CHECK(dev <= kRelTolerance * centre);
         }
     }
 

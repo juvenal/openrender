@@ -551,4 +551,8 @@ add_test(NAME Direct_DocPaths_Mutation COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${C
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
 set_tests_properties(Direct_DocPaths Direct_DocPaths_Mutation PROPERTIES TIMEOUT 180 LABELS "direct")
 direct_ctest(Direct_Holdout_Full_raytrace_hits test_emission_presence_holdout ARGS HoldoutFull raytrace hits)
+# Direct_Holdout_Full_CellFallback_raytrace (converge, 2026-12-17): the same full holdout on an implicit surface under the default `camerahits` "cells", where the surface has no cell and
+# its camera hit takes the per-hit fallback, against the Matte frame. Spec 037's implicit fixture module is the surface (the test reads its directory from the command line).
+direct_ctest(Direct_Holdout_Full_CellFallback_raytrace test_emission_presence_holdout ARGS HoldoutFullCellFallback raytrace $<TARGET_FILE_DIR:plugin_implicit_good>)
+add_dependencies(test_emission_presence_holdout plugin_implicit_good)
 include(${CMAKE_CURRENT_SOURCE_DIR}/determinism-scenes.cmake)

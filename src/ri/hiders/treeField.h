@@ -12,7 +12,7 @@
  *
  *   A key is written once, by the thread that shades that key (under the cell entry's lock), and is read-only after: the writer's lock release and the reader's acquire of the
  *   entry's state publish it. Every key has an arena of its own (the copies of its trees), so two keys of one field may be written by two threads at the same time. The arenas
- *   are freed with the field. A field allocates the storage of a key when the key is first written, so a field no capture ever wrote (a Surface object, a classic frame) costs
+ *   are freed with the field; a key's first page is sized from its first tree (closureTreeCopyBytes x the number of vertices), not the zone's megabyte (spec 042, converge). A field allocates the storage of a key when the key is first written, so a field no capture ever wrote (a Surface object, a classic frame) costs
  *   its key table only. No renderer-core symbol.
  *
  * Authors:
@@ -70,7 +70,8 @@ class CTreeField {
                 bool filled = false;
                 std::vector<float> P, Ng, I, Oi, holdout;
                 std::vector<const OrClosureNode *> trees;
-                CMemPage *arena = nullptr;
+                CMemPage *arena = nullptr; // the page the next copy is made on (closureTreeCopy moves it forward)
+                CMemPage *first = nullptr; // the first page of the key's chain, the one memoryTini() takes
                 int fullHoldoutVertices = 0; // the number of vertices whose holdout is at least 1
         };
 

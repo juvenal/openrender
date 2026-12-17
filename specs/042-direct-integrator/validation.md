@@ -1394,3 +1394,84 @@ Not repeated here: the evidence for FR-042's RISpec points beyond the two compar
 ### T155 closing checks (2026-12-17)
 
 `-L '^direct$'`: 280 (macOS and Linux). Sweep 1064 (36 new), everyday 4022, default determinism set 179, architecture 51. Converge notes are in the Phase 5, 6, 7, 8 and 9 sections above and in the per-hit holdout notes.
+
+## Phase 10: Convergence (2026-12-17; tasks T156 to T167)
+
+Project rules followed: the worktree's `CLAUDE.md` "Spec-kit agent rules" (the main checkout's section is identical; the worktree copy is newer, ctime 1797484145 against 1797228300). The tree is Phase 9 (d1884641) plus the merge of master (2d8405da, which brings #362: every keyed draw adds `SubstreamKey::indexBase` through `indexAt`/`drawAt1D`/`drawAt2D`). Nothing was committed; everything is staged.
+
+### (a) The memory of `direct` (T156, T157)
+
+**Cause.** `memoryInit` and `memoryNewPage` give every page at least the zone size (`ZONE_BASE_SIZE`, 1,000,000 bytes, `new long long[]`). The direct path took one such page per `CTreeField` key (2,900 a frame on the gate scene, 9.6 KB used each) and per `resolveVisibilitySamples` chunk (10,790 a frame, 11 KB used each), plus the cell-hit chunks of the raytrace hider. The allocator kept what the threads had touched, so the peak resident size was the number of pages, not the data (the tree fields hold about 11 MB). Experiments that did not explain it: smaller zone pages everywhere (no effect on the data), a synthetic allocation churn. The one that did: forcing 32 KB pages for the direct path only (reyes 118 MB against 262 MB), which named the pages; the temporary instrumentation was reverted.
+
+**Fix** (no image effect by construction: the same allocations, in smaller pages, holding the same data): `memoryNewPageExact(size)` (`src/common/memory.{h,cpp}`; `memoryNewPage` clamps to the zone size as before); `closureTreeCopyBytes(tree)` (`closures/closureTree.{h,cpp}`, the bytes `closureTreeCopy` takes); `CTreeField` sizes each key's first page from its first tree and chains an exact page for a tree that does not fit (`hiders/treeField.{h,cpp}`); the resolve and cell-hit scratch is one page chain per hider for its life, rewound at each chunk (`CHider::directScratchPage`, `rewoundDirectScratch`, `visibilitySamples.cpp`, `cellShading.cpp`).
+
+**Figures** (peak resident set size, `-t:4`, the cost tests' median of three, macOS; before = Phase 9's recorded run):
+
+| Hider | classic | direct before | ratio before | direct after | ratio after | time after / classic |
+|---|---|---|---|---|---|---|
+| reyes | 55.8 MB | 315.1 MB | 5.7 | 113.7 MB | 2.04 | 1.39 s / 0.51 s |
+| zbuffer | 32.2 MB | 233.1 MB | 7.3 | 77.5 MB | 2.41 | 1.05 s / 0.33 s |
+| raytrace | 34.3 MB | 199.2 MB | 5.8 | 101.7 MB | 2.97 | 1.57 s / 0.80 s |
+
+(`/usr/bin/time -l` on the same scenes, after the fix, gave reyes 106 against classic 53, zbuffer 67 against 30, raytrace 97 against 32, and across frame sizes, threads and pixel samples a peak of 1.7 to 3.0 times classic's.) The time is unchanged (the earlier run was on a loaded machine). What remains is the design: the cells' tree fields live for the whole frame (about 56 bytes of tree and 60 bytes of other data for each vertex and key) and scale with the frame size; reyes keeps one bucket's. Not a defect; no further change.
+
+### (b) The cell-fallback holdout (T159)
+
+New row `Direct_Holdout_Full_CellFallback_raytrace` (section `HoldoutFullCellFallback` of `test_emission_presence_holdout.cpp`; scenes `dr-vh-holdout-implicit{,-matte}.rib`, from `gen_scenes.py`): a full-holdout Bxdf on an implicit surface (spec 037's `good.dsply` module: no global parameter space, so no cell), under the default `camerahits` `cells`, equals the `Matte 1` frame bit for bit (tolerance 0), `stats.numCellFallbackHits` grows, the wall behind it within the closed form, no "partial holdout" warning. **Prediction written before the run: green, with a positive fallback count.** Result: green, 761 fallback hits, wall deviation 6.8e-7, the holdout column exactly 0. **Mutant:** `object->shade(...)` in place of `hider.shadeCameraHits(...)` on `CCellShader::shadeHits`'s fallback path. **Prediction: this row red, the other four `Direct_Holdout_Full_*` rows green.** Result: red ("52 of 64 pixels differ, largest difference 1 (tolerance 0)"), the other four green. The mutant was reverted (no `MUTANT` in the tree).
+
+### (c) #362 on the merged tree (T160, T161)
+
+- `-L '^direct$'` on the merged tree before any edit (secondary rows still comparing with classic): **280 of 280**. **No direct test changed value after the merge.**
+- Secondary rows returned to the closed form (`sectionSecondaryHit` of `test_per_hit_paths.cpp`; the three `dr-secondary-*-classic.rib` scenes and their generator entries removed). Prediction: all three about 1e-5 of the centre against the 1.5e-4 bound. Result: trace 7.6e-6 and gather 6.4e-6 as predicted, **`environment()` 5.2e-4, red: the prediction was wrong** (its ray is jittered per sample, so the worst pixel is noise-limited, unlike `trace()`'s fixed ray). Fixed by samples, the maintainer's approved route for a noisy row, not by a wider bound: `PixelSamples 64 64` in `dr-secondary-environment.rib` only (32 x 32 gave 1.15e-4, too close to 1.33e-4); 64 x 64 gives 6.6e-5. The row is green.
+- **Mutant** for the closed-form rows: the integrator's radiance times 1.001 (`directIntegrator.cpp` line 597). Prediction: every closed-form row red (1e-3 against 1.5e-4). Result: `Direct_Hits_SecondaryHit_raytrace`, `_CameraHitsHits_`, `_PointHit_`, `_CellFallbackHit_` and the three `Direct_PointLightClosedForm_{reyes,zbuffer,raytrace}` red; `Direct_Hits_VolumeNotice_raytrace` (no value) green. Reverted (the file equals HEAD).
+- **Draw-site audit.** Spec 042 added two places that add `indexBase` by hand: `transportServicesImpl.cpp` (`draw`) and `visibilitySamples.cpp` (`cornerDraw`). Both now go through `indexAt` / `drawAt1D`: one add, value-preserving (the tests and the oracle are unchanged). The integrator's own `draw` pre-multiplies the pixel sample index and asks the service for one sample per call: no double add. The light and BSDF draws go through 041's `lightKeys.h`, already `drawAt*`. `kDirectLayerSite` derives a key (`childKey`) and draws nothing; `kDirectMisProbeSite` has no user (the BSDF strategy's probe ray goes through the light service's visibility query and its own site): marked reserved in `sampling.h`, the guide and the contracts, values unchanged (`Direct_SamplingSites`).
+
+### (e) Documents reconciled (T162, T163)
+
+`spec.md` FR-015 (the S2 presence reading) and FR-021, FR-022 (notice wording, the default ambient light); `spec 035` FR-006 and `contracts/closure-abi.md` (the accessor `closureTreeHasTransparent`); `contracts/visibility-samples.md`, `estimator-and-cells.md` (presence, notice table: the rsl2 text, the volume notice once per frame per path, the delta-lobe notice as built), `contracts/mis-pdf.md` section 4 (M2: a static leaf's shutter-open table, a moving leaf at the ray's time, the quadric K=24 and Newton), `contracts/tests.md` section 8 (names carry the hider, the matrix vocabulary, the Phase 5 deviations 1 to 7 and the Phase 6 notes 1 to 12 as built, the secondary rows, the cell-fallback row, the cost tests), `research.md` (R2, Gap 1, the sites), `plan.md` (structure and "Converge notes": the invented names and the standing decisions #3, #7, #8, #10, #13, #14), `data-model.md` (sections 11 and 14), `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` (the sites, section 15 and 14), `sampling.h` (comments only).
+
+**Maintainer item (T163), not changed (decided exception).** The delta-lobe notice is **once per frame** in the code: the work record `OrRenderWork` carries no Bxdf name, so the integrator cannot count names. The earlier contract text said once per Bxdf name. The documents now say "per frame, as built". To make it per name the work record needs the name (an ABI 2.1.x MINOR step) and the test `Direct_Mis_DeltaLobe_*` an expectation.
+
+### (f) Final validation, macOS (T165, T166)
+
+On the merged tree plus the converge edits (a clean `-j4` build, no first-party warning; the only warnings are the preview package's linker notes, as at the starting tree):
+
+| Run | Result |
+|---|---|
+| `-L '^direct$'` | **281 of 281** (280 plus the cell-fallback row) |
+| `-L architecture` | **51 of 51** (no allowlist or metrics-baseline change) |
+| `-L '^determinism$' -j2` | **179 of 179** |
+| `-LE 'determinism-sweep\|gi_determinism_long' -j4` | **4025 of 4025** |
+| `-L '^determinism-sweep$' -j2` | **1064 of 1064** |
+| the byte oracle, `--check base --case A --jobs 2` | **1144 scenes, 0 differing** |
+| cost run (`-L '^direct-cost$' -j1`, then the option back OFF and rebuilt) | 12 of 12 recorded (figures above) |
+
+### (f) Final validation, Linux (T158, T164, T165, T166)
+
+Ubuntu 24.04, GCC 13 `-Werror`, tree synced with `tools/sync_linux.sh` (8,863 files verified; the sync also removed the deleted `dr-secondary-*-classic.rib` scenes), every job through the remote `cpujob` at `-j2`. The tree is the one of the macOS table above (before master's c9954338 merge).
+
+| Run | Result |
+|---|---|
+| build `-j2` | exit 0, no warning |
+| `-L '^direct$'` | **281 of 281** |
+| `-L architecture` | 50 of 51 on the first run: `SceneInterface_ActiveContextAssignments` **Timeout at 61.68 s** (a source-scan test, the box was shared with another session's remote jobs). Re-run alone: **Passed, 1.93 s**. So 51 of 51 with no allowlist or metrics-baseline change; recorded as a load timeout, not a failure of the tree |
+| `-L '^determinism$' -j2` | **179 of 179** |
+| `-LE 'determinism-sweep\|gi_determinism_long' -j4` | 4025 tests, **1 failure: `TextureTile_RenderByteIdentical` (#45, the known Linux failure)**, nothing else |
+| `-L '^determinism-sweep$' -j2` (two slices, `-I 1,540` and `-I 541,2000`) | 540 of 540 and 524 of 524: **1064 of 1064** |
+| the byte oracle, `--check base --case A --jobs 2` | **1144 scenes, 0 differing** |
+| cost run (`OPENRENDER_042_COST_TESTS=ON`, `-L '^direct-cost$' -j1`, then OFF and rebuilt) | 12 of 12 passed (configure, build, test, configure OFF and rebuild all exit 0) |
+
+Cost figures on Linux (peak resident set size, `-t:4`, the cost tests' median of three; the gate scenes agree: Gate_ReyesDirect 113.8 MB, Gate_RaytraceDirect 99.6 MB):
+
+| Hider | classic | direct | RSS ratio | time classic / direct |
+|---|---|---|---|---|
+| reyes | 61.5 MB | 113.4 MB | 1.84 | 0.76 s / 2.00 s |
+| zbuffer | 38.0 MB | 68.9 MB | 1.81 | 0.44 s / 1.45 s |
+| raytrace | 38.8 MB | 99.6 MB | 2.57 | 0.94 s / 2.13 s |
+
+Linux has no recorded "before" figures (Phase 9 measured memory on macOS only), so the Linux figures stand alone; they sit at or below the macOS ratios. Time is 2.6 to 3.3 times classic on Linux (macOS 2.0 to 2.7).
+
+### Not done in this phase: master's c9954338 (#364 / PR #371)
+
+The coordinator asked for origin/master (c9954338: the zbuffer matte branch keeps its depth and writes colour (0, 0, 0)) to be merged into this branch and for `Direct_Holdout_Full_zbuffer` to check blue = 0 with a mutation run. The converge agent may not commit or merge, so neither was done. After the coordinator merges and commits, re-run (f) on the merged tree (macOS and Linux, oracle, sweep, everyday run), then widen the zbuffer row and run its mutation (revert the matte branch's blue zeroing, expect red, restore). The tests and tables above describe the tree before that merge.
+

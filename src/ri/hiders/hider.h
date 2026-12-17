@@ -77,6 +77,9 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
 
         // Inline: no link symbol (Geometry calls it)
         CShadingContext &shadingContext() { return context; }
+        // The direct lighting's scratch arena (null until first asked for; memoryNewPageExact the first page, rewind it with rewindDirectScratch(), freed with the hider)
+        CMemPage *&directScratchPage() { return directScratch; }
+        CMemPage *&rewoundDirectScratch(int firstPageBytes);
         const CShadingContext &shadingContext() const { return context; }
 
         // IRayContext (geometry/rayContext.h, spec 031): what Geometry's ray side asks of this render thread. shade() and displace()
@@ -188,6 +191,9 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         OrIntegratorInstance *integratorInstance = nullptr;
         const OrIntegratorFrame *integratorFrame = nullptr;
         ITransportCalls *transportCalls = nullptr;
+        // The scratch of the lighting of deferred samples and cell hits (spec 042, converge: one page chain for the hider's life, rewound at every chunk; a page of the zone's
+        // megabyte per chunk was thousands of allocations a frame)
+        CMemPage *directScratch = nullptr;
 
         // The deferred capture (spec 042, T073, data-model.md section 9): while a DeferredCapture guard is open and the frame's integrator renders, shadeSurface() installs the
         // capture consumer on this hider's own context for the call: a Bxdf batch's trees, P, Ng, I and folded Oi go to `captureField` at time key `captureKey`, with Ci = 0 and

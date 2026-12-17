@@ -14,7 +14,7 @@ For each sample of the work batch: research R4's formula. Inputs come from the w
 | classic light entries | every entry that keeps the point is summed (each executed `illuminate`/`solar`), as `illuminance` sums them |
 | visibility (FR-011) | `visibility(..., APPROXIMATE)`; shadow casters: `Attribute "visibility" "int transmission" [1]` only |
 | `__nondiffuse`, `__nonspecular` (FR-014) | scale `diffuse`, `oren_nayar` by `1 - nonDiffuse`; `microfacet`, `reflection` by `1 - nonSpecular`; others unscaled |
-| output (FR-015) | `radiance = Oi * (1 - holdout) * Lo` with `Oi = Os * presence` (premultiplied); `opacity = Oi` |
+| output (FR-015) | `radiance = Oi * (1 - holdout) * Lo` with `Oi = Os * presence` (premultiplied; presence = the `transparent` weight when the tree has a `transparent` component, else 1: `closureTreeHasTransparent`, stop S2); `opacity = Oi` |
 | no light reaches | emission only; no diagnostic |
 | grazing, below the horizon | 0, never NaN or negative |
 
@@ -26,12 +26,14 @@ exits 0. Only the `error` fallback (section 2) and a refused pair are errors.
 |---|---|
 | ambient light (any) | `Integrator "direct" skips ambient lights` |
 | `CONE` light, per light | `Integrator "direct": light "<name>" is a solar cone and is not sampled` |
-| `rsl2` slot | the 041 refusal text |
-| delta lobe, per Bxdf name | `Integrator "direct": Bxdf "<name>" has a delta lobe; it shows emitters only` |
-| `Bxdf` object with `Interior`/`Exterior`, per frame | `Integrator "direct": volume shaders do not apply to a Bxdf object's own transport` (FR-021) |
+| `rsl2` slot, per light | `Integrator "direct": light kind "<kind>" is not wired and is skipped` |
+| delta lobe, **per frame** (as built; the work record carries no Bxdf name, so it cannot be per name: open for the maintainer, tasks.md Phase 10) | `Integrator "direct": a Bxdf has a delta lobe; it shows emitters only` |
+| `Bxdf` object with `Interior`/`Exterior`, once per frame **per path** (the deferred capture's `openSamplePoints` and the frame consumer each raise it once; never once per Bxdf object) | `Integrator "direct": volume shaders do not apply to a Bxdf object's own transport` (FR-021) |
 | display channel named after a shader output, per channel | `Integrator "direct": channel "<name>" has no shader on a Bxdf object and is 0` |
-| light kind without `evalDirect`, per kind | `Integrator "direct": light kind "<kind>" is sampled without MIS` |
+| light kind without `evalDirect`, per kind | `Integrator "direct": light kind "<kind>" is sampled without MIS` (`lightKindHasEvalDirect`, `lightRegistry.h`, decides it) |
 | partial holdout, per frame | `Integrator "direct": a partial holdout scales the radiance only` (decided 2026-12-15, M7 A) |
+
+A scene with no `LightSource` statement gets the default ambient light (`rendererContext.cpp`, `defaultlight`), which `direct` skips with the ambient notice above (a warning, exit 0): the `AreaLightSource` rows state it (converge, 2026-12-17; FR-022's text did not mention it).
 
 ## 2. The cell rules (FR-020), in `planSurfaceStep`
 

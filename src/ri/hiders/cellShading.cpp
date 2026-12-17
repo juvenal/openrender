@@ -229,8 +229,9 @@ void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells
     const bool perspective = geometryFrame().projection == OPTIONS_PROJECTION_PERSPECTIVE;
     const int chunk = std::max(1, std::min(geometryFrame().maxGridSize, m));
 
-    CMemPage *arena = nullptr;
-    memoryInit(arena);
+    // the hider's scratch page, rewound for every chunk (see CHider::rewoundDirectScratch)
+    const int scratchBytes = std::max(chunk, 64) * 1024;
+    CMemPage *&arena = hider.directScratchPage();
 
     std::vector<float> P((size_t)chunk * 3), Ng((size_t)chunk * 3), I((size_t)chunk * 3), time((size_t)chunk), Os((size_t)chunk * 3);
     std::vector<const OrClosureNode *> trees((size_t)chunk);
@@ -244,6 +245,7 @@ void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells
 
     for (int first = 0; first < m; first += chunk) {
         const int n = std::min(chunk, m - first);
+        hider.rewoundDirectScratch(scratchBytes);
         for (int c = 0; c < n; ++c) {
             const int i = direct[(size_t)(first + c)];
             const CCellHit &hit = hits[(size_t)i];
@@ -336,8 +338,6 @@ void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells
                 scope.runAtmosphere(stage.colour, stage.opacity);
         }
     }
-
-    memoryTini(arena);
 }
 
 ///////////////////////////////////////////////////////////////////////

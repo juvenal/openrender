@@ -38,4 +38,26 @@ CHider::CHider(int thread) : context(thread) {
 // Return Value			:	-
 // Comments				:
 CHider::~CHider() {
+    if (directScratch != nullptr) {
+        while (directScratch->prev != nullptr)
+            directScratch = directScratch->prev;
+        memoryTini(directScratch);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CHider
+// Method				:	rewoundDirectScratch
+// Description			:	The direct lighting's scratch arena, empty (spec 042, converge)
+// Return Value			:	the arena, positioned at its first page
+// Comments				:	The first page is made on first use at `firstPageBytes` (exact, never the zone's megabyte); a chunk that needs more chains pages the arena's own way and the
+//							chain is kept and reused. Nothing a chunk allocates is read after the chunk
+CMemPage *&CHider::rewoundDirectScratch(int firstPageBytes) {
+    if (directScratch == nullptr)
+        directScratch = memoryNewPageExact(firstPageBytes);
+    while (directScratch->prev != nullptr)
+        directScratch = directScratch->prev;
+    directScratch->memory = directScratch->base;
+    directScratch->availableSize = directScratch->totalSize;
+    return directScratch;
 }

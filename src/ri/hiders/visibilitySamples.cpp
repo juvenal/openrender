@@ -121,7 +121,7 @@ float cornerDraw(CShadingContext &context, const openrender::sampling::SampleKey
     using namespace openrender::sampling;
     const uint16_t depth = (uint16_t)std::max(context.rayDepth(), 0);
     const SubstreamKey sub = substream(key, 0, kDirectCornerSite, 0, depth, 1);
-    return get1D(context.samplingConfig().backend, sub, 0, sub.indexBase + index);
+    return drawAt1D(context.samplingConfig().backend, sub, 0, index); // GitHub #362: indexBase is added once, by the helper
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -160,8 +160,9 @@ void CHider::resolveVisibilitySamples(std::vector<SResolveItem> &items, int buck
     std::vector<OrSampleKey> keys((size_t)maxChunk);
     std::vector<openrender::sampling::SampleKey> sampleKeys((size_t)maxChunk);
 
-    CMemPage *arena = nullptr;
-    memoryInit(arena);
+    // one page for the hider's life, rewound for every chunk (the blended trees of a chunk, at most maxChunk of them, are dead when its lighting has been written back)
+    const int scratchBytes = std::max(maxChunk, 64) * 1024;
+    CMemPage *&arena = directScratchPage();
 
     uint64_t chunkOrdinal = 0;
     for (size_t first = 0; first < order.size();) {
@@ -173,8 +174,7 @@ void CHider::resolveVisibilitySamples(std::vector<SResolveItem> &items, int buck
         const int n = (int)(last - first);
         CSurface *object = static_cast<CSurface *>(items[order[first]].object);
 
-        memoryTini(arena);
-        memoryInit(arena);
+        rewoundDirectScratch(scratchBytes);
         for (int c = 0; c < n; ++c) {
             const SResolveItem &item = items[order[first + (size_t)c]];
             int key = 0;
@@ -282,6 +282,4 @@ void CHider::resolveVisibilitySamples(std::vector<SResolveItem> &items, int buck
 
         first = last;
     }
-
-    memoryTini(arena);
 }

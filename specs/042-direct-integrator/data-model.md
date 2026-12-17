@@ -25,10 +25,10 @@ One call's work: `n` visibility samples of **one** shaded object (one attribute 
 | `structSize` | | 2.1.0 size |
 | `n` | | |
 | `P`, `Ng`, `I` | sample, 3 floats | camera space; `Ng`, `I` unit length; `wo = -I` |
-| `time` | sample | shutter fraction in [0, 1]; zbuffer 0 |
+| `time` | sample | shutter fraction in [0, 1]; zbuffer 0 (the emitter query places a moving leaf at the ray's time, `contracts/mis-pdf.md` section 4) |
 | `keys` | sample | `OrSampleKey` (C mirror of `sampling::SampleKey`: `path`, `full`, `pixelSampleIndex`, `kind`) |
 | `trees` | sample | `const OrClosureNode *`, after the corner rule; null = no material (renders black, emission 0) |
-| `Os` | sample, 3 floats | the opacity the hider composites with (`Os * presence`, R2) |
+| `Os` | sample, 3 floats | the opacity the hider composites with (`Os * presence`; presence is the `transparent` weight when the tree has one and 1 when it has none, FR-015, R2) |
 | `object` | batch | opaque handle of the shaded object (`ObjectHandle`) |
 | `origin` | batch | `CameraVisibility` or `TracedRay` (058's `BatchOrigin`) |
 | `pathDepth`, `rayType` | batch | from the batch (`Camera` for every camera sample, 058) |
@@ -61,7 +61,8 @@ with the bucket's thread memory.
 | `keyTime[k]` | key | the shutter fraction of key `k` |
 | `trees` | vertex x key | copies made with `closureTreeCopy()` into the field's own arena |
 | `P`, `Ng`, `I` | vertex x key, 3 floats | camera space, from the `ClosureBatch` |
-| `Os` | vertex x key, 3 floats | `Os * presence` (R2) |
+| `Os` | vertex x key, 3 floats | `Os * presence` (R2; presence 1 when the tree has no `transparent` component) |
+| arena | key | one page per key sized from the first tree (`closureTreeCopyBytes` x vertices, never the zone's megabyte; a tree that does not fit chains an exact page): converge, 2026-12-17, the memory of the cost gate |
 | `holdout` | vertex x key | `closureTreeHoldout()` |
 
 Owner: a `CRasterGrid` (reyes, zbuffer) or a `CCellShader::Entry` (raytrace cells). Filled by the capture consumer (section 9) inside
@@ -89,7 +90,7 @@ fragments) or the hit's `Ci`/`Oi` (the primary bundle's varyings); and the consu
 |---|---|
 | `structSize` | |
 | `hiderName` | the resolved hider |
-| `numCiChannels`, `ciChannelOffset[]` | the extra-sample offsets of the display channels fed by `Ci` (filled by the core from its channel order) |
+| `numCiChannels`, `ciChannelOffset[16]` | the extra-sample offsets of the display channels fed by `Ci` (filled by the core from its channel order) |
 | `numExtraSamples` | the per-sample extra floats |
 | `shutterOpen`, `shutterClose` | |
 | `worldMin[3]`, `worldMax[3]` | the world bound (camera space) |
@@ -143,7 +144,7 @@ Cell rules (FR-020), evaluated in `planSurfaceStep` with `ClosureFrame::transpor
 
 ## 11. Sample sites
 
-`kDirectBsdfSite` 0xFF50, `kDirectCornerSite` 0xFF51, `kDirectMisProbeSite` 0xFF52, `kDirectLayerSite` 0xFF53, `0xFF54`-`0xFF5F` reserved
+`kDirectBsdfSite` 0xFF50, `kDirectCornerSite` 0xFF51, `kDirectMisProbeSite` 0xFF52 (reserved, unused: the BSDF strategy's probe uses 041's `kLightVisibilitySite` through the visibility service), `kDirectLayerSite` 0xFF53 (the `childKey` site of a transparent layer's key; no draw), `0xFF54`-`0xFF5F` reserved
 for 042, `0xFF40`-`0xFF4F` reserved for 062 (#324). Every key a function of the visibility sample's key, the light's key and the sample
 index: no counter, no thread index.
 
@@ -157,3 +158,7 @@ table in `contracts/mis-pdf.md` is the single source; `Direct_DocPaths` compares
 
 Registered name `emissive`; parameter `color emittance` (default 1 1 1, range [0, inf), connectable); tree `uniform_edf(emittance)` with
 weight 1. No BSDF lobe: lit by nothing, emits `emittance` (times `Os`).
+
+## 14. Names as built (converge, 2026-12-17)
+
+`plan.md` "Converge notes" lists the implementation names that the sections above do not use (`lightKindHasEvalDirect`, `emissiveBxdfTable`, the `ClosureFrame` setters, `resolveSurfaceFallback`, `CAreaHit`, `SDirectLifecycleCounts`, `SRenderFailureReport`, the `OrTransport*` records, `STransportCall`, `attachFrameTransport`, `renderDispatch`, `defaultSurfaceOfWorld()`) and the standing decisions #3, #7, #8, #10, #13 and #14 as built. Two entities were refined in the code: the blend descriptor of section 8 is `ClosureBlendDescriptor` (fields typed `ClosureBlendKind`, `ClosureBlendField`, reached by `closureBlendDescriptor(id)`), and the scratch the deferred lighting needs (`resolveVisibilitySamples`, the cell hits) is one page chain per hider for the hider's life, rewound at every chunk (`CHider::rewoundDirectScratch`), not a page per chunk.

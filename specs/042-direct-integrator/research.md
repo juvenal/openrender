@@ -46,8 +46,7 @@ needs none.
 **Decision.** Under `direct`, a `Bxdf`-governed batch shaded for the camera takes spec 035's Bxdf row as it is (`closureStep.cpp`:
 `runBxdfStep` builds one tree per real point, `Ci = 0`, `Oi = Os`, no shader runs), with two additions made **at shade time**:
 
-1. **Presence is folded into `Oi`** (D16, FR-015): `Oi = Os * presence(tree)`, presence read with `closureTreePresence()`
-   (`closureTree.h:141`). This must happen before `CReyes::shadeGrid`'s opacity scan (`reyes.cpp`, the loop that sets
+1. **Presence is folded into `Oi`** (D16, FR-015): `Oi = Os * presence(tree)`, presence is the weight of the `transparent` component when the tree has one (`closureTreePresence()`, `closureTree.h`) and **1 when it has none**, told apart by `closureTreeHasTransparent()` (stop S2, maintainer, 2026-12-16: `closureTreePresence()` alone answers 0 for a tree with no `transparent` component, which would make every plain Bxdf invisible; the one hole of a sentinel reading, a `transparent` of weight 0 read as opaque, is closed by the new accessor). This must happen before `CReyes::shadeGrid`'s opacity scan (`reyes.cpp`, the loop that sets
    `RASTER_TRANSPARENT`), or a half-present grid takes the opaque path and culls what is behind it. Under `classic` nothing changes (the step
    is not reached without a consumer).
 2. **The vertex record keeps what the lighting needs later**, in a per-grid *tree field* (data-model.md, `CTreeField`): for each vertex and
@@ -232,7 +231,7 @@ radiance = Os * presence * (1 - holdout) * Lo                      (premultiplie
   `1 - nonSpecular`. This needs the per-lobe split of `f`: the estimator evaluates the flattened lobe list (`closureFlatten`) in two groups
   through the same `OrBsdfTable` (no second BSDF implementation, D19).
 - **Notices (once per frame, `ClosureFrame::firstInFrame`)**: an `AMBIENT` light (FR-016, clarification 8), a `CONE` light and the `rsl2`
-  slot (one per light per frame), a tree with a delta lobe (one per Bxdf name), a `Bxdf` object with a volume shader bound (FR-021), a
+  slot (one per light per frame), a tree with a delta lobe (planned one per Bxdf name; **built once per frame**, the work record carries no Bxdf name: an open maintainer item), a `Bxdf` object with a volume shader bound (FR-021: once per frame per path, converge 2026-12-17), a
   display channel named after a shader output variable (edge case "AOVs").
 - **Visibility** (FR-011): `CLightService::visibility(..., APPROXIMATE, ...)`: a self-shadowing classic light is used as computed, every other
   light is probed with the 057 rule (`ATTRIBUTES_FLAGS_TRANSMISSION_VISIBLE`) and its own emitters excluded. A probe at the maximum depth answers
@@ -388,7 +387,7 @@ for patches and NURBS). The options were:
 
 - **A (chosen): intersect the light's own tables**, then probe. `CEmitterSet::intersect(origin, dir, time)` (Geometry, pure, over the
   same tables `sample` draws from, a per-set bounding hierarchy over the faces built in `resolve`; a trimmed face tests `trimAccepts` as
-  `sample` does), reached from Shading through a new member of `IAreaLightSampler` (`intersectEmitters`, with a default body that answers "no
+  `sample` does; a leaf with motion is placed at the ray's time, a static one is the shutter-open table, converge 2026-12-17; a quadric is a K = 24 tessellation plus Newton, decision B), reached from Shading through a new member of `IAreaLightSampler` (`intersectEmitters`, with a default body that answers "no
   hit"). `V` is the existing `ITracer::occluded` probe from the receiver to the hit, with the light excluded by identity, so both strategies
   see exactly the same occluders. **`kRendererServicesVersion` 2.9.0 -> 2.10.0** (MINOR, additive: `areaLightSampler.h` is part of the versioned
   services, gotcha 28's 2.6.0 row).
@@ -422,8 +421,8 @@ weight 1, and one notice per kind per frame.
 |---|---|---|
 | `0xFF50` | `kDirectBsdfSite` | the BSDF strategy's lobe and direction, `occurrence` = light ordinal, `sampleIndex` = j |
 | `0xFF51` | `kDirectCornerSite` | the FR-031 corner choice |
-| `0xFF52` | `kDirectMisProbeSite` | the probe ray of the BSDF strategy |
-| `0xFF53` | `kDirectLayerSite` | the key of the k-th transparent layer of a visibility sample (R3.3) |
+| `0xFF52` | `kDirectMisProbeSite` | reserved, unused: the BSDF strategy's probe goes through the visibility service (`kLightVisibilitySite`, 041) |
+| `0xFF53` | `kDirectLayerSite` | the `childKey` site of the k-th transparent layer of a visibility sample (R3.3): derived, never drawn at |
 | `0xFF54`-`0xFF5F` | reserved for 042 | |
 
 The light strategy draws through 041's `kLightDirectSite` and `kLightVisibilitySite` with the light's key and `j` (`lightKeys.h`), never a

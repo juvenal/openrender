@@ -172,8 +172,8 @@ Spec 041's sites `0xFF30` to `0xFF3F` serve the light; the integrator's are in `
 |---|---|---|
 | `kDirectBsdfSite` | 0xFF50 | the BSDF strategy's direction and lobe (light ordinal, sample index) |
 | `kDirectCornerSite` | 0xFF51 | the corner rule's pick (section 6) |
-| `kDirectMisProbeSite` | 0xFF52 | named for the probe ray of the BSDF strategy and pinned by `Direct_SamplingSites`; no source draws at it: the probe's visibility goes through the visibility service and its own key |
-| `kDirectLayerSite` | 0xFF53 | named for the key of the k-th transparent layer of a visibility sample; no source draws at it |
+| `kDirectMisProbeSite` | 0xFF52 | reserved: named for the probe ray of the BSDF strategy and pinned by `Direct_SamplingSites`, never used; the probe's visibility goes through the visibility service and 041's `kLightVisibilitySite` key, so nothing draws or derives a key at it |
+| `kDirectLayerSite` | 0xFF53 | the `childKey` site of the key of the k-th transparent layer of a visibility sample (`childKey(key, 0, kDirectLayerSite, layer, 0)`, `stochastic.cpp`, layer >= 1); a key is derived at it and no draw is made, so the site has no draw of its own |
 
 ## 10. Emission, presence, holdout and the `emissive` Bxdf (FR-015, FR-052)
 
@@ -219,7 +219,25 @@ layer); the zbuffer pair has its own scene.
 | raytrace | 0.76 s / 34.2 MB | 1.56 s / 199.2 MB | 2.1 | 5.8 |
 
 Reyes direct takes 0.83 of the time of raytrace direct on the same scene (1.29 s against 1.56 s); its peak resident size is 1.58 times raytrace direct's. The cost gate of M1 (reyes direct no more than twice raytrace direct's time and no more than twice classic reyes's peak RSS) was decided on a
-prototype that lit nothing (82 MB, 1.48 times) and passed; the real figure is 5.7 times classic reyes's (raytrace direct is 5.8 times its own classic run, with no bucket resolve, so the growth is not specific to the deferred resolve). The reyes direct runs ranged from 233 to 315 MB. Neither the cause nor whether the peak grows with the frame size or only with the bucket and the thread count was measured (one scene size); the figures are reported as they are.
+prototype that lit nothing (82 MB, 1.48 times) and passed; the figure as first measured was 5.7 times classic reyes's (raytrace direct 5.8 times its own classic run, with no bucket resolve). The reyes direct runs ranged from 233 to 315 MB. The first table is the figure as first measured (Phase 9).
+
+**Where the memory went, and the fix (converge, 2026-12-17).** Every `memoryInit` and `memoryNewPage` allocates a page of at least the zone size (1,000,000 bytes). The direct path made one such page for each tree-field key (about 2,900 a frame on the gate scene, 9.6 KB used each) and one for each `resolveVisibilitySamples` chunk (about 10,800 a frame, 11 KB used each), plus the cell-hit chunks; the allocator kept the megabytes it had touched, so the peak was the number of pages, not the data (the tree fields themselves hold about 11 MB). The tree field now sizes each key's first page from its first tree (`memoryNewPageExact`, `closureTreeCopyBytes`, a tree that does not fit chains an exact page), and the resolve and cell scratch is one page chain per hider, rewound at each chunk (`CHider::rewoundDirectScratch`). Allocations and data are the same, so no image changes (the oracle). Peak resident size after the fix, same scenes, `-t:4`, macOS:
+
+| Hider | classic | direct | RSS ratio |
+|---|---|---|---|
+| reyes | 53 MB | 106 MB | 2.0 |
+| zbuffer | 30 MB | 67 MB | 2.2 |
+| raytrace | 32 MB | 97 MB | 3.0 |
+
+What remains is the design: the cells' tree fields live for the whole frame (about 56 bytes of tree and 60 bytes of other data for each vertex and key) and scale with the frame size; reyes keeps one bucket's. On Linux (Ubuntu 24.04, GCC 13) the figures are:
+
+| Hider | classic | direct | RSS ratio |
+|---|---|---|---|
+| reyes | 61.5 MB | 113.4 MB | 1.8 |
+| zbuffer | 38.0 MB | 68.9 MB | 1.8 |
+| raytrace | 38.8 MB | 99.6 MB | 2.6 |
+
+The run is in `validation.md`.
 
 ## 15. Limits
 
@@ -229,8 +247,8 @@ prototype that lit nothing (82 MB, 1.48 times) and passed; the real figure is 5.
 - A partial holdout scales the radiance only (M7); the matte path is for a full holdout.
 - The delta-lobe notice is once per frame, not per Bxdf name.
 - A `Surface` object with `error` fallback renders with the default surface and sets `RiLastError`.
-- The secondary-hit rows of the matrix compare with `classic` scenes (`dr-secondary-*-classic.rib`) and not with the closed form, because the sampler draws of a secondary ray ignore `indexBase` (GitHub #362).
-- `kDirectMisProbeSite` and `kDirectLayerSite` have no user (section 9).
+- The secondary-hit rows of `Direct_Hits_SecondaryHit_raytrace` compare with the closed form of the plane, as the primary rows do (they compared with a classic render until GitHub #362 was fixed: a classic `trace()` ray had landed off its origin by a per-pixel constant). The `environment()` row takes 64 x 64 pixel samples: its jittered ray is noise that falls with the samples.
+- `kDirectMisProbeSite` is reserved and has no user; `kDirectLayerSite` is a `childKey` site only (section 9).
 
 ## 16. Existing tests that moved
 
