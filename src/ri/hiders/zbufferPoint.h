@@ -85,7 +85,8 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                         if (directBucket)
                             deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, 0.0f) : nullptr;
                         if (flags & RASTER_MATTE) {
-                            initv(sample, 0);
+                            // Matte: colour 0, keep the depth just written (GitHub #364)
+                            initv(sample + 1, 0);
                         }
                         else {
                             sample[1] = vertices[3];
