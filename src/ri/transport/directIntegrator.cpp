@@ -396,6 +396,7 @@ namespace {
                     std::vector<char> hasB((size_t)n, 0);
                     std::vector<float> pB((size_t)n, 0.0f);
                     std::vector<float> fB((size_t)n * 3, 0.0f);
+                    std::vector<char> deltaB((size_t)n, 0);
                     for (int j = 0; j < samples; ++j) {
                         // ---- the light strategy ----
                         if (!deltaLight)
@@ -436,6 +437,7 @@ namespace {
                         bool any = false;
                         for (int i = 0; i < n; ++i) {
                             hasB[(size_t)i] = 0;
+                            deltaB[(size_t)i] = 0;
                             const Point &p = points[(size_t)i];
                             std::memcpy(&wiB[3 * (size_t)i], p.valid ? p.N : points[0].N, 3 * sizeof(float));
                             if (!p.valid)
@@ -447,8 +449,16 @@ namespace {
                             std::memset(&s, 0, sizeof(s));
                             if (sv->bsdf->sample(p.bsdf, &q, us[0], us[1], us[2], &s) != OR_STATUS_OK)
                                 continue;
-                            if ((s.flags & (OR_BSDF_FAILED | OR_BSDF_NOT_SCATTERER | OR_BSDF_DELTA)) != 0 || !(s.pdfForward > 0.0f) || !std::isfinite(s.pdfForward) || !finite3(s.wi))
-                                continue; // a delta lobe is not found by light sampling and shows emitters only (it is not handled in this phase)
+                            if ((s.flags & (OR_BSDF_FAILED | OR_BSDF_NOT_SCATTERER)) != 0 || !(s.pdfForward > 0.0f) || !std::isfinite(s.pdfForward) || !finite3(s.wi))
+                                continue;
+                            // a delta lobe is never found by light sampling (a sampled direction hits a delta direction with probability 0), so the BSDF strategy is its only one:
+                            // weight 1, with the sample's own f (the lobe's reflectance over |cos|, evaluate() reports 0 for a delta direction) and its own density (the lobe pick)
+                            const bool delta = (s.flags & OR_BSDF_DELTA) != 0;
+                            if (delta && !finite3(s.f))
+                                continue;
+                            deltaB[(size_t)i] = delta ? 1 : 0;
+                            if (delta)
+                                std::memcpy(&fB[3 * (size_t)i], s.f, 3 * sizeof(float));
                             hasB[(size_t)i] = 1;
                             pB[(size_t)i] = s.pdfForward;
                             std::memcpy(&wiB[3 * (size_t)i], s.wi, 3 * sizeof(float));
@@ -470,10 +480,17 @@ namespace {
                                 if (!decode(a, e, t) || t.delta)
                                     continue;
                                 float f[3];
-                                if (!evaluate(p, &wiB[3 * (size_t)i], t.nonDiffuse, t.nonSpecular, f, nullptr))
+                                const bool deltaLobe = deltaB[(size_t)i] != 0;
+                                if (deltaLobe) {
+                                    // a delta lobe is a specular one: the light's __nonspecular scales it (FR-014)
+                                    const float ns = std::isfinite(t.nonSpecular) ? std::min(std::max(t.nonSpecular, 0.0f), 1.0f) : 0.0f;
+                                    for (int k = 0; k < 3; ++k)
+                                        f[k] = (1.0f - ns) * fB[3 * (size_t)i + (size_t)k];
+                                }
+                                else if (!evaluate(p, &wiB[3 * (size_t)i], t.nonDiffuse, t.nonSpecular, f, nullptr))
                                     continue;
                                 const float cosI = std::fabs(dot3(&wiB[3 * (size_t)i], p.N));
-                                const float w = mis::weights(t.pL, false, pB[(size_t)i], false).bsdf;
+                                const float w = mis::weights(t.pL, false, pB[(size_t)i], deltaLobe).bsdf;
                                 add(p, t, vis[(size_t)e], f, w, cosI, pB[(size_t)i], samples);
                             }
                         }

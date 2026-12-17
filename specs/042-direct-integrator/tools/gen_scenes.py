@@ -659,6 +659,63 @@ SCENES.update({
 })
 
 
+# Phase 8 (US7, T131): MIS end to end. The frame is Phase 3's (an orthographic window of +-WINDOW, a receiver plane at z = 1 whose normal points to -z) and the emitter a 1 x 1
+# quad centred on the axis at z = -1 (two above the plane, facing it), intensity 10, so every pixel sees the same direction to the quad's centre and the quad subtends
+# +-14 degrees (tan 0.25). The glossy receiver is a pure GGX lobe (Kd 0, Ks 1, roughness 0.05): the lobe is far narrower than the quad, which is the case in which MIS
+# pays (light sampling puts about 13% of its samples in the lobe, BSDF sampling nearly all of them in the quad). `lightsamples` is part of the scene: it is the sample count
+# that brings the bound of the agreement checks under their cap (mcStats.h: 2% of the value). The seam scenes carry no light: the test hands the emitter to the frame through
+# setSeamLightProvider (the `rect` kind at the same quad, with and without its evalDirect slot).
+MIS_QUAD = ((-0.5, -0.5, -1.0), (0.5, -0.5, -1.0), (0.5, 0.5, -1.0), (-0.5, 0.5, -1.0))
+MIS_GLOSSY = '"float Kd" [0.0] "float Ks" [1.0] "float roughness" [0.05]'
+
+
+def mis_camera(samples):
+    return 'Integrator "direct" "int lightsamples" [%d]\nProjection "orthographic"\nScreenWindow %s\n' % (samples, vec(-WINDOW, WINDOW, -WINDOW, WINDOW))
+
+
+def full_plate():
+    """A flagged plate at z = 0.5 that covers every direction from the receiver to the quad, never seen by the camera: with transmission visibility it blocks the bound light
+    completely, so the exact radiance of every pixel is 0 (by either strategy; a BSDF-sampled direction that ignored the plate would add the emitter)."""
+    return ("AttributeBegin\n"
+            '  Attribute "visibility" "int camera" [0]\n'
+            '  Attribute "visibility" "int transmission" [1]\n'
+            '  Polygon "P" [-2 2 0.5  2 2 0.5  2 -2 0.5  -2 -2 0.5]\n'
+            "AttributeEnd\n")
+
+
+def lit_card():
+    """An unflagged, camera-invisible, lit diffuse card across the mirror direction at z = 0.5: a mirror that shaded what its sampled ray hits would show the card."""
+    return ("AttributeBegin\n"
+            '  Attribute "visibility" "int camera" [0]\n'
+            "  Color [1 1 1]\n"
+            '  Bxdf "diffuse" "float Kd" [0.8]\n'
+            '  Polygon "P" [-2 2 0.5  2 2 0.5  2 -2 0.5  -2 -2 0.5]\n'
+            "AttributeEnd\n")
+
+
+def s_mis(name, description, samples, bxdf, params, bound, extra=""):
+    world = (bound_quad_light(handle=1, intensity=10.0, corners=MIS_QUAD) if bound else "") + extra + bxdf_plane(bxdf=bxdf, params=params)
+    return scene_text(name, description, mis_camera(samples), "", world)
+
+
+SCENES.update({
+    "dr-mis-bound.rib": lambda: s_mis("dr-mis-bound", "Direct_MisAgreement, Direct_Mis: a glossy plane (Bxdf plastic Kd 0, Ks 1, roughness 0.05) under a bound 1 x 1 quad light (intensity 10) at height 2, lightsamples 16",
+                                      16, "plastic", MIS_GLOSSY, True),
+    "dr-mis-bound-blocked.rib": lambda: s_mis("dr-mis-bound-blocked", "Direct_Mis: dr-mis-bound with a flagged plate across every direction to the quad: the exact radiance is 0",
+                                              16, "plastic", MIS_GLOSSY, True, full_plate()),
+    "dr-mis-seam.rib": lambda: s_mis("dr-mis-seam", "Direct_MisAgreement, Direct_Mis_NoEvalDirectNotice: dr-mis-bound with no light statement: the test hands the quad to the frame through the seam",
+                                     16, "plastic", MIS_GLOSSY, False),
+    "dr-mis-seam-diffuse.rib": lambda: s_mis("dr-mis-seam-diffuse", "Direct_MisAgreement: the diagnostic of the seam arm: Bxdf diffuse Kd 0.8 and no light statement (the seam supplies the 1 x 1 quad: the closed form of a centred rectangle)",
+                                             1, "diffuse", '"float Kd" [0.8]', False),
+    "dr-mis-delta.rib": lambda: s_mis("dr-mis-delta", "Direct_Mis_DeltaLobe: Bxdf dielectric ior 1.5 roughness 0 with no transmission lobe under a bound 1 x 1 quad light: a mirror of reflectance F(1, 1.5) = 0.04",
+                                      1, "dielectric", '"float ior" [1.5] "float roughness" [0.0] "color transmitColor" [0 0 0]', True),
+    "dr-mis-delta-card.rib": lambda: s_mis("dr-mis-delta-card", "Direct_Mis_DeltaLobe: dr-mis-delta with a lit, camera-invisible card across the mirror direction: the image is unchanged",
+                                           1, "dielectric", '"float ior" [1.5] "float roughness" [0.0] "color transmitColor" [0 0 0]', True, lit_card()),
+    "dr-mis-dielectric.rib": lambda: s_mis("dr-mis-dielectric", "Direct_Mis_DeltaLobe: Bxdf dielectric ior 3 roughness 0, both lobes, under a bound 1 x 1 quad light, lightsamples 16: mean pi F(1, 3) 10",
+                                           16, "dielectric", '"float ior" [3.0] "float roughness" [0.0]', True),
+})
+
+
 # Phase 5 (the cost gate, T091, and SC-010's cost runs): one scene, three headers. Complete frames for orender (the cost runs time orender itself). A perspective view of a
 # ground plane, a plastic sphere, a diffuse sphere and a half-transparent diffuse layer, lit by two classic point lights and one bound quad light; PixelSamples 4 4,
 # ShadingRate 1, a static frame (no motion, no `time` shader). The classic variant binds Surface "plastic" and Surface "matte" in the place of the two Bxdf calls. No implicit

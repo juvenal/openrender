@@ -524,3 +524,16 @@ foreach(hider reyes zbuffer raytrace)
     direct_ctest(Direct_Emissive_Radiance_${hider} test_emission_presence_holdout ARGS EmissiveRadiance ${hider})
     direct_ctest(Direct_Emissive_IgnoresLights_${hider} test_emission_presence_holdout ARGS EmissiveIgnoresLights ${hider})
 endforeach()
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Phase 8 (tasks.md T131, T132, T135): US7, MIS end to end. One executable, four sections on each of the three camera hiders (the part label direct_mis; contracts/tests.md names
+# Direct_MisAgreement, Direct_Mis_{hider}, Direct_Mis_DeltaLobe and Direct_Mis_NoEvalDirectNotice: the SC-008 row and the two single rows carry the hider suffix too, because
+# the checkpoint asks for the three hiders). Registered RED by T132 (validation.md holds the record); out of the guard at T135.
+# ---------------------------------------------------------------------------------------------------------------------------------
+direct_executable(test_mis_end_to_end SOURCES test_mis_end_to_end.cpp)
+foreach(hider reyes zbuffer raytrace)
+    direct_ctest(Direct_MisAgreement_${hider} test_mis_end_to_end TIMEOUT 900 LABELS direct_mis ARGS MisAgreement ${hider})
+    direct_ctest(Direct_Mis_${hider} test_mis_end_to_end TIMEOUT 900 LABELS direct_mis ARGS Mis ${hider})
+    direct_ctest(Direct_Mis_DeltaLobe_${hider} test_mis_end_to_end TIMEOUT 900 LABELS direct_mis ARGS DeltaLobe ${hider})
+    direct_ctest(Direct_Mis_NoEvalDirectNotice_${hider} test_mis_end_to_end LABELS direct_mis ARGS NoEvalDirectNotice ${hider})
+endforeach()

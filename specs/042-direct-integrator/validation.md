@@ -1097,3 +1097,113 @@ All 21 rows of the phase run for every mutant. "Killed" = the listed rows failed
 ### Phase 7 files
 
 New: `tests/direct/test_tree_vehicle.{h,cpp}`, `tests/direct/test_emission_presence_holdout.cpp`, 13 scenes `tests/direct/scenes/dr-vh-*.rib`. Source (T127): `src/ri/core/ray.h`, `src/ri/hiders/{treeField.h,treeField.cpp,cellShading.cpp,raytracer.cpp}`. Edited (this spec's own files): `tests/direct/CMakeLists.txt`, `specs/042-direct-integrator/tools/gen_scenes.py`, `specs/042-direct-integrator/tasks.md` (T124 to T130 ticked), this file. No file that existed before spec 042 had a test or reference edited.
+
+## Phase 8 (US7: MIS end to end; T131 to T137)
+
+CLAUDE.md followed: the worktree copy (the `## Spec-kit agent rules` section is identical in both copies; the worktree copy is the newer, neither has uncommitted changes).
+
+### T131 (2026-12-16): what was written, the tolerances and the predictions (all written BEFORE the first run)
+
+`tests/direct/test_mis_end_to_end.cpp` (one executable, four sections, each on reyes, zbuffer and raytrace: 12 ctests, label `direct_mis`); seven new generated scenes `dr-mis-{bound,bound-blocked,seam,seam-diffuse,delta,delta-card,dielectric}.rib` (`gen_scenes.py --check`: 0 problems).
+Geometry: the Phase 3 frame (orthographic, window +-0.05, receiver plane z = 1 with its normal toward the camera) under a 1 x 1 quad at z = -1, intensity 10, facing the plane (a 14 degree half angle, about 0.24 sr); the glossy plane is `Bxdf "plastic"` Kd 0, Ks 1, roughness 0.05
+(a GGX lobe about 0.1 rad wide against the quad's 0.25 rad: MIS pays); `lightsamples` is 16 in the glossy and `dielectric` scenes (so that the 2% cap of mcStats is met), 1 in the others.
+Naming: contracts/tests.md names `Direct_MisAgreement` once, SC-008 and the checkpoint ask for the three hiders, so every row of this phase carries the hider suffix (`Direct_MisAgreement_{reyes,zbuffer,raytrace}`).
+
+**Fixed rules (set now, recorded at first measurement, never moved):**
+| Row | Rule |
+|---|---|
+| `Direct_MisAgreement_*` | 30 seeds (`seedOf(i)`, `Option "sampling" "int seed"`); per frame statistic = mean of the 64 pixels' red; arms A = the bound light (`AreaLightSource`, boundarea, MIS), B = `rect` at the same quad through the seam with the evalDirect slot removed (light sampling at weight 1, one notice: the light-only estimator, a table copy named `rect_noeval`, no production switch), C = `rect` as registered (MIS). For X in {A, C} against B: d = mean_X - mean_B, sigma_d = sqrt((s_X^2 + s_B^2) / 30) with the n - 1 sample variances; pass iff \|d\| <= 4 sigma_d AND 4 sigma_d <= 2% of mean_B AND s_X^2 < s_B^2 (strictly lower variance). The variance ratio is recorded. A diagnostic first: the seam `rect` without the slot over a diffuse plane against the closed form of the centred 1 x 1 rectangle (`DR_MC_CHECK_SEEDS`: mcStats' 5 sigma / sqrt(30), the bound within 2% of the value; it separates a convention mismatch of the two kinds from an MIS defect) |
+| `Direct_Mis_*` closed forms | `DR_MC_CHECK_SEEDS` as Phase 3 used it for `BoundQuadIrradiance` and `BoundQuadShadowRule` (mcStats' k = 5, bound <= 2%); the contract's "4 sigma" is not used here for the closed-form rows: Phase 3's recorded rows are the same method and the deviation is printed in units of the bound so a reader sees both |
+| a flagged plate over every direction to the quad | the exact radiance is 0: every pixel is exactly 0 (tolerance 0) |
+| the services recorder | analytic density: the hit point on the quad's plane, in the quad, `pdf` (area) within 1e-4 of 1 / area, the converted density within 1e-4 (relative) of d^2 / (area \|wi.z\|); `sampleLight` against `evalLight` along the same direction: the converted densities within 1e-4; the BSDF's `pdf` at each BSDF-sampled direction within 1e-4 (relative) of the sample's own `pdfForward`; the weights of `mis::weights` at the recorded (p_light, p_bsdf) within 1e-4 of an independent power heuristic (a squared formula written in the test); more than 1000 light entries, 100 eval entries, 100 checked BSDF samples and 50 weights strictly between 0.02 and 0.98 (the body ran and the densities overlap) |
+| `Direct_Mis_DeltaLobe_*` | `transmitColor` 0 (one lobe): every pixel within 1e-4 (relative) of pi F I = pi 0.04 10 = 1.2566371 (a single lobe is deterministic: no lobe choice); exactly one `has a delta lobe` warning; the card scene is bit for bit the plain one; both lobes (ior 3, F = 0.25): `DR_MC_CHECK_SEEDS` against pi 0.25 10 |
+| `Direct_Mis_NoEvalDirectNotice_*` | exactly 2 `is sampled without MIS` warnings for two kinds without the slot, one naming each, 0 naming the kind with it |
+
+**Derivations.** FR-012: pi multiplies every light term, the BSDF strategy included; the delta sample's `f` is F / \|cos\|, its density the lobe pick (1 with one lobe) and the bound light's `L` is the intensity (C r^2 / \|cos_l\| for the arealight shader), so the estimate is
+pi f L \|cos\| / p = pi F I. With both lobes the pick follows the lobes' albedos, the reflected sample carries F / (pick probability) and the transmitted direction (away from the quad) finds no emitter: the mean is pi F I with a Bernoulli variance (8192 draws per frame at `lightsamples` 16: about 1.2% of the
+mean over 30 seeds: inside the 2% cap).
+Expected variance advantage (MisAgreement): the lobe subtends about 13% of the quad's solid angle, so light sampling alone puts about 13% of its samples where the BSDF is large (a coefficient of variation near 2.6 per sample, about 2% per frame at 16384 samples) while MIS takes nearly the whole lobe from the BSDF
+strategy: a variance ratio MIS / light-only of the order 0.01 to 0.1.
+
+**Predictions (the red/green record of the first run).**
+1. **`Direct_Mis_DeltaLobe_{reyes,zbuffer,raytrace}` RED.** The BSDF strategy of `directIntegrator.cpp` skips a delta sample (`OR_BSDF_DELTA` is in the `continue` mask; the comment says "not handled in this phase"), so the mirror shows nothing: the black image fails `checkRendered` (no lit pixel) and the closed form. The one-lobe notice is emitted (it is in the estimator's prologue), so the notice
+   assertion is green. **Everything else is predicted GREEN on arrival**: `Direct_MisAgreement_*` (the variance and the agreement; the diagnostic over the diffuse plane), `Direct_Mis_*` (closed forms and the recorder), `Direct_Mis_NoEvalDirectNotice_*`. A surprise is possible in: the convention of the `rect` kind against the bound light (the diagnostic separates it), the recorder's tolerances
+   (float densities against 1e-4), and the grid hiders' treatment of the seam lights.
+2. **A decision for the maintainer that the red run cannot settle: the delta-lobe notice.** The contract (`estimator-and-cells.md`) names the notice `Bxdf "<name>" has a delta lobe...`, once per Bxdf name; the integrator cannot know a Bxdf's name (`OrRenderWork` carries trees and an opaque object, the services table has no name accessor), so the code says `Integrator "direct": a Bxdf has a delta lobe; it
+   shows emitters only` once per frame. The first half of that wording also becomes untrue once the fix lands ("shows emitters only" stays true: that is what a delta lobe does). Not changed without the maintainer.
+
+**Mutations planned for T136 (predicted verdicts, written now).**
+| # | Mutant | Predicted |
+|---|---|---|
+| a | the balance heuristic `pa / (pa + pb)` in `misContract.h` | killed by the recorder's independent-formula weight check (`Direct_Mis_*`); **survives** `Direct_MisAgreement_*` and every closed form (still unbiased, weights still sum to 1, variance still lower); killed in addition by the Phase 2 `Mis_WeightsSumToOne` hand values |
+| b | the BSDF strategy dropped (`companion = false`) | killed by `Direct_MisAgreement_*` on the agreement (weights below 1 with one strategy: biased low) and by the closed forms of `Direct_Mis_*`; the variance check alone would not kill it (the light-only variance is the reference) |
+| c | `V'` dropped on the BSDF strategy (the transmittance read as 1) | killed by the flagged plate over every direction (exactly 0 expected; the BSDF strategy adds the emitter with a large weight on the glossy plane) and by `Direct_MisAgreement_*` not at all (no plate there) |
+| d | the delta weight 0 instead of 1 (T134's fix) | killed by the mirror's closed form (`Direct_Mis_DeltaLobe_*`) |
+| e | the kind dropped from the no-evalDirect notice key | killed by `Direct_Mis_NoEvalDirectNotice_*` (two kinds, one notice) |
+
+### T132 (2026-12-16): the red run (`042-p8-red-configure`, `042-p8-red-build`, `042-p8-red-run`; `-DOPENRENDER_042_RED_TESTS=ON`)
+
+One defect of my NEW file showed first (not a red result): an unused thread-local (`-Werror`), removed. Run: 12 tests, **9 green on arrival; the three `Direct_Mis_DeltaLobe_*` red, as predicted**: `DeltaLobe mirror: 0 lit pixel(s), expected 64` (and the same for the card scene, the dielectric scene and the recorder scene), `the dielectric (both lobes)
+... mean 0, expected 7.85398`, and the recorder saw 4 `sampleLight` calls and **0 `evalLight` calls** (the BSDF strategy never asked the light: the delta sample was skipped). **The record matches the prediction table**: `Direct_MisAgreement_*`, `Direct_Mis_*` and `Direct_Mis_NoEvalDirectNotice_*` green.
+Two assertions of my own test were wrong in that first run and are not red results of the code: the recorder asserted ONE `notice` call (the integrator asks once per render call and the service reports each key once per frame: 8 calls), then ONE distinct key (the default ambient light's `direct:ambient` is the second); both are now "the keys are `direct:delta-lobe` and `direct:ambient`".
+Evidence of the red run proper (after those two test fixes): 6 failed checks per DeltaLobe test, all of them the radiance (`build/042-p8-red-run3.log`).
+
+### T133 (2026-12-16): the approval pause
+
+The record matches the prediction, so by the coordinator's advance approval the pause is passed. The surprise I flagged (the 4 sigma agreement, the recorder tolerances, the seam on the grid hiders) did not occur: every green row is green with margin.
+
+### T134 (2026-12-16): the source change and the findings
+
+| File | Change and why |
+|---|---|
+| `src/ri/transport/directIntegrator.cpp` (`light()`, the BSDF strategy) | a delta sample is no longer skipped: its `f` (the lobe's F over \|cos\|, which `evaluate()` reports as 0 for a delta direction) and its `pdfForward` (the lobe pick) are kept, the weight is `mis::weights(.., deltaLobe = true).bsdf` = 1 (a delta direction is never found by light sampling), the light's `__nonspecular` scales it (a delta lobe is a specular one, FR-014), the emitter along it is asked with `evalLight` and the bound-light shadow rule `V'` applies as for any BSDF direction. Nothing else changed |
+The estimate of a one-lobe mirror is exactly pi F I (FR-012): 1.2566373 against 1.2566371, a largest relative deviation 2.18e-7 on every pixel and on all three hiders; the lit card across the mirror direction changes nothing (bit for bit): the sampled direction is traced only to find the emitter.
+
+**Measured figures of the green rows (the rules above were not moved).**
+| Row | Figures |
+|---|---|
+| `Direct_MisAgreement_{reyes,raytrace}` (zbuffer within 1% of these) | diagnostic: seam `rect` over a diffuse plane 1.84535205 against the closed form 1.84538244, sigma 6.98e-5, bound 6.37e-5 (dev 3.04e-5). A against B: mean_MIS 27.638717, mean_light 27.640307, d = -1.59e-3, sigma_d 3.376e-3, 4 sigma_d 1.350e-2 (cap 0.5528), s_MIS 3.805e-3, s_light 1.809e-2, **variance ratio 0.0442**, \|d\| / sigma_d 0.471. C against B: variance ratio **0.0204**, \|d\| / sigma_d 0.259. zbuffer: 0.0431 and 0.0209. Reyes and raytrace agree to every printed digit |
+| `Direct_Mis_*` closed forms | diffuse bound quad (2 x 2): 6.01834888 against 6.01533632, sigma 0.010956, bound 0.0100014 (dev 0.00301; zbuffer 6.018389, sigma 0.01088); flagged plate: 4.19582 against 4.18942, sigma 0.04797, bound 0.04379 (dev 0.0064; zbuffer 4.19626) |
+| a flagged plate across every direction to the quad | the largest pixel is exactly 0.000 on all three hiders; the same scene without the plate has a mean of 27.64 |
+| the services recorder (reyes; zbuffer and raytrace equal) | 64 `sampleLight` and 64 `evalLight` calls (raytrace 80), 16384 light entries and 14470 eval entries checked, worst analytic density deviation 0, worst `sampleLight` against `evalLight` deviation 0, worst weight deviation 9.4e-8 over 30854 weights of which 25887 lie strictly between 0.02 and 0.98, 16384 BSDF samples (16344 checked against the table's own `pdf`), worst deviation 0 |
+| `Direct_Mis_NoEvalDirectNotice_*` | 2 notices, one naming each kind, none for the kind with the slot |
+| `Direct_Mis_DeltaLobe_*`, the mirror and the card | above; one `has a delta lobe` warning |
+
+**FINDING for the maintainer (a stop condition of the brief: a statistical rule that cannot be met).** The both-lobes row (`dr-mis-dielectric`, ior 3, F = 0.25) was written with `DR_MC_CHECK_SEEDS` (mcStats' 5 sigma / sqrt(30)). Its measured figures: mean 7.85398149 against pi F I = 7.85398163 (a relative deviation 1.8e-8), **sigma 1.9e-9 (reyes), 0 (zbuffer), 3.6e-9 (raytrace)**: the lobe choice is a stratified
+draw (spec 039), the 256 draws of a pixel hold the two lobes in their exact proportions and the 30 frame means differ only by float rounding, so the bound 5 sigma / sqrt(30) (1.7e-9 or 0) is below the rounding of any float sum and the row FAILS by 1.4e-7 absolute on all three hiders although the estimator is correct to 2e-8. Replacing the rule by a relative limit (the 1e-4 of the one-lobe row) after
+this measurement is a loosening of a statistical rule, which the brief forbids without approval; **I did not do it.** The three `Direct_Mis_DeltaLobe_*` ctests therefore stay behind the red guard at the checkpoint (executable and the other nine tests are out of it), and the row is the maintainer's decision: (1) accept the per-seed relative limit 1e-4 (measured 1.8e-8), (2) drop the row (the one-lobe mirror covers the delta weight; the both-lobe row adds the pick weighting), or (3) another instrument.
+
+**Other findings.** (i) The delta-lobe notice is once per frame, not once per Bxdf name as `estimator-and-cells.md` words it (`OrRenderWork` carries no Bxdf name): unchanged, the maintainer's call. (ii) The services table has no ray function, so "no secondary ray beyond the probes" is shown by the lit card across the mirror direction (unchanged image) and the recorder's counts (visibility calls <= sampleLight + evalLight calls), not by a ray counter. (iii) `kDirectMisProbeSite` (0xFF52) is named by `sampling.h` and the site test only: no source draws at it (the `V'` probe goes through the visibility service); for converge and Phase 9's site check. (iv) The stratified lobe pick above means a Bernoulli estimate of a delta lobe has no noise in this tree at these sample counts.
+
+### T135 (2026-12-16): the guard, the build and the suites
+
+`OPENRENDER_042_RED_TESTS=OFF` (configure `042-p8-off-configure`; the cache says OFF, `OPENRENDER_042_COST_TESTS` OFF), build `042-p8-build` clean (no warning of ours). The executable and nine tests of the phase are out of the guard; **the three DeltaLobe ctests are still `RED`** (the finding above), so T135 is not ticked.
+`-L '^direct_mis$'`: 38 of 38. `-L '^direct$'`: **274 of 274** (Phase 7's 265 + the nine). `-L '^light_service$'`: 201 of 201. `-L architecture`: 51 of 51.
+
+### T136 (2026-12-16): the mutations (scratch harness `scratchpad/mutate_p8.py` outside the repo; each build `cpujob 042-p8-mut-<name>-build`; the file restored and touched after each; `git diff --quiet -- src` clean after each; one clean rebuild at the end)
+
+The rows run per mutant: `^Direct_Mis(Agreement|_)` (the 12 tests; the DeltaLobe tests fail at the baseline only on the dielectric row, which is the finding above), plus `^Mis_` for (a).
+| # | Mutant | Rows that failed | Verdict against the prediction |
+|---|---|---|---|
+| a | balance heuristic `pa / (pa + pb)` (`misContract.h`) | `Direct_Mis_{reyes,zbuffer,raytrace}` (the recorder: 30849 of 30854 weights off the independent formula, worst 0.15) and `Mis_WeightsSumToOne` (hand values) | killed, **and `Direct_MisAgreement_*` SURVIVES it, as predicted** (ratio 0.0476, \|d\| / sigma_d 0.23: still unbiased, still lower variance); the recorder row is what kills it |
+| b | BSDF strategy dropped (`if (!companion) continue;` made unconditional) | `Direct_MisAgreement_*` (both arms: d = -19.1 against a 4 sigma_d of 0.0135, **the variance ratio stays 0.04, as predicted: the variance check alone does not kill it**), `Direct_Mis_*` (the two closed forms: 6.37 against 6.02; the recorder: no `evalLight` call) | killed |
+| c | `V'` dropped on the BSDF strategy (transmittance read as 1) | `Direct_Mis_*`: the flagged plate across the quad (largest pixel 19.1 instead of 0) **and the flagged-plate soft shadow (4.337 against 4.189, 3.5%: more than I estimated, because the glossy-free diffuse lobe still gives the BSDF strategy a quarter of the weight)** | killed; `Direct_MisAgreement_*` survives it (no plate there), as predicted |
+| d | delta weight 0 for the BSDF strategy | `Direct_Mis_DeltaLobe_*`: the mirror shows nothing (0 lit pixels) and the dielectric row | killed |
+| e | the kind dropped from the `no-evaldirect` notice key | `Direct_Mis_NoEvalDirectNotice_*` (1 notice instead of 2) | killed |
+Nothing was tightened or loosened. Survivors, plainly: `Direct_MisAgreement_*` survives (a) and (c) (by construction: it compares the estimators' means and variances, which those two defects leave inside the bound).
+
+### T137 (2026-12-16): oracle and architecture
+
+`042-p8-oracle` (`oracle.py --check base --case A --jobs 2`, resume file deleted first, after the T134 change and the clean rebuild): **1144 renders (1144 scenes), 0 differing** (the new scenes are `direct` scenes, not in the oracle's corpus). `042-p8-architecture`: `-L architecture` 51 of 51.
+
+### Phase 8 files
+
+New: `tests/direct/test_mis_end_to_end.cpp`, seven scenes `tests/direct/scenes/dr-mis-*.rib`. Source (T134): `src/ri/transport/directIntegrator.cpp` (the delta branch of the BSDF strategy). Edited (this spec's own files): `tests/direct/CMakeLists.txt` (the Phase 8 block), `specs/042-direct-integrator/tools/gen_scenes.py`, `specs/042-direct-integrator/{validation.md,tasks.md}`. T135 ticked after the maintainer's decision (below).
+
+### T134 and T135 addendum (2026-12-16): the maintainer's decision on the both-lobes row, and T135
+
+**A post-measurement rule change, approved by the maintainer on 2026-12-16** (relayed by the coordinator). The both-lobes row of `Direct_Mis_DeltaLobe_*` (`dr-mis-dielectric`) no longer uses `DR_MC_CHECK_SEEDS` (mcStats' 5 sigma / sqrt(30)); each of the 30 seeds' frame means must be within a relative **1e-4** of pi F I = 7.853982, the one-lobe mirror row's limit (`kDeltaRelTolerance`). Reason: the lobe pick is a stratified draw (spec 039), so the 30 frame means differ by float rounding only and sigma is at the rounding level (0 to 3.6e-9): 5 sigma / sqrt(30) is degenerate (a bound of 1.7e-9 or 0 against a float-rounding deviation of 1.4e-7). The estimator was correct to the measured **1.8e-8 relative** before the change; under the new rule the largest per-seed relative deviation is 1.77e-8 (zbuffer), 1.87e-8 (reyes), 1.96e-8 (raytrace), a margin of about 5000 below the limit. No other rule moved.
+
+**Mutant (d) under the new rule** (delta weight 0 for the BSDF strategy, `042-p8-mut-d2-deltaweight0-*`): the three `Direct_Mis_DeltaLobe_*` fail, the both-lobes row with a largest relative deviation of **1.000** (the frame mean is 0) against the limit 1e-4, as well as the one-lobe mirror row (0 lit pixels). Killed; the source restored, `git diff --quiet -- src` clean, a clean rebuild after.
+
+**T135 done.** `OPENRENDER_042_RED_TESTS=OFF` (configure `042-p8-t135-configure`), `RED` removed from the DeltaLobe line, build `042-p8-build` clean. `-L '^direct_mis$'` 41 of 41; `-L '^direct$'` **277 of 277**; `-L '^light_service$'` 201 of 201; `-L architecture` 51 of 51. The oracle of T137 (1144, 0 differing) ran on the same `src` (no source change since); the test edit does not touch the renderer.
