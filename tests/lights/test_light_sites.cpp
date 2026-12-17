@@ -157,10 +157,10 @@ namespace {
                 const uint16_t depth = 2;
                 // selection: keyed by the point, the sample count and the depth, with no light
                 const sp::SubstreamKey sel = sp::substream(p, 0, sp::kLightSelectSite, 0, depth, n);
-                LT_CHECK_BITS(lk::selectDraw(b, p, j, n, depth), sp::get1D(b, sel, 0, j));
+                LT_CHECK_BITS(lk::selectDraw(b, p, j, n, depth), sp::drawAt1D(b, sel, 0, j));
                 // position or direction on the light: the light is in the key
                 const sp::SubstreamKey dir = sp::substream(p, lightA, sp::kLightDirectSite, 0, depth, n);
-                const sp::Sample2D want = sp::get2D(b, dir, 0, j);
+                const sp::Sample2D want = sp::drawAt2D(b, dir, 0, j);
                 const sp::Sample2D got = lk::lightDraw(b, p, lightA, j, n, depth);
                 LT_CHECK_BITS(got.u, want.u);
                 LT_CHECK_BITS(got.v, want.v);
