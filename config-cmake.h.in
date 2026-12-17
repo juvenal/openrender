@@ -2,6 +2,7 @@
 #cmakedefine HAVE_DL
 #cmakedefine HAVE_M
 #cmakedefine HAVE_PTHREAD
+#cmakedefine HAVE_ZLIB
 
 #cmakedefine HAVE_MALLOC_H 1
 #cmakedefine HAVE_STDINT_H
