@@ -1,0 +1,27 @@
+name: macOS libraries
+description: Restore the vcpkg libraries of this runner's architecture, or build and save them.
+
+runs:
+  using: composite
+  steps:
+    # LLVM and the image libraries, at the version the shader references were made with. They are
+    # saved as soon as they are built, so a later failure does not lose them.
+    - name: Restore the macOS libraries
+      id: vcpkg
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'CMake/vcpkg-triplets/*.cmake') }}
+
+    - name: Set up the macOS libraries
+      shell: bash
+      env:
+        CACHED: ${{ steps.vcpkg.outputs.cache-hit }}
+      run: bash scripts/ci/setup-vcpkg.sh
+
+    - name: Save the macOS libraries
+      if: steps.vcpkg.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: ${{ steps.vcpkg.outputs.cache-primary-key }}
