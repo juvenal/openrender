@@ -112,23 +112,23 @@ the target stopped compiling first, CMake leaves them behind).
 
 **Build options:** an allowlisted include inside an `#if` that a configuration leaves off is reported as `NOTBUILT` there, not `STALE`. Link entries have no such rule (`nm` can't tell an inactive block from deleted code): a link entry whose reference exists only under a build option needs a platform tag, or that option on in every configuration that runs the check. None is known today.
 
-**Known limitation:** CI runs the check only where `ctest` runs, i.e. in
-`.github/workflows/release.yml`, which runs on version-tag pushes, not on every push or pull
-request. Run `ctest -L architecture` locally before review.
+**In CI:** the master gate (`.github/workflows/gate-master.yml`) runs the gate selection, which
+includes `-L architecture`, on every pull request into master and every push to it (since
+`1c2acdf6`, 2026-12-11), on macOS and Linux. Still run `ctest -L architecture` locally before review.
 
 ## Open
 
 ### DB-011 — Hiders read renderer-core state (`CRenderer`)
 
 - **Rules**: the renderer-core rule (no domain may depend on the renderer core).
-- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36))
+- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36)); what remains: 063 ([#344](https://github.com/juvenal/openrender/issues/344)), then 064 ([#345](https://github.com/juvenal/openrender/issues/345)), which resolves it
 - **Evidence**:
   - Files under `src/ri/hiders/` make 489 `CRenderer::` references (the archcheck metric on the merged tree of specs 030, 031 and 032,
     `metrics-baseline.txt`; a raw grep counts 573): frame and
     sampling parameters (`clipMax`, `bucketWidth`, `pixelXsamples`, `xSampleOffset`, …),
     `flags`, `hiderFlags`, `raytracingFlags`.
   - 7 files include `src/ri/render/renderer.h` (9 before spec 032).
-- **Size**: 143 edges per platform and 143 DB-011 lines after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
+- **Size**: 142 edges per platform and 142 DB-011 lines after spec 054 (7 include, 135 link: the `CRenderer::inFrustrum` edge is gone); 143 after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
   (7 include, 151 link) and 161 after spec 030 alone (9 include, 152 link); 164 after spec 029 (9 include, 155 link). After spec 028 it was 166 edges (9 include, 157 link) and 168 lines, because the thread-local
   `CRenderer::activeContext`, referenced through Clang's TLS wrapper (`_ZTW…`) on macOS and directly
   by GCC on Linux, had its 2 edges listed once per platform; before spec 028, 173 edges (9 include,

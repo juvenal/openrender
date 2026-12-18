@@ -1,4 +1,6 @@
 %{
+#include "common/ribString.h"
+
 // Saves information about a rib file
 typedef struct TRibFile {
 	int				ribLineno;
@@ -9,6 +11,12 @@ typedef struct TRibFile {
 
 static	TRibFile	*ribStack	=	NULL;
 
+// A string may span lines (a backslash and a newline, RISpec 3.2): count them for the error messages
+static inline void ribCountLines(const char *text,int &lineno) {
+	for (; *text != '\0'; text++)
+		if (*text == '\n')	lineno++;
+}
+
 // Tell flex how to define yylex for pure parser
 #undef YY_DECL
 #define YY_DECL int yylex( YYSTYPE *yylval )
@@ -17,7 +25,7 @@ static	TRibFile	*ribStack	=	NULL;
 
 // Overwrite the YYinput so that it uses libz
 #undef YY_INPUT
-#define YY_INPUT(buf, retval, maxlen)	if ( (retval = gzread(ribin,buf,maxlen)) < 0) 			\
+#define YY_INPUT(buf, retval, maxlen)	if ( (retval = gzread((gzFile)ribin,buf,maxlen)) < 0) 			\
 											YY_FATAL_ERROR( "input in flex scanner failed" );
 
 #endif
@@ -158,7 +166,7 @@ ElseIf												return RIB_ELSEIF;
 Else												return RIB_ELSE;
 
 
-ReadArchive[ \t]*\"[^\"]*\"							{
+ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
 														char			fileName[256];
 														char			*start	=	strchr(ribtext,'\"');
 														char			location[OS_MAX_PATH_LENGTH];
@@ -169,6 +177,8 @@ ReadArchive[ \t]*\"[^\"]*\"							{
 														strcpy(fileName,start+1);
 
 														fileName[strlen(fileName)-1]	=	'\0';
+																					ribDecodeString(fileName);
+																					ribCountLines(ribtext,ribLineno);
 
 														options		=	renderMan ? renderMan->getOptions() : NULL;
 
@@ -219,7 +229,7 @@ version												return RIB_VERSION;
 \[													return RIB_ARRAY_BEGIN;
 \]													return RIB_ARRAY_END;
 
-\"[^\"]*\"											{   yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; return RIB_TEXT;}
+\"([^\"\\]|\\(.|\n))*\"								{   ribCountLines(ribtext,ribLineno); yylval->string	=	rstrdup(ribtext+1,globalArena);	yylval->string[strlen(yylval->string)-1] = '\0'; ribDecodeString(yylval->string); return RIB_TEXT;}
 [+-]?([0-9]+|([0-9]*(\.[0-9]+)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 [+-]?([0-9]+|([0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 
@@ -234,7 +244,7 @@ version												return RIB_VERSION;
 															TRibFile	*nextFile	=	ribStack->next;
 															rib_delete_buffer( YY_CURRENT_BUFFER );
 #ifdef HAVE_ZLIB
-															gzclose(ribin);
+															gzclose((gzFile)ribin);
 #else
 															fclose(ribin);
 #endif
@@ -254,7 +264,7 @@ version												return RIB_VERSION;
 															rib_delete_buffer( YY_CURRENT_BUFFER );
 															
 #ifdef HAVE_ZLIB
-															gzclose(ribin);
+															gzclose((gzFile)ribin);
 #else
 															fclose(ribin);
 #endif

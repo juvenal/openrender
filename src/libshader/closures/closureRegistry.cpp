@@ -20,6 +20,7 @@
 #include "closureRegistry.h"
 
 #include <atomic>
+#include <cstddef>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -264,5 +265,33 @@ namespace openrender::shading {
     }
 
     uint64_t closureRegistryLockCount() { return registry().lockCount.load(std::memory_order_relaxed); }
+
+    namespace {
+        using BK = ClosureBlendKind;
+        // The blend fields of the built-ins (research R9); transparent and holdout have no block
+        const ClosureBlendField kBlendDiffuse[] = {{offsetof(ClosureDiffuseBlock, N), 12, BK::Normal}};
+        const ClosureBlendField kBlendOrenNayar[] = {{offsetof(ClosureOrenNayarBlock, N), 12, BK::Normal}, {offsetof(ClosureOrenNayarBlock, sigma), 4, BK::Lerp}};
+        const ClosureBlendField kBlendMicrofacet[] = {{offsetof(ClosureMicrofacetBlock, distribution), sizeof(const char *), BK::Pick},
+                                                      {offsetof(ClosureMicrofacetBlock, N), 12, BK::Normal},
+                                                      {offsetof(ClosureMicrofacetBlock, alpha), 4, BK::Lerp},
+                                                      {offsetof(ClosureMicrofacetBlock, eta), 4, BK::Pick},
+                                                      {offsetof(ClosureMicrofacetBlock, refract), 4, BK::Pick}};
+        const ClosureBlendField kBlendReflection[] = {{offsetof(ClosureReflectionBlock, N), 12, BK::Normal}, {offsetof(ClosureReflectionBlock, eta), 4, BK::Pick}};
+        const ClosureBlendField kBlendRefraction[] = {{offsetof(ClosureRefractionBlock, N), 12, BK::Normal}, {offsetof(ClosureRefractionBlock, eta), 4, BK::Pick}};
+        const ClosureBlendField kBlendEdf[] = {{offsetof(ClosureUniformEdfBlock, emittance), 12, BK::Lerp}};
+
+        const ClosureBlendDescriptor kBlendDescriptors[kNumClosureBuiltins] = {
+            {kBlendDiffuse, 1, sizeof(ClosureDiffuseBlock)},
+            {kBlendOrenNayar, 2, sizeof(ClosureOrenNayarBlock)},
+            {kBlendMicrofacet, 5, sizeof(ClosureMicrofacetBlock)},
+            {kBlendReflection, 2, sizeof(ClosureReflectionBlock)},
+            {kBlendRefraction, 2, sizeof(ClosureRefractionBlock)},
+            {nullptr, 0, 0},
+            {nullptr, 0, 0},
+            {kBlendEdf, 1, sizeof(ClosureUniformEdfBlock)},
+        };
+    } // namespace
+
+    const ClosureBlendDescriptor *closureBlendDescriptor(int32_t id) { return id >= 0 && id < kNumClosureBuiltins ? &kBlendDescriptors[id] : nullptr; }
 
 } // namespace openrender::shading

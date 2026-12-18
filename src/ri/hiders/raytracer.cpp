@@ -236,7 +236,8 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
 
     for (int i = 0; i < nr; i++, Ci += 3, Oi += 3) {
         CPrimaryRay *cRay = (CPrimaryRay *)r[i];
-        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0;
+        // A cell hit whose cell is a full holdout (Bxdf, `direct`, M7) is a matte hit like the attribute's: CCellShader::shadeHits says so on the ray
+        const bool isMatteHit = (cRay->object->attributes->flags & ATTRIBUTES_FLAGS_MATTE) != 0 || cRay->matteCell;
 
         for (int es = 0; es < numExtraCompChannels; es++) {
             const int sampleOffset = compChannelOrder[es * 4];
@@ -758,16 +759,14 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {
                 for (pixelX = pl; pixelX <= pr; pixelX++) {
-                    int px = (int)floor((pixelX + 0.5f - x) * CRenderer::pixelXsamples + halfFilterWidth);
-                    int py = (int)floor((pixelY + 0.5f - y) * CRenderer::pixelYsamples + halfFilterHeight);
-                    if (px < 0)
-                        px = 0;
-                    else if (px >= filterWidth)
-                        px = filterWidth - 1;
-                    if (py < 0)
-                        py = 0;
-                    else if (py >= filterHeight)
-                        py = filterHeight - 1;
+                    const int px = (int)floor((pixelX + 0.5f - x) * CRenderer::pixelXsamples + halfFilterWidth);
+                    const int py = (int)floor((pixelY + 0.5f - y) * CRenderer::pixelYsamples + halfFilterHeight);
+
+                    // A pixel whose centre lies outside the kernel window gets no weight from this sample, as
+                    // no subsample of the reyes rasterizer outside the window reaches it (GitHub #383); the
+                    // edge cell's weight is not a stand-in for it
+                    if (px < 0 || px >= filterWidth || py < 0 || py >= filterHeight)
+                        continue;
                     const float contribution = CPixelFilterAccumulator::precomputedWeight(px, py, filterWidth);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
@@ -781,9 +780,16 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             }
         }
         else {
+            const float halfFilterWidth = filterWidth * 0.5f;
+            const float halfFilterHeight = filterHeight * 0.5f;
             float cx, cy;
             for (cy = pt + 0.5f - y, pixelY = pt; pixelY <= pb; pixelY++, cy++) {
                 for (cx = pl + 0.5f - x, pixelX = pl; pixelX <= pr; pixelX++, cx++) {
+                    // Same window as the precomputed kernel's: the filter function itself is not bounded by its
+                    // width (the gaussian is not), and reyes only evaluates it at the window's subsamples (GitHub #383)
+                    if (fabsf(cx) * CRenderer::pixelXsamples > halfFilterWidth || fabsf(cy) * CRenderer::pixelYsamples > halfFilterHeight)
+                        continue;
+
                     const float contribution = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
@@ -805,7 +811,10 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
 // The registration table of this hider (spec 030, contracts/hider-registration.md "Built-in registrations")
 namespace {
 
-    const OrCapability kRaytraceProvides[] = {{OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION}, {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION}};
+    // Spec 042 (T076, FR-003): the raytrace hider answers light-sampling (its contexts own the light service, 041), ray-occlusion (its tracer answers ITracer::occluded) and surface-closures
+    // (a Bxdf's trees reach the integrator through the deferred capture and the frame consumer), the three capabilities the direct integrator requires
+    const OrCapability kRaytraceProvides[] = {{OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION},   {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION}, {OR_CAP_LIGHT_SAMPLING, OR_CAP_VERSION},
+                                              {OR_CAP_RAY_OCCLUSION, OR_CAP_VERSION},    {OR_CAP_SURFACE_CLOSURES, OR_CAP_VERSION}};
 
     // The frame's cell shader (spec 054): thread 0, in the single-threaded frame setup, creates it; the other threads take a reference. Held weakly
     // here so that the frame's hiders own it and it goes with the last of them, before the surfaces it holds references to
@@ -839,7 +848,7 @@ namespace {
         nullptr,
         0,
         kRaytraceProvides,
-        2,
+        5,
         OR_HIDER_DISPATCH_BUCKETS,
         nullptr,
         raytraceCreate,

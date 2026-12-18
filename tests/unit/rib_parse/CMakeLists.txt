@@ -108,3 +108,43 @@ add_test(NAME ObjectBlockAttributes_CApi COMMAND test_object_block_attributes ca
 add_test(NAME ObjectBlockAttributes_Rib COMMAND test_object_block_attributes rib)
 set_tests_properties(ObjectBlockAttributes_CApi ObjectBlockAttributes_Rib PROPERTIES TIMEOUT 60
     LABELS "rib_parse;unit;object_block_attributes" ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+
+# GitHub #368: gzip RIB in and out (HAVE_ZLIB was never defined, so a gzipped RIB parsed as raw bytes and the writer
+# never compressed). Each test compares the gzip form of a scene with its plain form.
+add_executable(test_gzip_rib test_gzip_rib.cpp)
+target_compile_features(test_gzip_rib PRIVATE cxx_std_20)
+target_include_directories(test_gzip_rib PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_gzip_rib PRIVATE ribRender openrendercommon ZLIB::ZLIB)
+foreach(mode parse archive write)
+    add_test(NAME GzipRib_${mode} COMMAND test_gzip_rib ${mode})
+    set_tests_properties(GzipRib_${mode} PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit"
+        ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+endforeach()
+add_test(NAME GzipRib_OrenderRender
+    COMMAND ${CMAKE_COMMAND}
+        -DORENDER=$<TARGET_FILE:orender> -DCOMPRESS=$<TARGET_FILE:test_gzip_rib>
+        -DDISPLAYS=$<TARGET_FILE_DIR:file> -DSHADERS=${OPENRENDER_TEST_SHADERPATH} -DORENDERHOME=${CMAKE_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/gzip_rib_render
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_orender_gzip.cmake)
+set_tests_properties(GzipRib_OrenderRender PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #369: a RIB syntax error goes through the error handler as an error (RISpec 3.2 Appendix C.2.2, RIE_SYNTAX): it reaches
+# stderr, sets RiLastError so orender exits 255, and the frame is still rendered (the default handler continues).
+add_test(NAME RibParse_SyntaxErrorExit
+    COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DDISPLAYS=$<TARGET_FILE_DIR:file>
+            -DSHADERS=${OPENRENDER_TEST_SHADERPATH} -DORENDERHOME=${CMAKE_SOURCE_DIR}
+            -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/syntax_error_exit
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_syntax_error_exit.cmake)
+set_tests_properties(RibParse_SyntaxErrorExit PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")
+
+# GitHub #370: RIB strings have escape sequences (RISpec 3.2, RIB binding, Strings): the reader decodes them, the writer
+# escapes them, and a string written by the writer reads back as the same bytes.
+add_executable(test_rib_string_escapes test_rib_string_escapes.cpp)
+target_compile_features(test_rib_string_escapes PRIVATE cxx_std_20)
+target_include_directories(test_rib_string_escapes PRIVATE ${SAMPLING_OPTION_INCLUDES})
+target_link_libraries(test_rib_string_escapes PRIVATE ribRender openrendercommon)
+foreach(mode parse write lineno roundtrip)
+    add_test(NAME RibStringEscapes_${mode} COMMAND test_rib_string_escapes ${mode})
+    set_tests_properties(RibStringEscapes_${mode} PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit"
+        ENVIRONMENT "${SAMPLING_OPTION_ENV}")
+endforeach()

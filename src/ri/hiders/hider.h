@@ -21,11 +21,14 @@
 #define HIDER_H
 
 #include <functional>
+#include <vector>
 
 #include "libshader/lights/lightService.h"       // CLightService (Shading; Hiders -> Shading is allowed): one per hider, installed on its context (spec 041)
 #include "libshader/shading/rendererServices.h" // kRendererServicesVersion
 #include "libshader/shading/situation.h"        // BatchOrigin (Hiders -> Shading is allowed)
 #include "libshader/shading/tracer.h"           // ITracer
+#include "transport/integratorAbi.h" // OrIntegratorTable (Transport; Hiders -> Transport is allowed, hiderAbi.h includes it already)
+#include "transport/renderDispatch.h"  // integratorCanRender (Transport)
 #include "shading.h"                              // CShadingContext (Shading; Hiders -> Shading is allowed)
 #include "rayContext.h"                           // IRayContext (Geometry; Hiders -> Geometry is allowed)
 
@@ -34,6 +37,8 @@ static_assert(openrender::shading::kRendererServicesVersion.major == 2, "CHider 
 class CObject;
 class CCellShader;
 class CCellDicer;
+class CTreeField;
+class ITransportCalls;
 
 // A full grid shading as it happened (spec 054, data-model.md section 7): what the shared grid-shading function reports to the test seam
 struct CGridShadeReport {
@@ -47,6 +52,8 @@ struct CGridShadeReport {
 
 // Installs the observer every full grid shading calls (nullptr uninstalls). For test programs only: null in production
 void setGridShadeObserver(void (*observer)(const CGridShadeReport &));
+
+struct SResolveItem; // visibilitySamples.h
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -70,6 +77,9 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
 
         // Inline: no link symbol (Geometry calls it)
         CShadingContext &shadingContext() { return context; }
+        // The direct lighting's scratch arena (null until first asked for; memoryNewPageExact the first page, rewind it with rewindDirectScratch(), freed with the hider)
+        CMemPage *&directScratchPage() { return directScratch; }
+        CMemPage *&rewoundDirectScratch(int firstPageBytes);
         const CShadingContext &shadingContext() const { return context; }
 
         // IRayContext (geometry/rayContext.h, spec 031): what Geometry's ray side asks of this render thread. shade() and displace()
@@ -103,6 +113,34 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         openrender::shading::AreaLightInfo areaLight(CShadingContext &ctx, const CShaderGroupRefTarget *light) override;
         void sampleEmitters(CShadingContext &ctx, const CShaderGroupRefTarget *light, int m, const float *u1, const float *u2, const float *time, float **out,
                             float *pdfA) override;
+        // Spec 042 (services 2.10.0): the nearest point of the light's emitters along each ray, through the frame's registry (areaLights.cpp)
+        int intersectEmitters(CShadingContext &ctx, const CShaderGroupRefTarget *light, int n, const float *origin, const float *dir, const float *time, OrLightPoint *points,
+                              float *t) override;
+
+        // The frame's integrator, as the core installs it (spec 042, FR-051; the pattern of attachCellShader: three pointers, no CRenderer:: read, R12). A hider whose integrator has
+        // a `render` slot hands its visibility samples to it (Phase 3 on); a frame whose table has none (classic) leaves the hider as it was. The core detaches at the end of the frame.
+        // `calls` (spec 042, Phase 3) is how the hider hands a batch to the integrator: the core's implementation of the transport services over this hider's context (transportCalls.h)
+        void attachTransport(const OrIntegratorTable *table, OrIntegratorInstance *instance, const OrIntegratorFrame *frame, ITransportCalls *calls = nullptr) {
+            integratorTable = table;
+            integratorInstance = instance;
+            integratorFrame = frame;
+            transportCalls = calls;
+        }
+        // True when the frame's integrator takes visibility samples: the table's structSize covers its `render` slot and the slot is set (a 2.0.0 table and `classic` take the classic path
+        // for every object). Decided by the table's own shape, never by its name, so a registered integrator that copies the direct table is rendered through as the direct one is.
+        bool integratorRenders() const { return integratorTable != nullptr && integratorCanRender(integratorTable); }
+        const OrIntegratorTable *transportTable() const { return integratorTable; }
+        OrIntegratorInstance *transportInstance() const { return integratorInstance; }
+        const OrIntegratorFrame *transportFrame() const { return integratorFrame; }
+
+        // Spec 042 (Phase 9, M7): shade `numHits` camera hits of `object` one by one (the raytrace hider's per-hit camera shading, `camerahits` `hits`, and its cell fallback hits) and, under an
+        // integrator that renders, mark each hit whose closure tree is a full holdout (CRay::matteCell, which CPrimaryBundle::postShade composites as a Matte hit). Classic frames: exactly
+        // object->shade(*this, numHits, rays) and no write to a ray.
+        void shadeCameraHits(CSurface *object, int numHits, CRay **rays);
+
+        // Spec 042 (D20): light the deferred visibility samples of a bucket through the frame's integrator (visibilitySamples.cpp). Called by a rasterizer's rasterEnd only, once the bucket's
+        // samples are drawn and before they are composited; (bucketX, bucketY) take part in the batch keys
+        void resolveVisibilitySamples(std::vector<SResolveItem> &items, int bucketX, int bucketY);
 
     protected:
         // The body of traceRay() with no depth rule: the camera's depth probe, the photon bounce and the continuation of a bundle's own rays
@@ -147,6 +185,39 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // The raytrace hider's cell shading of camera hits (spec 054, contracts/cell-shading.md section 3): null for every other hider and bundle
         CRayBundle *cellBundle = nullptr;
         CCellShader *cellShader = nullptr;
+
+        // The frame's integrator (spec 042, FR-051): set by attachTransport(), read by the hider that runs a `render` slot (Phase 3 on)
+        const OrIntegratorTable *integratorTable = nullptr;
+        OrIntegratorInstance *integratorInstance = nullptr;
+        const OrIntegratorFrame *integratorFrame = nullptr;
+        ITransportCalls *transportCalls = nullptr;
+        // The scratch of the lighting of deferred samples and cell hits (spec 042, converge: one page chain for the hider's life, rewound at every chunk; a page of the zone's
+        // megabyte per chunk was thousands of allocations a frame)
+        CMemPage *directScratch = nullptr;
+
+        // The deferred capture (spec 042, T073, data-model.md section 9): while a DeferredCapture guard is open and the frame's integrator renders, shadeSurface() installs the
+        // capture consumer on this hider's own context for the call: a Bxdf batch's trees, P, Ng, I and folded Oi go to `captureField` at time key `captureKey`, with Ci = 0 and
+        // Oi = Os * presence. The guard restores the previous target; a Surface batch is never delivered to a consumer, so a Surface is not captured.
+        CTreeField *captureField = nullptr;
+        int captureKey = 0;
+        class DeferredCapture {
+            public:
+                DeferredCapture(CHider &hider, CTreeField *field, int key) : hider_(hider), field_(hider.captureField), key_(hider.captureKey) {
+                    hider.captureField = field;
+                    hider.captureKey = key;
+                }
+                ~DeferredCapture() {
+                    hider_.captureField = field_;
+                    hider_.captureKey = key_;
+                }
+                DeferredCapture(const DeferredCapture &) = delete;
+                DeferredCapture &operator=(const DeferredCapture &) = delete;
+
+            private:
+                CHider &hider_;
+                CTreeField *field_;
+                int key_;
+        };
 
         CShadingContext context; // declared first: built before, destroyed after, the rest of the hider
         openrender::shading::CLightService lightService{context}; // after the context: built with a reference to it, destroyed before it (spec 041)

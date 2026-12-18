@@ -1,0 +1,27 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #364: a matte point drawn over a blue point that is farther at the probed pixel (the point rasterizer's copy of zbuffer-matte-quad-blue; the blue primitive's second point makes its nearest z the smaller).
+# The zbuffer hider draws objects in order of their nearest z (CPqueue), not in RIB order, so a tilted or multi-point primitive whose
+# nearest z is smaller than the other's is drawn first even where it is farther at the probed pixel (4, 4).
+version 3.03
+Hider "zbuffer" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Quantize "rgba" 0 0 0 0
+Display "zbuffer-matte-points-blue.tif" "file" "rgba"
+Format 8 8 1
+Projection "perspective" "fov" 30
+Translate 0 0 5
+WorldBegin
+  Surface "constant"
+  AttributeBegin
+    Color [0 0 1]
+    Matte 0
+    Points "P" [0 0 3  0.9 0 -3] "width" [1.5 0.05]
+  AttributeEnd
+  AttributeBegin
+    Color [0.5 0.5 0.5]
+    Matte 1
+    Points "P" [0 0 0] "width" [1.5]
+  AttributeEnd
+WorldEnd

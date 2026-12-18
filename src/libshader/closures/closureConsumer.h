@@ -46,12 +46,22 @@ namespace openrender::shading {
             BatchShape shape;
             ClosureMode mode;                           // the effective mode (Both or Closures); Color never reaches here
             bool fromBxdf;                              // the trees came from a Bxdf binding (Phase 4)
+            // Spec 042 (FR-050, contracts/consumer-and-scope.md section 1): the batch's opacity (VARIABLE_OS, stride 3) and the consumer's output, which deliverClosures
+            // allocates only when the consumer asks (IClosureConsumer::wantsOutput()) and copies into VARIABLE_CI/VARIABLE_OI after consume returns. Null for a consumer that
+            // does not ask, which then changes nothing.
+            const float *Os = nullptr;
+            float *Ci = nullptr, *Oi = nullptr;
     };
 
     class IClosureConsumer {
         public:
             virtual ~IClosureConsumer() = default;
             virtual void consume(CShadingContext &context, const ClosureBatch &batch) = 0;
+            // Spec 042: true when the consumer writes ClosureBatch::Ci and Oi (the direct integrator's). The default is false: every 035 consumer is as it was.
+            virtual bool wantsOutput() const { return false; }
+            // Spec 042 (FR-021, contracts/estimator-and-cells.md section 3): true when the consumer keeps this batch for lighting later (a hider's deferred capture): shade() then
+            // runs no atmosphere shader for it, the hider runs it on the lit result it stages (SamplePointScope::runAtmosphere). Asked with the batch's globals before delivery.
+            virtual bool defersAtmosphere(const ShaderGlobals &) const { return false; }
     };
 
 } // namespace openrender::shading

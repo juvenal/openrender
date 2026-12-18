@@ -22,14 +22,20 @@
 #include <cmath>
 #include <cstring>
 
+#include "common/memory.h"
 #include "common/rendererc.h"
+#include "common/sampling.h"
 #include "common/stats.h"
 #include "frameShadingTime.h"
 #include "geometryFrame.h"
 #include "hider.h"
 #include "object.h"
+#include "libshader/shading/shading.h"
+#include "object.h"
 #include "options.h"
 #include "ray.h"
+#include "transportCalls.h"
+#include "visibilitySamples.h"
 
 namespace {
     std::atomic<CellFallbackScaleObserver> fallbackScaleObserver{nullptr};
@@ -145,6 +151,10 @@ CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object)
             cells->entries.reserve(cells->layout.leaves().size() * cells->numTimes);
             for (size_t i = 0; i < cells->layout.leaves().size() * cells->numTimes; i++)
                 cells->entries.emplace_back(new Entry());
+            // A frame whose integrator renders keeps the trees a Bxdf's shading leaves at each leaf's vertices (the field costs its key table only until a capture writes it)
+            if (hider.integratorRenders())
+                for (const CCellLeaf &leaf : cells->layout.leaves())
+                    cells->fields.emplace_back(new CTreeField((leaf.udiv + 1) * (leaf.vdiv + 1), CTreeField::numKeysFor(cells->numTimes > 1, false)));
         }
         stats.numCellLayouts++;
     });
@@ -175,7 +185,12 @@ void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, i
     const int numVertices = (leaf.udiv + 1) * (leaf.vdiv + 1);
 
     void *saved = hider.saveShadingState();
-    hider.shadeGridStratum(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, timeIndex, piece->moving() != 0);
+    {
+        // Spec 042 (T073): the capture is armed for this grid's shading under an integrator that renders; a Surface leaves the field empty at this key
+        CTreeField *field = (size_t)leafIndex < cells.fields.size() ? cells.fields[(size_t)leafIndex].get() : nullptr;
+        CHider::DeferredCapture capture(hider, field, timeIndex);
+        hider.shadeGridStratum(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, timeIndex, piece->moving() != 0);
+    }
 
     float **varying = hider.varyings();
     entry.data.resize((size_t)numVertices * stride);
@@ -193,6 +208,136 @@ void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, i
 
     stats.numCellGridsShaded++;
     entry.state.store(1, std::memory_order_release);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CCellShader
+// Method				:	renderDirectHits
+// Description			:	Light a chunk of camera hits whose cells hold a Bxdf's trees, at the hits (D20: geometry per hit, material per cell, lighting per visibility sample)
+// Return Value			:	-
+// Comments				:	Each hit's sample is rebuilt from its cell's tree field (reconstructSample): the exact hit point, the cell's interpolated normal, the incident direction made from the
+//							hit point (never the lens ray: FR-030), the folded opacity and the one corner tree. The integrator renders the samples with the hider's scope open (OR_WORK_OPEN_SCOPE),
+//							into a staging film; the hider then opens its own scope over the same points for the atmosphere shader (the integrator's scope ended when render returned)
+void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells &cells, bool constant, const std::vector<int> &direct, const std::vector<CCellHit> &hits,
+                                   const std::vector<int> &stratum, const std::vector<float> &weight, CRay **rays, std::vector<float> &colour, std::vector<float> &opacity) {
+    using namespace openrender::shading;
+    CShadingContext &context = hider.shadingContext();
+    const int m = (int)direct.size();
+    colour.assign((size_t)m * 3, 0.0f);
+    opacity.assign((size_t)m * 3, 0.0f);
+
+    const bool perspective = geometryFrame().projection == OPTIONS_PROJECTION_PERSPECTIVE;
+    const int chunk = std::max(1, std::min(geometryFrame().maxGridSize, m));
+
+    // the hider's scratch page, rewound for every chunk (see CHider::rewoundDirectScratch)
+    const int scratchBytes = std::max(chunk, 64) * 1024;
+    CMemPage *&arena = hider.directScratchPage();
+
+    std::vector<float> P((size_t)chunk * 3), Ng((size_t)chunk * 3), I((size_t)chunk * 3), time((size_t)chunk), Os((size_t)chunk * 3);
+    std::vector<const OrClosureNode *> trees((size_t)chunk);
+    std::vector<OrSampleKey> keys((size_t)chunk);
+    std::vector<openrender::sampling::SampleKey> sampleKeys((size_t)chunk);
+    std::vector<float> holdoutUnused((size_t)chunk);
+
+    const CObject *asObject = object;
+    const ObjectHandle handle{static_cast<const void *>(asObject)};
+    const float corner1[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+
+    for (int first = 0; first < m; first += chunk) {
+        const int n = std::min(chunk, m - first);
+        hider.rewoundDirectScratch(scratchBytes);
+        for (int c = 0; c < n; ++c) {
+            const int i = direct[(size_t)(first + c)];
+            const CCellHit &hit = hits[(size_t)i];
+            const CRay &ray = *rays[i];
+            const CTreeField &field = *cells.fields[(size_t)hit.leaf];
+            int key = 0;
+            float f = 0.0f;
+            if (cells.numTimes > 1) {
+                key = stratum[(size_t)i];
+                f = weight[(size_t)i];
+            }
+            const float u = cornerDraw(context, ray.key, 0);
+            SVisibilitySample sample;
+            reconstructSample(field, hit.corner, constant ? corner1 : hit.weight, key, f, u, arena, sample);
+
+            // the exact hit point; wo from it, never from the lens ray
+            for (int k = 0; k < 3; ++k)
+                P[3 * (size_t)c + k] = ray.from[k] + ray.t * ray.dir[k];
+            float *v = &I[3 * (size_t)c];
+            if (perspective) {
+                std::memcpy(v, &P[3 * (size_t)c], 3 * sizeof(float));
+                const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                if (length > 0.0f)
+                    for (int k = 0; k < 3; ++k)
+                        v[k] /= length;
+            }
+            else {
+                v[0] = 0.0f;
+                v[1] = 0.0f;
+                v[2] = 1.0f;
+            }
+            std::memcpy(&Ng[3 * (size_t)c], sample.Ng, 3 * sizeof(float));
+            std::memcpy(&Os[3 * (size_t)c], sample.Os, 3 * sizeof(float));
+            time[(size_t)c] = ray.time;
+            trees[(size_t)c] = sample.tree;
+            sampleKeys[(size_t)c] = ray.key;
+            keys[(size_t)c].full = ray.key.full;
+            keys[(size_t)c].path = ray.key.path;
+            keys[(size_t)c].pixelSampleIndex = ray.key.pixelSampleIndex;
+            keys[(size_t)c].kind = ray.key.kind;
+        }
+
+        // the film of the chunk: the staging arrays at this chunk's place
+        struct SStage {
+                float *colour;
+                float *opacity;
+        } stage = {colour.data() + 3 * (size_t)first, opacity.data() + 3 * (size_t)first};
+        OrTransportFilm film = {sizeof(OrTransportFilm), &stage, [](void *context, int at, int count, const float *radiance, const float *opaque) {
+                                    SStage &s = *static_cast<SStage *>(context);
+                                    std::memcpy(s.colour + 3 * (size_t)at, radiance, 3 * (size_t)count * sizeof(float));
+                                    std::memcpy(s.opacity + 3 * (size_t)at, opaque, 3 * (size_t)count * sizeof(float));
+                                }};
+
+        OrRenderWork work = {};
+        work.structSize = sizeof(OrRenderWork);
+        work.n = n;
+        work.P = P.data();
+        work.Ng = Ng.data();
+        work.I = I.data();
+        work.time = time.data();
+        work.keys = keys.data();
+        work.trees = trees.data();
+        work.Os = Os.data();
+        work.object = handle.ptr;
+        work.origin = OR_WORK_ORIGIN_CAMERA_VISIBILITY;
+        work.pathDepth = 0;
+        work.rayType = OR_WORK_RAY_CAMERA;
+        work.scope = OR_WORK_OPEN_SCOPE;
+        work.film = &film;
+
+        if (hider.transportCalls != nullptr)
+            hider.transportCalls->render(context, hider.transportTable(), hider.transportInstance(), object, handle, object->attributes, work);
+
+        // the atmosphere of the shaded object over the staged colour and opacity, in a scope of the hider's own (a no-op with none bound)
+        if (object->attributes != nullptr && object->attributes->atmosphere()) {
+            SamplePointBatch batch = {};
+            batch.n = n;
+            batch.P = P.data();
+            batch.N = Ng.data();
+            batch.Ng = Ng.data();
+            batch.I = I.data();
+            batch.time = time.data();
+            batch.keys = sampleKeys.data();
+            batch.batchKey = openrender::sampling::detail::mix(sampleKeys[0].full, 0xD1EC7B17ull, (uint64_t)n);
+            batch.object = object;
+            batch.handle = handle;
+            batch.attributes = object->attributes;
+            CShadingContext::SamplePointScope scope(context, batch);
+            if (scope.entered())
+                scope.runAtmosphere(stage.colour, stage.opacity);
+        }
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -242,7 +387,7 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
             fallback[j]->da *= scale;
             fallback[j]->db *= scale;
         }
-        object->shade(hider, (int)fallback.size(), fallback.data());
+        hider.shadeCameraHits(object, (int)fallback.size(), fallback.data()); // spec 042 (M7): the same marking as the per-hit path; a classic frame is object->shade(...)
         for (size_t j = 0; j < fallback.size(); j++) {
             fallback[j]->da = differentials[j].first;
             fallback[j]->db = differentials[j].second;
@@ -279,6 +424,31 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
             else
                 ensure(hider, object, *cells, hits[i].leaf, 0);
         }
+
+    // 3b. Spec 042 (T074): a hit whose leaf holds a Bxdf's trees at both of its keys is lit at the hit, through the integrator (the colour of the cell is the black the capture left)
+    // A hit whose cell is a full holdout at its keys (every vertex of the leaf, the raytrace analogue of CReyes::settleTreeField's rule, M7) takes the hider's matte path:
+    // it is not lit (nothing to light, and a matte object runs no atmosphere) and its ray is marked, so CPrimaryBundle::postShade composites it as the Matte attribute does
+    std::vector<int> direct;
+    std::vector<int> directSlot(numHits, -1);
+    for (int i = 0; i < numHits; i++)
+        if (inCell[i])
+            rays[i]->matteCell = false; // a fallback hit's flag is the per-hit probe's (CHider::shadeCameraHits), written when it was shaded in step 2
+    if (hider.integratorRenders() && hider.transportCalls != nullptr && !cells->fields.empty())
+        for (int i = 0; i < numHits; i++)
+            if (inCell[i]) {
+                const CTreeField &field = *cells->fields[(size_t)hits[i].leaf];
+                const bool held = cells->numTimes > 1 ? field.hasKey(stratum[i]) && field.hasKey(stratum[i] + 1) : field.hasKey(0);
+                const bool matte = held && (cells->numTimes > 1 ? field.fullHoldout(stratum[i]) && field.fullHoldout(stratum[i] + 1) : field.fullHoldout(0));
+                if (matte)
+                    rays[i]->matteCell = true;
+                else if (held) {
+                    directSlot[i] = (int)direct.size();
+                    direct.push_back(i);
+                }
+            }
+    std::vector<float> directColour, directOpacity;
+    if (!direct.empty())
+        renderDirectHits(hider, object, *cells, constant, direct, hits, stratum, weight, rays, directColour, directOpacity);
 
     // 4. Write back, in ray order: a cell hit's blend over its four corners at its two strata, a fallback hit's own values
     size_t nextFallback = 0;
@@ -333,6 +503,12 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         for (const SChannel &channel : channels) {
             memcpy(varying[channel.outType] + (size_t)i * channel.chanSamples, c, channel.chanSamples * sizeof(float));
             c += channel.chanSamples;
+        }
+
+        // A lit hit takes the integrator's colour and opacity last: a display channel of Ci or Oi (written above from the cell's black) must not overwrite it
+        if (directSlot[i] >= 0) {
+            memcpy(ci, directColour.data() + 3 * (size_t)directSlot[i], 3 * sizeof(float));
+            memcpy(oi, directOpacity.data() + 3 * (size_t)directSlot[i], 3 * sizeof(float));
         }
     }
 }

@@ -50,6 +50,7 @@ namespace openrender::shading {
     const OrBxdfTable *plasticBxdfTable();
     const OrBxdfTable *conductorBxdfTable();
     const OrBxdfTable *dielectricBxdfTable();
+    const OrBxdfTable *emissiveBxdfTable(); // spec 042: the surface emits `emittance` and scatters nothing
 
 } // namespace openrender::shading
 

@@ -66,6 +66,7 @@ namespace {
         classicConfigure,
         classicPrepare,
         classicFinish,
+        nullptr, // render: classic leaves the Surface shader to integrate itself (2.1.0)
     };
 
 } // namespace

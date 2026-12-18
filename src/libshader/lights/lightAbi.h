@@ -29,6 +29,7 @@
  *   |       | the batch records, the measures and the statuses. Built-ins register through it (D8). It starts at 1.0.0 (maintainer, 2026-12-10). 1.x is
  *   |       | unstable until spec 055: a breaking change steps MINOR and says so here. Moves independently of kRendererServicesVersion, the closure ABI
  *   |       | and the RSL language version (D22). |
+ *   | 1.1.0 | Spec 042. Additive: the optional slot `evalDirect` after `evalEmission`, read when `structSize` covers it: a light's entry along given directions from a reference batch (`NO_SAMPLE` when a direction misses the light), with the density in the measure `sampleDirect` gives. `rect`, `sphere`, `mesh`, `environment` and `boundarea` implement it; `point`, `spot`, `distant`, `classic` leave it null (delta). The `structSize` floor stays at `evalEmission`. |
  *
  *   Spec 051 (run-time loading) adds an exported orLightAbiVersion query symbol and loads the same table; no MAJOR step is needed for it.
  *
@@ -47,7 +48,7 @@
 
 #include "orplugin.h"
 
-#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 0, 0)
+#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 1, 0)
 
 /* The colour channel count a boundary array can carry (D18: Spectrum has kSpectrumChannels = 3) */
 #define OR_LIGHT_MAX_CHANNELS 4
@@ -179,6 +180,8 @@ typedef struct OrLightKindTable {
         void (*sampleEmission)(OrLightInstance *, OrLightHost *, int n, const float *u /* 4 per sample */, const float *time, const uint64_t *keys /* 1 per sample */, OrEmissionSamples *out);
         void (*pdfEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, float *pdfPosition, float *pdfDirection, uint8_t *status);
         void (*evalEmission)(OrLightInstance *, OrLightHost *, int n, const OrLightPoint *points, const float *dir, const float *time, const uint64_t *keys, float *Le, uint8_t *status);
+        /* since 1.1.0 (optional, read only when structSize covers it, NULL for a delta light): the entry along wi (3 per point) from the reference batch; NO_SAMPLE when wi misses the light */
+        void (*evalDirect)(OrLightInstance *, OrLightHost *, const OrLightRefBatch *ref, const float *wi, OrDirectSamples *out);
 } OrLightKindTable;
 
 #endif

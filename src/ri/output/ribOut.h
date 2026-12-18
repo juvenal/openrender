@@ -263,7 +263,7 @@ class CRibOut : public CRiInterface {
 
 #ifdef HAVE_ZLIB
             if (outputCompressed)
-                gzwrite(outFile, scratch, l);
+                gzwrite((gzFile)outFile, scratch, l);
             else
                 fwrite(scratch, 1, l, outFile);
 #else
@@ -286,7 +286,7 @@ class CRibOut : public CRiInterface {
 
 #ifdef HAVE_ZLIB
             if (outputCompressed)
-                gzwrite(outFile, scratch, l);
+                gzwrite((gzFile)outFile, scratch, l);
             else
                 fwrite(scratch, 1, l, outFile);
 #else

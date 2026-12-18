@@ -31,6 +31,7 @@
 #include "cellMap.h"
 #include "dicer.h"
 #include "frameShadingTime.h"
+#include "treeField.h"
 
 class CHider;
 class CRay;
@@ -104,10 +105,15 @@ class CCellShader {
                 int numTimes = 1;                            // 1 (a frame static for shading) or kCellTimeStrata + 1
                 std::vector<std::unique_ptr<Entry>> entries; // leaf * numTimes + time index
                 std::vector<CSurface *> held;                // the surfaces the capture attach()ed
+                std::vector<std::unique_ptr<CTreeField>> fields; // per leaf, only in a frame whose integrator renders (spec 042): what a Bxdf's shading left at the leaf's vertices, one key per time index
         };
 
         SurfaceCells *cellsOf(CHider &hider, CSurface *object);
         void ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf, int timeIndex);
+        // Spec 042 (D20, T074): the camera hits whose leaf holds a Bxdf's trees at both of their keys are lit at the hit, through the integrator, over the cell's reconstructed
+        // sample; returns the hits' staged colour and opacity (3 floats per entry of `direct`, in its order) after the atmosphere
+        void renderDirectHits(CHider &hider, CSurface *object, SurfaceCells &cells, bool constant, const std::vector<int> &direct, const std::vector<CCellHit> &hits, const std::vector<int> &stratum,
+                              const std::vector<float> &weight, CRay **rays, std::vector<float> &colour, std::vector<float> &opacity);
 
         static const int kShards = 64;
         struct Shard {

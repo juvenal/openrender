@@ -46,6 +46,14 @@ if (grid->flags & RASTER_SHADE_HIDDEN) {
 #endif
 #endif
 
+// Spec 042 (D20): the material reference of a point, written by every fragment store of a direct bucket (stochasticQuad.h); a point is its own corner with the weights (1, 0, 0, 0)
+[[maybe_unused]] const bool deferredGrid = (grid->flags & RASTER_DEFERRED_LIGHTING) != 0 && (grid->flags & RASTER_MATTE) == 0; // a matte grid is never lit
+[[maybe_unused]] const bool deferredMoving = (grid->flags & RASTER_MOVING) != 0;
+#define deferStore()                                                                                                                                     \
+    if (directBucket) {                                                                                                                                  \
+        nSample->deferred = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, deferredMoving ? pixel->jt : 0.0f) : nullptr; \
+    }
+
 #ifdef STOCHASTIC_EXTRA_SAMPLES
 #define displacement (10 + CRenderer::numExtraSamples)
 #else
@@ -182,6 +190,7 @@ const float importance = grid->object->attributes->lodImportance;
         updateOpaque();                                                                        \
         nSample = &pixel->last;                                                                \
         nSample->z = z;                                                                        \
+        deferStore();                                                                          \
         colorOpacityUpdate();                                                                  \
         drawExtraSamples();                                                                    \
         depthFilterIf();                                                                       \
@@ -198,6 +207,7 @@ const float importance = grid->object->attributes->lodImportance;
         updateOpaque();                                                                        \
         nSample = &pixel->last;                                                                \
         nSample->z = z;                                                                        \
+        deferStore();                                                                          \
         colorOpacityUpdate();                                                                  \
         drawExtraSamples();                                                                    \
         depthFilterIf();                                                                       \
@@ -217,6 +227,7 @@ const float importance = grid->object->attributes->lodImportance;
     if (z < pixel->z) {                                    \
         findSample(nSample, z);                            \
         nSample->z = z;                                    \
+        deferStore();                                      \
         colorOpacityUpdate();                              \
         drawExtraSamples();                                \
         updateTransparent(depthFilterIf, depthFilterElse); \
@@ -228,6 +239,7 @@ const float importance = grid->object->attributes->lodImportance;
     if (z < pixel->z) {                                    \
         findSample(nSample, z);                            \
         nSample->z = z;                                    \
+        deferStore();                                      \
         colorOpacityUpdate();                              \
         drawExtraSamples();                                \
         updateTransparent(depthFilterIf, depthFilterElse); \
@@ -342,3 +354,4 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
 #undef drawExtraSamples
 #undef displacement
 #undef colorOpacityUpdate
+#undef deferStore

@@ -216,7 +216,7 @@ and removes it at `RiEnd`.
 
 Two more families are versioned like the plug-in families above but are **not loaded from disk yet and not installed**: a
 hider registers a table (`src/ri/hiders/hiderAbi.h`, hider registration **2.0.0**) and an integrator registers a table
-(`src/ri/transport/integratorAbi.h`, integrator **2.0.0**, which also versions the capability vocabulary of
+(`src/ri/transport/integratorAbi.h`, integrator **2.1.0**, which also versions the capability vocabulary of
 `src/ri/transport/capability.h`). Built-in tables and tables registered from a program (`OR_REGISTER_HIDER`,
 `OR_REGISTER_INTEGRATOR`) go through the same single check as a loaded module, the `checkPluginVersion` overload that takes the
 version from the table's header (`src/common/pluginAbi.h`): one MAJOR is supported, a newer MINOR registers with one warning, any
@@ -231,6 +231,7 @@ unstable: a breaking change steps MINOR and says so in the header's table. Their
 | hider registration | 2.0.0 | spec 030, starting version confirmed 2026-11-07: the table (name, aliases, provided capabilities, dispatch kind, optional `preDisplaySetup`, `create`/`destroy`) and the reserved pair field of an alias |
 | integrator | none (1) | no integrator existed, the `Surface` shader integrated itself |
 | integrator | 2.0.0 | spec 030, starting version confirmed 2026-11-07: the table (name, aliases, required and optional capabilities, `create`/`destroy`, `configure`/`prepare`/`finish`), the settings, host and frame structs, the capability vocabulary `rasterization`, `display-output`, `display-channels`, `deep-shadow-output` and `illumination-hook` at 1.0.0 and the reserved names; spec 042 is expected to append `render` and the host services as a MINOR step |
+| integrator | 2.1.0 | spec 042, additive: the `render` slot after `finish` (read when `structSize` covers it), `OrRenderWork`, `OrTransportFilm`, the members of `OrTransportHost` (the transport services) and of `OrIntegratorFrame` (the frame view and the film layout); the capability names `light-sampling`, `ray-occlusion` and `surface-closures` defined at 1.0.0 (they were reserved). Non-breaking for a 2.0.0 table (its `structSize` ends at `finish`: accepted, never rendered). `classic` takes the 2.1.0 size with `render = NULL`. |
 
 `PluginAbi_DocPaths` covers the installed families only; it is unchanged and passes with this section.
 

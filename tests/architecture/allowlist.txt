@@ -14,7 +14,7 @@
 
 # --- DB-006: Geometry is coupled to Shading and to the hiders (0) ---
 
-# --- DB-011: Hiders read renderer-core state (CRenderer) (143) ---
+# --- DB-011: Hiders read renderer-core state (CRenderer) (142) ---
 DB-011  include  src/ri/hiders/compositor.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/occlusion.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/photon.cpp  ->  src/ri/render/renderer.h

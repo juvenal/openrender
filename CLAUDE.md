@@ -191,6 +191,7 @@ alternative to `-I` but is no longer required as a workaround.
 │   │                       arena, RI vocabulary + tokens, CVariable/variable grammar, stats, sampling,
 │   │                       plug-in version check (pluginAbi.{h,cpp})
 │   ├── ri/                 RenderMan interface implementation (the renderer core)
+│   │   └── transport/      the integrators and capabilities (spec 030); since spec 042 the direct integrator (directIntegrator.*: the estimator over an OrRenderWork), the transport services table (transportServices.h), the film (film.h), renderDispatch.*; the frame consumer is src/ri/render/directFrameConsumer.*
 │   ├── libshader/
 │   │   ├── compiler/        RSL compiler (formerly src/oshader) → libRSLCompile (shared and static): the public C API public/RSLCompile.h and the C++20 wrapper public/RSLCompile.hpp, the implementation of the API in api/, the parser and emitters
 │   │   ├── runtime/         the .rslo INSPECTION parser (rsloGet/rsloDelete, rslo.h), an object library inside libRSLInfo; NOT the loader
@@ -372,6 +373,7 @@ unchanged) and the integrators a program registers with `OR_REGISTER_INTEGRATOR`
 renderer core keeps the frame's choice in one slot, `frameTransport()` (`render/rendererTransport.{h,cpp}`: the resolved hider and
 integrator, the integrator instance and the hider's traits), written only by `CRenderer` before the render threads start and after
 they are joined. See gotcha 38.
+Since spec 042 `Integrator "direct"` is a rendering integrator (integrator interface 2.1.0, light ABI 1.1.0; gotcha 56): the table's `render` slot lights the visibility samples a hider hands it.
 
 ### Closure model, the BSDF table, closuremode and Bxdf (spec 035)
 A **closure tree** (`src/libshader/closures/`, closure ABI 1.0.0, `closureAbi.h`) is arena-allocated plain data laid out like OSL's
@@ -394,7 +396,7 @@ gets the trees (valid only during `consume`; `closureTreeCopy()` keeps one), `IS
 `bxdfRegistry`, `builtinBxdfs.cpp`) in the attributes' bxdf slot (`CBxdfInstance`); the last-bound record says whether Surface or Bxdf governs.
 It is invalid inside `ObjectBegin` (`VALID_BXDF_BLOCKS`) and takes no instance key. Interim rules (`closureInterim.cpp`, each owned by the spec
 that replaces it, precedence IR-026, IR-017, IR-018): IR-017 a surface that cannot emit closures renders as colour; IR-018 `closures` with no
-consumer; IR-026 a governing Bxdf with no consumer renders the substitute surface. Since spec 034 a float or colour parameter can be connected to a pattern node (`"reference float Kd" ["a:f"]`): interface 1.1.0 adds `connectable` and `buildPoint`, and `runBxdfStep` builds each point's tree from that point's values (gotcha 52). See `DEVNOTES_DETAILS/CLOSURES.md` and gotchas 49 and 52.
+consumer; IR-026 a governing Bxdf with no consumer renders the substitute surface. Since spec 034 a float or colour parameter can be connected to a pattern node (`"reference float Kd" ["a:f"]`): interface 1.1.0 adds `connectable` and `buildPoint`, and `runBxdfStep` builds each point's tree from that point's values (gotcha 52). See `DEVNOTES_DETAILS/CLOSURES.md` and gotchas 49 and 52. Since spec 042 the interim rules are the `classic` cell rules (`Integrator "direct"` lights a Bxdf and never fires IR-017, IR-018 or IR-026; gotcha 56): the consumer returns `Ci` and `Oi` (`wantsOutput()`), the `emissive` Bxdf is the fifth built-in and `closureTreeHasTransparent` is a new accessor.
 
 ### Geometry interfaces and the lens (spec 031)
 Geometry's dice and intersect take Geometry-owned interfaces that the hiders implement: `IDicer` (`geometry/dicer.h`: `drawObject`, `drawGrid`, `drawPoints`, `probe`, `inFrustum`, `rayContext()`) for dicing, `IRayContext` (`geometry/rayContext.h`: `threadIndex()`, the scratch arena, the varyings, `shade`/`displace`, `saveShadingState`/`restoreShadingState`) for intersection and tessellation, and `IObjectSink` (`geometry/objectSink.h`) for the objects `instantiate()` creates; a new Geometry file includes nothing from Hiders or Shading. The frame limits Geometry reads are a `CGeometryFrame` (`geometry/geometryFrame.h`: thread count, `maxGridSize`, `maxEyeSplits`, `flags`, `raytracingFlags`, projection, image plane, pixel size and origin, `clipMin`, and `lens`) that the core builds in `beginFrame()` **after the hiders' constructors have run** (its `raytracingFlags` copies a static those constructors set) and installs until `endFrame()`; with nothing installed it is all zero and `geometryFrame()` never returns null. See gotcha 39.
@@ -422,9 +424,15 @@ ctest --test-dir build -L '^gi_determinism$' -j4         # spec 040: the photon 
 ctest --test-dir build -L '^gi_determinism_long$' -j2    # opt-in: the 30-run photon forms (3 tests)
 ctest --test-dir build -L plugin_abi -j4                # plug-in ABIs (spec 037): headers, versions, display host and v1 adapter, shadeop module, procedures, install layouts, doc checks
 ctest --test-dir build -L light_service -j4             # spec 041: the light kinds, the registry, the service, the classic adapter, the bound light, the emission, visibility, the keys, LightService_DocPaths{,_Mutation}
+ctest --test-dir build -L '^direct$' -j4                # spec 042: the direct integrator (the matrix, D20, MIS, parity, emission, presence, holdout, the doc checks; 281 tests)
+ctest --test-dir build -L '^direct_matrix$' -j4         # spec 042: the 16 base cells and the extension rows (fallback token, volumes, area lights, atmosphere, emissive, presence, holdout)
+ctest --test-dir build -L '^direct_d20$' -j4            # spec 042: deferred lighting on reyes and zbuffer (the pin, the tree field, the corner rule, the sample-point scope, the bucket resolve)
+ctest --test-dir build -L '^direct_mis$' -j4            # spec 042: the power heuristic, evalDirect, intersectEmitters, MIS agreement and the delta-lobe rows
+ctest --test-dir build -L '^direct_parity$' -j4         # spec 042: the three camera hiders agree under Integrator "direct"
+ctest --test-dir build -L '^direct-cost$' -j1           # opt-in (configure with -DOPENRENDER_042_COST_TESTS=ON): the cost figures of SC-010, never pass or fail on a number
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (173): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1028 entries, 915 + the 80 of spec 060 and the 33 of spec 034; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1064 entries, 915 + the 80 of spec 060, the 33 of spec 034 and the 36 of spec 042; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
 ctest --test-dir build -L shadow060 -j4                # spec 060: the traced shadow() from every shader type, solar, parameters, deprecations, MakeShadow and same-name, the still frame (Shadow060_*, 421 tests; `-L shadow276` is the fix-276 half, 144)
@@ -453,6 +461,10 @@ ctest --test-dir build -L '^link-package$'              # opt-in (configure with
 
 **`-L` is a regular expression.** `-L determinism` also selects every `determinism-sweep` test (the whole sweep); anchor it
 (`-L '^determinism$'`). The sweep tests carry no `visual` or `regression` label, so `-L visual` and `-L regression` skip them.
+
+`-L direct` also selects `direct_matrix`, `direct_d20`, `direct_mis`, `direct_parity` and the opt-in `direct-cost`: use `-L '^direct$'`. Spec 042 adds 36 entries to the determinism sweep
+(`DeterminismSweep_direct-<scene>-<hider>-<format>`, from `tests/direct/determinism-scenes.cmake`, which takes `add_determinism_sweep` and its variables from `tests/visual`): the sweep is 1064
+entries, the default determinism set (`-L '^determinism$'`) 179, the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 4030 tests.
 
 The `plugin_abi` references (`tests/plugins/**/reference`) are captured once on the pre-change tree;
 `cmake --build build --target plugin-abi-capture-baselines` writes a missing one and refuses to
@@ -519,13 +531,35 @@ not in the agent definitions.
   determinism sweep and other long runs use `-j2`. `cpujob` refuses `-j8`,
   a bare `-j` or any count above 4. Never run a test binary directly: a
   hung one has no timeout.
-- Implement: run `ctest --test-dir build -L architecture` before reporting a
-  phase. Run clang-format with the repo's `.clang-format` on an edited file
-  only if it was clang-format clean before.
+- Implement and converge go one tasks.md phase at a time, and CI validates
+  each phase. Before reporting a phase, run these locally on macOS:
+  - the build;
+  - the phase's own test labels, with red/green and mutation evidence;
+  - `ctest --test-dir build -L architecture`.
+  Do not run the everyday suite locally, and do not validate on Linux per
+  phase.
+- After each phase report, the coordinator commits the phase in the
+  maintainer's name and pushes the spec branch. After the first implement
+  phase it opens a draft PR against master, and every later phase goes onto
+  that PR. CI then runs `master-gate` on macOS and Linux, about 15 to 19
+  minutes: every test except those in `tests/ci/nightly-only.txt`, which run
+  nightly. The next phase starts only when that run is green. Any failure is
+  reworked on the branch first.
+- Three things are left out of the gate. Run all three locally, on macOS and
+  Linux, once at the end of converge, before the final commit:
+  - the tests named in `tests/ci/nightly-only.txt`;
+  - the determinism sweep (`-L '^determinism-sweep$' -j2`);
+  - the byte oracle (`tools/oracle.py`).
+- `master` is protected. A PR merges only when `master-gate` passes on a
+  branch that is up to date with master. If master moves, merge it into the
+  spec branch before the PR is marked ready for review.
+- Run clang-format with the repo's `.clang-format` on an edited file only if
+  it was clang-format clean before.
 - Never write a task that depends on the merge (no post-merge steps, no
   merge-commit hashes). Registry entries move to Resolved with the spec number
-  and the date; issues close through a `Closes #NN` line the maintainer writes
-  in the merge commit.
+  and the date. Issues close through `Closes #NN`: the final converge commit
+  carries it, and so does the PR body, which lists every issue the spec
+  closes, the spec's own included.
 
 ## Known gotchas (hard-won, not written elsewhere)
 
@@ -930,7 +964,7 @@ not in the agent definitions.
    warning). No double or implementer changes to compile.) It is 2.5.0 since spec 040 (a MINOR step that is breaking within 2.x: `IPhotonStore`'s
    `resetPhotons`, `balancePhotons`, `isModifying`, `setModifying` and `storePhoton` are replaced by `storePhotonForFrame` and `writePhotons`;
    `CIrradianceStore::lookupCached` takes an accept function and a batch view in place of a draw callback, `insertRecord` is replaced by
-   `addPending` and `clampAgainstFixed`). It is 2.6.0 since spec 057 (a MINOR step, non-breaking for implementers and doubles: `ITracer::occluded(context, ray, excludeLight)` with a default body, and `areaLightSampler.h`: `AreaLightMode`, `AreaLightInfo`, `IAreaLightSampler`, installed on a context with `CShadingContext::setAreaLightSampler()`; a context with no sampler runs every light as a classic light). It is 2.6.1 since GitHub #115 (a PATCH step, no member changed: the Light source of `getMessage` applies RISpec's exact same-type rule and can answer `TypeMismatch`; both backends ask with `wantVariable` true and the call's expected type). It is 2.7.0 since GitHub #278 (a MINOR step, additive: `MatrixAnswer::from1`/`to1`, the shutter-close key of a space that moves, null when it does not, and a trailing `MatrixRequest::scratch` for a key the renderer synthesizes under camera motion; key 0 is answered as before and a bind-time request gets no key 1; Shading blends the two keys at each point's shutter fraction, `key0 * (1 - t) + key1 * t`, with the inverse for `to`, through `CSpaceCursor` in `spaceCursor.h`, saved before `complete()` range-corrects `time`). It is 2.8.0 since GitHub #285 (a MINOR step, additive: a Bind-phase `getMatrix` request also answers the shutter-close key (`from1`/`to1`, the synthesized one in `scratch`) for "shader", "current", "world" and named systems, not for "object" or "light"; `libshader::BindTimeScope` makes `bindCoordinateSystem` blend the keys at a time; the bind-time init marks an instance whose lookups answered a key 1 (`CProgrammableShaderInstance::movingDefaults`) and `shade()` and `iterateLights` call `refreshMovingDefaults()` after `complete()`, which runs the init again through `IShaderBackend::initialiseAt` per distinct shutter fraction into thread-private scratch). It is 2.9.0 since spec 058 (GitHub #267; a MINOR step that is breaking within 2.x, no member, field or enumerator changed: `ShaderGlobals::rayType` is `Camera` for every batch shaded because the camera sees it, in every camera hider and on every path (a REYES or z-buffer grid or point set, a raytrace cell, a raytrace per-hit camera hit), where it used to be `None` for the rasterised grids, points and cells; `None` now means "no ray" only, so a consumer that tested `None` for a grid batch tests `Camera`, and `rayType == None || rayType == Camera` becomes `rayType == Camera`; `RayType::None` keeps the value 0 and the layout is unchanged). Spec 060 changes no member of the interface and steps no version.
+   `addPending` and `clampAgainstFixed`). It is 2.6.0 since spec 057 (a MINOR step, non-breaking for implementers and doubles: `ITracer::occluded(context, ray, excludeLight)` with a default body, and `areaLightSampler.h`: `AreaLightMode`, `AreaLightInfo`, `IAreaLightSampler`, installed on a context with `CShadingContext::setAreaLightSampler()`; a context with no sampler runs every light as a classic light). It is 2.6.1 since GitHub #115 (a PATCH step, no member changed: the Light source of `getMessage` applies RISpec's exact same-type rule and can answer `TypeMismatch`; both backends ask with `wantVariable` true and the call's expected type). It is 2.7.0 since GitHub #278 (a MINOR step, additive: `MatrixAnswer::from1`/`to1`, the shutter-close key of a space that moves, null when it does not, and a trailing `MatrixRequest::scratch` for a key the renderer synthesizes under camera motion; key 0 is answered as before and a bind-time request gets no key 1; Shading blends the two keys at each point's shutter fraction, `key0 * (1 - t) + key1 * t`, with the inverse for `to`, through `CSpaceCursor` in `spaceCursor.h`, saved before `complete()` range-corrects `time`). It is 2.8.0 since GitHub #285 (a MINOR step, additive: a Bind-phase `getMatrix` request also answers the shutter-close key (`from1`/`to1`, the synthesized one in `scratch`) for "shader", "current", "world" and named systems, not for "object" or "light"; `libshader::BindTimeScope` makes `bindCoordinateSystem` blend the keys at a time; the bind-time init marks an instance whose lookups answered a key 1 (`CProgrammableShaderInstance::movingDefaults`) and `shade()` and `iterateLights` call `refreshMovingDefaults()` after `complete()`, which runs the init again through `IShaderBackend::initialiseAt` per distinct shutter fraction into thread-private scratch). It is 2.9.0 since spec 058 (GitHub #267; a MINOR step that is breaking within 2.x, no member, field or enumerator changed: `ShaderGlobals::rayType` is `Camera` for every batch shaded because the camera sees it, in every camera hider and on every path (a REYES or z-buffer grid or point set, a raytrace cell, a raytrace per-hit camera hit), where it used to be `None` for the rasterised grids, points and cells; `None` now means "no ray" only, so a consumer that tested `None` for a grid batch tests `Camera`, and `rayType == None || rayType == Camera` becomes `rayType == Camera`; `RayType::None` keeps the value 0 and the layout is unchanged). Spec 060 changes no member of the interface and steps no version. It is 2.10.0 since spec 042 (a MINOR step, additive with a default body: `IAreaLightSampler::intersectEmitters`, the nearest point of a bound light's emitter tables along a ray, for the direct integrator's MIS; no implementer or double changes to compile).
 29. **The active RI context is installed explicitly (spec 038).** `CRiInterface`'s constructor assigns nothing:
    not `renderMan`, not the diagnostic sink. `riInstallContext(ctx)` makes it the active one (and attaches the
    diagnostics), `riUninstallContext(ctx)` / the destructor of an installed context hands both back to the
@@ -1097,8 +1131,8 @@ not in the agent definitions.
    `lens * dSampled * c` (`pixel->jdx = lens * dSampledx`); **only the scatter reads `vertices[9]` signed, every bound, comparison and maximum takes its magnitude**, and the bounds come from
    `hiders/reyesLensBounds.h` (`Hiders_ReyesBucketBoundCoversCoC`; a `zMin` at or behind the eye plane is clamped to `kMinDepth`). The raytracer's `CFrameCamera::generateRay` keeps its own expressions
    and `Camera_LensRayMatchesCoC` pins them to the function. Geometry's dicing heuristic `minCocPixels` reads `|c|` times the pixel size. It relaxes the shading rate only when a scene asks for it (GitHub #205): `GeometricApproximation "focusfactor" f` (an attribute like `motionfactor`: `CAttributes::focusFactor`, scoped by AttributeBegin/End, answered to shaders as `GeometricApproximation:focusfactor`) multiplies the rate by `max(1, f * minCocPixels)` in `CPatch::probe`, for reyes and zbuffer alike. The default 0 is no relaxation (RISpec 3.2 section 4.2.7: shade at least at ShadingRate), and 0.5 is the rule before #205. The five reyes depth-of-field test scenes (`camera-dof-reyes`, `camera-motion-small+dof-reyes`, `parity/dof-reyes`, `parity/dof-motion-reyes`, the convergence `dof-reyes.rib.in`) and the five `examples/rib/presentation/*dof*.rib` scenes set 0.5, which keeps their references and their speed (at the default `Visual_camera-dof-reyes` takes 171 s instead of 1 s and `Convergence_dof-reyes` fails); `DofShadingRate_*` (`-L dof_shading_rate`) pins the default and the scoping by the count of shaded vertices. Before spec 031 Reyes blurred `sqrt(2) f/(f + A)` times the raytracer's radius
-   (1.35 times for `DepthOfField 2 1 5`); only the five Reyes depth-of-field images changed (`Parity_dof` 40.45 to 9.92). The raytracer's remaining depth-of-field noise is the default Catmull-Rom pixel filter's
-   (`specs/031-geometry-hider-agnostic/lens-investigation.md`, GitHub #166), not the lens sampler.
+   (1.35 times for `DepthOfField 2 1 5`); only the five Reyes depth-of-field images changed (`Parity_dof` 40.45 to 9.92). The raytracer's remaining depth-of-field noise was the default Catmull-Rom pixel filter's (`specs/031-geometry-hider-agnostic/lens-investigation.md`); the default `PixelFilter` is
+   now `gaussian 2 2`, as RISpec 3.2 has it (GitHub #166), which is not the lens sampler's noise and moved every image's edges (the photon, texture-tile and cell-shading references were re-captured once for it).
 40. **`ShadingSystem` is the one place a shader name becomes a description, and its cache answers by name first (spec 033).** `CRenderer::shadingSystem` (created in `initFiles()`,
    deleted in `shutdownFiles()`) owns a `CTrie` keyed by the **description's own name** (never the request's pointer: the RIB parser's arena is rewound per statement). `find()` looks
    the name up *before* it resolves a format, so the first format loaded for a name serves every later request whatever the preference says then (GitHub #167, known limitation, pinned by
@@ -1407,6 +1441,46 @@ not in the agent definitions.
      DESTDIR images) and, opt-in, `Shade_PackageConsumerFHS` (the opposite layout, 333 MB of scratch and 3 GB free required). The guide is `DEVNOTES_DETAILS/SHADING_LIBRARY.md`; `Shade_DocPaths` reads it, and its
      facts come from the header and the contracts, so a changed limit fails the document until it is updated.
 
+56. **`Integrator "direct"` lights a Bxdf at every visibility sample: material per cell, lighting per sample, one estimator for three hiders (spec 042).**
+   - *Selection and shape.* `OrIntegratorTable` 2.1.0 (`transport/integratorAbi.h`) gained the optional `render` slot after `finish` (read when `structSize` covers it) and `CHider::integratorRenders()`
+     asks the table's shape, never its name (`classic` has no slot and executes nothing; a 2.0.0 table registers and is never rendered). The capabilities are `light-sampling`, `ray-occlusion` and
+     `surface-closures` at 1.0.0 (`photon` provides none, so `photon` with `direct` is refused by the pair check). `direct::estimate` (`transport/directIntegrator.cpp`) reads only an `OrRenderWork` and the
+     `OrTransportServices` table of the host; it names no hider, light or tracer type. Notices are **warnings** through IR-026's path (an ambient light, a solar cone, a light kind with no `evalDirect`,
+     an `rsl2` light, a delta lobe, a partial holdout, a volume shader on a Bxdf object, a display channel with no shader): a `direct` scene with an ambient light still exits 0; only the `error` fallback
+     and a camera grid reaching the frame consumer unarmed (`CODE_BUG`) are errors. The texts are in `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`; the contract's wording differs for delta and `rsl2`.
+   - *D20 on reyes and zbuffer: three pieces.* **Deferral:** a Bxdf grid is shaded under a capture consumer (`hiders/treeCapture.h`), which stores the batch's trees and gives the batch `Ci = 0`,
+     `Oi = Os * presence` (every culling decision sees the final opacity); a sample keeps a `CDeferredRef`, and `CHider::resolveVisibilitySamples` lights the bucket's surviving samples in `rasterEnd`.
+     **The pin:** the grid is pinned (reference counted) until the bucket's resolve, so a sample's reference never dangles. **The tree field:** `CTreeField` (`hiders/treeField.h`) keeps one key per time
+     stratum (1, 2 or 17), and the **corner rule** rebuilds a sample's tree: corner trees of the same shape blend by the per-component descriptors of `closures/closureBlend.h` (`Lerp`, `Normal`, `Pick`),
+     others take the corner chosen by one keyed draw (`kDirectCornerSite`); a pure function. A full holdout takes the hider's matte path. The raytrace hider lights each hit in ray order from the same
+     field (a cell, spec 054); `camerahits` `hits` and a cell-fallback hit go through `CHider::shadeCameraHits`, which marks a full-holdout hit on its ray (`CRay::matteCell`) for `CPrimaryBundle::postShade`
+     (`hitMatteProbe.h`; `Direct_Holdout_Full_raytrace_hits`).
+   - *The consumer amendment and the frame slot.* `ClosureBatch` carries `Os`, and `Ci` and `Oi` for a consumer whose `wantsOutput()` is true (the step copies them back after `consume`); `defersAtmosphere()`
+     says the hider will run the atmosphere on the lit result (the order under `direct`: the consumer, then the atmosphere; under `classic` the old order); a consumer may be installed per frame
+     (`setFrameClosureConsumer`, read after a context's own and before the process default). `ClosureFrame` holds the frame's transport and `surfacefallback`; `planSurfaceStep`'s rows are
+     `contracts/estimator-and-cells.md` section 2 (`classic` rows are IR-017, IR-018 and IR-026 and stay; `direct` + `Surface` is the fallback token's, `direct` + `Bxdf` is lit). `Option`/`Attribute "shade"
+     "string surfacefallback"` (`emission` default, `hybrid`, `error`; the attribute wins) goes through the four layers; `error` renders the default surface with one `CODE_INCAPABLE` report per shader.
+     The integrator lights points that belong to no grid, so Shading offers `CShadingContext::SamplePointScope` (a 0-D state with the samples' globals, restored on every exit; the light service and
+     the atmosphere run inside it).
+   - *Conventions.* Every light term is multiplied by **pi** for every light kind (RSL's `diffuse()` has no 1/pi, so `Bxdf "diffuse" "Kd" [k]` equals `Surface "matte" "Kd" [k]`); emission (`closureTreeEmission`) is added
+     unscaled; `Oi = Os * presence` where presence is the `transparent` weight when the tree has one and 1 when it has none (`closureTreeHasTransparent`); `radiance = Oi * (1 - holdout) * Lo`. An occluder
+     casts a shadow only with `Attribute "visibility" "int transmission" [1]` (spec 057 FR-023); visibility is `APPROXIMATE`. A bound area light's contribution holds its geometry term (gotcha 46, 54): the
+     integrator applies none of its own for that kind.
+   - *MIS.* `libshader/lights/misContract.h` (`solidAngleFromArea`, `powerHeuristic`, `weights`) is the one definition: both strategies in the solid-angle measure, the light strategy's companion BSDF sample probes
+     the emitter through `IAreaLightSampler::intersectEmitters` (services 2.10.0, a MINOR additive step with a default body) and a light kind's `evalDirect` (light ABI 1.1.0; `point`, `spot`, `distant`, `classic` leave it
+     null) gives the light's value along a given direction; a kind with none is sampled without MIS, with a notice. A delta light takes one sample; a non-delta light `lightsamples` samples. A delta lobe shows
+     emitters only (one notice per frame, no Bxdf name). Sites `0xFF50` `kDirectBsdfSite`, `0xFF51` `kDirectCornerSite`, `0xFF52` `kDirectMisProbeSite` and `0xFF53` `kDirectLayerSite` (the last two have no
+     source user yet) in `common/sampling.h`; every key is a function of identity, so a render is identical at any thread count and under `-P:2` (`Direct_ThreadIdentity_*`, `Direct_NetIdentity_*` and the 36 sweep entries).
+   - *The `emissive` Bxdf* (the fifth built-in: `color emittance`, default 1 1 1, connectable, one `uniform_edf` component, no lobe) is the vehicle for emission: a pixel equals `emittance * Os` and no light changes it;
+     under `classic` it follows IR-026.
+   - *Hand-off.* `OrTransportServices` and `OrTransportFilm` are the tables spec 064 appends to (a commit, a layout query and the filter, a later MINOR step); spec 062 (the environment light) takes the measure table and
+     `misContract.h`. The film given to `render` today is a staging buffer; the hider writes the fragments or the hit.
+   - *Known and recorded.* The cost: direct peak RSS is 2.0 (reyes), 2.4 (zbuffer) and 3.0 (raytrace) times its classic run on the gate scenes (5.7, 7.3 and 5.8 before the converge fix: every tree-field key and resolve chunk took a 1 MB zone page, now `memoryNewPageExact` and a per-hider scratch; `validation.md` Phase 10; the rest is the cells' frame-wide tree fields). The secondary-hit rows
+     compare with the plane's closed form again (GitHub #362 was fixed on master; the `environment()` row takes 64 x 64 samples). The zbuffer matte branch keeps its depth and writes colour (0, 0, 0) since GitHub #364 (alpha stays 1: #367). No bounce,
+     no ambient, no solar cone (notices). `Direct_DocPaths` reads `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` against the headers and the contracts (24 mutants); the `_moved` list of the existing tests it names is hard-coded.
+
+57. **RIB strings have RISpec 3.2's escapes, in `common/ribString.{h,cpp}`, and `ribOut` writes every string through `ribQuoted` (GitHub #370).** `ribDecodeString` (the reader: `rib.l`'s string rule and the `ReadArchive` file name) decodes `\n \r \t \b \f \\ \"`, `\ddd` (one to three octal digits, masked to a byte; `\0` is dropped, a C string has no NUL), a backslash and a newline (nothing) and a backslash before any other character (that character); `ribEncodeString`/`ribQuoted` (the writer) escape `" \ \n \t \r \b \f`, write any other byte below 0x20 and 0x7f as `\ooo` and leave bytes from 0x80 on as they are. They are **not** `osProcessEscapes` (`common/os.h`), which the RSL lexers (`rslo.l`, `sloLoader.cpp`) and `ifexpr.l` use and which decodes four escapes only: it must not change, because compiled shader bytes depend on it (`Shaders_BytesUnchanged`, `Compiler_Bytes137`). A new `out("...\"%s\"...")` in `ribOut.cpp` takes `ribQuoted(x).c_str()` with `%s`, never a quoted `%s`. The visible change: a backslash before any other character is dropped, so a Windows path must be written `"C:\\dir"`. `RibStringEscapes_*` (`-L rib_parse`).
+
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
   `HAVE_OPENEXR`-gated), in-tree RGBE codec — no new dependencies
@@ -1538,6 +1612,10 @@ not in the agent definitions.
 - C++20 and C17 (`lightAbi.h` is strict C17), CMake >=3.19, `-Werror`; no new dependencies: the light service (`CLightService`, one per hider thread, `src/libshader/lights/`) over a registered table of ten light kinds
   (light ABI 1.0.0), a classic adapter over `iterateLights`' shared helpers, the bound light and its emission, visibility queries, sites `0xFF30` to `0xFF3F`; inert without a consumer (041-light-service)
 - Storage: N/A; memory only; the scenes of `tests/lights/scenes` are generated files (`specs/041-light-service/tools/gen_scenes.py`) (041-light-service)
+- C++20 and C17 (`integratorAbi.h`, `lightAbi.h` stay strict C17), CMake >=3.19, `-Werror`; no new dependencies: `Integrator "direct"` (integrator interface 2.1.0: the `render` slot, `OrRenderWork`, `OrTransportFilm`, the transport services),
+  deferred lighting on reyes and zbuffer (the capture consumer, the pin, `CTreeField`, the corner rule, the bucket resolve) and per-hit lighting on raytrace, MIS (`misContract.h`, light ABI 1.1.0 `evalDirect`, `IAreaLightSampler::intersectEmitters`
+  in `kRendererServicesVersion` 2.10.0), the `emissive` Bxdf and the `surfacefallback` token; inert under `classic` (042-direct-integrator)
+- Storage: N/A; memory only; the scenes of `tests/direct` are generated files (`specs/042-direct-integrator/tools/gen_scenes.py`) (042-direct-integrator)
 
 - C++20 and C17 (`RSLShade.h` is strict C17), CMake >=3.19, `-Werror`; no new dependencies: `libRSLShade`, the shading runtime library (a C API and a C++20 wrapper over sessions, loaded shaders, instances,
   scenes and batches, built on `libRSLRuntime` with private copies of State and Texturing, host services, interpreter and JIT), and 14 engine changes (a thread-local services override, a reference-counted arena with a
@@ -1545,6 +1623,11 @@ not in the agent definitions.
 - Storage: N/A; memory only; the byte oracle records (`specs/052-shading-runtime-library/oracle/`) are recorded files (052-shading-runtime-library)
 
 ## Recent Changes
+- 042-direct-integrator: `Integrator "direct"` (the milestone): direct lighting of `Bxdf` objects on reyes, zbuffer and raytrace, at every visibility sample (D20: geometry per hit, material per cell, lighting per sample; reyes and zbuffer defer
+  the lighting to the end of the bucket through a pin, a tree field and a corner rule), with next-event estimation and MIS (power heuristic, `evalDirect`, the emitter query), `lightsamples`, the `emissive` Bxdf, presence and holdout (a full holdout
+  is a matte hit on every hider, `camerahits` `hits` too), the `surfacefallback` token (`emission`, `hybrid`, `error`) and notices for what it does not light. Integrator interface 2.1.0, light ABI 1.1.0, `kRendererServicesVersion` 2.10.0, closure consumer
+  amendments (`Os`, `Ci`, `Oi`, `wantsOutput`), `SamplePointScope`, `closureTreeBlend`, `closureTreeHasTransparent`. With `classic` every image, file, hash and shader byte equals the starting tree (the byte oracle, 1144 scenes, macOS and Linux). The determinism
+  sweep is 1064 entries (36 new). No threshold widened, no reference re-captured; the existing tests that moved are listed in `DIRECT_INTEGRATOR.md` section 16. #362 (the sampler draws ignored `indexBase`) was fixed on master and merged in; the secondary-hit rows are closed forms again. Cost: peak RSS 2.0 (reyes), 2.4 (zbuffer) and 3.0 (raytrace) times classic's after the page-size fix (`validation.md`, Phase 10). See `specs/042-direct-integrator/` and `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
 - 052-shading-runtime-library: `libRSLShade`, the shading runtime library (GitHub #92): a host with no renderer creates a session, loads `.rslo` and `.slo` shaders from buffers, sets parameters, builds a scene of
   classic lights, evaluates a batch and reads named outputs, with its own answers to `attribute()`, `option()`, `rendererinfo()`, named spaces and textures, interpreter and JIT, several sessions at once. C API
   `RSLShade.h` 1.0.0 (strict C17) and `RSLShade.hpp`; shared only; `openRender::RSLShade`; links `libRSLRuntime`, never `libRSLInfo`; private, hidden copies of the State and Texturing sources. Fourteen engine
@@ -1640,7 +1723,7 @@ not in the agent definitions.
   Geometry (`geometryDispatch.cpp` and every `vector/*Stub.cpp` are gone). Reyes reads `FrameParams` and rotates the camera through `motion::cameraRotationAt` (DB-009's rotation half). One thin lens, `LensModel::circleOfConfusion`, serves
   Reyes and the raytracer (the bounds in `reyesLensBounds.h`; orthographic depth of field stays off): the only images that changed are the five Reyes depth-of-field renders, approved one by one (`Parity_dof` 40.45 to 9.92).
   DB-006, DB-009, DB-017 and DB-025 Resolved (the last two with spec 032); the allowlist 344 to 147 on the merged tree; metrics Geometry 48 to 2 references, Hiders and TOTAL as archcheck reports on the merged tree
-  (489 and 491); `kRendererServicesVersion` 2.3.0 (after spec 032's 2.2.0). No tolerance widened, no test disabled. The default Catmull-Rom pixel filter's effect on depth-of-field noise is filed as #166.
+  (489 and 491); `kRendererServicesVersion` 2.3.0 (after spec 032's 2.2.0). No tolerance widened, no test disabled. The default Catmull-Rom pixel filter's effect on depth-of-field noise was fixed by making `gaussian 2 2` the default pixel filter (GitHub #166).
 - 030-hider-and-integrator-registry: hiders are registered tables (`hiderRegistry()`, name, aliases, declared capabilities, dispatch,
   `create`/`destroy`) and the renderer core selects one per frame without naming a concrete hider (the two `strcmp` chains, the
   `dynamic_cast`, the TSM name test and the `hiderFlags` description bits are gone; three DB-011 allowlist lines and one DB-006

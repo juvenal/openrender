@@ -43,7 +43,8 @@ The tree is **arena-allocated plain data**. `ClosureTreeBuilder` (`src/libshader
 arena, refuses what is wrong (a negative or non-finite weight, an unknown closure, a block of the wrong size, a `microfacet` with `eta` 0
 and `refract` 1 or 2, a batch over its budget of 1 KiB per point) and reports each kind once per frame; a refused node is the empty tree.
 `closureFlatten` turns a tree into its lobes (depth first, A before B, the accumulated weight times the component's own, zero-weight lobes
-dropped); `closureTreePresence`, `closureTreeEmission` and `closureTreeHoldout` are the accessors, so nobody walks a tree by hand.
+dropped); `closureTreePresence`, `closureTreeEmission`, `closureTreeHoldout` and (spec 042) `closureTreeHasTransparent` are the accessors, so nobody walks a tree by hand. Presence is read
+the S2 way under the `direct` integrator: the weight of the `transparent` component when the tree has one, and 1 when it has none (`closureTreeHasTransparent` tells the two apart; `closureTreePresence` alone answers 0 for a tree with none).
 
 **Tree weights are not premultiplied by `Os`.** RISpec 3.2 Appendix A's `matte`, `metal` and `plastic` write `Ci = Os * (...)` and
 `Oi = Os`; a tree carries `Kd * Cs`, `Ks * specularcolor` and so on, and the **consumer** applies `Oi = Os` and the premultiplication
@@ -140,9 +141,9 @@ spec that replaces it. Precedence per object: IR-026, then IR-017, then IR-018.
 
 | Rule | Function | Replaced by |
 |---|---|---|
-| IR-017 | `interimSurfaceNotClosureCapable()`: a Surface that cannot emit closures renders as colour | spec 036; spec 042 |
-| IR-018 | `interimClosuresWithoutConsumer()`: `closures` with no consumer: gate closed, `Ci = 0`, own `Oi` | spec 042 |
-| IR-026 | `interimBxdfWithoutConsumer()` and `interimSurfaceFor()`: a governing Bxdf with no consumer renders the substitute surface | spec 042 ("Bxdf under `Integrator classic`") |
+| IR-017 | `interimSurfaceNotClosureCapable()`: a Surface that cannot emit closures renders as colour | spec 036 (spec 042: under `Integrator "direct"` it does not fire, the fallback token decides; under `classic` it is the cell rule) |
+| IR-018 | `interimClosuresWithoutConsumer()`: `closures` with no consumer: gate closed, `Ci = 0`, own `Oi` | spec 042 made it the `classic` cell rule; under `direct` the frame consumer is the consumer |
+| IR-026 | `interimBxdfWithoutConsumer()` and `interimSurfaceFor()`: a governing Bxdf with no consumer renders the substitute surface | spec 042 made it the `classic` cell rule ("Bxdf under `Integrator classic`"); under `direct` the Bxdf is lit |
 
 The ids appear in code, tests and this guide, never in the message text.
 
@@ -164,6 +165,15 @@ contexts, so an aggregating consumer synchronises itself, and it must not call b
 installed per context (`setClosureConsumer`) or, in a test, as the process default (`setDefaultClosureConsumer`). The interface names no
 hider, integrator, light or renderer-core type. `IShaderBackend` gains `emitsClosures()` and `executeClosures()` with default bodies; the
 `rslo` and `slo` backends answer "not capable", so they compile unchanged.
+
+Spec 042 amends the consumer with two additive members (2026-12-15, decision M4): `ClosureBatch` carries `Os` (the opacity the surface step computed) and, for a consumer whose
+`wantsOutput()` is true, writable `Ci` and `Oi` that the step copies back into the batch's colour and opacity after `consume` returns; the consumer may also be installed for the
+frame (`CShadingContext::setFrameClosureConsumer`, read after a context's own consumer and before the process default). With `wantsOutput()` false (the default) nothing is written
+back, so every consumer of the starting tree runs unchanged. Under the `direct` integrator the atmosphere runs after the consumer delivers (it needs the consumer's `Ci` and `Oi`);
+under `classic` its order is the old one. `closureTreeBlend` (`closures/closureBlend.h`) blends the corner trees of one visibility sample by weights, by the per-parameter
+blend descriptors of the registry (`closureBlendDescriptor`: `Lerp`, `Normal` for a renormalised direction, `Pick` for an index); trees of different shapes pick one corner by
+the cumulative weights against a number the caller draws. The fifth built-in Bxdf is `emissive` (one `uniform_edf` component, `color emittance`, default 1 1 1, connectable),
+the vehicle for emission under the `direct` integrator.
 
 A camera hit's batch is `Camera` in every camera hider, grids, cells and per-hit hits alike (spec 058, GitHub #267); `None` is a batch with no ray.
 
@@ -248,9 +258,9 @@ statements). Bxdf interface version 1.1.0 is what makes it possible, and nothing
 
 Implemented: D13 to D19 (the closure data model, its registry, the shared BSDF math), D22 (the version moves independently) and part of
 D28 (the surface step and the interim rules). **041** (the light service: the lights an integrator samples, `DEVNOTES_DETAILS/LIGHT_SERVICE.md`)
-is built and has no consumer yet. Left to later specs: **036** (RSL 2.0 layers: capable `Surface`s, the `sl:` Bxdfs, the
-closure-emitting shaders), **042** (the direct integrator and its consumer of the light service and of these trees: the integrator selection;
-IR-017, IR-018 and IR-026 retire there), **049** (OSL closures through the same registry), **051** and **052** (the plug-in interfaces: these headers become public),
+is built; its consumer is **042** (the direct integrator, built: the consumer of the light service and of these trees, `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`; IR-017, IR-018 and IR-026 stay as the
+`classic` cell rules). Left to later specs: **036** (RSL 2.0 layers: capable `Surface`s, the `sl:` Bxdfs, the closure-emitting shaders), **049** (OSL closures through the same registry),
+**051** and **052** (the plug-in interfaces: these headers become public),
 (spec 058 made the camera-hit ray type uniform at its source, so the consumer sees `Camera` for every camera-visible batch). GitHub #126 (a JIT surface using `illuminance(P)` alone gathers no light) and #236 are open and
 not touched.
 

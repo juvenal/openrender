@@ -89,6 +89,47 @@ inline bool closureModeFromName(const char *name, EClosureMode &mode) {
     return true;
 }
 
+// What the direct integrator does with a Surface-governed batch (spec 042, FR-017, data-model.md "Fallback mode"): Emission lights it as classic does not (it keeps the colour the
+// surface made as the Surface's own emission), Hybrid keeps the surface's colour and adds the integrator's direct light, Error refuses the frame at its first such batch. Unset means "no value
+// at this level": the attribute's value wins when set, else the option's (the option's own default is Emission). Read only under the direct integrator; classic stores and never reads it.
+enum class SurfaceFallback : uint8_t {
+    Unset = 0,
+    Emission = 1,
+    Hybrid = 2,
+    Error = 3
+};
+
+inline const char *surfaceFallbackName(SurfaceFallback mode) {
+    switch (mode) {
+        case SurfaceFallback::Emission: return "emission";
+        case SurfaceFallback::Hybrid: return "hybrid";
+        case SurfaceFallback::Error: return "error";
+        case SurfaceFallback::Unset: break;
+    }
+    return nullptr;
+}
+
+inline bool surfaceFallbackFromName(const char *name, SurfaceFallback &mode) {
+    if (name == nullptr)
+        return false;
+    if (strcmp(name, "emission") == 0)
+        mode = SurfaceFallback::Emission;
+    else if (strcmp(name, "hybrid") == 0)
+        mode = SurfaceFallback::Hybrid;
+    else if (strcmp(name, "error") == 0)
+        mode = SurfaceFallback::Error;
+    else
+        return false;
+    return true;
+}
+
+// The attribute's value if set, else the option's, else Emission
+inline SurfaceFallback resolveSurfaceFallback(SurfaceFallback attribute, SurfaceFallback option) {
+    if (attribute != SurfaceFallback::Unset)
+        return attribute;
+    return option != SurfaceFallback::Unset ? option : SurfaceFallback::Emission;
+}
+
 // The RIB spelling of a mode: "full", "fast" or "off"; nullptr for Unset (nothing to read back)
 inline const char *areaLightModeName(EAreaLightMode mode) {
     switch (mode) {

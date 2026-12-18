@@ -58,7 +58,8 @@ namespace {
     void evalEmissionNone(OrLightInstance *, OrLightHost *, int, const OrLightPoint *, const float *, const float *, const uint64_t *, float *, uint8_t *) {}
 
     const OrLightKindTable kCounting = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, "lt_counting_ti", nullptr, 0, createCounting, destroyCounting, prepareCounting,
-                                        classifyCounting, sampleDirectNone, pdfDirectNone, sampleEmissionNone, pdfEmissionNone, evalEmissionNone};
+                                        classifyCounting, sampleDirectNone, pdfDirectNone, sampleEmissionNone, pdfEmissionNone, evalEmissionNone,
+                                        nullptr}; // evalDirect: spec 042 steps the light ABI to 1.1.0 (maintainer decision 2026-12-15)
     const OrLightKindTable *countingGetter() { return &kCounting; }
 
     class CProvider : public openrender::shading::ISeamLightProvider {

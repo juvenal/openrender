@@ -22,6 +22,8 @@
 #include "situation.h"
 #include "state/frameParams.h"
 #include "surfacePointSource.h"
+#include "hitMatteProbe.h"
+#include "treeCapture.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -67,5 +69,44 @@ void CHider::shadeSurface(CSurface *surface, int uVertices, int vVertices, EShad
     g.transport = cls.transport;
     g.pass = cls.pass;
 
+    // Spec 042 (T073): an open DeferredCapture under an integrator that renders puts the capture consumer on this context for the call (its own slot: it wins over the frame's)
+    if (captureField != nullptr && integratorRenders()) {
+        IClosureConsumer *previous = context.ownClosureConsumer();
+        IClosureConsumer *fallback = previous != nullptr ? previous : (CShadingContext::frameClosureConsumer() != nullptr ? CShadingContext::frameClosureConsumer() : CShadingContext::defaultClosureConsumer());
+        CTreeCapture capture(*captureField, captureKey, fallback);
+        context.setClosureConsumer(&capture);
+        context.shade(g, source);
+        context.setClosureConsumer(previous);
+        return;
+    }
+
     context.shade(g, source);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CHider
+// Method				:	shadeCameraHits
+// Description			:	Shade camera hits one by one and mark the full-holdout ones
+// Return Value			:	-
+// Comments				:	Spec 042, Phase 9 (M7). Under an integrator that renders the probe stands in front of the frame's consumer for the call; every hit's flag is cleared first, so a
+//						continuation ray that reuses its CRay never keeps the previous hit's value. Under classic nothing is written.
+void CHider::shadeCameraHits(CSurface *object, int numHits, CRay **rays) {
+    using namespace openrender::shading;
+
+    if (!integratorRenders()) {
+        object->shade(*this, numHits, rays);
+        return;
+    }
+    for (int i = 0; i < numHits; ++i)
+        rays[i]->matteCell = false;
+    IClosureConsumer *previous = context.ownClosureConsumer();
+    IClosureConsumer *delegate = previous != nullptr ? previous : (CShadingContext::frameClosureConsumer() != nullptr ? CShadingContext::frameClosureConsumer() : CShadingContext::defaultClosureConsumer());
+    if (delegate == nullptr) {
+        object->shade(*this, numHits, rays);
+        return;
+    }
+    CHitMatteProbe probe(delegate, rays, numHits);
+    context.setClosureConsumer(&probe);
+    object->shade(*this, numHits, rays);
+    context.setClosureConsumer(previous);
 }

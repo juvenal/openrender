@@ -1,0 +1,563 @@
+diff --git a/src/ri/hiders/cellShading.cpp b/src/ri/hiders/cellShading.cpp
+index 00e8d835..d2d078cc 100644
+--- a/src/ri/hiders/cellShading.cpp
++++ b/src/ri/hiders/cellShading.cpp
+@@ -20,6 +20,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cmath>
++#include <cstdio>
+ #include <cstring>
+ 
+ #include "common/memory.h"
+@@ -39,6 +40,15 @@
+ 
+ namespace {
+     std::atomic<CellFallbackScaleObserver> fallbackScaleObserver{nullptr};
++
++    // COSTGATE prototype: the lit camera hits of the frame, printed at exit
++    std::atomic<unsigned long long> costGateLitHits{0};
++    struct CostGateLitReport {
++            ~CostGateLitReport() {
++                if (costGateLitHits.load() > 0)
++                    fprintf(stderr, "COSTGATE raytrace lit cell hits %llu\n", costGateLitHits.load());
++            }
++    } costGateLitReport;
+ }
+ 
+ void setCellFallbackScaleObserver(CellFallbackScaleObserver observer) {
+@@ -223,6 +233,7 @@ void CCellShader::renderDirectHits(CHider &hider, CSurface *object, SurfaceCells
+     using namespace openrender::shading;
+     CShadingContext &context = hider.shadingContext();
+     const int m = (int)direct.size();
++    costGateLitHits += (unsigned long long)m;
+     colour.assign((size_t)m * 3, 0.0f);
+     opacity.assign((size_t)m * 3, 0.0f);
+ 
+diff --git a/src/ri/hiders/rasterFlags.h b/src/ri/hiders/rasterFlags.h
+index 8f309e73..77fb6d80 100644
+--- a/src/ri/hiders/rasterFlags.h
++++ b/src/ri/hiders/rasterFlags.h
+@@ -44,4 +44,8 @@ const unsigned int RASTER_DEPTHFILT_MASK = 1;
+ // from grid->flags, once per grid (GitHub #204)
+ const unsigned int RASTER_CONSTANT_SHADING = 1 << 14; // ShadingInterpolation "constant": a pixel takes the shaded values of its quad's v0 corner
+ 
++// Spec 042 (D20): the grid holds a Bxdf's closure trees (a CTreeField) and its colour is lit per visibility sample at the bucket's end, not at the vertices. Not a dispatch bit (the
++// generated stochasticPrimitives.h neither names it nor changes): the rasterizers read it once per grid and, in a direct bucket only, write a material reference per drawn sample
++const unsigned int RASTER_DEFERRED_LIGHTING = 1 << 15;
++
+ #endif
+diff --git a/src/ri/hiders/reyes.cpp b/src/ri/hiders/reyes.cpp
+index 43e9c432..95e50cc4 100644
+--- a/src/ri/hiders/reyes.cpp
++++ b/src/ri/hiders/reyes.cpp
+@@ -33,6 +33,7 @@
+ #include "reyesLensBounds.h"
+ #include "state/frameParams.h"
+ #include "state/frameShadingTime.h"
++#include "treeField.h"
+ 
+ #include <algorithm>
+ #include <climits>
+@@ -205,6 +206,39 @@ void CReyes::prepareToRender() {
+         numVertexSamples += (openrender::kFrameTimeStrata - 1) * (CRenderer::numExtraSamples + 6);
+ }
+ 
++///////////////////////////////////////////////////////////////////////
++// Class				:	CReyes
++// Method				:	pinGrid
++// Description			:	Hold a grid with deferred references until the bucket's resolve has run (spec 042, research R3.4)
++// Return Value			:	-
++// Comments				:	One more reference under the grid's own mutex, the lock and counter flushObjects uses; the grid has at least this bucket's reference when this is called
++void CReyes::pinGrid(CRasterGrid *grid) {
++    osLock(grid->mutex);
++    grid->refCount++;
++    osUnlock(grid->mutex);
++    pinnedGrids.push_back(grid);
++}
++
++///////////////////////////////////////////////////////////////////////
++// Class				:	CReyes
++// Method				:	releasePinnedGrids
++// Description			:	Let go of the grids the bucket pinned
++// Return Value			:	-
++// Comments				:	flushObjects' own step for each grid: the reference goes under the mutex and the last one deletes the grid
++void CReyes::releasePinnedGrids() {
++    for (CRasterObject *pinned : pinnedGrids) {
++        osLock(pinned->mutex);
++        pinned->refCount--;
++        if (pinned->refCount == 0) {
++            deleteObject(pinned);
++        }
++        else {
++            osUnlock(pinned->mutex);
++        }
++    }
++    pinnedGrids.clear();
++}
++
+ ///////////////////////////////////////////////////////////////////////
+ // Class				:	CReyes
+ // Method				:	~CReyes
+@@ -369,6 +403,11 @@ void CReyes::render() {
+                 // Render the grid
+                 rasterDrawPrimitives(grid);
+ 
++                // A grid whose colour is lit at the bucket's end is held until the resolve has run: the draw above may have written references to it, and the deferral below
++                // would otherwise delete it in the last bucket that draws it (research R3.4)
++                if (grid->flags & RASTER_DEFERRED_LIGHTING)
++                    pinGrid(grid);
++
+                 // Defer the object
+                 CRasterObject *objectsToDelete = NULL;
+                 osLock(bucketMutex);
+@@ -479,6 +518,9 @@ void CReyes::render() {
+     // Get the framebuffer
+     rasterEnd(pixelBuffer, noObjects);
+ 
++    // The resolve (if any) has run: let go of the grids it needed
++    releasePinnedGrids();
++
+     // Flush the data to the out devices
+     CRenderer::commit(bucketPixelLeft, bucketPixelTop, bucketPixelWidth, bucketPixelHeight, pixelBuffer);
+ 
+@@ -1061,8 +1103,17 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
+             // Sanity check
+             numGridsShaded++;
+ 
++            // Spec 042 (D20): in a direct frame the Bxdf's trees are captured at each time key the grid is shaded at, and its colour is lit at the bucket's end
++            CTreeField *field = NULL;
++            if (integratorRenders())
++                field = new CTreeField(numVertices, CTreeField::numKeysFor(grid->hasStrata, (grid->flags & RASTER_MOVING) != 0));
++            grid->treeField = field;
++
+             // Shade the sucker
+-            shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
++            {
++                CHider::DeferredCapture capture(*this, field, 0);
++                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 0, PARAMETER_BEGIN_SAMPLE | PARAMETER_P, FALSE);
++            }
+ 
+             // Save the vertex data. An output variable named P is the shader's P (camera space): the vertices' own P is
+             // the P-only pass's, so nothing here projects it (GitHub #230)
+@@ -1106,12 +1157,34 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
+             }
+             else {
+                 // Shade the sucker
+-                shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
++                {
++                    CHider::DeferredCapture capture(*this, grid->treeField, 1);
++                    shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, FALSE);
++                }
+ 
+                 // Copy the vertex data (no projection: see the first stage)
+                 copySamples(numVertices, varying, grid->vertices, 1);
+             }
+         }
++
++        // Spec 042 (D20): a field no Bxdf batch wrote (a Surface's grid) is dropped; a grid every vertex of which is a full holdout takes the matte path (M7: nothing to light);
++        // any other Bxdf's grid is lit at the bucket's end
++        if (!Ponly && grid->treeField != NULL) {
++            CTreeField *field = grid->treeField;
++            bool fullHoldout = field->hasKey(0);
++            for (int key = 0; fullHoldout && key < field->numKeys(); ++key)
++                for (int vertex = 0; fullHoldout && vertex < numVertices; ++vertex)
++                    if (!field->hasKey(key) || !(field->holdout(key, vertex) >= 1.0f))
++                        fullHoldout = false;
++            if (!field->hasKey(0) || fullHoldout) {
++                delete field;
++                grid->treeField = NULL;
++                if (fullHoldout)
++                    shadedBits |= RASTER_MATTE;
++            }
++            else
++                shadedBits |= RASTER_DEFERRED_LIGHTING;
++        }
+     }
+ 
+     // If we've been shading, reset the flags and unlock the mutex
+@@ -1267,7 +1340,10 @@ int CReyes::shadeStrata(CRasterGrid *grid) {
+     const bool moves = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 && object->moving();
+ 
+     for (int k = 1; k <= openrender::kFrameTimeStrata; k++) {
+-        shadeGridStratum(object, grid->udiv, grid->vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, k, moves);
++        {
++            CHider::DeferredCapture capture(*this, grid->treeField, k);
++            shadeGridStratum(object, grid->udiv, grid->vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, k, moves);
++        }
+         if (k == openrender::kFrameTimeStrata) {
+             copySamples(numVertices, varying, grid->vertices, 1);
+         }
+@@ -1343,6 +1419,7 @@ CReyes::CRasterGrid *CReyes::newGrid(CSurface *object, int points, int numVertic
+         grid->sizes = NULL;
+     }
+     grid->hasStrata = false; // Set by shadeGrid() for a 2-D grid of a frame that shades over the shutter (Phase 5)
++    grid->treeField = NULL;  // Allocated by shadeGrid() for a Bxdf's grid in a direct frame (spec 042)
+     grid->quadStratumBounds = NULL; // Allocated in insertGrid for moving quad grids
+     grid->timeStrata = 0;
+     grid->coverage = NULL; // Allocated by shadeGrid() when the object has a region
+@@ -1401,6 +1478,7 @@ void CReyes::deleteObject(CRasterObject *dObject) {
+         }
+         if (grid->sizes != NULL)
+             delete[] grid->sizes;
++        delete grid->treeField;
+         delete grid;
+     }
+     else {
+diff --git a/src/ri/hiders/reyes.h b/src/ri/hiders/reyes.h
+index a9f928d8..97815cfb 100644
+--- a/src/ri/hiders/reyes.h
++++ b/src/ri/hiders/reyes.h
+@@ -28,6 +28,7 @@
+ #define REYES_H
+ 
+ #include <atomic>
++#include <vector>
+ 
+ #include "common/global.h"
+ #include "dicer.h"
+@@ -40,6 +41,7 @@
+ #include "shading.h"
+ 
+ struct CGridSnap;
++class CTreeField;
+ 
+ const unsigned int RASTER_DRAW_FRONT = 1 << 10;     // Draw the front of the primitive
+ const unsigned int RASTER_DRAW_BACK = 1 << 11;      // Draw the back of the primitive
+@@ -130,6 +132,7 @@ class CReyes : public CHider, public IDicer {
+                 float *snapTerms;                             // (u, v, weight) terms: each position is a weighted sum of surface points
+                 float *snapP;                                 // The positions in sample space, at shutter open then close
+                 float *sizes;                                 // The size of the primitive (only makes sense for points)
++                CTreeField *treeField;                        // Spec 042 (D20): the trees a Bxdf's shading left at the vertices (NULL: the grid is a Surface's or the frame is classic); freed with the grid
+                 EShadingDim dim;                              // Dimensionality (0,1 or 2)
+                 float umin, umax, vmin, vmax;                 // The parametric range
+                 int udiv, vdiv;                               // The number of division
+@@ -284,6 +287,21 @@ class CReyes : public CHider, public IDicer {
+     protected:
+         float maxDepth; // The maximum opaque depth in the current bucket
+ 
++        // Spec 042 (D20, contracts/visibility-samples.md): lighting per visibility sample by deferral at the bucket's end. In a direct frame the rasterizers write, for every drawn
++        // sample, a material reference (CDeferredRef: the grid, the quad's v0 vertex, the interpolation weights and the sample's time) instead of a lit colour; rasterEnd resolves
++        // them (CHider::resolveVisibilitySamples) before compositing. A direct frame is a frame whose integrator renders, outside a deep shadow render.
++        struct CDeferredRef {
++                CRasterGrid *grid;
++                int vertex;     // the index of the quad's v0 vertex (a point's index for a point grid)
++                float cu, cv;   // the interpolation weights of the quad (the flatUV() values: 0 under ShadingInterpolation "constant")
++                float t;        // the sample's shutter fraction (the pixel's jt before strataSetup(); 0 on the z-buffer)
++        };
++        bool directFrame() const;
++        // The grids the current bucket drew that hold deferred references, each held by one extra reference until the bucket's resolve has run (research R3.4)
++        std::vector<CRasterObject *> pinnedGrids;
++        void pinGrid(CRasterGrid *grid);
++        void releasePinnedGrids();
++
+         static int extraPrimitiveFlags; // These are the extra primitive flags
+         static int numVertexSamples;    // The number of samples per pixel
+         static bool strataFrame;        // The frame shades its grids at the 17 time strata (Phase 5): the vertex records hold the 15 inner ones
+diff --git a/src/ri/hiders/stochastic.cpp b/src/ri/hiders/stochastic.cpp
+index ee3757de..35c7f2eb 100644
+--- a/src/ri/hiders/stochastic.cpp
++++ b/src/ri/hiders/stochastic.cpp
+@@ -43,6 +43,10 @@
+ #include "stochastic.h"
+ #include "hiderAbi.hpp"
+ #include "hiderRegistry.h"
++#include "treeField.h"
++#include "visibilitySamples.h"
++#include <atomic>
++#include <cstdio>
+ 
+ // This macro is used to allocate fragments
+ #define newFragment(__a)                                               \
+@@ -182,6 +186,12 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
+     const openrender::sampling::CSamplingConfig &samplingCfg = context.samplingConfig();
+     const bool wantLens = (CRenderer::flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
+ 
++    // Spec 042 (D20): a bucket of a frame whose integrator renders writes a material reference for every sample it draws (deep shadow maps are never deferred)
++    directBucket = integratorRenders() && !(CRenderer::flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING);
++    deferredUsed = 0;
++    if (directBucket)
++        sampleKeys.resize((size_t)totalWidth * (size_t)totalHeight);
++
+     // Init the occlusion culler to zero
+     initToZero();
+     for (i = 0, pxi = CRenderer::pixelYsamples - CRenderer::ySampleOffset; i < sampleHeight; i++, pxi++) {
+@@ -208,6 +218,8 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
+             pixel->jy = sample.jitterY;
+             pixel->jt = sample.timeStratum;
+             pixel->jimp = sample.importance;
++            if (directBucket)
++                sampleKeys[(size_t)i * totalWidth + j] = sample.key;
+             // The lens point scaled to sample units, so that v + jdx * c scatters a vertex by lens * dSampled * c,
+             // c the signed circle of confusion in screen units (reyesLensBounds.h expands the bounds by |c| * |dSampled|)
+             pixel->jdx = sample.lensU * fp.dSampledx;
+@@ -253,6 +265,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
+ 
+             cFragment = &pixel->last;
+             cFragment->z = CRenderer::clipMax;
++            cFragment->deferred = NULL;
+             initv(cFragment->color, 0);
+             initv(cFragment->opacity, 0);
+             cFragment->next = NULL;
+@@ -265,6 +278,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
+ 
+             cFragment = &pixel->first;
+             cFragment->z = -C_INFINITY;
++            cFragment->deferred = NULL;
+             initv(cFragment->color, 0);
+             initv(cFragment->opacity, 0);
+             cFragment->next = &pixel->last;
+@@ -455,6 +469,56 @@ void CStochastic::rasterDrawPrimitives(CRasterGrid *grid){
+ #undef findSample
+ #undef updateOpaque
+ 
++// COSTGATE prototype: the resolve reconstructs each deferred sample (the real reconstruction cost) and writes a constant colour in place of the lighting; the counter is printed at exit
++static std::atomic<unsigned long long> costGateResolved{0};
++static struct CostGateReport {
++        ~CostGateReport() {
++            if (costGateResolved.load() > 0)
++                fprintf(stderr, "COSTGATE reyes resolved samples %llu\n", costGateResolved.load());
++        }
++} costGateReport;
++
++void CStochastic::resolveBucket() {
++    unsigned long long resolved = 0;
++    int corner[4];
++    float weight[4];
++    for (int y = 0; y < sampleHeight; y++) {
++        CPixel *cPixel = fb[y];
++        for (int x = 0; x < sampleWidth; x++, cPixel++) {
++            const openrender::sampling::SampleKey &key = sampleKeys[(size_t)y * totalWidth + x];
++            for (CFragment *f = cPixel->first.next; f != NULL; f = f->next) {
++                CDeferredRef *ref = f->deferred;
++                if (ref == NULL)
++                    continue;
++                CRasterGrid *grid = ref->grid;
++                const CTreeField &field = *grid->treeField;
++                const int udiv1 = grid->udiv + 1;
++                const bool point = (grid->flags & RASTER_POINT) != 0;
++                corner[0] = ref->vertex;
++                corner[1] = point ? ref->vertex : ref->vertex + 1;
++                corner[2] = point ? ref->vertex : ref->vertex + udiv1;
++                corner[3] = point ? ref->vertex : ref->vertex + udiv1 + 1;
++                weight[0] = (1 - ref->cu) * (1 - ref->cv);
++                weight[1] = ref->cu * (1 - ref->cv);
++                weight[2] = (1 - ref->cu) * ref->cv;
++                weight[3] = ref->cu * ref->cv;
++                int tk;
++                float tf;
++                strataFor(ref->t, tk, tf);
++                SVisibilitySample out;
++                memBegin(context.threadMemory);
++                reconstructSample(field, corner, weight, tk, tf, cornerDraw(context, key, 0), context.threadMemory, out);
++                memEnd(context.threadMemory);
++                f->color[0] = f->opacity[0] * 0.5f;
++                f->color[1] = f->opacity[1] * 0.5f;
++                f->color[2] = f->opacity[2] * 0.5f;
++                resolved++;
++            }
++        }
++    }
++    costGateResolved += resolved;
++}
++
+ ///////////////////////////////////////////////////////////////////////
+ // Class				:	CStochastic
+ // Method				:	rasterEnd
+@@ -494,6 +558,10 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
+ 
+     memBegin(context.threadMemory);
+ 
++    // Spec 042 (D20): light the deferred samples before they are composited
++    if (directBucket)
++        resolveBucket();
++
+     // Collapse the samples (transparency composite)
+     const int numExtraNonCompChannels = CRenderer::numExtraNonCompChannels;
+ 
+@@ -1330,6 +1398,9 @@ namespace {
+         {OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION},
+         {OR_CAP_DISPLAY_CHANNELS, OR_CAP_VERSION},
+         {OR_CAP_DEEP_SHADOW_OUTPUT, OR_CAP_VERSION},
++        {OR_CAP_LIGHT_SAMPLING, OR_CAP_VERSION},
++        {OR_CAP_RAY_OCCLUSION, OR_CAP_VERSION},
++        {OR_CAP_SURFACE_CLOSURES, OR_CAP_VERSION},
+     };
+ 
+     OrHiderInstance *reyesCreate(const OrHiderCreateInfo *info) {
+@@ -1346,7 +1417,7 @@ namespace {
+         kReyesAliases,
+         2,
+         kReyesProvides,
+-        4,
++        7,
+         OR_HIDER_DISPATCH_BUCKETS,
+         nullptr,
+         reyesCreate,
+diff --git a/src/ri/hiders/stochastic.h b/src/ri/hiders/stochastic.h
+index 92e4b47f..1f163c9a 100644
+--- a/src/ri/hiders/stochastic.h
++++ b/src/ri/hiders/stochastic.h
+@@ -27,6 +27,9 @@
+ #ifndef STOCHASTIC_H
+ #define STOCHASTIC_H
+ 
++#include <vector>
++
++#include "common/sampling.h"
+ #include "rasterTie.h"
+ #include "common/global.h"
+ #include "occlusion.h"
+@@ -66,6 +69,7 @@ class CStochastic : public CReyes, public COcclusionCuller {
+                 CFragment *next;           // The next fragment wrt. depth
+                 CFragment *prev;           // The previous fragment wrt. depth
+                 float *extraSamples;       // Extra sample space
++                CDeferredRef *deferred;    // Spec 042 (D20): the material reference the bucket's resolve lights this fragment from; written by every store of a direct bucket (null for a grid that is not deferred), never read in a classic frame
+         };
+ 
+         ///////////////////////////////////////////////////////////////////////
+@@ -94,6 +98,28 @@ class CStochastic : public CReyes, public COcclusionCuller {
+         void filterSamples(int, CFragment **, float *);
+         void deepShadowCompute();
+ 
++        // Spec 042 (D20): the bucket-local state of the deferred lighting, allocated only in a direct frame. The references of the bucket come from a pool of fixed blocks that rasterBegin
++        // rewinds; the sample key of every sample position of the bucket is kept for the resolve (the same cameraSample() call that sets the jitter returns it)
++        bool directBucket = false;                 // this bucket writes material references (a direct frame)
++        std::vector<CDeferredRef *> deferredBlocks; // blocks of kDeferredBlock references, kept for the hider's life
++        size_t deferredUsed;                        // references handed out in this bucket
++        std::vector<openrender::sampling::SampleKey> sampleKeys; // totalWidth x totalHeight, row-major (direct frames only)
++        static constexpr size_t kDeferredBlock = 4096;
++        CDeferredRef *newDeferredRef(CRasterGrid *grid, int vertex, float cu, float cv, float t) {
++            const size_t block = deferredUsed / kDeferredBlock;
++            if (block == deferredBlocks.size())
++                deferredBlocks.push_back(new CDeferredRef[kDeferredBlock]);
++            CDeferredRef *ref = deferredBlocks[block] + deferredUsed % kDeferredBlock;
++            deferredUsed++;
++            ref->grid = grid;
++            ref->vertex = vertex;
++            ref->cu = cu;
++            ref->cv = cv;
++            ref->t = t;
++            return ref;
++        }
++        void resolveBucket();
++
+         int totalWidth, totalHeight;
+         CPixel **fb;
+ 
+diff --git a/src/ri/hiders/stochasticPoint.h b/src/ri/hiders/stochasticPoint.h
+index 4e2cc273..5ac264d5 100644
+--- a/src/ri/hiders/stochasticPoint.h
++++ b/src/ri/hiders/stochasticPoint.h
+@@ -46,6 +46,14 @@ if (grid->flags & RASTER_SHADE_HIDDEN) {
+ #endif
+ #endif
+ 
++// Spec 042 (D20): the material reference of a point, written by every fragment store of a direct bucket (stochasticQuad.h); a point is its own corner with the weights (1, 0, 0, 0)
++[[maybe_unused]] const bool deferredGrid = (grid->flags & RASTER_DEFERRED_LIGHTING) != 0;
++[[maybe_unused]] const bool deferredMoving = (grid->flags & RASTER_MOVING) != 0;
++#define deferStore()                                                                                                                                     \
++    if (directBucket) {                                                                                                                                  \
++        nSample->deferred = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, deferredMoving ? pixel->jt : 0.0f) : nullptr; \
++    }
++
+ #ifdef STOCHASTIC_EXTRA_SAMPLES
+ #define displacement (10 + CRenderer::numExtraSamples)
+ #else
+@@ -182,6 +190,7 @@ const float importance = grid->object->attributes->lodImportance;
+         updateOpaque();                                                                        \
+         nSample = &pixel->last;                                                                \
+         nSample->z = z;                                                                        \
++        deferStore();                                                                          \
+         colorOpacityUpdate();                                                                  \
+         drawExtraSamples();                                                                    \
+         depthFilterIf();                                                                       \
+@@ -198,6 +207,7 @@ const float importance = grid->object->attributes->lodImportance;
+         updateOpaque();                                                                        \
+         nSample = &pixel->last;                                                                \
+         nSample->z = z;                                                                        \
++        deferStore();                                                                          \
+         colorOpacityUpdate();                                                                  \
+         drawExtraSamples();                                                                    \
+         depthFilterIf();                                                                       \
+@@ -217,6 +227,7 @@ const float importance = grid->object->attributes->lodImportance;
+     if (z < pixel->z) {                                    \
+         findSample(nSample, z);                            \
+         nSample->z = z;                                    \
++        deferStore();                                      \
+         colorOpacityUpdate();                              \
+         drawExtraSamples();                                \
+         updateTransparent(depthFilterIf, depthFilterElse); \
+@@ -228,6 +239,7 @@ const float importance = grid->object->attributes->lodImportance;
+     if (z < pixel->z) {                                    \
+         findSample(nSample, z);                            \
+         nSample->z = z;                                    \
++        deferStore();                                      \
+         colorOpacityUpdate();                              \
+         drawExtraSamples();                                \
+         updateTransparent(depthFilterIf, depthFilterElse); \
+@@ -342,3 +354,4 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds +=
+ #undef drawExtraSamples
+ #undef displacement
+ #undef colorOpacityUpdate
++#undef deferStore
+diff --git a/src/ri/hiders/stochasticQuad.h b/src/ri/hiders/stochasticQuad.h
+index 9b231658..c515b428 100644
+--- a/src/ri/hiders/stochasticQuad.h
++++ b/src/ri/hiders/stochasticQuad.h
+@@ -57,6 +57,15 @@ if ((_flags & RASTER_SHADE_HIDDEN) &&
+     (void)cu;                                    \
+     (void)cv;
+ 
++// Spec 042 (D20): in a direct bucket every fragment store writes the fragment's material reference: non-null for a grid whose colour is lit at the bucket's end, null for any other, so
++// a reused or recycled fragment never keeps the reference of an earlier one. v0 of the quad is the vertex the loop is on.
++[[maybe_unused]] const bool deferredGrid = (grid->flags & RASTER_DEFERRED_LIGHTING) != 0;
++[[maybe_unused]] const bool deferredMoving = (grid->flags & RASTER_MOVING) != 0;
++#define deferStore()                                                                                                                                     \
++    if (directBucket) {                                                                                                                                  \
++        nSample->deferred = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), cu, cv, deferredMoving ? pixel->jt : 0.0f) : nullptr; \
++    }
++
+ #ifdef STOCHASTIC_EXTRA_SAMPLES
+ const int displacement = 10 + CRenderer::numExtraSamples;
+ (void)displacement; // Suppress unused variable warning
+@@ -233,6 +242,7 @@ const float importance = grid->object->attributes->lodImportance;
+         findSample(nSample, z);                            \
+         nSample->z = z;                                    \
+         flatUV();                                          \
++        deferStore();                                      \
+         colorOpacityUpdate();                              \
+         drawExtraSamples();                                \
+         updateTransparent(depthFilterIf, depthFilterElse); \
+@@ -281,6 +291,7 @@ const float importance = grid->object->attributes->lodImportance;
+         nSample = &pixel->last;                                                                \
+         nSample->z = z;                                                                        \
+         flatUV();                                                                              \
++        deferStore();                                                                          \
+         colorOpacityUpdate();                                                                  \
+         drawExtraSamples();                                                                    \
+         depthFilterIf();                                                                       \
+@@ -331,6 +342,7 @@ const float importance = grid->object->attributes->lodImportance;
+         findSample(nSample, z);                            \
+         nSample->z = z;                                    \
+         flatUV();                                          \
++        deferStore();                                      \
+         colorOpacityUpdate();                              \
+         drawExtraSamples();                                \
+         updateTransparent(depthFilterIf, depthFilterElse); \
+@@ -368,6 +380,7 @@ const float importance = grid->object->attributes->lodImportance;
+         nSample = &pixel->last;                                                                \
+         nSample->z = z;                                                                        \
+         flatUV();                                                                              \
++        deferStore();                                                                          \
+         colorOpacityUpdate();                                                                  \
+         drawExtraSamples();                                                                    \
+         depthFilterIf();                                                                       \
+@@ -1029,6 +1042,7 @@ for (j = 0; j < vdiv; j++) {
+ #endif
+ #undef colorOpacityUpdate
+ #undef flatUV
++#undef deferStore
+ #undef shouldDrawFront
+ #undef shouldDrawBack
+ #undef checkPixel

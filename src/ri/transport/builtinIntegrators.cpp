@@ -16,8 +16,10 @@
  */
 
 #include "transport/classicIntegrator.h"
+#include "transport/directIntegrator.h"
 #include "transport/integratorRegistry.h"
 
 void registerBuiltinIntegrators(CIntegratorRegistry &registry) {
     registry.add(orIntegratorTableClassic(), "built-in classic");
+    registry.add(orIntegratorTableDirect(), "built-in direct");
 }

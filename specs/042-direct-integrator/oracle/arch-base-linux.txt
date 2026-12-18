@@ -1,0 +1,55 @@
+# Linux -L architecture -j2
+# total 51, passed 51, not passed 0
+# failing set:
+# all results:
+Docs_NoSiteDependency	Passed
+Docs_NoSiteDependency_Fixture	Passed
+Preview_NoCoreReach	Passed
+Compiler_NoExitGrep	Passed
+Oshader_PublicApiOnly	Passed
+Shade_NoExitGrep	Passed
+Shade_NoEnvironment	Passed
+Precomp_NoHiderCore	Passed
+Architecture_Parsers	Passed
+Architecture_DomainBoundaries	Passed
+Architecture_Determinism	Passed
+ArchFixture_clean	Passed
+ArchFixture_forbidden_include	Passed
+ArchFixture_forbidden_link	Passed
+ArchFixture_new_cycle	Passed
+ArchFixture_new_cycle_allowlisted	Passed
+ArchFixture_unclassified	Passed
+ArchFixture_forwarding_shim	Passed
+ArchFixture_incomplete_build	Passed
+ArchFixture_stale_entry	Passed
+ArchFixture_stale_now_allowed	Passed
+ArchFixture_unknown_id	Passed
+ArchFixture_resolved_id	Passed
+ArchFixture_other_platform_tag	Passed
+ArchFixture_not_built	Passed
+ArchFixture_tagged_untagged_dup	Passed
+ArchFixture_transport_allowed	Passed
+ArchFixture_transport_cycle	Passed
+ArchFixture_imageio_allowed	Passed
+ArchFixture_imageio_reverse	Passed
+ImageIO_AmendmentAgree	Passed
+ArchFixture_metric_increase	Passed
+ArchFixture_metric_decrease	Passed
+ArchFixture_conditional_include	Passed
+SceneInterface_RibOutNoCore	Passed
+SceneInterface_RibVectorResidual	Passed
+SceneInterface_NoCoreInclude	Passed
+SceneInterface_HooksAndRecords	Passed
+SceneInterface_ActiveContextAssignments	Passed
+Compiler_IncludeBoundary	Passed
+GiSplit_Boundary	Passed
+Geometry_NoHiderShadingNames	Passed
+Geometry_RibVectorNoStubs	Passed
+Hcshader_NoReferences	Passed
+Registry_CoreNamesNoHider	Passed
+Shading_CoreNoBackendNames	Passed
+Shading_CoreNoBackendNames_Fixture	Passed
+Shading_JitMessagesThroughServices	Passed
+Sloinfo_MetadataApiOnly	Passed
+Shading_JitMessagesThroughServices_Fixture	Passed
+Sloinfo_MetadataApiOnly_Fixture	Passed

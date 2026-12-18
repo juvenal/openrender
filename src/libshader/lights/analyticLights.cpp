@@ -445,22 +445,9 @@ namespace openrender::shading {
                     *ok = true;
                     return lm::areaToSolidAnglePdf(r2, L.area, cosL);
                 }
-                static void direct(const Inst &L, const double *o, double u0, double u1, SDirect &d) {
-                    d = noSample(kClass);
-                    if (!L.hasArea() || !L.lights(o))
-                        return;
-                    double q[3];
-                    if (L.isRect) {
-                        const lm::SphericalRect r = lm::sphericalRectInit(L.P0, L.e1, L.e2, o);
-                        if (!r.valid)
-                            return;
-                        lm::sphericalRectSample(r, u0, u1, q);
-                    }
-                    else {
-                        for (int k = 0; k < 3; ++k)
-                            q[k] = L.P0[k] + u0 * L.e1[k] + u1 * L.e2[k];
-                    }
-                    toFloat(q, d.point.P); // everything below is computed from the rounded point
+                // the sample of point q (rounded to float first: everything below is computed from the rounded point)
+                static void finishAt(const Inst &L, const double *o, const double *q, SDirect &d) {
+                    toFloat(q, d.point.P);
                     double qf[3], v[3];
                     toDouble(d.point.P, qf);
                     bool ok;
@@ -480,6 +467,49 @@ namespace openrender::shading {
                         d.contribution[k] = L.le[k];
                         d.point.N[k] = (float)L.n[k];
                     }
+                }
+                static void direct(const Inst &L, const double *o, double u0, double u1, SDirect &d) {
+                    d = noSample(kClass);
+                    if (!L.hasArea() || !L.lights(o))
+                        return;
+                    double q[3];
+                    if (L.isRect) {
+                        const lm::SphericalRect r = lm::sphericalRectInit(L.P0, L.e1, L.e2, o);
+                        if (!r.valid)
+                            return;
+                        lm::sphericalRectSample(r, u0, u1, q);
+                    }
+                    else {
+                        for (int k = 0; k < 3; ++k)
+                            q[k] = L.P0[k] + u0 * L.e1[k] + u1 * L.e2[k];
+                    }
+                    finishAt(L, o, q, d);
+                }
+                // spec 042 (light ABI 1.1.0): the entry along wi, the point where the ray meets the parallelogram
+                static void eval(const Inst &L, const double *o, const double *wi, SDirect &d) {
+                    d = noSample(kClass);
+                    if (!L.hasArea() || !L.lights(o))
+                        return;
+                    const double denom = dot3(L.n, wi);
+                    if (!(std::fabs(denom) > 1e-12))
+                        return;
+                    double w[3];
+                    sub3(L.P0, o, w);
+                    const double t = dot3(w, L.n) / denom;
+                    if (!(t > 0.0) || !std::isfinite(t))
+                        return;
+                    double q[3], local[3];
+                    for (int k = 0; k < 3; ++k)
+                        q[k] = o[k] + t * wi[k];
+                    sub3(q, L.P0, local);
+                    const double a = dot3(L.e1, L.e1), b = dot3(L.e1, L.e2), c = dot3(L.e2, L.e2), d1 = dot3(local, L.e1), d2 = dot3(local, L.e2);
+                    const double det = a * c - b * b;
+                    if (!(std::fabs(det) > 0.0))
+                        return;
+                    const double su = (c * d1 - b * d2) / det, sv = (a * d2 - b * d1) / det;
+                    if (!(su >= 0.0 && su <= 1.0 && sv >= 0.0 && sv <= 1.0))
+                        return;
+                    finishAt(L, o, q, d);
                 }
                 static void density(const Inst &L, const double *o, const OrLightPoint &lp, float &pdf, uint8_t &measure) {
                     double q[3];
@@ -577,21 +607,8 @@ namespace openrender::shading {
                     *ok = true;
                     return lm::areaToSolidAnglePdf(r2, L.area, cosL);
                 }
-                static void direct(const Inst &L, const double *o, double u0, double u1, SDirect &d) {
-                    d = noSample(kClass);
-                    if (!L.exists())
-                        return;
-                    double q[3];
-                    const bool inside = L.insideOrOn(o);
-                    if (!inside) {
-                        lm::sphereConeSample(L.C, L.R, o, u0, u1, q);
-                    }
-                    else {
-                        double nrm[3];
-                        lm::uniformSphere(u0, u1, nrm);
-                        for (int k = 0; k < 3; ++k)
-                            q[k] = L.C[k] + L.R * nrm[k];
-                    }
+                // the sample of point q on the sphere seen from o (`inside`: o is inside or on the sphere)
+                static void finishAt(const Inst &L, const double *o, const double *q, bool inside, SDirect &d) {
                     toFloat(q, d.point.P);
                     double qf[3], v[3], n[3];
                     toDouble(d.point.P, qf);
@@ -629,6 +646,44 @@ namespace openrender::shading {
                         d.contribution[k] = inside ? 0.0f : L.le[k]; // outward emission only: nothing reaches a point inside
                         d.point.N[k] = (float)n[k];
                     }
+                }
+                static void direct(const Inst &L, const double *o, double u0, double u1, SDirect &d) {
+                    d = noSample(kClass);
+                    if (!L.exists())
+                        return;
+                    double q[3];
+                    const bool inside = L.insideOrOn(o);
+                    if (!inside) {
+                        lm::sphereConeSample(L.C, L.R, o, u0, u1, q);
+                    }
+                    else {
+                        double nrm[3];
+                        lm::uniformSphere(u0, u1, nrm);
+                        for (int k = 0; k < 3; ++k)
+                            q[k] = L.C[k] + L.R * nrm[k];
+                    }
+                    finishAt(L, o, q, inside, d);
+                }
+                // spec 042 (light ABI 1.1.0): the entry along wi, the first point where the ray meets the sphere (from inside, the far one)
+                static void eval(const Inst &L, const double *o, const double *wi, SDirect &d) {
+                    d = noSample(kClass);
+                    if (!L.exists())
+                        return;
+                    double oc[3];
+                    sub3(o, L.C, oc);
+                    const double b = dot3(oc, wi), c = dot3(oc, oc) - L.R * L.R;
+                    const double disc = b * b - c;
+                    if (!(disc >= 0.0))
+                        return;
+                    const double root = std::sqrt(disc);
+                    const bool inside = L.insideOrOn(o);
+                    const double t = inside ? -b + root : -b - root;
+                    if (!(t > 0.0) || !std::isfinite(t))
+                        return;
+                    double q[3];
+                    for (int k = 0; k < 3; ++k)
+                        q[k] = o[k] + t * wi[k];
+                    finishAt(L, o, q, inside, d);
                 }
                 static void density(const Inst &L, const double *o, const OrLightPoint &lp, float &pdf, uint8_t &measure) {
                     pdf = 0.0f;
@@ -704,9 +759,7 @@ namespace openrender::shading {
         struct EnvironmentKind {
                 using Inst = SEnvironment;
                 static constexpr int kClass = OR_LIGHT_INFINITE;
-                static void direct(const Inst &L, const double *, double u0, double u1, SDirect &d) {
-                    double w[3];
-                    lm::uniformSphere(u0, u1, w);
+                static void at(const Inst &L, const double *w, SDirect &d) {
                     d = noSample(kClass);
                     d.status = OR_LIGHT_STATUS_OK;
                     d.measure = OR_LIGHT_MEASURE_SOLID_ANGLE;
@@ -718,6 +771,13 @@ namespace openrender::shading {
                         d.point.N[k] = (float)-w[k];
                     }
                 }
+                static void direct(const Inst &L, const double *, double u0, double u1, SDirect &d) {
+                    double w[3];
+                    lm::uniformSphere(u0, u1, w);
+                    at(L, w, d);
+                }
+                // spec 042 (light ABI 1.1.0): the entry along wi: the whole sphere of directions emits, with the one density
+                static void eval(const Inst &L, const double *, const double *wi, SDirect &d) { at(L, wi, d); }
                 static void density(const Inst &, const double *, const OrLightPoint &, float &pdf, uint8_t &measure) {
                     pdf = (float)(1.0 / (4.0 * kPi));
                     measure = OR_LIGHT_MEASURE_SOLID_ANGLE;
@@ -779,6 +839,26 @@ namespace openrender::shading {
                         toDouble(ref->P + 3 * p, o);
                         SDirect d;
                         Kind::direct(L, o, (double)u[2 * p], (double)u[2 * p + 1], d);
+                        writeDirect(out, p, d);
+                    }
+                }
+                // spec 042 (light ABI 1.1.0), the kinds that are not delta: the entry along wi (3 floats per point), the same fields sampleDirect writes
+                static void evalDirect(OrLightInstance *i, OrLightHost *, const OrLightRefBatch *ref, const float *wi, OrDirectSamples *out) {
+                    const Inst &L = get(i);
+                    const int n = std::min(ref->n, out->capacity);
+                    for (int p = 0; p < n; ++p) {
+                        double o[3], w[3];
+                        toDouble(ref->P + 3 * p, o);
+                        toDouble(wi + 3 * p, w);
+                        const double len = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+                        SDirect d;
+                        if (std::isfinite(len) && len > 0.0) {
+                            for (int k = 0; k < 3; ++k)
+                                w[k] /= len;
+                            Kind::eval(L, o, w, d);
+                        }
+                        else
+                            d = noSample(Kind::kClass);
                         writeDirect(out, p, d);
                     }
                 }
@@ -917,15 +997,16 @@ namespace openrender::shading {
             return L;
         }
 
-#define OR_ANALYTIC_TABLE(var, kindName, createFn, KindT) \
-    const OrLightKindTable var = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, kindName, nullptr, 0, createFn, destroyInstance, Entry<KindT>::prepare, Entry<KindT>::classify, Entry<KindT>::sampleDirect, Entry<KindT>::pdfDirect, Entry<KindT>::sampleEmission, Entry<KindT>::pdfEmission, Entry<KindT>::evalEmission}
+        // evalDirect is the entry point of the kinds with an area or a sphere of directions; a delta kind (point, spot, distant) leaves it null (light ABI 1.1.0)
+#define OR_ANALYTIC_TABLE(var, kindName, createFn, KindT, evalDirectFn) \
+    const OrLightKindTable var = {{sizeof(OrLightKindTable), OR_LIGHT_ABI_VERSION}, kindName, nullptr, 0, createFn, destroyInstance, Entry<KindT>::prepare, Entry<KindT>::classify, Entry<KindT>::sampleDirect, Entry<KindT>::pdfDirect, Entry<KindT>::sampleEmission, Entry<KindT>::pdfEmission, Entry<KindT>::evalEmission, evalDirectFn}
 
-        OR_ANALYTIC_TABLE(kPoint, "point", createPoint, PointKind);
-        OR_ANALYTIC_TABLE(kSpot, "spot", createSpot, SpotKind);
-        OR_ANALYTIC_TABLE(kDistant, "distant", createDistant, DistantKind);
-        OR_ANALYTIC_TABLE(kRect, "rect", createRect, RectKind);
-        OR_ANALYTIC_TABLE(kSphere, "sphere", createSphere, SphereKind);
-        OR_ANALYTIC_TABLE(kEnvironment, "environment", createEnvironment, EnvironmentKind);
+        OR_ANALYTIC_TABLE(kPoint, "point", createPoint, PointKind, nullptr);
+        OR_ANALYTIC_TABLE(kSpot, "spot", createSpot, SpotKind, nullptr);
+        OR_ANALYTIC_TABLE(kDistant, "distant", createDistant, DistantKind, nullptr);
+        OR_ANALYTIC_TABLE(kRect, "rect", createRect, RectKind, Entry<RectKind>::evalDirect);
+        OR_ANALYTIC_TABLE(kSphere, "sphere", createSphere, SphereKind, Entry<SphereKind>::evalDirect);
+        OR_ANALYTIC_TABLE(kEnvironment, "environment", createEnvironment, EnvironmentKind, Entry<EnvironmentKind>::evalDirect);
 
     } // namespace
 

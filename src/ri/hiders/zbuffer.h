@@ -57,6 +57,10 @@ class CZbuffer : public CReyes, public COcclusionCuller {
         // The local variables
         int totalWidth, totalHeight;
         float **fb; // The sample buffer
+        // Spec 042 (D20): in a direct bucket the material reference of every sample position (totalWidth x totalHeight, row-major, null for a position whose nearest sample is not a deferred
+        // grid's); the sample keys are CReyes's
+        std::vector<CDeferredRef *> deferredRefs;
+        void collectDeferred(std::vector<struct SResolveItem> &items);
         int top, left, bottom, right;
         int width, height;
         int sampleWidth, sampleHeight;

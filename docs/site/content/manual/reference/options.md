@@ -48,6 +48,10 @@ Each path starts as `.`, then the directories in the matching environment variab
 | `"hider" "int samplemotion"` | 1 | 0: no motion blur is computed, but `dPdtime` is still available |
 | `"hider" "string filter"` | "precomputed" | how the pixel filter is applied: `"precomputed"` weights the samples with a filter table made once for the sample grid; `"continuous"` evaluates the filter at each sample's exact position and normalises per pixel. `Option "pixelfilter" "mode" ["continuous"]` sets the same thing (write `"mode"` without a type there). Any other value warns and uses `"precomputed"`. |
 
+## Pixel filter
+
+`PixelFilter` (the statement, not an `Option`) defaults to `"gaussian" 2 2`, as RISpec 3.2 says; a scene that wants the earlier look says `PixelFilter "catmull-rom" 2 2`. `"hider" "string filter"` above chooses how the chosen filter is applied.
+
 ## Statistics
 
 | Option | Default | Meaning |

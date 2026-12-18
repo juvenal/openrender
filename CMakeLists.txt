@@ -171,7 +171,7 @@ set(OPENRENDER_VERSION ${PROJECT_VERSION})
 # resolved on every configure and never stored by this file, so a stale cache cannot hold an old marker; the build never asks git.
 # Only the string forms carry the marker; the numeric ones (rendererinfo, file headers, network protocol, SOVERSION) and
 # openRenderConfigVersion.cmake (a CMake package version holds no pre-release) stay MAJOR.MINOR.PATCH.
-set(OPENRENDER_VERSION_PRERELEASE_DEFAULT "dev.1")
+set(OPENRENDER_VERSION_PRERELEASE_DEFAULT "dev.3")
 if(DEFINED CACHE{OPENRENDER_VERSION_PRERELEASE})
     # given with -D: the cache value is the one read below
 elseif(DEFINED ENV{OPENRENDER_VERSION_PRERELEASE})
@@ -407,6 +407,8 @@ message(STATUS "Found PNG: ${PNG_VERSION}")
 # ZLIB (may be keg-only on macOS)
 find_package(ZLIB REQUIRED)
 message(STATUS "Found ZLIB: ${ZLIB_VERSION}")
+# config.h: the RIB reader and writer take gzip through zlib (rib.y, rib.l, ribOut)
+set(HAVE_ZLIB 1)
 
 # Define openrendertiff_libs for use in subdirectories
 set(openrendertiff_libs TIFF::TIFF PNG::PNG)

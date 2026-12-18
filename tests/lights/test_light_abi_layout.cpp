@@ -38,10 +38,11 @@ namespace {
     static_assert(sizeof(void *) == 8, "the contract's figures are LP64's");
 
     void version() {
-        LT_CHECK(OR_LIGHT_ABI_VERSION == OR_ABI_VERSION(1, 0, 0));
-        LT_CHECK_INT(lt_c17_abi_version(), OR_ABI_VERSION(1, 0, 0));
+        // spec 042 steps the light ABI to 1.1.0 by decision M3, 2026-12-15 (evalDirect after evalEmission)
+        LT_CHECK(OR_LIGHT_ABI_VERSION == OR_ABI_VERSION(1, 1, 0));
+        LT_CHECK_INT(lt_c17_abi_version(), OR_ABI_VERSION(1, 1, 0));
         LT_CHECK_INT(OR_ABI_MAJOR(OR_LIGHT_ABI_VERSION), 1);
-        LT_CHECK_INT(OR_ABI_MINOR(OR_LIGHT_ABI_VERSION), 0);
+        LT_CHECK_INT(OR_ABI_MINOR(OR_LIGHT_ABI_VERSION), 1);
         LT_CHECK_INT(OR_ABI_PATCH(OR_LIGHT_ABI_VERSION), 0);
     }
 
@@ -125,7 +126,7 @@ namespace {
         LT_CHECK_INT(lt_c17_offsetof_emission_point(), offsetof(OrEmissionSamples, point));
 
         // OrLightKindTable: the header, the name, the aliases, then nine entry points in the contract's order
-        LT_CHECK_INT(sizeof(OrLightKindTable), 104);
+        LT_CHECK_INT(sizeof(OrLightKindTable), 112); // 104 before evalDirect (spec 042, decision M3, 2026-12-15)
         LT_CHECK_INT(offsetof(OrLightKindTable, header), 0);
         LT_CHECK_INT(offsetof(OrLightKindTable, name), 8);
         LT_CHECK_INT(offsetof(OrLightKindTable, aliases), 16);

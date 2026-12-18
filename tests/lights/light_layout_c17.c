@@ -8,7 +8,7 @@
 
 #include "lightAbi.h"
 
-_Static_assert(OR_LIGHT_ABI_VERSION == OR_ABI_VERSION(1, 0, 0), "the light interface starts at 1.0.0 (maintainer, 2026-12-10)");
+_Static_assert(OR_LIGHT_ABI_VERSION == OR_ABI_VERSION(1, 1, 0), "the light interface starts at 1.0.0 (maintainer, 2026-12-10); spec 042 steps it to 1.1.0 by decision M3, 2026-12-15 (evalDirect)");
 _Static_assert(OR_LIGHT_MAX_CHANNELS == 4, "a boundary array carries up to 4 colour channels");
 _Static_assert(OR_LIGHT_STATUS_OK == 0 && OR_LIGHT_STATUS_NO_SAMPLE == 1 && OR_LIGHT_STATUS_UNSUPPORTED == 2 && OR_LIGHT_STATUS_UNAVAILABLE == 3 &&
                    OR_LIGHT_STATUS_NOT_WIRED == 4,
@@ -26,7 +26,7 @@ _Static_assert(sizeof(OrLightRefBatch) == 56, "OrLightRefBatch: n, then six poin
 _Static_assert(sizeof(OrLightFrameView) == 36, "OrLightFrameView: bound, frame, seed, channel count");
 _Static_assert(sizeof(OrDirectSamples) == 136, "OrDirectSamples: sixteen pointers and the capacity");
 _Static_assert(sizeof(OrEmissionSamples) == 80, "OrEmissionSamples: ten pointers");
-_Static_assert(sizeof(OrLightKindTable) == 104, "OrLightKindTable: the header, name, aliases, nine entry points");
+_Static_assert(sizeof(OrLightKindTable) == 112, "OrLightKindTable: the header, name, aliases, nine entry points and evalDirect (1.1.0, spec 042 decision M3, 2026-12-15)");
 #endif
 
 uint32_t lt_c17_abi_version(void) { return OR_LIGHT_ABI_VERSION; }

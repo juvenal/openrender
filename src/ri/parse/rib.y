@@ -3175,7 +3175,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 // Return Value			:	-
 // Comments				:
 void	riberror(const char * /*s*/,...) {
-	warning(CODE_BADFILE,"RIB Parse error\n");
+	error(CODE_SYNTAX,"RIB Parse error\n");
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -3271,7 +3271,7 @@ void	ribParse(const char *fileName,void (*c)(const char *,...)) {
 
 		if (ribin != NULL) {
 #ifdef HAVE_ZLIB
-			gzclose(ribin);
+			gzclose((gzFile)ribin);
 #else
 			fclose(ribin);
 #endif

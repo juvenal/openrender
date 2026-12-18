@@ -72,6 +72,7 @@ set(closure_sources
     ../closures/builtinBxdfs.cpp
     ../closures/bxdfInstance.cpp
     ../closures/bxdfRegistry.cpp
+    ../closures/closureBlend.cpp
     ../closures/closureFrame.cpp
     ../closures/closureInterim.cpp
     ../closures/closureRegistry.cpp

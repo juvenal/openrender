@@ -74,7 +74,8 @@ namespace {
                                         pdfDirectNone,
                                         sampleEmissionNone,
                                         pdfEmissionNone,
-                                        evalEmissionNone};
+                                        evalEmissionNone,
+                                        nullptr}; // evalDirect: spec 042 steps the light ABI by decision M3, 2026-12-15 (the 1.1.0 slot after evalEmission)
 
     const OrLightKindTable *testKindGetter() { return &kTestKind; }
 

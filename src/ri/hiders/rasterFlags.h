@@ -44,4 +44,8 @@ const unsigned int RASTER_DEPTHFILT_MASK = 1;
 // from grid->flags, once per grid (GitHub #204)
 const unsigned int RASTER_CONSTANT_SHADING = 1 << 14; // ShadingInterpolation "constant": a pixel takes the shaded values of its quad's v0 corner
 
+// Spec 042 (D20): the grid holds a Bxdf's closure trees (a CTreeField) and its colour is lit per visibility sample at the bucket's end, not at the vertices. Not a dispatch bit (the
+// generated stochasticPrimitives.h neither names it nor changes): the rasterizers read it once per grid and, in a direct bucket only, write a material reference per drawn sample
+const unsigned int RASTER_DEFERRED_LIGHTING = 1 << 15;
+
 #endif

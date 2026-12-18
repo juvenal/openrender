@@ -31,7 +31,11 @@
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "rasterEdge.h"
+#include "sampler.h"
+#include <unordered_set>
 #include "zbuffer.h"
+#include "treeField.h"
+#include "visibilitySamples.h"
 
 ///////////////////////////////////////////////////////////////////////
 //	Sample	0	->	z
@@ -109,6 +113,23 @@ void CZbuffer::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     assert(sampleWidth <= totalWidth);
     assert(sampleHeight <= totalHeight);
 
+    // Spec 042 (D20): a bucket of a frame whose integrator renders writes a material reference for every sample it draws (a deep shadow render is reyes's alone: this hider does not
+    // provide deep-shadow-output, so no bucket of it is one). Zbuffer draws its samples
+    // at fixed centres, so the key of a position is the camera sample's key at the position's absolute subpixel coordinates (the same one reyes and the raytracer take)
+    directBucket = integratorRenders();
+    deferredUsed = 0;
+    if (directBucket) {
+        sampleKeys.resize((size_t)totalWidth * (size_t)totalHeight);
+        deferredRefs.assign((size_t)totalWidth * (size_t)totalHeight, nullptr);
+        const openrender::sampling::CSamplingConfig &samplingCfg = context.samplingConfig();
+        for (i = 0; i < sampleHeight; i++)
+            for (j = 0; j < sampleWidth; j++)
+                sampleKeys[(size_t)i * totalWidth + j] =
+                    CSampler::cameraSample(samplingCfg, context.cameraSeeds(), CSampler::reyesAbsSub(left + samplingCfg.originX * samplingCfg.nx, j),
+                                           CSampler::reyesAbsSub(top + samplingCfg.originY * samplingCfg.ny, i), false)
+                        .key;
+    }
+
     // Clear the framebuffer
     initToZero();
     for (i = 0; i < sampleHeight; i++) {
@@ -151,6 +172,62 @@ void CZbuffer::rasterDrawPrimitives(CRasterGrid *grid) {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CZbuffer
+// Method				:	collectDeferred
+// Description			:	Collect the bucket's deferred samples as the items of the resolve (spec 042, D20)
+// Return Value			:	-
+// Comments				:	One opaque sample per position: its colour (sample[1..3]) is the lit radiance the integrator returns for the sample's reference. There is no opacity, no extra sample
+//							and no transparent layer here (zbuffer draws the nearest surface only)
+void CZbuffer::collectDeferred(std::vector<SResolveItem> &items) {
+    const DeferredObserver observer = deferredObserver();
+    std::unordered_set<const void *> pinned;
+    if (observer != nullptr)
+        pinned.insert(pinnedGrids.begin(), pinnedGrids.end());
+
+    for (int y = 0; y < sampleHeight; y++) {
+        for (int x = 0; x < sampleWidth; x++) {
+            float *sample = &fb[y][x * SAMPLES_PER_PIXEL];
+            if (sample[0] == CRenderer::clipMax)
+                continue;
+            deferredReport.fragments++;
+            CDeferredRef *ref = deferredRefs[(size_t)y * totalWidth + x];
+            if (ref == nullptr) {
+                deferredReport.nullRefs++;
+                continue;
+            }
+            if (observer != nullptr && pinned.find(ref->grid) == pinned.end()) {
+                deferredReport.stale++;
+                continue;
+            }
+            const CRasterGrid *grid = ref->grid;
+            const int udiv1 = grid->udiv + 1;
+            const bool point = (grid->flags & RASTER_POINT) != 0;
+
+            SResolveItem item;
+            item.field = grid->treeField;
+            item.object = grid->object;
+            item.group = grid;
+            item.corner[0] = ref->vertex;
+            item.corner[1] = point ? ref->vertex : ref->vertex + 1;
+            item.corner[2] = point ? ref->vertex : ref->vertex + udiv1;
+            item.corner[3] = point ? ref->vertex : ref->vertex + udiv1 + 1;
+            item.weight[0] = (1 - ref->cu) * (1 - ref->cv);
+            item.weight[1] = ref->cu * (1 - ref->cv);
+            item.weight[2] = (1 - ref->cu) * ref->cv;
+            item.weight[3] = ref->cu * ref->cv;
+            item.t = 0.0f; // zbuffer shades at time 0 (RQ5)
+            item.key = sampleKeys[(size_t)y * totalWidth + x];
+            item.colour = sample + 1;
+            item.opacity = nullptr;
+            item.extra = nullptr;
+            items.push_back(item);
+            deferredReport.deferred++;
+        }
+    }
+
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CZbuffer
 // Method				:	rasterEnd
 // Description			:	Retrieve the image
 // Return Value			:	-
@@ -165,6 +242,17 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
     float *tmp;
 
     assert(CRenderer::numSamples == 5);
+
+    // Spec 042 (D20): light the deferred samples before they are filtered
+    deferredReport.directBucket = directBucket;
+    deferredReport.poolBlocks = (int)deferredBlocks.size();
+    deferredReport.keyEntries = (int)sampleKeys.size();
+    deferredReport.liveTreeFields = CTreeField::liveFields();
+    if (directBucket) {
+        std::vector<SResolveItem> items;
+        collectDeferred(items);
+        resolveVisibilitySamples(items, context.currentXBucket, context.currentYBucket);
+    }
 
     for (tmp = fb2, i = xres * yres; i > 0; i--) {
         *tmp++ = 0;
@@ -199,7 +287,11 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
 // The registration table of this hider (spec 030, contracts/hider-registration.md "Built-in registrations")
 namespace {
 
-    const OrCapability kZbufferProvides[] = {{OR_CAP_RASTERIZATION, OR_CAP_VERSION}, {OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION}};
+    const OrCapability kZbufferProvides[] = {{OR_CAP_RASTERIZATION, OR_CAP_VERSION},
+                                                  {OR_CAP_DISPLAY_OUTPUT, OR_CAP_VERSION},
+                                                  {OR_CAP_LIGHT_SAMPLING, OR_CAP_VERSION},
+                                                  {OR_CAP_RAY_OCCLUSION, OR_CAP_VERSION},
+                                                  {OR_CAP_SURFACE_CLOSURES, OR_CAP_VERSION}};
 
     OrHiderInstance *zbufferCreate(const OrHiderCreateInfo *info) {
         return instanceOf(new CZbuffer(info->thread, *frameOf(info->frame).peers));
@@ -215,7 +307,7 @@ namespace {
         nullptr,
         0,
         kZbufferProvides,
-        2,
+        5,
         OR_HIDER_DISPATCH_BUCKETS,
         nullptr,
         zbufferCreate,

@@ -51,3 +51,15 @@ a statement the parser rejects). A parameter that is a connection is an entry wh
 
 `Pattern_Bindings_python`, `Pattern_Bindings_lua` and `Pattern_Bindings_SameText` (label `networks`) check the text, and that the two helpers write the same scene byte for byte
 (`tests/python/test_prman_pattern.py`, `tests/lua/test_prman_pattern.lua`). The C API is `RiPattern(name, handle, ...)` and `RiPatternV`.
+
+## The `surfacefallback` parameter (spec 042)
+
+`Option "shade" "string surfacefallback"` and `Attribute "shade" "string surfacefallback"` choose what the `direct` integrator does with a surface that cannot give it closures (a
+classic RSL `Surface`): `"emission"` (the default: the surface contributes nothing but the emission its colour path carries), `"hybrid"` (the surface keeps its own colour path) or `"error"`
+(the surface is refused with one `CODE_INCAPABLE` report per shader per frame and the default surface renders instead). An unknown value is a `CODE_RANGE` error and keeps the previous
+one; the attribute wins over the option. The `classic` integrator never reads it.
+
+The two helpers need no new function: `ri.Option("shade", {"string surfacefallback": "hybrid"})` and `ri.Attribute("shade", {"string surfacefallback": "error"})` in Python,
+`ri:Option("shade", { ["string surfacefallback"] = "hybrid" })` and `ri:Attribute("shade", { ["string surfacefallback"] = "error" })` in Lua write the statements through their
+generic writers. `Fallback_Token_Bindings_python` and `Fallback_Token_Bindings_lua` (label `direct`) check the text (`tests/python/test_prman_fallback.py`,
+`tests/lua/test_prman_fallback.lua`).

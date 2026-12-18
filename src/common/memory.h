@@ -50,7 +50,8 @@ class CMemPage {
 
 void memoryInit(CMemPage *&);      // Init named memory stack
 void memoryTini(CMemPage *&);      // Destroy the named allocated memory
-CMemPage *memoryNewPage(int);      // Allocate a new memory page
+CMemPage *memoryNewPage(int);      // Allocate a new memory page (at least the zone page size)
+CMemPage *memoryNewPageExact(int); // Allocate a new memory page of exactly that size (spec 042 converge)
 void memoryDeletePage(CMemPage *); // Allocate a new memory page
 
 // This macro allocates memory in the named stack

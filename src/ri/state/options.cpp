@@ -363,6 +363,7 @@ COptions::COptions() {
     areaLightMode = EAreaLightMode::Full;
     cameraHits = kDefaultCameraHits;
     closureMode = EClosureMode::Unset;
+    surfaceFallback = SurfaceFallback::Emission;
 
     // Unified search paths across all platforms. Environment expansion is handled
     // by optionsGetSearchPath using %RIBS%, %SHADERS%, %TEXTURES%, %DISPLAYS%, etc.
@@ -382,7 +383,7 @@ COptions::COptions() {
 
     pixelFilterWidth = 2;
     pixelFilterHeight = 2;
-    pixelFilter = RiCatmullRomFilter;
+    pixelFilter = RiGaussianFilter;
     pixelFilterMode = FILTER_MODE_PRECOMPUTED;
 
     colorQuantizer[0] = 0;   // Zero
@@ -1042,6 +1043,11 @@ int COptions::find(const char *name, const char *category, EVariableType &type, 
             type = TYPE_STRING;
             const char *spelling = closureModeName(closureMode);
             value = spelling != NULL ? spelling : "color";
+            return TRUE;
+        }
+        if (strcmp(name, RI_SURFACEFALLBACK) == 0) { // spec 042
+            type = TYPE_STRING;
+            value = surfaceFallbackName(surfaceFallback);
             return TRUE;
         }
     }

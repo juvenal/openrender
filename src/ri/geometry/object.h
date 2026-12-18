@@ -259,8 +259,8 @@ class CSurface : public CObject {
         virtual int countCrossings(IRayContext * /*ctx*/, const float * /*from*/, const float * /*dir*/) const { return 0; }
 
         // The undisplaced camera-space point P and geometric normal Ng at
-        // (u, v), at shutter open, through this surface's own sample()
-        void samplePoint(float u, float v, float *P, float *Ng) const;
+        // (u, v), at shutter open (or at `time`, a shutter fraction in [0, 1], spec 042), through this surface's own sample()
+        void samplePoint(float u, float v, float *P, float *Ng, float time = 0.0f) const;
 
         // The parameter a ray hit reports, converted into the domain sample() reads, which is the domain this surface's REYES grid vertices use
         // (spec 054, contracts/cell-mapping.md). The default is the identity; a kind whose analytic intersection reports another domain

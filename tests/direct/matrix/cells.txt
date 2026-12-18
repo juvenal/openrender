@@ -1,0 +1,84 @@
+# Spec 042, Phase 6 (T113): the compatibility matrix (contracts/tests.md section 2, FR-040, SC-002). One row per cell, one ctest test per row named
+# DirectMatrix_<hider>_<integrator>_<material>_<extension> (optional), read by tests/direct/matrix/run_cell.cmake (its header documents every column and expectation).
+# Never put a semicolon, a bracket or a backslash in this file (CMake would split or mangle the list).
+# hider  integrator  material  extension  scene  expect...
+#
+# ---- the 16 base cells: 4 hiders x 2 integrators x 2 materials ----
+reyes classic Surface - matrix/surface.rib image:equal-classic exit:0
+reyes classic Bxdf - matrix/bxdf.rib image:substitute warn:"Bxdf .diffuse. is bound and no closure consumer is installed" exit:0
+reyes direct Surface - matrix/surface.rib image:equal-classic exit:0
+reyes direct Bxdf - matrix/bxdf.rib image:lit exit:0
+zbuffer classic Surface - matrix/surface.rib image:equal-classic exit:0
+zbuffer classic Bxdf - matrix/bxdf.rib image:substitute warn:"Bxdf .diffuse. is bound and no closure consumer is installed" exit:0
+zbuffer direct Surface - matrix/surface.rib image:equal-classic exit:0
+zbuffer direct Bxdf - matrix/bxdf.rib image:lit exit:0
+raytrace classic Surface - matrix/surface.rib image:equal-classic exit:0
+raytrace classic Bxdf - matrix/bxdf.rib image:substitute warn:"Bxdf .diffuse. is bound and no closure consumer is installed" exit:0
+raytrace direct Surface - matrix/surface.rib image:equal-classic exit:0
+raytrace direct Bxdf - matrix/bxdf.rib image:lit exit:0
+photon classic Surface - matrix/surface-photon.rib file:matrix-photon.gpm exit:0
+photon classic Bxdf - matrix/bxdf-photon.rib file:matrix-photon.gpm exit:0
+photon direct Surface - matrix/surface-photon.rib refuse:CODE_LIMIT nofile exit:-1
+photon direct Bxdf - matrix/bxdf-photon.rib refuse:CODE_LIMIT nofile exit:-1
+#
+# ---- FR-022: AreaLightSource on every camera hider (a penumbra, not an umbra and not the unshadowed value). The scene has no LightSource statement, so the renderer binds its default
+# ambient light (rendererContext.cpp: defaultlight) and the integrator says once that it skips it: the row states that notice. ----
+reyes direct Bxdf arealight matrix/bxdf-arealight.rib image:lit-soft-shadow notice:"skips ambient lights" exit:0
+zbuffer direct Bxdf arealight matrix/bxdf-arealight.rib image:lit-soft-shadow notice:"skips ambient lights" exit:0
+raytrace direct Bxdf arealight matrix/bxdf-arealight.rib image:lit-soft-shadow notice:"skips ambient lights" exit:0
+#
+# ---- FR-021: Atmosphere runs on the lit colour (equal to the same fog over a constant of the lit colour), Interior and Exterior apply to no Bxdf object: one notice ----
+reyes direct Bxdf atmosphere matrix/bxdf-fog.rib image:atmosphere exit:0
+zbuffer direct Bxdf atmosphere matrix/bxdf-fog.rib image:atmosphere exit:0
+raytrace direct Bxdf atmosphere matrix/bxdf-fog.rib image:atmosphere exit:0
+reyes direct Bxdf interior matrix/bxdf-interior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+zbuffer direct Bxdf interior matrix/bxdf-interior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+raytrace direct Bxdf interior matrix/bxdf-interior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+reyes direct Bxdf exterior matrix/bxdf-exterior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+zbuffer direct Bxdf exterior matrix/bxdf-exterior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+raytrace direct Bxdf exterior matrix/bxdf-exterior.rib image:lit notice:"Integrator .direct.: volume shaders do not apply to a Bxdf object" exit:0
+#
+# ---- FR-020: closuremode x integrator on a Surface object. Under classic a shipped Surface cannot emit closures: IR-017 (color render, one warning per shader name and mode), under direct the
+# mode never reaches a Surface object, so IR-017 never fires. IR-018 needs a closure-capable Surface, which orender cannot load (only the 035 test backend is one): its row is
+# Cell_Classic_Surface_Closures_<hider> of the Phase 4 tests, not a matrix row. ----
+reyes classic Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+reyes direct Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+reyes classic Surface closuremode-both matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .both." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .both." exit:0
+reyes direct Surface closuremode-both matrix/surface-three.rib image:as-plain exit:0
+reyes classic Surface closuremode-closures matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .closures." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .closures." exit:0
+reyes direct Surface closuremode-closures matrix/surface-three.rib image:as-plain exit:0
+zbuffer classic Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+zbuffer direct Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+zbuffer classic Surface closuremode-both matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .both." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .both." exit:0
+zbuffer direct Surface closuremode-both matrix/surface-three.rib image:as-plain exit:0
+zbuffer classic Surface closuremode-closures matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .closures." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .closures." exit:0
+zbuffer direct Surface closuremode-closures matrix/surface-three.rib image:as-plain exit:0
+raytrace classic Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+raytrace direct Surface closuremode-color matrix/surface-three.rib image:as-plain exit:0
+raytrace classic Surface closuremode-both matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .both." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .both." exit:0
+raytrace direct Surface closuremode-both matrix/surface-three.rib image:as-plain exit:0
+raytrace classic Surface closuremode-closures matrix/surface-three.rib image:ir017 warn:"Surface .matte. does not emit closures: it renders as color under closuremode .closures." warn:"Surface .plastic. does not emit closures: it renders as color under closuremode .closures." exit:0
+raytrace direct Surface closuremode-closures matrix/surface-three.rib image:as-plain exit:0
+#
+# ---- FR-017 to FR-019: the surfacefallback token. emission and hybrid render a Surface object as classic does, error reports one error per shader name, renders the default surface and
+# exits -1, under classic the token has no effect ----
+reyes direct Surface fallback-emission matrix/surface-three.rib image:as-plain exit:0
+reyes direct Surface fallback-hybrid matrix/surface-three.rib image:as-plain exit:0
+reyes direct Surface fallback-error matrix/surface-three.rib image:default-surface error:"Surface .matte. cannot be lit by the direct integrator" error:"Surface .plastic. cannot be lit by the direct integrator" exit:-1
+reyes classic Surface fallback-error matrix/surface-three.rib image:as-plain exit:0
+zbuffer direct Surface fallback-emission matrix/surface-three.rib image:as-plain exit:0
+zbuffer direct Surface fallback-hybrid matrix/surface-three.rib image:as-plain exit:0
+zbuffer direct Surface fallback-error matrix/surface-three.rib image:default-surface error:"Surface .matte. cannot be lit by the direct integrator" error:"Surface .plastic. cannot be lit by the direct integrator" exit:-1
+zbuffer classic Surface fallback-error matrix/surface-three.rib image:as-plain exit:0
+raytrace direct Surface fallback-emission matrix/surface-three.rib image:as-plain exit:0
+raytrace direct Surface fallback-hybrid matrix/surface-three.rib image:as-plain exit:0
+raytrace direct Surface fallback-error matrix/surface-three.rib image:default-surface error:"Surface .matte. cannot be lit by the direct integrator" error:"Surface .plastic. cannot be lit by the direct integrator" exit:-1
+raytrace classic Surface fallback-error matrix/surface-three.rib image:as-plain exit:0
+#
+# ---- FR-052: Bxdf "emissive": the substitute surface under classic, its emission (and no light) under direct ----
+reyes classic Bxdf emissive matrix/emissive.rib image:substitute warn:"Bxdf .emissive. is bound and no closure consumer is installed" exit:0
+reyes direct Bxdf emissive matrix/emissive.rib image:lit centre:0.5 exit:0
+zbuffer classic Bxdf emissive matrix/emissive.rib image:substitute warn:"Bxdf .emissive. is bound and no closure consumer is installed" exit:0
+zbuffer direct Bxdf emissive matrix/emissive.rib image:lit centre:0.5 exit:0
+raytrace classic Bxdf emissive matrix/emissive.rib image:substitute warn:"Bxdf .emissive. is bound and no closure consumer is installed" exit:0
+raytrace direct Bxdf emissive matrix/emissive.rib image:lit centre:0.5 exit:0
