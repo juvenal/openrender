@@ -14,6 +14,14 @@ gather(category, P, dir, angle, samples, ...) statement [else statement]
 
 Shoots `samples` rays in a cone of `angle` about `dir`. The first statement runs for each hit, the `else` statement for each miss.
 
+The category chooses what `gather` does (RISpec 3.3 draft, section 13):
+
+- `""` and `"illuminance"`: the rays are traced, as described here.
+- `"samplepattern"`: the sample rays are made but none is traced. The `else` statement runs once per sample, the `ray:` outputs are filled, and the `surface:` outputs are left unchanged. Use it to read the directions `gather` would use.
+- Any other name prints a warning once per shader and gathers as `"illuminance"`.
+
+A `.slo` shader compiled before the category was read ignores it until it is recompiled with `oshader --jit`.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `"bias"` | `Attribute "trace" "bias"` | the offset of the rays' start |
@@ -33,7 +41,7 @@ A name that is neither an option nor one of these outputs is an error.
 color totalColor = 0;
 color hitColor;
 float numHits = 0;
-gather("irradiance", P, N, PI/2, 256, "surface:Ci", hitColor) {
+gather("illuminance", P, N, PI/2, 256, "surface:Ci", hitColor) {
     totalColor += hitColor;
     numHits++;
 }
