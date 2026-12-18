@@ -1,0 +1,66 @@
+# Bug Queue
+
+The order in which the open bugs are fixed. This file is the record of that
+order: the maintainer sets it, and the bug-fix session updates this file in
+its own pull request each time the order changes (an issue added, moved,
+finished or set aside). The GitHub Bug Tracker (project 2) shows only whether
+an issue is in progress or done, not its place in the queue.
+
+The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
+older notes and the resolved bugs with their fix rationale.
+
+Updated 2026-12-17, master `31fc261e`.
+
+## How the order is set
+
+- Wrong output and crashes come before cost and cleanup.
+- An issue that blocks other work moves up: a spec on the roadmap, or the
+  Blender add-on.
+- A fix that changes images, or a test expectation the maintainer approved,
+  comes after the fixes that do not. It waits for approval of each moved
+  reference.
+- An issue that a spec will change waits for that spec to merge.
+
+## The next issues
+
+| # | Issue | What is wrong | Why it is here |
+|---|---|---|---|
+| 1 | [#294](https://github.com/juvenal/openrender/issues/294) | Ambient and bound area lights read moving named-space parameter defaults at shutter open. | Wrong output under motion. `LightBound_MovingDefault294` pins today's behaviour and flips when it is fixed. |
+| 2 | [#157](https://github.com/juvenal/openrender/issues/157) | The shipped `glass` shader renders wrong, and differently from run to run, under `.slo`. | Wrong output and nondeterminism under the JIT. The fix lets the spec 056 glass scenes run as `.slo` again. |
+| 3 | [#167](https://github.com/juvenal/openrender/issues/167) | The shader cache is keyed by name only: the first format loaded for a name serves every later request. | A known limitation, pinned by `ShaderFormat_Precedence`. It waited for spec 034, which has merged. |
+| 4 | [#279](https://github.com/juvenal/openrender/issues/279) | Cell shading traces from hidden and back-facing grid vertices, down to the ray-depth limit. | Cost (wasted rays), not wrong output. Late on purpose: the fix changes images. |
+| 5 | [#107](https://github.com/juvenal/openrender/issues/107) | The `time` variable is `shutterOpen + fraction / shutterTime` instead of `* shutterTime`. | Wrong for a shutter that is not one unit long. Late with #279: the fix changes images. |
+| 6 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
+| 7 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
+| 8 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
+| 9 | [#365](https://github.com/juvenal/openrender/issues/365) | `CPackConfig.cmake` is never included, so the release workflow's `cpack` steps have no package configuration. | Release packaging: no `.deb` or `.rpm` can be built, and the `1.0.0~dev.N` package version has no effect. |
+| 10 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+
+The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
+to #370 added on 2026-12-17, gives positions 1 to 5 here. #367, #146, #330,
+#365 and #329 (positions 6 to 10) were added on 2026-12-17. Every change
+was the maintainer's.
+
+Not yet placed; the maintainer decides where they go:
+
+- [#373](https://github.com/juvenal/openrender/issues/373): the RIB lexer
+  echoes unmatched text to stdout.
+- [#378](https://github.com/juvenal/openrender/issues/378): `ReadArchive` in
+  the RIB lexer copies the file name into a 256-byte buffer with no length
+  check (memory safety).
+- [#380](https://github.com/juvenal/openrender/issues/380): the RIB writer reads past its 1000-byte scratch buffer for a
+  long statement (memory safety).
+- [#384](https://github.com/juvenal/openrender/issues/384): the cell-set nurbs-trimmed scenes put their trim hole outside
+  the camera view.
+- [#387](https://github.com/juvenal/openrender/issues/387): the Python and Lua
+  bindings write RIB strings without escaping them (a follow-up to #370).
+
+## Done since the last update
+
+- [#364](https://github.com/juvenal/openrender/issues/364), merged as `c9954338`.
+- [#368](https://github.com/juvenal/openrender/issues/368), merged as `3c2a7151`.
+- [#369](https://github.com/juvenal/openrender/issues/369), merged as `ee2d74fc`, which raised the version marker to `1.0.0-dev.2`.
+- [#370](https://github.com/juvenal/openrender/issues/370), merged as `4bba1256`.
+- [#381](https://github.com/juvenal/openrender/issues/381), merged as `ed25fc0d`.
+- [#383](https://github.com/juvenal/openrender/issues/383), merged as `b07e567b`.
+- [#166](https://github.com/juvenal/openrender/issues/166), merged as `31fc261e`; the default `PixelFilter` is now `gaussian 2 2`.

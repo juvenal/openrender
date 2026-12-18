@@ -210,7 +210,7 @@ The image is written to `arealights.tif` in that folder.
 
 ## Replacing quadlight and spherelight
 
-The `quadlight` and `spherelight` shaders are deprecated. They stay for existing scenes. As with a bound area light, only objects that carry the `transmission` flag (see above) block their light; before GitHub #169 they cast no shadows at all, so a scene that sets the flag now renders with shadows it did not have.
+The `quadlight` and `spherelight` shaders are deprecated. They stay for existing scenes. As with a bound area light, only objects that carry the `transmission` flag (see above) block their light.
 
 - A deprecated `quadlight` becomes a `Polygon` with the same four corners under `AreaLightSource "arealight"`. Give `arealight` the quadlight's intensity divided by the quad's area: for a 2 by 2 quad, an intensity of 200 becomes 50. The deprecated shader takes the emitter cosine at the quad's centre, `arealight` at each sample point, so the two differ slightly: on the quad scene `examples/rib/tests/arealight-quadlight-agree-old-raytrace.rib` and its `-new-` counterpart, the two renders differ by about 4.5 of 255 on an 8 by 8 block average.
 - A deprecated `spherelight` becomes a `Sphere` under `AreaLightSource "arealight"`, but the two are different lights. The deprecated shader radiates the same way in every direction from every point of its sphere, the far side included. A sphere bound as an emitter radiates only from the points that face the lit point. Expect a different falloff.

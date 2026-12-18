@@ -4,7 +4,8 @@ date: 2026-08-29
 ---
 
 openRender 1.0.0, the current version, is in development and has no tagged release yet; build it from source as
-[Installing and running](/manual/reference/installing-and-running) describes. The notes below record changes made in
+[Installing and running](/manual/reference/installing-and-running) describes. A development build names itself
+`1.0.0-dev.N` (`orender -v`); a larger `N` is a later build of `master`. The notes below record changes made in
 development builds.
 
 ## openRender 1.0.0 (in development)
