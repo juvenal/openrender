@@ -79,6 +79,11 @@ target_compile_features(test_orient_probe PRIVATE cxx_std_20)
 add_executable(test_dof_shading_rate test_dof_shading_rate.cpp)
 target_compile_features(test_dof_shading_rate PRIVATE cxx_std_20)
 
+# Pixel filter support driver (GitHub #383): nothing beyond the filter's radius reaches a pixel.
+add_executable(test_filter_support test_filter_support.cpp)
+target_link_libraries(test_filter_support PRIVATE TIFF::TIFF)
+target_compile_features(test_filter_support PRIVATE cxx_std_20)
+
 add_executable(test_shading_interpolation test_shading_interpolation.cpp)
 target_link_libraries(test_shading_interpolation PRIVATE TIFF::TIFF)
 target_compile_features(test_shading_interpolation PRIVATE cxx_std_20)
@@ -1489,6 +1494,38 @@ add_parity_test(transparency-matte-aov
     transparency-matte-aov-reyes.tif
     examples/rib/tests/parity/transparency-matte-aov-raytrace.rib
     transparency-matte-aov-raytrace.tif  25)
+
+# --- Pixel filter support (GitHub #383): an edge at x = 10.3 under a gaussian 2 2 (radius 1 pixel); a pixel
+# more than the radius from the edge reads exactly 0, in colour and in the non-composited "N" AOV, under
+# both hiders and both filter modes. The raytrace hider used to give a pixel past the support the weight
+# of the filter's outermost cell (colour 0.048 at x = 11, N 4.8 percent of its plateau).
+foreach(_hider reyes raytrace)
+    foreach(_mode precomputed continuous)
+        foreach(_disp rgb N)
+            if(_disp STREQUAL "N")
+                set(_chan 2)
+            else()
+                set(_chan 0)
+            endif()
+            set(_name FilterSupport_${_hider}_${_mode}_${_disp})
+            set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/filter-support-${_hider}-${_mode}-${_disp})
+            file(MAKE_DIRECTORY ${_scratch})
+            set(FS_HIDER ${_hider})
+            set(FS_MODE ${_mode})
+            set(FS_DISPLAY ${_disp})
+            set(FS_OUT ${_name}.tif)
+            configure_file(${CMAKE_CURRENT_SOURCE_DIR}/filter-support/edge.rib.in ${_scratch}/edge.rib @ONLY)
+            add_test(NAME ${_name}
+                COMMAND test_filter_support $<TARGET_FILE:orender> ${_scratch}/edge.rib ${_name}.tif ${_chan} 10.3 1.0
+                WORKING_DIRECTORY ${_scratch})
+            set_tests_properties(${_name} PROPERTIES
+                TIMEOUT     120
+                LABELS      "parity;regression"
+                ENVIRONMENT "${VISUAL_ENV}"
+                DEPENDS     orender)
+        endforeach()
+    endforeach()
+endforeach()
 
 # --- Depth-filter modes: same three overlapping semi-transparent spheres as
 # "transparency" above, but rendered with PixelSamples 4 4 (so min/max/avg

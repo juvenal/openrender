@@ -531,13 +531,35 @@ not in the agent definitions.
   determinism sweep and other long runs use `-j2`. `cpujob` refuses `-j8`,
   a bare `-j` or any count above 4. Never run a test binary directly: a
   hung one has no timeout.
-- Implement: run `ctest --test-dir build -L architecture` before reporting a
-  phase. Run clang-format with the repo's `.clang-format` on an edited file
-  only if it was clang-format clean before.
+- Implement and converge go one tasks.md phase at a time, and CI validates
+  each phase. Before reporting a phase, run these locally on macOS:
+  - the build;
+  - the phase's own test labels, with red/green and mutation evidence;
+  - `ctest --test-dir build -L architecture`.
+  Do not run the everyday suite locally, and do not validate on Linux per
+  phase.
+- After each phase report, the coordinator commits the phase in the
+  maintainer's name and pushes the spec branch. After the first implement
+  phase it opens a draft PR against master, and every later phase goes onto
+  that PR. CI then runs `master-gate` on macOS and Linux, about 15 to 19
+  minutes: every test except those in `tests/ci/nightly-only.txt`, which run
+  nightly. The next phase starts only when that run is green. Any failure is
+  reworked on the branch first.
+- Three things are left out of the gate. Run all three locally, on macOS and
+  Linux, once at the end of converge, before the final commit:
+  - the tests named in `tests/ci/nightly-only.txt`;
+  - the determinism sweep (`-L '^determinism-sweep$' -j2`);
+  - the byte oracle (`tools/oracle.py`).
+- `master` is protected. A PR merges only when `master-gate` passes on a
+  branch that is up to date with master. If master moves, merge it into the
+  spec branch before the PR is marked ready for review.
+- Run clang-format with the repo's `.clang-format` on an edited file only if
+  it was clang-format clean before.
 - Never write a task that depends on the merge (no post-merge steps, no
   merge-commit hashes). Registry entries move to Resolved with the spec number
-  and the date; issues close through a `Closes #NN` line the maintainer writes
-  in the merge commit.
+  and the date. Issues close through `Closes #NN`: the final converge commit
+  carries it, and so does the PR body, which lists every issue the spec
+  closes, the spec's own included.
 
 ## Known gotchas (hard-won, not written elsewhere)
 
@@ -1109,8 +1131,8 @@ not in the agent definitions.
    `lens * dSampled * c` (`pixel->jdx = lens * dSampledx`); **only the scatter reads `vertices[9]` signed, every bound, comparison and maximum takes its magnitude**, and the bounds come from
    `hiders/reyesLensBounds.h` (`Hiders_ReyesBucketBoundCoversCoC`; a `zMin` at or behind the eye plane is clamped to `kMinDepth`). The raytracer's `CFrameCamera::generateRay` keeps its own expressions
    and `Camera_LensRayMatchesCoC` pins them to the function. Geometry's dicing heuristic `minCocPixels` reads `|c|` times the pixel size. It relaxes the shading rate only when a scene asks for it (GitHub #205): `GeometricApproximation "focusfactor" f` (an attribute like `motionfactor`: `CAttributes::focusFactor`, scoped by AttributeBegin/End, answered to shaders as `GeometricApproximation:focusfactor`) multiplies the rate by `max(1, f * minCocPixels)` in `CPatch::probe`, for reyes and zbuffer alike. The default 0 is no relaxation (RISpec 3.2 section 4.2.7: shade at least at ShadingRate), and 0.5 is the rule before #205. The five reyes depth-of-field test scenes (`camera-dof-reyes`, `camera-motion-small+dof-reyes`, `parity/dof-reyes`, `parity/dof-motion-reyes`, the convergence `dof-reyes.rib.in`) and the five `examples/rib/presentation/*dof*.rib` scenes set 0.5, which keeps their references and their speed (at the default `Visual_camera-dof-reyes` takes 171 s instead of 1 s and `Convergence_dof-reyes` fails); `DofShadingRate_*` (`-L dof_shading_rate`) pins the default and the scoping by the count of shaded vertices. Before spec 031 Reyes blurred `sqrt(2) f/(f + A)` times the raytracer's radius
-   (1.35 times for `DepthOfField 2 1 5`); only the five Reyes depth-of-field images changed (`Parity_dof` 40.45 to 9.92). The raytracer's remaining depth-of-field noise is the default Catmull-Rom pixel filter's
-   (`specs/031-geometry-hider-agnostic/lens-investigation.md`, GitHub #166), not the lens sampler.
+   (1.35 times for `DepthOfField 2 1 5`); only the five Reyes depth-of-field images changed (`Parity_dof` 40.45 to 9.92). The raytracer's remaining depth-of-field noise was the default Catmull-Rom pixel filter's (`specs/031-geometry-hider-agnostic/lens-investigation.md`); the default `PixelFilter` is
+   now `gaussian 2 2`, as RISpec 3.2 has it (GitHub #166), which is not the lens sampler's noise and moved every image's edges (the photon, texture-tile and cell-shading references were re-captured once for it).
 40. **`ShadingSystem` is the one place a shader name becomes a description, and its cache answers by name first (spec 033).** `CRenderer::shadingSystem` (created in `initFiles()`,
    deleted in `shutdownFiles()`) owns a `CTrie` keyed by the **description's own name** (never the request's pointer: the RIB parser's arena is rewound per statement). `find()` looks
    the name up *before* it resolves a format, so the first format loaded for a name serves every later request whatever the preference says then (GitHub #167, known limitation, pinned by
@@ -1457,6 +1479,8 @@ not in the agent definitions.
      compare with the plane's closed form again (GitHub #362 was fixed on master; the `environment()` row takes 64 x 64 samples). The zbuffer matte branch keeps its depth and writes colour (0, 0, 0) since GitHub #364 (alpha stays 1: #367). No bounce,
      no ambient, no solar cone (notices). `Direct_DocPaths` reads `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md` against the headers and the contracts (24 mutants); the `_moved` list of the existing tests it names is hard-coded.
 
+57. **RIB strings have RISpec 3.2's escapes, in `common/ribString.{h,cpp}`, and `ribOut` writes every string through `ribQuoted` (GitHub #370).** `ribDecodeString` (the reader: `rib.l`'s string rule and the `ReadArchive` file name) decodes `\n \r \t \b \f \\ \"`, `\ddd` (one to three octal digits, masked to a byte; `\0` is dropped, a C string has no NUL), a backslash and a newline (nothing) and a backslash before any other character (that character); `ribEncodeString`/`ribQuoted` (the writer) escape `" \ \n \t \r \b \f`, write any other byte below 0x20 and 0x7f as `\ooo` and leave bytes from 0x80 on as they are. They are **not** `osProcessEscapes` (`common/os.h`), which the RSL lexers (`rslo.l`, `sloLoader.cpp`) and `ifexpr.l` use and which decodes four escapes only: it must not change, because compiled shader bytes depend on it (`Shaders_BytesUnchanged`, `Compiler_Bytes137`). A new `out("...\"%s\"...")` in `ribOut.cpp` takes `ribQuoted(x).c_str()` with `%s`, never a quoted `%s`. The visible change: a backslash before any other character is dropped, so a Windows path must be written `"C:\\dir"`. `RibStringEscapes_*` (`-L rib_parse`).
+
 ## Active Technologies
 - C++20, CMake ≥3.19; `libtiff`/`libpng` (mandatory), OpenEXR (optional,
   `HAVE_OPENEXR`-gated), in-tree RGBE codec — no new dependencies
@@ -1699,7 +1723,7 @@ not in the agent definitions.
   Geometry (`geometryDispatch.cpp` and every `vector/*Stub.cpp` are gone). Reyes reads `FrameParams` and rotates the camera through `motion::cameraRotationAt` (DB-009's rotation half). One thin lens, `LensModel::circleOfConfusion`, serves
   Reyes and the raytracer (the bounds in `reyesLensBounds.h`; orthographic depth of field stays off): the only images that changed are the five Reyes depth-of-field renders, approved one by one (`Parity_dof` 40.45 to 9.92).
   DB-006, DB-009, DB-017 and DB-025 Resolved (the last two with spec 032); the allowlist 344 to 147 on the merged tree; metrics Geometry 48 to 2 references, Hiders and TOTAL as archcheck reports on the merged tree
-  (489 and 491); `kRendererServicesVersion` 2.3.0 (after spec 032's 2.2.0). No tolerance widened, no test disabled. The default Catmull-Rom pixel filter's effect on depth-of-field noise is filed as #166.
+  (489 and 491); `kRendererServicesVersion` 2.3.0 (after spec 032's 2.2.0). No tolerance widened, no test disabled. The default Catmull-Rom pixel filter's effect on depth-of-field noise was fixed by making `gaussian 2 2` the default pixel filter (GitHub #166).
 - 030-hider-and-integrator-registry: hiders are registered tables (`hiderRegistry()`, name, aliases, declared capabilities, dispatch,
   `create`/`destroy`) and the renderer core selects one per frame without naming a concrete hider (the two `strcmp` chains, the
   `dynamic_cast`, the TSM name test and the `hiderFlags` description bits are gone; three DB-011 allowlist lines and one DB-006

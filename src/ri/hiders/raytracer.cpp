@@ -759,16 +759,14 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {
                 for (pixelX = pl; pixelX <= pr; pixelX++) {
-                    int px = (int)floor((pixelX + 0.5f - x) * CRenderer::pixelXsamples + halfFilterWidth);
-                    int py = (int)floor((pixelY + 0.5f - y) * CRenderer::pixelYsamples + halfFilterHeight);
-                    if (px < 0)
-                        px = 0;
-                    else if (px >= filterWidth)
-                        px = filterWidth - 1;
-                    if (py < 0)
-                        py = 0;
-                    else if (py >= filterHeight)
-                        py = filterHeight - 1;
+                    const int px = (int)floor((pixelX + 0.5f - x) * CRenderer::pixelXsamples + halfFilterWidth);
+                    const int py = (int)floor((pixelY + 0.5f - y) * CRenderer::pixelYsamples + halfFilterHeight);
+
+                    // A pixel whose centre lies outside the kernel window gets no weight from this sample, as
+                    // no subsample of the reyes rasterizer outside the window reaches it (GitHub #383); the
+                    // edge cell's weight is not a stand-in for it
+                    if (px < 0 || px >= filterWidth || py < 0 || py >= filterHeight)
+                        continue;
                     const float contribution = CPixelFilterAccumulator::precomputedWeight(px, py, filterWidth);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
@@ -782,9 +780,16 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             }
         }
         else {
+            const float halfFilterWidth = filterWidth * 0.5f;
+            const float halfFilterHeight = filterHeight * 0.5f;
             float cx, cy;
             for (cy = pt + 0.5f - y, pixelY = pt; pixelY <= pb; pixelY++, cy++) {
                 for (cx = pl + 0.5f - x, pixelX = pl; pixelX <= pr; pixelX++, cx++) {
+                    // Same window as the precomputed kernel's: the filter function itself is not bounded by its
+                    // width (the gaussian is not), and reyes only evaluates it at the window's subsamples (GitHub #383)
+                    if (fabsf(cx) * CRenderer::pixelXsamples > halfFilterWidth || fabsf(cy) * CRenderer::pixelYsamples > halfFilterHeight)
+                        continue;
+
                     const float contribution = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
                     const int pixelIdx = (pixelY - top) * xpixels + pixelX - left;
 
