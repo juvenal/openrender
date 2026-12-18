@@ -1,7 +1,8 @@
 # Rerun a gate whose job GitHub never started. A hosted runner that is not found in time ("The job
 # was not acquired by Runner of type hosted even after multiple attempts", seen on macOS arm64 under
 # capacity constraints) cancels the job and fails the gate although no code ran. Only such jobs are
-# rerun, at most twice per run; a job that ran and failed, a failed test included, is never retried.
+# rerun, at most twice per run, and only when no other job failed: a job that ran and failed, a failed
+# test included, is never retried.
 name: Rerun unstarted jobs
 
 on:
@@ -29,9 +30,17 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
+          gh api "repos/${GH_REPO}/actions/runs/${RUN}/attempts/${ATTEMPT}/jobs" --paginate --jq '.jobs[]' > jobs.json
+          # A job that ran and failed (a failed test) is never retried, so a run that has one is left alone, whatever else
+          # happened to it. The summary jobs (result, master-gate, release-gate) fail only because another job did.
+          failed=$(jq -r 'select(.conclusion == "failure") | select(.name | test("(^|/ )(result|master-gate|release-gate)$") | not) | .name' jobs.json)
+          if [ -n "${failed}" ]; then
+              echo "jobs that ran and failed, so nothing is rerun:"
+              echo "${failed}"
+              exit 0
+          fi
           unstarted=0
-          for job in $(gh api "repos/${GH_REPO}/actions/runs/${RUN}/attempts/${ATTEMPT}/jobs" --paginate \
-                         --jq '.jobs[] | select(.conclusion == "cancelled") | .id'); do
+          for job in $(jq -r 'select(.conclusion == "cancelled") | .id' jobs.json); do
               if gh api "repos/${GH_REPO}/check-runs/${job}/annotations" --jq '.[].message' \
                    | grep -q 'was not acquired by Runner'; then
                   echo "job ${job} never got a runner"
@@ -42,5 +51,6 @@ jobs:
               echo "the run failed for another reason: nothing to rerun"
               exit 0
           fi
+          # Reruns the unstarted jobs and the summary jobs after them; no other job failed.
           gh run rerun "${RUN}" --failed
           echo "rerun requested (attempt $((ATTEMPT + 1)))"
