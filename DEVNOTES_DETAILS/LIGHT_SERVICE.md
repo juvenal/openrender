@@ -174,9 +174,10 @@ estimator `mean(Le w / (pdfPosition pdfDirection pdfSelect))` gives the power `p
 (`LightBound_EmittedPower`). The emission set is the frame's lights that `AreaLightSource` bound, with an emitting area and controls that are
 not `off`, then the seam lights; a classic handle answers `UNSUPPORTED`.
 
-**GitHub #294** (a bound light's parameter defaults in a moving space are read at shutter open by `iterateBoundAreaLight`) is not fixed: the
-service's entries call `refreshMovingDefaults`, and the three agreements and the header of `LightBound_MovingDefault294` say which
-expectation flips when #294 is fixed.
+**GitHub #294** (a parameter default in a moving space read at shutter open by a bound light and by an ambient light) is fixed: `iterateBoundAreaLight`
+(inside its sample loop), `callAmbient`, `prepareAmbient` and the interpreter's `runAmbientLights` call `refreshMovingDefaults` after `prepare()` at the receiver
+point's own shutter fraction, as `iterateLights` and the service do. `LightBound_MovingDefault294` now pins that the reference and the service agree on 10 - 2 t at every point;
+`ShutterSpaceLight294_ambient_*` (`-L cellshading`) pin the ambient pixel.
 
 ## Visibility
 

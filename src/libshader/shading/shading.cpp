@@ -2463,8 +2463,8 @@ CShadingContext::ClassicLightRun CShadingContext::serviceRunClassicLight(CShader
 
 // The bound classic light's direct sample (spec 041, contracts/classic-adapter.md "serviceSampleBoundLight"): what ONE iteration of iterateBoundAreaLight's loop does, with the caller's
 // draws. The emitter points are drawn through the context's IAreaLightSampler at the batch's shutter fractions; the light shader runs once, 0-D, over a composite table of the receiver's
-// globals with the nine light-surface globals replaced; the moving defaults are refreshed at the batch's fractions (FR-019: iterateBoundAreaLight reads them at shutter open, #294, and is
-// not touched). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, the SUM over the entries the light pushed that keep the point (a light with several
+// globals with the nine light-surface globals replaced; the moving defaults are refreshed at the batch's fractions (FR-019; iterateBoundAreaLight refreshes them the same way since #294, and is
+// not touched here). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, the SUM over the entries the light pushed that keep the point (a light with several
 // illuminate constructs gives all of them, as iterateBoundAreaLight does), whose emitter cosine and 1 / r^2 are inside it (FR-020). The state is the state
 // before (restoreLightRun), and what the run took from the thread arena is given back.
 CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1,
@@ -3014,6 +3014,7 @@ void CShadingContext::iterateBoundAreaLight(CShaderInstance *light, const openre
         ss->shadingDim = SHADING_0D;
         ss->currentLightInstance = light;
         ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, composite, numVertices);
+        light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], numVertices, ss->shutterFraction); // GitHub #294: each receiver point's own fraction
         light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
         ss->varying = savedVarying;
         ss->shadingDim = savedDim;
@@ -3114,6 +3115,7 @@ void CShadingContext::callAmbient(float *result) {
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, n);
+                    light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], n, ss->shutterFraction); // GitHub #294
                     light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
                     memEnd(shaderStateMemory);
                     // execute()'s execEnd already accumulates Cl into
@@ -3394,6 +3396,7 @@ void CShadingContext::prepareAmbient() {
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, ss->varying, ss->numVertices);
+                    light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], ss->numVertices, ss->shutterFraction); // GitHub #294
                     light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
                     memEnd(shaderStateMemory);
                     // execute()'s execEnd already accumulates Cl into

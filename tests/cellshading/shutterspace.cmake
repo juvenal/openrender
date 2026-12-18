@@ -69,3 +69,17 @@ foreach(_fmt ${_cell_sp_formats})
         set_tests_properties(${_t} PROPERTIES TIMEOUT 120 LABELS "cellshading;shading_parity;visual" ENVIRONMENT "${CELL_ENV}" DEPENDS orender)
     endforeach()
 endforeach()
+
+# GitHub #294, an ambient light: the frame is the one of the light tests above (camera motion, the light at the world origin, which is at x = -2 t in camera space),
+# and the light's Cl carries the x of the default plus 10, so the pixel read by ambient() is the time average, 9 (10 when the default is read at shutter open).
+foreach(_fmt ${_cell_sp_formats})
+    foreach(_mode reyes-cells reyes-hits raytrace-cells raytrace-hits)
+        set(_t ShutterSpaceLight294_ambient_${_mode}_${_fmt})
+        set(_scene ambient-camera-${_mode}-${_fmt})
+        file(MAKE_DIRECTORY ${_cell_sp_dir}/${_t})
+        add_test(NAME ${_t}
+            COMMAND test_pixel_probe $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${_scene}.rib ${_scene}.tif 0 0 0.2 9 9 9
+            WORKING_DIRECTORY ${_cell_sp_dir}/${_t})
+        set_tests_properties(${_t} PROPERTIES TIMEOUT 120 LABELS "cellshading;shading_parity;visual" ENVIRONMENT "${CELL_ENV}" DEPENDS orender)
+    endforeach()
+endforeach()

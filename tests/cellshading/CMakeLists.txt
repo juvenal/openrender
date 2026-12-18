@@ -146,6 +146,8 @@ cell_shader(cell_space_surface)
 cell_shader(cell_space_default_surface)
 cell_shader(cell_space_default_light)
 cell_shader(cell_space_light_probe_surface)
+cell_shader(cell_ambient_default_light)
+cell_shader(cell_ambient_probe_surface)
 
 add_executable(test_characterize test_characterize.cpp)
 target_compile_features(test_characterize PRIVATE cxx_std_20)

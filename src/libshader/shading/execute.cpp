@@ -436,6 +436,7 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
                     memBegin(shaderStateMemory);                                                                                 \
                     currentShadingState->currentLightInstance = light;                                                           \
                     currentShadingState->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices); \
+                    light->refreshMovingDefaults(currentShadingState->locals[ACCESSOR_LIGHTSOURCE], numVertices, currentShadingState->shutterFraction); /* GitHub #294 */ \
                     clearLightGlobals(varying, numVertices); /* spec 059: L = 0, Cl = 0, Ol = 1 before an ambient light, as the JIT's runners */ \
                     light->illuminate(this, currentShadingState->locals[ACCESSOR_LIGHTSOURCE]);                                  \
                     memEnd(shaderStateMemory);                                                                                   \
