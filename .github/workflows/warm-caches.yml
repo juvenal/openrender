@@ -1,0 +1,33 @@
+# Build the macOS libraries (vcpkg, with LLVM) of each architecture once, on master, so that the
+# nightly and the gates find them in the cache. Run it by hand after vcpkg.json or a triplet changes.
+# A cache saved on another branch is not visible to master's runs, so run it on master.
+name: Warm the caches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-caches
+  cancel-in-progress: false
+
+jobs:
+  vcpkg:
+    name: vcpkg (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360 # LLVM from scratch; GitHub's limit for one job
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the build tools
+        run: bash scripts/ci/install-deps.sh
+      - name: Restore or build the macOS libraries
+        uses: ./.github/actions/vcpkg
+      - name: Show what was installed
+        run: du -sh ~/.cache/vcpkg-installed/*
