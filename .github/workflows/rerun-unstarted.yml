@@ -1,0 +1,46 @@
+# Rerun a gate whose job GitHub never started. A hosted runner that is not found in time ("The job
+# was not acquired by Runner of type hosted even after multiple attempts", seen on macOS arm64 under
+# capacity constraints) cancels the job and fails the gate although no code ran. Only such jobs are
+# rerun, at most twice per run; a job that ran and failed, a failed test included, is never retried.
+name: Rerun unstarted jobs
+
+on:
+  workflow_run:
+    workflows: [Master gate, Release gate]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    name: rerun
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Rerun the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          unstarted=0
+          for job in $(gh api "repos/${GH_REPO}/actions/runs/${RUN}/attempts/${ATTEMPT}/jobs" --paginate \
+                         --jq '.jobs[] | select(.conclusion == "cancelled") | .id'); do
+              if gh api "repos/${GH_REPO}/check-runs/${job}/annotations" --jq '.[].message' \
+                   | grep -q 'was not acquired by Runner'; then
+                  echo "job ${job} never got a runner"
+                  unstarted=$((unstarted + 1))
+              fi
+          done
+          if [ "${unstarted}" -eq 0 ]; then
+              echo "the run failed for another reason: nothing to rerun"
+              exit 0
+          fi
+          gh run rerun "${RUN}" --failed
+          echo "rerun requested (attempt $((ATTEMPT + 1)))"
