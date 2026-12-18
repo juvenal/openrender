@@ -99,7 +99,7 @@ The sampler supplies every random number of a render: the camera samples (positi
 | `"pmj02"` | progressive multi-jittered (0,2) points |
 | `"independent"` | independent uniform values, not stratified; a baseline to compare the other two against |
 
-Each value is a function of the sample's identity (the pixel and the sample in it, the frame, the object and point being shaded, the call), never of the order in which the samples are taken.
+Each value is a function of the sample's identity (the pixel and the sample in it, the frame, the object and point being shaded, the call), never of the order in which the samples are taken. Each camera sample of a pixel has its own values, so where a hit is shaded per camera ray (`Option "shadingrate" "string camerahits" ["hits"]`) the noise of `random()`, of the jitter of `trace()` and `gather()`, of area lights and of texture filtering falls as `PixelSamples` grows. Where a grid is shaded (`reyes`, `zbuffer`, `raytrace` with `cells`), the shading noise falls with a smaller `ShadingRate` instead; see [Hiders](/manual/reference/hiders).
 
 `seed` is any integer; a negative value is used modulo 2^32. The same sampler and seed give the same image. Another seed gives a different noise pattern of the same quality.
 

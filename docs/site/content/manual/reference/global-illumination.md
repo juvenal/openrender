@@ -53,7 +53,7 @@ The glass, water and dielectric models tint the photons they transmit by the sur
 
 ### Closed objects with outward normals
 
-The photon hider decides from the sign of the surface normal whether a photon enters or leaves a refracting object, and the shipped `glass` shader decides the same way. A refracting object must therefore be closed, with its normals pointing out of it. A `Sphere` already does, and so does the `teapot` model in `geometry/` since GitHub #228. Where a model's normals point inward, wrap it in `ReverseOrientation`. With inward normals the photons bend the wrong way and the caustic comes out faint and spread, with no error. Scenes written before GitHub #211 was corrected may rely on reversed normals, because the photon hider used to take the reciprocal index.
+The photon hider decides from the sign of the surface normal whether a photon enters or leaves a refracting object, and the shipped `glass` shader decides the same way. A refracting object must therefore be closed, with its normals pointing out of it. A `Sphere` already does, and so does the `teapot` model in `geometry/`. Where a model's normals point inward, wrap it in `ReverseOrientation`. With inward normals the photons bend the wrong way and the caustic comes out faint and spread, with no error.
 
 {{< figs >}}
 {{< fig src="images/GI_caustic.png" caption="A glass ball on a checkered floor, lit from behind: the caustic map shows the light it focuses as a bright spot inside its shadow" >}}

@@ -277,6 +277,7 @@ defect with an empirical repro, not a code-reading-derived one").
 |------|----------|
 | [DEVELOPMENT_PROCESS.md](DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md) | Branches, test gates, nightly builds and releases, and how far their rollout has got |
 | [BUGS.md](DEVNOTES_DETAILS/BUGS.md) | Full open issues and resolved bugs with fix notes |
+| [BUG_QUEUE.md](DEVNOTES_DETAILS/BUG_QUEUE.md) | The order in which the next open bugs are fixed, and why |
 | [RIB_GUIDE.md](DEVNOTES_DETAILS/RIB_GUIDE.md) | Standard RIB output, preamble headers, and `CRibGeometryContext` |
 | [RISPEC_GAPS.md](DEVNOTES_DETAILS/RISPEC_GAPS.md) | RenderMan Spec 3.2 compliance gaps |
 | [BLOBBY_SURFACES.md](DEVNOTES_DETAILS/BLOBBY_SURFACES.md) | RiBlobby: the derived surface threshold, the opcode 4/5 erratum, the segment convolution, and the extraction walk |
