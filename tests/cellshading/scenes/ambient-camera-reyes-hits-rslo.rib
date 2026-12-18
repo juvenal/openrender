@@ -1,0 +1,24 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #294 (an ambient light, cell_ambient_default_light): a static receiver and a static light under a camera that translates by (2, 0, 0) over the shutter, orthographic, one pixel covering x in [-1, 1].
+# The light's space origin is the world origin, at x = -2 t in camera space: the default's time average is -1, so Cl is 9 (the pixel is ambient()).
+version 3.03
+Option "shaderformat" "default" ["rslo"]
+Option "shadingrate" "string camerahits" ["hits"]
+Hider "reyes"
+PixelSamples 16 16
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "ambient-camera-reyes-hits-rslo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+Shutter 0 1
+MotionBegin [0 1]
+  Translate 0 0 5
+  Translate -2 0 5
+MotionEnd
+WorldBegin
+  LightSource "cell_ambient_default_light" 1
+  Surface "cell_ambient_probe_surface"
+  Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]
+WorldEnd
