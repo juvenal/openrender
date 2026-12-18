@@ -11,7 +11,7 @@
 #      are fixed: edit them in layouts/roadmap.html when a spec adds or replaces an interface.
 # The site's workflow runs the same measurement and warns, without failing, when this file is out of date.
 # Sources: the constitution's Principle VIII, DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md and
-# RENDER_ARCHITECTURE_REFERENCES.md (D1-D30), and the roadmap of specs 022-057.
+# RENDER_ARCHITECTURE_REFERENCES.md (D1-D30), and the roadmap of specs 022-066 (GitHub project #4).
 #
 # Text is Markdown (`code`, **bold**). In it, {edges}, {edges_first}, {edges_gone}, {edges_gone_percent},
 # {refs}, {refs_first}, {hider_refs}, {merged}, {specs_total}, {stops_left}, {sweep}, {registry_open}
@@ -19,16 +19,16 @@
 
 # ---- figures: measured by docs/tools/roadmap-figures.py ----
 figures:
-  date: "9 December 2026"
-  commit: "fb0b70bb"
+  date: "17 December 2026"
+  commit: "14a0f5f6"
   edges_first: 686        # forbidden dependency edges at spec 022's first audit
   edges: 142              # ... on master: the lines of tests/architecture/allowlist.txt
   refs_first: 813         # references to CRenderer and CRendererContext at the first audit
   refs: 488               # ... on master: TOTAL of tests/architecture/metrics-baseline.txt
   registry_open: 4        # DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md
   registry_resolved: 22
-  sweep: 1028             # tests of the determinism sweep
-  specs_total: 36         # specs of the 022-057 roadmap
+  sweep: 1064             # tests of the determinism sweep
+  specs_total: 45         # specs of the 022-066 roadmap
 
 # References by domain. `now` is measured too (the class names are archcheck's).
 domains:
@@ -76,8 +76,12 @@ now_text: >-
   longer reaches the core at all. Spec 034 added shader networks: pattern nodes whose outputs feed the
   parameters of a surface or a Bxdf. Spec 058 types every camera hit at its source, and spec 060 gives
   `shadow()` one traced form for every shader type. Spec 041 added the light service, one interface that answers
-  for every kind of light what it gives a point and where it starts a path; spec 042's direct integrator is its first consumer. Spec 052 made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct reads of the
-  renderer core.
+  for every kind of light what it gives a point and where it starts a path, and spec 042's direct integrator is its
+  first consumer: the renderer now integrates the light of `Bxdf` objects on reyes, zbuffer and raytrace. Spec 052
+  made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct
+  reads of the renderer core: spec 063 gives the hiders one per-frame value in place of the renderer's statics, and
+  spec 064 puts their work, film and outputs behind a host interface, which empties the allowlist. Both come before
+  OSL, and spec 065 then builds every domain as its own target.
 
 # The three choices. state: now (on master) or next.
 choices:
@@ -100,7 +104,7 @@ choices:
     question: "Integrator · how light moves"
     chips:
       - { state: now, name: "classic", note: "today's model" }
-      - { state: next, name: "direct", note: "042 · PBR" }
+      - { state: now, name: "direct", note: "042 · PBR" }
       - { state: next, name: "pathtracer", note: "050" }
       - { state: next, name: "bdpt", note: "later" }
 
@@ -112,7 +116,7 @@ transport:
       The `Surface` shader integrates its own lighting in standard RSL, with no closures. It is the default, and it
       stays byte-identical: every existing scene renders as it does now.
     evidence: "on master since spec 030 · decision D2"
-  - label: "042 · milestone"
+  - label: "042 · merged"
     title: "Integrator \"direct\""
     text: >-
       The renderer integrates the light at every visibility sample, on reyes, zbuffer and raytrace, with native C++
@@ -174,7 +178,7 @@ matrix:
     - ["`Bxdf`, RSL 2.0", "to be settled", "after RSL 2.0 layers 4 and 5", "after layers 4 and 5", "after 050", "a diagnostic until Bxdf GI (053)"]
     - ["`Bxdf`, OSL", "to be settled", "after 049", "after 049", "049 and 050", "a diagnostic until Bxdf GI (053)"]
 
-# Specs of the 022-057 roadmap that are on master, in order.
+# Specs of the 022-066 roadmap that are on master, in order.
 merged:
   - id: "022"
     title: "Guardrails"
@@ -249,7 +253,7 @@ merged:
     title: "Light service"
     text: >-
       One interface answers, for every kind of light, what it gives a point and where it starts a path, each
-      density with its measure. Nothing calls it until the direct integrator (042) does.
+      density with its measure. The direct integrator (042) is its first consumer.
   - id: "043"
     title: "Compiler library"
     text: >-
@@ -280,6 +284,27 @@ merged:
       AreaLightSource binds the geometry of its block as the emitter: soft shadows from polygons, meshes,
       subdivision surfaces, quadrics, patches and trimmed NURBS on every camera hider, identical at any thread
       count.
+  - id: "058"
+    title: "Camera ray type"
+    text: >-
+      The hider states why it shades each batch, so every hit the camera sees is typed `Camera` on every hider. No
+      image changed.
+  - id: "059"
+    title: "Light globals"
+    text: >-
+      `L`, `Cl` and `Ol` are defined in every light block, each light keeps its own `Ol`, and volume shaders can
+      gather light.
+  - id: "060"
+    title: "shadow()"
+    text: >-
+      One traced `shadow()` for every shader type, from its argument point to the light, with RISpec's whole
+      parameter set.
+  - id: "042"
+    title: "Direct integrator"
+    text: >-
+      The PBR milestone: `Integrator "direct"` lights `Bxdf` objects at every visibility sample on reyes, zbuffer and
+      raytrace, with next-event estimation and multiple importance sampling. With `classic` every image is
+      unchanged.
 
 # The critical path. state: done, now, milestone or next.
 road:
@@ -301,21 +326,37 @@ road:
     title: "Materials · shading rate"
     text: "closures, BSDF table, built-in Bxdfs; one meaning of ShadingRate (merged)"
   - state: "done"
-    id: "058 · 060"
-    title: "Camera ray type · shadow()"
-    text: "every camera hit typed at its source; one traced shadow() for every shader type (merged)"
+    id: "058 · 059 · 060"
+    title: "Camera ray type · light globals · shadow()"
+    text: >-
+      every camera hit typed at its source; light globals in every light block; one traced shadow() for every
+      shader type (merged)
   - state: "done"
     id: "041"
     title: "Light service"
     text: "direct and emission sampling for every kind of light (merged)"
-  - state: "now"
+  - state: "done"
     id: "042"
     title: "Direct integrator: PBR"
-    text: "the milestone, on reyes, zbuffer and raytrace"
+    text: "the milestone, on reyes, zbuffer and raytrace (merged)"
+  - state: "now"
+    id: "063 · 066"
+    title: "Hider frame value · per-context state"
+    text: >-
+      the hiders read one per-frame value, not the renderer's statics; a per-context arena and statistics replace
+      the global ones
+  - state: "next"
+    id: "064"
+    title: "Hider host interface"
+    text: "work, film and outputs behind one interface; the allowlist is empty"
   - state: "next"
     id: "044–047 · 036"
     title: "RSL 2.0"
     text: "structs, class shaders, co-shaders, plausible shading, closures"
+  - state: "next"
+    id: "065"
+    title: "Domains as build targets"
+    text: "every domain builds as its own target, before OSL"
   - state: "next"
     id: "spike · 049"
     title: "OSL backend"
@@ -333,9 +374,11 @@ beside:
   - "**043** shader compiler as a versioned library, needed before RSL 2.0 (merged)"
   - "**048** OpenImageIO as an image backend, ahead of OSL (merged)"
   - "**052** a public shading runtime library for editor previews (merged)"
+  - "**061** colour management through OpenColorIO: texture input spaces, a rendering space, display transforms"
+  - "**062** an importance-sampled environment light, after 042"
 
 after:
-  - "**051** run-time loading for every plug-in type, plus light, display and sample filters"
+  - "**051** run-time loading for every plug-in type, plus light, display and sample filters, after 063 and 064"
   - "**055** native JIT lowering, the next performance step for compiled shaders"
   - "API and ABI reach MAJOR version 2 once the series ends"
 
@@ -383,19 +426,22 @@ risks:
     title: "The hiders still lean on the core"
     text: >-
       {hider_refs} references and {edges} allowlist lines remain in the hiders. The link-time substitution pairs are
-      gone.
+      gone. The reference count has drifted: about 497 are measured against the baseline of {hider_refs}, because an
+      increase only warns (#289).
     guard: >-
-      Each violation is listed by name in the registry. Specs 030 and 031 retired the hider selection, the geometry
-      coupling and every link-time substitution pair. The build check alerts on any increase.
+      Specs 063 and 064 remove the rest before OSL: 063 replaces the hiders' reads of renderer statics with a
+      per-frame value, and 064 puts work, film and outputs behind a host interface, which empties the allowlist.
+      Each violation is listed by name in the registry, and the build check runs on every pull request and push to
+      master.
   - level: "med"
     label: "Medium"
     title: "A long, strictly ordered critical path"
     text: >-
       {stops_left} stops remain on the road to the path tracer, and each one depends on the stop before. A slip
-      early on, especially in 042, pushes back everything after it.
+      early on, in 063 or 064, pushes back everything after it.
     guard: >-
-      Two items in flight at once. The off-path specs (034, 043, 048 and 052) fill idle capacity, and each spec
-      is a mergeable slice that delivers value alone.
+      Two items in flight at once. The off-path specs (034, 043, 048 and 052 so far, 061 and 062 next) fill idle
+      capacity, and each spec is a mergeable slice that delivers value alone.
   - level: "med"
     label: "Medium"
     title: "Specs that pass alone can break together"
@@ -456,10 +502,3 @@ risks:
     guard: >-
       Like is compared with like. Each intended change gets a documented re-render, and the classic default stays
       identical.
-  - level: "low"
-    label: "Watch"
-    title: "The boundary check runs in CI only on release tags"
-    text: "Between releases it relies on discipline: the check runs locally before every review."
-    guard: >-
-      Every phase report includes a passing architecture run. Running it in CI on every push is a cheap step that
-      remains open.
