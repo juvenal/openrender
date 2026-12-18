@@ -34,3 +34,21 @@ jobs:
         env:
           RESULT: ${{ needs.suite.result }}
         run: '[ "${RESULT}" = success ]'
+
+  # After a push to master, delete the compiler caches nothing will read again (scripts/ci/prune-caches.sh).
+  prune-caches:
+    name: prune caches
+    needs: suite
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete old compiler caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/prune-caches.sh
