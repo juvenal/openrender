@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check out vcpkg at the baseline of vcpkg.json and build the macOS libraries with it.
+# Check out vcpkg at the baseline of vcpkg.json and build the libraries with it: macOS, and Linux for the
+# self-contained .tar.gz package.
 #   CACHED  true when ~/.cache/vcpkg-installed was restored; then nothing is built
 set -euo pipefail
 
@@ -16,9 +17,13 @@ git -C "${root}" checkout --quiet "${baseline}"
 
 export VCPKG_ROOT="${root}"
 if [ "${CACHED:-}" != true ]; then
+    case "$(uname -s)" in
+        Darwin) os=osx ;;
+        *) os=linux ;;
+    esac
     case "$(uname -m)" in
-        arm64) triplet=arm64-osx-openrender ;;
-        *) triplet=x64-osx-openrender ;;
+        arm64 | aarch64) triplet="arm64-${os}-openrender" ;;
+        *) triplet="x64-${os}-openrender" ;;
     esac
     "${root}/vcpkg" install --triplet "${triplet}" --overlay-triplets=CMake/vcpkg-triplets \
         --x-install-root="${installed}" --clean-after-build
