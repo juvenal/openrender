@@ -383,7 +383,7 @@ COptions::COptions() {
 
     pixelFilterWidth = 2;
     pixelFilterHeight = 2;
-    pixelFilter = RiCatmullRomFilter;
+    pixelFilter = RiGaussianFilter;
     pixelFilterMode = FILTER_MODE_PRECOMPUTED;
 
     colorQuantizer[0] = 0;   // Zero

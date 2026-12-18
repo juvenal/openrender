@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- (2026-12-17) The default `PixelFilter` is `gaussian 2 2`, as RISpec 3.2 says, instead of `catmull-rom` (GitHub #166): images change at their edges and the raytracer's depth-of-field noise falls; the photon, texture-tile and cell-shading references were re-captured.
 - (2026-11-21) `quadlight.sl` and `spherelight.sl` are deprecated in favour of `AreaLightSource` plus geometry (header comments only; compiled bytes unchanged). `AreaLightSource` with no geometry that can emit contributes nothing instead of acting as a point light.
 - (2026-11-10) `incident()` and `opposite()` read the volume shader on the side the incoming ray comes from (chosen once per call from vertex 0's `dot(I, N)`), in the interpreter and the JIT; they used to read `Interior` and `Exterior` unconditionally (spec 056, GitHub #120 item 3).
 - (2026-11-10) CSG solids no longer fog camera rays by the arrival-side rule: the `Interior`/`Exterior` shader of a fragment now attenuates the secondary rays that leave it, like any other surface; `csg-sphere-sphere-difference-interior-raytrace(-inside)` were rewritten with a mirror and re-rendered (spec 056).

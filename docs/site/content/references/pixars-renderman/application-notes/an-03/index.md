@@ -47,7 +47,7 @@ points are shaded, only how finely edges, motion blur and depth of field are sam
 lowering the shading rate. On the raytrace hider each sample is still a ray to trace, so the cost of finding the hits grows
 with the sample count.
 
-`PixelFilter` defaults to a Catmull-Rom filter 2 pixels wide. A wider filter reads more samples per pixel.
+`PixelFilter` defaults to a Gaussian filter 2 pixels wide. A wider filter reads more samples per pixel.
 
 ## Buckets, grids, textures and splits
 

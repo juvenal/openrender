@@ -89,7 +89,7 @@ openRender fills in what a scene leaves out, as the specification asks:
 | `Display` | the file `ri.tif`, RGBA, through the `file` driver |
 | `Surface` | `defaultsurface`, which shades by the angle between the surface and the view and needs no light |
 | `LightSource` | `defaultlight`, which emits nothing |
-| `PixelSamples`, `PixelFilter` | 2 by 2 samples, a Catmull-Rom filter 2 pixels wide |
+| `PixelSamples`, `PixelFilter` | 2 by 2 samples, a Gaussian filter 2 pixels wide |
 
 {.warn}
 The orthographic default catches most hand-written scenes. Put `Projection "perspective" "fov" [...]` before the camera
