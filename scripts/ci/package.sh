@@ -101,9 +101,14 @@ tar)
                 libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | ld-linux*) continue ;;
             esac
             [ -n "$(find "${main}/lib" -name "${name}" -print -quit)" ] ||
-                { echo "package.sh: ${file#"${main}"/} needs ${name}, which is not in the archive" >&2; exit 1; }
+                echo "${file#"${main}"/} needs ${name}"
         done
-    done
+    done > "${stage}/outside.txt"
+    if [ -s "${stage}/outside.txt" ]; then
+        echo "package.sh: libraries missing from the archive:" >&2
+        cat "${stage}/outside.txt" >&2
+        exit 1
+    fi
 
     # The desktop archive assumes the system has GTK 4. It adds only the libraries GTK 4 does not bring.
     gtk="$(ldconfig -p | sed -n 's/.*libgtk-4\.so\.1 .*=> //p' | head -1)"
