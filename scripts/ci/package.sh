@@ -119,7 +119,7 @@ tar)
         LD_LIBRARY_PATH="${main}/lib" loaded "${desktop}/libexec/${program}"
     done | sort -u | while read -r name path; do
         case "${name}" in
-            libstdc++.so.* | libgcc_s.so.* | libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.*) continue ;;
+            libstdc++.so.* | libgcc_s.so.* | libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | libresolv.so.*) continue ;;
             libX*.so.* | libxcb*.so.* | libwayland-*.so.* | libGL*.so.* | libEGL.so.* | libOpenGL.so.*) continue ;;
         esac
         case "${path}" in "${main}"/*) continue ;; esac
