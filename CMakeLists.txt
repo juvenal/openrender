@@ -55,18 +55,26 @@ if(DEFINED CACHE{VCPKG_INSTALLED_DIR})
 endif()
 
 if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-    if(APPLE)
+    # macOS, and Linux for the self-contained .tar.gz package (the .deb/.rpm builds leave VCPKG_ROOT unset and use the
+    # distribution's libraries)
+    if(APPLE OR CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
             CACHE STRING "Vcpkg toolchain file")
 
         execute_process(COMMAND uname -m OUTPUT_VARIABLE OPENRENDER_HOST_ARCH
             OUTPUT_STRIP_TRAILING_WHITESPACE)
-        if(OPENRENDER_HOST_ARCH STREQUAL "arm64")
-            set(VCPKG_TARGET_TRIPLET "arm64-osx-openrender" CACHE STRING "Vcpkg target triplet")
+        if(APPLE)
+            set(OPENRENDER_VCPKG_OS osx)
         else()
-            set(VCPKG_TARGET_TRIPLET "x64-osx-openrender" CACHE STRING "Vcpkg target triplet")
+            set(OPENRENDER_VCPKG_OS linux)
+        endif()
+        if(OPENRENDER_HOST_ARCH MATCHES "^(arm64|aarch64)$")
+            set(VCPKG_TARGET_TRIPLET "arm64-${OPENRENDER_VCPKG_OS}-openrender" CACHE STRING "Vcpkg target triplet")
+        else()
+            set(VCPKG_TARGET_TRIPLET "x64-${OPENRENDER_VCPKG_OS}-openrender" CACHE STRING "Vcpkg target triplet")
         endif()
         unset(OPENRENDER_HOST_ARCH)
+        unset(OPENRENDER_VCPKG_OS)
 
         set(VCPKG_OVERLAY_TRIPLETS "${CMAKE_CURRENT_SOURCE_DIR}/CMake/vcpkg-triplets"
             CACHE STRING "Vcpkg overlay triplets")
@@ -80,7 +88,7 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
         endif()
     else()
         message(WARNING "VCPKG_ROOT is set but no vcpkg triplet exists yet for this "
-            "platform (only macOS is vendored so far) -- ignoring it, falling back to "
+            "platform (only macOS and Linux are vendored) -- ignoring it, falling back to "
             "system find_package().")
     endif()
 endif()
