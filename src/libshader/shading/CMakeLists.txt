@@ -105,7 +105,7 @@ if(OPENRENDER_HAVE_LLVM)
     if(OPENRENDER_LLVM_NO_RTTI_FLAG)
         set_source_files_properties(llvmJit.cpp llvmJitMetadata.cpp PROPERTIES COMPILE_OPTIONS "${OPENRENDER_LLVM_NO_RTTI_FLAG}")
     endif()
-    llvm_map_components_to_libnames(SHADING_LLVM_LIBS
+    openrender_llvm_libs(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )
 
@@ -114,7 +114,7 @@ if(OPENRENDER_HAVE_LLVM)
     # Deliberately split out of the engine library: this code touches only LLVM bitcode APIs, never CRenderer/stats/vtables/etc.
     # from ri. libRSLInfo (the shader-metadata API, ../metadata) links it for its .slo reader, so the inspection tool needs no JIT
     # and no renderer; the engine links it as well, as before.
-    llvm_map_components_to_libnames(JITMETA_LLVM_LIBS core bitreader support)
+    openrender_llvm_libs(JITMETA_LLVM_LIBS core bitreader support)
     add_library(libRSLJitMeta STATIC llvmJitMetadata.cpp)
     set_target_properties(libRSLJitMeta PROPERTIES OUTPUT_NAME RSLJitMeta POSITION_INDEPENDENT_CODE ON)
     target_include_directories(libRSLJitMeta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -83,7 +83,7 @@ if(OPENRENDER_HAVE_LLVM)
     add_library(libRSLCompile_formats_slo_obj OBJECT api/formats.cpp)
     target_compile_definitions(libRSLCompile_formats_slo_obj PRIVATE RSLCOMPILE_WITH_SLO=1)
     list(APPEND _compiler_objects libRSLCompile_formats_slo_obj)
-    llvm_map_components_to_libnames(_compiler_llvm_libs core bitwriter support)
+    openrender_llvm_libs(_compiler_llvm_libs core bitwriter support)
     list(REMOVE_DUPLICATES _compiler_llvm_libs)
 endif()
 

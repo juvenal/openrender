@@ -32,12 +32,11 @@ Updated 2026-12-18, master `f1650704`.
 | 5 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
 | 6 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
 | 7 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
-| 8 | [#365](https://github.com/juvenal/openrender/issues/365) | `CPackConfig.cmake` is never included, so the release workflow's `cpack` steps have no package configuration. | Release packaging: no `.deb` or `.rpm` can be built, and the `1.0.0~dev.N` package version has no effect. |
-| 9 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 8 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
-to #370 added on 2026-12-17, gives positions 1 to 4 here (#294, its first, is fixed). #367, #146, #330,
-#365 and #329 (positions 5 to 9) were added on 2026-12-17. Every change
+to #370 added on 2026-12-17, gives positions 1 to 4 here (#294, its first, is fixed). #367, #146, #330
+and #329 (positions 5 to 8) were added on 2026-12-17, with #365, which is fixed. Every change
 was the maintainer's.
 
 Not yet placed; the maintainer decides where they go:
@@ -66,3 +65,4 @@ Not yet placed; the maintainer decides where they go:
 - [#383](https://github.com/juvenal/openrender/issues/383), merged as `b07e567b`.
 - [#166](https://github.com/juvenal/openrender/issues/166), merged as `31fc261e`; the default `PixelFilter` is now `gaussian 2 2`.
 - [#294](https://github.com/juvenal/openrender/issues/294), fixed by the change that removes it from this queue.
+- [#365](https://github.com/juvenal/openrender/issues/365), fixed by the change that removes it from this queue.
