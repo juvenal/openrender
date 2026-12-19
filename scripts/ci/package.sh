@@ -47,7 +47,8 @@ if [ "${kind}" != deb ]; then
         *) echo "package.sh: LLVM came from '${llvm_dir}', not from vcpkg" >&2; exit 1 ;;
     esac
 fi
-cmake --build build-package --parallel "${cores}"
+# -k: report every error of a failed build, not only the first
+cmake --build build-package --parallel "${cores}" -- -k
 version="$(build-package/src/orender/orender -v | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[-+.0-9A-Za-z]*' | head -1)"
 [ -n "${version}" ] || { echo "package.sh: cannot read the version" >&2; exit 1; }
 root="openrender-${version}"
@@ -138,7 +139,18 @@ macos)
             echo "package.sh: ${file#"${tree}"/} needs a library outside the package" >&2; exit 1
         fi
     done
-    pkgbuild --root "${tree}" --identifier com.openrender.renderer --version "${version}" \
+    # Without this, the installer would put an app bundle over any copy of it found elsewhere on the disk.
+    pkgbuild --analyze --root "${tree}" "${stage}/components.plist"
+    python3 - "${stage}/components.plist" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    bundles = plistlib.load(f)
+for bundle in bundles:
+    bundle["BundleIsRelocatable"] = False
+with open(sys.argv[1], "wb") as f:
+    plistlib.dump(bundles, f)
+PY
+    pkgbuild --root "${tree}" --component-plist "${stage}/components.plist" --identifier com.openrender.renderer --version "${version}" \
         --install-location /opt/openrender "${out}/openrender-${version}-macos-arm64.pkg"
     mv "${tree}" "${stage}/${root}"
     tar -C "${stage}" -czf "${out}/openrender-${version}-macos-arm64.tar.gz" "${root}"

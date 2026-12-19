@@ -50,7 +50,7 @@ esac
 render() {
     local dir="${work}/$1"
     mkdir -p "${dir}/shaders"
-    cp "${home}"/shaders/{plastic,pointlight,defaultsurface}."$2" "${dir}/shaders/"
+    cp "${home}"/shaders/{plastic,pointlight,defaultsurface,defaultlight}."$2" "${dir}/shaders/"
     cat > "${dir}/scene.rib" <<RIB
 Option "searchpath" "shader" ["${dir}/shaders"]
 Option "shaderformat" "default" ["$2"]

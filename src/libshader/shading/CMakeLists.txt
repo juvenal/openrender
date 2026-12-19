@@ -105,6 +105,9 @@ if(OPENRENDER_HAVE_LLVM)
     if(OPENRENDER_LLVM_NO_RTTI_FLAG)
         set_source_files_properties(llvmJit.cpp llvmJitMetadata.cpp PROPERTIES COMPILE_OPTIONS "${OPENRENDER_LLVM_NO_RTTI_FLAG}")
     endif()
+    # GCC 13 reports a false -Wmaybe-uninitialized in LLVM 23's unique_function (llvm/ADT/FunctionExtras.h), inlined into
+    # this file, where a SYSTEM include directory does not silence it.
+    set_property(SOURCE llvmJit.cpp APPEND PROPERTY COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
     openrender_llvm_libs(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )

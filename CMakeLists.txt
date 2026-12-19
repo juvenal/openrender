@@ -238,6 +238,11 @@ if(OPENRENDER_TSAN)
     add_link_options(-fsanitize=thread)
     message(STATUS "ThreadSanitizer build: -fsanitize=thread, JIT forced off")
 endif()
+# Plain char is unsigned on ARM Linux. The code expects it signed, as on x86 and on every Mac: the shader preprocessor
+# tests char values against EOF, for one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    add_compile_options(-fsigned-char)
+endif()
 # Remove obsolete staging options - we now use system package managers
 
 # SOVERSION defaults to the current major version.
