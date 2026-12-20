@@ -66,16 +66,9 @@ with `renice`/`taskpolicy -b`, not `-j1` — vcpkg has already fixed the
 parallelism for that invocation by the time `cmake -B` returns control to
 you, so there is no flag to pass in after the fact.
 
-CI (`.github/workflows/release.yml`) uses the same mechanism for the
-self-contained release build, bootstrapping its own ephemeral `VCPKG_ROOT`
-per job (scoped to that step's own output, never `GITHUB_ENV`, so it can't
-leak into the FHS build step that follows in the same job) — LLVM builds
-there too, adding real minutes to a first build after any baseline bump
-(cached afterward via the existing `actions/cache` step, keyed on
-`hashFiles('vcpkg.json')`). The FHS build variant deliberately keeps linking
-Homebrew for everything including LLVM, since an FHS package is meant to
-depend on the
-target system's own package manager for its runtime libs.
+CI builds these libraries with `.github/actions/vcpkg` and caches the installed tree; the key hashes `vcpkg.json` and the platform's
+triplet files, so even a comment edit in a triplet rebuilds LLVM. The macOS jobs and the self-contained Linux archive use it; the Linux test
+jobs and the `.deb` packages use the distribution's libraries, LLVM 18 included. `.github/workflows/package.yml` builds and tries the packages.
 
 **CMake floor is a flat 3.19** (what the JIT and a future OSL integration
 target). `-DOPENRENDER_ENABLE_JIT=OFF` skips LLVM detection entirely and builds
