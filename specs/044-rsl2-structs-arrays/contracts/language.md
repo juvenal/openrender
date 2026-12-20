@@ -12,8 +12,8 @@ Every struct rule here (the struct grammar of section 2, section 3, and the memb
 |---|---|---|---|
 | `auto` (default) | no RSL 2.0 construct | RSL 1 | none |
 | `auto` | a struct definition or a resizable local | RSL 2.0 | 2.0 |
-| `-std=rsl2` | RSL 1 only, no whole-array assignment | RSL 2.0 | none: the object equals the `auto` object |
-| `-std=rsl2` | RSL 1 with `b = a` on arrays or a call of a layer-1 builtin | RSL 2.0 | 2.0: that statement is a layer-1 use |
+| `-std=rsl2` | RSL 1 only, no whole-array assignment or comparison | RSL 2.0 | none: the object equals the `auto` object |
+| `-std=rsl2` | RSL 1 with `b = a`, `a == b` or `a != b` on arrays, or a call of a layer-1 builtin | RSL 2.0 | 2.0: that statement is a layer-1 use |
 | `-std=rsl2` | uses a layer-1 construct | RSL 2.0 | 2.0 |
 | `-std=rsl1` | any | RSL 1 | none; a layer-1 construct is an ordinary parse error |
 | `auto`, `-std=rsl2` | a class shader or a method | refused | no object |
@@ -110,7 +110,8 @@ name are a member access. Everywhere else `.` is the dot product.
 compile time when `a` is fixed and at run time when it is resizable. This is an extension of RISpec 3.2 section 11.6, which forbids it.
 
 `a == b` and `a != b` compare whole arrays, as the 3.3 draft allows (section 11). Element types are equal. Arrays of different lengths compare
-not equal; arrays of equal length are equal when every element is. At the RSL 1 level whole-array comparison keeps RISpec 3.2's rule.
+not equal; arrays of equal length are equal when every element is. At the RSL 1 level a whole-array comparison keeps today's bytes and the compiler warns, as for `b = a` (M1, #405). A comparison that involves a
+resizable array runs as one instruction (`racmp`, [runtime-ops.md](runtime-ops.md)).
 
 A whole array is not accepted by any other operator, by `?:`, or as an argument of a builtin other than the six above and, for fixed arrays,
 the builtins that take arrays today.

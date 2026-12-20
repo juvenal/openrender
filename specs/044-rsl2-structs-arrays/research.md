@@ -277,7 +277,9 @@ Per thread and per array, and up to twice that after growth by doubling. Phase 1
   (maintainer, 2026-12-20): arrays of different lengths compare not equal, equal lengths compare element by element. `a + b` and every
   other operator on a whole array are refused, naming the construct.
 - RSL 1 level (`auto` with no RSL 2.0 construct in the source): today's code, byte for byte, copying element 0. M1 (accepted) adds
-  a warning, "whole-array assignment copies only the first element in RSL 1; use -std=rsl2 or copy each element".
+  a warning, "whole-array assignment copies only the first element in RSL 1; use -std=rsl2 or copy each element". `a == b` and `a != b` on
+  whole arrays are treated the same way (maintainer, 2026-12-20): today's bytes, a warning, the fix in #405; under `-std=rsl2` they are a
+  layer-1 use and stamp the object.
 
 The decision is made from the level at the places that use a whole variable (assignment, operators, call arguments), by asking the expression
 for its variable. The type that `CTerminalExpression` reports stays without `SLC_ARRAY` at both levels: adding it would change how calls such as

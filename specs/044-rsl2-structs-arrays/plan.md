@@ -176,7 +176,7 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 | 6 | Structs, both formats | Definition, locals, nested members, member access, assignment, fixed-array members, `extern`; `struct.sl` and `include-struct.sl` flip | structs |
 | 7 | Structs in functions, both formats | Formals, `output`, returns, copy-back for members and elements, the void and message builtins of FR-018 | and in functions |
 | 8 | Arrays of structs, both formats | Element and member access at any depth, the combined index, element copies, as actuals | and arrays of structs |
-| 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes, the three declarations, six builtins, limit, formals; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
+| 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes (the copies and the comparison `racmp` among them), the three declarations, six builtins, limit, formals; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
 | 10 | Resizable arrays, `.slo` | JIT dispatch, parity; the capability bits (`rsl2Layers` bit 0 and RSL2 in `compilableLanguages`) are set | all of layer 1 |
 | 11 | Combinations | Resizable arrays of structs with member arrays, aliasing, inlined functions in loops, the pass tests, the malformed corpus | the same |
 | 12 | Consumers | `libRSLShade`, `orender` scenes on three hiders, light, volume, imager and pattern-node shaders with arrays, `sloinfo`, sweep entries, network render | the same |
@@ -207,7 +207,8 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | FR-009, FR-011 | `Rsl2_array_formal`, `Rsl2_Malformed_resize_fixed` | the caller's length is 3 after `fill`; a fixed actual is an error naming the array and the call |
 | FR-011 (aliasing) | `Rsl2_array_alias`: one array passed to two formals of one call, one of which pushes to it | the other formal reads the new length and the pushed value, both formats |
 | FR-010 | `Rsl2_array_copy` (four fixed and resizable combinations) | every element equal; lengths follow; a run-time mismatch leaves the destination |
-| FR-010 | `Rsl2_array_compare`: `==` and `!=` on fixed and resizable arrays, equal, one element different, different lengths | 1 and 0 as expected; different lengths are not equal, both formats |
+| FR-010 | `Rsl2_array_compare`: `==` and `!=` on fixed and resizable arrays, equal, one element different, different lengths, a varying element that differs at some points only | 1 and 0 as expected, per point; different lengths are not equal; `racmp` gives the same values in both formats |
+| FR-010 (RSL 1) | `Rsl2_Rsl1Compare`: an RSL 1 source with `a == b` on arrays, compiled with `auto` and with `-std=rsl2` | `auto`: today's bytes and the warning, once per site; `-std=rsl2`: stamped, whole-array result |
 | FR-012 | `Rsl2_RuntimeErrors`: index -1, -0.5, `length`, NaN, empty `pop`, under a false uniform `if` | reads 0, one record per kind at `-t:1` and `-t:4`, none under the false `if`; a run with the address sanitizer |
 | FR-013 | `Rsl2_Malformed_varying_*` (if, for, while, break, illuminance, gather, through a function) and the uniform twins | error at the call; the twins compile |
 | FR-014 | `nm-user-functions.sl`, `Compiler_Detection` | user function runs, RSL 1, unchanged bytes |
@@ -215,7 +216,7 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | FR-016 | the matrix above | parity within the existing thresholds |
 | FR-017 | `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` | green in every phase |
 | FR-018 | `LibShader_Rsl2Passes`: a member and an element as first argument of `fresnel`, `debug`, `printf`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`, and as output of `surface`, `displacement`, `lightsource`, `textureinfo` | the value written is the value read, both formats |
-| FR-019, FR-020 | `LibShader_FormatVersions`, `Rsl2_Stamp` | layer-1 object 2.1.0 and 2.3.0 with "2.0"; `-std=rsl2` on the 138 (no whole-array assignment in any) gives equal bytes; a 2.0 reader refuses |
+| FR-019, FR-020 | `LibShader_FormatVersions`, `Rsl2_Stamp` | layer-1 object 2.1.0 and 2.3.0 with "2.0"; `-std=rsl2` on the 138 (no whole-array assignment or comparison in any) gives equal bytes; an RSL 1 source with `a == b` on arrays is stamped; a 2.0 reader refuses |
 | FR-020 | `test_api` (capabilities with the old and the new size) | `rsl2Layers` is 1 |
 | FR-022 | `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Compiler_MetadataEqualsReader` | unchanged; two new shaders equal |
 | FR-024 | `-L architecture` | no new line |

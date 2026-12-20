@@ -48,6 +48,9 @@ The first two rows have the category `language`; the others have the category of
 Warning at the RSL 1 level (M1; no byte changes): `assigning the array "<a>" copies only its first element in RSL 1; compile with
 -std=rsl2 or copy each element`.
 
+Warning at the RSL 1 level for `a == b` and `a != b` on whole arrays (as M1; no byte changes; the fix is #405): `comparing the array "<a>"
+compares only its first element in RSL 1; compile with -std=rsl2 or compare each element`.
+
 ## 3. Run-time errors (once per shader and kind; the shader and the render go on)
 
 | Kind | Message | Result |

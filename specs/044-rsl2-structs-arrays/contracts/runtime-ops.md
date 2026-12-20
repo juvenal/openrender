@@ -21,6 +21,7 @@ First operand first; "arr" is a header slot.
 | `rafill{f,v,m,s}` | arr, array, len | Fixed source to resizable destination |
 | `radrain{f,v,m,s}` | array, len, arr | Resizable source to fixed destination, lengths compared at run time |
 | `acopy{f,v,m,s}` | array, array, len | Fixed to fixed, lengths already checked |
+| `racmp{f,v,m,s}` | dest, arr, arr | Whole-array `==`: per active point 1 when the lengths are equal and every element is equal, else 0; different lengths give 0 without reading elements. `!=` is its negation |
 | `chkload{f,v,m,s}` | dest, array, idx, len | Checked read of a fixed array |
 | `chkstore{f,v,m,s}` | array, idx, src, len | Checked write of a fixed array |
 | `chkindex` | dest, i, j, n | `i*n + j`, or -1 when `j` is outside `[0, n)` |
