@@ -220,7 +220,7 @@ cases: `-t:4` and `-P:2` over a named list. The list is in [contracts/tests.md](
 
 ## R12. Spec 067 in parallel
 
-Its spec says that 063 moves the bucket-grid members off `CRenderer`. That is not so: 063 keeps every static (A4) and only stops the
+The first draft of 067's spec said that 063 moves the bucket-grid members off `CRenderer`. That is not so, and 067 was corrected: 063 keeps every static (A4) and only stops the
 hiders from reading them. Spec 067's progress hook in `CRenderer::commit` (`rendererDisplay.cpp`) can keep reading `xBuckets` and
 `yBuckets`. 063 does not edit `rendererDisplay.cpp` or `renderer.h`. In `renderer.cpp` it adds one call in `beginFrame()`, one in
 `renderFrame()`, one in `endFrame()`, and a field in the `SHiderFrame` initialiser. The hook should be planned against the statics.

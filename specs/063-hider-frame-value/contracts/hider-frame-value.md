@@ -8,7 +8,7 @@ Internal to the renderer: nothing here is installed or versioned (FR-012).
 #include "common/algebra.h"    // vector
 #include "common/containers.h" // CArray
 #include "common/os.h"         // TMutex
-#include "options.h"           // EDepthFilter, COptions::CClipPlane (Graphics State)
+#include "state/options.h"     // EDepthFilter, COptions::CClipPlane (Graphics State)
 
 class CObject;
 class CShaderInstance;
@@ -61,7 +61,9 @@ inline const CHiderFrameValue &hiderFrameValue() {
 - The slot is constant-initialised to zero, so no static-initialisation order matters.
 - `static_assert(std::is_trivially_copyable_v<CHiderFrameValue>)`.
 - The slot is not declared `const`: it is written, and a compiler may assume that a `const` object never changes.
-- `libRIBRender` and `libRIBVector` each hold their own slot, as they each hold their own `CGeometryFrame` slot.
+- `libRIBRender` and `libRIBVector` each hold their own slot, as they each hold their own `CGeometryFrame` slot. The
+  vector library's slot is never installed and never read: the only reader it compiles is `CCompositor::evaluateDepth`, whose only callers,
+  `raytracer.cpp` and `stochastic.cpp`, are not in that library.
 
 ## The renderer core's side, `src/ri/render/rendererFrame.{h,cpp}`
 
