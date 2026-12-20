@@ -1,0 +1,62 @@
+# Contract: Diagnostics
+
+Compile-time records go through the library's collector with the file and line of the construct, in an included header too (`#line`). No
+malformed source ends the process. Quoted text is the message; `<...>` is filled in.
+
+## 1. Refusals (status `UNSUPPORTED`, category `language`, one record, no object)
+
+| Construct | Message |
+|---|---|
+| class shader | `not supported by this library version yet: a class shader (planned for spec 045)` |
+| `public` / `private` method | `not supported by this library version yet: a shader method (planned for spec 045)` |
+
+A source that also uses layer-1 constructs is refused for the construct above, not for the struct.
+
+## 2. Compile errors (status `ERROR`, all reported, not only the first)
+
+The first two rows have the category `language`; the others have the category of the same error on a basic type.
+
+| Case | Message |
+|---|---|
+| Member function in a struct | `not supported by this library version yet: a struct member function (planned for spec 045)` |
+| `struct B : A` | `not supported by this library version yet: struct inheritance (planned for spec 045)` |
+| Struct defined twice | `struct "<S>" is already defined at <file>(<line>)` |
+| Use before definition | `"<S>" is not a type; a struct must be defined before it is used` |
+| Struct containing itself | `struct "<S>" cannot contain itself` |
+| No member | `struct "<S>" has no member` |
+| Repeated member | `struct "<S>" has two members named "<m>"` |
+| Struct name taken | `"<S>" is already the name of a <variable, function>` |
+| Resizable member | `a struct member cannot be a resizable array: "<m>"` |
+| Member initialiser | `a struct member cannot have an initial value: "<m>"` |
+| Initialiser list | `a struct variable cannot be initialised with a list: "<s>"` |
+| Struct shader parameter | `a shader parameter cannot be a struct: "<p>"` |
+| Unknown member | `struct "<S>" has no member "<m>"` |
+| Assigning another type | `cannot assign <type> to "<s>" of type struct "<S>"` |
+| A struct in an operator, a comparison or `?:` | `struct "<S>" cannot be used with "<op>"` |
+| Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s.m` |
+| Length change in a varying region | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
+| Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
+| Varying length | `the length of "<a>" must be uniform` |
+| Fixed arrays of different lengths | `cannot assign array "<a>" of length <n> to "<b>" of length <m>` |
+| Whole array in an operator, a comparison or `?:` | `a whole array cannot be used with "<op>": "<a>"` |
+| Resizable array to `spline`, a DSO operand or a message destination | `"<name>" does not take a resizable array: "<a>"` |
+| Layer-1 construct in a parameter's default | `<a struct, a resizable array, a whole-array assignment, "<builtin>"> cannot be used while the default of a shader parameter is computed` |
+| `extern` of another type | `extern "<s>" is not a struct "<S>" in the enclosing function` |
+| A fixed formal given a resizable array | `"<f>" takes an array of fixed length; "<a>" is resizable` |
+| RSL 1 source, call of one of the six names with no user function | the existing "not found" error, then `"arraylength" is an RSL 2.0 builtin: compile with -std=rsl2` |
+
+Warning at the RSL 1 level (proposed, M1; no byte changes): `assigning the array "<a>" copies only its first element in RSL 1; compile with
+-std=rsl2 or copy each element`.
+
+## 3. Run-time errors (once per shader and kind; the shader and the render go on)
+
+| Kind | Message | Result |
+|---|---|---|
+| Index | `<shader>: array index <i> is outside [0, <n>)` | read gives 0 or ""; write is dropped |
+| Empty `pop` | `<shader>: pop of an empty array` | 0 or "" |
+| Bad length | `<shader>: array length <n> is not valid` | array unchanged |
+| Limit | `<shader>: array length <n> is over the limit of 4096` | array unchanged |
+| Copy | `<shader>: cannot copy an array of length <n> to one of length <m>` | destination unchanged |
+
+Both backends report the first offending point in the batch's order. At several threads *which* index is printed may differ between runs; the
+number of records and the image do not. The records go through the context's message path, so a `libRSLShade` host receives them as records.
