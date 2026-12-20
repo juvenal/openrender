@@ -15,7 +15,7 @@ Validated once at the specify stage (iteration 1 of at most 3). Items left unche
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain. Three remain by design, each with options and a recommendation in "Open Questions": Q1 (the two writes of `raytracingFlags`, FR-007), Q2 (`numExtraSamples`, FR-002) and Q3 (the late-final world bound and lights, FR-008). Three further questions (Q4 carrier and install point, Q5 the generated header and its pinned reference, Q6 the performance bound) are unmarked because the requirements already assume the recommended answer.
+- [x] No [NEEDS CLARIFICATION] markers remain. Q1 to Q6 were answered by the maintainer on 2026-12-20 and are recorded in the Clarifications section.
 - [x] Requirements are testable and unambiguous (FR-001 to FR-018; the three marked ones state their recommended reading; each figure names its measure, date and commit)
 - [x] Success criteria are measurable (SC-001 to SC-008; counts are targets from the recommended answers, re-measured by archcheck at the plan's baseline task; SC-006's bound is Q6)
 - [ ] Success criteria are technology-agnostic. Fails by design: they are stated in the project's own measures (allowlist lines, archcheck's metric, the byte oracle), which are the acceptance of the issue.
@@ -28,11 +28,11 @@ Validated once at the specify stage (iteration 1 of at most 3). Items left unche
 
 - [x] All functional requirements have clear acceptance criteria (each FR maps to a story or a success criterion)
 - [x] User scenarios cover primary flows (identity, the boundary, the value's correctness and lifetime, the registry)
-- [ ] Feature meets measurable outcomes defined in Success Criteria. Not yet decidable: SC-003 to SC-005 depend on Q1 to Q3 and are stated for the recommended answers.
-- [ ] No implementation details leak into specification. Fails for the same reason as the first item; no design choice is taken in the spec (every choice is an open question with options).
+- [x] Feature meets measurable outcomes defined in Success Criteria. SC-003 to SC-005 now follow from the settled answers (49 lines, 78 references, seven files); archcheck re-measures them at the plan's baseline task.
+- [ ] No implementation details leak into specification. Fails for the same reason as the first item; the answers of Q4 and Q5 fix a carrier and a generator change, which the boundary-spec house style records in the spec.
 
 ## Notes
 
 - Figures re-measured on tree `f35d5193` on 2026-12-20: 142 allowlist lines (7 include, 135 link); Hiders 503 references and 68 members by a port of archcheck's counter (archcheck itself not run, no build); raw text 519; baseline file 488. The issue's 498 is the same counter on `3a332e31`; the +5 is in members the issue already lists.
 - Corrections to the issue found while specifying (spec.md, D-1 to D-9): `raytracingFlags` is a write; the world bound and lights are final only at `renderFrame()`; `SHiderFrame` lives only during `create`; `CHiderPeers` holds no `numThreads`; the generated header comes from `precomp` with a pinned reference; the registry tidy is mostly done; the byte oracle is spec-local.
-- Items marked incomplete require clarify answers (Q1 to Q3) or are open by design before `/speckit-plan`.
+- Clarify stage 2026-12-20: Q1 to Q6 answered; items still unchecked fail by design (the three content-quality items), not for want of an answer.
