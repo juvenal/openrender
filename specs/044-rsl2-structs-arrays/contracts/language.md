@@ -3,7 +3,8 @@
 What `oshader` and `libRSLCompile` accept at the RSL 2.0 level after spec 044. At the RSL 1 level nothing here applies and every source
 compiles to the bytes it gives today. Run-time behaviour is in [runtime-ops.md](runtime-ops.md), messages in [diagnostics.md](diagnostics.md).
 
-Struct rules marked (U) could not be checked against Pixar's "Structs in RSL".
+Every struct rule here (the struct grammar of section 2, section 3, and the member access of section 4) could not be checked against Pixar's
+"Structs in RSL": the RISpec 3.3 draft pages define no RSL struct. The rules marked (U) are the ones most likely to differ.
 
 ## 1. Level
 
@@ -60,8 +61,8 @@ member-access     : struct-value '.' MEMBER ( '[' expr ']' )?
 8. Under a varying condition an assignment to a member changes the active points only; an assignment to a uniform member happens when at least
    one point is active, as for any uniform variable.
 
-9. `extern S s;` in a nested function names the struct variable of an enclosing function, for reading and writing. The struct type must be the
-   same.
+9. `extern S s;` names, for reading and writing, the variable `s` that `extern` finds for the other types today: the nearest one along the chain
+   of inlined calls, ending at the shader body. The struct type must be the same.
 
 ## 4. `.`: member or dot product
 
@@ -79,8 +80,8 @@ name are a member access. Everywhere else `.` is the dot product.
 
 ## 5. Resizable arrays
 
-1. `T a[];` is empty. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform.
-2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one (the 3.3 draft allows it; an issue records it).
+1. `T a[];` is empty, each time the declaration is executed: in a loop body every iteration starts with an empty array. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform.
+2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one (the 3.3 draft allows it; #409).
 3. The length is uniform and the same for every point, whatever the storage of the elements.
 4. The length changes only through `resize`, `push`, `pop` and whole-array assignment. Section 7 says where they are refused.
 5. A function formal `T v[]` takes a fixed or a resizable array of element type `T`. An `output T v[]` that the function resizes needs a
@@ -95,7 +96,7 @@ name are a member access. Everywhere else `.` is the dot product.
 |---|---|
 | `uniform float arraylength(T a[])` | The length; for a fixed array a constant |
 | `uniform float capacity(T a[])` | The elements the storage holds without growing; the length for a fixed array |
-| `void resize(output T a[]; uniform float n)` | Sets the length to `n` rounded down. New elements are unspecified. 0 reclaims the storage (capacity 0) |
+| `void resize(output T a[]; uniform float n)` | Sets the length to `n` rounded down. A constant `n` that rounds below 0 is a compile error; a computed one is the run-time error "Bad length". New elements are unspecified. 0 reclaims the storage (capacity 0) |
 | `void reserve(output T a[]; uniform float n)` | Grows the capacity to at least `n`; the length stays. Never shrinks; `reserve(a, 0)` on an empty array reclaims |
 | `void push(output T a[]; T v)` | Appends `v`. `v` is evaluated before the array changes, so `push(a, a[0])` is defined |
 | `T pop(output T a[])` | Returns the last element and shortens by one; the capacity stays |
@@ -112,10 +113,13 @@ the builtins that take arrays today.
 ## 7. Varying regions
 
 A region is varying when some points may run it and others not: the branches of an `if` or `?:` and the body of a `for` or `while` whose
-condition is not uniform by declaration; a loop body that contains a `break` or `continue` inside a varying region; the bodies of
+condition is not uniform by declaration; a loop with a uniform condition whose body holds a `break` or `continue` under a varying condition,
+from its first statement to its end; the bodies of
 `illuminance`, `illuminate`, `solar` and `gather`; and everything a function called from such a region does. The length of an array declared
 outside a varying region may not change inside it. An array declared inside the region may: only the points that run the region can see it (M3).
-The test compares the depth of varying regions at the declaration with the depth at the call. A loop counter that guards a `push` is declared `uniform`.
+The test compares the depth of varying regions at the declaration with the depth at the call. A formal array has the declaration depth of the
+array passed to it, through any chain of calls, and an `extern` array that of the variable it names. A whole-array assignment to a resizable
+array counts as a length change. A loop counter that guards a `push` is declared `uniform`.
 
 ## 8. Refused, by name
 

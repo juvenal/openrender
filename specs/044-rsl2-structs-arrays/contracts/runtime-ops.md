@@ -36,6 +36,8 @@ First operand first; "arr" is a header slot.
 3. A load, a store, a push and a pop touch the active points only. The other points of a new element hold 0 or "".
 4. A uniform array has one value per element. Writing one takes the value of the uniform operand.
 5. `lanes` is the state's `numVertices` at the first growth in an execution and does not change during it (asserted in debug builds).
+   It includes the derivative points: nothing is sized from `numRealVertices`, which can be a third of it when a ray hit is shaded. A test
+   uses a resizable array inside `gather` and under a derivative call in both formats.
 6. None of these instructions draws a random number, so no sample stream and no call-site ordinal moves.
 
 ## 3. Storage

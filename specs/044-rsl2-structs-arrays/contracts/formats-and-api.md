@@ -10,7 +10,8 @@
 | `kRendererServicesVersion`, `libRSLShade` API, shadeop, closure, light, display | unchanged | | |
 
 The history comments in `common/rsloFormat.h`, `common/sloFormat.h` and the table in `RSLCompile.h` get one row each. An older renderer
-refuses a layer-1 object by its minor version with the message it has today.
+refuses a layer-1 object by its minor version with the message it has today (phase 3 checks this for both loaders and records the text). If
+spec 067 steps one of these numbers first, 044 takes the next free MINOR.
 
 A `.slo` module with a layer-1 construct records 2.3.0 whether or not it calls a DSO operand or reads `time`; the nodes of those two features
 are written by their own rules, and their readers look for the node, not for the number (checked in phase 3).
