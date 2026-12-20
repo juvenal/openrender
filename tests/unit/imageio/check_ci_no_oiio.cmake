@@ -2,6 +2,8 @@
 # It reads the workflows, the actions and the scripts they run. A cmake -P script, no git.
 #
 #   cmake -DROOT=<source tree> -P check_ci_no_oiio.cmake
+cmake_minimum_required(VERSION 3.19) # IN_LIST (CMP0057): a script run with -P has no policies unless it asks
+
 file(GLOB_RECURSE files "${ROOT}/.github/workflows/*.yml" "${ROOT}/.github/actions/*.yml" "${ROOT}/scripts/ci/*.sh")
 
 # The files that configure the builds: if one is missing, this check is reading the wrong things.
