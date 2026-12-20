@@ -80,9 +80,9 @@ name are a member access. Everywhere else `.` is the dot product.
 ## 5. Resizable arrays
 
 1. `T a[];` is empty. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform.
-2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one.
+2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one (the 3.3 draft allows it; an issue records it).
 3. The length is uniform and the same for every point, whatever the storage of the elements.
-4. The length changes only through `resize`, `push`, `pop` and whole-array assignment. These are refused in a varying region (section 7).
+4. The length changes only through `resize`, `push`, `pop` and whole-array assignment. Section 7 says where they are refused.
 5. A function formal `T v[]` takes a fixed or a resizable array of element type `T`. An `output T v[]` that the function resizes needs a
    resizable actual, checked when the call is compiled. A formal `T v[3]` takes a fixed array.
 6. An array of one storage passed to a formal of the other is copied (input formals only, uniform to varying).
@@ -100,7 +100,7 @@ name are a member access. Everywhere else `.` is the dot product.
 | `void push(output T a[]; T v)` | Appends `v`. `v` is evaluated before the array changes, so `push(a, a[0])` is defined |
 | `T pop(output T a[])` | Returns the last element and shortens by one; the capacity stays |
 
-`T` may be a struct. A user function of one of these names wins over the builtin. The maximum length is **4,096** elements (proposed, M4).
+`T` may be a struct. A user function of one of these names wins over the builtin. The maximum length is **4,096** elements (M4), confirmed or corrected by phase 1.
 
 ## 6. Whole arrays
 
@@ -113,10 +113,9 @@ the builtins that take arrays today.
 
 A region is varying when some points may run it and others not: the branches of an `if` or `?:` and the body of a `for` or `while` whose
 condition is not uniform by declaration; a loop body that contains a `break` or `continue` inside a varying region; the bodies of
-`illuminance`, `illuminate`, `solar` and `gather`; and everything a function called from such a region does. In a varying region a length may
-not change. A loop counter that guards a `push` is declared `uniform`.
-
-(Question M3 asks whether an array declared inside the region is exempt. Until it is answered it is not.)
+`illuminance`, `illuminate`, `solar` and `gather`; and everything a function called from such a region does. The length of an array declared
+outside a varying region may not change inside it. An array declared inside the region may: only the points that run the region can see it (M3).
+The test compares the depth of varying regions at the declaration with the depth at the call. A loop counter that guards a `push` is declared `uniform`.
 
 ## 8. Refused, by name
 

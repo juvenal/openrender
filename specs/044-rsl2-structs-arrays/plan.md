@@ -247,16 +247,18 @@ copy-back out; read the leaf of element `i + 1`; make the lexer return `SL_DOT` 
 
 ## Questions for the Maintainer
 
+Answered 2026-12-20: every recommendation accepted.
+
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | M1 | In RSL 1 source `b = a` on arrays compiles today and copies element 0. What should it do? | A: keep the bytes and add a warning. B: make it an error, as RISpec 3.2 says. C: leave it silent and file an issue | **A**. B can break a shader in the field; C hides a wrong picture |
 | M2 | RSL arrays have no bounds check today, so FR-012 has nothing to copy. Where do we add one? | A: every array of an object that uses a layer-1 construct; file an issue for RSL 1. B: resizable arrays only. C: RSL 1 objects too | **A**. B lets a fixed array of structs be read outside; C breaks SC-001 and SC-008 |
-| M3 | May an array declared inside a varying region change length there? | A: no, the words of FR-013. B: yes: a change is refused only when a varying condition lies between the declaration and the call | **B**. It is safe, and without it a function that uses a resizable array cannot be called from an `illuminance` loop. The contracts hold A until you answer |
+| M3 | May an array declared inside a varying region change length there? | A: no, the words of FR-013. B: yes: a change is refused only when a varying condition lies between the declaration and the call | **B**. It is safe, and without it a function that uses a resizable array cannot be called from an `illuminance` loop. |
 | M4 | The maximum length | 1,024; 4,096; 16,384 | **4,096** (14 MB for a float array per thread, 227 MB for a matrix array), confirmed or corrected by phase 1's measurement |
 | M5 | `spline` with a resizable array of knots. Pixar says every builtin that takes a fixed array takes it; the spec lists neither yes nor no | A: refuse by name and file a follow-up with Q7's. B: support in 044 | **A** |
 | M6 | Existing defects found (research F2). The `name[]` formal, the initialiser crash and the 255-float limit are fixed here because layer 1 needs them. The lost `output` write to an element, the uniform array given to a varying formal, and the missing bounds check remain in RSL 1 | A: file three issues for the bug queue. B: fix them in 044 for RSL 1 too | **A**. B changes RSL 1 results and possibly bytes |
 
-The plan can go to the tasks stage with the recommendations as defaults; M3's answer changes one comparison and its tests.
+M3 adds a twin to the tests of FR-013: the same call on an array declared inside the region compiles and both backends agree.
 
 ## Complexity Tracking
 

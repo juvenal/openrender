@@ -13,6 +13,21 @@
 - The starting tree is master `f35d5193`. "Existing RSL compiles unchanged" is measured against the master this spec merges with, not against today's hashes (see Related issues: #157 is expected to move two `.slo` hashes first).
 - The claim in CLAUDE.md gotcha 51 that "spec 044 rewrites the parser and removes the lock" is not in issue #83. It comes from a recorded clarify answer of spec 043, traced below; Q1 asked the maintainer to confirm or change it, and the answer is in the next session.
 
+### Session 2026-12-20 (maintainer answers to the plan's questions)
+
+The maintainer accepted the recommendation of each of M1 to M6 (the table under "Questions" holds the answers), and named the repository's copy of the RISpec 3.3 draft as the reference for RSL 2.0 definitions and samples. That copy was searched again for this spec:
+
+- **Arrays** are defined there (sections 11 and 15, and "What's New in RSL"); the array rules of 044 follow it except where a row below says otherwise.
+- **Structs are not defined there.** The word appears only in C and C++ code of the application notes. The struct rules of 044 therefore rest on the answers Q2, Q3 and Q5 and stay marked (U) in `contracts/language.md`.
+
+| RISpec 3.3 draft | 044 |
+|---|---|
+| Whole arrays can be compared for equality (section 11) | refused (Q4) |
+| A shader parameter may have an unspecified length, with an empty default (section 11) | not added; an issue (M6) |
+| Message passing resizes the result array (section 11) | follow-up (Q7) |
+| Every builtin that takes a fixed array takes a resizable one (section 11) | `spline` refused; follow-up (M5) |
+| Nothing is said about a length change under varying control flow | openRender's own rule (Q8, M3) |
+
 ### Session 2026-12-20 (maintainer answers)
 
 - Q1 (parser rewrite and compile lock) → **a targeted rework.** The maintainer: "I'm not sure if we should keep the current parser. I think that we need to rework areas that are required for RSL 2, but no need to rewrite something that is already working. I think that it's more a review and rewrite of what is really needed." So the plan reviews the front end area by area, reworks each area that RSL 2.0 layer 1 needs and leaves the rest alone. It is neither a full rewrite nor a promise to keep every existing rule. The compile lock stays (removing it is a spec of its own). CLAUDE.md gotcha 51 and `COMPILER_LIBRARY.md` line 89 are amended by this spec; this answer replaces the sentence in spec 043's clarify answer that 044 rewrites the parser.
@@ -109,7 +124,7 @@ A shader author declares an array local with an unspecified or non-constant leng
 1. **Given** `float A[];` followed by three `push(A, x)` calls, **When** the shader reads `arraylength(A)`, **Then** the value is 3 and `A[2]` is the last pushed value.
 2. **Given** `float B[] = {1,2}; float C[1+arraylength(B)];`, **When** the shader reads `arraylength(C)`, **Then** the value is 3.
 3. **Given** a function `void fill(output float v[])` that calls `resize` or `push`, **When** it is called with a fixed-length array, **Then** the compile (where the call can be checked) or the run (where it cannot) reports an error naming the array and the call, and no memory is written outside the array.
-4. **Given** `pop` on an empty array, or an index at or past `arraylength`, **When** the shader runs, **Then** the run-time error that RSL arrays already give for an out-of-range index is reported, in both backends, and rendering continues.
+4. **Given** `pop` on an empty array, or an index at or past `arraylength`, **When** the shader runs, **Then** one error record per shader is reported, a read gives 0 (or an empty string) and a write stores nothing, in both backends, and rendering continues (FR-012).
 5. **Given** `reserve(A, 100)` and then 100 pushes, **When** the shader runs, **Then** the length is 100 and the result is the same as without `reserve`; `capacity(A)` is at least 100.
 
 ---
@@ -170,7 +185,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - A member access on a non-struct, an unknown member, assigning a struct to a different struct type, and assigning a struct to a basic type: each is an error.
 - A struct local that is read before any member is written: undefined contents, as for any RSL local; the compiler may warn.
 - `resize` with a negative, zero or fractional length, with a non-uniform length, or beyond the documented limit: a varying length is a compile error; at the limit one error record per shader is reported and the array is left unchanged (Q8); the plan fixes the exact outcome for a negative or fractional length.
-- `push`, `pop`, `resize` or `reserve` inside a varying conditional or loop: a compile error (Q8), because the length is uniform while the condition is varying. A guard such as `i < arraylength(a) && a[i] != 0` is written with a nested `if` (Q9).
+- `push`, `pop`, `resize` or `reserve` inside a varying conditional or loop, on an array declared outside it: a compile error (Q8, M3), because the length is uniform while the condition is varying. A guard such as `i < arraylength(a) && a[i] != 0` is written with a nested `if` (Q9).
 - Whole-array comparison (`a == b`) and a struct initialiser list: an error naming the construct (Q3, Q4).
 - An array of structs whose members include arrays, `arraylength` of a member array, and `arraylength` of a function formal or shader parameter array.
 - A resizable array whose length is read after a function that resized it through an `output` formal (the caller's array changes).
@@ -197,13 +212,13 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 
 - **FR-007**: The compiler MUST accept a local array variable declared with an unspecified length (`T a[];`, `T a[] = {...};`) or a non-constant uniform length (`T a[n];`) as a resizable array; a constant-length array stays fixed-length and unchanged. The element types are the basic types and structs.
 - **FR-008**: The compiler MUST provide `arraylength(a)` (uniform float, for fixed-length, resizable, formal and shader-parameter arrays), `resize(output a, uniform n)`, `push(output a, v)`, `pop(output a)` (returns the last element), `reserve(output a, uniform n)` and `capacity(a)` (uniform float; the length for a fixed-length array), with the semantics of Pixar's text: the length is uniform; growing leaves new elements uninitialised; `pop` and shrinking keep the capacity; setting the length to zero reclaims the storage.
-- **FR-009**: `resize`, `push`, `pop` and `reserve` on a fixed-length array MUST be an error (at compile time where the array's declaration is visible, at run time where it arrives through a formal), reporting the array and the call.
+- **FR-009**: `resize`, `push`, `pop` and `reserve` on a fixed-length array MUST be an error at compile time, also where the array arrives through a formal: functions are always inlined, so the declaration is always known. The error names the array and the call.
 - **FR-010**: Assigning an array to a resizable array MUST resize the destination to the source's length. Assigning to a fixed-length array requires equal lengths. This extends RISpec 3.2 section 11.6, which forbids whole-array assignment, and the guide says so (Q4). Whole-array comparison is refused with a record naming the construct (Q4).
-- **FR-011**: A function formal of unspecified length MUST accept a fixed-length or a resizable actual; a formal that is resized or pushed to MUST receive a resizable actual (FR-009). Shader parameters of unspecified length keep their RSL 1 behaviour: their length is fixed when they are bound and they cannot be resized.
-- **FR-012**: An index at or past the length, a negative index, and `pop` of an empty array MUST give the run-time error RSL arrays already give for an out-of-range index, with the same once-per-shader reporting, in both backends, and rendering MUST continue.
-- **FR-013**: The length of a resizable array is uniform. `push`, `pop`, `resize` and `reserve` under a varying condition or loop MUST be a compile error naming the call and the line (Q8); the plan defines how a condition is judged uniform (it must agree with uniform lifting and never accept a lane-dependent condition).
+- **FR-011**: A function formal of unspecified length MUST accept a fixed-length or a resizable actual; a formal that is resized or pushed to MUST receive a resizable actual (FR-009). A shader parameter is never resizable. openRender does not parse `name[]` for a shader parameter today, although RISpec 3.2 section 11.6 and the 3.3 draft allow it; 044 does not add it, and an issue records it (M6).
+- **FR-012**: An index at or past the length, a negative index, and `pop` of an empty array MUST report one error record per shader and kind, in both backends, and rendering MUST continue: a read gives 0 or an empty string, a write stores nothing for that point. RSL arrays have no such check today, although RISpec 3.2 section 11.6 requires one, so 044 adds it for every array, fixed ones included, of an object that uses a layer-1 construct (M2). Objects of RSL 1 source are unchanged; an issue records the gap.
+- **FR-013**: The length of a resizable array is uniform. `push`, `pop`, `resize` and `reserve` MUST be a compile error naming the call and the line when a varying condition or loop lies between the array's declaration and the call (Q8, M3); an array declared inside the varying region may change length there; the plan defines how a condition is judged uniform (it must agree with uniform lifting and never accept a lane-dependent condition).
 - **FR-014**: The names `arraylength`, `resize`, `push`, `pop`, `reserve` and `capacity` MUST be ordinary names in RSL 1 source: a user function with one of them still compiles and its definition wins (`nm-user-functions.sl`), and the new builtins are reached only when the source defines no function of that name.
-- **FR-015**: A resizable array has a documented maximum length, a number the plan sets from a measurement (Q8). A `resize`, `push` or `reserve` past it reports one error record per shader and leaves the array unchanged; rendering continues.
+- **FR-015**: A resizable array has a documented maximum length of 4,096 elements, confirmed or corrected by phase 1's measurement (Q8, M4). A `resize`, `push` or `reserve` past it reports one error record per shader and leaves the array unchanged; rendering continues.
 
 **Backends and tools**
 
@@ -245,7 +260,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 
 - **SC-001**: Every `.rslo` and `.slo` of the 138 shaders equals the one the merge-base master produces: 0 differences in `Compiler_Bytes137`, `Shaders_BytesUnchanged` and `ShaderCompilerImmutability`, on macOS and Linux; `Sloinfo_Output137` and `ShaderMetadata_Shipped` unchanged.
 - **SC-002**: For each construct of FR-001 to FR-013, at least one probe shader has a hand-computed expected value that both formats reproduce, and the `.rslo` and `.slo` renders of every 044 probe agree within the existing parity thresholds on reyes, zbuffer and raytrace (0 failures; no threshold widened).
-- **SC-003**: Every error case of the Edge Cases list that the requirements define produces one record with file and line and never ends the process or reads outside an array (the corpus of malformed sources: 0 crashes).
+- **SC-003**: Every error case of the Edge Cases list that the requirements define produces one record with file and line and never ends the process or reads outside an array in an object that uses a layer-1 construct (the corpus of malformed sources: 0 crashes).
 - **SC-004**: The 044 sweep entries are identical at `-t:1`, `-t:2` and `-t:4` (0 differing values), and the whole sweep, the byte oracle and the nightly-only tests pass on macOS and Linux at the end of converge.
 - **SC-005**: The language fixtures behave as the table says: `struct.sl`, `resizable.sl`, `include-struct.sl` compile; `class.sl` and `method.sl` stay refused; the near misses (`nm-*`) stay RSL 1 and compile unchanged.
 - **SC-006**: A shader using structs and resizable arrays loads and evaluates through `libRSLShade` and renders through `orender` in both formats, and `sloinfo` prints it without error.
@@ -290,6 +305,12 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 | Q8 | Length limit and varying control flow | Documented limit, once-per-shader error; compile error under varying control flow. |
 | Q9 | Nested returns, short-circuit, `extern` relaxation | Not 044; the maintainer assigns them. |
 | Q10 | A "feature present" record | None beyond the stamp and the format minor version. |
+| M1 | RSL 1 `b = a` on arrays, which compiles today and copies element 0 | The bytes stay and the compiler warns; an issue asks for the error RISpec 3.2 section 11.6 implies. |
+| M2 | No bounds check exists today | Every array of an object that uses a layer-1 construct is checked (FR-012); an issue for RSL 1. |
+| M3 | An array declared inside a varying region | It may change length there (FR-013, relaxes Q8). |
+| M4 | The maximum length | 4,096, confirmed or corrected by measurement (FR-015). |
+| M5 | `spline` with a resizable array | Refused by name in 044; a follow-up issue. |
+| M6 | Array defects found while planning | 044 repairs the three it needs (the `name[]` formal before another formal, the varying initialiser crash, the 255-float limit); issues record the others. |
 
 ## Out of scope
 

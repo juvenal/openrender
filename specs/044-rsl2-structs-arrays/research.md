@@ -68,7 +68,7 @@ after `shade()` on the condition that nothing allocates there (`shade/api/evalua
   capacity reclaimed only at length 0; a formal of unspecified length takes either kind of array; a fixed-length actual is an error for a
   function that resizes; an index is rounded **down** and checked at run time. They allow whole-array comparison, which the maintainer
   refused for layer 1 (Q4).
-- **Unverified against Pixar**: every struct rule of this plan (definition syntax, storage qualifiers of struct variables, copy semantics,
+- **Unverified against Pixar** (the 3.3 draft pages define no RSL struct): every struct rule of this plan (definition syntax, storage qualifiers of struct variables, copy semantics,
   arguments and returns), and what Pixar does with `push` under varying control flow.
 
 ## Decisions
@@ -214,7 +214,7 @@ arrays of objects without a layer-1 construct keep `ffroma`, `ftoa` and the rest
 
 ### R9. Out-of-range access
 
-**Decision** (proposed; question M2). In an object that uses a layer-1 construct every array access is checked, fixed arrays included. The
+**Decision** (M2, accepted). In an object that uses a layer-1 construct every array access is checked, fixed arrays included. The
 rules are the same in both backends:
 
 | Event | Result | Record |
@@ -248,13 +248,13 @@ is uniform in both backends, and one that only lifting finds uniform is refused 
 decide a diagnostic. The consequence an author sees: a loop counter must be declared `uniform`, because an unqualified local is varying
 (RISpec 3.2 section 11.7). The message says so.
 
-**Question M3** is whether an array *declared inside* the varying region may be resized there. It is safe (only the active points can see it)
-and it lets a function that uses a resizable array be called from an `illuminance` loop. FR-013's words refuse it. The plan builds the
-literal rule unless the maintainer says otherwise; the difference is one comparison (the depth at the declaration against the depth at the call).
+**M3 (accepted)**: an array *declared inside* the varying region may be resized there. It is safe (only the active points can see it)
+and it lets a function that uses a resizable array be called from an `illuminance` loop. The maintainer accepted
+it on 2026-12-20, and FR-013 says so; the cost is one comparison (the depth at the declaration against the depth at the call).
 
 ### R11. Maximum length
 
-**Decision** (proposed; question M4). **4,096 elements**. No measurement was possible at this stage; the figure comes from the memory of one
+**Decision** (M4, accepted). **4,096 elements**. No measurement was possible at this stage; the figure comes from the memory of one
 array with 867 lanes (a 17 x 17 grid with its derivative points; **[run]** gives the real count):
 
 | Limit | float | color | matrix |
@@ -275,8 +275,8 @@ Per thread and per array, and up to twice that after growth by doubling. Phase 1
   source's length. Destination fixed, source resizable: checked at run time (R9). Element types must be equal; a uniform source may go to a
   varying destination, not the reverse. The statement counts as a layer-1 use and stamps the object. `a == b`, `a + b` and every other
   operator on a whole array are refused, naming the construct.
-- RSL 1 level (`auto` with no RSL 2.0 construct in the source): today's code, byte for byte, copying element 0. What to *say* is question M1;
-  the proposal is a warning, "whole-array assignment copies only the first element in RSL 1; use -std=rsl2 or copy each element".
+- RSL 1 level (`auto` with no RSL 2.0 construct in the source): today's code, byte for byte, copying element 0. M1 (accepted) adds
+  a warning, "whole-array assignment copies only the first element in RSL 1; use -std=rsl2 or copy each element".
 
 The decision is made from the level at the places that use a whole variable (assignment, operators, call arguments), by asking the expression
 for its variable. The type that `CTerminalExpression` reports stays without `SLC_ARRAY` at both levels: adding it would change how calls such as
@@ -290,7 +290,7 @@ a whole array of any type, which the prototype language cannot say; their *opcod
 array fold to a constant. An RSL 1 source that calls `arraylength` and has no function of that name gets today's "not found" error with the
 hint "an RSL 2.0 builtin: compile with -std=rsl2".
 
-Other builtins that take an array (`spline`) accept a fixed array as today and refuse a resizable one with a record (question M5).
+Other builtins that take an array (`spline`) accept a fixed array as today and refuse a resizable one with a record (M5, accepted).
 
 ### R14. Formats, stamp, API
 

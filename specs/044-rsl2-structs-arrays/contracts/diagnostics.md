@@ -34,7 +34,7 @@ The first two rows have the category `language`; the others have the category of
 | Assigning another type | `cannot assign <type> to "<s>" of type struct "<S>"` |
 | A struct in an operator, a comparison or `?:` | `struct "<S>" cannot be used with "<op>"` |
 | Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s.m` |
-| Length change in a varying region | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
+| Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |
 | Fixed arrays of different lengths | `cannot assign array "<a>" of length <n> to "<b>" of length <m>` |
@@ -45,7 +45,7 @@ The first two rows have the category `language`; the others have the category of
 | A fixed formal given a resizable array | `"<f>" takes an array of fixed length; "<a>" is resizable` |
 | RSL 1 source, call of one of the six names with no user function | the existing "not found" error, then `"arraylength" is an RSL 2.0 builtin: compile with -std=rsl2` |
 
-Warning at the RSL 1 level (proposed, M1; no byte changes): `assigning the array "<a>" copies only its first element in RSL 1; compile with
+Warning at the RSL 1 level (M1; no byte changes): `assigning the array "<a>" copies only its first element in RSL 1; compile with
 -std=rsl2 or copy each element`.
 
 ## 3. Run-time errors (once per shader and kind; the shader and the render go on)

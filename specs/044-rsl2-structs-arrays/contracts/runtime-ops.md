@@ -50,7 +50,7 @@ First operand first; "arr" is a header slot.
 
 | Constant | Value | Where |
 |---|---|---|
-| `kMaxResizableLength` | 4,096 (proposed) | `src/common/rslArrayLimits.h`, read by the engine; the guide quotes it |
+| `kMaxResizableLength` | 4,096 (M4) | `src/common/rslArrayLimits.h`, read by the engine; the guide quotes it |
 
 Errors, the values they give and their messages are in [diagnostics.md](diagnostics.md) section 3. Each kind is reported once per shader
 description, whatever the number of threads, points and instances, and the shader goes on.
