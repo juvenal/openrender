@@ -158,6 +158,9 @@ the next starts. The figures are the plan's count, made with a copy of archcheck
 | 7 | The scan and its fixture, DB-011, the allowlist header, the baseline's comment, `HIDER_FRAME.md`, `DEVNOTES.md`, `CLAUDE.md`, the hand-off table, the timing gate | 78 | 49 |
 | Converge | The tests of `nightly-only.txt`, the determinism sweep, the byte oracle, on macOS and Linux | | |
 
+Phase 5 also edits five call sites in `stochastic.cpp` and `stochasticQuad.h`, because two inline functions of `reyes.h` that they call get a
+new parameter. In Phase 6 the `depthFilter` line goes last, with the regenerated header, so 49 and 78 hold at the end of the phase.
+
 Why this order:
 
 - The tests of Phase 2 prove the value before anything reads it, so a wrong byte in Phases 3 to 6 is a substitution error and not a
