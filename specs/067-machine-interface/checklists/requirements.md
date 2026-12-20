@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain. Three remain on purpose (FR-004 / Q1, FR-018 / Q2, FR-020 / Q13): the maintainer asked for unsettled decisions to be listed for the clarify stage, not decided. Eleven more questions are in the spec's table with a recommendation each.
-- [x] Requirements are testable and unambiguous (FR-004, FR-018 and FR-020 become testable when their questions are answered; FR-007 and FR-012 depend on Q3 and Q9)
+- [x] No [NEEDS CLARIFICATION] markers remain (settled at clarify, 2026-12-20).
+- [x] Requirements are testable and unambiguous (Q1 to Q17 settled at clarify).
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (they speak of lines, frames, statuses and bytes, not of code)
 - [x] All acceptance scenarios are defined
@@ -32,4 +32,4 @@
 ## Notes
 
 - Items left open need the maintainer's decision, not a spec edit: the three markers, and whether file and function names in the context sections are acceptable.
-- The spec keeps the behaviour PR #402 documents. The only place it could change it is Q2, and that is marked.
+- The spec keeps the behaviour PR #402 documents (Q2, settled at clarify).
