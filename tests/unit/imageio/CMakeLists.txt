@@ -13,7 +13,7 @@ set(IMAGEIO_FIXTURES_DIR ${CMAKE_SOURCE_DIR}/tests/unit/imageio/fixtures)
 # P-Q11: CI never enables OIIO in spec 048, so every CI job is a "without OIIO" job.
 add_test(NAME ImageIO_CiHasNoOiio
     COMMAND ${CMAKE_COMMAND}
-        -DWORKFLOW=${CMAKE_SOURCE_DIR}/.github/workflows/release.yml
+        -DROOT=${CMAKE_SOURCE_DIR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_no_oiio.cmake)
 set_tests_properties(ImageIO_CiHasNoOiio PROPERTIES TIMEOUT 30 LABELS "imageio;unit")
 
