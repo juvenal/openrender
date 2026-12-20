@@ -2,7 +2,7 @@
 
 **Feature Branch**: `044-rsl2-structs-arrays`
 **Created**: 2026-12-20
-**Status**: Draft
+**Status**: Draft (clarified 2026-12-20)
 **Input**: Spec 044 of the PBR/OSL plan (layer L9), GitHub #83 ("Spec 044: RSL 2.0 layer 1 — structs and resizable arrays"), decisions D11 and D12 (`DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md`), spec 043's RSL 2.0 construct list (`specs/043-compiler-library/plan.md` O-6, `research.md` R16). Issue #83 says only: "Structs and resizable arrays, Pixar RSL 2.0 semantics. Interpreter first, then JIT, with JIT/interpreter parity tests. Existing RSL compiles unchanged; parity tests pass on both backends. It must hold the 022 architecture allowlist: no new allowlist lines."
 
 ## Clarifications
@@ -11,9 +11,20 @@
 
 - Specs 063 (hider frame value) and 067 (machine interface, including `sloinfo --json`) run in parallel with this one; the likely shared files are named at the end.
 - The starting tree is master `f35d5193`. "Existing RSL compiles unchanged" is measured against the master this spec merges with, not against today's hashes (see Related issues: #157 is expected to move two `.slo` hashes first).
-- The claim in CLAUDE.md gotcha 51 that "spec 044 rewrites the parser and removes the lock" is not in issue #83. It comes from a recorded clarify answer of spec 043, traced below, so Q1 asks the maintainer to confirm or change it.
+- The claim in CLAUDE.md gotcha 51 that "spec 044 rewrites the parser and removes the lock" is not in issue #83. It comes from a recorded clarify answer of spec 043, traced below; Q1 asked the maintainer to confirm or change it, and the answer is in the next session.
 
-No maintainer answers exist yet. Every question is in "Open questions"; the requirements use the recommended answer where one is needed and say so.
+### Session 2026-12-20 (maintainer answers)
+
+- Q1 (parser rewrite and compile lock) → **a targeted rework.** The maintainer: "I'm not sure if we should keep the current parser. I think that we need to rework areas that are required for RSL 2, but no need to rewrite something that is already working. I think that it's more a review and rewrite of what is really needed." So the plan reviews the front end area by area, reworks each area that RSL 2.0 layer 1 needs and leaves the rest alone. It is neither a full rewrite nor a promise to keep every existing rule. The compile lock stays (removing it is a spec of its own). CLAUDE.md gotcha 51 and `COMPILER_LIBRARY.md` line 89 are amended by this spec; this answer replaces the sentence in spec 043's clarify answer that 044 rewrites the parser.
+- Q2 → struct member functions, `this` and struct inheritance go to spec 045 with class shaders; 044 refuses them by name and keeps the grammar room.
+- Q3 → return of a struct by value is accepted; a variable's `uniform` or `varying` qualifier applies to the members that declare none; no member initialisers, no initialiser lists, no struct equality; no resizable struct member. The first plan task re-checks these against Pixar's "Structs in RSL" note if it can be read.
+- Q4 → whole-array assignment is allowed (resizing a resizable destination, equal length for a fixed one), as an extension of RISpec 3.2 section 11.6; whole-array comparison is not part of 044 and is refused with a record.
+- Q5 → struct-typed shader parameters and outputs (and struct-typed `Pattern` outputs) are refused; `ShaderMetadata` gets no struct type.
+- Q6 → option A: a layer-1-only source is detected as RSL 2.0; an object that uses a layer-1 construct carries the language stamp (a format MINOR step recorded only by such objects, filling `ShaderMetadata::languageVersion`); RSL 1 objects stay unstamped; `-std=rsl2` compiles an RSL 1 source as RSL 2.0 and stamps nothing the source does not use; `orRslcCapabilities` lists the RSL 2.0 layers that compile (compiler API MINOR step to 1.1.0 and a row in its version table); the refusal reads "not supported by this library version yet: a class shader (planned for spec 045)".
+- Q7 → none of message passing into a resizable array, DSO shadeops with resizable arrays, or `getlights` is in 044; they are filed as follow-ups.
+- Q8 → a documented limit on the length of a resizable array (the number is set at plan time from a measurement), one error record per shader at the limit, the array left unchanged; `push`, `pop`, `resize` and `reserve` under varying control flow are a compile error.
+- Q9 → nested returns, short-circuit logical operators and the `extern` relaxation are not part of 044; the maintainer is asked to assign them. A bounds guard is written with a nested `if`; the guide records the idiom.
+- Q10 → no "feature present" record beyond Q6's stamp and the format minor version.
 
 ## Measured starting point (2026-12-20, master `f35d5193`)
 
@@ -23,6 +34,7 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 - **Arrays today are RSL 1 arrays.** `rslo.y` knows fixed-length arrays and `name[]` only for shader parameters and function formals (`rslo.y:551-593`, `:772-786`, `:904-918`); element assignment goes through `CArrayAssignmentExpression` (`:1392`); there is no whole-array assignment path in the grammar's assignment rules (to be confirmed by a first plan task).
 - **None of the new builtins exist.** A search of `src/` and `shaders/` finds no `arraylength`, `resize`, `push`, `pop`, `reserve` or `capacity` in the compiler tables or the engine. `arraylength` is documented by Pixar in the RISpec 3.3 draft (section 11) but is absent from RISpec 3.2. Spec 043 deliberately did not key detection on these names, because RSL 1 code may define functions with them (`tests/rslcompile/fixtures/rsl2/nm-user-functions.sl` is that guard).
 - **The compiler pipeline** is the Bison/Flex parser (`rslo.y`, `rslo.l`, 2909 lines), `expression.cpp` (3240 lines), the IR builder, the passes (`passDCE`, `passConstFold`, `passCSE`, `passUniformLifting`, with `irOperandOutputs()` as the shared list of operand-written outputs), then two emitters (`rsloEmitter.cpp`, `llvmEmitter.cpp`). The engine side has the `.rslo` loader and interpreter (`libshader/shading`) and the JIT loader. The builtin tables are generated (`builtinTables.cpp`, gotcha 32) and a drift test compares them with the engine's.
+- **The front end as it is (static reading, to be re-measured by the plan's review).** Types are an int bit mask (`SLC_*`, `rslo.h`), and a variable has only a type and an item count, so it cannot name a struct type; `expression.cpp` has 337 lines that use `SLC_` constants and `rslo.y` 100. Declarations have three separate rule sets: function formals (`rslo.y` about 536-600), shader parameters (about 742-810) and locals (about 839-940); a local accepts only `name[constant]`. `SL_DOT` is used once in the grammar (about line 2094), as the dot product, so member access needs the same character. Assignment targets are an identifier or `identifier[expression]` (about 1354-1650, the update operators included). The actions build typed expression trees while parsing, and functions are inlined and must be defined before use.
 - **One compile lock.** `libRSLCompile` serialises preprocess, parse, IR build and `.rslo` emission with one internal lock because the parser and preprocessor keep process-wide state (gotcha 51, `COMPILER_LIBRARY.md` "Concurrency").
 - **Metadata has a language field nothing fills.** `ShaderMetadata` has a `languageVersion` member that neither format records (043 spec, "language level is not recorded anywhere yet"). 043's clarify answer deferred the D12 language stamp to this spec and kept RSL 1 objects unstamped so that no shipped byte moves.
 - **Byte guards.** `Compiler_Bytes137` and `Shaders_BytesUnchanged` pin the bytes of all 138 shaders (59 shipped, 79 test) in both formats; `ShaderCompilerImmutability`, `Compiler_MetadataEqualsReader`, `Sloinfo_Output137` and `ShaderMetadata_Shipped` pin the rest. A new `.sl` in `shaders/` or `tests/shaders/probes/` moves the count 138 in five checks (CLAUDE.md, "shaders/ is the shipped library only"); spec 034 kept its test shaders in a suite directory for that reason (`tests/networks/shaders/`).
@@ -32,13 +44,13 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 1. Spec 043, `spec.md`, clarify session 2026-11-23, answer to Q3: "The parser is not made re-entrant now; spec 044 rewrites it (FR-020)."
 2. 043 FR-020 ("the preprocessor and the parser are NOT made re-entrant here (spec 044 rewrites the parser)") and D-spec-6 ("the parser is rewritten by spec 044 anyway").
 3. From there it was copied into 043's `claude-md-draft.md`, then into CLAUDE.md gotcha 51 ("Spec 044 rewrites the parser and removes the lock") and `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` line 89 ("Spec 044 rewrites the parser; the lock goes with it").
-4. It is **not** in issue #83, in decisions D1 to D30, in the plan's brief rows, or in the RISpec. It is recorded in 043 as part of a clarify answer about concurrency, before 044 was scoped, so leaving it out of 044 changes a recorded decision and needs the maintainer's word (Q1). Whatever the maintainer decides, gotcha 51 and `COMPILER_LIBRARY.md` change, so both are touched files of this spec.
+4. It is **not** in issue #83, in decisions D1 to D30, in the plan's brief rows, or in the RISpec. The maintainer settled it on 2026-12-20 (Q1): a targeted rework of the front end, not a full rewrite, and the lock stays. Gotcha 51 and `COMPILER_LIBRARY.md` line 89 therefore change, and both are touched files of this spec.
 
 ## What the sources say, and where this spec goes past RISpec 3.2
 
 - **RISpec 3.2 section 11.6 (Arrays)** defines one-dimensional arrays of the basic types, with fixed, compile-time lengths for locals ("arrays can be of indeterminate length for shader instance variable and function formal parameter declarations"), and says arrays are not atomic: whole-array assignment and whole-array comparison are not allowed. It has no `arraylength`, no resizing and no structs.
 - **Pixar's RSL 2.0 material** (the RISpec 3.3 draft, section 11, and the "What's New in RSL" application note, March 2007, read in the repository's local copy of Pixar's text) says the opposite on those points for the new constructs: a local array declared with an unspecified or non-constant length is resizable; `arraylength`, `resize`, `push`, `pop`, `reserve` and `capacity` exist; assigning an array resizes the destination; arrays of equal type and length can be assigned and compared. Structs (PRMan 14) are described only by Pixar pages that this stage could not read (see "Sources and unverified points").
-- **How this spec reconciles them.** RSL 1 behaviour is unchanged: every RSL 1 source compiles as before, and where RISpec 3.2 forbids something in RSL 1 it stays forbidden unless the source uses an RSL 2.0 construct. The new constructs are an RSL 2.0 extension under D11 ("RSL 2.0 = Pixar's RSL 2.0, a superset of RSL"). The one place where the extension reaches an RSL 1-looking statement is whole-array assignment and comparison, which is Q4.
+- **How this spec reconciles them.** RSL 1 behaviour is unchanged: every RSL 1 source compiles as before, and where RISpec 3.2 forbids something in RSL 1 it stays forbidden unless the source uses an RSL 2.0 construct. The new constructs are an RSL 2.0 extension under D11 ("RSL 2.0 = Pixar's RSL 2.0, a superset of RSL"). The one place where the extension reaches an RSL 1-looking statement is whole-array assignment (allowed, Q4); whole-array comparison stays refused.
 
 ## What is accepted and what is still refused
 
@@ -46,23 +58,24 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 |---|---|---|
 | `struct` definition (members of basic types, fixed-length arrays, earlier structs) | accepted | 044 |
 | Struct locals, struct function formals (input and `output`), member access `s.m`, nested members, whole-struct assignment | accepted | 044 |
-| Struct returned from a function | accepted (provisional, Q3) | 044 |
+| Struct returned from a function | accepted (Q3) | 044 |
 | Arrays of structs, struct members that are fixed-length arrays | accepted | 044 |
 | Resizable array locals: `T a[]`, `T a[] = {...}`, `T a[n]` with a non-constant `n` | accepted | 044 |
 | `arraylength`, `resize`, `push`, `pop`, `reserve`, `capacity` | accepted (new builtins) | 044 |
 | Assignment that resizes a resizable destination | accepted | 044 |
-| Whole-array comparison | provisional (Q4) | 044 |
+| Whole-array assignment (resizing a resizable destination; equal lengths for fixed ones) | accepted (Q4) | 044 |
+| Whole-array comparison | refused (Q4) | later spec if wanted |
 | Resizable array as a function actual for an unspecified-length formal | accepted | 044 |
-| Struct member functions, `this`, struct inheritance | refused (provisional, Q2) | 045 |
-| Struct-typed shader parameters and outputs | refused (provisional, Q5) | later spec if wanted |
-| A resizable struct member (a struct holding `T m[]`) | refused (provisional, Q3) | later spec if wanted |
-| `surface("A", A)` message passing into a resizable array | open (Q7) | 044 or 046 |
+| Struct member functions, `this`, struct inheritance | refused (Q2) | 045 |
+| Struct-typed shader parameters and outputs | refused (Q5) | later spec if wanted |
+| A resizable struct member (a struct holding `T m[]`), struct member initialisers, initialiser lists, struct equality | refused (Q3) | later spec if wanted |
+| `surface("A", A)` message passing into a resizable array | refused (Q7) | follow-up issue |
 | `class` shaders, `public`/`private` methods, `construct`/`begin` and the pipeline methods | refused | 045 |
 | `Shader` statement, `getshader`, method calls across shaders, arrow operator | refused | 046 |
 | Plausible shading (`__radiancesample`, `generateSamples`/`evaluateSamples`) | refused | 047 |
 | `closure color` | refused | 036 |
-| Nested returns, short-circuit logical operators, shader parameters without `extern` | not part of 044 (Q9) | unassigned |
-| `getlights`, DSO shadeops taking or returning resizable arrays | not part of 044 (Q7) | unassigned |
+| Nested returns, short-circuit logical operators, shader parameters without `extern` | not part of 044 (Q9) | unassigned; the maintainer is asked to assign them |
+| `getlights`, DSO shadeops taking or returning resizable arrays | not part of 044 (Q7) | follow-up issue |
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -114,6 +127,7 @@ Everything that compiles today compiles to the same `.rslo` and `.slo` bytes, lo
 1. **Given** the 138 shaders, **When** they are compiled after 044, **Then** every `.rslo` and `.slo` equals the one the merge-base master produces (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`).
 2. **Given** an RSL 1 shader that defines its own `float push(float x)`, **When** it compiles, **Then** it compiles unchanged and its call runs the user function (`nm-user-functions.sl`).
 3. **Given** a source with no RSL 2.0 construct, **When** it compiles with `-std=auto`, **Then** the object carries no language stamp (Q6).
+4. **Given** a front-end area that the plan reworked for a layer-1 need, **When** the 138 shaders are compiled after that area alone, **Then** their bytes equal the merge-base master's (FR-030).
 
 ---
 
@@ -128,8 +142,9 @@ A person or program that feeds `oshader` or `libRSLCompile` an RSL 2.0 source le
 **Acceptance Scenarios**:
 
 1. **Given** `struct.sl` and `resizable.sl`, **When** they compile, **Then** the status is `OK` and an object exists; **When** `class.sl` and `method.sl` compile, **Then** the status is `UNSUPPORTED`, no object, one `language` record naming the construct and the line.
-2. **Given** `oshader -std=rsl2` on an RSL 1 source (Q6), **When** it runs, **Then** it behaves as the answer to Q6 says and says so in its help.
-3. **Given** a program that asks the library what it can do, **When** it reads the capabilities, **Then** it learns that layer-1 RSL 2.0 constructs compile and class shaders do not.
+2. **Given** `oshader -std=rsl2` on an RSL 1 source, **When** it runs, **Then** it compiles it as RSL 2.0, stamps nothing the source does not use, and its help says so (Q6).
+3. **Given** a program that asks the library what it can do, **When** it reads the capabilities, **Then** it learns that layer-1 RSL 2.0 constructs compile and class shaders do not (compiler API 1.1.0).
+4. **Given** a class shader, **When** it compiles, **Then** the record reads "not supported by this library version yet: a class shader (planned for spec 045)" with the file and line.
 
 ---
 
@@ -154,14 +169,15 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - A struct defined after its first use, a struct containing itself (directly or through an array), a duplicate definition, a duplicate member name, a struct with no member, and a struct name that equals a variable or function name: each is an error naming the construct and the line, never a crash.
 - A member access on a non-struct, an unknown member, assigning a struct to a different struct type, and assigning a struct to a basic type: each is an error.
 - A struct local that is read before any member is written: undefined contents, as for any RSL local; the compiler may warn.
-- `resize` with a negative, zero or fractional length, with a non-uniform length, or beyond the documented limit (Q8): defined as stated by the answer; a varying length is a compile error.
-- `push`, `pop`, `resize` or `reserve` inside a varying conditional or loop (Q8): the length is uniform while the condition is varying.
+- `resize` with a negative, zero or fractional length, with a non-uniform length, or beyond the documented limit: a varying length is a compile error; at the limit one error record per shader is reported and the array is left unchanged (Q8); the plan fixes the exact outcome for a negative or fractional length.
+- `push`, `pop`, `resize` or `reserve` inside a varying conditional or loop: a compile error (Q8), because the length is uniform while the condition is varying. A guard such as `i < arraylength(a) && a[i] != 0` is written with a nested `if` (Q9).
+- Whole-array comparison (`a == b`) and a struct initialiser list: an error naming the construct (Q3, Q4).
 - An array of structs whose members include arrays, `arraylength` of a member array, and `arraylength` of a function formal or shader parameter array.
 - A resizable array whose length is read after a function that resized it through an `output` formal (the caller's array changes).
 - Passing the same array to two formals of one call (aliasing) when one is resized.
 - A struct member or an array element used as the first argument of a void builtin (`fresnel`, `debug`, `printf`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`), and as the output operand of a message-passing builtin: the value is written (or read) like any local (see Related issues).
 - Dead code: a struct member or array element that is assigned and never read must still be eliminated or kept consistently in both formats, and a member written through `output` must not be dropped.
-- A very long array: the memory it needs and the limit (Q8).
+- A very long array: the documented limit and its once-per-shader error record (Q8).
 - A source that uses both RSL 2.0 layer-1 constructs and a class shader: refused for the class shader, naming it.
 
 ## Requirements *(mandatory)*
@@ -172,22 +188,22 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 
 - **FR-001**: The compiler MUST accept a `struct` definition at file scope (including in an included file), whose members are of the basic types (`float`, `string`, `color`, `point`, `vector`, `normal`, `matrix`), fixed-length arrays of them, or earlier-defined structs, each member with its own `uniform` or `varying` storage. Syntax details beyond this sentence are unverified against Pixar (see Sources) and are fixed at the plan stage from RISpec 3.2's grammar style and Pixar's text where it can be read.
 - **FR-002**: The compiler MUST accept a variable of a struct type as a local, as a function formal (input, and `output`), and member access by `.` to any depth, as an rvalue and as an assignment target, and whole-struct assignment between variables of the same type, which copies every member.
-- **FR-003**: A function MAY return a struct (provisional, Q3). For each member the uniform and varying rules of a scalar return apply (gotcha 5: one terminal `return` is the safe form; the rule for an early return of a narrower storage class is the existing one, applied per member).
+- **FR-003**: A function MAY return a struct (Q3). For each member the uniform and varying rules of a scalar return apply (gotcha 5: one terminal `return` is the safe form; the rule for an early return of a narrower storage class is the existing one, applied per member).
 - **FR-004**: Arrays of structs and struct members that are fixed-length arrays MUST work, including element and member access in any nesting, and `arraylength` of both.
-- **FR-005**: A struct MUST NOT be a shader parameter or an output parameter of a shader (provisional, Q5). A struct member function, `this` and inheritance MUST be refused with a `language` record naming the construct and spec 045 (provisional, Q2). Members that are resizable arrays MUST be refused (provisional, Q3).
-- **FR-006**: Uniform and varying behaviour of struct members MUST follow the member's declared storage and the RSL rules for assignment (a varying value into a uniform member is an error as for a variable). The storage of a struct variable declared with a `uniform` or `varying` qualifier is Q3.
+- **FR-005**: A struct MUST NOT be a shader parameter or an output parameter of a shader (Q5). A struct member function, `this` and inheritance MUST be refused with a `language` record naming the construct and spec 045 (Q2). Members that are resizable arrays, member initialisers, initialiser lists and struct equality MUST be refused with a record naming the construct (Q3).
+- **FR-006**: Uniform and varying behaviour of struct members MUST follow the member's declared storage and the RSL rules for assignment (a varying value into a uniform member is an error as for a variable). A `uniform` or `varying` qualifier on a struct variable applies to the members that declare no storage of their own (Q3).
 
 **Language: resizable arrays and builtins**
 
 - **FR-007**: The compiler MUST accept a local array variable declared with an unspecified length (`T a[];`, `T a[] = {...};`) or a non-constant uniform length (`T a[n];`) as a resizable array; a constant-length array stays fixed-length and unchanged. The element types are the basic types and structs.
 - **FR-008**: The compiler MUST provide `arraylength(a)` (uniform float, for fixed-length, resizable, formal and shader-parameter arrays), `resize(output a, uniform n)`, `push(output a, v)`, `pop(output a)` (returns the last element), `reserve(output a, uniform n)` and `capacity(a)` (uniform float; the length for a fixed-length array), with the semantics of Pixar's text: the length is uniform; growing leaves new elements uninitialised; `pop` and shrinking keep the capacity; setting the length to zero reclaims the storage.
 - **FR-009**: `resize`, `push`, `pop` and `reserve` on a fixed-length array MUST be an error (at compile time where the array's declaration is visible, at run time where it arrives through a formal), reporting the array and the call.
-- **FR-010**: Assigning an array to a resizable array MUST resize the destination to the source's length. Assigning to a fixed-length array requires equal lengths. Whole-array comparison is Q4.
+- **FR-010**: Assigning an array to a resizable array MUST resize the destination to the source's length. Assigning to a fixed-length array requires equal lengths. This extends RISpec 3.2 section 11.6, which forbids whole-array assignment, and the guide says so (Q4). Whole-array comparison is refused with a record naming the construct (Q4).
 - **FR-011**: A function formal of unspecified length MUST accept a fixed-length or a resizable actual; a formal that is resized or pushed to MUST receive a resizable actual (FR-009). Shader parameters of unspecified length keep their RSL 1 behaviour: their length is fixed when they are bound and they cannot be resized.
 - **FR-012**: An index at or past the length, a negative index, and `pop` of an empty array MUST give the run-time error RSL arrays already give for an out-of-range index, with the same once-per-shader reporting, in both backends, and rendering MUST continue.
-- **FR-013**: The length of a resizable array is uniform. `push`, `pop`, `resize` and `reserve` under a varying condition or loop are Q8; the working assumption is that the compiler refuses them with an error naming the call and the line.
+- **FR-013**: The length of a resizable array is uniform. `push`, `pop`, `resize` and `reserve` under a varying condition or loop MUST be a compile error naming the call and the line (Q8); the plan defines how a condition is judged uniform (it must agree with uniform lifting and never accept a lane-dependent condition).
 - **FR-014**: The names `arraylength`, `resize`, `push`, `pop`, `reserve` and `capacity` MUST be ordinary names in RSL 1 source: a user function with one of them still compiles and its definition wins (`nm-user-functions.sl`), and the new builtins are reached only when the source defines no function of that name.
-- **FR-015**: A limit on the length of a resizable array and the behaviour at the limit are Q8.
+- **FR-015**: A resizable array has a documented maximum length, a number the plan sets from a measurement (Q8). A `resize`, `push` or `reserve` past it reports one error record per shader and leaves the array unchanged; rendering continues.
 
 **Backends and tools**
 
@@ -195,9 +211,9 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - **FR-017**: Every new builtin MUST have a JIT dispatch case so that the opcode coverage gate (`LibShader_OpcodeCoverage`, gotcha 12) stays green, and the generated builtin tables (`builtinTables.cpp`, gotcha 32) MUST be regenerated with the drift test passing.
 - **FR-018**: `resize`, `push`, `pop` and `reserve` write through their array operand, so they MUST be listed in `irOperandOutputs()` (gotcha 48) so that constant folding, common-subexpression elimination, loop-invariant hoisting, uniform lifting and dead-code elimination treat the array as written. A struct member or array element used as the first argument of a void builtin, or as an output operand of a message-passing builtin, MUST be treated as written and, for the first argument of `fresnel`, `debug`, `printf` and `setcomp`, as read where the builtin reads it; tests MUST cover each (see Related issues #157 and #403).
 - **FR-019**: A new `.rslo` or `.slo` format MINOR step, if the constructs need one, MUST be recorded only by an object that uses them (the precedent is `.slo` 2.1.0 for DSO operands and 2.2.0 for time globals, gotcha 33), so every object of an RSL 1 source keeps its bytes. If the `.rslo` format changes, the loader's parser and the inspection parser (`libRSLInfo`) MUST change together (gotcha 42), `libRSLShade` MUST load the new objects (gotcha 55), and `sloinfo` MUST read them.
-- **FR-020**: The language stamp of D12 (Q6) and the answer to what a layer-1-only source is detected as, what `-std=rsl2` does on an RSL 1 source, and what the capability query reports are Q6. Whatever the answers, an RSL 1 object MUST NOT change by one byte.
-- **FR-021**: The refusal for a construct that is still unsupported MUST name the construct, the file and the line and, where known, the spec that adds it (045 for class shaders and methods, 046 for co-shaders). The wording is Q6.
-- **FR-022**: Struct and array local variables MUST NOT change `ShaderMetadata` (parameters only; the `locals` member stays unused) unless Q5 is answered otherwise; `sloinfo` output for the 138 shaders (`Sloinfo_Output137`, `ShaderMetadata_Shipped`) MUST NOT change.
+- **FR-020**: A source that uses only layer-1 constructs MUST be detected as RSL 2.0 and compile. An object that uses a layer-1 construct MUST carry the D12 language stamp, filling `ShaderMetadata::languageVersion`, through a format MINOR step recorded only by such objects (FR-019); an RSL 1 object stays unstamped. `oshader -std=rsl2` MUST compile an RSL 1 source as RSL 2.0 and stamp nothing the source does not use. `orRslcCapabilities` MUST list the RSL 2.0 layers that compile (compiler API MINOR step to 1.1.0, with a row in the version table of `RSLCompile.h`). An RSL 1 object MUST NOT change by one byte (Q6).
+- **FR-021**: The refusal for a construct that is still unsupported MUST name the construct, the file and the line and, where known, the spec that adds it (045 for class shaders and methods, 046 for co-shaders). The wording is "not supported by this library version yet: a class shader (planned for spec 045)" (Q6).
+- **FR-022**: Struct and array local variables MUST NOT change `ShaderMetadata` (parameters only; the `locals` member stays unused) (Q5); `sloinfo` output for the 138 shaders (`Sloinfo_Output137`, `ShaderMetadata_Shipped`) MUST NOT change.
 - **FR-023**: A diagnostic raised inside a struct or array construct MUST be an ordinary compiler record with its file and line, through the library's usual path; a compile of a malformed struct or array never ends the process (`Compiler_NoExitCorpus`).
 
 **Constraints**
@@ -205,9 +221,14 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - **FR-024**: No allowlist line is added (`tests/architecture/allowlist.txt` only shrinks), no domain edge is added, `ctest -L architecture` passes, and `kRendererServicesVersion` is unchanged unless the plan proves the engine needs a member.
 - **FR-025**: Every existing test passes unchanged, except the tests whose expectation flips by design: `Compiler_Rsl2Refused` and any test that expects the `struct.sl`, `resizable.sl` or `include-struct.sl` fixtures to be refused (they were refused and are now compiled). `Compiler_Detection` itself still classifies those fixtures as RSL 2.0. Each flipped expectation is listed one by one in the validation record. No threshold is widened, no test is disabled, no reference is re-captured to hide a change in an RSL 1 object.
 - **FR-026**: The 044 test shaders live in a suite directory of their own (such as `tests/rsl2/shaders/`) and not in `shaders/` or `tests/shaders/probes/`, so the count of 138 in the five checks that read both directories does not move (spec 034's O-4).
-- **FR-027**: The compile lock and the parser's thread-safety are Q1. Whichever answer, the n-th compile in a process equals the first of a fresh process and independent sessions give the results a serial run gives (`Compiler_Concurrency`, `Compiler_OrderIndependence`), and the new constructs add no global state that breaks either.
-- **FR-028**: The byte oracle (`tools/oracle.py`), the determinism sweep (`-L '^determinism-sweep$' -j2`) and the tests of `tests/ci/nightly-only.txt` run once at the end of converge on macOS and Linux; the 044 probes join the sweep as new `DeterminismSweep_` entries (every hider, both formats) so a render is identical at any thread count.
-- **FR-029**: Documentation: CLAUDE.md (gotcha 51's sentence on the parser and the lock, a new gotcha for structs and resizable arrays, the library names and the testing section), `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` (the language section and line 89, whichever answer Q1 gets), and a section for the RSL 2.0 layer-1 language in the developer documents. A document check (the `Compiler_DocPaths` style) reads the document against the code.
+- **FR-027**: The compile lock stays (Q1): 044 does not make the parser or the preprocessor re-entrant, and removing the lock is a spec of its own, to be filed by the maintainer. The n-th compile in a process equals the first of a fresh process and independent sessions give the results a serial run gives (`Compiler_Concurrency`, `Compiler_OrderIndependence`), and the new constructs add no global state that breaks either.
+- **FR-028**: The byte oracle (`oracle.py`; it is spec-local, there is no repository-level script: the plan's first oracle task copies the newest one from `specs/042-direct-integrator/tools/oracle.py` into `specs/044-rsl2-structs-arrays/tools/` with the spec number, scratch prefix and scene lists changed, as specs 041, 042, 052 and 060 did, and it renders scenes and hashes every file, so it complements and does not replace the compile-byte tests of SC-001), the determinism sweep (`-L '^determinism-sweep$' -j2`) and the tests of `tests/ci/nightly-only.txt` run once at the end of converge on macOS and Linux; the 044 probes join the sweep as new `DeterminismSweep_` entries (every hider, both formats) so a render is identical at any thread count.
+- **FR-029**: Documentation: CLAUDE.md (gotcha 51's sentence on the parser and the lock, a new gotcha for structs and resizable arrays, the library names and the testing section), `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` (the language section and line 89, which say the lock stays and that the front end was reworked area by area), and a section for the RSL 2.0 layer-1 language in the developer documents. A document check (the `Compiler_DocPaths` style) reads the document against the code.
+
+**Front-end rework (Q1)**
+
+- **FR-030**: The plan MUST hold a review table of the front end with one row per area (at least: types and the `SLC_*` mask, declarations (formals, parameters, locals), member access and the lexer, assignment targets, expression typing, functions and inlining, statements and control flow, the light constructs, gather, arithmetic, the texture calls, the preprocessor, the IR passes, the two emitters, the builtin tables, detection): what RSL 2.0 layer 1 needs from the area, rework or leave, and why. An area MUST be reworked only for a stated layer-1 need; an area with no stated need is left as it is. After each reworked area the bytes of the 138 shaders in both formats MUST equal the merge-base master's (`Compiler_Bytes137`, `Shaders_BytesUnchanged`), and the area's change is recorded in the validation record.
+- **FR-031**: The plan MUST say, for each reworked area and each choice made for structs, whether it would block spec 045's methods (member functions need a call form on a struct value and, for classes, method dispatch). 044 builds nothing of 045 ahead; a choice that would block it is changed or recorded with the cost.
 
 ### Key Entities
 
@@ -215,7 +236,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - **Struct value**: a variable (local, formal, array element) holding one value per member; copied whole by assignment.
 - **Fixed-length array**: the RSL 1 array; its length is a compile-time constant (or, for a shader parameter or formal, fixed at bind or call).
 - **Resizable array**: a local array whose length is set at run time and changes by `resize`, `push`, `pop` or assignment; it has a length and a capacity.
-- **Language level**: RSL 1 or RSL 2.0, detected from the syntax or forced by `-std=`; the compiler API's capability record lists what compiles.
+- **Language level**: RSL 1 or RSL 2.0, detected from the syntax or forced by `-std=`; the compiler API's capability record lists the RSL 2.0 layers that compile.
 - **Layer**: one of D11's five steps; this spec is layer 1.
 
 ## Success Criteria *(mandatory)*
@@ -229,21 +250,23 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - **SC-005**: The language fixtures behave as the table says: `struct.sl`, `resizable.sl`, `include-struct.sl` compile; `class.sl` and `method.sl` stay refused; the near misses (`nm-*`) stay RSL 1 and compile unchanged.
 - **SC-006**: A shader using structs and resizable arrays loads and evaluates through `libRSLShade` and renders through `orender` in both formats, and `sloinfo` prints it without error.
 - **SC-007**: `ctest -L architecture` passes with no new allowlist line and no change to `metrics-baseline.txt` or `domain-map.txt`.
+- **SC-009**: The plan's review table covers every area of FR-030; for each reworked area the validation record names the layer-1 need and shows the 138 shaders' bytes equal to the merge-base master's after that area.
 - **SC-008**: A benchmark shader with a fixed-length array loop compiles and runs at the speed it had before the change (no measurable slowdown on `.rslo` or `.slo` in the plan's measurement), because fixed-length arrays are untouched.
 
 ## Assumptions
 
 - The spec follows project precedent (043, 067) in naming files, tests and gotchas where it helps the maintainer check a claim; the requirements themselves say what the user sees.
-- Struct and resizable-array syntax follows Pixar's RSL 2.0 where this stage could read it (resizable arrays) and RISpec 3.2's style where it could not (structs); unverified points are listed and each is closed by the clarify or plan stage before code.
+- Struct and resizable-array syntax follows Pixar's RSL 2.0 where this stage could read it (resizable arrays) and RISpec 3.2's style where it could not (structs); the unverified points under "Sources and unverified points" stay marked, and the first plan task checks them against Pixar's text before code.
+- The front end is reviewed and reworked area by area for layer 1's needs only (Q1, FR-030); the compile lock stays.
 - The interpreter is implemented before the JIT, one construct at a time, and a construct is not done until the parity test passes (D11, issue #83). The plan sequences phases accordingly.
 - A struct, a resizable array and the new builtins are valid in every shader type the RSL 1 rules for locals allow; a builtin whose shader-type mask would refuse it in some type is a plan-stage check.
 - The language is the only thing that changes: no RIB statement, option, attribute or `kRendererServicesVersion` step is added.
-- Spec 045 (class shaders) will give a struct member function its `this`; 044 leaves the grammar room for it but compiles none of it (Q2).
+- Spec 045 (class shaders) will give a struct member function its `this`; 044 leaves the grammar room for it but compiles none of it (Q2, FR-031).
 - Performance: arrays that exist today keep their layout and speed; the cost of resizable arrays and structs is paid only by shaders that use them.
 
 ## Dependencies and related issues
 
-- **Depends on** specs 043 (the compiler library, merged) and 042 (merged), per #83. **Blocks** 045 (#84), and through it 046 (#85), 047 (#86) and 036 (#42). 044 must not take their scope: nothing here adds a class, a method, a `this`, a co-shader, a `Shader` statement, plausible shading or a closure; each Q that touches them recommends leaving them out.
+- **Depends on** specs 043 (the compiler library, merged) and 042 (merged), per #83. **Blocks** 045 (#84), and through it 046 (#85), 047 (#86) and 036 (#42). 044 must not take their scope: nothing here adds a class, a method, a `this`, a co-shader, a `Shader` statement, plausible shading or a closure; each answer that touches them leaves them out.
 - **#157** (the shipped `glass` shader renders wrongly and nondeterministically under `.slo`; fix in PR #404, open) and **#403** (`oshader` drops the assignment of a variable used only as the first argument of `fresnel()` or `debug()`; filed 2026-12-20, not started). Both are out of scope here and owned by the bug-fix session. Checked against the source:
   - `irBuilder.cpp` gives every opcode except a short list of control-flow ones a `result` slot, the first token after the prototype; a void builtin ("o=" prototype: `fresnel`, `debug`, `printf`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`) therefore keeps its first argument in `IRInstr::result`, not in `operands`.
   - `passDCE.cpp`'s `collectLive` reads `operands` and special-cases only `printf` for the result slot, so a variable used only as the first argument of `fresnel` or `debug` is not seen as live (#403's first half).
@@ -253,36 +276,34 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
   - 044 will probably edit both `llvmEmitter.cpp` and `passDCE.cpp`. A struct member or an array element passed as such an argument is a new way to reach the same mistake: FR-018 requires a test for each of those builtins with a member and an element as the argument.
 - **Related, not in scope**: #242 (`rsloDelete` leaks the default values of array parameters), #121 (a float-class destination of unknown size is overflowed by a multi-float value; relevant to a struct member as a destination), #74 (the `.rslo` loader stores pointer constants at misaligned addresses), #8 (closed: a uniform assignment inside an `if` was unconditional under the JIT; the same shape applies to a uniform struct member or array element, and its fix is the reason scenario 3 of Story 1 is a required test).
 
-## Open questions (for the clarify stage)
+## Settled questions (answered by the maintainer, 2026-12-20)
 
-Each question lists the options and a recommendation. None is decided here; the requirements use the recommended answer where they need one and say so.
-
-| # | Question | Options | Recommendation |
-|---|----------|---------|----------------|
-| Q1 | The parser rewrite and the compile lock (the commitment of gotcha 51, not in #83): are they part of 044? | A: rewrite the parser and drop the lock in 044. B: extend the existing Bison grammar, keep the lock, amend gotcha 51 and `COMPILER_LIBRARY.md`. C: make the existing parser re-entrant and drop the lock without a rewrite, in 044 or a spec of its own. | B. #83 does not ask for it; a rewrite of `rslo.y` and `expression.cpp` (about 6000 lines) under 138 byte-pinned shaders would be the largest risk of the spec and is not what makes structs work. The cost of B is that struct type names need lexer feedback in the non-pure parser, which 044 must keep thread-confined (`CScriptContext`, the existing lock). If the maintainer wants the lock gone, make it its own spec (C) after 044, so a parser change and a language change never share a byte diff. Either way gotcha 51 and `COMPILER_LIBRARY.md:89` change. |
-| Q2 | Struct member functions, `this` and struct inheritance (Pixar documents them for structs; search summaries only, unverified): in 044 or 045? | A: in 044. B: in 045 with class shaders. C: in neither. | B: `this` and method dispatch are 045's machinery, and #84's scope names "public members and methods, `this`". 044 refuses them by name and keeps the grammar room. |
-| Q3 | Struct details Pixar's text could not confirm: struct-valued function return; the storage of a struct variable declared `uniform` or `varying`; member initialisers, an initialiser list and struct equality; a struct holding a resizable array. | A: accept return by value, a variable's qualifier applies to members that declare none, no initialisers or equality, no resizable members. B: refuse return by value (use `output`). C: also accept initialiser lists and equality. | A, then re-check against Pixar's "Structs in RSL" note when it can be read (the first plan task). Return by value is the natural idiom; the refusals are the smallest set that leaves no semantic hole. |
-| Q4 | Whole-array comparison, and assignment between fixed-length arrays: RISpec 3.2 §11.6 forbids both; Pixar's 3.3 draft allows them. | A: allow assignment (resizing a resizable destination, equal length for a fixed one) and comparison, as an RSL 2.0 extension. B: allow assignment only. C: allow neither (push and loops only). | B, comparison deferred. Assignment is needed by struct copy with array members and by the resizing rule; comparison is not used by any Pixar example read and doubles the test matrix. Say in the guide that both extend RISpec 3.2 §11.6. |
-| Q5 | Struct-typed shader parameters and outputs (and struct-typed `Pattern` outputs): allowed in 044? | A: refuse. B: allow, with metadata for members. C: allow structs only as outputs between nodes. | A. RIB has no struct value, the metadata structure, `sloinfo`, the `libRSLShade` setters and spec 034's references have no struct type, and the object formats would change; it also keeps 044 off `ShaderMetadata.h`, which 067 reads. A later spec can add it. |
-| Q6 | The language level, the stamp and the API surface after 044: what is a layer-1-only source detected as; is the D12 stamp written (043 deferred it to here); what does `-std=rsl2` do on an RSL 1 source; what does `orRslcCapabilities` report; the refusal wording. | A: detected as RSL 2.0; objects that use a layer-1 construct carry the stamp (an `.rslo` and `.slo` format MINOR step, recorded only by such objects, filling `ShaderMetadata::languageVersion`); RSL 1 objects stay unstamped; `-std=rsl2` compiles an RSL 1 source as RSL 2.0 and stamps nothing it does not use; capabilities list the RSL 2.0 layers that compile (an API MINOR step to 1.1.0 and a row in the version table); the refusal says "not supported by this library version yet: a class shader (planned for spec 045)". B: no stamp until layer 2. C: stamp every object compiled under `-std=rsl2`. | A. It honours D12 and 043's deferral, moves no RSL 1 byte, and gives spec 067's capability report something to read. |
-| Q7 | Resizable arrays at the edges of the engine: `surface("A", A)`-style message passing into a resizable array (touches the `getMessage` `destBytes`/`TypeMismatch` path, gotcha 28); DSO shadeops taking or returning resizable arrays; `getlights`. | A: none in 044. B: message passing in 044, the others out. C: all in 044. | A. They touch services and the plug-in ABI (`shadeop.h`), which 044 must not step, and each has its own tests. `getlights` needs a light list API 044 does not own. File them as follow-ups. |
-| Q8 | Resource and control-flow rules: a maximum length for a resizable array and the behaviour at it; `push`, `pop`, `resize` and `reserve` under a varying condition or loop (the length is uniform, the condition is not). | A: a documented limit (the number is set at plan time from a measurement), an error record once per shader and the array left unchanged at the limit; the length-changing calls under varying control flow are a compile error. B: no limit; the calls under varying control flow resize for the union of lanes. | A. B leaves lane-dependent length undefined, and Pixar's text says nothing about it (unverified). Revisit when a real shader needs it. |
-| Q9 | Other RSL 2.0 features in Pixar's 13.5 note that no layer of D11 names: nested returns, short-circuit logical operators (and, or), shader parameters usable without `extern`. | A: not 044; ask the maintainer to assign them to a spec. B: short-circuit in 044, because the `i < arraylength(a) && a[i] != 0` guard idiom needs it. | A. Short-circuiting changes the code generated for every logical operator in existing shaders (the byte guards), so it needs its own decision; until then a guard is written with a nested `if`. Record the idiom in the guide. |
-| Q10 | How the arrays and structs are reported to the engine's users when a `.slo` and a `.rslo` disagree at run time (a debugging aid): a "feature present" record in the object. | A: none beyond Q6's stamp. B: a list of the layer-1 features the object uses. | A: the stamp and the format minor version are enough; add B only if the plan finds a loader that needs it. |
+| # | Question | Answer |
+|---|----------|--------|
+| Q1 | The parser rewrite and the compile lock | A targeted rework: review the front end area by area, rework only what layer 1 needs, keep the lock (FR-027, FR-030, FR-031). Gotcha 51 and `COMPILER_LIBRARY.md:89` are amended. |
+| Q2 | Struct member functions, `this`, inheritance | Spec 045; refused by name in 044. |
+| Q3 | Struct details unconfirmed by Pixar | Return by value; the qualifier applies to members without storage; no initialisers, initialiser lists or equality; no resizable members. |
+| Q4 | Whole-array assignment and comparison | Assignment allowed; comparison refused. |
+| Q5 | Struct shader parameters and outputs | Refused. |
+| Q6 | Language level, stamp, API surface | Option A (FR-020, FR-021). |
+| Q7 | Message passing, DSO and `getlights` with resizable arrays | None in 044; follow-ups. |
+| Q8 | Length limit and varying control flow | Documented limit, once-per-shader error; compile error under varying control flow. |
+| Q9 | Nested returns, short-circuit, `extern` relaxation | Not 044; the maintainer assigns them. |
+| Q10 | A "feature present" record | None beyond the stamp and the format minor version. |
 
 ## Out of scope
 
 - Class shaders, `public`/`private` members and methods, `this`, the pipeline methods (spec 045); the `Shader` statement and co-shaders (046); plausible shading (047); `closure color` (036).
-- Rewriting the parser and removing the compile lock, unless Q1 is answered A.
-- Struct shader parameters, resizable struct members, struct member functions and inheritance (Q2, Q3, Q5).
-- `getlights`, DSO operands taking resizable arrays, message passing into resizable arrays (Q7).
+- A full rewrite of the parser, and removing the compile lock or making the parser and preprocessor re-entrant (Q1): the lock is a spec of its own. Front-end areas that layer 1 does not need are left as they are.
+- Struct shader parameters, resizable struct members, struct initialisers and equality, whole-array comparison, struct member functions and inheritance (Q2 to Q5).
+- `getlights`, DSO operands taking resizable arrays, message passing into resizable arrays (Q7): follow-up issues.
 - Nested returns, short-circuit logical operators and the `extern` relaxation (Q9).
 - A change to the RIB grammar, to any option or attribute, to `libRSLShade`'s C API (it must load the new objects but gains no function), or to the closure and light ABIs.
 - Fixing #157, #403, #242, #121 or #74.
 
 ## Likely overlap with specs 063 and 067
 
-- **Spec 067** (machine interface; its spec is drafted in `../067-machine-interface`): the shared files, if 044 touches metadata, are `src/libshader/include/openrender/ShaderMetadata.h`, the `.rslo` and `.slo` metadata readers, `src/sloinfo/sloinfo.cpp`, the references `Sloinfo_Output137` and `ShaderMetadata_Shipped`, and, if the compiler API gains a capability row (Q6), `src/libshader/compiler/public/RSLCompile.h`, `RSLCompile.hpp` and `metadata-mirror.txt`, which 067's capability report may read. With Q5 answered A, 044 does not extend `ShaderMetadata`; a stamp that fills `languageVersion` (Q6) still reaches `sloinfo --json` as a value of an existing field, which 067's schema (a MINOR addition rule, its FR-025 and Q11) already allows. Tell the 067 session the answers to Q5 and Q6 when they are settled.
+- **Spec 067** (machine interface; its spec is drafted in `../067-machine-interface`): the shared files, if 044 touches metadata, are `src/libshader/include/openrender/ShaderMetadata.h`, the `.rslo` and `.slo` metadata readers, `src/sloinfo/sloinfo.cpp`, the references `Sloinfo_Output137` and `ShaderMetadata_Shipped`, and, if the compiler API gains a capability row (Q6), `src/libshader/compiler/public/RSLCompile.h`, `RSLCompile.hpp` and `metadata-mirror.txt`, which 067's capability report may read. 044 does not extend `ShaderMetadata` (Q5 is A); the stamp that fills `languageVersion` (Q6 is A) reaches `sloinfo --json` as a value of an existing field, which 067's schema (a MINOR addition rule, its FR-025 and Q11) already allows, and the compiler API step to 1.1.0 adds a capability row 067 may read. The 067 session needs the answers to Q5 and Q6.
 - **Spec 063** (hider frame value; no spec file in its worktree at this stage): it works in `src/ri/hiders` and the renderer core's frame code, which 044 does not touch. The likely shared files are the documents every spec edits: `CLAUDE.md`, `DEVNOTES.md`, `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` and `DEVNOTES_DETAILS/BUG_QUEUE.md`, `NEWS.md`, `docs/site/data/roadmap.yaml`, `tests/CMakeLists.txt` and `tests/ci/nightly-only.txt` (new tests), and the determinism-sweep scene lists. Inferred, not confirmed from 063's files.
 - **The bug-fix session** (#157, #403): `src/libshader/compiler/llvmEmitter.cpp`, `src/libshader/compiler/passes/passDCE.cpp`, `src/libshader/compiler/passes/irOutputs.cpp`, `src/libshader/tests/reference/{macos,linux}/shaders.sha256`.
 - **Specs 045 to 047 and 036** (downstream): `rslo.y`, `rslo.l`, `expression.cpp`, `irBuilder.cpp`, `llvmEmitter.cpp`, `builtinTables.cpp`, `detect.cpp`. 044 merges first by dependency.
@@ -298,7 +319,7 @@ Read directly:
 
 Not read, so unverified (the Pixar pages returned HTTP 403 to the fetch tool; no workaround was attempted):
 
-- "Structs in RSL" (`renderman.pixar.com/resources/RenderMan_20/structsInRSL.html`) and the "RSL Update Guide" (`.../whatsNewInRSL.html`, the RenderMan 20 edition): struct declaration syntax, member functions, inheritance, by-reference member access, initialisers, struct returns, struct shader parameters, storage of struct variables. A search engine's summary of those pages says: structs were added in PRMan 14; members can be of any type including arrays and nested structs; access is by reference; structs can declare member functions and be composed by inheritance; the Plug-in API's `RslStruct` class represents a struct value. This is second-hand and is used only to size the open questions, not to define behaviour.
+- "Structs in RSL" (`renderman.pixar.com/resources/RenderMan_20/structsInRSL.html`) and the "RSL Update Guide" (`.../whatsNewInRSL.html`, the RenderMan 20 edition): struct declaration syntax, member functions, inheritance, by-reference member access, initialisers, struct returns, struct shader parameters, storage of struct variables. A search engine's summary of those pages says: structs were added in PRMan 14; members can be of any type including arrays and nested structs; access is by reference; structs can declare member functions and be composed by inheritance; the Plug-in API's `RslStruct` class represents a struct value. This is second-hand and was used only to size the questions, not to define behaviour; the answers of Q2 to Q5 rest on the recommendations, and the first plan task checks them against the pages if they can be read.
 - RISpec 3.2's absence of `arraylength` was found by searching the transcription for the word, not by reading the function list in full.
-- Pixar's behaviour for `push`, `pop` and `resize` under varying control flow, and for a varying element type's interaction with the uniform length: the 13.5 note is silent; unverified (Q8).
+- Pixar's behaviour for `push`, `pop` and `resize` under varying control flow, and for a varying element type's interaction with the uniform length: the 13.5 note is silent; unverified; the compile error of Q8 avoids the question.
 - RSL 2.0 as shipped by Pixar is a family of releases (13.5 resizable arrays and classes, 14 structs); that D11 calls "RSL 2.0" the union is the project's reading, not a Pixar document.

@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain (see note 2)
-- [x] Requirements are testable and unambiguous (each FR is tied to a story scenario, a named test or a probe; the ones that depend on an open question say which)
+- [x] Requirements are testable and unambiguous (each FR is tied to a story scenario, a named test or a probe)
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details) (see note 1)
 - [x] All acceptance scenarios are defined
@@ -32,6 +32,6 @@
 ## Notes
 
 1. This spec follows the project's precedent (specs 043 and 067): the "users" are maintainers and shader authors, and a requirement that is about a compiler names the file, test or gotcha that a maintainer needs to check it. The user-visible behaviour is stated first in each requirement; the file names are evidence, not design. A strict reading of the "no implementation details" items would fail; they are marked passing on that basis.
-2. The skill's wait-for-answers loop was not run: the stage cannot reach the maintainer. No marker is in the spec. The ten unsettled decisions (Q1 to Q10) are in the "Open questions (for the clarify stage)" section, each with options and a recommendation, and the requirements that depend on one say so ("provisional, Qn").
-3. Unverified points: Pixar's struct pages could not be read (HTTP 403). Struct syntax and semantics are therefore partly provisional; the list is at the end of the spec and the first plan task is to close it.
-4. Items for the clarify stage first: Q1 (parser rewrite and lock), Q4 (whole-array assignment against RISpec 3.2 section 11.6), Q5 (struct shader parameters), Q6 (language stamp and API surface).
+2. Q1 to Q10 were answered by the maintainer on 2026-12-20 and are recorded in the Clarifications section. No marker is in the spec.
+3. Unverified points: Pixar's struct pages could not be read (HTTP 403). Struct syntax and semantics are therefore partly unverified; the list is at the end of the spec and the first plan task is to close it.
+4. Left to the plan: how a condition is judged uniform (FR-013), `resize` with a negative or fractional length, the maximum array length (FR-015), and the front-end review table (FR-030).
