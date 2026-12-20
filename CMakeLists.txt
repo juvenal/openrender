@@ -175,7 +175,7 @@ set(OPENRENDER_VERSION ${PROJECT_VERSION})
 # The tracked pre-release is the moving "dev.N" below: bump N in the pull request that the Blender add-on must pin
 # (DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md, "Version marker"); the release commit of 1.0.0 sets it to empty. Precedence:
 # -DOPENRENDER_VERSION_PRERELEASE=<x> on the command line (an empty one means no marker), then a defined environment
-# variable of the same name (also empty: release.yml passes one for a vX.Y.Z tag), then the tracked default. The value is
+# variable of the same name (also empty, which a vX.Y.Z release needs), then the tracked default. The value is
 # resolved on every configure and never stored by this file, so a stale cache cannot hold an old marker; the build never asks git.
 # Only the string forms carry the marker; the numeric ones (rendererinfo, file headers, network protocol, SOVERSION) and
 # openRenderConfigVersion.cmake (a CMake package version holds no pre-release) stay MAJOR.MINOR.PATCH.
