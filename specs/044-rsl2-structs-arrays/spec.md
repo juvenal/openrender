@@ -11,7 +11,7 @@
 
 - Specs 063 (hider frame value) and 067 (machine interface, including `sloinfo --json`) run in parallel with this one; the likely shared files are named at the end.
 - The starting tree is master `f35d5193`. "Existing RSL compiles unchanged" is measured against the master this spec merges with, not against today's hashes (see Related issues: #157 is expected to move two `.slo` hashes first).
-- The claim in CLAUDE.md gotcha 51 that "spec 044 rewrites the parser and removes the lock" is not in issue #83. Its origin is traced below and it is an open question (Q1), not a decision.
+- The claim in CLAUDE.md gotcha 51 that "spec 044 rewrites the parser and removes the lock" is not in issue #83. It comes from a recorded clarify answer of spec 043, traced below, so Q1 asks the maintainer to confirm or change it.
 
 No maintainer answers exist yet. Every question is in "Open questions"; the requirements use the recommended answer where one is needed and say so.
 
@@ -32,7 +32,7 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 1. Spec 043, `spec.md`, clarify session 2026-11-23, answer to Q3: "The parser is not made re-entrant now; spec 044 rewrites it (FR-020)."
 2. 043 FR-020 ("the preprocessor and the parser are NOT made re-entrant here (spec 044 rewrites the parser)") and D-spec-6 ("the parser is rewritten by spec 044 anyway").
 3. From there it was copied into 043's `claude-md-draft.md`, then into CLAUDE.md gotcha 51 ("Spec 044 rewrites the parser and removes the lock") and `DEVNOTES_DETAILS/COMPILER_LIBRARY.md` line 89 ("Spec 044 rewrites the parser; the lock goes with it").
-4. It is **not** in issue #83, in decisions D1 to D30, in the plan's brief rows, or in the RISpec. It is a 043-era assumption about 044, written down as a fact. Whatever the maintainer decides (Q1), gotcha 51 and `COMPILER_LIBRARY.md` change, so both are touched files of this spec.
+4. It is **not** in issue #83, in decisions D1 to D30, in the plan's brief rows, or in the RISpec. It is recorded in 043 as part of a clarify answer about concurrency, before 044 was scoped, so leaving it out of 044 changes a recorded decision and needs the maintainer's word (Q1). Whatever the maintainer decides, gotcha 51 and `COMPILER_LIBRARY.md` change, so both are touched files of this spec.
 
 ## What the sources say, and where this spec goes past RISpec 3.2
 
