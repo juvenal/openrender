@@ -227,7 +227,7 @@ hiders from reading them. Spec 067's progress hook in `CRenderer::commit` (`rend
 
 ## Where the source differs from the spec
 
-`spec.md` was not edited. Item 1 needs a decision; the others change no requirement.
+Item 1 was decided on 2026-12-20 and is in `spec.md`; the others change no requirement.
 
 1. Q5 and FR-009 say that moving the generated read costs one re-captured line. It costs two references: the hash in
    `tests/direct/fixtures/stochasticPrimitives.sha256` changes as well (R7, M-1).
@@ -246,6 +246,8 @@ hiders from reading them. Spec 067's progress hook in `CRenderer::commit` (`rend
     copied, and `projection` is an `int` in `FrameParams` (R2).
 
 ## Questions for the maintainer
+
+Answered 2026-12-20: (a) for each of the four.
 
 **M-1. May the hash in `tests/direct/fixtures/stochasticPrimitives.sha256` be replaced together with the line approved in Q5?** This is
 needed before Phase 6. The test checks that spec 042's deferred lighting added nothing to the generated dispatch. Its other check, that

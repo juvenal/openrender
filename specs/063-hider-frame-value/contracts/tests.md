@@ -3,7 +3,7 @@
 Every new test is shown to the maintainer before it is written, and shown red before its code lands (constitution III). No threshold
 is widened and no test is disabled. Two references follow from the generated header (research R7): one line of
 `tests/precomp/reference/stochasticPrimitives.raw.h`, approved 2026-12-20, and the hash in
-`tests/direct/fixtures/stochasticPrimitives.sha256`, which is **not approved yet** (M-1).
+`tests/direct/fixtures/stochasticPrimitives.sha256`, approved the same day (M-1).
 
 ## Baseline tasks (Phase 1, before any source edit)
 

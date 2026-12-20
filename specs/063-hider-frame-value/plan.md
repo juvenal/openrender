@@ -39,13 +39,13 @@ file or hash changes. The 49 lines that stay are spec 064's
 **Performance Goals**: none to gain. A read costs no more than the static read it replaces (SC-006, Q6)
 
 **Constraints**: byte identity on both platforms at any thread count and under `-P:N` (FR-013); no new allowlist line; no interface
-version step; one approved reference line changes (FR-009) and one hash that needs approval (M-1)
+version step; two approved references change: one line and one hash (FR-009, M-1)
 
 **Scale/Scope**: 425 references in 13 files under `src/ri/hiders/`; one new header and source there, one field in `hiderAbi.hpp`, two
 files with comment changes only; `precomp.cpp`; three files in `src/ri/render`
 
-No item is marked NEEDS CLARIFICATION. Four questions for the maintainer are at the end of [research.md](research.md), each with a
-recommendation that the plan is written for. **M-1 must be answered before Phase 6**: it asks for the approval of a second reference.
+No item is marked NEEDS CLARIFICATION. The four questions at the end of [research.md](research.md) were answered on 2026-12-20
+with the recommendations the plan is written for. In Phase 6 the one-line diff of the generated header is shown to the maintainer before the commit.
 
 ## Constitution Check
 
@@ -129,7 +129,7 @@ src/ri/CMakeLists.txt              # hiderFrameValue.cpp in ri_sources
 tests/unit/hider_frame/            # NEW: the three label tests
 tests/architecture/                # the scan and its fixture, allowlist.txt, metrics-baseline.txt
 tests/precomp/reference/stochasticPrimitives.raw.h   # the one approved line
-tests/direct/fixtures/stochasticPrimitives.sha256    # only if M-1 is approved
+tests/direct/fixtures/stochasticPrimitives.sha256    # approved (M-1)
 DEVNOTES_DETAILS/HIDER_FRAME.md    # NEW: the note of FR-015
 ```
 

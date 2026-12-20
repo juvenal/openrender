@@ -19,9 +19,6 @@ a stale line.
 | 6 | `stochastic.cpp` | `imagePlane`, `invImagePlane`, `dSampledx`, `dSampledy`, `numSamples`, `numExtraSamples`, `bucketWidth`, `bucketHeight`, `xBuckets`, `yBuckets`, `depthFilter`, `pixelXsamples`, `pixelYsamples`, `xSampleOffset`, `ySampleOffset`, `opacityThreshold`, `zvisibilityThreshold`, `flags`, `clipMin`, `clipMax`, `pixelLeft`, `pixelTop` | 22 |
 | | | **Total** | **93** |
 
-If M-1 is answered with (b), `stochastic.cpp`'s `depthFilter` line stays (cluster B, read by the generated header): 21 lines go in Phase 6,
-50 stay, and 79 references with 24 members remain.
-
 The header line of the DB-011 block (`(142)`) is corrected in the same phase as the lines.
 
 | | Start | 3 | 4 | 5 | 6 |
