@@ -76,7 +76,7 @@ destructor.
 
 | Test | What it builds | Slot |
 |---|---|---|
-| `tests/shading_contract/case_hider_tracer.cpp:75-103` | `CRaytracer`, `CPhotonHider` between `RiWorldBegin()` and `RiWorldEnd()` | installed |
+| `tests/shading_contract/case_hider_tracer.cpp:75-103` | `CRaytracer`, `CPhotonHider` between `RiWorldBegin()` and `RiWorldEnd()` | installed: `RiWorldBegin` runs `CRenderer::beginFrame()` (`rendererContext.cpp:1189`) |
 | `tests/closures/test_mode_state.cpp:116-130` | `CRaytracer`, same | installed |
 | `tests/lights/test_service_eligibility_nostate.cpp:54` | `CProbeHider : CRaytracer` through a registered table | installed |
 | `tests/lights/test_bound_emission_outside_shading.cpp:51`, `tests/unit/registry/hider_double.cpp` | doubles of `CHider` that read `CRenderer` themselves | installed; they read statics, which stay |

@@ -66,6 +66,8 @@ with the recommendations the plan is written for. In Phase 6 the one-line diff o
 - [x] The one interface change, a pointer in the internal `SHiderFrame`, and the new header are specified in
       [contracts/hider-frame-value.md](contracts/hider-frame-value.md)
 - [x] No hider-specific special case for a primitive or an effect: one value serves the five hiders
+- [x] The slot is written only by the renderer core, on the main thread, and is read-only to the hiders, the same pattern as `frameParams()` and
+  `geometryFrame()`; a scan checks that no other file writes it (FR-014 d)
 - [x] No plug-in interface changes (hider ABI 2.0.0, services 2.10.0, integrator interface 2.1.0 stay)
 - [x] DB-011 is reduced and not extended: 142 to 49 lines. It stays Open for spec 064
 
