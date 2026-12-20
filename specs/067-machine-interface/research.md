@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 
-Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). Nothing was built or run. What only a run can settle is in R20, as the first implement tasks. Entries marked **(M*n*)** rest on an item the maintainer still has to answer (plan.md).
+Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). Nothing was built or run. What only a run can settle is in R20, as the first implement tasks. Entries marked **(M*n*)** rest on an item of plan.md that the maintainer answered on 2026-12-20, accepting each recommendation.
 
 ## R1. One JSON appender in libRIBCommon; `oshader` keeps its own
 
@@ -41,7 +41,7 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 - **Threads**: `exit()` can run on a render thread while others still write. The writer is allocated once and never destroyed, its mutex is not held while the handler is called, and nothing is written after `session_end`.
 - **A forked child** (`RunProgram`, a failed `exec` in `runLocalServers`) must not write: the function and the writer compare the process id with the one that opened the stream.
 - **Not covered**: `_exit` (the second signal) and a crash.
-- **A third way out, M6**: when a RIB cannot be read (`gzread` fails, for example on a damaged compressed file), `YY_INPUT` calls flex's `YY_FATAL_ERROR` (`src/ri/parse/rib.l:27-30`), which prints flex's text and calls `exit(2)`. No table row has the number 2, and an `atexit` function cannot learn it, so `session_end` would say 255 while the process ends with 2. Recommended: report it as a severe error through the diagnostic path, as `rslo.l:11` does for the compiler, which gives 255.
+- **A third way out, M6**: when a RIB cannot be read (`gzread` fails, for example on a damaged compressed file), `YY_INPUT` calls flex's `YY_FATAL_ERROR` (`src/ri/parse/rib.l:27-30`), which prints flex's text and calls `exit(2)`. No table row has the number 2, and an `atexit` function cannot learn it, so `session_end` would say 255 while the process ends with 2. Answered (M6, 2026-12-20): report it as a severe error through the diagnostic path, as `rslo.l:11` does for the compiler, which gives 255.
 - **Alternative**: a hook inside the default sink. Rejected: it would not cover `ErrorHandler "abort"` and changes an Infra rule every program uses.
 
 ## R5. The writer: one mutex, one whole line
@@ -130,7 +130,7 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 | interface versions | the macros of `dsply.h`, `shadeop.h`, `dlo.h`, `implicit.h`, `closureAbi.h`, `bxdfAbi.h`, and `kRendererServicesVersion`; also hider, integrator and light, at no cost |
 
 - `stats.numOptions` is counted in the constructor and the destructor, so the object leaves no trace.
-- **`.orenderrc` (M4)**: `RiBegin` parses `$ORENDERHOME/.orenderrc` (`ri.cpp:466-492`), which may hold `Option "searchpath"`. The report shows the defaults and names the file when it exists.
+- **`.orenderrc` (M4)**: `RiBegin` parses `$ORENDERHOME/.orenderrc` (`ri.cpp:466-492`), which may hold `Option "searchpath"`. Answered (M4, 2026-12-20): the report shows the defaults and names the file when it exists.
 
 ## R13. Exit statuses in one header
 
@@ -171,12 +171,12 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 - **If the parent disappears** (second signal, `SIGKILL`), a child gets end-of-file at its next receive and ends with 255, as today.
 - **Events**: the child's argument list is built by hand (`:370`) and gets no `--events` (Q12).
 - **`-s`**: the same `serverThread` path ends the frame; closing the connection later makes each remote server restart itself, as it does for any client that goes away.
-- **`-r` (M3)**: the server re-executes itself with the same arguments after a failure (`exitFunction`, `orender.cpp:75-96`), which would truncate an events file, and it blocks in `accept`. Recommended: refuse `--events` there and leave its signals alone. Death by a signal does not run `atexit` functions, so the server is not restarted, and a shell shows 130 or 143.
+- **`-r` (M3)**: the server re-executes itself with the same arguments after a failure (`exitFunction`, `orender.cpp:75-96`), which would truncate an events file, and it blocks in `accept`. Answered (M3, 2026-12-20): refuse `--events` there (status 1) and leave its signals alone; spec 070 adds both. Death by a signal does not run `atexit` functions, so the server is not restarted, and a shell shows 130 or 143.
 
 ## R19. The data files of a cancelled frame (M1)
 
 - **Evidence**: photon maps are written by the photon hider's destructor (`photon.cpp:97`), irradiance caches and point clouds by their own destructors when `frameFiles` is destroyed (`irradianceCache.cpp:178-203`, `pointCloud.cpp:125`), the deep shadow index and the baked shadow map in `endDisplays()` (`rendererDisplay.cpp:243`, `:270-274`). After an early stop each would be a valid file with part of the content, and a later frame or job that reads it would give a wrong image with no message.
-- **Decision (recommended)**: for a cancelled frame, `CRenderer` sets a second Infra value, `setDiscardFrameData(true)`; the three destructors skip the write when it is set, the shadow map is not baked, and the deep shadow file is closed and deleted. An older irradiance cache or point cloud of that name stays as it was, because those files are opened only when written. Display images are kept: a partial image is useful and its status says what it is.
+- **Decision (answered, M1, 2026-12-20)**: for a cancelled frame, `CRenderer` sets a second Infra value, `setDiscardFrameData(true)`; the three destructors skip the write when it is set, the shadow map is not baked, and the deep shadow file is closed and deleted. An older irradiance cache or point cloud of that name stays as it was, because those files are opened only when written. Display images are kept: a partial image is useful and its status says what it is.
 - Initialising the deep shadow index is done in any case.
 
 ## R20. First implement tasks: what only a run can settle

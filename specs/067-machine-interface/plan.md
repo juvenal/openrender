@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/067-machine-interface/spec.md` (Q1 to Q17 settled). Starting tree: master `f35d5193`.
 
-**Status**: planned. Six items, M1 to M6 below, wait for the maintainer. The plan is written with the recommended answer of each; another answer changes the part named with it.
+**Status**: planned. The six items M1 to M6 below are answered: on 2026-12-20 the maintainer accepted the recommendation (A) of each, which is the answer the plan is written with (spec.md, Clarifications).
 
 ## Summary
 
@@ -157,6 +157,8 @@ Before phase 1: GitHub #373 is fixed on master and merged into the branch. Befor
 | Interleaving with text on stderr that has no newline | A stream of its own (`fd:N` or a path) is the documented choice for programs |
 
 ## Items for the maintainer
+
+Answered 2026-12-20: the maintainer accepted every recommendation (A). M1: a cancelled frame writes no data files. M2: an inherited "ignored" signal stays ignored (narrows Q17). M3: `--events` with `-r`, `-c` or `-k` exits with status 1; spec 070 adds it. M4: the report shows the built-in defaults and names `.orenderrc`. M5: `frame_end` lists display outputs only. M6: an unreadable RIB exits with status 255.
 
 | # | Question | Recommendation (planned for) |
 |---|---|---|
