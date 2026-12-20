@@ -88,7 +88,7 @@ add_custom_command(TARGET orender-fb-linux POST_BUILD
 #   libexec/orender-fb  → orender-fb-linux   (within libexec, for direct invocation)
 #   bin/orender-fb      → ../libexec/orender-fb-linux  (picked up by makeHelperPath)
 install(TARGETS orender-fb-linux
-        RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}")
+        RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}" COMPONENT desktop)
 
 install(CODE
     "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
@@ -98,4 +98,4 @@ install(CODE
      execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
         ../libexec/orender-fb-linux
         \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/orender-fb\")"
-)
+    COMPONENT desktop)

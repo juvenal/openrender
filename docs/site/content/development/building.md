@@ -30,6 +30,7 @@ The build also compiles every shipped shader into `build/shaders/`, as `.rslo` a
 | `INSTALL_SELFCONTAINED` | `ON` | `ON`: everything installs under the prefix, which becomes `ORENDERHOME` (`bin/`, `lib/`, `include/`, `shaders/`, `displays/`, ...). `OFF`: a system (FHS) layout, with data under `share/openRender/`, plug-ins under `lib/openRender/` and headers under `include/openRender/`. |
 | `OPENRENDER_ENABLE_OIIO` | `OFF` | Build the OpenImageIO image backend and the `oiio` display driver (below). |
 | `OPENRENDER_TSAN` | `OFF` | Build with ThreadSanitizer. Turns the JIT off and leaves out the macOS viewer. Use a separate build directory. |
+| `OPENRENDER_VERSION_PRERELEASE` | `dev.N` | The pre-release marker of the version strings: `orender -v` prints `1.0.0-dev.N`. The default `N` is kept in the root `CMakeLists.txt` and raised as `master` moves on. An empty value builds a plain `1.0.0`. The environment variable of the same name is read when the option is not given. |
 | `OPENRENDER_COMPAT_SOVERSION` | the major version | The SOVERSION of the shared libraries; set an older major to stay compatible with an older ABI. |
 | `OPENRENDER_PYTHONDIR` | `python` (self-contained), `share/openRender/python` (FHS) | Where `prman.py` is installed. |
 | `OPENRENDER_LUADIR` | `lua` (self-contained), `share/openRender/lua` (FHS) | Where `prman.lua` is installed. |
