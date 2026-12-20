@@ -24,7 +24,7 @@ The maintainer accepted the recommendation of each of M1 to M6 (the table under 
 The maintainer also answered the checklist's questions (2026-12-20), accepting each recommendation:
 
 - Whole-array `==` and `!=` are allowed in RSL 2.0 code, as the 3.3 draft allows (section 11); arrays of different lengths compare not equal. RSL 1 code keeps RISpec 3.2's rule. This replaces the comparison half of Q4.
-- The array initialisers `{0}` and `{a, b, ...}` of the 3.3 draft ("What's New in RSL", 13.0), which fill a whole declared array, are not in 044; they go to a follow-up issue (to be filed). `T a[] = {x, y}` (FR-007) is not affected.
+- The array initialisers `{0}` and `{a, b, ...}` of the 3.3 draft ("What's New in RSL", 13.0), which fill a whole declared array, are not in 044; they go to a follow-up issue #411. `T a[] = {x, y}` (FR-007) is not affected.
 - `T a[n]` with `n` computed at run time: an `n` that rounds down to 0 gives an empty array; a negative `n` or one over the limit gives one error record per shader and an empty array; a constant `T a[0]` or `T a[-1]` stays a compile error.
 - `reserve(a, 0)` on a non-empty array does nothing.
 - One array passed to two formals of one call, one of which resizes it: both formals see the change, because arrays are passed by reference.
@@ -32,7 +32,7 @@ The maintainer also answered the checklist's questions (2026-12-20), accepting e
 | RISpec 3.3 draft | 044 |
 |---|---|
 | Whole arrays can be compared for equality (section 11) | allowed in RSL 2.0 code; arrays of different lengths compare not equal; RSL 1 code keeps RISpec 3.2's rule (checklist answer, 2026-12-20) |
-| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array ("What's New in RSL", 13.0) | not in 044; follow-up issue (to be filed) |
+| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array ("What's New in RSL", 13.0) | not in 044; follow-up issue #411 |
 | A shader parameter may have an unspecified length, with an empty default (section 11) | not added; #409 (M6) |
 | Message passing resizes the result array; a plug-in (DSO) function may take a resizable array; `getlights` returns one (section 11) | refused or absent; #410 (Q7) |
 | Every builtin that takes a fixed array takes a resizable one (section 11) | `spline` refused; #410 (M5) |
@@ -95,7 +95,7 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 | Assignment that resizes a resizable destination | accepted | 044 |
 | Whole-array assignment (resizing a resizable destination; equal lengths for fixed ones) | accepted (Q4) | 044 |
 | Whole-array `==` and `!=` (arrays of different lengths compare not equal) | accepted in RSL 2.0 code; RSL 1 code keeps RISpec 3.2's rule | 044 |
-| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array | not part of 044 | follow-up issue (to be filed) |
+| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array | not part of 044 | follow-up issue #411 |
 | `c ? s : t` on structs or whole arrays | refused | later spec if wanted |
 | A layer-1 construct in the default of a shader parameter | refused | later spec if wanted |
 | Resizable array as a function actual for an unspecified-length formal | accepted | 044 |
@@ -339,7 +339,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - Class shaders, `public`/`private` members and methods, `this`, the pipeline methods (spec 045); the `Shader` statement and co-shaders (046); plausible shading (047); `closure color` (036).
 - A full rewrite of the parser, and removing the compile lock or making the parser and preprocessor re-entrant (Q1): the lock is a spec of its own. Front-end areas that layer 1 does not need are left as they are.
 - Struct shader parameters, resizable struct members, struct initialisers and equality, struct member functions and inheritance (Q2 to Q5).
-- The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array: a follow-up issue (to be filed).
+- The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array: a follow-up issue #411.
 - `getlights`, DSO operands taking resizable arrays, message passing into resizable arrays (Q7): follow-up issues.
 - Nested returns, short-circuit logical operators and the `extern` relaxation (Q9).
 - A change to the RIB grammar, to any option or attribute, to `libRSLShade`'s C API (it must load the new objects but gains no function), or to the closure and light ABIs.
