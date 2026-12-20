@@ -152,7 +152,7 @@ Before phase 1: GitHub #373 is fixed on master and merged into the branch. Befor
 | A hider's destructor is not safe after an early stop | An early stop already happens today when every display fails (`rendererDisplay.cpp:356`); phase 1 measures it for the four hiders |
 | `-P:N`: the parent waits for a child that is still reading its RIB, so the first signal can take as long as that reading | Documented; the second signal ends the process at once |
 | A signal between the flag check and a blocking `read` of standard input is seen only when data arrives | Documented; the second signal covers it |
-| Spec 063 moves the bucket members | One accessor, `CRenderer::numBuckets()`; the hook is called from `commit()` only |
+| A later spec moves the bucket members (063 keeps the statics) | One accessor, `CRenderer::numBuckets()`; the hook is called from `commit()` only |
 | Spec 044 adds metadata fields | The `sloinfo` schema allows unknown fields; a new field is a MINOR step |
 | Interleaving with text on stderr that has no newline | A stream of its own (`fd:N` or a path) is the documented choice for programs |
 
