@@ -291,7 +291,7 @@ includes `-L architecture`, on every pull request into master and every push to 
   allowed-for-now exception rather than failing on day one.
 - **Resolved** by spec 022 (domain-dependency guardrails), 2026-10-07; merged into master by
   fast-forward up to `6870d01` (2026-10-08). `ctest -L architecture` runs `archcheck` (see **Architecture check** above) wherever
-  `ctest` runs, including all three jobs of `.github/workflows/release.yml`. The direction above
+  `ctest` runs, including the pull-request gate (`.github/workflows/test-suite.yml`). The direction above
   was taken with two refinements: edges come from compiler depfiles and per-object `nm` rather than
   `cmake --graphviz`, and every current violation (DB-001 and DB-004 included) is allowlisted per
   edge instead of being exempted as a whole. #25 is closed after the merge.

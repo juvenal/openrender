@@ -1,0 +1,103 @@
+# The nightly build of master: the full test suite and the packages, published as a dated prerelease only when both
+# succeed. A night on which master has not moved publishes nothing.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # UTC; off the hour, when GitHub's queues are shorter
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Test and build, but publish nothing and report no failure
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    # Scheduled runs use master; a run started by hand on another branch may only be a dry run.
+    if: github.ref == 'refs/heads/master' || inputs.dry-run
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      marker: ${{ steps.plan.outputs.marker }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Decide what to build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: bash scripts/ci/nightly.sh plan
+
+  suite:
+    name: suite
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/test-suite.yml
+    with:
+      tests: full
+
+  packages:
+    name: packages
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      prerelease: ${{ needs.plan.outputs.marker }}
+
+  publish:
+    name: publish
+    needs: [plan, suite, packages]
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: bash scripts/ci/nightly.sh publish
+
+  report:
+    name: report
+    needs: [plan, suite, packages, publish]
+    if: ${{ always() && !inputs.dry-run && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: suite ${{ needs.suite.result }}, packages ${{ needs.packages.result }}, publish ${{ needs.publish.result }}
+        run: bash scripts/ci/nightly.sh report
