@@ -202,9 +202,12 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | FR-004 | `Rsl2_struct_arrays`: `a[i].b[j]` with `S a[3]`, `b[4]`, value `10i + j` | sum over all = 138; `a[0].b[5]` reads 0 and reports, it does not read `a[1].b[1]` |
 | FR-004, R6 | `Rsl2_wide_leaf`: 32 structs with a matrix member | element 31 reads back |
 | FR-005, FR-021, FR-023 | `Rsl2_Malformed_*` (one source per row of the diagnostics contract) | one record, text, file and line; no exit (`Compiler_NoExitCorpus`) |
-| FR-007, FR-008 | `Rsl2_array_declare`, `_push_pop`, `_resize`, `_reserve` | lengths 0, 2, 3; `pop` gives the last pushed; `reserve(100)` and 100 pushes give length 100 and the sum 4950 |
+| FR-007, FR-008 | `Rsl2_array_declare`, `_push_pop`, `_resize`, `_reserve` | lengths 0, 2, 3; `pop` gives the last pushed; `reserve(100)` and 100 pushes give length 100 and the sum 4950; `reserve(a, 0)` on a non-empty array leaves its length and capacity |
+| FR-007, FR-015 | `Rsl2_array_declare_computed`: `T a[n]` with `n` computed as 0.5, -1 and 4,097; `Rsl2_Malformed_length_constant`: `T a[0]`, `T a[-1]` | empty array each time, one "Bad length" and one "Limit" record per shader, no record for 0.5; the constant forms are compile errors |
 | FR-009, FR-011 | `Rsl2_array_formal`, `Rsl2_Malformed_resize_fixed` | the caller's length is 3 after `fill`; a fixed actual is an error naming the array and the call |
+| FR-011 (aliasing) | `Rsl2_array_alias`: one array passed to two formals of one call, one of which pushes to it | the other formal reads the new length and the pushed value, both formats |
 | FR-010 | `Rsl2_array_copy` (four fixed and resizable combinations) | every element equal; lengths follow; a run-time mismatch leaves the destination |
+| FR-010 | `Rsl2_array_compare`: `==` and `!=` on fixed and resizable arrays, equal, one element different, different lengths | 1 and 0 as expected; different lengths are not equal, both formats |
 | FR-012 | `Rsl2_RuntimeErrors`: index -1, -0.5, `length`, NaN, empty `pop`, under a false uniform `if` | reads 0, one record per kind at `-t:1` and `-t:4`, none under the false `if`; a run with the address sanitizer |
 | FR-013 | `Rsl2_Malformed_varying_*` (if, for, while, break, illuminance, gather, through a function) and the uniform twins | error at the call; the twins compile |
 | FR-014 | `nm-user-functions.sl`, `Compiler_Detection` | user function runs, RSL 1, unchanged bytes |

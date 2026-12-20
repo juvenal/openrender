@@ -38,7 +38,7 @@ The first two rows have the category `language`; the others have the category of
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |
 | Fixed arrays of different lengths | `cannot assign array "<a>" of length <n> to "<b>" of length <m>` |
-| Whole array in an operator, a comparison or `?:` | `a whole array cannot be used with "<op>": "<a>"` |
+| Whole array in an operator other than `=`, `==` and `!=`, or in `?:` | `a whole array cannot be used with "<op>": "<a>"` |
 | Resizable array to `spline`, a DSO operand or a message destination | `"<name>" does not take a resizable array: "<a>"` |
 | Layer-1 construct in a parameter's default | `<a struct, a resizable array, a whole-array assignment, "<builtin>"> cannot be used while the default of a shader parameter is computed` |
 | `extern` of another type | `extern "<s>" is not a struct "<S>" in the enclosing function` |
@@ -54,8 +54,8 @@ Warning at the RSL 1 level (M1; no byte changes): `assigning the array "<a>" cop
 |---|---|---|
 | Index | `<shader>: array index <i> is outside [0, <n>)` | read gives 0 or ""; write is dropped |
 | Empty `pop` | `<shader>: pop of an empty array` | 0 or "" |
-| Bad length | `<shader>: array length <n> is not valid` | array unchanged |
-| Limit | `<shader>: array length <n> is over the limit of 4096` | array unchanged |
+| Bad length | `<shader>: array length <n> is not valid` | array unchanged; a declaration `T a[n]`: empty array |
+| Limit | `<shader>: array length <n> is over the limit of 4096` | array unchanged; a declaration `T a[n]`: empty array |
 | Copy | `<shader>: cannot copy an array of length <n> to one of length <m>` | destination unchanged |
 
 Both backends report the first offending point in the batch's order. At several threads *which* index is printed may differ between runs; the

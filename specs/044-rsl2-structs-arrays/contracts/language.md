@@ -80,12 +80,13 @@ name are a member access. Everywhere else `.` is the dot product.
 
 ## 5. Resizable arrays
 
-1. `T a[];` is empty, each time the declaration is executed: in a loop body every iteration starts with an empty array. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform.
+1. `T a[];` is empty, each time the declaration is executed: in a loop body every iteration starts with an empty array. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform. An `n` that rounds down to 0 gives an empty array; a negative `n` or one over the maximum length is the run-time error "Bad length" or "Limit", once per shader, and gives an empty array. A constant `T a[0]` or `T a[-1]` stays a compile error. The initialisers `{0}` and `{a, b, ...}` that fill a whole declared array (3.3 draft, "What's New in RSL", 13.0) are not part of 044 (follow-up issue, to be filed).
 2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one (the 3.3 draft allows it; #409).
 3. The length is uniform and the same for every point, whatever the storage of the elements.
 4. The length changes only through `resize`, `push`, `pop` and whole-array assignment. Section 7 says where they are refused.
 5. A function formal `T v[]` takes a fixed or a resizable array of element type `T`. An `output T v[]` that the function resizes needs a
-   resizable actual, checked when the call is compiled. A formal `T v[3]` takes a fixed array.
+   resizable actual, checked when the call is compiled. A formal `T v[3]` takes a fixed array. Arrays are passed by reference: when one
+   array is the actual of two formals of one call and one of them resizes it, both formals see the change.
 6. An array of one storage passed to a formal of the other is copied (input formals only, uniform to varying).
 7. A resizable array of structs has one length for all members.
 8. `extern T a[];` in a nested function names an enclosing function's array, fixed or resizable, as a formal `T v[]` does.
@@ -97,7 +98,7 @@ name are a member access. Everywhere else `.` is the dot product.
 | `uniform float arraylength(T a[])` | The length; for a fixed array a constant |
 | `uniform float capacity(T a[])` | The elements the storage holds without growing; the length for a fixed array |
 | `void resize(output T a[]; uniform float n)` | Sets the length to `n` rounded down. A constant `n` that rounds below 0 is a compile error; a computed one is the run-time error "Bad length". New elements are unspecified. 0 reclaims the storage (capacity 0) |
-| `void reserve(output T a[]; uniform float n)` | Grows the capacity to at least `n`; the length stays. Never shrinks; `reserve(a, 0)` on an empty array reclaims |
+| `void reserve(output T a[]; uniform float n)` | Grows the capacity to at least `n`; the length stays. Never shrinks; `reserve(a, 0)` on an empty array reclaims; on a non-empty array it does nothing |
 | `void push(output T a[]; T v)` | Appends `v`. `v` is evaluated before the array changes, so `push(a, a[0])` is defined |
 | `T pop(output T a[])` | Returns the last element and shortens by one; the capacity stays |
 
@@ -106,8 +107,12 @@ name are a member access. Everywhere else `.` is the dot product.
 ## 6. Whole arrays
 
 `b = a` copies every element. Element types are equal. A resizable `b` takes the length of `a`; a fixed `b` needs the same length, checked at
-compile time when `a` is fixed and at run time when it is resizable. This is an extension of RISpec 3.2 section 11.6, which forbids it. A
-whole array is not accepted by any operator, by a comparison, or as an argument of a builtin other than the six above and, for fixed arrays,
+compile time when `a` is fixed and at run time when it is resizable. This is an extension of RISpec 3.2 section 11.6, which forbids it.
+
+`a == b` and `a != b` compare whole arrays, as the 3.3 draft allows (section 11). Element types are equal. Arrays of different lengths compare
+not equal; arrays of equal length are equal when every element is. At the RSL 1 level whole-array comparison keeps RISpec 3.2's rule.
+
+A whole array is not accepted by any other operator, by `?:`, or as an argument of a builtin other than the six above and, for fixed arrays,
 the builtins that take arrays today.
 
 ## 7. Varying regions
@@ -124,6 +129,6 @@ array counts as a length change. A loop counter that guards a `push` is declared
 ## 8. Refused, by name
 
 Class shaders, `public` and `private` members and methods, member functions and inheritance of structs (045); struct shader parameters and
-outputs; resizable members; member initialisers; struct initialiser lists; comparing structs or whole arrays; message passing into a resizable
+outputs; resizable members; member initialisers; struct initialiser lists; comparing structs; message passing into a resizable
 array; a resizable array given to a DSO operand or to `spline`; `c ? s : t` on structs or whole arrays; any layer-1 construct
 in a function called from a shader parameter's default (an ordinary fixed-array access there stays unchecked).

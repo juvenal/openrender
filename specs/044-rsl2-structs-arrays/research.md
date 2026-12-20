@@ -67,7 +67,7 @@ after `shade()` on the condition that nothing allocates there (`shade/api/evalua
   three declaration forms; `resize`, `reserve`, `push`, `pop`, `arraylength`, `capacity` and their signatures; new elements uninitialised; the
   capacity reclaimed only at length 0; a formal of unspecified length takes either kind of array; a fixed-length actual is an error for a
   function that resizes; an index is rounded **down** and checked at run time. They allow whole-array comparison, which the maintainer
-  refused for layer 1 (Q4).
+  first refused for layer 1 (Q4) and then allowed in RSL 2.0 code (2026-12-20).
 - **Unverified against Pixar** (the 3.3 draft pages define no RSL struct): every struct rule of this plan (definition syntax, storage qualifiers of struct variables, copy semantics,
   arguments and returns), and what Pixar does with `push` under varying control flow.
 
@@ -273,8 +273,9 @@ Per thread and per array, and up to twice that after growth by doubling. Phase 1
 
 - RSL 2.0 level: `b = a` copies every element. Both fixed: the lengths are compared at compile time. Destination resizable: it takes the
   source's length. Destination fixed, source resizable: checked at run time (R9). Element types must be equal; a uniform source may go to a
-  varying destination, not the reverse. The statement counts as a layer-1 use and stamps the object. `a == b`, `a + b` and every other
-  operator on a whole array are refused, naming the construct.
+  varying destination, not the reverse. The statement counts as a layer-1 use and stamps the object. `a == b` and `a != b` compare whole arrays
+  (maintainer, 2026-12-20): arrays of different lengths compare not equal, equal lengths compare element by element. `a + b` and every
+  other operator on a whole array are refused, naming the construct.
 - RSL 1 level (`auto` with no RSL 2.0 construct in the source): today's code, byte for byte, copying element 0. M1 (accepted) adds
   a warning, "whole-array assignment copies only the first element in RSL 1; use -std=rsl2 or copy each element".
 
