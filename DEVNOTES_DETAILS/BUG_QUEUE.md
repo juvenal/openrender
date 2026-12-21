@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-20, master `d75b9056`.
+Updated 2026-12-21, master `c1ddf059`.
 
 ## How the order is set
 
@@ -25,23 +25,33 @@ Updated 2026-12-20, master `d75b9056`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#167](https://github.com/juvenal/openrender/issues/167) | The shader cache is keyed by name only: the first format loaded for a name serves every later request. | A known limitation, pinned by `ShaderFormat_Precedence`. It waited for spec 034, which has merged. |
-| 2 | [#279](https://github.com/juvenal/openrender/issues/279) | Cell shading traces from hidden and back-facing grid vertices, down to the ray-depth limit. | Cost (wasted rays), not wrong output. Late on purpose: the fix changes images. |
-| 3 | [#107](https://github.com/juvenal/openrender/issues/107) | The `time` variable is `shutterOpen + fraction / shutterTime` instead of `* shutterTime`. | Wrong for a shutter that is not one unit long. Late with #279: the fix changes images. |
-| 4 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
-| 5 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
-| 6 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
-| 7 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 1 | [#403](https://github.com/juvenal/openrender/issues/403) | The compiler's passes do not know which arguments `fresnel()` and `debug()` read and write, so an assignment can be dropped or a stale value reused. | Wrong output: a dropped assignment or a stale value. **Next.** |
+| 2 | [#167](https://github.com/juvenal/openrender/issues/167) | The shader cache is keyed by name only: the first format loaded for a name serves every later request. | A known limitation, pinned by `ShaderFormat_Precedence`. It waited for spec 034, which has merged. |
+| 3 | [#279](https://github.com/juvenal/openrender/issues/279) | Cell shading traces from hidden and back-facing grid vertices, down to the ray-depth limit. | Cost (wasted rays), not wrong output. Late on purpose: the fix changes images. |
+| 4 | [#107](https://github.com/juvenal/openrender/issues/107) | The `time` variable is `shutterOpen + fraction / shutterTime` instead of `* shutterTime`. | Wrong for a shutter that is not one unit long. Late with #279: the fix changes images. |
+| 5 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
+| 6 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
+| 7 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
+| 8 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
-to #370 added on 2026-12-17, gives positions 1 to 3 here (#294 and #157, its first two, are fixed). #367, #146, #330
-and #329 (positions 4 to 7) were added on 2026-12-17, with #365, which is fixed. Every change
+to #370 added on 2026-12-17, gives #167, #279 and #107 (#294 and #157, its first two, are fixed). #367, #146, #330
+and #329 were added on 2026-12-17, with #365, which is fixed. Every change
 was the maintainer's.
+
+Held until spec 044 ([#83](https://github.com/juvenal/openrender/issues/83)) merges: they overlap 044's front-end edits, so
+they are ordered after it merges:
+
+- [#405](https://github.com/juvenal/openrender/issues/405)
+- [#406](https://github.com/juvenal/openrender/issues/406)
+- [#407](https://github.com/juvenal/openrender/issues/407)
+- [#408](https://github.com/juvenal/openrender/issues/408)
+- [#409](https://github.com/juvenal/openrender/issues/409)
+
+#279 and #367 overlap spec 063 (the hider frame value): order them against it.
 
 Not yet placed; the maintainer decides where they go:
 
-- [#373](https://github.com/juvenal/openrender/issues/373): the RIB lexer
-  echoes unmatched text to stdout.
 - [#378](https://github.com/juvenal/openrender/issues/378): `ReadArchive` in
   the RIB lexer copies the file name into a 256-byte buffer with no length
   check (memory safety).
@@ -67,5 +77,6 @@ Not yet placed; the maintainer decides where they go:
 - [#383](https://github.com/juvenal/openrender/issues/383), merged as `b07e567b`.
 - [#166](https://github.com/juvenal/openrender/issues/166), merged as `31fc261e`; the default `PixelFilter` is now `gaussian 2 2`.
 - [#294](https://github.com/juvenal/openrender/issues/294), merged as `2d5eb09d`.
-- [#157](https://github.com/juvenal/openrender/issues/157), fixed by the change that removes it from this queue.
+- [#157](https://github.com/juvenal/openrender/issues/157), merged as `c1ddf059` (PR #404).
 - [#365](https://github.com/juvenal/openrender/issues/365), fixed by the change that removes it from this queue.
+- [#373](https://github.com/juvenal/openrender/issues/373), fixed by the change that removes it from this queue, which raises the version marker to `1.0.0-dev.4`.

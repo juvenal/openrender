@@ -34,6 +34,7 @@ static inline void ribCountLines(const char *text,int &lineno) {
 %option never-interactive
 %option noyywrap
 %option nounput noinput 
+%option nodefault
 %%
 Declare												return RIB_DECLARE;
 FrameBegin											return RIB_FRAME_BEGIN;
@@ -233,7 +234,7 @@ version												return RIB_VERSION;
 [+-]?([0-9]+|([0-9]*(\.[0-9]+)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 [+-]?([0-9]+|([0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?)	{	/*sscanf(ribtext,"%f",&yylval->real);*/ yylval->real = (float) atof(ribtext); return RIB_FLOAT; }
 
-[\t ]												;
+[\t\r ]												;
 #\!.*												{	yylval->string	=	rstrdup(ribtext+2,globalArena);	return RIB_STRUCTURE_COMMENT;	}
 #.*													;
 \n													{	ribLineno++; }
@@ -277,5 +278,7 @@ version												return RIB_VERSION;
 															ribStack	=	nextFile;
 														}
 													}
+.													{	// GitHub #373: no other rule matches this character; flex's default rule would echo it to stdout, so the parser gets it as a bad token
+														return RIB_UNKNOWN_CHARACTER;
+													}
 %%
-

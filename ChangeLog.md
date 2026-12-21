@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- (2026-12-21) The RIB lexer no longer copies text it has no rule for to stdout (GitHub #373): an unknown request such as `FooBar` printed on stdout beside the parse error, and a stray character outside a string or a comment (`@`, `^`, `~`, `{`, `}`, `|`) was printed on stdout and dropped with exit status 0. Such a character is now a RIB syntax error, reported on stderr, and `orender` exits 255, as for any other syntax error; nothing reaches stdout. A carriage return is white space, so a file with CRLF line endings reads as before. The version marker is `1.0.0-dev.4`.
 - (2026-12-17) The raytrace hider no longer gives a pixel beyond the pixel filter's support a share of a sample (GitHub #383), so edges of raytrace images change slightly; the raytrace references of `Visual_photon-parity`, `Visual_photon-solar0-alone` and the texture-tile scenes were re-captured.
 - (2026-12-17) A RIB syntax error is now reported as an error, on stderr, and `orender` exits 255 (GitHub #369): the message went to stdout as a warning and the exit status was 0. The frame is still rendered, as RISpec 3.2 Appendix C.2.2 has it for the default "print" handler. The version marker is `1.0.0-dev.2`.
 - (2026-11-21) A light statement that failed (a missing shader, a wrong-type shader, `"null"`) left a pending instance key, so the random draws of the next light depended on whether the failed statement was present; every exit now clears it.
