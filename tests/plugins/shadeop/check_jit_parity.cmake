@@ -2,7 +2,7 @@
 #   cmake -DCASE=<name> -DKIND=pixels|void|perthread|missing -DSHADER=<name> -DSOURCE=<shader.sl>
 #         -DINCLUDE_DIRS=<dirs of the operand modules, ';' separated> -DOSHADER=<oshader> -DORENDER=<orender>
 #         -DTOOL=<plugin_abi_pixel_compare> -DWORKROOT=<dir> -DCOMMON=<dir> -DTAG=<fixture tag>
-#         -DRIB_RSLO=<rib> -DRIB_SLO=<rib> -DOUTPUT=<display file name> -P this
+#         -DRIB_RSLO=<rib> -DRIB_SLO=<rib> -DOUTPUT=<display file name> -DTHREADS=<n> -DMIN_INITS=<n> -P this
 #
 # One shader, compiled to .rslo and to .slo (oshader --jit) in this run, rendered by the interpreter and by the
 # JIT in the same run, with the same scene (render_format.rib.in), and compared. The compiles happen here, at
@@ -12,11 +12,13 @@
 #   pixels     the two images have zero differing samples (the scene is deterministic)
 #   void       pixels, and the operand's records (the call log lines "<tag>:record <value>") are the same
 #              multiset in both renders
-#   perthread  pixels, and the .slo render makes as many threadInit calls with distinct data pointers and
-#              as many threadCleanup calls as the .rslo render reports (8 threads: 8 and 8)
+#   perthread  pixels, and in each render every thread that shaded made its own data once (a distinct
+#              index below THREADS and a distinct pointer), every exec used one of those pointers, each
+#              pointer was cleaned up once, and at least MIN_INITS threads made data (-DTHREADS, -DMIN_INITS)
 #   missing    the .slo render of a shader whose operand module is no longer in the search path: the load of
 #              the .slo warns that the operand was not found, getShader falls back to the .rslo, whose load
 #              prints the interpreter's message; nothing crashes (decision Q2)
+cmake_minimum_required(VERSION 3.19) # IN_LIST and the other policies under cmake -P
 include(${COMMON}/render.cmake)
 set(_or_failures 0)
 
@@ -128,32 +130,65 @@ if(KIND STREQUAL "void")
 endif()
 
 # --- per-thread data ---
+# threadInit runs lazily, on a thread's first call to the operand (shadeop 1.1.0, shadeop.h): a thread that
+# shades nothing makes no data, and the .rslo and .slo renders are scheduled independently. So each render is
+# checked on its own (GitHub #418): every threadInit has its own thread index in [0, THREADS) and its own
+# pointer, every exec receives one of those pointers, every pointer is cleaned up exactly once, and at least
+# MIN_INITS threads made data.
 if(KIND STREQUAL "perthread")
     foreach(_tag rslo slo)
-        set(_data_${_tag} "")
+        set(_idx "")
+        set(_data "")
+        set(_exec "")
+        set(_clean "")
         foreach(_line IN LISTS _lines_${_tag})
             if(_line MATCHES "^[0-9]+ ${TAG}:threadInit idx=([0-9]+) data=([0-9a-f]+) ")
-                list(APPEND _data_${_tag} "${CMAKE_MATCH_2}")
+                list(APPEND _idx "${CMAKE_MATCH_1}")
+                list(APPEND _data "${CMAKE_MATCH_2}")
+            elseif(_line MATCHES "^[0-9]+ ${TAG}:exec data=([0-9a-f]+)")
+                list(APPEND _exec "${CMAKE_MATCH_1}")
+            elseif(_line MATCHES "^[0-9]+ ${TAG}:threadCleanup data=([0-9a-f]+) ")
+                list(APPEND _clean "${CMAKE_MATCH_1}")
             endif()
         endforeach()
-        list(LENGTH _data_${_tag} _inits_${_tag})
-        set(_distinct_${_tag} ${_data_${_tag}})
-        list(REMOVE_DUPLICATES _distinct_${_tag})
-        list(LENGTH _distinct_${_tag} _distinct_n_${_tag})
-        or_log_count(_cleanups_${_tag} "${TAG}:threadCleanup" ${_lines_${_tag}})
+        list(LENGTH _data _inits)
+        set(_u ${_idx})
+        list(REMOVE_DUPLICATES _u)
+        list(LENGTH _u _distinct_idx)
+        set(_u ${_data})
+        list(REMOVE_DUPLICATES _u)
+        list(LENGTH _u _distinct_data)
+        if(_inits LESS MIN_INITS)
+            or_fail("${CASE} (${_tag}): ${_inits} threadInit call(s), expected at least ${MIN_INITS}")
+        endif()
+        if(NOT _distinct_idx EQUAL _inits)
+            or_fail("${CASE} (${_tag}): threadInit ran more than once for a thread index: ${_idx}")
+        endif()
+        foreach(_i IN LISTS _idx)
+            if(_i GREATER_EQUAL THREADS)
+                or_fail("${CASE} (${_tag}): threadInit for thread index ${_i}, outside [0, ${THREADS})")
+            endif()
+        endforeach()
+        if(NOT _distinct_data EQUAL _inits)
+            or_fail("${CASE} (${_tag}): ${_inits} threadInit calls returned ${_distinct_data} distinct pointers")
+        endif()
+        list(LENGTH _exec _execs)
+        if(_execs EQUAL 0)
+            or_fail("${CASE} (${_tag}): the operand was never executed")
+        endif()
+        list(REMOVE_DUPLICATES _exec)
+        foreach(_e IN LISTS _exec)
+            if(NOT _e IN_LIST _data)
+                or_fail("${CASE} (${_tag}): an exec received data=${_e}, which no threadInit returned")
+            endif()
+        endforeach()
+        list(SORT _data)
+        list(SORT _clean)
+        if(NOT "${_clean}" STREQUAL "${_data}")
+            or_fail("${CASE} (${_tag}): threadCleanup pointers (${_clean}) do not match the threadInit pointers (${_data})")
+        endif()
+        message(STATUS "${CASE} (${_tag}): ${_inits} thread(s) made data, indices ${_idx}")
     endforeach()
-    if(_inits_rslo EQUAL 0)
-        or_fail("${CASE}: the .rslo render made no threadInit call")
-    endif()
-    if(NOT _distinct_n_slo EQUAL _distinct_n_rslo OR NOT _inits_slo EQUAL _inits_rslo)
-        or_fail("${CASE}: threadInit under .slo: ${_inits_slo} calls, ${_distinct_n_slo} distinct pointers; under .rslo: ${_inits_rslo} calls, ${_distinct_n_rslo} distinct pointers")
-    endif()
-    if(NOT _cleanups_slo EQUAL _cleanups_rslo OR NOT _cleanups_slo EQUAL _inits_slo)
-        or_fail("${CASE}: threadCleanup under .slo: ${_cleanups_slo}; under .rslo: ${_cleanups_rslo}; threadInit under .slo: ${_inits_slo}")
-    endif()
-    if(NOT _distinct_n_slo EQUAL 8)
-        or_fail("${CASE}: expected 8 distinct per-thread data pointers under .slo, saw ${_distinct_n_slo}")
-    endif()
 endif()
 
 if(_or_failures GREATER 0)
