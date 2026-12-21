@@ -11,6 +11,7 @@ First operand first; "arr" is a header slot.
 |---|---|---|
 | `rareset` | arr, n | Declaration point: length 0, items per element `n` (more than 1 for a member array); the block is kept |
 | `raresize` | arr, len | Length becomes `floor(len)`; new elements zero; 0 also sets capacity 0 |
+| `raresizedef{f,v,m,s}` | arr, len, def | As `raresize`, but each new element takes the uniform value `def` (`items` values: a member array's default list) at every lane. Written for each leaf of a resizable array of structs, with the leaf's default, in place of `raresize`, and for `S a[n]` after `rareset`. One body with `raresize`, shared by the interpreter and the JIT: the fill is the last step of the same function |
 | `rareserve` | arr, len | Capacity at least `floor(len)` |
 | `ralength`, `racapacity` | dest, arr | Uniform result, in elements |
 | `rapush{f,v,m,s}` | arr, src | Appends one element (`src` holds `n` items) |
@@ -37,6 +38,9 @@ compiler emits one existing comparison per leaf and joins the results with the e
 | `matrix` | `meql` |
 | `string` | `seql` |
 | fixed-length array member | `acmp{f,v,m,s}` |
+
+Two whole arrays of structs (`a == b`, maintainer 2026-12-21) compare one leaf array at a time with the whole-array opcode, `acmp` when both
+are fixed and `racmp` when one is resizable, joined with `and`. Different lengths give 0 from the first comparison, as they do for one array.
 
 `!=` is the `not` of the joined result. Each of these runs per point when one operand is varying and once when both are uniform, so the
 result is varying exactly when some member is varying, and the two backends agree because both already run these opcodes. A struct of one

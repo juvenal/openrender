@@ -405,6 +405,11 @@ variable.
 **What it costs.** One move per leaf at each declaration. A struct of K leaves in a function inlined N times adds K x N moves before DCE;
 timed with the inlining case of R4 **[run]**.
 
+**Resizable arrays of structs** (maintainer, 2026-12-21). The elements `resize` adds, and those of `S a[n]` with a computed `n`, start at the
+defaults. Each leaf's length change is written as `raresizedef` with the leaf's default as a uniform operand, in place of `raresize`
+(runtime-ops); the fill runs inside the same function, so the backends agree and no loop is emitted. `push` appends the value it is given.
+Elements of basic types stay at zero.
+
 **Not done.** A struct constant in the object (Pixar's reason for its nested-default limitation): 044 has no struct in the object at all.
 
 ### R22. Scope, repeats and recursion
@@ -414,10 +419,10 @@ definition is entered in the current scope; a repeat in the same scope is compar
 default values) and ignored when equal, an error naming both places otherwise. A struct name is checked against the functions defined so
 far, and a function name against the visible structs.
 
-A struct must be defined before it is used, and its own name is visible inside its body from the opening brace, so the only cycle that can be
-written is a struct that names itself (`struct A { A a; }`, or `A a[2]`). That case gets the record naming the chain of decision S12, not
-"not a type". A chain through another struct would need a struct used before its definition, which is the "not a type" error; the chain
-check walks the members anyway, so a later relaxation of define-before-use keeps it correct.
+A struct must be defined before it is used (kept by the maintainer, 2026-12-21), and its own name is visible inside its body from the
+opening brace, so the only cycle that can be written is a struct that names itself (`struct A { A a; }`, or `A a[n]`), which is all decision
+S12 covers. That case gets the record naming the chain, not "not a type". A struct name is checked against builtins as well as user
+functions, the six array builtins included.
 
 ## Overlap with other work
 

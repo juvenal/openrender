@@ -37,7 +37,7 @@ struct-variable   : 'extern'? STRUCT-NAME declarator (',' declarator)* ';'      
 struct-formal     : 'output'? STRUCT-NAME formal (',' formal)*                  function parameter; no storage word
 declarator        : NAME | NAME '=' struct-value
                   | NAME '[' length? ']' ( '=' '{' constructor (',' constructor)* '}' )?
-struct-function   : STRUCT-NAME NAME '(' formals? ')' block
+struct-function   : STRUCT-NAME NAME '(' formals? ')' block                     no storage word before STRUCT-NAME
 
 constructor       : STRUCT-NAME '(' ( STRING-CONSTANT ',' expr ( ',' STRING-CONSTANT ',' expr )* )? ')'
 
@@ -60,10 +60,11 @@ may mix fixed and resizable arrays. A storage word before a struct variable or f
    body, with the scope of a variable declared there. Definitions inside a class wait for spec 045. It has at least one member. Member names
    are distinct and are not type keywords. An identical repeated definition in the same scope (the same members in the same order, with the
    same types, storage, lengths and defaults) is ignored; a different one is an error. An inner definition hides an outer one.
-2. Members are basic types, fixed-length arrays of them, earlier structs, and fixed-length arrays of earlier structs. A struct that contains
-   itself, directly or through other structs, is an error naming the chain (S12).
+2. Members are basic types, fixed-length arrays of them, earlier structs, and fixed-length arrays of earlier structs. A struct that names
+   itself as a member or a member array (`struct A { A a; }`, `A a[n]`) is an error naming the chain (S12), not "not a type". Since a struct
+   is defined before it is used, no longer chain can be written.
 3. Storage: a member is uniform unless declared `varying` (`uniform` may be written). A struct has no storage of its own: `uniform S s;`,
-   `varying S s;` and the same words on a struct formal are errors (S2). A `string` member follows the rule of a `string` variable.
+   `varying S s;` and the same words on a struct formal or a struct return type (`uniform S f()`) are errors (S2). A `string` member follows the rule of a `string` variable.
 4. Defaults (S3): every member of a basic type, or array of one, has a constant default. A member of a struct type takes the defaults of its
    own definition; giving it one is an error, as Pixar states. Every struct variable starts at its defaults each time its declaration is
    executed: in a loop body, every iteration. A function's struct return value starts at its defaults too.
@@ -72,8 +73,8 @@ may mix fixed and resizable arrays. A storage word before a struct variable or f
    name given twice or a name that is not a constant is an error. A member of a struct type is given a struct value of its type, an array
    member an array of its length.
 6. Arrays of structs (S5): `S a[N];` starts at the defaults. `S a[N] = { S(...), ... };` takes a list of constructor calls of the array's
-   type: one element fills the whole array; otherwise there are exactly `N`. A struct variable that is not an array takes no list.
-7. Names (S4, S8): a struct name may not also name a function, user or builtin, in either order. It may name a variable: in a scope where a
+   type: one element fills the whole array; otherwise there are exactly `N`. `S a[] = { S(...) };` has length 1. A struct variable that is not an array takes no list.
+7. Names (S4, S8): a struct name may not also name a function, user or builtin (the six array builtins included), in either order. It may name a variable: in a scope where a
    variable of that name is declared, the name means the variable, and the type and its constructor are not usable there until the scope
    ends.
 8. `s->m` is a value and an assignment target, with the member's type and storage, at any depth (section 4). `s = t` copies every member;
@@ -119,7 +120,8 @@ index: it binds tighter than every infix operator, and `-s->x` is `-(s->x)`.
    resizable actual, checked when the call is compiled. A formal `T v[3]` takes a fixed array. Arrays are passed by reference: when one
    array is the actual of two formals of one call and one of them resizes it, both formals see the change.
 6. An array of one storage passed to a formal of the other is copied (input formals only, uniform to varying).
-7. A resizable array of structs has one length for all members.
+7. A resizable array of structs has one length for all members. Elements it gains by `resize`, and the elements of `S a[n]`, start at the
+   struct's defaults; `push` appends the value it is given. Elements of a basic type start at zero, or "" (maintainer, 2026-12-21).
 8. `extern T a[];` in a nested function names an enclosing function's array, fixed or resizable, as a formal `T v[]` does.
 
 ### Builtins
@@ -144,8 +146,9 @@ compile time when `a` is fixed and at run time when it is resizable. This is an 
 not equal; arrays of equal length are equal when every element is. At the RSL 1 level a whole-array comparison keeps today's bytes and the compiler warns, as for `b = a` (M1, #405). At the RSL 2.0 level every whole-array
 comparison runs as one instruction: `acmp` for two fixed arrays, `racmp` when either is resizable, one body for both ([runtime-ops.md](runtime-ops.md)).
 
-Whether `==` and `!=` take two whole arrays of structs (FR-010 and S6 together would allow it, member by member) is open: a question to
-the maintainer, recorded in the spec's 2026-12-21 session. Until it is answered it is refused with the "whole array" record.
+`==` and `!=` also take two whole arrays of structs of one type (maintainer, 2026-12-21): different lengths compare not equal; equal
+lengths compare element by element, each element member by member (section 3.9). The compiler emits one array comparison per leaf
+([runtime-ops.md](runtime-ops.md)).
 
 A whole array is not accepted by any other operator, by `?:`, or as an argument of a builtin other than the six above and, for fixed arrays,
 the builtins that take arrays today.

@@ -25,11 +25,11 @@ The first five rows have the category `language`; the others have the category o
 | Struct definition in a class | refused with the class shader (section 1) |
 | Struct defined twice in one scope, differently | `struct "<S>" is already defined differently at <file>(<line>)` (an identical repeat is ignored, no record) |
 | Use before definition | `"<S>" is not a type; a struct must be defined before it is used` |
-| Struct containing itself | `struct "<S>" contains itself: <S>-><m> (<T>)-><n> (<S>)` (the chain of members) |
+| Struct naming itself as a member or member array | `struct "<S>" contains itself: <S>-><m> (<S>)` (the chain of members) |
 | No member | `struct "<S>" has no member` |
 | Repeated member | `struct "<S>" has two members named "<m>"` |
-| Struct name taken by a function, or a function name taken by a struct | `"<S>" is already the name of a <function, struct>` |
-| `uniform` or `varying` on a struct variable or formal | `a struct variable has no storage of its own: "<s>" (declare the members "varying")` |
+| Struct name taken by a function (a user function or a builtin), or a function name taken by a struct | `"<S>" is already the name of a <function, struct>` |
+| `uniform` or `varying` on a struct variable, formal or return type | `a struct variable has no storage of its own: "<s>" (declare the members "varying")` |
 | Member with no default | `struct member "<m>" needs a default value` |
 | Default that is not constant | `the default of struct member "<m>" must be a constant` |
 | Default given to a member of a struct type | `struct member "<m>" takes its default from struct "<T>"` |

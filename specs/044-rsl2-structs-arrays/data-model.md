@@ -48,7 +48,7 @@ member of another struct value (`->`), a call, a constructor call (a temporary f
 | `length` | int | In elements, 0 to the limit |
 | `capacity` | int | As the shader sees it; 0 after `resize(a, 0)` |
 | `allocated` | int | Elements the block holds; `capacity <= allocated` |
-| `items` | int | Items per element (a member array's length), 1 otherwise |
+| `items` | int | Items per element (a member array's length), 1 otherwise. A leaf of a struct array is grown with `raresizedef`, which writes the leaf's default into each new element |
 | `lanes` | int | Points the block was made for; 1 for uniform elements |
 
 Address of item `k` of element `i` at point `p`: `data + ((i*items + k) * lanes + p) * components`.

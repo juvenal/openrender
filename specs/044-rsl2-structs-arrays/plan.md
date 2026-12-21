@@ -20,7 +20,8 @@ Compile and run `struct` and resizable arrays in both formats, and change no byt
 - **The language level decides the tokens.** At the RSL 1 level the lexer and the parser do exactly what they do today. At the RSL 2.0 level
   `struct` is a keyword and `->` a token; a member is selected with `->` and `.` stays the dot product (decision S1, R5). The compile lock stays.
 - **Struct values are built in the front end too.** Defaults, constructor calls and struct array lists become ordinary moves into the leaves;
-  struct `==` and `!=` become one existing comparison per leaf, joined with `and` (R20, R21). No new opcode.
+  struct `==` and `!=` become one existing comparison per leaf, joined with `and` (R20, R21). No new opcode for fixed structs; a resizable
+  array of structs takes one, `raresizedef`, so the elements `resize` adds start at the defaults (maintainer, 2026-12-21).
 - **The front end is reworked in seven areas of twenty, not rewritten.** The review table below gives the need for each.
 - **Formats** `.rslo` 2.1.0 and `.slo` 2.3.0, recorded only by an object with a layer-1 construct, with a language stamp; compiler API 1.1.0.
 
@@ -180,12 +181,12 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 | 3 | Formats, stamp, detection, API 1.1.0 | Minor steps, `#!language`, the metadata node, both `.rslo` parsers, `libRSLShade`'s check, detection that continues, the new refusal texts; the new API field exists and reads 0. Loaders tested with hand-written 2.1 and 2.3 objects | as today; new wording |
 | 4 | Fixed arrays at the RSL 2.0 level, `.rslo` | `arrayOps` with the stateless opcodes (`chk*`, `acopy`, the comparison `acmp`), run-time errors, whole-array assignment and comparison, `arraylength` and `capacity` of a fixed array; the JIT refuses these opcodes with a record | `-std=rsl2` on RSL 1 source |
 | 5 | The same, `.slo` | JIT dispatch (`acmp` included), parity | the same, both formats |
-| 6 | Structs, both formats | Definition anywhere a function may be, scoping, identical repeats and conflicts, the recursion check (S7, S12); members uniform unless `varying` and the storage-word error (S2); constant defaults and default initialisation (S3); the constructor call (S4); member access with `->` at any depth (S1); assignment; struct `==` and `!=` through the existing leaf comparisons and `and` (S6, R20); fixed-array members; `extern`; `struct.sl` and `include-struct.sl` rewritten with defaults and flipped | structs |
+| 6 | Structs, both formats | Definition anywhere a function may be, scoping, identical repeats and conflicts, the recursion check (S7, S12); members uniform unless `varying` and the storage-word error (S2); constant defaults and default initialisation (S3); the constructor call (S4); member access with `->` at any depth (S1); assignment; struct `==` and `!=` through the existing leaf comparisons and `and` (S6, R20); fixed-array members; `extern`; `struct.sl` and `rsl2_header.h` (of `include-struct.sl`) rewritten with member defaults, approved by the maintainer on 2026-12-21 (FR-025), and flipped | structs |
 | 7 | Structs in functions, both formats | Formals, `output`, returns (starting at the defaults), constructor calls as arguments and returns, copy-back for members and elements, the void and message builtins of FR-018, the DSO-prototype refusal (S10) | and in functions |
 | 8 | Arrays of structs, both formats | Element and member access at any depth (`a[i]->m[j]`), the combined index, defaults of every element, the constructor list with its one-element fill (S5), element copies and `==` on elements, as actuals | and arrays of structs |
 | 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes (the copies and the comparison `racmp` among them), the three declarations, six builtins, limit, formals; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
 | 10 | Resizable arrays, `.slo` | JIT dispatch, parity; the capability bits (`rsl2Layers` bit 0 and RSL2 in `compilableLanguages`) are set | all of layer 1 |
-| 11 | Combinations | Resizable arrays of structs with member arrays, aliasing, inlined functions in loops, the pass tests, the malformed corpus | the same |
+| 11 | Combinations | Resizable arrays of structs with member arrays, `raresizedef` in both formats (the elements `resize` adds and those of `S a[n]` start at the defaults), `==` and `!=` on two whole arrays of structs, aliasing, inlined functions in loops, the pass tests, the malformed corpus | the same |
 | 12 | Consumers | `libRSLShade`, `orender` scenes on three hiders, light, volume, imager and pattern-node shaders with arrays, `sloinfo`, sweep entries, network render | the same |
 | 13 | Documents and validation | `COMPILER_LIBRARY.md` (with line 89), gotcha 51, a new gotcha, `NEWS.md`, the guide section, the document check; the benchmark; then converge with the sweep, oracle and nightly tests on both platforms | the same |
 
@@ -202,17 +203,20 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | Requirement | Test | Expected value or result |
 |---|---|---|
 | FR-001, FR-006 | `Rsl2_struct_members`: one member of each basic type, unqualified (uniform) and `varying` | 0.25 + 0.5 read back per channel; a varying `if` on `u` changes the varying member for `u > 0.5` only; the uniform members keep their values |
-| FR-006 | `Rsl2_Malformed_struct_storage`: `uniform S s;`, `varying S s;`, a `varying S` formal; a varying value into an unqualified member | one record each |
+| FR-006 | `Rsl2_Malformed_struct_storage`: `uniform S s;`, `varying S s;`, a `varying S` formal, a `uniform S f()` return type; a varying value into an unqualified member | one record each |
 | FR-032 | `Rsl2_struct_defaults`: read every member of an unwritten local, a nested member, a member array, a struct declared in a loop body after the previous iteration wrote it, a returned struct the function never wrote | each reads its default (0.25, 0.5, `{1, 2, 3}`, ...), in every iteration |
 | FR-032 | `Rsl2_Malformed_default_*`: no default, a variable as default, a function call as default, a default on a nested struct member, an array default of the wrong length | one record each |
 | FR-033 | `Rsl2_struct_constructor`: pairs in two orders, none, a nested struct value, a varying value into a varying member, as argument and as return | the named members take the values, the rest the defaults; both orders give the same value |
 | FR-033 | `Rsl2_Malformed_ctor_*`: unknown name, a name twice, a name in a variable, an odd number of arguments, a varying value into a uniform member | one record each |
-| FR-032 (S5) | `Rsl2_struct_array_init`: `S a[3]` from defaults, from three constructor calls, from one call | every element as expected; one call fills all three |
+| FR-032 (S5) | `Rsl2_struct_array_init`: `S a[3]` from defaults, from three constructor calls, from one call; `S a[] = {S("x", 2)}` | every element as expected; one call fills all three; the last has length 1 and `a[0]->x` is 2 |
+| FR-032 (resizable) | `Rsl2_struct_resize_defaults`: a resizable `S a[]` with a member array and a varying member, `resize(a, 3)` after one `push`, then `resize(a, 1)` and `resize(a, 4)`; `S b[n]` with a computed `n` of 2; a resizable `float f[]` grown by `resize` beside it | the pushed element keeps its values; every element `resize` adds, and every element of `b`, holds the defaults at every point, again after the shrink and regrowth; `f`'s new elements are 0; both formats agree |
+| FR-034 (arrays) | `Rsl2_struct_array_compare`: two fixed `S a[3]`, a fixed and a resizable, equal, one member of one element different, a varying member different for `u > 0.5` only, different lengths | 1 and 0 per point as expected; different lengths are not equal; `==` and `!=` agree in both formats |
+| FR-035 (builtins) | `Rsl2_Malformed_scope_builtin`: `struct noise {...}`, `struct push {...}` | one record each |
 | FR-034 | `Rsl2_struct_compare`: equal, one member different, a member array different, a varying member different for `u > 0.5` only, all-uniform members | 1 and 0 per point; with uniform members the result is uniform (checked through a uniform destination); `!=` is the negation |
 | FR-034 | `Rsl2_Malformed_compare_*`: two struct types, `s + t`, `c ? s : t` | one record each |
 | FR-035 | `Rsl2_struct_scope`: a struct in a function body, an identical repeat, an inner definition that hides an outer one, a variable named like the struct | compiles; the inner one is used inside |
 | FR-035 | `Rsl2_Malformed_scope_*`: a different repeat in one scope, a function named like a struct (both orders), the struct used outside its function | one record each, the first naming both places |
-| FR-036 | `Rsl2_Malformed_recursive`: `struct A { A a; }` and `struct A { A a[2]; }` (a chain through another struct cannot be written while a struct must be defined before use: R22) | one record naming the chain, not the "not a type" record |
+| FR-036 | `Rsl2_Malformed_recursive`: `struct A { A a; }` and `struct A { A a[2]; }` (the only forms S12 covers; define-before-use stays, maintainer 2026-12-21) | one record naming the chain, not the "not a type" record |
 | FR-037 | `Rsl2_Malformed_dso_struct`: a fixture shadeop whose prototype names a struct type, and a whole struct passed to a DSO operand | one record each; a basic member passed to the same operand compiles |
 | FR-001 (include) | `Compiler_Detection`, `Rsl2_IncludeStruct` | an error in the header is at the header's line |
 | FR-002 | `Rsl2_struct_assign`, `Rsl2_struct_nested` (`a->b->c` read, written and passed as `output`) | copy keeps 0.25 after the source becomes 0.75 |
@@ -254,7 +258,7 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 **Mutation evidence** (each must turn a named test red): return true from the varying-region check; drop the bounds check from `raload`; skip the
 zeroing of new elements; use the index itself in place of `chkindex`; remove `rapop` from `irOperandOutputs()`; stamp every object; leave the
 copy-back out; read the leaf of element `i + 1`; skip the default initialisation of a struct local; compare only the first leaf in struct
-`==`; give struct `==` a uniform result when a member is varying; let a constructor ignore its second pair; accept a different repeated
+`==`; skip the default fill of `raresizedef`; give struct `==` a uniform result when a member is varying; let a constructor ignore its second pair; accept a different repeated
 definition.
 
 ## Risks
