@@ -54,8 +54,8 @@ A network server's single thread is covered by the `-P:2` renders (research M-3)
 
 | Test | Proves | Red evidence |
 |---|---|---|
-| `HiderFrame_MovedNames` | no file of `src/ri/hiders/`, comments included, names `CRenderer::` with any of the 45 moved names; an empty directory is an error | run on the starting tree: 425 code references and 7 comments |
-| `HiderFrame_MovedNames_Fixture` | the same script fails on a fixture with one restored read in a source, one in a header and one in the generated header | the fixture is the mutation; registered with `WILL_FAIL` or as `run_fixture.cmake` does |
+| `HiderFrame_MovedNames` | no file of `src/ri/hiders/`, comments included, names `CRenderer::` with any of the 45 moved names; an empty directory is an error | run on the starting tree: 425 code references and 8 comments |
+| `HiderFrame_MovedNames_Fixture` | the driver runs the same script on a fixture with one restored read in a source, one in a header, one in a copy of the generated header and one write of `hiderFrameSlot` elsewhere, and on two lines that must not be reported (a member that stays and begins with a moved name, the slot named in the allowed file); it passes only if the script fails and reports exactly the four seeded lines | the fixture is the mutation; registered with `WILL_FAIL` or as `run_fixture.cmake` does |
 
 ## Existing tests that guard each phase
 

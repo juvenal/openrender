@@ -121,14 +121,16 @@ includes `-L architecture`, on every pull request into master and every push to 
 ### DB-011 — Hiders read renderer-core state (`CRenderer`)
 
 - **Rules**: the renderer-core rule (no domain may depend on the renderer core).
-- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36)); what remains: 063 ([#344](https://github.com/juvenal/openrender/issues/344)), then 064 ([#345](https://github.com/juvenal/openrender/issues/345)), which resolves it
+- **Tracking**: remediation specs 028 ([#34](https://github.com/juvenal/openrender/issues/34)), 029 ([#35](https://github.com/juvenal/openrender/issues/35)), 030 ([#36](https://github.com/juvenal/openrender/issues/36)); spec 063 ([#344](https://github.com/juvenal/openrender/issues/344)) took the frame's options out of it; what remains is spec 064 ([#345](https://github.com/juvenal/openrender/issues/345)), which resolves it
 - **Evidence**:
-  - Files under `src/ri/hiders/` make 489 `CRenderer::` references (the archcheck metric on the merged tree of specs 030, 031 and 032,
-    `metrics-baseline.txt`; a raw grep counts 573): frame and
-    sampling parameters (`clipMax`, `bucketWidth`, `pixelXsamples`, `xSampleOffset`, …),
-    `flags`, `hiderFlags`, `raytracingFlags`.
-  - 7 files include `src/ri/render/renderer.h` (9 before spec 032).
-- **Size**: 142 edges per platform and 142 DB-011 lines after spec 054 (7 include, 135 link: the `CRenderer::inFrustrum` edge is gone); 143 after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
+  - Files under `src/ri/hiders/` make 78 `CRenderer::` references in 7 files (the archcheck metric after spec 063, `metrics-baseline.txt`: 78 references, 23 members;
+    `stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 1). What is left is what spec 064
+    inherits (`DEVNOTES_DETAILS/HIDER_FRAME.md`): the film's channel layout (`sampleDefaults`, `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`,
+    `numExtra*Channels`), the pixel filter, work dispatch and commit (`CJob`, `dispatchJob`, `commit`), the `-P:N` send, the deep-shadow output and the two
+    writes of `raytracingFlags`. The 45 other members the hiders read (the frame's options, the bucket grid, the scene, the camera's image plane and the sampling
+    counts) are read through `hiderFrameValue()` and `frameParams()`; `HiderFrame_MovedNames` fails on a `CRenderer::` read of any of them.
+  - 6 files include `src/ri/render/renderer.h` (`compositor.cpp`, `occlusion.cpp`, `photon.cpp`, `pixelFilter.h`, `raytracer.cpp`, `reyes.h`; 9 before spec 032, 7 before spec 063).
+- **Size**: 49 DB-011 lines after spec 063 (6 include, 43 link; archcheck reports the same per platform); 142 edges per platform and 142 DB-011 lines after spec 054 (7 include, 135 link: the `CRenderer::inFrustrum` edge is gone); 143 after the fix for GitHub #198 (7 include, 136 link); 144 edges and 144 lines after specs 030, 031 and 032 (7 include, 137 link); 155 after specs 030 and 032 (7 include, 148 link); 158 after spec 032 alone
   (7 include, 151 link) and 161 after spec 030 alone (9 include, 152 link); 164 after spec 029 (9 include, 155 link). After spec 028 it was 166 edges (9 include, 157 link) and 168 lines, because the thread-local
   `CRenderer::activeContext`, referenced through Clang's TLS wrapper (`_ZTW…`) on macOS and directly
   by GCC on Linux, had its 2 edges listed once per platform; before spec 028, 173 edges (9 include,
@@ -138,6 +140,13 @@ includes `-L architecture`, on every pull request into master and every push to 
   §3 and §7), the same as macOS.
 - **Direction**: inject immutable `FrameParams` and per-thread contexts; the mutable flags become
   capabilities on the injected interfaces. Each hider-side spec removes the statics it uses.
+- **History**: spec 063 (hider frame value), 2026-12-21: the hiders read 45 former `CRenderer` statics through a per-frame immutable `CHiderFrameValue` (35 members
+  installed by `beginFrame()`, 3 by `renderFrame()`; `hiderFrameValue()` never returns null) and `frameParams()` (7), in four phases after the value itself: `trace.cpp`, `photon.cpp` and `compositor.cpp`;
+  `raytracer.cpp`; `reyes.cpp` and the z-buffer files; the stochastic files and the generated `stochasticPrimitives.h` (its one `CRenderer::depthFilter` read, the one-line change
+  of `precomp.cpp`, the raw reference and the hash fixture approved by the maintainer). 93 DB-011 lines deleted (1 include: `trace.cpp -> renderer.h`; 92 link), none added: 142 to 49. The Hiders
+  metric fell from 503 to 78 references and from 68 to 23 members (the baseline of 488 had drifted: `metrics-baseline.txt` has the attribution). The statics stay in
+  `CRenderer` (the core and the other domains read them; spec 064 decides what is left). No image, file or hash changed (the byte oracle over the non-raytrace, raytrace and `-t:4` sets). The
+  entry stays Open: spec 064 resolves it.
 - **History**: fix for GitHub #198, 2026-11-23: `zbuffer.cpp` no longer reads `CRenderer::flags` (the point rasterizer tested the grid's `RASTER_*`
   bits against the option flags and now reads `grid->flags`, as the quad rasterizer does); 144 to 143 DB-011 lines. The deleted allowlist line:
   `zbuffer.cpp -> _ZN9CRenderer5flagsE`.

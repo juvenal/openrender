@@ -88,7 +88,7 @@ Reasons, evidence and alternatives are in [research.md](research.md).
 | R6 | The value's members are read in place. For `FrameParams` members, `fp` is bound once per function; the two inline helpers called per vertex or per sample take it as a parameter |
 | R7 | `precomp.cpp:398` and the header change together; the raw reference is replaced by itself and its diff must be one line. A hash fixture of spec 042 pins the header too: M-1 |
 | R8 | Constructors keep their signatures and read the accessor; the `SHiderFrame` pointer serves `create` functions |
-| R9 | The scan reads whole files, comments included; 7 comments that name a moved member are updated |
+| R9 | The scan reads whole files, comments included; 8 comments that name a moved member are updated |
 | R10 | The metrics baseline is set to archcheck's figure in each phase that lowers it |
 
 ## Project Structure

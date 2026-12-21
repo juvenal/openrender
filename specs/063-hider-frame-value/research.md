@@ -176,8 +176,8 @@ and three tests, for the same object. The pointer is useful to a hider loaded at
 file of `src/ri/hiders/`, in code or comments, and on an empty directory or a missing name list. A fixture run with one restored read
 must fail.
 
-**Rationale**: it follows `Geometry_NoHiderShadingNames`, which also reads comments. Seven comments name a moved member and would then be
-stale text: `pixelFilter.h:19`, `compositor.h:59`, `compositor.cpp:204`, `stochastic.cpp:805, 835, 863, 911`. Each is updated in the
+**Rationale**: it follows `Geometry_NoHiderShadingNames`, which also reads comments. Eight comments name a moved member and would then be
+stale text: `pixelFilter.h:19`, `compositor.h:59`, `compositor.cpp:204`, `stochastic.cpp:445, 805, 835, 863, 911`. Each is updated in the
 phase that touches its area.
 
 **Alternative**: strip comments first, so that the scan counts as archcheck does. archcheck's function (`metrics.h:32`) is C++ inside

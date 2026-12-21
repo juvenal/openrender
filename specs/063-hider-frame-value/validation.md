@@ -624,3 +624,84 @@ The base build of this session is itself slower than the recorded B-8 range on t
 
 Build and architecture 51 of 51 (G1/G2), the phase's labels and the oracle sets above green with red/green evidence (G3), the architecture mutation of T094 red then green (G4), the allowlist 49 lines and Hiders 78 references / 23 members, the baseline 78 / 23, and SC-002's check: the staged files are the Phase 6 allowed ones only (the stochastic sources and headers, `pixelFilter.h`, `precomp.cpp`, `stochasticPrimitives.h`, the one raw reference, the one hash, `allowlist.txt`, `metrics-baseline.txt`, `tasks.md`, `validation.md`), and of the references only the raw reference and the hash changed, one line each.
 
+## Phase 7 (macOS)
+
+### T104: the test design, approved
+
+The design of `HiderFrame_MovedNames` and `HiderFrame_MovedNames_Fixture` was approved by the **coordinator** (not the maintainer), who holds the maintainer's delegation for new-test approvals of spec 063, with two conditions: whole identifiers (a name that is a prefix of a member that stays gives no hit, shown with one unseeded line in the fixture) and a fixture that fails for each of the four violations by itself, shown once. Both are met below. The design is the task text's, with these concrete choices only:
+- the scan is `tests/architecture/check_hider_frame_moved_names.cmake` (`-DHIDERS_DIR`, `-DNAMES_FILE`, and `-DSRC_DIR` with `-DTESTS_DIR` for the slot rule), the list `hider_frame_moved_names.txt` (45 names, grouped by cluster);
+- the fixture test is a driver, `run_hider_frame_moved_fixture.cmake` (as `run_fixture.cmake` drives archcheck), not a bare `WILL_FAIL`: it passes only if the scan fails, prints a `VIOLATION` line for each of the four seeded files and for no other, and counts exactly four offences in the five files of the fixture's `src/ri/hiders/`, so a scan that stops at its first offence fails it;
+- the fixture's "copy of the generated header" is a trimmed copy (licence lines and the one switch line with the restored read; the real file is 350 KB);
+- the slot rule reads every file under `src/` and `tests/` whatever its extension (about 4000 files, 1 s) and excludes `src/ri/hiders/hiderFrameValue.{h,cpp}` and `tests/architecture/`.
+
+### T105: the files
+
+`tests/architecture/hider_frame_moved_names.txt`, `check_hider_frame_moved_names.cmake`, `run_hider_frame_moved_fixture.cmake`, `fixtures/hider_frame_moved/` (`src/ri/hiders/` with `seeded_source.cpp`, `seeded_header.h`, `stochasticPrimitives.h` (trimmed copy), `unseeded.cpp` (`CRenderer::worldToNDC`, a member that stays and begins with the moved name `world`) and `hiderFrameValue.h` (the allowed file that names the slot); `src/ri/render/rogue.cpp` (the write of the slot); `tests/clean_test.cpp`), and the two tests registered in `tests/architecture/CMakeLists.txt` after `Geometry_NoHiderShadingNames` (label `architecture`, timeout 120 as theirs).
+
+### T106: red on the starting tree
+
+`git archive f35d5193 src/ri/hiders | tar -x -C <scratch>`, then the scan with `-DHIDERS_DIR=<scratch>/src/ri/hiders` (names only): exit 1, **433 offences in 56 files**, the 425 code references and the **8** comment hits: `pixelFilter.h`, `compositor.h`, `compositor.cpp` and `stochastic.cpp` five times (the lines of research R9, plus `stochastic.cpp:445`, which R9 had not counted). Per file: `stochastic.cpp` 141, `reyes.cpp` 134, `raytracer.cpp` 56, `reyes.h` 36, `zbuffer.cpp` 23, `photon.cpp` 12, `trace.cpp` 10, `stochasticQuad.h` 6, `zbufferQuad.h` 5, `stochasticPoint.h` 3, `compositor.cpp` 3, `zbufferPoint.h` 1, `stochasticPrimitives.h` 1, `pixelFilter.h` 1, `compositor.h` 1. (The 425 and the per-file numbers of the contract are archcheck's, which does not count comments: 141 against 136 in `stochastic.cpp` is the five comments.) R9 and the R9 row of `plan.md` said seven comments; they now say eight, and `contracts/tests.md` too.
+
+### T107 and T108: mutations (each undone; `git diff` of the file clean afterwards)
+
+| Mutation | `ctest -R '^HiderFrame_MovedNames$'` |
+|---|---|
+| `compositor.cpp:249`: `hiderFrameValue().clipMax` back to `CRenderer::clipMax` | failed: `VIOLATION src/ri/hiders/compositor.cpp:249: CRenderer::clipMax` |
+| `reyes.h:78`: `hiderFrameValue().pixelLeft` back to `CRenderer::pixelLeft` | failed: `VIOLATION src/ri/hiders/reyes.h:78: CRenderer::pixelLeft` |
+| `stochasticPrimitives.h:24`: `hiderFrameValue().depthFilter` back to `CRenderer::depthFilter` | failed: `VIOLATION src/ri/hiders/stochasticPrimitives.h:24: CRenderer::depthFilter` |
+| `compositor.cpp:249`: a line `detail::hiderFrameSlot.clipMax = 0;` added | failed: `VIOLATION src/ri/hiders/compositor.cpp:249: hiderFrameSlot (only the three install functions of hiderFrameValue.cpp write it)` |
+
+On the finished tree: `HiderFrame_MovedNames` and `HiderFrame_MovedNames_Fixture` pass, `-L architecture` is 53 of 53 (the 51 and the two new ones).
+
+The fixture, each violation by itself (scratch copies of the fixture with only one seeded file left; exit 1 each, one `VIOLATION` line each): `seeded_source.cpp:5: CRenderer::clipMax`; `seeded_header.h:5: CRenderer::xBuckets`; `stochasticPrimitives.h:7: CRenderer::depthFilter`; `src/ri/render/rogue.cpp:3: hiderFrameSlot`. With all seeded files removed and the unseeded `CRenderer::worldToNDC` line, the allowed `hiderFrameValue.h` and the clean test left: exit 0 (`45 names, 2 file(s) ..., no offence`). An empty `HIDERS_DIR` ("no file under ...") and a missing name list ("NAMES_FILE does not exist") are errors (exit 1), also with no `-DNAMES_FILE` at all.
+
+### T109: `DOMAIN_BOUNDARIES.md` DB-011
+
+Tracking, Evidence (78 references in 7 files, 6 include files, the old "489 ... a raw grep counts 573" text replaced), Size (49 lines: 6 include, 43 link), a History entry for spec 063 (2026-12-21; 93 lines deleted, 142 to 49; metric 503 to 78, members 68 to 23). The entry stays Open. The allowlist block header `(49)` equals the DB-011 lines (`grep -c '^DB-011'`: 49).
+
+### T111: the notes
+
+`DEVNOTES_DETAILS/HIDER_FRAME.md` (new) and the spec's row in `DEVNOTES.md` (plus a "See Also" line). No link to the documentation site.
+
+### T112: the baseline's comment and the hand-off check
+
+`tests/architecture/metrics-baseline.txt` has the comment with research R10's table; its Hiders and TOTAL rows are **78 / 23**, as archcheck reports on the finished tree. The one-off comparison (a script, not a test) of the allowlist's DB-011 lines with the two tables of `contracts/allowlist-and-handoff.md`:
+
+```
+link: table 43 allowlist 43 equal True
+include: table 6 allowlist 6 equal True
+```
+
+### T110: the CLAUDE.md draft (applied by the coordinator, 2026-12-21, under FR-015)
+
+**Not applied by the agent.** To be applied to the worktree copy only, by the maintainer or by the coordinator with the maintainer's authority, and announced to the other sessions after the commit. No change to "Spec-kit agent rules". One line for the Architecture section (after "Hider and integrator registries, the Transport domain"), and the next gotcha:
+
+> ### The hiders' frame value (spec 063)
+>
+> The hiders read 45 former `CRenderer` statics through `hiderFrameValue()` (`src/ri/hiders/hiderFrameValue.{h,cpp}`; 38 members) and `frameParams()` (7), never through `CRenderer::`. `HiderFrame_MovedNames` (`-L architecture`) fails on a `CRenderer::<name>` for any of the 45 names of `tests/architecture/hider_frame_moved_names.txt` in any file of `src/ri/hiders/`, comments included. See `DEVNOTES_DETAILS/HIDER_FRAME.md` and gotcha 58.
+
+> 58. **The hiders' frame value: a per-frame, immutable copy of the options, installed by the renderer core (spec 063, GitHub #344).** `CHiderFrameValue` (`src/ri/hiders/hiderFrameValue.h`, a trivially copyable aggregate in the global namespace) holds 35 early members (the options and raster window, the bucket grid, the scene pointers) and 3 late ones (`worldBmin`, `worldBmax`, `allLights`); `hiderFrameValue()` is an inline accessor that never returns null (all zero outside a frame). It is installed by `beginHiderFrame()` in `CRenderer::beginFrame()` directly after `beginFrameParams()` (so after `beginDisplays()`, which writes the last of the early members, and before the first hider is built; a refused and an aborted frame install it too), completed by `completeHiderFrame()` in `renderFrame()` after the emitter resolve, and cleared by `endHiderFrame()` in `endFrame()` on every path; the three functions are the only writers of `detail::hiderFrameSlot` (`HiderFrame_MovedNames` fails on any other file naming it). The value is installed while the hiders are destroyed, so a destructor may read it (`HiderFrame_Lifetime`). **The `CRenderer` statics stay** (the renderer core and the other domains read them; the value is a copy): a change to one of the 45 must also change its copy, and `HiderFrame_EqualsCore` compares them at the constructor, `prepareToRender()`, the loop and the destructor. Seven more moved members (`pixelXsamples`/`pixelYsamples` as `fp.sampling.nx`/`ny`, `imagePlane`, `invImagePlane`, `dSampledx`, `dSampledy`, `projection`) are read from `FrameParams` through a `const openrender::FrameParams &fp` bound once per function or grid, never inside a per-vertex or per-sample loop (gotcha 26: keep each expression, operand order, cast and number of reads). Where `-Wbitwise-instead-of-logical` fires on an opacity chain of `|` (an inline call is not a static load to the compiler), cast the first operand, `(int)(...) | (...)`. What the value does **not** hold, and spec 064 inherits: the film's channel layout (`sampleDefaults`, `compChannelOrder`, `nonCompChannelOrder`, `sampleOrder`, `numExtra*Channels`), the pixel filter, work dispatch and commit (`CJob`, `dispatchJob`, `commit`), the `-P:N` send, the deep-shadow output and `raytracingFlags` (two writes stay on the static); DB-011 stays Open with 49 allowlist lines. `libRIBVector` holds its own slot, never installed and never read. The generated `stochasticPrimitives.h` writes `hiderFrameValue().depthFilter` (its source is `src/precomp/precomp.cpp:398`; the raw reference and the hash in `tests/direct/fixtures` moved with it, approved). No image, file or hash changed (the byte oracle). Tests: `-L '^hider_frame$'` and the two `HiderFrame_MovedNames*` of `-L architecture`.
+
+### T113: the timing gate is NOT run (open)
+
+The gate needs the lock free and at least 80% CPU idle in a 3 s `top -l 2` sample. `cpujob --status` said `free`, but the machine was never idle for this agent: about 25 minutes of samples every 24 s (a script requiring two consecutive samples at 80% or more) read between 2% and 78% idle, mostly 20 to 65%. The load was not a job of this agent or a cpujob holder; `ps` showed system daemons (`fileproviderd` at 134% CPU, `spindump`, `ScreenTimeAgent`, `deleted`), the terminal app and a sync client. No scene was timed and no figure is claimed; nothing was judged on a loaded machine. **T113 stays open.** It is to be run alone, as `~/.claude/bin/cpujob 063-timing-final python3 -I specs/063-hider-frame-value/tools/timing.py build-base build --repeat 3 --against specs/063-hider-frame-value/oracle/timing-base-macos.json --out specs/063-hider-frame-value/oracle/timing-final-macos.json`, when the machine is idle (the usual instructions: check idle again after each scene and re-run one that ran loaded; a scene outside the spread on an idle machine is a stop). `build` is at the Phase 6 source plus Phase 7's documents and the new tests, which change no compiled hider code. T100 is closed as superseded by T113 (the coordinator allowed it; its unclean Phase 6 figures stay above).
+
+### T114: the consistency pass
+
+- SC-003: `grep -c '^DB-011' tests/architecture/allowlist.txt` = **49**; of them `include` lines = **6** (the allowlist block header says `(49)`); the 43 link lines and 6 include lines equal the two tables of `contracts/allowlist-and-handoff.md` (T112).
+- SC-004 and SC-008: archcheck (`Architecture_DomainBoundaries`, `-V`): `METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23)`, `TOTAL refs 78 (baseline 78) distinct 23 (baseline 23)`, the other rows 0; no warning. DB-011's text, the allowlist header, the baseline's comment and `HIDER_FRAME.md` all say 49 lines (6 include, 43 link), 78 references in 7 files, 23 members, 503 to 78 and 68 to 23.
+- SC-005: the seven files and archcheck's counts (code references; `grep -o` counts comments too, 78 in code): `stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 1 = 78 (the sum is archcheck's); no other file of `src/ri/hiders/` names `CRenderer::` in code (`compositor.h`, `hider.h` hold comment text only, which the scan's name list does not flag because the names there are not moved ones).
+- FR-012: `hiderAbi.h` and `OR_HIDER_ABI_VERSION` (2.0.0) are unchanged; no version step anywhere.
+- FR-018: `grep -n -i 'after the merge\|merge commit'` over `HIDER_FRAME.md`, `DOMAIN_BOUNDARIES.md` and `DEVNOTES.md`: the only lines are the existing `DOMAIN_BOUNDARIES.md:15` (the process rule) and `:306` ("#25 is closed after the merge", spec 022's text); none was added by this spec (`git diff` shows none). No task depends on the merge.
+- SC-002: `git diff --stat f35d5193 -- tests/precomp/reference tests/direct/fixtures`: **only** `tests/precomp/reference/stochasticPrimitives.raw.h` (1 line) and `tests/direct/fixtures/stochasticPrimitives.sha256` (1 line), the two approved files. No threshold was widened and no test disabled in this phase.
+- Every ticked task of Phase 7 has its evidence above; T100 is closed as superseded and T113 is open.
+- PR body: `Closes #344` is the only closing line. The lookup (`gh issue list --search "Spec 063"`, and `#344` read) finds #344, "Spec 063: hider frame value ... (DB-011, part 1)" (open) and nothing else the spec closes: #345 (spec 064) is open and stays open (DB-011 resolves there), #412 (the photon hider emits from lights of earlier frames) and #413 (the `tsm` output differs between runs at `-t:4`) are found issues the spec records and does not fix. Nothing was changed on GitHub.
+
+### T115: the Phase 7 gate
+
+- G1: `cpujob 063-p7-gate cmake --build build --config Release -j4`: exit 0, nothing to rebuild beyond the documents.
+- G2: `ctest -L '^hider_frame$'`: 100% passed, 3 of 3.
+- G3: `ctest -L architecture`: **100% passed, 53 of 53**, including `HiderFrame_MovedNames` and `HiderFrame_MovedNames_Fixture`.
+- G4: failing set equals the starting tree's: nothing outside the two labels was run (the everyday suite runs in CI).
+- G5: everything staged with `git add`; nothing committed. `CLAUDE.md` was not edited by the agent (the draft is above).
+

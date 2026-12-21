@@ -272,6 +272,26 @@ add_test(NAME Geometry_RibVectorNoStubs
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ribvector_no_stubs.cmake)
 set_tests_properties(Geometry_NoHiderShadingNames Geometry_RibVectorNoStubs PROPERTIES TIMEOUT 120 LABELS "architecture")
 
+# Spec 063 (hider frame value): the hiders read the frame through hiderFrameValue() and frameParams(), never through
+# CRenderer:: for one of the 45 moved members (comments included), and only hiderFrameValue.cpp writes the slot. The
+# fixture holds four seeded violations (a restored read in a source, in a header and in a copy of the generated header,
+# and a write of the slot elsewhere) and one line that must not be reported; its driver passes only if the scan fails on
+# exactly those four.
+add_test(NAME HiderFrame_MovedNames
+    COMMAND ${CMAKE_COMMAND}
+        -DHIDERS_DIR=${CMAKE_SOURCE_DIR}/src/ri/hiders
+        -DNAMES_FILE=${CMAKE_CURRENT_SOURCE_DIR}/hider_frame_moved_names.txt
+        -DSRC_DIR=${CMAKE_SOURCE_DIR}/src
+        -DTESTS_DIR=${CMAKE_SOURCE_DIR}/tests
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_hider_frame_moved_names.cmake)
+add_test(NAME HiderFrame_MovedNames_Fixture
+    COMMAND ${CMAKE_COMMAND}
+        -DSCAN=${CMAKE_CURRENT_SOURCE_DIR}/check_hider_frame_moved_names.cmake
+        -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/hider_frame_moved
+        -DNAMES_FILE=${CMAKE_CURRENT_SOURCE_DIR}/hider_frame_moved_names.txt
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_hider_frame_moved_fixture.cmake)
+set_tests_properties(HiderFrame_MovedNames HiderFrame_MovedNames_Fixture PROPERTIES TIMEOUT 120 LABELS "architecture")
+
 # --- Spec 030 (hider and integrator registry): two mechanical checks ----------------------------------------
 #
 # Each is a `cmake -P` script over the tracked sources. They are red on the starting tree by design (the references
