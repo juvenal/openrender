@@ -2,7 +2,7 @@
 
 How a change reaches `master`, how nightly builds are made and how a version is released.
 
-**Status on 11 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it, but it only reports: a failure doesn't block a merge. `master` is not protected yet, and no nightly build or release has been published. The target is to have all of it working by the end of spec 042. [Rollout](#rollout) shows what is done.
+**Status on 19 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it. Since 17 December `master` is protected: a pull request merges only when the gate passes on a branch that contains the latest `master`. The packages are built and tried by a workflow of their own, which publishes nothing. Release branches and version tags are not protected yet, and no nightly build or release has been published. The target is to have all of it working by the end of spec 042. [Rollout](#rollout) shows what is done.
 
 ![Map of the branches. A spec or fix branch leaves master and returns through the master gate. Nightly builds come from master. A release branch leaves master through the full test suite and carries version tags.](images/development-process.svg)
 
@@ -17,14 +17,16 @@ Red circles are test gates. The version numbers are examples.
 | `vX.Y.Z` | A tag: one published version, for example `v1.0.0`. |
 | `vX.Y.Z-nightly.YYYYMMDD` | A tag: the nightly build of one day, for example `v1.0.0-nightly.20261212`. |
 
-`master` and the release branches are protected. They accept only pull requests that pass their test gate, they can't be deleted or force-pushed, and no one can bypass the gate. Version tags can't be moved or deleted, except the nightly ones.
+`master` is protected. It accepts only pull requests that pass the master gate, merged with a merge commit; it can't be deleted or force-pushed, and no one can bypass the gate. The release branches are to be protected the same way with their own gate, and the version tags made impossible to move or delete, except the nightly ones; neither is in place yet (see [Rollout](#rollout)).
 
 ## How a change reaches master
 
 1. Work on a branch made from `master`, in its own worktree.
 2. The branch is pushed and a pull request into `master` is opened. Its description follows the template: what changes and why, a `Closes #NN` line if it closes an issue, then what was tested and which images or test references changed.
 3. The branch must contain the latest `master` and pass the master gate. When `master` moves on, the branch is updated and tested again.
-4. The maintainer merges it with a merge commit. No approval is required.
+4. The maintainer merges it with a merge commit, or turns on auto-merge so that it merges itself when the gate passes. No approval is required.
+
+A spec is validated by CI phase by phase. After its first implement phase the branch is pushed and its pull request opened as a draft; every later phase is pushed to the same pull request, and the next phase starts only when the master gate is green on it. The tests left out of the gate (`tests/ci/nightly-only.txt`), the determinism sweep and the byte oracle run locally on macOS and Linux once, at the end of converge. The final converge commit and the pull request description carry a `Closes #NN` line for every issue the spec closes, the spec's own included, and the pull request is marked ready for review once `master` has been merged into it and the gate is green.
 
 A change that touches only the documentation site doesn't run the renderer's tests. The site is built and its links are checked instead. A change to this document or its diagram gets both, because the site shows them.
 
@@ -42,9 +44,10 @@ Dependabot checks the GitHub Actions used by the workflows and by the shared CI 
 | Creating or publishing a release | Full suite | Linux GCC and macOS |
 
 - The **full suite** is every test, including the determinism sweep, minus the skipped tests described below.
-- The master gate should take about 15 minutes.
-- The nightly also runs the suite with Linux Clang, in a Debug build, on Linux ARM and on Intel macOS. Those results are reported and don't block it.
+- The master gate takes about 15 to 19 minutes.
+- Suite runs with Linux Clang, in a Debug build and on Linux ARM are planned for the nightly, as reports that don't block it. They are not in its workflow yet.
 - A failed test is never retried automatically.
+- A job that GitHub cancels because no hosted runner took it (the "not acquired by Runner" annotation, a capacity problem on GitHub's side) is rerun automatically, at most twice per run, unless another job of the run failed. This applies to the master gate and the release gate (`.github/workflows/rerun-unstarted.yml`). Such a job never ran any code, so a failed test is still never retried.
 
 Two lists in `tests/ci/` control the selection.
 
@@ -55,10 +58,13 @@ A name that matches no test is an error in either list.
 
 ## Nightly builds
 
-1. If `master` has changed since the last nightly, the full suite runs.
-2. If it passes, the packages are built and smoke-tested.
-3. They are published as a prerelease. The newest 14 are kept.
-4. If anything fails, nothing is published and an issue is opened.
+No nightly build has been published yet (see [Rollout](#rollout)). This is how they are to work:
+
+1. Every night at 03:17 UTC, if `master` has changed since the last nightly, the full suite runs and the [packages](#packages) are built and tried, side by side.
+2. If both succeed, the packages are published as a GitHub prerelease with the tag `vX.Y.Z-nightly.YYYYMMDD`, a `SHA256SUMS` file and the list of skipped tests. The newest 14 are kept.
+3. If anything fails, nothing is published, and the issue "Nightly build failed" is opened, or gets a comment if it is already open. The next published nightly closes it.
+
+The maintainer can also start one by hand. By default that is a dry run: it tests and builds, publishes nothing and reports no failure.
 
 ## Releases
 
@@ -84,18 +90,26 @@ Creating a release line and publishing a version are separate steps. The maintai
 - **How it orders.** `1.0.0-dev.3` sorts before `1.0.0-dev.10`, and both before `1.0.0`. The `.deb` and `.rpm` packages carry it as `1.0.0~dev.N`, which sorts the same way.
 - **What carries it.** The strings: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB, the display host info and the package names. The numbers stay `1.0.0`: `rendererinfo("version")`, file headers, the network protocol, the library SOVERSION and `openRenderConfigVersion.cmake` (a CMake package version cannot hold a pre-release).
 - **Overrides.** `-DOPENRENDER_VERSION_PRERELEASE=<label>` on the command line wins, then the environment variable of the same name, then the default. An empty value means no marker, a clean `1.0.0`: a `vX.Y.Z` release build passes one. Any SemVer pre-release is allowed, for example `alpha.1`.
+- **Nightly builds.** The date replaces `dev.N`: `1.0.0-nightly.YYYYMMDD`. It sorts after every `1.0.0-dev.N` and before `1.0.0`.
 - **At 1.0.0.** The release commit sets the default to empty, and the marker is gone.
 
 ## Packages
 
+The `Packages` workflow (`.github/workflows/package.yml`) builds these ten files. It publishes nothing itself: the nightly and release workflows are to call it. It also runs, as a report, on a pull request that touches the packaging.
+
 | Package | Build type | Processors |
 |---|---|---|
-| Linux archive | Self-contained | Intel/AMD and ARM, separately |
-| macOS installer | Self-contained | One universal installer |
-| Linux `.deb` | Standard prefix | Intel/AMD and ARM, separately |
-| RPM and Homebrew | Standard prefix | After spec 042 |
+| Linux `.deb`: `openrender` and `openrender-desktop` | Standard prefix, on the libraries of Ubuntu 24.04, its LLVM 18 included | Intel/AMD and ARM, separately |
+| Linux archive (`.tar.gz`): `openrender` and `openrender-desktop` | Self-contained, built with vcpkg; needs glibc 2.39 or newer | Intel/AMD and ARM, separately |
+| macOS installer (`.pkg`) and archive (`.tar.gz`) | Self-contained, built with vcpkg; the installer is not signed or notarized | Apple Silicon only |
 
-Each package is installed on a clean machine and renders a scene with `.rslo` and with `.slo` shaders before it is published.
+RPM and Homebrew packages come later.
+
+On Linux `openrender-desktop` is optional. It holds the programs that need a desktop: the framebuffer window and `orender-wire`. Its archive unpacks over the main one and expects GTK 4 on the system. The framebuffer helper keeps its X11, Wayland and libdecor dependencies until [#395](https://github.com/juvenal/openrender/issues/395) ports it to GTK 4 and libadwaita.
+
+There is no Intel macOS package, build or test: Homebrew no longer supports Intel Macs, macOS 27 dropped them and GitHub retires its Intel runners in 2027.
+
+Before anything is published, the packages are tried on a machine other than the one that built them, on Linux a bare Ubuntu 24.04 container. Each `openrender` package for Linux and the macOS installer is installed, renders a scene with `.rslo` and with `.slo` shaders, and compiles a shader in both formats. The Linux desktop programs are only checked for missing libraries, because the machines have no display. The macOS archive holds the same files as the installer and is not tried separately.
 
 ## Rollout
 
@@ -103,8 +117,11 @@ Each package is installed on a clean machine and renders a scene with `.rslo` an
 |---|---|---|
 | Tests run on pull requests without blocking | Alongside specs 041 and 052 | Done ([#313](https://github.com/juvenal/openrender/pull/313)) |
 | Dependabot, templates, CodeQL and formatting reports | Alongside specs 041 and 052 | Done ([#315](https://github.com/juvenal/openrender/pull/315)) |
-| `master` and release branches protected | After 041 and 052, before 042 | Planned |
-| Nightly builds and release workflows | During 042 | Planned |
+| `master` protected | After 042 merged | Done (17 December 2026) |
+| Release branches and version tags protected | | Planned |
+| Packages built and tried, nothing published | | Done ([#399](https://github.com/juvenal/openrender/pull/399)) |
+| Nightly builds | | In progress ([#400](https://github.com/juvenal/openrender/pull/400)) |
+| Release workflows | During 042 | Planned |
 | Release rehearsal, nothing published | Before 042 merges | Planned |
 
 ## Still to decide

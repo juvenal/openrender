@@ -49,6 +49,36 @@ Specify the number of threads for a multithreaded render.  May not be used with 
 .TP
 .B \-c <client port>
 Specify a client (for subprocesses, used internally by orender).
+.SH "EXIT STATUS"
+.TP
+.B 0
+The render finished and no error was reported.  Warnings, such as a deprecated
+.B Hider
+name or an unknown command\-line option, do not change the status.
+.TP
+.B 1
+A command\-line error, found before anything is rendered: an option without its
+value
+.RB ( \-c ,
+.BR \-s ,
+.BR \-k ,
+.BR \-f ),
+client and server options combined, a RIB file that does not exist with
+.BR \-P:n ,
+or subprocesses that could not be started.
+.TP
+.B 255
+At least one error or severe error was reported while the RIB files were read or
+rendered, for example a RIB syntax error or a RIB file that cannot be
+found.  The status is set at the end, so the frames are still rendered and
+their images written.
+.B \-q
+hides the messages, not the status.  With
+.B ErrorHandler """abort"""
+the renderer stops at the first error with this status, and an image file it had
+already opened may be incomplete.  An error reported while the renderer
+starts, before the RIB files are read, such as a failed connection to a render
+server, does not change the status.
 .SH ENVIRONMENT
 .TP
 .B OPENRENDERHOME
