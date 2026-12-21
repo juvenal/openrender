@@ -291,3 +291,110 @@ the GI test makes). They stay in the set with their status, as the coordinator d
 - `tsm-mixed.rib`'s instability at `-t:4` is filed as **GitHub #413** ("Deep-shadow tsm output differs between runs at -t:4"); its line in `oracle/excluded-scenes.txt` now applies on both platforms and cites the issue.
 - The six slow `tests/direct` scenes (`tools/scenes-slow.txt`) are left out of the per-phase oracle checks with `oracle.py --skip-slow`; converge's complete runs (T122) render them.
 - T019's gate is CPU idle (at least 80% in a 3 s `top -l 2` sample, the lock free) in place of a 1-minute load below 3.
+
+## Phase 2 (in progress)
+
+### T030: the working tree, built from the unmodified source
+
+- `~/.claude/bin/cpujob 063-p2-configure cmake -S . -B build`: configured (vcpkg toolchain from `VCPKG_ROOT`, installed tree `~/.cache/vcpkg-installed/openrender`).
+- `~/.claude/bin/cpujob 063-p2-base cmake --build build --config Release -j4`: exit 0, **361 s** wall clock (the first build of `build`, from the unmodified source at `bb3c5f12`). Only linker warnings (duplicate libraries, a macOS 13.0 deployment-target note on `orender-wire-macos`); no compiler warning.
+- `build-base` was not touched.
+
+### T038: test approval
+
+Approved by the coordinator (delegated by the maintainer), 2026-12-21. Questions and answers:
+
+- **Q1** yes: `setEmitterRegistryObserver` is the frame-end read point (P6). The double saves the previous observer and restores it on every exit (`CFrameEndObserverGuard`); the use site says it is a test seam reused only to observe the frame end. No `src` change.
+- **Q2** yes: every comparison is member by member, never a `memcmp` of the whole object.
+- **Q3** yes: mutation 6 (the `SHiderFrame::value` initialiser left null) is added as **T054a**; `HiderFrame_EqualsCore` must fail.
+- **Q4**: the real tsm display is tried first with `hfdouble-tsm`; the plain `file` fallback only if it fails or errors. Result below (T049): the real tsm display ran and passed, so no fallback was used.
+- **Q5** yes: the shape count is fine.
+- **D2**: `max` for the depth-filter shape, and `midpoint` with a `z` display as a second shape; the coverage table must show `depthFilter` leaving `DEPTH_MIN`.
+
+### T039 to T042: the tests
+
+Files (all new): `tests/unit/hider_frame/{CMakeLists.txt,frame_double.h,frame_double.cpp,test_hider_frame_default.cpp,test_hider_frame_equals_core.cpp,test_hider_frame_lifetime.cpp}`; `tests/CMakeLists.txt` gains `add_subdirectory(unit/hider_frame)` after `unit/registry`. Label `hider_frame;unit` on all three; each test has its own work directory.
+
+- The double (`frame_double.cpp`) registers `hfdouble`, `hfdouble-tsm` (adds `display-channels` and `deep-shadow-output`) and `hfdouble-null1` (its `create` returns null for thread 1) with `OR_REGISTER_HIDER`. It records, per (frame, point, thread), a copy of `hiderFrameValue()` and a member-by-member comparison with the statics: the constructor, `prepareToRender()`, loop start, loop end, the destructor, `preDisplaySetup` (P_PRE: the value must be the default, 38 members compared) and the frame end (the emitter observer: 42 members, no late comparison). Every record counts the members it compared (45 at the thread points), and the tests assert the count.
+- `HiderFrame_EqualsCore`: 14 shapes (defaults, crop, bucketsize, pixelsamples, depthfilter-max, depthfilter-mid with a `z` display, clipplane, aov, deepshadow, motion, orthographic, limits, threads4, second-frame), each with an independent effect check; a coverage check that every one of the 45 members was non-zero in some shape, that 24 named members took at least 2 values at `prepareToRender()`, and that `depthFilter` took at least 3 values (so it left `DEPTH_MIN`).
+- `HiderFrame_Lifetime`: a session of two rendering frames, a session with a refused frame (`Integrator "direct"` on a hider with no `light-sampling`: one `CODE_LIMIT` error, no hider built, the early value installed at the frame end, the late members default) and a session with an aborted frame (`hfdouble-null1` at 2 threads: one error, the thread 0 hider is built and destroyed with the early value installed and the late members default); each followed by a normal frame whose `preDisplaySetup` must see the default, and each ending with the value at the default after `RiEnd`.
+- `HiderFrame_Default`: nothing installed (all 38 members default, `depthFilter == DEPTH_MIN`, the slot address non-null); `installHiderFrameValue` (early members read back, late members still default); `installHiderFrameScene` (all 38 read back); `uninstallHiderFrameValue` (default again, same address); a second install and uninstall.
+
+Deviation from the approved design, found when it first ran: the `aov` shape (`Display "+hf_aov_p.tif" "file" "P"`) was refused on `hfdouble` (`Hider "hfdouble" cannot handle arbitrary output variables`, a missing `display-channels` capability). The shape now runs on `hfdouble-tsm`, which declares it. Nothing else about the shape changed.
+
+### T043: red evidence
+
+`~/.claude/bin/cpujob 063-p2-red cmake --build build --target test_hider_frame_default test_hider_frame_equals_core test_hider_frame_lifetime -j4 -- -k` (log `build/063-p2-red.log`), exit 2, with `hiderFrameValue.h` not yet written:
+
+```
+tests/unit/hider_frame/frame_double.h:46:10: fatal error: 'hiderFrameValue.h' file not found
+```
+
+for each of `frame_double.cpp` and the three `test_hider_frame_*.cpp` (the three targets: not remade because of errors).
+
+### T044 to T048: the source
+
+- `src/ri/hiders/hiderFrameValue.{h,cpp}` (new): `CHiderFrameValue` (38 members), `installHiderFrameValue` (copies the value and resets the three late members), `installHiderFrameScene`, `uninstallHiderFrameValue`, `detail::hiderFrameSlot` (not `const`, constant-initialised to zero), the inline never-null `hiderFrameValue()`; two `static_assert`s (trivially copyable, `DEPTH_MIN == 0`). The header includes `common/algebra.h`, `common/containers.h`, `common/os.h` and `state/options.h` only, and names no `CRenderer` member.
+- `src/ri/hiders/hiderAbi.hpp`: `SHiderFrame` gains the last field `const CHiderFrameValue *value;`, `renderer.cpp:864` initialises it to `&hiderFrameValue()`.
+- `src/ri/render/rendererFrame.{h,cpp}`: `beginHiderFrame()` (35 early members copied from the statics, `hierarchyMutex` as `&CRenderer::hierarchyMutex`), `completeHiderFrame()`, `endHiderFrame()`.
+- `src/ri/render/renderer.cpp`, three call sites: `beginHiderFrame()` directly after `beginFrameParams(...)` in `beginFrame()` (after `beginDisplays()`, before the hider loop); `completeHiderFrame()` in `renderFrame()` after the emitter resolve and before `installFrameShadingTime()`; `endHiderFrame()` directly after `endFrameParams()` in `endFrame()` (after the hiders are destroyed).
+- `src/ri/CMakeLists.txt`: `hiders/hiderFrameValue.cpp` added to `ri_sources` after `hiders/hider.cpp`; it is not in the `REMOVE_ITEM` list of `ribVector_sources`.
+
+**`endHiderFrame()` on every path of `endFrame()` (T047).** `CRenderer::endFrame()` has one `endFrameParams()` call (at the top level of the function, `renderer.cpp:942`) and no early `return` before it (the only `return`-bearing branches of the function are the network and temporary-file tails after it); `endHiderFrame()` is the statement directly after it, so it runs wherever `endFrameParams()` runs. `endFrame()` is called from one place (`rendererContext.cpp:1233`, `RiWorldEnd`'s frame end), and `beginFrame()` from one place (`rendererContext.cpp:1189`); `beginFrameParams`/`endFrameParams` have no other caller. `HiderFrame_Lifetime` runs the refused and the aborted frame (both go through `beginHiderFrame()` and `endFrame()`) and sees the default at the next frame's `preDisplaySetup` and after `RiEnd`.
+
+**`CCompositor::evaluateDepth` and `libRIBVector` (T048).** The callers are `raytracer.cpp` and `stochastic.cpp` (and `compositor.cpp` itself); none of the three is in `ribVector_sources` (the `REMOVE_ITEM` list, `src/ri/CMakeLists.txt` near line 427, keeps its contents). No stop needed.
+
+### T049: the build and the three tests, green
+
+- `~/.claude/bin/cpujob 063-p2-build cmake --build build --config Release -j4`: exit 0; no compiler warning (linker warnings only).
+- First run of `ctest -L '^hider_frame$'`: `HiderFrame_Default` and `HiderFrame_Lifetime` passed, `HiderFrame_EqualsCore` failed with the `aov` refusal above and the coverage checks that depended on it (`numExtraSamples` never non-zero). After moving the shape to `hfdouble-tsm`: 
+
+```
+~/.claude/bin/cpujob 063-p2-frame2 ctest --test-dir build -L '^hider_frame$' -j4 --output-on-failure
+100% tests passed, 0 tests failed out of 3   (HiderFrame_Default, HiderFrame_Lifetime, HiderFrame_EqualsCore)
+```
+
+- The real tsm display (Q4): the `deepshadow` shape ran on `hfdouble-tsm` with `Display "hf_deepshadow.tsm" "tsm" "z"`, the file was written, and the effect check `flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING` passed. The fallback was not needed and nothing was weakened.
+- Every comparison point compared something: each point's record is asserted at its member count (38 at `preDisplaySetup`, 42 at the frame end, 45 at the five thread points) once per thread and per frame.
+- clang-format: the four edited existing files were checked on their starting blobs (`renderer.cpp` 9 and `rendererFrame.cpp` 3 warnings, so left unformatted; `rendererFrame.h` and `hiderAbi.hpp` clean, still clean after the edit); the new files were formatted with the repo's `.clang-format`. Rebuilt and rerun after the formatting: 3 of 3 passed.
+
+### T050 to T054a: the mutations
+
+Each mutation was applied to the source, the three test targets rebuilt (`cpujob 063-p2-mutN-build`), `ctest -L '^hider_frame$'` run (`063-p2-mutN-ctest`, logs in `build/`), and the source restored from a saved copy before the next one. A mutation is caught when at least one test fails.
+
+| # | mutation | HiderFrame_Default | HiderFrame_EqualsCore | HiderFrame_Lifetime | first failing lines |
+|---|---|---|---|---|---|
+| 1 (T050) | `uninstallHiderFrameValue()` does nothing | FAILED, 2 checks | FAILED, 13 | FAILED, 7 | Default: `the value is not the default after the uninstall` (`flags`, `numThreads`, ... not the default); Lifetime: `[two frames, frame 2] preDisplaySetup: the value of an earlier frame is still installed`, `[two frames] the value is not the default after RiEnd` |
+| 2 (T051) | `xSampleOffset` not copied in `beginHiderFrame()` | passed | FAILED, 15 | FAILED, 32 | `[defaults frame 0] frame end: differs from its static: xSampleOffset`; `... constructor thread 0 member xSampleOffset` (and prepareToRender, loop start, loop end, destructor) |
+| 3 (T052) | `beginHiderFrame()` moved after the hider loop | passed | FAILED, 14 | FAILED, 38 | `[defaults frame 0] differs from its static: constructor thread 0 member flags` (every early member) |
+| 4 (T053) | the `completeHiderFrame()` call left out | passed | FAILED, 17 | FAILED, 29 | `[defaults frame 0] frame end: the late members are not the statics`; `differs from its static: prepareToRender thread 0 member worldBmin` / `worldBmax` |
+| 5 (T054) | `endHiderFrame()` moved before the hiders are destroyed | passed | FAILED, 14 | FAILED, 16 | `[defaults frame 0] differs from its static: destructor thread 0 member flags` (all 35 early members at the destructor); Lifetime: `destructor thread 0: 35 member(s) differ`, `d.value.xPixels > 0 && ...` |
+| 6 (T054a) | `SHiderFrame::value` initialiser null | passed | FAILED, 14 | FAILED, 1 | EqualsCore: `a frame did not record what it should` (`createValueOk` 0, every shape); Lifetime: `f.created[0] == 1 && ... createValueOk ...` |
+
+`HiderFrame_Default` is the only one that catches mutation 1 by itself; mutations 2 to 6 leave it green, as designed (it never runs a frame).
+
+Clean state after the six: `grep -rn MUTATION src tests/unit/hider_frame` prints nothing, `diff` of `renderer.cpp`, `rendererFrame.cpp` and `hiderFrameValue.cpp` against the copies saved before the first mutation is empty, and `git diff --stat -- src` is:
+
+```
+ src/ri/CMakeLists.txt           |  1 +
+ src/ri/hiders/hiderAbi.hpp      |  2 ++
+ src/ri/render/renderer.cpp      | 14 ++++++++++-
+ src/ri/render/rendererFrame.cpp | 53 +++++++++++++++++++++++++++++++++++++++++
+ src/ri/render/rendererFrame.h   |  9 +++++++
+ 5 files changed, 78 insertions(+), 1 deletion(-)
+```
+
+(plus the two new files `src/ri/hiders/hiderFrameValue.{h,cpp}`). After the last restore the tree was rebuilt (`063-p2-build-final`, exit 0) and the three tests passed again.
+
+### T055: existing guards
+
+- `~/.claude/bin/cpujob 063-p2-guards ctest --test-dir build -L '^registry$|^geometry_contract$|preview' -j4 --output-on-failure`: **100% tests passed, 0 failed out of 72**.
+- `~/.claude/bin/cpujob 063-p2-oracle python3 -I specs/063-hider-frame-value/tools/oracle.py --build build --check base --case t1 --sample 20 --skip-slow --jobs 2`: `checked 20 renders (20 scenes, case t1) against base: 0 differing`. (Note: the task text writes `--check phase2`; there is no `phase2` record, the baseline record is `base`.)
+
+### T056: the Phase 2 gate
+
+- G1 the build: exit 0 (T049; rebuilt after the last source change, `063-p2-build-fmt`).
+- G2 the phase label: `ctest -L '^hider_frame$'`: 3 of 3 passed (red evidence T043, mutation evidence T050 to T054a).
+- G3 `~/.claude/bin/cpujob 063-p2-arch2 ctest --test-dir build -L '^architecture$' -j4`: **100% tests passed, 0 failed out of 51**. The allowlist file is unchanged (`git diff --name-only HEAD` lists no file under `tests/architecture/`: no line deleted, none added, none stale, so DB-011 stays 142 lines), and so are `metrics-baseline.txt` and the Hiders row (503 / 68): nothing in the new files adds a `CRenderer::` reference in `src/ri/hiders` (the header names none, and `rendererFrame.cpp` is Core).
+- G4 `git diff --name-only HEAD` plus the untracked files list only the allowed files: `specs/063-hider-frame-value/{tasks.md,validation.md}`, `src/ri/CMakeLists.txt`, `src/ri/hiders/{hiderAbi.hpp,hiderFrameValue.h,hiderFrameValue.cpp}`, `src/ri/render/{renderer.cpp,rendererFrame.cpp,rendererFrame.h}`, `tests/CMakeLists.txt`, `tests/unit/hider_frame/**`.
+- G5 this section; every file written is staged.

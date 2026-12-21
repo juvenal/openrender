@@ -37,6 +37,15 @@ void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfi
 // Uninstalls the FrameParams and deletes the camera
 void endFrameParams();
 
+// The hiders' frame value (spec 063, hiders/hiderFrameValue.h). beginHiderFrame() copies the early members from the statics and installs them,
+// directly after beginFrameParams() (after beginDisplays(), the last writer of numSamples, depthFilter and flags, and before the first hider);
+// completeHiderFrame() installs the world bound and the light list at the start of renderFrame(), before any render thread exists;
+// endHiderFrame() clears the slot directly after endFrameParams(), after every hider is destroyed. beginHiderFrame() runs for a refused and for an
+// aborted frame too, and endHiderFrame() on every path of endFrame().
+void beginHiderFrame();
+void completeHiderFrame();
+void endHiderFrame();
+
 // The camera of the current frame (valid between beginFrameParams and endFrameParams)
 const openrender::ICamera &frameCamera();
 
