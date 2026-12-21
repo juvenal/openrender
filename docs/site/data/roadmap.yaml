@@ -27,7 +27,7 @@ figures:
   refs: 488               # ... on master: TOTAL of tests/architecture/metrics-baseline.txt
   registry_open: 4        # DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md
   registry_resolved: 22
-  sweep: 1064             # tests of the determinism sweep
+  sweep: 1067             # tests of the determinism sweep
   specs_total: 45         # specs of the 022-066 roadmap
 
 # References by domain. `now` is measured too (the class names are archcheck's).

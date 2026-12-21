@@ -425,7 +425,7 @@ ctest --test-dir build -L '^direct_parity$' -j4         # spec 042: the three ca
 ctest --test-dir build -L '^direct-cost$' -j1           # opt-in (configure with -DOPENRENDER_042_COST_TESTS=ON): the cost figures of SC-010, never pass or fail on a number
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (173): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1064 entries, 915 + the 80 of spec 060, the 33 of spec 034 and the 36 of spec 042; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1067 entries, 915 + the 80 of spec 060, the 33 of spec 034, the 36 of spec 042 and the 3 glass-sphere `-slo` entries of GitHub #157; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
 ctest --test-dir build -L shadow060 -j4                # spec 060: the traced shadow() from every shader type, solar, parameters, deprecations, MakeShadow and same-name, the still frame (Shadow060_*, 421 tests; `-L shadow276` is the fix-276 half, 144)
@@ -1743,8 +1743,8 @@ not in the agent definitions.
   item 3). The CSG special case is retired (`selectVolumeShader`, `ATTRIBUTES_FLAGS_SOLID_FRAGMENT`, the arrival-side rule,
   `CSG_InteriorExteriorSelection`); the two interior CSG scenes were rewritten with a mirror and re-rendered. `Atmosphere`
   is unchanged. With no volume shader bound every image is byte-identical; no threshold changed; no services-version step.
-  137 shaders, 582 sweep entries. The glass-sphere scenes run `.rslo` only until GitHub #157 (the shipped `glass` shader's JIT
-  defect) is fixed (see spec 056).
+  137 shaders, 582 sweep entries. The glass-sphere scenes ran `.rslo` only until GitHub #157 (the JIT passed `fresnel()`'s arguments
+  shifted by one) was fixed; their `-slo` parity and sweep entries are back (see spec 056).
 - 029-hider-shading-separation: the hiders own their shading context instead of deriving from it (`CHider`); the
   context is `final` and has no virtuals and no foreign friends; the hiders trace for the context they own
   (`CHiderTracer` and `frameTracer` gone); the bundles moved into Shading and the photon map is reached through
