@@ -550,3 +550,77 @@ Both lines were restored from saved copies; the tree rebuilt (exit 0); `-L '^arc
 - G4 `git diff --name-only HEAD`: `src/ri/hiders/{reyes.h,reyes.cpp,zbuffer.cpp,zbufferQuad.h,zbufferPoint.h,stochastic.cpp,stochasticQuad.h}`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`. `stochastic.cpp` and `stochasticQuad.h` carry the five call-site edits above and nothing else.
 - G5 this section; staged.
 - clang-format: `zbufferPoint.h` was clean and still is; `reyes.cpp`, `reyes.h`, `zbuffer.cpp`, `zbufferQuad.h`, `stochastic.cpp` and `stochasticQuad.h` were not clean on their starting blobs, so left unformatted.
+
+## Phase 6 (macOS; up to the T096 maintainer STOP)
+
+### T090 to T092: `stochastic.cpp`, `stochasticQuad.h`, `stochasticPoint.h`, `pixelFilter.h`
+
+- The 22 moved names became `hiderFrameValue().X`; `imagePlane`, `invImagePlane`, `dSampledx`, `dSampledy` became `fp.X` and `pixelXsamples`/`pixelYsamples` became `fp.sampling.nx`/`fp.sampling.ny`. `fp` is bound once at the top of the constructor, `rasterBegin()` (moved up from the middle of the function, where it was already bound), `rasterEnd()` and `deepShadowCompute()`; `stochasticQuad.h` and `stochasticPoint.h` read only `hiderFrameValue()` (`numExtraSamples`, `clipMin`) and need no `fp`, so no new binding exists inside a quad or sample loop.
+- The `CRenderer::` names left in `stochastic.cpp` are exactly the thirteen of T092, 29 references (`deepShadowFile` 5, `deepShadowIndex` 2, `deepShadowMutex` 4, `FILTER_MODE_PRECOMPUTED` 1, `nonCompChannelOrder` 4, `numExtraNonCompChannels` 1, `pixelFilter` 2, `pixelFilterHeight` 2, `pixelFilterKernel` 1, `pixelFilterMode` 1, `pixelFilterWidth` 2, `sampleDefaults` 3, `tsmThreshold` 1); `stochasticQuad.h` 0 (6 before), `stochasticPoint.h` 0 (3 before).
+- The five comments (the `/*pixel->last.z = ...*/` line in `updateTransparent` and the four `// cSample += ...*pixelSize;` lines) and the `pixelFilter.h:19` comment name no moved member any more.
+- **`-Wbitwise-instead-of-logical`: no site.** The opacity tests of `stochastic.cpp` (`updateOpaque`/`updateTransparent`, `opacityThreshold`) are `&&` chains, not `|` chains, so the `(int)(...)` cast of `reyes.cpp` was not needed anywhere in this phase and none was added (the build, `-Werror`, exit 0).
+- The lines that end in a macro backslash keep the backslash column of the original (padded); a line longer than the column takes one space before the backslash. None of the four files was clang-format clean at its starting blob (2, 75, 2 and 0 warnings for `stochastic.cpp`, `stochasticQuad.h`, `stochasticPoint.h`, `pixelFilter.h`: only the last is clean and it has no code change), so clang-format was not run.
+
+### T093: the allowlist and the baseline
+
+- 21 DB-011 link lines of `stochastic.cpp` deleted; **the `depthFilter` line is kept** (the still-unregenerated `stochasticPrimitives.h`, compiled into `stochastic.cpp`'s object, reads `CRenderer::depthFilter` until T097); header `(71)` to `(50)`.
+- archcheck: `METRIC Hiders refs 79 (baseline 224) distinct 24 (baseline 45)`, TOTAL the same; the baseline rows are **79 / 24**.
+
+### T094: build, oracle, labels, mutation
+
+- `cmake --build build --config Release -j4`: exit 0.
+- `oracle.py --build build --check base --case t1 --filter non-raytrace --skip-slow --jobs 2`: `checked 845 renders (845 scenes, case t1) against base: 0 differing` (193 s; Phase 5 recorded 3138 s for the same set. The coordinator checked: the base record's own render seconds for these 845 scenes sum to 270 s, so 193 s at two jobs is the expected figure and Phase 5's run was the slow one; the reason for that slow run was not measured). `--scenes tools/scenes-tsm.txt`: `checked 2 renders ... 0 differing`; `--scenes tools/scenes-p2.txt --jobs 1`: 5 renders, 0 differing; `--case t4 --scenes tools/scenes-t4.txt`: `checked 86 renders (86 scenes, case t4) against base: 0 differing` (the stochastic rasterizer is threaded). (The task text says `--check p6`; the record is `base`.)
+- Labels: `^hider_frame$` 3 of 3; `^cellshading$` 139 of 139; `^hiders$` 3 of 3; `^shading_interpolation$` 15 of 15; `^dof_shading_rate$` 6 of 6; `-R '^CellShade_ReyesByteIdentical$'` 1 of 1; `^direct$` 281 of 281; `^texture_tile$` 22 of 22; `^precomp$` 2 of 2; `^architecture$` 51 of 51.
+- Mutation: `zoldStart = hiderFrameValue().clipMax;` in `rasterBegin()` put back to `CRenderer::clipMax`; after the rebuild `-L architecture` failed (`50 of 51`, exit 8): `VIOLATION link    src/ri/hiders/stochastic.cpp -> _ZN9CRenderer7clipMaxE (CRenderer::clipMax)  [Hiders -> Core]`. Undone (`cmp` against the saved clean file: identical), rebuilt, `-L architecture` 51 of 51; `git diff` shows the intended edits only.
+- After the comment rewording of T090 to T092 (comment text only) the build, `^architecture$`, `^hider_frame$`, `^hiders$` and `^precomp$` were run again: 58 of 58.
+
+### T095: the generated-header change, in scratch only
+
+- `src/precomp/precomp.cpp:398` edited (the one literal: `((CRenderer::depthFilter == DEPTH_MID)` to `((hiderFrameValue().depthFilter == DEPTH_MID)`), `precomp` built, the capture run into scratch with `check_precomp_output.cmake -DMODE=capture -DREFERENCE=<scratch>` (never the tracked reference, never `-DRECAPTURE=ON`), then `tools/format_precomp.sh` into scratch. The edit was then **reverted** (`git checkout -- src/precomp/precomp.cpp`, `precomp` rebuilt, `-L '^precomp$'` 2 of 2) so the staged Phase 6 tree is green with the old header; the patch is kept in the scratchpad (`precomp-depthfilter.patch`) for T097.
+- (a) raw output against `tests/precomp/reference/stochasticPrimitives.raw.h`: **one line** (5): `-switch((grid->flags & RASTER_GLOBAL_MASK) | ((CRenderer::depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {` / `+switch((grid->flags & RASTER_GLOBAL_MASK) | ((hiderFrameValue().depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {`.
+- (b) tracked form against `src/ri/hiders/stochasticPrimitives.h`: **one line** (24), the same token, clang-format 23.1.7 spacing (`switch ((grid->...`).
+- sha256 of the regenerated tracked-form header: `0a49d25b7260449cbe8004523f2e5d4c0d3f437a507aca32570d39458f5ac004` (the current file and `tests/direct/fixtures/stochasticPrimitives.sha256`: `10ad7faa37257959563cfd5f5a91ead6be965784c3a79bebdaac0b8a5bc34961`). `D20_HookClassicInert` computes the same SHA-256 of the file's bytes (`gitest::sha256Hex`).
+- Nothing was written under `src/ri/hiders/stochasticPrimitives.h`, `tests/precomp/reference/` or `tests/direct/fixtures/`.
+
+### T096: the maintainer's approval
+
+The maintainer approved the header change on 2026-12-21 ("yes, approve the 063 header change and accept both for 044"), relayed by the coordinator as covering exactly the three files and contents of the T096 report: `src/ri/hiders/stochasticPrimitives.h` line 24, `tests/precomp/reference/stochasticPrimitives.raw.h` line 5 and `tests/direct/fixtures/stochasticPrimitives.sha256` (`0a49d25b7260449cbe8004523f2e5d4c0d3f437a507aca32570d39458f5ac004`). No other reference is covered. The scratch files of the T095 run had been cleared from the scratchpad by the time of the go, so `precomp` was rebuilt with the same one-line edit and the capture and `format_precomp.sh` repeated: the two diffs (line 5 of the raw output, line 24 of the tracked form) and the sha256 `0a49d25b...c004` are **byte for byte those of the T096 report**.
+
+### T097: the header installed, the red evidence
+
+- `src/precomp/precomp.cpp:398` edited (the literal), `src/ri/hiders/stochasticPrimitives.h` replaced by the regenerated tracked form (`shasum -a 256` `0a49d25b7260449cbe8004523f2e5d4c0d3f437a507aca32570d39458f5ac004`), build exit 0.
+- The `stochastic.cpp` `depthFilter` allowlist line deleted, header `(50)` to `(49)`; archcheck: `METRIC Hiders refs 78 (baseline 79) distinct 23 (baseline 24)`, TOTAL the same; the baseline rows are **78 / 23**; `-L architecture` 51 of 51.
+- Red, before the raw reference and the hash were replaced (`ctest -R '^(D20_HookClassicInert|Precomp_OutputUnchanged)$'`, 2 of 2 failed):
+  - `HookClassicInert: stochasticPrimitives.h 0a49d25b7260449cbe8004523f2e5d4c0d3f437a507aca32570d39458f5ac004 (fixture 10ad7faa37257959563cfd5f5a91ead6be965784c3a79bebdaac0b8a5bc34961)` then `FAIL .../tests/direct/test_d20_grids.cpp:143: check: !want.empty() && sum == want`;
+  - `Precomp_OutputUnchanged: precomp's output (350922 bytes) differs from the reference (350915 bytes)`.
+- Note: an earlier attempt of the same step ran its later commands after a failed `git apply` of a patch file that had not been written (the shell variable of the scratch directory was unset in the call that should have written it), so for one build the allowlist line was already deleted while the header was still the old one; `-L architecture` failed 50 of 51 on it, as it should. That state was never staged; the real step above followed.
+
+### T098: the raw reference and the hash
+
+`tests/precomp/reference/stochasticPrimitives.raw.h` replaced by the capture of the new `precomp` (scratch work directory; one line changed) and `tests/direct/fixtures/stochasticPrimitives.sha256` by `0a49d25b7260449cbe8004523f2e5d4c0d3f437a507aca32570d39458f5ac004  stochasticPrimitives.h` (the file's format kept). `git diff --stat f35d5193 -- tests/precomp/reference tests/direct/fixtures`: exactly those two files, 1 line each (`2 +-`).
+
+### T099: green evidence
+
+- Build exit 0. `^precomp$` 2 of 2; `-R '^D20_HookClassicInert$'` 1 of 1; `^direct$` 281 of 281; `^architecture$` 51 of 51.
+- Text check of `src/ri/hiders/*.{cpp,h}` (lines naming `CRenderer::`): `stochastic.cpp` 29 references, `raytracer.cpp` 29, `reyes.cpp` 10, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 4, and comments only in `compositor.h` (2) and `hider.h` (1). Against the hand-off's counts (`raytracer.cpp` 28, `reyes.cpp` 9, `pixelFilter.h` 1) the difference is comments that name a member that did not move (`raytracer.cpp:94` `sampleDefaults`, `reyes.cpp:637` `inFrustrum`, `pixelFilter.h` 53, 60 and 64 `pixelFilterKernel`); none names a moved member and archcheck's own count (Hiders 78 references) is the figure of record. `reyes.h`, `trace.cpp`, `stochasticQuad.h`, `stochasticPoint.h`, `zbufferQuad.h`, `zbufferPoint.h` and `stochasticPrimitives.h` name none.
+- Oracle against `base` with `--skip-slow` (the task text says `--check p6b`; the record is `base`): `--case t1 --filter non-raytrace`: `checked 845 renders (845 scenes, case t1) against base: 0 differing`; tsm scenes 2 renders, 0 differing; p2 scenes 5, 0 differing; `--case t4` over `scenes-t4.txt` 86 renders, 0 differing.
+
+### T100: the early timing check (NOT a clean measurement)
+
+`timing.py build-base build --repeat 3 --only camera-motion-huge-reyes motion-3-reyes csg-sphere-cube-difference-reyes-1600 --against oracle/timing-base-macos.json` (alternating base and new, `cpujob 063-p6-timing`, exit 1 because two verdicts say SLOWER). It was started at 81% idle with the lock free, and then **another session's work loaded the machine during the run**: the runs' loads were 4 to 62 and their idle 22 to 84% (the 80% gate was held at the start only). Medians (seconds), this session's base against the new build, with the verdicts the harness printed:
+
+| Scene | thr | base median | new median | vs this session's base | vs recorded B-8 range |
+|---|---|---|---|---|---|
+| `csg-sphere-cube-difference-reyes-1600` | `-t:1` | 7.791 | 7.634 | faster than the base range | SLOWER ([7.0, 7.146]; this session's base is itself 7.791) |
+| `csg-sphere-cube-difference-reyes-1600` | `-t:4` | 2.995 | 3.112 | SLOWER (one new run at 4.464 s, load 9.6, idle 79%) | SLOWER ([2.655, 2.993]) |
+| `camera-motion-huge-reyes` | `-t:1` | 7.241 | 7.179 | faster | faster |
+| `camera-motion-huge-reyes` | `-t:4` | 2.051 | 2.041 | within | faster |
+| `motion-3-reyes` | `-t:1` | 5.525 | 5.675 | within | SLOWER ([5.251, 5.669]; runs at load 21 to 62) |
+| `motion-3-reyes` | `-t:4` | 1.673 | 1.768 | within | SLOWER ([1.432, 1.563]; runs at load 52 to 62) |
+
+The base build of this session is itself slower than the recorded B-8 range on three of the six rows (`csg-sphere-cube-difference-reyes-1600 -t:1` 7.791 against the recorded median 7.014; `motion-3-reyes` 5.525 and 1.673 against the recorded medians 5.330 and 1.483), so the comparison against the recorded range reads the machine, not the tree. Against this session's own base only `csg-sphere-cube-difference-reyes-1600 -t:4` is slower (+3.9% on the median, one outlier run). **This is not a valid timing result**; it was not repeated because the cpujob lock was held by another session's validation for the rest of the time. Reported to the coordinator as an open item: repeat the three scenes when the machine is idle (the Phase 7 gate is the real check).
+
+### T101: the Phase 6 gate
+
+Build and architecture 51 of 51 (G1/G2), the phase's labels and the oracle sets above green with red/green evidence (G3), the architecture mutation of T094 red then green (G4), the allowlist 49 lines and Hiders 78 references / 23 members, the baseline 78 / 23, and SC-002's check: the staged files are the Phase 6 allowed ones only (the stochastic sources and headers, `pixelFilter.h`, `precomp.cpp`, `stochasticPrimitives.h`, the one raw reference, the one hash, `allowlist.txt`, `metrics-baseline.txt`, `tasks.md`, `validation.md`), and of the references only the raw reference and the hash changed, one line each.
+

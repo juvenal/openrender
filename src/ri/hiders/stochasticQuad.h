@@ -67,7 +67,7 @@ if ((_flags & RASTER_SHADE_HIDDEN) &&
     }
 
 #ifdef STOCHASTIC_EXTRA_SAMPLES
-const int displacement = 10 + CRenderer::numExtraSamples;
+const int displacement = 10 + hiderFrameValue().numExtraSamples;
 (void)displacement; // Suppress unused variable warning
 #else
 #define displacement 10
@@ -80,7 +80,7 @@ const int displacement = 10 + CRenderer::numExtraSamples;
 // sDeltaE the steps to stratum k + 1's.
 #ifdef STOCHASTIC_MOVING
 #ifdef STOCHASTIC_EXTRA_SAMPLES
-[[maybe_unused]] const int strataSlot = 6 + CRenderer::numExtraSamples;
+[[maybe_unused]] const int strataSlot = 6 + hiderFrameValue().numExtraSamples;
 #else
 [[maybe_unused]] const int strataSlot = 6;
 #endif
@@ -142,7 +142,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s3 = v3 + 10 + sBaseE;                                                                                                                   \
         float *dest;                                                                                                                                 \
                                                                                                                                                      \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--, s0++, s1++, s2++, s3++) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--, s0++, s1++, s2++, s3++) { \
             *dest++ = ((s0[0] * (1 - jt) + s0[sDeltaE] * jt) * (1 - cu) + (s1[0] * (1 - jt) + s1[sDeltaE] * jt) * cu) * (1 - cv) +         \
                       ((s2[0] * (1 - jt) + s2[sDeltaE] * jt) * (1 - cu) + (s3[0] * (1 - jt) + s3[sDeltaE] * jt) * cu) * cv;                \
         }                                                                                                                                            \
@@ -160,7 +160,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s3 = v3 + 10;                                                                                           \
         float *dest;                                                                                                         \
                                                                                                                              \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--) { \
             *dest++ = ((*s0++) * (1 - cu) + (*s1++) * cu) * (1 - cv) + ((*s2++) * (1 - cu) + (*s3++) * cu) * cv;             \
         }                                                                                                                    \
     }
@@ -456,7 +456,7 @@ const float importance = grid->object->attributes->lodImportance;
     if (camRotFast) {                                                                                     \
         z *= pixel->zScale;                                                                               \
     }                                                                                                     \
-    if (z < CRenderer::clipMin) {                                                                         \
+    if (z < hiderFrameValue().clipMin) {                                                                  \
         continue;                                                                                         \
     }
 
@@ -473,7 +473,7 @@ const float importance = grid->object->attributes->lodImportance;
     const float u = aleft / (aleft + aright);                                                             \
     const float v = atop / (atop + abottom);                                                              \
     const float z = rasterQuadDepth(v0[COMP_Z], v1[COMP_Z], v2[COMP_Z], v3[COMP_Z], u, v);                \
-    if (z < CRenderer::clipMin) {                                                                         \
+    if (z < hiderFrameValue().clipMin) {                                                                  \
         continue;                                                                                         \
     }
 
