@@ -161,7 +161,7 @@ from its first statement to its end; the bodies of
 `illuminance`, `illuminate`, `solar` and `gather`; and everything a function called from such a region does. The length of an array declared
 outside a varying region may not change inside it. An array declared inside the region may: only the points that run the region can see it (M3).
 The test compares the depth of varying regions at the declaration with the depth at the call. A formal array has the declaration depth of the
-array passed to it, through any chain of calls, and an `extern` array that of the variable it names. A whole-array assignment to a resizable
+array passed to it, through any chain of calls, and an `extern` array that of the variable it names. An array declared inside a called function counts as declared at the place of the call (maintainer, 2026-12-21): its declaration depth is the depth of varying regions at the call, plus the regions inside the function body that enclose the declaration; the regions the function body enters after the declaration count as usual.  A whole-array assignment to a resizable
 array counts as a length change. A loop counter that guards a `push` is declared `uniform`.
 
 ## 8. Refused, by name

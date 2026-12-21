@@ -270,6 +270,8 @@ check must not read its result and must not decide a diagnostic from it. The con
 and it lets a function that uses a resizable array be called from an `illuminance` loop. The maintainer accepted
 it on 2026-12-20, and FR-013 says so; the cost is one comparison (the depth at the declaration against the depth at the call).
 
+**Declaration depth of a function's local array (maintainer, 2026-12-21).** An array declared inside a called function counts as declared at the place of the call (maintainer, 2026-12-21): its declaration depth is the depth of varying regions at the call, plus the regions inside the function body that enclose the declaration; the regions the function body enters after the declaration count as usual. This is what inlining does anyway (the body is placed at the call), so the one counter `varyingDepth` serves: the depth is read when the array's declaration is generated.
+
 ### R11. Maximum length
 
 **Decision** (M4, accepted). **4,096 elements**. No measurement was possible at this stage; the figure comes from the memory of one
@@ -427,6 +429,6 @@ functions, the six array builtins included.
 ## Overlap with other work
 
 - PR #404 (GitHub #157) changes `glass.slo` and `shinyplastic.slo`; the branch merges master before phase 1 records its byte baseline.
-- #403 edits `passDCE.cpp` and `irOutputs.cpp`; it must be on master before implement starts.
+- #403 (pull request #424) edits `passDCE.cpp` and `irOutputs.cpp`; it must be on master before implement starts.
 - Spec 067 reads `OrRslcCapabilities` and `languageVersion`; both changes are additions it already allows.
 - Spec 063 shares only documents and test lists.

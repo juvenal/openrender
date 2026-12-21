@@ -51,7 +51,7 @@ process-wide parser state added (FR-027); no threshold widened, no test disabled
 
 **Scale/Scope**: about 25 production files: compiler 12, engine 10, formats and shade 3. About 45 probe and malformed shaders, 10 test programs.
 
-**Must be on master first**: the fix of GitHub #403 (an argument in the result slot is not seen as read) before implement starts. PR #404
+**Must be on master first**: the fix of GitHub #403 (an argument in the result slot is not seen as read), which pull request #424 carries, before implement starts. PR #404
 (#157) is merged (#157 is closed; it changed two `.slo` hashes): the byte baseline is recorded after the branch merges the master it starts from.
 
 ## Constitution Check
@@ -232,7 +232,7 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | FR-010 | `Rsl2_array_copy` (four fixed and resizable combinations) | every element equal; lengths follow; a run-time mismatch leaves the destination |
 | FR-010 | `Rsl2_array_compare`: `==` and `!=` on fixed and resizable arrays, equal, one element different, different lengths, a varying element that differs at some points only | 1 and 0 as expected, per point; different lengths are not equal; `racmp` gives the same values in both formats |
 | FR-010 (RSL 1) | `Rsl2_Rsl1Compare`: an RSL 1 source with `a == b` on arrays, compiled with `auto` and with `-std=rsl2` | `auto`: today's bytes and the warning, once per site; `-std=rsl2`: stamped, whole-array result |
-| FR-012 | `Rsl2_RuntimeErrors`: index -1, -0.5, `length`, NaN, empty `pop`, under a false uniform `if` | reads 0, one record per kind at `-t:1` and `-t:4`, none under the false `if`; a run with the address sanitizer |
+| FR-012 | `Rsl2_RuntimeErrors`: index -1, -0.5, `length`, NaN, empty `pop`, under a false uniform `if` | reads 0, one record per kind at `-t:1` and `-t:4`, none under the false `if`; one run with the address sanitizer, in phase 9, on the interpreter only, in a separate build directory (maintainer, 2026-12-21) |
 | FR-013 | `Rsl2_Malformed_varying_*` (if, for, while, break, illuminance, gather, through a function) and the uniform twins | error at the call; the twins compile |
 | FR-014 | `nm-user-functions.sl`, `Compiler_Detection` | user function runs, RSL 1, unchanged bytes |
 | FR-015 | `Rsl2_Limit` | length 4,096 works, 4,097 leaves it and reports once |
@@ -272,7 +272,7 @@ definition.
 | Struct syntax differs from Pixar's | Settled: Pixar's "Structs in RSL" was read and S1 to S13 follow it (F5); the note has no grammar, so section 2 of the language contract is openRender's |
 | Default initialisation costs moves in every struct shader | One move per leaf at the declaration; DCE removes the moves of a member that is written before it is read. Timed with the inlining case in phase 7 |
 | Code size of large structs in functions inlined often | Timed in phase 7; a warning above a leaf count if it shows |
-| #403 not merged when implement starts | Phase 1 waits for it |
+| #403 (pull request #424) not merged when implement starts | Phase 1 waits for it |
 | `push` refused inside `illuminance` and `gather` makes sample-collecting shaders impossible | M3 eases one case; the general case belongs to 045 and 047, to be recorded there |
 
 ## Questions for the Maintainer
@@ -288,7 +288,7 @@ Answered 2026-12-20: every recommendation accepted.
 | M5 | `spline` with a resizable array of knots. Pixar says every builtin that takes a fixed array takes it; the spec lists neither yes nor no | A: refuse by name and file a follow-up with Q7's. B: support in 044 | **A** |
 | M6 | Existing defects found (research F2). The `name[]` formal, the initialiser crash and the 255-float limit are fixed here because layer 1 needs them. The lost `output` write to an element, the uniform array given to a varying formal, and the missing bounds check remain in RSL 1 | A: file three issues for the bug queue. B: fix them in 044 for RSL 1 too | **A**. B changes RSL 1 results and possibly bytes |
 
-M3 adds a twin to the tests of FR-013: the same call on an array declared inside the region compiles and both backends agree.
+M3 adds a twin to the tests of FR-013: the same call on an array declared inside the region compiles and both backends agree. A second twin (maintainer, 2026-12-21): a resizable array declared inside a called function counts as declared at the place of the call, so a function that declares and grows its own array compiles when called from an `illuminance` loop, and growing it inside a varying `if` of the same function is refused.
 
 ## Complexity Tracking
 
