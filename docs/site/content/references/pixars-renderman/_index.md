@@ -11,6 +11,8 @@ words.
   relative to it.
 - [The RenderMan Interface Specification](/references/renderman-rispec): version 3.2.1, section by section, with what
   openRender implements, what it lacks and what it adds.
+- [RSL 2.0](/references/pixars-renderman/rsl-2): what Pixar added to the Shading Language after the 3.3 draft, structs
+  above all, which of Pixar's documents define it, and where openRender stands.
 - [Application Notes](/references/pixars-renderman/application-notes): Pixar's technical notes on using the interface and
   PhotoRealistic RenderMan, each with how to do the same in openRender.
 {.index}

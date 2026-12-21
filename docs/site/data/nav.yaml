@@ -85,6 +85,7 @@ groups:
     pages:
       - /references/pixars-renderman/overview
       - /references/renderman-rispec
+      - /references/pixars-renderman/rsl-2
       - /references/pixars-renderman/application-notes
   - name: "Application Notes"
     section: /references/pixars-renderman

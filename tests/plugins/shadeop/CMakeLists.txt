@@ -225,7 +225,9 @@ or_plugin_add_test(ShadeopAbi_ParserReentrant 120
 #   ShadeopAbi_Jit_Args           probe_args.sl: varying, uniform-promoted, string and if-masked arguments
 #   ShadeopAbi_Jit_Void           probe_void.sl: a void operand; its records are compared
 #   ShadeopAbi_Jit_Init           probe_init.sl: a parameter default that calls the operand (init section, Q9)
-#   ShadeopAbi_Jit_PerThread8     probe.sl on 8 shading threads: 8 data pointers and 8 cleanups, as .rslo reports
+#   ShadeopAbi_Jit_PerThread8     probe.sl on 8 shading threads: one data pointer and one cleanup per thread that
+#                                 shaded, at least 2 (threadInit is lazy, GitHub #418)
+#   ShadeopAbi_Jit_PerThreadStarved  the same on 8 threads and one 8 x 8 bucket: only the threads that shade make data
 #   ShadeopAbi_Jit_MissingOperand probe.slo with the module removed from the search path (decision Q2)
 # ---------------------------------------------------------------------------------------------------------
 if(OPENRENDER_ENABLE_JIT)
@@ -233,8 +235,13 @@ if(OPENRENDER_ENABLE_JIT)
 
     set(_JB ${OR_PLUGIN_BIN}/shadeop)
 
-    # shadeop_jit_case(<name> <kind> <shader> <source> <include dirs> <procedural path> <threads> <size> <fixture tag>)
+    # shadeop_jit_case(<name> <kind> <shader> <source> <include dirs> <procedural path> <threads> <size> <fixture tag>
+    #                  [<minimum threads that make per-thread data>])
     function(shadeop_jit_case name kind shader source includes proc_path threads size tag)
+        set(min_inits 1)
+        if(ARGC GREATER 9)
+            set(min_inits ${ARGV9})
+        endif()
         set(_work ${_JB}/jit_work/${name})
         set(RIB_SURFACE ${shader})
         set(RIB_PROC_PATH "${proc_path}")
@@ -258,6 +265,7 @@ if(OPENRENDER_ENABLE_JIT)
                 -DTOOL=$<TARGET_FILE:plugin_abi_pixel_compare>
                 -DRIB_RSLO=${_work}/rslo.rib -DRIB_SLO=${_work}/slo.rib
                 -DWORKROOT=${_work}
+                -DTHREADS=${threads} -DMIN_INITS=${min_inits}
                 -DCOMMON=${OR_PLUGIN_COMMON_DIR}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_jit_parity.cmake)
         set_tests_properties(ShadeopAbi_Jit_${name} PROPERTIES ENVIRONMENT "${OR_PLUGIN_RENDER_ENV}")
@@ -268,6 +276,7 @@ if(OPENRENDER_ENABLE_JIT)
     shadeop_jit_case(Args pixels probe_args ${CMAKE_CURRENT_SOURCE_DIR}/probe_args.sl ${_JB}/jit ${_JB}/jit 4 64 jit)
     shadeop_jit_case(Void void probe_void ${CMAKE_CURRENT_SOURCE_DIR}/probe_void.sl ${_JB}/jit ${_JB}/jit 4 64 jit)
     shadeop_jit_case(Init pixels probe_init ${CMAKE_CURRENT_SOURCE_DIR}/probe_init.sl ${_JB}/jit ${_JB}/jit 4 64 jit)
-    shadeop_jit_case(PerThread8 perthread probe ${CMAKE_CURRENT_SOURCE_DIR}/probe.sl ${_JB}/good ${_JB}/good 8 256 good)
+    shadeop_jit_case(PerThread8 perthread probe ${CMAKE_CURRENT_SOURCE_DIR}/probe.sl ${_JB}/good ${_JB}/good 8 256 good 2)
+    shadeop_jit_case(PerThreadStarved perthread probe ${CMAKE_CURRENT_SOURCE_DIR}/probe.sl ${_JB}/good ${_JB}/good 8 8 good)
     shadeop_jit_case(MissingOperand missing probe ${CMAKE_CURRENT_SOURCE_DIR}/probe.sl ${_JB}/good ${_JB}/no_such_module_dir 4 64 good)
 endif()
