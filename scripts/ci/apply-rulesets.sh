@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compare the repository rulesets in .github/rulesets/ with the ones live on GitHub, or apply them.
-#   scripts/ci/apply-rulesets.sh --check   compare only; exits 1 if a ruleset is missing or differs
+#   scripts/ci/apply-rulesets.sh --check   compare only; exits 1 if a ruleset is missing or differs, or a live one has no file
 #   scripts/ci/apply-rulesets.sh --apply   create the missing rulesets and update the ones that differ
 # A ruleset is matched by its name. Only the fields a file names are compared: GitHub adds fields of its own.
 # Needs jq and gh signed in as a repository admin; GH_REPO overrides the repository (default: the current one).
@@ -57,4 +57,13 @@ for file in "${dir}"/*.json; do
         status=1
     fi
 done
+
+# A live ruleset no file names: reported, never deleted (delete it by hand once its removal has merged)
+jq -r .name "${dir}"/*.json > "${tmp}/names.txt"
+while IFS=$'\t' read -r id name; do
+    if ! grep -qxF "${name}" "${tmp}/names.txt"; then
+        echo "${name}: live (id ${id}) but no file in .github/rulesets"
+        status=1
+    fi
+done < "${tmp}/live.tsv"
 exit "${status}"

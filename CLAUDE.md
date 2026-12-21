@@ -481,11 +481,15 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 - Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
   message for fix, close or resolve next to an issue number before pushing.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
-- A release line `release/X.Y` takes PRs only, gated by `release-gate` (the full suite). Tags `v*` cannot be moved or deleted,
-  except the nightly tags `v*-nightly.*`: `nightly.yml` publishes `v1.0.0-nightly.YYYYMMDD` from master when the full suite
-  passes and keeps the newest 14.
-- The rulesets are files in `.github/rulesets/`. `scripts/ci/apply-rulesets.sh --check` compares them with GitHub; a change
-  merges through a PR and a repository admin applies it with `--apply`.
+- Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
+  change needs a new major. 1.3.0 is spec 030's merge and 1.4.0 spec 042's; 1.5 comes with spec 047, 1.6 with 049, 1.7 with 050
+  and 1.8 with 051. A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
+  `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name.
+- `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
+  keeps the newest 14.
+- The branch and tag rules are files in `.github/rulesets/`: `master`; `release/**`, PRs only through `release-gate` (the full
+  suite); tags `v*` cannot be moved or deleted, nightly tags excepted. A rule takes effect only once a repository admin applies
+  it with `scripts/ci/apply-rulesets.sh --apply` after its PR merges; `--check` compares the files with GitHub.
 
 Larger features go through GitHub spec-kit (`speckit.*` skills): a spec
 lives in `specs/NNN-feature-name/` alongside a matching git branch. Existing
