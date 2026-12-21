@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-21, master `c1ddf059`.
+Updated 2026-12-21, master `bf5e186b`.
 
 ## How the order is set
 
@@ -36,8 +36,9 @@ Updated 2026-12-21, master `c1ddf059`.
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #167, #279 and #107 (#294 and #157, its first two, are fixed). #367, #146, #330
-and #329 were added on 2026-12-17, with #365, which is fixed. Every change
-was the maintainer's.
+and #329 were added on 2026-12-17, with #365, which is fixed. #418 (the flaky
+`ShadeopAbi_Jit_PerThread8`, a test that can cancel a nightly) was taken out of
+turn on 2026-12-21 and is fixed. Every change was the maintainer's.
 
 Held until spec 044 ([#83](https://github.com/juvenal/openrender/issues/83)) merges: they overlap 044's front-end edits, so
 they are ordered after it merges:
