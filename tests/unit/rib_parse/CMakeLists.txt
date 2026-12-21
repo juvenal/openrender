@@ -148,3 +148,11 @@ foreach(mode parse write lineno roundtrip)
     set_tests_properties(RibStringEscapes_${mode} PROPERTIES TIMEOUT 60 LABELS "rib_parse;unit"
         ENVIRONMENT "${SAMPLING_OPTION_ENV}")
 endforeach()
+
+# GitHub #373: text the RIB lexer has no rule for is not echoed to stdout (flex's default rule); the parser reports it on stderr.
+add_test(NAME RibLexer_NoEchoToStdout
+    COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DDISPLAYS=$<TARGET_FILE_DIR:file>
+            -DSHADERS=${OPENRENDER_TEST_SHADERPATH} -DORENDERHOME=${CMAKE_SOURCE_DIR}
+            -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/lexer_no_echo
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_lexer_no_echo.cmake)
+set_tests_properties(RibLexer_NoEchoToStdout PROPERTIES TIMEOUT 120 LABELS "rib_parse;unit")

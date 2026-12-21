@@ -740,6 +740,9 @@ not in the agent definitions.
    later `RiBegin`/`RiEnd` session in the same process wrote through a NULL
    lexer buffer and segfaulted. orender runs one session per process and
    never hit it; in-process tests do (`RibParse_SessionsReadArchives`).
+   The lexer has no default rule (`%option nodefault`, GitHub #373): a character no rule matches is `RIB_UNKNOWN_CHARACTER`, a bad token the parser reports through `riberror` (an error on stderr), never flex's `ECHO` to stdout.
+   `\r` is white space, so a CRLF file still reads. A new rule set must keep a catch-all or flex refuses it (`RibLexer_NoEchoToStdout`).
+
 21. **`gen_scenes.py` copies headers between CSG scenes.**
    `specs/021-deferred-csg-evaluation/tools/gen_scenes.py` derives
    `csg-nurbs-sheet-{expected,instanced}-raytrace.rib` from
