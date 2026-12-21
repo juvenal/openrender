@@ -3,8 +3,9 @@
 What `oshader` and `libRSLCompile` accept at the RSL 2.0 level after spec 044. At the RSL 1 level nothing here applies and every source
 compiles to the bytes it gives today. Run-time behaviour is in [runtime-ops.md](runtime-ops.md), messages in [diagnostics.md](diagnostics.md).
 
-Every struct rule here (the struct grammar of section 2, section 3, and the member access of section 4) could not be checked against Pixar's
-"Structs in RSL": the RISpec 3.3 draft pages define no RSL struct. The rules marked (U) are the ones most likely to differ.
+The struct rules follow Pixar's "Structs in RSL" (June 2009, RenderMan 20 revision) as the maintainer settled them on 2026-12-21
+(decisions S1 to S13 in the spec). Pixar's note has no grammar: section 2 is openRender's. Where the note leaves a rule open, the rule here
+says it is openRender's choice.
 
 ## 1. Level
 
@@ -18,69 +19,99 @@ Every struct rule here (the struct grammar of section 2, section 3, and the memb
 | `-std=rsl1` | any | RSL 1 | none; a layer-1 construct is an ordinary parse error |
 | `auto`, `-std=rsl2` | a class shader or a method | refused | no object |
 
-`struct` is a keyword at the RSL 2.0 level only.
+`struct` is a keyword, and `->` a token, at the RSL 2.0 level only. No valid RSL 1 source contains `->` (a `-` followed by `>` is a syntax
+error there), so the token changes nothing at the RSL 1 level.
 
 ## 2. Grammar
 
 ```text
-struct-definition : 'struct' NAME '{' member-decl+ '}' ';'?          file scope only
+struct-definition : 'struct' NAME '{' member-decl+ '}' ';'?          wherever a function definition may stand: file scope, a function body
 member-decl       : storage? member-type member (',' member)* ';'
 member-type       : 'float' | 'string' | 'color' | 'point' | 'vector' | 'normal' | 'matrix' | STRUCT-NAME
-member            : NAME | NAME '[' constant ']'
-storage           : 'uniform' | 'varying'
+member            : NAME '=' constant                                 a member of a basic type
+                  | NAME '[' constant ']' '=' '{' constant (',' constant)* '}'   an array member: the full length
+                  | NAME | NAME '[' constant ']'                      a member of a struct type: no default here
+storage           : 'uniform' | 'varying'                              members only; uniform when absent
 
-struct-variable   : 'extern'? storage? STRUCT-NAME declarator (',' declarator)* ';'      local
-struct-formal     : 'output'? storage? STRUCT-NAME formal (',' formal)*        function parameter
-declarator        : NAME | NAME '=' struct-value | NAME '[' length? ']'
+struct-variable   : 'extern'? STRUCT-NAME declarator (',' declarator)* ';'      local; no storage word
+struct-formal     : 'output'? STRUCT-NAME formal (',' formal)*                  function parameter; no storage word
+declarator        : NAME | NAME '=' struct-value
+                  | NAME '[' length? ']' ( '=' '{' constructor (',' constructor)* '}' )?
 struct-function   : STRUCT-NAME NAME '(' formals? ')' block
+
+constructor       : STRUCT-NAME '(' ( STRING-CONSTANT ',' expr ( ',' STRING-CONSTANT ',' expr )* )? ')'
 
 resizable-local   : storage? type NAME '[' ']' ( '=' '{' expr (',' expr)* '}' )? ';'
                   | storage? type NAME '[' expr ']' ';'                        expr uniform, not a constant
                   | 'extern' storage? type NAME '[' ']' ';'                    an enclosing function's array
 
-struct-value      : STRUCT-VAR | STRUCT-ARRAY '[' expr ']' | struct-value '.' MEMBER | STRUCT-FUNCTION '(' actuals? ')'
-member-access     : struct-value '.' MEMBER ( '[' expr ']' )?
+struct-value      : STRUCT-VAR | struct-value '[' expr ']' | struct-value '->' MEMBER
+                  | STRUCT-FUNCTION '(' actuals? ')' | constructor | '(' struct-value ')'
+member-access     : struct-value '->' MEMBER ( '[' expr ']' )?
 ```
 
-`type` in a resizable local is a basic type or a struct name. A list of declarators may mix fixed and resizable arrays.
+`type` in a resizable local is a basic type or a struct name; `storage` there applies to a basic element type only. A list of declarators
+may mix fixed and resizable arrays. A storage word before a struct variable or formal is parsed so that it can be reported (section 3.3).
+`constant` is a literal, or literals joined by the arithmetic operators, parentheses and type casts with no space name, after preprocessing.
 
 ## 3. Structs
 
-1. A struct is defined once, before its first use, at file scope; an included file counts as the file scope. It has at least one member. Member
-   names are distinct and are not type keywords. A struct name differs from every other struct, variable and function name.
-2. Members are basic types, fixed-length arrays of them, earlier structs, and fixed-length arrays of earlier structs.
-3. Storage (U): a member with its own `uniform` or `varying` keeps it. A member with none takes the variable's qualifier; with no qualifier
-   anywhere it is varying, as any RSL local. A `string` is always uniform, as today.
-4. `s.m` is a value and an assignment target, with the member's type and storage, at any depth. `a[i].m`, `a[i].m[j]` and `f().m` are values;
-   the first two are targets.
-5. `s = t` copies every member (U). The types must be the same struct. Each member follows the ordinary rule: a varying member cannot be
-   assigned to a uniform one.
-6. A struct formal takes a struct of the same type. Without `output` the function may not write it. An `output` formal writes the caller's
-   variable, also when the actual is an array element or a member; the index is evaluated once, before the call.
-7. A function may return a struct (U). The rule of one terminal `return` applies as for any type.
-8. Under a varying condition an assignment to a member changes the active points only; an assignment to a uniform member happens when at least
-   one point is active, as for any uniform variable.
+1. A struct is defined before its first use, wherever a function may be defined: at file scope (an included file counts) or in a function
+   body, with the scope of a variable declared there. Definitions inside a class wait for spec 045. It has at least one member. Member names
+   are distinct and are not type keywords. An identical repeated definition in the same scope (the same members in the same order, with the
+   same types, storage, lengths and defaults) is ignored; a different one is an error. An inner definition hides an outer one.
+2. Members are basic types, fixed-length arrays of them, earlier structs, and fixed-length arrays of earlier structs. A struct that contains
+   itself, directly or through other structs, is an error naming the chain (S12).
+3. Storage: a member is uniform unless declared `varying` (`uniform` may be written). A struct has no storage of its own: `uniform S s;`,
+   `varying S s;` and the same words on a struct formal are errors (S2). A `string` member follows the rule of a `string` variable.
+4. Defaults (S3): every member of a basic type, or array of one, has a constant default. A member of a struct type takes the defaults of its
+   own definition; giving it one is an error, as Pixar states. Every struct variable starts at its defaults each time its declaration is
+   executed: in a loop body, every iteration. A function's struct return value starts at its defaults too.
+5. Constructor (S4): `S("m", v, ...)` is a value of type `S`: the defaults, then each named member set from its value by the rule of an
+   assignment to that member. The pairs come in any order; there may be none. A name is a string constant naming a member; an unknown name, a
+   name given twice or a name that is not a constant is an error. A member of a struct type is given a struct value of its type, an array
+   member an array of its length.
+6. Arrays of structs (S5): `S a[N];` starts at the defaults. `S a[N] = { S(...), ... };` takes a list of constructor calls of the array's
+   type: one element fills the whole array; otherwise there are exactly `N`. A struct variable that is not an array takes no list.
+7. Names (S4, S8): a struct name may not also name a function, user or builtin, in either order. It may name a variable: in a scope where a
+   variable of that name is declared, the name means the variable, and the type and its constructor are not usable there until the scope
+   ends.
+8. `s->m` is a value and an assignment target, with the member's type and storage, at any depth (section 4). `s = t` copies every member;
+   the types must be the same struct, and each member follows the ordinary rule: a varying member cannot be assigned to a uniform one.
+9. `s == t` and `s != t` (S6): the same struct type. Equal when every member is equal (an array member element by element). The result is
+   varying, per point, when any member is varying, and uniform when every member is uniform. Pixar leaves the varying case undefined; this is
+   openRender's choice. No other operator takes a struct.
+10. A struct formal takes a struct of the same type, by reference. Without `output` the function may not write it. An `output` formal writes
+   the caller's variable, also when the actual is an array element or a member; the index is evaluated once, before the call.
+11. A function may return a struct. The rule of one terminal `return` applies as for any type.
+12. Under a varying condition an assignment to a member changes the active points only; an assignment to a uniform member happens when at
+   least one point is active, as for any uniform variable.
+13. `extern S s;` names, for reading and writing, the variable `s` that `extern` finds for the other types today: the nearest one along the
+   chain of inlined calls, ending at the shader body. The struct type must be the same.
+14. A struct is not a shader parameter or output (Pixar states the same), not a DSO operand's argument or result (S10, #415), and not a
+   message-passing value; a member of a basic type is all three where a variable is. Struct layouts are not checked between separately
+   compiled shaders (S11, spec 046).
 
-9. `extern S s;` names, for reading and writing, the variable `s` that `extern` finds for the other types today: the nearest one along the chain
-   of inlined calls, ending at the shader body. The struct type must be the same.
+## 4. `->`: member selection
 
-## 4. `.`: member or dot product
-
-After a struct value (a struct variable, an element of an array of structs, a member that is a struct, a call that returns a struct) `.` and a
-name are a member access. Everywhere else `.` is the dot product.
+`.` is always the dot product, at both levels. A member is selected with `->` after a struct value: a struct variable or formal, an element
+of an array of structs, a member that is a struct, a call that returns a struct, a constructor call. `->` is a postfix operator, like an
+index: it binds tighter than every infix operator, and `-s->x` is `-(s->x)`.
 
 | Text | Meaning |
 |---|---|
 | `a . b`, `a` and `b` vectors | dot product, as in RSL 1 |
-| `s.x` | member `x`, even if a variable `x` exists |
-| `s.n . s.v`, `s.n . b` | dot product of a member and a vector |
-| `a[i].b[j]` | element `j` of member `b` of element `i` |
-| `f(p).x` | member of the returned struct |
-| `(a) . b`, `g(p) . b` with vectors | dot product |
+| `s->x` | member `x`, even if a variable `x` exists |
+| `s->n . s->v`, `s->n . b` | dot product of a member and a vector |
+| `a->b->c` | member `c` of member `b` |
+| `a[i]->m`, `a[i]->m[j]` | member `m` of element `i`; element `j` of that member |
+| `f(p)->x`, `S("x", 1)->x` | member of the returned or constructed struct; a value, not a target |
+| `s->m` as an `output` argument | the member is written, also for `a[i]->m` and `a[i]->m[j]` |
+| `x->m` with `x` not a struct | an error |
 
 ## 5. Resizable arrays
 
-1. `T a[];` is empty, each time the declaration is executed: in a loop body every iteration starts with an empty array. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform. An `n` that rounds down to 0 gives an empty array; a negative `n` or one over the maximum length is the run-time error "Bad length" or "Limit", once per shader, and gives an empty array. A constant `T a[0]` or `T a[-1]` stays a compile error. The initialisers `{0}` and `{a, b, ...}` that fill a whole declared array (3.3 draft, "What's New in RSL", 13.0) are not part of 044 (follow-up issue, to be filed).
+1. `T a[];` is empty, each time the declaration is executed: in a loop body every iteration starts with an empty array. `T a[] = {x, y};` has the list's length. `T a[n];` has length `n` (rounded down), `n` uniform. An `n` that rounds down to 0 gives an empty array; a negative `n` or one over the maximum length is the run-time error "Bad length" or "Limit", once per shader, and gives an empty array. A constant `T a[0]` or `T a[-1]` stays a compile error. The initialisers `{0}` and `{a, b, ...}` that fill a whole declared array of a basic type (3.3 draft, "What's New in RSL", 13.0) are not part of 044 (#411). An array of structs takes a list of constructor calls (section 3.6).
 2. Only locals are resizable. `T a[6]` and `T a[2*3]` are fixed. A shader parameter is never resizable, and `name[]` is not accepted for one (the 3.3 draft allows it; #409).
 3. The length is uniform and the same for every point, whatever the storage of the elements.
 4. The length changes only through `resize`, `push`, `pop` and whole-array assignment. Section 7 says where they are refused.
@@ -113,6 +144,9 @@ compile time when `a` is fixed and at run time when it is resizable. This is an 
 not equal; arrays of equal length are equal when every element is. At the RSL 1 level a whole-array comparison keeps today's bytes and the compiler warns, as for `b = a` (M1, #405). At the RSL 2.0 level every whole-array
 comparison runs as one instruction: `acmp` for two fixed arrays, `racmp` when either is resizable, one body for both ([runtime-ops.md](runtime-ops.md)).
 
+Whether `==` and `!=` take two whole arrays of structs (FR-010 and S6 together would allow it, member by member) is open: a question to
+the maintainer, recorded in the spec's 2026-12-21 session. Until it is answered it is refused with the "whole array" record.
+
 A whole array is not accepted by any other operator, by `?:`, or as an argument of a builtin other than the six above and, for fixed arrays,
 the builtins that take arrays today.
 
@@ -129,7 +163,10 @@ array counts as a length change. A loop counter that guards a `push` is declared
 
 ## 8. Refused, by name
 
-Class shaders, `public` and `private` members and methods, member functions and inheritance of structs (045); struct shader parameters and
-outputs; resizable members; member initialisers; struct initialiser lists; comparing structs; message passing into a resizable
-array; a resizable array given to a DSO operand or to `spline`; `c ? s : t` on structs or whole arrays; any layer-1 construct
-in a function called from a shader parameter's default (an ordinary fixed-array access there stays unchecked).
+Class shaders, `public` and `private` members and methods (045); member functions, `this`, inheritance, `::` scope resolution and `private`
+in a struct (045, #84); a struct definition inside a class (045); `uniform` or `varying` on a struct variable or formal; struct shader
+parameters and outputs; resizable members; a list for a struct variable that is not an array; a struct in a DSO prototype or a whole struct
+passed to a DSO operand (#415); a whole struct as a message-passing value or as an argument of any other builtin; operators other than `=`,
+`==` and `!=` on a struct; message passing into a resizable array; a resizable array given to a DSO operand or to `spline`; `c ? s : t` on
+structs or whole arrays; any layer-1 construct in a function called from a shader parameter's default (an ordinary fixed-array access there
+stays unchecked).

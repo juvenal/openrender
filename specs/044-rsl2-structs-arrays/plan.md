@@ -2,7 +2,8 @@
 
 **Branch**: `044-rsl2-structs-arrays` | **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/044-rsl2-structs-arrays/spec.md` (GitHub #83), with the maintainer's ten answers of 2026-12-20, and a
+**Input**: Feature specification from `specs/044-rsl2-structs-arrays/spec.md` (GitHub #83), with the maintainer's ten answers of 2026-12-20, the thirteen struct decisions S1 to S13 of 2026-12-21 (after reading Pixar's
+"Structs in RSL"), and a
 static reading of the source at `238b8b16` ([research.md](research.md)). No build, test or render was run at this stage.
 
 ## Summary
@@ -16,8 +17,10 @@ Compile and run `struct` and resizable arrays in both formats, and change no byt
   the start of every shader execution and its memory goes back at the end. Allocation is one per growth per batch, never per point; no lock.
 - **New opcodes, one body.** Loads, stores, length changes and copies are whole-batch instructions; the interpreter and the JIT call the same
   C++ function (R8). Fixed-length arrays of RSL 1 objects keep their opcodes, bytes and speed.
-- **The language level decides the tokens.** At the RSL 1 level the lexer and the parser do exactly what they do today. At the RSL 2.0 level the
-  lexer tells a member access from a dot product by what stands before the dot (R5). The compile lock stays.
+- **The language level decides the tokens.** At the RSL 1 level the lexer and the parser do exactly what they do today. At the RSL 2.0 level
+  `struct` is a keyword and `->` a token; a member is selected with `->` and `.` stays the dot product (decision S1, R5). The compile lock stays.
+- **Struct values are built in the front end too.** Defaults, constructor calls and struct array lists become ordinary moves into the leaves;
+  struct `==` and `!=` become one existing comparison per leaf, joined with `and` (R20, R21). No new opcode.
 - **The front end is reworked in seven areas of twenty, not rewritten.** The review table below gives the need for each.
 - **Formats** `.rslo` 2.1.0 and `.slo` 2.3.0, recorded only by an object with a layer-1 construct, with a language stamp; compiler API 1.1.0.
 
@@ -73,6 +76,9 @@ process-wide parser state added (FR-027); no threshold widened, no test disabled
 **Principle III (TDD)**: every phase writes its tests first and shows them red. Exception: the rework phases that must change nothing observable
 (phase 2) are guarded by the byte tests and by white-box tests of the new types, which are red because the code does not exist.
 
+**Pixar's "Structs in RSL"** (June 2009, RenderMan 20 revision): followed for structs as decisions S1 to S13 settle it; the places where 044
+differs or decides what the note leaves open are in the spec's 2026-12-21 session.
+
 **RISpec 3.2**: unchanged at the RSL 1 level. At the RSL 2.0 level section 11.6's prohibition of whole-array assignment is lifted (Q4) and its
 run-time bounds check is implemented for the first time. The extension is stated in the guide.
 
@@ -85,17 +91,17 @@ run-time bounds check is implemented for the first time. The extension is stated
 | Area | Layer-1 need | Decision | Why | Blocks 045 |
 |---|---|---|---|---|
 | Types and the `SLC_*` mask | A struct type has a name and members; a mask has neither | **Rework**: a type object beside the mask (R2) | No change to the 437 lines that test the mask | No: a class type is another such object |
-| Declarations: locals | Struct types, `T a[]`, `T a[n]`, lists for resizable arrays | **Rework** the local rules (`rslo.y:874-955`) | The length must be a literal today; the initialiser refuses arrays | No: member variables reuse them |
+| Declarations: locals | Struct types (no storage word: S2), struct definitions in a function body (S7), defaults, constructor lists for struct arrays (S5), `T a[]`, `T a[n]`, lists for resizable arrays | **Rework** the local rules (`rslo.y:874-955`) and the statement rules that may hold a definition | The length must be a literal today; the initialiser refuses arrays | No: member variables reuse them |
 | Declarations: formals | Struct formals; `name[]` before a comma (D-a) | **Rework** (`:536-600`) | The existing form is broken (multiplicity -1) | No |
 | Declarations: shader parameters | None; a struct must be refused | Leave; one refusal added | Q5 | No. Struct parameters later need a descriptor (R4) |
-| Member access and the lexer | `s.x` against the dot product | **Rework** the lexer's identifier and `.` rules, RSL 2.0 level only (R5) | `.` has one meaning today; the grammar cannot see types | No: `s.f()` is `SL_MEMBER` followed by `(`, a free form |
+| Member access and the lexer | `s->x` (S1); struct names that are also variable names (S8) | **Rework**: an `->` token and a postfix rule, the `struct` keyword, and struct names returned as type names where no variable of that name hides them, RSL 2.0 level only (R5) | `.` keeps its one meaning; `->` is new | No: `s->f()` is `->` and a name followed by `(`, the form 045's member functions need |
 | Assignment targets | Members, elements of members, whole structs and arrays | **Rework** (`:1353-1650`): targets become one expression kind at the RSL 2.0 level; the RSL 1 rules stay | Two fixed target forms are repeated for each update operator | No |
-| Expression typing | A struct must not enter an operator; whole arrays must be seen as such | Small rework: checks at the places that use a whole variable (operators, assignment, call arguments); the type an array expression has today is not changed, so overloads such as `spline` resolve as before | Today an array silently reads as element 0 | No |
+| Expression typing | A struct enters `=`, `==` and `!=` only (S6); constructor calls (S4); whole arrays must be seen as such | Small rework: checks at the places that use a whole variable (operators, assignment, call arguments), the per-leaf comparison (R20) and the constructor (R21); the type an array expression has today is not changed, so overloads such as `spline` resolve as before | Today an array silently reads as element 0 | No |
 | Functions and inlining | Per-leaf binding, copy-back for element actuals, struct returns, array kind through a formal | **Rework** the binding in `CFuncallExpression::getCode` and `getFunction`'s matching for struct and array arguments | Existing losses D-d, D-e | No: a method is a function with a struct formal `this` |
 | Statements and control flow | Know whether a region is varying | Small rework: a depth counter in the four statements | FR-013; precedent `illuminanceDepth` | No |
 | Light constructs, `gather` | The same counter | Counter only | As above | No |
 | Arithmetic | None | Leave | Members are basic values | No |
-| Texture calls and other builtins | Members as arguments work as variables; whole arrays must be checked | Leave; one check at the call | | No |
+| Texture calls and other builtins | Members as arguments work as variables; whole arrays and whole structs must be checked; a struct in a DSO prototype is refused (S10) | Leave; one check at the call | | No |
 | Preprocessor | None (`#line` mapping exists) | Leave | `include-struct.sl` is only a matter of acceptance | No |
 | IR and its builder | Array operands and new opcodes | Leave the IR; additions only | The text IR carries any opcode | No |
 | Passes | Operands written in place (FR-018) | Additions to the shared list and to DCE's reads (R18) | | No |
@@ -107,7 +113,8 @@ run-time bounds check is implemented for the first time. The extension is stated
 
 **Outcome**: of 20 areas, 7 are reworked, 2 get a small rework and 11 are left or only added to. The grammar keeps its structure, its one
 conflict and all of its RSL 1 rules. They are done one area at a time, with the bytes of the 138 shaders compared after each (SC-009): types in phase 2, detection in
-phase 3, assignment targets and expression checks in phases 4 and 6, the lexer and struct locals in phase 6, formals and inlining in phase 7,
+phase 3, assignment targets and expression checks in phases 4 and 6, the lexer (`->`), struct definitions, defaults, constructors and struct
+locals in phase 6, formals and inlining in phase 7,
 resizable locals in phase 9.
 
 **A cost for 045 to note**: a class shader keeps member variables between method calls. A resizable *member of a class* therefore outlives one
@@ -121,7 +128,7 @@ execution and cannot use the scratch arena; the array functions take the arena f
 specs/044-rsl2-structs-arrays/
 ├── spec.md
 ├── plan.md              # this file
-├── research.md          # findings F1-F5, decisions R1-R19
+├── research.md          # findings F1-F5, decisions R1-R22
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/
@@ -173,9 +180,9 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 | 3 | Formats, stamp, detection, API 1.1.0 | Minor steps, `#!language`, the metadata node, both `.rslo` parsers, `libRSLShade`'s check, detection that continues, the new refusal texts; the new API field exists and reads 0. Loaders tested with hand-written 2.1 and 2.3 objects | as today; new wording |
 | 4 | Fixed arrays at the RSL 2.0 level, `.rslo` | `arrayOps` with the stateless opcodes (`chk*`, `acopy`, the comparison `acmp`), run-time errors, whole-array assignment and comparison, `arraylength` and `capacity` of a fixed array; the JIT refuses these opcodes with a record | `-std=rsl2` on RSL 1 source |
 | 5 | The same, `.slo` | JIT dispatch (`acmp` included), parity | the same, both formats |
-| 6 | Structs, both formats | Definition, locals, nested members, member access, assignment, fixed-array members, `extern`; `struct.sl` and `include-struct.sl` flip | structs |
-| 7 | Structs in functions, both formats | Formals, `output`, returns, copy-back for members and elements, the void and message builtins of FR-018 | and in functions |
-| 8 | Arrays of structs, both formats | Element and member access at any depth, the combined index, element copies, as actuals | and arrays of structs |
+| 6 | Structs, both formats | Definition anywhere a function may be, scoping, identical repeats and conflicts, the recursion check (S7, S12); members uniform unless `varying` and the storage-word error (S2); constant defaults and default initialisation (S3); the constructor call (S4); member access with `->` at any depth (S1); assignment; struct `==` and `!=` through the existing leaf comparisons and `and` (S6, R20); fixed-array members; `extern`; `struct.sl` and `include-struct.sl` rewritten with defaults and flipped | structs |
+| 7 | Structs in functions, both formats | Formals, `output`, returns (starting at the defaults), constructor calls as arguments and returns, copy-back for members and elements, the void and message builtins of FR-018, the DSO-prototype refusal (S10) | and in functions |
+| 8 | Arrays of structs, both formats | Element and member access at any depth (`a[i]->m[j]`), the combined index, defaults of every element, the constructor list with its one-element fill (S5), element copies and `==` on elements, as actuals | and arrays of structs |
 | 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes (the copies and the comparison `racmp` among them), the three declarations, six builtins, limit, formals; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
 | 10 | Resizable arrays, `.slo` | JIT dispatch, parity; the capability bits (`rsl2Layers` bit 0 and RSL2 in `compilableLanguages`) are set | all of layer 1 |
 | 11 | Combinations | Resizable arrays of structs with member arrays, aliasing, inlined functions in loops, the pass tests, the malformed corpus | the same |
@@ -194,12 +201,24 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 
 | Requirement | Test | Expected value or result |
 |---|---|---|
-| FR-001, FR-006 | `Rsl2_struct_members`: one member of each basic type, uniform and varying | 0.25 + 0.5 read back per channel; a varying `if` on `u` changes the varying member for `u > 0.5` only |
+| FR-001, FR-006 | `Rsl2_struct_members`: one member of each basic type, unqualified (uniform) and `varying` | 0.25 + 0.5 read back per channel; a varying `if` on `u` changes the varying member for `u > 0.5` only; the uniform members keep their values |
+| FR-006 | `Rsl2_Malformed_struct_storage`: `uniform S s;`, `varying S s;`, a `varying S` formal; a varying value into an unqualified member | one record each |
+| FR-032 | `Rsl2_struct_defaults`: read every member of an unwritten local, a nested member, a member array, a struct declared in a loop body after the previous iteration wrote it, a returned struct the function never wrote | each reads its default (0.25, 0.5, `{1, 2, 3}`, ...), in every iteration |
+| FR-032 | `Rsl2_Malformed_default_*`: no default, a variable as default, a function call as default, a default on a nested struct member, an array default of the wrong length | one record each |
+| FR-033 | `Rsl2_struct_constructor`: pairs in two orders, none, a nested struct value, a varying value into a varying member, as argument and as return | the named members take the values, the rest the defaults; both orders give the same value |
+| FR-033 | `Rsl2_Malformed_ctor_*`: unknown name, a name twice, a name in a variable, an odd number of arguments, a varying value into a uniform member | one record each |
+| FR-032 (S5) | `Rsl2_struct_array_init`: `S a[3]` from defaults, from three constructor calls, from one call | every element as expected; one call fills all three |
+| FR-034 | `Rsl2_struct_compare`: equal, one member different, a member array different, a varying member different for `u > 0.5` only, all-uniform members | 1 and 0 per point; with uniform members the result is uniform (checked through a uniform destination); `!=` is the negation |
+| FR-034 | `Rsl2_Malformed_compare_*`: two struct types, `s + t`, `c ? s : t` | one record each |
+| FR-035 | `Rsl2_struct_scope`: a struct in a function body, an identical repeat, an inner definition that hides an outer one, a variable named like the struct | compiles; the inner one is used inside |
+| FR-035 | `Rsl2_Malformed_scope_*`: a different repeat in one scope, a function named like a struct (both orders), the struct used outside its function | one record each, the first naming both places |
+| FR-036 | `Rsl2_Malformed_recursive`: `struct A { A a; }` and `struct A { A a[2]; }` (a chain through another struct cannot be written while a struct must be defined before use: R22) | one record naming the chain, not the "not a type" record |
+| FR-037 | `Rsl2_Malformed_dso_struct`: a fixture shadeop whose prototype names a struct type, and a whole struct passed to a DSO operand | one record each; a basic member passed to the same operand compiles |
 | FR-001 (include) | `Compiler_Detection`, `Rsl2_IncludeStruct` | an error in the header is at the header's line |
-| FR-002 | `Rsl2_struct_assign`, `Rsl2_struct_nested` | copy keeps 0.25 after the source becomes 0.75 |
-| FR-002, R5 | `Rsl2_DotProduct` | with `n = (1,2,3)`, `v = (4,5,6)`: `a . b`, `s.n . s.v`, `s.n . b` all 32; a variable named like a member does not change `s.x` |
-| FR-003 | `Rsl2_struct_return`, `f().x` | 0.375 |
-| FR-004 | `Rsl2_struct_arrays`: `a[i].b[j]` with `S a[3]`, `b[4]`, value `10i + j` | sum over all = 138; `a[0].b[5]` reads 0 and reports, it does not read `a[1].b[1]` |
+| FR-002 | `Rsl2_struct_assign`, `Rsl2_struct_nested` (`a->b->c` read, written and passed as `output`) | copy keeps 0.25 after the source becomes 0.75 |
+| FR-002, R5 | `Rsl2_Arrow` | with `n = (1,2,3)`, `v = (4,5,6)`: `a . b`, `s->n . s->v`, `s->n . b` all 32; `-s->x` is `-(s->x)`; `s->x * 2 + 1` binds `->` first; a variable named like a member does not change `s->x` |
+| FR-003 | `Rsl2_struct_return`, `f()->x` | 0.375 |
+| FR-004 | `Rsl2_struct_arrays`: `a[i]->b[j]` with `S a[3]`, `b[4]`, value `10i + j` | sum over all = 138; `a[0]->b[5]` reads 0 and reports, it does not read `a[1]->b[1]` |
 | FR-004, R6 | `Rsl2_wide_leaf`: 32 structs with a matrix member | element 31 reads back |
 | FR-005, FR-021, FR-023 | `Rsl2_Malformed_*` (one source per row of the diagnostics contract) | one record, text, file and line; no exit (`Compiler_NoExitCorpus`) |
 | FR-007, FR-008 | `Rsl2_array_declare`, `_push_pop`, `_resize`, `_reserve` | lengths 0, 2, 3; `pop` gives the last pushed; `reserve(100)` and 100 pushes give length 100 and the sum 4950; `reserve(a, 0)` on a non-empty array leaves its length and capacity |
@@ -234,17 +253,20 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 
 **Mutation evidence** (each must turn a named test red): return true from the varying-region check; drop the bounds check from `raload`; skip the
 zeroing of new elements; use the index itself in place of `chkindex`; remove `rapop` from `irOperandOutputs()`; stamp every object; leave the
-copy-back out; read the leaf of element `i + 1`; make the lexer return `SL_DOT` after a struct value.
+copy-back out; read the leaf of element `i + 1`; skip the default initialisation of a struct local; compare only the first leaf in struct
+`==`; give struct `==` a uniform result when a member is varying; let a constructor ignore its second pair; accept a different repeated
+definition.
 
 ## Risks
 
 | Risk | Answer |
 |---|---|
 | A front-end change moves an RSL 1 byte | Level gate (R1), the byte tests after each area, the near-miss fixtures |
-| Lexer state and parser lookahead disagree | State kept by the lexer alone; tests for use right after declaration, parentheses, nested indices, macros |
+| A struct name that also names a variable (S8) confuses the lexer | The name is a type only where no variable of that name is in scope (R5); tests for a variable named like a struct, before and after its declaration, and in an inner scope |
 | `threadMemory` restored inside an execution in a case not read | Debug assertion over five label groups in phase 1, before any code depends on it |
 | Memory: many large arrays at many threads | The limit, the measurement, the figures in the guide |
-| Struct syntax differs from Pixar's | Unverified (F5); every struct rule is in one contract, and the maintainer may have the text |
+| Struct syntax differs from Pixar's | Settled: Pixar's "Structs in RSL" was read and S1 to S13 follow it (F5); the note has no grammar, so section 2 of the language contract is openRender's |
+| Default initialisation costs moves in every struct shader | One move per leaf at the declaration; DCE removes the moves of a member that is written before it is read. Timed with the inlining case in phase 7 |
 | Code size of large structs in functions inlined often | Timed in phase 7; a warning above a leaf count if it shows |
 | #403 not merged when implement starts | Phase 1 waits for it |
 | `push` refused inside `illuminance` and `gather` makes sample-collecting shaders impossible | M3 eases one case; the general case belongs to 045 and 047, to be recorded there |

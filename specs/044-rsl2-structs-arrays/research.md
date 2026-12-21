@@ -1,6 +1,6 @@
 # Research: RSL 2.0 Layer 1, Structs and Resizable Arrays
 
-**Date**: 2026-12-20 | **Plan**: [plan.md](plan.md) | **Spec**: [spec.md](spec.md)
+**Date**: 2026-12-20, struct decisions updated 2026-12-21 | **Plan**: [plan.md](plan.md) | **Spec**: [spec.md](spec.md)
 
 Method: static reading of the worktree (branch head `238b8b16`, merge base `f35d5193`). No build, test or render was run. A fact that only a
 build or a run can settle is marked **[run]** and is a task of phase 1 (listed in R16). Paths are relative to the repository root; `compiler/`,
@@ -10,7 +10,8 @@ build or a run can settle is marked **[run]** and is a task of phase 1 (listed i
 
 ### F1. What the source says against the spec
 
-The spec's text is left as it is; these points are for the maintainer.
+The spec's text is left as it is; these points are for the maintainer. (The row labels S1 to S4 of this table are not the maintainer's
+struct decisions S1 to S13 of 2026-12-21, which this document calls "decision S1" and so on.)
 
 | # | The spec says | The source says |
 |---|---|---|
@@ -59,17 +60,31 @@ after `shade()` on the condition that nothing allocates there (`shade/api/evalua
 
 ### F5. Pixar's text
 
-- "Structs in RSL" and "RSL Update Guide" (RenderMan 20) were tried once at this stage. The server redirected twice, to the wiki and then to
-  `rmanwiki-28.pixar.com`, and answered **403**. No retry and no workaround.
-- A web search found no other public page with the struct rules. Second-hand (a search engine's summary): structs came with PRMan 14, hold
-  uniform and varying members of any type, arrays and nested structs; member functions and inheritance came with PRMan 16.
-- The RISpec 3.3 draft (section 11, Arrays, and section 15) and the note "What's New in RSL" were read in full for arrays. They settle: the
+- **Structs.** Pixar's application note "Structs in RSL" (June 2009, RenderMan 20 revision) was read in full on 2026-12-21, from a copy of
+  the RenderMan 20 documentation set; openRender's summary of it and the related notes is `DEVNOTES_DETAILS/RSL2_STRUCTS.md`. (An earlier
+  attempt on Pixar's own site got HTTP 403, which is why the 2026-12-20 struct rules were marked unverified; that caveat is closed.) In
+  summary, the note says:
+  - a definition lists members with a constant default each (a constant expression may be used); a nested struct member takes its own
+    definition's default and cannot be given another where it is declared; the closing semicolon is optional; a definition may appear wherever a
+    function may, a class or function body included, with the usual scoping; an identical repeat is ignored;
+  - members are uniform by default; a struct has no detail, so a varying or uniform struct variable is illegal;
+  - every struct variable is initialised; a constructor call takes name and value pairs in any order, with names as string constants checked
+    at compile time; a struct array starts at the defaults or from a list of constructor calls, one element filling the array; the type name
+    cannot name a function but can name a variable;
+  - members are selected with `->`, which binds tighter than any infix operator, because `.` is the dot product; a member can be assigned and
+    passed as an output argument;
+  - structs are passed by reference; assignment copies; `==` compares;
+  - struct values shared between shaders are checked by layout at run time; plug-ins see structs through `RslStruct`;
+  - limitations: no struct shader parameter, no override of a nested struct's default, no struct as an optional method output;
+  - PRMan 15 adds member functions, `this`, inheritance and `::`.
+  It has no grammar and does not say: whether a struct may contain itself, what `==` gives for varying members, or rules for resizable struct
+  arrays. The maintainer's decisions S1 to S13 (spec, session 2026-12-21) follow the note and settle these.
+- **Arrays.** The RISpec 3.3 draft (section 11, Arrays, and section 15) and the note "What's New in RSL" were read in full. They settle: the
   three declaration forms; `resize`, `reserve`, `push`, `pop`, `arraylength`, `capacity` and their signatures; new elements uninitialised; the
   capacity reclaimed only at length 0; a formal of unspecified length takes either kind of array; a fixed-length actual is an error for a
   function that resizes; an index is rounded **down** and checked at run time. They allow whole-array comparison, which the maintainer
   first refused for layer 1 (Q4) and then allowed in RSL 2.0 code (2026-12-20).
-- **Unverified against Pixar** (the 3.3 draft pages define no RSL struct): every struct rule of this plan (definition syntax, storage qualifiers of struct variables, copy semantics,
-  arguments and returns), and what Pixar does with `push` under varying control flow.
+- **Still unverified against Pixar**: what Pixar does with `push` under varying control flow.
 
 ## Decisions
 
@@ -84,7 +99,7 @@ after `shade()` on the condition that nothing allocates there (`shade/api/evalua
   clear, so that object equals the `-std=auto` object byte for byte. (A source with a whole-array assignment is the exception: at the RSL 2.0
 level that statement is a layer-1 use.)
 
-The level, the flag and the lexer state of R5 are fields of `CScriptContext`, which is made anew for each compile, so a compile that fails in
+The level, the flag and the struct scopes of R5 and R22 are fields of `CScriptContext`, which is made anew for each compile, so a compile that fails in
 the middle of a member access leaves nothing for the next one (FR-027).
 
 Code is generated after the parse, so the flag is complete when the first instruction is written.
@@ -105,9 +120,10 @@ in the high bits of the mask: limited, and every `type == ...` comparison become
 
 ### R3. Definition and declaration grammar
 
-**Decision.** `struct name { member declarations };` at file scope (the closing `;` optional, because an author may write either and the text
-is unverified). A struct name is then a type name for locals, formals, return types and members of later structs. Grammar in
-[contracts/language.md](contracts/language.md). The lexer returns `SL_STRUCT` and `SL_STRUCT_TYPE` at the RSL 2.0 level only.
+**Decision.** `struct name { member declarations with defaults }` wherever a function definition may stand, at file scope or in a function
+body (decision S7); the closing `;` is optional, as Pixar's note says. A struct name is then a type name, and a constructor, for locals,
+formals, return types and members of later structs, in its scope (R22). Grammar in [contracts/language.md](contracts/language.md). The lexer
+returns `SL_STRUCT`, `SL_STRUCT_TYPE` and `SL_ARROW` at the RSL 2.0 level only.
 
 ### R4. Struct lowering: one variable per leaf member
 
@@ -116,16 +132,19 @@ exist: no struct opcode, no struct in the IR, in the objects, in the loaders or 
 
 | Case | Lowering |
 |---|---|
-| `s.a`, `s.t.a` | The leaf's variable, as any local |
+| `s->a`, `s->t->a` | The leaf's variable, as any local |
+| `S s;` | One move of each leaf's default into the leaf, at the declaration, each time it is executed (R21) |
+| `S("a", x, ...)` | A temporary of type `S`: the defaults, then one move per named member (R21) |
+| `s == t`, `s != t` | One existing comparison per leaf, joined with `and`; `not` for `!=` (R20) |
 | `s = t` | One move per leaf; a leaf that is an array copies whole |
-| Array of structs `S a[N]`, member `a[i].x` | One array of N per leaf; `a[i].x` is an element of the leaf |
+| Array of structs `S a[N]`, member `a[i]->x` | One array of N per leaf; `a[i]->x` is an element of the leaf |
 | Member array `x[M]` in `S a[N]` | One array of N*M; the combined index `i*M + j` from one opcode that gives -1 when `j` is out of `[0, M)`, so that a wrong `j` cannot reach a neighbour |
 | `a[i] = s`, `s = a[i]` | One store or load per leaf; `i` is evaluated once into a temporary |
-| Struct formal (input, `output`) | One formal per leaf, bound by reference as today; a leaf whose storage differs is converted alone |
-| `output` actual that is an element, `f(a[i])`, `f(a[i].x)` | Copy in, call, copy back, index evaluated once |
+| Struct formal (input, `output`) | One formal per leaf, bound by reference as today. Storage is the member's, never the variable's (decision S2), so the leaves of actual and formal always agree |
+| `output` actual that is an element, `f(a[i])`, `f(a[i]->x)` | Copy in, call, copy back, index evaluated once |
 | `return s` | One return variable per leaf |
-| `extern S s;` in a nested function | One `extern` per leaf, found by the leaf's source spelling (`s.a`) in the enclosing functions as today (`expression.cpp:1160-1180`); the struct types must match |
-| `c ? s : t` | Refused in layer 1, like every operator on a struct |
+| `extern S s;` in a nested function | One `extern` per leaf, found by the leaf's source spelling (`s->a`) in the enclosing functions as today (`expression.cpp:1160-1180`); the struct types must match |
+| `c ? s : t` | Refused in layer 1, like every operator on a struct but `=`, `==` and `!=` |
 | Resizable `S a[]` | One resizable array per leaf; each length operation runs on all leaves, so they stay in step |
 
 **Cost.** A struct of K leaves costs K variables and K moves per copy. Nothing is paid for an unused member: DCE works per leaf, which a block
@@ -139,35 +158,34 @@ descriptor that lists the leaf slots, which can be added without changing the lo
 046) is a shader reference, not a struct.
 
 **Names.** A leaf is declared in the object under a short generated name (the variable's name cut to 40 characters, then `_` and a number),
-made unique by the loop that exists (`rslo.cpp:1483-1504`). Diagnostics use the source spelling, `lights[2].colour`.
+made unique by the loop that exists (`rslo.cpp:1483-1504`). Diagnostics use the source spelling, `lights[2]->colour`.
 
 **Alternatives.** A struct as one block with offsets: new opcodes and a mixed uniform/varying layout in both backends, no gain in layer 1.
 Splitting in the IR: the IR is text with typed opcodes; the split would have to undo typing already done.
 
-### R5. Member access against the dot product
+### R5. Member access with `->`
 
-`.` is `SL_DOT`, the dot product, used in one rule (`rslo.y:2092-2104`), and `%expect 1` covers one known conflict (`:62`).
+**Decision** (decision S1, after Pixar's note). A member is selected with `->`. `.` stays `SL_DOT`, the dot product, in its one rule
+(`rslo.y:2092-2104`); no lexer state and no disambiguation is needed, and the RSL 1 grammar is untouched.
 
-**Decision.** The lexer decides, with the level and a small state, because the grammar cannot: `a . b` and `s . x` are both
-`IDENT . IDENT`. At the RSL 2.0 level:
+1. At the RSL 2.0 level the lexer returns `SL_ARROW` for `->`. No valid RSL 1 source contains `->` (`-` followed by `>` is a syntax error),
+   and the 138 shaders contain none outside comments **[run: a scan in phase 1]**, so the token changes no RSL 1 parse.
+2. The grammar gains a postfix rule beside indexing: `postfix '->' NAME`. It binds tighter than every infix operator and than unary minus,
+   as indexing does. The action checks that the left side is a struct value and looks the member up in its type; an unknown member or a
+   non-struct is an error there (the types are known when the action runs).
+3. A member access is an expression kind that is also an assignment target and an `output` actual (FR-002): the "assignment targets" rework
+   takes it in place of the two fixed forms.
+4. The forms `a->b->c`, `a[i]->m`, `a[i]->m[j]` and `f()->m` are the rule applied again.
 
-1. An identifier that names a variable or formal of a struct type is returned as `SL_STRUCT_VAR`; one that names a function returning a struct
-   as `SL_STRUCT_FUNC`; every other identifier as today.
-2. The lexer remembers whether the text just read is a **struct value**: after `SL_STRUCT_VAR`; after the `]` that closes an index on one
-   (nesting counted, so `a[b[i]].x` works); after the `)` that closes a call of an `SL_STRUCT_FUNC`.
-3. After a struct value, `.` followed by an identifier is one token, `SL_MEMBER`, carrying the name. If the member is itself a struct, the
-   state stays "struct value"; otherwise it is cleared.
-4. In every other place `.` is `SL_DOT`.
+**Names (decision S8).** A struct name is returned as `SL_STRUCT_TYPE` only while no variable of the same name is in scope: a variable
+declared with the name hides the type, and its constructor, until the variable's scope ends, as a variable hides an outer name today. A
+function of the name is refused in either order (decision S4), so a name is never both a type and a function.
 
-So `a . b` with `a` a vector is the dot product, `s.n . s.v` is the dot product of two members, and `s . v` is a member even if a variable `v`
-exists. A name declared as a struct variable cannot be the left side of a dot product, which loses nothing: a struct has no dot product. The
-new productions start with tokens of their own, so they add no conflict with the expression rules **[run: bison's conflict count stays 1]**.
+The new productions start with tokens of their own, so they add no conflict with the expression rules **[run: bison's conflict count stays
+1]**.
 
-**Timing.** A struct variable is entered in the symbol table by the action after its name; the parser needs at most one token of lookahead
-there (`,` `;` `=` `[`), so the next use is always lexed after the declaration. A function name is known when its header ends. Both are tested.
-
-**Alternatives.** Deciding in the action of the dot rule: by then the right side has been looked up as a variable and reported missing, and
-`[` would bind to the wrong operand. A GLR parser or a hand-written one: not needed (Q1).
+**Alternatives.** `.` for members with a lexer that tells a member from a dot product by what stands before it (the 2026-12-20 design):
+replaced by decision S1, which follows Pixar and needs no lexer state. A GLR parser or a hand-written one: not needed (Q1).
 
 ### R6. Widening `TArgument`
 
@@ -316,7 +334,11 @@ Other builtins that take an array (`spline`) accept a fixed array as today and r
 and reports the first **unsupported** one if there is one (a struct and a class in one source is refused for the class); it adds the two
 layer-1 forms it misses, `S a[]` for a struct name seen before, and a local length that is not one numeric literal (`T a[n]`, a hard error in
 RSL 1 today, so no valid RSL 1 source changes level); each construct carries its layer and the spec that adds it, from which the refusal text
-of FR-021 is made. A length that folds to a constant (`float a[2*3]`) is a fixed array at the RSL 2.0 level.
+of FR-021 is made. A length that folds to a constant (`float a[2*3]`) is a fixed array at the RSL 2.0 level. The pattern `struct` IDENT `{`
+already matches a definition in a function body (decision S7). `::`, `this` and `private` inside a struct are refusals of spec 045 (decision
+S9) and carry its number. Today's pattern `public`/`private` followed by a type keyword (`detect.cpp:192`) also matches a member such as
+`private float m = 0;` inside a struct and would report "a public/private shader method"; the rework reports it as "a private struct
+member" when the word stands inside a struct body.
 
 ### R16. Measurements that open phase 1
 
@@ -358,6 +380,44 @@ six builtins: a compile error. An ordinary fixed-array access in such a function
 no new opcode ever appears in the init code. This is a gap in R9's check and is stated in the guide.
 
 **Alternative.** Make the new functions work without a context: a second way to report and to allocate, for a use nobody asked for.
+
+### R20. Struct `==` and `!=`
+
+**Decision** (decision S6). Lowered per leaf with the opcodes that exist: `feql`, `veql`, `meql`, `seql` for a leaf of a basic type, `acmp`
+for a fixed-length array member, joined with `and`; `!=` is the `not` of the result. No new opcode, so both formats get it in the struct
+phase and agree by construction.
+
+**Uniform or varying.** Each comparison is uniform when both its operands are, so the joined result is uniform exactly when every member is.
+Pixar's note says only that `==` compares structs; per point for varying members is openRender's choice, the same as the whole-array
+comparison.
+
+**Alternative.** One struct comparison opcode over a list of leaves: an opcode whose operand count depends on the struct, for no gain.
+
+### R21. Defaults and constructors
+
+**Decision** (decisions S3, S4, S5). Defaults are constants, checked at the definition. A struct local emits one move of each leaf's default
+into the leaf at its declaration, each time the declaration runs; an array of structs emits one move per element and leaf, or a fill from
+one constructor value. A constructor call is a temporary of the struct's type, filled from the defaults and then from its pairs; the name of
+each pair is a string constant resolved to its leaf at compile time, so nothing about names reaches the object. The moves are ordinary
+instructions: DCE removes a default that is overwritten before it is read, and ConstFold folds a constant member as it folds a constant
+variable.
+
+**What it costs.** One move per leaf at each declaration. A struct of K leaves in a function inlined N times adds K x N moves before DCE;
+timed with the inlining case of R4 **[run]**.
+
+**Not done.** A struct constant in the object (Pixar's reason for its nested-default limitation): 044 has no struct in the object at all.
+
+### R22. Scope, repeats and recursion
+
+**Decision** (decisions S7, S8, S12). The struct registry of `CScriptContext` is a stack of scopes that follows the scopes of variables. A
+definition is entered in the current scope; a repeat in the same scope is compared member by member (names, order, types, storage, lengths,
+default values) and ignored when equal, an error naming both places otherwise. A struct name is checked against the functions defined so
+far, and a function name against the visible structs.
+
+A struct must be defined before it is used, and its own name is visible inside its body from the opening brace, so the only cycle that can be
+written is a struct that names itself (`struct A { A a; }`, or `A a[2]`). That case gets the record naming the chain of decision S12, not
+"not a type". A chain through another struct would need a struct used before its definition, which is the "not a type" error; the chain
+check walks the members anyway, so a later relaxation of define-before-use keeps it correct.
 
 ## Overlap with other work
 

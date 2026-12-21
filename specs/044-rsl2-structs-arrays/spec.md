@@ -2,7 +2,7 @@
 
 **Feature Branch**: `044-rsl2-structs-arrays`
 **Created**: 2026-12-20
-**Status**: Draft (clarified 2026-12-20)
+**Status**: Draft (clarified 2026-12-20; struct rules reconciled with Pixar's "Structs in RSL" 2026-12-21)
 **Input**: Spec 044 of the PBR/OSL plan (layer L9), GitHub #83 ("Spec 044: RSL 2.0 layer 1 — structs and resizable arrays"), decisions D11 and D12 (`DEVNOTES_DETAILS/RENDER_ARCHITECTURE_REFERENCES.md`), spec 043's RSL 2.0 construct list (`specs/043-compiler-library/plan.md` O-6, `research.md` R16). Issue #83 says only: "Structs and resizable arrays, Pixar RSL 2.0 semantics. Interpreter first, then JIT, with JIT/interpreter parity tests. Existing RSL compiles unchanged; parity tests pass on both backends. It must hold the 022 architecture allowlist: no new allowlist lines."
 
 ## Clarifications
@@ -18,8 +18,8 @@
 The maintainer accepted the recommendation of each of M1 to M6 (the table under "Settled questions" holds the answers), and named the repository's copy of the RISpec 3.3 draft as the reference for RSL 2.0 definitions and samples. That copy was searched again for this spec:
 
 - **Arrays** are defined there (sections 11 and 15, and "What's New in RSL"); the array rules of 044 follow it except where a row below says otherwise.
-- **Structs are not defined there.** The word appears only in C and C++ code of the application notes. The struct rules of 044 therefore rest on the answers Q2, Q3 and Q5 and stay marked (U) in `contracts/language.md`.
-- Structs: the rules below are openRender's own until they are reconciled with Pixar's 'Structs in RSL' (June 2009) and the PRMan 14 and 15 release notes, which are being added to the Pixar references; the reconciliation is pending and may change this spec's struct requirements.
+- **Structs are not defined there.** The word appears only in C and C++ code of the application notes. The struct rules of 044 therefore rested on the answers Q2, Q3 and Q5 and were marked (U) in `contracts/language.md`. (Superseded 2026-12-21: see the session "struct decisions".)
+- Structs: the rules below were openRender's own until they were reconciled with Pixar's "Structs in RSL" (June 2009) and the PRMan 14 and 15 release notes. The reconciliation was done on 2026-12-21 (next session) and changed the struct requirements.
 
 The maintainer also answered the checklist's questions (2026-12-20), accepting each recommendation:
 
@@ -38,7 +38,7 @@ The maintainer accepted three more recommendations on the comparison (2026-12-20
 | RISpec 3.3 draft | 044 |
 |---|---|
 | Whole arrays can be compared for equality (section 11) | allowed in RSL 2.0 code; arrays of different lengths compare not equal; in RSL 1 code the bytes stay and the compiler warns, as for `b = a` (M1, #405) (checklist answers, 2026-12-20) |
-| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array ("What's New in RSL", 13.0) | not in 044; follow-up issue #411 |
+| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array ("What's New in RSL", 13.0) | not in 044 for arrays of a basic type; follow-up issue #411. An array of structs takes a list of constructor calls, one element filling the array (S5, 2026-12-21) |
 | A shader parameter may have an unspecified length, with an empty default (section 11) | not added; #409 (M6) |
 | Message passing resizes the result array; a plug-in (DSO) function may take a resizable array; `getlights` returns one (section 11) | refused or absent; #410 (Q7) |
 | Every builtin that takes a fixed array takes a resizable one (section 11) | `spline` refused; #410 (M5) |
@@ -62,6 +62,48 @@ The maintainer accepted three more recommendations on the comparison (2026-12-20
 - Q9 → nested returns, short-circuit logical operators and the `extern` relaxation are not part of 044; the maintainer is asked to assign them. A bounds guard is written with a nested `if`; the guide records the idiom.
 - Q10 → no "feature present" record beyond Q6's stamp and the format minor version.
 
+### Session 2026-12-21 (struct decisions, after reading Pixar's "Structs in RSL")
+
+Pixar's application note "Structs in RSL" (June 2009, RenderMan 20 revision) was read in full. It defines the struct syntax and semantics that the 2026-12-20 answers had to guess. The maintainer accepted thirteen recommendations, S1 to S13. They replace the struct half of Q3 and the (U) marks of `contracts/language.md`.
+
+- S1 → member access is `a->m`. `.` stays the dot product everywhere, so the `.` member-access rule and its disambiguation table are removed. `->` binds tighter than any infix operator. A member is a value and an assignment target, and can be passed as an output argument, at any depth: `a->b->c`, `a[i]->m`, `a[i]->m[j]`, `f()->m` (FR-002).
+- S2 → a member is uniform unless declared `varying`. A struct has no detail of its own: `uniform T x;` or `varying T x;` is a compile error. This replaces the Q3 rule that a member with no storage takes the variable's qualifier (FR-006).
+- S3 → every member is declared with a constant default; a constant expression is allowed. A nested struct member takes its default from its own definition, and giving it one where it is declared is an error, as Pixar states. Every struct variable starts at its defaults. Member initialisers are no longer refused (FR-005, FR-032).
+- S4 → the constructor call `T("m", v, ...)` takes name and value pairs in any order. Names are string constants checked at compile time; a member not named keeps its default. A struct type name cannot also name a function; it can name a variable (S8) (FR-033).
+- S5 → a struct array starts at its defaults, or takes an initialiser list of constructor calls; a list of one element fills the whole array. The general array initialisers `{v}` and `{a, b, ...}` for arrays of basic types stay out (#411) (FR-032).
+- S6 → `==` and `!=` on two structs of the same type are allowed. The answer is per point when any member is varying, like the whole-array comparison, and uniform when every member is uniform. Pixar leaves the varying case undefined: this is openRender's choice (FR-034).
+- S7 → a struct may be defined anywhere a function may be defined, with the usual scoping, a function body included. Definitions inside a class wait for spec 045. An identical repeated definition is ignored; a different one with the same name in the same scope is an error. The closing semicolon is optional (FR-001, FR-035).
+- S8 → a struct name may also name a variable, but not a function (FR-035).
+- S9 → member functions, `this`, inheritance, `::` scope resolution and `private` stay refused with a `language` record naming spec 045. Issue #84 records that scope addition (FR-005).
+- S10 → structs in shadeop plug-ins (Pixar's `RslStruct`) are not in 044: a struct in a DSO prototype is refused with a record. Follow-up issue #415 (FR-037).
+- S11 → checking struct layouts between separately compiled shaders belongs to spec 046 (#85); 044 makes no such check (FR-037).
+- S12 → a struct that contains itself, directly or through another struct, is a compile error naming the chain (FR-036).
+- S13 → resizable arrays of structs stay as specified.
+- Unchanged: a struct cannot be a shader parameter (Pixar states the same). A struct cannot be an optional method output parameter either, but there are no methods before 045.
+
+| "Structs in RSL" | 044 |
+|---|---|
+| Members selected with `->`; `.` is the dot product | the same (S1) |
+| Members uniform unless declared `varying`; no detail on a struct variable | the same (S2) |
+| Every member has a constant default; a nested struct takes its own; every struct variable is initialised | the same (S3) |
+| Constructor call with name and value pairs; the type name cannot name a function | the same (S4, S8) |
+| Struct arrays from defaults or a constructor list; one element fills the array | the same (S5); the general `{v}` fill stays #411 |
+| `==` compares structs | allowed; per point when a member is varying (S6, openRender's choice) |
+| Definitions wherever a function may be, scoped; identical repeats ignored; `;` optional | the same, except inside a class (045) (S7) |
+| Member functions, `this`, inheritance, `::` (PRMan 15) | refused, spec 045 (S9, #84) |
+| `RslStruct` and struct types in plug-in prototypes | refused, #415 (S10) |
+| Run-time layout check between shaders | not in 044; spec 046, #85 (S11) |
+| No struct shader parameter; no struct as an optional method output | the same; methods come with 045 |
+| Recursion not stated | a compile error naming the chain (S12) |
+| Structs passed by reference; assignment copies | the same (FR-002, FR-011) |
+
+Points the decisions do not settle, asked of the maintainer (not decided here):
+
+- Whether elements that `resize` or `push` adds to a resizable array of structs, and the elements of `S a[n]` with a computed `n`, start at the struct's defaults (S3, S5) or at zero (FR-008, S13).
+- Whether `==` and `!=` take two whole arrays of structs (FR-010 with S6). Refused until answered.
+- Whether the elements of a struct array's initialiser list may be struct values other than constructor calls, and what a list of 2 to N-1 elements gives (FR-032 makes it an error).
+- These rules were written as openRender's choice where S1 to S13 are silent, and are asked too: a struct name may not equal a builtin function either (language section 3.7); a variable named like a struct hides the type and its constructor in its scope (section 3.7, research R5); the storage-word error covers struct formals (section 3.3), and nothing is said of `uniform S f()`; "identical" repeats compare members, order, types, storage, lengths and defaults (FR-035); a struct resets to its defaults on every loop iteration and a struct return value starts at its defaults (FR-032); an array member's default is a full-length constant list (FR-032, beside #411); a constant is literals, arithmetic, parentheses and casts without a space name (FR-032); a whole struct is refused as a message-passing value or a builtin argument (language section 8); the length of `S a[] = {S(...)}` (1, by FR-007's list length); `struct A { A a; }` gets the chain record, not "not a type" (research R22).
+
 ## Measured starting point (2026-12-20, master `f35d5193`)
 
 Method: static reading of the source, the 043 spec and the Pixar texts in the repository; no build, test or render was run. The plan stage re-measures.
@@ -70,7 +112,7 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 - **Arrays today are RSL 1 arrays.** `rslo.y` knows fixed-length arrays and `name[]` only for shader parameters and function formals (`rslo.y:551-593`, `:772-786`, `:904-918`); element assignment goes through `CArrayAssignmentExpression` (`:1392`); there is no whole-array assignment path in the grammar's assignment rules (to be confirmed by a first plan task).
 - **None of the new builtins exist.** A search of `src/` and `shaders/` finds no `arraylength`, `resize`, `push`, `pop`, `reserve` or `capacity` in the compiler tables or the engine. `arraylength` is documented by Pixar in the RISpec 3.3 draft (section 11) but is absent from RISpec 3.2. Spec 043 deliberately did not key detection on these names, because RSL 1 code may define functions with them (`tests/rslcompile/fixtures/rsl2/nm-user-functions.sl` is that guard).
 - **The compiler pipeline** is the Bison/Flex parser (`rslo.y`, `rslo.l`, 2909 lines), `expression.cpp` (3240 lines), the IR builder, the passes (`passDCE`, `passConstFold`, `passCSE`, `passUniformLifting`, with `irOperandOutputs()` as the shared list of operand-written outputs), then two emitters (`rsloEmitter.cpp`, `llvmEmitter.cpp`). The engine side has the `.rslo` loader and interpreter (`libshader/shading`) and the JIT loader. The builtin tables are generated (`builtinTables.cpp`, gotcha 32) and a drift test compares them with the engine's.
-- **The front end as it is (static reading, to be re-measured by the plan's review).** Types are an int bit mask (`SLC_*`, `rslo.h`), and a variable has only a type and an item count, so it cannot name a struct type; `expression.cpp` has 337 lines that use `SLC_` constants and `rslo.y` 100. Declarations have three separate rule sets: function formals (`rslo.y` about 536-600), shader parameters (about 742-810) and locals (about 839-940); a local accepts only `name[constant]`. `SL_DOT` is used once in the grammar (about line 2094), as the dot product, so member access needs the same character. Assignment targets are an identifier or `identifier[expression]` (about 1354-1650, the update operators included). The actions build typed expression trees while parsing, and functions are inlined and must be defined before use.
+- **The front end as it is (static reading, to be re-measured by the plan's review).** Types are an int bit mask (`SLC_*`, `rslo.h`), and a variable has only a type and an item count, so it cannot name a struct type; `expression.cpp` has 337 lines that use `SLC_` constants and `rslo.y` 100. Declarations have three separate rule sets: function formals (`rslo.y` about 536-600), shader parameters (about 742-810) and locals (about 839-940); a local accepts only `name[constant]`. `SL_DOT` is used once in the grammar (about line 2094), as the dot product. (Pixar's struct note uses `->` for members, for that reason; S1 follows it, so `.` keeps its one meaning.) Assignment targets are an identifier or `identifier[expression]` (about 1354-1650, the update operators included). The actions build typed expression trees while parsing, and functions are inlined and must be defined before use.
 - **One compile lock.** `libRSLCompile` serialises preprocess, parse, IR build and `.rslo` emission with one internal lock because the parser and preprocessor keep process-wide state (gotcha 51, `COMPILER_LIBRARY.md` "Concurrency").
 - **Metadata has a language field nothing fills.** `ShaderMetadata` has a `languageVersion` member that neither format records (043 spec, "language level is not recorded anywhere yet"). 043's clarify answer deferred the D12 language stamp to this spec and kept RSL 1 objects unstamped so that no shipped byte moves.
 - **Byte guards.** `Compiler_Bytes137` and `Shaders_BytesUnchanged` pin the bytes of all 138 shaders (59 shipped, 79 test) in both formats; `ShaderCompilerImmutability`, `Compiler_MetadataEqualsReader`, `Sloinfo_Output137` and `ShaderMetadata_Shipped` pin the rest. A new `.sl` in `shaders/` or `tests/shaders/probes/` moves the count 138 in five checks (CLAUDE.md, "shaders/ is the shipped library only"); spec 034 kept its test shaders in a suite directory for that reason (`tests/networks/shaders/`).
@@ -85,32 +127,39 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 ## What the sources say, and where this spec goes past RISpec 3.2
 
 - **RISpec 3.2 section 11.6 (Arrays)** defines one-dimensional arrays of the basic types, with fixed, compile-time lengths for locals ("arrays can be of indeterminate length for shader instance variable and function formal parameter declarations"), and says arrays are not atomic: whole-array assignment and whole-array comparison are not allowed. It has no `arraylength`, no resizing and no structs.
-- **Pixar's RSL 2.0 material** (the RISpec 3.3 draft, section 11, and the "What's New in RSL" application note, March 2007, read in the repository's local copy of Pixar's text) says the opposite on those points for the new constructs: a local array declared with an unspecified or non-constant length is resizable; `arraylength`, `resize`, `push`, `pop`, `reserve` and `capacity` exist; assigning an array resizes the destination; arrays of equal type and length can be assigned and compared. Structs (PRMan 14) are described only by Pixar pages that this stage could not read (see "Sources and unverified points").
+- **Pixar's RSL 2.0 material** (the RISpec 3.3 draft, section 11, and the "What's New in RSL" application note, March 2007, read in the repository's local copy of Pixar's text) says the opposite on those points for the new constructs: a local array declared with an unspecified or non-constant length is resizable; `arraylength`, `resize`, `push`, `pop`, `reserve` and `capacity` exist; assigning an array resizes the destination; arrays of equal type and length can be assigned and compared.
+- **Pixar's "Structs in RSL"** (June 2009, RenderMan 20 revision; structs came with PRMan 14, member functions and inheritance with PRMan 15) defines structs in prose and examples. In summary: every member has a constant default, and members are uniform unless declared varying; a struct variable has no detail of its own; members are selected with `->`, because `.` is the dot product; a constructor call takes name and value pairs; structs are passed by reference, assignment copies, and `==` compares; definitions may appear wherever a function may; a struct cannot be a shader parameter. It defines no grammar, and leaves recursion and the meaning of `==` on varying members open. The 2026-12-21 decisions S1 to S13 follow it, and say where 044 differs.
 - **How this spec reconciles them.** RSL 1 behaviour is unchanged: every RSL 1 source compiles as before, and where RISpec 3.2 forbids something in RSL 1 it stays forbidden unless the source uses an RSL 2.0 construct. The new constructs are an RSL 2.0 extension under D11 ("RSL 2.0 = Pixar's RSL 2.0, a superset of RSL"). The places where the extension reaches an RSL 1-looking statement are whole-array assignment (allowed, Q4) and whole-array `==` and `!=` (allowed in RSL 2.0 code, the checklist answer of 2026-12-20); in RSL 1 code both keep today's bytes and the compiler warns (M1, #405).
 
 ## What is accepted and what is still refused
 
 | Construct | After 044 | Where it goes |
 |---|---|---|
-| `struct` definition (members of basic types, fixed-length arrays, earlier structs) | accepted | 044 |
-| Struct locals, struct function formals (input and `output`), member access `s.m`, nested members, whole-struct assignment | accepted | 044 |
+| `struct` definition (members of basic types, fixed-length arrays, earlier structs, each with a constant default), wherever a function may be defined | accepted (S3, S7) | 044 |
+| Struct locals, struct function formals (input and `output`), member access `s->m`, nested members, whole-struct assignment | accepted (S1) | 044 |
+| Constructor call `T("m", v, ...)`; struct array initialiser list of constructor calls | accepted (S4, S5) | 044 |
+| `==` and `!=` on two structs of one type | accepted (S6) | 044 |
 | Struct returned from a function | accepted (Q3) | 044 |
 | Arrays of structs, struct members that are fixed-length arrays | accepted | 044 |
+| `uniform` or `varying` on a struct variable | compile error (S2) | 044 |
 | Resizable array locals: `T a[]`, `T a[] = {...}`, `T a[n]` with a non-constant `n` | accepted | 044 |
 | `arraylength`, `resize`, `push`, `pop`, `reserve`, `capacity` | accepted (new builtins) | 044 |
 | Assignment that resizes a resizable destination | accepted | 044 |
 | Whole-array assignment (resizing a resizable destination; equal lengths for fixed ones) | accepted (Q4) | 044 |
 | Whole-array `==` and `!=` (arrays of different lengths compare not equal) | accepted in RSL 2.0 code; in RSL 1 code the bytes stay and the compiler warns (M1, #405) | 044 |
-| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array | not part of 044 | follow-up issue #411 |
+| Array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array of a basic type | not part of 044 | follow-up issue #411 |
 | `c ? s : t` on structs or whole arrays | refused | later spec if wanted |
 | A layer-1 construct in the default of a shader parameter | refused | later spec if wanted |
 | Resizable array as a function actual for an unspecified-length formal | accepted | 044 |
-| Struct member functions, `this`, struct inheritance | refused (Q2) | 045 |
+| Struct member functions, `this`, struct inheritance, `::` scope resolution, `private` | refused (Q2, S9) | 045 (#84) |
+| Struct definitions inside a class | refused with the class shader | 045 |
 | Struct-typed shader parameters and outputs | refused (Q5) | later spec if wanted |
-| A resizable struct member (a struct holding `T m[]`), struct member initialisers, initialiser lists, struct equality | refused (Q3) | later spec if wanted |
+| A resizable struct member (a struct holding `T m[]`); a single struct variable initialised with a list | refused (Q3) | later spec if wanted |
+| A struct in a DSO prototype, a struct passed to a DSO operand (Pixar's `RslStruct`) | refused (S10) | follow-up issue #415 |
+| Checking struct layouts between separately compiled shaders | not part of 044 (S11) | 046 (#85) |
 | `surface("A", A)` message passing into a resizable array | refused (Q7) | follow-up issue |
 | `class` shaders, `public`/`private` methods, `construct`/`begin` and the pipeline methods | refused | 045 |
-| `Shader` statement, `getshader`, method calls across shaders, arrow operator | refused | 046 |
+| `Shader` statement, `getshader`, method calls across shaders, the arrow operator on a shader handle (`->` on a struct value is 044's member access, S1) | refused | 046 |
 | Plausible shading (`__radiancesample`, `generateSamples`/`evaluateSamples`) | refused | 047 |
 | `closure color` | refused | 036 |
 | Nested returns, short-circuit logical operators, shader parameters without `extern` | not part of 044 (Q9) | unassigned; the maintainer is asked to assign them |
@@ -120,7 +169,7 @@ Method: static reading of the source, the 043 spec and the Pixar texts in the re
 
 ### User Story 1 - A shader author groups related values in a struct (Priority: P1)
 
-A shader author defines `struct` types, declares locals of those types, passes them to functions (including as `output`), assigns whole structs, nests structs and keeps small fixed arrays inside them, in a `surface`, `displacement`, `light`, `volume` or `imager` shader, and gets the same pixels from `.rslo` and `.slo`.
+A shader author defines `struct` types with default member values, declares locals of those types, builds values with constructor calls, reads and writes members with `->`, passes structs to functions (including as `output`), assigns and compares whole structs, nests structs and keeps small fixed arrays inside them, in a `surface`, `displacement`, `light`, `volume` or `imager` shader, and gets the same pixels from `.rslo` and `.slo`.
 
 **Why this priority**: it is half of the issue's scope and the base of layers 2 to 4 (class members and method arguments are structs and arrays).
 
@@ -128,10 +177,13 @@ A shader author defines `struct` types, declares locals of those types, passes t
 
 **Acceptance Scenarios**:
 
-1. **Given** a shader that defines `struct pair { float a; float b; }` and sets `Ci` from `p.a + p.b`, **When** it is compiled, **Then** the compile succeeds in both formats, the result is not refused as RSL 2.0, and the rendered colour equals the hand-computed value.
+1. **Given** a shader that defines `struct pair { float a = 0.25; float b = 0; }`, declares `pair p = pair("b", 0.5);` and sets `Ci` from `p->a + p->b`, **When** it is compiled, **Then** the compile succeeds in both formats, the result is not refused as RSL 2.0, and the rendered colour is 0.75.
 2. **Given** a function that takes a struct as an `output` argument and fills it, **When** a shader calls it with a local struct, **Then** the local holds the filled values after the call in both backends.
-3. **Given** a struct whose members have different uniform and varying storage, **When** one member is assigned a varying value inside a varying conditional, **Then** only the points that took the branch change and the uniform member is unchanged, in both backends.
+3. **Given** a struct with a `varying` member and an unqualified (so uniform) member, **When** the varying member is assigned a varying value inside a varying conditional, **Then** only the points that took the branch change and the uniform member is unchanged, in both backends; assigning a varying value to the uniform member is a compile error.
 4. **Given** two struct locals of one type, **When** one is assigned to the other and then a member of the source changes, **Then** the copy is unchanged (whole-struct assignment copies).
+5. **Given** a struct local declared with no initialiser, **When** its members are read before any write, **Then** they hold the defaults of the definition, a nested struct member those of its own definition, in both backends.
+6. **Given** two structs of one type with a varying member that differs at some points only, **When** the shader computes `s == t` and `s != t`, **Then** the result is 1 and 0 per point as the members compare, and with only uniform members the result is uniform.
+7. **Given** `varying pair p;` or `uniform pair p;`, **When** it is compiled, **Then** the compile fails with one record at the declaration: a struct variable has no storage of its own.
 
 ---
 
@@ -205,15 +257,19 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 ### Edge Cases
 
 - A struct defined in an included header (`#line` mapping, the `include-struct.sl` fixture) is accepted and its errors are reported at the header's file and line.
-- A struct defined after its first use, a struct containing itself (directly or through an array), a duplicate definition, a duplicate member name, a struct with no member, and a struct name that equals a variable or function name: each is an error naming the construct and the line, never a crash.
+- A struct defined after its first use, a struct containing itself (directly, through an array or through another struct; the record names the chain), a different definition of the same name in the same scope, a duplicate member name, a struct with no member, a member with no default or a default that is not constant, a default given to a nested struct member, and a struct name that equals a function name: each is an error naming the construct and the line, never a crash. An identical repeated definition is ignored. A struct name that equals a variable name is accepted (S8).
+- A struct defined inside a function body is visible only in that body and the blocks inside it.
 - A member access on a non-struct, an unknown member, assigning a struct to a different struct type, and assigning a struct to a basic type: each is an error.
-- A struct local that is read before any member is written: undefined contents, as for any RSL local; the compiler may warn.
+- A constructor call with an unknown member name, a name given twice, a name that is not a string constant, or a value of the wrong type: each is an error.
+- A struct local that is read before any member is written: it holds the defaults of the definition (S3).
+- `==` or `!=` between structs of different types, and any other operator on a struct: an error.
 - `T a[n]` with `n` computed at run time: an `n` that rounds down to 0 gives an empty array; a negative `n` or one over the limit reports one error record per shader and gives an empty array; a constant `T a[0]` or `T a[-1]` stays a compile error.
 - `resize` with a negative, zero or fractional length, with a non-uniform length, or beyond the documented limit: a varying length is a compile error; at the limit one error record per shader is reported and the array is left unchanged (Q8); the plan fixes the exact outcome for a negative or fractional length.
 - `push`, `pop`, `resize` or `reserve` inside a varying conditional or loop, on an array declared outside it: a compile error (Q8, M3), because the length is uniform while the condition is varying. A guard such as `i < arraylength(a) && a[i] != 0` is written with a nested `if` (Q9).
 - Whole-array `==` and `!=` in RSL 2.0 code: arrays of different lengths compare not equal; arrays of equal length compare element by element. In RSL 1 code a whole-array comparison keeps its bytes and the compiler warns, as for `b = a` (M1, #405); under `-std=rsl2` it is a layer-1 use and stamps the object.
-- A struct initialiser list: an error naming the construct (Q3).
-- An array initialiser `{0}` or `{a, b, ...}` that fills a whole declared array: not part of 044 (follow-up issue #411).
+- A single struct variable initialised with a list: an error naming the construct (Q3). An array of structs takes a list of constructor calls (S5).
+- An array initialiser `{0}` or `{a, b, ...}` that fills a whole declared array of a basic type: not part of 044 (follow-up issue #411).
+- A struct in the prototype of a DSO operand, or a whole struct passed to one: an error (S10, #415).
 - `reserve(a, 0)` on a non-empty array: nothing changes, neither the length nor the capacity.
 - An array of structs whose members include arrays, `arraylength` of a member array, and `arraylength` of a function formal or shader parameter array.
 - A resizable array whose length is read after a function that resized it through an `output` formal (the caller's array changes).
@@ -229,19 +285,19 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 
 **Language: structs**
 
-- **FR-001**: The compiler MUST accept a `struct` definition at file scope (including in an included file), whose members are of the basic types (`float`, `string`, `color`, `point`, `vector`, `normal`, `matrix`), fixed-length arrays of them, or earlier-defined structs, each member with its own `uniform` or `varying` storage. Syntax details beyond this sentence are unverified against Pixar (see Sources) and are fixed at the plan stage from RISpec 3.2's grammar style and Pixar's text where it can be read.
-- **FR-002**: The compiler MUST accept a variable of a struct type as a local, as a function formal (input, and `output`), and member access by `.` to any depth, as an rvalue and as an assignment target, and whole-struct assignment between variables of the same type, which copies every member.
+- **FR-001**: The compiler MUST accept a `struct` definition wherever a function definition may stand: at file scope (including in an included file) and inside a function body (S7). Its members are of the basic types (`float`, `string`, `color`, `point`, `vector`, `normal`, `matrix`), fixed-length arrays of them, earlier-defined structs, or fixed-length arrays of those; each member is uniform unless declared `varying`, and each has a default (FR-032). The closing semicolon is optional. The grammar is in `contracts/language.md`; Pixar's "Structs in RSL" gives the rules in prose only.
+- **FR-002**: The compiler MUST accept a variable of a struct type as a local, as a function formal (input, and `output`), and member access by `a->m` (S1). `->` binds tighter than any infix operator. A member is a value and an assignment target, and can be passed as an `output` argument, at any depth: `a->b->c`, `a[i]->m`, `a[i]->m[j]`, `f()->m` (the last a value only). `.` stays the dot product everywhere. Whole-struct assignment between values of the same type copies every member.
 - **FR-003**: A function MAY return a struct (Q3). For each member the uniform and varying rules of a scalar return apply (gotcha 5: one terminal `return` is the safe form; the rule for an early return of a narrower storage class is the existing one, applied per member).
 - **FR-004**: Arrays of structs and struct members that are fixed-length arrays MUST work, including element and member access in any nesting, and `arraylength` of both.
-- **FR-005**: A struct MUST NOT be a shader parameter or an output parameter of a shader (Q5). A struct member function, `this` and inheritance MUST be refused with a `language` record naming the construct and spec 045 (Q2). Members that are resizable arrays, member initialisers, initialiser lists and struct equality MUST be refused with a record naming the construct (Q3).
-- **FR-006**: Uniform and varying behaviour of struct members MUST follow the member's declared storage and the RSL rules for assignment (a varying value into a uniform member is an error as for a variable). A `uniform` or `varying` qualifier on a struct variable applies to the members that declare no storage of their own (Q3).
+- **FR-005**: A struct MUST NOT be a shader parameter or an output parameter of a shader (Q5; Pixar states the same). A struct member function, `this`, inheritance, `::` scope resolution and `private` MUST be refused with a `language` record naming the construct and spec 045 (Q2, S9; #84 records the scope). Members that are resizable arrays, and a single struct variable initialised with a list, MUST be refused with a record naming the construct (Q3). Member defaults (FR-032), constructor calls (FR-033), struct array initialiser lists (FR-032) and struct equality (FR-034) are accepted (2026-12-21).
+- **FR-006**: A struct member is uniform unless declared `varying` (S2). Uniform and varying behaviour of members MUST follow the member's storage and the RSL rules for assignment (a varying value into a uniform member is an error as for a variable). A struct has no storage of its own: `uniform` or `varying` before a struct variable MUST be a compile error naming the variable.
 
 **Language: resizable arrays and builtins**
 
 - **FR-007**: The compiler MUST accept a local array variable declared with an unspecified length (`T a[];`, `T a[] = {...};`) or a non-constant uniform length (`T a[n];`) as a resizable array; a constant-length array stays fixed-length and unchanged. The element types are the basic types and structs. For `T a[n]` with `n` computed at run time, an `n` that rounds down to 0 gives an empty array, and a negative `n` or one over the limit (FR-015) reports one error record per shader and gives an empty array; a constant `T a[0]` or `T a[-1]` stays a compile error.
 - **FR-008**: The compiler MUST provide `arraylength(a)` (uniform float, for fixed-length, resizable, formal and shader-parameter arrays), `resize(output a, uniform n)`, `push(output a, v)`, `pop(output a)` (returns the last element), `reserve(output a, uniform n)` and `capacity(a)` (uniform float; the length for a fixed-length array), with the semantics of Pixar's text: the length is uniform; growing leaves new elements uninitialised; `pop` and shrinking keep the capacity; setting the length to zero reclaims the storage; `reserve(a, 0)` on a non-empty array does nothing.
 - **FR-009**: `resize`, `push`, `pop` and `reserve` on a fixed-length array MUST be an error at compile time, also where the array arrives through a formal: functions are always inlined, so the declaration is always known. The error names the array and the call.
-- **FR-010**: Assigning an array to a resizable array MUST resize the destination to the source's length. Assigning to a fixed-length array requires equal lengths. This extends RISpec 3.2 section 11.6, which forbids whole-array assignment, and the guide says so (Q4). In RSL 2.0 code whole-array `==` and `!=` MUST be accepted, as the 3.3 draft allows (section 11): arrays of different lengths compare not equal, arrays of equal length are equal when every element is. In RSL 1 code a whole-array comparison keeps its bytes and the compiler warns, as M1 does for `b = a`; the fix is #405. Under `-std=rsl2` a whole-array `==` or `!=` in an RSL 1 source is a layer-1 use and stamps the object (FR-020). At run time every RSL 2.0 whole-array comparison, of fixed or resizable arrays, is one whole-batch instruction per element kind, with one body shared by the interpreter and the JIT, like the copy instructions. The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array are not part of 044 (follow-up issue #411).
+- **FR-010**: Assigning an array to a resizable array MUST resize the destination to the source's length. Assigning to a fixed-length array requires equal lengths. This extends RISpec 3.2 section 11.6, which forbids whole-array assignment, and the guide says so (Q4). In RSL 2.0 code whole-array `==` and `!=` MUST be accepted, as the 3.3 draft allows (section 11): arrays of different lengths compare not equal, arrays of equal length are equal when every element is. In RSL 1 code a whole-array comparison keeps its bytes and the compiler warns, as M1 does for `b = a`; the fix is #405. Under `-std=rsl2` a whole-array `==` or `!=` in an RSL 1 source is a layer-1 use and stamps the object (FR-020). At run time every RSL 2.0 whole-array comparison, of fixed or resizable arrays, is one whole-batch instruction per element kind, with one body shared by the interpreter and the JIT, like the copy instructions. The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array of a basic type are not part of 044 (follow-up issue #411); an array of structs takes a list of constructor calls (FR-032).
 - **FR-011**: A function formal of unspecified length MUST accept a fixed-length or a resizable actual; a formal that is resized or pushed to MUST receive a resizable actual (FR-009). Arrays are passed by reference: when one array is the actual of two formals of one call and one formal resizes it, both formals see the change. A shader parameter is never resizable. openRender does not parse `name[]` for a shader parameter today, although RISpec 3.2 section 11.6 and the 3.3 draft allow it; 044 does not add it (M6, #409).
 - **FR-012**: An index at or past the length, a negative index, and `pop` of an empty array MUST report one error record per shader and kind, in both backends, and rendering MUST continue: a read gives 0 or an empty string, a write stores nothing for that point. An index is rounded down before the check (RISpec 3.2 section 11.6), so -0.5 is -1 and an error. RSL arrays have no such check today, although RISpec 3.2 section 11.6 requires one, so 044 adds it for every array, fixed ones included, of an object that uses a layer-1 construct (M2). Objects of RSL 1 source are unchanged (#406).
 - **FR-013**: The length of a resizable array is uniform. `push`, `pop`, `resize` and `reserve` MUST be a compile error naming the call and the line when a varying condition or loop lies between the array's declaration and the call (Q8, M3); an array declared inside the varying region may change length there; a whole-array assignment to a resizable array counts as a length change; a formal or `extern` array counts as declared where the array it stands for is declared; the plan defines how a condition is judged uniform (it must agree with uniform lifting and never accept a lane-dependent condition).
@@ -262,7 +318,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 **Constraints**
 
 - **FR-024**: No allowlist line is added (`tests/architecture/allowlist.txt` only shrinks), no domain edge is added, `ctest -L architecture` passes, and `kRendererServicesVersion` is unchanged unless the plan proves the engine needs a member.
-- **FR-025**: Every existing test passes unchanged, except the tests whose expectation flips by design: `Compiler_Rsl2Refused` and any test that expects the `struct.sl`, `resizable.sl` or `include-struct.sl` fixtures to be refused (they were refused and are now compiled). `Compiler_Detection` itself still classifies those fixtures as RSL 2.0. Each flipped expectation is listed one by one in the validation record. No threshold is widened, no test is disabled, no reference is re-captured to hide a change in an RSL 1 object.
+- **FR-025**: Every existing test passes unchanged, except the tests whose expectation flips by design: `Compiler_Rsl2Refused` and any test that expects the `struct.sl`, `resizable.sl` or `include-struct.sl` fixtures to be refused (they were refused and are now compiled). `Compiler_Detection` itself still classifies those fixtures as RSL 2.0. `struct.sl` and the header of `include-struct.sl` (`rsl2_header.h`) declare members with no default, which S3 makes a compile error: they are rewritten with defaults (for example `float a = 0;`), keeping the struct on the line `Compiler_Detection` expects, and the edit is listed in the validation record. Each flipped expectation is listed one by one in the validation record. No threshold is widened, no test is disabled, no reference is re-captured to hide a change in an RSL 1 object.
 - **FR-026**: The 044 test shaders live in a suite directory of their own (such as `tests/rsl2/shaders/`) and not in `shaders/` or `tests/shaders/probes/`, so the count of 138 in the five checks that read both directories does not move (spec 034's O-4).
 - **FR-027**: The compile lock stays (Q1): 044 does not make the parser or the preprocessor re-entrant, and removing the lock is a spec of its own, to be filed by the maintainer. The n-th compile in a process equals the first of a fresh process and independent sessions give the results a serial run gives (`Compiler_Concurrency`, `Compiler_OrderIndependence`), and the new constructs add no global state that breaks either.
 - **FR-028**: The byte oracle (`oracle.py`; it is spec-local, there is no repository-level script: the plan's first oracle task copies the newest one from `specs/042-direct-integrator/tools/oracle.py` into `specs/044-rsl2-structs-arrays/tools/` with the spec number, scratch prefix and scene lists changed, as specs 041, 042, 052 and 060 did, and it renders scenes and hashes every file, so it complements and does not replace the compile-byte tests of SC-001), the determinism sweep (`-L '^determinism-sweep$' -j2`) and the tests of `tests/ci/nightly-only.txt` run once at the end of converge on macOS and Linux; the 044 probes join the sweep as new `DeterminismSweep_` entries (every hider, both formats) so a render is identical at any thread count.
@@ -273,10 +329,19 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 - **FR-030**: The plan MUST hold a review table of the front end with one row per area (at least: types and the `SLC_*` mask, declarations (formals, parameters, locals), member access and the lexer, assignment targets, expression typing, functions and inlining, statements and control flow, the light constructs, gather, arithmetic, the texture calls, the preprocessor, the IR passes, the two emitters, the builtin tables, detection): what RSL 2.0 layer 1 needs from the area, rework or leave, and why. An area MUST be reworked only for a stated layer-1 need; an area with no stated need is left as it is. After each reworked area the bytes of the 138 shaders in both formats MUST equal the merge-base master's (`Compiler_Bytes137`, `Shaders_BytesUnchanged`), and the area's change is recorded in the validation record.
 - **FR-031**: The plan MUST say, for each reworked area and each choice made for structs, whether it would block spec 045's methods (member functions need a call form on a struct value and, for classes, method dispatch). 044 builds nothing of 045 ahead; a choice that would block it is changed or recorded with the cost.
 
+**Language: struct definitions, values and operators (2026-12-21, S1 to S13)**
+
+- **FR-032**: Every member MUST be declared with a constant default (S3). A constant is built from literals, the arithmetic operators, parentheses and type casts with no space name; a macro that expands to one (`MAXLIGHTS + 1`) is allowed; a variable or a function call is not. An array member's default is a constant list of its full length. A member of a struct type takes its default from its own definition, and giving it one where it is declared MUST be an error. A member with no default, or with a default that is not constant, MUST be an error. Every struct variable MUST start at its defaults, each time its declaration is executed. An array of structs MUST start at the defaults, or take an initialiser list of constructor calls of its type (S5): a list of one element fills the whole array. A struct variable that is not an array MUST NOT take a list (FR-005).
+- **FR-033**: A struct definition defines a constructor `T("m", v, ...)` (S4). It takes name and value pairs in any order, possibly none, and gives a value of type `T`: the defaults, with each named member set from its value by the rule of an assignment to that member. A name MUST be a string constant naming a member of `T`; an unknown name, a name given twice and a name that is not a string constant MUST each be a compile error. The constructor is a struct value: it may initialise a variable, be assigned, be passed as an input argument, be returned, and be an element of a struct array's initialiser list.
+- **FR-034**: `==` and `!=` on two struct values of the same type MUST be accepted (S6). Two structs are equal when every member is equal, an array member when every element is. The result is per point when any member is varying, as for the whole-array comparison (FR-010), and uniform when every member is uniform. Pixar's note allows `==` but does not say what it gives for varying members; the per-point answer is openRender's choice. `==` between structs of different types, and every other operator, `?:` included, on a struct MUST be an error.
+- **FR-035**: A struct definition follows the scoping of a variable declared at the same place (S7): one in a function body is visible in that body only. A definition identical to one already visible in the same scope (the same members in the same order, with the same types, storage, lengths and defaults) MUST be ignored; a different definition of a name already defined in the same scope MUST be an error naming both places. A definition in an inner scope hides an outer one. A struct name MUST NOT also name a function, in either order (S4, S8); it MAY also name a variable (S8).
+- **FR-036**: A struct that contains itself, directly or through other structs or arrays of them, MUST be a compile error that names the chain of members (S12).
+- **FR-037**: A struct MUST NOT appear in the prototype of a DSO operand, and a whole struct MUST NOT be passed to one: each is a compile error naming the operand (S10; Pixar's `RslStruct` plug-in interface is follow-up issue #415). A member of a basic type may be passed as any variable. 044 makes no check of struct layouts between separately compiled shaders (S11; spec 046, #85).
+
 ### Key Entities
 
-- **Struct type**: a named, ordered set of members, each with a type, an optional fixed array length and a storage class; defined once at file scope.
-- **Struct value**: a variable (local, formal, array element) holding one value per member; copied whole by assignment.
+- **Struct type**: a named, ordered set of members, each with a type, an optional fixed array length, a storage class (uniform unless declared `varying`) and a constant default; defined wherever a function may be, with the scope of that place; it defines a constructor of the same name.
+- **Struct value**: a variable (local, formal, array element), a member of a struct type, a constructor call or a call that returns a struct, holding one value per member; starts at the defaults, copied whole by assignment, compared whole by `==` and `!=`.
 - **Fixed-length array**: the RSL 1 array; its length is a compile-time constant (or, for a shader parameter or formal, fixed at bind or call).
 - **Resizable array**: a local array whose length is set at run time and changes by `resize`, `push`, `pop` or assignment; it has a length and a capacity.
 - **Language level**: RSL 1 or RSL 2.0, detected from the syntax or forced by `-std=`; the compiler API's capability record lists the RSL 2.0 layers that compile.
@@ -287,10 +352,10 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 ### Measurable Outcomes
 
 - **SC-001**: Every `.rslo` and `.slo` of the 138 shaders equals the one the merge-base master produces: 0 differences in `Compiler_Bytes137`, `Shaders_BytesUnchanged` and `ShaderCompilerImmutability`, on macOS and Linux; `Sloinfo_Output137` and `ShaderMetadata_Shipped` unchanged. None of the 138 raises the new RSL 1 array-assignment or array-comparison warning (M1).
-- **SC-002**: For each construct of FR-001 to FR-015, at least one probe shader has a hand-computed expected value that both formats reproduce, and the `.rslo` and `.slo` renders of every 044 probe agree within the existing parity thresholds on reyes, zbuffer and raytrace (0 failures; no threshold widened).
+- **SC-002**: For each construct of FR-001 to FR-015 and FR-032 to FR-036 (member defaults, constructor calls, struct array initialiser lists, struct `==` and `!=`, a struct defined in a function body), at least one probe shader has a hand-computed expected value that both formats reproduce, and the `.rslo` and `.slo` renders of every 044 probe agree within the existing parity thresholds on reyes, zbuffer and raytrace (0 failures; no threshold widened).
 - **SC-003**: Every error case of the Edge Cases list that the requirements define produces one record with file and line and never ends the process or reads outside an array in an object that uses a layer-1 construct (the corpus of malformed sources: 0 crashes).
 - **SC-004**: The 044 sweep entries are identical at `-t:1`, `-t:2` and `-t:4` (0 differing values), and the whole sweep, the byte oracle and the nightly-only tests pass on macOS and Linux at the end of converge.
-- **SC-005**: The language fixtures behave as the table says: `struct.sl`, `resizable.sl`, `include-struct.sl` compile; `class.sl` and `method.sl` stay refused; the near misses (`nm-*`) stay RSL 1 and compile unchanged.
+- **SC-005**: The language fixtures behave as the table says: `struct.sl`, `resizable.sl`, `include-struct.sl` compile (the two struct fixtures with member defaults, FR-025); `class.sl` and `method.sl` stay refused; the near misses (`nm-*`) stay RSL 1 and compile unchanged.
 - **SC-006**: A shader using structs and resizable arrays loads and evaluates through `libRSLShade` and renders through `orender` in both formats, and `sloinfo` prints it without error.
 - **SC-007**: `ctest -L architecture` passes with no new allowlist line and no change to `metrics-baseline.txt` or `domain-map.txt`.
 - **SC-008**: A benchmark shader with a fixed-length array loop compiles and runs at the speed it had before the change (no measurable slowdown on `.rslo` or `.slo` in the plan's measurement), because fixed-length arrays are untouched. The cost of the index check in an object that uses a layer-1 construct is measured and recorded; no threshold is set for it.
@@ -299,7 +364,7 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 ## Assumptions
 
 - The spec follows project precedent (043, 067) in naming files, tests and gotchas where it helps the maintainer check a claim; the requirements themselves say what the user sees.
-- Struct and resizable-array syntax follows Pixar's RSL 2.0 where this stage could read it (resizable arrays) and RISpec 3.2's style where it could not (structs); the unverified points under "Sources and unverified points" stay marked, and the first plan task checks them against Pixar's text before code.
+- Struct and resizable-array syntax follows Pixar's RSL 2.0: the RISpec 3.3 draft for resizable arrays, "Structs in RSL" for structs (S1 to S13). Where Pixar defines no grammar or leaves a rule open, the spec says so and states openRender's rule.
 - The front end is reviewed and reworked area by area for layer 1's needs only (Q1, FR-030); the compile lock stays.
 - The interpreter is implemented before the JIT, one construct at a time, and a construct is not done until the parity test passes (D11, issue #83). The plan sequences phases accordingly.
 - A struct, a resizable array and the new builtins are valid in every shader type the RSL 1 rules for locals allow; a builtin whose shader-type mask would refuse it in some type is a plan-stage check.
@@ -324,8 +389,8 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 | # | Question | Answer |
 |---|----------|--------|
 | Q1 | The parser rewrite and the compile lock | A targeted rework: review the front end area by area, rework only what layer 1 needs, keep the lock (FR-027, FR-030, FR-031). Gotcha 51 and `COMPILER_LIBRARY.md:89` are amended. |
-| Q2 | Struct member functions, `this`, inheritance | Spec 045; refused by name in 044. |
-| Q3 | Struct details unconfirmed by Pixar | Return by value; the qualifier applies to members without storage; no initialisers, initialiser lists or equality; no resizable members. |
+| Q2 | Struct member functions, `this`, inheritance | Spec 045; refused by name in 044. `::` and `private` join them (S9, 2026-12-21). |
+| Q3 | Struct details unconfirmed by Pixar | Return by value; the qualifier applies to members without storage; no initialisers, initialiser lists or equality; no resizable members. Replaced on 2026-12-21 after reading Pixar's note: members are uniform unless `varying` and a struct variable takes no qualifier (S2); members have defaults and constructors exist (S3, S4); struct arrays take constructor lists (S5); `==` and `!=` are allowed (S6). Return by value and no resizable members stay. |
 | Q4 | Whole-array assignment and comparison | Assignment allowed; comparison refused. The comparison half was replaced on 2026-12-20: `==` and `!=` allowed in RSL 2.0 code (see the session "maintainer answers to the plan's questions"). |
 | Q5 | Struct shader parameters and outputs | Refused. |
 | Q6 | Language level, stamp, API surface | Option A (FR-020, FR-021). |
@@ -344,8 +409,9 @@ A host that uses `libRSLShade` loads a shader that uses structs or resizable arr
 
 - Class shaders, `public`/`private` members and methods, `this`, the pipeline methods (spec 045); the `Shader` statement and co-shaders (046); plausible shading (047); `closure color` (036).
 - A full rewrite of the parser, and removing the compile lock or making the parser and preprocessor re-entrant (Q1): the lock is a spec of its own. Front-end areas that layer 1 does not need are left as they are.
-- Struct shader parameters, resizable struct members, struct initialisers and equality, struct member functions and inheritance (Q2 to Q5).
-- The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array: a follow-up issue #411.
+- Struct shader parameters, resizable struct members, struct member functions, `this`, inheritance, `::` and `private` (Q2, Q3, Q5, S9), struct definitions inside a class (045).
+- Structs in shadeop plug-ins (Pixar's `RslStruct`, S10, #415) and checking struct layouts between separately compiled shaders (S11, spec 046, #85).
+- The array initialisers `{0}` and `{a, b, ...}` that fill a whole declared array of a basic type: a follow-up issue #411.
 - `getlights`, DSO operands taking resizable arrays, message passing into resizable arrays (Q7): follow-up issues.
 - Nested returns, short-circuit logical operators and the `extern` relaxation (Q9).
 - A change to the RIB grammar, to any option or attribute, to `libRSLShade`'s C API (it must load the new objects but gains no function), or to the closure and light ABIs.
@@ -366,10 +432,9 @@ Read directly:
 - Pixar's text, as kept in the repository's local copies of the RISpec 3.3 draft pages (a private reproduction; this spec cites the Pixar pages by title and paraphrases them, and does not point at the site files): "What's New in RSL" (March 2007; resizable arrays, nested returns, short-circuit operators, extern relaxation, class definitions in 13.5), the RISpec 3.3 draft section 11 (arrays, `arraylength`), and "Shader Objects and Co-Shaders" (uses of `arraylength`, `resize` and resizable local arrays in surface and light code). The same note is also readable at `hradec.com/ebooks/CGI/RPS_13.5/.../WhatsNewInRSL.html` (read via fetch, matching the local copy).
 - `renderman.jp/shaderObjects.html` (a copy of the Shader Objects note; array members, uniform member initialisers and structs "containing varying data are inaccessible during construct()").
 - The 043 spec, plan, research and `COMPILER_LIBRARY.md`; issues #83, #84, #85, #86, #42, #157 and #403.
+- Pixar, "Structs in RSL" (application note, June 2009, RenderMan 20 revision), read in full on 2026-12-21 from a copy of the RenderMan 20 documentation set, with openRender's summary of it and of the related Pixar notes ("RSL Update Guide", "RSL 2.0 Shading Guidelines", the PRMan 14 and 15 release notes), `DEVNOTES_DETAILS/RSL2_STRUCTS.md`. The note defines struct definitions and their defaults, detail, construction, selection with `->`, passing by reference, assignment and `==`, separate compilation, the plug-in interface, limitations, and the PRMan 15 member functions and inheritance. It has no grammar. The 2026-12-21 decisions S1 to S13 rest on it.
 
-Not read, so unverified (the Pixar pages returned HTTP 403 to the fetch tool; no workaround was attempted):
-
-- "Structs in RSL" (`renderman.pixar.com/resources/RenderMan_20/structsInRSL.html`) and the "RSL Update Guide" (`.../whatsNewInRSL.html`, the RenderMan 20 edition): struct declaration syntax, member functions, inheritance, by-reference member access, initialisers, struct returns, struct shader parameters, storage of struct variables. A search engine's summary of those pages says: structs were added in PRMan 14; members can be of any type including arrays and nested structs; access is by reference; structs can declare member functions and be composed by inheritance; the Plug-in API's `RslStruct` class represents a struct value. This is second-hand and was used only to size the questions, not to define behaviour; the answers of Q2 to Q5 rest on the recommendations, and the first plan task checks them against the pages if they can be read.
+Earlier caveat, now closed: this stage first tried Pixar's own site for "Structs in RSL" and got HTTP 403, so the struct rules of 2026-12-20 were marked unverified. Reading the note on 2026-12-21 replaced them (S1 to S13). What the note leaves open, and 044 decides itself: the grammar; recursion (S12); the meaning of `==` on varying members (S6); whether a resizable struct array has rules of its own (S13 keeps 044's).
 - RISpec 3.2's absence of `arraylength` was found by searching the transcription for the word, not by reading the function list in full.
 - Pixar's behaviour for `push`, `pop` and `resize` under varying control flow, and for a varying element type's interaction with the uniform length: the 13.5 note is silent; unverified; the compile error of Q8 avoids the question.
 - RSL 2.0 as shipped by Pixar is a family of releases (13.5 resizable arrays and classes, 14 structs); that D11 calls "RSL 2.0" the union is the project's reading, not a Pixar document.

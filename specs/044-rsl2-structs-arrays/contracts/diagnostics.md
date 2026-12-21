@@ -14,26 +14,40 @@ A source that also uses layer-1 constructs is refused for the construct above, n
 
 ## 2. Compile errors (status `ERROR`, all reported, not only the first)
 
-The first two rows have the category `language`; the others have the category of the same error on a basic type.
+The first five rows have the category `language`; the others have the category of the same error on a basic type.
 
 | Case | Message |
 |---|---|
 | Member function in a struct | `not supported by this library version yet: a struct member function (planned for spec 045)` |
 | `struct B : A` | `not supported by this library version yet: struct inheritance (planned for spec 045)` |
-| Struct defined twice | `struct "<S>" is already defined at <file>(<line>)` |
+| `this`, or `::` scope resolution (`B::m`, `::f()`) | `not supported by this library version yet: <"this", scope resolution> (planned for spec 045)` |
+| `private` in a struct | `not supported by this library version yet: a private struct member (planned for spec 045)` |
+| Struct definition in a class | refused with the class shader (section 1) |
+| Struct defined twice in one scope, differently | `struct "<S>" is already defined differently at <file>(<line>)` (an identical repeat is ignored, no record) |
 | Use before definition | `"<S>" is not a type; a struct must be defined before it is used` |
-| Struct containing itself | `struct "<S>" cannot contain itself` |
+| Struct containing itself | `struct "<S>" contains itself: <S>-><m> (<T>)-><n> (<S>)` (the chain of members) |
 | No member | `struct "<S>" has no member` |
 | Repeated member | `struct "<S>" has two members named "<m>"` |
-| Struct name taken | `"<S>" is already the name of a <variable, function>` |
+| Struct name taken by a function, or a function name taken by a struct | `"<S>" is already the name of a <function, struct>` |
+| `uniform` or `varying` on a struct variable or formal | `a struct variable has no storage of its own: "<s>" (declare the members "varying")` |
+| Member with no default | `struct member "<m>" needs a default value` |
+| Default that is not constant | `the default of struct member "<m>" must be a constant` |
+| Default given to a member of a struct type | `struct member "<m>" takes its default from struct "<T>"` |
+| Array member default of another length | `the default of struct member "<m>" has <k> values; it needs <n>` |
 | Resizable member | `a struct member cannot be a resizable array: "<m>"` |
-| Member initialiser | `a struct member cannot have an initial value: "<m>"` |
-| Initialiser list | `a struct variable cannot be initialised with a list: "<s>"` |
+| List for a struct variable that is not an array | `a struct variable cannot be initialised with a list: "<s>"` |
+| Struct array list of the wrong length, or with an element that is not a constructor call of its type | `the initialiser of "<a>" needs 1 or <n> calls of "<S>(...)"` |
+| Constructor: unknown name | `struct "<S>" has no member "<m>"` (at the constructor call) |
+| Constructor: name given twice | `member "<m>" is given twice in "<S>(...)"` |
+| Constructor: name not a string constant, or a missing value | `"<S>(...)" takes pairs of a member name in quotes and a value` |
 | Struct shader parameter | `a shader parameter cannot be a struct: "<p>"` |
+| Struct in a DSO prototype, or a whole struct passed to a DSO operand | `the shadeop "<f>" cannot take or return a struct: "<S>"` (#415) |
 | Unknown member | `struct "<S>" has no member "<m>"` |
+| `->` on a value that is not a struct | `"->" needs a struct: "<x>" is a <type>` |
 | Assigning another type | `cannot assign <type> to "<s>" of type struct "<S>"` |
-| A struct in an operator, a comparison or `?:` | `struct "<S>" cannot be used with "<op>"` |
-| Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s.m` |
+| `==` or `!=` between different struct types | `cannot compare struct "<S>" with <type>` |
+| A struct in another operator, in `?:` or as a builtin argument | `struct "<S>" cannot be used with "<op>"` |
+| Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s->m` |
 | Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |

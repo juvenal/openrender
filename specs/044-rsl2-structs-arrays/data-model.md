@@ -10,19 +10,19 @@ Names are proposals for the implement stage; the fields and rules are what the c
 |---|---|
 | `languageLevel` | RSL 1 or RSL 2.0; set by `compile.cpp` before the parse |
 | `layer1Used` | Set by the first layer-1 construct the parser accepts; never cleared. Selects stamp, minor version and checked accesses |
-| `structTypes` | Registry: name to `CStructType`, owned by the context, so nothing is process-wide (FR-027) |
-| `structValueBefore`, `indexDepth` | The lexer's state for `.` (research R5). In the context, so each compile starts clean |
+| `structTypes` | Registry: a stack of scopes, name to `CStructType`, following the scopes of variables (research R22); owned by the context, so nothing is process-wide (FR-027) |
 | `varyingDepth` | Depth of varying regions during code generation; follows inlined calls |
 
 ### `CStructType`
 
 | Field | Rule |
 |---|---|
-| `name`, `where` | Unique; file and line for "already defined at" |
-| `members` | Ordered: name, mask with storage (or none declared), `structType` or null, array length or 0 |
-| `leaves` | Flat list of basic-type members with their path and the product of the array lengths on the way |
+| `name`, `where`, `scope` | Unique in its scope; file and line for "already defined differently at" |
+| `members` | Ordered: name, mask with storage (uniform unless declared `varying`), `structType` or null, array length or 0, the constant default (none for a member of a struct type) |
+| `leaves` | Flat list of basic-type members with their path, the product of the array lengths on the way, and the default each leaf starts at |
 
-Built when the closing brace is read; a struct with an error is registered as broken, so that later uses give no second error.
+Built when the closing brace is read; a struct with an error is registered as broken, so that later uses give no second error. Two
+definitions are identical when their `members` are equal entry by entry (research R22).
 
 ### Aggregates
 
@@ -30,8 +30,9 @@ A struct variable is an entry in the scope with `SLC_STRUCT`, its `structType`, 
 its leaf `CVariable`s. The entry is never emitted; the leaves are, as ordinary variables. A formal and a function's return value have the same
 shape. A resizable variable is a `CVariable` with a `resizable` flag and element mask.
 
-A struct-valued expression carries its `structType` and can give, for a leaf number, the expression that reads it and the one that writes it.
-Four kinds: a variable, an element of an array of structs, a member of another struct value, a call.
+A struct variable has no storage of its own: each leaf takes its member's. A struct-valued expression carries its `structType` and can give,
+for a leaf number, the expression that reads it and the one that writes it. Five kinds: a variable, an element of an array of structs, a
+member of another struct value (`->`), a call, a constructor call (a temporary filled from the defaults and the pairs).
 
 ### Detection result
 
@@ -78,8 +79,10 @@ needs no type information from the header.
 
 | Rule | Where it is enforced |
 |---|---|
-| Struct shape (FR-001, FR-005) | At the definition |
-| Types and storage in assignments and calls (FR-002, FR-006) | In the expression's construction, as for basic types |
+| Struct shape, defaults, repeats, recursion (FR-001, FR-005, FR-032, FR-035, FR-036) | At the definition |
+| Constructor names and values (FR-033) | At the constructor call |
+| Struct `==` and `!=` (FR-034) | In the expression's construction: the same type, then one comparison per leaf |
+| Types and storage in assignments and calls (FR-002, FR-006); no storage word on a struct variable | In the expression's construction, as for basic types; at the declaration |
 | Fixed or resizable (FR-009, FR-011) | At code generation, after the formal is mapped to its actual |
 | Uniform region (FR-013) | At code generation, in the pass that collects variables, once per call site |
 | Length and index ranges (FR-012, FR-015) | In the `op_*` function |

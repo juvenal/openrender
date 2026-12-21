@@ -21,11 +21,26 @@ First operand first; "arr" is a header slot.
 | `rafill{f,v,m,s}` | arr, array, len | Fixed source to resizable destination |
 | `radrain{f,v,m,s}` | array, len, arr | Resizable source to fixed destination, lengths compared at run time |
 | `acopy{f,v,m,s}` | array, array, len | Fixed to fixed, lengths already checked |
-| `acmp{f,v,m,s}` | dest, array, array, len | Whole-array `==` of two fixed arrays of the same length: per active point 1 when every element is equal, else 0. Two fixed arrays of different constant lengths fold to 0 at compile time and emit nothing. Same body as `racmp` |
+| `acmp{f,v,m,s}` | dest, array, array, len | Whole-array `==` of two fixed arrays of the same length: per active point 1 when every element is equal, else 0; a uniform destination, computed once, when both arrays are uniform (struct `==` relies on it, FR-034). Two fixed arrays of different constant lengths fold to 0 at compile time and emit nothing. Same body as `racmp` |
 | `racmp{f,v,m,s}` | dest, arr, arr | Whole-array `==` when either side is resizable (a fixed side is passed with its length): per active point 1 when the lengths are equal and every element is equal, else 0; different lengths give 0 without reading elements. `!=` is its negation |
 | `chkload{f,v,m,s}` | dest, array, idx, len | Checked read of a fixed array |
 | `chkstore{f,v,m,s}` | array, idx, src, len | Checked write of a fixed array |
 | `chkindex` | dest, i, j, n | `i*n + j`, or -1 when `j` is outside `[0, n)` |
+
+**Struct `==` and `!=` (S6) need no opcode of their own.** Structs are lowered to one variable per leaf member (research R4), so the
+compiler emits one existing comparison per leaf and joins the results with the existing `and`:
+
+| Leaf | Comparison |
+|---|---|
+| `float` | `feql` |
+| `color`, `point`, `vector`, `normal` | `veql` |
+| `matrix` | `meql` |
+| `string` | `seql` |
+| fixed-length array member | `acmp{f,v,m,s}` |
+
+`!=` is the `not` of the joined result. Each of these runs per point when one operand is varying and once when both are uniform, so the
+result is varying exactly when some member is varying, and the two backends agree because both already run these opcodes. A struct of one
+leaf emits one comparison and no `and`.
 
 `chkload`, `chkstore`, `chkindex`, `acopy` and `acmp` are used only in an object with a layer-1 construct. An object without one uses `ffroma`,
 `ftoa` and their siblings exactly as today. No opcode of this table appears in the init code of a shader (parameter defaults).

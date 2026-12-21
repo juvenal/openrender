@@ -33,5 +33,5 @@
 
 1. This spec follows the project's precedent (specs 043 and 067): the "users" are maintainers and shader authors, and a requirement that is about a compiler names the file, test or gotcha that a maintainer needs to check it. The user-visible behaviour is stated first in each requirement; the file names are evidence, not design. A strict reading of the "no implementation details" items would fail; they are marked passing on that basis.
 2. Q1 to Q10 were answered by the maintainer on 2026-12-20 and are recorded in the Clarifications section. No marker is in the spec.
-3. Unverified points: Pixar's struct pages could not be read (HTTP 403). Struct syntax and semantics are therefore partly unverified; the list is at the end of the spec and the first plan task is to close it.
+3. Unverified points: Pixar's struct pages could not be read (HTTP 403). Struct syntax and semantics are therefore partly unverified; the list is at the end of the spec and the first plan task is to close it. **Answered (maintainer, 2026-12-21):** "Structs in RSL" was read and the struct rules follow it (decisions S1 to S13 in the spec's Clarifications).
 4. Left to the plan: how a condition is judged uniform (FR-013), `resize` with a negative or fractional length, the maximum array length (FR-015), and the front-end review table (FR-030).

@@ -21,16 +21,16 @@ Expected: all pass, with no reference edited.
 ## 2. One shader by hand
 
 ```c
-struct lamp { uniform float power; color tint; };
+struct lamp { float power = 0; color tint = 0; }
 
 surface quick() {
     lamp a[2];
     float w[];
     uniform float i;
-    a[0].power = 0.25;  a[0].tint = color(1, 0, 0);
-    a[1].power = 0.5;   a[1].tint = color(0, 1, 0);
-    for (i = 0; i < 2; i += 1) push(w, a[i].power);
-    Ci = w[0]*a[0].tint + w[1]*a[1].tint + color(0, 0, arraylength(w)/4);
+    a[0] = lamp("power", 0.25, "tint", color(1, 0, 0));
+    a[1]->power = 0.5;  a[1]->tint = color(0, 1, 0);
+    for (i = 0; i < 2; i += 1) push(w, a[i]->power);
+    Ci = w[0]*a[0]->tint + w[1]*a[1]->tint + color(0, 0, arraylength(w)/4);
     Oi = 1;
 }
 ```
@@ -43,7 +43,7 @@ build/src/sloinfo/sloinfo quick.rslo
 Expected: two objects; `#!version 2.1.0` and `#!language 2.0` at the head of the `.rslo`; `sloinfo` shows language 2.0; a render of a constant
 plane gives `Ci = (0.25, 0.5, 0.5)` in both formats on reyes, zbuffer and raytrace.
 
-Change the loop counter to `float i;`: one error at the `push` line that says to declare it `uniform`. Read `w[5]`: the render completes, one
+Write `varying lamp a[2];`: one error, a struct variable has no storage of its own. Change the loop counter to `float i;`: one error at the `push` line that says to declare it `uniform`. Read `w[5]`: the render completes, one
 "array index" line is printed, and the read is 0.
 
 ## 3. The suites
