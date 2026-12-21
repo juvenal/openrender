@@ -27,7 +27,7 @@ figures:
   refs: 488               # ... on master: TOTAL of tests/architecture/metrics-baseline.txt
   registry_open: 4        # DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md
   registry_resolved: 22
-  sweep: 1064             # tests of the determinism sweep
+  sweep: 1067             # tests of the determinism sweep
   specs_total: 45         # specs of the 022-066 roadmap
 
 # References by domain. `now` is measured too (the class names are archcheck's).
@@ -426,8 +426,8 @@ risks:
     title: "The hiders still lean on the core"
     text: >-
       {hider_refs} references and {edges} allowlist lines remain in the hiders. The link-time substitution pairs are
-      gone. The reference count has drifted: about 497 are measured against the baseline of {hider_refs}, because an
-      increase only warns (#289).
+      gone. The reference count has drifted: archcheck measured 503 on master on 2026-12-18, against the baseline of
+      {hider_refs}, because an increase only warns (#289).
     guard: >-
       Specs 063 and 064 remove the rest before OSL: 063 replaces the hiders' reads of renderer statics with a
       per-frame value, and 064 puts work, film and outputs behind a host interface, which empties the allowlist.
