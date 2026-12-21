@@ -56,7 +56,7 @@ frame := frame_begin { progress | diagnostic }* stats { diagnostic }* frame_end
 | `schema` | string | `"1.0.0"` |
 | `version` | string | the version `orender -v` prints |
 | `build` | object | the same object as `build` in [capabilities.md](capabilities.md) |
-| `threads` | integer or null | the `-t:N` in effect once all options are read, else the number of CPUs. `-P`, `-s` and `-c` drop `-t:N`. The scene can change it: see `frame_begin`. `null` only when a usage error, `-h` or `-v` ends the process before all options are read **(O1)**; `-sizereport` is open (O6 in the spec) |
+| `threads` | integer or null | the `-t:N` in effect once all options are read, else the number of CPUs. `-P`, `-s` and `-c` drop `-t:N`. The scene can change it: see `frame_begin`. `null` only when a usage error, `-h`, `-v` or `-sizereport` ends the process before all options are read **(O1, O6)** |
 | `pid` | integer | process id |
 
 ### `frame_begin`

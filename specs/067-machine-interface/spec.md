@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-20
 
-**Status**: specified, clarified, planned and checked (checklist of 2026-12-21; its answers D1 to D15 are applied). The answers O1 to O5 that followed are applied too. One question, O6, waits for the maintainer (see Open questions). Next: tasks
+**Status**: specified, clarified, planned and checked (checklist of 2026-12-21; its answers D1 to D15 are applied). The answers O1 to O6 that followed are applied too. No question is open. Next: tasks
 
 **Input**: GitHub issue #349, "Spec 067: machine interface: JSON progress, statistics and diagnostics, a capability report, exit codes, sloinfo --json". The feature description is the block the issue marks for this stage; the rest of the issue is research. The spec was written on master `f35d5193`; the issue on master `3a332e31`. **The starting tree**, the one every "unchanged" in this spec is measured against, is this branch after master is merged into it and before phase 1. That master is `bf193bb5` or newer, so it has PR #402 (`d117147a`) and the fix of GitHub #373 (PR #416, `0d60c15d`).
 
@@ -98,11 +98,12 @@ The maintainer accepted the recommendation for each of the fifteen decisions the
 
 The maintainer accepted the recommendation of each of the five questions O1 to O5.
 
-- O1: `session.threads` is `null` only when a usage error, `-h` or `-v` ends the program before all options are read; otherwise it is the thread count. (Completes D9. `-sizereport` is not named: O6.)
+- O1: `session.threads` is `null` only when a usage error, `-h` or `-v` ends the program before all options are read; otherwise it is the thread count. (Completes D9.)
 - O2: the last frame is known only at the end of the scene input, the last scene file when there are several. A signal after that point gives the normal status. A signal before it gives the interrupted status (130 or 143), and a frame that had already finished is still reported `complete`. **This adjusts D2**: "after the last frame has completed" means after the end of the scene input, not after the last `frame_end`.
 - O3: `sloinfo` with no file keeps its behaviour: the usage on stderr and status 1. With `--json` it also prints `[]` on stdout. It lists no directory; `man/sloinfo.1`, which says it lists the current directory, is corrected.
 - O4: a display directory that does not exist is skipped in silence, as a render does. The message of D13 is only for a directory that exists and cannot be read.
 - O5: the eleven ratios of `stats.values` stay optional in the schema; `MachineInterface_Stats` catches a renamed one.
+- O6: `-sizereport` is treated like `-h` and `-v`: it ends the program inside the options loop, so `session.threads` is `null`. The wording of O2 above stays as written.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -238,7 +239,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 **Event stream**
 
 - **FR-004**: An opt-in option makes `orender` write JSON Lines (one JSON object per line, UTF-8, RFC 8259) to a destination of its own. The option is `--events <dest>`; `<dest>` is `-` (stderr), `fd:N` (an open file descriptor) or a file path (Q1). An existing file is overwritten and a new one gets the user's normal permissions, those the umask leaves (D10). `fd:1` is accepted, and the man page warns that other text can reach stdout (Q16). `-` means stderr, not stdout, so plug-in text on stdout does not reach a stream sent there by default.
-- **FR-005**: The stream carries these event kinds, each with a `type` field and the schema version where stated: `session` (schema version, openRender version, build options, thread count), `frame_begin` (frame number, resolution, each display's name, type and mode), `progress` (frame, buckets done, buckets total, fraction), `diagnostic`, `stats`, `frame_end` (frame, status, wall and CPU time, output files written) and `session_end` (exit status). The outputs of `frame_end` are the frame's display outputs only, without the `framebuffer` display, which writes no file, each with its name and type, and a `path` only when a file of that name exists after the display finished; data files (photon maps, caches, shadow maps) are not listed in schema 1.0 (M5). `session` is the first line; it is written once all options are read, so its thread count is the one in effect. Diagnostics raised while the options are read are held and follow it. When a command-line error ends the process after `--events` was read, `session`, the held diagnostics and `session_end` are still written (D9). `threads` is then `null` when a usage error, `-h` or `-v` ended the process before all options were read (O1; `-sizereport` is O6), and the thread count otherwise.
+- **FR-005**: The stream carries these event kinds, each with a `type` field and the schema version where stated: `session` (schema version, openRender version, build options, thread count), `frame_begin` (frame number, resolution, each display's name, type and mode), `progress` (frame, buckets done, buckets total, fraction), `diagnostic`, `stats`, `frame_end` (frame, status, wall and CPU time, output files written) and `session_end` (exit status). The outputs of `frame_end` are the frame's display outputs only, without the `framebuffer` display, which writes no file, each with its name and type, and a `path` only when a file of that name exists after the display finished; data files (photon maps, caches, shadow maps) are not listed in schema 1.0 (M5). `session` is the first line; it is written once all options are read, so its thread count is the one in effect. Diagnostics raised while the options are read are held and follow it. When a command-line error ends the process after `--events` was read, `session`, the held diagnostics and `session_end` are still written (D9). `threads` is then `null` when a usage error, `-h`, `-v` or `-sizereport` ended the process before all options were read (O1, O6), and the thread count otherwise.
 - **FR-006**: Every line is complete JSON. One writer serialises the events of all threads; a line is never interleaved or cut, at 1 and at 8 threads. Integers and messages are written in full: there is no limit on a value or on a length, and no two reports are merged (D11).
 - **FR-007**: Per frame, `progress` fractions never decrease. The last one is 1 for a frame that has buckets and completes; a cancelled frame, or one whose displays all failed, may end lower (D5). The counter behind them is thread-safe (the current `commit` counter is not). The rate is at most 10 `progress` events per second for the whole process, not for each frame, and the final event of a frame (fraction 1) is always sent (Q3, D6). A frame with no buckets has no `progress` event (Q8).
 - **FR-008**: A `diagnostic` carries the `RIE_*` code number and name, the severity number and name, the message, the frame when one is open, and the RIB file and line when a RIB is being read (Q7, research R3). The message text is never parsed to find them. The numbers are the ones the error handler receives, and the event never defines a classification of its own. Command-line errors are the one case no error handler sees: this spec assigns each of them a `RIE_*` code and a severity from the same list, in the table of `contracts/events.md` (D7).
@@ -340,9 +341,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 ## Open questions
 
-Q1 to Q17, M1 to M6, D1 to D15 and O1 to O5 are settled in Clarifications above. One question remains:
-
-- **O6 (from O1). What does `session.threads` say when `-sizereport` ends the program?** Like `-h` and `-v`, it exits inside the options loop (`src/orender/orender.cpp:672-684`), before the later options are read, but the answer to O1 names only a usage error, `-h` and `-v`. Recommended: treat it as `-h` and `-v`, so `threads` is `null`.
+None. Q1 to Q17, M1 to M6, D1 to D15 and O1 to O6 are settled in Clarifications above.
 
 ## Out of scope
 

@@ -2,9 +2,9 @@
 
 **Branch**: `067-machine-interface` | **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/067-machine-interface/spec.md` (Q1 to Q17, M1 to M6 and D1 to D15 and O1 to O5 settled; O6 open). Written on master `f35d5193`. The starting tree, against which "unchanged" is measured, is this branch after master (`bf193bb5` or newer) is merged into it, before phase 1.
+**Input**: Feature specification from `specs/067-machine-interface/spec.md` (Q1 to Q17, M1 to M6 and D1 to D15 and O1 to O6 settled). Written on master `f35d5193`. The starting tree, against which "unchanged" is measured, is this branch after master (`bf193bb5` or newer) is merged into it, before phase 1.
 
-**Status**: planned. The six items M1 to M6 below are answered: on 2026-12-20 the maintainer accepted the recommendation (A) of each, which is the answer the plan is written with (spec.md, Clarifications). On 2026-12-21 the maintainer accepted the fifteen decisions D1 to D15 that the checklist asked for; they are applied here and in the contracts. The five questions that came out of them, O1 to O5, were answered the same day by accepting each recommendation (spec.md, Clarifications); O2 adjusts D2. One question, O6, is open. None changes the phases.
+**Status**: planned. The six items M1 to M6 below are answered: on 2026-12-20 the maintainer accepted the recommendation (A) of each, which is the answer the plan is written with (spec.md, Clarifications). On 2026-12-21 the maintainer accepted the fifteen decisions D1 to D15 that the checklist asked for; they are applied here and in the contracts. The five questions that came out of them, O1 to O5, were answered the same day by accepting each recommendation (spec.md, Clarifications); O2 adjusts D2. O6 (`-sizereport`) was answered after them. No question is open, and none changed the phases.
 
 ## Summary
 
