@@ -137,6 +137,16 @@ Then render:
 orender scene.rib
 ```
 
+### Exit status
+
+| Status | Meaning |
+|--------|---------|
+| 0 | The render finished and no error was reported. Warnings, such as a deprecated `Hider` name or an unknown command-line option, do not change the status. |
+| 1 | A command-line error, found before anything is rendered: an option without its value (`-c`, `-s`, `-k`, `-f`), client and server options combined, a RIB file that does not exist with `-P:n`, or subprocesses that could not be started. |
+| 255 | At least one error or severe error was reported while the RIB files were read or rendered, for example a RIB syntax error or a RIB file that cannot be found. |
+
+The 255 status is set at the end, so the frames are still rendered and their images written: a script must check the status, not only whether the image exists. `-q` hides the messages, not the status. With `ErrorHandler "abort"` the renderer stops at the first error with status 255, and an image file it had already opened may be incomplete. An error reported while the renderer starts, before the RIB files are read, such as a failed connection to a render server, does not change the status.
+
 ### The `.orenderrc` file
 
 At start-up the renderer reads `$ORENDERHOME/.orenderrc`, before your RIB files. It is plain RIB, and the install puts the project's copy there. The shipped file sets the default shader format and the search paths, which include the directories under `%ORENDERHOME%`, a `Format` and `PixelSamples`. Edit it to change the defaults for every render. Without `ORENDERHOME` the file is not read.
