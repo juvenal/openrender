@@ -2651,29 +2651,32 @@ static bool emitFunction(const IRFunction &irFn,
 
             // ================================================================
             // Layer G — fresnel (outputs Kr, Kt and optionally R, T)
-            // IR: fresnel I N eta Kr Kt [R T]
+            // IR: fresnel I N eta Kr Kt [R T], a void ("o=") builtin: the first argument I is
+            // the instruction's `result` (here an input, never written), the other five or six
+            // are operands 0..5 (GitHub #157).
             // ================================================================
             else if (op == "fresnel") {
-                auto [I, si] = getVar(ins, 0);
-                auto [N, sn] = getVar(ins, 1);
-                auto [eta, se] = getVar(ins, 2);
-                auto [Kr, skr] = getVar(ins, 3);
-                auto [Kt, skt] = getVar(ins, 4);
+                auto *I = dst;
+                int si = dstStrideVal;
+                auto [N, sn] = getVar(ins, 0);
+                auto [eta, se] = getVar(ins, 1);
+                auto [Kr, skr] = getVar(ins, 2);
+                auto [Kt, skt] = getVar(ins, 3);
                 llvm::Value *R = nullptr;
                 int sr = 0;
                 llvm::Value *T = nullptr;
                 int st = 0;
-                if (ins.operands.size() > 5) {
-                    auto [rv, rs] = getVar(ins, 5);
+                if (ins.operands.size() > 4) {
+                    auto [rv, rs] = getVar(ins, 4);
                     R = rv;
                     sr = rs;
                 }
-                if (ins.operands.size() > 6) {
-                    auto [tv, ts] = getVar(ins, 6);
+                if (ins.operands.size() > 5) {
+                    auto [tv, ts] = getVar(ins, 5);
                     T = tv;
                     st = ts;
                 }
-                if (!operandsOk(ins, 0, {{"I", I != nullptr}, {"N", N != nullptr}, {"eta", eta != nullptr}, {"Kr", Kr != nullptr}, {"Kt", Kt != nullptr}}))
+                if (!operandsOk(ins, 4, {{"I", I != nullptr}, {"N", N != nullptr}, {"eta", eta != nullptr}, {"Kr", Kr != nullptr}, {"Kt", Kt != nullptr}}))
                     return false;
                 // Null-out optional pointers when not present
                 llvm::Value *nullPtr = llvm::ConstantPointerNull::get(

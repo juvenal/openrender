@@ -1,0 +1,18 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #157, written by tests/fresnel/CMakeLists.txt (do not edit).
+version 3.03
+Hider "reyes" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["@FORMAT@"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "@NAME@.tif" "file" "rgba"
+Format 4 4 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Surface "@SHADER@" "float mode" [@MODE@]
+  Polygon "P" [-4 -4 -1  4 -4 -1  4 4 -1  -4 4 -1] "N" [0 0 -1 0 0 -1 0 0 -1 0 0 -1]
+WorldEnd
