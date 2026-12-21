@@ -1,0 +1,293 @@
+# Validation record: Hider Frame Value (spec 063)
+
+Spec 063, branch `063-hider-frame-value`. **Starting tree: `f35d5193`** (master, 2026-12-20). Phase 1 started 2026-12-20. Every command
+below was run on 2026-12-20 on macOS unless it says otherwise. The paths are relative to the worktree.
+
+## Phase 1, part one (the tasks that need no build: T001, T003, T004, T011, T013, T017)
+
+### T001: the baseline identity
+
+- `git rev-parse HEAD`: `03a8a9b64c3cba40f34151b2fa9a1c184942f46a` (the starting tree plus the spec's documents).
+- `git merge-base HEAD f35d5193...`: `f35d51933314402da8b2e4219b17f68083a19c31`: the starting tree is the branch point.
+- `git diff --name-only f35d5193 -- src tests CMake shaders CMakeLists.txt`: **empty** (no file under `src`, `tests`, `CMake`, `shaders` or the root
+  `CMakeLists.txt` differs from the starting tree). `git diff --stat` of the work tree: clean.
+- `git log --oneline HEAD..origin/master`: **0 commits** (`-- src tests`: 0 as well). `origin/master` is `f35d5193`. The local `master` ref is stale
+  (`aefb3efe`, an ancestor of `HEAD`): `HEAD..master` is empty only for that reason and says nothing about master; use `origin/master`. Nothing was merged.
+- `oracle/start-index.txt`: `git hash-object` of 65 files (every `src/ri/hiders/*.{cpp,h}`, `hiderAbi.hpp`, `src/precomp/precomp.cpp`,
+  `src/ri/render/{renderer.cpp,rendererFrame.cpp,rendererFrame.h}`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`,
+  `tests/precomp/reference/stochasticPrimitives.raw.h`, `tests/direct/fixtures/stochasticPrimitives.sha256`).
+- **`build-base` is configured and built once from this source (T002) and is never rebuilt, never reconfigured and never touched again.** It
+  holds the baselines and is the starting tree's binary for the timing gate. (T002 itself is the coordinator's job in the background.)
+
+### T011: B-6 and B-9, read only (`gh`, nothing run locally)
+
+- **B-6**: the `Master gate` run of `f35d5193`: <https://github.com/juvenal/openrender/actions/runs/50585336896> (event `push`, "Merge pull request #401 from
+  juvenal/ci/retire-release-workflow", created 2026-12-20 05:19 UTC), conclusion **success**. Jobs: `suite / macos` success (05:20 to 05:29), `suite / linux`
+  success (05:20 to 05:31), `suite / changes` success, `suite / site` skipped, `suite / result` success, `master-gate` success. The failing set of the
+  gate's tests on the starting tree is **empty on both platforms**.
+- **B-9**: the `Nightly` workflow (`.github/workflows/nightly.yml`, cron `17 3 * * *`, workflow id 460989885) has **no run at all**
+  (`gh api repos/juvenal/openrender/actions/workflows/460989885/runs`: `total_count` 0; `gh run list --workflow Nightly`: `[]`). So there is no nightly
+  failing set for the starting tree: **a failure at converge in a test of `tests/ci/nightly-only.txt` is repeated on a build of the starting tree
+  (`build-base`)**, as `contracts/tests.md` B-9 says.
+
+### T003: `tools/oracle.py`
+
+Copied from `specs/042-direct-integrator/tools/oracle.py` and changed as the task says, plus the changes the copy needed (listed in the report):
+`SPEC` and the docstring name spec 063; `--build DIR` (default `build`) replaces the module constant and also feeds `env_for_render()`; the cases
+`t1` (`-t:1`, the whole set), `t4` (`-t:4`, `tools/scenes-t4.txt`) and `p2` (`-P:2`, `tools/scenes-p2.txt`, no `-t`: `orender` turns threads off for a
+network render, `orender.cpp:774`); the 042 cases B and C are gone; one record file `oracle/<label>-<platform>.json` holds the three cases (`cases.{t1,t4,p2}`)
+and `<label>-<platform>.txt` is its summary; `--twice`, `--pair`, `--dry-run`, `--filter photon|reyes|zbuffer`; exclusions with case and platform tags;
+`SCENE_GLOBS` gained the five entries of the task (the `photon_refraction` one matches nothing: see the report) and `tests/direct/{scenes,matrix,parity,sweep}`;
+`SHADERS` gained `build/tests/*/shaders` (after the shipped directories), among them `tests/direct/shaders` and `tests/closures/shaders` that the direct
+scenes bind. `--jobs` defaults to 2 for `t1` and 1 for `t4` and `p2` (never above 2).
+
+Run now (text only, no render):
+
+- `python3 -I specs/063-hider-frame-value/tools/oracle.py --help`: prints the usage.
+- `python3 -I ... --list-traces-rays`: `284 reyes/zbuffer scenes trace rays`, written to `oracle/traces-rays.txt` (so `--filter traces-rays` works).
+- `python3 -I ... --build build-base --case t1 --dry-run`: 1290 scenes (`photon` 28, `raytrace` 443, `reyes` 613, `zbuffer` 206 by first hider); `--case t4`: 82 scenes;
+  `--case p2`: 5 scenes; `--filter photon`: 29 (28 by first hider plus the two-frame scene whose first frame is a reyes frame).
+- **The tool's own self-test against a stand-in `orender`** (a shell script in the scratchpad that writes the first `Display` file with the checksum of the RIB text
+  and the flags; the real self-test T006 needs the renderer): record of three scenes (3 files); `--check` unchanged: 0 differing, exit 0; `--check --override
+  tsm-mixed.rib=<one number changed>`: `DIFF specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib [case t1]  tsm-mixed.tsm: differs`, exit 1; `--check` of a case the record
+  does not hold: exit 2; `--record --case p2 --twice` into the same file with one scene failing: the file then holds `{p2: 1, t1: 3}` scenes and the failing scene is
+  written to `oracle/selftest-p2-macos-leftout.txt` with its reason (`status exit 3`); `--pair` prints one verdict per file name (`only in A`/`identical`/`DIFFERS`);
+  `--diff selftest selftest`: 0 moved. The `oracle/selftest-*` files were deleted. The self-test found one defect of the 042 copy, fixed here: `--scenes` resolved a relative
+  path against the **working directory** (`os.path.abspath`), so run from another checkout it would have rendered that checkout's scene; a scene path is now relative to the root of the
+  worktree the tool lives in, and a path that does not exist stops the tool.
+
+### T004: `tools/gen_scenes.py` and what it wrote
+
+`python3 -I specs/063-hider-frame-value/tools/gen_scenes.py` (stdlib only, no git, no render) wrote:
+
+- `tools/scenes/tsm-mixed.rib` (reyes, `"tsm"` display, 16 x 16 buckets, an opaque, a translucent and a moving sphere, no thread count set);
+- `tools/scenes/lights-two-frames.rib` and `lights-two-frames-alone.rib`, `light-from-procedural.rib` (with `archives/light-b.rib`) and `light-from-procedural-direct.rib` (B-3);
+- `tools/scenes/photon-refraction-{entry-glass,exit-water,focus-dielectric,dispersion}.rib`: the `tests/photon_refraction/scenes/*.rib.in` templates filled in with the values of
+  `test_photon_refraction.cpp` (including the paraxial `imagePlane()` and the 20 degree tilted face);
+- `tools/timing/timing-photon.rib` (600000 photons, provisional; `--timing-photons N`), outside the oracle's globs;
+- `tools/scenes-p2.txt` (5), `tools/scenes-t4.txt` (82: 36 named with what each exercises, 27 photon, 19 GI), `tools/scenes-tsm.txt` (2: the fixture and `tsm-mixed.rib`).
+
+B-3 design (`research.md` R5): two narrow spotlights, A aimed at receiver X and B at receiver Y, each receiver storing into a global map of its own (`recvA.gpm`, `recvB.gpm`);
+a map is written only when photons were stored, so **the existence of the file is the evidence** and the list position that seeds the photons cannot confound it. With
+`lights-two-frames.rib`: `recvA.gpm` present = frame 2's pass emitted from frame 1's light; `lights-two-frames-alone.rib` is the comparison. With `light-from-procedural.rib`:
+`recvB.gpm` present = a light created by the procedural while the pass ran reached the photon hider (the pass has 20 bundles of 1000 photons, so a light that joins the list during the first
+bundle can emit in the later ones); `light-from-procedural-direct.rib` shows what a pass with both lights writes.
+
+### T005 pre-research (read only; the live comparison is part two)
+
+- `tests/precomp/check_precomp_output.cmake` takes `-DMODE=compare -DPRECOMP=<precomp> -DWORK=<dir> -DREFERENCE=<raw reference>`; it runs precomp in `<WORK>/run`, leaves the raw output at
+  `<WORK>/ri/hiders/stochasticPrimitives.h` and compares it with the reference. precomp itself is `add_executable(precomp ...)` in `src/precomp/CMakeLists.txt`.
+- The tracked header is the raw output with the 18-line licence header of the tracked file, one blank line and `clang-format` with the repo's `.clang-format` (commit `aa3c684d`;
+  `specs/038-scene-interface-untangle/research.md` M13). **Checked now on the committed raw reference** with `tools/format_precomp.sh` (head -18 of the tracked header, a blank line, the raw
+  text, `clang-format -style=file:.clang-format --assume-filename=src/ri/hiders/stochasticPrimitives.h`, clang-format 23.1.7): the result is **byte identical to the tracked
+  `src/ri/hiders/stochasticPrimitives.h`** (13248 lines). Part two repeats it on the live output of `build-base`'s `precomp` (T005) and T095 repeats it on the new one.
+
+### The coverage of the moved members by the oracle's scenes (`gen_scenes.py --coverage`, a report and never a gate)
+
+```
+1290 scenes in the oracle's set, 82 in the -t:4 list
+group (the statement that sets it to a non-default value)                                         all     -t:4
+pixelXsamples, pixelYsamples (PixelSamples with x != y)                                             0        0   <-- none
+PixelSamples (any)                                                                                946       62
+sampleClip*, xSampleOffset, ySampleOffset, xPixels, yPixels, pixelLeft, pixelTop (CropWindow)        4        2
+xBuckets ... yBucketsMinusOne, bucketWidth, bucketHeight (Option limits bucketsize)                 7        4
+depthFilter (depthfilter)                                                                          12        2
+opacityThreshold (othreshold)                                                                       0        0   <-- none
+zvisibilityThreshold (zthreshold)                                                                   2        1
+clipPlanes (ClippingPlane)                                                                          0        0   <-- none
+clipMin, clipMax (Clipping)                                                                       993       38
+imagePlane, invImagePlane (ScreenWindow)                                                          294        7
+numExtraSamples (a secondary Display)                                                              67        4
+shootStep, maxRayDepth (Option trace)                                                               0        0   <-- none
+numThreads (Option limits numthreads)                                                              93        6
+flags, hierarchyMutex (a tsm display)                                                               2        2
+numEmitPhotons, world, allLights (Hider photon)                                                    29       29
+a moving camera or object (MotionBegin)                                                            64       14
+projection (orthographic)                                                                         600        9
+projection (perspective)                                                                          684       73
+```
+
+### T013 and T017
+
+- `tools/sync_linux.sh`: written, **not run**. `bash -n` and `shellcheck` (only the SC2029 notes of the 042 original: the client-side expansion is intended).
+- `tools/timing.py`: written; `--list`, `--dry-run` and a run against the stand-in `orender` (spread mode, two thread counts, JSON written) work; **no timing run was made**.
+
+## Phase 1, part two (macOS, `build-base`)
+
+### T005: B-2 live (PASSED, no stop)
+
+- `cpujob 063-b2 cmake -DMODE=compare -DPRECOMP=build-base/src/precomp/precomp -DWORK=build-base/063-b2-work -DREFERENCE=tests/precomp/reference/stochasticPrimitives.raw.h -P tests/precomp/check_precomp_output.cmake`
+  printed `Precomp_OutputUnchanged: identical to the reference` (the unmodified `precomp` reproduces the raw reference byte for byte; never `-DRECAPTURE=ON`).
+- Then, the procedure T095 repeats on the new raw output:
+  `specs/063-hider-frame-value/tools/format_precomp.sh build-base/063-b2-work/ri/hiders/stochasticPrimitives.h build-base/063-b2-work/formatted.h`
+  (the first 18 lines of the tracked header, one blank line, the raw text, then `clang-format 23.1.7 -style=file:.clang-format --assume-filename=src/ri/hiders/stochasticPrimitives.h`), and
+  `cmp build-base/063-b2-work/formatted.h src/ri/hiders/stochasticPrimitives.h`: **byte identical**.
+
+### The coverage scenes (the coordinator's answer 3)
+
+`gen_scenes.py` writes five scenes into `tools/scenes/` (so into case t1 by the glob) and the two paths of `oracle.py`'s `EXPLICIT_SCENES` are added by path (no glob: `tests/shadow` is 570 scenes):
+
+| Scene | Hider | Sets |
+|---|---|---|
+| `pixelsamples-nonsquare-{reyes,zbuffer,raytrace}.rib` | each | `PixelSamples 3 2` (`pixelXsamples` != `pixelYsamples`), 48 x 36, one AOV display (`"P"`, `numExtraSamples` 3) on reyes and raytrace; **none on zbuffer**: its first version exited 255 on the starting tree (`Hider "zbuffer" cannot handle arbitrary output variables`), so the AOV was dropped from that scene and its record re-rendered |
+| `clip-othreshold-{reyes,raytrace}.rib` | reyes, raytrace | `ClippingPlane -0.7 0 0 1 0 0` (`clipPlanes`) and `Option "limits" "othreshold" [0.3 0.3 0.3]` (`opacityThreshold`), a sphere of opacity 0.8 in front of one that the plane cuts |
+| `tests/shadow/scenes/four_maxdepth_surface_reyes_rslo.rib`, `..._raytrace_rslo.rib` | reyes, raytrace | `Option "trace" "int maxdepth" [0]` (`maxRayDepth`) |
+
+All seven are in `tools/scenes-t4.txt` (89 scenes before the oracle's exclusions) and in the t1 set (1297 scenes: 1290 before, plus these seven). The two shadow scenes bind `shadow_*` shaders from `build/tests/shadow/shaders/rslo`, which `oracle.py` now adds to `SHADERS`;
+**both also set `Option "limits" "numthreads" [1]` themselves**, so under the `t4` case they render on one thread whatever `-t:4` says (their value is the `maxRayDepth` coverage, not the thread count).
+**`shootStep`: default only, no RIB statement** (`CRenderer::shootStep` has no token; it keeps 1000 on every scene). Coverage after the additions:
+
+```
+1295 scenes in the oracle's set, 89 in the -t:4 list
+group (the statement that sets it to a non-default value)                                         all     -t:4
+pixelXsamples, pixelYsamples (PixelSamples with x != y)                                             3        3
+PixelSamples (any)                                                                                951       69
+sampleClip*, xSampleOffset, ySampleOffset, xPixels, yPixels, pixelLeft, pixelTop (CropWindow)        4        2
+xBuckets ... yBucketsMinusOne, bucketWidth, bucketHeight (Option limits bucketsize)                 7        4
+depthFilter (depthfilter)                                                                          12        2
+opacityThreshold (othreshold)                                                                       2        2
+zvisibilityThreshold (zthreshold)                                                                   2        1
+clipPlanes (ClippingPlane)                                                                          2        2
+clipMin, clipMax (Clipping)                                                                       998       45
+imagePlane, invImagePlane (ScreenWindow)                                                          294        7
+numExtraSamples (a secondary Display)                                                              70        7
+shootStep, maxRayDepth (Option trace)                                                               0        2
+numThreads (Option limits numthreads)                                                              93        8
+flags, hierarchyMutex (a tsm display)                                                               2        2
+numEmitPhotons, world, allLights (Hider photon)                                                    29       29
+a moving camera or object (MotionBegin)                                                            64       14
+projection (orthographic)                                                                         600        9
+projection (perspective)                                                                          689       80
+```
+
+### T006: the oracle's self-test with the real renderer
+
+- `oracle.py --build build-base --case t1 --sample 12 --dry-run` lists 12 scenes (7 raytrace, 3 reyes, 2 zbuffer). `--record selftest --sample 12 --jobs 2` rendered 12/12 and wrote `oracle/selftest-macos.json`.
+- `--check selftest --sample 12 --jobs 2`: `checked 12 renders (12 scenes, case t1) against selftest: 0 differing`, exit 0.
+- `--check ... --override examples/rib/csg-cone-sphere.rib=<copy with one 0.012-radius magenta sphere added>`: `DIFF  examples/rib/csg-cone-sphere.rib [case t1]` / `hero.tif: differs`, `1 differing`, **exit 1**.
+  (A first sabotage with a `Points` primitive of width 0.001 changed no byte and was rightly not reported: it drew nothing.)
+- One of the 12 sampled scenes, `tests/direct/scenes/dr-vh-edf-os.rib`, exits 255: `RiBxdf: unknown Bxdf "dr_edf"`. The `dr_*` Bxdfs are registered by the direct tests' own C++ (`tests/direct/test_*.cpp`), not by `orender`, so ten scenes
+  of `tests/direct` fail the same way on every tree (the `dr_edf`, `dr_half_present`, `dr_holdout_*` and `dr_diffuse_edf` scenes). The record keeps their status (a deterministic exit 255 and the files written before it); they say nothing
+  about the hiders. They are left in the set; the question is in the report.
+- `oracle/selftest-*` deleted.
+
+### T009 and T010: B-1 on macOS (the figures equal the plan's; no stop)
+
+`ctest --test-dir build-base -L architecture -j4`: 51 of 51 tests passed. Report: `oracle/arch-base-macos.txt` (`Architecture_DomainBoundaries -V`).
+
+| Figure | Plan | Measured |
+|---|---|---|
+| DB-011 allowlist lines (`ALLOWED DB-011 x 142`) | 142 | **142** (7 include, 135 link: from `tests/architecture/allowlist.txt`) |
+| per-object link lines: compositor, photon, raytracer, reyes, stochastic, trace, zbuffer | 6, 9, 34, 38, 34, 5, 9 | **6, 9, 34, 38, 34, 5, 9** |
+| Hiders row | 503 references, 68 members | **503, 68** (baseline file says 488: `WARNING metric Hiders refs 503 > baseline 488 (+15)`, the expected difference in the old baseline) |
+| TOTAL row | 503 / 68 | **503 / 68** (same warning) |
+| archcheck | | platform=macos objects=426 sources=297 edges=3332 (include=2309 link=1023); the one allowlisted cycle Core -> Hiders -> Core |
+
+The raw count of `CRenderer::<name>` for the 45 moved names over `src/ri/hiders/` (a word-bounded count, split into code and comment hits by a small C/C++ lexer, so a `*` continuation line is not mistaken for code):
+
+| File | Contract (moved) | Code | Comment |
+|---|---|---|---|
+| compositor.cpp | 2 | 2 | 1 (line 204) |
+| compositor.h | | 0 | 1 (line 59) |
+| photon.cpp | 12 | 12 | 0 |
+| pixelFilter.h | | 0 | 1 (line 19: `CRenderer::numSamples`, a block-comment line) |
+| raytracer.cpp | 56 | 56 | 0 |
+| reyes.cpp | 134 | 134 | 0 |
+| reyes.h | 36 | 36 | 0 |
+| stochastic.cpp | 136 | 136 | 5 (lines **445**, 805, 835, 863, 911) |
+| stochasticPoint.h | 3 | 3 | 0 |
+| stochasticPrimitives.h | 1 | 1 | 0 |
+| stochasticQuad.h | 6 | 6 | 0 |
+| trace.cpp | 10 | 10 | 0 |
+| zbuffer.cpp | 23 | 23 | 0 |
+| zbufferPoint.h | 1 | 1 | 0 |
+| zbufferQuad.h | 5 | 5 | 0 |
+| **Total** | **425** | **425** | **8** (raw 433) |
+
+The 425 code references equal the contract file by file. **There are 8 comment hits where the plan named 7.** The seven of the Conventions and R9 (`pixelFilter.h:19`, `compositor.h:59`, `compositor.cpp:204`,
+`stochastic.cpp:805, 835, 863, 911`) are all in the list below, one hit per line, none twice. The one the plan did not name is **`stochastic.cpp:445`**:
+`/*pixel->last.z = CRenderer::clipMax;		*/`, commented-out code inside a `#define` (its line ends in `\`), which a search for `//` comments passes over. (The first version of this note wrongly named `pixelFilter.h:19`
+as the extra one; it is among the seven.) Line 445 is in the first third of the file, so **T090 (Phase 6, pass 1)** rewords it. `tasks.md` (Conventions, T090, T106) now says 8; `research.md` R9 and `plan.md`'s R9 row still say seven and were not touched.
+`HiderFrame_MovedNames` scans comments, so T106's red run on the starting tree expects 425 code references and 8 comment hits. Not a STOP (no archcheck figure differs).
+
+### T018: B-3 (`oracle.py --pair`, `build-base`, `--jobs 1`)
+
+Pair 1: `lights-two-frames.rib` (A) against `lights-two-frames-alone.rib` (B, frame 2 alone), both exit 0.
+
+```
+A lights-two-frames.rib: exit 0, 3 files     B lights-two-frames-alone.rib: exit 0, 1 files
+  lights-two-frames-f1.tif    only in A        (frame 1's image: expected)
+  recvA.gpm                   only in A        <-- R5 CONFIRMED
+  recvB.gpm                   DIFFERS
+```
+
+Frame 1 (reyes) declares light A; frame 2 (photon) declares only light B, aimed at receiver Y. Frame 1 writes no map. `recvA.gpm` exists after the two-frame scene and not after frame 2 alone, so **frame 2's photon pass emitted
+from frame 1's light A** onto receiver X; and `recvB.gpm` (receiver Y, lit by B) differs between the two (the cause is not measured; a pass that emits from two lights instead of one is the likely one).
+**A later frame's photon pass emits from an earlier frame's lights (M-4).** 063 keeps the behaviour and changes nothing. Filed by the coordinator as **GitHub #412**, "Photon hider emits from lights of earlier frames" (research R5 cites it). Scene: `specs/063-hider-frame-value/tools/scenes/lights-two-frames.rib`.
+
+Pair 2: `light-from-procedural.rib` (A, light B created by `DelayedReadArchive` while the pass runs) against `light-from-procedural-direct.rib` (B, light B declared in the world), both exit 0, 2 files each.
+
+```
+  recvA.gpm   identical
+  recvB.gpm   DIFFERS
+```
+
+`recvB.gpm` exists in A, so **a light created by a procedural while the pass runs does reach the photon pass** (R5's second case confirmed). Its map differs from the one made when light B is declared up front. The cause is not established
+(the photon counts and the light order are the candidates); the comparison tool reports identical or differing and not why. Both scenes are in the photon list (`--filter photon`) and the t4 list.
+
+### T007: B-4, the macOS base of case t1 (`oracle/base-macos.json`, `oracle/base-macos.txt`)
+
+`cpujob 063-oracle-base-t1 oracle.py --build build-base --record base --case t1 --jobs 2 --resume build-base/063-oracle-base-t1.resume` (background, exit 0, no 124): **1297 scenes, 1420 files** (first hider: reyes 616, raytrace 446, zbuffer 207,
+photon 28), `orender` hash `d6aab26e5e3c4e23`. The first run's zbuffer non-square scene exited 255 (AOV, above); after the scene was changed its line was removed from the resume file and the same command rendered that one scene: 28 scenes now have a status other than `exit 0`,
+all deterministic on the starting tree and about the scene's environment, none about the hiders: the ten `dr_*`/`direct-spy` scenes of `tests/direct` (Bxdfs and an integrator that only the test binary registers; `dr-fb-error-orender.rib` is an intended error), `bowl`/`bunny`/`gumbo`/`killeroo`/`teapot`/`woodpot`/`vasegallery`
+(named geometry and shaders that the repository's `geometry/` and the shipped shaders do not hold), four `csg-malformed-*`/missing-archive scenes (intended errors), two `dr-vh-holdout-implicit*` and `sit_row5_shadow_implicit_primitive` (`good.dsply` is a plug-in the tests build) and the two `miss-probe` scenes (`gidet-miss-fixed.icache` is a fixture
+the GI test makes). They stay in the set with their status, as the coordinator decided for the `dr_*` ones. Two scenes exit 0 and write no file (`nurbs-trim-sample.rib`, `sit_photon_emission_trace.rib`).
+**Time**: the run took 4645 s by the oracle's counter. `dr-secondary-environment.rib` alone took 3958 s on the loaded machine (about 6 minutes of CPU time; load average 58 to 68 with nothing of mine running but this one job, and the clock covered a stretch the machine spent starved or asleep), then
+`direct-diffuse-zbuffer-slo.rib` 1012 s, `dr-secondary-gather.rib` 911 s, `dr-spot-wall.rib` 797 s, `dr-mis-dielectric.rib` 418 s, `dr-quad-occ-clear.rib` 391 s. Every other scene took 39 s or less. Each phase's full t1 check pays these six scenes again.
+
+### T008: B-5, the macOS bases of cases t4 and p2 (same record file)
+
+- **t4** (`--twice --jobs 1`): **86 scenes, 136 files** (reyes 29, raytrace 19, zbuffer 10, photon 28), every one rendered twice and identical, none with a non-zero status. Three scenes of the 89 were left out (`oracle/base-t4-macos-leftout.txt`), each now a line of `oracle/excluded-scenes.txt`:
+  - `tests/gi_determinism/scenes/miss-probe.rib` and `miss-probe-slo.rib`: exit 255 (`Failed to open gidet-miss-fixed.icache`, a fixture file); they are rendered in t1, where their status is recorded.
+  - `specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib`: **not stable at `-t:4`** on the starting tree. The first t4 run recorded it (both renders equal); the second left it out (`tsm-mixed.tsm` differs); a probe of 8 more pairs at `-t:4` found 3 unstable, and 6 pairs at `-t:1` found none. The deep-shadow
+    file is written differently from run to run when four threads render it. No issue was found (`gh issue list --search "tsm"`, `"deep shadow tsm nondeterministic threads"`, `"miss-probe"`, `"gidet-miss-fixed"`); none was filed. Consequence: `tsm-mixed.rib` is verified by t1 and p2, not t4. The other tsm scene
+    (`tests/unit/texture_tile/deep-shadow-fixture.rib`, one still sphere) is in the t4 record and stable, so t4 still has a deep-shadow scene.
+  - The record's check: `--check base --case t4`: `checked 86 renders (86 scenes, case t4) against base: 0 differing`.
+- **p2** (`--twice --jobs 1`): **5 scenes, 7 files**, all stable, all exit 0, none excluded: `camera-motion-small-reyes`, `csg-coincident-union-zbuffer`, `camera-motion-small-raytrace`, `gi-cache-extend-reyes-slo` (writes the irradiance cache) and **`tsm-mixed.rib`, which runs under `-P:2` and writes
+  `tsm-mixed.tsm`**, so the fixture substitution was not needed. No photon scene in p2. `--check base --case p2`: 0 differing.
+
+### T019: B-8, the starting tree's timing spread (all 9 scenes, `oracle/timing-base-macos.json`)
+
+- **Photon calibration**: `timing-photon.rib` ran 1.371 s at `-t:1` with the provisional 600000 photons (load 4.63) and **8.014 s with 3000000** (load 2.79, `cpujob 063-timing-cal`), so the committed count is 3000000 (`gen_scenes.py --timing-photons` default; the scene is regenerated). The measured `-t:1` time of the finished record is 8.641 s (median), above the 5 s minimum.
+- **Procedure**: one `cpujob 063-timing-base python3 -I tools/timing.py --spread build-base --repeat 3 --only <scene> --out oracle/timing-base-macos.json` per scene, `-t:1` and `-t:4`, three runs each, the scenes in the table's order, through the scratch drivers `build-base/063-timing-run.sh` (the first three scenes) and `build-base/063-timing-one.sh` (the other six), which are not deliverables.
+- **The gate on the machine's state (a change approved by the maintainer on 2026-12-20)**: the first three scenes were started when the 1-minute load was below 3 (one run of `motion-3-reyes` and its `-t:4` runs began at 3.4 to 3.7, after the check). From 20:23 to 21:50 the load on this Mac then swung between 2.6 and 23 with no cpujob of this agent running, driven by macOS background services
+  (`mediaanalysisd` at 160% for half an hour, `AMPLibraryAgent`, `contactsd`, `duetexpertd`), while `top` showed 84.7% of the CPU idle at a load of 11: the load average was inflated by non-CPU waits. The remaining six scenes therefore started when `cpujob --status` showed the lock free **and** a 3 s `top -l 2` sample showed at least 80% idle.
+  `timing.py` now records, beside each run's load, the idle percentage of a 3 s `top` sample taken just before the timer starts (outside the timed section); the first three scenes were timed before that field existed and have none (`-`). A run's own sample can read below the gate's (74 to 79 appear): it is a second sample, taken after the render's directory is staged.
+- **Reading the table**: each cell is `seconds [1-minute load / CPU idle %]` at the run's start; spread is max minus min of the three runs; every run exited 0.
+
+| Scene | `-t:1` three runs | median | spread | `-t:4` three runs | median | spread |
+|---|---|---|---|---|---|---|
+| `csg-sphere-cube-difference-reyes-1600` | 7.146 [2.97 / -], 7.014 [2.97 / -], 7.000 [2.90 / -] | 7.014 | 0.146 | 2.655 [2.91 / -], 2.667 [2.92 / -], 2.993 [2.92 / -] | 2.667 | 0.338 |
+| `camera-motion-huge-reyes` | 7.187 [2.94 / -], 7.394 [2.78 / -], 7.389 [2.59 / -] | 7.389 | 0.207 | 2.205 [2.62 / -], 2.263 [2.97 / -], 2.117 [2.97 / -] | 2.205 | 0.146 |
+| `motion-3-reyes` | 5.251 [2.99 / -], 5.669 [2.91 / -], 5.330 [3.40 / -] | 5.330 | 0.418 | 1.483 [3.37 / -], 1.563 [3.66 / -], 1.432 [3.66 / -] | 1.483 | 0.131 |
+| `csg-sphere-cube-difference-zbuffer-1600` | 6.165 [2.90 / 78], 6.057 [2.91 / 74], 6.133 [3.08 / 77] | 6.133 | 0.108 | 2.620 [3.24 / 75], 2.581 [3.28 / 79], 2.678 [3.02 / 77] | 2.620 | 0.097 |
+| `csg-open-quadric-caps-zbuffer` | 3.558 [3.23 / 76], 3.410 [3.28 / 82], 3.442 [3.25 / 81] | 3.442 | 0.148 | 1.796 [3.06 / 84], 1.822 [2.90 / 79], 1.832 [2.82 / 78] | 1.822 | 0.036 |
+| `teapot-motion-raytrace` | 37.926 [2.63 / 83], 37.829 [3.24 / 80], 39.303 [2.94 / 81] | 37.926 | 1.474 | 11.680 [3.16 / 74], 11.900 [4.00 / 78], 11.839 [4.48 / 76] | 11.839 | 0.220 |
+| `csg-sphere-cube-difference-raytrace-1600` | 7.967 [2.98 / 80], 7.850 [3.08 / 84], 7.851 [3.07 / 85] | 7.851 | 0.117 | 2.667 [3.16 / 84], 2.589 [3.23 / 84], 2.554 [3.13 / 86] | 2.589 | 0.113 |
+| `cell-perf-displaced-raytrace` | 6.084 [3.22 / 80], 5.924 [3.26 / 83], 5.948 [2.83 / 85] | 5.948 | 0.160 | 1.670 [2.70 / 84], 1.678 [2.56 / 81], 1.660 [2.44 / 86] | 1.670 | 0.018 |
+| `timing-photon` | 8.641 [2.26 / 84], 9.031 [2.30 / 56], 8.223 [2.59 / 62] | 8.641 | 0.808 | 6.805 [2.88 / 65], 6.583 [3.19 / 83], 7.344 [3.30 / 77] | 6.805 | 0.761 |
+
+- The widest spreads relative to the time are the photon scene (`-t:1` 0.808 s of 8.6 s; `-t:4` 0.761 s of 6.8 s: its runs 2 and 3 at `-t:1` started at 56 and 62% idle, so its spread is the least clean figure here) and `teapot-motion-raytrace` at `-t:1` (1.474 s of 37.9 s, runs started at 80 to 83% idle). The photon scene scales little from `-t:1` to `-t:4` (8.6 s to 6.8 s): the photon pass is largely serial.
+  The Phase 7 gate compares a finished-tree median with the range of these three runs; a scene whose range here is the least clean is the one to repeat on the base before reading a miss.
+
+## Found, not fixed
+
+- `tests/photon_refraction/scenes/` holds only `.rib.in` templates (`@NAME@` fields filled in by the test binary), so the glob the task gives for it matches nothing; `gen_scenes.py` writes four filled-in scenes instead.
+- The oracle's 042 scene set (kept) does not contain `tests/shadow/scenes/*.rib` (570 scenes of spec 060, among them the ones that set `Option "trace" "maxdepth"`), the only scenes that
+  set `maxRayDepth`; `ClippingPlane` and `othreshold` appear in no scene of the repository and `PixelSamples` with x != y in none. `shootStep` has no RIB token. See the report's questions.
+
+### Maintainer decisions, 2026-12-20
+
+- `tsm-mixed.rib`'s instability at `-t:4` is filed as **GitHub #413** ("Deep-shadow tsm output differs between runs at -t:4"); its line in `oracle/excluded-scenes.txt` now applies on both platforms and cites the issue.
+- The six slow `tests/direct` scenes (`tools/scenes-slow.txt`) are left out of the per-phase oracle checks with `oracle.py --skip-slow`; converge's complete runs (T122) render them.
+- T019's gate is CPU idle (at least 80% in a 3 s `top -l 2` sample, the lock free) in place of a 1-minute load below 3.

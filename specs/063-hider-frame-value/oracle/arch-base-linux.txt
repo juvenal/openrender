@@ -1,0 +1,161 @@
+Internal ctest changing into directory: /home/<user>/Projects/Development/CLI/openrender-063/build
+UpdateCTestConfiguration  from :/home/<user>/Projects/Development/CLI/openrender-063/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/home/<user>/Projects/Development/CLI/openrender-063/build/DartConfiguration.tcl
+Test project /home/<user>/Projects/Development/CLI/openrender-063/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 5031
+    Start 5031: Architecture_DomainBoundaries
+
+5031: Test command: /home/<user>/Projects/Development/CLI/openrender-063/build/tests/architecture/archcheck "--source-dir" "/home/<user>/Projects/Development/CLI/openrender-063" "--build-dir" "/home/<user>/Projects/Development/CLI/openrender-063/build" "--config" "/home/<user>/Projects/Development/CLI/openrender-063/tests/architecture"
+5031: Working Directory: /home/<user>/Projects/Development/CLI/openrender-063/build/tests/architecture
+5031: Test timeout computed to be: 120
+5031: archcheck: platform=linux objects=431 sources=300 edges=3339 (include=2314 link=1025)
+5031: CYCLE     Core -> Hiders -> Core  (via src/ri/render/directFrameConsumer.cpp -> _Z14directPresencePK13OrClosureNode; src/ri/hiders/compositor.cpp -> _ZN9CRenderer14sampleDefaultsE)  [allowlisted]
+5031: ALLOWED   DB-011 x 142
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/curves.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/delayed.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/patches.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/points.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/polygons.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/quadrics.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/geometry/subdivisionCreator.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/curves.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/delayed.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/patches.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/points.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/polygons.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/quadrics.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/geometry/subdivisionCreator.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.h -> src/ri/geometry/object.h  [Consumer -> Geometry]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/state/pl.h  [Consumer -> GraphicsState]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.h -> src/ri/state/attributes.h  [Consumer -> GraphicsState]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.h -> src/ri/state/options.h  [Consumer -> GraphicsState]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.h -> src/ri/state/xform.h  [Consumer -> GraphicsState]
+5031: CONSUMER  src/precomp/precomp.cpp -> src/ri/hiders/rasterFlags.h  [Consumer -> Hiders]
+5031: CONSUMER  src/libshader/tests/test_format_versions.cpp -> src/ri/parse/ri.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/libshader/tests/test_stale_shaders.cpp -> src/ri/parse/ri.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/orender/orender.cpp -> src/ri/parse/ri.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/otexmake/otexmake.cpp -> src/ri/parse/ri.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/parse/riHooks.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/preview/libribpreview/previewContext.cpp -> src/ri/parse/rib.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/parse/ri.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.cpp -> src/ri/parse/rib.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/preview/libribpreview/ribGeometryContext.h -> src/ri/parse/riInterface.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/ri/dataviewer/dataLoad.cpp -> src/ri/parse/riInterface.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/ri/dataviewer/dataLoad.cpp -> src/ri/parse/riServices.h  [Consumer -> SceneInterface]
+5031: CONSUMER  src/libshader/tests/loader_support.h -> src/libshader/compiler/public/RSLCompile.hpp  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/loader_support.h -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/loader_support.h -> src/libshader/shading/shaderBackend.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/loader_support.h -> src/libshader/shading/shaderPayload.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_atmosphere_debug_builtins.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_call_sites.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_call_sites.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_compiler.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_compiler_table_drift.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_compiler_table_drift.cpp -> src/libshader/compiler/opcodes.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_compiler_table_drift.cpp -> src/libshader/shading/scriptFunctions.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_compiler_table_drift.cpp -> src/libshader/shading/scriptOpcodes.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_format_versions.cpp -> src/libshader/shading/llvmJit.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_format_versions.cpp -> src/ri/core/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_gate_hardening.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_gate_hardening.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_gate_hardening.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_illumination_emitter.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_illumination_emitter.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_illumination_emitter.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_buffer_modules.cpp -> src/libshader/shading/llvmJit.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_buffer_modules.cpp -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_buffer_modules.cpp -> src/libshader/shading/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_buffer_modules.cpp -> src/libshader/shading/sloLoader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_release_module.cpp -> src/libshader/shading/llvmJit.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_release_module.cpp -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_release_module.cpp -> src/libshader/shading/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_jit_release_module.cpp -> src/libshader/shading/sloLoader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_light_loop_passes.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_light_loop_passes.cpp -> src/libshader/compiler/passes/passCSE.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_light_loop_passes.cpp -> src/libshader/compiler/passes/passConstFold.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_light_loop_passes.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_buffer_equals_path.cpp -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_buffer_equals_path.cpp -> src/libshader/shading/shaderBackend.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_buffer_equals_path.cpp -> src/libshader/shading/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_buffer_equals_path.cpp -> src/libshader/shading/sloLoader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/llvmJit.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/shaderBackend.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/shadingSystem.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_concurrent_parse.cpp -> src/libshader/shading/sloLoader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/shaderBackend.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/shadingSystem.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/sloLoader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_loader_init_no_texture.cpp -> src/libshader/shading/textureCalls.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_mcomp_consistency.cpp -> src/libshader/shading/rslOps.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_opcode_coverage.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_opcode_coverage.cpp -> src/libshader/compiler/opcodes.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_paramlist_emitter.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_paramlist_emitter.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_paramlist_emitter.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_rslo_prototype_match.cpp -> src/libshader/shading/rsloPrototypeMatch.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_shadow_endpoints.cpp -> src/libshader/shading/shadowRay.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_shadow_endpoints.cpp -> src/ri/core/shading.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_shadow_four_point.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_shadow_four_point.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_shadow_four_point.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_solar_cone.cpp -> src/libshader/shading/solarCone.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_solar_pow2.cpp -> src/libshader/shading/solarCone.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_stale_shaders.cpp -> src/libshader/shading/llvmJit.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_stale_shaders.cpp -> src/ri/core/shader.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_unresolved_operand_emitter.cpp -> src/libshader/compiler/ir.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_unresolved_operand_emitter.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_unresolved_operand_emitter.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_used_parameters_gating.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_used_parameters_gating.cpp -> src/libshader/compiler/rslo.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_used_parameters_table.cpp -> src/libshader/compiler/llvmEmitter.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_used_parameters_table.cpp -> src/libshader/shading/scriptFunctions.h  [Consumer -> Shading]
+5031: CONSUMER  src/libshader/tests/test_used_parameters_table.cpp -> src/libshader/shading/scriptOpcodes.h  [Consumer -> Shading]
+5031: CONSUMER  src/oshader/oshader.cpp -> src/libshader/compiler/public/RSLCompile.h  [Consumer -> Shading]
+5031: CONSUMER  src/sloinfo/sloinfo.cpp -> src/libshader/include/openrender/ShaderMetadata.h  [Consumer -> Shading]
+5031: CONSUMER  src/otexmake/otexmake.cpp -> src/ri/texture/imageInput.h  [Consumer -> Texturing]
+5031: CONSUMER  src/ri/dataviewer/brickMapView.h -> src/ri/texture/brickmap.h  [Consumer -> Texturing]
+5031: CONSUMER  src/ri/dataviewer/irradianceCacheView.h -> src/ri/texture/irradianceCache.h  [Consumer -> Texturing]
+5031: CONSUMER  src/ri/dataviewer/photonMapView.cpp -> src/ri/texture/photonStore.h  [Consumer -> Texturing]
+5031: CONSUMER  src/ri/dataviewer/pointCloudView.h -> src/ri/texture/pointCloud.h  [Consumer -> Texturing]
+5031: UNRESOLVED src/common/comments.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/common/simd.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/display/file/file.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/display/framebuffer/fbw.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/imageio/orImageIO.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/include/orplugin.hpp  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/libshader/shade/public/RSLShade.hpp  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/preview/orender-wire-macos/CRibPreview/include/CRibPreview.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/ri/hiders/depository.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/ri/texture/imageInputOiio.h  (no compiled translation unit includes it; no edges derived)
+5031: UNRESOLVED src/rslo/rslo.h  (no compiled translation unit includes it; no edges derived)
+5031: METRIC    Geometry refs 0 (baseline 0)  distinct 0 (baseline 0)
+5031: METRIC    Hiders refs 503 (baseline 488)  distinct 68 (baseline 68)
+5031: WARNING   metric Hiders refs 503 > baseline 488 (+15)
+5031: METRIC    Infra refs 0 (baseline 0)  distinct 0 (baseline 0)
+5031: METRIC    SceneInterface refs 0 (baseline 0)  distinct 0 (baseline 0)
+5031: METRIC    Shading refs 0 (baseline 0)  distinct 0 (baseline 0)
+5031: METRIC    Texturing refs 0 (baseline 0)  distinct 0 (baseline 0)
+5031: METRIC    TOTAL refs 503 (baseline 488)  distinct 68 (baseline 68)
+5031: WARNING   metric TOTAL refs 503 > baseline 488 (+15)
+5031: RESULT    PASS violations=0 stale=0 badid=0 failing-cycles=0 notbuilt=0
+1/1 Test #5031: Architecture_DomainBoundaries ....   Passed    0.77 sec
+
+The following tests passed:
+	Architecture_DomainBoundaries
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+architecture    =   0.77 sec*proc (1 test)
+
+Total Test time (real) =   1.23 sec

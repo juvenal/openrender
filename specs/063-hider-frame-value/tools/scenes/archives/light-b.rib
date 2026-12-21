@@ -1,0 +1,3 @@
+##RenderMan RIB-Structure 1.0
+# Spec 063 (tasks.md T004b): light B of light-from-procedural.rib, created while the frame renders.
+    LightSource "spotlight" 2 "intensity" [10] "from" [5 3 0] "to" [5 0 0] "coneangle" [0.25]

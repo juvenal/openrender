@@ -110,7 +110,7 @@ therefore uses two constructed scenes that can tell them apart. It confirms the 
 some scenes does not make the sets equal.
 
 **Observation, out of scope (FR-017)**: case 1 means that a photon pass in a later frame also emits from the lights of the earlier
-frames. This is read from the source and not yet rendered. B-3 shows whether it happens, and the spec preserves it. See M-4.
+frames. This was read from the source; B-3 has since rendered it (Phase 1, `validation.md` T018): it happens, and the spec preserves it. Filed as GitHub #412, "Photon hider emits from lights of earlier frames". See M-4.
 
 **Alternative**: a copy of the array at the second install. Rejected: it loses case 2.
 
