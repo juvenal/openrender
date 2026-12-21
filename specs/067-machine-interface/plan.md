@@ -121,8 +121,8 @@ Edited files:
 | `src/ri/hiders/photon.cpp`, `src/ri/texture/irradianceCache.cpp`, `pointCloud.cpp` | a cancelled frame writes no data file (M1) |
 | `src/display/file/file_png.{h,cpp}` | closing an image with missing rows does not abort |
 | `src/sloinfo/sloinfo.cpp` | `--json` |
-| `man/orender.1`, `man/sloinfo.1`, `DEVNOTES_DETAILS/RIB_GUIDE.md`, `NEWS.md`, `CLAUDE.md` | documents; `man/orender.1`'s EXIT STATUS section gains rows, and `man/sloinfo.1` loses the listing and the options the program does not have (O3) |
-| `CMakeLists.txt` (root) | the version marker, raised by one (D15) |
+| `man/orender.1`, `man/sloinfo.1`, `DEVNOTES_DETAILS/RIB_GUIDE.md`, `NEWS.md`, `ChangeLog.md`, `DEVNOTES.md` (a status row), `CLAUDE.md` | documents (`man/rsloinfo.1` is not edited here); `man/orender.1`'s EXIT STATUS section gains rows, and `man/sloinfo.1` loses the listing and the options the program does not have (O3) |
+| `CMakeLists.txt` (root) | the version marker, raised by one from master's value when the task runs (D15) |
 | `tests/CMakeLists.txt`, `tests/unit/common/{CMakeLists.txt,owned-symbols.txt}` | the new directory; new process-wide symbols |
 
 **Structure Decision**: the printers and the stream live in `orender` (a Consumer), the facts in the library that owns them, the JSON text and the flag in Infra. `orender` links only `ribRender` and `openrendercommon` today (`src/orender/CMakeLists.txt`) and keeps doing so.
@@ -141,7 +141,7 @@ Each phase is one commit, builds and passes alone on macOS and Linux, and leaves
 | 6 Cancellation at the edges | standard input and pipes, `-P:N` children, data files of a cancelled frame, the signal dispositions decided by M2 and M3 | the rest of FR-020; SC-010, whose stream part is tested in phase 8 |
 | 7 Stream | `--events` and its usage errors, the writer, `session` with the held diagnostics, `threads` `null` when the options loop did not finish (D9, O1), the codes of the command-line errors (D7), `diagnostic`, `session_end` on every way out, a closed reader | FR-004, the rest of FR-019, FR-006, FR-008, FR-009, FR-012, SC-002, SC-004 |
 | 8 Frames | `frame_begin`, `progress`, `stats`, `frame_end`; the events schema | US1: FR-005, FR-007, FR-010, FR-011, SC-001, SC-009 |
-| 9 Close | `MACHINE_INTERFACE.md`, the document tests, schema mutations for every kind, NEWS, CLAUDE.md, quickstart; last, the version marker raised by one from the value master has then (D15), and set again after any later merge of master into the branch (FR-029) | FR-025, FR-026, FR-029, SC-003, SC-005, SC-008 |
+| 9 Close | `MACHINE_INTERFACE.md`, the document tests, schema mutations for every kind, NEWS, CLAUDE.md, quickstart, the `NEWS.md` and `ChangeLog.md` entries and the `DEVNOTES.md` row; last, the version marker raised by one from the value master has then (D15; the `NEWS.md` and `ChangeLog.md` entries may name it), and set again after any later merge of master into the branch (FR-029) | FR-025, FR-026, FR-029, SC-003, SC-005, SC-008 |
 
 Before phase 1: master is merged into the branch. It has the fix of GitHub #373 (`0d60c15d`) and the EXIT STATUS section of `man/orender.1` (PR #402, `d117147a`). The records of phase 1 are made on that tree. If master is merged again later and changes a recorded text or image, the record is made again from master's own build, not from the branch. The determinism sweep, the byte oracle and the nightly-only tests run once at the end of converge, as the project rules say.
 

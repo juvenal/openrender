@@ -94,6 +94,20 @@ The maintainer accepted the recommendation for each of the fifteen decisions the
 - D14: `sloinfo.schema.json` requires `name`, `parameters` and the other "present when found" fields of a `found` object, through `oneOf`.
 - D15: this spec raises the version marker by one from the value master has at that time, in its last phase, because the Blender add-on depends on the interface.
 
+### Session 2026-12-21, tasks stage (maintainer answers; they change no requirement)
+
+The maintainer accepted all eleven recommendations of the tasks stage:
+
+- The byte oracle hashes only the files a scene writes; stdout and stderr stay covered by `MachineInterface_InertText`'s named cases.
+- `NEWS.md` and `ChangeLog.md` both get the entry, and either may name the version marker, as older entries do. Only the files under this spec's directory never name the number.
+- `DEVNOTES.md` gets a status row for this spec.
+- `man/rsloinfo.1` is not corrected here, and #252 stays open; #231 is not claimed.
+- The `Sloinfo_JsonFailures` row for a `.slo` in a JIT-less build runs once, at converge, in a small JIT-less tree on the Linux validation host.
+- The Linux oracle base is taken at converge, in a separate tree at the merged starting point, never in the spec tree rebuilt.
+- `MachineInterface_DriverSelfTest` is accepted as an addition to the test list.
+- The `##Creator` line of a written RIB is masked in this spec's oracle copy, and the masking is recorded in `validation.md`.
+- The phase and test placements of the tasks stage stand.
+
 ### Session 2026-12-21, later (maintainer answers to the questions D1 to D15 raised)
 
 The maintainer accepted the recommendation of each of the five questions O1 to O5.
@@ -215,7 +229,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 - A display module that prints when it is loaded, or a display directory that cannot be read, during `--capabilities`: the JSON on stdout stays one valid object, the text goes to stderr and the status is 0 (D12, D13).
 - A destination that is `-` (stderr) shares the stream with the diagnostic text: lines of both must not interleave within a line.
 - Text on stdout that no diagnostic produced (a shader's `printf`, a plug-in) can corrupt a stream sent to stdout with `fd:1`. The RIB lexer no longer adds any (GitHub #373 is fixed).
-- `sloinfo --json` of a file with no embedded metadata (`NoMetadata`), a `.slo` in a JIT-less build (`Unsupported`): status says so, no parameters are invented.
+- `sloinfo --json` of a file with no embedded metadata (`NoMetadata`), a `.slo` in a JIT-less build (`Unsupported`): status says so, no parameters are invented. The `Unsupported` case is exercised once, at converge, in a small JIT-less tree on the Linux validation host (tasks stage, 2026-12-21).
 - Several `sloinfo` files where one fails: one object per file, each with its own status.
 
 ## Requirements *(mandatory)*
@@ -295,7 +309,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 **Version marker**
 
-- **FR-029**: The last implement phase raises the version marker (the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`) by one from the value master has at that time, as `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` asks of a change the Blender add-on must pin (D15). No document of this spec names the number. If master is merged into the branch after that phase, the marker is set again to master's value plus one: when both sides have written the same number, git reports no conflict.
+- **FR-029**: The last implement phase raises the version marker (the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`) by one from the value master has at that time, as `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` asks of a change the Blender add-on must pin (D15). No file under `specs/067-machine-interface/` names the number; the `NEWS.md` and `ChangeLog.md` entries may name it, as older entries do (tasks stage, 2026-12-21). Master's marker may have been reset by a minor-version bump (a minor bump restarts the count): the raise is still one from whatever value master has when the task runs. If master is merged into the branch after that phase, the marker is set again to master's value plus one: when both sides have written the same number, git reports no conflict.
 
 ### Key Entities
 
