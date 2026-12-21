@@ -29,6 +29,7 @@
 #include "common/diagnostics.h"
 #include "common/memory.h"
 #include "motion.h"
+#include "hiderFrameValue.h"
 #include "reyes.h"
 #include "reyesLensBounds.h"
 #include "state/frameParams.h"
@@ -64,11 +65,11 @@
 #define __recordObjectDelete(__object)
 
 // Returns the bucket numbers
-#define xbucket(__x) (int)floor((__x - CRenderer::xSampleOffset) * CRenderer::invBucketSampleWidth);
-#define ybucket(__y) (int)floor((__y - CRenderer::ySampleOffset) * CRenderer::invBucketSampleHeight);
+#define xbucket(__x) (int)floor((__x - hiderFrameValue().xSampleOffset) * hiderFrameValue().invBucketSampleWidth);
+#define ybucket(__y) (int)floor((__y - hiderFrameValue().ySampleOffset) * hiderFrameValue().invBucketSampleHeight);
 
-#define xbucketNext(__x) (int)ceil((__x - CRenderer::xSampleOffset) * CRenderer::invBucketSampleWidth);
-#define ybucketNext(__y) (int)ceil((__y - CRenderer::ySampleOffset) * CRenderer::invBucketSampleHeight);
+#define xbucketNext(__x) (int)ceil((__x - hiderFrameValue().xSampleOffset) * hiderFrameValue().invBucketSampleWidth);
+#define ybucketNext(__y) (int)ceil((__y - hiderFrameValue().ySampleOffset) * hiderFrameValue().invBucketSampleHeight);
 
 // Insert an object into a bucket (buckets must be locked)
 #define objectExplicitInsert(__o, __bx, __by) \
@@ -82,17 +83,17 @@
 
 // Defer the object to the next bucket that'll need it (buckets must be locked)
 #define objectDefer(__cObject)                                                                            \
-    if ((__cObject->xbound[1] >= tbucketRight) && (context.currentXBucket < CRenderer::xBucketsMinusOne)) {       \
+    if ((__cObject->xbound[1] >= tbucketRight) && (context.currentXBucket < hiderFrameValue().xBucketsMinusOne)) { \
         assert(buckets[context.currentYBucket][context.currentXBucket + 1] != NULL);                                      \
                                                                                                           \
         objectExplicitInsert(__cObject, context.currentXBucket + 1, context.currentYBucket);                              \
         __logPushRight(__cObject, context.currentXBucket + 1, context.currentYBucket);                                    \
     }                                                                                                     \
-    else if ((__cObject->ybound[1] >= tbucketBottom) && (context.currentYBucket < CRenderer::yBucketsMinusOne)) { \
+    else if ((__cObject->ybound[1] >= tbucketBottom) && (context.currentYBucket < hiderFrameValue().yBucketsMinusOne)) { \
         int xb = xbucket(__cObject->xbound[0]);                                                           \
         if (xb < 0)                                                                                       \
             xb = 0;                                                                                       \
-        assert(xb < (int)CRenderer::xBuckets);                                                            \
+        assert(xb < (int)hiderFrameValue().xBuckets);                                                     \
         assert(buckets[context.currentYBucket + 1][xb] != NULL);                                                  \
                                                                                                           \
         objectExplicitInsert(__cObject, xb, context.currentYBucket + 1);                                          \
@@ -158,23 +159,23 @@ CReyes::CReyes(int thread, const CHiderPeers &peerGroup) : CHider(thread), peers
 
     // Allocate the buckets
     osCreateMutex(bucketMutex);
-    buckets = new CBucket **[CRenderer::yBuckets];
-    for (cy = 0; cy < CRenderer::yBuckets; cy++) {
-        buckets[cy] = new CBucket *[CRenderer::xBuckets];
+    buckets = new CBucket **[hiderFrameValue().yBuckets];
+    for (cy = 0; cy < hiderFrameValue().yBuckets; cy++) {
+        buckets[cy] = new CBucket *[hiderFrameValue().xBuckets];
 
-        for (cx = 0; cx < CRenderer::xBuckets; cx++) {
+        for (cx = 0; cx < hiderFrameValue().xBuckets; cx++) {
             buckets[cy][cx] = new CBucket;
         }
     }
 
     // The length of a raster vertex
-    if (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION)
-        numVertexSamples = (CRenderer::numExtraSamples + 10) * 2;
+    if (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION)
+        numVertexSamples = (hiderFrameValue().numExtraSamples + 10) * 2;
     else
-        numVertexSamples = (CRenderer::numExtraSamples + 10);
+        numVertexSamples = (hiderFrameValue().numExtraSamples + 10);
 
     extraPrimitiveFlags = 0;
-    if (CRenderer::numExtraSamples > 0)
+    if (hiderFrameValue().numExtraSamples > 0)
         extraPrimitiveFlags |= RASTER_EXTRASAMPLES;
     if (fp.aperture != 0)
         extraPrimitiveFlags |= RASTER_FOCALBLUR;
@@ -197,13 +198,13 @@ CReyes::CReyes(int thread, const CHiderPeers &peerGroup) : CHider(thread), peers
 //							shutter, keeps 15 inner strata of Ci, Oi and extra samples after the two stages of every vertex (stage 0 is t = 0, stage 1 is t = 1: the
 //							17 strata are those two and the 15 between); every other frame keeps the record the constructor sized, byte for byte.
 void CReyes::prepareToRender() {
-    strataFrame = shadesOverShutter() && (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && openrender::frameParams().cameraHits == CameraHitShading::Cells &&
+    strataFrame = shadesOverShutter() && (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) && openrender::frameParams().cameraHits == CameraHitShading::Cells &&
                   !openrender::frameShadingTime().staticForShading;
 
-    const int stage = CRenderer::numExtraSamples + 10;
-    numVertexSamples = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) ? stage * 2 : stage;
+    const int stage = hiderFrameValue().numExtraSamples + 10;
+    numVertexSamples = (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) ? stage * 2 : stage;
     if (strataFrame)
-        numVertexSamples += (openrender::kFrameTimeStrata - 1) * (CRenderer::numExtraSamples + 6);
+        numVertexSamples += (openrender::kFrameTimeStrata - 1) * (hiderFrameValue().numExtraSamples + 6);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -283,8 +284,8 @@ CReyes::~CReyes() {
     osLock(bucketMutex);
 
     // Ditch the buckets
-    for (y = 0; y < CRenderer::yBuckets; y++) {
-        for (x = 0; x < CRenderer::xBuckets; x++) {
+    for (y = 0; y < hiderFrameValue().yBuckets; y++) {
+        for (x = 0; x < hiderFrameValue().xBuckets; x++) {
             if ((cBucket = buckets[y][x]) != NULL) {
                 CRasterObject *allObjects = cBucket->objects;
 
@@ -317,28 +318,29 @@ CReyes::~CReyes() {
 // Comments				:
 void CReyes::renderingLoop() {
     CRenderer::CJob job;
+    const openrender::FrameParams &fp = openrender::frameParams();
 
 #define computeExtends                                                                                         \
-    bucketPixelLeft = context.currentXBucket * CRenderer::bucketWidth;                                         \
-    bucketPixelTop = context.currentYBucket * CRenderer::bucketHeight;                                         \
-    int availableWidth = CRenderer::xPixels - bucketPixelLeft;                                                 \
-    if (CRenderer::bucketWidth < availableWidth) {                                                             \
-        bucketPixelWidth = CRenderer::bucketWidth;                                                             \
+    bucketPixelLeft = context.currentXBucket * hiderFrameValue().bucketWidth;                                  \
+    bucketPixelTop = context.currentYBucket * hiderFrameValue().bucketHeight;                                  \
+    int availableWidth = hiderFrameValue().xPixels - bucketPixelLeft;                                          \
+    if (hiderFrameValue().bucketWidth < availableWidth) {                                                      \
+        bucketPixelWidth = hiderFrameValue().bucketWidth;                                                      \
     }                                                                                                          \
     else {                                                                                                     \
         bucketPixelWidth = availableWidth;                                                                     \
     }                                                                                                          \
-    int availableHeight = CRenderer::yPixels - bucketPixelTop;                                                 \
-    if (CRenderer::bucketHeight < availableHeight) {                                                           \
-        bucketPixelHeight = CRenderer::bucketHeight;                                                           \
+    int availableHeight = hiderFrameValue().yPixels - bucketPixelTop;                                          \
+    if (hiderFrameValue().bucketHeight < availableHeight) {                                                    \
+        bucketPixelHeight = hiderFrameValue().bucketHeight;                                                    \
     }                                                                                                          \
     else {                                                                                                     \
         bucketPixelHeight = availableHeight;                                                                   \
     }                                                                                                          \
-    tbucketLeft = bucketPixelLeft * CRenderer::pixelXsamples - CRenderer::xSampleOffset;                       \
-    tbucketTop = bucketPixelTop * CRenderer::pixelYsamples - CRenderer::ySampleOffset;                         \
-    tbucketRight = (bucketPixelLeft + bucketPixelWidth) * CRenderer::pixelXsamples - CRenderer::xSampleOffset; \
-    tbucketBottom = (bucketPixelTop + bucketPixelHeight) * CRenderer::pixelYsamples - CRenderer::ySampleOffset;
+    tbucketLeft = bucketPixelLeft * fp.sampling.nx - hiderFrameValue().xSampleOffset;                          \
+    tbucketTop = bucketPixelTop * fp.sampling.ny - hiderFrameValue().ySampleOffset;                            \
+    tbucketRight = (bucketPixelLeft + bucketPixelWidth) * fp.sampling.nx - hiderFrameValue().xSampleOffset;    \
+    tbucketBottom = (bucketPixelTop + bucketPixelHeight) * fp.sampling.ny - hiderFrameValue().ySampleOffset;
 
     // This is da loop
     while (TRUE) {
@@ -357,8 +359,8 @@ void CReyes::renderingLoop() {
             const int x = job.xBucket;
             const int y = job.yBucket;
 
-            assert(x < CRenderer::xBuckets);
-            assert(y < CRenderer::yBuckets);
+            assert(x < hiderFrameValue().xBuckets);
+            assert(y < hiderFrameValue().yBuckets);
 
             // Skip the buckets reach the bucket we want
             while ((context.currentXBucket != x) || (context.currentYBucket != y)) {
@@ -463,8 +465,8 @@ void CReyes::render() {
                 // Did we dice this object before ?
                 if (cObject->diced == FALSE) {
                     if (probeArea(cObject->xbound, cObject->ybound,
-                                  tbucketRight - tbucketLeft + 2 * CRenderer::xSampleOffset,
-                                  tbucketBottom - tbucketTop + 2 * CRenderer::ySampleOffset,
+                                  tbucketRight - tbucketLeft + 2 * hiderFrameValue().xSampleOffset,
+                                  tbucketBottom - tbucketTop + 2 * hiderFrameValue().ySampleOffset,
                                   tbucketLeft,
                                   tbucketTop,
                                   cObject->zmin)) {
@@ -547,7 +549,7 @@ void CReyes::render() {
     memBegin(context.threadMemory);
 
     // Allocate the framebuffer area (from the thread memory)
-    float *pixelBuffer = (float *)ralloc(CRenderer::bucketWidth * CRenderer::bucketHeight * CRenderer::numSamples * sizeof(float), context.threadMemory);
+    float *pixelBuffer = (float *)ralloc(hiderFrameValue().bucketWidth * hiderFrameValue().bucketHeight * hiderFrameValue().numSamples * sizeof(float), context.threadMemory);
 
     // Get the framebuffer
     rasterEnd(pixelBuffer, noObjects);
@@ -578,7 +580,7 @@ void CReyes::render() {
 
     // Advance the bucket
     context.currentXBucket++;
-    if (context.currentXBucket == CRenderer::xBuckets) {
+    if (context.currentXBucket == hiderFrameValue().xBuckets) {
         context.currentXBucket = 0;
         context.currentYBucket++;
     }
@@ -616,7 +618,7 @@ void CReyes::skip() {
 
     // Advance the bucket
     context.currentXBucket++;
-    if (context.currentXBucket == CRenderer::xBuckets) {
+    if (context.currentXBucket == hiderFrameValue().xBuckets) {
         context.currentXBucket = 0;
         context.currentYBucket++;
     }
@@ -652,24 +654,24 @@ void CReyes::drawObject(CObject *object) {
     const float *bmax = object->bmax;
 
     // Trivial reject
-    if (bmax[COMP_Z] < CRenderer::clipMin) {
+    if (bmax[COMP_Z] < hiderFrameValue().clipMin) {
         return;
     }
-    if (bmin[COMP_Z] > CRenderer::clipMax) {
+    if (bmin[COMP_Z] > hiderFrameValue().clipMax) {
         return;
     }
 
     // Clamp da bounding box
     float zmin;
-    if (CRenderer::clipMin > bmin[COMP_Z]) {
-        zmin = CRenderer::clipMin;
+    if (hiderFrameValue().clipMin > bmin[COMP_Z]) {
+        zmin = hiderFrameValue().clipMin;
     }
     else {
         zmin = bmin[COMP_Z];
     }
     float zmax;
-    if (CRenderer::clipMax < bmax[COMP_Z]) {
-        zmax = CRenderer::clipMax;
+    if (hiderFrameValue().clipMax < bmax[COMP_Z]) {
+        zmax = hiderFrameValue().clipMax;
     }
     else {
         zmax = bmax[COMP_Z];
@@ -678,7 +680,7 @@ void CReyes::drawObject(CObject *object) {
     assert(zmin <= zmax);
 
     // Compute the projected extend of the bound in the pixel space
-    if (CRenderer::projection == OPTIONS_PROJECTION_PERSPECTIVE) {
+    if (fp.projection == OPTIONS_PROJECTION_PERSPECTIVE) {
         if (zmin < C_EPSILON) {                      // Spanning the eye plane ?
             if (CReyes::inFrustum(bmin, bmax)) { // Are we in the frustrum ?
                                                      // If we can not make the perspective divide
@@ -690,8 +692,8 @@ void CReyes::drawObject(CObject *object) {
         }
 
         // Do the perspective divide and figure put the extend on the screen
-        const double invMin = CRenderer::imagePlane / (double)zmin;
-        const double invMax = CRenderer::imagePlane / (double)zmax;
+        const double invMin = fp.imagePlane / (double)zmin;
+        const double invMax = fp.imagePlane / (double)zmax;
 
         x[0] = (float)(bmin[COMP_X] * invMin);
         x[1] = (float)(bmin[COMP_X] * invMax);
@@ -723,10 +725,10 @@ void CReyes::drawObject(CObject *object) {
         ymax = bmax[COMP_Y];
     }
 
-    xmin -= CRenderer::pixelLeft;
-    xmax -= CRenderer::pixelLeft;
-    ymin -= CRenderer::pixelTop;
-    ymax -= CRenderer::pixelTop;
+    xmin -= hiderFrameValue().pixelLeft;
+    xmax -= hiderFrameValue().pixelLeft;
+    ymin -= hiderFrameValue().pixelTop;
+    ymax -= hiderFrameValue().pixelTop;
 
     // Convert to samples, widened by the depth of field (reyesLensBounds.h: the largest scatter of
     // the lens over [zmin, zmax])
@@ -740,13 +742,13 @@ void CReyes::drawObject(CObject *object) {
     }
 
     // Trivial reject
-    if (xmin > CRenderer::sampleClipRight)
+    if (xmin > hiderFrameValue().sampleClipRight)
         return;
-    if (ymin > CRenderer::sampleClipBottom)
+    if (ymin > hiderFrameValue().sampleClipBottom)
         return;
-    if (xmax < CRenderer::sampleClipLeft)
+    if (xmax < hiderFrameValue().sampleClipLeft)
         return;
-    if (ymax < CRenderer::sampleClipTop)
+    if (ymax < hiderFrameValue().sampleClipTop)
         return;
 
     if (0 > xmin) {
@@ -755,11 +757,11 @@ void CReyes::drawObject(CObject *object) {
     if (0 > ymin) {
         ymin = 0;
     }
-    if (CRenderer::sampleClipRight < xmax) {
-        xmax = CRenderer::sampleClipRight;
+    if (hiderFrameValue().sampleClipRight < xmax) {
+        xmax = hiderFrameValue().sampleClipRight;
     }
-    if (CRenderer::sampleClipBottom < ymax) {
-        ymax = CRenderer::sampleClipBottom;
+    if (hiderFrameValue().sampleClipBottom < ymax) {
+        ymax = hiderFrameValue().sampleClipBottom;
     }
 
     // Record the object
@@ -953,7 +955,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
                 grid->flags |= RASTER_UNDERCULL | RASTER_SHADE_BACKFACE;
 
             // Do we have motion blur?
-            if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
+            if ((hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
                 grid->flags |= RASTER_MOVING;
 
             // Reset the size variable
@@ -1014,7 +1016,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
 
             // Check if we're opaque
             for (Oi = varying[VARIABLE_OI], i = numPoints; i > 0; i--, Oi += 3) {
-                if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
+                if ((int)(Oi[0] < hiderFrameValue().opacityThreshold[0]) | (Oi[1] < hiderFrameValue().opacityThreshold[1]) | (Oi[2] < hiderFrameValue().opacityThreshold[2])) {
                     shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
@@ -1095,12 +1097,12 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
 
         const int numVertices = (udiv + 1) * (vdiv + 1); // The number of vertices to shade
 
-        assert(numVertices <= (int)CRenderer::maxGridSize);
+        assert(numVertices <= (int)hiderFrameValue().maxGridSize);
 
         // Evaluate where the snapped boundary vertices are drawn, before the
         // grid's own vertices take the varyings
         if (Ponly && grid->numSnaps > 0)
-            snapGrid(grid, (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving());
+            snapGrid(grid, (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving());
 
         // Shade the points in the patch: the vertex parameters and the shading are CHider::shadeGridVertices (spec 054), shared with the
         // raytrace cell shader; the stores and the call are the ones this function made inline before
@@ -1129,7 +1131,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
 
                 // Do we have motion blur ? A grid of a frame that shades over the shutter always draws through the moving path, its positions equal at
                 // the two ends when it does not move (NQ4): its colour changes over the shutter even when it does not
-                if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
+                if ((hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) && (object->moving()))
                     grid->flags |= RASTER_MOVING;
                 else if (strataFrame)
                     grid->flags |= RASTER_MOVING;
@@ -1174,7 +1176,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
             // Check the transparency
             Oi = varying[VARIABLE_OI];
             for (k = numVertices; k > 0; k--, Oi += 3) {
-                if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
+                if ((int)(Oi[0] < hiderFrameValue().opacityThreshold[0]) | (Oi[1] < hiderFrameValue().opacityThreshold[1]) | (Oi[2] < hiderFrameValue().opacityThreshold[2])) {
                     shadedBits |= RASTER_TRANSPARENT;
                     break;
                 }
@@ -1190,7 +1192,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
         // Do we have motion blur ?
         if (grid->flags & RASTER_MOVING) {
             if (Ponly) {
-                if ((CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving()) {
+                if ((hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) && object->moving()) {
                     // Shade the sucker
                     shadeGridVertices(object, udiv, vdiv, grid->umin, grid->umax, grid->vmin, grid->vmax, 1, PARAMETER_END_SAMPLE | PARAMETER_P, TRUE);
 
@@ -1243,7 +1245,7 @@ void CReyes::shadeGrid(CRasterGrid *grid, int Ponly) {
 void CReyes::copyPoints(int numVertices, float **varying, float *vertices, int stage) {
     const openrender::FrameParams &fp = openrender::frameParams();
     const float *P = varying[VARIABLE_P];
-    const int disp = (CRenderer::numExtraSamples + 10) * stage;
+    const int disp = (hiderFrameValue().numExtraSamples + 10) * stage;
     int i;
 
     // Copy the samples
@@ -1278,7 +1280,7 @@ void CReyes::copyPoints(int numVertices, float **varying, float *vertices, int s
 // Return Value			:	-
 // Comments				:	Thread safe
 void CReyes::copySamples(int numVertices, float **varying, float *vertices, int stage) {
-    const int disp = (CRenderer::numExtraSamples + 10) * stage;
+    const int disp = (hiderFrameValue().numExtraSamples + 10) * stage;
     copySamplesTo(numVertices, varying, vertices, disp + 3, disp + 6, disp + 10);
 }
 
@@ -1371,9 +1373,9 @@ int CReyes::shadeStrata(CRasterGrid *grid) {
     float **varying = context.currentShadingState->varying;
     CSurface *object = (CSurface *)(grid->object);
     const int numVertices = (grid->udiv + 1) * (grid->vdiv + 1);
-    const int stage = CRenderer::numExtraSamples + 10;
-    const int slot = CRenderer::numExtraSamples + 6;
-    const bool moves = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 && object->moving();
+    const int stage = hiderFrameValue().numExtraSamples + 10;
+    const int slot = hiderFrameValue().numExtraSamples + 6;
+    const bool moves = (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0 && object->moving();
 
     for (int k = 1; k <= openrender::kFrameTimeStrata; k++) {
         {
@@ -1391,7 +1393,7 @@ int CReyes::shadeStrata(CRasterGrid *grid) {
         // The grid is transparent when any stratum is
         const float *Oi = varying[VARIABLE_OI];
         for (int j = numVertices; j > 0; j--, Oi += 3) {
-            if ((Oi[0] < CRenderer::opacityThreshold[0]) | (Oi[1] < CRenderer::opacityThreshold[1]) | (Oi[2] < CRenderer::opacityThreshold[2])) {
+            if ((int)(Oi[0] < hiderFrameValue().opacityThreshold[0]) | (Oi[1] < hiderFrameValue().opacityThreshold[1]) | (Oi[2] < hiderFrameValue().opacityThreshold[2])) {
                 bits |= RASTER_TRANSPARENT;
                 break;
             }
@@ -1410,7 +1412,7 @@ CReyes::CRasterObject *CReyes::newObject(CObject *cObject) {
     CRasterObject *nObject;
 
     nObject = new CRasterObject;
-    nObject->next = new CRasterObject *[CRenderer::numThreads];
+    nObject->next = new CRasterObject *[hiderFrameValue().numThreads];
     nObject->object = cObject;
     nObject->diced = FALSE; // FIXME: Can combine diced and grid into one integer
     nObject->grid = FALSE;
@@ -1436,7 +1438,7 @@ CReyes::CRasterGrid *CReyes::newGrid(CSurface *object, int points, int numVertic
     const int numVertices = numVerticesU * numVerticesV;
 
     grid = new CRasterGrid;
-    grid->next = new CRasterObject *[CRenderer::numThreads];
+    grid->next = new CRasterObject *[hiderFrameValue().numThreads];
     grid->object = object;
     grid->diced = TRUE;
     grid->grid = TRUE;
@@ -1567,7 +1569,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
     // Account for the motion if applicable
     if (grid->flags & RASTER_MOVING) {
 
-        for (cVertex = grid->vertices + CRenderer::numExtraSamples + 10, i = grid->numVertices; i > 0; i--, cVertex += numVertexSamples) {
+        for (cVertex = grid->vertices + hiderFrameValue().numExtraSamples + 10, i = grid->numVertices; i > 0; i--, cVertex += numVertexSamples) {
             if (cVertex[0] < xmin)
                 xmin = cVertex[0];
             if (cVertex[1] < ymin)
@@ -1597,17 +1599,17 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
                 for (cVertex = grid->vertices, i = grid->numVertices; i > 0; i--, cVertex += numVertexSamples) {
                     const float _z = cVertex[COMP_Z];
                     // vertex buffer is in sample space; un-project to screen then camera
-                    const float _sx = cVertex[COMP_X] / CRenderer::dSampledx + CRenderer::pixelLeft;
-                    const float _sy = cVertex[COMP_Y] / CRenderer::dSampledy + CRenderer::pixelTop;
-                    float _cp[3] = {_sx * _z * CRenderer::invImagePlane, _sy * _z * CRenderer::invImagePlane, _z};
+                    const float _sx = cVertex[COMP_X] / fp.dSampledx + hiderFrameValue().pixelLeft;
+                    const float _sy = cVertex[COMP_Y] / fp.dSampledy + hiderFrameValue().pixelTop;
+                    float _cp[3] = {_sx * _z * fp.invImagePlane, _sy * _z * fp.invImagePlane, _z};
                     float _rp[3];
                     mulmp(_rp, Mjt, _cp);
                     _rp[0] += tx;
                     _rp[1] += ty_t;
                     _rp[2] += tz;
                     if (_rp[2] > C_EPSILON) {
-                        const float rxjt = (CRenderer::imagePlane * _rp[0] / _rp[2] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-                        const float ryjt = (CRenderer::imagePlane * _rp[1] / _rp[2] - CRenderer::pixelTop) * CRenderer::dSampledy;
+                        const float rxjt = (fp.imagePlane * _rp[0] / _rp[2] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+                        const float ryjt = (fp.imagePlane * _rp[1] / _rp[2] - hiderFrameValue().pixelTop) * fp.dSampledy;
                         if (rxjt < xmin)
                             xmin = rxjt;
                         if (rxjt > xmax)
@@ -1634,7 +1636,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
     }
 
     // Trivial reject
-    if ((xmin > CRenderer::sampleClipRight) || (ymin > CRenderer::sampleClipBottom) || (xmax < CRenderer::sampleClipLeft) || (ymax < CRenderer::sampleClipTop)) {
+    if ((xmin > hiderFrameValue().sampleClipRight) || (ymin > hiderFrameValue().sampleClipBottom) || (xmax < hiderFrameValue().sampleClipLeft) || (ymax < hiderFrameValue().sampleClipTop)) {
         deleteObject(grid);
         return;
     }
@@ -1659,7 +1661,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
             ybound[1] = P[1];
 
             if (grid->flags & RASTER_MOVING) {
-                P += CRenderer::numExtraSamples + 10;
+                P += hiderFrameValue().numExtraSamples + 10;
 
                 if (P[0] < xbound[0]) {
                     xbound[0] = P[0];
@@ -1734,7 +1736,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
         // shutter once (each stratum's endpoints plus its midpoint). The samples
         // feed the per-quad and grid-level per-time-stratum bounds below, which
         // let the rasterizer skip (sample, quad) pairs whose times cannot match.
-        const int numStrata = (grid->flags & RASTER_MOVING) ? rasterTimeStrata() : 0;
+        const int numStrata = (grid->flags & RASTER_MOVING) ? rasterTimeStrata(fp) : 0;
         const int numTimeSamples = 2 * numStrata + 1;
         float *timePos = NULL;
         if (numStrata > 0) {
@@ -1742,7 +1744,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
             grid->quadStratumBounds = new int[udiv * vdiv * numStrata * 4];
             timePos = new float[numTimeSamples * grid->numVertices * 2];
 
-            const int t1offset = CRenderer::numExtraSamples + 10;
+            const int t1offset = hiderFrameValue().numExtraSamples + 10;
             float *dst = timePos;
             for (int ti = 0; ti < numTimeSamples; ti++) {
                 const float jt = (float)ti / (float)(2 * numStrata);
@@ -1758,7 +1760,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
                     const float *cv = grid->vertices;
                     for (int v = grid->numVertices; v > 0; v--, cv += numVertexSamples, dst += 2) {
                         float rz;
-                        if (!rasterCameraMotionTransform(dst, dst + 1, &rz, cv, Mjt, tx, ty, tz)) {
+                        if (!rasterCameraMotionTransform(dst, dst + 1, &rz, cv, Mjt, tx, ty, tz, fp)) {
                             // Behind the eye plane: fall back to the raster-space chord
                             dst[0] = cv[COMP_X] * (1 - jt) + cv[t1offset + COMP_X] * jt;
                             dst[1] = cv[COMP_Y] * (1 - jt) + cv[t1offset + COMP_Y] * jt;
@@ -1839,7 +1841,7 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
                 originalArea += (xbound[1] - xbound[0]) * (ybound[1] - ybound[0]);
 
                 if (grid->flags & RASTER_MOVING) {
-                    P = cVertex + CRenderer::numExtraSamples + 10;
+                    P = cVertex + hiderFrameValue().numExtraSamples + 10;
                     if (P[COMP_X] < xbound[0])
                         xbound[0] = P[COMP_X];
                     else if (P[COMP_X] > xbound[1])
@@ -1918,18 +1920,18 @@ void CReyes::insertGrid(CRasterGrid *grid, int flags) {
                             const float _z = qv[vi][COMP_Z];
                             if (_z <= C_EPSILON)
                                 continue;
-                            const float _sx = qv[vi][COMP_X] / CRenderer::dSampledx + CRenderer::pixelLeft;
-                            const float _sy = qv[vi][COMP_Y] / CRenderer::dSampledy + CRenderer::pixelTop;
-                            float _cp[3] = {_sx * _z * CRenderer::invImagePlane,
-                                            _sy * _z * CRenderer::invImagePlane, _z};
+                            const float _sx = qv[vi][COMP_X] / fp.dSampledx + hiderFrameValue().pixelLeft;
+                            const float _sy = qv[vi][COMP_Y] / fp.dSampledy + hiderFrameValue().pixelTop;
+                            float _cp[3] = {_sx * _z * fp.invImagePlane,
+                                            _sy * _z * fp.invImagePlane, _z};
                             float _rp[3];
                             mulmp(_rp, arcMjt[ti], _cp);
                             _rp[0] += arcTx[ti];
                             _rp[1] += arcTy[ti];
                             _rp[2] += arcTz[ti];
                             if (_rp[2] > C_EPSILON) {
-                                const float rxjt = (CRenderer::imagePlane * _rp[0] / _rp[2] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-                                const float ryjt = (CRenderer::imagePlane * _rp[1] / _rp[2] - CRenderer::pixelTop) * CRenderer::dSampledy;
+                                const float rxjt = (fp.imagePlane * _rp[0] / _rp[2] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+                                const float ryjt = (fp.imagePlane * _rp[1] / _rp[2] - hiderFrameValue().pixelTop) * fp.dSampledy;
                                 if (rxjt < xbound[0])
                                     xbound[0] = rxjt;
                                 if (rxjt > xbound[1])
@@ -2094,8 +2096,8 @@ void CReyes::insertObject(CRasterObject *object) {
     const int ey = ybucketNext(object->ybound[1]);
 
     // Trivial reject check
-    if ((sx >= CRenderer::xBuckets) ||
-        (sy >= CRenderer::yBuckets) ||
+    if ((sx >= hiderFrameValue().xBuckets) ||
+        (sy >= hiderFrameValue().yBuckets) ||
         (ex < 0) ||
         (ey < 0)) {
 
@@ -2116,10 +2118,10 @@ void CReyes::insertObject(CRasterObject *object) {
     int refCount = 0;
 
     // A fake refcount to prevent other threads from deallocating this object
-    object->refCount = CRenderer::numThreads + 1;
+    object->refCount = hiderFrameValue().numThreads + 1;
 
     // Insert the the object into every thread
-    for (i = 0; i < CRenderer::numThreads; i++) {
+    for (i = 0; i < hiderFrameValue().numThreads; i++) {
         CReyes *hider = static_cast<CReyes *>(peers->members[i]);
         int bx = sx;
         int by = sy;
@@ -2156,7 +2158,7 @@ void CReyes::insertObject(CRasterObject *object) {
         }
 
         // We must be in bounds
-        if (!killObj && (bx < CRenderer::xBuckets) && (by < CRenderer::yBuckets)) {
+        if (!killObj && (bx < hiderFrameValue().xBuckets) && (by < hiderFrameValue().yBuckets)) {
 
             // Normally, this bucket must almost exist
             // But because there is a mutex release between the time we set the bucket to NULL
@@ -2165,13 +2167,13 @@ void CReyes::insertObject(CRasterObject *object) {
             int cx = bx, cy = by;
             while ((cBucket = hider->buckets[cy][cx]) == NULL) {
                 cx++;
-                if (cx == CRenderer::xBuckets || cx > ex) {
+                if (cx == hiderFrameValue().xBuckets || cx > ex) {
                     // push down _only_
                     cx = sx;
                     if (cx < 0)
                         cx = 0;
                     cy++;
-                    if (cy == CRenderer::yBuckets || cy > ey) {
+                    if (cy == hiderFrameValue().yBuckets || cy > ey) {
                         break;
                     }
                 }
@@ -2205,9 +2207,9 @@ void CReyes::insertObject(CRasterObject *object) {
     __recordObjectInsert(object, refCount);
 
     // Compute the reference count
-    refCount = refCount + object->refCount - (CRenderer::numThreads + 1);
+    refCount = refCount + object->refCount - (hiderFrameValue().numThreads + 1);
     assert(refCount >= 0);
-    assert(refCount <= CRenderer::numThreads);
+    assert(refCount <= hiderFrameValue().numThreads);
 
     // Did we kill the object ?
     if (refCount == 0) {

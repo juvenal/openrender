@@ -14,7 +14,7 @@
 
 # --- DB-006: Geometry is coupled to Shading and to the hiders (0) ---
 
-# --- DB-011: Hiders read renderer-core state (CRenderer) (111) ---
+# --- DB-011: Hiders read renderer-core state (CRenderer) (71) ---
 DB-011  include  src/ri/hiders/compositor.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/occlusion.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/photon.cpp  ->  src/ri/render/renderer.h
@@ -45,44 +45,12 @@ DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer22sendBucketDataC
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer23numExtraNonCompChannelsE   # CRenderer::numExtraNonCompChannels
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer6commitEiiiiPf   # CRenderer::commit(int, int, int, int, float*)
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer9netClientE   # CRenderer::netClient
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer10imagePlaneE   # CRenderer::imagePlane
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer10numSamplesE   # CRenderer::numSamples
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer10numThreadsE   # CRenderer::numThreads
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer10projectionE   # CRenderer::projection
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer11bucketWidthE   # CRenderer::bucketWidth
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer11dispatchJobE   # CRenderer::dispatchJob
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer11sampleOrderE   # CRenderer::sampleOrder
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer12bucketHeightE   # CRenderer::bucketHeight
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13invImagePlaneE   # CRenderer::invImagePlane
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13pixelXsamplesE   # CRenderer::pixelXsamples
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13pixelYsamplesE   # CRenderer::pixelYsamples
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13sampleClipTopE   # CRenderer::sampleClipTop
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13xSampleOffsetE   # CRenderer::xSampleOffset
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer13ySampleOffsetE   # CRenderer::ySampleOffset
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer14sampleClipLeftE   # CRenderer::sampleClipLeft
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer15numExtraSamplesE   # CRenderer::numExtraSamples
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer15sampleClipRightE   # CRenderer::sampleClipRight
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16numExtraChannelsE   # CRenderer::numExtraChannels
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16opacityThresholdE   # CRenderer::opacityThreshold
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16sampleClipBottomE   # CRenderer::sampleClipBottom
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16xBucketsMinusOneE   # CRenderer::xBucketsMinusOne
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer16yBucketsMinusOneE   # CRenderer::yBucketsMinusOne
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer20invBucketSampleWidthE   # CRenderer::invBucketSampleWidth
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer21invBucketSampleHeightE   # CRenderer::invBucketSampleHeight
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer22sendBucketDataChannelsEii   # CRenderer::sendBucketDataChannels(int, int)
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer5flagsE   # CRenderer::flags
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer6commitEiiiiPf   # CRenderer::commit(int, int, int, int, float*)
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer7clipMaxE   # CRenderer::clipMax
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer7clipMinE   # CRenderer::clipMin
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer7xPixelsE   # CRenderer::xPixels
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer7yPixelsE   # CRenderer::yPixels
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer8pixelTopE   # CRenderer::pixelTop
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer8xBucketsE   # CRenderer::xBuckets
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer8yBucketsE   # CRenderer::yBuckets
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer9dSampledxE   # CRenderer::dSampledx
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer9dSampledyE   # CRenderer::dSampledy
 DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer9netClientE   # CRenderer::netClient
-DB-011  link     src/ri/hiders/reyes.cpp  ->  _ZN9CRenderer9pixelLeftE   # CRenderer::pixelLeft
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer10imagePlaneE   # CRenderer::imagePlane
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer10numSamplesE   # CRenderer::numSamples
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer11bucketWidthE   # CRenderer::bucketWidth
@@ -117,15 +85,7 @@ DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer8yBucketsE   # C
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9dSampledxE   # CRenderer::dSampledx
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9dSampledyE   # CRenderer::dSampledy
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9pixelLeftE   # CRenderer::pixelLeft
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer11bucketWidthE   # CRenderer::bucketWidth
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer12bucketHeightE   # CRenderer::bucketHeight
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer13pixelXsamplesE   # CRenderer::pixelXsamples
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer13pixelYsamplesE   # CRenderer::pixelYsamples
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer13xSampleOffsetE   # CRenderer::xSampleOffset
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer13ySampleOffsetE   # CRenderer::ySampleOffset
 DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer17pixelFilterKernelE   # CRenderer::pixelFilterKernel
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer7clipMaxE   # CRenderer::clipMax
-DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer7clipMinE   # CRenderer::clipMin
 
 # --- DB-017: Link-time *Dispatch / *DispatchStub substitution pairs (0) ---
 

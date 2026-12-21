@@ -36,9 +36,11 @@
 #include "common/global.h"
 #include "dicer.h"
 #include "hider.h"
+#include "hiderFrameValue.h"
 #include "hiderPeers.h"
 #include "object.h"
 #include "rasterFlags.h"
+#include "state/frameParams.h"
 #include "renderer.h"
 #include "ri_config.h"
 #include "shading.h"
@@ -60,8 +62,8 @@ const unsigned int RASTER_SHADE_BACKFACE = 1 << 13; // Shade the primitive even 
 // hit, adjacent sample-time strata share a (slightly wider) bound.
 const int RASTER_MAX_TIME_STRATA = 16;
 
-inline int rasterTimeStrata() {
-    const int n = CRenderer::pixelXsamples * CRenderer::pixelYsamples;
+inline int rasterTimeStrata(const openrender::FrameParams &fp) {
+    const int n = fp.sampling.nx * fp.sampling.ny;
     return (n < RASTER_MAX_TIME_STRATA) ? n : RASTER_MAX_TIME_STRATA;
 }
 
@@ -71,11 +73,11 @@ inline int rasterTimeStrata() {
 // Shared by bound computation (CReyes::insertGrid) and the stochastic
 // rasterizer (stochasticQuad.h). Returns FALSE when the transformed point
 // lands at/behind the eye plane, in which case the outputs are not written.
-inline int rasterCameraMotionTransform(float *xOut, float *yOut, float *zOut, const float *vIn, const float *Mjt, const float tx, const float ty, const float tz) {
+inline int rasterCameraMotionTransform(float *xOut, float *yOut, float *zOut, const float *vIn, const float *Mjt, const float tx, const float ty, const float tz, const openrender::FrameParams &fp) {
     const float z = vIn[COMP_Z];
-    const float sx = vIn[COMP_X] / CRenderer::dSampledx + CRenderer::pixelLeft;
-    const float sy = vIn[COMP_Y] / CRenderer::dSampledy + CRenderer::pixelTop;
-    const float cp[3] = {sx * z * CRenderer::invImagePlane, sy * z * CRenderer::invImagePlane, z};
+    const float sx = vIn[COMP_X] / fp.dSampledx + hiderFrameValue().pixelLeft;
+    const float sy = vIn[COMP_Y] / fp.dSampledy + hiderFrameValue().pixelTop;
+    const float cp[3] = {sx * z * fp.invImagePlane, sy * z * fp.invImagePlane, z};
     float rp[3];
     mulmp(rp, Mjt, cp);
     rp[0] += tx;
@@ -84,8 +86,8 @@ inline int rasterCameraMotionTransform(float *xOut, float *yOut, float *zOut, co
     if (rp[2] <= C_EPSILON) {
         return FALSE;
     }
-    *xOut = (CRenderer::imagePlane * rp[0] / rp[2] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-    *yOut = (CRenderer::imagePlane * rp[1] / rp[2] - CRenderer::pixelTop) * CRenderer::dSampledy;
+    *xOut = (fp.imagePlane * rp[0] / rp[2] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+    *yOut = (fp.imagePlane * rp[1] / rp[2] - hiderFrameValue().pixelTop) * fp.dSampledy;
     *zOut = rp[2];
     return TRUE;
 }
@@ -380,14 +382,15 @@ class CReyes : public CHider, public IDicer {
         // Return Value			:
         // Comments				:	(inline for speed)
         inline void distance2samples(int n, float *dist, float *P) {
-            if (CRenderer::projection == OPTIONS_PROJECTION_PERSPECTIVE) {
+            const openrender::FrameParams &fp = openrender::frameParams();
+            if (fp.projection == OPTIONS_PROJECTION_PERSPECTIVE) {
                 for (; n > 0; n--, P += 3, dist++) {
-                    *dist = CRenderer::dSampledx * CRenderer::imagePlane * dist[0] / P[COMP_Z];
+                    *dist = fp.dSampledx * fp.imagePlane * dist[0] / P[COMP_Z];
                 }
             }
             else {
                 for (; n > 0; n--, P += 3, dist++) {
-                    *dist = CRenderer::dSampledx * dist[0];
+                    *dist = fp.dSampledx * dist[0];
                 }
             }
         }
@@ -399,16 +402,17 @@ class CReyes : public CHider, public IDicer {
         // Return Value			:
         // Comments				:	(inline for speed)
         inline void camera2samples(int n, float *P) {
-            if (CRenderer::projection == OPTIONS_PROJECTION_PERSPECTIVE) {
+            const openrender::FrameParams &fp = openrender::frameParams();
+            if (fp.projection == OPTIONS_PROJECTION_PERSPECTIVE) {
                 for (; n > 0; n--, P += 3) {
-                    P[COMP_X] = (CRenderer::imagePlane * P[COMP_X] / P[COMP_Z] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-                    P[COMP_Y] = (CRenderer::imagePlane * P[COMP_Y] / P[COMP_Z] - CRenderer::pixelTop) * CRenderer::dSampledy;
+                    P[COMP_X] = (fp.imagePlane * P[COMP_X] / P[COMP_Z] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+                    P[COMP_Y] = (fp.imagePlane * P[COMP_Y] / P[COMP_Z] - hiderFrameValue().pixelTop) * fp.dSampledy;
                 }
             }
             else {
                 for (; n > 0; n--, P += 3) {
-                    P[COMP_X] = (P[COMP_X] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-                    P[COMP_Y] = (P[COMP_Y] - CRenderer::pixelTop) * CRenderer::dSampledy;
+                    P[COMP_X] = (P[COMP_X] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+                    P[COMP_Y] = (P[COMP_Y] - hiderFrameValue().pixelTop) * fp.dSampledy;
                 }
             }
         }
@@ -420,13 +424,14 @@ class CReyes : public CHider, public IDicer {
         // Return Value			:
         // Comments				:	(inline for speed)
         inline void camera2samples(float *P) {
-            if (CRenderer::projection == OPTIONS_PROJECTION_PERSPECTIVE) {
-                P[COMP_X] = CRenderer::imagePlane * P[COMP_X] / P[COMP_Z];
-                P[COMP_Y] = CRenderer::imagePlane * P[COMP_Y] / P[COMP_Z];
+            const openrender::FrameParams &fp = openrender::frameParams();
+            if (fp.projection == OPTIONS_PROJECTION_PERSPECTIVE) {
+                P[COMP_X] = fp.imagePlane * P[COMP_X] / P[COMP_Z];
+                P[COMP_Y] = fp.imagePlane * P[COMP_Y] / P[COMP_Z];
             }
 
-            P[COMP_X] = (P[COMP_X] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-            P[COMP_Y] = (P[COMP_Y] - CRenderer::pixelTop) * CRenderer::dSampledy;
+            P[COMP_X] = (P[COMP_X] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+            P[COMP_Y] = (P[COMP_Y] - hiderFrameValue().pixelTop) * fp.dSampledy;
         }
 };
 

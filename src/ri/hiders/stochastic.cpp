@@ -207,7 +207,7 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
             if (pxj >= CRenderer::pixelXsamples) {
                 pxj = 0;
             }
-            pixel->jtStratum = ((pxi * CRenderer::pixelXsamples + pxj) * rasterTimeStrata()) / (CRenderer::pixelXsamples * CRenderer::pixelYsamples);
+            pixel->jtStratum = ((pxi * CRenderer::pixelXsamples + pxj) * rasterTimeStrata(fp)) / (CRenderer::pixelXsamples * CRenderer::pixelYsamples);
 
             // `left`/`top` count from the rendered window; the crop's origin makes them absolute
             // in the full image, so a crop draws the same samples (spec 039, T116)

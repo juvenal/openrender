@@ -651,10 +651,10 @@ for (y = ymin; y <= ymax; y++) {
                         //                    0         1      2   3..5  6..8    9
                         // Rotation matrix pre-computed per-pixel as Mjt_pix above
                         // (hoisted out of the quad loop — same jt for all quads at this pixel).
-                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt_pix, tx_pix, ty_pix, tz_pix)) {
+                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt_pix, tx_pix, ty_pix, tz_pix, fp)) {
                             // A vertex landed at/behind the eye plane at this time
                             continue;
                         }
@@ -937,10 +937,10 @@ for (j = 0; j < vdiv; j++) {
                         const float ty = jt * fp.camera.relTrans[1];
                         const float tz = jt * fp.camera.relTrans[2];
 
-                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt, tx, ty, tz)) {
+                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt, tx, ty, tz, fp)) {
                             // A vertex landed at/behind the eye plane at this time
                             continue;
                         }

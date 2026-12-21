@@ -83,9 +83,9 @@
 # Hiders references above 488 came in on master before #27 and are left for whoever adds them to record.
 
 Geometry            0     0
-Hiders            423    58
+Hiders            224    45
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             423    58
+TOTAL             224    45

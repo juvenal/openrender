@@ -498,3 +498,55 @@ VIOLATION link    src/ri/hiders/raytracer.cpp -> _ZN9CRenderer10numSamplesE (CRe
 - G4 `git diff --name-only HEAD`: `src/ri/hiders/raytracer.cpp`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`; nothing else.
 - G5 this section; staged.
 - clang-format: `raytracer.cpp` was not clean on its starting blob (3 warnings), so it is left unformatted.
+
+## Phase 5: `reyes.h`, `reyes.cpp`, `zbuffer.cpp`, `zbufferQuad.h`, `zbufferPoint.h`
+
+Starting point: the Phase 4 commit `6e3b410b` on PR #414 (CI green); master was not merged.
+
+### T080 to T084: `reyes.h` and `reyes.cpp`
+
+- `reyes.h`: `rasterTimeStrata(const openrender::FrameParams &fp)` (reads `fp.sampling.nx * fp.sampling.ny`) and `rasterCameraMotionTransform(..., const float tz, const openrender::FrameParams &fp)` (`fp` last; `pixelLeft`/`pixelTop` from the value, `dSampledx/y`, `imagePlane`, `invImagePlane` from `fp`). `distance2samples()` and the two `camera2samples()` bind `fp` at entry, outside their vertex loops. The include of `renderer.h` is not touched (it comes through `hider.h`; no allowlist line moved). `reyes.h` now includes `hiderFrameValue.h` and `state/frameParams.h`.
+- `reyes.cpp`: the moved reads are `hiderFrameValue().<name>`; `pixelXsamples`/`pixelYsamples`, `dSampledx/y`, `imagePlane`, `invImagePlane`, `projection` are `fp.<...>` (`fp` was bound already in the constructor, `inFrustum`'s function, and the two per-grid functions; one new binding at the top of `renderingLoop()` for the `computeExtends` macro). Callers of the two changed signatures updated (`rasterTimeStrata(fp)`, `rasterCameraMotionTransform(..., fp)`). The `\` continuation columns of the touched macro lines were kept.
+- **One change beyond a textual substitution, for the maintainer's attention.** `-Werror` (`-Wbitwise-instead-of-logical`) rejects `(Oi[0] < hiderFrameValue().opacityThreshold[0]) | (Oi[1] < ...) | (Oi[2] < ...)` at three places of `reyes.cpp` (`reyes.cpp:1019`, `1179`, `1396`): the same expression over `CRenderer::opacityThreshold` did not warn because clang treats a read of a static as possibly having effects, an inline accessor call as free of them. The compiler's own suggestion is applied: the first operand is cast, `(int)(Oi[0] < hiderFrameValue().opacityThreshold[0]) | (Oi[1] < ...)`. The result and the evaluation of all three comparisons are unchanged (the `|` is kept, no short-circuit); `||` was not used because the `|` was chosen as branch-free. Phase 6 (`stochastic.cpp`) will hit the same warning wherever it has the same `|` form; `raytracer.cpp` (Phase 4) already used `||`.
+- Text check: the `CRenderer::` names left in `reyes.cpp` are `CJob` (3), `dispatchJob`, `commit`, `netClient`, `sendBucketDataChannels`, `sampleOrder`, `numExtraChannels` (9 references) and the word `CRenderer::inFrustrum` in a comment at line 637 (it was there before). No moved name is left in `reyes.cpp`, `reyes.h`, `zbuffer.cpp`, `zbufferQuad.h`, `zbufferPoint.h` (the grep of the 45 names prints nothing).
+
+### T081: the five call sites in the `stochastic` files (the only edits there)
+
+`fp` was in scope at all five (`stochastic.cpp:173`, `stochasticQuad.h:490`, the latter inside `#ifdef STOCHASTIC_MOVING`, which both call sites are in), so nothing stopped.
+- `stochastic.cpp:210`: `rasterTimeStrata()` is now `rasterTimeStrata(fp)`.
+- `stochasticQuad.h:654-657` and `940-943`: each of the eight `rasterCameraMotionTransform(...)` calls gets a trailing `, fp`.
+
+`stochasticPrimitives.h` is unchanged (`git status` does not list it): `precomp` only writes `#include "stochasticQuad.h"` into it. `-L '^precomp$'` (`Precomp_OutputUnchanged`, `Precomp_NoHiderCore`) 2 of 2 passed. The T096 STOP is therefore not triggered.
+
+### T085: `zbuffer.cpp`, `zbufferQuad.h`, `zbufferPoint.h`
+
+`fp` bound in the constructor, `rasterBegin()`, `rasterDrawPrimitives()` (once per grid, before the includes) and `rasterEnd()`; `zbufferQuad.h` (the `degenerateEdgeSq` of its one per-grid use and the `clipMin` of the macro) and `zbufferPoint.h` (`clipMin`) read the value or the including function's `fp`, no new binding inside a loop. The only `CRenderer::` left in these files is `pixelFilterKernel` (`zbuffer.cpp:276`).
+
+### T086: the allowlist and the baseline
+
+- 40 DB-011 link lines deleted (32 of `reyes.cpp`: every one except `dispatchJob`, `commit`, `sampleOrder`, `numExtraChannels`, `netClient`, `sendBucketDataChannels`; 8 of `zbuffer.cpp`: `bucketWidth`, `bucketHeight`, `pixelXsamples`, `pixelYsamples`, `xSampleOffset`, `ySampleOffset`, `clipMin`, `clipMax`); the block header is `(71)`; `reyes.h`'s include line stays. `-L '^architecture$'` 51 of 51, `RESULT PASS violations=0 stale=0`.
+- archcheck: `METRIC Hiders refs 224 (baseline 423) distinct 45 (baseline 58)`, TOTAL the same; the baseline rows are **224 / 45**.
+
+### T087: oracle and labels (macOS, cpujob, `-j4`; the oracle `-j` is its own `--jobs 2`)
+
+- `oracle.py --build build --check base --case t1 --filter non-raytrace --skip-slow --jobs 2`: `checked 845 renders (845 scenes, case t1) against base: 0 differing` (3138 s). (The task text says `--check p5`; the record is `base`.)
+- Labels: `^hider_frame$` 3 of 3; `^cellshading$` 139 of 139; `^hiders$` 3 of 3; `^shading_interpolation$` 15 of 15; `^dof_shading_rate$` 6 of 6; `-R '^CellShade_ReyesByteIdentical$'` 1 of 1 (15 s); `^precomp$` 2 of 2; `^architecture$` 51 of 51.
+
+### T088: mutation
+
+`zbuffer.cpp` has no `xBuckets` read, so the `zbuffer.cpp` mutation uses `clipMax` (`cNode->zmax = CRenderer::clipMax;`, line 154); the `reyes.cpp` one is the task's `xBuckets` (`buckets[cy] = new CBucket *[CRenderer::xBuckets];`, line 164). After the rebuild, `-L architecture`:
+
+```
+VIOLATION link    src/ri/hiders/reyes.cpp -> _ZN9CRenderer8xBucketsE (CRenderer::xBuckets)  [Hiders -> Core] ...
+VIOLATION link    src/ri/hiders/zbuffer.cpp -> _ZN9CRenderer7clipMaxE (CRenderer::clipMax)  [Hiders -> Core] ...
+98% tests passed, 1 tests failed out of 51   (5034 - Architecture_DomainBoundaries (Failed))
+```
+
+Both lines were restored from saved copies; the tree rebuilt (exit 0); `-L '^architecture$|^hider_frame$|^precomp$|^hiders$'` is 58 of 58; `grep -rn MUTATION src` prints nothing.
+
+### T089: the gate
+
+- G1 the build exits 0. G2 the labels above. G3 allowlist 71, Hiders 224 / 45, no stale line, no new edge.
+- G4 `git diff --name-only HEAD`: `src/ri/hiders/{reyes.h,reyes.cpp,zbuffer.cpp,zbufferQuad.h,zbufferPoint.h,stochastic.cpp,stochasticQuad.h}`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`. `stochastic.cpp` and `stochasticQuad.h` carry the five call-site edits above and nothing else.
+- G5 this section; staged.
+- clang-format: `zbufferPoint.h` was clean and still is; `reyes.cpp`, `reyes.h`, `zbuffer.cpp`, `zbufferQuad.h`, `stochastic.cpp` and `stochasticQuad.h` were not clean on their starting blobs, so left unformatted.

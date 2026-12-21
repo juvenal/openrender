@@ -37,7 +37,7 @@ const bool constantShading = (flags & RASTER_CONSTANT_SHADING) != 0;
 // Squared sample-space distance threshold for a sub-pixel top edge.
 // Scales with PixelSamples so the "shorter than 1 pixel" test stays correct
 // regardless of the super-sampling rate.
-const float degenerateEdgeSq = (float)(CRenderer::pixelXsamples * CRenderer::pixelXsamples + CRenderer::pixelYsamples * CRenderer::pixelYsamples);
+const float degenerateEdgeSq = (float)(fp.sampling.nx * fp.sampling.nx + fp.sampling.ny * fp.sampling.ny);
 
 // Iterate over every quad
 for (j = 0; j < vdiv; j++) {
@@ -95,7 +95,7 @@ for (j = 0; j < vdiv; j++) {
 #define recordPixel()                                                                                                                         \
     float *sample = &fb[y][x * SAMPLES_PER_PIXEL];                                                                                            \
     if (z < sample[0] || (z == sample[0] && tieKeyLess(RASTER_TIE_KEY(vertices), loadTieKey(sample + 4))) || (flags & RASTER_SHADE_HIDDEN)) { \
-        if (z > CRenderer::clipMin) {                                                                                                         \
+        if (z > hiderFrameValue().clipMin) {                                                                                                  \
             if (flags & RASTER_UNSHADED) {                                                                                                    \
                 shadeGrid(grid, FALSE);                                                                                                       \
                 rasterDrawPrimitives(grid);                                                                                                   \
