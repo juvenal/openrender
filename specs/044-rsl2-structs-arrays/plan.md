@@ -239,7 +239,7 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | FR-016 | the matrix above | parity within the existing thresholds |
 | FR-017 | `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` | green in every phase |
 | FR-018 | `LibShader_Rsl2Passes`: a member and an element as first argument of `fresnel`, `debug`, `printf`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`, and as output of `surface`, `displacement`, `lightsource`, `textureinfo` | the value written is the value read, both formats |
-| FR-019, FR-020 | `LibShader_FormatVersions`, `Rsl2_Stamp` | layer-1 object 2.1.0 and 2.3.0 with "2.0"; `-std=rsl2` on the 138 (no whole-array assignment or comparison in any) gives equal bytes; an RSL 1 source with `a == b` on arrays is stamped; a 2.0 reader refuses |
+| FR-019, FR-020 | `Rsl2_FormatVersions` (apart from the existing `LibShader_Format_*`, which keep covering the older and newer minors; `LibShader_Format_rslo_current_loads` is edited for the new minor, maintainer STOP), `Rsl2_Stamp` | layer-1 object 2.1.0 and 2.3.0 with "2.0"; `-std=rsl2` on the 138 (no whole-array assignment or comparison in any) gives equal bytes; an RSL 1 source with `a == b` on arrays is stamped; a 2.0 reader refuses |
 | FR-020 | `test_api` (capabilities with the old and the new size) | `rsl2Layers` is 1 |
 | FR-022 | `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Compiler_MetadataEqualsReader` | unchanged; two new shaders equal |
 | FR-024 | `-L architecture` | no new line |

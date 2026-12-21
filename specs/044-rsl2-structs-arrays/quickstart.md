@@ -16,7 +16,7 @@ How to show that the feature works once it is built. Contracts: [language](contr
     -R 'Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped'
 ```
 
-Expected: all pass, with no reference edited.
+Expected: all pass. The one reference that moves is the help text of `oshader` (`src/libshader/tests/reference/macos/oshader_help.txt`, the `-std=` line, FR-020; the re-capture waits for the maintainer at T062); no byte of any of the 138 shaders and no other reference is edited.
 
 ## 2. One shader by hand
 
@@ -50,7 +50,7 @@ Write `varying lamp a[2];`: one error, a struct variable has no storage of its o
 
 ```bash
 ~/.claude/bin/cpujob 044-rsl2  ctest --test-dir build -L '^rsl2$' -j4 --output-on-failure
-~/.claude/bin/cpujob 044-comp  ctest --test-dir build -L 'rslcompile|libshader|rslshade' -j4 --output-on-failure
+~/.claude/bin/cpujob 044-comp  ctest --test-dir build -L '^(rslcompile|libshader|rslshade)$' -j4 --output-on-failure
 ~/.claude/bin/cpujob 044-arch  ctest --test-dir build -L architecture -j4 --output-on-failure
 ```
 

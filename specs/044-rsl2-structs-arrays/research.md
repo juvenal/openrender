@@ -262,8 +262,8 @@ varying region; the bodies of `illuminance`, `illuminate`, `solar` and `gather`.
 changes the length of a resizable array, are refused there.
 
 It agrees with uniform lifting in the safe direction: lifting turns only varying variables into uniform ones, so a condition declared uniform
-is uniform in both backends, and one that only lifting finds uniform is refused in both. Uniform lifting runs for `.slo` alone, so it must not
-decide a diagnostic. The consequence an author sees: a loop counter must be declared `uniform`, because an unqualified local is varying
+is uniform in both backends, and one that only lifting finds uniform is refused in both. Uniform lifting runs in the shared pass pipeline for both formats and only the `.slo` emitter reads the lifted types, so the front end's
+check must not read its result and must not decide a diagnostic from it. The consequence an author sees: a loop counter must be declared `uniform`, because an unqualified local is varying
 (RISpec 3.2 section 11.7). The message says so.
 
 **M3 (accepted)**: an array *declared inside* the varying region may be resized there. It is safe (only the active points can see it)
