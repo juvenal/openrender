@@ -51,7 +51,7 @@ process-wide parser state added (FR-027); no threshold widened, no test disabled
 
 **Scale/Scope**: about 25 production files: compiler 12, engine 10, formats and shade 3. About 45 probe and malformed shaders, 10 test programs.
 
-**Must be on master first**: the fix of GitHub #403 (an argument in the result slot is not seen as read), which pull request #424 carries, before implement starts. PR #404
+**Must be on master first**: the fix of GitHub #403 (an argument in the result slot is not seen as read), which pull request #424 carried (merged on master, 2026-12-21; #403 is closed), is in the master the branch merges before implement starts. PR #404
 (#157) is merged (#157 is closed; it changed two `.slo` hashes): the byte baseline is recorded after the branch merges the master it starts from.
 
 ## Constitution Check
@@ -272,7 +272,7 @@ definition.
 | Struct syntax differs from Pixar's | Settled: Pixar's "Structs in RSL" was read and S1 to S13 follow it (F5); the note has no grammar, so section 2 of the language contract is openRender's |
 | Default initialisation costs moves in every struct shader | One move per leaf at the declaration; DCE removes the moves of a member that is written before it is read. Timed with the inlining case in phase 7 |
 | Code size of large structs in functions inlined often | Timed in phase 7; a warning above a leaf count if it shows |
-| #403 (pull request #424) not merged when implement starts | Phase 1 waits for it |
+| The branch has not merged the master that holds #403's change (pull request #424, merged) when implement starts | Phase 1 waits for it |
 | `push` refused inside `illuminance` and `gather` makes sample-collecting shaders impossible | M3 eases one case; the general case belongs to 045 and 047, to be recorded there |
 
 ## Questions for the Maintainer

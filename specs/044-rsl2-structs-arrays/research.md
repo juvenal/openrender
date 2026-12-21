@@ -370,7 +370,7 @@ once and the parity test runs in the same phase.
 - DCE keeps every opcode that is not in its pure list; the new opcodes stay out of that list, and out of CSE's, LICM's and uniform lifting's.
   Nothing is merged, hoisted or lifted, which is the safe answer; a faster one is not needed in layer 1.
 - `collectLive` must count as read the array operand of `push`, `resize` and `reserve`, which is the result slot: the mistake of GitHub #403.
-  044's implement stage starts after #403 is merged and uses its mechanism.
+  044's implement stage starts after the branch has merged the master that holds #403's change (pull request #424, merged 2026-12-21) and uses its mechanism.
 
 ### R19. Shader parameter defaults
 
@@ -429,6 +429,6 @@ functions, the six array builtins included.
 ## Overlap with other work
 
 - PR #404 (GitHub #157) changes `glass.slo` and `shinyplastic.slo`; the branch merges master before phase 1 records its byte baseline.
-- #403 (pull request #424) edits `passDCE.cpp` and `irOutputs.cpp`; it must be on master before implement starts.
+- #403 (pull request #424, merged) edited `passDCE.cpp` and `irOutputs.cpp`; the branch merges that master before implement starts.
 - Spec 067 reads `OrRslcCapabilities` and `languageVersion`; both changes are additions it already allows.
 - Spec 063 shares only documents and test lists.
