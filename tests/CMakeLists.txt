@@ -135,6 +135,7 @@ option(OPENRENDER_054_RED_TESTS "Spec 054: configure the cellshading tests that 
 add_subdirectory(cellshading)           # spec 054: ShadingRate in every hider (label cellshading)
 add_subdirectory(shadow)                # spec 060: one traced shadow() for every shader type (labels shadow276, shadow060)
 add_subdirectory(fresnel)               # GitHub #157: fresnel() under the JIT (label fresnel157)
+add_subdirectory(void_args)             # GitHub #403: oshader passes and the arguments of the void builtins (label voidargs403)
 add_subdirectory(raytrace_points_curves) # GitHub #195: the raytrace hider intersects Points and Curves (label points_curves)
 add_subdirectory(precomp)               # spec 038: the precomputation tool (Precomp_OutputUnchanged, Precomp_NoHiderCore)
 add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)

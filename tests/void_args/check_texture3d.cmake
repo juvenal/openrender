@@ -1,0 +1,16 @@
+# GitHub #403: compile void_texture3d.sl to .rslo and check that the 0 given to z after texture3d() is not copied from v,
+# the channel variable the call writes (the code held `moveff z v`).
+set(ENV{SHADERS_INCLUDE} "${INCDIR}")
+execute_process(COMMAND "${OSHADER}" -o "${OUT}" "${SRC}" RESULT_VARIABLE _r OUTPUT_VARIABLE _o ERROR_VARIABLE _e)
+if(NOT _r EQUAL 0)
+    message(FATAL_ERROR "oshader failed (${_r}): ${_o}${_e}")
+endif()
+file(READ "${OUT}" _code)
+string(FIND "${_code}" "texture3d" _t)
+if(_t EQUAL -1)
+    message(FATAL_ERROR "no texture3d instruction in the compiled code:\n${_code}")
+endif()
+string(SUBSTRING "${_code}" ${_t} -1 _after)
+if(_after MATCHES "move[a-z]+[ \t]+z[ \t]")
+    message(FATAL_ERROR "z is copied from another variable after texture3d(), which wrote it:\n${_code}")
+endif()
