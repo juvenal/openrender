@@ -110,8 +110,8 @@ name are a member access. Everywhere else `.` is the dot product.
 compile time when `a` is fixed and at run time when it is resizable. This is an extension of RISpec 3.2 section 11.6, which forbids it.
 
 `a == b` and `a != b` compare whole arrays, as the 3.3 draft allows (section 11). Element types are equal. Arrays of different lengths compare
-not equal; arrays of equal length are equal when every element is. At the RSL 1 level a whole-array comparison keeps today's bytes and the compiler warns, as for `b = a` (M1, #405). A comparison that involves a
-resizable array runs as one instruction (`racmp`, [runtime-ops.md](runtime-ops.md)).
+not equal; arrays of equal length are equal when every element is. At the RSL 1 level a whole-array comparison keeps today's bytes and the compiler warns, as for `b = a` (M1, #405). At the RSL 2.0 level every whole-array
+comparison runs as one instruction: `acmp` for two fixed arrays, `racmp` when either is resizable, one body for both ([runtime-ops.md](runtime-ops.md)).
 
 A whole array is not accepted by any other operator, by `?:`, or as an argument of a builtin other than the six above and, for fixed arrays,
 the builtins that take arrays today.

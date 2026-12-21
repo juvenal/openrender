@@ -171,8 +171,8 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 | 1 | Baseline and measurements | Merge master (#403, #404). Byte baseline, oracle copy, R16's eight measurements, D-a and D-b fixed with red tests, `TArgument` widened (R6) | as today |
 | 2 | Front-end foundations | Level and layer-1 flag, struct types, aggregate symbols, region counter; white-box tests through `libRSLCompile_internal` | as today |
 | 3 | Formats, stamp, detection, API 1.1.0 | Minor steps, `#!language`, the metadata node, both `.rslo` parsers, `libRSLShade`'s check, detection that continues, the new refusal texts; the new API field exists and reads 0. Loaders tested with hand-written 2.1 and 2.3 objects | as today; new wording |
-| 4 | Fixed arrays at the RSL 2.0 level, `.rslo` | `arrayOps` with the stateless opcodes (`chk*`, `acopy`), run-time errors, whole-array assignment, `arraylength` and `capacity` of a fixed array; the JIT refuses these opcodes with a record | `-std=rsl2` on RSL 1 source |
-| 5 | The same, `.slo` | JIT dispatch, parity | the same, both formats |
+| 4 | Fixed arrays at the RSL 2.0 level, `.rslo` | `arrayOps` with the stateless opcodes (`chk*`, `acopy`, the comparison `acmp`), run-time errors, whole-array assignment and comparison, `arraylength` and `capacity` of a fixed array; the JIT refuses these opcodes with a record | `-std=rsl2` on RSL 1 source |
+| 5 | The same, `.slo` | JIT dispatch (`acmp` included), parity | the same, both formats |
 | 6 | Structs, both formats | Definition, locals, nested members, member access, assignment, fixed-array members, `extern`; `struct.sl` and `include-struct.sl` flip | structs |
 | 7 | Structs in functions, both formats | Formals, `output`, returns, copy-back for members and elements, the void and message builtins of FR-018 | and in functions |
 | 8 | Arrays of structs, both formats | Element and member access at any depth, the combined index, element copies, as actuals | and arrays of structs |
