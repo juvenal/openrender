@@ -3,6 +3,19 @@
   "title": "one object of sloinfo --json 1.0.0",
   "type": "object",
   "required": ["type", "schema", "file", "status"],
+  "oneOf": [
+    {
+      "required": ["format", "typeName", "name", "parameters"],
+      "properties": {"status": {"const": "found"}, "format": {"const": "rslo"}}
+    },
+    {
+      "required": ["format", "typeName", "name", "parameters", "hasJitEntry"],
+      "properties": {"status": {"const": "found"}, "format": {"const": "slo"}}
+    },
+    {
+      "properties": {"status": {"enum": ["notFound", "noMetadata", "unsupported"]}}
+    }
+  ],
   "properties": {
     "type": {"const": "shader"},
     "schema": {"type": "string"},

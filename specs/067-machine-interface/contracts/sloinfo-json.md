@@ -1,8 +1,12 @@
 # Contract: `sloinfo --json` (schema 1.0.0)
 
-`sloinfo --json <file>` prints one JSON object on stdout. Several files, or no file argument (the shaders of the current directory), print one array. Each object comes from `describeShaderFile` alone. Schema: [schema/sloinfo.schema.json](schema/sloinfo.schema.json).
+`sloinfo --json <file>` prints one JSON object on stdout. Several files print one array, in the order given. Each object comes from `describeShaderFile` alone. Schema: [schema/sloinfo.schema.json](schema/sloinfo.schema.json).
 
 The exit status is 0 when every file has status `found`, else 1. Without `--json` nothing changes. Nothing is printed on stderr for a file whose object says why it failed.
+
+With no file argument, `sloinfo --json` prints an empty array on stdout and the usage text on stderr, and exits 1. That is the status `sloinfo` has today with no argument, in any directory: it prints its usage and lists nothing (`src/sloinfo/sloinfo.cpp:203-210`). **Open, O3** in the spec: `man/sloinfo.1` describes a listing of the directory that the program does not have.
+
+No signal handler is installed (D3).
 
 | Field | Type | Present |
 |---|---|---|
@@ -10,11 +14,11 @@ The exit status is 0 when every file has status `found`, else 1. Without `--json
 | `schema` | string `"1.0.0"` | always |
 | `file` | string, as given | always |
 | `status` | `found`, `notFound`, `noMetadata`, `unsupported` | always |
-| `format` | `"rslo"` or `"slo"` | when the reader gives it |
+| `format` | `"rslo"` or `"slo"` | `found`; else when the reader gives it |
 | `typeName`, `name` | string | `found` |
 | `formatVersion`, `languageVersion` | string | when the file records them |
 | `usedParameters` | integer | when the format records it |
-| `hasJitEntry` | boolean | `.slo` |
+| `hasJitEntry` | boolean | `found` and `.slo` |
 | `parameters` | array | `found`; in the order of the file |
 
 | Parameter field | Type | Present |
@@ -29,6 +33,7 @@ The exit status is 0 when every file has status `found`, else 1. Without `--json
 | `defaultStrings` | array of string | `.rslo`, strings |
 | `defaultText` | string | `.slo`: the stored text |
 
+- The schema enforces the "present" column for a `found` object: its `oneOf` requires `format`, `typeName`, `name` and `parameters`, and `hasJitEntry` when the format is `slo` **(D14)**. An object with another status needs none of them.
 - Names are the members of `ShaderMetadata` and `ShaderParameterMetadata`. The enumerator's number is internal and is not published. The `type` of the object itself is its kind (`"shader"`), as in every object of this interface; the shader's type is `typeName`.
 - A `float` is written so that it reads back to the same `float`. A value that is not finite is the string `"Infinity"`, `"-Infinity"` or `"NaN"`.
 - `locals` is unused by the API and is not published.

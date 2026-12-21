@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 
-Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). Nothing was built or run. What only a run can settle is in R20, as the first implement tasks. Entries marked **(M*n*)** rest on an item of plan.md that the maintainer answered on 2026-12-20, accepting each recommendation.
+Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). Nothing was built or run. Line numbers of `src/ri/parse/rib.y` are those of `origin/master` `bf193bb5`, checked on 2026-12-21 (the fix of GitHub #373 moved them by one); the other files cited here are the same on both. What only a run can settle is in R20, as the first implement tasks. Entries marked **(D*n*)** or **(O*n*)** apply the decisions of 2026-12-21, or name a question that is still open (both in spec.md). Entries marked **(M*n*)** rest on an item of plan.md that the maintainer answered on 2026-12-20, accepting each recommendation.
 
 ## R1. One JSON appender in libRIBCommon; `oshader` keeps its own
 
@@ -16,7 +16,7 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 ## R2. The diagnostic hook is an observer called where the handler is called
 
 - **Decision**: the Scene Interface owns `IDiagnosticObserver` and a slot that is null by default. `CRendererContext::RiError` calls it just before `errorHandler(code, severity, tmp)`. Before a context exists, `orender` installs its own `CDiagnosticSink`, which reports to the same observer and then calls `diagnosticsPrintDefault`. It is installed only with `--events`.
-- **Evidence**: every report goes `error()` → `dispatch` (`src/common/diagnostics.cpp:110`) → `CRiDiagnosticSink::report` (`src/ri/parse/error.cpp:184`) → `renderMan->RiError` → the handler (`src/ri/render/rendererContext.cpp:7349`). A sink placed in front is not enough: `riDiagnosticsAttach` (`error.cpp:203`) replaces the installed sink and does not forward to it, and the final text is only known inside `RiError`. The handler itself cannot be the hook: the scene can replace it (`ErrorHandler`, `rib.y:3140`), and `-q` does (`orender.cpp:887`).
+- **Evidence**: every report goes `error()` → `dispatch` (`src/common/diagnostics.cpp:110`) → `CRiDiagnosticSink::report` (`src/ri/parse/error.cpp:184`) → `renderMan->RiError` → the handler (`src/ri/render/rendererContext.cpp:7349`). A sink placed in front is not enough: `riDiagnosticsAttach` (`error.cpp:203`) replaces the installed sink and does not forward to it, and the final text is only known inside `RiError`. The handler itself cannot be the hook: the scene can replace it (`ErrorHandler`, `rib.y:3141`), and `-q` does (`orender.cpp:887`).
 - **Consequence**: the handler, `RiLastError` and the text on stderr are untouched (FR-009), and `-q` does not silence events (Q4).
 - **`RIE_LOG` is not reported**: `RiError` appends those messages to the `filelog` option's file and never calls the handler. An event means "what the handler receives", so there is none.
 - **Progress and statistics text is not repeated**: reports with `RIE_PROGRESS` and `RIE_STATS` are the text form of the `progress` and `stats` events.
@@ -28,13 +28,16 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 - **Evidence**: the parser already keeps both (`ribFile`, `ribCommandLineno`, `src/ri/parse/rib.y:134-136`, set at the start of every statement), and `RiError` already reads them to build the text `"scene.rib (12): "` (`rendererContext.cpp:7326`). The cost is passing two existing values to the observer. `CDiagnosticSink::report`, `error()` and the parser keep their signatures.
 - **What the numbers mean** (in the contract): the line where the current statement starts. During a render that is the `WorldEnd` line, because rendering happens inside that statement. After a nested archive ends, the line can stay at the archive's last statement until the next statement starts, because `ribParse` does not restore `ribCommandLineno`. The event always equals the text's prefix.
 - `message` is the exact text the handler receives, prefix and newline included (SC-004). It is never parsed.
-- **Spec correction**: the spec's starting point says a diagnostic carries no file and no line. That is true of `CDiagnosticSink`; the handler's text has both.
+- An `RIE_INFO` message has no prefix (`rendererContext.cpp:7325`), but its event has `file` and `line` while a RIB is being read. The event equals the prefix where there is one.
+- The spec's starting point said that a diagnostic carries no file and no line. That is true of `CDiagnosticSink` only; the spec is corrected (2026-12-21).
 
 ## R4. Severe errors: an `atexit` function writes `session_end`
 
 - **Decision**: every `exit` in `orender.cpp` goes through one helper, `orenderExit(status)`, which records the status. An `atexit` function writes `session_end` with the recorded status if none was written yet; the recorded status starts as 255, the number of the two exits that are not `orender`'s own. So `-h` gives 0, a usage error gives 1 and a severe error gives 255.
-- **When the stream opens**: when the options loop reads `--events`. Errors found before that are text only, as the spec's "when the option is already known" says. `session` is written with the first event, or at the end of the loop, so it knows `-t:N`.
-- **Argument errors as events**: they never reach an error handler, so this spec gives them a code: a missing or bad value and an unknown option `RIE_BADTOKEN`, options that exclude each other `RIE_CONSISTENCY`, a RIB file that does not exist `RIE_NOFILE`, subprocesses that do not start `RIE_SYSTEM`. The severity is `RIE_ERROR`, except for an unknown option and the "turning off threads" notice, which do not change the status and are `RIE_WARNING`.
+- **When the stream opens**: when the options loop reads `--events`. Errors found before that are text only. `session` is written once, after the loop and after the check that can drop `-t:N` (`orender.cpp:774-777`), so its thread count is the one in effect. Until then every diagnostic is held in order in the stream object **(D9)**.
+- **A process that ends before that** (a usage error, `-h`, `-v`, `-sizereport`): the function at exit writes `session`, the held diagnostics and `session_end`. The errors after the loop (`:768`, `:802`, `:816`, `:835`, `:847`) know all options. The exits **inside** the loop (`:630-713`) do not: a later `-t:N` is never seen, so no thread count is right there. What `threads` says then is **O1**; nothing is invented here.
+- **`--events` twice (D4)**: the first one keeps the stream; the second is a usage error, status 1, and is itself an event.
+- **Argument errors as events**: they never reach an error handler, so this spec gives them a code: a missing or bad value and an unknown option `RIE_BADTOKEN`, options that exclude each other `RIE_CONSISTENCY`, too many processes for `-P` `RIE_LIMIT`, a RIB file that does not exist `RIE_NOFILE`, subprocesses that do not start `RIE_SYSTEM`. The severity is `RIE_ERROR`, except for an unknown option (`:744`), the lowered process count (`:725`) and the "turning off threads" notice (`:775`), which do not change the status and are `RIE_WARNING`. The full table is in events.md **(D7)**; it covers every message between `orender.cpp:660` and `:850`.
 - **A signal and then a severe error** while the render closes down: the status must still be 128 + n (Q15), but `exit(-1)` has already chosen 255. The `atexit` function then writes `session_end` with the signal's status, flushes the standard streams and calls `_exit(128 + n)`. This is the only case where it ends the process itself.
 - **Evidence**: the process ends in two places, both with `exit(-1)`: `diagnosticsPrintDefault` for a severe report (`src/common/diagnostics.cpp:87`, reached from `RiErrorPrint`, `src/ri/parse/ri.cpp:2165`), and `RiErrorAbort` for an error or a severe one (`ri.cpp:2182`). `RiErrorIgnore` does not end the process, so with `-q` the render goes on after a severe error, as today. `orender` already uses `atexit` (`orender.cpp:621`).
 - **Order**: functions run in reverse order of registration, so registering after `exitFunction` writes the event before a server closes its sockets.
@@ -47,10 +50,11 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 ## R5. The writer: one mutex, one whole line
 
 - **Decision**: an event is formatted outside the lock, except `progress`, then written with one `write` loop under one mutex. The stream's descriptor is a private duplicate with close-on-exec, so helper processes do not inherit it.
-- **Destinations**: `-` duplicates stderr; `fd:N` checks `N` with `fcntl(F_GETFD)` and duplicates it; anything else is a path opened with create and truncate. `-` after `--events` is always this value, never the "read the scene from standard input" argument (`orender.cpp:814`).
+- **Destinations**: `-` duplicates stderr; `fd:N` checks `N` with `fcntl(F_GETFD)` and duplicates it; anything else is a path opened with `O_CREAT | O_TRUNC` and mode 0666, so the umask gives a new file its permissions and an existing one keeps its own **(D10)**. `-` after `--events` is always this value, never the "read the scene from standard input" argument (`orender.cpp:814`).
 - **stderr**: the writer also takes `flockfile(stderr)`, because the diagnostic text uses `fprintf(stderr, ...)`. Lines are then whole. Text from other processes or text without a newline can still precede an event on the same line, so a program should use `fd:N` or a path; the contract says so.
 - **`SIGPIPE`**: ignoring it for the whole process would change what helper processes inherit. The writer blocks it in the calling thread, writes, and on `EPIPE` takes the pending signal with `sigpending` and `sigwait` (macOS has no `sigtimedwait`) unless one was already pending.
 - **The statistics signal**: `SIGHUP` and `SIGINFO` run `printStats` inside the handler (`stats.cpp:37`), which reports through the same path. If that happened while the thread held the writer's mutex, the thread would wait for itself. Two rules prevent it: reports with `RIE_STATS` and `RIE_PROGRESS` are dropped before the lock is asked for, and `SIGHUP` and `SIGINFO` are blocked in the thread while it holds the mutex.
+- **No limits (D11)**: a message and a number are written in full and no report is merged with another. Known cost: an error reported for every shading point gives one line each, as the text does. The documents warn about integers above 2^53.
 - **Failure**: the first failed open or write prints one line on stderr, and the writer drops every later event. A destination that cannot be opened **at start** is the same case: the render runs (Q9). FR-019's "unknown destination" is a malformed one: `fd:` without a number, or an empty string.
 - **Flow control**: a reader that does not read fills the pipe and the render waits, as with any pipe. The contract tells readers to drain the stream.
 
@@ -77,13 +81,16 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 | photon | `dispatchPhoton` (`:150`) never reads the flags | the same check before each bundle of 1000 photons |
 | deep shadow | a reyes frame: stops as reyes does; its index is uninitialised for tiles not reached (`rendererDisplay.cpp:801`) | initialise the index to zero |
 | `-P:N` and `-s` parent | `serverThread` (`:277`) never reads the flags | treat the request as "no bucket left": the existing `NET_FINISH_FRAME` exchange ends the frame cleanly |
-| between frames, reading a RIB | nothing stops | the parser ends at the next statement (`ribCommands`, `rib.y:964`), in nested archives too |
+| between frames, reading a RIB | nothing stops | the parser ends at the next statement (`ribCommands`, `rib.y:962-965`), in nested archives too |
+| start-up: subprocesses, `RiBegin` with its server connections and `.orenderrc` | nothing stops | nothing is stopped: `orender` asks once `RiBegin` has returned, and starts no frame (D3). The parser's check is armed at that point, so reading `.orenderrc` inside `RiBegin` (`ri.cpp:466-497`) is not cut |
 | a frame about to render | nothing stops | `renderFrame()` (`renderer.cpp:1147`) returns at once, as it does for a refused frame |
 | waiting for standard input | blocks | R15 |
 
 - **What still finishes first**: the buckets or bundles in progress, one RIB statement, and the work of `endFrame()`.
+- **Which runs install the handlers (D3)**: a render only, after the options are read and before start-up. `--capabilities`, `-h`, `-v`, `-k` and `sloinfo` never install them. `-k` is this document's reading of "for a render only": it reads no RIB (`orender.cpp:902`).
 - **No reply to the signal in a library host**: only `orender` installs handlers, so a program that links the renderer sees no change.
 - **When a frame is "cancelled"**: decided once, when its render threads are joined: the request is set and the frame did not finish its work (buckets or photons left, or the world block was cut). A frame that had just finished stays `complete`, and its files are kept.
+- **A signal after the last frame (D2)**: the status rule reads the flag once, at the moment `orender` knows that no frame is left, and ignores it afterwards. That moment is **O2**: `orender` learns it only when every scene file has been read to its end (the loop at `orender.cpp:902-914`), because `WorldEnd` is not the last text of a scene. A later spec does not depend on the choice; only the place of one read moves.
 
 ## R8. The progress counter
 
@@ -93,7 +100,8 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 
 ## R9. Ten per second, and the final event, with no timer
 
-- **Decision**: the rule runs inside the writer's mutex when a bucket is committed. An event is dropped when its count is not above the last one sent for the frame; otherwise it is sent when at least 100 ms have passed on the steady clock since the last `progress`, or when the count equals the total.
+- **Decision**: the rule runs inside the writer's mutex when a bucket is committed. An event is dropped when its count is not above the last one sent for the frame; otherwise it is sent when at least 100 ms have passed on the steady clock since the last `progress` of the process, whichever frame it belonged to, or when the count equals the total **(D6)**. So the last count is per frame and the last time is per process.
+- A frame that does not complete has no commit that reaches the total, so its last fraction can be below 1 **(D5)**.
 - **Why this is enough**: progress changes only at a commit, so there is nothing to report between two. The commit that reaches the total always runs the rule and is exempt from the limit, so the final event is always sent. The mutex makes the sequence monotonic even when threads arrive out of order.
 - The clock is a parameter of the class, so the limit has a unit test with a fake clock; the end-to-end tests never assert a rate.
 
@@ -112,6 +120,8 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 - **Not every `.dsply` is a display**: shadeop and procedural modules have the same extension. A file is reported when it exports `orDisplayAbiVersion`, or `displayStart` (an old driver with no version symbol); others are left out.
 - **No message**: the check uses the quiet overload of `checkPluginVersion` (`common/pluginAbi.h:79`), which prints nothing and keeps nothing.
 - The first file of a name wins, as `locateFileEx` would find it.
+- **What a module prints (D12)**: an initialiser that prints on stdout would break the JSON. `orender` therefore puts a small scope around `collectCapabilities()`: it flushes `stdout`, points descriptor 1 at stderr with `dup2`, and restores it after flushing again. The report is printed after the scope, so the text form gains the same protection. The query itself stays free of I/O on the standard streams.
+- **A directory that cannot be read (D13)**: `osEnumerate` uses `glob` and says nothing for a directory it cannot read (`src/common/os.cpp:335-347`), so the query needs a check of its own. It lists such directories in the value it returns, outside the published fields, and `orender` prints one message for each on stderr. A directory that does not exist is **O4**.
 
 ## R12. Q for FR-016: where the report's facts come from
 
@@ -123,26 +133,29 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 | JIT, LLVM version | `OPENRENDER_HAVE_LLVM`, `OPENRENDER_LLVM_VERSION_*` |
 | OpenImageIO | `HAVE_OIIO` and `orimageio::oiioVersion()` (`orImageIO.h:160`). The constitution lets the renderer core use the Image I/O library (Principle VIII, "Utility libraries"), and `ribRender` links it already; `OpenImageIO` stays in that library alone |
 | OpenEXR | `HAVE_OPENEXR` and the library's version macro |
-| shader formats | `shaderBackendEntries()`; an entry with no backend is not available |
+| shader formats | `shaderBackendEntries()`, in the order of `ShadingSystem` when nothing states a preference: `OPENRENDER_DEFAULT_FORMAT` first (`rslo`, `config-cmake.h.in:38`; `shadingSystem.cpp:43-45`), then the others by priority (`shadingSystem.cpp:33-36`, `:71-80`; `rslo` 0, `slo` 10). The table itself is in registration order, so the query sorts. An entry with no backend is not available and is left out (a build without the JIT registers `slo` that way, `sloBackend.cpp:252`): `["rslo","slo"]` with the JIT, `["rslo"]` without |
 | hiders, integrators | `hiderRegistry()`, `integratorRegistry()`: `size()` and `at(i)` (`common/kindRegistry.h:112-113`) |
 | Bxdfs | `bxdfRegistry.h` offers only `registerBxdf` and `findBxdf`, so it gains `registeredBxdfs()`, the tables in registration order |
 | search paths | a `COptions` object: its constructor only sets members and expands the environment (`options.cpp:323-470`), and needs no session |
 | interface versions | the macros of `dsply.h`, `shadeop.h`, `dlo.h`, `implicit.h`, `closureAbi.h`, `bxdfAbi.h`, and `kRendererServicesVersion`; also hider, integrator and light, at no cost |
 
 - `stats.numOptions` is counted in the constructor and the destructor, so the object leaves no trace.
-- **`.orenderrc` (M4)**: `RiBegin` parses `$ORENDERHOME/.orenderrc` (`ri.cpp:466-492`), which may hold `Option "searchpath"`. Answered (M4, 2026-12-20): the report shows the defaults and names the file when it exists.
+- **`.orenderrc` (M4)**: `RiBegin` parses `$ORENDERHOME/.orenderrc` (`ri.cpp:466-492`), which may hold `Option "searchpath"`. Answered (M4, 2026-12-20): the report shows the defaults and names the file when it exists; without `ORENDERHOME`, or without the file, the field is absent.
 
 ## R13. Exit statuses in one header
 
 - **Decision**: `src/orender/exitStatus.h`, a list macro with one row per status: name, number, meaning. `--help` prints the rows, `main` and the events use the names, and a test compares the man page and `MACHINE_INTERFACE.md` with the rows. The cancellation rows are computed from `SIGINT` and `SIGTERM`.
-- The status is 128 + n if a signal was received, whatever was reported before (Q15); else 255 if `RiLastError` is set; else 0.
-- **Found**: an unknown option prints a message and goes on (`orender.cpp:741-745`). It is not a status-1 error today, and PR #402 documents that. Only the new options get strict errors (FR-019). Their messages are printed even with `-q`.
+- The status is 128 + n if a signal was received before the last frame completed (D2, R7), whatever was reported before (Q15); else 255 if `RiLastError` is set; else 0.
+- The man page already has an EXIT STATUS section with 0, 1 and 255 (PR #402, merged); phase 4 adds rows to it.
+- **Found**: an unknown option prints a message and goes on (`orender.cpp:741-745`). It is not a status-1 error today, and the man page documents that. Only the new options get strict errors (FR-019). Their messages are printed even with `-q`.
 
 ## R14. sloinfo --json
 
 - **Decision**: a separate printer over `describeShaderFile(path, nullptr, nullptr)`. No text path changes. The exit status is 1 if any file's status is not `found` (Q10).
 - Field names are the metadata API's own names, so the mapping is one for one. Fields that a format does not record are left out: `usedParameters` when -1, empty version strings, `space` when empty, `defaultFloats` and `defaultStrings` unless `hasTypedDefault`, `defaultText` for `.slo` only, `hasJitEntry` for `.slo` only.
-- With no file argument `sloinfo` lists the current directory; with `--json` that is always an array. `rsloinfo` is the same program, so it accepts the option too.
+- **Schema (D14)**: a `found` object must have `format`, `typeName`, `name` and `parameters`, and `hasJitEntry` when the format is `slo`. The schema says it with `oneOf` over `status` and `format`, which the checker's subset has. The readers support it: both set the format before the file is opened, and fill the rest before they set `Found` (`rsloMetadataReader.cpp:55`, `:163`; `sloMetadataReader.cpp:50`, `:65-80`).
+- **No file argument (corrected 2026-12-21)**: an earlier text said that `sloinfo` lists the current directory. It does not. With no argument it prints its usage on stderr and returns 1, in any directory (`src/sloinfo/sloinfo.cpp:203-210`), and it reads one file only (`:217-228`). The error came from `man/sloinfo.1`, which also names options the program does not have (`-v`, `-h`, `-version`). With `--json` and no file: the usage on stderr, `[]` on stdout, status 1. Whether to add a listing is **O3**.
+- `rsloinfo` is the same program, so it accepts the option too.
 
 ## R15. Reading standard input and pipes
 
@@ -161,7 +174,7 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 
 ## R17. The second signal
 
-- **Decision**: the handler counts. The first signal stores the number; any later `SIGINT` or `SIGTERM` calls `_exit(128 + n)` with its own number. Only async-signal-safe calls are used.
+- **Decision (D3)**: the handler counts. The first signal stores the number; any later `SIGINT` or `SIGTERM` calls `_exit(128 + n)` with its own number. Only async-signal-safe calls are used.
 - Nothing is finished or written after it (Q17): no `session_end`, and displays may be incomplete. It is the answer to every wait the first signal cannot interrupt.
 
 ## R18. `-P:N`, `-s`, `-c`, `-r`
@@ -187,6 +200,7 @@ Method: reading the worktree at `68dd8463` (code equal to master `f35d5193`). No
 | T-b | An early stop (forced `HIDER_BREAK` after the first bucket) with each of the four hiders and a deep shadow display, at 1 and 4 threads | R7: destructors after an early stop |
 | T-c | A PNG and a TIFF image with no finished row and with some rows | R10 |
 | T-d | `-P:2`: a child's behaviour when the parent closes its socket, and what a killed child leaves in the temporary directory | R18; if files stay, the parent removes them |
-| T-e | The recorded text of `--help`, `-v` and the statistics report on the starting tree | FR-001, FR-010, FR-024 |
+| T-e | The recorded text of `--help`, `-v` and the statistics report on the starting tree, two runs of each at one thread. A number that differs between the two and is not in the mask list of checks-and-tests.md is reported to the maintainer, not masked | FR-001, FR-010, FR-024 |
 | T-f | The time from a first signal to the end of the process, on a scene with slow buckets, recorded and not asserted | what the documents may promise |
 | T-g | Whether `find_package`d OpenEXR's version macro is visible in `ribRender_obj` | R12 |
+| T-h | Which damage of a gzip scene makes `gzread` fail: a truncated file may only return less data, so the fixture of M6 needs damaged bytes | R4, M6 |

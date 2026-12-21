@@ -4,22 +4,22 @@
 
 **Created**: 2026-12-20
 
-**Status**: Draft (specify and clarify done; plan next)
+**Status**: specified, clarified, planned and checked (checklist of 2026-12-21; its answers D1 to D15 are applied). Five questions, O1 to O5, wait for the maintainer (see Open questions). Next: tasks
 
-**Input**: GitHub issue #349, "Spec 067: machine interface: JSON progress, statistics and diagnostics, a capability report, exit codes, sloinfo --json". The feature description is the block the issue marks for this stage; the rest of the issue is research. The starting tree is master `f35d5193`. The issue was written on master `3a332e31`.
+**Input**: GitHub issue #349, "Spec 067: machine interface: JSON progress, statistics and diagnostics, a capability report, exit codes, sloinfo --json". The feature description is the block the issue marks for this stage; the rest of the issue is research. The spec was written on master `f35d5193`; the issue on master `3a332e31`. **The starting tree**, the one every "unchanged" in this spec is measured against, is this branch after master is merged into it and before phase 1. That master is `bf193bb5` or newer, so it has PR #402 (`d117147a`) and the fix of GitHub #373 (PR #416, `0d60c15d`).
 
 ## Measured starting point
 
-Read from the source on master `f35d5193` and from the text of open PR #402; nothing was built or run for this stage.
+Read from the source on master `f35d5193` and from the text of PR #402; nothing was built or run for this stage. Statements about #402 and #373 were checked again on 2026-12-21 against `origin/master` `bf193bb5`, where `src/orender`, `src/sloinfo`, `src/common` and `src/ri/render` are the same files as in `f35d5193`.
 
 - **`orender` offers no machine-readable output.** Constitution Principle IV requires "both human-readable and machine-parseable (e.g., JSON) output" for every CLI, and Unix exit codes. `orender` has neither.
   - Progress is the text `Done %3.2f\r`, written by `CRenderer::commit` (`src/ri/render/rendererDisplay.cpp:395-406`) only under `-p` or `Option "statistics" "progress"`. The counter is marked "FIXME: This is not thread safe" (`:398`).
   - End-of-frame statistics are text lines from `CStats::printStats` (`src/common/stats.cpp:137`), called from `src/ri/render/renderer.cpp:1058` only when the `endofframe` level is above 0 (`-t` sets level 3, `orender.cpp:736`, `:888-891`; `-t:N` is the thread count).
   - Diagnostics go through `CDiagnosticSink` (`src/common/diagnostics.h:98`). `CRiDiagnosticSink` (`src/ri/parse/error.cpp:182`) forwards each one to the active `RiErrorHandler` with the `RIE_*` numbers of `translate()` (`:42`) and `toRIE()` (`:159`). Those two functions are private to Scene Interface.
   - The default printing rules (`diagnosticsPrintDefault`, `src/common/diagnostics.cpp:82`) write errors to stderr, and warnings and information to **stdout**. A severe error prints and calls `exit(-1)` on the spot.
-  - A diagnostic carries a code, a severity and formatted text. It carries **no file and no line**.
-- **Exit status today** (`orender.cpp:919` and the `exit(1)` calls at `:663`, `:669`, `:692`, `:704`, `:713`, `:770`, `:804`, `:818`, `:837`, `:849`): `return (RiLastError != RIE_NOERROR) ? -1 : 0`, so 255 for any error or severe error reported while the RIB was read or rendered; 1 for a command-line error; 0 otherwise. `-h` and `-v` exit 0.
-- **PR #402 documents exactly this behaviour** (`man/orender.1`, "Installing and Running"). Its statements are the baseline of this spec: 0 means no error, and warnings never change it; 1 is a command-line error found before anything is rendered; 255 is at least one error or severe error reported while the RIB files were read or rendered. The status is set at the end, so the frames are still rendered and their images written. `-q` hides the messages, not the status. With `ErrorHandler "abort"` the renderer stops at the first error with 255. **An error reported while the renderer starts, before the RIB files are read (a failed connection to a render server), does not change the status.** GitHub #369 (a parse error exited 0) is closed and is the reason the 255 case holds.
+  - What `CDiagnosticSink` receives is a code, a severity and formatted text, with no file and no line. The text the **error handler** receives does have both: `CRendererContext::RiError` puts `"scene.rib (12): "` in front of every message that is not information (`src/ri/render/rendererContext.cpp:7325`).
+- **Exit status today** (`orender.cpp:919` and the `exit(1)` calls at `:663`, `:669`, `:692`, `:704`, `:713`, `:770`, `:804`, `:818`, `:837`, `:849`): `return (RiLastError != RIE_NOERROR) ? -1 : 0`, so 255 for any error or severe error reported while the RIB was read or rendered; 1 for a command-line error; 0 otherwise. `-h` and `-v` exit 0. A stray character in a RIB (`@`, `^`, `~`) is a syntax error since GitHub #373 was fixed, so it ends in 255 too; it used to be printed on stdout and end in 0.
+- **PR #402 (merged) documents exactly this behaviour** (the EXIT STATUS section of `man/orender.1`, and "Installing and Running"). Its statements are the baseline of this spec: 0 means no error, and warnings never change it; 1 is a command-line error found before anything is rendered; 255 is at least one error or severe error reported while the RIB files were read or rendered. The status is set at the end, so the frames are still rendered and their images written. `-q` hides the messages, not the status. With `ErrorHandler "abort"` the renderer stops at the first error with 255. **An error reported while the renderer starts, before the RIB files are read (a failed connection to a render server), does not change the status.** GitHub #369 (a parse error exited 0) is closed and is the reason the 255 case holds.
 - **Capabilities are in registries and queries.**
   - The hider registry (`hiderRegistry()`, `src/ri/hiders/hiderRegistry.h:57`) and the integrator registry (`integratorRegistry()`, `src/ri/transport/integratorRegistry.h:58`) hold names, aliases and provided capabilities with versions. `display-channels` (`src/ri/transport/capability.h:42`) is provided by the reyes/stochastic hider (`src/ri/hiders/stochastic.cpp:1426`) and the raytrace hider (`src/ri/hiders/raytracer.cpp:816`). Each registry registers its built-ins, then the pending static registrations, on its first call (`std::call_once`, `hiderRegistry.cpp:99`, `integratorRegistry.cpp:94`), so a report can read both before `RiBegin` with no session and no new entry point.
   - The Bxdf registry (`src/libshader/closures/bxdfRegistry.h`; four built-ins plus `emissive`, gotcha 56).
@@ -31,7 +31,7 @@ Read from the source on master `f35d5193` and from the text of open PR #402; not
 
 ### What moved since issue #349 was written
 
-All the issue's line numbers for `orender.cpp`, `rendererDisplay.cpp`, `stats.cpp`, `renderer.cpp`, `diagnostics.h`, `error.cpp`, `hiderRegistry.h`, `integratorRegistry.h`, `global.h`, `ShaderMetadata.h`, `domain-map.txt` and `oshader.cpp` still hold. Three references moved because spec 042 was merged: the capability constant is at `capability.h:42` (was `:39`), the stochastic hider provides it at `stochastic.cpp:1426` (was `:1331`) and the raytrace hider at `raytracer.cpp:816` (was `:808`). The Bxdf registry has a fifth built-in, `emissive`. New facts: PR #402 (above), GitHub #369 closed, and #373 still open.
+All the issue's line numbers for `orender.cpp`, `rendererDisplay.cpp`, `stats.cpp`, `renderer.cpp`, `diagnostics.h`, `error.cpp`, `hiderRegistry.h`, `integratorRegistry.h`, `global.h`, `ShaderMetadata.h`, `domain-map.txt` and `oshader.cpp` still hold. Three references moved because spec 042 was merged: the capability constant is at `capability.h:42` (was `:39`), the stochastic hider provides it at `stochastic.cpp:1426` (was `:1331`) and the raytrace hider at `raytracer.cpp:816` (was `:808`). The Bxdf registry has a fifth built-in, `emissive`. New facts: PR #402 (above) is merged, and GitHub #369 and #373 are fixed. #373 also removed the action of the parser's dead `error` rule and moved the lines of `src/ri/parse/rib.y` below its token list by one.
 
 ## What RISpec 3.2 says, and where this spec goes past it
 
@@ -51,7 +51,7 @@ The maintainer accepted the recommendation of all 14 open questions as written. 
 - Q4: `-q` does not silence events.
 - Q5: Events do not depend on `-p` or `-t`.
 - Q6: The capability report loads each display module, reads its version symbol, unloads it, after the plan checks that no module does work at load.
-- Q7: A diagnostic carries file and line if the plan measures carrying them through the diagnostic path as small; otherwise the fields are left out of schema 1.0. The message text is never parsed.
+- Q7: A diagnostic carries file and line if the plan measures carrying them through the diagnostic path as small; otherwise the fields are left out of schema 1.0. The message text is never parsed. (Decided by the plan, research R3: the cost is small, so `file` and `line` **are in schema 1.0**.)
 - Q8: A frame with no buckets has `frame_begin` and `frame_end` and no `progress` event.
 - Q9: A failing destination is reported once on stderr; the render and its status are unaffected.
 - Q10: `sloinfo --json` of a file that fails prints an object with the metadata status and exits 1.
@@ -74,6 +74,26 @@ The maintainer accepted the recommendation of each of M1 to M6 (plan.md, "Items 
 - M5: `frame_end` lists display outputs only; data files are a later MINOR addition.
 - M6: a RIB that cannot be read (a damaged compressed file) is a severe error and exits with status 255, not flex's 2.
 
+### Session 2026-12-21 (maintainer answers to the checklist)
+
+The maintainer accepted the recommendation for each of the fifteen decisions the checklist (`checklists/interface-contract.md`) asked for. They are worked into the requirements below. Where one narrows an earlier answer, it says so.
+
+- D1: the byte-identity promise stays, with four named exceptions, each with its own test: status 255 for an unreadable RIB (M6), the clean stop on `SIGINT` and `SIGTERM`, the PNG close fix, and the initialised deep shadow index. An internal change with no visible effect, such as the atomic bucket counter, is not an exception.
+- D2: a signal that arrives after the last frame has completed does not change the status, because the images are complete: the normal status is used. A signal before that gives 128 plus the signal number. (Narrows Q13 and Q15.)
+- D3: the signal handlers are installed for a render only: `--capabilities` and `sloinfo` keep the default behaviour of a signal. During start-up the first signal is acted on as soon as start-up ends. A second signal always ends the process at once: the handler calls `_exit`. (Narrows Q17.)
+- D4: `--events` given twice is a command-line error, status 1.
+- D5: the last `progress` of a frame is 1 only for a frame that completes; a cancelled or failed frame may end lower. (Narrows Q3.)
+- D6: the limit of 10 `progress` events per second is per process, and the final event of a frame is always sent.
+- D7: command-line errors get codes that this spec assigns, because no error handler ever sees them.
+- D8: a `diagnostic` may come after `stats`, at any point before `frame_end`.
+- D9: diagnostics raised while the options are read are held and sent after `session`, which is written once all options are read, so `session.threads` is always right. When a command-line error ends the process and `--events` was read, `session`, the held diagnostics and `session_end` are still written.
+- D10: an existing events file is overwritten; a new one gets the user's normal permissions (the umask).
+- D11: integers and messages are written in full, with no limit. The contract warns that a consumer that reads numbers as doubles loses precision above 2^53.
+- D12: while `--capabilities` loads display modules, anything they print on stdout goes to stderr, so the JSON stays valid.
+- D13: an unreadable display directory is skipped with a message on stderr.
+- D14: `sloinfo.schema.json` requires `name`, `parameters` and the other "present when found" fields of a `found` object, through `oneOf`.
+- D15: this spec raises the version marker by one from the value master has at that time, in its last phase, because the Blender add-on depends on the interface.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A host follows a render through structured events (Priority: P1)
@@ -82,14 +102,15 @@ A host (a Blender add-on, a farm adapter, a CI job) starts `orender` with the op
 
 **Why this priority**: it is the point of the spec and what every outside consumer (openrender-blender, orender-dispatch, specs 069 and 070) needs first.
 
-**Independent Test**: render a multi-frame scene at 1 and 4 threads with the option on; every line parses as JSON; each frame has one `frame_begin` and one `frame_end`; progress is monotonic and ends at 1 per frame; the stream ends with `session_end`.
+**Independent Test**: render a multi-frame scene at 1 and 4 threads with the option on; every line parses as JSON; each frame has one `frame_begin` and one `frame_end`; progress is monotonic and ends at 1 for each frame that completes; the stream ends with `session_end`.
 
 **Acceptance Scenarios**:
 
 1. **Given** a valid scene and the events option, **When** it renders, **Then** the stream is `session`, then per frame `frame_begin`, `progress`..., `stats`, `frame_end`, then `session_end`, every line valid JSON.
 2. **Given** a scene with a known error, **When** it renders with the option, **Then** a `diagnostic` event carries the `RIE_*` code number and name, the severity number and name and the message, and the stderr text is what it was without the option.
 3. **Given** 8 render threads, **When** the stream is read, **Then** no line is interleaved or truncated and the progress counter never goes backwards.
-4. **Given** the option absent, **When** `orender` runs any scene, **Then** its stdout, stderr and every output file are byte-identical to the starting tree.
+4. **Given** the option absent, **When** `orender` runs any scene, **Then** its stdout, stderr and every output file are byte-identical to the starting tree, apart from what FR-001 names.
+5. **Given** a frame that is cancelled or whose displays all fail, **When** the stream is read, **Then** its last `progress` may be below 1 and its `frame_end` says `cancelled` or `display-failed` (D5).
 
 ---
 
@@ -121,7 +142,8 @@ A script or job manager reads a documented table of exit statuses, printed by `-
 
 1. **Given** the documented statuses 0, 1 and 255 of PR #402, **When** the spec is implemented, **Then** every situation PR #402 describes ends with the status it describes, and a refused or aborted frame and every display failing still end in 255 (Q2).
 2. **Given** `--help`, **When** it prints, **Then** the table is in it and is the table the tests read.
-3. **Given** a render stopped by `SIGINT` or `SIGTERM`, **When** it ends, **Then** the status is 128 plus the signal number (130 or 143) and `session_end` carries the same number.
+3. **Given** a render stopped by `SIGINT` or `SIGTERM`, **When** it ends, **Then** the status is 128 plus the signal number (130 for `SIGINT`, 143 for `SIGTERM`) and `session_end` carries the same number.
+4. **Given** a signal that arrives after the last frame has completed, **When** the process ends, **Then** the status is the one the run would have had without the signal (D2).
 
 ---
 
@@ -161,20 +183,27 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 - The events destination cannot be opened, or is closed by the reader (a broken pipe) mid-render: the render must finish and the image must be written; the failure is reported once on stderr, and the status is the one the render would have had (Q9). A broken pipe must not kill `orender` with `SIGPIPE`.
 - A scene with no `FrameBegin`: one implicit frame; its frame number is defined in the contract.
-- A frame with no buckets (a photon pass, a hider that never commits): `frame_begin` and `frame_end` with no `progress` event (Q8).
+- A frame with no buckets (a photon pass, a hider that never commits): `frame_begin`, `stats` and `frame_end` with no `progress` event (Q8).
 - A parse error before any frame: `session`, `diagnostic` events and `session_end`, with no frame events.
 - A severe error calls `exit(-1)` inside the default sink: the stream must still end with a `session_end` carrying 255.
 - An error raised while the renderer starts (a failed connection to a render server) does not set the exit status today. It is a `diagnostic` event with error severity while `session_end` carries 0; the contract says so and the spec does not change the status.
-- Network rendering (`-P:N`, `-s`) and the daemon (`-r`): only the process given the option emits; subprocesses started with `-P:N` are given no events option (Q12). `--events` with `-r`, `-c` or `-k` is a command-line error, status 1 (M3). The text `-q` and `RiErrorIgnore` hide messages but not the status, and `-q` does not hide events (Q4).
+- Network rendering (`-P:N`, `-s`) and the daemon (`-r`): only the process given the option emits; subprocesses started with `-P:N` are given no events option (Q12). `--events` with `-r`, `-c` or `-k` is a command-line error, status 1 (M3). So is `--events` given twice (D4): the first one keeps the stream. The text `-q` and `RiErrorIgnore` hide messages but not the status, and `-q` does not hide events (Q4).
 - A signal during a frame: the cancel flag stops the frame through `HIDER_BREAK`, every started display finishes, the frame's data files are not written and an unfinished deep shadow map is deleted (M1), `frame_end` has status `cancelled`, later frames are not started, and `session_end` carries 128 plus the signal number (Q13).
-- A second `SIGINT` or `SIGTERM`: the process ends at once; the displays and the stream may be left unfinished (Q17).
+- A second `SIGINT` or `SIGTERM`: the process ends at once; the displays and the stream may be left unfinished (Q17, D3).
+- A signal during start-up (starting subprocesses, connecting to render servers, reading `.orenderrc`): it is acted on as soon as start-up ends, and no frame starts (D3).
+- A signal while the options are read, or in a run that renders nothing (`--capabilities`, `-h`, `-v`, `-sizereport`, `-k`, `sloinfo`): the default behaviour, because no handler is installed (D3).
+- A signal after the last frame has completed: the normal status (D2).
 - `orender` started in the background by a script that set `SIGINT` or `SIGTERM` to "ignored": the signal stays ignored and the render is not cancelled by it (M2).
 - A RIB that cannot be read (a damaged compressed file): a severe error, status 255, and `session_end` carries 255 (M6).
-- An error reported before the cancellation: the status is still 128 plus the signal number (Q15).
+- A stray character in a RIB: a syntax error like any other, status 255 (GitHub #373, fixed before this spec).
+- An error reported before the cancellation: the status is still 128 plus the signal number (Q15), unless D2 applies.
 - A signal when no frame is open (reading the RIB, before the first frame): the stream still ends with `session_end` carrying 128 plus the signal number.
-- Messages raised before `RiBegin` (argument errors) are events too when the option is already known. A command-line error in the events option itself has no stream to go to and is text on stderr (FR-019).
+- Messages raised before `RiBegin` (argument errors) are events too when `--events` was already read. They are held and sent after `session` (D9). A malformed value of the events option itself has no stream to go to and is text on stderr (FR-019).
+- A diagnostic raised after the frame's `stats`: it comes before `frame_end` (D8).
+- An events path that names an existing file: it is overwritten (D10).
+- A display module that prints when it is loaded, or a display directory that cannot be read, during `--capabilities`: the JSON on stdout stays one valid object, the text goes to stderr and the status is 0 (D12, D13).
 - A destination that is `-` (stderr) shares the stream with the diagnostic text: lines of both must not interleave within a line.
-- Text on stdout that no diagnostic produced (GitHub #373, the RIB lexer's default echo) can corrupt a stream sent to stdout; see Dependencies.
+- Text on stdout that no diagnostic produced (a shader's `printf`, a plug-in) can corrupt a stream sent to stdout with `fd:1`. The RIB lexer no longer adds any (GitHub #373 is fixed).
 - `sloinfo --json` of a file with no embedded metadata (`NoMetadata`), a `.slo` in a JIT-less build (`Unsupported`): status says so, no parameters are invented.
 - Several `sloinfo` files where one fails: one object per file, each with its own status.
 
@@ -184,55 +213,78 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 **Inertness**
 
-- **FR-001**: With none of the new options, every image, file, key and hash, and the bytes `orender` and `sloinfo` write to stdout and stderr, MUST equal the starting tree's. The existing text formats and `Sloinfo_Output137` do not change. `orender --help` is the one text that does change (FR-024), and the change is limited to the new options and the exit-status table.
+- **FR-001**: With none of the new options, every image, file, key and hash, and the bytes `orender` and `sloinfo` write to stdout and stderr, MUST equal the starting tree's. The existing text formats and `Sloinfo_Output137` do not change. The exceptions are named here and there are no others.
+  - Four changes happen without any new option, each with its own test (D1; the tests are in `contracts/checks-and-tests.md`):
+    1. a RIB that cannot be read ends with 255 and a RIB error message, where flex printed its own text and ended with 2 (M6);
+    2. `SIGINT` and `SIGTERM` stop a render cleanly and give 130 or 143, where the process died at once (FR-020);
+    3. a PNG image closed before all its rows were written is a valid file, where libpng ended the process with `abort()`;
+    4. a deep shadow map closed before all its tiles were written has zeros in its index, where the bytes were undefined.
+  - `orender --help` gains the new options and the exit-status table (FR-024).
+  - The version string carries the raised marker wherever it is written as text: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB (`src/ri/output/ribOut.cpp:151`), the host information given to a display driver, and package names (FR-029, D15; `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`, "Version marker").
+  - A change inside the program that nothing outside can see is not an exception. The bucket counter that becomes atomic is one: the text of `-p` stays the same.
 - **FR-002**: Nothing the new code reads or writes may feed rendering: no sampling, key, bucket order, thread count or output byte depends on whether events are enabled.
 - **FR-003**: The spec adds no dependency (Principle V). The JSON writer and the schema check are written in the project.
 
 **Event stream**
 
-- **FR-004**: An opt-in option makes `orender` write JSON Lines (one JSON object per line, UTF-8, RFC 8259) to a destination of its own. The option is `--events <dest>`; `<dest>` is `-` (stderr), `fd:N` (an open file descriptor) or a file path (Q1). `fd:1` is accepted, and the man page warns that other text can reach stdout (Q16). `-` means stderr, not stdout, so plug-in text on stdout does not reach a stream sent there by default.
-- **FR-005**: The stream carries these event kinds, each with a `type` field and the schema version where stated: `session` (schema version, openRender version, build options, thread count), `frame_begin` (frame number, resolution, each display's name, type and mode), `progress` (frame, buckets done, buckets total, fraction), `diagnostic`, `stats`, `frame_end` (frame, status, wall and CPU time, output files written) and `session_end` (exit status). The outputs of `frame_end` are the frame's display outputs only, each with its name and type, and a `path` only when a file of that name exists after the display finished; data files (photon maps, caches, shadow maps) are not listed in schema 1.0 (M5).
-- **FR-006**: Every line is complete JSON. One writer serialises the events of all threads; a line is never interleaved or cut, at 1 and at 8 threads.
-- **FR-007**: Per frame, `progress` fractions never decrease and the last one is 1 for a frame that has buckets. The counter behind them is thread-safe (the current `commit` counter is not). The rate is at most 10 `progress` events per second per process, and the final event of a frame (fraction 1) is always sent (Q3). A frame with no buckets has no `progress` event (Q8).
-- **FR-008**: A `diagnostic` carries the `RIE_*` code number and name, the severity number and name, the message, the frame when one is open, and, when the plan measures the carriage as small, the RIB file and line (Q7); otherwise those fields are not in schema 1.0. The message text is never parsed to find them. It never defines a classification of its own. The numbers are the ones the error handler would receive.
+- **FR-004**: An opt-in option makes `orender` write JSON Lines (one JSON object per line, UTF-8, RFC 8259) to a destination of its own. The option is `--events <dest>`; `<dest>` is `-` (stderr), `fd:N` (an open file descriptor) or a file path (Q1). An existing file is overwritten and a new one gets the user's normal permissions, those the umask leaves (D10). `fd:1` is accepted, and the man page warns that other text can reach stdout (Q16). `-` means stderr, not stdout, so plug-in text on stdout does not reach a stream sent there by default.
+- **FR-005**: The stream carries these event kinds, each with a `type` field and the schema version where stated: `session` (schema version, openRender version, build options, thread count), `frame_begin` (frame number, resolution, each display's name, type and mode), `progress` (frame, buckets done, buckets total, fraction), `diagnostic`, `stats`, `frame_end` (frame, status, wall and CPU time, output files written) and `session_end` (exit status). The outputs of `frame_end` are the frame's display outputs only, without the `framebuffer` display, which writes no file, each with its name and type, and a `path` only when a file of that name exists after the display finished; data files (photon maps, caches, shadow maps) are not listed in schema 1.0 (M5). `session` is the first line; it is written once all options are read, so its thread count is the one in effect. Diagnostics raised while the options are read are held and follow it. When a command-line error ends the process after `--events` was read, `session`, the held diagnostics and `session_end` are still written (D9; what `threads` says when the options were not all read is O1).
+- **FR-006**: Every line is complete JSON. One writer serialises the events of all threads; a line is never interleaved or cut, at 1 and at 8 threads. Integers and messages are written in full: there is no limit on a value or on a length, and no two reports are merged (D11).
+- **FR-007**: Per frame, `progress` fractions never decrease. The last one is 1 for a frame that has buckets and completes; a cancelled frame, or one whose displays all failed, may end lower (D5). The counter behind them is thread-safe (the current `commit` counter is not). The rate is at most 10 `progress` events per second for the whole process, not for each frame, and the final event of a frame (fraction 1) is always sent (Q3, D6). A frame with no buckets has no `progress` event (Q8).
+- **FR-008**: A `diagnostic` carries the `RIE_*` code number and name, the severity number and name, the message, the frame when one is open, and the RIB file and line when a RIB is being read (Q7, research R3). The message text is never parsed to find them. The numbers are the ones the error handler receives, and the event never defines a classification of its own. Command-line errors are the one case no error handler sees: this spec assigns each of them a `RIE_*` code and a severity from the same list, in the table of `contracts/events.md` (D7).
 - **FR-009**: The events writer is installed beside the existing diagnostic path, never in place of it. `ErrorHandler "ignore"`, `"print"` and `"abort"`, `RiLastError` and the text on stderr behave as before. `-q` does not silence the events (Q4).
-- **FR-010**: `stats` carries, as one object, the quantities the end-of-frame text report prints, with the same values. It does not depend on `-p`, the statistics level or `-t`: with events on, every `progress` and `stats` event is sent (Q5).
-- **FR-011**: A frame's `frame_end` is written after every started display has finished and carries its display outputs as FR-005 states (M5). The order for a frame is `frame_begin`, `progress`..., `stats`, `frame_end`; the session ends with exactly one `session_end`, written even when the exit is a severe error.
-- **FR-012**: A failure to write events (an unopenable destination, a closed pipe) never stops or changes a render, never raises `SIGPIPE` in `orender`, and is reported once on stderr. The exit status does not depend on it, and the render is not failed (Q9).
+- **FR-010**: `stats` carries, as one object, the quantities the end-of-frame text report prints, with the same values. It does not depend on `-p`, the statistics level or `-t`: with events on, they are sent whatever those options say (Q5). Every frame that has a `frame_end` has exactly one `stats`, whatever its status. The names of the quantities, and whether each one belongs to the frame or to the session, are part of the contract. The schema requires every quantity that is always present, so a renamed one fails it. A ratio is absent when its divisor is 0, so the schema cannot require it: a renamed ratio fails the statistics test (O5).
+- **FR-011**: A frame's `frame_end` is written after every started display has finished and carries its display outputs as FR-005 states, `framebuffer` left out (M5). The order for a frame is `frame_begin`, `progress`..., `stats`, `frame_end`; a `diagnostic` may come anywhere between `frame_begin` and `frame_end`, after `stats` too (D8). The session ends with exactly one `session_end`, written even when the exit is a severe error.
+- **FR-012**: A failure to write events (a well-formed destination that cannot be opened, a closed pipe, a full disk) never stops or changes a render, never raises `SIGPIPE` in `orender`, and is reported once on stderr. The exit status does not depend on it, and the render is not failed (Q9).
 
 **Capability report**
 
-- **FR-013**: `orender --capabilities` prints a text report and `orender --capabilities --json` one JSON object, then exits 0 without rendering, writing no image and needing no scene.
-- **FR-014**: The report lists: the version; the build options (JIT and the LLVM version, OpenImageIO, OpenEXR, and OpenColorIO once spec 061 lands) and the shader formats this build loads; the hiders with aliases and provided capabilities with versions; the integrators; the Bxdfs with parameter name, type, default and `connectable`; the display drivers found on the display search path with their interface version, read by loading each module, reading `orDisplayAbiVersion` and unloading it (Q6); the shader, texture, display and procedural search paths, as the built-in defaults with the environment expanded, and the `$ORENDERHOME/.orenderrc` file when there is one, because it can change them (M4); and the interface versions (display, shadeop, dlo, implicit, `kRendererServicesVersion`, closure ABI, Bxdf).
+- **FR-013**: `orender --capabilities` prints a text report and `orender --capabilities --json` one JSON object, then exits 0 without rendering, writing no image and needing no scene. Nothing but the report reaches stdout: while display modules are loaded, what they print on stdout goes to stderr (D12).
+- **FR-014**: The report lists: the version; the build options (JIT and the LLVM version, OpenImageIO, OpenEXR, and OpenColorIO once spec 061 lands) and the shader formats this build loads, in the order the renderer tries them when a scene states no preference; the hiders with aliases and provided capabilities with versions; the integrators; the Bxdfs with parameter name, type, default and `connectable`; the display drivers found on the display search path with their interface version, read by loading each module, reading `orDisplayAbiVersion` and unloading it (Q6), where a directory that cannot be read is skipped with a message on stderr (D13); the shader, texture, display and procedural search paths, as the built-in defaults with the environment expanded, and the `$ORENDERHOME/.orenderrc` file when there is one, because it can change them (M4); and the interface versions (display, shadeop, dlo, implicit, `kRendererServicesVersion`, closure ABI, Bxdf).
 - **FR-015**: Every item is read from a registry, the build or a library query at run time. No list is kept by hand, and a hider registered outside the core appears in it.
 - **FR-016**: The report can be produced with no `RiBegin` and no renderer session, and does not render, open a display or write outside its own output. It does not parse `.orenderrc` (M4).
 
 **Exit status**
 
 - **FR-017**: One header holds the table of exit statuses, with one name, one number and one meaning per row. The table is printed by `--help`, is the source of the man page text and of the `session_end` `exit` field, and is read by the tests.
-- **FR-018**: The statuses documented by PR #402 keep their meaning: 0 no error, 1 command-line error, 255 an error or severe error reported while reading or rendering. Warnings, `-q`, `ErrorHandler "abort"` and the start-up case behave as PR #402 states. A refused or aborted frame and every display failing stay 255 (Q2); the only new status is the cancellation status of FR-020. A RIB that cannot be read (a damaged compressed file), which ends `orender` with flex's status 2 today, is reported as a severe error and ends with 255, so `session_end` carries the real status (M6).
-- **FR-019**: A command-line error in the new options (an unknown destination, `--capabilities` with a scene, `--events` with `-r`, `-c` or `-k`) exits 1 and says why on stderr. `--events` with the render server is left to spec 070 (M3).
+- **FR-018**: The statuses documented by PR #402 keep their meaning: 0 no error, 1 command-line error, 255 an error or severe error reported while reading or rendering (a stray RIB character included, since GitHub #373). Warnings, `-q`, `ErrorHandler "abort"` and the start-up case behave as PR #402 states. A refused or aborted frame and every display failing stay 255 (Q2); the only new status is the cancellation status of FR-020. A RIB that cannot be read (a damaged compressed file), which ends `orender` with flex's status 2 today, is reported as a severe error and ends with 255, so `session_end` carries the real status (M6).
+- **FR-019**: A command-line error in the new options exits 1 and says why on stderr, also with `-q`. The errors are:
+  - `--events` with no value, with an empty value, or with `fd:` and no number (a malformed destination);
+  - `--events` given twice, with the same destination or not (D4);
+  - `--events` with `-r`, `-c` or `-k` (M3; the render server is left to spec 070);
+  - `--capabilities` with a scene, or with `--events`;
+  - `--json` without `--capabilities`.
+
+  A destination that is well formed but cannot be opened is not one of them: it is FR-012's case, and the render runs.
 
 **Cancellation**
 
-- **FR-020**: `SIGINT` and `SIGTERM` cancel the render (Q13). The handlers are `orender`'s and do no more than set a process cancel flag, which the plan adds in Infra (`src/common/cancel.h`). `HIDER_BREAK` cannot be that flag: `beginFrame()` clears it (`src/ri/render/renderer.cpp:761`), so a signal between frames or while the RIB is read would be lost, and normal completion sets it (`src/ri/render/rendererJobs.cpp:136`), so it cannot say why a frame stopped. It stays the stop flag inside a frame: the dispatcher that sees the cancel flag sets `HIDER_BREAK`, and the parser and a frame about to render read the cancel flag. Then every started display finishes; the frame writes no data files (photon maps, irradiance caches, point clouds, the baked shadow map) and an unfinished deep shadow map is deleted, while the files of finished frames stay (M1); `frame_end` has status `cancelled`; no later frame starts; `session_end` is written; the status is 128 plus the signal number (130 for `SIGINT`, 143 for `SIGTERM`). The handlers are installed in every run, with or without `--events`, except that a `SIGINT` or `SIGTERM` disposition inherited as "ignored" stays ignored (M2, which narrows Q17); a second signal ends the process at once (Q17). A render server (`-r`) keeps today's signal behaviour (M3). The cancellation status wins over an error reported earlier (Q15). The existing `SIGHUP` and `SIGINFO` statistics handlers keep working. Spec 070 reuses this.
+- **FR-020**: `SIGINT` and `SIGTERM` cancel the render (Q13). The handlers are `orender`'s. For the first signal a handler does no more than record its number in a process cancel flag, which the plan adds in Infra (`src/common/cancel.h`). For a second signal, the handler calls `_exit` with 128 plus that signal's number, so the process ends at once (Q17, D3). `HIDER_BREAK` cannot be that flag: `beginFrame()` clears it (`src/ri/render/renderer.cpp:761`), so a signal between frames or while the RIB is read would be lost, and normal completion sets it (`src/ri/render/rendererJobs.cpp:136`), so it cannot say why a frame stopped. It stays the stop flag inside a frame: the dispatcher that sees the cancel flag sets `HIDER_BREAK`, and the parser and a frame about to render read the cancel flag. Then every started display finishes; the frame writes no data files (photon maps, irradiance caches, point clouds, the baked shadow map) and an unfinished deep shadow map is deleted, while the files of finished frames stay (M1); `frame_end` has status `cancelled`; no later frame starts; `session_end` is written; the status is 128 plus the signal number (130 for `SIGINT`, 143 for `SIGTERM`). The cancellation status wins over an error reported earlier (Q15).
+
+  A signal that arrives after the last frame has completed does not change the status: the images are complete, so the normal status is used (D2; how `orender` knows that a frame was the last one is O2).
+
+  The handlers are installed for a render only, with or without `--events`, once the options are read and before start-up begins (D3). Start-up is the starting of subprocesses and `RiBegin`, which connects to render servers and reads `.orenderrc`; a first signal during it is acted on as soon as it ends. A run that renders nothing (`--capabilities`, `-h`, `-v`, `-k`) and `sloinfo` keep the default behaviour of a signal. A `SIGINT` or `SIGTERM` disposition inherited as "ignored" stays ignored (M2, which narrows Q17). A render server (`-r`) keeps today's signal behaviour (M3). The existing `SIGHUP` and `SIGINFO` statistics handlers keep working. Spec 070 reuses this.
 
 **sloinfo**
 
-- **FR-021**: `sloinfo --json` prints, for each file, one JSON object built from `describeShaderFile` alone: status, format, type, name, format and language versions, `usedParameters`, `hasJitEntry`, and per parameter name, type, type name, storage, array size, output flag, space, and typed defaults (`.rslo`) or the stored default text (`.slo`). A field the format does not record is absent. Several files give an array. No new reader is added and no engine library is linked (`Sloinfo_MetadataApiOnly`).
+- **FR-021**: `sloinfo --json` prints, for each file, one JSON object built from `describeShaderFile` alone: status, format, type, name, format and language versions, `usedParameters`, `hasJitEntry`, and per parameter name, type, type name, storage, array size, output flag, space, and typed defaults (`.rslo`) or the stored default text (`.slo`). A field the format does not record is absent. Several files give an array. With no file argument the status stays 1, as today, and an empty array is printed (O3). No new reader is added and no engine library is linked (`Sloinfo_MetadataApiOnly`).
 - **FR-022**: The JSON of every shader of the 138 (59 shipped and 79 test shaders) equals the metadata API's structure field for field, in both formats where both exist.
 - **FR-023**: UI hints (labels, ranges, widgets) are not shader metadata and are not added.
 
 **Contract and documentation**
 
-- **FR-024**: `orender --help` gains the new options and the exit-status table. No existing line of it changes.
+- **FR-024**: `orender --help` gains the new options and the exit-status table. No existing line of it changes. `man/orender.1` already has an EXIT STATUS section (PR #402): it gains the cancellation rows and the unreadable RIB.
 - **FR-025**: The schema is versioned MAJOR.MINOR.PATCH by the constitution's Principle VIII, rule 4 policy applied by analogy: MAJOR breaks, MINOR adds, PATCH fixes without a shape change. `session` carries the schema version; the capability and `sloinfo` objects carry theirs. A contract file and a JSON Schema document every event and are the source the tests validate against (consumers ignore unknown fields, and the optional `job` field is reserved for spec 070, Q11).
 - **FR-026**: The documents are: the `orender` and `sloinfo` man pages, `DEVNOTES_DETAILS/MACHINE_INTERFACE.md` (the schema and the exit-status table) and the RIB guide's statistics entry. Documentation-site pages are for the docs session and are not edited here (Principle VII, one-way dependency).
 
 **Architecture**
 
-- **FR-027**: `orender` and `sloinfo` are Consumers and may use any domain (`tests/architecture/domain-map.txt:78`, `:83`). The renderer core gains read-only queries (a progress hook, a capability query and a diagnostic location if Q7's measurement allows it) and two Infra flags it writes and reads: the cancel request and the discard of a cancelled frame's data files (M1). No domain gains an include or link edge, no domain names `orender`, `ctest -L architecture` passes and the allowlist does not grow. A JSON writer shared by `orender`, `sloinfo`, and later specs 069 and 070 lives in `libRIBCommon` (Q14) and depends on nothing.
+- **FR-027**: `orender` and `sloinfo` are Consumers and may use any domain (`tests/architecture/domain-map.txt:78`, `:83`). The renderer core gains read-only queries (a progress hook, a capability query and the location of a diagnostic, Q7) and two Infra flags it writes and reads: the cancel request and the discard of a cancelled frame's data files (M1). No domain gains an include or link edge, no domain names `orender`, `ctest -L architecture` passes and the allowlist does not grow. A JSON writer shared by `orender`, `sloinfo`, and later specs 069 and 070 lives in `libRIBCommon` (Q14) and depends on nothing.
 - **FR-028**: A hider, display or other plug-in interface does not change, and no `kRendererServicesVersion` step is needed unless the plan shows a services member is required, in which case it is a MINOR step with a history entry.
+
+**Version marker**
+
+- **FR-029**: The last implement phase raises the version marker (the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`) by one from the value master has at that time, as `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` asks of a change the Blender add-on must pin (D15). No document of this spec names the number. If master is merged into the branch after that phase, the marker is set again to master's value plus one: when both sides have written the same number, git reports no conflict.
 
 ### Key Entities
 
@@ -246,20 +298,22 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 ### Measurable Outcomes
 
-- **SC-001**: A host reads a complete render of a multi-frame scene, at 1 and at 4 threads, and 100% of lines parse as JSON, each frame has exactly one start and one end, and progress per frame is monotonic and ends at 1.
-- **SC-002**: With 8 threads and a diagnostic-heavy scene, 0 lines are interleaved or truncated over repeated runs.
-- **SC-003**: With the new options absent, `orender` and `sloinfo` output and every image and file are byte-identical to the starting tree on macOS and Linux (the byte oracle, the everyday suite and the determinism sweep, no entry added).
-- **SC-004**: A scene with a known error yields a `diagnostic` whose code, severity and message (and file and line, if Q7's measurement admits them) equal what the error handler receives, in 100% of the table's cases tried.
-- **SC-005**: Every row of the exit-status table (0, 1, 255, and 128 plus the signal for `SIGINT` and `SIGTERM`) is produced by a test scene and the same number appears in the man page, `--help` and `session_end`.
+- **SC-001**: A host reads a complete render of a multi-frame scene, at 1 and at 4 threads, and 100% of lines parse as JSON, each frame has exactly one start and one end, and progress per frame is monotonic and ends at 1 (each of these frames completes; a cancelled or failed frame may end lower, D5).
+- **SC-002**: With 8 threads and a diagnostic-heavy load, 0 lines are interleaved, truncated or lost in 20 runs.
+- **SC-003**: With the new options absent, `orender` and `sloinfo` output and every image and file are byte-identical to the starting tree on macOS and Linux (the byte oracle, the everyday suite and the determinism sweep, no entry added), apart from what FR-001 names. Each of its four exceptions has a test that fails on the starting tree. The recorded text of the statistics report is compared with only its times, its memory figures and the version string masked; `contracts/checks-and-tests.md` lists each masked field.
+- **SC-004**: For every one of the named cases C1 to C10 of `contracts/checks-and-tests.md` (syntax error, stray character, missing shader, missing file, warning, refused frame, error in a nested archive, report from a render thread, severe error, start-up error), the `diagnostic` has the code, severity and message the error handler receives, and the file and line of the message's prefix. For C10, which is reported before a handler exists, they are the values the case states. Every command-line error of the table in `contracts/events.md` yields the code and severity that table assigns, because no handler sees it (D7).
+- **SC-005**: Every row of the exit-status table (0, 1, 255, 130 for `SIGINT` and 143 for `SIGTERM`, both signals tested) is produced by a test and the same number appears in the man page, `--help` and `session_end`.
 - **SC-006**: `orender --capabilities --json` equals the registries in every list, including a test-double hider; `--capabilities` exits 0 and writes nothing else.
 - **SC-007**: `sloinfo --json` equals the metadata API on all 138 shaders, in both formats.
-- **SC-008**: Every event kind and both reports validate against the published schema, and a renamed field fails the validation.
+- **SC-008**: Every event kind and both reports validate against the published schema, and a renamed field fails the validation, an always-present quantity in `stats.values` included. A renamed ratio in `stats.values` fails `MachineInterface_Stats` instead (O5).
 - **SC-009**: A reader that closes the stream mid-render does not stop the render: the image is written and the render's status is the one it would have had.
+- **SC-010**: A first `SIGINT` or `SIGTERM` during a frame, under each of the four hiders and at 1 and 4 threads: every started display is finished and its file opens, the frame's `frame_end` says `cancelled`, none of its data files is written, the files of the frames before it are unchanged, no later frame starts, and `session_end` is the last line.
+- **SC-011**: A signal sent after the last frame has completed leaves the status the run would have had, and a second signal during a render ends the process without waiting for the frame.
 
 ## Assumptions
 
-- The starting tree is master `f35d5193`. PR #402 is open (as of 2026-12-20); the spec treats its text as the documented baseline and does not edit what it edits (see Dependencies).
-- The text printed by `orender` and `sloinfo` is not changed, with the single exception of `orender --help`, which a test of this spec's choosing may pin; no test of `orender --help` was found in `tests/`.
+- PR #402 is merged; its text is the documented baseline, and this spec adds to it (see Dependencies).
+- The text printed by `orender` and `sloinfo` is not changed apart from what FR-001 names. No test of `orender --help` was found in `tests/`; `MachineInterface_InertText` pins it.
 - The events option implies nothing about the text options: `-p`, `-t` and `-q` keep their present effects on the text. Settled by Q4 and Q5.
 - The determinism sweep gains no entry: nothing here changes an image.
 - JSON strings are UTF-8; a message with other bytes is escaped as the contract states, never dropped.
@@ -267,24 +321,31 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 ## Dependencies
 
-- **GitHub #373** (the RIB lexer echoes unmatched text to stdout) belongs to the bug-fix session. It must be fixed **before implement**, not here, because it can write stray text into a stream sent to stdout. It is a dependency of this spec, not part of its scope.
-- **PR #402** documents `orender`'s exit status in `man/orender.1` and in the Installing and Running page. This spec edits `man/orender.1` too (the exit-status table and the new options), so it merges after #402 or resolves a conflict in that file.
+- **GitHub #373** (the RIB lexer echoed unmatched text to stdout) is fixed on master (PR #416, `0d60c15d`). Nothing stray reaches a stream sent to stdout from the lexer any more, and a stray character is a syntax error that ends in 255.
+- **PR #402** (merged, `d117147a`) documents `orender`'s exit status in `man/orender.1` and in the Installing and Running page. This spec extends the EXIT STATUS section of `man/orender.1`.
+- Both come into this branch when master is merged into it, before phase 1.
 - Specs 030 (registries), 033 (the metadata API), 034 and 035 (the Bxdf registry), 037 (plug-in versions) and 043 (the `oshader` JSON precedent) are merged.
 - Specs 069 (#351) and 070 (#352) are blocked by this one: they reuse the event vocabulary, the exit statuses and the cancellation.
 - openrender-blender and orender-dispatch read this output.
 
 ## Open questions
 
-None. Q1 to Q17 and the plan's M1 to M6 are settled in Clarifications above.
+Q1 to Q17, M1 to M6 and D1 to D15 are settled in Clarifications above. Applying D1 to D15 raised five questions. Each has a recommendation; none is decided.
+
+- **O1 (from D9). What does `session.threads` say when a command-line error, `-h`, `-v` or `-sizereport` ends the process before all options are read?** These end the process inside the options loop (`src/orender/orender.cpp:630-713`), so a later `-t:N` is never seen and no thread count can be right. Recommended: `null`, only in this case (the schema then allows an integer or null). Alternatives: the count from the options read so far, which can be wrong; or no field.
+- **O2 (from D2). How does `orender` know that a completed frame was the last one?** Only when it has read every scene file to its end. After the last `WorldEnd` there is usually still text to read (`FrameEnd`, a comment), and a signal in that interval, or while that frame closes its files, stops the reading. Recommended: "after the last frame has completed" means that every scene file was read to its end; a signal before that gives 128 plus the number, and the last `frame_end` still says `complete`. Alternative: after such a signal go on reading, without executing, until the next world block (cancelled) or the end (normal status); then a scene that comes from an open pipe needs the second signal.
+- **O3. Should `sloinfo` with no file list the shaders of the directory? It does not today.** `sloinfo` with no argument prints its usage on stderr and exits 1, whatever the directory holds (`src/sloinfo/sloinfo.cpp:203-210`); it also reads one file only (`:217-228`). The plan followed `man/sloinfo.1`, which describes a listing (and the options `-v`, `-h` and `-version`) that the program does not have. The documents now say: `sloinfo --json` with no file prints the usage on stderr and `[]` on stdout, and exits 1. Recommended: keep that, add no listing, and correct the man page in phase 2, which edits it anyway. Alternative: add the listing, for `--json` only.
+- **O4 (from D13). Is a display directory that does not exist "unreadable"?** The built-in path ends with the installed display directory, which need not exist when `orender` runs from a build tree, and a render skips a missing directory in silence (`osEnumerate`, `src/common/os.cpp:335-347`). Recommended: a missing directory is skipped in silence, and the message is for one that exists and cannot be read. Alternative: a message for both.
+- **O5 (from the rule that a rename fails the schema test). Should the eleven ratios of `stats.values` be in the schema's required list?** They are absent when their divisor is 0, and the schema subset cannot refuse a name it does not know, so a renamed ratio passes the schema. Recommended: leave them optional; `MachineInterface_Stats` checks that every name sent is in the schema, which catches the rename. Alternative: send every ratio always, `null` when its divisor is 0, and require them; that changes the shape of the event.
 
 ## Out of scope
 
 - A network control protocol (spec 070), pixels on a socket (spec 069), XML statistics, any change to the existing text formats, a JSON form of `oshader` beyond spec 043, UI hints in shader metadata, and the Python binding (`prman.py`) reading events.
 - Changing the exit-status behaviour PR #402 documents (Q2): a refused or aborted frame and every display failing stay 255; the start-up error that does not set the status is recorded, not fixed. Only the cancellation status is new.
-- `--events` with the render server (`-r`) or its child modes (`-c`, `-k`), and the server's signal handling: spec 070 (M3).
+- `--events` with the render server (`-r`) or with `-c` and `-k`, and the server's signal handling: spec 070 (M3).
 - Data files in `frame_end` (M5): a later MINOR addition.
 - Forwarding the events of render servers to the client. A process emits only if it was itself given the option (Q12), so a client started with `-s` and `--events` emits its own events and not its servers'.
-- Fixing GitHub #373 or the dead `error` rule in `rib.y`.
+- Any further change to the RIB lexer or grammar beyond stopping at a statement; GitHub #373 is fixed on master.
 
 ## Likely overlap with specs 063 and 044
 
