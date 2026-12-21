@@ -458,3 +458,43 @@ The line was restored from a saved copy, the tree rebuilt (exit 0) and `-L archi
 - G4 `git diff --name-only HEAD`: `src/ri/hiders/{trace.cpp,photon.cpp,compositor.cpp,compositor.h}`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`; nothing else. (The DB-011 Size/Evidence lines were not touched: T064's rule did not require it.)
 - G5 this section; everything is staged.
 - clang-format: `compositor.cpp` and `compositor.h` were clean on their starting blobs and still are; `trace.cpp` (1 warning) and `photon.cpp` (2) were not clean, so left unformatted.
+
+## Phase 4: `raytracer.cpp`
+
+Starting point: the Phase 3 commit `347baf8a` on PR #414 (CI green); master was not merged.
+
+### T070, T071: the substitution
+
+- `raytracer.cpp` includes `hiderFrameValue.h` and `state/frameParams.h`; its `renderer.h` include stays (the hand-off names below).
+- Read through `hiderFrameValue().<name>`: `numSamples`, `numExtraSamples`, `bucketWidth`, `bucketHeight`, `xBuckets`, `depthFilter`, `xSampleOffset`, `ySampleOffset`, `opacityThreshold`, `zvisibilityThreshold`, `flags`, `clipMax`, `xPixels`, `yPixels`, `shootStep`, and **`yBuckets`** (one more than the task lists: the `assert(y < ...)` of the bucket loop, line 468; it has no link edge in a Release build, so it is not an allowlist line, but it is a moved member and the text check and the metric count it).
+- `pixelXsamples` and `pixelYsamples` are `fp.sampling.nx` and `fp.sampling.ny`, with `const openrender::FrameParams &fp = openrender::frameParams();` bound once at the top of `sample()` and of `splatSamples()`, outside every loop. The constructor needs neither.
+- Kept: `CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;` (a write).
+
+### T072: text check
+
+No `CRenderer::` read of any of the 45 moved names is left in `raytracer.cpp`. What is left is the hand-off's set: `CJob` (3), `commit`, `compChannelOrder`, `dispatchJob`, `FILTER_MODE_PRECOMPUTED`, `netClient`, `nonCompChannelOrder` (2), `numExtraChannels`, `numExtraCompChannels`, `numExtraNonCompChannels` (3), `pixelFilter`, `pixelFilterHeight` (3), `pixelFilterMode`, `pixelFilterWidth` (3), `raytracingFlags`, `sampleDefaults` (3, one of them in the comment at line 92), `sampleOrder`, `sendBucketDataChannels`: 29 text occurrences, 28 in code (the task counts 28).
+
+### T073: the allowlist and the baseline
+
+- 17 DB-011 link lines of `raytracer.cpp` deleted (`numSamples`, `numExtraSamples`, `bucketWidth`, `bucketHeight`, `xBuckets`, `depthFilter`, `pixelXsamples`, `pixelYsamples`, `xSampleOffset`, `ySampleOffset`, `opacityThreshold`, `zvisibilityThreshold`, `flags`, `clipMax`, `xPixels`, `yPixels`, `shootStep`); the block header is `(111)`. The include line and the other `raytracer.cpp` lines stay. `-L '^architecture$'` 51 of 51: no stale line, no new edge.
+- archcheck after the build: `METRIC Hiders refs 423 (baseline 479) distinct 58 (baseline 59)`, TOTAL the same. (The first measurement was 424 because `assert(y < CRenderer::yBuckets)` was still there; it is substituted.) The Hiders and TOTAL rows of `metrics-baseline.txt` are **423 / 58**.
+
+### T074: oracle, labels, mutation
+
+- `~/.claude/bin/cpujob 063-p4-oracle python3 -I specs/063-hider-frame-value/tools/oracle.py --build build --check base --case t1 --filter raytrace --skip-slow --jobs 2`: `checked 446 renders (446 scenes, case t1) against base: 0 differing` (the task text says `--check p4`; the record is `base`).
+- Labels (all green, cpujob `-j4`): `^hider_frame$` 3 of 3; `^camera$` 8 of 8; `^points_curves$` 36 of 36; `^shading_contract$` 111 of 111 (`case_hider_tracer.cpp` builds a raytracer by hand); `^cellshading$` 139 of 139; `^architecture$` 51 of 51.
+- Mutation (red then green): `fbPixels = new float[xpixels * ypixels * hiderFrameValue().numSamples];` put back to `CRenderer::numSamples` in the constructor, rebuilt, `-L architecture`:
+
+```
+VIOLATION link    src/ri/hiders/raytracer.cpp -> _ZN9CRenderer10numSamplesE (CRenderer::numSamples)  [Hiders -> Core] ...
+98% tests passed, 1 tests failed out of 51   (5034 - Architecture_DomainBoundaries (Failed))
+```
+
+  Restored from a saved copy and rebuilt (exit 0); `-L '^architecture$|^hider_frame$'` is 54 of 54 again; `grep -rn MUTATION src` prints nothing.
+
+### T075: the gate
+
+- G1 the build exits 0 (`063-p4-build2`, and after the undo `063-p4-final-build`). G2 the labels above. G3 allowlist 111, Hiders 423 / 58, no stale line, no new edge.
+- G4 `git diff --name-only HEAD`: `src/ri/hiders/raytracer.cpp`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`; nothing else.
+- G5 this section; staged.
+- clang-format: `raytracer.cpp` was not clean on its starting blob (3 warnings), so it is left unformatted.
