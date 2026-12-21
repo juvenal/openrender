@@ -8,6 +8,21 @@ groups:
       - /references/pixars-renderman/overview-pixar
       - /references/pixars-renderman/rispec-32
       - /references/pixars-renderman/rispec-31
+      - /references/pixars-renderman/rsl-2-pixar
+  - name: "RSL 2.0 (Pixar)"
+    section: /references/pixars-renderman/rsl-2-pixar
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/rsl-2-pixar/structs-in-rsl
+      - /references/pixars-renderman/rsl-2-pixar/containers-types-and-variables
+      - /references/pixars-renderman/rsl-2-pixar/rsl-2-shading-guidelines
+      - /references/pixars-renderman/rsl-2-pixar/rsl-update-guide
+      - /references/pixars-renderman/rsl-2-pixar/shader-objects-and-co-shaders
+      - /references/pixars-renderman/rsl-2-pixar/about-shaders-and-functions
+      - /references/pixars-renderman/rsl-2-pixar/rsl-syntax-summary
+      - /references/pixars-renderman/rsl-2-pixar/writing-rsl-plugins
+      - /references/pixars-renderman/rsl-2-pixar/prman-14-release-notes
+      - /references/pixars-renderman/rsl-2-pixar/prman-15-release-notes
   - name: "RISpec 3.2.1 (Pixar)"
     section: /references/pixars-renderman/rispec-32
     sidebar: references
@@ -98,3 +113,77 @@ groups:
       - /references/pixars-renderman/application-notes/an-29-pixar
       - /references/pixars-renderman/application-notes/an-30-pixar
       - /references/pixars-renderman/application-notes/an-31-pixar
+  - name: "PRMan 20 Application Notes"
+    section: /references/pixars-renderman/rispec-33/appnotes/prman-20
+    sidebar: references
+    pages:
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/cameramodel
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-24
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-29
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/multi-camera
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-31
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/brickmapgprim
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/hierarchsubdiv
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/inside-outside
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/impl-mfc
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/object-instancing
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/procedural-primitives
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-19
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-18
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/impl-segblob
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-28
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-21
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/volume-rendering
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/area-shadow
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/caustics
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/env-light-orientation
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/geometric-area-lights
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/global-illumination
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/image-based-relighting
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/improved-subsurface
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/making-shadows
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/new-photon-mapping
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/photon-mapping
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/point-based
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/simulating-reflections
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/soft-shadows
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/subsurface
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-22
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-09
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/prman-for-python
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-10
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/baking3d
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/deep-compositing
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/interpreting-frame-statistics
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/dtex-metadata
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/multi-thread-note
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-03
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/path-tracing
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/ptexture
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/re-rendering
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/rib-in-zip
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/shaderprofile
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/extensible-stats-diagnostics
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/xmlstats
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/atmosphere-and-interior-shaders
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/basic-antialiasing
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/cellnoise
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/combined-shading
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/factoring-lights-and-surfaces
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/filter-region
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/imager-shaders
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/importance-of-importance
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/opacity-revealed
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/physically-plausible-shading-in-rsl
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/porting-rs-lto-c
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/noise-functions
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/ray-traced-shading
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/refinement-method
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/rsl-guidelines97
+      - /references/pixars-renderman/rsl-2-pixar/rsl-2-shading-guidelines
+      - /references/pixars-renderman/rsl-2-pixar/shader-objects-and-co-shaders
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/smooth-derivatives
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/stratification
+      - /references/pixars-renderman/rsl-2-pixar/structs-in-rsl
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/an-12
+      - /references/pixars-renderman/rispec-33/appnotes/prman-20/shader-pipeline-what-why-when
