@@ -398,3 +398,63 @@ Clean state after the six: `grep -rn MUTATION src tests/unit/hider_frame` prints
 - G3 `~/.claude/bin/cpujob 063-p2-arch2 ctest --test-dir build -L '^architecture$' -j4`: **100% tests passed, 0 failed out of 51**. The allowlist file is unchanged (`git diff --name-only HEAD` lists no file under `tests/architecture/`: no line deleted, none added, none stale, so DB-011 stays 142 lines), and so are `metrics-baseline.txt` and the Hiders row (503 / 68): nothing in the new files adds a `CRenderer::` reference in `src/ri/hiders` (the header names none, and `rendererFrame.cpp` is Core).
 - G4 `git diff --name-only HEAD` plus the untracked files list only the allowed files: `specs/063-hider-frame-value/{tasks.md,validation.md}`, `src/ri/CMakeLists.txt`, `src/ri/hiders/{hiderAbi.hpp,hiderFrameValue.h,hiderFrameValue.cpp}`, `src/ri/render/{renderer.cpp,rendererFrame.cpp,rendererFrame.h}`, `tests/CMakeLists.txt`, `tests/unit/hider_frame/**`.
 - G5 this section; every file written is staged.
+
+## Phase 3: `trace.cpp`, `photon.cpp`, `compositor.cpp`
+
+Starting point: the Phase 2 commit `3d2d7834` on PR #414 (CI green); master was not merged.
+
+### T060: `trace.cpp`
+
+- The names the file used through `#include "renderer.h"` (`common/containers.h`, `common/global.h`, `common/os.h`, `common/memory.h`, `options.h`, `shader.h`) are reached by its other includes (`hider.h`, `options.h`, `shading.h`, `common/memory.h`, `geometryFrame.h`); the file includes `hiderFrameValue.h` directly and compiles with `#include "renderer.h"` removed. **No core declaration turned up, so the STOP of T060 did not apply** and the target stays 49 lines. The include was removed by substitution only; `osLock`/`osUnlock` read `*hiderFrameValue().hierarchyMutex` (the value holds the pointer to the core's `pthread_mutex_t`).
+- Substituted (10 references): `clipPlanes` (1), `maxGridSize` (2), `maxRayDepth` (2), `root` (3), `hierarchyMutex` (2).
+
+### T061, T062
+
+- `photon.cpp`: 12 references substituted (`world` in the constructor and the destructor, `maxGridSize` 2, `numEmitPhotons` 1, `flags` 2 (lines 388 and 541), `allLights` 2, `worldBmin` 1, `worldBmax` 2). The per-job reads of `allLights` and the world bound are where they were. Kept: `CRenderer::raytracingFlags |= ...` (a write), `CRenderer::CJob`, `CRenderer::dispatchJob` and the `renderer.h` include.
+- `compositor.cpp`: the two `clipMax` reads. The comment at `compositor.cpp:204` and the one at `compositor.h:59` (`CRenderer::numExtraSamples`) now say "the frame's clipMax" / "the frame's numExtraSamples". The file keeps its other `CRenderer` names and its include.
+
+### T063: text check
+
+`grep -nE 'CRenderer::(<the 45 names>)\b' src/ri/hiders/{trace.cpp,photon.cpp,compositor.cpp,compositor.h}` prints nothing. `grep -n 'CRenderer::' src/ri/hiders/photon.cpp` shows `raytracingFlags` (line 78), `CJob` (122), `dispatchJob` (128), `CJob::TERMINATE` and `CJob::PHOTON_BUNDLE` (130, 133) only. `git diff --stat`: `compositor.cpp` 7, `compositor.h` 2, `photon.cpp` 23, `trace.cpp` 20 lines, each a textual substitution plus the new include (and, in `trace.cpp`, the removed one).
+
+### T064: the allowlist and the baseline
+
+- 14 DB-011 lines deleted from `tests/architecture/allowlist.txt`, block header `(142)` to `(128)`: `trace.cpp` the include and `clipPlanes`, `maxGridSize`, `maxRayDepth`, `hierarchyMutex`, `root` (6); `photon.cpp` `maxGridSize`, `numEmitPhotons`, `flags`, `world`, `allLights`, `worldBmin`, `worldBmax` (7); `compositor.cpp` `clipMax` (1). `photon.cpp`'s and `compositor.cpp`'s include lines and their other link lines stay.
+- After the build archcheck reported `METRIC Hiders refs 479 (baseline 488) distinct 59 (baseline 68)` and the same for TOTAL; the two rows of `tests/architecture/metrics-baseline.txt` were set to **479 / 59** (they had been 488 / 68; archcheck reported 503 / 68 on the Phase 2 tree, so this phase's own delta is 503 to 479 = 24 references and 68 to 59 = 9 members, the 9 members being `clipPlanes`, `hierarchyMutex`, `root`, `numEmitPhotons`, `world`, `allLights`, `worldBmin`, `worldBmax`, `clipMax`).
+- No stale line, no new edge: `-L '^architecture$'` 51 of 51 passed (`063-p3-arch`, and again after the mutation was undone, `063-p3-final-arch`).
+
+### T065: the byte oracle (macOS, `--check base --case t1 --skip-slow --jobs 2`, against `oracle/base-macos.json`)
+
+- `--filter photon` (the photon scenes, with the B-3 scenes): `checked 29 renders (29 scenes, case t1) against base: 0 differing`.
+- `--filter traces-rays`: `checked 279 renders (279 scenes, case t1) against base: 0 differing`.
+
+(The task text says `--check p3`; there is no such record, `base` is the baseline record.)
+
+### T066: labels (all through cpujob, `-j4`)
+
+| command | result |
+|---|---|
+| `ctest -L '^hider_frame$'` | 3 of 3 passed |
+| `ctest -L '^gi_split$'` | 10 of 10 passed |
+| `ctest -L '^gi_determinism$'` | 23 of 23 passed |
+| `ctest -L '^arealight$' -R '(Photon\|photon)'` | 2 of 2 passed (`AreaLight_PhotonSmoke`, `AreaLight_PhotonSmoke-slo`) |
+| `ctest -L '^shading_contract$'` | 111 of 111 passed |
+| `ctest -L '^architecture$'` | 51 of 51 passed |
+
+Mutation (red then green): `CShaderInstance **lights = hiderFrameValue().allLights->array;` in `photon.cpp` changed back to `CRenderer::allLights->array;`, rebuilt, `-L architecture`:
+
+```
+VIOLATION link    src/ri/hiders/photon.cpp -> _ZN9CRenderer9allLightsE (CRenderer::allLights)  [Hiders -> Core] rule: allowed-dependency table ...
+98% tests passed, 1 tests failed out of 51   (5034 - Architecture_DomainBoundaries (Failed))
+```
+
+The line was restored from a saved copy, the tree rebuilt (exit 0) and `-L architecture` is 51 of 51 again; `grep -rn MUTATION src` prints nothing.
+
+### T067: the gate
+
+- G1 the build exits 0 (`063-p3-build`, and after the undo `063-p3-final-build`).
+- G2 the labels of T066, all green.
+- G3 allowlist 128 lines of DB-011, Hiders 479 / 59, no stale line, no new edge.
+- G4 `git diff --name-only HEAD`: `src/ri/hiders/{trace.cpp,photon.cpp,compositor.cpp,compositor.h}`, `tests/architecture/{allowlist.txt,metrics-baseline.txt}`, `specs/063-hider-frame-value/{tasks.md,validation.md}`; nothing else. (The DB-011 Size/Evidence lines were not touched: T064's rule did not require it.)
+- G5 this section; everything is staged.
+- clang-format: `compositor.cpp` and `compositor.h` were clean on their starting blobs and still are; `trace.cpp` (1 warning) and `photon.cpp` (2) were not clean, so left unformatted.

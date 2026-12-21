@@ -14,29 +14,20 @@
 
 # --- DB-006: Geometry is coupled to Shading and to the hiders (0) ---
 
-# --- DB-011: Hiders read renderer-core state (CRenderer) (142) ---
+# --- DB-011: Hiders read renderer-core state (CRenderer) (128) ---
 DB-011  include  src/ri/hiders/compositor.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/occlusion.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/photon.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/pixelFilter.h  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/raytracer.cpp  ->  src/ri/render/renderer.h
 DB-011  include  src/ri/hiders/reyes.h  ->  src/ri/render/renderer.h
-DB-011  include  src/ri/hiders/trace.cpp  ->  src/ri/render/renderer.h
 DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer14sampleDefaultsE   # CRenderer::sampleDefaults
 DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer16compChannelOrderE   # CRenderer::compChannelOrder
 DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer19nonCompChannelOrderE   # CRenderer::nonCompChannelOrder
 DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer20numExtraCompChannelsE   # CRenderer::numExtraCompChannels
 DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer23numExtraNonCompChannelsE   # CRenderer::numExtraNonCompChannels
-DB-011  link     src/ri/hiders/compositor.cpp  ->  _ZN9CRenderer7clipMaxE   # CRenderer::clipMax
 DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer11dispatchJobE   # CRenderer::dispatchJob
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer11maxGridSizeE   # CRenderer::maxGridSize
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer14numEmitPhotonsE   # CRenderer::numEmitPhotons
 DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer15raytracingFlagsE   # CRenderer::raytracingFlags
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer5flagsE   # CRenderer::flags
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer5worldE   # CRenderer::world
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer9allLightsE   # CRenderer::allLights
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer9worldBmaxE   # CRenderer::worldBmax
-DB-011  link     src/ri/hiders/photon.cpp  ->  _ZN9CRenderer9worldBminE   # CRenderer::worldBmin
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer10numSamplesE   # CRenderer::numSamples
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer11bucketWidthE   # CRenderer::bucketWidth
 DB-011  link     src/ri/hiders/raytracer.cpp  ->  _ZN9CRenderer11depthFilterE   # CRenderer::depthFilter
@@ -143,11 +134,6 @@ DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer8yBucketsE   # C
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9dSampledxE   # CRenderer::dSampledx
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9dSampledyE   # CRenderer::dSampledy
 DB-011  link     src/ri/hiders/stochastic.cpp  ->  _ZN9CRenderer9pixelLeftE   # CRenderer::pixelLeft
-DB-011  link     src/ri/hiders/trace.cpp  ->  _ZN9CRenderer10clipPlanesE   # CRenderer::clipPlanes
-DB-011  link     src/ri/hiders/trace.cpp  ->  _ZN9CRenderer11maxGridSizeE   # CRenderer::maxGridSize
-DB-011  link     src/ri/hiders/trace.cpp  ->  _ZN9CRenderer11maxRayDepthE   # CRenderer::maxRayDepth
-DB-011  link     src/ri/hiders/trace.cpp  ->  _ZN9CRenderer14hierarchyMutexE   # CRenderer::hierarchyMutex
-DB-011  link     src/ri/hiders/trace.cpp  ->  _ZN9CRenderer4rootE   # CRenderer::root
 DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer11bucketWidthE   # CRenderer::bucketWidth
 DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer12bucketHeightE   # CRenderer::bucketHeight
 DB-011  link     src/ri/hiders/zbuffer.cpp  ->  _ZN9CRenderer13pixelXsamplesE   # CRenderer::pixelXsamples
