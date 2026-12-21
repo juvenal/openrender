@@ -471,6 +471,22 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 
 ## Dev workflow
 
+**Every change reaches `master` through a pull request.** The process is `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`; the rules that bind a session:
+- Work on a branch in a worktree under `../openrender-worktrees`: `fix/<N>-<slug>` for a bug, `NNN-name` for a spec, `ci/...` or
+  `docs/...` otherwise. Several specs that land together go in one PR from an integration branch (`integrate-<a>-<b>`).
+- `master` takes a PR, merged with a merge commit, only when `master-gate` (`.github/workflows/gate-master.yml`: macOS and Linux,
+  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on a branch up to date with
+  master. No approval is required and no one can bypass it or push to master. If master moves while a PR is open, merge it into
+  the branch and push; the gate runs again. A flaky failure is never retried automatically.
+- Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
+  message for fix, close or resolve next to an issue number before pushing.
+- A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
+- A release line `release/X.Y` takes PRs only, gated by `release-gate` (the full suite). Tags `v*` cannot be moved or deleted,
+  except the nightly tags `v*-nightly.*`: `nightly.yml` publishes `v1.0.0-nightly.YYYYMMDD` from master when the full suite
+  passes and keeps the newest 14.
+- The rulesets are files in `.github/rulesets/`. `scripts/ci/apply-rulesets.sh --check` compares them with GitHub; a change
+  merges through a PR and a repository admin applies it with `--apply`.
+
 Larger features go through GitHub spec-kit (`speckit.*` skills): a spec
 lives in `specs/NNN-feature-name/` alongside a matching git branch. Existing
 feature branches: `001-hugo-docs-migration`, `002-wayland-display-driver`,
