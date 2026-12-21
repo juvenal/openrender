@@ -56,7 +56,7 @@ frame := frame_begin { progress | diagnostic }* stats { diagnostic }* frame_end
 | `schema` | string | `"1.0.0"` |
 | `version` | string | the version `orender -v` prints |
 | `build` | object | the same object as `build` in [capabilities.md](capabilities.md) |
-| `threads` | integer | the `-t:N` in effect once all options are read, else the number of CPUs. `-P`, `-s` and `-c` drop `-t:N`. The scene can change it: see `frame_begin`. When the process ends before the options are all read, no value is right: **open, O1** in the spec |
+| `threads` | integer or null | the `-t:N` in effect once all options are read, else the number of CPUs. `-P`, `-s` and `-c` drop `-t:N`. The scene can change it: see `frame_begin`. `null` only when a usage error, `-h` or `-v` ends the process before all options are read **(O1)**; `-sizereport` is open (O6 in the spec) |
 | `pid` | integer | process id |
 
 ### `frame_begin`
@@ -123,7 +123,7 @@ An error of `--events` itself is an event only when an earlier `--events` opened
 | `values` | object | the quantities of the end-of-frame report of `-t`, as numbers |
 
 - Every quantity is sent, whatever the statistics level. Values are the raw ones; the text rounds them.
-- Every name of the table is present in every `stats` event, and the schema requires each one, so a renamed quantity fails the schema test. The ratios under the table are the exception: a ratio is absent when its divisor is 0, so a renamed ratio is caught by `MachineInterface_Stats` and not by the schema (**open, O5** in the spec).
+- Every name of the table is present in every `stats` event, and the schema requires each one, so a renamed quantity fails the schema test. The ratios under the table are the exception: a ratio is absent when its divisor is 0 and is optional in the schema, so a renamed ratio is caught by `MachineInterface_Stats` and not by the schema **(O5)**.
 - A refused, aborted, cancelled or display-failed frame has `stats` too: all of them end through the code that prints the text report (`CRenderer::endFrame()`).
 
 **Scope.** `frame`: the value starts again with each frame. `session`: a total, a peak or a number of live objects that the renderer never resets between frames, so subtract two events to get one frame's share of a total. Every name not marked "frame" below is `session`.

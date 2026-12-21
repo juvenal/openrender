@@ -18,7 +18,7 @@ A refused frame, an aborted frame and the failure of every display are 255. The 
 
 Precedence: 130 or 143 when a first signal was received before the last frame completed, whatever was reported earlier (Q15); else 255; else 0. A signal received after the last frame has completed does not change the status, because the images are complete **(D2)**.
 
-**Open, O2 in the spec**: `orender` knows that a frame was the last one only when it has read every scene file to its end. The recommendation is to use that moment: a signal before it gives 130 or 143, also when the last `frame_end` says `complete`.
+**When the last frame has completed (O2, which adjusts D2)**: `orender` knows that a frame was the last one only when it has read the scene input to its end, the last scene file when there are several. That is the moment: a signal before it gives 130 or 143, also when the last `frame_end` already says `complete`; a signal after it gives the normal status.
 
 **M6**: a RIB that cannot be read (damaged compressed data) becomes a severe error, 255. Today it is 2.
 

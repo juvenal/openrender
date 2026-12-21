@@ -81,7 +81,7 @@ Decided once, after the render threads are joined. "Work left" is: the world blo
 
 ### `SCapabilities` (`src/ri/render/capabilities.h`)
 
-A plain value with the fields of [contracts/capabilities.md](contracts/capabilities.md), filled by `collectCapabilities()`. Needs no session. Two calls give equal values in one process unless a registration happened between them. `shaderFormats` is sorted as research R12 says. The value also holds the display directories that could not be read, which are not a field of the report: `orender` prints a message for each on stderr (D13).
+A plain value with the fields of [contracts/capabilities.md](contracts/capabilities.md), filled by `collectCapabilities()`. Needs no session. Two calls give equal values in one process unless a registration happened between them. `shaderFormats` is sorted as research R12 says. The value also holds the display directories that could not be read, which are not a field of the report: `orender` prints a message for each on stderr (D13). A directory that does not exist is not in that list (O4).
 
 ## 4. Infra: statistics as values
 
@@ -95,13 +95,13 @@ The names are `CStats`'s members, except the two network totals, the CPU time an
 
 ### `CEventStream` (`src/orender/eventStream.h`)
 
-Implements both observers. States: `closed` (no option) → `held` (the destination is open, options are still being read) → `open` → `ended`, or `failed` after the first write error. It has the descriptor, the mutex, the owner's process id, the diagnostics held so far, the last progress count of the current frame, the time of the last `progress` of the process, and the open frame's `index` and `frame`. In `failed` and `ended` every event is dropped. It is never destroyed. `start(threads)` writes `session` and then the held diagnostics, in order; `orender` calls it when all options are read, and the exit function calls it when the process ends while the stream is `held` (D9; the thread count in that second case is O1). While a thread holds the mutex, `SIGPIPE`, `SIGHUP` and `SIGINFO` are blocked in it; statistics and progress text reports are dropped before the mutex is asked for.
+Implements both observers. States: `closed` (no option) → `held` (the destination is open, options are still being read) → `open` → `ended`, or `failed` after the first write error. It has the descriptor, the mutex, the owner's process id, the diagnostics held so far, the last progress count of the current frame, the time of the last `progress` of the process, and the open frame's `index` and `frame`. In `failed` and `ended` every event is dropped. It is never destroyed. `start(threads)` writes `session` and then the held diagnostics, in order; `orender` calls it when all options are read, and the exit function calls it when the process ends while the stream is `held` (D9). In that second case `threads` is `null` when a usage error, `-h` or `-v` ended the options loop (O1; `-sizereport` is O6 in the spec). While a thread holds the mutex, `SIGPIPE`, `SIGHUP` and `SIGINFO` are blocked in it; statistics and progress text reports are dropped before the mutex is asked for.
 
 `CProgressLimiter(clock)` is the rule of research R9 alone, without I/O.
 
 ### Exit status (`src/orender/exitStatus.h`)
 
-One list: name, number, meaning ([contracts/exit-status.md](contracts/exit-status.md)). `int finalExitStatus(int cancelSignal, int lastError)` is the precedence rule. `cancelSignal` is `cancelSignal()` read once, when no frame is left to run; a later signal is not seen (D2; the moment is O2). `orenderExit(int)` records the status for `session_end` and ends the process; no other `exit` call stays in `orender.cpp`.
+One list: name, number, meaning ([contracts/exit-status.md](contracts/exit-status.md)). `int finalExitStatus(int cancelSignal, int lastError)` is the precedence rule. `cancelSignal` is `cancelSignal()` read once, when no frame is left to run; a later signal is not seen (D2). The moment is the end of the scene input (O2). `orenderExit(int)` records the status for `session_end` and ends the process; no other `exit` call stays in `orender.cpp`.
 
 ### Signal handlers (`src/orender/cancelSignals.h`)
 

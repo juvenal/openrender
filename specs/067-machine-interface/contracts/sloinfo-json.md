@@ -4,7 +4,7 @@
 
 The exit status is 0 when every file has status `found`, else 1. Without `--json` nothing changes. Nothing is printed on stderr for a file whose object says why it failed.
 
-With no file argument, `sloinfo --json` prints an empty array on stdout and the usage text on stderr, and exits 1. That is the status `sloinfo` has today with no argument, in any directory: it prints its usage and lists nothing (`src/sloinfo/sloinfo.cpp:203-210`). **Open, O3** in the spec: `man/sloinfo.1` describes a listing of the directory that the program does not have.
+With no file argument, `sloinfo --json` prints an empty array on stdout and the usage text on stderr, and exits 1. That is the status `sloinfo` has today with no argument, in any directory: it prints its usage and lists nothing (`src/sloinfo/sloinfo.cpp:203-210`). No listing is added **(O3)**; `man/sloinfo.1`, which says the program lists the current directory, is corrected.
 
 No signal handler is installed (D3).
 

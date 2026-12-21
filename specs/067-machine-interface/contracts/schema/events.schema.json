@@ -19,7 +19,7 @@
             "openexr": {"type": ["string", "null"]}
           }
         },
-        "threads": {"type": "integer"},
+        "threads": {"type": ["integer", "null"]},
         "pid": {"type": "integer"},
         "job": {"type": "string"}
       }

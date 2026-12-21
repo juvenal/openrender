@@ -2,9 +2,9 @@
 
 **Branch**: `067-machine-interface` | **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/067-machine-interface/spec.md` (Q1 to Q17, M1 to M6 and D1 to D15 settled; O1 to O5 open). Written on master `f35d5193`. The starting tree, against which "unchanged" is measured, is this branch after master (`bf193bb5` or newer) is merged into it, before phase 1.
+**Input**: Feature specification from `specs/067-machine-interface/spec.md` (Q1 to Q17, M1 to M6 and D1 to D15 and O1 to O5 settled; O6 open). Written on master `f35d5193`. The starting tree, against which "unchanged" is measured, is this branch after master (`bf193bb5` or newer) is merged into it, before phase 1.
 
-**Status**: planned. The six items M1 to M6 below are answered: on 2026-12-20 the maintainer accepted the recommendation (A) of each, which is the answer the plan is written with (spec.md, Clarifications). On 2026-12-21 the maintainer accepted the fifteen decisions D1 to D15 that the checklist asked for; they are applied here and in the contracts. Five questions that came out of them, O1 to O5, are in spec.md, Open questions. None changes the phases.
+**Status**: planned. The six items M1 to M6 below are answered: on 2026-12-20 the maintainer accepted the recommendation (A) of each, which is the answer the plan is written with (spec.md, Clarifications). On 2026-12-21 the maintainer accepted the fifteen decisions D1 to D15 that the checklist asked for; they are applied here and in the contracts. The five questions that came out of them, O1 to O5, were answered the same day by accepting each recommendation (spec.md, Clarifications); O2 adjusts D2. One question, O6, is open. None changes the phases.
 
 ## Summary
 
@@ -134,12 +134,12 @@ Each phase is one commit, builds and passes alone on macOS and Linux, and leaves
 | Phase | Content | Delivers |
 |---|---|---|
 | 1 Ground | The measurements of R20; recorded text of `--help`, `-v` and the statistics report; `jsonWriter`; the schema checker and its own red tests; the test driver | FR-003, FR-006 (text), SC-008 (tool) |
-| 2 sloinfo | `sloinfo --json`, its schema, the man page and its wrong statements (O3) | US4: FR-021 to FR-023, SC-007 |
+| 2 sloinfo | `sloinfo --json`, its schema, and the corrected man page: no directory listing (O3) | US4: FR-021 to FR-023, SC-007 |
 | 3 Capabilities | the Bxdf enumerator, `capabilities.{h,cpp}`, `--capabilities [--json]` with stdout protected while modules load and the message for an unreadable directory (D12, D13), its schema | US2: FR-013 to FR-016, SC-006 |
 | 4 Exit status | `exitStatus.h`, one exit helper in `orender.cpp`, the `--help` table, the new rows in the EXIT STATUS section of `man/orender.1`, the usage errors of `--capabilities` and `--json`, M6 | US3: FR-017, FR-018, FR-024 and FR-019 without `--events` |
 | 5 Cancelling a frame | `cancel.{h,cpp}`, the handlers for a render only and the start-up rule (D3), the status rule after the last frame (D2, O2), the checks in the dispatchers and the parser, `riEndOpenBlocks()`, the second signal; the rows 130 and 143; the PNG close; the deep shadow index | FR-020 for one process, SC-011 |
 | 6 Cancellation at the edges | standard input and pipes, `-P:N` children, data files of a cancelled frame, the signal dispositions decided by M2 and M3 | the rest of FR-020; SC-010, whose stream part is tested in phase 8 |
-| 7 Stream | `--events` and its usage errors, the writer, `session` with the held diagnostics (D9, O1), the codes of the command-line errors (D7), `diagnostic`, `session_end` on every way out, a closed reader | FR-004, the rest of FR-019, FR-006, FR-008, FR-009, FR-012, SC-002, SC-004 |
+| 7 Stream | `--events` and its usage errors, the writer, `session` with the held diagnostics, `threads` `null` when the options loop did not finish (D9, O1), the codes of the command-line errors (D7), `diagnostic`, `session_end` on every way out, a closed reader | FR-004, the rest of FR-019, FR-006, FR-008, FR-009, FR-012, SC-002, SC-004 |
 | 8 Frames | `frame_begin`, `progress`, `stats`, `frame_end`; the events schema | US1: FR-005, FR-007, FR-010, FR-011, SC-001, SC-009 |
 | 9 Close | `MACHINE_INTERFACE.md`, the document tests, schema mutations for every kind, NEWS, CLAUDE.md, quickstart; last, the version marker raised by one from the value master has then (D15), and set again after any later merge of master into the branch (FR-029) | FR-025, FR-026, FR-029, SC-003, SC-005, SC-008 |
 
@@ -152,7 +152,7 @@ Before phase 1: master is merged into the branch. It has the fix of GitHub #373 
 | A PNG image cancelled before its first data block ends the process with `SIGABRT` (R10) | Fix in phase 5, before any test sends a signal during a PNG render |
 | A hider's destructor is not safe after an early stop | An early stop already happens today when every display fails (`rendererDisplay.cpp:356`); phase 1 measures it for the four hiders |
 | `-P:N`: the parent waits for a child that is still reading its RIB, so the first signal can take as long as that reading | Documented; the second signal ends the process at once |
-| `orender` learns that a frame was the last only at the end of the scene files (O2) | One read of the flag at one place; either answer to O2 moves only that place |
+| `orender` learns that a frame was the last only at the end of the scene input (O2), so a signal just after the last `frame_end` still gives 130 or 143 | Documented: that `frame_end` says `complete`, and its images can be used |
 | A signal between the flag check and a blocking `read` of standard input is seen only when data arrives | Documented; the second signal covers it |
 | A later spec moves the bucket members (063 keeps the statics) | One accessor, `CRenderer::numBuckets()`; the hook is called from `commit()` only |
 | Spec 044 adds metadata fields | The `sloinfo` schema allows unknown fields; a new field is a MINOR step |
