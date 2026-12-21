@@ -49,6 +49,7 @@ The first five rows have the category `language`; the others have the category o
 | A struct in another operator, in `?:` or as a builtin argument | `struct "<S>" cannot be used with "<op>"` |
 | Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s->m` |
 | Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
+| Constant length that rounds below 0 in `resize` (`resize(a, -1)`) | `the length <n> given to "<resize>" is below 0` (a computed length is the run-time "Bad length", section 3) |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |
 | Fixed arrays of different lengths | `cannot assign array "<a>" of length <n> to "<b>" of length <m>` |
@@ -77,3 +78,16 @@ compares only its first element in RSL 1; compile with -std=rsl2 or compare each
 
 Both backends report the first offending point in the batch's order. At several threads *which* index is printed may differ between runs; the
 number of records and the image do not. The records go through the context's message path, so a `libRSLShade` host receives them as records.
+
+## 4. Interim refusals (while the spec is being implemented)
+
+A construct that a phase of the plan has not built yet is refused with one record (status `UNSUPPORTED`, category `language`, no object), with
+the file and line:
+
+| Construct | Message |
+|---|---|
+| any unbuilt layer-1 construct | `not supported by this library version yet: <construct> (planned for spec 044)` |
+
+This wording is **interim**: it exists only between the phase that adds detection (3) and the phase that builds the construct (a resizable array
+of structs and `S a[n]` with a computed `n` are the last, phase 11). The final tree has no such refusal, and a test (`Rsl2_NoInterimRefusals`,
+phase 11) scans the sources and the tables and fails if one is left. Spec 045's refusals (sections 1 and 2) are a different, permanent kind.

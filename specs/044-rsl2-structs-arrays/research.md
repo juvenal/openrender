@@ -24,9 +24,9 @@ struct decisions S1 to S13 of 2026-12-21, which this document calls "decision S1
 
 | # | Defect | Reach in layer 1 |
 |---|---|---|
-| D-a | `void f(float a[], b)`: a formal `name[]` followed by a comma gets multiplicity -1 and the compile fails with "Array size ... is invalid" (`rslo.y:564`, `rslo.cpp:81-95`) | `void f(float a[], b)` is the ordinary form of FR-011. Fixed here |
-| D-b | A varying array initialiser with a binary expression among varying items, `varying float f[2] = {u, u + v};`, crashes `oshader` (recorded in the header of `tests/shaders/probes/array_ops_probe.sl:49`) **[run]** | `T a[] = {...}` and FR-023, SC-003. Reproduced first and fixed here |
-| D-c | An array of more than 255 floats per point is broken in the interpreter: `TArgument.numItems` is an `unsigned char` (`shading/shader.h:66`), the loader asserts `< 256` (`shading/rslo.y:540`, `:563`) and then truncates (`:543`) in a Release build | Flattened arrays of structs pass 255 easily (`matrix` member, 16 elements). See R6 |
+| D-a (#421) | `void f(float a[], b)`: a formal `name[]` followed by a comma gets multiplicity -1 and the compile fails with "Array size ... is invalid" (`rslo.y:564`, `rslo.cpp:81-95`) | `void f(float a[], b)` is the ordinary form of FR-011. Fixed here |
+| D-b (#422) | A varying array initialiser with a binary expression among varying items, `varying float f[2] = {u, u + v};`, crashes `oshader` (recorded in the header of `tests/shaders/probes/array_ops_probe.sl:49`) **[run]** | `T a[] = {...}` and FR-023, SC-003. Reproduced first and fixed here |
+| D-c (#423) | An array of more than 255 floats per point is broken in the interpreter: `TArgument.numItems` is an `unsigned char` (`shading/shader.h:66`), the loader asserts `< 256` (`shading/rslo.y:540`, `:563`) and then truncates (`:543`) in a Release build | Flattened arrays of structs pass 255 easily (`matrix` member, 16 elements). See R6 |
 | D-d | An `output` formal bound to `a[i]` loses the write: the actual is copied to a temporary and never copied back (`expression.cpp:1194-1203`) | Struct members and elements as `output` actuals (FR-002, FR-004, FR-018). Fixed for RSL 2.0 sources only, so RSL 1 bytes do not move |
 | D-e | A uniform array passed to a varying array formal goes through a scalar temporary: element 0 only (same lines) | FR-011. Fixed for RSL 2.0 sources only |
 | D-f | Local names over 63 characters overflow `char name[64]` in the `.rslo` loader (`strcpy`; `common/variable.h:34`) | Generated names of split members. Avoided by short generated names (R4) |
@@ -324,7 +324,7 @@ Other builtins that take an array (`spline`) accept a fixed array as today and r
   only when it is set, so its 138 records do not change.
 - `libRSLShade` checks the version in its own call (`shade/api/load.cpp:122`) and takes the new constants.
 - Compiler API 1.1.0: `OrRslcCapabilities` grows `uint32_t rsl2Layers` at its end (bit 0: layer 1) and `compilableLanguages` gains the RSL2
-  bit; both are set only in the phase where every layer-1 construct runs in both formats. `structSize` already lets an older caller pass the old size.
+  bit; both are set only in the phase where every layer-1 construct runs in both formats (phase 11: arrays of structs need `raresizedef`). `structSize` already lets an older caller pass the old size.
 
 **Order.** An older renderer must refuse an object it cannot read, so the minor steps are in place before the first struct is accepted.
 
@@ -347,7 +347,7 @@ member" when the word stands inside a struct body.
 | 1 | Bytes of the 138 shaders in both formats on the merge base | record, both platforms |
 | 2 | Does the initialiser crash (D-b) reproduce, and where | the one-line shader, under a debugger |
 | 3 | Whole-array statements in every `.sl` of the tree | a counter in the assignment rule, not committed |
-| 4 | The 255-float truncation (D-c) | a probe with `float a[300]`, red before R6; a scan of every test shader for an array of 256 floats or more per point |
+| 4 | The 255-float truncation (D-c, #423) | a probe with `float a[300]` that fills every element and then reads element 0 (a probe that reads the last element passes with the defect: the last write survives the overlap), red before R6: on the starting tree `.rslo` gives 159 to 224 (8 bits) at all 256 pixels where 0 is right, while `.slo` and a 200-float control give 0; a scan of every test shader for an array of 256 floats or more per point |
 | 5 | Lanes per batch and peak memory for R11 | probe at four lengths, `-t:1` and `-t:8` |
 | 6 | Is `threadMemory` ever restored between two instructions of one execution (F4) | debug assertion on the header's block, whole `shading_parity`, `arealight`, `volume`, `light_service` and `networks` labels |
 | 7 | Time of a fixed-length array loop, both formats, before any change (SC-008) | benchmark shader, five runs, machine idle |

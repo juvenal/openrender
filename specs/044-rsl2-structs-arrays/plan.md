@@ -36,10 +36,10 @@ arrays do not have in either backend today.
 
 **Storage**: memory only; `.rslo` and `.slo` objects gain an optional stamp and minor version.
 
-**Testing**: ctest. New label `rsl2` (suite `tests/rsl2/`, its shaders in `tests/rsl2/shaders/`, FR-026), existing labels `rslcompile`,
+**Testing**: ctest. New label `rsl2` (suite `tests/rsl2/`, its shaders in `tests/rsl2/shaders/`, FR-026; their sources end in `.sl2`, not `.sl`, so that `Compiler_NoNewShadowWarnings` does not read them and `oshader_all_skip.txt` stays as it is: settled 2026-12-21), existing labels `rslcompile`,
 `libshader`, `rslshade`, `shading_parity`, `determinism-sweep`, `architecture`.
 
-**Target Platform**: macOS (Apple Silicon, vcpkg), Linux (Ubuntu 24.04, GCC 13).
+**Target Platform**: macOS (Apple Silicon, vcpkg), Linux (Ubuntu 24.04, GCC 13). The Linux runs use `juvenal@<linux-host>` with `HostKeyAlias=<linux-host-alias>`, in the tree `/home/<user>/Projects/Development/CLI/openrender-044`, keeping 2 GB free on `/home` (settled 2026-12-21).
 
 **Project Type**: renderer with its shader compiler (libraries and CLIs).
 
@@ -52,7 +52,7 @@ process-wide parser state added (FR-027); no threshold widened, no test disabled
 **Scale/Scope**: about 25 production files: compiler 12, engine 10, formats and shade 3. About 45 probe and malformed shaders, 10 test programs.
 
 **Must be on master first**: the fix of GitHub #403 (an argument in the result slot is not seen as read) before implement starts. PR #404
-(#157) changes two `.slo` hashes: the byte baseline is recorded after the branch merges the master it starts from.
+(#157) is merged (#157 is closed; it changed two `.slo` hashes): the byte baseline is recorded after the branch merges the master it starts from.
 
 ## Constitution Check
 
@@ -184,15 +184,15 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 | 6 | Structs, both formats | Definition anywhere a function may be, scoping, identical repeats and conflicts, the recursion check (S7, S12); members uniform unless `varying` and the storage-word error (S2); constant defaults and default initialisation (S3); the constructor call (S4); member access with `->` at any depth (S1); assignment; struct `==` and `!=` through the existing leaf comparisons and `and` (S6, R20); fixed-array members; `extern`; `struct.sl` and `rsl2_header.h` (of `include-struct.sl`) rewritten with member defaults, approved by the maintainer on 2026-12-21 (FR-025), and flipped | structs |
 | 7 | Structs in functions, both formats | Formals, `output`, returns (starting at the defaults), constructor calls as arguments and returns, copy-back for members and elements, the void and message builtins of FR-018, the DSO-prototype refusal (S10) | and in functions |
 | 8 | Arrays of structs, both formats | Element and member access at any depth (`a[i]->m[j]`), the combined index, defaults of every element, the constructor list with its one-element fill (S5), element copies and `==` on elements, as actuals | and arrays of structs |
-| 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes (the copies and the comparison `racmp` among them), the three declarations, six builtins, limit, formals; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
-| 10 | Resizable arrays, `.slo` | JIT dispatch, parity; the capability bits (`rsl2Layers` bit 0 and RSL2 in `compilableLanguages`) are set | all of layer 1 |
-| 11 | Combinations | Resizable arrays of structs with member arrays, `raresizedef` in both formats (the elements `resize` adds and those of `S a[n]` start at the defaults), `==` and `!=` on two whole arrays of structs, aliasing, inlined functions in loops, the pass tests, the malformed corpus | the same |
+| 9 | Resizable arrays, `.rslo` | Header, the `ra*` opcodes (the copies and the comparison `racmp` among them), the three declarations, six builtins, limit, formals, for basic element types: a resizable array of structs, and `S a[n]` with a computed `n`, are refused by name (interim wording of `contracts/diagnostics.md` section 4) until phase 11, which adds `raresizedef`; `resizable.sl` flips for `.rslo`; the JIT refuses with a record | and resizable, `.rslo` |
+| 10 | Resizable arrays, `.slo` | JIT dispatch, parity, for basic element types; the capability bits stay unset | resizable arrays in both formats |
+| 11 | Combinations | Resizable arrays of structs with member arrays, `raresizedef` in both formats (the elements `resize` adds and those of `S a[n]` start at the defaults), `==` and `!=` on two whole arrays of structs, aliasing, inlined functions in loops, the pass tests, the malformed corpus; the last interim refusal goes (a scan proves none is left, `Rsl2_NoInterimRefusals`); the capability bits (`rsl2Layers` bit 0 and RSL2 in `compilableLanguages`) are set, because every layer-1 construct now runs in both formats (settled 2026-12-21: they were set in phase 10 before) | all of layer 1 |
 | 12 | Consumers | `libRSLShade`, `orender` scenes on three hiders, light, volume, imager and pattern-node shaders with arrays, `sloinfo`, sweep entries, network render | the same |
-| 13 | Documents and validation | `COMPILER_LIBRARY.md` (with line 89), gotcha 51, a new gotcha, `NEWS.md`, the guide section, the document check; the benchmark; then converge with the sweep, oracle and nightly tests on both platforms | the same |
+| 13 | Documents and validation | `COMPILER_LIBRARY.md` (with line 89), gotcha 51, a new gotcha, `NEWS.md`, the guide `DEVNOTES_DETAILS/RSL2_LAYER1.md` (with a pointer to it from `RSL2_STRUCTS.md`), the document check; the benchmark; then converge with the sweep, oracle and nightly tests on both platforms | the same |
 
 The stateless opcodes come before structs so that an array access in a struct shader is checked from the first struct phase on, and no probe
-changes its object later. Phases 4 and 9 keep the opcode coverage test green as R17 describes. Until phase 10 a construct not yet built is
-refused by name with "planned for spec 044". A phase that reworks several areas runs the byte tests locally after each area and records each
+changes its object later. Phases 4 and 9 keep the opcode coverage test green as R17 describes. Until the phase that builds it, a construct not yet built is
+refused by name with the interim wording "not supported by this library version yet: <construct> (planned for spec 044)" (`contracts/diagnostics.md` section 4); phase 11 removes the last refusal and a test proves that none is left. A phase that reworks several areas runs the byte tests locally after each area and records each
 result; CI runs them on the commit.
 
 ## Test Plan
@@ -249,7 +249,7 @@ raytrace (`Rsl2_<probe>_<hider>_<format>`), and as a `Parity_rsl2-*` pair.
 | R4 (`extern`) | `Rsl2_struct_extern`: a nested function reads and writes the caller's struct and array through `extern` | the caller sees 0.75; another struct type is an error |
 | R19 (defaults) | `Rsl2_Malformed_default_*` (a struct, a resizable array, a whole-array copy in a function that a default calls), and a layer-1 shader whose default calls a function with a fixed array | one record each; the last loads and gives 0.5 in both formats |
 | FR-028, SC-004 | `DeterminismSweep_rsl2-*`: 4 scenes, 3 hiders, 2 formats | identical at `-t:1`, `-t:2`, `-t:4` |
-| FR-029 | `Rsl2_DocPaths` with mutants | the guide agrees with the limit, the versions and the messages |
+| FR-029 | `Rsl2_DocPaths` with mutants | `DEVNOTES_DETAILS/RSL2_LAYER1.md` agrees with the limit, the versions and the messages |
 | FR-030, SC-001, SC-009 | `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability` after each area | 0 differences |
 | SC-006 | `Shade_Rsl2`, `Rsl2_Sloinfo` | the engine's value and the hand-computed one |
 | SC-008 | benchmark, five runs before and after | no difference above the spread of the "before" runs |

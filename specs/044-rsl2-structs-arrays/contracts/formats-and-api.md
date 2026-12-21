@@ -56,8 +56,8 @@ typedef struct OrRslcCapabilities {
 ```
 
 - Appended at the end; `orRslcCapabilities` copies the smaller of the caller's `structSize` and its own, so a 1.0.0 caller is unaffected.
-- `rsl2Layers` bit 0 and the RSL2 bit of `compilableLanguages` are set together, in the phase where both formats run every layer-1 construct,
-  not before.
+- `rsl2Layers` bit 0 and the RSL2 bit of `compilableLanguages` are set together, in the phase where both formats run every layer-1 construct
+  (phase 11 of the plan, when `raresizedef` and `==` on arrays of structs arrive), not before.
 - The comments that say RSL 2.0 is refused (lines 67, 136, 174 and 216 of the header) change. `RSLCompile.hpp` gets the field.
 - `orRslcResultLanguage` gives the level used. `oshader --help` describes `-std=rsl2` as "compile as RSL 2.0 (structs and resizable arrays)";
   the recorded help and transcript change with it.
