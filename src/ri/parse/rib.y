@@ -791,6 +791,7 @@ static	RtErrorHandler	getErrorHandler(char *n) {
 %token	RIB_ELSEIF
 %token	RIB_ELSE
 %token	RIB_ERROR_HANDLER
+%token	RIB_UNKNOWN_CHARACTER
 %token	RIB_VERSION
 %token	RIB_VERSION_STRING
 %token	RIB_ARRAY_BEGIN
@@ -3153,9 +3154,7 @@ ribComm:		RIB_STRUCTURE_COMMENT
 				|
 				error
 				{
-					if (YYRECOVERING() == 0) {
-						error(CODE_BADFILE,"Syntax error\n");
-					}
+					// riberror() has already reported it, and yyerrstatus is 3 here, so YYRECOVERING() is never 0 (GitHub #373)
 				}
 				;
 
