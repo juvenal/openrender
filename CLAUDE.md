@@ -429,7 +429,7 @@ ctest --test-dir build -L '^direct_parity$' -j4         # spec 042: the three ca
 ctest --test-dir build -L '^direct-cost$' -j1           # opt-in (configure with -DOPENRENDER_042_COST_TESTS=ON): the cost figures of SC-010, never pass or fail on a number
 ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4   # the everyday full run: everything except the opt-in determinism sweep and the 30-run forms
 ctest --test-dir build -L '^determinism$' -j2           # default determinism set (173): harness, tie and derivative tests, one demanding scene per family
-ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1064 entries, 915 + the 80 of spec 060, the 33 of spec 034 and the 36 of spec 042; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
+ctest --test-dir build -L '^determinism-sweep$' -j2     # opt-in full sweep (1067 entries, 915 + the 80 of spec 060, the 33 of spec 034, the 36 of spec 042 and the 3 glass-sphere `-slo` entries of GitHub #157; ~13 min on macOS and ~26 min on Linux at -j2): before each merge, and for the Linux validation
 ctest --test-dir build -L networks -j4                  # spec 034: Pattern and reference parameters (Reference_*, Pattern_*, Network_Refusal_*, NetworkProbe_*, Network_Formats_*, Network_Lazy_*, Network_Isolation_*, NetworkBxdf_*, NetworkShutterSpace_*, Network_DocPaths; the 33 DeterminismSweep_network- and the 6 Parity_network- entries carry their own labels)
 ctest --test-dir build -L volume                        # spec 056: volume shader segments (the VolumeProbe_ hand-computed pixel checks, VolumeDiffer_, Parity_volume-, Determinism_volume-)
 ctest --test-dir build -L shadow060 -j4                # spec 060: the traced shadow() from every shader type, solar, parameters, deprecations, MakeShadow and same-name, the still frame (Shadow060_*, 421 tests; `-L shadow276` is the fix-276 half, 144)
@@ -744,6 +744,9 @@ not in the agent definitions.
    later `RiBegin`/`RiEnd` session in the same process wrote through a NULL
    lexer buffer and segfaulted. orender runs one session per process and
    never hit it; in-process tests do (`RibParse_SessionsReadArchives`).
+   The lexer has no default rule (`%option nodefault`, GitHub #373): a character no rule matches is `RIB_UNKNOWN_CHARACTER`, a bad token the parser reports through `riberror` (an error on stderr), never flex's `ECHO` to stdout.
+   `\r` is white space, so a CRLF file still reads. A new rule set must keep a catch-all or flex refuses it (`RibLexer_NoEchoToStdout`).
+
 21. **`gen_scenes.py` copies headers between CSG scenes.**
    `specs/021-deferred-csg-evaluation/tools/gen_scenes.py` derives
    `csg-nurbs-sheet-{expected,instanced}-raytrace.rib` from
@@ -1247,7 +1250,7 @@ not in the agent definitions.
      The interpreter's `illuminance(category, P, axis, angle)` honours its category, as the `.slo` form does (gotcha 12).
    - *The optimizer treats a light loop as a loop.* `illuminance`, `illuminate`, `solar` (and `gather`, `gatherElse`, `gatherEnd`) are control-flow boundaries of ConstFold; its `else` flushes what the construct assigned and adds nothing to the depth, so a variable written
      nowhere inside an `if`/`else` or a light construct folds after it (the cause of a few folds that now happen) and one written inside never does. The variables a builtin writes through an operand (the destination of `lightsource()`, `textureinfo()`, `gather` outputs and the rest) come from one list,
-     `irOperandOutputs()` (`passes/irOutputs.h`), shared by ConstFold, CSE, LICM and UniformLifting, so a read after the call is never replaced by the value from before it and a reader is never hoisted out of the loop or merged across it. LICM hoists a loop-invariant pure
+     `irOperandOutputs()` (`passes/irOutputs.h`), shared by ConstFold, CSE, LICM and UniformLifting, so a read after the call is never replaced by the value from before it and a reader is never hoisted out of the loop or merged across it. A builtin with no return value (an `o=` prototype: `fresnel`, `debug`, `printf`) keeps its first argument in `IRInstr::result`, which is a read, not a write (`irResultIsRead()`, used by DCE; GitHub #403); `fresnel`'s `Kr`, `Kt`, `R` and `T` (the upper-case characters of its prototype) and `texture3d`'s channel values are in `irOperandOutputs()` too. A new builtin that writes an operand, or reads its first argument from the result slot, must be listed there. LICM hoists a loop-invariant pure
      instruction out of a light construct or a `for`/`while` body (FR-026). Effects: `brushedmetal` and `cel` now honour a light's `__nonspecular` and `__nondiffuse` (visible only with lights that declare them); 49 shaders' bytes moved (27 shipped, their references re-captured one by one, and 22 test shaders, among them two of master's written after the analysis, `cell_time_light` and `visibility169_light`:
      `validation.md` section 6 of the spec), every image byte-identical. No services, format or `op_*` step (`kRendererServicesVersion`, `.rslo` 2.0 and `.slo` 2.1 unchanged).
    **Spec 060 (one traced shadow() for every shader type), what it adds:**
@@ -1749,8 +1752,8 @@ not in the agent definitions.
   item 3). The CSG special case is retired (`selectVolumeShader`, `ATTRIBUTES_FLAGS_SOLID_FRAGMENT`, the arrival-side rule,
   `CSG_InteriorExteriorSelection`); the two interior CSG scenes were rewritten with a mirror and re-rendered. `Atmosphere`
   is unchanged. With no volume shader bound every image is byte-identical; no threshold changed; no services-version step.
-  137 shaders, 582 sweep entries. The glass-sphere scenes run `.rslo` only until GitHub #157 (the shipped `glass` shader's JIT
-  defect) is fixed (see spec 056).
+  137 shaders, 582 sweep entries. The glass-sphere scenes ran `.rslo` only until GitHub #157 (the JIT passed `fresnel()`'s arguments
+  shifted by one) was fixed; their `-slo` parity and sweep entries are back (see spec 056).
 - 029-hider-shading-separation: the hiders own their shading context instead of deriving from it (`CHider`); the
   context is `final` and has no virtuals and no foreign friends; the hiders trace for the context they own
   (`CHiderTracer` and `frameTracer` gone); the bundles moved into Shading and the photon map is reached through

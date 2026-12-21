@@ -47,7 +47,7 @@ Dependabot checks the GitHub Actions used by the workflows and by the shared CI 
 - The master gate takes about 15 to 19 minutes.
 - Suite runs with Linux Clang, in a Debug build and on Linux ARM are planned for the nightly, as reports that don't block it. They are not in its workflow yet.
 - A failed test is never retried automatically.
-- A job that GitHub cancels because no hosted runner took it (the "not acquired by Runner" annotation, a capacity problem on GitHub's side) is rerun automatically, at most twice per run, unless another job of the run failed. This applies to the master gate and the release gate (`.github/workflows/rerun-unstarted.yml`). Such a job never ran any code, so a failed test is still never retried.
+- A job that GitHub cancels because no hosted runner took it (the "not acquired by Runner" annotation, a capacity problem on GitHub's side) is rerun automatically, at most twice per run, unless another job of the run failed. This applies to the master gate, the release gate and the nightly (`.github/workflows/rerun-unstarted.yml`). Such a job never ran any code, so a failed test is still never retried.
 
 Two lists in `tests/ci/` control the selection.
 

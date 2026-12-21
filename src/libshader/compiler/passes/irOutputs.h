@@ -33,8 +33,16 @@
 //   - the message builtins (surface, displacement, atmosphere, incident, opposite, attribute, option,
 //     rendererinfo, textureinfo, lightsource): the last operand, when there is more than one;
 //   - gatherHeader: operands 6, 8, ... (the value of each "name:X", value pair);
-//   - occlusion, indirectdiffuse: operands 4, 6, ... (the value of each name, value pair).
+//   - occlusion, indirectdiffuse, texture3d: operands 4, 6, ... (the value of each name, value pair);
+//   - a builtin with no return value (an "o=" prototype: only fresnel() has any): the operands whose
+//     prototype character is upper case (Kr, Kt and, in the 7-argument form, R and T).
 // Some of these are only read (a "maxdist"-style parameter): listing them is conservative.
 std::vector<std::string> irOperandOutputs(const IRInstr &instr);
+
+// True when `instr` READS the variable in its result slot. A builtin with no return value (an "o=" prototype:
+// fresnel(), debug(), printf()) keeps its first argument there, so a pass that counts only `operands` as uses
+// takes the argument for a dead write. False for an upper-case first argument (setcomp() fills it: the slot is
+// the instruction's own definition) and for every instruction that really has a result (GitHub #403, and #14).
+bool irResultIsRead(const IRInstr &instr);
 
 #endif // OSHADER_PASSES_IROUTPUTS_H

@@ -73,4 +73,8 @@ weight: 27
 
 - [Developer Notes](list-dev-notes/)
 
+## PRMan 20
+
+- [PRMan 20 Application Notes](prman-20/): the 70 notes of the RenderMan 20 documentation, kept apart from the notes above
+
 {{< pixar-permission >}}
