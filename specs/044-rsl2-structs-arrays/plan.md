@@ -39,7 +39,7 @@ arrays do not have in either backend today.
 **Testing**: ctest. New label `rsl2` (suite `tests/rsl2/`, its shaders in `tests/rsl2/shaders/`, FR-026; their sources end in `.sl2`, not `.sl`, so that `Compiler_NoNewShadowWarnings` does not read them and `oshader_all_skip.txt` stays as it is: settled 2026-12-21), existing labels `rslcompile`,
 `libshader`, `rslshade`, `shading_parity`, `determinism-sweep`, `architecture`.
 
-**Target Platform**: macOS (Apple Silicon, vcpkg), Linux (Ubuntu 24.04, GCC 13). The Linux runs use `juvenal@<linux-host>` with `HostKeyAlias=<linux-host-alias>`, in the tree `/home/<user>/Projects/Development/CLI/openrender-044`, keeping 2 GB free on `/home` (settled 2026-12-21).
+**Target Platform**: macOS (Apple Silicon, vcpkg), Linux (Ubuntu 24.04, GCC 13). The Linux runs use the Linux validation host, in a tree of its own, `openrender-044`, keeping 2 GB free on `/home` (settled 2026-12-21).
 
 **Project Type**: renderer with its shader compiler (libraries and CLIs).
 

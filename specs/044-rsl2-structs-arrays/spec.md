@@ -428,7 +428,7 @@ The maintainer's words: "yes, accept all recommendations for 044 and 067". The r
 3. **Phases 9 and 10 refuse a resizable array of structs, and `S a[n]` with a computed `n`, by name** until phase 11 adds `raresizedef` (plan phase 9).
 4. **Interim refusal wording**: "not supported by this library version yet: <construct> (planned for spec 044)", marked as interim in `contracts/diagnostics.md` section 4; phase 11 proves that none is left (`Rsl2_NoInterimRefusals`).
 5. **The guide is `DEVNOTES_DETAILS/RSL2_LAYER1.md`** (FR-029; plan phase 13), with a pointer to it from `DEVNOTES_DETAILS/RSL2_STRUCTS.md`.
-6. **Linux**: `juvenal@<linux-host>` with `HostKeyAlias=<linux-host-alias>`, the tree `/home/<user>/Projects/Development/CLI/openrender-044`, 2 GB kept free on `/home` (plan "Target Platform").
+6. **Linux**: the Linux validation host, a tree of its own, `openrender-044`, 2 GB kept free on `/home` (plan "Target Platform").
 7. **CHK023** (`resize` with a length below 0): a constant length that rounds below 0 is a compile error, a computed one is the run-time "Bad length" with the array unchanged (this spec's Edge Cases, FR-008, `contracts/diagnostics.md` section 2, `contracts/language.md` section 5).
 8. **Who approves**: the TEST-APPROVAL stop at the start of each implement phase goes to the coordinator, who approves new tests on the maintainer's behalf; every edit of an existing test, reference, fixture or count, and every re-capture, still goes to the maintainer (tasks.md).
 9. **The three repaired defects have GitHub issues**: D-a #421, D-b #422, D-c #423; the pull request closes them with #83.
