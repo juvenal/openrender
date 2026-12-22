@@ -50,6 +50,8 @@ jobs:
           REF: ${{ github.ref_name }}
         run: bash scripts/ci/cut-release.sh plan
 
+  # master's test-suite.yml with the commit's own .github/actions/ci (a local action comes from the checked-out tree):
+  # plan refuses a commit too old to have the CI they share.
   suite:
     name: suite
     needs: plan

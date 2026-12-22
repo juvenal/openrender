@@ -61,7 +61,9 @@ gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5 -f d
    master that raises its version to `X.(Y+1).0` with the marker `dev.1` (left out if master already moved past
    `X.Y.0`). A pull request opened by a workflow starts no workflow, so the run starts each one's gate itself.
 
-The maintainer merges both. The commits carry the maintainer's name and GitHub address.
+The maintainer merges both. The commits carry the maintainer's name and GitHub address. A cut that stops after
+creating the line is finished by running it again with the same commit: it accepts a line already at that commit and
+skips every step already done.
 
 ### Past lines
 
