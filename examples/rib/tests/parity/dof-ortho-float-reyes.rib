@@ -1,0 +1,31 @@
+##RenderMan RIB-Structure 1.1
+# GitHub #155: orthographic depth of field. Three spheres in front of, at and behind the focal plane. With depth of field.
+version 3.03
+Hider "reyes"
+Display "dof-ortho-float-reyes.tif" "file" "rgba"
+Projection "orthographic"
+ScreenWindow -6 6 -4.5 4.5
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+PixelSamples 3 3
+Format 200 150 1
+DepthOfField 2 1 5
+GeometricApproximation "focusfactor" 0.5
+
+WorldBegin
+  Color 1 0 0
+  AttributeBegin
+    Translate -3.5 0 2
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+  Color 0 1 0
+  AttributeBegin
+    Translate 0 0 5
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+  Color 0 0 1
+  AttributeBegin
+    Translate 3.5 0 9
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+WorldEnd
