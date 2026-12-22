@@ -1,0 +1,90 @@
+# Releasing openRender
+
+How a version `vX.Y.Z` is made and published. The branch and pull-request rules are in
+[DEVELOPMENT_PROCESS.md](../DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md); nightlies are described there too.
+
+## Versions
+
+openRender follows Semantic Versioning, and the minor version follows the milestones:
+
+| Version | Milestone (the merge of) |
+|---|---|
+| 1.3.0 | spec 030 |
+| 1.4.0 | spec 042 |
+| 1.5 | spec 047 |
+| 1.6 | spec 049 |
+| 1.7 | spec 050 |
+| 1.8 | spec 051 |
+
+1.1 and 1.2 are not used. Within a major version everything stays compatible; a change that breaks compatibility
+needs a new major version.
+
+`master` carries the next version with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
+`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.N`) in the root `CMakeLists.txt`. A bump PR sets the version and resets
+the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with master's version.
+
+### Saved files
+
+- Within a major version, a file saved by a newer minor version is read, with one warning per file.
+- A minor version may only append to a saved-file format. Reordering or reinterpreting anything needs a new major
+  version.
+- The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
+  added. It merges before `master` moves to 1.5.
+
+The compatibility rules themselves are #427.
+
+## Release lines
+
+Each minor version has a line, `release/X.Y`. A line takes changes only through a pull request that passes
+`release-gate` (`.github/workflows/gate-release.yml`): the full suite on macOS and Linux, with the line's own
+`tests/ci/skips.txt` and `tests/ci/nightly-only.txt`. A line can't be deleted or force-pushed, and `vX.Y.Z` tags
+can't be moved or deleted (`.github/rulesets/`).
+
+A line is created by hand from the milestone's merge commit. The first pull request into it makes it releasable:
+
+- it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
+- for a line cut before the packaging existed, it brings the packaging (CPack, the install components, the
+  vcpkg triplets, `scripts/ci/package.sh`) and the CI it needs: the test-suite, gate, package and release workflows,
+  `.github/actions/`, `scripts/ci/`;
+- its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
+
+The 1.3 and 1.4 lines start at spec 030's merge (`c2e3cce3`) and spec 042's (`14a0f5f6`).
+
+## Publishing a version
+
+`publish-release.yml` publishes a version in two runs, both started by hand **on the release line**. GitHub builds and
+tests the tip of the branch a run is started on, so the commit to release is the line's tip, and the version, the
+packaging and the test lists all come from the line itself.
+
+1. **Dry run.** Test and build; publish nothing.
+
+   ```
+   gh workflow run publish-release.yml --ref release/1.3 -f sha=<tip of release/1.3> -f version=1.3.0
+   ```
+
+   It fails if the line's tip is not that commit. It also checks that:
+   - the version matches `CMakeLists.txt`;
+   - the prerelease marker is empty;
+   - the branch is `release/X.Y`;
+   - the tag doesn't exist yet.
+
+   It reports those problems and goes on, so it can rehearse on any branch. It then runs the full suite and builds
+   and tries the ten packages.
+
+2. **Confirm.** The maintainer confirms the commit and the version's name.
+
+3. **Publish run.** Start it within 7 days of the dry run, while the dry run's packages are kept:
+
+   ```
+   gh workflow run publish-release.yml --ref release/1.3 -f sha=<same commit> -f version=1.3.0 \
+       -f publish=true -f dry-run-id=<the dry run's run id>
+   ```
+
+   It refuses if any of the dry run's checks fails, or if the dry run is not a successful dry run of the same
+   commit. If the line moved after the dry run, the commit is no longer its tip: start a new dry run. Otherwise it
+   creates the tag `vX.Y.Z` on the commit and publishes the dry run's packages, `SHA256SUMS` and the list of skipped
+   tests. A version is marked as the latest release only when it is the highest one, so publishing an older line
+   later doesn't take that place.
+
+The packages are the nightly's: the self-contained Linux archives (x86_64, arm64), the `.deb` packages for both
+architectures, the desktop archives and `.deb` packages, and the macOS arm64 installer and archive.
