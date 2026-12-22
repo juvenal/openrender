@@ -471,6 +471,26 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 
 ## Dev workflow
 
+**Every change reaches `master` through a pull request.** The process is `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`; the rules that bind a session:
+- Work on a branch in a worktree under `../openrender-worktrees`: `fix/<N>-<slug>` for a bug, `NNN-name` for a spec, `ci/...` or
+  `docs/...` otherwise. Several specs that land together go in one PR from an integration branch (`integrate-<a>-<b>`).
+- `master` takes a PR, merged with a merge commit, only when `master-gate` (`.github/workflows/gate-master.yml`: macOS and Linux,
+  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on a branch up to date with
+  master. No approval is required and no one can bypass it or push to master. If master moves while a PR is open, merge it into
+  the branch and push; the gate runs again. A flaky failure is never retried automatically.
+- Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
+  message for fix, close or resolve next to an issue number before pushing.
+- A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
+- Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
+  change needs a new major. 1.3.0 is spec 030's merge and 1.4.0 spec 042's; 1.5 comes with spec 047, 1.6 with 049, 1.7 with 050
+  and 1.8 with 051. A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
+  `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name.
+- `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
+  keeps the newest 14.
+- The branch and tag rules are files in `.github/rulesets/`: `master`; `release/**`, PRs only through `release-gate` (the full
+  suite); tags `v*` cannot be moved or deleted, nightly tags excepted. A rule takes effect only once a repository admin applies
+  it with `scripts/ci/apply-rulesets.sh --apply` after its PR merges; `--check` compares the files with GitHub.
+
 Larger features go through GitHub spec-kit (`speckit.*` skills): a spec
 lives in `specs/NNN-feature-name/` alongside a matching git branch. Existing
 feature branches: `001-hugo-docs-migration`, `002-wayland-display-driver`,
