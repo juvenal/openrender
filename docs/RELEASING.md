@@ -63,7 +63,8 @@ gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5 -f d
 
 The maintainer merges both. The commits carry the maintainer's name and GitHub address. A cut that stops after
 creating the line is finished by running it again with the same commit: it accepts a line already at that commit and
-skips every step already done.
+skips every step already done. Run it again before merging the line's pull request, which moves the line past the
+commit; after that, open whatever is missing by hand.
 
 ### Past lines
 
