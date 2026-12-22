@@ -10,9 +10,10 @@
 # "${H}:path": $H:path is a modifier.
 set -euo pipefail
 
-H="juvenal@172.16.32.138"
-R="/home/juvenal/Projects/Development/CLI/openrender-043"
-SSH_OPTS="-o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${R:?set R to the absolute path of the openrender-043 tree on the Linux validation host}"
+: "${SSHO:?set SSHO to the ssh options of the Linux validation host (its host key alias)}"
+SSH_OPTS="${SSHO}"
 
 # Never another tree of the host: openrender, cellar, shrimp, openrender-029, openrender-038, or any other openrender-NNN.
 case "${R}" in

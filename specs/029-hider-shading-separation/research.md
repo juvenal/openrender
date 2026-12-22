@@ -487,7 +487,7 @@ values are recorded in validation.md §5. No timing has been run with them yet.
   `--no-undefined` does the same and that no other undefined symbol of the 465 is unsatisfied by the
   library's own link line;
 - the DB-011/metric deltas (P-Q7) and the final allowlist count;
-- the Linux measurements: `ubuntu-2404-desktop.v2-labs.io` did not resolve from the planning machine on
+- the Linux measurements: the Linux validation host did not resolve from the planning machine on
   2026-11-02 (access restored the same day); they are Phase 1's, and its Linux baseline stays the gate for Phase 2.
 
 ## R16. Smaller decisions (recommendation first; overrule cheaply)

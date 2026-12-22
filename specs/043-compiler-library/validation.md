@@ -1,7 +1,7 @@
 # Validation record: spec 043, the shader compiler library
 
 Appended to at every checkpoint. Commands, counts, what is still red and why, the Linux results. macOS is the M2 worktree; Linux is
-Ubuntu 24.04, GCC 13, `-Werror`, tree `/home/juvenal/Projects/Development/CLI/openrender-043` (`${SSH}` = `ssh -o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io juvenal@172.16.32.138`).
+Ubuntu 24.04, GCC 13, `-Werror`, tree `~/Projects/Development/CLI/openrender-043` (`${SSH}` = `ssh ${SSHO} ${H}`).
 
 ---
 

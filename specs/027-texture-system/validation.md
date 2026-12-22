@@ -691,7 +691,7 @@ imports **6**; the T097 greps unchanged; `nm -gU` shows the six `RGBE_*` functio
 
 ### T124: Linux validation (Ubuntu 24.04, GCC 13.3, `-j2`)
 
-Host `juvenal@ubuntu-2404-desktop.v2-labs.io`, own tree `~/openrender-027` (no other tree there was touched).
+The Linux validation host, own tree `~/openrender-027` (no other tree there was touched).
 - Sync (bash, `${H}:path`): `git ls-files -z | rsync -a --from0 --files-from=- ./ "${H}:openrender-027/"` from the worktree (the staged tree, no build artefacts), then `sha256sum -c specs/027-texture-system/tools/027-linux-manifest.sha256` on the host (156 changed files against `BASE`): **156 OK, 0 not OK**.
 - Build: `cmake -S . -B build-027 -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release` and `nice -n 19 cmake --build build-027 -j2` (GCC 13.3, LLVM 18, `-Werror`).
 

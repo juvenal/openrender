@@ -430,7 +430,7 @@ A result is then a function of the inputs whatever the slot, the thread or the c
 ## R20. Linux validation
 
 **Decision.**
-- **Tree.** A per-spec tree `/home/juvenal/Projects/Development/CLI/openrender-052` on the Ubuntu 24.04 host (GCC 13, `-Werror`, LLVM 18), synced with a `tools/sync_linux.sh` copied from spec 060's that refuses any other target directory.
+- **Tree.** A per-spec tree `~/Projects/Development/CLI/openrender-052` on the Ubuntu 24.04 host (GCC 13, `-Werror`, LLVM 18), synced with a `tools/sync_linux.sh` copied from spec 060's that refuses any other target directory.
 - **How jobs run.** Over ssh, through the remote `cpujob` at `-j2` (two vCPUs). One chain at a time.
 - **What runs.**
   - Phase 0: the `nm` reading (R1), the oracle baseline, master's failing set.

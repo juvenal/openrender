@@ -25,7 +25,7 @@
 set -u
 export LC_ALL=C
 
-H="${H:-juvenal@ubuntu-2404-desktop.v2-labs.io}"
+: "${H:?set H to user@host of the Linux validation host}"
 RR_FIXED="Projects/Development/CLI/openrender-026"
 RR="${RR:-$RR_FIXED}"
 
@@ -36,8 +36,8 @@ case "$RR" in
 */openrender|*/openrender-039|*/openrender-037) die "refusing remote root $RR" ;;
 esac
 case "$H" in
-juvenal@ubuntu-2404-desktop.v2-labs.io) ;;
-*) die "refusing host $H" ;;
+?*@?*) ;;
+*) die "H must be user@host (got $H)" ;;
 esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
