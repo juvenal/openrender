@@ -31,7 +31,7 @@ the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with maste
 - The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
   added. It merges before `master` moves to 1.5.
 
-#427 brings the code in line with these rules.
+#427 tracks the work that keeps saved files, network peers and unversioned plug-ins compatible within a major version.
 
 ## Release lines
 
