@@ -9,8 +9,8 @@ openRender follows Semantic Versioning, and the minor version follows the milest
 
 | Version | Milestone (the merge of) |
 |---|---|
-| 1.3.0 | spec 030 |
-| 1.4.0 | spec 042 |
+| 1.3 | spec 030 |
+| 1.4 | spec 042 |
 | 1.5 | spec 047 |
 | 1.6 | spec 049 |
 | 1.7 | spec 050 |
@@ -31,7 +31,7 @@ the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with maste
 - The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
   added. It merges before `master` moves to 1.5.
 
-The compatibility rules themselves are #427.
+#427 brings the code in line with these rules.
 
 ## Release lines
 
@@ -44,8 +44,9 @@ A line is created by hand from the milestone's merge commit. The first pull requ
 
 - it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
 - for a line cut before the packaging existed, it brings the packaging (CPack, the install components, the
-  vcpkg triplets, `scripts/ci/package.sh`) and the CI it needs: the test-suite, gate, package and release workflows,
-  `.github/actions/`, `scripts/ci/`;
+  vcpkg triplets, `scripts/ci/package.sh`) and the CI it needs: `test-suite.yml`, `gate-release.yml`, `package.yml`,
+  `publish-release.yml`, `.github/actions/`, `scripts/ci/`. A pull request runs `gate-release.yml` from its own tree, so
+  the first PR into a line that has no CI can bring it;
 - its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
 
 The 1.3 and 1.4 lines start at spec 030's merge (`c2e3cce3`) and spec 042's (`14a0f5f6`).
@@ -62,14 +63,14 @@ packaging and the test lists all come from the line itself.
    gh workflow run publish-release.yml --ref release/1.3 -f sha=<tip of release/1.3> -f version=1.3.0
    ```
 
-   It fails if the line's tip is not that commit. It also checks that:
+   It fails if the line's tip is not that commit. It also checks the following; a dry run reports a failure of any of
+   them as a warning and goes on, so a rehearsal can run on any branch, while a publish run refuses:
    - the version matches `CMakeLists.txt`;
    - the prerelease marker is empty;
    - the branch is `release/X.Y`;
    - the tag doesn't exist yet.
 
-   It reports those problems and goes on, so it can rehearse on any branch. It then runs the full suite and builds
-   and tries the ten packages.
+   It then runs the full suite and builds and tries the ten packages.
 
 2. **Confirm.** The maintainer confirms the commit and the version's name.
 
@@ -82,7 +83,7 @@ packaging and the test lists all come from the line itself.
 
    It refuses if any of the dry run's checks fails, or if the dry run is not a successful dry run of the same
    commit. If the line moved after the dry run, the commit is no longer its tip: start a new dry run. Otherwise it
-   creates the tag `vX.Y.Z` on the commit and publishes the dry run's packages, `SHA256SUMS` and the list of skipped
+   creates the tag `vX.Y.Z` on the commit (a version tag is made only by this run, never by hand) and publishes the dry run's packages, `SHA256SUMS` and the list of skipped
    tests. A version is marked as the latest release only when it is the highest one, so publishing an older line
    later doesn't take that place.
 
