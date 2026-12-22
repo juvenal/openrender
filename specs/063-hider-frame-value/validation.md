@@ -705,3 +705,71 @@ The gate needs the lock free and at least 80% CPU idle in a 3 s `top -l 2` sampl
 - G4: failing set equals the starting tree's: nothing outside the two labels was run (the everyday suite runs in CI).
 - G5: everything staged with `git add`; nothing committed. `CLAUDE.md` was not edited by the agent (the draft is above).
 
+## Phase 8: converge validation (macOS and Linux)
+
+Starting point: the merge commit `cb73bece` (master `ad02c752` merged into the branch; CI `Master gate` run 50918830985 green on macOS and Linux). Phase 7 staged and uncommitted on top of it.
+
+### The new base (the starting tree moved)
+
+Master's #404 (the JIT fresnel fix, `.slo` bytes), the RIB lexer and the #403 passes moved after Phase 1, so the Phase 1 base, a build of `f35d5193`, no longer describes the starting point of what is merged. **The starting tree for the converge runs is master `ad02c752`**, built and recorded again:
+
+- **macOS**: a detached worktree of `ad02c752` (`git worktree add --detach <worktree dir> ad02c752`, a sibling of this worktree; the old `build-base` was deleted first, 738 MB, because its source directory was this worktree: it was never to be rebuilt in place). `cmake -B build -S .` then `cmake --build build --config Release -j4` through `cpujob`, exit 0 (the vcpkg toolchain and installed tree of the 063 build; 737 MB). `orender` hash `5f36148386005835`. The record is `oracle/base-macos.json` / `base-macos.txt`: **t1 1297 scenes, 1420 files; t4 86 scenes, 136 files (`--twice`: every render twice, identical, no scene left out); p2 5 scenes, 7 files (`--twice`)**, the scenes with a non-zero status the same 28 as before (they are about the scene's environment, not the hiders).
+- **Linux**: R had no `build-base` any more and the Phase 1 base was recorded from a tree that no longer exists on the host, so a separate source tree of `ad02c752` was made inside the 063 tree on the host (`git archive ad02c752` extracted there, never touching the synced tree) and built at `-j2` through the host's `cpujob` (exit 0). `orender` hash `4923b81b5a5204d5`. The record is `oracle/base-linux.json` / `base-linux.txt` (copied back): t1 1297 scenes, 1420 files; t4 86, 136 (`tsm-mixed.rib` is left out of t4 by `--twice` on Linux as before: `base-t4-linux-leftout.txt`, GitHub #413); p2 5, 7.
+- **The Phase 1 records are kept, not replaced**: `oracle/base-f35d5193-{macos,linux}.{json,txt}`, `base-f35d5193-t4-{macos,linux}-leftout.txt` and `timing-base-f35d5193-macos.json` (renamed with `git mv`; every phase's `--check base` between Phase 2 and Phase 7 was against those, and the text of those phases still says `base`).
+- **What moved between the two bases** (`oracle.py --diff base-f35d5193 base`, and the same comparison of the Linux records by file hash): macOS **3 scenes of 1297** and Linux the same 3: `volume-interior-fog-glass-sphere-{raytrace,reyes,zbuffer}-slo.tif`, the three `.slo` glass scenes that bind the fresnel shader #404 changed. t4 and p2: 0 on both platforms. Nothing else on master changed an image the oracle covers.
+- The failing sets the converge runs compare against (B-7, B-9): the nightly-only tests and the sweep were not run on the new base, because the finished tree had **no failure in either on either platform**, so there is nothing to compare (the repeat on the base is only for a failing test).
+
+### T122 and T124: the byte oracle, every case, finished tree against the new base
+
+`oracle.py --build build --check base --case <c> --resume ...` through `cpujob`, `--jobs 2` (t1) and `--jobs 1` (t4, p2):
+
+| Platform | t1 (`-t:1`) | t4 (`-t:4`) | p2 (`-P:2`) |
+|---|---|---|---|
+| macOS | 1297 renders (1297 scenes), **0 differing** | 86 renders (86 scenes), **0 differing** | 5 renders (5 scenes), **0 differing** |
+| Linux | 1297 renders (1297 scenes), **0 differing** | 86 renders (86 scenes), **0 differing** | 5 renders (5 scenes), **0 differing** |
+
+The six slow `tests/direct` scenes are rendered here (no `--skip-slow`); t1 on macOS took 1066 s. **Excluded scenes** (`oracle/excluded-scenes.txt`, unchanged): `tests/gi_determinism/scenes/miss-probe.rib` and `miss-probe-slo.rib` at t4 (a fixture file the GI test makes: exit 255; rendered in t1 with their status recorded), and `specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib` at t4 (not stable at `-t:4`, GitHub #413; verified by t1 and p2). Records: `oracle/final-macos.txt`, `oracle/final-linux.txt`.
+
+### T120 and T124: the nightly-only tests
+
+`tests/ci/nightly-only.txt` now lists **18** names (the task text said 22; the file moved on master), taken from the file by the task's command. `ctest -R '^(names)$' -j2 --output-on-failure`: **macOS 18 of 18 passed** (345.8 s), **Linux 18 of 18 passed** (392.0 s). No failing set, so no repeat on a base. Records: `oracle/nightly-final-{macos,linux}.txt`.
+
+### T121 and T124: the determinism sweep
+
+`ctest -L '^determinism-sweep$' -j2`, **1067 tests** (the sweep grew with master): **macOS 1067 of 1067 passed** in one run (1088 s); **Linux 1067 of 1067 passed**, in three slices by family prefix (428 + 262 + 377; 691 s, 201 s, 321 s). Records: `oracle/sweep-final-{macos,linux}.txt`.
+
+### T123: the ThreadSanitizer run (approved by the maintainer)
+
+A separate tree `build-tsan` (`cmake -B build-tsan -S . -DOPENRENDER_TSAN=ON`, which sets `OPENRENDER_ENABLE_JIT=OFF`), built at `-j4` through `cpujob` (exit 0), `ctest --test-dir build-tsan -L '^hider_frame$' -j2`: **3 of 3 passed** (`HiderFrame_Default`, `HiderFrame_EqualsCore`, `HiderFrame_Lifetime`), **no `ThreadSanitizer` report** in the output. This is evidence of the ordering the install argues for (R3), not a claim that the code is race-free: the three tests install and read the value from a single thread plus the lifetime paths. `build-tsan` was deleted afterwards (disk).
+
+### The architecture label on the merged tree
+
+`ctest -L architecture` on the merged tree (`cb73bece` plus the staged Phase 7): **macOS 53 of 53**, **Linux 53 of 53**; `ctest -L '^hider_frame$'`: macOS 3 of 3, Linux 3 of 3. archcheck on both: `METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23)`, `TOTAL refs 78 (baseline 78) distinct 23 (baseline 23)`, no warning.
+
+### T125: SC-001 to SC-008, each with its evidence
+
+| SC | Result | Evidence |
+|---|---|---|
+| SC-001 zero differing bytes, both platforms, `-P:N`, deep-shadow and photon scenes | met: 0 differing in t1 (1297 scenes), t4 (86) and p2 (5) on macOS and on Linux, against a base built from master `ad02c752` | "T122 and T124" above; `oracle/final-{macos,linux}.txt`; the deep-shadow and photon scenes are in t1, `tsm-mixed.rib` in p2 (`-P:2`), `--filter photon` in each phase's check |
+| SC-002 the failing sets equal the starting tree's; no threshold widened, no test disabled, no reference re-captured but the two approved | met: the `Master gate` of the merge commit is green on both platforms (run 50918830985); the nightly-only tests 18 of 18 and the sweep 1067 of 1067 pass on both, so the failing set is empty; `git diff ad02c752 -- tests/precomp/reference tests/direct/fixtures` shows only `stochasticPrimitives.raw.h` and `stochasticPrimitives.sha256`, 1 line each | the runs above; no file under `tests/` other than the new tests, their CMake registration, `allowlist.txt` and `metrics-baseline.txt` differs from master except those two |
+| SC-003 DB-011 142 to 49 (43 link, 6 include) | met | `grep -c '^DB-011' tests/architecture/allowlist.txt` is 49, `include` 6; the mechanical comparison with `contracts/allowlist-and-handoff.md` (T112) |
+| SC-004 Hiders metric 503 to 78, the baseline replaced and accounted for | met | archcheck above (78 / 23 on both platforms); the baseline's comment holds R10's table |
+| SC-005 seven files still name `CRenderer::` | met | Phase 7 T114: `stochastic.cpp` 29, `raytracer.cpp` 28, `reyes.cpp` 9, `compositor.cpp` 5, `photon.cpp` 5, `zbuffer.cpp` 1, `pixelFilter.h` 1 = 78; `HiderFrame_MovedNames` passes on both platforms |
+| SC-006 no slower than the starting tree's spread | **not shown: T113 is open.** One scene of nine ran clean and is within the base range; six ran only on a loaded machine and are not judged; two (`motion-3-reyes`, `cell-perf-displaced-raytrace`) were never timed | "T113" below |
+| SC-007 each field equals its static; default and lifetime tests; each new test red on a broken change; the scan fails on a restored read | met | `-L '^hider_frame$'` 3 of 3 on both platforms and under TSAN; red evidence in Phases 2 to 7 (`HiderFrame_*` red runs, the scan's 433 offences on `f35d5193`, its four mutations) |
+| SC-008 `-L architecture` green on both platforms; DB-011, the allowlist header and the baseline agree with archcheck | met | 53 of 53 on both; the four records agree (Phase 7, T114) |
+
+### T113: the timing gate (OPEN: the machine was not idle)
+
+The gate is run against the new base (this session's `ad02c752` build, `<base worktree>/build`, against `build`), the two builds alternately in one session, three runs each, at `-t:1` and `-t:4`. **The recorded B-8 range (`oracle/timing-base-f35d5193-macos.json`) came from the old base (`f35d5193`) and no longer applies**: each scene is judged against this session's own base runs only. The rules were the coordinator's: lock free, a 3 s `top -l 2` sample at least 80% idle before every run, the sample read again after each scene, a scene with any run taken below 80% idle repeated and never judged.
+
+A driver (kept in the scratch area, not part of the repository) ran the scenes one by one, up to 12 attempts of about a minute each per scene, and accepted a scene only if the idle sample before each of its 12 runs and the one after it were all at least 80%. Other sessions' work (a render and oracle of another spec holding the `cpujob` lock for 45 minutes at a time, system daemons) kept the machine at 20 to 80% idle for the whole 2 hours of the attempts.
+
+| Scene | Outcome |
+|---|---|
+| `timing-photon` | **ACCEPTED**, attempt 4: the idle before every run was 81.9% to 85.3% (load at most 4.4). `-t:1`: base median 8.556 s (min 8.482, spread 2.167), new 8.470 s (min 8.288, spread 1.496): faster than the base range. `-t:4`: base 7.822 s (min 7.656, spread 2.784), new 8.101 s (min 7.636, spread 2.177): **within the base range**. No slower than the starting tree. |
+| `csg-sphere-cube-difference-reyes-1600`, `camera-motion-huge-reyes`, `csg-sphere-cube-difference-zbuffer-1600`, `csg-open-quadric-caps-zbuffer`, `teapot-motion-raytrace`, `csg-sphere-cube-difference-raytrace-1600` | **not judged**: after 12 attempts each, at least one of the 12 runs of the last attempt was taken between 34% and 80% idle (`oracle/timing-final-macos.json` holds that last, loaded attempt: its `idle` field per run says so). The medians of that attempt (new against base, seconds, `-t:1` / `-t:4`) are given for the record and are not a result: reyes-1600 7.394 vs 7.408 / 2.991 vs 2.999; camera-motion-huge 7.548 vs 7.135 / 2.062 vs 2.056; zbuffer-1600 6.323 vs 6.374 / 2.468 vs 2.591; open-quadric-caps 3.809 vs 3.970 / 1.932 vs 1.925; teapot-motion 38.892 vs 44.294 / 17.344 vs 16.898; raytrace-1600 8.332 vs 8.341 / 2.950 vs 2.835 |
+| `motion-3-reyes`, `cell-perf-displaced-raytrace` | **never timed**: the idle sample before every one of the 12 attempts was below 80%, so no run was started (they have no entry in the JSON) |
+
+No scene is outside this session's base spread on an idle machine (the one clean scene is inside it), so no stop is raised, but **SC-006 is not shown for eight of the nine scenes and T113 stays open**. To finish it: on an idle machine (no other session rendering), `cpujob 063-timing-final python3 -I specs/063-hider-frame-value/tools/timing.py <base worktree>/build build --repeat 3 --only <the eight scenes> --out specs/063-hider-frame-value/oracle/timing-final-macos.json`, a scene at a time. The base worktree and its build are left in place for that. T100 was closed as superseded by T113 in Phase 7; it is therefore not shown either.
+

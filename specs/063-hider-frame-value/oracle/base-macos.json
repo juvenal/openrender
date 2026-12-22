@@ -2,14 +2,14 @@
  "cases": {
   "p2": {
    "excluded": [],
-   "orender_sha256": "d6aab26e5e3c4e232e7d5dba07f045735abf085562b4345f17c3314bbfecc97e",
+   "orender_sha256": "5f36148386005835e43fce45b9f1537e2dd44f45b95459a61cc227fad6c1a6a0",
    "scenes": {
     "examples/rib/tests/camera-motion-small-raytrace.rib": {
      "files": {
       "camera-motion-small-raytrace.tif": "34bc53ba495a2b018768a5e713d1651d62a04f133759c096da65cf5e51a5bcde"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small-reyes.rib": {
@@ -17,7 +17,7 @@
       "camera-motion-small-reyes.tif": "bcdb227dca3de28185deb120273cb0343f00b8f1ff36dbcef05f015daa4bba30"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-union-zbuffer.rib": {
@@ -25,7 +25,7 @@
       "csg-coincident-union-zbuffer.tif": "0e8976e66b08aef5137c3b02295e6d003b0c8e96326a52d48bef820669ec6c81"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib": {
@@ -50,14 +50,14 @@
   },
   "t1": {
    "excluded": [],
-   "orender_sha256": "d6aab26e5e3c4e232e7d5dba07f045735abf085562b4345f17c3314bbfecc97e",
+   "orender_sha256": "5f36148386005835e43fce45b9f1537e2dd44f45b95459a61cc227fad6c1a6a0",
    "scenes": {
     "examples/rib/basictrace.rib": {
      "files": {
       "basictrace.tif": "65425a606f53e5c4320a5a6766930dc7c53b17ecd855c275b9d27a58295c3ba0"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/bowl.rib": {
@@ -65,7 +65,7 @@
       "ri.tif": "52e57faef0f497671531e9a5bc7297c4dc30ce7c81bcae2352a427e677f5391d"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 1.8,
      "status": "exit 255",
      "stderr_tail": "./bowl.rib (23): (bowl) Parameter \"shadinggroup\" is not declared\n"
     },
@@ -91,7 +91,7 @@
       "camera-dof-reyes.tif": "73e9d10be1ae416e9940cdcd425d6a3bd08e6e13dd92b19772bf996db18c6e26"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/camera-dof.rib": {
@@ -107,7 +107,7 @@
       "ri.tif": "5f2018f93463b635f20035e00038a9f003b99511b583fd0e961e5ed1ed11eebf"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/csg-cone-sphere.rib": {
@@ -148,7 +148,7 @@
       "killeroo.tif": "5a5f4b2da19cd9655770dddd6a82940791882e211215618cc3f5190c178f05c5"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 255",
      "stderr_tail": "./killeroo.rib (31): Named geometry 'killeroo' not found in file './killeroo.rib'\n"
     },
@@ -157,7 +157,7 @@
       "motion-1-raytrace.tif": "5de1e1e64a32940cf3931d37a9d01bc71fdd4cc25bb8a3f033633d5ab61089db"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/motion-1-reyes.rib": {
@@ -165,7 +165,7 @@
       "motion-1-reyes.tif": "c0323fd7b38e9ad4767e07c7b9e230e3b5e511bde500ef8e81fc176025843ef1"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/motion-2-raytrace.rib": {
@@ -181,7 +181,7 @@
       "motion-2-reyes.tif": "aa8af9281daff34e3854f04fdd06b0237ea608dbef4c5024b17afd3eecae16f6"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/motion-3-raytrace.rib": {
@@ -189,7 +189,7 @@
       "motion-3-raytrace.tif": "86416c42b1480f56e939f91699da13ad4dc9ec9a9315cb002edfb904b2284869"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/motion-3-reyes.rib": {
@@ -197,13 +197,13 @@
       "motion-3-reyes.tif": "207a2cfba8961d977cdca4aba085007ef25c9bdc67319e131fa8f8ac2c31e706"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/nurbs-trim-sample.rib": {
      "files": {},
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/polygon.rib": {
@@ -211,7 +211,7 @@
       "polygon.tif": "2329affea81f743c7c928794bfba7ed70435269113bc9bf8e676d758a31870c8"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/quadlight.rib": {
@@ -219,7 +219,7 @@
       "quadlight.tif": "52d4965ba283c7ea378417013899d44ab836ab2ff574a55cabab83830d98a4a2"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/quadrics-a.rib": {
@@ -235,7 +235,7 @@
       "ri.tif": "f5927eaab3153b17eae902ed3dafbbef68f1f3f2fc53b7f3ec5ac5e83ed567bd"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/spherelight.rib": {
@@ -243,7 +243,7 @@
       "spherelight.tif": "47d6cc3f45c07613dc24aae3aa733d1ddfed30720e5830ec0714aedc870b98c8"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/spotlight.rib": {
@@ -259,7 +259,7 @@
       "subdiv-geometry-samples.tif": "5f52c06d29d34c4a2089634fa676056b2b962a1651f8d3945c6ebb765a5c88bc"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/subdiv-interpolateboundary.rib": {
@@ -267,7 +267,7 @@
       "subdiv-interpolateboundary.tif": "c745eb49712ede9b84d9a5021f6426b6c15cddde9eeedcf9e7d09ee09664720e"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/subdiv-semisharp-crease.rib": {
@@ -275,7 +275,7 @@
       "subdiv-semisharp-crease.tif": "ed5d9547d84426fe51edcd1037b696ffe91063ce3dddbde73689516cd6609757"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/subdiv-sharp-crease.rib": {
@@ -283,7 +283,7 @@
       "subdiv-sharp-crease.tif": "b8181d5c6906db2104e976104d01835be75bf899387837d1d35da2eaa8f36be2"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/teapot.rib": {
@@ -354,7 +354,7 @@
       "arealight-controls-fast-16-slo.tif": "db8fcdec0e49b43286141250f2d8ea000c689b0777e5749071677d06aa9727d5"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-controls-fast-16.rib": {
@@ -530,7 +530,7 @@
       "arealight-emitterbound-threads-raytrace.tif": "e3c0c6e4c50dbf1c24fad391d2293851f920edfd1b294a8b6c82e08301465434"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-emitterbound-threads-reyes.rib": {
@@ -538,7 +538,7 @@
       "arealight-emitterbound-threads-reyes.tif": "bdf12d9398799b6788af4114edb6f4cc4b36ee38d0aa843e75223c17ef35dad9"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-emitterbound-threads-zbuffer.rib": {
@@ -546,7 +546,7 @@
       "arealight-emitterbound-threads-zbuffer.tif": "bdf12d9398799b6788af4114edb6f4cc4b36ee38d0aa843e75223c17ef35dad9"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-emitterclassic-lit-raytrace.rib": {
@@ -698,7 +698,7 @@
       "arealight-emittermotion-threads-raytrace.tif": "97bb464558505894b9d4c4838e9d5dea9651b29f34469cbb1aa097e0a8fef0d1"
      },
      "hider": "raytrace",
-     "seconds": 1.2,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-emittermotion-threads-reyes.rib": {
@@ -706,7 +706,7 @@
       "arealight-emittermotion-threads-reyes.tif": "cced035a40e8076d5fedbf8d8f0670dbe6e46cc5b03cffd8a5da537d9d4104d5"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-emittermotion-threads-zbuffer.rib": {
@@ -866,7 +866,7 @@
       "arealight-emptyset.tif": "1f7ee8be58f298e36e4b12b6a98a2c8dd17e28f280865a4feb1b62280c355c93"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-illuminate-none.rib": {
@@ -898,7 +898,7 @@
       "arealight-occflag-optout.tif": "4fb12e467545dcee7364035c6bf1abb5082c979c927d396985daa697339686c7"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-occflag-unflagged.rib": {
@@ -906,7 +906,7 @@
       "arealight-occflag-unflagged.tif": "4fb12e467545dcee7364035c6bf1abb5082c979c927d396985daa697339686c7"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-orientation-reversed-twice.rib": {
@@ -914,7 +914,7 @@
       "arealight-orientation-reversed-twice.tif": "fd7bcea9cc621cc3e63f7670f3a704ba3b7192a5091cbd3dd04f71a8bb6bbcd9"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-orientation-reversed.rib": {
@@ -922,7 +922,7 @@
       "arealight-orientation-reversed.tif": "1f7ee8be58f298e36e4b12b6a98a2c8dd17e28f280865a4feb1b62280c355c93"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-orientation-rh.rib": {
@@ -930,7 +930,7 @@
       "arealight-orientation-rh.tif": "1f7ee8be58f298e36e4b12b6a98a2c8dd17e28f280865a4feb1b62280c355c93"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-blobby-raytrace-slo.rib": {
@@ -938,7 +938,7 @@
       "arealight-probe-blobby-raytrace-slo.tif": "a9792bc1a5a17230a2bc4e2332da326d987b2b2c143fd6ede947e164bef34123"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-blobby-raytrace.rib": {
@@ -946,7 +946,7 @@
       "arealight-probe-blobby-raytrace.tif": "afa06db01f7951946656b615f18ba11fd94eafaa2b4552600cb9b1332f367abc"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-constant-raytrace-slo.rib": {
@@ -962,7 +962,7 @@
       "arealight-probe-constant-raytrace.tif": "af118417e5018576a89a8efef163fd9bb416242e8d30135688a8843ae66b9f07"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-disk-raytrace-slo.rib": {
@@ -970,7 +970,7 @@
       "arealight-probe-disk-raytrace-slo.tif": "9e625d0849f0297bc3a3d4565a9934b684acd6a06a9940a8215fa53811eff09b"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-disk-raytrace.rib": {
@@ -1018,7 +1018,7 @@
       "arealight-probe-globals-check-raytrace-slo.tif": "0079b4e287aab85026337bf83227e5947cd6a1134916a4115d76ce8631feb55b"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-globals-check-raytrace.rib": {
@@ -1066,7 +1066,7 @@
       "arealight-probe-globals-st-raytrace-slo.tif": "f3d893991a54f8e81cfd10d00f430db2eadafaeba4b34644a876adfc00722ed6"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-globals-st-raytrace.rib": {
@@ -1130,7 +1130,7 @@
       "arealight-probe-patch-raytrace-slo.tif": "ff14099b7da59a7a3099e9cb4e44e6b58008f82387c15c4366f9a772308c6788"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-patch-raytrace.rib": {
@@ -1210,7 +1210,7 @@
       "arealight-probe-sphere-raytrace-slo.tif": "ec2c5b1ad45961e91fb4c157d2bc9d7aa185d05b490bc4f95aea72f86e8aa2b9"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-probe-sphere-raytrace.rib": {
@@ -1218,7 +1218,7 @@
       "arealight-probe-sphere-raytrace.tif": "8043fc5afbf29073444bba0d1ae6984fd5d78094c0a61ea2de53d567dafed03f"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-quadlight-agree-new-raytrace-slo.rib": {
@@ -1226,7 +1226,7 @@
       "arealight-quadlight-agree-new-raytrace-slo.tif": "431e9590f39607122fea6a58856ca13d42a99be7c2894f499ee8b915d64b2ef9"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-quadlight-agree-new-raytrace.rib": {
@@ -1234,7 +1234,7 @@
       "arealight-quadlight-agree-new-raytrace.tif": "431e9590f39607122fea6a58856ca13d42a99be7c2894f499ee8b915d64b2ef9"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-quadlight-agree-old-raytrace-slo.rib": {
@@ -1242,7 +1242,7 @@
       "arealight-quadlight-agree-old-raytrace-slo.tif": "52d4965ba283c7ea378417013899d44ab836ab2ff574a55cabab83830d98a4a2"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-quadlight-agree-old-raytrace.rib": {
@@ -1250,7 +1250,7 @@
       "arealight-quadlight-agree-old-raytrace.tif": "52d4965ba283c7ea378417013899d44ab836ab2ff574a55cabab83830d98a4a2"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-flagged-raytrace.rib": {
@@ -1258,7 +1258,7 @@
       "arealight-selfexclusion-flagged-raytrace.tif": "fd7bcea9cc621cc3e63f7670f3a704ba3b7192a5091cbd3dd04f71a8bb6bbcd9"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-flagged-reyes.rib": {
@@ -1266,7 +1266,7 @@
       "arealight-selfexclusion-flagged-reyes.tif": "d137d538929e6b52cd59720d5a668b7f94b88b67d4e032ea659fdc07a469b05a"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-flagged-zbuffer.rib": {
@@ -1274,7 +1274,7 @@
       "arealight-selfexclusion-flagged-zbuffer.tif": "d137d538929e6b52cd59720d5a668b7f94b88b67d4e032ea659fdc07a469b05a"
      },
      "hider": "zbuffer",
-     "seconds": 1.0,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-stacked-raytrace.rib": {
@@ -1282,7 +1282,7 @@
       "arealight-selfexclusion-stacked-raytrace.tif": "c8b74ae4918f07af06e2110cbb12941f0a2f6d0db4690d22709387e8def84c08"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.7,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-stacked-reyes.rib": {
@@ -1290,7 +1290,7 @@
       "arealight-selfexclusion-stacked-reyes.tif": "7dffd996d19dab8dcc80b10ce70214ecf29cf6f38bd5db000723ad98a005f6df"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-selfexclusion-stacked-zbuffer.rib": {
@@ -1298,7 +1298,7 @@
       "arealight-selfexclusion-stacked-zbuffer.tif": "7dffd996d19dab8dcc80b10ce70214ecf29cf6f38bd5db000723ad98a005f6df"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 1.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-mesh-raytrace-slo.rib": {
@@ -1306,7 +1306,7 @@
       "arealight-softimage-mesh-raytrace-slo.tif": "dbcd4ec7729176ed7a3e51afbcb2ff183ee40337972597419f8731d6a911be59"
      },
      "hider": "raytrace",
-     "seconds": 1.2,
+     "seconds": 2.2,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-mesh-raytrace.rib": {
@@ -1314,7 +1314,7 @@
       "arealight-softimage-mesh-raytrace.tif": "dbcd4ec7729176ed7a3e51afbcb2ff183ee40337972597419f8731d6a911be59"
      },
      "hider": "raytrace",
-     "seconds": 1.2,
+     "seconds": 2.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-mesh-reyes.rib": {
@@ -1322,7 +1322,7 @@
       "arealight-softimage-mesh-reyes.tif": "dbcd4ec7729176ed7a3e51afbcb2ff183ee40337972597419f8731d6a911be59"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-mesh-zbuffer.rib": {
@@ -1330,7 +1330,7 @@
       "arealight-softimage-mesh-zbuffer.tif": "dbcd4ec7729176ed7a3e51afbcb2ff183ee40337972597419f8731d6a911be59"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-quad-raytrace-slo.rib": {
@@ -1338,7 +1338,7 @@
       "arealight-softimage-quad-raytrace-slo.tif": "4fdd527c5002ae4aa0c664ab533392676938002719d7bf844ffdfefdb485c8c9"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-quad-raytrace.rib": {
@@ -1346,7 +1346,7 @@
       "arealight-softimage-quad-raytrace.tif": "4fdd527c5002ae4aa0c664ab533392676938002719d7bf844ffdfefdb485c8c9"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-quad-reyes.rib": {
@@ -1354,7 +1354,7 @@
       "arealight-softimage-quad-reyes.tif": "2548dec57f8b0b011cefe38977512daca601314d4db6cbd528d8ee0cae18c6d8"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 2.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-quad-zbuffer.rib": {
@@ -1362,7 +1362,7 @@
       "arealight-softimage-quad-zbuffer.tif": "2548dec57f8b0b011cefe38977512daca601314d4db6cbd528d8ee0cae18c6d8"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 2.1,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-subdiv-raytrace-slo.rib": {
@@ -1370,7 +1370,7 @@
       "arealight-softimage-subdiv-raytrace-slo.tif": "9b103618dbecf604ac4d87c148fbcd221f6c2446ecdaf9de073436468a820cef"
      },
      "hider": "raytrace",
-     "seconds": 1.4,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-subdiv-raytrace.rib": {
@@ -1378,7 +1378,7 @@
       "arealight-softimage-subdiv-raytrace.tif": "9b103618dbecf604ac4d87c148fbcd221f6c2446ecdaf9de073436468a820cef"
      },
      "hider": "raytrace",
-     "seconds": 1.4,
+     "seconds": 2.2,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-subdiv-reyes.rib": {
@@ -1386,7 +1386,7 @@
       "arealight-softimage-subdiv-reyes.tif": "a113a81d1f8a919c9344b097d0184d2788f2f7b0bd5058aaa6b9ab8acc36ea0c"
      },
      "hider": "reyes",
-     "seconds": 1.4,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softimage-subdiv-zbuffer.rib": {
@@ -1394,7 +1394,7 @@
       "arealight-softimage-subdiv-zbuffer.tif": "a113a81d1f8a919c9344b097d0184d2788f2f7b0bd5058aaa6b9ab8acc36ea0c"
      },
      "hider": "zbuffer",
-     "seconds": 1.4,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-mesh-raytrace-slo.rib": {
@@ -1402,7 +1402,7 @@
       "arealight-softshadow-mesh-raytrace-slo.tif": "65b923f5d24f5edb93d9db09b1edbe7c81692c0cea4d96940ff7aaeb97cae890"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-mesh-raytrace.rib": {
@@ -1410,7 +1410,7 @@
       "arealight-softshadow-mesh-raytrace.tif": "fc6d3c042371b1b4c10bc30a0cac89c87cde9a7abfef9a30690f85f9b0ebc6fb"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-mesh-reyes.rib": {
@@ -1418,7 +1418,7 @@
       "arealight-softshadow-mesh-reyes.tif": "4af30569e5738153bfc20cdbc917d79a2d28e5fd36685002470b01e361f50d19"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-mesh-zbuffer.rib": {
@@ -1426,7 +1426,7 @@
       "arealight-softshadow-mesh-zbuffer.tif": "4af30569e5738153bfc20cdbc917d79a2d28e5fd36685002470b01e361f50d19"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 1.8,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-quad-raytrace-slo.rib": {
@@ -1434,7 +1434,7 @@
       "arealight-softshadow-quad-raytrace-slo.tif": "ff8d98f29c6c9048877a17d9833f9721d5a49cfd9b844871835d70e5dd48757b"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-quad-raytrace.rib": {
@@ -1442,7 +1442,7 @@
       "arealight-softshadow-quad-raytrace.tif": "545b3ed2d559b6201d83adfc4834786c7d3a17700822bf11c4d2b55d564f9b2b"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-quad-reyes.rib": {
@@ -1450,7 +1450,7 @@
       "arealight-softshadow-quad-reyes.tif": "31279a78e3cbf8703d39b809d0ca9ae89afff9617f6d7ef22304886fcc7a7cd3"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-quad-zbuffer.rib": {
@@ -1458,7 +1458,7 @@
       "arealight-softshadow-quad-zbuffer.tif": "31279a78e3cbf8703d39b809d0ca9ae89afff9617f6d7ef22304886fcc7a7cd3"
      },
      "hider": "zbuffer",
-     "seconds": 1.0,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-subdiv-raytrace-slo.rib": {
@@ -1466,7 +1466,7 @@
       "arealight-softshadow-subdiv-raytrace-slo.tif": "13479e2ed8fc0472887aee277e04f0cc0c469e13f71f8346ddb4f6cb3dd86b88"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.7,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-subdiv-raytrace.rib": {
@@ -1474,7 +1474,7 @@
       "arealight-softshadow-subdiv-raytrace.tif": "fb6c8841c5290b6d03c6c9986f5bd87d88487ac70fa5fafd3195e268f2707a44"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.7,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-subdiv-reyes.rib": {
@@ -1482,7 +1482,7 @@
       "arealight-softshadow-subdiv-reyes.tif": "3cd35d9b0f43c0a1d88bd6b00dcf8d70d8edfd484f68ba85acaa8f9376cda44c"
      },
      "hider": "reyes",
-     "seconds": 1.3,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/arealight-softshadow-subdiv-zbuffer.rib": {
@@ -1490,7 +1490,7 @@
       "arealight-softshadow-subdiv-zbuffer.tif": "3cd35d9b0f43c0a1d88bd6b00dcf8d70d8edfd484f68ba85acaa8f9376cda44c"
      },
      "hider": "zbuffer",
-     "seconds": 1.3,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/atmosphere-depthcue-8bit-raytrace-slo.rib": {
@@ -1626,7 +1626,7 @@
       "atmosphere-fog-reflection-raytrace-slo.tif": "046d384b19184bfd9f334293c12bd778d4d0375966a39f514a9f0acac164a34c"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/atmosphere-fog-reflection-raytrace.rib": {
@@ -1682,7 +1682,7 @@
       "blobby-blend-far-reyes.tif": "bb4e5390993ca9523ffb060c2ed16950781a5059f05ccd3c5e80bd7c175d0152"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-blend-far-zbuffer.rib": {
@@ -1690,7 +1690,7 @@
       "blobby-blend-far-zbuffer.tif": "a567c2ea7e09af6b518c1816cc8862f6fff7d947a7fb41cf15f3400effed886d"
      },
      "hider": "zbuffer",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-blend-influencing-raytrace.rib": {
@@ -1746,7 +1746,7 @@
       "blobby-carved-colour-raytrace.tif": "771edf38020fbaf4e415cbfdd6a24035d23feb71b60a838ddb0ee9fbbcddcccf"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-carved-colour-reyes.rib": {
@@ -1754,7 +1754,7 @@
       "blobby-carved-colour-reyes.tif": "3fb484dec16bf4cfc03e2c29985741ad4476a90bc267db625d6ba5abd94698bb"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-carved-colour-zbuffer.rib": {
@@ -1762,7 +1762,7 @@
       "blobby-carved-colour-zbuffer.tif": "9ebdffc091073ac17142df0ab5ed4df721ead110c2f6b6d64f7ce7e27f340bb9"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-apart-raytrace.rib": {
@@ -1770,7 +1770,7 @@
       "blobby-coloured-octahedron-apart-raytrace.tif": "b21b0864ecb71168f0942f5735943a1825dda04fb112cb7c2917946bdd1056e2"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-apart-reyes.rib": {
@@ -1778,7 +1778,7 @@
       "blobby-coloured-octahedron-apart-reyes.tif": "9bdc8469f3f23a641c5695d6259ea422ae550a21988f720a78789d125f8fd3f4"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-apart-zbuffer.rib": {
@@ -1786,7 +1786,7 @@
       "blobby-coloured-octahedron-apart-zbuffer.tif": "4a2325089151c0ea81837f31bbf07065277b7000f6bfeef4c5e61faec564168c"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-raytrace.rib": {
@@ -1794,7 +1794,7 @@
       "blobby-coloured-octahedron-raytrace.tif": "53362000e2be9253f1c47742729e09de1579aaf73aaad41c797825881ffdaa0b"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-reyes.rib": {
@@ -1802,7 +1802,7 @@
       "blobby-coloured-octahedron-reyes.tif": "a69c0744ad679c96641a9e60ec2b1394b2477abc584fe7ffdac2478a9289335d"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-coloured-octahedron-zbuffer.rib": {
@@ -1810,7 +1810,7 @@
       "blobby-coloured-octahedron-zbuffer.tif": "108657a83d991f8ae035b4a3c63b4370d76a2bf0d35b0324bab04098eb0e3ed7"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-csg-difference-raytrace.rib": {
@@ -1818,7 +1818,7 @@
       "blobby-csg-difference-raytrace.tif": "a1002f06299ffaf1798e6eb8fa670ddd63a1a272cbc2ca3bf683a391d27795de"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-csg-difference-reyes.rib": {
@@ -1826,7 +1826,7 @@
       "blobby-csg-difference-reyes.tif": "82cc5a1421d28c8db3dc7693f5ae221077b79472f56295731f32e28a9f7e2559"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-csg-difference-zbuffer.rib": {
@@ -1834,7 +1834,7 @@
       "blobby-csg-difference-zbuffer.tif": "f64eda614b321db25580a8101d8674a968e5c61066ddc26cec3e3813f4e08faa"
      },
      "hider": "zbuffer",
-     "seconds": 0.6,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-dent-raytrace.rib": {
@@ -1842,7 +1842,7 @@
       "blobby-dent-raytrace.tif": "1ffe339d6ce35de4c7b634732e4c20c6896c7c8bbddd77800f2c3d6bc719c1cc"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-dent-reyes.rib": {
@@ -1850,7 +1850,7 @@
       "blobby-dent-reyes.tif": "90f8aef121002c5ee0a9d3782b5c1aa01e6e2b5b4a8077b21b9b998612b329c0"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-dent-zbuffer.rib": {
@@ -1858,7 +1858,7 @@
       "blobby-dent-zbuffer.tif": "87323cbbaec3e143374fd47ad02f9d8b87291e3363f16095751987c400a9b043"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-ground-zfile.rib": {
@@ -1874,7 +1874,7 @@
       "blobby-hand-maxed-raytrace.tif": "7483beb4647ab43d9ff3735937655b1f12f8f51b035534bc90c01f730bce6f92"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-maxed-reyes.rib": {
@@ -1882,7 +1882,7 @@
       "blobby-hand-maxed-reyes.tif": "0eff9943618db96c9e3a03eb36faa43eedbadbc5b028558970431573e05985f5"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-maxed-zbuffer.rib": {
@@ -1890,7 +1890,7 @@
       "blobby-hand-maxed-zbuffer.tif": "416202f1557b7016b40c8cd37a67e6baa4c6fd6f1c80b5dbaf8de6f44965e5d4"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-selective-raytrace.rib": {
@@ -1898,7 +1898,7 @@
       "blobby-hand-selective-raytrace.tif": "5a23518006d9ca762fc671e7a4bc83d12dc2dbc4aa41664ad08982d2f2a82f94"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-selective-reyes.rib": {
@@ -1906,7 +1906,7 @@
       "blobby-hand-selective-reyes.tif": "c8f87075114449829688e440c37ebb6bf37598f21546c711ef81fbcb8244cd90"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-selective-zbuffer.rib": {
@@ -1914,7 +1914,7 @@
       "blobby-hand-selective-zbuffer.tif": "0f1d348cb5a2f9dcb01e028f158ad06a46d89c1572f6b79e64eee9d3379678af"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-summed-raytrace.rib": {
@@ -1922,7 +1922,7 @@
       "blobby-hand-summed-raytrace.tif": "4f99909a59cbbac4148a734be292649e5a6ce4df6c4c7b0a0a255aebc0d09c10"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-summed-reyes.rib": {
@@ -1930,7 +1930,7 @@
       "blobby-hand-summed-reyes.tif": "60adcae983359b93346d8165ae34b238b23f6e5735d91d5d7d1caa478b0cc9a9"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-hand-summed-zbuffer.rib": {
@@ -1938,7 +1938,7 @@
       "blobby-hand-summed-zbuffer.tif": "6bd9281778390d2984d0ecd8795ded33d95fda1f91ed8ccebec90273c70f77bc"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-max-union-raytrace.rib": {
@@ -1978,7 +1978,7 @@
       "blobby-mixed-fields-reyes.tif": "c524a8bb1ac848fe84700a8dd563b2b33a6563ff5717bc2c72ec87634141e4c3"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-mixed-fields-zbuffer.rib": {
@@ -1986,7 +1986,7 @@
       "blobby-mixed-fields-zbuffer.tif": "6607629948faee9e36cc4ce652064bee25918846ff5c486043707b1897a758e0"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-grow-raytrace.rib": {
@@ -1994,7 +1994,7 @@
       "blobby-motion-grow-raytrace.tif": "39e1d4a5d7fdcb7b3a1349b200738e3ae8fb4b4dc977bbf03382275249864951"
      },
      "hider": "raytrace",
-     "seconds": 4.5,
+     "seconds": 8.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-grow-reyes.rib": {
@@ -2002,7 +2002,7 @@
       "blobby-motion-grow-reyes.tif": "76fe6fff43be0d4b841757bad40a5bfb27cd15f14394dee21fe69eab1aff6ea4"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-grow-zbuffer.rib": {
@@ -2010,7 +2010,7 @@
       "blobby-motion-grow-zbuffer.tif": "67773da8672b90db6d792162090ae1c0b59782a88ac8b280bc539b2f290918ac"
      },
      "hider": "zbuffer",
-     "seconds": 0.5,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-still-raytrace.rib": {
@@ -2018,7 +2018,7 @@
       "blobby-motion-still-raytrace.tif": "8cb7845fed48c92664177a59dbf6b56bf520c61a61820621c3ad92f942bf33db"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-still-reyes.rib": {
@@ -2026,7 +2026,7 @@
       "blobby-motion-still-reyes.tif": "5935460e6e542dca658d869fa686efc3683d56357006bd4951389a20aee522cb"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-still-zbuffer.rib": {
@@ -2034,7 +2034,7 @@
       "blobby-motion-still-zbuffer.tif": "413a754f1711f8dff640dcc9512c32764049bdfa9d6225d6356aecacbc9a38fe"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-translate-raytrace.rib": {
@@ -2042,7 +2042,7 @@
       "blobby-motion-translate-raytrace.tif": "057cc1f538ee62cc5a5e550c9012869675fb131c8070ac484e559c2aa0e6561c"
      },
      "hider": "raytrace",
-     "seconds": 4.2,
+     "seconds": 8.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-translate-reyes.rib": {
@@ -2050,7 +2050,7 @@
       "blobby-motion-translate-reyes.tif": "2d841b6f50275ca18cdacfe85d593c6bca752608cc259ba202d412d4cd0d09f2"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-motion-translate-zbuffer.rib": {
@@ -2058,7 +2058,7 @@
       "blobby-motion-translate-zbuffer.tif": "284cfad71bf612b72ff24b22624900c8737b6056f64c6b2ba52889c1edb7e46c"
      },
      "hider": "zbuffer",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-object-instance-raytrace.rib": {
@@ -2066,7 +2066,7 @@
       "blobby-object-instance-raytrace.tif": "772728ffe521a70704d1abcca14861dcd63b02e0f96bb342d3f9814fe85a0499"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-object-instance-reyes.rib": {
@@ -2074,7 +2074,7 @@
       "blobby-object-instance-reyes.tif": "2dcdb7a1d5db10639100df8b93bf9900a4e83c2e96649b4190fa6af0319120ee"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-object-instance-zbuffer.rib": {
@@ -2082,7 +2082,7 @@
       "blobby-object-instance-zbuffer.tif": "3b05b153fc952467389ffa35932e2c7098b207947800eb4b4366ec51ac892f8a"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-offscreen-raytrace.rib": {
@@ -2090,7 +2090,7 @@
       "blobby-offscreen-raytrace.tif": "aeee2d3dc6b36299ffc23701ffc8abb556322b7d90dbb0e191aa53537dff695b"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-offscreen-reyes.rib": {
@@ -2098,7 +2098,7 @@
       "blobby-offscreen-reyes.tif": "aeee2d3dc6b36299ffc23701ffc8abb556322b7d90dbb0e191aa53537dff695b"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-offscreen-zbuffer.rib": {
@@ -2106,7 +2106,7 @@
       "blobby-offscreen-zbuffer.tif": "aeee2d3dc6b36299ffc23701ffc8abb556322b7d90dbb0e191aa53537dff695b"
      },
      "hider": "zbuffer",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-parse-smoke.rib": {
@@ -2114,7 +2114,7 @@
       "blobby-parse-smoke.tif": "81d683e86e5a8fc23a5324dace948a15abf5e9f81e9f73a5a8bbd10e543f8d5c"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-heights-raytrace.rib": {
@@ -2122,7 +2122,7 @@
       "blobby-repeller-heights-raytrace.tif": "9840bd39059763a2da6bce8363d62f5bccd9b4d8de3057b7b3cbe746517527ef"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-heights-reyes.rib": {
@@ -2130,7 +2130,7 @@
       "blobby-repeller-heights-reyes.tif": "44cc96034ab93526922807ebb18c848111a47cecfcb2ed09ec62fec7b3dbef5c"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-heights-zbuffer.rib": {
@@ -2138,7 +2138,7 @@
       "blobby-repeller-heights-zbuffer.tif": "a9c329af08852508513cb16ece777ef9c0761915cd7f4d2ba7d5fb534b9776ee"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-shaping-raytrace.rib": {
@@ -2146,7 +2146,7 @@
       "blobby-repeller-shaping-raytrace.tif": "861b98f7e6a60bb8f59bd501a1bcdc92c58cc795231164d044164b633b7fc91c"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-shaping-reyes.rib": {
@@ -2154,7 +2154,7 @@
       "blobby-repeller-shaping-reyes.tif": "a55742b59e24755a560e1c0a4ae278bde06310df8e906c5bf70886275237fd36"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-repeller-shaping-zbuffer.rib": {
@@ -2162,7 +2162,7 @@
       "blobby-repeller-shaping-zbuffer.tif": "1ce60d83ad2e95253d30ac0b3bfc2d50641aae2b0a39719b1bcf3f0f4d4e4290"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-roundtrip-reyes.rib": {
@@ -2170,7 +2170,7 @@
       "blobby-roundtrip-reyes.tif": "285a924e40d27ec4143cb3454bd9f4dfd5234e5e2c9b4fe276755db9294ae6b3"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-bent-raytrace.rib": {
@@ -2178,7 +2178,7 @@
       "blobby-solid-texture-bent-raytrace.tif": "1e497e605d6e716678fde3f8fc0e5a2040db90cf24bf9b55aa0103c2779288f2"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-bent-reyes.rib": {
@@ -2186,7 +2186,7 @@
       "blobby-solid-texture-bent-reyes.tif": "51fde06e8e3ce08e2ff3b66478b99920e1dcb36156f2c534f4c589d9414e3e68"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-bent-zbuffer.rib": {
@@ -2194,7 +2194,7 @@
       "blobby-solid-texture-bent-zbuffer.tif": "8df5a03387600a8584964ce178788c38f59309da71ee26a933fc86f182839fc5"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-straight-raytrace.rib": {
@@ -2202,7 +2202,7 @@
       "blobby-solid-texture-straight-raytrace.tif": "8cd8c1a0fdad15e7cb333c9a9e5cf2b5f9c8ea4df8414624628a7fb4c75b2b70"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-straight-reyes.rib": {
@@ -2210,7 +2210,7 @@
       "blobby-solid-texture-straight-reyes.tif": "a029f15c1a96de3915c147ad07bc00fe5e382ff92cbe2b89d70d5e616fb930e5"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-solid-texture-straight-zbuffer.rib": {
@@ -2218,7 +2218,7 @@
       "blobby-solid-texture-straight-zbuffer.tif": "f38aa00c5593ee3126619b92e396aa33d4973d5407dc6b66a390a4cdeb57c64c"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-spiral-raytrace.rib": {
@@ -2226,7 +2226,7 @@
       "blobby-spiral-raytrace.tif": "8339e6d332e4abb95b8560ff475ce408a6fb962474e398d1ef52829d49d6e7b9"
      },
      "hider": "raytrace",
-     "seconds": 1.6,
+     "seconds": 2.9,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-spiral-reyes.rib": {
@@ -2234,7 +2234,7 @@
       "blobby-spiral-reyes.tif": "321b3a372050e8817c62e16ec842662a938d5031648ad532fdb53e7b89645be5"
      },
      "hider": "reyes",
-     "seconds": 1.4,
+     "seconds": 2.5,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-spiral-zbuffer.rib": {
@@ -2242,7 +2242,7 @@
       "blobby-spiral-zbuffer.tif": "111dfe834a22212ba05430b3ba903cafc7ebc95890ecc90a192fbd8d7d258741"
      },
      "hider": "zbuffer",
-     "seconds": 1.3,
+     "seconds": 2.9,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-default-raytrace.rib": {
@@ -2266,7 +2266,7 @@
       "blobby-tolerance-default-zbuffer.tif": "8512bd8975d99d7cd59d643464fceb6b1662d5fd5b2b673f21795f479acfbe84"
      },
      "hider": "zbuffer",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-inherited-raytrace.rib": {
@@ -2274,7 +2274,7 @@
       "blobby-tolerance-inherited-raytrace.tif": "702b0b45686e7abc61078f9720ea376b7ea8a0be4223919b2140dab999f931d0"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-inherited-reyes.rib": {
@@ -2282,7 +2282,7 @@
       "blobby-tolerance-inherited-reyes.tif": "161e28393d5e680164f250793a4ec2a0e8a4fc3518b1da0af8c50a67b98b24a9"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-inherited-zbuffer.rib": {
@@ -2290,7 +2290,7 @@
       "blobby-tolerance-inherited-zbuffer.tif": "4ce8efc526e21e14519f41c7c674049c3a50f9e94e0dab2f694d49ab565cf419"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-tight-raytrace.rib": {
@@ -2298,7 +2298,7 @@
       "blobby-tolerance-tight-raytrace.tif": "f2254f0a31f6fd3ae957a13709a94b45f879c5ea2e9dd9328d5957eb37133d05"
      },
      "hider": "raytrace",
-     "seconds": 1.5,
+     "seconds": 2.7,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-tight-reyes.rib": {
@@ -2306,7 +2306,7 @@
       "blobby-tolerance-tight-reyes.tif": "49b60c7fd42f53089e95bb11435af1eae4ba7a490bca1d9cf7de48072d643a79"
      },
      "hider": "reyes",
-     "seconds": 1.3,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tolerance-tight-zbuffer.rib": {
@@ -2314,7 +2314,7 @@
       "blobby-tolerance-tight-zbuffer.tif": "71f303e41289bc84d64214b3fe27cfaecf4dcc234a06c87c2c43abe04bc72e39"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tube-raytrace.rib": {
@@ -2322,7 +2322,7 @@
       "blobby-tube-raytrace.tif": "e25c4fff9ffc911b4bea5f106e280252cb2f74ea180bb40695d46da8a9e56108"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tube-reyes.rib": {
@@ -2330,7 +2330,7 @@
       "blobby-tube-reyes.tif": "2d38bbee586a2228518893a92a515ea4a63191bf611d7cf5484d81a39b902a7f"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/blobby-tube-zbuffer.rib": {
@@ -2338,7 +2338,7 @@
       "blobby-tube-zbuffer.tif": "b5a0d89636e30e083ad5a753ce97b5524ff07e2d50ac865a01249336ce8a39f5"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/bunny-raytrace.rib": {
@@ -2346,7 +2346,7 @@
       "bunny-raytrace.tif": "e8ef00f5d2699ddeb8d887fd4d4098f959e89eeb7a1884de9d4fe3c09c4cd82b"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/bunny-reyes.rib": {
@@ -2354,7 +2354,7 @@
       "bunny-reyes.tif": "ae541980babaeb524a2640c3eea893f32567c6aef0443e6d3657e685daf86493"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-dof-raytrace.rib": {
@@ -2362,7 +2362,7 @@
       "camera-dof-raytrace.tif": "a3ea9e7a33a03bd9850d07ef701db64eb8e7005cd6a76b84e257f8e833fac599"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-dof-reyes.rib": {
@@ -2370,7 +2370,7 @@
       "camera-dof-reyes.tif": "c2fa2f35311fbb6f4d0c0dce6494732b7a7c7f0514f6d36173a5221381dc16d2"
      },
      "hider": "reyes",
-     "seconds": 1.6,
+     "seconds": 3.2,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-huge-raytrace.rib": {
@@ -2378,7 +2378,7 @@
       "camera-motion-huge-raytrace.tif": "58fd7c213f2705a39880c6f54991e62f10979112c4a98cf9a940aedbd3e69670"
      },
      "hider": "raytrace",
-     "seconds": 0.6,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-huge-reyes.rib": {
@@ -2386,7 +2386,7 @@
       "camera-motion-huge-reyes.tif": "3544f7f50e679a6365052eae1a30dae7aa31f245a960cba3f1f5d1330651cac0"
      },
      "hider": "reyes",
-     "seconds": 7.1,
+     "seconds": 13.2,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small+dof-raytrace.rib": {
@@ -2394,7 +2394,7 @@
       "camera-motion-small+dof-raytrace.tif": "d4747c376275391f693f7e3d6ddeeaff536fb2361d6d416e59e405f1a9f44ba3"
      },
      "hider": "raytrace",
-     "seconds": 0.6,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small+dof-reyes.rib": {
@@ -2402,7 +2402,7 @@
       "camera-motion-small+dof-reyes.tif": "363a2930ee1dc0e6ac43aa37f609ac4dba111aedf30a0a72a409869ed8225855"
      },
      "hider": "reyes",
-     "seconds": 1.2,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small-raytrace.rib": {
@@ -2410,7 +2410,7 @@
       "camera-motion-small-raytrace.tif": "34bc53ba495a2b018768a5e713d1651d62a04f133759c096da65cf5e51a5bcde"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small-reyes.rib": {
@@ -2418,7 +2418,7 @@
       "camera-motion-small-reyes.tif": "bcdb227dca3de28185deb120273cb0343f00b8f1ff36dbcef05f015daa4bba30"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/tests/camerahitmode-primitive-disk-raytrace.rib": {
@@ -2576,7 +2576,7 @@
       "cell-emittermotion-moving-reyes.tif": "aa529d72361135665a5325b55f0ff7ba4a8f04c30c560698f9e50b78f6507c06"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-foot-deriv-raytrace.rib": {
@@ -2684,7 +2684,7 @@
       "cell-perf-displaced-raytrace.tif": "5d55c52aece4dd30b307f3c9902a25cc8a707cfed2f77f1b445414b6922155a5"
      },
      "hider": "raytrace",
-     "seconds": 6.1,
+     "seconds": 10.5,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-displaced-reyes.rib": {
@@ -2692,7 +2692,7 @@
       "cell-perf-displaced-reyes.tif": "9b464458f8adb566f94f99cb3942f557056576277e6ef08c6bbeac10d496493b"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-motion-raytrace.rib": {
@@ -2700,7 +2700,7 @@
       "cell-perf-motion-raytrace.tif": "0c4257a9ba5e6e724ec5fda2aeeb572a83e9a70b7c308779b4ef1fb6ebf1f441"
      },
      "hider": "raytrace",
-     "seconds": 1.8,
+     "seconds": 3.2,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-motion-reyes.rib": {
@@ -2708,7 +2708,7 @@
       "cell-perf-motion-reyes.tif": "99d8aece461fd77dfaab09f52ece9cae5c1ab66cdf12e83c0a34a30b5b4030f2"
      },
      "hider": "reyes",
-     "seconds": 2.8,
+     "seconds": 4.6,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-sparse-raytrace.rib": {
@@ -2716,7 +2716,7 @@
       "cell-perf-sparse-raytrace.tif": "cea6950250892d44f67f905a558b21765892f7ac87b1358d2a720bbde40cb291"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-sparse-reyes.rib": {
@@ -2724,7 +2724,7 @@
       "cell-perf-sparse-reyes.tif": "cea6950250892d44f67f905a558b21765892f7ac87b1358d2a720bbde40cb291"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-static-raytrace.rib": {
@@ -2732,7 +2732,7 @@
       "cell-perf-static-raytrace.tif": "3772ac68a80bc999e7f51cf8632ba0904391e040d80e1358397441323ab95537"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-perf-static-reyes.rib": {
@@ -2740,7 +2740,7 @@
       "cell-perf-static-reyes.tif": "222f1092c76e6fbfa4888fce51d0fb692e7b143e667fd347cd18f3f3130feb60"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-0.25-raytrace-ps1.rib": {
@@ -2772,7 +2772,7 @@
       "cell-rate-0.25-reyes-ps8.tif": "579ac53c88e9f0470a7626720366aa169e04437549b5722fdb8eb4b33f2fb0c5"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-0.25-zbuffer-ps1.rib": {
@@ -2804,7 +2804,7 @@
       "cell-rate-1-raytrace-ps8.tif": "294cabf309125def68b86b04a2e2b6d9825df7ab2eb961996a8ffbba5f085641"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-1-reyes-ps1.rib": {
@@ -2820,7 +2820,7 @@
       "cell-rate-1-reyes-ps8.tif": "93b0cdc8812d20d8da674cbe371bfa982b81eafed97bafb82b2bfb43a43e168a"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-1-zbuffer-ps1.rib": {
@@ -2852,7 +2852,7 @@
       "cell-rate-4-raytrace-ps8.tif": "996a9bb97d30437c7c6ff9be081a9716ec8bca343649ba881e8429229ac65a17"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-4-reyes-ps1.rib": {
@@ -2868,7 +2868,7 @@
       "cell-rate-4-reyes-ps8.tif": "7a362e6d4a0b88013dffeafd2fb3fec8cc35c97860e4ab2ef0ccd5d217b468d0"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-rate-4-zbuffer-ps1.rib": {
@@ -3037,7 +3037,7 @@
       "cell-set-displaced-raytrace.tif": "fd1d9394c51ffbb9c49a34f76bac406f08db1b0aac7a6b5cc1558e86a624b80a"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-set-displaced-reyes.rib": {
@@ -3244,7 +3244,7 @@
       "cell-set-subdiv-reyes.tif": "471a451a1f08d18fd717a3974843bb97b3d25c82696e2001fed78e605e6f87af"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-set-torus-raytrace.rib": {
@@ -3369,7 +3369,7 @@
       "cell-threads-raytrace.tif": "4de00be5515ca170910e95c0f50df68fa2e139fe6be0239144328f1dea5fcff7"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-threads-reyes.rib": {
@@ -3378,7 +3378,7 @@
       "cell-threads-reyes.tif": "96888e28463184354ed3464f3e37914e57abcea9428dd294e3cb13b98750c452"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-tilted-raytrace.rib": {
@@ -3446,7 +3446,7 @@
       "closures-arealight-raytrace-slo.tif": "9291b7d19c0c239f119821bf7a04fa39c03619a37c68d5702b4aa3dda3048b8f"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/closures-arealight-raytrace.rib": {
@@ -3612,7 +3612,7 @@
       "closures-modes-reyes-slo.tif": "8a06b32cadc4a448969fcbe56c322771e002931f940e9994e151ff16f92da7e0"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/closures-modes-reyes.rib": {
@@ -3644,7 +3644,7 @@
       "color-determinism-opaque.tif": "51856114e85f5f290238597e5011af761aeac6d7cc612ad092e56db4abeaebe2"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/color-determinism-transparent-reyes.rib": {
@@ -3652,7 +3652,7 @@
       "color-determinism-transparent.tif": "fdfb84bdeb0eeb7075c710e81134230b0f566df374a1046729c20f5fbae7a448"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/coverage-alpha-sides1-raytrace.rib": {
@@ -3692,7 +3692,7 @@
       "coverage-alpha-sides2-tjunction-r0.25-reyes.tif": "e84d8b57dd3931ef05e24ef06bd0d24f957b68fecf98b317baa6d5572cc21df3"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/coverage-alpha-sides2-tjunction-r0.5-reyes.rib": {
@@ -3700,7 +3700,7 @@
       "coverage-alpha-sides2-tjunction-r0.5-reyes.tif": "65e786c887f3a5413e0ab077ed859170b6ea02b04bfce759cc5b35e96fc1589f"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/coverage-alpha-sides2-tjunction-r2-reyes.rib": {
@@ -3732,7 +3732,7 @@
       "csg-coincident-difference-expected-raytrace.tif": "5b1cbdbbc5e487f80d35ae264665a572e860df1f12903b84406a78218a7a2245"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-difference-raytrace.rib": {
@@ -3740,7 +3740,7 @@
       "csg-coincident-difference-raytrace.tif": "5b1cbdbbc5e487f80d35ae264665a572e860df1f12903b84406a78218a7a2245"
      },
      "hider": "raytrace",
-     "seconds": 0.7,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-difference-reyes.rib": {
@@ -3748,7 +3748,7 @@
       "csg-coincident-difference-reyes.tif": "f99fe72232357c89bffbba42ae51d2140ebad4c22e3272281e9d0590029f5a1c"
      },
      "hider": "reyes",
-     "seconds": 0.8,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-difference-zbuffer.rib": {
@@ -3756,7 +3756,7 @@
       "csg-coincident-difference-zbuffer.tif": "d1748963565003701eec9e0db15a16137e7658799fd7178e281c43d4cd0dd838"
      },
      "hider": "zbuffer",
-     "seconds": 0.7,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-union-expected-raytrace.rib": {
@@ -3764,7 +3764,7 @@
       "csg-coincident-union-expected-raytrace.tif": "40f3f74ec6fc59bcb3afdb7f933073dcd46050d9ea822faf6932f2040563f31f"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-union-raytrace.rib": {
@@ -3772,7 +3772,7 @@
       "csg-coincident-union-raytrace.tif": "40f3f74ec6fc59bcb3afdb7f933073dcd46050d9ea822faf6932f2040563f31f"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-union-reyes.rib": {
@@ -3780,7 +3780,7 @@
       "csg-coincident-union-reyes.tif": "f31bc7de78717014fbb1c113f2dfc560d48631c4493bad5a60ba0e7147d74e4d"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-coincident-union-zbuffer.rib": {
@@ -3788,7 +3788,7 @@
       "csg-coincident-union-zbuffer.tif": "0e8976e66b08aef5137c3b02295e6d003b0c8e96326a52d48bef820669ec6c81"
      },
      "hider": "zbuffer",
-     "seconds": 0.4,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-displaced-raytrace.rib": {
@@ -3796,7 +3796,7 @@
       "csg-hero-displaced-raytrace.tif": "3fce044e2bd3bc538a3a9ff783c87027a9e03159c1b8bb65c33e6c6b6f3e7d9e"
      },
      "hider": "raytrace",
-     "seconds": 2.8,
+     "seconds": 4.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-displaced-reyes.rib": {
@@ -3804,7 +3804,7 @@
       "csg-hero-displaced-reyes.tif": "d6b7817b4c43a951da96fe5c7c3baa5f89f7d166bb18e1fa778c5556b96746f6"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-instanced-outside-world-reyes.rib": {
@@ -3812,7 +3812,7 @@
       "csg-hero-instanced-outside-world-reyes.tif": "a3fbb974fe198069a96045a64c7e27ba0fa24f2bf223b1119f2a7945bbc05a5e"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-partial-stats-reyes.rib": {
@@ -3820,7 +3820,7 @@
       "csg-hero-partial-stats-reyes.tif": "a80c15e8575bb16a2ce1727afdd4a7bab59bfceceab32d1a80f5d4135ad9cad7"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-plain-sphere-raytrace.rib": {
@@ -3828,7 +3828,7 @@
       "csg-hero-plain-sphere-raytrace.tif": "4ebe91e3701bee05396282dea0650978f23cbf5a254d6faa8ec8942cf8440fa4"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-raytrace-1600.rib": {
@@ -3836,7 +3836,7 @@
       "csg-hero-raytrace-1600.tif": "bda0a899a149a47ec56ff9f392c9a63c43a7b25e53148f7ecd4704f5bcfc45e2"
      },
      "hider": "raytrace",
-     "seconds": 4.3,
+     "seconds": 6.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-raytrace-800.rib": {
@@ -3844,7 +3844,7 @@
       "csg-hero-raytrace-800.tif": "8c9bf523e54f3096813814f05a71f45d19c6d466ab5bbbb94823d6a6ac157ad5"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.7,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-reyes-1600.rib": {
@@ -3852,7 +3852,7 @@
       "csg-hero-reyes-1600.tif": "ae56cff556cc88146818d785a91cdd7caa2744dd6f9b9d0537491aa71da51606"
      },
      "hider": "reyes",
-     "seconds": 2.2,
+     "seconds": 3.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-reyes-800.rib": {
@@ -3860,7 +3860,7 @@
       "csg-hero-reyes-800.tif": "d0e83f26afc22a6126b0023ed27cd2ba0693a193f9ea6000eb48ea16d426a669"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-single-operand-stats-800-reyes.rib": {
@@ -3868,7 +3868,7 @@
       "csg-hero-single-operand-stats-800-reyes.tif": "cfa3fc300e1ed1b96969e0d0b251d0281474fb38a50c33d6b6b61380cdda1653"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-stats-1600-reyes.rib": {
@@ -3876,7 +3876,7 @@
       "csg-hero-stats-1600-reyes.tif": "2427fe8b4027ed4b3d87d1ead905b2879542d9713a3826a51c7403124d084f10"
      },
      "hider": "reyes",
-     "seconds": 2.2,
+     "seconds": 3.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-stats-800-reyes.rib": {
@@ -3884,7 +3884,7 @@
       "csg-hero-stats-800-reyes.tif": "fbcea37d878c2e0ae129256c8055ec3e685e8918a92707a356f9f2ef57bd27e2"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-translucent-raytrace.rib": {
@@ -3892,7 +3892,7 @@
       "csg-hero-translucent-raytrace.tif": "b4350824827a1f7ecbd501434727717d61979c704300d8cab38b7d6a1c87daad"
      },
      "hider": "raytrace",
-     "seconds": 1.4,
+     "seconds": 2.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-translucent-reyes.rib": {
@@ -3900,7 +3900,7 @@
       "csg-hero-translucent-reyes.tif": "5a2e0719d54b33e2cb045400058e1e346de33acb4e9bbb87b7e611795894c5c1"
      },
      "hider": "reyes",
-     "seconds": 0.8,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-two-shaders-raytrace.rib": {
@@ -3908,7 +3908,7 @@
       "csg-hero-two-shaders-raytrace.tif": "981f42b2dffaf0ec7327d32cd632a95e1ef7593599f5c0c8ebcb7e483254ee43"
      },
      "hider": "raytrace",
-     "seconds": 1.2,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-two-shaders-reyes.rib": {
@@ -3916,7 +3916,7 @@
       "csg-hero-two-shaders-reyes.tif": "597b80f5545ee5f8822a613bca484c4488ab2e1eb2278b3e3a885b8fa7c754cb"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-zbuffer-1600.rib": {
@@ -3924,7 +3924,7 @@
       "csg-hero-zbuffer-1600.tif": "75137e254336d84011daabc5934f153e00a6580bab4db981b52c026ab6144599"
      },
      "hider": "zbuffer",
-     "seconds": 1.2,
+     "seconds": 1.9,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-zbuffer-800.rib": {
@@ -3932,7 +3932,7 @@
       "csg-hero-zbuffer-800.tif": "7bd3f8fb5bff43ea84a558b18a1c05b75888269db2516d2dff0dfc5d8a5082bb"
      },
      "hider": "zbuffer",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-malformed-bogus-operation.rib": {
@@ -3967,7 +3967,7 @@
       "csg-motion-torus-nosolid-raytrace.tif": "72617e053d77d809db56300909672a99b02497394dfec09ce5e652dcc080176f"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-motion-torus-nosolid-reyes.rib": {
@@ -3975,7 +3975,7 @@
       "csg-motion-torus-nosolid-reyes.tif": "589b51f7a8c5d3e28c57fdc8954c3d67f3cb44fc32c363c68fd4a59a6f66ed66"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-motion-torus-solid-raytrace.rib": {
@@ -3991,7 +3991,7 @@
       "csg-motion-torus-solid-reyes.tif": "7c0c8b5c3a8819ffafdb471c9d181f3343d603266a8afc8941249fa0b0be9002"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nested-tree-4-level-raytrace.rib": {
@@ -3999,7 +3999,7 @@
       "csg-nested-tree-4-level-raytrace.tif": "879a9aa6b0f93e35ccd7124e47913ed001af159b3d89affd0c29742aba072aa9"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nurbs-rational-sphere-alone-raytrace.rib": {
@@ -4007,7 +4007,7 @@
       "csg-nurbs-rational-sphere-alone-raytrace.tif": "a203c1f6db78d7c43a17e58faad23709a45182cca23bbbb908b1e383647f31aa"
      },
      "hider": "raytrace",
-     "seconds": 0.6,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nurbs-rational-sphere-union-raytrace.rib": {
@@ -4015,7 +4015,7 @@
       "csg-nurbs-rational-sphere-union-raytrace.tif": "c74a4bbba97d2adf55c15f98d6c4fa7d9cf3516f48f58f1420d63347319a84cd"
      },
      "hider": "raytrace",
-     "seconds": 3.2,
+     "seconds": 4.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nurbs-rational-sphere-union-reyes.rib": {
@@ -4023,7 +4023,7 @@
       "csg-nurbs-rational-sphere-union-reyes.tif": "f446a77f3284aef039ffbee7eaa6c5d3adeeb810b5e3cec8bea8ce1df83b0035"
      },
      "hider": "reyes",
-     "seconds": 4.3,
+     "seconds": 6.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nurbs-sheet-expected-raytrace.rib": {
@@ -4039,7 +4039,7 @@
       "csg-nurbs-sheet-instanced-raytrace.tif": "e1e6719ebebc72c9754a9d94883366244278ac0db8f6adaa529f736940881181"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-nurbs-sphere-union-raytrace.rib": {
@@ -4055,7 +4055,7 @@
       "csg-object-instance-reuse-raytrace.tif": "d79cc2c0dc18e4b3f2e90907f727d6f5325c1f032f87ef229332a45ff33b2a58"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-offscreen-stats-raytrace.rib": {
@@ -4063,7 +4063,7 @@
       "csg-offscreen-stats-raytrace.tif": "630c27103242097fe7c8d60e945058e2abd058d92983faccf07c32b0a81b24f0"
      },
      "hider": "raytrace",
-     "seconds": 0.7,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-offscreen-stats-reyes.rib": {
@@ -4071,7 +4071,7 @@
       "csg-offscreen-stats-reyes.tif": "c164f48b897b8114426e85da41f7bba9cb223d56b63ef11e40257689d55d4220"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-open-quadric-caps-raytrace.rib": {
@@ -4079,7 +4079,7 @@
       "csg-open-quadric-caps-raytrace.tif": "85c232bca87352cbf9610afc57dea046ecef3d8e03490ffd171ce74870a82f54"
      },
      "hider": "raytrace",
-     "seconds": 2.8,
+     "seconds": 4.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-open-quadric-caps-reyes.rib": {
@@ -4087,7 +4087,7 @@
       "csg-open-quadric-caps-reyes.tif": "51684a17eed7c5cc97ecbaa8bb9eb3b5548965e440be5ab40eaef90aabeb82d7"
      },
      "hider": "reyes",
-     "seconds": 3.7,
+     "seconds": 5.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-open-quadric-caps-zbuffer.rib": {
@@ -4095,7 +4095,7 @@
       "csg-open-quadric-caps-zbuffer.tif": "4b15d893df2ec49b9427d7ebcafd20ce0553e7da24fe5ede22e1a8a8faf2e4e5"
      },
      "hider": "zbuffer",
-     "seconds": 3.5,
+     "seconds": 5.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-polymesh-box-difference-raytrace.rib": {
@@ -4103,7 +4103,7 @@
       "csg-polymesh-box-difference-raytrace.tif": "d414f9de3f8920ec2c8b74856ce5fcdae6ee5331ee4e655b5bf80ceac39dfce9"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-polymesh-box-difference-reyes.rib": {
@@ -4111,7 +4111,7 @@
       "csg-polymesh-box-difference-reyes.tif": "db592396e2adaa5f39b8309bf7986aa19cbf694ec73e07cd47b4accd52142576"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-polymesh-open-raytrace.rib": {
@@ -4119,7 +4119,7 @@
       "csg-polymesh-open-raytrace.tif": "1c531786df633d0544ccd8409348cae48e1690e4d32be5f78401a7b4f07d5edd"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-procedural-missing-archive.rib": {
@@ -4136,7 +4136,7 @@
       "csg-procedural-open-cylinder-inline-raytrace.tif": "85c232bca87352cbf9610afc57dea046ecef3d8e03490ffd171ce74870a82f54"
      },
      "hider": "raytrace",
-     "seconds": 2.8,
+     "seconds": 3.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-procedural-open-cylinder-raytrace.rib": {
@@ -4144,7 +4144,7 @@
       "csg-procedural-open-cylinder-raytrace.tif": "85c232bca87352cbf9610afc57dea046ecef3d8e03490ffd171ce74870a82f54"
      },
      "hider": "raytrace",
-     "seconds": 2.8,
+     "seconds": 3.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-procedural-operand-inline-raytrace.rib": {
@@ -4152,7 +4152,7 @@
       "csg-procedural-operand-inline-raytrace.tif": "ab70b216d86bd4c14098fe2b019a44db62c8ad7c82f8f9749c24310fdc007334"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-procedural-operand-raytrace.rib": {
@@ -4160,7 +4160,7 @@
       "csg-procedural-operand-raytrace.tif": "ab70b216d86bd4c14098fe2b019a44db62c8ad7c82f8f9749c24310fdc007334"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-secondary-rays-raytrace.rib": {
@@ -4168,7 +4168,7 @@
       "csg-secondary-rays-raytrace.tif": "321a5a744d7c4589a4dbde36468d6130d1e3548bbd6a66481bccb98afeaa75c4"
      },
      "hider": "raytrace",
-     "seconds": 2.2,
+     "seconds": 3.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-secondary-rays-reyes.rib": {
@@ -4176,7 +4176,7 @@
       "csg-secondary-rays-reyes.tif": "73bcfc23c046ab7681f8b64fe40dffb25faeff5eebf37af474b958bc4d370f05"
      },
      "hider": "reyes",
-     "seconds": 1.4,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-raytrace-1600.rib": {
@@ -4184,7 +4184,7 @@
       "csg-sphere-cube-difference-raytrace-1600.tif": "bca6e2f92d0672153a7f112c5931d01eb8035489c645b11c8b8031ca1121924d"
      },
      "hider": "raytrace",
-     "seconds": 7.9,
+     "seconds": 11.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-raytrace-800.rib": {
@@ -4192,7 +4192,7 @@
       "csg-sphere-cube-difference-raytrace-800.tif": "666e081a9c827348bd075db488282df11700770941a87af45e5d64ea68063d94"
      },
      "hider": "raytrace",
-     "seconds": 2.0,
+     "seconds": 2.8,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-raytrace.rib": {
@@ -4200,7 +4200,7 @@
       "csg-sphere-cube-difference-raytrace.tif": "f44039b12193285b4b85e309a97d34a1cd83052b4b39347b39f88fc0ed689ba7"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-reyes-1600.rib": {
@@ -4208,7 +4208,7 @@
       "csg-sphere-cube-difference-reyes-1600.tif": "099ff07b8ccfb4713c7316d7417e2a52b387c8170b891aa01042e1949ebbf1e1"
      },
      "hider": "reyes",
-     "seconds": 7.1,
+     "seconds": 10.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-reyes-800.rib": {
@@ -4216,7 +4216,7 @@
       "csg-sphere-cube-difference-reyes-800.tif": "7496ba79c1b564bfe671208ab1bec3bee3dd8d89837c95f855c01f8a5db6ea18"
      },
      "hider": "reyes",
-     "seconds": 1.9,
+     "seconds": 3.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-reyes.rib": {
@@ -4224,7 +4224,7 @@
       "csg-sphere-cube-difference-reyes.tif": "f6cf5da8e24e3775e7f8ca56da5f87701fdc9345a8814ca4446f73bcb62172f4"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-zbuffer-1600.rib": {
@@ -4232,7 +4232,7 @@
       "csg-sphere-cube-difference-zbuffer-1600.tif": "6ce8a9619007074146a120e1f5c38416c9282206f4a224b5c8bcd7e8d60a22f7"
      },
      "hider": "zbuffer",
-     "seconds": 6.1,
+     "seconds": 8.1,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-zbuffer-800.rib": {
@@ -4240,7 +4240,7 @@
       "csg-sphere-cube-difference-zbuffer-800.tif": "b258c286ad8de5b68a75cec1d7f973c2f16d14785922608b93b18d216f6ac7ac"
      },
      "hider": "zbuffer",
-     "seconds": 1.6,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-difference-zbuffer.rib": {
@@ -4248,7 +4248,7 @@
       "csg-sphere-cube-difference-zbuffer.tif": "09027bd3cd123270ff445184f4db4038072622442a2c4bd3e7d54ed41767a1fe"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-intersection-raytrace.rib": {
@@ -4256,7 +4256,7 @@
       "csg-sphere-cube-intersection-raytrace.tif": "e874b6a29c2d574b3c8b4d6037c530d09f8169707b6862ef017e367eb57bd464"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-intersection-reyes.rib": {
@@ -4264,7 +4264,7 @@
       "csg-sphere-cube-intersection-reyes.tif": "ec7479f7b0bfc63a4c81f528d082919b57b9c352bddd281a3f57fe178673e6ed"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-intersection-zbuffer.rib": {
@@ -4272,7 +4272,7 @@
       "csg-sphere-cube-intersection-zbuffer.tif": "3b3d217182d14cd9aede5f9aafb937791c46cffe994c6485130a8a4a75f65ebc"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-union-raytrace.rib": {
@@ -4280,7 +4280,7 @@
       "csg-sphere-cube-union-raytrace.tif": "a4b4d10ad02d0461180eb95f91e317019faabacb65d34f142f45307c1696709e"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-cube-union-reyes.rib": {
@@ -4304,7 +4304,7 @@
       "csg-sphere-sphere-difference-interior-raytrace-inside.tif": "8316622f8972489f3b7a0330c3fb7004c29d3c24f988ec1847266b69a5e783b5"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-sphere-difference-interior-raytrace.rib": {
@@ -4312,7 +4312,7 @@
       "csg-sphere-sphere-difference-interior-raytrace.tif": "b356231687a8541868730aad1c3e8591eb05413418e5ae0c9ebca950fc061276"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-sphere-loose-tolerance-raytrace.rib": {
@@ -4320,7 +4320,7 @@
       "csg-sphere-sphere-loose-tolerance-raytrace.tif": "ca0a5a80e23d664352b0d97e85d8258e438733802d7de0f2cc390977e0e8d0e9"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-sphere-sphere-tight-tolerance-raytrace.rib": {
@@ -4328,7 +4328,7 @@
       "csg-sphere-sphere-tight-tolerance-raytrace.tif": "ca0a5a80e23d664352b0d97e85d8258e438733802d7de0f2cc390977e0e8d0e9"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-subdivision-sphere-alone-raytrace.rib": {
@@ -4336,7 +4336,7 @@
       "csg-subdivision-sphere-alone-raytrace.tif": "a4677b87ee667ba9829e6036721401551fd3e263f36141949e3691874b95435a"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-subdivision-sphere-union-raytrace.rib": {
@@ -4344,7 +4344,7 @@
       "csg-subdivision-sphere-union-raytrace.tif": "4930ee34b3edd07f01dc0dd50adc2039fac11fbbe1a4f42d3fc200ae7d3b6057"
      },
      "hider": "raytrace",
-     "seconds": 1.5,
+     "seconds": 2.0,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-subdivision-sphere-union-reyes.rib": {
@@ -4352,7 +4352,7 @@
       "csg-subdivision-sphere-union-reyes.tif": "1dcbbf73fc5082997f91e59e65d8deac2044e5435d66da953fc576a83d11d1e8"
      },
      "hider": "reyes",
-     "seconds": 3.3,
+     "seconds": 4.2,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-tiny-solid-stats-reyes.rib": {
@@ -4368,7 +4368,7 @@
       "csg-tolerance-inert-raytrace.tif": "8c9bf523e54f3096813814f05a71f45d19c6d466ab5bbbb94823d6a6ac157ad5"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/cubes-raytrace.rib": {
@@ -4376,7 +4376,7 @@
       "cubes-raytracer.tif": "5f2018f93463b635f20035e00038a9f003b99511b583fd0e961e5ed1ed11eebf"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/cubes-reyes.rib": {
@@ -4456,7 +4456,7 @@
       "depthfilter-determinism-avg.tif": "df9688862d9fc76bfe4e263a21e2b0b686ba5f535c3b6c38dbfb90c2c1bce398"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/depthfilter-determinism-mid-reyes.rib": {
@@ -4464,7 +4464,7 @@
       "depthfilter-determinism-mid.tif": "0d2b2ba05ae0c5dc76013c5278ed3350a8893618112d0e992fdba4e0bdf9021d"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/determinism-harness-noisy.rib": {
@@ -4497,7 +4497,7 @@
       "dof-shading-rate-default-zbuffer.tif": "63cc4aad654333e0b4cfd41c99c3bdd40055c45c61c37950ccff53ec1ab6747d"
      },
      "hider": "zbuffer",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/dof-shading-rate-focusfactor-reyes.rib": {
@@ -4561,7 +4561,7 @@
       "killeroo-raytrace.tif": "46e8c5ca5a475e4610d86b5e4308ea56da1b1926b9e2cc580aa72d4dc0386bbc"
      },
      "hider": "raytrace",
-     "seconds": 2.6,
+     "seconds": 3.4,
      "status": "exit 0"
     },
     "examples/rib/tests/killeroo-reyes.rib": {
@@ -4569,7 +4569,7 @@
       "killeroo-reyes.tif": "5ccdff020504b6383fbb007f876730eefc4eac3c59e445503250b2d3bdc6b418"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/lightcategory-a-raytrace.rib": {
@@ -4593,7 +4593,7 @@
       "lightcategory-a-slo-raytrace.tif": "ded712c272bd6ca4018d2a55dbf1d1912658032fc47869b87e16647ce158c4c7"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/lightcategory-a-slo-reyes.rib": {
@@ -5241,7 +5241,7 @@
       "motion-1-raytrace.tif": "ddb07640fbd7c16ebe3e5cc6bdad8dbf1ec7399e7f1ddfbf2d33379af969d287"
      },
      "hider": "raytrace",
-     "seconds": 0.9,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/motion-1-reyes.rib": {
@@ -5249,7 +5249,7 @@
       "motion-1-reyes.tif": "53c3aeab9a49310ea5ba844c403e616f27430d59f399604ea146a26b15e7cdb8"
      },
      "hider": "reyes",
-     "seconds": 1.5,
+     "seconds": 1.8,
      "status": "exit 0"
     },
     "examples/rib/tests/motion-2-raytrace.rib": {
@@ -5257,7 +5257,7 @@
       "motion-2-raytrace.tif": "f2e501219ea6c87899296c9c8198bd4a3a29608c433f6f0c49f912da4fcf2711"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/motion-2-reyes.rib": {
@@ -5265,7 +5265,7 @@
       "motion-2-reyes.tif": "5450ea81b0cf3acca241ae00c99bec50e597da021f2b7dac64f35419ec2442f1"
      },
      "hider": "reyes",
-     "seconds": 3.0,
+     "seconds": 3.6,
      "status": "exit 0"
     },
     "examples/rib/tests/motion-3-raytrace.rib": {
@@ -5273,7 +5273,7 @@
       "motion-3-raytrace.tif": "b3f27899cbec05eda05cb84d2b5c1af755a496dec8e60d04dd922785fb8b5e94"
      },
      "hider": "raytrace",
-     "seconds": 1.2,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "examples/rib/tests/motion-3-reyes.rib": {
@@ -5281,7 +5281,7 @@
       "motion-3-reyes.tif": "4452222243bdb46123d5bb106044c580cc60137f0ef2f079aca18da7ad4e2d04"
      },
      "hider": "reyes",
-     "seconds": 5.2,
+     "seconds": 6.8,
      "status": "exit 0"
     },
     "examples/rib/tests/network-broadcast-raytrace-slo.rib": {
@@ -5697,7 +5697,7 @@
       "network-every-b-reyes-slo.tif": "ef0c5febaafde5516ec46156dc3b8c3bf96c0942778858e393314b170d675e7d"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/network-every-b-reyes.rib": {
@@ -6121,7 +6121,7 @@
       "nupatch-vase-trimmed-hole-raytrace.tif": "f8c2ddcb8c99aa26882fd31e031ce33580a7abf16f6a41bebde855556c2c263e"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.7,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-hole.rib": {
@@ -6129,7 +6129,7 @@
       "nupatch-vase-trimmed-hole.tif": "5848bc881f5699b7d825cf2b9d3f0f1ba4cb2448189e19b7d221cac66cd3bb88"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-malformed-badweight.rib": {
@@ -6145,7 +6145,7 @@
       "nupatch-vase-trimmed-malformed-instanced.tif": "03f734d4ed4e2ec31d160abfb97d9a3e1574993d212c8bdec0bc28322b2b4029"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-malformed-unclosed.rib": {
@@ -6153,7 +6153,7 @@
       "nupatch-vase-trimmed-malformed-unclosed.tif": "5848bc881f5699b7d825cf2b9d3f0f1ba4cb2448189e19b7d221cac66cd3bb88"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-multiloop.rib": {
@@ -6161,7 +6161,7 @@
       "nupatch-vase-trimmed-multiloop.tif": "5c34fcd0224b80a63f8503498ecee5b6c1a5453c1026e8464d11a5219f336dc5"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-scoping.rib": {
@@ -6169,7 +6169,7 @@
       "nupatch-vase-trimmed-scoping.tif": "9cc160afc4ad8eddf5c090883be2cdfabb8113886e861ee9ad0424e3faa32c44"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-trimmed-sense.rib": {
@@ -6177,7 +6177,7 @@
       "nupatch-vase-trimmed-sense.tif": "4251e3aa91e8be36e206f2878c66745f2799f90c25ec486d26d3c9a4bc3ad292"
      },
      "hider": "reyes",
-     "seconds": 0.4,
+     "seconds": 0.5,
      "status": "exit 0"
     },
     "examples/rib/tests/nupatch-vase-untrimmed.rib": {
@@ -6194,7 +6194,7 @@
       "photon-parity-slo.tif": "f8bd9ead970b8e4eaf9ad49bcdd90d867a54dfe9dfd71b8bc5a65b1ed3c2d25c"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/photon-parity.rib": {
@@ -6203,7 +6203,7 @@
       "photon-parity.tif": "f8bd9ead970b8e4eaf9ad49bcdd90d867a54dfe9dfd71b8bc5a65b1ed3c2d25c"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/photon-solar0-after-distant-slo.rib": {
@@ -6212,7 +6212,7 @@
       "photon-solar0-after-distant-slo.tif": "8ec3267adcd0dca132cb8bce00b47ddb3c7ea8bd912c277a7697595adb423387"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/photon-solar0-after-distant.rib": {
@@ -6221,7 +6221,7 @@
       "photon-solar0-after-distant.tif": "8ec3267adcd0dca132cb8bce00b47ddb3c7ea8bd912c277a7697595adb423387"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/photon-solar0-alone-slo.rib": {
@@ -6248,7 +6248,7 @@
       "photon-solar0-before-distant-slo.tif": "7f0997a15d6f1ab971d5f431cd5964198d851ff2d88ecf5dbbf0a1434dd1b0ed"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/photon-solar0-before-distant.rib": {
@@ -6257,7 +6257,7 @@
       "photon-solar0-before-distant.tif": "7f0997a15d6f1ab971d5f431cd5964198d851ff2d88ecf5dbbf0a1434dd1b0ed"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/points-shaded-zbuffer.rib": {
@@ -6273,7 +6273,7 @@
       "quadlight-slo.tif": "52d4965ba283c7ea378417013899d44ab836ab2ff574a55cabab83830d98a4a2"
      },
      "hider": "raytrace",
-     "seconds": 0.8,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "examples/rib/tests/sampling-camera-jitter1-raytrace-independent.rib": {
@@ -6297,7 +6297,7 @@
       "sampling-camera-jitter1-reyes-independent.tif": "5751ffe132f54b7e1c801d9f9675463906fbbce94f66bfb2e98ff8141f6fec09"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/sampling-camera-jitter1-reyes-sobol.rib": {
@@ -6305,7 +6305,7 @@
       "sampling-camera-jitter1-reyes-sobol.tif": "4328cd2157a75fb4f4bc3cfc170c1211d344cc37bedee40241a3e6f169f34baa"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/sampling-displace-sphere.rib": {
@@ -6526,7 +6526,7 @@
       "solar0-slo.tif": "14dd1ab19e04e92d8f195381893b5a7120f6c8b491daf9e42333642999bffa3f"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/solar0.rib": {
@@ -6718,7 +6718,7 @@
       "sphere-gather-reyes-slo.tif": "a17d94b5878a9446262b4cd6394ab83975b4df8609931ba703879b0c957eda1b"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-gather-reyes.rib": {
@@ -6726,7 +6726,7 @@
       "sphere-gather-reyes.tif": "a17d94b5878a9446262b4cd6394ab83975b4df8609931ba703879b0c957eda1b"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-indirectdiffuse-reyes-slo.rib": {
@@ -6734,7 +6734,7 @@
       "sphere-indirectdiffuse-reyes-slo.tif": "81d4dcedc4e873e12403983665152d4237008b0330c2a26b1d43e6bbdd5ea1c4"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-indirectdiffuse-reyes.rib": {
@@ -6782,7 +6782,7 @@
       "sphere-matrixops-reyes-slo.tif": "2e4e8086fb342898688b4594a82ca21cc3f0ddd824fdbdd61a222f8e196ac585"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-matrixops-reyes.rib": {
@@ -6814,7 +6814,7 @@
       "sphere-occlusion-reyes-slo.tif": "9d1844bc8b71fe9d08dd1b904ca949c8466bac54737774c32ef40b02307ba1e1"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-occlusion-reyes.rib": {
@@ -6934,7 +6934,7 @@
       "sphere-ray-self-hit-reyes-slo.tif": "cd61870827ab1094f23d613155189a036cbd4c77a6f0bd282972d6a5d3a108a6"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-ray-self-hit-reyes.rib": {
@@ -6942,7 +6942,7 @@
       "sphere-ray-self-hit-reyes.tif": "cd61870827ab1094f23d613155189a036cbd4c77a6f0bd282972d6a5d3a108a6"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-raydepth-reyes-slo.rib": {
@@ -6950,7 +6950,7 @@
       "sphere-raydepth-reyes-slo.tif": "49f36f7fee121e4f25743d0ac1c8e537dcd2be0dfc79fc4b7b9bff02f7d7f512"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-raydepth-reyes.rib": {
@@ -7095,7 +7095,7 @@
       "sphere-texture3d-bake3d-reyes-slo.tif": "909703af4919c7ec8d4af607d02ae53879a5ac360da139865143dc8dcebb5bc4"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-texture3d-bake3d-reyes.rib": {
@@ -7128,7 +7128,7 @@
       "sphere-trace-reyes-slo.tif": "69a2620da74e19e2bf2a3d7f77d29c1bc018df6a080ebb73396fe4294b164b22"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/sphere-trace-reyes.rib": {
@@ -7240,7 +7240,7 @@
       "spherelight-slo.tif": "47d6cc3f45c07613dc24aae3aa733d1ddfed30720e5830ec0714aedc870b98c8"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.6,
      "status": "exit 0"
     },
     "examples/rib/tests/spotlight-raytrace.rib": {
@@ -7248,7 +7248,7 @@
       "spotlight-raytrace.tif": "711160c097b2ac52fb4213c802f287e1d9fe49fd1b7eb897ffbea3707b886a76"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/spotlight-reyes.rib": {
@@ -7256,7 +7256,7 @@
       "spotlight-reyes.tif": "dbaf74c7826693c03f321f16b2beebb6e631ae89855d01085f6e79bd0d47672b"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-crease-convergence-control-raytrace.rib": {
@@ -7264,7 +7264,7 @@
       "subdiv-crease-convergence-control-raytrace.tif": "5c791abbb25a38aead2df76e5833d5d518650a5b98ce18918e6dca5231ca29fb"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-crease-convergence-raytrace.rib": {
@@ -7272,7 +7272,7 @@
       "subdiv-crease-convergence-raytrace.tif": "fd02d6601f6ddfe5faa85b935da4ab2c38676fe90e96de9e9bcdb2d94eb3b6a6"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-crease-convergence-wire.rib": {
@@ -7288,7 +7288,7 @@
       "subdiv-crease-deep-single-raytrace.tif": "37d3a4605cba7a07df3d55245b8a2eb67be68806a9bea87c8d15ed4e1bc60d97"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-crease-shallow-convergence-raytrace.rib": {
@@ -7296,7 +7296,7 @@
       "subdiv-crease-shallow-convergence-raytrace.tif": "9ce198a0f1dd119b9d0ebb718fea94226740218e0afae732a5a09f53b6d2220d"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-facevarying-seam-photon.rib": {
@@ -7305,7 +7305,7 @@
       "subdiv-facevarying-seam-photon.tif": "465415f598b0ff45b6564bb2f0a83245e1c1ca103435980a8c7485d0226242b2"
      },
      "hider": "photon",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-facevarying-seam-raytrace.rib": {
@@ -7313,7 +7313,7 @@
       "subdiv-facevarying-seam-raytrace.tif": "a9f42559eeb5130c24decabcb2771dc4497316a44af9690cc9f3759d0b151b20"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-facevarying-seam-reyes.rib": {
@@ -7370,7 +7370,7 @@
       "subdiv-hierarchical-tag-override-precedence-raytrace.tif": "63394bc3c51ca2859b3b9218f0623fbe8501642dd09be2310b74808397eda84d"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-large-mesh-raytrace.rib": {
@@ -7378,7 +7378,7 @@
       "subdiv-large-mesh-raytrace.tif": "48918ee72f38f9c76dab850cf08c341df91c25eb1b3fc1a36fcb4bb13e7a462b"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-large-mesh-reyes.rib": {
@@ -7394,7 +7394,7 @@
       "subdiv-loop-mixed-invalid-raytrace.tif": "12cde377fbc103cca8c7210d26b3a039058967dd21e857d6da68420487fd2d82"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-loop-photon.rib": {
@@ -7419,7 +7419,7 @@
       "subdiv-loop-reyes.tif": "e2d67017de3a44cf5ade5929f1fc51da25b6ceaf90ae98f8dc050f559a86b607"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-loop-wire.rib": {
@@ -7435,7 +7435,7 @@
       "subdiv-new-tags-badvalue-raytrace.tif": "a9f42559eeb5130c24decabcb2771dc4497316a44af9690cc9f3759d0b151b20"
      },
      "hider": "raytrace",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-new-tags-photon.rib": {
@@ -7484,7 +7484,7 @@
       "subdiv-tag-creasemethod-raytrace.tif": "dcdb9e2b07ff74a9e7848147faadb5a01104632de493ab53683885dfdb6e87a7"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/subdiv-tag-facevaryinginterpolateboundary-raytrace.rib": {
@@ -7508,7 +7508,7 @@
       "teapot-blue_marble-raytrace-slo.tif": "737ccae70c24de1bf0bfa23defff55cf9c8bcc6d3af1159dabfe89a3c35d8158"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-blue_marble-raytrace.rib": {
@@ -7516,7 +7516,7 @@
       "teapot-blue_marble-raytrace.tif": "737ccae70c24de1bf0bfa23defff55cf9c8bcc6d3af1159dabfe89a3c35d8158"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-blue_marble-reyes-slo.rib": {
@@ -7532,7 +7532,7 @@
       "teapot-blue_marble-reyes.tif": "019a15e91bdf1a92e0295616f2021d04ad7b2c0344834fc9cde059850c8eb0ed"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-brushedmetal-raytrace-slo.rib": {
@@ -7540,7 +7540,7 @@
       "teapot-brushedmetal-raytrace-slo.tif": "cedb29c10d0612d9757152781c277915170550f31b115040c40344c55cfee052"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-brushedmetal-raytrace.rib": {
@@ -7548,7 +7548,7 @@
       "teapot-brushedmetal-raytrace.tif": "cedb29c10d0612d9757152781c277915170550f31b115040c40344c55cfee052"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-brushedmetal-reyes-slo.rib": {
@@ -7556,7 +7556,7 @@
       "teapot-brushedmetal-reyes-slo.tif": "8f3aa99251ba575d4adec2f46745030ba5c61e2a9508b4c7d21dbb4a0b96664d"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-brushedmetal-reyes.rib": {
@@ -7572,7 +7572,7 @@
       "teapot-full-raytrace.tif": "53841ed8e9553386e02df5701aa5992133224ebb2085ad46158154154ede78e2"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-full-metal-reyes.rib": {
@@ -7588,7 +7588,7 @@
       "teapot-full-raytrace.tif": "800705e6476a6cf77e8aad2cabc4a49b4486af604303200c6564769d6c7e2c69"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-full-mtorPhong-reyes.rib": {
@@ -7604,7 +7604,7 @@
       "teapot-matte-raytrace.tif": "8c9c2286380cf0b78dfc8f83fc2b6bde56b96e49cf38926c2d0b8500ec2c3cf2"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.2,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-matte-reyes.rib": {
@@ -7620,7 +7620,7 @@
       "teapot-motion-raytrace.tif": "16850b227d927f1d84eb590910c68fbc47d118b1b44ef6c5c2252cce8d510582"
      },
      "hider": "raytrace",
-     "seconds": 38.8,
+     "seconds": 47.2,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-motion-reyes.rib": {
@@ -7628,7 +7628,7 @@
       "teapot-motion-reyes.tif": "baffc46d20af9fcab27c0733e8b544261bf0fb5d170493753e8f9e14d595b157"
      },
      "hider": "reyes",
-     "seconds": 2.2,
+     "seconds": 2.7,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-somewood-aliasing.rib": {
@@ -7636,7 +7636,7 @@
       "teapot-somewood-aliasing.tif": "1e13b65965462fefaffc3ba08a6d21ac83a5ad03784ec73509de051cae41f0b2"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-somewood-raytrace-slo.rib": {
@@ -7644,7 +7644,7 @@
       "teapot-somewood-raytrace-slo.tif": "a7307f5612d37612f703f2bc69eca7a0addaa1428e9959eb49c3e9c8a87e8a26"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-somewood-raytrace.rib": {
@@ -7652,7 +7652,7 @@
       "teapot-somewood-raytrace.tif": "a7307f5612d37612f703f2bc69eca7a0addaa1428e9959eb49c3e9c8a87e8a26"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-somewood-reyes-slo.rib": {
@@ -7660,7 +7660,7 @@
       "teapot-somewood-reyes-slo.tif": "9e11121fcaeaf9f86393eb78cb6d908d0796223513d2ac4140976e58836480d1"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-somewood-reyes.rib": {
@@ -7668,7 +7668,7 @@
       "teapot-somewood-reyes.tif": "b8517a44508991450cdb601e429630334746aac8a4878e41252c7f5d898cd652"
      },
      "hider": "reyes",
-     "seconds": 0.8,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-wood-raytrace-slo.rib": {
@@ -7676,7 +7676,7 @@
       "teapot-wood-raytrace-slo.tif": "cdae8cdfa166c0384737783c40e3ee2d9af21dcf0b37fb8b75d696ba19717b58"
      },
      "hider": "raytrace",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-wood-raytrace.rib": {
@@ -7684,7 +7684,7 @@
       "teapot-wood-raytrace.tif": "cdae8cdfa166c0384737783c40e3ee2d9af21dcf0b37fb8b75d696ba19717b58"
      },
      "hider": "raytrace",
-     "seconds": 1.0,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-wood-reyes-slo.rib": {
@@ -7692,7 +7692,7 @@
       "teapot-wood-reyes-slo.tif": "c387db313fc6445f36dd1966b1c3cccb6d1c9a143f6c591a6385a7b004266a35"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-wood-reyes.rib": {
@@ -7700,7 +7700,7 @@
       "teapot-wood-reyes.tif": "c387db313fc6445f36dd1966b1c3cccb6d1c9a143f6c591a6385a7b004266a35"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/ties-coincident-reyes.rib": {
@@ -7724,7 +7724,7 @@
       "torus-partial-raytrace.tif": "c014675ddc34449d98148c390c562352e37ff51d5b892f3cfcb4f9ee83986307"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "examples/rib/tests/torus-partial-reyes.rib": {
@@ -8321,10 +8321,10 @@
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-raytrace-slo.rib": {
      "files": {
-      "volume-interior-fog-glass-sphere-raytrace-slo.tif": "3d8c4727629f1d163b9fb29840c86b3e5540e1da605643c3ffb5c87a0f4d11b3"
+      "volume-interior-fog-glass-sphere-raytrace-slo.tif": "ee936b9302ffe72cfc3b52fa07c29ebd9fb901d1b474058b374664ba4a5803b5"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-raytrace.rib": {
@@ -8337,10 +8337,10 @@
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-reyes-slo.rib": {
      "files": {
-      "volume-interior-fog-glass-sphere-reyes-slo.tif": "d4486315ab0ef5277bad5b6acaa323ced0be0083155aa9260455ce372ec9b395"
+      "volume-interior-fog-glass-sphere-reyes-slo.tif": "912c5dbf3e9549229081b5eaa5eed0b1198b362b6256ae39a298712381cd6437"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-reyes.rib": {
@@ -8353,10 +8353,10 @@
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-zbuffer-slo.rib": {
      "files": {
-      "volume-interior-fog-glass-sphere-zbuffer-slo.tif": "d4486315ab0ef5277bad5b6acaa323ced0be0083155aa9260455ce372ec9b395"
+      "volume-interior-fog-glass-sphere-zbuffer-slo.tif": "912c5dbf3e9549229081b5eaa5eed0b1198b362b6256ae39a298712381cd6437"
      },
      "hider": "zbuffer",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "examples/rib/tests/volume-interior-fog-glass-sphere-zbuffer.rib": {
@@ -9012,7 +9012,7 @@
       "vasegallery.tif": "5342b09272a49bfa92076755dfd491c1a8460f5f32903fd4ceb276deabb6ee7c"
      },
      "hider": "reyes",
-     "seconds": 1.7,
+     "seconds": 2.0,
      "status": "exit 255",
      "stderr_tail": "124): Parameter \"power\" not found in the shader\n./vasegallery.rib (132): Failed to find shader \"veinedmarble\"\n./vasegallery.rib (140): Failed to find shader \"greenmarble\"\n./vasegallery.rib (147): Failed to find shader \"wood2\"\n./vasegallery.rib (154): Failed to find shader \"oak\"\n./vasegallery.rib (161): Failed to find shader \"oak\"\n./vasegallery.rib (168): Unknown visibility attribute: \"reflection\"\n"
     },
@@ -9132,7 +9132,7 @@
       "pixelsamples-nonsquare-zbuffer.tif": "9553eef5c0c8535221894c1369581b70e398d27319f20a86edd75f24f2d82201"
      },
      "hider": "zbuffer",
-     "seconds": 1.1,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib": {
@@ -9140,7 +9140,7 @@
       "tsm-mixed.tsm": "a96a2c56b219eb377e324d14306628d86684e97d6c45736215fb5df78dc06cb5"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/arealight/scenes/photon/arealight-photon-bound-slo.rib": {
@@ -9198,7 +9198,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/bxdf-fog-flat.rib": {
@@ -9214,7 +9214,7 @@
       "ri.tif": "09eeeab232e4cb128ae8b9b862728521cd71d230beb975a75a0ac119915fa898"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/bxdf-interior.rib": {
@@ -9222,7 +9222,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/bxdf-photon.rib": {
@@ -9230,7 +9230,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/bxdf.rib": {
@@ -9238,7 +9238,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/emissive.rib": {
@@ -9246,7 +9246,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/fixture-black.rib": {
@@ -9254,7 +9254,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/surface-photon.rib": {
@@ -9262,7 +9262,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/matrix/surface-three.rib": {
@@ -9278,7 +9278,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/parity/direct-diffuse-raytrace.rib": {
@@ -9286,7 +9286,7 @@
       "direct-diffuse-raytrace.tif": "f7d81da6f36353edb56f750672723383526bf58528310b86a7548248a6288092"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.2,
      "status": "exit 0"
     },
     "tests/direct/parity/direct-diffuse-reyes.rib": {
@@ -9310,7 +9310,7 @@
       "ri.tif": "a9ce723426e09f3a39aeb14d6523b116c115b52bc683d5c38a17306594868c05"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-cell-bxdf.rib": {
@@ -9318,7 +9318,7 @@
       "ri.tif": "a9ce723426e09f3a39aeb14d6523b116c115b52bc683d5c38a17306594868c05"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-cell-emissive.rib": {
@@ -9326,7 +9326,7 @@
       "ri.tif": "a9ce723426e09f3a39aeb14d6523b116c115b52bc683d5c38a17306594868c05"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-cell-surface.rib": {
@@ -9342,7 +9342,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 2.4,
+     "seconds": 2.9,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-d20-reversed.rib": {
@@ -9366,7 +9366,7 @@
       "ri.tif": "54b7e00d31824a8ab83e59cc79114c8d292cdc804b5704ab82331c05f8e258e9"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-d20-trans-sphere.rib": {
@@ -9382,7 +9382,7 @@
       "ri.tif": "54b7e00d31824a8ab83e59cc79114c8d292cdc804b5704ab82331c05f8e258e9"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-elig.rib": {
@@ -9390,7 +9390,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-fb-attr-emission.rib": {
@@ -9447,7 +9447,7 @@
       "ri.tif": "4132ad259a1fffc03b195550df1cfc7812eb7e2d676a4c9f1133aacb8755d5cf"
      },
      "hider": "reyes",
-     "seconds": 2.3,
+     "seconds": 2.6,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-fb-mixed-plane.rib": {
@@ -9455,7 +9455,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-fb-mixed-sphere.rib": {
@@ -9487,7 +9487,7 @@
       "ri.tif": "ad7cb1989e79f48f4a9c5b36ed6fe1818ba78f8204c8b88daf1f20b30b5f839f"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-identity-raytrace.rib": {
@@ -9519,7 +9519,7 @@
       "ri.tif": "5214c39ec7e01ba2fe48cc94875762c78bfb049f1e938c4d02abd59506e7c44b"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-interp-smooth.rib": {
@@ -9527,7 +9527,7 @@
       "ri.tif": "7ea1a0d528a2d9dd4dcc799f4f0fb171d248adf92f795698639ba51c9b1b1c86"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-bound-blocked.rib": {
@@ -9535,7 +9535,7 @@
       "ri.tif": "533247a4f2d6487ba6bc95b903b32342d0c9da1951d966e8d59584bb263df456"
      },
      "hider": "reyes",
-     "seconds": 34.1,
+     "seconds": 40.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-bound.rib": {
@@ -9543,7 +9543,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 32.4,
+     "seconds": 38.6,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-delta-card.rib": {
@@ -9551,7 +9551,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 2.4,
+     "seconds": 2.9,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-delta.rib": {
@@ -9559,7 +9559,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 2.4,
+     "seconds": 2.8,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-dielectric.rib": {
@@ -9567,7 +9567,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 417.9,
+     "seconds": 29.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-seam-diffuse.rib": {
@@ -9575,7 +9575,7 @@
       "ri.tif": "533247a4f2d6487ba6bc95b903b32342d0c9da1951d966e8d59584bb263df456"
      },
      "hider": "reyes",
-     "seconds": 0.6,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-mis-seam.rib": {
@@ -9583,7 +9583,7 @@
       "ri.tif": "533247a4f2d6487ba6bc95b903b32342d0c9da1951d966e8d59584bb263df456"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-motion.rib": {
@@ -9591,7 +9591,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 4.4,
+     "seconds": 4.2,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-nd-0.rib": {
@@ -9607,7 +9607,7 @@
       "ri.tif": "4c36ec73b3f850a34dc1ce7ec70549b8230885fc586431361816af8ff7925292"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-ns-0.rib": {
@@ -9623,7 +9623,7 @@
       "ri.tif": "533247a4f2d6487ba6bc95b903b32342d0c9da1951d966e8d59584bb263df456"
      },
      "hider": "reyes",
-     "seconds": 1.4,
+     "seconds": 1.5,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plane-matte.rib": {
@@ -9631,7 +9631,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plane-near.rib": {
@@ -9639,7 +9639,7 @@
       "ri.tif": "9b5aadc98dde64e77b4fef15ec0397241d1e352ee1bf639b6b148a117ce9e481"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plane-point.rib": {
@@ -9647,7 +9647,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plane-quad.rib": {
@@ -9655,7 +9655,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 2.7,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plastic-classic-diffuse.rib": {
@@ -9679,7 +9679,7 @@
       "ri.tif": "4b724d4218476f7b1b8fcbf33c40ee942dc7f76081081927a5ab7bafaf13db73"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-plastic-direct-full.rib": {
@@ -9695,7 +9695,7 @@
       "ri.tif": "533247a4f2d6487ba6bc95b903b32342d0c9da1951d966e8d59584bb263df456"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.1,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-points.rib": {
@@ -9711,7 +9711,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 391.4,
+     "seconds": 2.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-quad-occ-flagged.rib": {
@@ -9719,7 +9719,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 2.8,
+     "seconds": 2.4,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-secondary-environment.rib": {
@@ -9727,7 +9727,7 @@
       "ri.tif": "ad88d4f4d0d9db8b44f852c502e8c51907dde73ec6d1fdb476a49713b3f1ce1a"
      },
      "hider": "reyes",
-     "seconds": 3958.6,
+     "seconds": 462.1,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-secondary-gather.rib": {
@@ -9735,7 +9735,7 @@
       "ri.tif": "ba820bfc9e911d9b1d7cfbf2c8564f408861a21119b512c9656cc5401243ab01"
      },
      "hider": "reyes",
-     "seconds": 911.2,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-secondary-trace.rib": {
@@ -9743,7 +9743,7 @@
       "ri.tif": "7ac44e543bb1ff7ed601bee2123b4cc731a1f85c6d891f0d5fa9ea4e5665a47d"
      },
      "hider": "reyes",
-     "seconds": 1.2,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-spot-clear.rib": {
@@ -9751,7 +9751,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.4,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-spot-wall.rib": {
@@ -9759,7 +9759,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 797.4,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-vh-diffuse-edf.rib": {
@@ -9767,7 +9767,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.3,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-diffuse-edf.rib (13): RiBxdf: unknown Bxdf \"dr_diffuse_edf\"; the statement is ignored\n"
     },
@@ -9776,7 +9776,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-edf-bright.rib (17): RiBxdf: unknown Bxdf \"dr_edf\"; the statement is ignored\n"
     },
@@ -9811,7 +9811,7 @@
       "ri.tif": "5428c6a7474a50dbeecefa7107cd4fd8007b7801c3b3fcd6d904ebea706261aa"
      },
      "hider": "reyes",
-     "seconds": 1.4,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-vh-emissive.rib": {
@@ -9819,7 +9819,7 @@
       "ri.tif": "68ee1ff26a8ce968026d487fb8cd04e921368a8d8c442bbb9effb74ea3560bf1"
      },
      "hider": "reyes",
-     "seconds": 0.9,
+     "seconds": 1.0,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-vh-holdout-full-matte.rib": {
@@ -9827,7 +9827,7 @@
       "ri.tif": "479701a66fdb639122420e4e64f884d602e3c61f08379d1bd0061adc7e979974"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 0.8,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-vh-holdout-full.rib": {
@@ -9835,7 +9835,7 @@
       "ri.tif": "407afcae5335fa411e73ab2e556f9ede7677babe51ebc89f40404927399d3733"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 1.0,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-holdout-full.rib (18): RiBxdf: unknown Bxdf \"dr_holdout_full\"; the statement is ignored\n"
     },
@@ -9844,7 +9844,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-holdout-half.rib (13): RiBxdf: unknown Bxdf \"dr_holdout_half\"; the statement is ignored\n"
     },
@@ -9853,7 +9853,7 @@
       "ri.tif": "b7649dc21f3c9f748e09472e4c93ecc8d8be8c576d3f5271a089217168ea223a"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.7,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-holdout-implicit-matte.rib (22): Failed to find \"good.dsply\" in the procedural path\n"
     },
@@ -9862,7 +9862,7 @@
       "ri.tif": "b7649dc21f3c9f748e09472e4c93ecc8d8be8c576d3f5271a089217168ea223a"
      },
      "hider": "reyes",
-     "seconds": 1.0,
+     "seconds": 1.7,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-holdout-implicit.rib (18): RiBxdf: unknown Bxdf \"dr_holdout_full\"; the statement is ignored\n./dr-vh-holdout-implicit.rib (21): Failed to find \"good.dsply\" in the procedural path\n"
     },
@@ -9871,7 +9871,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-presence-alone.rib (13): RiBxdf: unknown Bxdf \"dr_half_present\"; the statement is ignored\n"
     },
@@ -9889,7 +9889,7 @@
       "ri.tif": "b197a7b72063a1c23b9222c0c2ad145a9b586cd4e4fce9cd2deff70d1a3fd64b"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-vh-presence.rib (18): RiBxdf: unknown Bxdf \"dr_half_present\"; the statement is ignored\n"
     },
@@ -9898,7 +9898,7 @@
       "ri.tif": "9fdf929e6d249bb5c252d852f3ca44366a383a8dd8d9586bddb31a2516c4855a"
      },
      "hider": "reyes",
-     "seconds": 1.1,
+     "seconds": 1.3,
      "status": "exit 0"
     },
     "tests/direct/scenes/dr-wo-lens.rib": {
@@ -9906,7 +9906,7 @@
       "ri.tif": "8402b7f1eb4db433c00714f120ebcc72d97cf16ca7f6eed78251a530f47aedca"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-wo-lens.rib (10): Integrator \"direct-spy\" unavailable; registered: classic, direct. Using \"classic\"\n"
     },
@@ -9915,7 +9915,7 @@
       "ri.tif": "8402b7f1eb4db433c00714f120ebcc72d97cf16ca7f6eed78251a530f47aedca"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.4,
      "status": "exit 255",
      "stderr_tail": "./dr-wo-pinhole.rib (9): Integrator \"direct-spy\" unavailable; registered: classic, direct. Using \"classic\"\n"
     },
@@ -9972,7 +9972,7 @@
       "direct-diffuse-raytrace-rslo.tif": "b0ce360707ca819cce7d595e8b28ebf09f5f5c02a0923e4b37a5d44f30fd77e6"
      },
      "hider": "raytrace",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-diffuse-raytrace-slo.rib": {
@@ -10012,7 +10012,7 @@
       "direct-diffuse-zbuffer-slo.tif": "f47012a3cfea9179a9caf25674d565ae12eebd4f471398b3b27b31949a9c2da5"
      },
      "hider": "zbuffer",
-     "seconds": 1012.5,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-emissive-raytrace-rslo.rib": {
@@ -10020,7 +10020,7 @@
       "direct-emissive-raytrace-rslo.tif": "6e615d94bd1b45acaec36779fc27300e54d184f07ab2254a87495bbbe967bc02"
      },
      "hider": "raytrace",
-     "seconds": 0.5,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-emissive-raytrace-slo.rib": {
@@ -10036,7 +10036,7 @@
       "direct-emissive-reyes-rslo.tif": "91507d4218189ab8da45f0402e7cd61f4acdf9eae84db2cba2a3f3bba67988aa"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-emissive-reyes-slo.rib": {
@@ -10044,7 +10044,7 @@
       "direct-emissive-reyes-slo.tif": "91507d4218189ab8da45f0402e7cd61f4acdf9eae84db2cba2a3f3bba67988aa"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-emissive-zbuffer-rslo.rib": {
@@ -10084,7 +10084,7 @@
       "direct-motion-reyes-rslo.tif": "cf2d350a8f1c310ba6c54e30ce436d2d601ae6577799955255d95e0802c4ddc8"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-motion-reyes-slo.rib": {
@@ -10092,7 +10092,7 @@
       "direct-motion-reyes-slo.tif": "cf2d350a8f1c310ba6c54e30ce436d2d601ae6577799955255d95e0802c4ddc8"
      },
      "hider": "reyes",
-     "seconds": 0.2,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-motion-zbuffer-rslo.rib": {
@@ -10100,7 +10100,7 @@
       "direct-motion-zbuffer-rslo.tif": "c0dedf856df57e1147cbf79a0654512b52de11b82ed78509e326223c00b4a6fb"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-motion-zbuffer-slo.rib": {
@@ -10108,7 +10108,7 @@
       "direct-motion-zbuffer-slo.tif": "c0dedf856df57e1147cbf79a0654512b52de11b82ed78509e326223c00b4a6fb"
      },
      "hider": "zbuffer",
-     "seconds": 0.2,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/direct/sweep/direct-plastic-raytrace-rslo.rib": {
@@ -10314,7 +10314,7 @@
       "gi-occlusion-reyes-slo.tif": "60165b4de45584fba236b112eb99bdff833048ad466d22f358e38e4af7182e00"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/gi_determinism/scenes/gi-occlusion-reyes.rib": {
@@ -10332,7 +10332,7 @@
       "gi-occlusion-zbuffer-slo.tif": "b58a9f05d26d1db8db8b9af497b2e8dc71a0d110cea2dd4bd3c1dc7c334c3c47"
      },
      "hider": "zbuffer",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/gi_determinism/scenes/gi-occlusion-zbuffer.rib": {
@@ -10351,7 +10351,7 @@
       "gi-photon-caustic-slo.tif": "2f0c386862dc7e95c90531f195a55749e4996945b28fc4f35983c30da3cfd372"
      },
      "hider": "photon",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/gi_determinism/scenes/gi-photon-caustic.rib": {
@@ -10371,7 +10371,7 @@
       "gi-photon-then-indirect.icache": "e2cf72e4575c0043a9085f32717f0025f44127b836e03fc912e31e31a7f25035"
      },
      "hider": "photon",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/gi_determinism/scenes/gi-photon-then-indirect-reyes.rib": {
@@ -10381,7 +10381,7 @@
       "gi-photon-then-indirect.icache": "e2cf72e4575c0043a9085f32717f0025f44127b836e03fc912e31e31a7f25035"
      },
      "hider": "photon",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 0"
     },
     "tests/gi_determinism/scenes/miss-probe-slo.rib": {
@@ -10389,7 +10389,7 @@
       "miss-probe.tif": "e841ae9b907d96ad3d51f13d8b686af497cc922e95369c933ec5aa877bf6bcaa"
      },
      "hider": "reyes",
-     "seconds": 0.0,
+     "seconds": 0.1,
      "status": "exit 255",
      "stderr_tail": "./miss-probe-slo.rib (20): Failed to open gidet-miss-fixed.icache\n"
     },
@@ -10558,7 +10558,7 @@
       "four_maxdepth_surface_raytrace_rslo.tif": "051aa7a07843ebf36c04e31da0240622dcecf150b1aa32b6a8b2a36677be1833"
      },
      "hider": "raytrace",
-     "seconds": 0.1,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "tests/shadow/scenes/four_maxdepth_surface_reyes_rslo.rib": {
@@ -10566,7 +10566,7 @@
       "four_maxdepth_surface_reyes_rslo.tif": "051aa7a07843ebf36c04e31da0240622dcecf150b1aa32b6a8b2a36677be1833"
      },
      "hider": "reyes",
-     "seconds": 0.1,
+     "seconds": 0.0,
      "status": "exit 0"
     },
     "tests/unit/texture_tile/deep-shadow-fixture.rib": {
@@ -10585,7 +10585,7 @@
     "tests/gi_determinism/scenes/miss-probe-slo.rib",
     "tests/gi_determinism/scenes/miss-probe.rib"
    ],
-   "orender_sha256": "d6aab26e5e3c4e232e7d5dba07f045735abf085562b4345f17c3314bbfecc97e",
+   "orender_sha256": "5f36148386005835e43fce45b9f1537e2dd44f45b95459a61cc227fad6c1a6a0",
    "scenes": {
     "examples/rib/tests/aov-p-space-moving-reyes.rib": {
      "files": {
@@ -10610,7 +10610,7 @@
       "arealight-softimage-quad-zbuffer.tif": "2548dec57f8b0b011cefe38977512daca601314d4db6cbd528d8ee0cae18c6d8"
      },
      "hider": "zbuffer",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/bunny-reyes.rib": {
@@ -10634,7 +10634,7 @@
       "camera-dof-reyes.tif": "c2fa2f35311fbb6f4d0c0dce6494732b7a7c7f0514f6d36173a5221381dc16d2"
      },
      "hider": "reyes",
-     "seconds": 0.5,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-huge-reyes.rib": {
@@ -10642,7 +10642,7 @@
       "camera-motion-huge-reyes.tif": "3544f7f50e679a6365052eae1a30dae7aa31f245a960cba3f1f5d1330651cac0"
      },
      "hider": "reyes",
-     "seconds": 1.9,
+     "seconds": 2.9,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small+dof-raytrace.rib": {
@@ -10650,7 +10650,7 @@
       "camera-motion-small+dof-raytrace.tif": "d4747c376275391f693f7e3d6ddeeaff536fb2361d6d416e59e405f1a9f44ba3"
      },
      "hider": "raytrace",
-     "seconds": 0.2,
+     "seconds": 0.3,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small+dof-reyes.rib": {
@@ -10658,7 +10658,7 @@
       "camera-motion-small+dof-reyes.tif": "363a2930ee1dc0e6ac43aa37f609ac4dba111aedf30a0a72a409869ed8225855"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/camera-motion-small-raytrace.rib": {
@@ -10674,7 +10674,7 @@
       "camera-motion-small-reyes.tif": "bcdb227dca3de28185deb120273cb0343f00b8f1ff36dbcef05f015daa4bba30"
      },
      "hider": "reyes",
-     "seconds": 0.3,
+     "seconds": 0.4,
      "status": "exit 0"
     },
     "examples/rib/tests/cell-crop-window-raytrace.rib": {
@@ -10774,7 +10774,7 @@
       "csg-hero-translucent-raytrace.tif": "b4350824827a1f7ecbd501434727717d61979c704300d8cab38b7d6a1c87daad"
      },
      "hider": "raytrace",
-     "seconds": 0.4,
+     "seconds": 0.6,
      "status": "exit 0"
     },
     "examples/rib/tests/csg-hero-translucent-reyes.rib": {
@@ -10914,7 +10914,7 @@
       "teapot-motion-raytrace.tif": "16850b227d927f1d84eb590910c68fbc47d118b1b44ef6c5c2252cce8d510582"
      },
      "hider": "raytrace",
-     "seconds": 12.5,
+     "seconds": 18.0,
      "status": "exit 0"
     },
     "examples/rib/tests/teapot-motion-reyes.rib": {
@@ -10922,7 +10922,7 @@
       "teapot-motion-reyes.tif": "baffc46d20af9fcab27c0733e8b544261bf0fb5d170493753e8f9e14d595b157"
      },
      "hider": "reyes",
-     "seconds": 0.7,
+     "seconds": 0.9,
      "status": "exit 0"
     },
     "examples/rib/tests/ties-coincident-zbuffer.rib": {

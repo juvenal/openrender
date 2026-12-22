@@ -1,0 +1,4 @@
+oracle check of the finished tree (build) against the macOS base recorded at ad02c752 (--check base)
+checked 1297 renders (1297 scenes, case t1) against base: 0 differing
+checked 86 renders (86 scenes, case t4) against base: 0 differing
+checked 5 renders (5 scenes, case p2) against base: 0 differing
