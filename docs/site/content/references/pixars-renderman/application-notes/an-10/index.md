@@ -96,8 +96,10 @@ shows how to project a point in the shader instead.
 
 ## Depth of field
 
-`DepthOfField fstop focallength focaldistance` turns on depth of field for a perspective projection; the default f-stop
-is infinite, which keeps everything sharp. With an orthographic projection the circle of confusion grows linearly with the distance from the focal plane, `aperture * (z/f - 1)` (the reyes and raytrace hiders; the z-buffer hider applies none).
+`DepthOfField fstop focallength focaldistance` turns on depth of field for either projection; the default f-stop is
+infinite, which keeps everything sharp. With an orthographic projection the circle of confusion, in camera units, is
+`aperture * (z / focaldistance - 1)` with `aperture = focallength / (2 * fstop)`: it grows linearly with the distance
+from the focal plane (the reyes and raytrace hiders; the z-buffer hider has no depth of field).
 
 ## A checklist for a camera that shows nothing
 
