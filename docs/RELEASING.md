@@ -16,12 +16,13 @@ openRender follows Semantic Versioning, and the minor version follows the milest
 | 1.7 | spec 050 |
 | 1.8 | spec 051 |
 
-1.1 and 1.2 are not used. Within a major version everything stays compatible; a change that breaks compatibility
-needs a new major version.
+1.0, 1.1 and 1.2 were never released; their lines will be made later, by hand, like 1.3's and 1.4's. Within a major
+version everything stays compatible; a change that breaks compatibility needs a new major version.
 
 `master` carries the next version with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
-`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.N`) in the root `CMakeLists.txt`. A bump PR sets the version and resets
-the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with master's version.
+`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.N`) in the root `CMakeLists.txt`. When a line is cut, a bump PR raises
+master to the next minor version and resets the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with
+master's version.
 
 ### Saved files
 
@@ -40,13 +41,37 @@ Each minor version has a line, `release/X.Y`. A line takes changes only through 
 `tests/ci/skips.txt` and `tests/ci/nightly-only.txt`. A line can't be deleted or force-pushed, and `vX.Y.Z` tags
 can't be moved or deleted (`.github/rulesets/`).
 
-A line is created by hand from the milestone's merge commit. The first pull request into it makes it releasable:
+### Cutting a line
+
+`cut-release.yml` cuts `release/X.Y` from a master commit, normally the milestone's merge, which must have version
+`X.Y.0`. It is started by hand on master, first as a dry run (the default), then for real:
+
+```
+gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5
+gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5 -f dry-run=false
+```
+
+1. It checks that the run was started on master, that the commit is on master and has version `X.Y.0`, and that the
+   line doesn't exist yet. A dry run reports a failure of any of them as a warning and goes on, so a rehearsal can test
+   any commit of master; a cut refuses.
+2. It runs the full suite on the commit. A dry run stops here and creates nothing.
+3. It creates `release/X.Y` at the commit. The ruleset lets a new line be created; after that it takes changes only
+   through pull requests.
+4. It opens a pull request into the line that empties the prerelease marker, so the line builds `X.Y.0`, and one into
+   master that raises its version to `X.(Y+1).0` with the marker `dev.1` (left out if master already moved past
+   `X.Y.0`). A pull request opened by a workflow starts no workflow, so the run starts each one's gate itself.
+
+The maintainer merges both. The commits carry the maintainer's name and GitHub address.
+
+### Past lines
+
+The lines of the versions released before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
+merge commit; their commits have no CI to run. The first pull request into such a line makes it releasable:
 
 - it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
-- for a line cut before the packaging existed, it brings the packaging (CPack, the install components, the
-  vcpkg triplets, `scripts/ci/package.sh`) and the CI it needs: `test-suite.yml`, `gate-release.yml`, `package.yml`,
-  `publish-release.yml`, `.github/actions/`, `scripts/ci/`. A pull request runs `gate-release.yml` from its own tree, so
-  the first PR into a line that has no CI can bring it;
+- it brings the packaging (CPack, the install components, the vcpkg triplets, `scripts/ci/package.sh`) and the CI it
+  needs: `test-suite.yml`, `gate-release.yml`, `package.yml`, `publish-release.yml`, `.github/actions/`, `scripts/ci/`.
+  A pull request runs `gate-release.yml` from its own tree, so the first PR into a line that has no CI can bring it;
 - its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
 
 The 1.3 and 1.4 lines start at spec 030's merge (`c2e3cce3`) and spec 042's (`14a0f5f6`).

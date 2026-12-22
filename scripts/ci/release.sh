@@ -19,7 +19,7 @@ plan)
     fi
     version="$(project_version)"
     [ -n "${version}" ] || { echo "release.sh: no project version in CMakeLists.txt" >&2; exit 1; }
-    marker="$(sed -nE 's/^set\(OPENRENDER_VERSION_PRERELEASE_DEFAULT "([^"]*)"\).*/\1/p' CMakeLists.txt)"
+    marker="$(prerelease_marker)"
     tag="v${version}"
     problems=()
     [ "${INPUT_VERSION}" = "${version}" ] ||

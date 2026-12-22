@@ -22,7 +22,12 @@ skipped_tests() {
         awk -F' *[|] *' '{ printf "- `%s` (%s): %s\n", $1, $2, $3 }'
 }
 
-# The X.Y.Z of project(openRender VERSION ...) in ./CMakeLists.txt.
+# The X.Y.Z of project(openRender VERSION ...) in the given file, ./CMakeLists.txt by default.
 project_version() {
-    sed -nE '/^project\(openRender/,/\)/s/^ *VERSION +([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt
+    sed -nE '/^project\(openRender/,/\)/s/^ *VERSION +([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${1:-CMakeLists.txt}"
+}
+
+# The prerelease marker (OPENRENDER_VERSION_PRERELEASE_DEFAULT) in the given file, ./CMakeLists.txt by default.
+prerelease_marker() {
+    sed -nE 's/^set\(OPENRENDER_VERSION_PRERELEASE_DEFAULT "([^"]*)"\).*/\1/p' "${1:-CMakeLists.txt}"
 }
