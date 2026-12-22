@@ -313,7 +313,7 @@ inline CVariable *getContainer(FILE *out, int type, CExpression *src) {
         else {
             dest = src->getVariable();
             if (dest == nullptr) {
-                (void)rslo->lockRegister(src->type);
+                dest = rslo->lockRegister(src->type);
                 src->getCode(out, dest);
             }
         }

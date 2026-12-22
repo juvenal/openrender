@@ -1,0 +1,1 @@
+# scenes whose two renders differ on this tree (oracle.py --record base); each needs a reason in excluded-scenes.txt

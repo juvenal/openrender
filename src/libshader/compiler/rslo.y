@@ -555,7 +555,7 @@ rsloFunctionParameterIdentifierList:
 		SL_OPEN_SQR_PARANTHESIS
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY,-1);
+			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1);	// An unspecified length is 1, as in the last formal of a list (GitHub #421)
 		}
 		SL_COMMA
 		rsloFunctionParameterIdentifierList

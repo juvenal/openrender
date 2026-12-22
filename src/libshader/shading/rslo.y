@@ -537,10 +537,9 @@ static	TRSLObjectFunction		functions[]	=	{
 														}
 
 														assert(cVariable->index < 65536);
-														assert((cVariable->multiplicity*numComponents(cVariable->type)) < 256);
 
 														currentData.currentArgumentPlace->index			=	(unsigned short) cVariable->index;
-														currentData.currentArgumentPlace->numItems		=	(char) (cVariable->multiplicity*numComponents(cVariable->type));
+														currentData.currentArgumentPlace->numItems		=	cVariable->multiplicity*numComponents(cVariable->type);
 														currentData.currentArgumentPlace->bytesPerItem	=	(cVariable->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
 														currentData.currentArgumentPlace->accessor		=	SL_VARYING_OPERAND;
 														currentData.currentArgumentPlace->varyingStep	=	(cVariable->uniform ? 0 : currentData.currentArgumentPlace->numItems);
@@ -560,10 +559,9 @@ static	TRSLObjectFunction		functions[]	=	{
 													currentData.timeGlobals											|=	var->usageMarker & (PARAMETER_TIME | PARAMETER_DTIME | PARAMETER_DPDTIME);
 
 													assert(var->entry < 65536);
-													assert(var->numFloats < 256);
 
 													currentData.currentArgumentPlace->index			=	(unsigned short) var->entry;
-													currentData.currentArgumentPlace->numItems		=	(char) var->numFloats;
+													currentData.currentArgumentPlace->numItems		=	var->numFloats;
 													currentData.currentArgumentPlace->bytesPerItem	=	(var->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
 													currentData.currentArgumentPlace->accessor		=	SL_GLOBAL_OPERAND;
 

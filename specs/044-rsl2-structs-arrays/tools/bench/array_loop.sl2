@@ -1,0 +1,22 @@
+/* Spec 044 benchmark (SC-008): a fixed-length array loop with uniform and varying elements, plain RSL 1 so the
+   starting tree compiles it. The extension is .sl2 so that Compiler_NoNewShadowWarnings never globs it. */
+surface array_loop(float Kd = 0.5; float rounds = 800)
+{
+    uniform float ua[16];
+    float va[16];
+    float sum = 0;
+    uniform float i, r;
+
+    for (i = 0; i < 16; i += 1) {
+        ua[i] = i * 0.0625;
+        va[i] = s * i + t;
+    }
+    for (r = 0; r < rounds; r += 1) {
+        for (i = 0; i < 16; i += 1) {
+            sum += ua[i] * 0.01 + va[i] * 0.02;
+        }
+    }
+    sum = sum - floor(sum);
+    Oi = Os;
+    Ci = Os * Kd * color(sum, 1 - sum, 0.5);
+}

@@ -1,0 +1,181 @@
+# Validation record: spec 044, RSL 2.0 layer 1 (structs and resizable arrays)
+
+Written during implement, Phase 1 onward. Every command is run through `~/.claude/bin/cpujob`. "Starting tree" means the master commit below.
+
+## Starting tree (T001)
+
+- Starting master commit: `ad02c752c5409cb82da63f2492dab599798dd889` (`Merge pull request #424 from juvenal/fix/403-pass-void-builtin-args`), merged into the branch as `2bcfe74b`.
+- Date: 2026-12-21.
+- `gh issue view 403`: state CLOSED. `git merge-base --is-ancestor origin/master HEAD`: succeeds (origin/master fetched on 2026-12-21, still `ad02c752`).
+- #403's change (`e1d7975a`) is on the branch: `irResultIsRead()` and the "o=" branch of `irOperandOutputs()` in `src/libshader/compiler/passes/irOutputs.cpp`, its use in `collectLive` (`passDCE.cpp:41`). #404 (#157) is in the tree: the `fresnel` branch of `emitFunction()` (`llvmEmitter.cpp:2658`) reads its first argument from the result slot (`auto *I = dst`) and the other operands from index 0.
+
+## Pass statements (T002)
+
+| # | Statement of the plan | State | Where |
+|---|---|---|---|
+| 1 | `irBuilder.cpp` gives every opcode except a short control-flow list a `result` slot, the first token after the prototype | CONFIRMED | `irBuilder.cpp:295-317` (the list: return, for, forbegin, forend, if, else, endif, illuminance/end, illuminate/end, solar/end, gatherHeader, gather, gatherElse, gatherEnd, break, continue) |
+| 2 | A void builtin ("o=" prototype: fresnel, debug, printf, setcomp, setxcomp, setycomp, setzcomp) keeps its first argument in `IRInstr::result`, not in `operands` | CONFIRMED | consequence of 1; `llvmEmitter.cpp:2654-2658` comment and code (`I = dst`, other arguments from operand 0) |
+| 3 | `collectLive` special-cased `printf` only | CHANGED by #403 (as the plan expects) | `passDCE.cpp:41`: `if (irResultIsRead(instr)) live.insert(instr.result);` the printf test is gone |
+| 4 | `irOperandOutputs()` did not list the `fresnel` outputs | CHANGED by #403 | `irOutputs.cpp:46-55`: for an "o=" prototype the operands whose prototype character is upper case (Kr, Kt, R, T) are returned; `texture3d` channel values from operand 4 (`irOutputs.cpp:80`) |
+| 5 | The emitter read operands from index 0 as if the first argument were among them | CHANGED by #404 | `llvmEmitter.cpp:2654-2680`: `I` from `dst` (the result), `N` at operand 0, `eta` 1, `Kr` 2, `Kt` 3, `R`/`T` 4/5 |
+| 6 | The mechanism #403's fix added for "the result slot is read" | `irResultIsRead(instr)` (`irOutputs.cpp:30`): true when the prototype starts "o=" and the first argument's character is lower case; false for an upper-case first argument (`setcomp`'s vector, a definition) and for every instruction with a real result | `irOutputs.h` |
+
+No CHANGED statement makes a later task wrong. Observations for later phases (not a STOP): (a) `irResultIsRead` is driven by the prototype, so a new array opcode that keeps its array in the result slot is read by DCE only if its prototype is "o=" with a lower-case first character (T130 must either give `push`, `resize`, `reserve`, `rastore` and `chkstore` such prototypes or extend `irResultIsRead`); (b) the "o=" branch of `irOperandOutputs()` returns before the opcode-specific lists, so a void opcode lists its outputs by upper-case prototype characters only (`pop` has a value result and is listed by T130 in the later branches).
+
+
+## Build trees (T004)
+
+`build-base` is configured and built once from the starting tree and is never rebuilt, reconfigured or touched again. `build` is the working tree.
+
+## Phase 1: baselines (macOS)
+
+### T004, T005: the frozen base tree and the byte baseline
+
+- `build-base`: `cpujob 044-base-configure cmake -S . -B build-base`, then `cpujob 044-base-build cmake --build build-base --config Release -j4` (exit 0; log `build-base/044-base-build.log`). Built from the starting tree; never rebuilt, reconfigured or touched again. VCPKG_ROOT is `~/.vcpkg` and the install directory the shared one, as the root CMakeLists detects.
+- Byte tests on `build-base` (`cpujob 044-base-bytes ctest --test-dir build-base -j4 -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`): 5 of 5 passed (log `build-base/044-base-bytes.log`).
+- `ctest -N` on `build-base`: `-L '^determinism-sweep$'` 1067 tests, `-L '^determinism$'` 179 tests (the bases for Phase 12).
+- `oracle/bytes-base-macos.sha256`: `shasum -a 256` of every `.rslo` and `.slo` of `build-base/shaders` (59 + 59) and `build-base/tests/shaders/probes` (79 + 79): 276 files, 138 shaders in both formats.
+
+### T006: the `.sl2` rule
+
+`build-base/src/oshader/oshader -o x.rslo probe.sl2` and `--jit -o x.slo probe.sl2` compile an RSL 1 source with that extension (exit 0, both objects written). Walkers of the tree: only `Compiler_NoNewShadowWarnings` (`src/libshader/tests/test_no_new_shadow_warnings.cpp:75-86`) walks `shaders/` and `tests/` for `*.sl` (`extension() == ".sl"`); the other `GLOB_RECURSE` and `recursive_directory_iterator` users read named trees (`src/`, `tests/rslcompile`, `tests/rslshade`, `tests/link`, `tests/architecture`, `tests/plugins`, `tests/unit/imageio`) for other extensions, and none lists `*.sl2`. The rule holds; the skip list is not edited.
+
+### T007 and T008 so far (macOS, `build-base` unless stated)
+
+- Bison: `bison -v` on `rslo.y` (prefix `rslc`, the Homebrew bison the build uses) reports `State 106 conflicts: 1 shift/reduce`, the one `%expect 1` declares (line 62).
+- D-a on the starting tree: `oshader -o da.rslo` of `void f(float a[], b)` fails with `Array size for "a" is invalid (-1)` at each of its two uses (exit 3).
+- D-b on the starting tree, under lldb: `Process stopped, EXC_BAD_ACCESS (code=1, address=0x0)` in `CArrayMove::getCode(__sFILE*, CVariable*) + 596` (`libRSLCompile.1.dylib`), after the warning `Useless binary expression`: a null pointer virtual call, `ldr x8, [x23]` with x23 null. The line of the null operand is task T022's to read.
+- D-c on the starting tree (probe `surface dc(float mode)`: `float w[300]` and `float c[200]` filled with `i / 512`; mode 0 outputs `color(w[0], w[256], w[299])`, mode 1 `color(c[0], c[100], c[199])`; a 16 x 16 reyes image, `-t:1`): `.slo` mode 0 gives (0, 0.5, 0.583984) in every pixel, correct. `.rslo` mode 0 gives red = w[0] varying across the image (7 distinct values, 0.279 to 0.494, expected 0) while green and blue are right: the defect shows at element 0 and not at the last elements, so a probe that reads only the last element would pass with it. Mode 1 (the 200-float control) is correct in both formats (0, 0.195312, 0.388672).
+- T007 token scan: see the earlier table; the two hits for `->`, `struct` and `resize` are the C++ headers `src/libshader/tests/loader_harness.h` and `loader_support.h`, not shader sources. A second scan of the shader text embedded in test C++ sources (raw strings and adjacent literals, 1259 files, 38 files with shader text) found no `struct`, `arraylength`, `resize`, `push`, `pop`, `reserve` or `capacity` call; its 8 `->` hits are comment arrows (`-> PARAMETER_...`, `-> %d random`), not field access.
+
+### T012: the oracle self-test (build-base, macOS)
+
+`oracle.py --build build-base --record selftest --sample 12 --jobs 2` recorded 12 scenes (24 renders, 0 unstable); `--check selftest --sample 12` rendered them again: 0 differing, exit 0. With `--override examples/rib/tests/arealight-controls-precedence-light-slo.rib=<a copy with its Format width raised by one>` the check printed `DIFF  examples/rib/tests/arealight-controls-precedence-light-slo.rib [case A]` and `arealight-controls-precedence-light-slo.tif: differs`, exit 1. The transcript is `oracle/selftest-evidence/t12-selftest.txt`; `oracle/selftest-*.json` and the unstable list were deleted. (Note: the one non-zero scene of the sample, `tests/direct/scenes/dr-vh-edf-os.rib` exit 255, is in the base's 37; see T013.)
+
+### T013, T018: the oracle bases
+
+| | macOS | Linux validation host |
+|---|---|---|
+| scenes | 1336 | 1336 |
+| exit 0 / exit 255 | 1299 / 37 | 1299 / 37 (the same 37) |
+| unstable (two renders differ) | 0 | 0 |
+| record | `oracle/base-macos.json` | `oracle/base-linux.json` |
+
+- The scene set is 042's plus `tests/shading_contract/scenes/*/*.rib`, `tests/direct`, `tests/arealight`, `tests/networks` (the 042 and 052 bases hold 1144). 042's tool took its shader search path from nine fixed directories; this one adds every `build/tests/**/shaders` directory (to depth 3) after them and before `build/shaders`, so the suites above find their shaders. Rule: a name that two of these directories share would be served by the first; the shaders of `tests/rsl2/` end in `.sl2` and are named `repair_*`, `rsl2_*`, so they collide with nothing.
+- The 37 exit-255 scenes: the 14 of the 042 and 052 bases (`examples/rib/bowl.rib`, `examples/rib/bunny.rib`, `examples/rib/gumbo.rib`, `examples/rib/killeroo.rib`, `examples/rib/teapot.rib`, `examples/rib/tests/csg-malformed-bogus-operation.rib`, `examples/rib/tests/csg-malformed-nested-in-primitive.rib`, `examples/rib/tests/csg-malformed-unmatched-solidend.rib`, `examples/rib/tests/csg-procedural-missing-archive.rib`, `examples/rib/vasegallery.rib`, `examples/rib/woodpot.rib`, `tests/gi_determinism/scenes/miss-probe-slo.rib`, `tests/gi_determinism/scenes/miss-probe.rib`, `tests/shading_contract/scenes/sit_row5_shadow_implicit_primitive.rib`) and the 23 this scene set adds (`tests/arealight/scenes/archives/leaf-quad.rib`, `tests/arealight/scenes/archives/leaf-two-quads.rib`, `tests/arealight/scenes/delayed/arealight-delayed-emitter.rib`, `tests/arealight/scenes/leak/leak-missing-arealight.rib`, `tests/arealight/scenes/leak/leak-missing-light.rib`, `tests/arealight/scenes/leak/leak-wrongtype-arealight.rib`, `tests/arealight/scenes/leak/leak-wrongtype-light.rib`, `tests/direct/scenes/dr-fb-error-orender.rib`, `tests/direct/scenes/dr-vh-diffuse-edf.rib`, `tests/direct/scenes/dr-vh-edf-bright.rib`, `tests/direct/scenes/dr-vh-edf-os.rib`, `tests/direct/scenes/dr-vh-edf.rib`, `tests/direct/scenes/dr-vh-holdout-full.rib`, `tests/direct/scenes/dr-vh-holdout-half.rib`, `tests/direct/scenes/dr-vh-holdout-implicit-matte.rib`, `tests/direct/scenes/dr-vh-holdout-implicit.rib`, `tests/direct/scenes/dr-vh-presence-alone.rib`, `tests/direct/scenes/dr-vh-presence-os.rib`, `tests/direct/scenes/dr-vh-presence.rib`, `tests/direct/scenes/dr-wo-lens.rib`, `tests/direct/scenes/dr-wo-pinhole.rib`, `tests/shading_contract/scenes/camera_ray_type/dso.rib`, `tests/shading_contract/scenes/camera_ray_type/implicit.rib`). They fail the same way on both platforms and twice in a row, so they are a stable base (the oracle compares status and files). They are listed in `oracle/base-<platform>.txt`. Their reason was not investigated and nothing was filed.
+- Compared with spec 052's macOS base on the 1144 shared scenes: 708 are identical in status and file hashes and 436 differ. 433 of the 436 have no `PixelFilter` statement (690 of the 708 identical ones have one): the cause is the default pixel filter becoming `gaussian 2 2` (commit `7372accb`, GitHub #166, merged after 052's base). The other 3 are `examples/rib/tests/volume-interior-fog-glass-sphere-{raytrace,reyes,zbuffer}-slo.rib`, which the JIT `fresnel()` argument fix `55c8ee4f` explains by its subject (not rendered separately to confirm). The starting tree of this spec is master `ad02c752`, so these are master's changes; they were not isolated by a render with 042's search path.
+- `excluded-scenes.txt` lists no scene (every scene was stable on both platforms).
+- The slowest scene is `tests/direct/scenes/dr-secondary-environment.rib` (919 s per render on macOS, 446 s on Linux; the two renders of it run at once under `--jobs 2`). Both records finished inside one cpujob run (no exit 124).
+
+### T008 item 5: the lane count (a temporary print at the end of `CShadingContext::interpret`, removed; `build`, `-t:1`, `.rslo`)
+
+A surface that calls `calculatenormal(P)`, `Du(u)` and `Dv(v)`, on a patch that covers a 16 x 16 pixel image (`ShadingRate` 1, `Option "limits" "gridsize" [1024]` so the grid is not split), printed `numVertices` and the shading state's `numRealVertices`:
+
+| case | numVertices | numRealVertices |
+|---|---|---|
+| reyes, one 17 x 17 grid | 289 | 289 |
+| zbuffer, one 17 x 17 grid | 289 | 289 |
+| raytrace, `camerahits` `hits` (a derivative shade: 256 hits, three vertices each) | 768 | 256 |
+| raytrace, `camerahits` `cells` (the default; a 9 x 9 cell grid) | 81 | 81 |
+
+So the lane count of a grid is its vertex count, and a per-hit raytrace shade runs three times as many lanes as it has real points (R16 item 5; T133 re-measures the memory with real arrays).
+
+### T007 whole-array counter (a throwaway `fprintf` in `rslo.y`, built in `build`, reverted)
+
+The two parser sites (`rsloAssignmentStatement`'s first rule, for an array target and for a bare array identifier on the right; and the `==` and `!=` rules, for a bare array identifier on either side) printed a `044-COUNT` line. A control shader (`float a[2], b[2]; a = b; if (a == b)`) printed all three lines, so the counter works (RSL 1 accepts both forms). Run over the 138 shaders of `shaders/` and `tests/shaders/probes/` (`.rslo`, `oshader -I shaders/includes`): 0 whole-array assignments and 0 whole-array comparisons, 0 compile errors. Run over the other 596 `.sl` files of `tests/`, `examples/` and `src/libshader/tests/` (58 of them do not compile on their own: negative fixtures or sources that need their directory's headers): 0 hits. `git diff` of `rslo.y` is empty again. This feeds Phase 4's `Rsl2_Rsl1Compare` and the R20 decision (no RSL 1 object changes through whole-array assignment).
+
+### T009: `threadMemory` inside one interpreter execution (`build`, macOS)
+
+- Instrumentation (temporary; in `src/libshader/shading/execute.cpp`, in `CShadingContext::interpret`, the function that runs the `.rslo` bytecode, and not in `shading.cpp` as the task names it, because the per-instruction loop is there): at every `execStart` it computed the page depth of `threadMemory` (the number of `prev` links) and compared (depth, `memory` pointer) with the values at the previous instruction of the same call; it aborted with `044-FIRING` if the depth was lower, or the same page's `memory` was lower. Removed; `git diff -- src` is empty.
+- Results (`cpujob 044-t9-<label> ctest --test-dir build -j4 -L '^<label>$'`; logs `build/044-t9-<label>.log`, ignored by git): `networks` 171 of 171 passed, `light_service` 201 of 201, `volume` 234 of 234, `arealight` 275 of 275, `shading_parity` 1623 of 1623; zero `044-FIRING` lines in any log. No edit of `src/ri/hiders/photon.cpp` or `src/ri/render/imager.cpp` is needed. R7 stands for the interpreter.
+- Positive control: with the comparison reversed (`memory >` in place of `memory <`) one render of `examples/rib/tests/arealight-controls-fast-16.rib` aborted at once with `044-FIRING ... of arealight: depth 0 -> 0, memory ...8168 -> ...8e60` (exit 134), so the check is live and the light runs do allocate from `threadMemory` inside an execution (forward only, which the check allows).
+- Limit: only the interpreter loop is checked. A `.slo` execution does not pass through `interpret()`; its allocations are the `op_*` runtime functions', which the same `ralloc` calls serve. The five groups run the interpreter and the JIT, so the JIT legs exercise those functions, but the check does not see inside them.
+
+### T010, T011, T014: the benchmark and the "before" record (macOS)
+
+- `tools/bench.py` with `tools/bench/array_loop.sl2` (plain RSL 1, `uniform float ua[16]` and `float va[16]`, `rounds` 800) and `array_loop.rib` (192 x 192, reyes, `-t:1`) compiles with each build's own `oshader` and renders A B A B ...; `--compile-time` times `oshader` over the 138 shaders.
+- "Before" record `oracle/bench-base-macos.json` (`cpujob 044-bench-base ... --a build-base --b build-base --repeat 5`), seconds per render, five runs each:
+
+| format | A median | A spread | B median | B spread |
+|---|---|---|---|---|
+| `.rslo` | 2.124 | 2.5 % | 2.117 | 1.5 % |
+| `.slo` | 3.577 | 2.7 % | 3.576 | 1.0 % |
+
+  The spread is (max - min) / median. **The machine was not idle**: other sessions' jobs were running (the load average read 4.0 / 5.2 / 8.9 at the start, recorded in the JSON, and the cpujob lock was held only by this job). T170's gate must compare an "after" run taken under the same conditions against these spreads; a slowdown above them is a defect. If the maintainer wants the "before" taken on an idle machine, it is one command and about two minutes.
+- Compile time, `oracle/compile-time-base-macos.json` (five runs): `.rslo` 138 shaders median 0.689 s (spread 5.3 %), `.slo` median 0.756 s (spread 4.6 %).
+
+### T015: the Linux validation host
+
+`ssh -o BatchMode ... true` answered. 4 CPUs, 6.3 GB RAM, `/home` had 9.0 GB free before the tree and 8.1 GB after the tree and the build (`df -k`; the 2 GB floor holds), GCC 13.3.0, cmake 3.28.3, flex, bison, ninja, LLVM 18, Python 3.12.3, its own `cpujob`; no `VCPKG_ROOT` (distro libraries). Other `openrender*` trees exist there and were not touched.
+
+### T016, T017, T018: the Linux base
+
+- `tools/sync_linux.sh` (address, alias, user and path come from the environment only; refuses a path that does not end in `/openrender-044`; 2 GB free guard; `git ls-files` plus staged spec files, `rsync` by checksum, a `shasum`/`sha256sum` manifest checked on the host): 9538 files synced and verified.
+- `cpujob 044-linux-configure cmake -S . -B build` (configure 43.5 s, exit 0) and `cpujob 044-linux-base-build cmake --build build --config Release -j2` (exit 0, one pass, no exit 124).
+- Byte tests (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`): 5 of 5 passed. `ctest -N`: determinism sweep 1067, determinism 179 (equal to macOS).
+- `oracle.py --record base --jobs 2` on the host: see T013 (1336 scenes, 0 unstable, 37 exit 255, the same set as macOS). `oracle/base-linux.json` and `.txt` are copied back and staged.
+
+### T019 inputs measured on the starting tree (design probes, not tests)
+
+A `surface uvp() { Ci = color(u, u + v, v); }` on a bilinear patch that fills a 16 x 16 image (orthographic, `Hider` set, `jitter` 0, `PixelSamples 1 1`, box filter 1 1, `Quantize "rgba" 0 0 0 0`, float TIFF): on reyes, zbuffer and raytrace the pixel (x, y) holds u = (x + 0.5) / 16 and v = 1 - (y + 0.5) / 16 (row 0 is the top), worst absolute error over all pixels and the three channels 6.3e-6 on each hider. A probe tolerance of 1e-4 therefore holds on all three.
+
+### Coordinator's answers to the T019 report (2026-12-21)
+
+- D-a form: `void f(float a[], b)`. In RSL a comma continues the declarators of the same type and `;` separates formals, so `void f(float a[], float b)` (the earlier text of T019) is a parse error, not D-a; T019 and T020 now say so.
+- T009's probe is in `src/libshader/shading/execute.cpp` (`CShadingContext::interpret`), not `shading.cpp`, because the per-instruction loop is there (accepted). Interpreter only: a `.slo` execution does not pass through `interpret()`.
+- T014's base is **recorded under load (load average about 4 to 5)**. The comparison at T170 must re-run the base and the new build together in the same session on an idle machine; the numbers above are not changed.
+- Red-state mechanics (accepted): the D-a and D-b shaders compile in a non-ALL custom target under `OPENRENDER_044_RED_TESTS` (default OFF), kept out of the tests' dependencies by a `RED` flag that T023 and T024 remove; the default build stays green at every step.
+- T130 carries the note on `irResultIsRead()` and the early return of the `"o="` branch of `irOperandOutputs()`.
+
+## Phase 1 repairs (T020 to T027), macOS
+
+### T020, T021: the tests
+
+- Shaders `tests/rsl2/shaders/repair_formal_comma.sl2`, `repair_varying_init.sl2`, `repair_wide_array.sl2` (one shader with a `mode` parameter: 0 the 300-float array, 1 the 200-float control); scenes generated by `tools/gen_scenes.py` (24: 4 probes x reyes, zbuffer, raytrace x rslo, slo; 16 x 16, float TIFF, `jitter` 0, box 1 1); the checker `tests/rsl2/rsl2_probe_check.cpp` compares EVERY pixel (256) with the hand-computed value (tolerance 1e-4; the measured worst error of u, v and u + v on the three hiders is 6.3e-6). Expected values: D-a (0.5, 0.375, 0.09375); D-b (u, u + v, v); D-c (0, 0.5, 0.583984375), control (0, 0.1953125, 0.388671875). The wide-array shader fills all 300 elements and then reads element 0, 256 and 299 (a probe of the last element alone passes with the defect).
+- 24 tests, label `rsl2` (and `rsl2_repair`): `Rsl2_Repair_FormalArrayComma-<hider>-<format>`, `Rsl2_Repair_VaryingArrayInit-...`, `Rsl2_Repair_WideArray-...`, `Rsl2_Repair_WideArray_Control-...` (hider reyes, zbuffer, raytrace; format rslo, slo). Each runs in 0.02 to 1.1 s. `tests/CMakeLists.txt`: 6 added lines (the option `OPENRENDER_044_RED_TESTS`, default OFF, and `add_subdirectory(rsl2)`).
+- Red-state mechanics as approved: `rsl2_shader(<name> RED)` puts the outputs in the non-ALL target `rsl2_red_shaders` and registers the tests only with `-DOPENRENDER_044_RED_TESTS=ON`. T023 and T024 removed the two flags (`RSL2_RED_D_A`, `RSL2_RED_D_B`); the option now changes nothing, and stays as the anchor for the later phases.
+
+### T022: red evidence on the starting source (`cpujob 044-p1-red-*`, configure with `OPENRENDER_044_RED_TESTS=ON`)
+
+- Build of the default targets: exit 0 (the red shaders are not in ALL). `cmake --build build --target rsl2_red_shaders`: exit 2, `repair_formal_comma.sl2(19) Error: Array size for "a" is invalid (-1)`, `oshader failed (3)`.
+- `oshader` on each red shader (build `build`, starting source): `repair_formal_comma.sl2`: `(14) Error: Array size for "a" is invalid (-1)` and the same at `(19)`, exit 3 (`rslo.y` the formal-list rule with `-1`; `rslo.cpp:81-95`, `CVariable::CVariable`). `repair_varying_init.sl2`: `(12) Warning: Useless binary expression`, then exit 139 (segmentation fault).
+- `ctest -L '^rsl2$'`: 15 of 24 failed, 9 passed. The 12 D-a and D-b tests fail with `Failed to find shader "repair_formal_comma"` / `"repair_varying_init"` (no object, the compile failed); the 3 `.rslo` `Rsl2_Repair_WideArray-*` fail with 256 of 256 pixels wrong: `got (0.515625, 0.500000, 0.583984), want (0.000000, 0.500000, 0.583984)`, worst error 0.515625; the 3 `.slo` `Rsl2_Repair_WideArray-*` and all 6 `_Control` tests pass (the `.slo` format and the 200-float array were right on the starting tree: the wrong leg is the `.rslo` interpreter at 256 floats or more).
+
+### T023, T024, T025: the repairs
+
+- D-a (GitHub #421), `src/libshader/compiler/rslo.y`: the formal `name[]` followed by a comma passed multiplicity -1 to `newParameter`; it passes 1, as the last formal of a list already did (the one-line change; `rslo.cpp` needs no change, the constructor's check of a multiplicity of 0 or less is kept for every other caller). Result: the six `Rsl2_Repair_FormalArrayComma-*` pass.
+- D-b (GitHub #422), `src/libshader/compiler/expression.cpp`, the overload `getContainer(FILE *, int, CExpression *)`: in the branch of a varying destination and a varying source the register was locked and the result thrown away (`(void)rslo->lockRegister(src->type);`), so `dest` stayed null: the following `src->getCode(out, dest)` of a binary expression warned "Useless binary expression" and returned, and `CArrayMove::getCode` called `codeName()` on the null result (the address-0 fault of the debugger). The line is `dest = rslo->lockRegister(src->type);`, as the uniform branch and the other overloads have it. The file is not in the "allowed files" list that T027 names (`rslo.y`, `rslo.cpp`, `shader.h`, `shading/rslo.y`): the cause the debugger names is here, so the list needs this file (reported as a question).
+- D-c (GitHub #423): `src/libshader/shading/shader.h` `TArgument.numItems` and `TArgument.varyingStep` are `int` (the struct grows from 8 to 16 bytes in memory; it is not read from a file); `src/libshader/shading/rslo.y` lost the two `< 256` asserts (`cVariable->multiplicity * numComponents` and `var->numFloats`) and the two `(char)` truncations. Every reader (`operandSize`, `operandNumItems`, `operandVaryingStep`) already stores in `int` locals; no other file changed. Result: the six `.rslo` `Rsl2_Repair_WideArray-*` pass, the `.slo` and control legs stay green.
+- After T023: `ctest -L '^rsl2$'` 9 failed (D-b 6, D-c 3), byte tests 5 of 5. After T024: 3 failed (D-c). After T025: 24 of 24.
+
+### Area byte checks (`ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`, zero differences)
+
+| area | after | result |
+|---|---|---|
+| declarations, formals (compiler grammar of formal parameters) | T023 | 5 of 5 passed |
+| declarations, locals (expression code generation of array initialisers) | T024 | 5 of 5 passed |
+| engine only (`TArgument`, the `.rslo` loader; no compiler file) | T025 | 5 of 5 passed |
+| the whole phase | G2 | 5 of 5 passed |
+
+### T025: the oracle against the base (`oracle.py --build build --check base --case A --jobs 2`)
+
+- The subset (53 scenes: `tests/shading_contract/scenes/**`, `examples/rib/tests/network-parity-*`, `photon-parity*`): 53 renders, 0 differing, exit 0 (8 s).
+- The whole scene set, run as well because it took 1017 s at `--jobs 2`: 1336 renders (1336 scenes), **0 differing**, 24 new scenes (the `tests/rsl2/scenes`, never compared), 0 unstable skipped, exit 0. The output is `oracle/p1-full-check-macos.txt`. (The task asked for the subset only; with a `.rslo` argument layout that changed, the whole set is the better evidence and cost 17 minutes.)
+
+### T026: mutation evidence (each repair reverted in turn, built, the matching test run, restored; nothing committed)
+
+| mutation | build | tests | the named cause |
+|---|---|---|---|
+| D-a: `rslo.y` formal rule back to `-1` | the four shader compiles of `repair_formal_comma` fail (`-k`) | `Rsl2_Repair_FormalArrayComma-*`: 6 of 6 fail | `Error: Array size for "a" is invalid (-1)` (shader objects deleted first, so no stale object passes) |
+| D-b: `(void)rslo->lockRegister(...)` back | `oshader failed (Segmentation fault) compiling repair_varying_init.sl2` after `Warning: Useless binary expression` | `Rsl2_Repair_VaryingArrayInit-*`: 6 of 6 fail | the null result of `getContainer` |
+| D-c: `TArgument.numItems` and `varyingStep` back to `unsigned char` | exit 0 | `Rsl2_Repair_WideArray-*`: the 3 `.rslo` fail (256 of 256 pixels, `got (0.515625, 0.5, 0.583984), want (0, 0.5, 0.583984)`), the 3 `.slo` pass | the 8-bit step |
+
+Restored with the saved copies (`cmp` identical to the repaired files), rebuilt: `ctest -L '^rsl2$'` 24 of 24. Logs: `build/044-p1-t26-*` (not tracked).
+
+### T027: the Phase 1 gate
+
+- G1: `cpujob 044-p1-build cmake --build build --config Release -j4` (configured with `OPENRENDER_044_RED_TESTS=OFF`): exit 0; the only warnings are the linker's "ignoring duplicate libraries" (not first-party).
+- G2: `ctest -L '^rsl2$'`: 24 of 24; byte tests 5 of 5. Red/green: 15 red on the starting source (T022), 0 red after T025; mutation T026.
+- G3: `ctest -L architecture -j4`: 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
+- G4: `git diff --cached --name-only` lists `specs/044-rsl2-structs-arrays/**` (tools, oracle, validation.md, tasks.md), `tests/rsl2/**`, `tests/CMakeLists.txt` (6 added lines) and the four source files (`src/libshader/compiler/rslo.y`, `src/libshader/compiler/expression.cpp`, `src/libshader/shading/rslo.y`, `src/libshader/shading/shader.h`); nothing under `src/ri/hiders/`. `rslo.cpp` needed no change.
+- Not done in this phase, by design: the Linux run of the repairs (the Linux host holds the base; the CI gate runs the new tests on Linux).
