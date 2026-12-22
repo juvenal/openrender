@@ -1,7 +1,7 @@
-Internal ctest changing into directory: /home/<user>/Projects/Development/CLI/openrender-063/build
-UpdateCTestConfiguration  from :/home/<user>/Projects/Development/CLI/openrender-063/build/DartConfiguration.tcl
-UpdateCTestConfiguration  from :/home/<user>/Projects/Development/CLI/openrender-063/build/DartConfiguration.tcl
-Test project /home/<user>/Projects/Development/CLI/openrender-063/build
+Internal ctest changing into directory: $R/build
+UpdateCTestConfiguration  from :$R/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :$R/build/DartConfiguration.tcl
+Test project $R/build
 Constructing a list of tests
 Done constructing a list of tests
 Updating test list for fixtures
@@ -11,8 +11,8 @@ Checking test dependency graph end
 test 5031
     Start 5031: Architecture_DomainBoundaries
 
-5031: Test command: /home/<user>/Projects/Development/CLI/openrender-063/build/tests/architecture/archcheck "--source-dir" "/home/<user>/Projects/Development/CLI/openrender-063" "--build-dir" "/home/<user>/Projects/Development/CLI/openrender-063/build" "--config" "/home/<user>/Projects/Development/CLI/openrender-063/tests/architecture"
-5031: Working Directory: /home/<user>/Projects/Development/CLI/openrender-063/build/tests/architecture
+5031: Test command: $R/build/tests/architecture/archcheck "--source-dir" "$R" "--build-dir" "$R/build" "--config" "$R/tests/architecture"
+5031: Working Directory: $R/build/tests/architecture
 5031: Test timeout computed to be: 120
 5031: archcheck: platform=linux objects=431 sources=300 edges=3339 (include=2314 link=1025)
 5031: CYCLE     Core -> Hiders -> Core  (via src/ri/render/directFrameConsumer.cpp -> _Z14directPresencePK13OrClosureNode; src/ri/hiders/compositor.cpp -> _ZN9CRenderer14sampleDefaultsE)  [allowlisted]

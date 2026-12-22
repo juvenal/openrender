@@ -13,11 +13,13 @@
 # so the address resolves to the known key. In zsh a host-path pair is written "${H}:path": $H:path is a modifier.
 set -euo pipefail
 
-SSHO="-o HostKeyAlias=<linux-host-alias>"
-H="juvenal@<linux-host>"
-R="/home/<user>/Projects/Development/CLI/openrender-063"
-# the one tree this script may write: the exact path, not a pattern
-if [ "${R}" != "/home/<user>/Projects/Development/CLI/openrender-063" ]; then
+# The host is given by the environment, never written here (the repository is public): SSHO (the ssh
+# options, with the host key alias), H (user@host) and R (the tree on the host).
+: "${SSHO:?set SSHO to the ssh options of the Linux validation host}"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${R:?set R to the openrender-063 tree on the Linux validation host}"
+# the one tree this script may write: an absolute path whose last component is openrender-063
+if [ "${R#/}" = "${R}" ] || [ "$(basename "${R}")" != "openrender-063" ]; then
     echo "sync_linux.sh: refusing to run against ${R}: not the openrender-063 tree" >&2; exit 2
 fi
 # Never another tree of the host: openrender, openrender-029, openrender-038, openrender-041, openrender-042, openrender-052,
