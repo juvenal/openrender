@@ -25,20 +25,19 @@ Updated 2026-12-21, master `bf193bb5`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#155](https://github.com/juvenal/openrender/issues/155) | Orthographic cameras render with depth of field off in every hider (spec 031 decision P-Q10). | The maintainer approved turning it on on 2026-12-20, which reverses P-Q10, and placed it right after the fixes that specs 044 and 067 wait on (#157, #373, #403). **Next.** |
-| 2 | [#167](https://github.com/juvenal/openrender/issues/167) | The shader cache is keyed by name only: the first format loaded for a name serves every later request. | A known limitation, pinned by `ShaderFormat_Precedence`. It waited for spec 034, which has merged. |
-| 3 | [#279](https://github.com/juvenal/openrender/issues/279) | Cell shading traces from hidden and back-facing grid vertices, down to the ray-depth limit. | Cost (wasted rays), not wrong output. Late on purpose: the fix changes images. |
-| 4 | [#107](https://github.com/juvenal/openrender/issues/107) | The `time` variable is `shutterOpen + fraction / shutterTime` instead of `* shutterTime`. | Wrong for a shutter that is not one unit long. Late with #279: the fix changes images. |
-| 5 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
-| 6 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
-| 7 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
-| 8 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 1 | [#167](https://github.com/juvenal/openrender/issues/167) | The shader cache is keyed by name only: the first format loaded for a name serves every later request. | A known limitation, pinned by `ShaderFormat_Precedence`. It waited for spec 034, which has merged. **Next.** |
+| 2 | [#279](https://github.com/juvenal/openrender/issues/279) | Cell shading traces from hidden and back-facing grid vertices, down to the ray-depth limit. | Cost (wasted rays), not wrong output. Late on purpose: the fix changes images. |
+| 3 | [#107](https://github.com/juvenal/openrender/issues/107) | The `time` variable is `shutterOpen + fraction / shutterTime` instead of `* shutterTime`. | Wrong for a shutter that is not one unit long. Late with #279: the fix changes images. |
+| 4 | [#367](https://github.com/juvenal/openrender/issues/367) | The zbuffer hider writes alpha 1 for matte pixels; RISpec 3.2 section 4.2.9 makes them transparent. | Wrong output in the same code as #364. The fix changes the approved expectation of `ZbufferPoints_matte-points-zbuffer`. |
+| 5 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
+| 6 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
+| 7 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #167, #279 and #107 (#294 and #157, its first two, are fixed). #367, #146, #330
 and #329 were added on 2026-12-17, with #365, which is fixed. #418 (the flaky
 `ShadeopAbi_Jit_PerThread8`, a test that can cancel a nightly) was taken out of
-turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on). Every change was the maintainer's.
+turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on) and is fixed. Every change was the maintainer's.
 
 Held until spec 044 ([#83](https://github.com/juvenal/openrender/issues/83)) merges: they overlap 044's front-end edits, so
 they are ordered after it merges:
@@ -78,4 +77,5 @@ Not yet placed; the maintainer decides where they go:
 - [#157](https://github.com/juvenal/openrender/issues/157), merged as `c1ddf059` (PR #404).
 - [#365](https://github.com/juvenal/openrender/issues/365), fixed by the change that removes it from this queue.
 - [#373](https://github.com/juvenal/openrender/issues/373), merged as `0d60c15d` (PR #416), which raised the version marker to `1.0.0-dev.4`.
-- [#403](https://github.com/juvenal/openrender/issues/403), fixed by the change that removes it from this queue.
+- [#403](https://github.com/juvenal/openrender/issues/403), merged as `ad02c752` (PR #424).
+- [#155](https://github.com/juvenal/openrender/issues/155), fixed by the change that removes it from this queue.

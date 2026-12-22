@@ -890,7 +890,7 @@ includes `-L architecture`, on every pull request into master and every push to 
   through `motion::cameraRotationAt`, the one function the raytrace side uses; the inlined `slerpq` + `qtoR` pairs and their `identQ` constants are gone from `reyes.cpp`,
   `stochastic.cpp` and `stochasticQuad.h` (`Motion_CameraSlerpEquivalence`, `Motion_Replay_*` and `Motion_FrameParamsEqualCore` pass; no image changed).
 - **Resolved** by spec 031 (`specs/031-geometry-hider-agnostic/`), 2026-11-12, lens half:
-  - One lens: `LensModel::circleOfConfusion(z)` (`state/camera.h`), signed, `imagePlane * aperture * (1/f - 1/z)`, 0 for a pinhole and for orthographic (depth of field stays off there).
+  - One lens: `LensModel::circleOfConfusion(z)` (`state/camera.h`), signed, `imagePlane * aperture * (1/f - 1/z)`, 0 for a pinhole; an orthographic projection has its own form, `aperture * (z/f - 1)` (GitHub #155 turned its depth of field on; it was off, P-Q10).
     Reyes writes it into `vertices[9]` and scatters per axis by `lens * dSampled * c`; Geometry's dicing heuristic (`minCocPixels`) reads its magnitude; every Reyes bound takes the magnitude
     (`reyesLensBounds.h`, `Hiders_ReyesBucketBoundCoversCoC`). The raytracer's `generateRay` is unchanged and pinned to the same function by `Camera_LensRayMatchesCoC`;
     `Camera_LensCircleOfConfusion` checks the function against the thin-lens expression.
