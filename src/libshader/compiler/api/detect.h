@@ -29,6 +29,10 @@
 #include <cstdint>
 #include <string>
 
+#include "public/RSLCompile.h"
+
+class CScriptContext;
+
 namespace rslcapi {
 
     struct SRsl2Construct {
@@ -40,6 +44,13 @@ namespace rslcapi {
     // True when `text` (preprocessed, `size` bytes) holds an RSL 2.0 construct; `out` then names the first one. `firstFile` is the name that applies
     // until a #line marker names another.
     bool detectRsl2(const char *text, size_t size, const std::string &firstFile, SRsl2Construct &out);
+
+    // The level a compile runs at (spec 044, R16): a forced level wins over the detection, `auto` takes what was detected (RSL1 or RSL2)
+    OrRslcLanguage selectLevel(OrRslcLanguage requested, OrRslcLanguage detected);
+
+    // Sets the context's language level for the parse (CScriptContext::languageLevel): the one place a compile's level reaches the front end. It sets nothing
+    // else: the layer-1 flag is the parser's, set by the first layer-1 construct it accepts
+    void applyLevel(CScriptContext &ctx, OrRslcLanguage level);
 
 } // namespace rslcapi
 

@@ -1,10 +1,12 @@
 # Validation record: spec 044, RSL 2.0 layer 1 (structs and resizable arrays)
 
+The branch's history was rewritten on 2026-12-22 to remove the Linux validation host's name, address and home path (the maintainer's decision). The commit hashes below are the rewritten ones; the CI runs named here ran on the earlier commits, whose source trees are the same.
+
 Written during implement, Phase 1 onward. Every command is run through `~/.claude/bin/cpujob`. "Starting tree" means the master commit below.
 
 ## Starting tree (T001)
 
-- Starting master commit: `ad02c752c5409cb82da63f2492dab599798dd889` (`Merge pull request #424 from juvenal/fix/403-pass-void-builtin-args`), merged into the branch as `2bcfe74b`.
+- Starting master commit: `ad02c752c5409cb82da63f2492dab599798dd889` (`Merge pull request #424 from juvenal/fix/403-pass-void-builtin-args`), merged into the branch as `42f575d7`.
 - Date: 2026-12-21.
 - `gh issue view 403`: state CLOSED. `git merge-base --is-ancestor origin/master HEAD`: succeeds (origin/master fetched on 2026-12-21, still `ad02c752`).
 - #403's change (`e1d7975a`) is on the branch: `irResultIsRead()` and the "o=" branch of `irOperandOutputs()` in `src/libshader/compiler/passes/irOutputs.cpp`, its use in `collectLive` (`passDCE.cpp:41`). #404 (#157) is in the tree: the `fresnel` branch of `emitFunction()` (`llvmEmitter.cpp:2658`) reads its first argument from the result slot (`auto *I = dst`) and the other operands from index 0.
@@ -179,3 +181,57 @@ Restored with the saved copies (`cmp` identical to the repaired files), rebuilt:
 - G3: `ctest -L architecture -j4`: 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
 - G4: `git diff --cached --name-only` lists `specs/044-rsl2-structs-arrays/**` (tools, oracle, validation.md, tasks.md), `tests/rsl2/**`, `tests/CMakeLists.txt` (6 added lines) and the four source files (`src/libshader/compiler/rslo.y`, `src/libshader/compiler/expression.cpp`, `src/libshader/shading/rslo.y`, `src/libshader/shading/shader.h`); nothing under `src/ri/hiders/`. `rslo.cpp` needed no change.
 - Not done in this phase, by design: the Linux run of the repairs (the Linux host holds the base; the CI gate runs the new tests on Linux).
+
+## Phase 2: front-end foundations (T028 to T038), macOS
+
+### T028 to T030: the design, the tests and the red state
+
+- T028: the design was approved by the coordinator with eight answers (recorded in the report of the phase); the corrections that reached the tests afterwards: a struct member of a basic type with no default is an error (spec.md edge cases, diagnostics.md "Member with no default": `struct member "<m>" needs a default value`), it does not start at zero; and how many items a resizable aggregate's leaf declares is not stated by data-model.md or research R4, so no test pins it (the provisional rule in `declareStructVariable`: the member path's own count; an open question to the maintainer).
+- T030 (red): configured with `-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p2-red cmake --build build --target test_rsl2_front_end -j4` stops at the first error: `tests/rsl2/test_front_end.cpp:28:10: fatal error: 'api/frontObserver.h' file not found` (exit 2; one error, because the preprocessor stops there; every other header, type and function the tests name is missing as well: `structs.h`, `CStructRegistry`, `selectLevel`, `applyLevel`, `reportInterimRefusal`, the new `CScriptContext` fields). Log: `build/044-p2-red.txt` (not tracked).
+- Accepted by the coordinator: the declaration marker (`CDeclarationMarker`, the empty node that emits nothing, wrapped around an uninitialized array declaration) as long as the area byte check stays green; it did.
+
+### T031 to T035: what was built
+
+- Types: `SLC_STRUCT`, `CStructType`/`SMemberDecl`/`SLeaf` in `rslo.h`; `CVariable::structType` and `codeBase`, `CExpression::structType`; `structs.{h,cpp}` (registry, identity, recursion, leaves, the no-default error, `CStructVariable`, `declareStructVariable`, `leafCodeBase`); `CScriptContext::addVariable(cVariable, base)` with the unique-name loop unchanged for RSL 1.
+- `CScriptContext::languageLevel`, `layer1Used`, `structTypes` (made in `construct()`, reset in `destroyMembers()`), `varyingDepth`; `selectLevel` and `applyLevel` (`api/detect.*`), `reportInterimRefusal` (`api/diagnostics.*`), the observer seam `api/frontObserver.h` (the slot is defined once, in `api/compile.cpp`, because a header-inline thread-local made `Link_CompilerStaticCoLink` count the symbol twice: `defined more than once: __ZZN7rslcapi17frontObserverSlotEvE4slot$tlv$init`; found by the first gate run, fixed, rerun green).
+- Regions: `CVaryingRegion` and `leavesLoopUnderVarying` in `expression.cpp`; `CLoopExitExpression` (the four break/continue actions of `rslo.y`), `CDeclarationMarker` (the uninitialized-array alternative of `rsloVariableIdentifierList`).
+- Not changed: the lexer, the grammar of any RSL 1 construct, the `.rslo`/`.slo` format versions (no format version moved in this phase), `src/ri/hiders/`.
+- A defect of RSL 1 found on the way and NOT touched: `break N` and `continue N` with N greater than 1 always report `Break target not found` / `Continue target not found` (`rslo.y`: the loop over `functionStack` has `if (bc == 0) break; rslo->error(...); break;`, so the first function that is not a loop with the count used up is an error). The counter's `count > loops` rule for such a statement is written and cannot be tested until it is repaired; the regions test uses `break 1` for the numbered form. No existing GitHub issue found by search ("break count").
+
+### T036, T037: green and mutations (`cpujob 044-p2-*`; configure with `OPENRENDER_044_RED_TESTS=OFF`; the block is now registered unconditionally)
+
+`ctest -R '^Rsl2_Front_'`: 6 of 6 passed (0.3 to 0.5 s each). Each mutation: a temporary edit (never committed), `cmake --build build --target test_rsl2_front_end`, `ctest -R '^Rsl2_Front_'`, the edit restored from a saved copy (`cmp` identical), and the whole tree rebuilt afterwards.
+
+| mutation | red test | the failing lines (first ones) |
+|---|---|---|
+| 1. the registry accepts a different repeat (`if (false && !identical(...))`) | `Rsl2_Front_StructRegistry` | `test_front_end.cpp:434: f.sink.stored().size() == 1: member added: 0 records` (and member removed, name changed, order swapped, type, subtype, storage changed) |
+| 2. the depth counter forgets the `while` condition | `Rsl2_Front_Regions` | `depths of m8: got [ 0 ], expected [ 1 ]` (only m8) |
+| 3. `selectLevel` takes RSL 2.0 for `auto` | `Rsl2_Front_Level`, and `Regions` and `NoSharedState` (the pipeline refuses RSL 2.0: status 2) | `Level` and the compiles of the other two fail |
+| 4. identity ignores the storage | `Rsl2_Front_StructRegistry` | `:434 ... storage changed: 0 records` and `subtype changed (color to point): 0 records` |
+| 5. identity ignores the default | `Rsl2_Front_StructRegistry` | `:434 ... float default changed (0.5 to 0.25): 0 records`, vector component, string default |
+| 6. no 40-character cut of a leaf name | `Rsl2_Front_Leaves` | `:658: std::regex_match(leaf->cName, form): name "qqq..." has the wrong form` |
+| 7. `?:` not counted | `Rsl2_Front_Regions` | the depths of m3 and m4 (`got [ 0 ], expected [ 1 ]`) |
+| 8. the refusal text says spec 045 | `Rsl2_Front_InterimRefusal` | `:842: r.message == message: message "not supported by this library version yet: a struct definition (planned for spec 045)"` and the `text` line |
+| 9. `structTypes` is one registry shared by every compile | `Rsl2_Front_NoSharedState` (and `StructRegistry`) | `:931: c.fresh: the compile after the aborted one did not get a fresh context` (and the `StructRegistry` rows that start from an empty registry) |
+| 14. a member with no default is not an error | `Rsl2_Front_Leaves` | `:565: z != nullptr && z->broken && z->leaves.empty()` and `:566: h.sink.stored().size() == 2: 0 records` |
+
+Notes: a first run of mutation 2 left the closing decrement in place (depth went negative) and mutation 3 first failed to compile (`unused parameter 'detected'`, so the test ran the previous binary); both were redone as 12 and 13 (the proper forms, the results above). Mutation 9: `Rsl2_Front_NoSharedState` is red because the state the aborting observer leaves in the registry (two scopes, a half-built and a broken struct) is still there for the next compile.
+
+### Area byte checks (`ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`, zero differences)
+
+Both areas were rebuilt before the one run (the whole tree: the compiler changed, so every shader was recompiled by the new `oshader`: the green is genuine), so the two areas share one row.
+
+| area | after | result |
+|---|---|---|
+| types and the `SLC_*` mask (T031 to T033) | the full build `044-p2-build` | 5 of 5 passed |
+| statements and control flow, the region counter and the declaration marker (T034) | the same build | 5 of 5 passed |
+| the whole phase | G2 | 5 of 5 passed |
+
+### T038: the Phase 2 gate
+
+- G1: `cpujob 044-p2-build3 cmake --build build --config Release -j4` (`OPENRENDER_044_RED_TESTS=OFF`): exit 0; the only warning is the linker's "ignoring duplicate libraries".
+- G2: `ctest -L '^rsl2$'` 30 of 30 (24 of Phase 1, 6 of Phase 2); `-L '^rslcompile$'` 38 of 38; `-L '^libshader$'` 47 of 47; byte tests 5 of 5. Red/green: 6 Phase 2 tests red by compile failure (T030), green after T035, mutations above.
+- G3: `ctest -L architecture -j4`: 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
+- G4: `git diff --cached --name-only` (below): only allowed files; nothing under `src/ri/hiders/`.
+- G4 file list: `specs/044-rsl2-structs-arrays/{tasks.md, validation.md, contracts/language.md}`, `tests/rsl2/{CMakeLists.txt, test_front_end.cpp}`, and under `src/libshader/compiler/`: `CMakeLists.txt`, `rslo.h`, `rslo.cpp`, `rslo.y`, `expression.h`, `expression.cpp`, `structs.h`, `structs.cpp`, `api/compile.cpp`, `api/detect.h`, `api/detect.cpp`, `api/diagnostics.h`, `api/diagnostics.cpp`, `api/frontObserver.h`. Nothing under `src/ri/hiders/`, no allowlist, `domain-map.txt` or `metrics-baseline.txt` line. The new files were formatted with the repo's `.clang-format`; the edited existing files were not (not checked to have been clean before).
+- After formatting, the final tree: full build exit 0; `ctest -L '^(rsl2|rslcompile|libshader|architecture)$'` 164 of 164 (the labels overlap); byte tests 5 of 5.

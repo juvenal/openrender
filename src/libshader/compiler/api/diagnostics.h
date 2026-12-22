@@ -103,6 +103,10 @@ namespace rslcapi {
     // A record of an API-level message (category usage, language, ...): sourceName "" and line 0.
     SDiagRecord apiRecord(OrRslcSeverity severity, OrRslcCategory category, const std::string &message);
 
+    // The refusal of a construct the grammar of this library version does not take yet (spec 044, phases 2 to 4; contracts/diagnostics.md): one ERROR record
+    // of category language at the construct's file and line, "not supported by this library version yet: <construct> (planned for spec 044)"
+    void reportInterimRefusal(IDiagSink &sink, const std::string &construct, const std::string &file, uint32_t line);
+
 } // namespace rslcapi
 
 // The preprocessor's default reporter (no hook installed): prints `text` and a newline on stdout for #message and on stderr for

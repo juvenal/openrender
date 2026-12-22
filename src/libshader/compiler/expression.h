@@ -70,6 +70,8 @@ struct CSourceLocation {
 //
 /////////////////////
 
+class CStructType; // spec 044 (rslo.h)
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CExpression
 // Description			:	This class holds an expression (multiplication , function call, etc)
@@ -86,6 +88,7 @@ class CExpression {
         virtual int value(char *);
 
         int type;
+        const CStructType *structType = nullptr; // spec 044: the struct type of a struct-valued expression, null for every basic type
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -251,6 +254,7 @@ class CFuncallExpression : public CExpression {
         CList<CExpression *> *arguments;
         CFunction *function;
         int error;
+        int line; // the line of the call (spec 044: the observer's event); 0 when there was no lexer
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -465,6 +469,39 @@ class CFixedExpression : public CExpression {
         void getCode(FILE *, CVariable *) override;
 
         char *fixed;
+};
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CLoopExitExpression
+// Description			:	A break or a continue (spec 044, Phase 2): the same code as the fixed expression it replaces, and what the region counter needs to
+//							know about it, which loops it leaves
+// Comments				:	`count` is the count the statement was written with (1 for a bare break or continue). The counter asks whether a loop's body
+//							holds one that leaves this loop under a varying condition (language.md section 7)
+class CLoopExitExpression : public CFixedExpression {
+    public:
+        CLoopExitExpression(const char *code, bool isBreak, int count) : CFixedExpression(code), isBreak(isBreak), count(count) {}
+
+        bool isBreak;
+        int count;
+};
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CDeclarationMarker
+// Description			:	The declaration of an array that has no initializer (spec 044, Phase 2): it emits nothing and forwards everything to the
+//							declarations that follow it; while the variables are collected it tells the front-end observer (api/frontObserver.h) the name, the
+//							line and the number of varying regions the declaration is in
+// Comments				:	A later phase makes it the place where a resizable array's declaration is checked (FR-013). Byte-neutral: no code of its own.
+class CDeclarationMarker : public CExpression {
+    public:
+        CDeclarationMarker(const char *name, CExpression *next);
+        ~CDeclarationMarker() override;
+
+        void getCode(FILE *, CVariable *) override;
+        [[nodiscard]] CVariable *getVariable() override;
+
+        std::string name;
+        int line;
+        CExpression *next;
 };
 
 ////////////////////////////////////////////////////////////////////////

@@ -27,6 +27,7 @@
 #include <cstdarg>
 #include <string.h>
 
+#include "api/frontObserver.h"
 #include "common/os.h"
 #include "expression.h"
 #include "opcodes.h"
@@ -36,6 +37,65 @@
 static constexpr int TOKENSIZE = 5100;
 
 // `rslo` is declared extern thread_local in rslo.h (included above via rslo.h).
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	the varying-region counter (spec 044, Phase 2; contracts/language.md section 7)
+// Description			:	CScriptContext::varyingDepth is the number of regions the code being generated is in where the points of a batch may not all be active
+//							together: the branches of an `if` or `?:` and the body of a loop whose condition is not uniform by its declared storage, a loop body
+//							with a break or continue under a varying condition that leaves it, the body of illuminance, illuminate, solar and gather and its
+//							else. The counter follows inlined calls on its own, since a call's code is generated where the call is. Nothing is reported from it
+//							yet: FR-013's check (a resizable array in a varying region) is a later phase's.
+// Comments				:	An exception (CCompileAbort) leaves the region through the destructor.
+namespace {
+
+    class CVaryingRegion {
+        public:
+            explicit CVaryingRegion(bool counted = true) : counted_(counted) {
+                if (counted_)
+                    ++rslo->varyingDepth;
+            }
+            ~CVaryingRegion() {
+                if (counted_)
+                    --rslo->varyingDepth;
+            }
+            CVaryingRegion(const CVaryingRegion &) = delete;
+            CVaryingRegion &operator=(const CVaryingRegion &) = delete;
+
+        private:
+            bool counted_;
+    };
+
+    // True when `e` holds a break or continue that leaves the loop whose body it is part of, reached under a varying condition. `loops` is the number of loops
+    // entered inside the body on the way (a break of count n leaves the n innermost loops, so it leaves the body's loop when n > loops); `varying` is whether
+    // a varying condition or light construct has been passed. Only while, for and illuminance are loops (constantLoopName); a block `{}` is walked through.
+    bool leavesLoopUnderVarying(CExpression *e, int loops, bool varying) {
+        if (e == nullptr)
+            return false;
+        if (auto *exit = dynamic_cast<CLoopExitExpression *>(e))
+            return varying && exit->count > loops;
+        if (auto *two = dynamic_cast<CTwoExpressions *>(e))
+            return leavesLoopUnderVarying(two->first, loops, varying) || leavesLoopUnderVarying(two->second, loops, varying);
+        if (auto *branch = dynamic_cast<CIfThenElse *>(e)) {
+            const bool inner = varying || !(branch->cond->type & SLC_UNIFORM);
+            return leavesLoopUnderVarying(branch->first, loops, inner) || leavesLoopUnderVarying(branch->second, loops, inner);
+        }
+        if (auto *loop = dynamic_cast<CForLoop *>(e))
+            return leavesLoopUnderVarying(loop->body, loops + 1, varying || !(loop->cond->type & SLC_UNIFORM));
+        if (auto *gather = dynamic_cast<CGatherThenElse *>(e))
+            return leavesLoopUnderVarying(gather->first, loops, true) || leavesLoopUnderVarying(gather->second, loops, true);
+        if (auto *illuminance = dynamic_cast<CIlluminationLoop *>(e))
+            return leavesLoopUnderVarying(illuminance->body, loops + 1, true);
+        if (auto *illuminate = dynamic_cast<CIlluminateSolar *>(e))
+            return leavesLoopUnderVarying(illuminate->body, loops, true); // not a loop: a break in it leaves the loop around it
+        if (auto *call = dynamic_cast<CFuncallExpression *>(e)) {
+            if (call->function != nullptr && strcmp(call->function->symbolName, constantBlockName) == 0)
+                return leavesLoopUnderVarying(call->function->code, loops, varying);
+        }
+        return false;
+    }
+
+} // namespace
+
 // No local re-declaration needed.
 
 // Safe fprintf wrapper: only writes if out is non-null (replaces the former
@@ -1052,6 +1112,7 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         type = f->returnValue->type;
     function = f;
     error = FALSE;
+    line = rslo->lineNo;
 
     // take the container from subexpressions
     if (function->code)
@@ -1136,6 +1197,13 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
             if (scope != rslo->globalVarScope.end() && !(scope->second & rslo->shaderType))
                 rslo->errorAt(read.where, "Variable \"%s\" is not valid in this shader type\n", read.name.c_str());
         }
+    }
+
+    // the front-end observer (api/frontObserver.h, a test seam, null in production): a call of a function of the shader, seen once, in the traversal that
+    // collects the variables; the blocks and loops the parser makes out of `{}` and `while` are not calls
+    if (rslo->collectingVariables && strcmp(function->symbolName, constantBlockName) != 0 && strcmp(function->symbolName, constantLoopName) != 0) {
+        if (rslcapi::IFrontObserver *observer = rslcapi::frontObserverSlot())
+            observer->onCall(function->symbolName, rslo->varyingDepth, line);
     }
 
     // Check the return value
@@ -1720,6 +1788,7 @@ void CConditionalExpression::getCode(FILE *out, CVariable *dest) {
 
     // Note condition variables must always be varying
     // so we use a HACK to force varying conditions (or else behaves badly, acting as ifever)
+    const bool varyingBranches = !(condition->type & SLC_UNIFORM); // the declared storage of the condition, before the hack below changes the type
     int typeSave = type;
     type &= ~SLC_UNIFORM;
     lock(cond, condition);
@@ -1729,12 +1798,18 @@ void CConditionalExpression::getCode(FILE *out, CVariable *dest) {
 
     release(cond);
 
-    getContainer(out, dest, trueExpression);
+    {
+        CVaryingRegion region(varyingBranches);
+        getContainer(out, dest, trueExpression);
+    }
 
     out_printf(out, "%s:\n", elseLabel);
     out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
 
-    getContainer(out, dest, falseExpression);
+    {
+        CVaryingRegion region(varyingBranches);
+        getContainer(out, dest, falseExpression);
+    }
 
     out_printf(out, "%s:\n", endLabel);
     out_printf(out, "%s\n", opcodeEndif);
@@ -2173,13 +2248,17 @@ void CIfThenElse::getCode(FILE *out, CVariable *dest) {
         out_printf(out, "%s\n", endLabel);
     }
 
-    first->getCode(out, nullptr);
+    {
+        CVaryingRegion region(!(cond->type & SLC_UNIFORM));
 
-    if (second != nullptr) {
-        out_printf(out, "%s:\n", elseLabel);
-        out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
+        first->getCode(out, nullptr);
 
-        second->getCode(out, nullptr);
+        if (second != nullptr) {
+            out_printf(out, "%s:\n", elseLabel);
+            out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
+
+            second->getCode(out, nullptr);
+        }
     }
 
     out_printf(out, "%s:\n", endLabel);
@@ -2356,12 +2435,16 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
         out_printf(out, "%s %s\n", opcodeGather, endLabel);
     }
 
-    first->getCode(out, nullptr);
+    {
+        CVaryingRegion region; // each ray's hit runs the body for its own points (language.md section 7)
+        first->getCode(out, nullptr);
+    }
 
     if (second != nullptr) {
         out_printf(out, "%s:\n", elseLabel);
         out_printf(out, "%s\t%s\n", opcodeGatherElse, endLabel);
 
+        CVaryingRegion region;
         second->getCode(out, nullptr);
     }
 
@@ -2434,18 +2517,30 @@ void CForLoop::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, "%s:\n", bodyLabel);
 
+    // a loop whose condition is not uniform runs the condition, the body and the update for the points still active; a loop with a uniform condition
+    // is varying from the first statement of its body when a break or continue under a varying condition leaves it (not in its update)
+    const bool varyingCondition = !(cond->type & SLC_UNIFORM);
+    const bool varyingBody = varyingCondition || leavesLoopUnderVarying(body, 0, false);
+
+    if (varyingCondition)
+        ++rslo->varyingDepth; // lock() evaluates the condition; its braces open here and close in release(), so the region is counted by hand
     lock(condition, cond);
+    if (varyingCondition)
+        --rslo->varyingDepth;
 
     out_printf(out, "%s\t%s\n", opcodeFor, condition);
 
     release(condition);
 
-    if (body != nullptr)
+    if (body != nullptr) {
+        CVaryingRegion region(varyingBody);
         body->getCode(out, nullptr);
+    }
 
     out_printf(out, "%s:\n", contLabel);
 
     if (update != nullptr) {
+        CVaryingRegion region(varyingCondition);
         update->getCode(out, nullptr);
     }
 
@@ -2585,7 +2680,10 @@ void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
 
     if (body != nullptr) {
         ++rslo->illuminanceDepth; // spec 060, FR-021: a traced shadow() inside the body has a light to trace toward
-        body->getCode(out, nullptr);
+        {
+            CVaryingRegion region; // each light's pass is for the points that light reaches
+            body->getCode(out, nullptr);
+        }
         --rslo->illuminanceDepth;
     }
 
@@ -2686,8 +2784,10 @@ void CIlluminateSolar::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, " %s\n", endLabel);
 
-    if (body != nullptr)
+    if (body != nullptr) {
+        CVaryingRegion region; // only the points inside the cone or the light's reach run the body
         body->getCode(out, nullptr);
+    }
 
     out_printf(out, "%s:\n", endLabel);
 
@@ -2734,6 +2834,31 @@ void CFixedExpression::getCode(FILE *out, CVariable *dest) {
     }
 
     out_printf(out, fixed);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CDeclarationMarker
+// Method				:	CDeclarationMarker
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:	The type is the following declarations', so a statement list's type is what it was without the marker
+CDeclarationMarker::CDeclarationMarker(const char *n, CExpression *following) : CExpression(following->type), name(n), line(rslo->lineNo), next(following) {
+}
+
+CDeclarationMarker::~CDeclarationMarker() {
+    delete next;
+}
+
+CVariable *CDeclarationMarker::getVariable() {
+    return next->getVariable();
+}
+
+void CDeclarationMarker::getCode(FILE *out, CVariable *dest) {
+    if (rslo->collectingVariables) {
+        if (rslcapi::IFrontObserver *observer = rslcapi::frontObserverSlot())
+            observer->onArrayDeclaration(name.c_str(), rslo->varyingDepth, line);
+    }
+    next->getCode(out, dest);
 }
 
 ///////////////////////////////////////////////////////////////////////

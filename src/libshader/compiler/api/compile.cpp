@@ -32,12 +32,19 @@
 #include "api/compileLock.h"
 #include "api/detect.h"
 #include "api/diagnostics.h"
+#include "api/frontObserver.h"
 #include "api/internal.h"
 #include "api/memoryStreams.h"
 #include "common/diagnostics.h"
 #include "ir.h"
 #include "preproc/ppreport.h"
 #include "rslo.h"
+
+// The front-end observer's slot (api/frontObserver.h): one definition, null in production
+rslcapi::IFrontObserver *&rslcapi::frontObserverSlot() {
+    static thread_local rslcapi::IFrontObserver *slot = nullptr;
+    return slot;
+}
 
 namespace {
 
@@ -219,6 +226,7 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
         std::string compiledName;
         bool dumpIR = false;
         int compileErrors = 0, compileWarnings = 0, shaderTypeSlc = 0, finalLine = 0;
+        static_assert((int)OR_RSLC_LANGUAGE_RSL1 == SLC_LEVEL_RSL1 && (int)OR_RSLC_LANGUAGE_RSL2 == SLC_LEVEL_RSL2, "the context's levels are the API's");
         OrRslcLanguage level = OR_RSLC_LANGUAGE_RSL1;
         rslcapi::SShaderFacts facts;
         std::string finalSource;
@@ -286,12 +294,12 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
             // the language level (R16): detection on the preprocessed text; a forced RSL 1 skips it, a forced RSL 2 needs none
             rslcapi::SRsl2Construct construct;
             bool constructFound = false;
-            if (options.language == OR_RSLC_LANGUAGE_RSL2)
-                level = OR_RSLC_LANGUAGE_RSL2;
-            else if (options.language == OR_RSLC_LANGUAGE_AUTO && rslcapi::detectRsl2(scope.preprocessed.data(), scope.preprocessed.size(), sourceLogical, construct)) {
-                level = OR_RSLC_LANGUAGE_RSL2;
+            OrRslcLanguage detected = OR_RSLC_LANGUAGE_RSL1;
+            if (options.language == OR_RSLC_LANGUAGE_AUTO && rslcapi::detectRsl2(scope.preprocessed.data(), scope.preprocessed.size(), sourceLogical, construct)) {
+                detected = OR_RSLC_LANGUAGE_RSL2;
                 constructFound = true;
             }
+            level = rslcapi::selectLevel(options.language, detected);
             result->language = level;
             if (levelOut != nullptr)
                 *levelOut = level;
@@ -326,6 +334,7 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
             // parse and build the IR
             contextHolder.reset(new CScriptContext((options.flags & OR_RSLC_FLAG_RESOLUTION_INFO) != 0 ? 0 : COMPILER_SUPPRESS_DEFINITIONS));
             CScriptContext &ctx = *contextHolder;
+            rslcapi::applyLevel(ctx, level);
             ctx.factsOut = &facts;
             ctx.diagSink = &collector;
             ctx.dumpIR = (options.flags & OR_RSLC_FLAG_DUMP_IR) != 0;
@@ -345,7 +354,10 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
             ctx.dsoPath = scope.dsoPath;
 
             rslcapi::CMemoryWriter rsloText;
+            rslcapi::IFrontObserver *const observer = rslcapi::frontObserverSlot(); // null in production: a test seam (api/frontObserver.h)
             try {
+                if (observer != nullptr)
+                    observer->onContextReady(ctx);
                 FILE *rsloStream = format == OR_RSLC_FORMAT_RSLO ? rsloText.open() : nullptr;
                 if (format == OR_RSLC_FORMAT_RSLO && rsloStream == nullptr)
                     throw std::bad_alloc();
@@ -360,6 +372,8 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
                     throw std::bad_alloc();
                 objectBytes.assign(rsloText.data(), rsloText.size());
             }
+            if (observer != nullptr)
+                observer->onCompiled(ctx);
             compileErrors = ctx.compileError;
             compileWarnings = ctx.compileWarning;
             shaderTypeSlc = ctx.shaderType;

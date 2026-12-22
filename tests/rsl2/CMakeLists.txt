@@ -123,3 +123,19 @@ foreach(_hider ${_rsl2_hiders})
         rsl2_probe(Rsl2_Repair_WideArray_Control-${_hider}-${_fmt} repair_wide_array_control wide_array_control ${_hider} ${_fmt} LABELS rsl2_repair)
     endforeach()
 endforeach()
+
+# Phase 2 (tasks.md T029 to T038): the front-end foundations, white-box. One program, one ctest entry per mode, linked against the internal archive
+# of the compiler (the tests reach CScriptContext and a thread_local observer the pipeline calls).
+#   Rsl2_Front_Level, Rsl2_Front_StructRegistry, Rsl2_Front_Leaves, Rsl2_Front_Regions, Rsl2_Front_InterimRefusal, Rsl2_Front_NoSharedState
+add_executable(test_rsl2_front_end test_front_end.cpp)
+target_compile_features(test_rsl2_front_end PRIVATE cxx_std_20)
+target_include_directories(test_rsl2_front_end PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
+    ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_rsl2_front_end PRIVATE libRSLCompile_internal openrendercommon)
+foreach(_m level:Level registry:StructRegistry leaves:Leaves regions:Regions refusal:InterimRefusal nosharedstate:NoSharedState)
+    string(REPLACE ":" ";" _p "${_m}")
+    list(GET _p 0 _mode)
+    list(GET _p 1 _name)
+    add_test(NAME Rsl2_Front_${_name} COMMAND test_rsl2_front_end ${_mode})
+    set_tests_properties(Rsl2_Front_${_name} PROPERTIES TIMEOUT 60 LABELS "rsl2;rsl2_front")
+endforeach()

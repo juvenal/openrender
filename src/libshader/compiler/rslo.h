@@ -81,6 +81,8 @@ class CVariable;          // CVariable class
 class CParameter;         // CParameter class
 class CFunction;          // CFunction class
 class CFunctionPrototype; // A function prototype
+class CStructType;        // A struct type of RSL 2.0 (spec 044): below
+class CStructRegistry;    // The struct types in scope (structs.h)
 class CScriptContext;     // The main shader context. Holds everything
 
 namespace rslcapi {
@@ -108,6 +110,8 @@ constexpr int SLC_VECTOR = 1 << 1; // A vector of 3 floats
 constexpr int SLC_STRING = 1 << 2; // String
 constexpr int SLC_MATRIX = 1 << 3; // Matrix
 constexpr int SLC_NONE = 1 << 4;   // No type
+constexpr int SLC_STRUCT = 1 << 5; // Marker (spec 044): the entry is a struct variable; its type is CVariable::structType. Outside both type masks, so no
+                                   // test of a basic type changes. (The script types below are another family of masks: SLC_IMAGER is also bit 5 there.)
 
 constexpr int SLC_RDONLY = 1 << 6; // Read only variable
 
@@ -133,6 +137,10 @@ constexpr int SLC_PARAMETER = 1 << 19; // Variable is parameter
 // Some masks that can be used to isolate specific postions of the type integer
 constexpr int SLC_TYPE_MASK = SLC_FLOAT | SLC_VECTOR | SLC_STRING | SLC_MATRIX | SLC_NONE;
 constexpr int SLC_SUB_TYPE_MASK = SLC_VNORMAL | SLC_VVECTOR | SLC_VPOINT | SLC_VCOLOR;
+
+// The language level a compile runs at (spec 044): the values of OrRslcLanguage RSL1 and RSL2 (api/compile.cpp asserts it)
+constexpr int SLC_LEVEL_RSL1 = 1;
+constexpr int SLC_LEVEL_RSL2 = 2;
 
 // Script types
 constexpr int SLC_SURFACE = 1 << 0;        // The script is a RenderMan surface shader
@@ -201,6 +209,55 @@ class CVariable : public CSymbol {
         int type;     // Type of the variable
         int numItems; // The number of items in the variable if its an array
         char *cName;  // The unique code name of the variable
+
+        // Spec 044. The struct type of a variable marked SLC_STRUCT, null for every basic type
+        const CStructType *structType = nullptr;
+        // The base of the code name when it is not the symbol's (the leaf of a struct variable: its symbol is the source spelling `s->a`, which is not a
+        // name the object can hold); CScriptContext::addVariable makes it unique. Null for every other variable
+        char *codeBase = nullptr;
+};
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CStructType
+// Description			:	A struct type of RSL 2.0 (spec 044, data-model.md)
+// Comments				:	The types live in the CStructRegistry of the context (structs.h), which also computes `leaves` when the closing brace is read.
+//							A type with an error is registered as broken, so that later uses give no second error.
+
+// The constant default of a member: floats (a vector is three, a matrix sixteen), or strings. Empty is "no default given"
+struct SMemberDefault {
+        std::vector<float> numbers;
+        std::vector<std::string> strings;
+        bool operator==(const SMemberDefault &o) const { return numbers == o.numbers && strings == o.strings; }
+};
+
+// One member of a struct type, as declared
+struct SMemberDecl {
+        std::string name;
+        int type = 0;                           // the basic type mask with the storage: SLC_UNIFORM (the default) or SLC_VARYING; 0 for a member of a struct type
+        const CStructType *structType = nullptr; // the member's struct type, null for a basic type
+        int arrayLength = 0;                    // 0: not an array
+        SMemberDefault defaults;                // none for a member of a struct type
+        CSourceLocation where;                  // not part of the identity of the type
+};
+
+// One basic-type member, reached through the members of nested structs and arrays: the unit the lowering gives one variable
+struct SLeaf {
+        std::string path; // `in->k`
+        int type = 0;     // the member's own mask and storage
+        bool array = false;
+        int count = 1;    // the product of the array lengths on the way, the member's own included
+        std::vector<float> numbers;      // the default of every item, element-major (the member's defaults repeat for each element)
+        std::vector<std::string> strings;
+};
+
+class CStructType {
+    public:
+        std::string name;
+        CSourceLocation where; // the definition's place
+        int scope = 0;         // the depth of the scope it is registered in
+        std::vector<SMemberDecl> members;
+        std::vector<SLeaf> leaves;
+        bool broken = false;   // a definition with an error
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -365,6 +422,7 @@ class CScriptContext {
         [[nodiscard]] CFunction *newFunction(const char *);             // Create a function to the topmost function
         void newLabel(char *);                                          // Create a unique label
         void addVariable(CVariable *);                                  // Create a unique name for the variable
+        void addVariable(CVariable *, const char *base);                // ... from a base other than its symbol (a leaf's generated name)
 
         CFunction *popFunction(); // Pop the topmost function in the function stack
 
@@ -433,6 +491,14 @@ class CScriptContext {
         // The number of illuminance bodies the code being generated is inside (spec 060, FR-021): incremented by CIlluminationLoop::getCode around its body. Functions are
         // inlined at their call sites, so the depth follows calls: a function called only inside illuminance is always at depth 1 or more
         int illuminanceDepth = 0;
+
+        // Spec 044. All per compile: the context is made anew for each one, so a compile that fails half way leaves nothing for the next (FR-027)
+        int languageLevel = SLC_LEVEL_RSL1; // set by the pipeline before the parse (api/detect.cpp applyLevel)
+        bool layer1Used = false;            // set by the first layer-1 construct the parser accepts; never cleared; selects the stamp and checked accesses
+        std::unique_ptr<CStructRegistry> structTypes; // the struct types in scope (a stack of scopes, structs.h); made by construct()
+        // The number of varying regions the code being generated is inside (language.md section 7): the branches of an `if` or `?:` and the body of a loop
+        // whose condition is not uniform, a loop with a varying break, illuminance, illuminate, solar, gather and its else. It follows inlined calls
+        int varyingDepth = 0;
         int lineNo;          // The current line no
         int statementLineNo; // The line number we started parsing
         char *sourceFile;    // The current source file

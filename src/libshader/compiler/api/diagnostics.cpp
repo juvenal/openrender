@@ -155,6 +155,18 @@ namespace rslcapi {
         return r;
     }
 
+    void reportInterimRefusal(IDiagSink &sink, const std::string &construct, const std::string &file, uint32_t line) {
+        SDiagRecord r;
+        r.severity = OR_RSLC_SEVERITY_ERROR;
+        r.category = OR_RSLC_CATEGORY_LANGUAGE;
+        r.stream = OR_RSLC_STREAM_STDERR;
+        r.sourceName = file;
+        r.line = line;
+        r.message = "not supported by this library version yet: " + construct + " (planned for spec 044)";
+        r.text = file + "(" + std::to_string(line) + ") Error: " + r.message;
+        sink.report(r);
+    }
+
 } // namespace rslcapi
 
 extern "C" void rslcLegacyReport(int kind, const char *text) {

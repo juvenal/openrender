@@ -45,6 +45,7 @@
 #include "rslo.h"
 #include "rsloEmitter.h"
 #include "shadeop/shadeopModule.h"
+#include "structs.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	symbol
@@ -105,6 +106,8 @@ CVariable::CVariable(const char *name, int varType, int multiplicity) : CSymbol(
 CVariable::~CVariable() {
     if (cName != nullptr)
         free(cName);
+    if (codeBase != nullptr)
+        free(codeBase);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -783,6 +786,7 @@ void CScriptContext::construct(int s) {
     // Create a dummy "root" function that will contain
     // all the global variables defined
     rootFunction = new CFunction("root", nullptr);
+    structTypes = std::make_unique<CStructRegistry>(); // spec 044: the struct types of this compile alone (FR-027)
 
     variables = new CList<CVariable *>;          // Pointers to all defined variables (except function parameters)
     temporaryRegisters = new CList<CVariable *>; // Temporary variables used
@@ -1210,6 +1214,8 @@ CScriptContext::~CScriptContext() {
 void CScriptContext::destroyMembers() {
     char *str;
 
+    structTypes.reset(); // spec 044: nothing of a compile outlives it
+
     delete rootFunction;
     rootFunction = nullptr;
 
@@ -1466,6 +1472,12 @@ CFunction *CScriptContext::newFunction(const char *name) {
 // Return Value			:
 // Comments				:
 void CScriptContext::addVariable(CVariable *cVariable) {
+    addVariable(cVariable, cVariable->codeBase != nullptr ? cVariable->codeBase : cVariable->symbolName);
+}
+
+// The base of the unique code name is `base`: the symbol's own name for every variable the grammar declares, and the generated name of a struct
+// variable's leaf (whose symbol is the source spelling `s->a`, not a name the object can hold)
+void CScriptContext::addVariable(CVariable *cVariable, const char *base) {
     CVariable *tVar;
     char tmp[512];
     int count = 0;
@@ -1478,7 +1490,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
         if (cVariable->cName != nullptr)
             return;
 
-        snprintf(tmp, sizeof(tmp), "%s", cVariable->symbolName);
+        snprintf(tmp, sizeof(tmp), "%s", base);
 
         while (collusion == TRUE) {
             collusion = FALSE;
@@ -1487,7 +1499,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
                 if (tVar->cName != nullptr) {
                     if (strcmp(tmp, tVar->cName) == 0) {
                         count++;
-                        snprintf(tmp, sizeof(tmp), "%s_%d", cVariable->symbolName, count);
+                        snprintf(tmp, sizeof(tmp), "%s_%d", base, count);
                         collusion = TRUE;
                         break;
                     }
@@ -1495,7 +1507,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
                 else {
                     if (strcmp(tmp, tVar->symbolName) == 0) {
                         count++;
-                        snprintf(tmp, sizeof(tmp), "%s_%d", cVariable->symbolName, count);
+                        snprintf(tmp, sizeof(tmp), "%s_%d", base, count);
                         collusion = TRUE;
                         break;
                     }

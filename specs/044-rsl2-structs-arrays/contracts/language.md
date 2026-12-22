@@ -155,10 +155,10 @@ the builtins that take arrays today.
 
 ## 7. Varying regions
 
-A region is varying when some points may run it and others not: the branches of an `if` or `?:` and the body of a `for` or `while` whose
-condition is not uniform by declaration; a loop with a uniform condition whose body holds a `break` or `continue` under a varying condition,
+A region is varying when some points may run it and others not: the branches of an `if` or `?:` and the body of a `for` or `while`, each
+when its condition is not uniform by declaration (a uniform condition is the same for every point); a loop with a uniform condition whose body holds a `break` or `continue` under a varying condition,
 from its first statement to its end; the bodies of
-`illuminance`, `illuminate`, `solar` and `gather`; and everything a function called from such a region does. The length of an array declared
+`illuminance`, `illuminate`, `solar` and `gather` and its `else` block (the `else` block runs only for the points whose samples missed, so some points run it and others not); and everything a function called from such a region does. The length of an array declared
 outside a varying region may not change inside it. An array declared inside the region may: only the points that run the region can see it (M3).
 The test compares the depth of varying regions at the declaration with the depth at the call. A formal array has the declaration depth of the
 array passed to it, through any chain of calls, and an `extern` array that of the variable it names. An array declared inside a called function counts as declared at the place of the call (maintainer, 2026-12-21): its declaration depth is the depth of varying regions at the call, plus the regions inside the function body that enclose the declaration; the regions the function body enters after the declaration count as usual.  A whole-array assignment to a resizable

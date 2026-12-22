@@ -17,6 +17,8 @@
 
 #include "api/detect.h"
 
+#include "rslo.h"
+
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -195,6 +197,14 @@ namespace rslcapi {
                 return found(k, "a resizable array");
         }
         return false;
+    }
+
+    OrRslcLanguage selectLevel(OrRslcLanguage requested, OrRslcLanguage detected) {
+        return requested == OR_RSLC_LANGUAGE_AUTO ? detected : requested;
+    }
+
+    void applyLevel(CScriptContext &ctx, OrRslcLanguage level) {
+        ctx.languageLevel = level == OR_RSLC_LANGUAGE_RSL2 ? SLC_LEVEL_RSL2 : SLC_LEVEL_RSL1;
     }
 
 } // namespace rslcapi

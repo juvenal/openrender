@@ -907,7 +907,8 @@ rsloVariableIdentifierList:
 		}
 		rsloVariableIdentifierTail
 		{
-			$$	=	$6;
+			// spec 044: a marker that emits nothing; the front-end observer sees the declaration through it
+			$$	=	new CDeclarationMarker($1,$6);
 		}
 	|
 		SL_IDENTIFIER_VALUE
@@ -1131,6 +1132,8 @@ rsloBreakStatement:
 
 			if (bc <= 0) rslo->error("Bad break count: %s\n",$2);
 
+			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
+
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
 				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
 				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
@@ -1145,7 +1148,7 @@ rsloBreakStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t%s\n",opcodeBreak,$2);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,true,writtenCount);
 		}
 	|
 		SL_BREAK SL_SEMI_COLON
@@ -1170,7 +1173,7 @@ rsloBreakStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t1\n",opcodeBreak);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,true,1);
 		}
 		;
 
@@ -1187,6 +1190,8 @@ rsloContinueStatement:
 
 			if (bc <= 0) rslo->error("Bad continue count: %s\n",$2);
 
+			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
+
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
 				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
 				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
@@ -1201,7 +1206,7 @@ rsloContinueStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t%s\n",opcodeContinue,$2);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,false,writtenCount);
 		}
 	|
 		SL_CONTINUE SL_SEMI_COLON
@@ -1224,7 +1229,7 @@ rsloContinueStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t1\n",opcodeContinue);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,false,1);
 		}
 		;
 
