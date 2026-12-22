@@ -144,7 +144,7 @@ An error of `--events` itself is an event only when an earlier `--events` opened
 | 3D textures | `brickmapPeakMem` (bytes), `numBrickmapLookups`, `numBrickmapCacheHits`, `numBrickmapCachePageins`, `numBrickmapCachePageouts` |
 | Tessellation | `tesselationPeakMemory`, `tesselationMemory` (bytes), `tesselationCacheHits`, `tesselationCacheMisses`, `tesselationOverhead` (**frame**, bytes) |
 
-Ratios, each absent when its divisor is 0: `gridCullingPercent`, `verticesPerGrid`, `overdraw`, `uSplitPercent`, `vSplitPercent`, `uvSplitPercent`, `surfaceCellPercent`, `visitedCellPercent`, `bytesPerTextureMiss`, `averageSampling`, `averageShading`. They are computed from the values of the same event and have their scope.
+Ratios, each absent from the JSON whenever its divisor is 0 (the JSON never carries `inf` or `NaN` for a ratio; the text report keeps printing what it prints, `inf` included): `gridCullingPercent`, `verticesPerGrid`, `overdraw`, `uSplitPercent`, `vSplitPercent`, `uvSplitPercent`, `surfaceCellPercent`, `visitedCellPercent`, `bytesPerTextureMiss`, `averageSampling`, `averageShading`. They are computed from the values of the same event and have their scope.
 
 ### `frame_end`
 

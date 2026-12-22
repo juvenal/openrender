@@ -91,11 +91,15 @@ The record is made at one thread. Phase 1 records twice; another number that dif
 
 The atomic bucket counter is not an exception: it has no visible effect, and the `-p` text of `MachineInterface_InertText` shows that.
 
+## Tests split by phase (tasks stage, 2026-12-22)
+
+A check that needs code from a later phase is a new test of its own, kept off until that code lands, and not an assertion added to an earlier test: `MachineInterface_UsageErrors_events` (the `--events` cases of FR-019, phase 7; the `--capabilities` and `--json` cases stay in `MachineInterface_UsageErrors`, phase 4), `MachineInterface_CancelFrame_<hider>_Data` (no data file after a cancelled frame, phase 6), `MachineInterface_CancelFrame_<hider>_Stream`, `MachineInterface_CancelParse_Stream`, `MachineInterface_CancelAfterLast_Stream`, `MachineInterface_CancelAfterError_Stream`, `MachineInterface_CancelStartup_Stream`, `MachineInterface_CancelTwice_Stream`, `MachineInterface_Destinations_Stream` and `MachineInterface_Interleave_Render` (the stream parts, phase 8). Each has the requirements and the mutations of the test it was cut from.
+
 ## Changed tests
 
 | Test | Change |
 |---|---|
-| `Common_StateOwnership` | `owned-symbols.txt` gains the cancel flag and the JSON writer |
+| `Common_StateOwnership` | `owned-symbols.txt` gains the cancel flag's symbols (the JSON writer keeps no state and adds none) |
 
 `Sloinfo_Output137`, `Sloinfo_MetadataApiOnly`, `Version_Banner`, `RibParse_*` and the whole `architecture` label run unchanged.
 

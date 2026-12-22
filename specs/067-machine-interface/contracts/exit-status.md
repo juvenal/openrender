@@ -34,7 +34,7 @@ A destination that is well formed but cannot be opened is not in this list: the 
 
 ## `--help`
 
-Two option lines are added after `-x`, before `-h`, and the table after the options. No existing line changes.
+All insertions are in `printUsage()` of `src/orender/orender.cpp`. The two option lines are new `printf`s after the `-x <level>` printf and before the `-h` printf, `--events` first and `--capabilities` second (phase 3 adds `--capabilities`; phase 7 adds `--events` before it). The table is a new block of `printf`s after the `-h` printf (which ends the options with a blank line) and before the `Environment variables:` printf. No existing line changes.
 
 ```text
     --events <dest> Write JSON events to <dest>: - (stderr), fd:<n> or a file
@@ -43,7 +43,7 @@ Two option lines are added after `-x`, before `-h`, and the table after the opti
 
 ## Cancellation
 
-1. Handlers for `SIGINT` and `SIGTERM` are installed for a render only, with or without `--events`, when the options have been read and before start-up begins **(D3)**. A run that renders nothing (`--capabilities`, `-h`, `-v`, `-k`) and `sloinfo` keep the default behaviour of a signal. An inherited "ignored" disposition is kept **(M2)**. `SIGHUP` and `SIGINFO` keep their statistics handler.
+1. Handlers for `SIGINT` and `SIGTERM` are installed for a render only, with or without `--events`, when the options have been read and before start-up begins **(D3)**. A run that renders nothing (`--capabilities`, `-h`, `-v`, `-k`) and `sloinfo` keep the default behaviour of a signal. An inherited "ignored" disposition is kept **(M2)**. `SIGHUP` and `SIGINFO` keep their statistics handler. **Where in `main()` (tasks stage, 2026-12-22)**: the handlers are installed after the `-r` daemon branch (`port != 0`, which exits) and the stdin check, only when the run is neither a `-c` child (`clientport == 0`: that branch comes after `runLocalServers` in the code, so the guard is needed) nor a `-k` run, and before the `localChildren != 0` block that calls `runLocalServers` and before `RiBegin`.
 2. The first signal only records its number. During start-up (starting subprocesses, connecting to render servers, reading `.orenderrc`) nothing else happens until start-up ends; then the run stops before the first frame **(D3)**. After start-up the render stops: buckets or photon bundles in progress finish, no new one starts; the parser stops at the next statement; a frame about to render does not start.
 3. The frame in progress is closed: every started display is finished, so a partial image stays on disk. Its data files are not written, and an unfinished deep shadow map is deleted **(M1)**. Files of earlier frames stay.
 4. `frame_end` has the status `cancelled`. A frame whose work was already done when the signal came is `complete`.

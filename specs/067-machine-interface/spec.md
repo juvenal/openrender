@@ -94,6 +94,19 @@ The maintainer accepted the recommendation for each of the fifteen decisions the
 - D14: `sloinfo.schema.json` requires `name`, `parameters` and the other "present when found" fields of a `found` object, through `oneOf`.
 - D15: this spec raises the version marker by one from the value master has at that time, in its last phase, because the Blender add-on depends on the interface.
 
+### Session 2026-12-22, analyze stage (maintainer answers; they change no requirement)
+
+The maintainer accepted all the recommendations of the analyze stage:
+
+- A check that needs code from a later phase is its own new test, kept off until that code lands (`MachineInterface_UsageErrors_events`, `MachineInterface_CancelFrame_<hider>_Data`, the `_Stream` tests, `MachineInterface_Interleave_Render`), not an assertion added to an earlier test.
+- The JSON writer keeps no state, so `owned-symbols.txt` gains only the cancel flag's symbols; the exact change is shown first.
+- `orender_core` (the internal library every `orender` source but `orender.cpp` goes into) is in the plan, with an architecture discovery check at the gate of the phase that creates it.
+- The CLAUDE.md count change at the end of converge is a second approval point.
+- The JSON leaves out a `stats` ratio whenever its divisor is zero; the text report keeps printing `inf`.
+- `MachineInterface_InertText` is green on arrival and is not kept off.
+- The cancel handlers are installed in `main()` after the `-r` daemon branch and the stdin check, only for a run that is neither a `-c` child nor a `-k` run, and before `runLocalServers` and `RiBegin`.
+- The exact `--help` insertion points are in `printUsage()` (contracts/exit-status.md).
+
 ### Session 2026-12-21, tasks stage (maintainer answers; they change no requirement)
 
 The maintainer accepted all eleven recommendations of the tasks stage:
@@ -258,7 +271,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 - **FR-007**: Per frame, `progress` fractions never decrease. The last one is 1 for a frame that has buckets and completes; a cancelled frame, or one whose displays all failed, may end lower (D5). The counter behind them is thread-safe (the current `commit` counter is not). The rate is at most 10 `progress` events per second for the whole process, not for each frame, and the final event of a frame (fraction 1) is always sent (Q3, D6). A frame with no buckets has no `progress` event (Q8).
 - **FR-008**: A `diagnostic` carries the `RIE_*` code number and name, the severity number and name, the message, the frame when one is open, and the RIB file and line when a RIB is being read (Q7, research R3). The message text is never parsed to find them. The numbers are the ones the error handler receives, and the event never defines a classification of its own. Command-line errors are the one case no error handler sees: this spec assigns each of them a `RIE_*` code and a severity from the same list, in the table of `contracts/events.md` (D7).
 - **FR-009**: The events writer is installed beside the existing diagnostic path, never in place of it. `ErrorHandler "ignore"`, `"print"` and `"abort"`, `RiLastError` and the text on stderr behave as before. `-q` does not silence the events (Q4).
-- **FR-010**: `stats` carries, as one object, the quantities the end-of-frame text report prints, with the same values. It does not depend on `-p`, the statistics level or `-t`: with events on, they are sent whatever those options say (Q5). Every frame that has a `frame_end` has exactly one `stats`, whatever its status. The names of the quantities, and whether each one belongs to the frame or to the session, are part of the contract. The schema requires every quantity that is always present, so a renamed one fails it. A ratio is absent when its divisor is 0 and stays optional in the schema: a renamed ratio fails `MachineInterface_Stats` (O5).
+- **FR-010**: `stats` carries, as one object, the quantities the end-of-frame text report prints, with the same values. It does not depend on `-p`, the statistics level or `-t`: with events on, they are sent whatever those options say (Q5). Every frame that has a `frame_end` has exactly one `stats`, whatever its status. The names of the quantities, and whether each one belongs to the frame or to the session, are part of the contract. The schema requires every quantity that is always present, so a renamed one fails it. A ratio is absent from the JSON whenever its divisor is 0 (never `inf` or `NaN`; the text report keeps printing what it prints, `inf` included) and stays optional in the schema: a renamed ratio fails `MachineInterface_Stats` (O5).
 - **FR-011**: A frame's `frame_end` is written after every started display has finished and carries its display outputs as FR-005 states, `framebuffer` left out (M5). The order for a frame is `frame_begin`, `progress`..., `stats`, `frame_end`; a `diagnostic` may come anywhere between `frame_begin` and `frame_end`, after `stats` too (D8). The session ends with exactly one `session_end`, written even when the exit is a severe error.
 - **FR-012**: A failure to write events (a well-formed destination that cannot be opened, a closed pipe, a full disk) never stops or changes a render, never raises `SIGPIPE` in `orender`, and is reported once on stderr. The exit status does not depend on it, and the render is not failed (Q9).
 

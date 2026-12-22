@@ -105,7 +105,7 @@ One list: name, number, meaning ([contracts/exit-status.md](contracts/exit-statu
 
 ### Signal handlers (`src/orender/cancelSignals.h`)
 
-`installCancelHandlers()` is called for a render only, after the options are read and before start-up, and keeps an inherited "ignored" (M2, D3). `armCancelChecks()` is called when `RiBegin` has returned: from then on the parser and the dispatchers act on the flag, a request made during start-up included. The first signal calls `requestCancel`, a later one `_exit(128 + n)`.
+`installCancelHandlers()` is called for a render only, after the options are read and before start-up, and keeps an inherited "ignored" (M2, D3). `armCancelChecks()` is called when `RiBegin` has returned: from then on the parser and the dispatchers act on the flag, a request made during start-up included. The first signal calls `requestCancel`, a later one `_exit(128 + n)`. **Where in `main()` (tasks stage, 2026-12-22)**: the handlers are installed after the `-r` daemon branch (`port != 0`, which exits) and the stdin check, only when the run is neither a `-c` child (`clientport == 0`: that branch comes after `runLocalServers` in the code, so the guard is needed) nor a `-k` run, and before the `localChildren != 0` block that calls `runLocalServers` and before `RiBegin`.
 
 ### Standard output during the capability query
 

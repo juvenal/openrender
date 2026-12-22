@@ -100,6 +100,7 @@ src/orender/exitStatus.h             the one exit-status table
 src/orender/eventStream.{h,cpp}      the event writer, implements both hooks
 src/orender/cancelSignals.{h,cpp}    the SIGINT and SIGTERM handlers
 src/orender/capabilityReport.{h,cpp} text and JSON printers of SCapabilities
+src/orender/CMakeLists.txt           the internal library `orender_core` (every `orender` source but orender.cpp; not installed)
 src/sloinfo/sloinfoJson.{h,cpp}      ShaderMetadata as JSON
 DEVNOTES_DETAILS/MACHINE_INTERFACE.md
 DEVNOTES_DETAILS/machine-interface/{events,capabilities,sloinfo}.schema.json
@@ -110,7 +111,7 @@ Edited files:
 
 | File | Change |
 |---|---|
-| `src/orender/orender.cpp`, `src/orender/CMakeLists.txt` | options, hook installation, exit status, child process ids, `--help` |
+| `src/orender/orender.cpp`, `src/orender/CMakeLists.txt` | options, hook installation, exit status, child process ids, `--help`; the new internal static library `orender_core` (created in phase 3 with `capabilityReport`, then `cancelSignals` and `eventStream`) so tests can link the real classes; `orender` links `orender_core`, which links `ribRender` and `openrendercommon` only |
 | `src/ri/render/rendererContext.cpp` | `RiError` calls the diagnostic observer |
 | `src/ri/parse/error.cpp`, `riDiagnostics.h` | the observer slot, names of codes and severities |
 | `src/ri/parse/rib.y`, `rib.l`, `ri.cpp` | stop at a statement when cancelled; an interrupted read is an end of file; `riEndOpenBlocks()` |
@@ -123,7 +124,7 @@ Edited files:
 | `src/sloinfo/sloinfo.cpp` | `--json` |
 | `man/orender.1`, `man/sloinfo.1`, `DEVNOTES_DETAILS/RIB_GUIDE.md`, `NEWS.md`, `ChangeLog.md`, `DEVNOTES.md` (a status row), `CLAUDE.md` | documents (`man/rsloinfo.1` is not edited here); `man/orender.1`'s EXIT STATUS section gains rows, and `man/sloinfo.1` loses the listing and the options the program does not have (O3) |
 | `CMakeLists.txt` (root) | the version marker, raised by one from master's value when the task runs (D15) |
-| `tests/CMakeLists.txt`, `tests/unit/common/{CMakeLists.txt,owned-symbols.txt}` | the new directory; new process-wide symbols |
+| `tests/CMakeLists.txt`, `tests/unit/common/{CMakeLists.txt,owned-symbols.txt}` | the new directory; the cancel flag's process-wide symbols (the JSON writer keeps no state); the architecture label gets a discovery check of `orender_core` at the phase 3 gate, where the library first exists (tasks T054) |
 
 **Structure Decision**: the printers and the stream live in `orender` (a Consumer), the facts in the library that owns them, the JSON text and the flag in Infra. `orender` links only `ribRender` and `openrendercommon` today (`src/orender/CMakeLists.txt`) and keeps doing so.
 
