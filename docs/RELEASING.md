@@ -83,9 +83,9 @@ packaging and the test lists all come from the line itself.
 
    It refuses if any of the dry run's checks fails, or if the dry run is not a successful dry run of the same
    commit. If the line moved after the dry run, the commit is no longer its tip: start a new dry run. Otherwise it
-   creates the tag `vX.Y.Z` on the commit (a version tag is made only by this run, never by hand) and publishes the dry run's packages, `SHA256SUMS` and the list of skipped
-   tests. A version is marked as the latest release only when it is the highest one, so publishing an older line
-   later doesn't take that place.
+   creates the tag `vX.Y.Z` on the commit (a version tag is made only by this run, never by hand) and publishes the
+   dry run's packages, `SHA256SUMS` and the list of skipped tests. A version is marked as the latest release only
+   when it is the highest one, so publishing an older line later doesn't take that place.
 
 The packages are the nightly's: the self-contained Linux archives (x86_64, arm64), the `.deb` packages for both
 architectures, the desktop archives and `.deb` packages, and the macOS arm64 installer and archive.
