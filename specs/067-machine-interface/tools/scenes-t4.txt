@@ -1,0 +1,77 @@
+# The oracle's -t:4 case, copied from spec 063's list (its gen_scenes.py is not copied): one scene per hider and effect (each line says what it exercises),
+# then every photon scene and every GI scene of the oracle's set. The scenes that only spec 063 owns are removed.
+examples/rib/tests/camera-dof-reyes.rib  # reyes: depth of field
+tests/shadow/scenes/four_maxdepth_surface_reyes_rslo.rib  # reyes: Option trace maxdepth 0 (maxRayDepth; a spec 060 scene added by path)
+tests/shadow/scenes/four_maxdepth_surface_raytrace_rslo.rib  # raytrace: Option trace maxdepth 0 (maxRayDepth; a spec 060 scene added by path)
+examples/rib/tests/camera-dof-raytrace.rib  # raytrace: depth of field
+examples/rib/tests/camera-motion-small-reyes.rib  # reyes: camera motion
+examples/rib/tests/camera-motion-small-raytrace.rib  # raytrace: camera motion
+examples/rib/tests/camera-motion-small+dof-reyes.rib  # reyes: camera motion with depth of field
+examples/rib/tests/camera-motion-small+dof-raytrace.rib  # raytrace: camera motion with depth of field
+examples/rib/tests/camera-motion-huge-reyes.rib  # reyes: a 90 degree camera rotation (the timing gate's scene too)
+examples/rib/tests/teapot-motion-reyes.rib  # reyes: object motion (17 time strata)
+examples/rib/tests/teapot-motion-raytrace.rib  # raytrace: object motion
+examples/rib/tests/csg-hero-partial-stats-reyes.rib  # reyes: CropWindow
+examples/rib/tests/cell-crop-window-raytrace.rib  # raytrace: CropWindow on the cells
+examples/rib/tests/bunny-reyes.rib  # reyes: Option limits bucketsize
+examples/rib/tests/ties-coincident-zbuffer.rib  # zbuffer: Option limits bucketsize
+examples/rib/tests/depthfilter-determinism-mid-reyes.rib  # reyes: depthfilter mid, zthreshold
+examples/rib/tests/depth-analytic-mid-raytrace.rib  # raytrace: depthfilter mid
+examples/rib/tests/color-determinism-transparent-reyes.rib  # reyes: depthfilter with transparency (the generated switch)
+examples/rib/tests/aov-p-space-moving-reyes.rib  # reyes: AOVs on a moving grid
+examples/rib/tests/aov-p-space-persp-raytrace.rib  # raytrace: AOVs
+examples/rib/tests/csg-hero-translucent-reyes.rib  # reyes: translucent geometry
+examples/rib/tests/csg-hero-translucent-raytrace.rib  # raytrace: translucent geometry
+examples/rib/tests/csg-coincident-union-zbuffer.rib  # zbuffer: CSG
+examples/rib/tests/cell-rate-4-zbuffer-ps8.rib  # zbuffer: ShadingRate 4, PixelSamples 8
+examples/rib/tests/arealight-softimage-quad-zbuffer.rib  # zbuffer: a bound area light
+examples/rib/tests/cell-gi-reyes.rib  # reyes: GI on the cells
+examples/rib/tests/cell-gi-raytrace.rib  # raytrace: GI on the cells
+examples/rib/tests/cell-set-procedural-reyes.rib  # reyes: a procedural
+examples/rib/tests/cell-set-procedural-raytrace.rib  # raytrace: a procedural
+examples/rib/tests/cell-emittermotion-moving-reyes.rib  # reyes: an emitter in motion
+examples/rib/tests/cell-emittermotion-moving-raytrace.rib  # raytrace: an emitter in motion
+tests/direct/scenes/dr-identity-reyes.rib  # reyes: Integrator direct
+tests/direct/scenes/dr-identity-zbuffer.rib  # zbuffer: Integrator direct
+tests/direct/scenes/dr-identity-raytrace.rib  # raytrace: Integrator direct
+tests/unit/texture_tile/deep-shadow-fixture.rib  # reyes: the stock deep-shadow fixture (it sets numthreads 1 itself)
+examples/rib/tests/photon-parity-slo.rib  # photon
+examples/rib/tests/photon-parity.rib  # photon
+examples/rib/tests/photon-solar0-after-distant-slo.rib  # photon
+examples/rib/tests/photon-solar0-after-distant.rib  # photon
+examples/rib/tests/photon-solar0-alone-slo.rib  # photon
+examples/rib/tests/photon-solar0-alone.rib  # photon
+examples/rib/tests/photon-solar0-before-distant-slo.rib  # photon
+examples/rib/tests/photon-solar0-before-distant.rib  # photon
+examples/rib/tests/subdiv-facevarying-seam-photon.rib  # photon
+examples/rib/tests/subdiv-hierarchical-override-photon.rib  # photon
+examples/rib/tests/subdiv-loop-photon.rib  # photon
+examples/rib/tests/subdiv-new-tags-photon.rib  # photon
+tests/arealight/scenes/photon/arealight-photon-bound-slo.rib  # photon
+tests/arealight/scenes/photon/arealight-photon-bound.rib  # photon
+tests/arealight/scenes/photon/arealight-photon-classic-slo.rib  # photon
+tests/arealight/scenes/photon/arealight-photon-classic.rib  # photon
+tests/gi_determinism/scenes/gi-photon-caustic-slo.rib  # photon
+tests/gi_determinism/scenes/gi-photon-caustic.rib  # photon
+tests/gi_determinism/scenes/gi-photon-then-indirect-reyes-slo.rib  # photon
+tests/gi_determinism/scenes/gi-photon-then-indirect-reyes.rib  # photon
+tests/shading_contract/scenes/sit_photon_emission_trace.rib  # photon
+tests/gi_determinism/scenes/gi-cache-extend-reyes-slo.rib  # GI
+tests/gi_determinism/scenes/gi-cache-extend-reyes.rib  # GI
+tests/gi_determinism/scenes/gi-cache-thread-extremes.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-raytrace-slo.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-raytrace.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-reyes-slo.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-reyes.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-zbuffer-slo.rib  # GI
+tests/gi_determinism/scenes/gi-indirectdiffuse-zbuffer.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-raytrace-slo.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-raytrace.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-reyes-slo.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-reyes.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-zbuffer-slo.rib  # GI
+tests/gi_determinism/scenes/gi-occlusion-zbuffer.rib  # GI
+tests/gi_determinism/scenes/miss-probe-slo.rib  # GI
+tests/gi_determinism/scenes/miss-probe.rib  # GI
+tests/gi_determinism/scenes/raycount-slo.rib  # GI
+tests/gi_determinism/scenes/raycount.rib  # GI

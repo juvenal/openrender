@@ -1,0 +1,11 @@
+--- stdout ---
+orender - A RenderMan CLI Renderer
+openRender - Open Rendering Tools <version> (Adheres to the RenderMan Standard)
+   (c) Copyright 2025-2026 by Juvenal A. Silva Jr.  All rights reserved.
+
+       The RenderMan (R) Interface Procedures and RIB Protocol are:
+            Copyright 1988, 1989, Pixar. All rights reserved.
+            RenderMan (R) is a registered trademark of Pixar
+--- stderr ---
+--- status ---
+0

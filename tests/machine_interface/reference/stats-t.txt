@@ -1,0 +1,56 @@
+--- stdout ---
+---> Renderer current:
+       Zone memory: #/# (Current/Peak bytes)
+              Time: # seconds
+           Network: 0 KB received, 0 KB sent
+---> End of frame stats:
+              Time:  # seconds
+->Memory
+             Xform: 3 (instances)
+        Attributes: 3 (instances)
+             Gprim: 0 (instances)
+           Options: 3 (instances)
+          Textures: #(0) (bytes(instances))
+         Zone Peak: # (bytes)
+->Rasterizer
+      Grid Culling: 0.00 (percent)
+       Vertex/Grid: 98.00 (1372/14)
+          Overdraw: 1.86 (times)
+          Surfaces: 12       (peak)
+          U splits: 38.46 %
+          V splits: 61.54 %
+         UV splits: 0.00 %
+->Raytracer
+      Total Traced: 0
+        Reflection: 0
+      Transmission: 0
+            Gather: 0
+  Indirect Diffuse: 0
+         Occlusion: 0
+           Photons: 0
+->Textures
+              Peak: 0 (texture instances) 0 (environment instances)
+       Peak memory: # (bytes)
+      Cache Misses: 0 (times)
+->Shader
+     Avg. Sampling: 70.72 (points)
+      Avg. Shading: 18.29 (points)
+->Global Illumination
+       Num Samples: 0 (indirectdiffuse), 0 (occlusion)
+          Num Rays: 0 (indirectdiffuse), 0 (occlusion)
+ Photonmap Lookups: 0
+->3D Textures
+       Peak memory: # (bytes)
+           lookups: 0 (times)
+        Cache Hits: 0 (times)
+   Bricks paged in: 0 (bricks)
+  Bricks paged out: 0 (bricks)
+->Tessellation Cache
+       Peak memory: # (bytes)
+            memory: # (bytes)
+        Cache hits: 0 (times)
+      Cache misses: 0 (times)
+    Tess. Overhead: # (bytes)
+--- stderr ---
+--- status ---
+0

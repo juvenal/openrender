@@ -1,0 +1,6 @@
+# Spec 067 (MachineInterface_InertText): the lines the help text of orender has beyond reference/help.txt, recorded on the starting tree.
+# It starts empty and gains one block per phase that changes the help text (phase 3: --capabilities and --json, phase 4: the exit
+# status table, phase 7: --events). A block is
+#   after: <a line of reference/help.txt, exactly>
+#   + <a line to insert after it; the text after the plus and one space, so an indentation is kept>   (one or more)
+# Lines that start with `#` and empty lines are comments.
