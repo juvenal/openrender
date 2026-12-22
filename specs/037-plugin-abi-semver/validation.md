@@ -254,7 +254,7 @@ Implemented: `src/ri/texture/texture3dChannels.{h,cpp}` (`STexture3dChannelInfo`
 
 Architecture (CP-c): the three DB-021 lines are gone from `ALLOWED` (`DB-001 x 8 DB-004 x 65 DB-005 x 8 DB-006 x 33 DB-010 x 8 DB-011 x 173 DB-015 x 10 DB-017 x 78 DB-025 x 12`), `METRIC Texturing refs 0 (baseline 0)` after lowering, `RESULT PASS violations=0 stale=0 badid=0 failing-cycles=0 notbuilt=0`, no `unclassified:`. Report: `build-037-snapshots/archcheck-p6.txt`.
 
-Full macOS run after Phase 6 and the T093 corrections (`ctest -LE determinism-sweep -j4`): 953 registered, 951 passed; every test of the Phase 5 pass list still passes; the two failures are `PluginAbi_DocPaths` and `PluginAbi_InstallHeaders` (Phase 7). `DisplayV1_SerializedData`, `DisplayAbi_Hostile` and `DisplayV1_HostileCopiesOnly` are green with the approved corrections (T093a closed). Linux was first unreachable (`ubuntu-2404-desktop.v2-labs.io` returned `NXDOMAIN` for a while); it ran after the host came back, see "Phase 6 Linux" below. The helper `orender-fb`: nothing in this branch stops it at the end of a render (`fbipc_display.cpp` is unchanged; its only `kill` is the pre-existing SIGTERM of a freshly spawned helper that never accepted the connection within 5 s).
+Full macOS run after Phase 6 and the T093 corrections (`ctest -LE determinism-sweep -j4`): 953 registered, 951 passed; every test of the Phase 5 pass list still passes; the two failures are `PluginAbi_DocPaths` and `PluginAbi_InstallHeaders` (Phase 7). `DisplayV1_SerializedData`, `DisplayAbi_Hostile` and `DisplayV1_HostileCopiesOnly` are green with the approved corrections (T093a closed). Linux was first unreachable (the Linux validation host returned `NXDOMAIN` for a while); it ran after the host came back, see "Phase 6 Linux" below. The helper `orender-fb`: nothing in this branch stops it at the end of a render (`fbipc_display.cpp` is unchanged; its only `kill` is the pre-existing SIGTERM of a freshly spawned helper that never accepted the connection within 5 s).
 
 ### Phase 6 Linux (T093a, T100, T100a)
 
@@ -487,7 +487,7 @@ Every requirement and success criterion, with the tasks that implement it and th
 
 ## 7. Linux results (T031a to T031e)
 
-Host `juvenal@ubuntu-2404-desktop.v2-labs.io` (Ubuntu 24.04, GCC 13.3.0, cmake 3.28.3, 2 cores, 3.8 GiB RAM), new tree `~/Projects/Development/CLI/openrender-037`; the trees `openrender`, `openrender-028`, `openrender-039` and `openrender-fix111` were not touched. Every build and test ran through the remote `cpujob` at `-j2` (`CPUJOB_TIMEOUT=7200`).
+The Linux validation host (Ubuntu 24.04, GCC 13.3.0, cmake 3.28.3, 2 cores, 3.8 GiB RAM), new tree `~/Projects/Development/CLI/openrender-037`; the trees `openrender`, `openrender-028`, `openrender-039` and `openrender-fix111` were not touched. Every build and test ran through the remote `cpujob` at `-j2` (`CPUJOB_TIMEOUT=7200`).
 
 **T031a preflight.** Free on `/home`: 8.8 GiB at the start. Expected build size: the macOS `build` is 596 MiB (`du -sh build`, vcpkg libraries live outside the tree); the Linux build uses system packages and measured 101 MiB for the test and library objects at the time of the check, plus about 100 MiB of sources, so about 1 GiB was expected against the 2 GiB margin required: 8.6 GiB were free after the build and the captures. (The first connection attempt failed at the DNS lookup of the host name; the network came back and the gate ran from there.)
 

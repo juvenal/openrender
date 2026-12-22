@@ -10,12 +10,11 @@
 # if it is anything but the openrender-059 tree (or the other trees of the host). In zsh a host-path pair is written "${H}:path": $H:path is a modifier.
 set -euo pipefail
 
-H="juvenal@ubuntu-2404-desktop.v2-labs.io"
-R="/home/juvenal/Projects/Development/CLI/openrender-059"
-case "${R}" in
-    /home/juvenal/Projects/Development/CLI/openrender-059) ;;
-    *) echo "sync_linux.sh: refusing to run against ${R}: not the openrender-059 tree" >&2; exit 2 ;;
-esac
+: "${H:?set H to user@host of the Linux validation host}"
+: "${R:?set R to the absolute path of the openrender-059 tree on the Linux validation host}"
+if [ "${R#/}" = "${R}" ] || [ "$(basename "${R}")" != "openrender-059" ]; then
+    echo "sync_linux.sh: refusing to run against ${R}: not the openrender-059 tree" >&2; exit 2
+fi
 # Never another tree of the host: openrender, cellar, shrimp, openrender-029, openrender-038, openrender-059-base (nor another spec's tree).
 case "${R}" in
     */openrender|*/cellar|*/shrimp|*/openrender-029|*/openrender-038|*/openrender-059-base)

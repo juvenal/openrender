@@ -8,14 +8,14 @@
 # Copies to ${R} on the host with rsync (checksums, no delete; the baseline mode with tar over ssh), writes a manifest.sha256 on this
 # machine, copies it, and runs `sha256sum -c` on the host: a copy that reports success is not evidence, the check is. --remove names
 # retired files to delete on the host first (the sync never deletes). Only ${R} is touched: this script refuses to run if it is
-# anything but the 060 tree. The host is reached as juvenal@172.16.32.138 with the host key alias of ubuntu-2404-desktop.v2-labs.io.
+# anything but the 060 tree. The host is reached as ${H} with the ssh options ${SSHO} (the host key alias); H, SSHO and R come from the environment.
 # In zsh a host-path pair is written "${H}:path": $H:path is a modifier.
 set -euo pipefail
 
-HOST="juvenal@172.16.32.138"
-SSHO="-o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io"
-H="${HOST}"
-R="/home/juvenal/Projects/Development/CLI/openrender-060"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${SSHO:?set SSHO to the ssh options of the Linux validation host (its host key alias)}"
+HOST="${H}"
+: "${R:?set R to the absolute path of the openrender-060 tree on the Linux validation host}"
 case "${R}" in
     */openrender-060) ;;
     *) echo "sync_linux.sh: refusing to run against ${R}: not the openrender-060 tree" >&2; exit 2 ;;

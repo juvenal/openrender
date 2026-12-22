@@ -107,12 +107,12 @@ git diff 01501f10 -- tests/architecture/allowlist.txt | grep '^+[^+]'   # expect
 
 ## §4 Linux (Ubuntu 24.04, GCC 13, `-Werror`): the agent, over ssh
 
-- Host `juvenal@ubuntu-2404-desktop.v2-labs.io`; tree `~/Projects/Development/CLI/openrender-029` (created in
+- The Linux validation host; tree `~/Projects/Development/CLI/openrender-029` (created in
   Phase 1; never `openrender` or another spec's tree); every job through the remote `~/.claude/bin/cpujob` at
   `-j2`; write `${H}:path`, never `$H:path` (zsh's `:P`), and verify after each copy.
 
 ```bash
-H=juvenal@ubuntu-2404-desktop.v2-labs.io; RR=Projects/Development/CLI/openrender-029
+: "${H:?user@host of the Linux validation host}"; RR=Projects/Development/CLI/openrender-029
 specs/029-hider-shading-separation/tools/linux_sync.sh push && specs/029-hider-shading-separation/tools/linux_sync.sh verify
 ssh "$H" "cd $RR && ~/.claude/bin/cpujob 029-linux-configure cmake -B build -S . -DCMAKE_BUILD_TYPE=Release"
 ssh "$H" "cd $RR && ~/.claude/bin/cpujob 029-linux-build cmake --build build --config Release -j2"

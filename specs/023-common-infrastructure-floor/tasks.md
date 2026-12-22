@@ -764,7 +764,7 @@ commit.
   - `INSTALL.md` and `COMPILING.txt`: the new shared `libRIBCommon`, and the Static package
     component now requiring the shared targets.
 - [X] T060 Prepare the Linux validation package in `validation.md` (research R13), as for spec 022:
-  - an rsync block to `juvenal@ubuntu-2404-desktop.v2-labs.io:/home/juvenal/Projects/Development/CLI/openrender`;
+  - an rsync block to `${H}:${R}`;
   - a sha256 manifest of the changed files;
   - a command block that configures a fresh `build-023` (GCC 13, `-Werror`) and builds at
     `nice -n 19 … -j4`;

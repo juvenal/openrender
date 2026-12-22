@@ -4,7 +4,7 @@
 # remote cpujob (029-l-pkg-consumer-a/-b/-c): configure, build, run. The package puts --allow-shlib-undefined on every consumer link.
 
 ## (a) as shipped (--whole-archive and --export-dynamic present): consumer: image present (5273 bytes), error-handler errors=0, no-backend reports=0
-== configure (a, prefix /home/juvenal/Projects/Development/CLI/openrender-029/build-pkg/prefix)
+== configure (a, prefix $R/build-pkg/prefix)
 == build
 == run
 consumer: image present (5273 bytes), error-handler errors=0, no-backend reports=0

@@ -74,7 +74,7 @@ tool changed.
 
 ### T010: the Linux tree (maintainer-confirmed path)
 
-`R=/home/juvenal/Projects/Development/CLI/openrender-058` on `juvenal@172.16.32.138`
+`R` (the `openrender-058` tree on the host) on `${H}`
 (Ubuntu 24.04, 2 cores, 7 GiB RAM), confirmed by the maintainer (relayed
 2026-12-04). The tree did not exist. `/home` had 6.9 GB free before and 6.8 GB
 after the sync (98 MB tree); 6.7 GB at 76% of the build and 7.1 GB after it
@@ -128,7 +128,7 @@ shading-contract scenes) exercises that; its own 24 tests carry their scenes.
 Reported to the coordinator; the baseline stands as the starting point of 058's
 inertness check.
 
-Linux (Ubuntu 24.04, GCC 13 `-Werror`, tree `${R}` = `/home/juvenal/Projects/Development/CLI/openrender-058`, 2 cores):
+Linux (Ubuntu 24.04, GCC 13 `-Werror`, tree `${R}` = `~/Projects/Development/CLI/openrender-058`, 2 cores):
 
 | Baseline | Command | Result |
 |---|---|---|

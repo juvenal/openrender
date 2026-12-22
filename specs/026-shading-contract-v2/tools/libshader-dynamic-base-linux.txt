@@ -11,7 +11,7 @@ Dynamic section at offset 0x248e318 contains 34 entries:
  0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
  0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
  0x000000000000000e (SONAME)             Library soname: [libshader_shading.so.1]
- 0x000000000000001d (RUNPATH)            Library runpath: [/home/juvenal/Projects/Development/CLI/openrender-026/build/src/common:]
+ 0x000000000000001d (RUNPATH)            Library runpath: [$R/build/src/common:]
  0x000000000000000c (INIT)               0x541000
  0x000000000000000d (FINI)               0x1bad544
  0x0000000000000019 (INIT_ARRAY)         0x231e8e8

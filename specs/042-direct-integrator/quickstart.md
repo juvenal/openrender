@@ -11,7 +11,7 @@ cmake -B build -S .                                       # vcpkg from VCPKG_ROO
 ~/.claude/bin/cpujob 042-build cmake --build build --config Release -j4
 ```
 
-For the oracle, the baseline is recorded on the unmodified post-merge HEAD of the branch (the coordinator merges master before implement, so neither `3a332e31` nor the specify-stage HEAD is the starting tree): `oracle.py --record base` runs on that tree before any `src/` or `tests/` edit and `--check base` later runs on the same worktree, as specs 041 and 052 did. No scratch worktree is built. Linux uses its own tree `/home/juvenal/Projects/Development/CLI/openrender-042`, created by the sync tool; `df -k /home` must show 2 GB or more free before every sync and build, and the other trees of that host are never touched.
+For the oracle, the baseline is recorded on the unmodified post-merge HEAD of the branch (the coordinator merges master before implement, so neither `3a332e31` nor the specify-stage HEAD is the starting tree): `oracle.py --record base` runs on that tree before any `src/` or `tests/` edit and `--check base` later runs on the same worktree, as specs 041 and 052 did. No scratch worktree is built. Linux uses its own tree `~/Projects/Development/CLI/openrender-042`, created by the sync tool; `df -k /home` must show 2 GB or more free before every sync and build, and the other trees of that host are never touched.
 
 ## 1. A `Bxdf` lit by a point light (US1, SC-001)
 
