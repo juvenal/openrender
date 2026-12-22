@@ -79,3 +79,4 @@ Not yet placed; the maintainer decides where they go:
 - [#373](https://github.com/juvenal/openrender/issues/373), merged as `0d60c15d` (PR #416), which raised the version marker to `1.0.0-dev.4`.
 - [#403](https://github.com/juvenal/openrender/issues/403), merged as `ad02c752` (PR #424).
 - [#155](https://github.com/juvenal/openrender/issues/155), fixed by the change that removes it from this queue.
+- [#437](https://github.com/juvenal/openrender/issues/437), fixed by the change that removes it from this queue.
