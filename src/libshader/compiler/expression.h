@@ -479,7 +479,7 @@ class CFixedExpression : public CExpression {
 //							holds one that leaves this loop under a varying condition (language.md section 7)
 class CLoopExitExpression : public CFixedExpression {
     public:
-        CLoopExitExpression(const char *code, bool isBreak, int count) : CFixedExpression(code), isBreak(isBreak), count(count) {}
+        CLoopExitExpression(const char *code, bool exitsBreak, int exitCount) : CFixedExpression(code), isBreak(exitsBreak), count(exitCount) {}
 
         bool isBreak;
         int count;

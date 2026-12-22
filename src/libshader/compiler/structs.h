@@ -88,7 +88,7 @@ enum class EArrayShape { None,
 // variables of the function it was declared in, found by their source spelling (`s->a`), each named for the object by CScriptContext::addVariable.
 class CStructVariable : public CVariable {
     public:
-        CStructVariable(const char *name, const CStructType *type, EArrayShape shape, int length);
+        CStructVariable(const char *name, const CStructType *aggregateType, EArrayShape shape, int length);
 
         EArrayShape shape;
         int length;                             // the fixed length; 0 otherwise

@@ -228,9 +228,9 @@ CStructVariable *CStructRegistry::adopt(std::unique_ptr<CStructVariable> variabl
     return aggregates_.back().get();
 }
 
-CStructVariable::CStructVariable(const char *name, const CStructType *type, EArrayShape arrayShape, int arrayLength)
+CStructVariable::CStructVariable(const char *name, const CStructType *aggregateType, EArrayShape arrayShape, int arrayLength)
     : CVariable(name, SLC_STRUCT | (arrayShape == EArrayShape::None ? 0 : SLC_ARRAY), arrayShape == EArrayShape::Fixed ? arrayLength : 1), shape(arrayShape), length(arrayShape == EArrayShape::Fixed ? arrayLength : 0) {
-    structType = type;
+    structType = aggregateType;
 }
 
 std::string leafCodeBase(const std::string &variableName, int leafNumber) {
