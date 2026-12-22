@@ -7,7 +7,8 @@
  *   Spec 031 (geometry-hider-agnostic), lens phase, FR-023: Camera_LensCircleOfConfusion. A State-only
  *   program. LensModel::circleOfConfusion(z) is the thin lens's signed screen-space circle of confusion,
  *   imagePlane * aperture * (1/f - 1/z): positive beyond the focal plane, negative in front of it, 0 at
- *   z = f, and 0 for a pinhole and for an orthographic projection (depth of field is off there, P-Q10).
+ *   z = f, and 0 for a pinhole. An orthographic projection has its own form since GitHub #155 (it was 0,
+ *   P-Q10): aperture * (z/f - 1), in screen units, which are camera-space units there (no imagePlane).
  *   Swept over f-stops {1.4, 2.8, 8, 22}, focal lengths {0.035, 0.05, 1}, focus distances {0.5, 5, 50},
  *   object distances {0.25, 0.5, 0.9, 1, 1.1, 2, 10} x the focus distance and image planes {0.8, 1, 1.75}
  *   (the aperture radius is focallength / (2 * fstop), as CRenderer::beginFrame computes it); the
@@ -98,13 +99,28 @@ int main() {
             CHECK(lm.circleOfConfusion(z) == 0.0f);
     }
 
-    // Orthographic: depth of field is off (P-Q10), whatever the lens fields hold
+    // Orthographic (GitHub #155): aperture * (z/f - 1), negative in front of the focal plane, 0 at it,
+    // linear in z and unbounded, whatever the image plane
     {
+        for (float ip : {0.8f, 1.0f, 1.75f}) {
+            FrameParams fp = lensFrame(ip, 2.8f, 0.05f, 5.0f);
+            fp.projection = OPTIONS_PROJECTION_ORTHOGRAPHIC;
+            const LensModel lm = CFrameCamera(fp).lensModel();
+            const double A = (double)fp.aperture, f = 5.0;
+            for (float z : {0.1f, 1.0f, 5.0f, 100.0f, 1e6f})
+                CHECK(closeEnough(lm.circleOfConfusion(z), A * (z / f - 1)));
+            CHECK(lm.circleOfConfusion(2.5f) < 0 && lm.circleOfConfusion(10.0f) > 0);
+            CHECK(closeEnough(lm.circleOfConfusion(5.0f), 0.0));
+            // Linear: equal steps in z give equal steps in c
+            const double d1 = (double)lm.circleOfConfusion(15.0f) - lm.circleOfConfusion(10.0f);
+            const double d2 = (double)lm.circleOfConfusion(30.0f) - lm.circleOfConfusion(25.0f);
+            CHECK(closeEnough((float)d1, d2));
+        }
+        // A pinhole stays 0
         FrameParams fp = lensFrame(1.0f, 2.8f, 0.05f, 5.0f);
         fp.projection = OPTIONS_PROJECTION_ORTHOGRAPHIC;
-        const LensModel lm = CFrameCamera(fp).lensModel();
-        for (float z : {0.1f, 1.0f, 5.0f, 100.0f})
-            CHECK(lm.circleOfConfusion(z) == 0.0f);
+        fp.aperture = 0;
+        CHECK(CFrameCamera(fp).lensModel().circleOfConfusion(10.0f) == 0.0f);
     }
 
     return TEST_RESULT();
