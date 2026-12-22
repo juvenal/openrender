@@ -1,0 +1,29 @@
+##RenderMan RIB-Structure 1.1
+version 3.03
+Hider "raytrace"
+Display "dof-ortho-raytrace.tif" "file" "rgba"
+Projection "orthographic"
+ScreenWindow -6 6 -4.5 4.5
+PixelSamples 3 3
+Format 800 600 1
+DepthOfField 2 1 5
+
+WorldBegin
+  Color 1 0 0
+  AttributeBegin
+    Translate -3.5 0 2
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+
+  Color 0 1 0
+  AttributeBegin
+    Translate 0 0 5
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+
+  Color 0 0 1
+  AttributeBegin
+    Translate 3.5 0 9
+    Sphere 1.2 -1.2 1.2 360
+  AttributeEnd
+WorldEnd
