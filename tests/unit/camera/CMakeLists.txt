@@ -41,4 +41,6 @@ if(OPENRENDER_CAMERA_MOTION_ONLY_TESTS)
     # Spec 031, lens phase: the physically based thin-lens circle of confusion (tasks T111, T116)
     add_camera_motion_test(Camera_LensCircleOfConfusion test_camera_lens_coc camera test_camera_lens_coc.cpp ENABLED)
     add_camera_motion_test(Camera_LensRayMatchesCoC test_camera_lens_ray camera test_camera_lens_ray.cpp ENABLED)
+    # GitHub #155: the orthographic circle of confusion
+    add_camera_motion_test(Camera_LensRayMatchesCoCOrthographic test_camera_lens_ray_ortho camera test_camera_lens_ray_ortho.cpp ENABLED)
 endif()

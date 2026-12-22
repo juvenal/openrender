@@ -73,10 +73,16 @@ namespace openrender {
             // s + l * circleOfConfusion(z), with circleOfConfusion(z) = imagePlane * aperture * (1/f - 1/z):
             // positive beyond the focal plane, negative in front of it, 0 at z = f. The raytracer's rays
             // (CFrameCamera::generateRay) follow the same lens, and Camera_LensRayMatchesCoC pins the two to
-            // each other. 0 for a pinhole and for an orthographic projection, where depth of field is off.
+            // each other. 0 for a pinhole. An orthographic projection (GitHub #155; it was 0, depth of field
+            // off) has the lens point offset the ray's origin by lens * aperture in camera space, aimed at
+            // the focal plane, so a point at depth z is seen at s - l * c with c = aperture * (z/f - 1):
+            // the same sign, no imagePlane factor (screen units are camera units), linear in z and so
+            // unbounded (reyes_lens::maxAbsCoc answers +infinity for an infinite far depth).
             float circleOfConfusion(float z) const {
-                if (aperture == 0 || projection != OPTIONS_PROJECTION_PERSPECTIVE)
+                if (aperture == 0)
                     return 0;
+                if (projection != OPTIONS_PROJECTION_PERSPECTIVE)
+                    return aperture * (z * invFocaldistance - 1);
                 return imagePlane * aperture * (invFocaldistance - 1 / z);
             }
     };
