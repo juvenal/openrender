@@ -475,9 +475,10 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 - Work on a branch in a worktree under `../openrender-worktrees`: `fix/<N>-<slug>` for a bug, `NNN-name` for a spec, `ci/...` or
   `docs/...` otherwise. Several specs that land together go in one PR from an integration branch (`integrate-<a>-<b>`).
 - `master` takes a PR, merged with a merge commit, only when `master-gate` (`.github/workflows/gate-master.yml`: macOS and Linux,
-  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on a branch up to date with
-  master. No approval is required and no one can bypass it or push to master. If master moves while a PR is open, merge it into
-  the branch and push; the gate runs again. A flaky failure is never retried automatically.
+  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on the PR. The branch need not
+  be up to date with master: a moved master starts no new gate run, and the gate runs again on master after every merge. A PR that
+  conflicts with master merges master in and pushes, which runs the gate again. No approval is required and no one can bypass it
+  or push to master. A flaky failure is never retried automatically.
 - Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
   message for fix, close or resolve next to an issue number before pushing.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
@@ -563,9 +564,9 @@ not in the agent definitions.
   - the tests named in `tests/ci/nightly-only.txt`;
   - the determinism sweep (`-L '^determinism-sweep$' -j2`);
   - the byte oracle (`tools/oracle.py`).
-- `master` is protected. A PR merges only when `master-gate` passes on a
-  branch that is up to date with master. If master moves, merge it into the
-  spec branch before the PR is marked ready for review.
+- `master` is protected. A PR merges only when `master-gate` passes on it;
+  the branch need not be up to date with master. Merge master into the spec
+  branch only when it conflicts, or when a change on master affects the spec.
 - Run clang-format with the repo's `.clang-format` on an edited file only if
   it was clang-format clean before.
 - Never write a task that depends on the merge (no post-merge steps, no
