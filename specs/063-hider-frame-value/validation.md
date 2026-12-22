@@ -3,11 +3,13 @@
 Spec 063, branch `063-hider-frame-value`. **Starting tree: `f35d5193`** (master, 2026-12-20). Phase 1 started 2026-12-20. Every command
 below was run on 2026-12-20 on macOS unless it says otherwise. The paths are relative to the worktree.
 
+The branch's history was rewritten on 2026-12-22 to remove the Linux validation host's name, address and home path (the maintainer's decision). The commit hashes below are the rewritten ones; the CI runs named here ran on the earlier commits, whose source trees are the same.
+
 ## Phase 1, part one (the tasks that need no build: T001, T003, T004, T011, T013, T017)
 
 ### T001: the baseline identity
 
-- `git rev-parse HEAD`: `03a8a9b64c3cba40f34151b2fa9a1c184942f46a` (the starting tree plus the spec's documents).
+- `git rev-parse HEAD`: `65f6f340899dbba4cf7958e86f159cec17b1fdf8` (the starting tree plus the spec's documents).
 - `git merge-base HEAD f35d5193...`: `f35d51933314402da8b2e4219b17f68083a19c31`: the starting tree is the branch point.
 - `git diff --name-only f35d5193 -- src tests CMake shaders CMakeLists.txt`: **empty** (no file under `src`, `tests`, `CMake`, `shaders` or the root
   `CMakeLists.txt` differs from the starting tree). `git diff --stat` of the work tree: clean.
@@ -297,7 +299,7 @@ the GI test makes). They stay in the set with their status, as the coordinator d
 ### T030: the working tree, built from the unmodified source
 
 - `~/.claude/bin/cpujob 063-p2-configure cmake -S . -B build`: configured (vcpkg toolchain from `VCPKG_ROOT`, installed tree `~/.cache/vcpkg-installed/openrender`).
-- `~/.claude/bin/cpujob 063-p2-base cmake --build build --config Release -j4`: exit 0, **361 s** wall clock (the first build of `build`, from the unmodified source at `bb3c5f12`). Only linker warnings (duplicate libraries, a macOS 13.0 deployment-target note on `orender-wire-macos`); no compiler warning.
+- `~/.claude/bin/cpujob 063-p2-base cmake --build build --config Release -j4`: exit 0, **361 s** wall clock (the first build of `build`, from the unmodified source at `2f27311a`). Only linker warnings (duplicate libraries, a macOS 13.0 deployment-target note on `orender-wire-macos`); no compiler warning.
 - `build-base` was not touched.
 
 ### T038: test approval
@@ -401,7 +403,7 @@ Clean state after the six: `grep -rn MUTATION src tests/unit/hider_frame` prints
 
 ## Phase 3: `trace.cpp`, `photon.cpp`, `compositor.cpp`
 
-Starting point: the Phase 2 commit `3d2d7834` on PR #414 (CI green); master was not merged.
+Starting point: the Phase 2 commit `e045dc24` on PR #414 (CI green); master was not merged.
 
 ### T060: `trace.cpp`
 
@@ -461,7 +463,7 @@ The line was restored from a saved copy, the tree rebuilt (exit 0) and `-L archi
 
 ## Phase 4: `raytracer.cpp`
 
-Starting point: the Phase 3 commit `347baf8a` on PR #414 (CI green); master was not merged.
+Starting point: the Phase 3 commit `8159a68d` on PR #414 (CI green); master was not merged.
 
 ### T070, T071: the substitution
 
@@ -501,7 +503,7 @@ VIOLATION link    src/ri/hiders/raytracer.cpp -> _ZN9CRenderer10numSamplesE (CRe
 
 ## Phase 5: `reyes.h`, `reyes.cpp`, `zbuffer.cpp`, `zbufferQuad.h`, `zbufferPoint.h`
 
-Starting point: the Phase 4 commit `6e3b410b` on PR #414 (CI green); master was not merged.
+Starting point: the Phase 4 commit `d6ec588e` on PR #414 (CI green); master was not merged.
 
 ### T080 to T084: `reyes.h` and `reyes.cpp`
 
@@ -707,7 +709,7 @@ The gate needs the lock free and at least 80% CPU idle in a 3 s `top -l 2` sampl
 
 ## Phase 8: converge validation (macOS and Linux)
 
-Starting point: the merge commit `cb73bece` (master `ad02c752` merged into the branch; CI `Master gate` run 50918830985 green on macOS and Linux). Phase 7 staged and uncommitted on top of it.
+Starting point: the merge commit `5e475c52` (master `ad02c752` merged into the branch; CI `Master gate` run 50918830985 green on macOS and Linux). Phase 7 staged and uncommitted on top of it.
 
 ### The new base (the starting tree moved)
 
@@ -744,7 +746,7 @@ A separate tree `build-tsan` (`cmake -B build-tsan -S . -DOPENRENDER_TSAN=ON`, w
 
 ### The architecture label on the merged tree
 
-`ctest -L architecture` on the merged tree (`cb73bece` plus the staged Phase 7): **macOS 53 of 53**, **Linux 53 of 53**; `ctest -L '^hider_frame$'`: macOS 3 of 3, Linux 3 of 3. archcheck on both: `METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23)`, `TOTAL refs 78 (baseline 78) distinct 23 (baseline 23)`, no warning.
+`ctest -L architecture` on the merged tree (`5e475c52` plus the staged Phase 7): **macOS 53 of 53**, **Linux 53 of 53**; `ctest -L '^hider_frame$'`: macOS 3 of 3, Linux 3 of 3. archcheck on both: `METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23)`, `TOTAL refs 78 (baseline 78) distinct 23 (baseline 23)`, no warning.
 
 ### T125: SC-001 to SC-008, each with its evidence
 

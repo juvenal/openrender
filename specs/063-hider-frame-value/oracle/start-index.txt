@@ -1,4 +1,4 @@
-# git hash-object of the files Phase 1 reads, taken from the work tree whose HEAD is 03a8a9b64c3cba40f34151b2fa9a1c184942f46a; no file under src, tests, CMake, shaders is changed against f35d5193 (T001)
+# git hash-object of the files Phase 1 reads, taken from the work tree whose HEAD is 65f6f340899dbba4cf7958e86f159cec17b1fdf8; no file under src, tests, CMake, shaders is changed against f35d5193 (T001)
 66d579481df16d632f6e3de06d77cd9f8a12c37d  src/ri/hiders/areaLights.cpp
 fabb18886b1642b1fbcd80cfe39f54bc6d27444b  src/ri/hiders/builtinHiders.cpp
 3fd30db4f55d5f06ca69fdb6f56c948ed8854e84  src/ri/hiders/cellShading.cpp
