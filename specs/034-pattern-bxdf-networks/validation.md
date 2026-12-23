@@ -66,7 +66,7 @@ Evidence is written here as each task produces it. A section that is empty has n
 
 Swap readings before the long jobs (`swapcheck.sh`, `build/start-tree/swap-readings.txt`): 1307 MB, 1474 MB, 1474 MB, 1474 MB free (the gate is 1024 MB); no job ran below it.
 
-**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `/home/juvenal/Projects/Development/CLI/openrender-034`, remote `cpujob -j2`, T008 to T011). Sync: `specs/034-pattern-bxdf-networks/tools/sync_linux.sh`, 6163 files synced and
+**Linux** (Ubuntu 24.04, GCC 13 `-Werror`, `~/Projects/Development/CLI/openrender-034`, remote `cpujob -j2`, T008 to T011). Sync: `specs/034-pattern-bxdf-networks/tools/sync_linux.sh`, 6163 files synced and
 `sha256sum -c` verified; configure `-DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF`; build at `-j2` exit 0 with one GCC 13 warning in the unedited tree (recorded, not fixed):
 `tests/arealight/test_photon_smoke.cpp:124:15: warning: ignoring return value of 'int system(const char*)' declared with attribute 'warn_unused_result'`. `free -m` before each job is in
 `build/lx-free0.txt` on the host (about 5 to 7 GB free memory, swap 4095 MB free throughout).

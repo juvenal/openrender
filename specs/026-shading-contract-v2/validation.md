@@ -38,7 +38,7 @@ implement stage, phase by phase. Nothing below the headings of §0 to §3 and §
 
 **T016 TEST-APPROVAL (answered 2026-10-31, maintainer via the coordinator): approved, every recommendation accepted** (replay design, the eight scenes, the hook shape with the public `reportTraceRequest` member and the null guard at the 12 sites, the eight mutations with a clean `git diff` after each revert). **Carried to Phase 2: the `Situations` scene set must cover the non-default hit modes itself, because T009 found none in the visual suite.** Nothing recorded in Phase 1 counts as an approved reference before T043.
 
-**Tooling notes.** The shell prints `setValueForKeyFakeAssocArray`/`valueForKeyFakeAssocArray` errors on every command (filtered). The Linux host `juvenal@ubuntu-2404-desktop.v2-labs.io` answers (2 cores, 11 GB free in `/home`, cmake 3.28.3, GCC 13.3.0, `~/.claude/bin/cpujob` present); `openrender` and `openrender-037` trees exist there and are not touched.
+**Tooling notes.** The shell prints `setValueForKeyFakeAssocArray`/`valueForKeyFakeAssocArray` errors on every command (filtered). The Linux validation host answers (2 cores, 11 GB free in `/home`, cmake 3.28.3, GCC 13.3.0, `~/.claude/bin/cpujob` present); `openrender` and `openrender-037` trees exist there and are not touched.
 
 ## §1 Checkpoint records (one table per phase)
 
@@ -441,7 +441,7 @@ It fails on the document checks and passes on the code checks, as the task expec
 
 Note for the reader: the Linux baseline is taken on the starting `src/` **plus the Phase 1 observer hook** (the macOS baseline is taken before it). The hook is null in production and adds no output, which the macOS manifest check shows (§1); the Linux baseline is therefore comparable with the starting tree.
 
-**Tree**: `juvenal@ubuntu-2404-desktop.v2-labs.io:~/Projects/Development/CLI/openrender-026` (created; `openrender` and `openrender-037` untouched), GCC 13.3.0, cmake 3.28.3, Release, JIT on (`.slo` built), 2 cores. Remote jobs through `~/.claude/bin/cpujob` at `-j2`; the first build ran with `CPUJOB_TIMEOUT=7200` (the build itself needed far less). The lock was shared with spec 037 (a few jobs queued behind its suite).
+**Tree**: `${H}:~/Projects/Development/CLI/openrender-026` (created; `openrender` and `openrender-037` untouched), GCC 13.3.0, cmake 3.28.3, Release, JIT on (`.slo` built), 2 cores. Remote jobs through `~/.claude/bin/cpujob` at `-j2`; the first build ran with `CPUJOB_TIMEOUT=7200` (the build itself needed far less). The lock was shared with spec 037 (a few jobs queued behind its suite).
 
 | Step | Result |
 |---|---|

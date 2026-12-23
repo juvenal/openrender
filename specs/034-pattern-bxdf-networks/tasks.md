@@ -42,7 +42,7 @@ infrastructure tasks of Phase 2 and Phase 7 carry no story label.
 - **Swap check**: before every (LONG) job run `specs/054-shading-rate-all-hiders/tools/swapcheck.sh` (free swap at least 1 GiB; `--wait <minutes>` polls) and record the reading in
   `validation.md`; if it fails, wait or stop and report, never run the job anyway. On the Linux host record `free -m` before each long remote job. (A maintainer rule of spec 054, kept
   here: confirm at the first long job that it still applies.)
-- **Linux** (Ubuntu 24.04, GCC 13 `-Werror`): `SSHO='-o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io'`, `H=juvenal@172.16.32.138`, `R=/home/juvenal/Projects/Development/CLI/openrender-034`.
+- **Linux** (Ubuntu 24.04, GCC 13 `-Werror`): `SSHO` (the ssh options, with the host key alias of the Linux validation host), `H` (user@host of the Linux validation host), `R` (the `openrender-034` tree on the host).
   Every `ssh` is `ssh ${SSHO} "${H}" ...`, every `rsync` is `rsync -e "ssh ${SSHO}" ...`, a host path is always `"${H}:${R}/..."` (zsh reads `$H:path` as a modifier). Only `${R}` is touched:
   never `openrender`, `openrender-029`, `openrender-038`, `cellar`, `shrimp` or another spec's tree. Remote jobs run `~/.claude/bin/cpujob` on the host at `-j2`, one chain at a time;
   a timeout is re-run alone.

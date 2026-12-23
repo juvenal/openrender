@@ -12,7 +12,7 @@ Dynamic section at offset 0x24903e8 contains 35 entries:
  0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
  0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
  0x000000000000000e (SONAME)             Library soname: [libshader_shading.so.1]
- 0x000000000000001d (RUNPATH)            Library runpath: [/home/juvenal/Projects/Development/CLI/openrender-029/build/src/shadeop:/home/juvenal/Projects/Development/CLI/openrender-029/build/src/common:]
+ 0x000000000000001d (RUNPATH)            Library runpath: [$R/build/src/shadeop:$R/build/src/common:]
  0x000000000000000c (INIT)               0x541000
  0x000000000000000d (FINI)               0x1baed84
  0x0000000000000019 (INIT_ARRAY)         0x231f968

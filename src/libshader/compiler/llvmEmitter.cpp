@@ -702,8 +702,43 @@ static bool emitFunction(const IRFunction &irFn,
             llvm::BasicBlock *latchBB;
             llvm::BasicBlock *exitBB;
             llvm::Value *execCountPtr; // alloca i32 for forExecCount
+            llvm::Value *basePtr;      // GitHub #437: the loop's lane record (op_for_begin_b), null when the body holds no `continue` or `break`
     };
     std::vector<ForScope> forStack;
+
+    // GitHub #437, #438: the loops whose body holds a `continue` or a `break` (counted in the order their forbegin comes). Only they pay for the lane record:
+    // the IR of every other loop is what it was.
+    // GitHub #433: `break N` and `continue N` reach the N innermost loops, so each of them is armed; an illuminance is a level too (-1: nothing to arm).
+    auto levelsOfBreak = [](const IRInstr &ins) -> int {
+        if (ins.operands.empty())
+            return 1;
+        const int n = atoi(ins.operands[0].token.c_str());
+        return n > 1 ? n : 1;
+    };
+    std::vector<bool> forHasContinue;
+    {
+        std::vector<long> open;
+        for (const IRBlock &blk : irFn.blocks)
+            for (const IRInstr &ins : blk.instrs) {
+                if (ins.opcode == "forbegin" || ins.opcode == "whilebegin") {
+                    open.push_back((long)forHasContinue.size());
+                    forHasContinue.push_back(false);
+                }
+                else if (ins.opcode == "illuminance")
+                    open.push_back(-1);
+                else if ((ins.opcode == "continue" || ins.opcode == "break") && !open.empty()) {
+                    const size_t reach = std::min(open.size(), (size_t)levelsOfBreak(ins));
+                    for (size_t k = 0; k < reach; ++k)
+                        if (open[open.size() - 1 - k] >= 0)
+                            forHasContinue[(size_t)open[open.size() - 1 - k]] = true;
+                }
+                else if ((ins.opcode == "forend" || ins.opcode == "endfor" || ins.opcode == "endwhile" || ins.opcode == "endilluminance") && !open.empty())
+                    open.pop_back();
+            }
+    }
+    // The loops open at the instruction being emitted, innermost last: an index into forStack, or -1 for an illuminance
+    std::vector<int> levelStack;
+    size_t forOrdinal = 0;
 
     // -----------------------------------------------------------------------
     // Layer C: if/else skip targets (GitHub #71).
@@ -1139,6 +1174,12 @@ static bool emitFunction(const IRFunction &irFn,
                 if (!currentBlockHasTerminator(B))
                     B.CreateBr(fs.latchBB);
                 B.SetInsertPoint(fs.latchBB);
+                if (fs.basePtr) {
+                    // The lanes that took a continue run again from here, before the update expression
+                    auto *latchTy = llvm::FunctionType::get(voidTy, {ptrTy, ptrTy, i32Ty, ptrTy, ptrTy, ptrTy}, false);
+                    B.CreateCall(declareOp(mod, "op_for_latch", latchTy),
+                                 {fs.execCountPtr, tags, numVerts, numActivePtr, numPassivePtr, fs.basePtr});
+                }
             }
             if (blk.label == fs.exitLabel) {
                 // Latch falls through back to condition (loop back).
@@ -1152,6 +1193,7 @@ static bool emitFunction(const IRFunction &irFn,
                 B.CreateCall(endFn, {fs.execCountPtr, tags, numVerts,
                                      numActivePtr, numPassivePtr});
                 forStack.pop_back();
+                levelStack.pop_back();
             }
         }
 
@@ -1183,6 +1225,7 @@ static bool emitFunction(const IRFunction &irFn,
             // Continue emitting into the exit BB.
             B.SetInsertPoint(sc.exitBB);
             illumStack.pop_back();
+            levelStack.pop_back();
             --conditionalDepth;
         }
 
@@ -1695,6 +1738,7 @@ static bool emitFunction(const IRFunction &irFn,
                 B.SetInsertPoint(bodyBB);
 
                 illumStack.push_back({exitLabel, bodyBB, latchBB, exitBB});
+                levelStack.push_back(-1);
                 ++conditionalDepth;
                 continue;
             }
@@ -1726,13 +1770,24 @@ static bool emitFunction(const IRFunction &irFn,
                 auto *execCountPtr = B.CreateAlloca(i32Ty, nullptr, "forExecCount");
                 B.CreateStore(B.getInt32(0), execCountPtr);
 
+                llvm::Value *basePtr = nullptr;
+                if (forOrdinal < forHasContinue.size() && forHasContinue[forOrdinal]) {
+                    // the record is a stack array of the function (the entry block runs once, whatever the loop's nesting), filled once
+                    // here, before the condition block that the loop comes back to
+                    llvm::IRBuilder<> EB(&func->getEntryBlock(), func->getEntryBlock().begin());
+                    basePtr = EB.CreateAlloca(i32Ty, numVerts, "forBase");
+                    auto *begTy = llvm::FunctionType::get(voidTy, {ptrTy, i32Ty, ptrTy}, false);
+                    B.CreateCall(declareOp(mod, "op_for_begin_b", begTy), {tags, numVerts, basePtr});
+                }
                 // Fall from current block into condition block.
                 B.CreateBr(condBB);
                 B.SetInsertPoint(condBB);
 
+                ++forOrdinal;
                 forStack.push_back({latchLabel, exitLabel,
                                     condBB, bodyBB, latchBB, exitBB,
-                                    execCountPtr});
+                                    execCountPtr, basePtr});
+                levelStack.push_back((int)forStack.size() - 1);
                 continue;
             }
 
@@ -1746,7 +1801,13 @@ static bool emitFunction(const IRFunction &irFn,
                 auto [cond, sc] = getVar(ins, 0);
                 if (!operandsOk(ins, 0, {{"cond", cond != nullptr || ins.operands.empty()}}))
                     return false;
-                if (cond) {
+                if (cond && fs.basePtr) {
+                    auto *chkTy = llvm::FunctionType::get(voidTy,
+                                                          {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, ptrTy, ptrTy, ptrTy}, false);
+                    B.CreateCall(declareOp(mod, "op_for_check_b", chkTy),
+                                 {cond, B.getInt32(sc), fs.execCountPtr, tags, numVerts, numActivePtr, numPassivePtr, fs.basePtr});
+                }
+                else if (cond) {
                     // void op_for_check(cond, sc, execCountPtr, tags, n, numActive*, numPassive*)
                     auto *chkTy = llvm::FunctionType::get(voidTy,
                                                           {ptrTy, i32Ty, ptrTy, ptrTy, i32Ty, ptrTy, ptrTy}, false);
@@ -1767,9 +1828,62 @@ static bool emitFunction(const IRFunction &irFn,
             if (op == "forend" || op == "endfor" || op == "endwhile")
                 continue;
 
+            // GitHub #433: `break N` and `continue N`, N > 1. The N innermost levels must be armed loops; op_for_levels marks the lanes and the
+            // records of the loops they leave and answers where the code goes: 0 on, 2 m - 1 to the latch of the loop m out, 2 m to its exit.
+            if ((op == "break" || op == "continue") && levelsOfBreak(ins) > 1) {
+                const int levels = levelsOfBreak(ins);
+                bool ok = (size_t)levels <= levelStack.size();
+                for (int k = 0; ok && k < levels; ++k) {
+                    const int at = levelStack[levelStack.size() - 1 - (size_t)k];
+                    ok = at >= 0 && forStack[(size_t)at].basePtr != nullptr;
+                }
+                if (!ok) {
+                    emitterMessage("llvmEmitter: in '%s', '%s %d' reaches past a loop the .slo format cannot leave (an illuminance)\n",
+                                   std::string(func->getName()).c_str(), op.c_str(), levels);
+                    return false;
+                }
+                if (currentBlockHasTerminator(B))
+                    continue;
+                llvm::IRBuilder<> EB(&func->getEntryBlock(), func->getEntryBlock().begin());
+                auto *arrTy = llvm::ArrayType::get(ptrTy, (uint64_t)levels);
+                auto *basesArr = EB.CreateAlloca(arrTy, nullptr, "lvBases");
+                auto *ecsArr = EB.CreateAlloca(arrTy, nullptr, "lvEcs");
+                for (int k = 0; k < levels; ++k) {
+                    const ForScope &lv = forStack[(size_t)levelStack[levelStack.size() - 1 - (size_t)k]];
+                    B.CreateStore(lv.basePtr, B.CreateConstInBoundsGEP2_32(arrTy, basesArr, 0, (unsigned)k));
+                    B.CreateStore(lv.execCountPtr, B.CreateConstInBoundsGEP2_32(arrTy, ecsArr, 0, (unsigned)k));
+                }
+                auto *lvTy = llvm::FunctionType::get(i32Ty, {i32Ty, i32Ty, ptrTy, ptrTy, ptrTy, i32Ty, ptrTy, ptrTy}, false);
+                auto *where = B.CreateCall(declareOp(mod, "op_for_levels", lvTy),
+                                           {B.getInt32(op == "continue" ? 1 : 0), B.getInt32(levels), basesArr, ecsArr, tags, numVerts,
+                                            numActivePtr, numPassivePtr});
+                auto *afterBB = llvm::BasicBlock::Create(ctx, "lvl_after", func);
+                auto *sw = B.CreateSwitch(where, afterBB, (unsigned)(2 * levels));
+                for (int m = 1; m <= levels; ++m) {
+                    const ForScope &lv = forStack[(size_t)levelStack[levelStack.size() - (size_t)m]];
+                    sw->addCase(B.getInt32((uint32_t)(2 * m - 1)), lv.latchBB);
+                    sw->addCase(B.getInt32((uint32_t)(2 * m)), lv.exitBB);
+                }
+                B.SetInsertPoint(afterBB);
+                continue;
+            }
+
             // 'break': mark all active vertices as loop-exited.
             if (op == "break") {
-                if (!forStack.empty()) {
+                if (!forStack.empty() && forStack.back().basePtr) {
+                    // GitHub #438: answers 0 when a lane waits at an enclosing `if` to run the rest of the body, 1 when the loop runs on for a lane
+                    // that took a continue (go to the latch), 2 when no lane runs on (go to the loop's end): nothing between is live
+                    auto *brkTy = llvm::FunctionType::get(i32Ty,
+                                                          {ptrTy, ptrTy, i32Ty, ptrTy, ptrTy, ptrTy}, false);
+                    auto *where = B.CreateCall(declareOp(mod, "op_for_break_b", brkTy),
+                                               {forStack.back().execCountPtr, tags, numVerts, numActivePtr, numPassivePtr, forStack.back().basePtr});
+                    auto *afterBB = llvm::BasicBlock::Create(ctx, "brk_after", func);
+                    auto *sw = B.CreateSwitch(where, afterBB, 2);
+                    sw->addCase(B.getInt32(1), forStack.back().latchBB);
+                    sw->addCase(B.getInt32(2), forStack.back().exitBB);
+                    B.SetInsertPoint(afterBB);
+                }
+                else if (!forStack.empty()) {
                     auto *brkTy = llvm::FunctionType::get(voidTy,
                                                           {ptrTy, ptrTy, i32Ty, ptrTy, ptrTy}, false);
                     auto *brkFn = declareOp(mod, "op_for_break", brkTy);
@@ -1779,10 +1893,19 @@ static bool emitFunction(const IRFunction &irFn,
                 continue;
             }
 
-            // 'continue': jump to the latch (increment) block.
+            // 'continue' (GitHub #437): switch the running lanes off until the latch block, where op_for_latch wakes them before the
+            // update expression. When every lane that runs in the loop has taken a continue, everything up to the latch is dead for every
+            // lane, so branch there (as the interpreter jumps to the continue label); the code after it goes into a block of its own.
             if (op == "continue") {
-                if (!forStack.empty() && !currentBlockHasTerminator(B))
-                    B.CreateBr(forStack.back().latchBB);
+                if (!forStack.empty() && forStack.back().basePtr && !currentBlockHasTerminator(B)) {
+                    auto *contTy = llvm::FunctionType::get(i32Ty, {ptrTy, i32Ty, ptrTy, ptrTy, ptrTy}, false);
+                    auto *dead = B.CreateCall(declareOp(mod, "op_for_continue", contTy),
+                                              {tags, numVerts, numActivePtr, numPassivePtr, forStack.back().basePtr});
+                    auto *none = B.CreateICmpNE(dead, B.getInt32(0));
+                    auto *afterBB = llvm::BasicBlock::Create(ctx, "cont_after", func);
+                    B.CreateCondBr(none, forStack.back().latchBB, afterBB);
+                    B.SetInsertPoint(afterBB);
+                }
                 continue;
             }
 

@@ -431,14 +431,14 @@ Not run yet. Base: master `c62334d`. `git diff --name-status master...HEAD` show
 modified) and none deleted or renamed**, so nothing has to be removed by hand on Linux. The manifest also covers the
 comment fix in `shaders/CMakeLists.txt` (staged, not yet committed when the manifest was written); that makes 78 entries.
 
-Linux checkout: `juvenal@ubuntu-2404-desktop.v2-labs.io:/home/juvenal/Projects/Development/CLI/openrender`
+Linux checkout: `${H}:${R}` (the `openrender` tree on the Linux validation host)
 (`L` below). Ubuntu 24.04, GCC 13, LLVM 18. `-Werror` is not a flag to pass: `CMakeLists.txt` puts it on
 `openrender_common_flags`, which every target links.
 
 ### 1. Before the sync (on the Linux host)
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 git status --short | head        # tracked files with local edits would be overwritten by the sync below
 git log -1 --oneline             # expect master c62334d or a descendant that does not touch Shading, the JIT or tests/
 ```
@@ -450,7 +450,7 @@ Only `git ls-files` output is sent: no `--delete`, and `.git`, `build*/` and unt
 
 ```bash
 cd /Volumes/Projects/Development/CLI/openrender-worktrees/024-shading-services-routing
-L=juvenal@ubuntu-2404-desktop.v2-labs.io:/home/juvenal/Projects/Development/CLI/openrender/
+L="${H}:${R}/"
 
 # dry run: lists what would be sent
 git ls-files -z | rsync -a --checksum --from0 --files-from=- --dry-run --itemize-changes ./ "$L"
@@ -464,7 +464,7 @@ Deleted by this branch relative to master: **none**.
 ### 3. Verify the sync (on the Linux host)
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 sha256sum -c specs/024-shading-services-routing/tools/024-linux-manifest.sha256 | grep -v ': OK$'   # expect no output
 ```
 
@@ -483,7 +483,7 @@ show as mismatches until the manifest is regenerated:
 ### 4. Build (on the Linux host): a fresh `build-024`
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 rm -rf build-024
 cmake -B build-024 -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF \
       -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13
@@ -519,7 +519,7 @@ Record from this run:
 ### 6. SC-001 on Linux (import list)
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 L=build-024/src/libshader/shading/libshader_shading.so.1
 nm -D --undefined-only "$L" | awk '$1=="U"{print $2}' | sed 's/@.*//' | sort -u > /tmp/024-u.txt
 SHADERS="$PWD/build-024/shaders" ORENDERHOME="$PWD/build-024/tests/visual/_home" \

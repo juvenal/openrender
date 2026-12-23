@@ -222,10 +222,9 @@ Three-tier priority chain (highest first), evaluated in `ShadingSystem::resolveP
 `Option "shaderformat" "default"` sets the scene-wide default before `WorldBegin`; it is
 overridden by any `Attribute` within the scene. `OPENRENDER_DEFAULT_FORMAT` acts as the
 fallback when neither is specified. The preferred format is tried first, then the other registered formats by priority; a format
-this build cannot offer (a `slo` preference in a JIT-less build) warns once and the next format loads the shader. **Known limitation
-([#167](https://github.com/juvenal/openrender/issues/167)):** the loaded-shader cache is keyed by name and consulted before the
-preference, so the first format loaded for a name serves every later request for it, whatever the preference says then
-(`ShaderFormat_Precedence` pins it).
+this build cannot offer (a `slo` preference in a JIT-less build) warns once and the next format loads the shader. The loaded-shader cache is keyed by name and format
+([#167](https://github.com/juvenal/openrender/issues/167), fixed): one name asked for in two formats in one scene is two shaders, each object
+getting the format its own preference resolves to (`ShaderFormat_Precedence` and `ShadingSystem_CacheFormat` pin it).
 
 ### Structured logging environment variables
 

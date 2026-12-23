@@ -1,0 +1,133 @@
+# Releasing openRender
+
+How a version `vX.Y.Z` is made and published. The branch and pull-request rules are in
+[DEVELOPMENT_PROCESS.md](../DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md); nightlies are described there too.
+
+## Versions
+
+openRender follows Semantic Versioning, and the minor version follows the milestones:
+
+| Version | Milestone (the merge of) | Commit |
+|---|---|---|
+| 1.0 | spec 022, domain separation | `010ce049` |
+| 1.1 | spec 039, Sobol sampling | `9db0491e` |
+| 1.2 | spec 030, the hider table and `Integrator "classic"` | `c2e3cce3` |
+| 1.3 | spec 054, one shading rate on every hider | `f2239f76` |
+| 1.4 | spec 042, `Integrator "direct"` | `14a0f5f6` |
+| 1.5 | spec 047, full RSL 2.0 | |
+| 1.6 | spec 049, the OSL backend | |
+| 1.7 | spec 050, `Integrator "pathtrace"` | |
+| 1.8 | spec 051, full runtime plug-in loading | |
+
+1.0 to 1.4 were merged before the release workflows existed; their lines are made by hand ([Past lines](#past-lines)).
+From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge ([Next lines](#next-lines)). Within a major
+version everything stays compatible; a change that breaks compatibility needs a new major version.
+
+`master` carries the next version with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
+`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.N`) in the root `CMakeLists.txt`. When a line is cut, a bump PR raises
+master to the next minor version and resets the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with
+master's version.
+
+### Saved files
+
+openRender's version is independent of every interface and file-format version. Saved files and the `-P:N` network
+handshake carry versions of their own, and follow the same rule:
+
+- A file or a peer of the same major version and an equal or older minor version is accepted.
+- A newer minor version of the same major is accepted with one warning; another major version is refused with a
+  message naming both versions.
+- A minor version may only append to a format. Reordering or reinterpreting anything needs a new major version.
+- The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
+  added. It merges before `master` moves to 1.5.
+
+#427 tracks the work that keeps saved files, network peers and unversioned plug-ins compatible within a major version.
+
+## Release lines
+
+Each minor version has a line, `release/X.Y`. A line takes changes only through a pull request that passes
+`release-gate` (`.github/workflows/gate-release.yml`): the full suite on macOS and Linux, with the line's own
+`tests/ci/skips.txt` and `tests/ci/nightly-only.txt`. A line can't be deleted or force-pushed, and `vX.Y.Z` tags
+can't be moved or deleted (`.github/rulesets/`).
+
+### Cutting a line
+
+`cut-release.yml` cuts `release/X.Y` from a master commit, normally the milestone's merge, which must have version
+`X.Y.0`. It is started by hand on master, first as a dry run (the default), then for real:
+
+```
+gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5
+gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5 -f dry-run=false
+```
+
+1. It checks that the run was started on master, that the commit is on master and has version `X.Y.0`, and that the
+   line doesn't exist yet. A dry run reports a failure of any of them as a warning and goes on, so a rehearsal can test
+   any commit of master; a cut refuses.
+2. It runs the full suite on the commit. A dry run stops here and creates nothing.
+3. It creates `release/X.Y` at the commit. The ruleset lets a new line be created; after that it takes changes only
+   through pull requests.
+4. It opens a pull request into the line that empties the prerelease marker, so the line builds `X.Y.0`, and one into
+   master that raises its version to `X.(Y+1).0` with the marker `dev.1` (left out if master already moved past
+   `X.Y.0`). A pull request opened by a workflow starts no workflow, so the run starts each one's gate itself.
+
+The maintainer merges both. The commits carry the maintainer's name and GitHub address. A cut that stops after
+creating the line is finished by running it again with the same commit: it accepts a line already at that commit and
+skips every step already done. Run it again before merging the line's pull request, which moves the line past the
+commit; after that, open whatever is missing by hand.
+
+### Past lines
+
+The lines of the versions merged before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
+merge commit; their commits have no CI to run. The first pull request into such a line makes it releasable:
+
+- it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
+- it brings the packaging (CPack, the install components, the vcpkg triplets, `scripts/ci/package.sh`) and the CI it
+  needs: `test-suite.yml`, `gate-release.yml`, `package.yml`, `publish-release.yml`, `.github/actions/`, `scripts/ci/`.
+  A pull request runs `gate-release.yml` from its own tree, so the first PR into a line that has no CI can bring it;
+- its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
+
+Each starts at its milestone's merge commit, listed in [Versions](#versions).
+
+### Next lines
+
+From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge, first as a dry run. The milestone's merge
+must carry version `X.Y.0`. After a cut, the bump pull request moves master to the next line's version. 1.4 was made
+by hand, so a bump pull request raises master to `1.5.0` before spec 047 merges.
+
+## Publishing a version
+
+`publish-release.yml` publishes a version in two runs, both started by hand **on the release line**. GitHub builds and
+tests the tip of the branch a run is started on, so the commit to release is the line's tip, and the version, the
+packaging and the test lists all come from the line itself.
+
+1. **Dry run.** Test and build; publish nothing.
+
+   ```
+   gh workflow run publish-release.yml --ref release/1.3 -f sha=<tip of release/1.3> -f version=1.3.0
+   ```
+
+   It fails if the line's tip is not that commit. It also checks the following; a dry run reports a failure of any of
+   them as a warning and goes on, so a rehearsal can run on any branch, while a publish run refuses:
+   - the version matches `CMakeLists.txt`;
+   - the prerelease marker is empty;
+   - the branch is `release/X.Y`;
+   - the tag doesn't exist yet.
+
+   It then runs the full suite and builds and tries the ten packages.
+
+2. **Confirm.** The maintainer confirms the commit and the version's name.
+
+3. **Publish run.** Start it within 7 days of the dry run, while the dry run's packages are kept:
+
+   ```
+   gh workflow run publish-release.yml --ref release/1.3 -f sha=<same commit> -f version=1.3.0 \
+       -f publish=true -f dry-run-id=<the dry run's run id>
+   ```
+
+   It refuses if any of the dry run's checks fails, or if the dry run is not a successful dry run of the same
+   commit. If the line moved after the dry run, the commit is no longer its tip: start a new dry run. Otherwise it
+   creates the tag `vX.Y.Z` on the commit (a version tag is made only by this run, never by hand) and publishes the
+   dry run's packages, `SHA256SUMS` and the list of skipped tests. A version is marked as the latest release only
+   when it is the highest one, so publishing an older line later doesn't take that place.
+
+The packages are the nightly's: the self-contained Linux archives (x86_64, arm64), the `.deb` packages for both
+architectures, the desktop archives and `.deb` packages, and the macOS arm64 installer and archive.

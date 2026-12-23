@@ -30,18 +30,27 @@
 
 namespace openrender::shading {
 
-    ShadingSystem::ShadingSystem() : backends(shaderBackendEntries()), cache(new CTrie<CFileResource *>) {
+    ShadingSystem::ShadingSystem() : backends(shaderBackendEntries()) {
         // The order the formats are tried in once the preferred one is out: by priority (a stable sort keeps registration order for equals)
         std::stable_sort(backends.begin(), backends.end(), [](const SShaderBackendEntry &a, const SShaderBackendEntry &b) { return a.priority < b.priority; });
     }
 
     ShadingSystem::~ShadingSystem() {
         // Destroys every cached description with the cache, as the renderer's global file cache did
-        cache->destroy();
+        for (auto &entry : loaded)
+            delete entry.second;
+        for (auto &entry : adopted)
+            delete entry.second;
     }
 
     const char *ShadingSystem::resolvePreference(const char *attributeFormat, const char *optionFormat) {
         return attributeFormat != nullptr ? attributeFormat : (optionFormat != nullptr ? optionFormat : OPENRENDER_DEFAULT_FORMAT);
+    }
+
+    // The cache keys: a copy of the requested name (never the request's pointer: the RIB parser's arena is rewound per statement), a
+    // separator no shader name holds, and the format key (loaded) or the preference (served)
+    static std::string cacheKey(const char *name, const std::string &suffix) {
+        return std::string(name) + '\x1f' + suffix;
     }
 
     bool ShadingSystem::adopt(CShader *desc) {
@@ -49,12 +58,14 @@ namespace openrender::shading {
 
         std::lock_guard<std::mutex> guard(cacheMutex);
 
-        CFileResource *present = nullptr;
-        if (cache->find(desc->name, present))
+        // Present in any form: the first description of a name wins
+        if (adopted.count(desc->name) != 0)
             return false;
+        for (const SShaderBackendEntry &e : backends)
+            if (loaded.count(cacheKey(desc->name, e.key)) != 0)
+                return false;
 
-        // Cached under the description's own name, as a loaded one is (find())
-        cache->insert(desc->name, desc);
+        adopted.emplace(desc->name, desc);
         return true;
     }
 
@@ -63,12 +74,18 @@ namespace openrender::shading {
 
         std::lock_guard<std::mutex> guard(cacheMutex);
 
-        // Check if we already loaded this shader before ... whatever the preference says now: the first format wins (#167)
-        CFileResource *file = nullptr;
-        if (cache->find(request.name, file))
-            return static_cast<CShader *>(file);
+        // An adopted description answers its name whatever the preference says
+        auto ad = adopted.find(request.name);
+        if (ad != adopted.end())
+            return ad->second;
 
         const char *preference = resolvePreference(request.attributeFormat, request.optionFormat);
+
+        // This preference was answered before (a fallback included): no format is located again
+        const std::string servedKey = cacheKey(request.name, preference);
+        auto sv = served.find(servedKey);
+        if (sv != served.end())
+            return sv->second;
 
         // The order: the entry whose key is the preference, then the others by priority
         std::vector<const SShaderBackendEntry *> order;
@@ -88,6 +105,14 @@ namespace openrender::shading {
                 continue;
             }
 
+            // A format this name was already loaded in answers here, before any file is looked for (#167: the key holds the format)
+            const std::string loadedKey = cacheKey(request.name, entry->key);
+            auto hit = loaded.find(loadedKey);
+            if (hit != loaded.end()) {
+                served.emplace(servedKey, hit->second);
+                return hit->second;
+            }
+
             char shaderLocation[OS_MAX_PATH_LENGTH];
             if (request.resolver->locate(shaderLocation, request.name, entry->backend->extension()) != TRUE)
                 continue;
@@ -97,10 +122,10 @@ namespace openrender::shading {
                 continue; // refused by its loader (the loader gave its diagnostics): the next format
 
             log_debug("getShader: loaded shader '{}' from '{}'", request.name, shaderLocation);
-            // Cache under desc->name (a stable, owned copy from CFileResource's ctor), not the caller's `name`: the RIB parser's
-            // per-statement memory arena is rewound (memRestore) before the next statement is lexed, so `name` can be silently
-            // overwritten once a later statement's tokens reuse the same address, aliasing the trie's cached key.
-            cache->insert(desc->name, desc);
+            // The keys are std::strings built from the request's name (copied), so the RIB parser's per-statement arena, rewound
+            // before the next statement is lexed, cannot alias them
+            loaded.emplace(loadedKey, desc);
+            served.emplace(servedKey, desc);
             return desc;
         }
 

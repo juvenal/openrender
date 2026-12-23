@@ -567,7 +567,7 @@ Proposed `metrics-baseline.txt` lowering (not applied, awaiting the maintainer):
 
 ## §3 Linux records
 
-Host `juvenal@ubuntu-2404-desktop.v2-labs.io` (GCC 13, `-Werror`, 2 cores), tree `~/Projects/Development/CLI/openrender-031` (checked absent beforehand; `openrender`,
+The Linux validation host (GCC 13, `-Werror`, 2 cores), tree `~/Projects/Development/CLI/openrender-031` (checked absent beforehand; `openrender`,
 `openrender-029`, `-038`, `cellar`, `shrimp` untouched). The host itself was down earlier in the session (`Network is unreachable`, port 22 closed); back up on the
 coordinator's word. Every remote job through the remote `cpujob` at `-j2`; the remote `/home` had 9.9 GB free before the build and 9.4 GB after the baselines.
 
