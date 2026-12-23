@@ -43,6 +43,8 @@ add_preview_test(test_data_world_init      test_data_world_init.cpp)
 add_preview_test(test_data_pointcloud      test_data_pointcloud.cpp)
 add_preview_test(test_data_keys            test_data_keys.cpp)
 add_preview_test(test_wire_cli             test_wire_cli.cpp)
+add_preview_test(test_data_sniff_version   test_data_sniff_version.cpp) # GitHub #427
+set_tests_properties(test_data_sniff_version PROPERTIES LABELS "preview;format_versions" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 add_preview_test(test_data_disk_expand     test_data_disk_expand.cpp)
 add_preview_test(test_preview_subdiv       test_preview_subdiv.cpp)
 set_tests_properties(test_preview_subdiv PROPERTIES

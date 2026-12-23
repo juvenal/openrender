@@ -17,7 +17,7 @@ enum EDataFileType {
     DATA_POINTCLOUD,
     DATA_BRICKMAP,
     DATA_DEBUGDUMP,
-    DATA_BAD_VERSION,  // magic matched; VERSION_MAJOR/MINOR mismatch
+    DATA_BAD_VERSION,  // magic matched; a saved-file format major other than the reader's (GitHub #427)
     DATA_BAD_WORDSIZE, // magic matched; sizeof(int *) mismatch
 };
 

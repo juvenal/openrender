@@ -5,6 +5,7 @@
 #include "common/global.h"
 #include "debug.h"
 #include "common/fileResource.h"
+#include "common/formatVersion.h"
 #include "irradianceCacheView.h"
 #include "common/memory.h"
 #include "photonMap.h"
@@ -94,7 +95,9 @@ static EDataFileType sniffHeader(FILE *in) {
     if (fread(version, sizeof(int), 4, in) != 4)
         return DATA_NOT_A_DATA_FILE;
 
-    if ((version[0] != VERSION_MAJOR) || (version[1] != VERSION_MINOR))
+    // The saved-file format's own rule (GitHub #427): a newer minor of the same major is read (its reader's
+    // ropen() warns once), another major is refused.
+    if (formatVersionVerdict(version[0], version[1], kSavedFileFormatMajor, kSavedFileFormatMinor) == EFormatVerdict::Unreadable)
         return DATA_BAD_VERSION;
 
     if (version[3] != (int)sizeof(int *))
