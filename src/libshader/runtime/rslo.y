@@ -40,6 +40,7 @@
 
 // Some forward definitions
 		void							rsloerror(const char *);		// Forward definition for stupid yacc
+		void							rsloWarning(const char *);		// Spec 044: a line on stderr that does not fail the read
 		static	int						rsloFailed	=	0;			// GitHub #442: set by rsloerror(), read by rsloGet()
 		int								rslolex(void );				// Forward definition for stupid yacc
 
@@ -53,11 +54,10 @@
 		ERSLObjectShaderType	shaderType;
 		char			parsedShaderName[512];	// Populated by the "#!name" pragma, if present
 
-		// Spec 044: what the version line and the language marker said, and whether the object is refused for them (this parser reports to stdout, as its
-		// other errors; a refusal is a NULL from rsloGet, the version mismatch of before keeps what it did)
+		// Spec 044: what the version line and the language marker said. A refusal for them goes through rsloerror(), so it is the NULL of rsloGet()
+		// (GitHub #442); a newer minor only warns, through rsloWarning(), and the object loads
 		static int		fileMajor,fileMinor,filePatch;
 		static int		formatSeen;
-		static int		formatRefused;
 		static char		languageVersion[16];
 
 		static void		formatVersionLine(int major,int minor,int patch) {
@@ -74,19 +74,16 @@
 			if (fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
 				rsloFormatLineTooOldText(text2,sizeof(text2),fileMajor,fileMinor,filePatch);
 				rsloerror(text2);
-				formatRefused	=	1;
 				return;
 			}
 			if (formatSeen++ != 0) {
 				rsloerror("the object has more than one #!format line");
-				formatRefused	=	1;
 				return;
 			}
 			sscanf(text," %15s",level);
 			if (strcmp(level,"2.0") != 0) {
 				rsloFormatMarkerText(text2,sizeof(text2),level);
 				rsloerror(text2);
-				formatRefused	=	1;
 				return;
 			}
 			strcpy(languageVersion,level);
@@ -97,7 +94,6 @@
 
 				rsloResizableTooOldText(text,sizeof(text),fileMajor,fileMinor,filePatch);
 				rsloerror(text);
-				formatRefused	=	1;
 			}
 		}
 
@@ -1350,6 +1346,15 @@ void			rsloerror(const char *s) {
 	fprintf(stderr,"%s\n",s);
 }
 
+///////////////////////////////////////////////////////////////////////
+// Function				:	rsloWarning
+// Description			:	A note about a file that is still read (a format minor newer than this reader's, spec 044)
+// Return Value			:
+// Comments				:	stderr only, like rsloerror(), and it does not set rsloFailed: the shader loads
+void			rsloWarning(const char *s) {
+	fprintf(stderr,"%s\n",s);
+}
+
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	rsloGet
@@ -1466,7 +1471,6 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 	parsedShaderName[0]	=	'\0';
 	fileMajor			=	fileMinor	=	filePatch	=	0;
 	formatSeen			=	0;
-	formatRefused		=	0;
 	languageVersion[0]	=	'\0';
 
 	rsloFailed	=	0;
@@ -1525,12 +1529,6 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 	}
 	cShader->parameters	=	reversed;
 	strcpy(cShader->languageVersion,languageVersion);
-
-	if (formatRefused) {
-		// The object states a format feature its format minor predates, or a language level this renderer does not run: nothing is returned
-		rsloDelete(cShader);
-		return NULL;
-	}
 
 	return cShader;
 }
