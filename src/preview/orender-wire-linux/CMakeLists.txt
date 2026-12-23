@@ -86,10 +86,10 @@ set_target_properties(orender-wire-linux PROPERTIES
     INSTALL_RPATH "$ORIGIN/../lib"
 )
 
-install(TARGETS orender-wire-linux DESTINATION libexec)
+install(TARGETS orender-wire-linux DESTINATION libexec COMPONENT desktop)
 install(CODE
     "file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
      execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
         ../libexec/orender-wire
         \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/orender-wire\")"
-)
+    COMPONENT desktop)

@@ -1,0 +1,53 @@
+name: Bug report
+description: Something renders, compiles or runs wrongly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: Include the full error message, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If the RenderMan Interface Specification says what should happen, name the section.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The command you ran and the smallest RIB scene or shader that shows the problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: openRender version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Linux, Intel or AMD
+        - Linux, ARM
+        - macOS, Apple silicon
+        - macOS, Intel
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: shaders
+    attributes:
+      label: Compiled shader format
+      description: Leave empty if you don't know or it doesn't matter.
+      multiple: true
+      options:
+        - .rslo (interpreter)
+        - .slo (JIT)
