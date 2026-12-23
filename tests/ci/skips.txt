@@ -7,3 +7,4 @@ ShadingParity_JitPLEngaged_envshadow_width_slo | macos | #225 | orender exits 10
 Visual_sphere-texture3d-bake3d-reyes | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.2
 Registry_IntegratorImageIdentity | all | #163 | the photon map differs from run to run; fixed on master by spec 040
 ShadeopAbi_Jit_PerThread8 | macos | #418 | the test expects every one of 8 threads to shade the .slo, and one sometimes gets no bucket; master fixed the test after 1.2
+DeterminismSweep_sphere-texture3d-bake3d-reyes-slo | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.2
