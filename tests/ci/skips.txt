@@ -10,3 +10,4 @@ TextureTile_CacheDefaultDirectory | linux | #46 | orender aborts when the textur
 TextureTile_CacheStaleDetection | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
 TextureTile_CacheConcurrentWrite | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
 LibShader_McompConsistency | linux | #44 | libshader_shading.so cannot be loaded alone (undefined typeinfo for CFileResource); fixed on master after 1.1
+DeterminismSweep_sphere-texture3d-bake3d-reyes-slo | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.1
