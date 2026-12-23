@@ -45,6 +45,9 @@ list(APPEND shading_sources rslo_generated.cpp)
 
 if(OPENRENDER_HAVE_LLVM)
     list(APPEND shading_sources llvmJit.cpp)
+    # GCC 13 reports a false -Wmaybe-uninitialized in LLVM 23's unique_function (llvm/ADT/FunctionExtras.h), inlined into
+    # this file, where a SYSTEM include directory does not silence it.
+    set_property(SOURCE llvmJit.cpp APPEND PROPERTY COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
     openrender_llvm_libs(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )
