@@ -46,12 +46,20 @@ namespace {
         }
     }
 
-    // Blocks until SIGUSR1 arrives (it is blocked first, so one that comes early is kept)
-    void waitForUsr1() {
+    // SIGUSR1 is blocked before the child says it is ready: the driver answers the "ready" line with the signal, which may reach the child
+    // before its next statement, and an unblocked SIGUSR1 ends it (its default action). Blocked, a signal that comes early stays pending.
+    void blockUsr1() {
         sigset_t set;
         sigemptyset(&set);
         sigaddset(&set, SIGUSR1);
         sigprocmask(SIG_BLOCK, &set, nullptr);
+    }
+
+    // Blocks until SIGUSR1 arrives (blockUsr1 was called first)
+    void waitForUsr1() {
+        sigset_t set;
+        sigemptyset(&set);
+        sigaddset(&set, SIGUSR1);
         int sig = 0;
         sigwait(&set, &sig);
     }
@@ -74,6 +82,7 @@ namespace {
 
     int childMain(const std::string &mode, const std::string &arg) {
         if (mode == "ready-wait") {
+            blockUsr1();
             writeAll(1, "{\"type\":\"ready\"}\n");
             waitForUsr1();
             writeAll(1, "{\"type\":\"got\"}\n");
@@ -118,6 +127,7 @@ namespace {
             const int fd = open(arg.c_str(), O_WRONLY | O_APPEND);
             if (fd < 0)
                 return 5;
+            blockUsr1();
             writeAll(fd, "{\"type\":\"p1\"}\n");
             waitForUsr1();
             writeAll(fd, "{\"type\":\"p2\"}\n");
