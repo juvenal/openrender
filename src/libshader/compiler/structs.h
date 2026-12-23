@@ -97,8 +97,9 @@ class CStructVariable : public CVariable {
 };
 
 // Declares the aggregate and its leaves in the context's current function. A leaf takes the member's own storage, never the variable's. A fixed
-// array of N multiplies every leaf's count by N. A resizable array's leaf is an array and gets, PROVISIONALLY, the member path's own count: how many
-// items a resizable aggregate's leaf declares is not stated by data-model.md or research R4 and is an open question to the maintainer (no test pins it).
+// array of N multiplies every leaf's count by N. A resizable aggregate (maintainer, 2026-12-22, data-model.md "Resizable aggregates"): each leaf is itself
+// resizable, its length is the aggregate's current length times the member's own fixed count, every leaf resizes together with the aggregate, and all start
+// at 0. Resizing is not built yet (a later phase): until then a leaf of a resizable aggregate is an array that carries the member's own count (the factor).
 // Needs `rslo` set, as in a compile (a duplicate name is reported through it)
 CStructVariable *declareStructVariable(CScriptContext &ctx, const std::string &name, const CStructType &type, EArrayShape shape, int length);
 

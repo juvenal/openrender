@@ -153,14 +153,16 @@ namespace {
     struct SFixture {
             const char *file, *phrase, *sourceSuffix;
             uint32_t line;
+            const char *refusal; // what the compile is refused for, after "not supported by this library version yet: " (contracts/diagnostics.md section 1)
     };
-    // the first construct of each fixture, as the refusal names it; the file is the one the line belongs to
+    // the first construct of each fixture, as the detection names it, and the refusal text of the construct this build does not compile; the file is the one the line
+    // belongs to. A class or a method is spec 045's, a struct or a resizable array spec 044's (planned for spec 044 until its phase builds it)
     const SFixture rsl2Fixtures[] = {
-        {"struct.sl", "a struct definition", "struct.sl", 4},
-        {"class.sl", "a class shader", "class.sl", 3},
-        {"method.sl", "a public/private shader method", "method.sl", 3},
-        {"resizable.sl", "a resizable array", "resizable.sl", 4},
-        {"include-struct.sl", "a struct definition", "rsl2_header.h", 2},
+        {"struct.sl", "a struct definition", "struct.sl", 4, "a struct definition (planned for spec 044)"},
+        {"class.sl", "a class shader", "class.sl", 3, "a class shader (planned for spec 045)"},
+        {"method.sl", "a shader method", "method.sl", 3, "a shader method (planned for spec 045)"},
+        {"resizable.sl", "a resizable array", "resizable.sl", 4, "a resizable array (planned for spec 044)"},
+        {"include-struct.sl", "a struct definition", "rsl2_header.h", 2, "a struct definition (planned for spec 044)"},
     };
     const char *nearMisses[] = {"nm-formal-array.sl", "nm-comment-string.sl", "nm-user-functions.sl", "nm-shader-name.sl"};
 
@@ -229,28 +231,20 @@ namespace {
                         continue;
                     ++languageRecords;
                     EXPECT_MSG(rec.severity == OR_RSLC_SEVERITY_ERROR, "%s: severity %d", f.file, (int)rec.severity);
-                    if (language == OR_RSLC_LANGUAGE_AUTO) {
-                        const std::string tail = "(" + std::to_string(f.line) + ") Error: RSL 2.0 not supported by this library version: " + f.phrase;
-                        EXPECT_MSG(endsWith(rec.text, tail) && rec.text.find(f.sourceSuffix) != std::string::npos, "%s: text '%s'", f.file, rec.text.c_str());
-                    }
-                    else {
-                        // O-23: forced RSL 2.0: line 1, and the reason is the forced level
-                        EXPECT_MSG(endsWith(rec.text, "(1) Error: RSL 2.0 not supported by this library version: the language level was forced to RSL 2.0"), "%s forced: text '%s'", f.file,
-                                   rec.text.c_str());
-                    }
+                    // the same record under auto and under a forced RSL 2.0 (FR-021): the construct names itself, the forced level has no text of its own any more
+                    const std::string tail = "(" + std::to_string(f.line) + ") Error: not supported by this library version yet: " + f.refusal;
+                    EXPECT_MSG(endsWith(rec.text, tail) && rec.text.find(f.sourceSuffix) != std::string::npos, "%s (language %d): text '%s'", f.file, (int)language, rec.text.c_str());
                 }
                 EXPECT_MSG(languageRecords == 1, "%s (language %d): %zu language records", f.file, (int)language, languageRecords);
             }
         }
-        // forced RSL 2.0 on a plain RSL 1 source: refused with O-23's text
+        // forced RSL 2.0 on a plain RSL 1 source compiles, at the RSL 2.0 level, with no language record (FR-020: it stamps nothing; O-23's refusal is gone)
         {
             SRun r = run(arg("shaders") + "/plastic.sl", OR_RSLC_LANGUAGE_RSL2, false);
-            EXPECT_MSG(r.status == OR_STATUS_UNSUPPORTED && !r.hasObject, "forced RSL 2.0 on plastic.sl: status %d", (int)r.status);
-            bool found = false;
+            EXPECT_MSG(r.status == OR_STATUS_OK && r.hasObject && r.level == OR_RSLC_LANGUAGE_RSL2, "forced RSL 2.0 on plastic.sl: status %d, object %d, level %d", (int)r.status, (int)r.hasObject,
+                       (int)r.level);
             for (const SRecord &rec : r.records)
-                if (rec.category == OR_RSLC_CATEGORY_LANGUAGE && endsWith(rec.text, "(1) Error: RSL 2.0 not supported by this library version: the language level was forced to RSL 2.0"))
-                    found = true;
-            EXPECT_MSG(found, "forced RSL 2.0 on plastic.sl: no O-23 record");
+                EXPECT_MSG(rec.category != OR_RSLC_CATEGORY_LANGUAGE, "forced RSL 2.0 on plastic.sl: a language record '%s'", rec.text.c_str());
         }
         // a preprocessor error wins: ERROR, never UNSUPPORTED, and no language record
         for (OrRslcLanguage language : {OR_RSLC_LANGUAGE_AUTO, OR_RSLC_LANGUAGE_RSL2}) {

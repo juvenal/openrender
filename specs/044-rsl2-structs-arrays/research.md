@@ -319,9 +319,9 @@ Other builtins that take an array (`spline`) accept a fixed array as today and r
 
 **Decision.** `.rslo` 2.1.0 and `.slo` 2.3.0, recorded only by an object with a layer-1 use; every other object records what it records today.
 
-- `.rslo`: the line `#!language 2.0` after `#!version`, and a `resizable` storage form in the variables section. The loader's parser
+- `.rslo`: the line `#!format 2.0` (the language marker; decided 2026-12-23) after `#!version`, and a `resizable` storage form in the variables section. The loader's parser
   (`shading/rslo.{l,y}`) and the inspection parser (`runtime/rslo.{l,y}`) change in one commit.
-- `.slo`: the named metadata `openrender.shader.language` with "2.0", and a storage kind for a header slot in the variables node.
+- `.slo`: the named metadata `openrender.shader.format` (the language marker) with "2.0", and a storage kind for a header slot in the variables node.
 - Both fill `ShaderMetadata::languageVersion` with "2.0", a field that exists and is empty today (`ShaderMetadata.h:57`); `sloinfo` prints it
   only when it is set, so its 138 records do not change.
 - `libRSLShade` checks the version in its own call (`shade/api/load.cpp:122`) and takes the new constants.

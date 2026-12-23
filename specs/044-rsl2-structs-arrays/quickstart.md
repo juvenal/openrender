@@ -40,7 +40,7 @@ build/src/oshader/oshader quick.sl && build/src/oshader/oshader --jit quick.sl
 build/src/sloinfo/sloinfo quick.rslo
 ```
 
-Expected: two objects; `#!version 2.1.0` and `#!language 2.0` at the head of the `.rslo`; `sloinfo` shows language 2.0; a render of a constant
+Expected: two objects; `#!version 2.1.0` and `#!format 2.0` at the head of the `.rslo`; `sloinfo` shows language 2.0; a render of a constant
 plane gives `Ci = (0.25, 0.5, 0.5)` in both formats on reyes, zbuffer and raytrace.
 
 Write `varying lamp a[2];`: one error, a struct variable has no storage of its own. Change the loop counter to `float i;`: one error at the `push` line that says to declare it `uniform`. Read `w[5]`: the render completes, one

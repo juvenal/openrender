@@ -208,7 +208,8 @@ namespace {
         "    Oi = Os;\n"
         "}\n";
 
-    void checkRsl1Pipeline(OrRslcLanguage language, const char *label) {
+    // `expectedLevel` is the level the pipeline hands the front end: RSL 1 for auto and a forced RSL 1, RSL 2.0 for a forced RSL 2.0 (FR-020)
+    void checkRsl1Pipeline(OrRslcLanguage language, const char *label, int expectedLevel = SLC_LEVEL_RSL1) {
         CRecorder rec;
         SOutcome out;
         {
@@ -218,8 +219,8 @@ namespace {
         EXPECT_MSG(out.status == OR_STATUS_OK, "%s: status %d", label, (int)out.status);
         EXPECT_MSG(rec.readyCount == 1 && rec.compiledCount == 1, "%s: ready %d compiled %d", label, rec.readyCount, rec.compiledCount);
         EXPECT_MSG(!rec.order.empty() && rec.order.front() == "ready" && rec.order.back() == "compiled", "%s: order", label);
-        EXPECT_MSG(rec.levelAtReady == SLC_LEVEL_RSL1, "%s: level at ready %d", label, rec.levelAtReady);
-        EXPECT_MSG(rec.levelAtCompiled == SLC_LEVEL_RSL1, "%s: level at compiled %d", label, rec.levelAtCompiled);
+        EXPECT_MSG(rec.levelAtReady == expectedLevel, "%s: level at ready %d", label, rec.levelAtReady);
+        EXPECT_MSG(rec.levelAtCompiled == expectedLevel, "%s: level at compiled %d", label, rec.levelAtCompiled);
         EXPECT_MSG(!rec.layer1AtReady && !rec.layer1AtCompiled, "%s: layer1Used is set on an RSL 1 source", label);
         EXPECT(rslcapi::frontObserverSlot() == nullptr);
     }
@@ -227,9 +228,10 @@ namespace {
     void testLevel() {
         checkRsl1Pipeline(OR_RSLC_LANGUAGE_AUTO, "auto");
         checkRsl1Pipeline(OR_RSLC_LANGUAGE_RSL1, "rsl1");
+        // the forced RSL 2.0 level through the pipeline (Phase 3 lifted the refusal): the level is RSL 2.0 before the parse, and layer1Used stays false on an RSL 1 source
+        checkRsl1Pipeline(OR_RSLC_LANGUAGE_RSL2, "rsl2", SLC_LEVEL_RSL2);
 
-        // The forced RSL 2.0 level through the two pure helpers (the pipeline refuses the forced level until the phase that lifts the
-        // refusal; its pipeline check is added there). All 3 x 2 combinations of (requested, detected), by hand:
+        // The forced RSL 2.0 level through the two pure helpers. All 3 x 2 combinations of (requested, detected), by hand:
         //   auto takes what was detected; a forced level wins over the detection.
         struct SRow {
                 OrRslcLanguage requested, detected, expected;

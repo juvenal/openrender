@@ -139,3 +139,125 @@ foreach(_m level:Level registry:StructRegistry leaves:Leaves regions:Regions ref
     add_test(NAME Rsl2_Front_${_name} COMMAND test_rsl2_front_end ${_mode})
     set_tests_properties(Rsl2_Front_${_name} PROPERTIES TIMEOUT 60 LABELS "rsl2;rsl2_front")
 endforeach()
+
+# Phase 3 (tasks.md T039 to T051): the format stamp, the readers, detection, the refusal texts and Compiler API 1.1.0. They are red until T043 to T048 and
+# live in the red-tests block (OPENRENDER_044_RED_TESTS); T049 moves them out of it. Sources and programs, by what they may link:
+#   test_formats.cpp         test_rsl2_formats         the engine's loaders (libRSLRuntime, never libRSLInfo: gotcha 42)   Rsl2_FormatVersions_{Constants,Rslo,Slo}
+#   test_formats_shade.cpp   test_rsl2_formats_shade   libRSLShade, the public API only                                    Rsl2_FormatVersions_Shade_{Rslo,Slo}
+#   test_formats_info.cpp    test_rsl2_formats_info    libRSLInfo (rsloGet, the metadata readers, sloinfo)                 Rsl2_FormatVersions_Info, Rsl2_MetadataLanguage{,_CompileTime}
+#   test_stamp.cpp           test_rsl2_stamp           the compiler (the observer seam forces the stamp)                   Rsl2_Stamp
+#   test_detect.cpp          test_rsl2_detect          the compiler's detection, white-box                                 Rsl2_Detect
+#   test_refusal.cpp         test_rsl2_refusal         the public API of the compiler                                      Rsl2_Refusal_Text, Rsl2_Capabilities
+# The objects of objects/ are hand-written .rslo; the .slo modules are built at test time from `oshader --jit` output with the project's own LLVM
+# (slo_builder.h). Every program takes its inputs from the environment of the test (RSL2_OBJECT_DIR, OSHADER_BIN, SLOINFO_BIN, ...), never a path of its own.
+if(OPENRENDER_044_RED_TESTS)
+    set(_rsl2_have_jit "")
+    set(_rsl2_llvm_libs "")
+    if(OPENRENDER_HAVE_LLVM)
+        find_package(LLVM REQUIRED CONFIG)
+        llvm_map_components_to_libnames(_rsl2_llvm_libs core bitreader bitwriter support)
+        set(_rsl2_have_jit RSL2_HAVE_JIT=1)
+    endif()
+    set(_rsl2_env "RSL2_OBJECT_DIR=${CMAKE_CURRENT_SOURCE_DIR}/objects;OSHADER_BIN=$<TARGET_FILE:oshader>;SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SLOINFO_BIN=$<TARGET_FILE:sloinfo>;SHIPPED_SHADER_DIR=${CMAKE_BINARY_DIR}/shaders")
+    if(TARGET plugin_shadeop_good)
+        list(APPEND _rsl2_env "SHADEOP_MODULE_DIR=$<TARGET_FILE_DIR:plugin_shadeop_good>")
+    endif()
+    set(_rsl2_loader_includes
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state
+        ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture
+        ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/core ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/libshader/shading)
+
+    # rsl2_phase3_test(<ctest name> <program> <mode>...): one ctest entry, label rsl2;rsl2_phase3
+    function(rsl2_phase3_test name program)
+        add_test(NAME ${name} COMMAND ${program} ${ARGN})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 60 LABELS "rsl2;rsl2_phase3" ENVIRONMENT "${_rsl2_env}" SKIP_RETURN_CODE 77)
+    endfunction()
+
+    # the compile-from-memory helper with the observer seam (needs the compiler's own rslo.h: a program that includes the runtime directory's rslo.h of the
+    # same name links this library and never sees the compiler's headers)
+    add_library(rsl2_compile_support STATIC compile_support.cpp)
+    target_compile_features(rsl2_compile_support PRIVATE cxx_std_20)
+    target_include_directories(rsl2_compile_support PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(rsl2_compile_support PUBLIC ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(rsl2_compile_support PRIVATE libRSLCompile_internal openrendercommon)
+
+    # a program that edits or reads modules with the project's LLVM
+    function(rsl2_with_llvm target)
+        if(OPENRENDER_HAVE_LLVM)
+            target_include_directories(${target} SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+            target_compile_definitions(${target} PRIVATE ${LLVM_DEFINITIONS} ${_rsl2_have_jit})
+            target_link_libraries(${target} PRIVATE ${_rsl2_llvm_libs})
+        endif()
+    endfunction()
+
+    # the engine's loaders
+    add_executable(test_rsl2_formats test_formats.cpp)
+    target_compile_features(test_rsl2_formats PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_formats PRIVATE ${_rsl2_loader_includes} ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_rsl2_formats PRIVATE ribRender libshader_shading openrendercommon Threads::Threads)
+    rsl2_with_llvm(test_rsl2_formats)
+    add_dependencies(test_rsl2_formats oshader)
+    if(TARGET plugin_shadeop_good)
+        add_dependencies(test_rsl2_formats plugin_shadeop_good)
+    endif()
+    rsl2_phase3_test(Rsl2_FormatVersions_Constants test_rsl2_formats constants)
+    rsl2_phase3_test(Rsl2_FormatVersions_Rslo test_rsl2_formats rslo)
+    rsl2_phase3_test(Rsl2_FormatVersions_Slo test_rsl2_formats slo)
+
+    # libRSLShade
+    add_executable(test_rsl2_formats_shade test_formats_shade.cpp)
+    target_compile_features(test_rsl2_formats_shade PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_formats_shade PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/shade/public ${CMAKE_SOURCE_DIR}/src/include ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/tests/rslshade ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_rsl2_formats_shade PRIVATE libRSLShade Threads::Threads)
+    if(OPENRENDER_HAVE_LLVM) # no LLVM of its own: libRSLShade carries one, and the modules come from rsl2_slo_make
+        target_compile_definitions(test_rsl2_formats_shade PRIVATE ${_rsl2_have_jit})
+    endif()
+    add_dependencies(test_rsl2_formats_shade oshader)
+    rsl2_phase3_test(Rsl2_FormatVersions_Shade_Rslo test_rsl2_formats_shade rslo)
+    rsl2_phase3_test(Rsl2_FormatVersions_Shade_Slo test_rsl2_formats_shade slo)
+    if(OPENRENDER_HAVE_LLVM)
+        add_executable(rsl2_slo_make slo_make.cpp)
+        target_compile_features(rsl2_slo_make PRIVATE cxx_std_20)
+        target_include_directories(rsl2_slo_make PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+        rsl2_with_llvm(rsl2_slo_make)
+        add_dependencies(test_rsl2_formats_shade rsl2_slo_make oshader)
+        set_property(TEST Rsl2_FormatVersions_Shade_Slo APPEND PROPERTY ENVIRONMENT "RSL2_SLO_MAKE=$<TARGET_FILE:rsl2_slo_make>")
+    endif()
+
+    # libRSLInfo
+    add_executable(test_rsl2_formats_info test_formats_info.cpp)
+    target_compile_features(test_rsl2_formats_info PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_formats_info PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/runtime ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_rsl2_formats_info PRIVATE rsl2_compile_support libRSLInfo openrendercommon)
+    rsl2_with_llvm(test_rsl2_formats_info)
+    add_dependencies(test_rsl2_formats_info oshader sloinfo openrender_shaders)
+    rsl2_phase3_test(Rsl2_FormatVersions_Info test_rsl2_formats_info info)
+    rsl2_phase3_test(Rsl2_MetadataLanguage test_rsl2_formats_info metadata)
+    rsl2_phase3_test(Rsl2_MetadataLanguage_CompileTime test_rsl2_formats_info compiletime)
+
+    # the stamp
+    add_executable(test_rsl2_stamp test_stamp.cpp)
+    target_compile_features(test_rsl2_stamp PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_stamp PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_rsl2_stamp PRIVATE rsl2_compile_support openrendercommon)
+    rsl2_with_llvm(test_rsl2_stamp)
+    rsl2_phase3_test(Rsl2_Stamp test_rsl2_stamp stamp)
+
+    # detection (white-box: the compiler's internal archive)
+    add_executable(test_rsl2_detect test_detect.cpp)
+    target_compile_features(test_rsl2_detect PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_detect PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_rsl2_detect PRIVATE libRSLCompile_internal openrendercommon)
+    rsl2_phase3_test(Rsl2_Detect test_rsl2_detect detect)
+
+    # the refusal texts and the capabilities (the public API)
+    add_executable(test_rsl2_refusal test_refusal.cpp)
+    target_compile_features(test_rsl2_refusal PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_refusal PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_refusal PRIVATE rsl2_compile_support openrendercommon)
+    rsl2_phase3_test(Rsl2_Refusal_Text test_rsl2_refusal refusal)
+    rsl2_phase3_test(Rsl2_Capabilities test_rsl2_refusal capabilities)
+endif()

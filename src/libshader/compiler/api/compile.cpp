@@ -291,20 +291,21 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
             if (parserStream == nullptr)
                 throw std::bad_alloc();
 
-            // the language level (R16): detection on the preprocessed text; a forced RSL 1 skips it, a forced RSL 2 needs none
-            rslcapi::SRsl2Construct construct;
+            // the language level (R16): detection on the preprocessed text; a forced RSL 1 skips it (a layer-1 construct is then an ordinary parse error)
+            rslcapi::SRsl2Detection detection;
             bool constructFound = false;
             OrRslcLanguage detected = OR_RSLC_LANGUAGE_RSL1;
-            if (options.language == OR_RSLC_LANGUAGE_AUTO && rslcapi::detectRsl2(scope.preprocessed.data(), scope.preprocessed.size(), sourceLogical, construct)) {
-                detected = OR_RSLC_LANGUAGE_RSL2;
+            if (options.language != OR_RSLC_LANGUAGE_RSL1 && rslcapi::detectRsl2(scope.preprocessed.data(), scope.preprocessed.size(), sourceLogical, detection))
                 constructFound = true;
-            }
+            if (options.language == OR_RSLC_LANGUAGE_AUTO && constructFound)
+                detected = OR_RSLC_LANGUAGE_RSL2;
             level = rslcapi::selectLevel(options.language, detected);
             result->language = level;
             if (levelOut != nullptr)
                 *levelOut = level;
             if (detectOnly) {
                 if (constructFound) { // one info record names the first construct and its line
+                    const rslcapi::SRsl2Construct &construct = detection.constructs.front();
                     rslcapi::SDiagRecord record;
                     record.severity = OR_RSLC_SEVERITY_INFO;
                     record.category = OR_RSLC_CATEGORY_LANGUAGE;
@@ -317,18 +318,22 @@ OrStatus runPipeline(OrRslcSession *session, const OrRslcOptions *optionsIn, con
                 return finish(OR_STATUS_OK);
             }
             if (level == OR_RSLC_LANGUAGE_RSL2 && preprocessorErrors == 0) {
-                // the refusal (O-23 for a forced level): RSL 2.0 is detected, never compiled by this library version. A preprocessor error comes first: the source
-                // is then parsed as RSL 1 below and the status is ERROR, as for any source with a preprocessor error
-                rslcapi::SDiagRecord record;
-                record.severity = OR_RSLC_SEVERITY_ERROR;
-                record.category = OR_RSLC_CATEGORY_LANGUAGE;
-                record.sourceName = constructFound ? construct.file : sourceLogical;
-                record.line = constructFound ? construct.line : 1;
-                record.message = "RSL 2.0 not supported by this library version: " + (constructFound ? construct.phrase : std::string("the language level was forced to RSL 2.0"));
-                record.text = record.sourceName + "(" + std::to_string(record.line) + ") Error: " + record.message;
-                collector.report(record);
-                ++result->errors;
-                return finish(OR_STATUS_UNSUPPORTED);
+                // the refusal (FR-021, contracts/diagnostics.md section 1): the construct this build does not compile, a class or a method of spec 045 before any
+                // construct of spec 044 whatever the order in the source; a forced RSL 2.0 level over a source with none compiles. A preprocessor error comes
+                // first: the source is then parsed below and the status is ERROR, as for any source with a preprocessor error
+                const rslcapi::SRsl2Construct *refused = detection.firstUnsupported();
+                if (refused != nullptr) {
+                    rslcapi::SDiagRecord record;
+                    record.severity = OR_RSLC_SEVERITY_ERROR;
+                    record.category = OR_RSLC_CATEGORY_LANGUAGE;
+                    record.sourceName = refused->file;
+                    record.line = refused->line;
+                    record.message = rslcapi::refusalMessage(*refused);
+                    record.text = record.sourceName + "(" + std::to_string(record.line) + ") Error: " + record.message;
+                    collector.report(record);
+                    ++result->errors;
+                    return finish(OR_STATUS_UNSUPPORTED);
+                }
             }
 
             // parse and build the IR

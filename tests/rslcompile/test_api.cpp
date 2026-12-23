@@ -317,7 +317,8 @@ namespace {
         EXPECT((c.formats & (1u << 3)) == 0); // 3 is reserved
         EXPECT(c.hasLLVM == (expectLlvm ? 1 : 0));
         EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
-        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0); // RSL 2.0 is detected and refused
+        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0); // the bit is set in Phase 11 of spec 044, when layer 1 compiles; until then RSL 2.0 is detected, and a
+                                                                              // forced -std=rsl2 compiles an RSL 1 source (FR-020) without the bit
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0);
 
@@ -350,14 +351,14 @@ namespace {
             orRslcSessionDestroy(s);
         }
         {
-            // RSL 2.0 forced: refused
+            // RSL 2.0 forced on an RSL 1 source: compiles (FR-020), and stamps nothing
             SCallbackLog log;
             OrRslcSession *s = makeSession(&log);
             OrRslcOptions o{};
             o.structSize = sizeof(o);
             o.language = OR_RSLC_LANGUAGE_RSL2;
             OrRslcResult *r = nullptr;
-            EXPECT(compileFile(s, &o, clean, "capabilities-out.rslo", &r) == OR_STATUS_UNSUPPORTED);
+            EXPECT(compileFile(s, &o, clean, "capabilities-out.rslo", &r) == OR_STATUS_OK);
             orRslcResultRelease(r);
             orRslcSessionDestroy(s);
         }

@@ -235,3 +235,91 @@ Both areas were rebuilt before the one run (the whole tree: the compiler changed
 - G4: `git diff --cached --name-only` (below): only allowed files; nothing under `src/ri/hiders/`.
 - G4 file list: `specs/044-rsl2-structs-arrays/{tasks.md, validation.md, contracts/language.md}`, `tests/rsl2/{CMakeLists.txt, test_front_end.cpp}`, and under `src/libshader/compiler/`: `CMakeLists.txt`, `rslo.h`, `rslo.cpp`, `rslo.y`, `expression.h`, `expression.cpp`, `structs.h`, `structs.cpp`, `api/compile.cpp`, `api/detect.h`, `api/detect.cpp`, `api/diagnostics.h`, `api/diagnostics.cpp`, `api/frontObserver.h`. Nothing under `src/ri/hiders/`, no allowlist, `domain-map.txt` or `metrics-baseline.txt` line. The new files were formatted with the repo's `.clang-format`; the edited existing files were not (not checked to have been clean before).
 - After formatting, the final tree: full build exit 0; `ctest -L '^(rsl2|rslcompile|libshader|architecture)$'` 164 of 164 (the labels overlap); byte tests 5 of 5.
+
+## Phase 3: formats, stamp, detection, refusal text, capabilities (T039 to T051), macOS
+
+### T039, T040: the tests (approved by the coordinator as designed)
+
+Twelve tests, label `rsl2;rsl2_phase3`, registered in the red block of `tests/rsl2/CMakeLists.txt` until T049:
+`Rsl2_FormatVersions_{Constants,Rslo,Slo}` (`libRSLRuntime` loaders), `Rsl2_FormatVersions_Shade_{Rslo,Slo}` (`libRSLShade`),
+`Rsl2_FormatVersions_Info` (`libRSLInfo`'s `rsloGet`), `Rsl2_MetadataLanguage` and `Rsl2_MetadataLanguage_CompileTime`, `Rsl2_Stamp`, `Rsl2_Detect`,
+`Rsl2_Refusal_Text`, `Rsl2_Capabilities`. The pinned refusal texts are in `contracts/diagnostics.md` section 5 (maintainer's decision: a message that names the
+construct and the format that introduced it, one text per case, the same in every loader). Controls (an RSL 1 `.rslo` of 2.0.0, a plain `.slo`) are in the same
+programs and are green on the unmodified tree.
+
+### T041: the existing `LibShader_Format_*` cases on the unmodified tree (`cpujob 044-p3-t041`, `-R '^LibShader_Format_'`): 9 passed, 1 skipped (`rslo_lower_minor`: no lower minor exists)
+
+- `.rslo` 1.x refused: `Version mismatch: this file is .rslo format 1.0.7, this renderer reads format 2.0.0 (same major, minor up to 0); recompile the shader with oshader`
+- `.rslo` 3.0.7 and 2.1.7 refused with the same form (`this file is .rslo format 3.0.7` / `2.1.7`).
+- `.slo` 1.0.7, 3.0.7 and 2.3.7 refused: `Cannot load JIT shader "<name>" (<path>): its .slo format is 2.3.7, this renderer reads 2.2.0 (same major, minor up to 2). Recompile it with `oshader --jit`.`
+- `.slo` with no readable format record: `its .slo format is 1.0.0 (it has no readable format record, which counts as 1.0.0), this renderer reads 2.2.0 ...`
+- `slo_emitted`, `slo_dso_emitted`, `slo_current_loads`, `rslo_current_loads` pass.
+
+### T042: red state (configure `-DOPENRENDER_044_RED_TESTS=ON`; `cpujob 044-p3-red`, `ctest -L '^rsl2_phase3$'`): 0 of 12 pass
+
+- `Rsl2_FormatVersions_Constants`: `RSLO_FORMAT_MINOR_LAYER1` and `SLO_FORMAT_MINOR_LAYER1` are not defined; `CShader::languageVersion` does not exist.
+- `Rsl2_FormatVersions_Rslo`: the 2.1.0 object with `#!language 2.0` and resizable variables is refused ("Version mismatch ... reads format 2.0.0"); `l1_nolang`, `v20_lang` and `v20_resizable` are refused with the wrong text (a version mismatch, a bare "syntax error"). The 2.0.0 control loads.
+- `Rsl2_FormatVersions_Slo`: the 2.3.0 modules are refused ("this library reads 2.2.0"); the 2.2.0 module with the language node is accepted (no refusal), so the pinned text never appears.
+- `Rsl2_FormatVersions_Shade_Rslo/_Slo`: the same through `libRSLShade` (the records carry the engine's old text; `v22_lang` evaluates).
+- `Rsl2_FormatVersions_Info`: `rsloGet` prints a bare "syntax error" for `l1_nolang`, `v20_lang`, `v20_resizable` and does not refuse them with the pinned text.
+- `Rsl2_MetadataLanguage`, `_CompileTime`: `languageVersion` reads "" for the 2.1.0 object, the 2.3.0 module and both stamped compiles; `sloinfo` prints no `language` line.
+- `Rsl2_Stamp`: the forced-layer-1 compile writes `#!version 2.0.0` (no language line) and `.slo` 2.2.0 or 2.0.0 (no node); `-std=rsl2` on an RSL 1 source is refused ("the language level was forced to RSL 2.0").
+- `Rsl2_Detect`: compile failure (`rslcapi::SRsl2Detection` and the `layer`/`spec` members do not exist).
+- `Rsl2_Refusal_Text`: every refusal says "RSL 2.0 not supported by this library version: <phrase>" (and "the language level was forced ..." at `-std=rsl2`, with line 1 and the file `main.sl2`) instead of the pinned text; a struct with a private member reports "a struct definition".
+- `Rsl2_Capabilities`: `orRslcApiVersion()` is 0x10000 (1.0.0); `OrRslcCapabilities` has no `rsl2Layers`.
+
+### T045 and the format-free part of T046 (built while the format step is on hold; `cpujob 044-p3-t045-*`)
+
+Built: `api/detect.{h,cpp}` (every construct with its layer and spec, `SRsl2Detection::firstLayer1/firstUnsupported`, the compiled-construct table, empty), the refusal in `api/compile.cpp`
+(the new text of diagnostics.md section 1; a forced `-std=rsl2` over a source with no unsupported construct now compiles, to the object `auto` gives), `sloinfo`'s `language` line.
+No format, API or loader version was touched (`RSLO_FORMAT_MINOR`, `SLO_FORMAT_MINOR`, the compiler API version are as at the start of Phase 3).
+
+- `-L '^rsl2_phase3$'`: `Rsl2_Detect` and `Rsl2_Refusal_Text` are now green (they were red by compile failure and by text); 10 of 12 remain red, all of them for a format, stamp, loader or API-version reason (T043, T044, T047).
+- `ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`: 5 of 5, zero differences (area: detection).
+- `ctest -L architecture`: 51 of 51.
+- Existing tests that this change turns red, by design (the T048 STOP; none edited): `Compiler_Detection` (phrase `a public/private shader method` now `a shader method`, test_language.cpp:205), `Compiler_Rsl2Refused`
+  (the shared tail `RSL 2.0 not supported by this library version: <phrase>` and the O-23 forced-level text, test_language.cpp:234, 239, 248, 253), `Oshader_StdOptionRsl2`
+  (check_oshader_std_rsl2.cmake:54: the class text, and `-std=rsl2` on an RSL 1 source now exits 0), and three that T048 does not list: `Oshader_StdOption`
+  (check_oshader_std_option.cmake:68: `-std=rsl2` on a clean source expected exit 3), `Compiler_Capabilities` and `Compiler_CapabilitiesStatic` (test_api.cpp:360: a forced RSL 2.0 compile of a clean source
+  expected `OR_STATUS_UNSUPPORTED`). Everything else in `-L '^(rsl2|rslcompile|libshader)$'` passes (109 of 115, `rslo_lower_minor` skipped as before).
+- Interim mismatch (coordinator, 2026-12-22, spec.md FR-020): a forced `-std=rsl2` compiles an RSL 1 source as RSL 2.0 and stamps nothing, while `compilableLanguages` has no RSL 2 bit until Phase 11 (T151), when layer 1 compiles.
+  `Compiler_Capabilities` keeps expecting the clear bit; the proposed edit (T048 patches) changes only its forced-compile expectation and says so in a comment.
+
+### T048: approval and the edits (2026-12-22)
+
+The maintainer approved applying the five patches of the T048 proposal on 2026-12-22 (relayed by the coordinator): `Compiler_Detection` and `Compiler_Rsl2Refused` (`test_language.cpp`), `Oshader_StdOptionRsl2`,
+`Oshader_StdOption` (not named in T048), `Compiler_Capabilities` and `Compiler_CapabilitiesStatic` (`test_api.cpp`, not named in T048) and `Rsl2_Front_Level` (`test_front_end.cpp`). They expect the new refusal texts of FR-021 and that a forced
+`-std=rsl2` compiles an RSL 1 source and stamps nothing (FR-020). The status line of `Oshader_StdOption` was reworded to one sentence. `LibShader_Format_rslo_current_loads` is not edited: it waits for the format step.
+- After the edits (`cpujob 044-t048-*`, `OPENRENDER_044_RED_TESTS=OFF`, full build exit 0): the seven tests `Compiler_Detection`, `Compiler_Rsl2Refused`, `Oshader_StdOptionRsl2`, `Oshader_StdOption`, `Compiler_Capabilities`, `Compiler_CapabilitiesStatic`, `Rsl2_Front_Level` 7 of 7;
+  `-L '^(rsl2|rslcompile|libshader)$'` 115 of 115 passed (`LibShader_Format_rslo_lower_minor` skipped, as before); `-L architecture` 51 of 51. The Phase 3 tests of the red block are not registered in this configuration.
+
+
+### The format decision of 2026-12-23: the marker `format 2.0` (rework of the staged Phase 3 tests and contracts)
+
+The maintainer's decision, relayed by the coordinator on 2026-12-23: `.rslo` 2.0.0 to 2.1.0 and `.slo` 2.2.0 to 2.3.0 are ordinary SemVer minor steps, and the language level is a separate marker written only
+into an object that uses a feature exclusive to RSL 2.0: `#!format 2.0` right after `#!version` in a `.rslo`, the named metadata `openrender.shader.format` = "2.0" in a `.slo`. It replaces `#!language 2.0`
+and `openrender.shader.language`. A plain RSL object carries no marker (its bytes do not change; `format 1.0` is never written). Only the marker refuses.
+
+Reworked first, before any code: `contracts/formats-and-api.md` (sections 1 to 4), `contracts/diagnostics.md` section 5 (the three pinned `#!language` and node texts move to `#!format` and `openrender.shader.format`; the
+refusal "2.1.0 or newer with no marker" is deleted because the minor is ordinary; two texts are added for a marker value other than 2.0), `research.md` R14, `plan.md`, `quickstart.md`, `tasks.md`, the checklist
+note. The staged Phase 3 tests and objects: `l1_nolang.rslo` is now `l1_nomarker.rslo` and LOADS (2.1.0 without the marker, `languageVersion` ""), `v20_lang.rslo` is `v20_format.rslo` (2.0.0 with `#!format`: refused),
+new `l1_format3.rslo` (`#!format 3.0`: refused with "this renderer runs RSL format 2.0 and the object says format 3.0"), and the same cases for the `.slo` modules (`slo_builder.h` takes the marker value; `slo_make.cpp`
+builds `l1_nomarker` and `l1_format3`).
+
+Open point found while doing this (not built, asked in the Phase 3 report): `formatVersionReadable` (`src/common/formatVersion.h`, spec 038) refuses a file whose minor is above the reader's, for the `.rslo`
+parsers, the `.slo` loader and `libRSLShade`, and the existing `LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` pin it (a MINOR + 1 file is refused). The maintainer's wording
+("an older renderer reads a newer-minor object with one warning, the existing newer-minor path") describes a path that does not exist for the shader formats. 044 leaves that rule and those tests untouched.
+
+Master was NOT merged: the index holds the staged, uncommitted Phase 3 work, and a merge would commit it (the agent rules forbid committing and merging). `git merge-tree` of the branch tip with `origin/master`
+(37 commits ahead, local ref) reports no conflict, and no file master changed is also staged here; master touches `src/libshader/compiler/llvmEmitter.cpp`, `shading/{execute,rslOps,scriptOpcodes,shading,shadingSystem}.*`,
+`tests/rslshade/*`, which the loader work and `LibShader_CompilerTableDrift` will meet.
+
+Red evidence after the rework (`-DOPENRENDER_044_RED_TESTS=ON`, all eight Phase 3 targets built, exit 0; `cpujob 044-t3r-*`, `ctest -L '^rsl2_phase3$'`): 2 of 12 pass (`Rsl2_Detect`, `Rsl2_Refusal_Text`), 10 fail, each for a
+format, marker, loader or API-version reason and none by accident:
+- `Rsl2_FormatVersions_Constants`: `RSLO_FORMAT_MINOR_LAYER1`, `SLO_FORMAT_MINOR_LAYER1` and `CShader::languageVersion` are not defined.
+- `_Rslo`, `_Shade_Rslo`, `_Info`: `l1_ok` and `l1_nomarker` (2.1.0) are refused with "Version mismatch ... reads format 2.0.0 (same major, minor up to 0)"; `l1_format3`, `v20_format` and `v20_resizable` give the
+  version mismatch or a bare "syntax error" instead of the pinned texts.
+- `_Slo`, `_Shade_Slo`: every 2.3.0 module (`l1_ok`, `l1_time`, `l1_nomarker`, `l1_format3`) is refused with "its .slo format is 2.3.0, this library reads 2.2.0"; the 2.2.0 module with the marker node loads.
+- `Rsl2_MetadataLanguage`, `_CompileTime`: `languageVersion` is "" for the marked object, the marked module and both compiles that use a layer-1 construct; `sloinfo` prints no `language` line.
+- `Rsl2_Stamp`: a forced layer-1 compile writes `#!version 2.0.0` with no `#!format` line and a `.slo` 2.0.0 with no marker node.
+- `Rsl2_Capabilities`: `orRslcApiVersion()` is 1.0.0 and `OrRslcCapabilities` has no `rsl2Layers`.

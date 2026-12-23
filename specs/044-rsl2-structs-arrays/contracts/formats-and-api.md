@@ -6,12 +6,23 @@
 |---|---|---|---|
 | `.rslo` format | 2.0.0 | 2.1.0 | Only an object with a layer-1 construct; every other says 2.0.0 (`RSLO_FORMAT_MINOR_BASE` 0, `RSLO_FORMAT_MINOR_LAYER1` 1) |
 | `.slo` format | 2.2.0 | 2.3.0 | Same: `SLO_FORMAT_MINOR_LAYER1` 3; others keep 0, 1 or 2 by the rules of today |
+| RSL language level (the marker) | none | `format 2.0` | Only an object that uses a feature exclusive to RSL 2.0 (a layer-1 construct); `#!format 2.0` in a `.rslo`, the node `openrender.shader.format` in a `.slo` |
 | Compiler API | 1.0.0 | 1.1.0 | Every caller |
 | `kRendererServicesVersion`, `libRSLShade` API, shadeop, closure, light, display | unchanged | | |
 
-The history comments in `common/rsloFormat.h`, `common/sloFormat.h` and the table in `RSLCompile.h` get one row each. An older renderer
-refuses a layer-1 object by its minor version with the message it has today (phase 3 checks this for both loaders and records the text). If
-spec 067 steps one of these numbers first, 044 takes the next free MINOR.
+The history comments in `common/rsloFormat.h`, `common/sloFormat.h` and the table in `RSLCompile.h` get one row each. The two steps are ordinary
+SemVer MINOR steps (the maintainer, 2026-12-23): the minor says that the file may use a newer file feature (the `resizable` storage word, the
+`#!format` line, the `.slo` nodes) and is not by itself the reason to refuse an object. What refuses is the **language marker** of sections 2 and 3,
+a separate mark with its own version (the language level, "2.0") that is written only into an object that uses a feature exclusive to RSL 2.0; a
+renderer that cannot run RSL 2.0 refuses an object that carries it, with a clear message. A plain RSL object carries no marker, so its bytes do not
+change; `format 1.0` is never written. If spec 067 steps one of these numbers first, 044 takes the next free MINOR.
+
+**Open point (found in Phase 3, asked in its report; not built).** The rule of today, `formatVersionReadable` in `src/common/formatVersion.h`
+(spec 038), refuses a file whose minor is greater than the reader's, in the `.rslo` parsers, the `.slo` loader and `libRSLShade`, and
+`LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` pin it. There is no "newer minor loads with one warning" path in the
+tree for the shader formats, so a renderer built before 044 refuses a 2.1.0 or 2.3.0 object by its minor, whatever the marker says. Turning that into
+the warn-and-load rule of the maintainer's decision changes `formatVersionReadable`, the loaders' use of it and those existing tests; 044 does not do
+it without an approval of that edit.
 
 A `.slo` module with a layer-1 construct records 2.3.0 whether or not it calls a DSO operand or reads `time`; the nodes of those two features
 are written by their own rules, and their readers look for the node, not for the number (checked in phase 3).
@@ -20,7 +31,7 @@ are written by their own rules, and their readers look for the node, not for the
 
 ```text
 #!version 2.1.0
-#!language 2.0
+#!format 2.0
 #!name "probe"
 surface
 ...
@@ -30,17 +41,20 @@ resizable varying color samples
 varying color light_colour_3[8]
 ```
 
-`#!language` follows `#!version` and appears at most once. `resizable` precedes the storage word; the name has no brackets. The loader gives
-such a variable a header slot. Both parsers accept the two forms when the minor version is 1 or more and reject them otherwise.
+`#!format` follows `#!version` and appears at most once; its value is the language level, `2.0`. `resizable` precedes the storage word; the
+name has no brackets. The loader gives such a variable a header slot. Both parsers accept the two forms when the minor version is 1 or more and
+reject them otherwise. An object of minor 1 or more with no `#!format` line is an ordinary object (it loads; the marker is what says RSL 2.0).
+A language level the reader does not run (a value other than `2.0`) is refused (diagnostics.md section 5).
 
 ## 3. `.slo` 2.3
 
-Named metadata `openrender.shader.language` with one string operand, `"2.0"`. In `openrender.shader.vars` a resizable variable has a storage
-kind of its own and its slot size in bytes; the loader turns it into a uniform slot of that size.
+Named metadata `openrender.shader.format` with one string operand, `"2.0"` (the language level, as `#!format` in a `.rslo`). In `openrender.shader.vars` a resizable variable has a storage
+kind of its own and its slot size in bytes; the loader turns it into a uniform slot of that size. The storage word is `resizable` and the size field
+carries the slot size in bytes (the encoding `Rsl2_FormatVersions_Slo` builds: `[name, type, "resizable", writable, "<bytes>", default]`).
 
 ## 4. Metadata
 
-`ShaderMetadata::languageVersion` (and `languageVersion` in `OrRslcShaderInfo`) is `"2.0"` for a stamped object, `""` otherwise. Locals are
+`ShaderMetadata::languageVersion` (and `languageVersion` in `OrRslcShaderInfo`) is the marker's value, `"2.0"`, for a marked object, `""` otherwise. Locals are
 not published. `sloinfo` prints a language line only when the field is set. `Compiler_MetadataEqualsReader` covers a struct shader and a
 resizable shader in both formats.
 

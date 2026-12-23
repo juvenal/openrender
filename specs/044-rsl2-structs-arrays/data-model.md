@@ -30,6 +30,10 @@ A struct variable is an entry in the scope with `SLC_STRUCT`, its `structType`, 
 its leaf `CVariable`s. The entry is never emitted; the leaves are, as ordinary variables. A formal and a function's return value have the same
 shape. A resizable variable is a `CVariable` with a `resizable` flag and element mask.
 
+**Resizable aggregates (maintainer, 2026-12-22).** Each leaf of `S a[]` is itself resizable. Its length is the aggregate's current length
+times the member's own fixed count (a member `float w[3]` gives a leaf of `3 * length(a)` items), every leaf resizes together when `a` does,
+and all start at 0. A member that is not an array counts as 1. A fixed aggregate `S a[N]` stays as it is: every leaf multiplies its count by N.
+
 A struct variable has no storage of its own: each leaf takes its member's. A struct-valued expression carries its `structType` and can give,
 for a leaf number, the expression that reads it and the one that writes it. Five kinds: a variable, an element of an array of structs, a
 member of another struct value (`->`), a call, a constructor call (a temporary filled from the defaults and the pairs).

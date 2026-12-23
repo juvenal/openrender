@@ -23,7 +23,7 @@ Compile and run `struct` and resizable arrays in both formats, and change no byt
   struct `==` and `!=` become one existing comparison per leaf, joined with `and` (R20, R21). No new opcode for fixed structs; a resizable
   array of structs takes one, `raresizedef`, so the elements `resize` adds start at the defaults (maintainer, 2026-12-21).
 - **The front end is reworked in seven areas of twenty, not rewritten.** The review table below gives the need for each.
-- **Formats** `.rslo` 2.1.0 and `.slo` 2.3.0, recorded only by an object with a layer-1 construct, with a language stamp; compiler API 1.1.0.
+- **Formats** `.rslo` 2.1.0 and `.slo` 2.3.0, recorded only by an object with a layer-1 construct, with the language marker (`#!format 2.0`, the node `openrender.shader.format`; written only by such an object, only that marker refuses a renderer that cannot run RSL 2.0); compiler API 1.1.0.
 
 The source contradicts the spec in four places (research F1). The most important: FR-012 relies on a run-time out-of-range error that RSL
 arrays do not have in either backend today.
@@ -178,7 +178,7 @@ Each phase is one commit that builds, passes its own labels and the 138-byte tes
 |---|---|---|---|
 | 1 | Baseline and measurements | Merge master (#403, #404). Byte baseline, oracle copy, R16's eight measurements, D-a and D-b fixed with red tests, `TArgument` widened (R6) | as today |
 | 2 | Front-end foundations | Level and layer-1 flag, struct types, aggregate symbols, region counter; white-box tests through `libRSLCompile_internal` | as today |
-| 3 | Formats, stamp, detection, API 1.1.0 | Minor steps, `#!language`, the metadata node, both `.rslo` parsers, `libRSLShade`'s check, detection that continues, the new refusal texts; the new API field exists and reads 0. Loaders tested with hand-written 2.1 and 2.3 objects | as today; new wording |
+| 3 | Formats, stamp, detection, API 1.1.0 | Minor steps, `#!format`, the metadata node, both `.rslo` parsers, `libRSLShade`'s check, detection that continues, the new refusal texts; the new API field exists and reads 0. Loaders tested with hand-written 2.1 and 2.3 objects | as today; new wording |
 | 4 | Fixed arrays at the RSL 2.0 level, `.rslo` | `arrayOps` with the stateless opcodes (`chk*`, `acopy`, the comparison `acmp`), run-time errors, whole-array assignment and comparison, `arraylength` and `capacity` of a fixed array; the JIT refuses these opcodes with a record | `-std=rsl2` on RSL 1 source |
 | 5 | The same, `.slo` | JIT dispatch (`acmp` included), parity | the same, both formats |
 | 6 | Structs, both formats | Definition anywhere a function may be, scoping, identical repeats and conflicts, the recursion check (S7, S12); members uniform unless `varying` and the storage-word error (S2); constant defaults and default initialisation (S3); the constructor call (S4); member access with `->` at any depth (S1); assignment; struct `==` and `!=` through the existing leaf comparisons and `and` (S6, R20); fixed-array members; `extern`; `struct.sl` and `rsl2_header.h` (of `include-struct.sl`) rewritten with member defaults, approved by the maintainer on 2026-12-21 (FR-025), and flipped | structs |

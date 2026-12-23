@@ -9,6 +9,7 @@ malformed source ends the process. Quoted text is the message; `<...>` is filled
 |---|---|
 | class shader | `not supported by this library version yet: a class shader (planned for spec 045)` |
 | `public` / `private` method | `not supported by this library version yet: a shader method (planned for spec 045)` |
+| `private` inside a struct body | `not supported by this library version yet: a private struct member (planned for spec 045)` |
 
 A source that also uses layer-1 constructs is refused for the construct above, not for the struct.
 
@@ -91,3 +92,21 @@ the file and line:
 This wording is **interim**: it exists only between the phase that adds detection (3) and the phase that builds the construct (a resizable array
 of structs and `S a[n]` with a computed `n` are the last, phase 11). The final tree has no such refusal, and a test (`Rsl2_NoInterimRefusals`,
 phase 11) scans the sources and the tables and fails if one is left. Spec 045's refusals (sections 1 and 2) are a different, permanent kind.
+
+## 5. Refusals of a format that does not fit its contents (added in Phase 3, T039; pinned by `Rsl2_FormatVersions_*`)
+
+One text per case, the same in the `.rslo` loader of `libRSLRuntime`, the inspection parser of `libRSLInfo`, the `.slo` loader and `libRSLShade` (whose
+records carry the engine's message). `<v>` is the format version the object or module declares, as `major.minor.patch`. Each text names the construct
+and the format that introduced it; none of them says "version mismatch", which is reserved for a format whose MAJOR or MINOR the reader does not read.
+
+| Case | Message |
+|---|---|
+| `.rslo` below 2.1.0 with a `#!format` line | `a #!format line needs .rslo format 2.1.0 or newer (the object says <v>)` |
+| `.rslo` below 2.1.0 with a `resizable` variable line | `a resizable variable needs .rslo format 2.1.0 or newer (the object says <v>)` |
+| `.slo` below 2.3.0 with the node `openrender.shader.format` | `a module with the node openrender.shader.format needs .slo format 2.3.0 or newer (the module says <v>)` |
+| `.rslo` with a `#!format` value other than `2.0` | `this renderer runs RSL format 2.0 and the object says format <f>` |
+| `.slo` with a node `openrender.shader.format` other than `"2.0"` | `this renderer runs RSL format 2.0 and the module says format <f>` |
+
+There is no refusal for an object of minor 2.1.0 or newer that has no marker (the minor steps are ordinary, formats-and-api.md section 1; the
+reader's own rule on a minor above its own is the open point there). An object of a format above what the reader reads is refused with the existing "Version mismatch" text, unchanged. A `.slo` module's DSO node
+(`openrender.shader.shadeops`) and time-globals node (`openrender.shader.timeglobals`) are read as before at 2.3.0.
