@@ -323,3 +323,37 @@ format, marker, loader or API-version reason and none by accident:
 - `Rsl2_MetadataLanguage`, `_CompileTime`: `languageVersion` is "" for the marked object, the marked module and both compiles that use a layer-1 construct; `sloinfo` prints no `language` line.
 - `Rsl2_Stamp`: a forced layer-1 compile writes `#!version 2.0.0` with no `#!format` line and a `.slo` 2.0.0 with no marker node.
 - `Rsl2_Capabilities`: `orRslcApiVersion()` is 1.0.0 and `OrRslcCapabilities` has no `rsl2Layers`.
+
+### Phase 3 implementation (T043 to T047, T049 to T051), macOS, 2026-12-23
+
+The maintainer's decision relayed on 2026-12-23: a newer MINOR of the same MAJOR loads with ONE warning (the rule of `checkPluginVersion`); a newer MAJOR is refused; only the `#!format` line and the `openrender.shader.format` node refuse (marker text "this renderer runs RSL format 2.0 and the object says format <f>", ".slo": "... the module says format <f>").
+
+What was built: `formatVersionReadable` is "same major"; `formatVersionNewerMinor` is new (`common/formatVersion.h`); `RSLO_FORMAT_MINOR` 1 (`_MINOR_BASE` 0, `_MINOR_LAYER1` 1), `SLO_FORMAT_MINOR` 3 (`_MINOR_LAYER1` 3), `SLO_FORMAT_MARKER_KEY`; both `.rslo` parsers (`shading/rslo.{l,y}`, `runtime/rslo.{l,y}`) read `#!format` and the `resizable` storage word (both refused below 2.1.0; a second `#!format` and a value other than 2.0 refused); the `.slo` loader (`llvmJit.cpp`) warns for a newer minor and refuses a marker other than "2.0"; `CShader::languageVersion`, `SLOShaderInfo::languageVersion`, both metadata readers; the `.rslo` emitter writes `#!version 2.1.0` and `#!format 2.0` and the JIT emitter 2.3.0 and the node only when `layer1Used`; `openrender.shader.version` is unchanged by a stamp; compile-time metadata `languageVersion` is "2.0" for a stamped object; compiler API 1.1.0 (`rsl2Layers`, reads 0; `compilableLanguages` unchanged).
+
+Merged-tree baseline (after the coordinator merged origin/master, before any Phase 3 source change): configure 0, full build 0; `ctest -L '^(rsl2|rslcompile|libshader)$' -j2` 115 of 115 (one Skipped: `LibShader_Format_rslo_lower_minor`); `-L architecture` 51 of 51.
+
+After the source edits (`cpujob 044-t3b-*`, `-L '^(rsl2|rslcompile|libshader|rslshade|shaderformat)$' -j2`): every `Rsl2_*` test passes after the stamp fix (the stamp had leaked into the `openrender.shader.version` string: `mod->version` is always the base minor now). Existing tests that this rule moves, each shown to the coordinator with the exact diff and NOT edited without approval: `LibShader_Format_rslo_newer_refused`, `LibShader_Format_slo_newer_refused`, `Compiler_ApiVersion`, `Shade_BadInputs` (case "an .rslo of a future MINOR"), `ShaderFormat_Precedence` (macOS and Linux references: the reader's own format shows as 2.1.0 and 2.3.0). `Shade_PackageConsumer` and its two mutations fail on this machine only because the disk gate wants 4 GB free (environmental).
+
+### T050: mutation evidence (temporary edit, build, named test red, exact restore checked with `cmp`, rebuild, green; `cpujob 044-t3mut*`)
+
+| # | Mutation | Test | Red | After restore |
+|---|---|---|---|---|
+| 1 | `layer1Used` starts true (every object stamped) in `compiler/rslo.h` | `Rsl2_Stamp` | failed | passed |
+| 2 | the `libRSLInfo` parser's `#!format` too-old check turned off (`fileMinor < 0`), `runtime/rslo.y` | `Rsl2_FormatVersions_Info` | failed | passed |
+| 3 | detection keeps only the first construct, `compiler/api/detect.cpp` | `Rsl2_Detect` | failed | passed |
+
+### T049, T051: final run on the restored tree (`cpujob 044-t3g-*`)
+
+- `ctest -L '^(rsl2|rslcompile|libshader|rslshade|shaderformat|link|shading_system)$' -j2`: 251 of 259 pass. The eight failures are all named above: five existing tests that the newer-minor rule and the version steps move (`Compiler_ApiVersion`, `LibShader_Format_rslo_newer_refused`, `LibShader_Format_slo_newer_refused`, `Shade_BadInputs`, `ShaderFormat_Precedence`; waiting for approval of the diffs) and three that fail only for the disk gate (`Shade_PackageConsumer` and its two mutations: 2 GB free, 4 GB required).
+- Every `Rsl2_*` test passes; `-L architecture` 51 of 51; the area byte check, `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` and `Compiler_DocPaths` pass (8 of 8).
+- `OPENRENDER_044_RED_TESTS` is OFF in the cache; the Phase 3 block of `tests/rsl2/CMakeLists.txt` is registered unconditionally.
+
+### Approved edits of existing tests and references (maintainer, 2026-12-23; applied exactly as proposed, source only until the disk allows a build)
+
+`LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` (a newer minor loads with one "newer than" warning naming both versions; a newer major still refuses), `Compiler_ApiVersion` (API 1.1.0; the "newer MINOR accepted" case moves to 1.2.0), `Shade_BadInputs` ("an .rslo of a future MINOR": `{UNS}` to `{ERR}`), and the `ShaderFormat_Precedence` references for macOS and Linux (five lines each: ".rslo format 2.0.0" to "2.1.0", ".slo format 2.2.0" to "2.3.0"). The macOS file equals the fresh record of the run before the edit byte for byte; the Linux file has the same five-line edit by hand (CI checks it).
+
+### T049, T051: final run after the approved edits (`cpujob 044-t3i-*`, disk 6 GB free)
+
+A first run after the edits (`044-t3h-*`) found one defect of mine: the shading `.rslo` parser reads a file in two passes, so the newer-minor warning was printed twice. The warning is now issued in pass 1 only (`shading/rslo.l`). The same run showed `Link_InfoRuntimeNotCoLinked` and `Link_ShadeInfoMutation` failing on a missing `link.txt` under `Compiler_PackageConsumer`'s work directory (a concurrent run of that test at `-j2` recreates it); both passed on the rerun without any change.
+
+Rerun: `ctest -L '^(rsl2|rslcompile|libshader|rslshade|shaderformat|link|shading_system)$' -j2` 259 of 259 (the three package-consumer tests included: the disk now allows them); `-L architecture` 51 of 51; the area byte check, `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` and `Compiler_DocPaths` 8 of 8.

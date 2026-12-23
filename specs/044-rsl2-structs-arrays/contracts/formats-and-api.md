@@ -17,12 +17,21 @@ a separate mark with its own version (the language level, "2.0") that is written
 renderer that cannot run RSL 2.0 refuses an object that carries it, with a clear message. A plain RSL object carries no marker, so its bytes do not
 change; `format 1.0` is never written. If spec 067 steps one of these numbers first, 044 takes the next free MINOR.
 
-**Open point (found in Phase 3, asked in its report; not built).** The rule of today, `formatVersionReadable` in `src/common/formatVersion.h`
-(spec 038), refuses a file whose minor is greater than the reader's, in the `.rslo` parsers, the `.slo` loader and `libRSLShade`, and
-`LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` pin it. There is no "newer minor loads with one warning" path in the
-tree for the shader formats, so a renderer built before 044 refuses a 2.1.0 or 2.3.0 object by its minor, whatever the marker says. Turning that into
-the warn-and-load rule of the maintainer's decision changes `formatVersionReadable`, the loaders' use of it and those existing tests; 044 does not do
-it without an approval of that edit.
+**The reader's rule (decided 2026-12-23, built in Phase 3).** A newer MINOR of the same MAJOR loads with one warning, as the plug-in ABIs do
+(`checkPluginVersion`'s newer-MINOR rule, gotcha 27); another MAJOR is refused as before. `formatVersionReadable` in `src/common/formatVersion.h`
+(spec 038) used to refuse a file whose minor was above the reader's; it now answers "same major" and the new `formatVersionNewerMinor` says
+whether the minor is above the reader's, which makes the loader warn. The warning is one record per load, through each reader's existing message
+path: the `error`/`warning` of the engine's `.rslo` parser (`shading/rslo.l`), the `.slo` loader's diagnostic, the inspection parser's stdout line
+(`runtime/rslo.l`, as its refusal is today), and, for `libRSLShade`, the engine's record. Texts (`common/rsloFormat.h`, `common/sloFormat.h`):
+
+| Reader | Warning |
+|---|---|
+| `.rslo` | `this file is .rslo format <f>, newer than the .rslo format <r> this renderer reads (same major); it is loaded, and what it uses beyond <r> may not run` |
+| `.slo` | `its .slo format is <f>, newer than the <r> this renderer reads (same major); it is loaded, and what it uses beyond <r> may not run` |
+
+The refusal of another MAJOR keeps its text, except that the parenthesis reads `(same major; a newer minor loads with a warning)` where it said
+`(same major, minor up to <m>)`. `LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` become `..._newer_minor_loads` and
+`..._newer_major_refused` cases (maintainer's approval of the diffs pending, validation.md).
 
 A `.slo` module with a layer-1 construct records 2.3.0 whether or not it calls a DSO operand or reads `time`; the nodes of those two features
 are written by their own rules, and their readers look for the node, not for the number (checked in phase 3).

@@ -134,6 +134,7 @@ struct IRFunction {
 struct IRModule {
         std::string shaderType; // "surface", "light", "displacement", etc.
         std::string version;    // e.g. "1.0.0"
+        bool layer1Used = false; // spec 044: the shader uses a layer-1 construct of RSL 2.0 (selects the format minor and the language marker)
 
         // Variable table: ordered list (preserves original declaration order).
         std::vector<IRVarInfo> vars;

@@ -545,7 +545,11 @@ static void embedMetadata(llvm::Module &mod,
         auto mkInt = [&](int v) -> llvm::Metadata * { return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(i32, v)); };
         // The record is the lowest reader version the module needs: 2.2 for a module with the time-globals node (spec 060), 2.1 for
         // one that calls a DSO operand, the base minor (2.0) for every other, so their bytes stay what they were.
-        const int minor = timeGlobals != 0 ? SLO_FORMAT_MINOR_TIMEGLOBALS : dso.list.empty() ? SLO_FORMAT_MINOR_BASE : SLO_FORMAT_MINOR_DSO;
+        // A module that uses a layer-1 construct of RSL 2.0 records 2.3 (spec 044), whether or not it has those two nodes: each is read by its node.
+        const int minor = ir.layer1Used ? SLO_FORMAT_MINOR_LAYER1
+                          : timeGlobals != 0 ? SLO_FORMAT_MINOR_TIMEGLOBALS
+                          : dso.list.empty() ? SLO_FORMAT_MINOR_BASE
+                                             : SLO_FORMAT_MINOR_DSO;
         llvm::Metadata *format[3] = {mkInt(SLO_FORMAT_MAJOR), mkInt(minor), mkInt(SLO_FORMAT_PATCH)};
         mod.getOrInsertNamedMetadata(SLO_FORMAT_KEY)->addOperand(llvm::MDNode::get(ctx, format));
     }
@@ -576,6 +580,11 @@ static void embedMetadata(llvm::Module &mod,
     if (timeGlobals != 0) {
         mod.getOrInsertNamedMetadata("openrender.shader.timeglobals")
             ->addOperand(mkMD(mkStr(std::to_string(timeGlobals))));
+    }
+
+    // Spec 044: the language marker, only for a module that uses a layer-1 construct (every other module has no such node)
+    if (ir.layer1Used) {
+        mod.getOrInsertNamedMetadata(SLO_FORMAT_MARKER_KEY)->addOperand(mkMD(mkStr("2.0")));
     }
 
     auto embedVars = [&](const char *key, int slcFilter) {

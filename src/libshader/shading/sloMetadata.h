@@ -62,6 +62,7 @@ struct SLOShaderInfo {
         // Spec 041 (FR-014): the module declares a function whose name begins with op_shadow, op_environment, op_transmission or op_visibility: the shader calls one of the four
         // builtins. Computed for every module (declaresTimeBuiltin is only for a module with no timeglobals node); not stored in the module and not part of ShaderMetadata.h.
         bool declaresVisibilityBuiltin;
+        std::string languageVersion;      // Spec 044: the value of the node openrender.shader.format ("2.0"), "" when the module has none
         std::vector<SLOParamInfo> params; // shader parameters
         std::vector<SLOParamInfo> vars;   // local variables (temporaries)
         bool hasJitEntry;                 // true if the module defines a callable

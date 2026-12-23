@@ -52,6 +52,54 @@
 		ERSLObjectShaderType	shaderType;
 		char			parsedShaderName[512];	// Populated by the "#!name" pragma, if present
 
+		// Spec 044: what the version line and the language marker said, and whether the object is refused for them (this parser reports to stdout, as its
+		// other errors; a refusal is a NULL from rsloGet, the version mismatch of before keeps what it did)
+		static int		fileMajor,fileMinor,filePatch;
+		static int		formatSeen;
+		static int		formatRefused;
+		static char		languageVersion[16];
+
+		static void		formatVersionLine(int major,int minor,int patch) {
+			fileMajor			=	major;
+			fileMinor			=	minor;
+			filePatch			=	patch;
+			formatSeen			=	0;
+			languageVersion[0]	=	'\0';
+		}
+		static void		formatMarkerLine(const char *text) {
+			char	text2[320];
+			char	level[16]	=	"";
+
+			if (fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				rsloFormatLineTooOldText(text2,sizeof(text2),fileMajor,fileMinor,filePatch);
+				rsloerror(text2);
+				formatRefused	=	1;
+				return;
+			}
+			if (formatSeen++ != 0) {
+				rsloerror("the object has more than one #!format line");
+				formatRefused	=	1;
+				return;
+			}
+			sscanf(text," %15s",level);
+			if (strcmp(level,"2.0") != 0) {
+				rsloFormatMarkerText(text2,sizeof(text2),level);
+				rsloerror(text2);
+				formatRefused	=	1;
+				return;
+			}
+			strcpy(languageVersion,level);
+		}
+		static void		resizableWord() {
+			if (fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				char	text[320];
+
+				rsloResizableTooOldText(text,sizeof(text),fileMajor,fileMinor,filePatch);
+				rsloerror(text);
+				formatRefused	=	1;
+			}
+		}
+
 %}
 %union rsloval {
 	float			real;
@@ -69,6 +117,7 @@
 %token	 SCRL_OUTPUT
 %token	 SCRL_VARYING
 %token	 SCRL_UNIFORM
+%token	 SCRL_RESIZABLE
 %token	 SCRL_BOOLEAN
 %token	 SCRL_FLOAT
 %token	 SCRL_COLOR
@@ -982,6 +1031,13 @@ rsloVariables:
 		;
 
 rsloVariable:
+		rsloVariableBody
+	|
+		SCRL_RESIZABLE
+		rsloVariableBody
+		;
+
+rsloVariableBody:
 		rsloContainer
 		rsloBooleanVariable
 		SCRL_NL
@@ -1405,6 +1461,10 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 
 	parameters			=	NULL;
 	parsedShaderName[0]	=	'\0';
+	fileMajor			=	fileMinor	=	filePatch	=	0;
+	formatSeen			=	0;
+	formatRefused		=	0;
+	languageVersion[0]	=	'\0';
 
 	rsloparse();
 
@@ -1446,6 +1506,13 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 		parameters = next;
 	}
 	cShader->parameters	=	reversed;
+	strcpy(cShader->languageVersion,languageVersion);
+
+	if (formatRefused) {
+		// The object states a format feature its format minor predates, or a language level this renderer does not run: nothing is returned
+		rsloDelete(cShader);
+		return NULL;
+	}
 
 	return cShader;
 }

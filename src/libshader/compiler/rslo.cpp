@@ -1661,7 +1661,11 @@ void CScriptContext::writeCode(FILE *out) {
         out = discard.stream;
     }
 
-    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
+    // Spec 044: an object records the lowest minor that reads it (RSL 1: the base, so its bytes do not change) and, only when it uses a layer-1
+    // construct of RSL 2.0, the language marker after the version line
+    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, layer1Used ? RSLO_FORMAT_MINOR_LAYER1 : RSLO_FORMAT_MINOR_BASE, RSLO_FORMAT_PATCH);
+    if (layer1Used)
+        fprintf(out, "#!format 2.0\n");
     fprintf(out, "#!name \"%s\"\n", shaderName);
 
     switch (shaderType) {

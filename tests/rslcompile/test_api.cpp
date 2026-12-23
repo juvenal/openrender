@@ -141,8 +141,8 @@ namespace {
     // ---- version ----------------------------------------------------------------------------------------------------------------
 
     void modeVersion() {
-        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 0, 0));
-        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 0, 0));
+        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 1, 0));
+        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 1, 0));
 
         SCallbackLog log;
         OrRslcSessionDesc desc{};
@@ -161,16 +161,16 @@ namespace {
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_ERROR && log.records[0].category == OR_RSLC_CATEGORY_USAGE);
             EXPECT(log.records[0].text.find("2.0.0") != std::string::npos);
-            EXPECT(log.records[0].text.find("1.0.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.1.0") != std::string::npos);
         }
 
-        desc.apiVersion = OR_ABI_VERSION(1, 1, 0); // a newer MINOR: accepted, with one warning record
+        desc.apiVersion = OR_ABI_VERSION(1, 2, 0); // a newer MINOR: accepted, with one warning record
         log = SCallbackLog();
         EXPECT(orRslcSessionCreate(&desc, &s) == OR_STATUS_OK && s != nullptr);
         EXPECT(log.records.size() == 1);
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_WARNING);
-            EXPECT(log.records[0].text.find("1.1.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.2.0") != std::string::npos);
         }
         orRslcSessionDestroy(s);
         s = nullptr;

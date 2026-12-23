@@ -7,12 +7,13 @@ diagnostics as records, the compile-time metadata and the detected language leve
 more consumer of this API and nothing else. This page is the developer guide; the contract is
 `specs/043-compiler-library/contracts/c-api.md`.
 
-The compiler API is versioned: compiler API 1.0.0. The version-history table in `RSLCompile.h` is the single source of
+The compiler API is versioned: compiler API 1.1.0. The version-history table in `RSLCompile.h` is the single source of
 the numbers; this page quotes it, and `Compiler_DocPaths` compares them.
 
 | Version | Change |
 |---|---|
 | 1.0.0 | First version (spec 043): sessions, compile from a path or memory to a path or memory, `.rslo` and `.slo`, language detection (RSL 1 compiles, RSL 2.0 is detected and refused), diagnostics, metadata. |
+| 1.1.0 | Spec 044: `OrRslcCapabilities` gains `rsl2Layers` (which layers of RSL 2.0 compile; 0 until the structs and resizable arrays of layer 1 do). Appended at the end, so a 1.0.0 caller is unaffected. The RSL 2.0 refusal text names the construct and its spec; an object records the language level with a marker. |
 
 The API stays 1.x through the openRender 026-055 milestone and after it, until a real breaking change. 1.x is unstable
 until the milestone closes: until then a MINOR step may break source or binary compatibility, and its row says so.

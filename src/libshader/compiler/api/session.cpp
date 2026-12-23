@@ -123,6 +123,7 @@ OR_RSLC_API OrStatus orRslcCapabilities(OrRslcCapabilities *out) {
     c.compilableLanguages = 1u << OR_RSLC_LANGUAGE_RSL1;
     c.detectableLanguages = (1u << OR_RSLC_LANGUAGE_RSL1) | (1u << OR_RSLC_LANGUAGE_RSL2);
     c.hasLLVM = rslcapi::sloAvailable() ? 1 : 0;
+    c.rsl2Layers = 0; // set with the RSL2 bit of compilableLanguages, in the phase where both formats run every layer-1 construct (spec 044, plan phase 11)
     const uint32_t n = out->structSize < sizeof(c) ? out->structSize : (uint32_t)sizeof(c);
     std::memcpy(out, &c, n);
     out->structSize = n == sizeof(c) ? c.structSize : out->structSize;

@@ -141,6 +141,10 @@ class CShader : public CFileResource {
 
         int usedParameters;
 
+        // Spec 044: the language level the object states with its marker (`#!format` in a .rslo, the node openrender.shader.format in a .slo): "2.0" for an
+        // object that uses a feature exclusive to RSL 2.0, "" for every other (an RSL 1 object, whatever its format minor)
+        std::string languageVersion;
+
         // Spec 052 (E10): the named space ("shader", "world") a vector-valued parameter's default is written in, by parameter name. Filled by the
         // .rslo loader from what it already parses and read only by the shading runtime library (OrRslsParameter.space); a .slo has none.
         std::vector<std::pair<std::string, std::string>> parameterSpaces;

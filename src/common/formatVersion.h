@@ -8,8 +8,10 @@
  *   .rslo, sloFormat.h for .slo), and a strict parser for a "major.minor.patch"
  *   string.
  *
- *   A loader reads a file when the file's MAJOR equals the loader's and the
- *   file's MINOR is not greater than the loader's. The PATCH never takes part.
+ *   A loader reads a file when the file's MAJOR equals the loader's. A file
+ *   whose MINOR is greater than the loader's loads with one warning (spec 044,
+ *   2026-12-23: the rule of the plug-in ABIs, checkPluginVersion), because a
+ *   MINOR only adds. The PATCH never takes part.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -32,9 +34,16 @@ struct SFormatVersion {
 };
 
 // True when a loader that supports `supportedMajor.supportedMinor` can read a file
-// written in format `fileMajor.fileMinor`.
-inline bool formatVersionReadable(int fileMajor, int fileMinor, int supportedMajor, int supportedMinor) {
-    return fileMajor == supportedMajor && fileMinor <= supportedMinor;
+// written in format `fileMajor.fileMinor`: the MAJOR is the loader's. A newer MINOR
+// is read too (see formatVersionNewerMinor, which the loader warns on).
+inline bool formatVersionReadable(int fileMajor, int /*fileMinor*/, int supportedMajor, int /*supportedMinor*/) {
+    return fileMajor == supportedMajor;
+}
+
+// True when the file is readable and its MINOR is greater than the loader's: the
+// loader loads it and says so once.
+inline bool formatVersionNewerMinor(int fileMajor, int fileMinor, int supportedMajor, int supportedMinor) {
+    return fileMajor == supportedMajor && fileMinor > supportedMinor;
 }
 
 // Parse "major.minor.patch": three non-negative decimal numbers, separated by

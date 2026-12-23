@@ -140,8 +140,8 @@ foreach(_m level:Level registry:StructRegistry leaves:Leaves regions:Regions ref
     set_tests_properties(Rsl2_Front_${_name} PROPERTIES TIMEOUT 60 LABELS "rsl2;rsl2_front")
 endforeach()
 
-# Phase 3 (tasks.md T039 to T051): the format stamp, the readers, detection, the refusal texts and Compiler API 1.1.0. They are red until T043 to T048 and
-# live in the red-tests block (OPENRENDER_044_RED_TESTS); T049 moves them out of it. Sources and programs, by what they may link:
+# Phase 3 (tasks.md T039 to T051): the format stamp, the readers, detection, the refusal texts and Compiler API 1.1.0. They were red until T043 to T048
+# (the red evidence is in validation.md) and T049 moved them out of the red-tests block, so they are part of every build. Sources and programs, by what they may link:
 #   test_formats.cpp         test_rsl2_formats         the engine's loaders (libRSLRuntime, never libRSLInfo: gotcha 42)   Rsl2_FormatVersions_{Constants,Rslo,Slo}
 #   test_formats_shade.cpp   test_rsl2_formats_shade   libRSLShade, the public API only                                    Rsl2_FormatVersions_Shade_{Rslo,Slo}
 #   test_formats_info.cpp    test_rsl2_formats_info    libRSLInfo (rsloGet, the metadata readers, sloinfo)                 Rsl2_FormatVersions_Info, Rsl2_MetadataLanguage{,_CompileTime}
@@ -150,7 +150,7 @@ endforeach()
 #   test_refusal.cpp         test_rsl2_refusal         the public API of the compiler                                      Rsl2_Refusal_Text, Rsl2_Capabilities
 # The objects of objects/ are hand-written .rslo; the .slo modules are built at test time from `oshader --jit` output with the project's own LLVM
 # (slo_builder.h). Every program takes its inputs from the environment of the test (RSL2_OBJECT_DIR, OSHADER_BIN, SLOINFO_BIN, ...), never a path of its own.
-if(OPENRENDER_044_RED_TESTS)
+if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
     set(_rsl2_have_jit "")
     set(_rsl2_llvm_libs "")
     if(OPENRENDER_HAVE_LLVM)

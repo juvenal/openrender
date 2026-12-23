@@ -59,6 +59,7 @@ namespace rslcapi {
         SShaderFacts facts;
         facts.typeName = module.shaderType;
         facts.name = shaderName;
+        facts.layer1Used = module.layer1Used;
         for (const IRVarInfo &v : module.vars) { // the parameters the emitter embeds (embedMetadata): parameters, not globals, in the list's order
             if ((v.slcType & SLC_PARAMETER) == 0 || (v.slcType & SLC_GLOBAL))
                 continue;

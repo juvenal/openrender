@@ -108,5 +108,5 @@ and the format that introduced it; none of them says "version mismatch", which i
 | `.slo` with a node `openrender.shader.format` other than `"2.0"` | `this renderer runs RSL format 2.0 and the module says format <f>` |
 
 There is no refusal for an object of minor 2.1.0 or newer that has no marker (the minor steps are ordinary, formats-and-api.md section 1; the
-reader's own rule on a minor above its own is the open point there). An object of a format above what the reader reads is refused with the existing "Version mismatch" text, unchanged. A `.slo` module's DSO node
+reader's rule on a minor above its own, one warning and a load, is in that section). An object of another MAJOR is refused with the existing "Version mismatch" text (only its parenthesis changes: `(same major; a newer minor loads with a warning)`). A `.slo` module's DSO node
 (`openrender.shader.shadeops`) and time-globals node (`openrender.shader.timeglobals`) are read as before at 2.3.0.
