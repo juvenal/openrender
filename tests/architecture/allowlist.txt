@@ -476,6 +476,7 @@ DB-016  include  src/ri/texture/texture3d.h  ->  src/ri/render/rendererc.h
 DB-016  link     @build/src/ri/ifexpr_generated.cpp  ->  _ZN9CRenderer12globalMemoryE   # CRenderer::globalMemory
 DB-016  link     @build/src/ri/rib_generated.cpp  ->  _ZN9CRenderer12globalMemoryE   # CRenderer::globalMemory
 DB-016  link     src/ri/core/fileResource.cpp  ->  _Z5error10EErrorCodePKcz   # error(EErrorCode, char const*, ...)
+DB-016  link     src/ri/core/fileResource.cpp  ->  _Z7warning10EErrorCodePKcz   # warning(EErrorCode, char const*, ...)
 DB-016  link     src/ri/core/pl.cpp  ->  RI_S   # RI_S
 DB-016  link     src/ri/core/pl.cpp  ->  RI_T   # RI_T
 DB-016  link     src/ri/core/pl.cpp  ->  _Z13parseVariableP9CVariablePKcS2_   # parseVariable(CVariable*, char const*, char const*)

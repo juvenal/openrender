@@ -376,8 +376,8 @@ request. Run `ctest -L architecture` locally before review.
   - Infrastructure itself reaches up: `src/ri/core` and `src/common` include `error.h`, `ri.h`,
     `rendererc.h`, `attributes.h` and `xform.h`, and call `CAttributes::findParameter`,
     `CRenderer::retrieveVariable`.
-- **Size**: 215 edges (75 include, 140 link) across Graphics State (81), Geometry (41), Texturing
-  (36), Hiders (18), Infra (20), Shading (14) and Scene Interface (5). Shading's link
+- **Size**: 216 edges (75 include, 141 link) across Graphics State (81), Geometry (41), Texturing
+  (36), Hiders (18), Infra (21), Shading (14) and Scene Interface (5). Shading's link
   references to these symbols are counted under DB-001.
 - **Direction**: move diagnostics (an installable `IDiagnosticSink`), the vocabulary headers,
   `CVariable` and an `Arena` object into `libRIBCommon`; behavior-preserving moves with
