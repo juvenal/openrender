@@ -233,6 +233,11 @@ void op_for_check_b(const float *cond, int sc, int *execCount, int *tags, int n,
 int op_for_break_b(const int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base);
 int op_for_continue(int *tags, int n, int *numActive, int *numPassive, const int *base);
 void op_for_latch(const int *execCount, int *tags, int n, int *numActive, int *numPassive, const int *base);
+/* GitHub #433: `break N` and `continue N` with N = levels > 1. bases[k] and ecs[k] are the lane record and the execution count of the loop k + 1 levels
+ * out of the innermost (every loop of the first `levels` is armed). It marks the running lanes as gone from the loops 1 to levels - 1 (and from loop
+ * `levels` for a break), and answers 0 when some lane still runs code between here and the loops' ends (the code goes on), 2 * m - 1 to go to the continue
+ * label of loop m (a lane goes on there; the loop's hook or op_for_latch wakes it) and 2 * m to go to the end of loop m (the tags are already set for its forend). */
+int op_for_levels(int isContinue, int levels, int *const *bases, const int *const *ecs, int *tags, int n, int *numActive, int *numPassive);
 
 /* -----------------------------------------------------------------------
  * illuminance loop (surface shader construct, JIT path)
