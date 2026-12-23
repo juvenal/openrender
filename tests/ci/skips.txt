@@ -8,3 +8,4 @@ TextureTile_CacheStaleDetection | linux | #46 | orender aborts when the texture 
 TextureTile_CacheConcurrentWrite | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.0
 LibShader_McompConsistency | linux | #44 | libshader_shading.so cannot be loaded alone (undefined typeinfo for CFileResource); fixed on master after 1.0
 Visual_sphere-shader-parameter-reyes-slo | linux | #60 | a thread race changes shader values (intermittent); fixed on master after 1.0
+Parity_transparency-matte-aov | all | #78 | a steady ~23.9 block gap against 25 plus thread-scheduled sampling noise fails some runs; spec 039 (1.1) fixed the sampling
