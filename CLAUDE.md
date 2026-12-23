@@ -564,7 +564,11 @@ not in the agent definitions.
   Linux, once at the end of converge, before the final commit:
   - the tests named in `tests/ci/nightly-only.txt`;
   - the determinism sweep (`-L '^determinism-sweep$' -j2`);
-  - the byte oracle (`tools/oracle.py`).
+  - the byte oracle (`tools/oracle.py` at the repository root, shared by
+    every spec).
+  A new spec runs the shared `tools/oracle.py --spec specs/NNN-...` and keeps
+  its records in its own `oracle/` directory; a spec that already carries a
+  copy keeps it.
 - `master` is protected. A PR merges only when `master-gate` passes on a
   branch that is up to date with master. If master moves, merge it into the
   spec branch before the PR is marked ready for review.
