@@ -316,7 +316,7 @@ code for TIFF, PNG and EXR, and the OIIO reader only for RGBE.
 
 ## R12. Linux
 
-Measured over ssh on the validation host (`ubuntu-2404-desktop`, 2026-11-14): `libopenimageio-dev`
+Measured over ssh on the validation host (the Linux validation host, 2026-11-14): `libopenimageio-dev`
 **2.4.17**, `libopencolorio-dev` **2.1.3**, `libopenexr-dev` 3.1.5 (installed), `libimath-dev` 3.1.9 (installed),
 `libfmt-dev` 9.1.0, `robin-map-dev` 1.2.1, cmake 3.28.3, GCC 13.3, 2 cores, 9.3 GB free in `/home`.
 

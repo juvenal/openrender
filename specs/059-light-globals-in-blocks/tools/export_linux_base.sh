@@ -9,13 +9,12 @@
 # ${R} (the export is made once into an empty directory). In zsh a host-path pair is written "${H}:path": $H:path is a modifier.
 set -euo pipefail
 
-H="juvenal@ubuntu-2404-desktop.v2-labs.io"
-R="/home/juvenal/Projects/Development/CLI/openrender-059-base"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${R:?set R to the absolute path of the openrender-059-base tree on the Linux validation host}"
 COMMIT="${1:-f2239f76}"
-case "${R}" in
-    /home/juvenal/Projects/Development/CLI/openrender-059-base) ;;
-    *) echo "export_linux_base.sh: refusing to run against ${R}: not the openrender-059-base tree" >&2; exit 2 ;;
-esac
+if [ "${R#/}" = "${R}" ] || [ "$(basename "${R}")" != "openrender-059-base" ]; then
+    echo "export_linux_base.sh: refusing to run against ${R}: not the openrender-059-base tree" >&2; exit 2
+fi
 case "${R}" in
     */openrender|*/cellar|*/shrimp|*/openrender-029|*/openrender-038|*/openrender-059) 
         echo "export_linux_base.sh: refusing to run against ${R}: a forbidden tree" >&2; exit 2 ;;

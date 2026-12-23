@@ -330,7 +330,7 @@ A maintainer reading `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` and `tests/architec
 - The bundle classes need no Hiders type, as a read of `bundles.{h,cpp}` shows, so moving them to Shading is a relocation and not a redesign; the plan confirms by compiling.
 - `CPhotonHider` reaches no private member of `CShadingContext` (confirmed by the plan's inventory; of the protected members it reads `sampling`, C4); Phase 5 confirms by building without the friend.
 - The renderer core stays the composition root: it creates the hiders (`renderer.cpp:819-845`, the `strcmp` chain), installs the services and runs the loops.
-- Linux is validated by the agent over ssh (`juvenal@ubuntu-2404-desktop.v2-labs.io`) in a per-spec tree with the remote `cpujob` at `-j2`, as in spec 026; macOS builds use `~/.claude/bin/cpujob` at `-j4` at most.
+- Linux is validated by the agent over ssh (the Linux validation host) in a per-spec tree with the remote `cpujob` at `-j2`, as in spec 026; macOS builds use `~/.claude/bin/cpujob` at `-j4` at most.
 - The determinism sweep (`-L '^determinism-sweep$' -j2`, 419 scenes) is run on both platforms before the end, not on every phase (the method of spec 026, B1).
 - No Windows support is assumed or removed (existing Windows code paths are left alone unless a change subsumes one).
 

@@ -72,7 +72,7 @@ W=/Volumes/Projects/Development/CLI/openrender-worktrees/040-gi-determinism
 S=$W/specs/040-gi-determinism
 T=$S/tools
 CJ=~/.claude/bin/cpujob
-H=juvenal@ubuntu-2404-desktop.v2-labs.io      # always "${H}:path"
+: "${H:?user@host of the Linux validation host}"      # always "${H}:path"
 RR=Projects/Development/CLI/openrender-040    # the remote per-spec tree, relative to the remote home
 ```
 

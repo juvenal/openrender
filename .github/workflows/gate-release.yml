@@ -3,6 +3,8 @@ name: Release gate
 on:
   pull_request:
     branches: ['release/**']
+  # cut-release.yml starts it for the pull request it opens, which starts no workflow by itself.
+  workflow_dispatch:
 
 permissions:
   contents: read

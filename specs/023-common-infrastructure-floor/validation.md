@@ -110,7 +110,7 @@ The tools live in `tools/compat-consumer/`:
     out functions that are never called. The corrected command, for the maintainer to re-run:
 
   ```bash
-  cd /home/juvenal/Projects/Development/CLI/openrender
+  cd $R
   SHADERS="$PWD/build-022/shaders" ORENDERHOME="$PWD/openrender" \
   LD_BIND_NOW=1 LD_DEBUG=bindings build-022/src/orender/orender examples/rib/camera-dof.rib 2>&1 \
     | grep 'binding file .*libshader_shading' \
@@ -771,8 +771,8 @@ After a no-op rebuild of `build` (2026-10-11):
 
 ### T060: Linux validation package (for the maintainer)
 
-Host `juvenal@ubuntu-2404-desktop.v2-labs.io`, checkout
-`/home/juvenal/Projects/Development/CLI/openrender`, new build directory `build-023` (Ubuntu
+The Linux validation host, checkout
+`~/Projects/Development/CLI/openrender`, new build directory `build-023` (Ubuntu
 24.04, GCC 13, `-Werror` is on by default). Run each block from the checkout unless it says
 otherwise. `build-022` there is the master baseline (spec 022, rebuilt with its Phase 8
 `archcheck`).
@@ -781,7 +781,7 @@ otherwise. `build-022` there is the master baseline (spec 022, rebuilt with its 
 into a staging root and check nothing lands in `/usr/local`:
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 S=$HOME/023-linux; mkdir -p "$S"
 ls -lR /usr/local > "$S/usrlocal-before.txt" 2>/dev/null
 DESTDIR="$S/023-base" cmake --install build-022 > "$S/base-install.log"
@@ -796,7 +796,7 @@ deleted on the host first; otherwise a stale `src/ri/core/memory.h` could shadow
 
 ```bash
 cd /Volumes/Projects/Development/CLI/openrender-worktrees/023-common-infrastructure-floor
-H=juvenal@ubuntu-2404-desktop.v2-labs.io; R=/home/juvenal/Projects/Development/CLI/openrender
+: "${H:?user@host of the Linux validation host}"; : "${R:?the openrender tree on the Linux validation host}"
 ssh $H "cd $R && rm -f $(git diff --name-status -M master | awk '$1 ~ /^[DR]/ {printf "%s ", $2}')"
 git ls-files -z | rsync -a --from0 --files-from=- ./ $H:$R/
 ```
@@ -808,7 +808,7 @@ Then on the host: `sha256sum -c specs/023-common-infrastructure-floor/tools/023-
 **3. Build and the labelled suites** (on Linux):
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 cmake -B build-023 -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF > build-023.cfg.log
 nice -n 19 cmake --build build-023 --config Release -j4 2>&1 | tee build-023.build.log | tail -3
 nice -n 19 ctest --test-dir build-023 -L architecture --output-on-failure -j4 | tail -4
