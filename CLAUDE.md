@@ -474,6 +474,8 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 **Every change reaches `master` through a pull request.** The process is `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`; the rules that bind a session:
 - Work on a branch in a worktree under `../openrender-worktrees`: `fix/<N>-<slug>` for a bug, `NNN-name` for a spec, `ci/...` or
   `docs/...` otherwise. Several specs that land together go in one PR from an integration branch (`integrate-<a>-<b>`).
+- The session commits in the maintainer's name, pushes the branch and opens the PR; a bug fix does so once the maintainer has
+  approved its last checkpoint. The maintainer merges. No commit or PR text carries an attribution line.
 - `master` takes a PR, merged with a merge commit, only when `master-gate` (`.github/workflows/gate-master.yml`: macOS and Linux,
   every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on a branch up to date with
   master. No approval is required and no one can bypass it or push to master. If master moves while a PR is open, merge it into
