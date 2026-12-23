@@ -124,6 +124,9 @@ class CConditional {
         int forContinue;           // The continue IP of the conditional
         int forEnd;                // The end IP of the conditional
         int forExecCount;          // The execution count of the conditional
+        const void *forHook;       // GitHub #437: the code address the interpreter normalises this loop's lanes at (the continue label), NULL when the loop has no continue
+        int *forBase;              // GitHub #437: per lane, the tag the lane keeps through the loop (the tag it had at loop entry, 0 once it left the loop by break or a failed
+                                   // condition) or -1 for a lane that is running; NULL when the loop has no continue. forBase[i] + forExecCount is the lane's tag at the continue label
         CConditional *next, *prev; // The next in the free list and the prev in the conditional stack
 };
 
