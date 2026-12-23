@@ -702,11 +702,11 @@ static bool emitFunction(const IRFunction &irFn,
             llvm::BasicBlock *latchBB;
             llvm::BasicBlock *exitBB;
             llvm::Value *execCountPtr; // alloca i32 for forExecCount
-            llvm::Value *basePtr;      // GitHub #437: the loop's lane record (op_for_begin_b), null when the body holds no `continue`
+            llvm::Value *basePtr;      // GitHub #437: the loop's lane record (op_for_begin_b), null when the body holds no `continue` or `break`
     };
     std::vector<ForScope> forStack;
 
-    // GitHub #437: the loops whose body holds a `continue` (counted in the order their forbegin comes). Only they pay for the lane record:
+    // GitHub #437, #438: the loops whose body holds a `continue` or a `break` (counted in the order their forbegin comes). Only they pay for the lane record:
     // the IR of every other loop is what it was.
     std::vector<bool> forHasContinue;
     {
@@ -717,7 +717,7 @@ static bool emitFunction(const IRFunction &irFn,
                     open.push_back(forHasContinue.size());
                     forHasContinue.push_back(false);
                 }
-                else if (ins.opcode == "continue" && !open.empty())
+                else if ((ins.opcode == "continue" || ins.opcode == "break") && !open.empty())
                     forHasContinue[open.back()] = true;
                 else if ((ins.opcode == "forend" || ins.opcode == "endfor" || ins.opcode == "endwhile") && !open.empty())
                     open.pop_back();
@@ -1812,10 +1812,17 @@ static bool emitFunction(const IRFunction &irFn,
             // 'break': mark all active vertices as loop-exited.
             if (op == "break") {
                 if (!forStack.empty() && forStack.back().basePtr) {
-                    auto *brkTy = llvm::FunctionType::get(voidTy,
+                    // GitHub #438: answers 0 when a lane waits at an enclosing `if` to run the rest of the body, 1 when the loop runs on for a lane
+                    // that took a continue (go to the latch), 2 when no lane runs on (go to the loop's end): nothing between is live
+                    auto *brkTy = llvm::FunctionType::get(i32Ty,
                                                           {ptrTy, ptrTy, i32Ty, ptrTy, ptrTy, ptrTy}, false);
-                    B.CreateCall(declareOp(mod, "op_for_break_b", brkTy),
-                                 {forStack.back().execCountPtr, tags, numVerts, numActivePtr, numPassivePtr, forStack.back().basePtr});
+                    auto *where = B.CreateCall(declareOp(mod, "op_for_break_b", brkTy),
+                                               {forStack.back().execCountPtr, tags, numVerts, numActivePtr, numPassivePtr, forStack.back().basePtr});
+                    auto *afterBB = llvm::BasicBlock::Create(ctx, "brk_after", func);
+                    auto *sw = B.CreateSwitch(where, afterBB, 2);
+                    sw->addCase(B.getInt32(1), forStack.back().latchBB);
+                    sw->addCase(B.getInt32(2), forStack.back().exitBB);
+                    B.SetInsertPoint(afterBB);
                 }
                 else if (!forStack.empty()) {
                     auto *brkTy = llvm::FunctionType::get(voidTy,

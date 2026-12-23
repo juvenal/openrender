@@ -222,13 +222,15 @@ void op_for_check(const float *cond, int sc, int *execCount, int *tags, int n, i
 void op_forend(const int *execCount, int *tags, int n, int *numActive, int *numPassive);
 /* op_for_break: mark all currently-active vertices as loop-exited. */
 void op_for_break(const int *execCount, int *tags, int n, int *numActive, int *numPassive);
-/* GitHub #437: a loop whose body holds a `continue` keeps `base`, n ints, one per lane: the tag the lane keeps through the loop (its tag at entry, or 0
+/* GitHub #437, #438: a loop whose body holds a `continue` or a `break` keeps `base`, n ints, one per lane: the tag the lane keeps through the loop (its tag at entry, or 0
  * once it left the loop by break or a failed condition) and -1 for a lane that is running; base[i] + *execCount is the lane's tag at the continue label.
  * op_for_begin_b records the entry state; op_for_check_b and op_for_break_b are op_for_check and op_for_break that also record the lanes that leave;
- * op_for_continue switches the running lanes off and answers 1 when none is left waiting at an enclosing `if` (nothing up to the latch can run); op_for_latch, at the start of the latch block (before the update), sets every tag from `base`. */
+ * op_for_continue switches the running lanes off and answers 1 when none is left waiting at an enclosing `if` (nothing up to the latch can run);
+ * op_for_break_b gives the lanes that break the tag of a lane that continued and answers 0 when a lane waits at an enclosing `if`, 1 when none waits and a
+ * lane took a continue (go to the latch), 2 when none runs on (every tag is set as a failed condition leaves it: go to the loop's end, op_forend); op_for_latch, at the start of the latch block (before the update), sets every tag from `base`. */
 void op_for_begin_b(const int *tags, int n, int *base);
 void op_for_check_b(const float *cond, int sc, int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base);
-void op_for_break_b(const int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base);
+int op_for_break_b(const int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base);
 int op_for_continue(int *tags, int n, int *numActive, int *numPassive, const int *base);
 void op_for_latch(const int *execCount, int *tags, int n, int *numActive, int *numPassive, const int *base);
 
