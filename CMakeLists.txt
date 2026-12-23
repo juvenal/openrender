@@ -55,18 +55,26 @@ if(DEFINED CACHE{VCPKG_INSTALLED_DIR})
 endif()
 
 if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-    if(APPLE)
+    # macOS, and Linux for the self-contained .tar.gz package (the .deb/.rpm builds leave VCPKG_ROOT unset and use the
+    # distribution's libraries)
+    if(APPLE OR CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
             CACHE STRING "Vcpkg toolchain file")
 
         execute_process(COMMAND uname -m OUTPUT_VARIABLE OPENRENDER_HOST_ARCH
             OUTPUT_STRIP_TRAILING_WHITESPACE)
-        if(OPENRENDER_HOST_ARCH STREQUAL "arm64")
-            set(VCPKG_TARGET_TRIPLET "arm64-osx-openrender" CACHE STRING "Vcpkg target triplet")
+        if(APPLE)
+            set(OPENRENDER_VCPKG_OS osx)
         else()
-            set(VCPKG_TARGET_TRIPLET "x64-osx-openrender" CACHE STRING "Vcpkg target triplet")
+            set(OPENRENDER_VCPKG_OS linux)
+        endif()
+        if(OPENRENDER_HOST_ARCH MATCHES "^(arm64|aarch64)$")
+            set(VCPKG_TARGET_TRIPLET "arm64-${OPENRENDER_VCPKG_OS}-openrender" CACHE STRING "Vcpkg target triplet")
+        else()
+            set(VCPKG_TARGET_TRIPLET "x64-${OPENRENDER_VCPKG_OS}-openrender" CACHE STRING "Vcpkg target triplet")
         endif()
         unset(OPENRENDER_HOST_ARCH)
+        unset(OPENRENDER_VCPKG_OS)
 
         set(VCPKG_OVERLAY_TRIPLETS "${CMAKE_CURRENT_SOURCE_DIR}/CMake/vcpkg-triplets"
             CACHE STRING "Vcpkg overlay triplets")
@@ -80,7 +88,7 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
         endif()
     else()
         message(WARNING "VCPKG_ROOT is set but no vcpkg triplet exists yet for this "
-            "platform (only macOS is vendored so far) -- ignoring it, falling back to "
+            "platform (only macOS and Linux are vendored) -- ignoring it, falling back to "
             "system find_package().")
     endif()
 endif()
@@ -143,7 +151,7 @@ endif()
 cmake_minimum_required(VERSION 3.19)
 
 project(openRender
-    VERSION 1.0.0
+    VERSION 1.3.0
     DESCRIPTION "Open-source RenderMan-compliant renderer"
     LANGUAGES C CXX
 )
@@ -194,6 +202,21 @@ include(GNUInstallDirs)
 # builds the bytecode interpreter alone. It no longer affects the CMake floor.
 option(OPENRENDER_ENABLE_JIT "Build the LLVM JIT (.slo) shader path (needs LLVM >= OPENRENDER_LLVM_MIN_VERSION)" ON)
 option(INSTALL_SELFCONTAINED "Build for a selfcontained setup (overrides custom directory settings)" ON)
+# The .deb and .rpm packages depend on the distribution's LLVM, so they link its shared library. Every other build links
+# the component archives, which puts LLVM inside openRender's own libraries.
+option(OPENRENDER_LLVM_SHARED "Link LLVM's shared library (libLLVM) instead of its component archives" OFF)
+function(openrender_llvm_libs out)
+    if(OPENRENDER_LLVM_SHARED)
+        if(NOT TARGET LLVM)
+            message(FATAL_ERROR "OPENRENDER_LLVM_SHARED=ON, but this LLVM has no shared library")
+        endif()
+        set(_libs LLVM)
+    else()
+        llvm_map_components_to_libnames(_libs ${ARGN})
+        list(REMOVE_DUPLICATES _libs)
+    endif()
+    set(${out} ${_libs} PARENT_SCOPE)
+endfunction()
 
 # Opt-in ThreadSanitizer build (spec 037, SC-006; used in a separate tree such as build-tsan, with only
 # `ctest -L plugin_abi`). Off by default, so no everyday configure changes. When ON it instruments every
@@ -204,6 +227,11 @@ if(OPENRENDER_TSAN)
     add_compile_options(-fsanitize=thread)
     add_link_options(-fsanitize=thread)
     message(STATUS "ThreadSanitizer build: -fsanitize=thread, JIT forced off")
+endif()
+# Plain char is unsigned on ARM Linux. The code expects it signed, as on x86 and on every Mac: the shader preprocessor
+# tests char values against EOF, for one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    add_compile_options(-fsigned-char)
 endif()
 # Remove obsolete staging options - we now use system package managers
 
@@ -917,6 +945,10 @@ if(INSTALL_SELFCONTAINED)
         endif()
     ")
 endif()
+
+# The .deb and .rpm packages (GitHub #365). After every install rule, because include(CPack) reads them.
+include("${CMAKE_SOURCE_DIR}/CMake/CPackConfig.cmake")
+
 ########################################################################
 # Shaders are compiled as a BUILD step, not at install time.
 ########################################################################

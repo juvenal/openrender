@@ -143,7 +143,8 @@ endif()
 # and no dependency on the gitignored openrender/ deploy tree, whose objects
 # also carried whichever platform produced them.
 set(VISUAL_ENV
-    "SHADERS=${CMAKE_BINARY_DIR}/shaders"
+    # The suite's own test shaders (tests/visual/shaders, compiled into the build tree, never installed) come last, so no shipped shader is shadowed.
+    "SHADERS=${CMAKE_BINARY_DIR}/shaders:${CMAKE_CURRENT_BINARY_DIR}/shaders"
     "ORENDERHOME=${VISUAL_RC_HOME}"
     "DISPLAYS=${VISUAL_DISPLAY_PATH}"
     "GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry"
@@ -3839,6 +3840,25 @@ add_parity_test(blobby-roundtrip-vs-direct
 
 # --- spec 018 (multi-format texture source decoding): textured sphere, ---
 # --- texture baked (via otexmake) from a PNG source (T014, US1) ---
+# painted_grey (GitHub #297): paintedplastic with the texture read as a float. The four texture-{png,exr} parity scenes bake a
+# grayscale source, and RISpec 3.2 fills the channels a one-channel texture lacks with 0, so a colour read would be red.
+# A test shader: compiled into ${CMAKE_CURRENT_BINARY_DIR}/shaders (the end of VISUAL_ENV's SHADERS), never installed or counted.
+set(_painted_grey_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${_painted_grey_dir})
+set(_painted_grey_sl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/painted_grey.sl)
+add_custom_command(
+    OUTPUT ${_painted_grey_dir}/painted_grey.rslo
+    COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${_painted_grey_sl}
+            -DOUT=${_painted_grey_dir}/painted_grey.rslo
+            -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes
+            -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    DEPENDS ${_painted_grey_sl} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+    WORKING_DIRECTORY ${_painted_grey_dir}
+    COMMENT ""
+    VERBATIM)
+add_custom_target(painted_grey_shader ALL DEPENDS ${_painted_grey_dir}/painted_grey.rslo)
+add_dependencies(painted_grey_shader openrender_shaders)
+
 add_parity_test(texture-png
     examples/rib/tests/parity/texture-png-reyes.rib
     texture-png-reyes.tif

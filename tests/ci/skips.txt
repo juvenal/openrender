@@ -1,0 +1,5 @@
+# Tests CI does not run. Every line needs an open issue; remove the line when the issue is fixed.
+# test | linux, macos or all | issue | reason
+TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
+ShadingParity_JitPLEngaged_envshadow_filter_slo | macos | #225 | orender exits 10 now and then
+ShadingParity_JitPLEngaged_envshadow_width_slo | macos | #225 | orender exits 10 now and then

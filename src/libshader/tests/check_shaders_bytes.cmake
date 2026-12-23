@@ -59,6 +59,9 @@ foreach(_case "no-argument" "--help" "missing_file.sl")
     endif()
     execute_process(COMMAND "${OSHADER}" ${_args} WORKING_DIRECTORY "${WORK}"
         RESULT_VARIABLE _rc OUTPUT_VARIABLE _o ERROR_VARIABLE _e TIMEOUT 60)
+    # the banner's version moves with the release (GitHub #360): only that token is replaced
+    string(REGEX REPLACE "(Open Rendering Tools )[^ ]+( \\(Adheres)" "\\1<version>\\2" _o "${_o}")
+    string(REGEX REPLACE "(Open Rendering Tools )[^ ]+( \\(Adheres)" "\\1<version>\\2" _e "${_e}")
     set(_help "${_help}### oshader ${_case}: exit ${_rc}\n--- stdout\n${_o}--- stderr\n${_e}")
 endforeach()
 

@@ -32,6 +32,8 @@ src/preview/orender-wire-macos/CRibPreview/include/ribpreview_api.h
 # CMake builds
 build/
 build-*/
+# scripts/ci/package.sh
+/packages/
 cmake-build-*/
 
 # Xcode derived/generated

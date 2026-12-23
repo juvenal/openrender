@@ -138,3 +138,12 @@ target_include_directories(test_common_process_escapes PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(test_common_process_escapes PRIVATE openrendercommon)
 add_test(NAME Common_ProcessEscapes COMMAND test_common_process_escapes)
 set_tests_properties(Common_ProcessEscapes PROPERTIES TIMEOUT 60 LABELS "common;unit")
+
+# GitHub #427: the saved files of ropen() and the network handshake have versions of their own, read by the semver rule of
+# formatVersionVerdict() (a newer minor with one warning, another major refused); the header bytes at format 1.0.0 are unchanged.
+add_executable(test_saved_file_version test_saved_file_version.cpp)
+target_compile_features(test_saved_file_version PRIVATE cxx_std_20)
+target_include_directories(test_saved_file_version PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_saved_file_version PRIVATE openrendercommon)
+add_test(NAME Common_SavedFileVersion COMMAND test_saved_file_version)
+set_tests_properties(Common_SavedFileVersion PROPERTIES TIMEOUT 60 LABELS "common;unit;format_versions" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")

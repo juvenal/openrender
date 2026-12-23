@@ -9,7 +9,7 @@ target_compile_definitions(file PRIVATE HAVE_LIBPNG)
 target_link_libraries(file ${openrendertiff_libs} openrenderfilebase)
 
 if(UNIX)
-	target_link_libraries(file z)
+	target_link_libraries(file ZLIB::ZLIB)
 endif(UNIX)
 
 if(WIN32)
