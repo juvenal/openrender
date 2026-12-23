@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: The commit to release; it must be the tip of the branch the run is started on
+        description: The commit to release (full or short id); it must be the tip of the branch the run is started on
         type: string
         required: true
       version:

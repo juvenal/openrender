@@ -12,8 +12,10 @@ final='^v[0-9]+\.[0-9]+\.[0-9]+$'
 
 case "${1:-}" in
 plan)
-    # The run builds and tests the tip of the branch it was started on, so the commit asked for must be that tip.
-    if [ "${INPUT_SHA}" != "${GITHUB_SHA}" ]; then
+    # The run builds and tests the tip of the branch it was started on, so the commit asked for must be that tip. A
+    # short id of at least 7 characters is accepted, as git takes one.
+    sha="$(printf '%s' "${INPUT_SHA}" | tr '[:upper:]' '[:lower:]')"
+    if ! [[ "${sha}" =~ ^[0-9a-f]{7,40}$ && "${GITHUB_SHA}" == "${sha}"* ]]; then
         echo "release.sh: ${REF} is at ${GITHUB_SHA}, not ${INPUT_SHA}" >&2
         exit 1
     fi
