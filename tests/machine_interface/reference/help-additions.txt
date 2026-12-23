@@ -4,3 +4,7 @@
 #   after: <a line of reference/help.txt, exactly>
 #   + <a line to insert after it; the text after the plus and one space, so an indentation is kept>   (one or more)
 # Lines that start with `#` and empty lines are comments.
+
+# phase 3 (T051): the --capabilities line, after the -x line
+after:     -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)
++     --capabilities  Print what this build can do; with --json, as JSON

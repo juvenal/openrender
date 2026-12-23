@@ -111,4 +111,16 @@ class CDisplayHost {
         void buildSnapshot(SDisplay &display);
 };
 
+// What a display module of the display path is (the capability report, spec 067): the file is loaded, its version read and the module unloaded
+// again, with no diagnostic and no part in a render. A module's initialisers run while it is loaded. The display host is the one place that
+// loads display modules.
+struct SDisplayModuleProbe {
+        bool loaded = false;    // false: the loader refused the file
+        bool isDisplay = false; // exports orDisplayAbiVersion or displayStart; any other module belongs to another family
+        bool versioned = false; // exports orDisplayAbiVersion
+        uint32_t version = 0;   // OR_ABI_VERSION encoding; 1.0.0 for a driver that declares none
+        bool supported = false; // the host loads this MAJOR
+};
+SDisplayModuleProbe probeDisplayModule(const char *path);
+
 #endif

@@ -27,6 +27,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "capabilities.h"
+#include "capabilityReport.h"
 #include "common/containers.h"
 #include "common/global.h"
 #include "common/os.h"
@@ -34,11 +36,13 @@
 #include "ri/parse/ri.h"
 
 #ifdef _WINDOWS
+#include <io.h>
 #include <process.h>
 #else
 #include <netinet/tcp.h>
 #include <signal.h>
 #include <sys/select.h>
+#include <unistd.h>
 #endif
 
 #define BUFFERSIZE 1024
@@ -145,6 +149,7 @@ void printUsage() {
     printf("                    <serverlist> specified as <IP[:port],IP[:port],...>\n");
     printf("    -v              Display version information\n");
     printf("    -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)\n");
+    printf("    --capabilities  Print what this build can do; with --json, as JSON\n");
     printf("    -h              Display this help\n\n");
     printf("Environment variables:\n");
     printf("  ORENDERHOME      " OPENRENDER_PROJECT_NAME " installation root path\n");
@@ -578,6 +583,37 @@ void rndrd(int port) {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	printCapabilities
+// Description			:	--capabilities: collect what this build can do and print it, as text or (json) as one JSON line. Needs no scene and starts no renderer.
+//							A display module runs its initialisers while it is loaded, and what it prints on stdout goes to stderr (D12): the report on
+//							stdout stays the only thing there. No signal handler is installed (D3).
+// Return Value			:	-
+// Comments				:	The caller exits 0. A directory of the display path that cannot be read is named on stderr, once, unless -q (D13).
+static void printCapabilities(int json, int quiet) {
+    SCapabilities capabilities;
+
+    fflush(stdout);
+    const int savedStdout = dup(1);
+    if (savedStdout < 0 || dup2(2, 1) < 0) {
+        fprintf(stderr, "Cannot keep the module output off stdout\n");
+        exit(1);
+    }
+    capabilities = collectCapabilities();
+    fflush(stdout);
+    dup2(savedStdout, 1);
+    close(savedStdout);
+
+    if (quiet == FALSE) {
+        for (const std::string &directory : capabilities.unreadableDirectories)
+            fprintf(stderr, "Cannot read the display directory '%s', it is skipped\n", directory.c_str());
+    }
+
+    const std::string report = json ? capabilityReportJson(capabilities) + "\n" : capabilityReportText(capabilities);
+    fwrite(report.data(), 1, report.size(), stdout);
+    fflush(stdout);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	main
 // Description			:	The god
 // Return Value			:	-
@@ -600,6 +636,8 @@ int main(int argc, char *argv[]) {
     int logLevelArg = 0;
     int numThreads = -1;
     int localChildren = 0;
+    int capabilities = FALSE;
+    int jsonOutput = FALSE;
 
     // Enable memory leak detection/report
 #ifdef _WINDOWS
@@ -668,6 +706,12 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unrecognized client port\n");
                 exit(1);
             }
+        }
+        else if (strcmp(argv[i], "--capabilities") == 0) {
+            capabilities = TRUE;
+        }
+        else if (strcmp(argv[i], "--json") == 0) {
+            jsonOutput = TRUE;
         }
         else if (strcmp(argv[i], "-sizereport") == 0) {
             printf("Size Report:\n");
@@ -757,6 +801,14 @@ int main(int argc, char *argv[]) {
                 source = tmp;
             }
         }
+    }
+
+    // --capabilities: the report, with no scene read, no renderer started and no signal handler (spec 067)
+    if (capabilities == TRUE) {
+        printCapabilities(jsonOutput, silent);
+        if (source)
+            free(source);
+        exit(0);
     }
 
     // Read from STDIN if no source given

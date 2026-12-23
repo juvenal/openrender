@@ -54,6 +54,7 @@ endfunction()
 #     [GUARDED]                      register inside if(OPENRENDER_067_RED_TESTS) only
 #     [SCRIPT <file.cmake>]          a CMake script run with `cmake -P` (in this directory), with the DEFINES; or
 #     [TARGET <name> SOURCES <files>...]   a test program, built from the sources next to this file
+#     [INCLUDES <dirs>...]           more include directories for the program
 #     [LINK <targets>...]            more libraries for the program (it always links openrendercommon; never ribRender_static unless
 #                                    asked here, and a test that links libRSLInfo never gets ribRender_static, libRSLRuntime or libRSLShade
 #                                    from this helper: Link_InfoRuntimeNotCoLinked reads every link line in the tree)
@@ -63,7 +64,7 @@ endfunction()
 #     [LABELS <label>...]            more labels (`machine_interface` is always set)
 #     [TIMEOUT <seconds>])           default 120
 function(mi_test name)
-    cmake_parse_arguments(MI "GUARDED" "SCRIPT;TARGET;TIMEOUT" "SOURCES;LINK;ARGS;DEFINES;ENVIRONMENT;LABELS" ${ARGN})
+    cmake_parse_arguments(MI "GUARDED" "SCRIPT;TARGET;TIMEOUT" "SOURCES;INCLUDES;LINK;ARGS;DEFINES;ENVIRONMENT;LABELS" ${ARGN})
     if(MI_GUARDED AND NOT OPENRENDER_067_RED_TESTS)
         return()
     endif()
@@ -79,7 +80,7 @@ function(mi_test name)
     else()
         add_executable(${MI_TARGET} ${MI_SOURCES})
         target_compile_features(${MI_TARGET} PRIVATE cxx_std_20)
-        target_include_directories(${MI_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+        target_include_directories(${MI_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR} ${MI_INCLUDES})
         target_link_libraries(${MI_TARGET} PRIVATE openrendercommon openrender_common_flags ${MI_LINK})
         add_test(NAME ${name} COMMAND ${MI_TARGET} ${MI_ARGS} WORKING_DIRECTORY ${work})
     endif()
@@ -165,3 +166,106 @@ mi_test(Sloinfo_JsonFailures
         "-DWORK=${MI_WORK_ROOT}/Sloinfo_JsonFailures"
         "-DJIT=${MI_SLOINFO_JIT}"
     TIMEOUT 120)
+
+# --- the tests of phase 3: the capability report (US2; FR-013 to FR-016, SC-006) -------------------------------------------------------
+# Red until src/ri/render/capabilities.* and `orender --capabilities` exist (T048 to T051); registered in the guard until then.
+
+# The fixture display modules (T040): a MODULE per file of fixtures/, suffix .dsply, built next to each other in <build>/tests/machine_interface/fixtures.
+# The tests copy what they need into their own directories. A module reads nothing but orplugin.h.
+set(MI_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/fixtures)
+foreach(fixture display_v2 display_noversion display_v9 shadeop_like display_noisy display_sigterm)
+    add_library(mi_${fixture} MODULE fixtures/${fixture}.c)
+    set_target_properties(mi_${fixture} PROPERTIES
+        PREFIX "" SUFFIX ".dsply" OUTPUT_NAME ${fixture}
+        # $<1:...> keeps multi-config generators from appending a configuration directory
+        LIBRARY_OUTPUT_DIRECTORY "$<1:${MI_FIXTURE_DIR}>")
+    target_include_directories(mi_${fixture} PRIVATE ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(mi_${fixture} PRIVATE openrender_common_flags)
+endforeach()
+
+set(MI_CAPABILITIES_SCHEMA ${CMAKE_SOURCE_DIR}/DEVNOTES_DETAILS/machine-interface/capabilities.schema.json)
+# what the tree was configured with, as the report must say it
+if(OPENRENDER_HAVE_LLVM)
+    set(MI_EXPECT_JIT 1)
+    set(MI_EXPECT_JIT_WORD ON)
+    set(MI_EXPECT_FORMATS "rslo,slo")
+    set(MI_EXPECT_LLVM "${OPENRENDER_LLVM_VERSION_MAJOR}.${OPENRENDER_LLVM_VERSION_MINOR}")
+else()
+    set(MI_EXPECT_JIT 0)
+    set(MI_EXPECT_JIT_WORD OFF)
+    set(MI_EXPECT_FORMATS "rslo")
+    set(MI_EXPECT_LLVM none)
+endif()
+if(HAVE_OIIO)
+    set(MI_EXPECT_OIIO "${OpenImageIO_VERSION}")
+else()
+    set(MI_EXPECT_OIIO none)
+endif()
+if(HAVE_OPENEXR)
+    set(MI_EXPECT_OPENEXR "${OpenEXR_VERSION}")
+else()
+    set(MI_EXPECT_OPENEXR none)
+endif()
+set(MI_CAPS_ENV "SHADERS=${OPENRENDER_TEST_SHADERPATH}" "ORENDERHOME=${CMAKE_SOURCE_DIR}" "DISPLAYS=$<TARGET_FILE_DIR:file>")
+
+# FR-013 to FR-016, SC-006: collectCapabilities() against the registries, with test doubles. A program that links the renderer library.
+set(MI_RENDERER_INCLUDES
+    ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render
+    ${CMAKE_SOURCE_DIR}/src/ri/hiders ${CMAKE_SOURCE_DIR}/src/ri/transport ${CMAKE_SOURCE_DIR}/src/display ${CMAKE_SOURCE_DIR}/src/shadeop
+    ${CMAKE_SOURCE_DIR}/src/procedures ${CMAKE_SOURCE_DIR}/src/libshader/shading ${CMAKE_SOURCE_DIR}/src/libshader/closures
+    ${CMAKE_SOURCE_DIR}/src/libshader/lights)
+mi_test(MachineInterface_Capabilities
+    TARGET test_capabilities SOURCES test_capabilities.cpp
+    INCLUDES ${MI_RENDERER_INCLUDES}
+    LINK ribRender libRSLRuntime
+    ARGS jit=${MI_EXPECT_JIT} llvm=${MI_EXPECT_LLVM} oiio=${MI_EXPECT_OIIO} openexr=${MI_EXPECT_OPENEXR}
+        formats=${MI_EXPECT_FORMATS}
+    ENVIRONMENT ${MI_CAPS_ENV})
+
+# FR-013, FR-014: the option, text and JSON, the schema, `build`, two runs, no file, a signal during the run
+mi_test(MachineInterface_CapabilitiesCli
+    SCRIPT test_capabilities_cli.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DMI_SCHEMA=$<TARGET_FILE:mi_schema>"
+        "-DSCHEMA=${MI_CAPABILITIES_SCHEMA}"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_CapabilitiesCli"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
+        "-DSIGTERM_MODULE=${MI_FIXTURE_DIR}/display_sigterm.dsply"
+        "-DJIT=${MI_EXPECT_JIT_WORD}"
+        "-DLLVM=${MI_EXPECT_LLVM}"
+        "-DOIIO=${MI_EXPECT_OIIO}"
+        "-DOPENEXR=${MI_EXPECT_OPENEXR}")
+
+# FR-016, M4: the .orenderrc is named and never parsed
+mi_test(MachineInterface_CapabilitiesRcFile
+    SCRIPT test_capabilities_rcfile.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DMI_SCHEMA=$<TARGET_FILE:mi_schema>"
+        "-DSCHEMA=${MI_CAPABILITIES_SCHEMA}"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_CapabilitiesRcFile"
+        "-DDISPLAYS=$<TARGET_FILE_DIR:file>")
+
+# FR-014, Q6: which files of the display path are displays, and what they say
+mi_test(MachineInterface_CapabilitiesDisplays
+    SCRIPT test_capabilities_displays.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DMI_SCHEMA=$<TARGET_FILE:mi_schema>"
+        "-DSCHEMA=${MI_CAPABILITIES_SCHEMA}"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_CapabilitiesDisplays"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DMODULES=${MI_FIXTURE_DIR}")
+
+# FR-013, FR-014, D12, D13, O4: what a module prints, a directory that cannot be read, one that does not exist
+mi_test(MachineInterface_CapabilitiesNoise
+    SCRIPT test_capabilities_noise.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DMI_SCHEMA=$<TARGET_FILE:mi_schema>"
+        "-DSCHEMA=${MI_CAPABILITIES_SCHEMA}"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_CapabilitiesNoise"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DMODULES=${MI_FIXTURE_DIR}")

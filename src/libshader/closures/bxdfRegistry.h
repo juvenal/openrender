@@ -22,6 +22,8 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "bxdfAbi.h"
 
 namespace openrender::shading {
@@ -44,6 +46,9 @@ namespace openrender::shading {
     bool registerBxdf(const OrBxdfTable *table, const char *origin);
 
     SBxdfLookup findBxdf(const char *name);
+
+    // Every accepted table in registration order (the five built-ins first), read-only (spec 067, the capability report): a refused table is not in it
+    std::vector<const OrBxdfTable *> registeredBxdfs();
 
     // The four built-ins' tables (builtinBxdfs.cpp)
     const OrBxdfTable *diffuseBxdfTable();

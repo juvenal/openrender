@@ -313,3 +313,22 @@ const OrDisplayInfo *CDisplayHost::info(int index) const {
 bool CDisplayHost::enabled(int index) const {
     return displays[(size_t)index]->enabled.load();
 }
+
+SDisplayModuleProbe probeDisplayModule(const char *path) {
+    SDisplayModuleProbe probe;
+    void *module = osLoadModule(path);
+    if (module == nullptr)
+        return probe;
+    probe.loaded = true;
+    typedef uint32_t (*VersionFunction)(void);
+    const VersionFunction query = (VersionFunction)osResolve(module, kFamily.versionSymbol);
+    // an old driver has no version symbol and a displayStart: it is taken as 1.0.0
+    if (query != nullptr || osResolve(module, "displayStart") != nullptr) {
+        probe.isDisplay = true;
+        probe.versioned = query != nullptr;
+        probe.version = query != nullptr ? query() : OR_ABI_VERSION(1, 0, 0);
+        probe.supported = checkPluginVersion(kFamily, probe.version, EPluginReport::Quiet).verdict != EPluginVerdict::Reject;
+    }
+    osUnloadModule(module);
+    return probe;
+}

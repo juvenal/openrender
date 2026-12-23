@@ -9,6 +9,8 @@ orender \- render a rib file
 \fBorender\fR -k <port>
 .br
 \fBorender\fR [ options... ] [ name.rib ...  ] -s <srv1:port1,srv2:port2...>
+.br
+\fBorender\fR --capabilities [ --json ]
 .SH DESCRIPTION
 .I  Orender
 Renders a file with openRender.
@@ -49,6 +51,22 @@ Specify the number of threads for a multithreaded render.  May not be used with 
 .TP
 .B \-c <client port>
 Specify a client (for subprocesses, used internally by orender).
+.TP
+.B \-\-capabilities
+Print what this build of
+.I orender
+can do, and exit with status 0. No scene is read, no render starts, no display opens and no file is written.
+The report lists the version and the build (the JIT, and the versions of LLVM, OpenImageIO and OpenEXR the build has),
+the shader formats in the order a render tries them when a scene states no preference, the hiders and integrators with their
+aliases and capabilities, the Bxdfs with their parameters, the display drivers found in the display search path with their
+interface versions, the default search paths, the \fB.orenderrc\fR file a render would read, and the interface versions of the plug-in
+families.  A display driver is loaded to read its version, so what it prints on standard output goes to standard error instead, and
+a directory of the display search path that cannot be read is named on standard error and skipped.
+.TP
+.B \-\-json
+With
+.BR \-\-capabilities ,
+print the report as one JSON object on one line (schema 1.0.0) instead of text.
 .SH "EXIT STATUS"
 .TP
 .B 0
