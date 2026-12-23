@@ -119,7 +119,7 @@ namespace openrender::rsls::internal {
                 const std::string head((const char *)bytes, length < 64 ? length : 64);
                 if (std::sscanf(head.c_str(), "#!version %d.%d.%d", &major, &minor, &patch) != 3)
                     return fail(scope, OR_STATUS_BAD_ARGUMENT, OR_RSLS_CAT_LOAD, logicalName + ": the #!version line of the .rslo is not major.minor.patch");
-                if (!formatVersionReadable(major, minor, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR)) {
+                if (formatVersionVerdict(major, minor, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {
                     char text[256];
                     rsloFormatMismatchText(text, sizeof(text), major, minor, patch);
                     return fail(scope, OR_STATUS_UNSUPPORTED, OR_RSLS_CAT_LOAD, logicalName + ": " + text);

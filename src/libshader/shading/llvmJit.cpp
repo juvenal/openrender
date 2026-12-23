@@ -216,7 +216,7 @@ TShaderJitEntry CLLVMJitEngine::compileShader(const std::string &filename,
     {
         SFormatVersion format{1, 0, 0};
         const bool recorded = readFormat(*module, format);
-        if (!formatVersionReadable(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {
             error(CODE_BADFILE,
                   "Cannot load JIT shader \"%s\" (%s): its .slo format is %d.%d.%d%s, this renderer reads %d.%d.%d "
                   "(same major; a newer minor loads with a warning). Recompile it with `oshader --jit`.\n",
@@ -225,7 +225,7 @@ TShaderJitEntry CLLVMJitEngine::compileShader(const std::string &filename,
                   SLO_FORMAT_MINOR, SLO_FORMAT_PATCH);
             return nullptr;
         }
-        if (formatVersionNewerMinor(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::NewerMinor) {
             char text[320];
             sloFormatNewerMinorText(text, sizeof(text), format.major, format.minor, format.patch);
             warning(CODE_BADFILE, "JIT shader \"%s\" (%s): %s\n", shaderName.c_str(), filename.c_str(), text);
@@ -395,7 +395,7 @@ CSloModule *CLLVMJitEngine::compileShaderFromBuffer(const std::string &logicalNa
     {
         SFormatVersion format{1, 0, 0};
         const bool recorded = readFormat(*module, format);
-        if (!formatVersionReadable(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {
             error(CODE_BADFILE,
                   "Cannot load JIT shader \"%s\" (from memory): its .slo format is %d.%d.%d%s, this library reads %d.%d.%d "
                   "(same major; a newer minor loads with a warning). Recompile it with `oshader --jit`.\n",
@@ -404,7 +404,7 @@ CSloModule *CLLVMJitEngine::compileShaderFromBuffer(const std::string &logicalNa
                   SLO_FORMAT_PATCH);
             return nullptr;
         }
-        if (formatVersionNewerMinor(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::NewerMinor) {
             char text[320];
             sloFormatNewerMinorText(text, sizeof(text), format.major, format.minor, format.patch);
             warning(CODE_BADFILE, "JIT shader \"%s\" (from memory): %s\n", logicalName.c_str(), text);

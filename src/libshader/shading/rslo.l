@@ -44,7 +44,7 @@ DSO													return SCRL_DSO;
 \]													return SCRL_CLOSE_SQR_PARANTHESIS;
 \,													return SCRL_COMMA;
 
-\#\!version[ ]+[0-9]+\.[0-9]+\.[0-9]+\n				{	int	r,b,a;	sscanf(rslotext+9,"%d.%d.%d",&r,&b,&a);	formatVersionLine(r,b,a);	if (!formatVersionReadable(r,b,RSLO_FORMAT_MAJOR,RSLO_FORMAT_MINOR)) {	char text[256];	rsloFormatMismatchText(text,sizeof(text),r,b,a);	rsloerror(text);	} else if (formatVersionNewerMinor(r,b,RSLO_FORMAT_MAJOR,RSLO_FORMAT_MINOR)) {	char text[320];	rsloFormatNewerMinorText(text,sizeof(text),r,b,a);	if (currentData.passNumber == 1) warning(CODE_BADFILE,"Shader \"%s\": %s\n",currentData.name,text);	}	}
+\#\!version[ ]+[0-9]+\.[0-9]+\.[0-9]+\n				{	int	r,b,a;	sscanf(rslotext+9,"%d.%d.%d",&r,&b,&a);	formatVersionLine(r,b,a);	if (formatVersionVerdict(r,b,RSLO_FORMAT_MAJOR,RSLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {	char text[256];	rsloFormatMismatchText(text,sizeof(text),r,b,a);	rsloerror(text);	} else if (formatVersionVerdict(r,b,RSLO_FORMAT_MAJOR,RSLO_FORMAT_MINOR) == EFormatVerdict::NewerMinor) {	char text[320];	rsloFormatNewerMinorText(text,sizeof(text),r,b,a);	if (currentData.passNumber == 1) warning(CODE_BADFILE,"Shader \"%s\": %s\n",currentData.name,text);	}	}
 \#\!format[ ]+[0-9]+\.[0-9]+\n					{	formatMarkerLine(rslotext+8);	}
 resizable/[ \t]+(uniform|varying)					{	resizableWord();	return SCRL_RESIZABLE;	}
 \#\!name[ ]+\"[^\"]*\"\n							{	/* Shader identity comes from the caller (parseShader), not the file body. */	}

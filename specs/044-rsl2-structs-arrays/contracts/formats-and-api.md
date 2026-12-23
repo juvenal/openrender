@@ -18,9 +18,7 @@ renderer that cannot run RSL 2.0 refuses an object that carries it, with a clear
 change; `format 1.0` is never written. If spec 067 steps one of these numbers first, 044 takes the next free MINOR.
 
 **The reader's rule (decided 2026-12-23, built in Phase 3).** A newer MINOR of the same MAJOR loads with one warning, as the plug-in ABIs do
-(`checkPluginVersion`'s newer-MINOR rule, gotcha 27); another MAJOR is refused as before. `formatVersionReadable` in `src/common/formatVersion.h`
-(spec 038) used to refuse a file whose minor was above the reader's; it now answers "same major" and the new `formatVersionNewerMinor` says
-whether the minor is above the reader's, which makes the loader warn. The warning is one record per load, through each reader's existing message
+(`checkPluginVersion`'s newer-MINOR rule, gotcha 27); another MAJOR is refused as before. `formatVersionVerdict` in `src/common/formatVersion.h` (the one verdict of the shader formats, the saved files and the network handshake; GitHub #427 added it, spec 044 moved the shader loaders onto it) answers `Readable`, `NewerMinor` (the loader warns) or `Unreadable` (another MAJOR; refused as before). `formatVersionReadable` and `formatVersionNewerMinor` are gone. The warning is one record per load, through each reader's existing message
 path: the `error`/`warning` of the engine's `.rslo` parser (`shading/rslo.l`), the `.slo` loader's diagnostic, the inspection parser's stdout line
 (`runtime/rslo.l`, as its refusal is today), and, for `libRSLShade`, the engine's record. Texts (`common/rsloFormat.h`, `common/sloFormat.h`):
 

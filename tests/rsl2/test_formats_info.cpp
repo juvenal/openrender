@@ -5,7 +5,8 @@
  * libRSLRuntime (gotcha 42); the engine's loaders are test_formats.cpp, libRSLShade's test_formats_shade.cpp.
  *
  *   info          Rsl2_FormatVersions_Info   rsloGet over the objects of test_formats.cpp: l0_ok, l1_ok and l1_nomarker load; l1_format3, v20_format and v20_resizable are
- *                 refused with the pinned text (this parser reports to stdout, as rsloerror does today)
+ *                 refused with the pinned text (this parser reports to stdout, as rsloerror does today); an object of a newer MINOR (2.9.0, the
+ *                 l0_ok body) loads with exactly one "newer than" line (the shared verdict, 2026-12-23)
  *   metadata      Rsl2_MetadataLanguage      ShaderMetadata::languageVersion is "2.0" for the hand-written l1_ok.rslo and for an l1_ok.slo and "" for
  *                 the 2.0.0 object, a plain .slo and a shipped shader; `sloinfo` prints a language line, `\tlanguage "2.0"`, right after the header line
  *                 and only when the field is set (so the 138 recorded outputs do not change, Sloinfo_Output137)
@@ -114,6 +115,30 @@ namespace {
             RSL2_EXPECT_MSG(s != nullptr, file << " must load: " << output);
             if (s != nullptr)
                 rsloDelete(s);
+        }
+        // a newer MINOR of the same MAJOR loads, with one line that says so (mutation: the parser refuses it and this fails)
+        {
+            std::string body = readFile(objectPath("l0_ok.rslo"));
+            const size_t eol = body.find('\n');
+            RSL2_EXPECT_MSG(body.compare(0, 9, "#!version") == 0 && eol != std::string::npos, "l0_ok.rslo does not start with a #!version line");
+            if (eol != std::string::npos) {
+                const std::string path = dir.path() + "/newer_minor.rslo";
+                writeFile(path, "#!version 2.9.0" + body.substr(eol));
+                std::string output;
+                TRSLObjectShader *s = nullptr;
+                {
+                    CCapture capture(dir.path());
+                    s = rsloGet(path.c_str(), nullptr);
+                    output = capture.finish();
+                }
+                RSL2_EXPECT_MSG(s != nullptr, "a 2.9.0 .rslo must load: " << output);
+                size_t lines = 0;
+                for (size_t at = output.find("newer than"); at != std::string::npos; at = output.find("newer than", at + 1))
+                    ++lines;
+                RSL2_EXPECT_MSG(lines == 1, "a 2.9.0 .rslo must give one \"newer than\" line, it gives " << lines << ": " << output);
+                if (s != nullptr)
+                    rsloDelete(s);
+            }
         }
         infoRefused(dir.path(), "l1_format3.rslo", rsloFormatUnknown("3.0"));
         infoRefused(dir.path(), "v20_format.rslo", rsloFormatTooOld("2.0.0"));
