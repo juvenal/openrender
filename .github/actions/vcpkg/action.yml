@@ -1,0 +1,29 @@
+name: vcpkg libraries
+description: Restore the vcpkg libraries of this runner's architecture, or build and save them.
+
+runs:
+  using: composite
+  steps:
+    # LLVM and the image libraries: on macOS for every build (at the version the shader references were made
+    # with), on Linux for the self-contained package only. They are saved as soon as they are built, so a later
+    # failure does not lose them. The key hashes only this platform's triplets, so a change to the other
+    # platform's does not rebuild these.
+    - name: Restore the vcpkg libraries
+      id: vcpkg
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', runner.os == 'macOS' && 'CMake/vcpkg-triplets/*-osx-openrender.cmake' || 'CMake/vcpkg-triplets/*-linux-openrender.cmake') }}
+
+    - name: Set up the vcpkg libraries
+      shell: bash
+      env:
+        CACHED: ${{ steps.vcpkg.outputs.cache-hit }}
+      run: bash scripts/ci/setup-vcpkg.sh
+
+    - name: Save the vcpkg libraries
+      if: steps.vcpkg.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/vcpkg-installed
+        key: ${{ steps.vcpkg.outputs.cache-primary-key }}

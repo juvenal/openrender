@@ -45,7 +45,7 @@ list(APPEND shading_sources rslo_generated.cpp)
 
 if(OPENRENDER_HAVE_LLVM)
     list(APPEND shading_sources llvmJit.cpp)
-    llvm_map_components_to_libnames(SHADING_LLVM_LIBS
+    openrender_llvm_libs(SHADING_LLVM_LIBS
         core orcjit native bitreader support
     )
 
@@ -55,7 +55,7 @@ if(OPENRENDER_HAVE_LLVM)
     # bitcode APIs, never CRenderer/stats/vtables/etc. from ri. Tools like sloinfo
     # that only need metadata inspection link this instead of the full
     # libshader_shading library: sloinfo needs no LLVM JIT and no renderer.
-    llvm_map_components_to_libnames(JITMETA_LLVM_LIBS core bitreader support)
+    openrender_llvm_libs(JITMETA_LLVM_LIBS core bitreader support)
     add_library(libshader_jitmeta STATIC llvmJitMetadata.cpp)
     set_target_properties(libshader_jitmeta PROPERTIES OUTPUT_NAME shader_jitmeta)
     target_include_directories(libshader_jitmeta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

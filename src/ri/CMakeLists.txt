@@ -262,7 +262,7 @@ if(WIN32)
     target_link_libraries(ribRender PRIVATE zlib ws2_32)
 endif()
 if(UNIX)
-    target_link_libraries(ribRender PRIVATE z)
+    target_link_libraries(ribRender PRIVATE ZLIB::ZLIB)
 endif()
 set_target_properties(ribRender PROPERTIES
     VERSION   ${PROJECT_VERSION}
@@ -478,7 +478,7 @@ if(WIN32)
     target_link_libraries(ribVector PRIVATE zlib ws2_32)
 endif()
 if(UNIX)
-    target_link_libraries(ribVector PRIVATE z)
+    target_link_libraries(ribVector PRIVATE ZLIB::ZLIB)
 endif()
 set_target_properties(ribVector PROPERTIES
     VERSION   ${PROJECT_VERSION}
@@ -604,7 +604,7 @@ if(WIN32)
     target_link_libraries(ribOut PRIVATE zlib ws2_32)
 endif()
 if(UNIX)
-    target_link_libraries(ribOut PRIVATE z)
+    target_link_libraries(ribOut PRIVATE ZLIB::ZLIB)
 endif()
 set_target_properties(ribOut PROPERTIES
     VERSION   ${PROJECT_VERSION}
