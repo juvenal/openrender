@@ -30,9 +30,13 @@ master's version.
 
 ### Saved files
 
-- Within a major version, a file saved by a newer minor version is read, with one warning per file.
-- A minor version may only append to a saved-file format. Reordering or reinterpreting anything needs a new major
-  version.
+openRender's version is independent of every interface and file-format version. Saved files and the `-P:N` network
+handshake carry versions of their own, and follow the same rule:
+
+- A file or a peer of the same major version and an equal or older minor version is accepted.
+- A newer minor version of the same major is accepted with one warning; another major version is refused with a
+  message naming both versions.
+- A minor version may only append to a format. Reordering or reinterpreting anything needs a new major version.
 - The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
   added. It merges before `master` moves to 1.5.
 
@@ -72,7 +76,7 @@ commit; after that, open whatever is missing by hand.
 
 ### Past lines
 
-The lines of the versions released before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
+The lines of the versions merged before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
 merge commit; their commits have no CI to run. The first pull request into such a line makes it releasable:
 
 - it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
