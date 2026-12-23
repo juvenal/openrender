@@ -1,0 +1,12 @@
+# Tests CI does not run. Every line needs an open issue; remove the line when the issue is fixed.
+# test | linux, macos or all | issue | reason
+# On a release line (release/X.Y), a test that fails because of a bug master fixed after X.Y names the issue that fixed it, closed or not; the release notes list it as a known issue (maintainer's rule, 2026-12-23).
+TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
+TextureTile_CacheByteIdentical | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.0
+TextureTile_CacheDefaultDirectory | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.0
+TextureTile_CacheStaleDetection | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.0
+TextureTile_CacheConcurrentWrite | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.0
+LibShader_McompConsistency | linux | #44 | libshader_shading.so cannot be loaded alone (undefined typeinfo for CFileResource); fixed on master after 1.0
+Visual_sphere-shader-parameter-reyes | linux | #60 | a thread race changes shader values (intermittent); fixed on master after 1.0
+Visual_sphere-shader-parameter-reyes-slo | linux | #60 | a thread race changes shader values (intermittent); fixed on master after 1.0
+Parity_transparency-matte-aov | all | #78 | a steady ~23.9 block gap against 25 plus thread-scheduled sampling noise fails some runs; spec 039 (1.1) fixed the sampling

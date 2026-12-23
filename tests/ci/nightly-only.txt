@@ -1,0 +1,8 @@
+# Tests too slow for the gate on pull requests into master. Nightlies and releases run them.
+# A test not listed here is in the gate. The opt-in long labels are left out by scripts/ci/run_ctest.py.
+# Starting list: every test over 14 s on the maintainer's Mac, 2026-12-11.
+# test | reason
+Visual_teapot-motion-raytrace | 61 s
+Blobby_Tolerance | 23 s
+Parity_csg-sphere-cube-difference-1600-raytrace-reyes | 23 s
+Parity_csg-sphere-cube-difference-1600-raytrace-zbuffer | 21 s

@@ -30,6 +30,7 @@
 #include "common/os.h"
 #include "error.h"
 #include "fileResource.h"
+#include "common/formatVersion.h"
 
 const char *filePhotonMap = "PhotonMap";
 const char *fileIrradianceCache = "IrradianceCache";
@@ -59,6 +60,27 @@ CFileResource::~CFileResource() {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	acceptSavedFileVersion
+// Description			:	The version rule of a file being read (GitHub #427)
+// Return Value			:	TRUE when the file is read
+// Comments				:	version holds the header's MAJOR, MINOR and PATCH. A newer minor
+//							of the same major is read with one warning per open; another
+//							major is refused with an error naming both versions.
+static int acceptSavedFileVersion(const char *name, const int *version) {
+    switch (formatVersionVerdict(version[0], version[1], kSavedFileFormatMajor, kSavedFileFormatMinor)) {
+        case EFormatVerdict::Readable:
+            return TRUE;
+        case EFormatVerdict::NewerMinor:
+            warning(CODE_VERSION, "File \"%s\" was written in format %d.%d.%d, newer than the %d.%d this openRender reads: data it does not know is ignored\n", name, version[0], version[1], version[2], kSavedFileFormatMajor, kSavedFileFormatMinor);
+            return TRUE;
+        case EFormatVerdict::Unreadable:
+        default:
+            error(CODE_BADFILE, "File \"%s\" is of incompatible version (format %d.%d.%d; this openRender reads format %d.x)\n", name, version[0], version[1], version[2], kSavedFileFormatMajor);
+            return FALSE;
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	ropen
 // Description			:	Open a binary file
 // Return Value			:	File handle is successful
@@ -79,9 +101,9 @@ FILE *ropen(const char *name, const char *mode, const char *type, int probe) {
 
         fwrite(&magic, sizeof(int), 1, f);
 
-        version[0] = VERSION_MAJOR;
-        version[1] = VERSION_MINOR;
-        version[2] = VERSION_PATCH;
+        version[0] = kSavedFileFormatMajor;
+        version[1] = kSavedFileFormatMinor;
+        version[2] = kSavedFileFormatPatch;
         version[3] = sizeof(int *);
 
         fwrite(version, sizeof(int), 4, f);
@@ -114,9 +136,8 @@ FILE *ropen(const char *name, const char *mode, const char *type, int probe) {
         if (fread(version, 3, sizeof(int), f) != 3) { /* read error */
         }
 
-        if ((version[0] != VERSION_MAJOR) || (version[1] != VERSION_MINOR)) {
-            // Always report file version errors
-            error(CODE_BADFILE, "File \"%s\" is of incompatible version\n", name);
+        // Always report file version errors
+        if (!acceptSavedFileVersion(name, version)) {
             fclose(f);
             return NULL;
         }
@@ -182,8 +203,7 @@ FILE *ropen(const char *name, char *type) {
     if (fread(version, 3, sizeof(int), f) != 3) { /* read error */
     }
 
-    if ((version[0] != VERSION_MAJOR) || (version[1] != VERSION_MINOR)) {
-        error(CODE_BADFILE, "File \"%s\" is of incompatible version\n", name);
+    if (!acceptSavedFileVersion(name, version)) {
         fclose(f);
         return NULL;
     }

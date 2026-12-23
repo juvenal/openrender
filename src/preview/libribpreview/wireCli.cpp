@@ -1,3 +1,4 @@
+#include "ri/core/fileResource.h"
 #include "common/global.h"
 #include "ri/dataviewer/dataLoad.h"
 #include "ribpreview_api.h"
@@ -163,7 +164,7 @@ static int emitDataJson(const char *path) {
     int triCount = snap->triangles.count / 3;
     int lineCount = snap->lines.count / 2;
     fprintf(stdout, "  \"data\": {\n");
-    fprintf(stdout, "    \"fileVersion\": [%d, %d, %d],\n", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
+    fprintf(stdout, "    \"fileVersion\": [%d, %d, %d],\n", kSavedFileFormatMajor, kSavedFileFormatMinor, kSavedFileFormatPatch);
     fprintf(stdout, "    \"primitives\": { \"lines\": %d, \"points\": %d, \"triangles\": %d, \"disks\": %d },\n",
             lineCount, snap->points.count, triCount, snap->sourceDiskCount);
     fprintf(stdout, "    \"decimated\": %d,\n", snap->decimatedCount);
