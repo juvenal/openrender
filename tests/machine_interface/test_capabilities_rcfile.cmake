@@ -16,7 +16,7 @@ foreach(_v ORENDER MI_SCHEMA SCHEMA WORK DISPLAYS)
     endif()
 endforeach()
 
-file(REMOVE_RECURSE "${WORK}")
+mi_clear_directory("${WORK}")
 file(MAKE_DIRECTORY "${WORK}/with" "${WORK}/without")
 # A valid statement that would move the shader path, then a syntax error: if the file were read, the path would change and the parser would speak.
 file(WRITE "${WORK}/with/.orenderrc"

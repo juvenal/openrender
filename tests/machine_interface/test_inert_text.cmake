@@ -14,6 +14,7 @@
 #   cmake -DORENDER=<exe> -DSCENES=<dir> -DREF=<dir> -DWORK=<dir> -DSHADERS=<path> -DORENDERHOME=<dir> -DDISPLAYS=<dir> -P test_inert_text.cmake
 cmake_minimum_required(VERSION 3.19)
 include("${CMAKE_CURRENT_LIST_DIR}/mask_text.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/clear_directory.cmake")
 
 foreach(_v ORENDER SCENES REF WORK SHADERS ORENDERHOME DISPLAYS)
     if(NOT DEFINED ${_v} OR "${${_v}}" STREQUAL "")
@@ -97,8 +98,7 @@ function(mi_add_help_lines reference file out)
     set(${out} "${expected}" PARENT_SCOPE)
 endfunction()
 
-file(REMOVE_RECURSE "${WORK}")
-file(MAKE_DIRECTORY "${WORK}")
+mi_clear_directory("${WORK}")
 file(COPY "${SCENES}/one_frame.rib" "${SCENES}/syntax_error.rib" DESTINATION "${WORK}")
 
 set(failures 0)

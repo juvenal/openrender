@@ -25,8 +25,7 @@ foreach(_v ORENDER MI_SCHEMA SCHEMA SIGTERM_MODULE)
     endif()
 endforeach()
 
-file(REMOVE_RECURSE "${WORK}")
-file(MAKE_DIRECTORY "${WORK}")
+mi_clear_directory("${WORK}")
 set(environment "ORENDERHOME=${ORENDERHOME}" "DISPLAYS=${DISPLAYS}")
 
 file(GLOB before RELATIVE "${WORK}" "${WORK}/*")

@@ -11,7 +11,9 @@
 #   caps_json(<out> <json> <member or index>...)   the value, or <absent> when there is none
 #   caps_validate(<label> <json> <file>)      writes the JSON to <file> and checks it with mi_schema: sets nothing, counts one check
 #   caps_row(<out> <json> <array member> <name>)   the row of `displays` (or another array) whose `name` is <name>: its JSON text, or <absent>
+#   mi_clear_directory(<dir>)                 empties the work directory and keeps it (clear_directory.cmake)
 cmake_minimum_required(VERSION 3.19)
+include("${CMAKE_CURRENT_LIST_DIR}/clear_directory.cmake")
 
 set_property(GLOBAL PROPERTY CAPS_CHECKS 0)
 set_property(GLOBAL PROPERTY CAPS_FAILURES 0)

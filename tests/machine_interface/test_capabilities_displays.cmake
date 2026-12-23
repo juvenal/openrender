@@ -22,7 +22,7 @@ foreach(_v ORENDER MI_SCHEMA SCHEMA WORK ORENDERHOME MODULES)
     endif()
 endforeach()
 
-file(REMOVE_RECURSE "${WORK}")
+mi_clear_directory("${WORK}")
 file(MAKE_DIRECTORY "${WORK}/a" "${WORK}/b")
 foreach(name display_v2 display_noversion display_v9 shadeop_like)
     if(NOT EXISTS "${MODULES}/${name}.dsply")
