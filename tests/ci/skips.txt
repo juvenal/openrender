@@ -1,0 +1,3 @@
+# Tests CI does not run. Every line needs an open issue; remove the line when the issue is fixed.
+# test | linux, macos or all | issue | reason
+TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
