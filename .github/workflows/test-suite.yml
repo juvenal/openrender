@@ -8,6 +8,10 @@ on:
         description: gate or full (see scripts/ci/run_ctest.py)
         type: string
         required: true
+      ref:
+        description: The commit to test; empty tests the commit the run was started for
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          ref: ${{ inputs.ref }}
       - name: Find what changed
         id: diff
         env:
@@ -55,6 +60,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - name: Build and test
         uses: ./.github/actions/ci
         with:
@@ -71,6 +78,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - name: Build and test
         uses: ./.github/actions/ci
         with:

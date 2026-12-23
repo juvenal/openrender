@@ -1,0 +1,96 @@
+# Publish a release vX.Y.Z from the tip of its line release/X.Y, in two runs started by hand on that branch
+# (docs/RELEASING.md). The dry run tests and builds the commit and publishes nothing. The publish run, started only
+# after the maintainer confirms the commit and the name, tags the commit and publishes the dry run's packages.
+name: Release
+run-name: Release ${{ inputs.version }} (${{ inputs.publish && 'publish' || 'dry run' }}) of ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to release; it must be the tip of the branch the run is started on
+        type: string
+        required: true
+      version:
+        description: X.Y.Z, as CMakeLists.txt has it
+        type: string
+        required: true
+      publish:
+        description: Tag the commit and publish the packages of the dry run below
+        type: boolean
+        default: false
+      dry-run-id:
+        description: For a publish run, the id of the successful dry run of the same commit
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the commit, the version and the tag
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          DRY_RUN_ID: ${{ inputs.dry-run-id }}
+          REF: ${{ github.ref_name }}
+        run: bash scripts/ci/release.sh plan
+
+  suite:
+    name: suite
+    needs: plan
+    if: ${{ !inputs.publish }}
+    uses: ./.github/workflows/test-suite.yml
+    with:
+      tests: full
+
+  packages:
+    name: packages
+    needs: plan
+    if: ${{ !inputs.publish }}
+    uses: ./.github/workflows/package.yml
+    with:
+      prerelease: ''
+
+  publish:
+    name: publish
+    needs: plan
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the packages of the dry run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+          run-id: ${{ inputs.dry-run-id }}
+          github-token: ${{ github.token }}
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          REF: ${{ github.ref_name }}
+        run: bash scripts/ci/release.sh publish
