@@ -57,6 +57,13 @@ typedef enum {
     TYPE_INTEGER
 } EVariableType;
 
+// The network protocol version (GitHub #427): the client sends it in NET_CONNECT and the server accepts any minor of
+// its own major (a newer minor with one warning). It is the protocol's own semver version, independent of openRender's;
+// 1.0.0 is what the handshake carried before the protocol had a version of its own, so no byte changed.
+#define OR_NET_PROTOCOL_MAJOR 1
+#define OR_NET_PROTOCOL_MINOR 0
+#define OR_NET_PROTOCOL_PATCH 0
+
 // Possible network messages
 typedef enum {
     NET_CONNECT,
