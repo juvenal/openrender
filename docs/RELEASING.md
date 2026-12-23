@@ -77,7 +77,29 @@ merge commit; their commits have no CI to run. The first pull request into such 
   A pull request runs `gate-release.yml` from its own tree, so the first PR into a line that has no CI can bring it;
 - its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
 
-The 1.3 and 1.4 lines start at spec 030's merge (`c2e3cce3`) and spec 042's (`14a0f5f6`).
+Each starts at its milestone's merge:
+
+| Line | Milestone | Commit |
+|---|---|---|
+| 1.0 | spec 022, domain separation | `010ce049` |
+| 1.1 | spec 039, Sobol sampling | `9db0491e` |
+| 1.2 | spec 030, the hider table and `Integrator "classic"` | `c2e3cce3` |
+| 1.3 | spec 054, one shading rate on every hider | `f2239f76` |
+| 1.4 | spec 042, `Integrator "direct"` | `14a0f5f6` |
+
+### Next lines
+
+From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge, first as a dry run:
+
+| Line | Cut at the merge of |
+|---|---|
+| 1.5 | spec 047, full RSL 2.0 |
+| 1.6 | spec 049, the OSL backend |
+| 1.7 | spec 050, `Integrator "pathtrace"` |
+| 1.8 | spec 051, full runtime plug-in loading |
+
+The milestone's merge must carry version `X.Y.0`. After a cut, the bump pull request moves master to the next line's
+version. 1.4 was made by hand, so a bump pull request raises master to `1.5.0` before spec 047 merges.
 
 ## Publishing a version
 
