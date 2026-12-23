@@ -130,21 +130,21 @@ DEFOPCODE(Endif, "endif", 0, ENDIFEXPR_PRE, NULL_EXPR, NULL_EXPR, ENDIFEXPR_POST
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //	forbegin <body> <continue> <end>
-// GitHub #437: only the interpreter proper (execute.cpp) defines OR_CONT_HOOK. A loop whose body holds a `continue` is armed there: it gets a
-// record of what each lane keeps through the loop (forBase) and a hook at its continue label, where the lanes are normalised from that record.
-// A loop with no continue, and every loop of the init code, is exactly what it was.
+// GitHub #437, #438: only the interpreter proper (execute.cpp) defines OR_CONT_HOOK. A loop whose body holds a `continue` or a `break` is armed
+// there: it gets a record of what each lane keeps through the loop (forBase) and a hook at its continue label, where the lanes are normalised from
+// that record. A loop with neither, and every loop of the init code, is exactly what it was.
 #undef FORBEGIN3_ARM
 #undef CONT_NOTE_LEFT
 #ifdef OR_CONT_HOOK
 #define FORBEGIN3_ARM                                                                                    \
     {                                                                                                    \
-        bool hasContinue = false;                                                                        \
+        bool hasExit = false;                                                                            \
         for (const TCode *c = payload->codeArea + bodyIndex; c < payload->codeArea + continueIndex; ++c) \
-            if (c->opcode == OPCODE_Continue1) {                                                         \
-                hasContinue = true;                                                                      \
+            if (c->opcode == OPCODE_Continue1 || c->opcode == OPCODE_Break1) {                           \
+                hasExit = true;                                                                          \
                 break;                                                                                   \
             }                                                                                            \
-        if (hasContinue) {                                                                               \
+        if (hasExit) {                                                                                   \
             int *base = (int *)ralloc(numVertices * sizeof(int), threadMemory);                          \
             for (int i = 0; i < numVertices; ++i)                                                        \
                 base[i] = tagStart[i] != 0 ? tagStart[i] : -1;                                           \
@@ -246,17 +246,69 @@ DEFOPCODE(Forend3, "forend", 0, FOREND3EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //	break
+// GitHub #438: in an armed loop (FORBEGIN3_ARM) a lane that breaks gets the tag of a lane that continued, which the enclosing endifs cannot bring
+// back to 0 (the old tag, the execution count, was cleared by the endifs of an `if` in the first iterations: a break in iteration 1 woke the lane),
+// and the loop's record says it has left. When no lane is left waiting at an enclosing `if` to run the rest of the body the code leaves the loop at
+// once: at the continue label when a lane has taken a continue (it runs the next iteration), at the loop's end otherwise, with every lane's tag set
+// as the loop's failed condition leaves it. Any other conditional (an illuminance, a loop of the init code) keeps the old tag.
+#ifdef OR_CONT_HOOK
+#define BREAK1EXPR_PRE                                  \
+    if (lastConditional->forBase) {                     \
+        for (int i = 0; i < numVertices; ++i) {         \
+            if (tagStart[i] == 0) {                     \
+                tagStart[i] = 1 << 24;                  \
+                lastConditional->forBase[i] = 0;        \
+                ++numPassive;                           \
+                --numActive;                            \
+            }                                           \
+        }                                               \
+    }                                                   \
+    else {                                              \
+        for (int i = 0; i < numVertices; ++i, ++tags) { \
+            if (*tags == 0) {                           \
+                *tags = lastConditional->forExecCount;  \
+                ++numPassive;                           \
+                --numActive;                            \
+            }                                           \
+        }                                               \
+    }
+
+#define BREAK1EXPR_POST                                                                        \
+    if (lastConditional->forBase) {                                                            \
+        bool waiting = false, continued = false;                                               \
+        for (int i = 0; i < numVertices && !waiting; ++i) {                                    \
+            if (lastConditional->forBase[i] < 0) {                                             \
+                if (tagStart[i] < (1 << 23))                                                   \
+                    waiting = true;                                                            \
+                else                                                                           \
+                    continued = true;                                                          \
+            }                                                                                  \
+        }                                                                                      \
+        if (!waiting) {                                                                        \
+            if (continued) {                                                                   \
+                jmp(lastConditional->forContinue);                                             \
+            }                                                                                  \
+            else {                                                                             \
+                for (int i = 0; i < numVertices; ++i)                                          \
+                    tagStart[i] = lastConditional->forBase[i] + lastConditional->forExecCount; \
+                numActive = 0;                                                                 \
+                numPassive = numVertices;                                                      \
+                jmp(lastConditional->forEnd);                                                  \
+            }                                                                                  \
+        }                                                                                      \
+    }
+#else
 #define BREAK1EXPR_PRE                              \
     for (int i = 0; i < numVertices; ++i, ++tags) { \
         if (*tags == 0) {                           \
             *tags = lastConditional->forExecCount;  \
-            CONT_NOTE_LEFT(i);                      \
             ++numPassive;                           \
             --numActive;                            \
         }                                           \
     }
 
 #define BREAK1EXPR_POST
+#endif
 
 // FIXME: this optmization 'breaks' varying breaks! because they need to exit the conditional
 // in which they are defined.  No easy fix

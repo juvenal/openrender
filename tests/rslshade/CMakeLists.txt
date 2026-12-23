@@ -199,6 +199,10 @@ set_tests_properties(Shade_CompileAndRun_FilledHost PROPERTIES FIXTURES_REQUIRED
 rsls_facade_executable(rslshade_test_continue test_continue.cpp)
 rsls_test(Shade_ContinueSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_continue)
 
+# GitHub #438
+rsls_facade_executable(rslshade_test_break test_break.cpp)
+rsls_test(Shade_BreakSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break)
+
 # T093
 rsls_facade_executable(rslshade_test_phase7 test_phase7.cpp)
 foreach(_mode rerun editloop displacement compileerror wrapper keyrule)

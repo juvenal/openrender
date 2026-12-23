@@ -80,3 +80,4 @@ Not yet placed; the maintainer decides where they go:
 - [#403](https://github.com/juvenal/openrender/issues/403), merged as `ad02c752` (PR #424).
 - [#155](https://github.com/juvenal/openrender/issues/155), fixed by the change that removes it from this queue.
 - [#437](https://github.com/juvenal/openrender/issues/437), fixed by the change that removes it from this queue.
+- [#438](https://github.com/juvenal/openrender/issues/438), fixed by the change that removes it from this queue.
