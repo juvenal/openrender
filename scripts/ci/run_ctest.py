@@ -59,6 +59,11 @@ def exactly(names):
     return "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")$"
 
 
+def has_label(build, labels):
+    out = subprocess.run(["ctest", "--test-dir", build, "-N", "-L", labels], check=True, capture_output=True, text=True).stdout
+    return re.search(r"^Total Tests: 0$", out, re.M) is None
+
+
 def excluding(names):
     return ["-E", exactly(names)] if names else []
 
@@ -91,7 +96,10 @@ def main():
         alone = set(nightly) - set(skips)
         if alone:
             passes.append(["-j", "1", "-R", exactly(alone)])
-        passes.append(["-j", "2", "-L", LONG_LABELS] + excluding(skips))
+        # 1.0 predates the determinism sweep (spec 039, 1.1): a build with no test under the long labels has no long pass,
+        # which --no-tests=error would otherwise report as a failure.
+        if has_label(args.build, LONG_LABELS):
+            passes.append(["-j", "2", "-L", LONG_LABELS] + excluding(skips))
 
     failed = False
     for selection in passes:
