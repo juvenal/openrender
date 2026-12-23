@@ -1,6 +1,7 @@
 %option never-interactive
 %option noyywrap
 %option nounput noinput
+%option nodefault
 %%
 \#\!parameters										return SCRL_PARAMETERS;
 \#\!variables										return SCRL_VARIABLES;
@@ -50,5 +51,6 @@ resizable/[ \t]+(uniform|varying)					{	resizableWord();	return SCRL_RESIZABLE;	
 [\t ]												;
 
 \n													{	extern int rsloLineno; rsloLineno++; return SCRL_NL;	}
+.													{	rsloerror("Unexpected character in the shader object");	}
 %%
 

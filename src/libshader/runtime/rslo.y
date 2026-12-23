@@ -40,6 +40,7 @@
 
 // Some forward definitions
 		void							rsloerror(const char *);		// Forward definition for stupid yacc
+		static	int						rsloFailed	=	0;			// GitHub #442: set by rsloerror(), read by rsloGet()
 		int								rslolex(void );				// Forward definition for stupid yacc
 
 
@@ -1344,7 +1345,9 @@ int	rsloLineno	=	0;
 // Return Value			:
 // Comments				:
 void			rsloerror(const char *s) {
-	fprintf(stdout,"%s\n",s);
+	// GitHub #442: this reader writes nothing on stdout (a caller prints the metadata there); the failure is the NULL of rsloGet()
+	rsloFailed	=	1;
+	fprintf(stderr,"%s\n",s);
 }
 
 
@@ -1377,7 +1380,7 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 		snprintf(tmp, sizeof(tmp), "%s.sdr", baseName);
 		rsloin = fopen(tmp, "r");
 		if (rsloin) {
-			fprintf(stdout, "[INFO] rslo: Falling back to .sdr shader \"%s.sdr\"\n", baseName);
+			fprintf(stderr, "[INFO] rslo: Falling back to .sdr shader \"%s.sdr\"\n", baseName);
 		}
 	}
 
@@ -1415,7 +1418,7 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 							osFixSlashes(tmp);
 							rsloin = fopen(tmp, "r");
 							if (rsloin) {
-								fprintf(stdout, "[INFO] rslo: Falling back to .sdr shader \"%s.sdr\"\n", baseName);
+								fprintf(stderr, "[INFO] rslo: Falling back to .sdr shader \"%s.sdr\"\n", baseName);
 							}
 						}
 
@@ -1466,9 +1469,24 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 	formatRefused		=	0;
 	languageVersion[0]	=	'\0';
 
-	rsloparse();
+	rsloFailed	=	0;
+	rslorestart(rsloin);		// GitHub #442: a parse that gave up leaves the scanner's buffer on the rest of that file
+
+	const	int	parseResult	=	rsloparse();
 
 	fclose(rsloin);
+
+	if (parseResult != 0 || rsloFailed) {
+		// GitHub #442: not a readable .rslo; release what the grammar built and report not found
+		TRSLObjectShader	*partial	=	new TRSLObjectShader;
+
+		partial->name		=	NULL;
+		partial->type		=	shaderType;
+		partial->parameters	=	parameters;
+		parameters			=	NULL;
+		rsloDelete(partial);
+		return NULL;
+	}
 
 	cShader	=	new TRSLObjectShader;
 
