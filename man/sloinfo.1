@@ -2,17 +2,16 @@
 .SH NAME
 sloinfo \- display information about compiled openRender shaders
 .SH SYNOPSIS
-\fBsloinfo\fR [ name.slo | name.rslo ... ]
+\fBsloinfo\fR [ \fB\-\-json\fR ] [ name.slo | name.rslo ... ]
 .SH DESCRIPTION
 .I Sloinfo
 scans the specified compiled shader files and displays information about them.
 It auto-detects the file format from the first two bytes: files beginning with
 \fB0x42 0x43\fR (LLVM bitcode magic) are parsed as \fB.slo\fR LLVM bitcode shaders;
 all other files are parsed as \fB.rslo\fR interpreter bytecode shaders.
-If no files are specified,
+If no file is specified,
 .I sloinfo
-displays information about all compiled shaders (\fB.slo\fR and \fB.rslo\fR) in the
-current directory.
+prints its usage text on the standard error and exits with status 1.
 .PP
 The information displayed for each shader is:
 .IP \(bu 4
@@ -23,18 +22,22 @@ the shader's type (surface, light, displacement, volume, imager, transformation)
 the shader's parameters, their types, storage class, and default values.
 .SH OPTIONS
 .TP
-.B \-v
-Be verbose.
-.TP
-.B \-h
-Print a short help message.
-.TP
-.B \-version
-Print version information.
-.SH ENVIRONMENT
-.TP
-.B OPENRENDER_SHADERPATH
-A colon-separated list of directories to search for shaders when no files are specified.
+.B \-\-json
+Print the information as JSON on the standard output instead of text.
+One file gives one object; several files give an array of objects, in the order given.
+Each object has the members \fBtype\fR (always "shader"), \fBschema\fR (the version of the format, "1.0.0"),
+\fBfile\fR (as given) and \fBstatus\fR (\fBfound\fR, \fBnotFound\fR, \fBnoMetadata\fR or \fBunsupported\fR);
+a shader that was found also has its format, type, name and parameters.
+A file that could not be described is an object that says why; nothing is printed on the standard error for it.
+The exit status is 0 when every file was found and 1 otherwise.
+With no file,
+.B \-\-json
+prints an empty array on the standard output and the usage text on the standard error, and exits with status 1.
+The option may come before or after the file names and may be combined with
+.B \-\-rslo
+or
+.B \-\-slo,
+which force the format of the files as they do for the text output.
 .SH "SEE ALSO"
 orender(1), oshader(1), rsloinfo(1)
 .SH AUTHOR

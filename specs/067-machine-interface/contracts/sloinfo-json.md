@@ -6,6 +6,10 @@ The exit status is 0 when every file has status `found`, else 1. Without `--json
 
 With no file argument, `sloinfo --json` prints an empty array on stdout and the usage text on stderr, and exits 1. That is the status `sloinfo` has today with no argument, in any directory: it prints its usage and lists nothing (`src/sloinfo/sloinfo.cpp:203-210`). No listing is added **(O3)**; `man/sloinfo.1`, which says the program lists the current directory, is corrected.
 
+`--json` combines with `--rslo` and `--slo` (maintainer, 2026-12-22): the three options come in any order, before or after the file names, and `--rslo` or `--slo` forces the reader of that format for every file, as they do for the text output. `--json --rslo f.slo` is the `.rslo` reader's answer for `f.slo` (`notFound`) and `--json --slo f.rslo` the `.slo` reader's (`noMetadata`, or `unsupported` in a build with no JIT). Invoked as `rsloinfo`, the program forces `.rslo`, and `--rslo` wins over `--slo` when both are given, as in the text form (decided by the maintainer, 2026-12-22). The usage text is the starting tree's, byte for byte, with or without `--json`; the option is documented in `man/sloinfo.1` only.
+
+**Known limitation (GitHub #442).** The `.rslo` reader answers `found`, with the file's name and no parameters, for a file that is not `.rslo` (a `.slo`, say) and prints `syntax error` on standard output, in the text form as well. `--json --rslo F.slo` therefore prints text before the object. This spec does not change the reader and does not test it.
+
 No signal handler is installed (D3).
 
 | Field | Type | Present |

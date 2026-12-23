@@ -1,0 +1,3 @@
+Usage: @SLOINFO@ [--rslo|--slo] <shader_file>
+  Auto-detects .rslo (text) vs .slo (LLVM bitcode) from file magic.
+  Invoking as 'rsloinfo' forces .rslo mode.

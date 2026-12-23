@@ -125,3 +125,43 @@ mi_test(MachineInterface_DriverSelfTest
     TARGET test_mi_driver_selftest SOURCES test_driver_selftest.cpp
     LINK mi_driver
     ARGS)
+
+# --- the tests of phase 2: sloinfo --json (US4; FR-021 to FR-023, SC-007) ----------------------------------------------------------
+# Green since src/sloinfo has --json (T032, T033); they were red, and guarded, until then.
+
+set(MI_SLOINFO_SCHEMA ${CMAKE_SOURCE_DIR}/DEVNOTES_DETAILS/machine-interface/sloinfo.schema.json)
+if(OPENRENDER_HAVE_LLVM)
+    set(MI_SLOINFO_FORMATS "rslo,slo")
+    set(MI_SLOINFO_JIT ON)
+else()
+    set(MI_SLOINFO_FORMATS "rslo")
+    set(MI_SLOINFO_JIT OFF)
+endif()
+
+# FR-021 to FR-023: sloinfo --json equals describeShaderFile() on the 138 shaders, in every format the build has. The program links libRSLInfo (the
+# API side) and the driver, never the renderer: Link_InfoRuntimeNotCoLinked.
+mi_test(Sloinfo_JsonEqualsApi
+    TARGET test_sloinfo_json_equals_api SOURCES test_sloinfo_json_equals_api.cpp
+    LINK libRSLInfo mi_driver
+    ARGS $<TARGET_FILE:sloinfo> $<TARGET_FILE:mi_schema> ${MI_SLOINFO_SCHEMA} ${MI_SLOINFO_FORMATS}
+        ${CMAKE_BINARY_DIR}/shaders ${OPENRENDER_PROBE_SHADER_DIR}
+    TIMEOUT 120)
+if(TARGET test_sloinfo_json_equals_api)
+    add_dependencies(test_sloinfo_json_equals_api sloinfo mi_schema openrender_shaders)
+endif()
+
+# FR-021, FR-022, O3: the failures of --json, several files, no file at all, and the text without --json. The `.slo` row of a JIT-less tree
+# (`unsupported`) is the same script with JIT=OFF; T160 runs it once at converge.
+mi_test(Sloinfo_JsonFailures
+    SCRIPT test_sloinfo_json_failures.cmake
+    DEFINES
+        "-DSLOINFO=$<TARGET_FILE:sloinfo>"
+        "-DMI_SCHEMA=$<TARGET_FILE:mi_schema>"
+        "-DSCHEMA=${MI_SLOINFO_SCHEMA}"
+        "-DSHADER=${CMAKE_BINARY_DIR}/shaders/matte.rslo"
+        "-DSHADER2=${CMAKE_BINARY_DIR}/shaders/plastic.rslo"
+        "-DSLOSHADER=${CMAKE_BINARY_DIR}/shaders/matte.slo"
+        "-DUSAGE=${CMAKE_CURRENT_SOURCE_DIR}/reference/sloinfo-usage.txt"
+        "-DWORK=${MI_WORK_ROOT}/Sloinfo_JsonFailures"
+        "-DJIT=${MI_SLOINFO_JIT}"
+    TIMEOUT 120)

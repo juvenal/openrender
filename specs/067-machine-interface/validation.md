@@ -74,3 +74,56 @@ After the last revert every touched file equals its original byte for byte (`cmp
 - `git diff --cached dde043dd --stat -- src CMake shaders man`: only `src/common/jsonWriter.h`, `src/common/jsonWriter.cpp` and the one line in `src/common/CMakeLists.txt`.
 - The tree at the end of the phase: `OPENRENDER_067_RED_TESTS` is OFF in the cache; no throwaway patch; everything is staged and nothing is committed.
 
+
+## Phase 2: sloinfo --json
+
+### T027 to T031: the tests, and their red evidence (2026-12-22)
+
+- **T029.** `DEVNOTES_DETAILS/machine-interface/sloinfo.schema.json` is a byte for byte copy of `contracts/schema/sloinfo.schema.json` (`cmp`).
+- **T027, `Sloinfo_JsonEqualsApi`** (`test_sloinfo_json_equals_api.cpp`, links `libRSLInfo` and the driver, not the renderer). One `sloinfo --json` process per format with every file of the format as arguments; each printed object is compared member by member with `describeShaderFile(path, nullptr, nullptr)` read in the test's process, **including the set of member names** (a field the format does not record is absent, and no other is present: FR-023); every object is validated with `mi_schema` (one run per format, JSON Lines); copies of the first found object without `name`, `parameters`, `typeName` and `format`, and (a `.slo`) without `hasJitEntry`, must give `mi_schema` status 1 (not 2). The test fails when it compared fewer than 138 files per format. `tests/machine_interface/mi_json.h` is the small JSON reader and writer it uses (the schema checker keeps its own parser, untouched).
+- **T028, `Sloinfo_JsonFailures`** (`test_sloinfo_json_failures.cmake`, 94 checks): a missing file; a `.slo` that holds only the bitcode magic (`BC...`; the reader answers `NoMetadata`, or `Unsupported` in a tree with `JIT=OFF`: one script, the row of the tree it runs in; the `Unsupported` row has not been run here and is T160's); two files with one bad, in both orders; two good files; one file (an object, not an array); `--json` after the file name; no file argument in an empty directory and in the shaders directory (`[]`, status 1, the usage on stderr); without `--json` the usage text is compared **exactly** with `reference/sloinfo-usage.txt`, recorded from the unmodified binary (the program's own path replaced by `@SLOINFO@`), and a missing file's text and status are unchanged.
+- **Red evidence** (`-DOPENRENDER_067_RED_TESTS=ON`, build of `test_sloinfo_json_equals_api`, `sloinfo`, `mi_schema`; then OFF again): both tests build and fail only for want of `--json`.
+  - `Sloinfo_JsonEqualsApi`: 138 `.rslo` and 138 `.slo` files found; `sloinfo --json` exits 1 and prints `Failed to find shader "--json"`, so "exit 0", "stderr empty" and "stdout not empty" fail for each format; 2 checks passed, 8 failed, in 1.2 s.
+  - `Sloinfo_JsonFailures`: 94 checks, 74 failed. The 20 that pass are the starting-tree rows: without `--json` the usage text (empty directory and shaders directory) and the missing-file text equal the recorded text and status, and the usage reference is not empty.
+  - The D14 negative copies could not run while there is no output; their capability was seen by hand on a hand-written found `.slo` object: the whole object `mi_schema` 0, without `name` 1, without `parameters` 1, without `hasJitEntry` 1.
+- The cache is back to `OPENRENDER_067_RED_TESTS=OFF`; the two tests are not registered in an OFF tree (`-L '^machine_interface$'` lists the four Phase 1 tests).
+
+### T031: approval and the answers that came with it (2026-12-22)
+
+The maintainer approved `Sloinfo_JsonEqualsApi` and `Sloinfo_JsonFailures` as written, and answered: (1) `defaultText` is present on every `.slo` parameter, even when empty; (2) the usage text is the starting tree's, unchanged, and `--json` is documented in the man page only; (3) **`--json` combines with `--rslo` and `--slo`**: the three come in any order, and `--rslo` or `--slo` forces the format as in the text form. The rule is written into the contract (`contracts/sloinfo-json.md`) and rows for it were added to `Sloinfo_JsonFailures` (approved by the maintainer with the answer): `--json --rslo F`, `--rslo --json F`, `F --rslo --json`, `--json F --rslo` all print the object of `--json F`; in a JIT tree `--slo --json` on an `.rslo` gives `noMetadata` with format `slo`, and `--json F.slo` and `--json --slo F.slo`, `--slo --json F.slo` print the same `found` object (format `slo`, `hasJitEntry` true); in a JIT-less tree `--json --slo F` gives `unsupported`. (4) the JIT-less `unsupported` row runs once at converge (T160); (5) the floor of 138 stays.
+
+Red for the new rows (RED ON, only `Sloinfo_JsonFailures`, before any code): 140 checks, 111 failed (the 20 first-version checks that pass are the starting-tree rows, the others, new rows included, fail for want of `--json`: `Failed to find shader "--json"`).
+
+**A finding, not changed: the `.rslo` reader on a file that is not `.rslo`.** I first wrote one more row, `--json --rslo F.slo` expecting `notFound`. The `.rslo` reader (libRSLInfo, `rsloGet`) reads the bitcode, prints `syntax error` on stdout, and answers `found` with the file's name and no parameters; the text form does the same (`sloinfo --rslo matte.slo` prints `syntax error` and `surface "matte.slo"`, status 0). The row was removed: it tests a defect of the reader that is not this spec's, and in `--json` mode its text on stdout breaks the JSON. The maintainer had it filed as GitHub #442; spec 067 leaves it alone, does not test `--rslo` on a `.slo`, and records it as a known limitation in `contracts/sloinfo-json.md`.
+
+### T032 to T036: the code, green, and the mutations
+
+- `src/sloinfo/sloinfoJson.{h,cpp}` (new): a printer over `describeShaderFile(path, nullptr or the forced format, nullptr)` that writes with `CJsonWriter`: members in the contract's order, absent when the format does not record them (`usedParameters` -1, empty versions, empty `space`, `defaultFloats`/`defaultStrings` only with a typed default, `defaultText` and `hasJitEntry` for `.slo`), `type` as a word, `locals` never. One file prints an object, several an array.
+- `src/sloinfo/sloinfo.cpp`: `--json` anywhere selects the JSON path (`runJson`); without it the text path is the same code (the usage text moved into `printUsage`, byte for byte the same text). The file was not clang-format clean before the edit, so it was not formatted. No signal handler (D3). `rsloinfo` (argv[0]) forces `.rslo`, and `--rslo` wins over `--slo` as in the text form.
+- `src/sloinfo/CMakeLists.txt`: `sloinfoJson.cpp`, and `openrendercommon` named in the link line (it was there through libRSLInfo).
+- `man/sloinfo.1` (T035): `--json` documented (one object or an array, the members, the failure objects, the exit status, the empty array, the combination with `--rslo`/`--slo`); the sentence on listing the current directory and the `-v`, `-h` and `-version` options removed; the ENVIRONMENT section (`OPENRENDER_SHADERPATH`, "when no files are specified") and everything else left as it was (the maintainer then approved removing it too, 2026-12-22: see below).
+- The two tests left the guard (T036). With `OPENRENDER_067_RED_TESTS` OFF: `-L '^machine_interface$'` is **6 tests, all passed** (`Sloinfo_JsonEqualsApi` 0.4 s, 138 `.rslo` and 138 `.slo` compared; `Sloinfo_JsonFailures` 140 checks).
+- **Mutations**, each applied, rebuilt, seen red and reverted (`cmp` against the saved copy):
+
+| Mutation | Result |
+|---|---|
+| `space` omitted (`if (false && !p.space.empty())`) | `Sloinfo_JsonEqualsApi` red: member set and `space` checks fail on every parameter with a space |
+| exit 0 on a failure (`status = 0`) | `Sloinfo_JsonFailures` red: the status of `missing`, `slo`, `mixed` and `reversed` is 0, wanted 1 |
+| `--slo` ignored (`forceSlo && false`) | `Sloinfo_JsonFailures` red: "slo on an .rslo": status, object and format (the first try did not build: `-Werror` on the unused flag; redone) |
+
+### Maintainer answers after the Phase 2 report (2026-12-22)
+
+- GitHub #442 (the `.rslo` reader on a file that is not `.rslo`) is a known limitation of `--json --rslo`, written in `contracts/sloinfo-json.md`.
+- `man/sloinfo.1`: the ENVIRONMENT section (`OPENRENDER_SHADERPATH`, "when no files are specified") is removed too; the maintainer approved it. It was the section's only entry.
+- `--rslo` wins when both `--rslo` and `--slo` are given: kept, and written into the contract.
+- T034 (`Link_*`), T036's runs of the existing labels and T037 (`-L architecture`) wait for room on the disk (2.2 GB free; the floor is 2.5 GB).
+
+### T034, T036, T037, T038: the phase checks (2026-12-22, macOS, `OPENRENDER_067_RED_TESTS` OFF)
+
+- `-L '^machine_interface$'`: **6 of 6 passed** (`Sloinfo_JsonEqualsApi` 0.4 s, `Sloinfo_JsonFailures` 0.1 s, 140 checks).
+- `-R '^Link_'`: **12 of 12 passed** (`Link_InfoRuntimeNotCoLinked` among them: the new test links libRSLInfo and the driver only).
+- `-R 'Sloinfo_Output137|Sloinfo_MetadataApiOnly|ShaderMetadata_Shipped|SloinfoGoldenOutput'`: **5 of 5 passed**, unchanged (the text output of sloinfo is as it was).
+- `-L architecture`: **51 of 51 passed**, the count of T006. No allowlist, residual-list or metrics-baseline line was added.
+- The three mutations of T036 (`space` omitted, exit 0 on a failure, `--slo` ignored) were each seen red and reverted; the sources equal their saved copies (`cmp`).
+- Not run here: the JIT-less `unsupported` row of `Sloinfo_JsonFailures` (T160, converge).
+- Changes outside the tests this phase: `src/sloinfo/{sloinfo.cpp,sloinfoJson.h,sloinfoJson.cpp,CMakeLists.txt}`, `man/sloinfo.1`, `DEVNOTES_DETAILS/machine-interface/sloinfo.schema.json`, the contract text. The cache shows `OPENRENDER_067_RED_TESTS=OFF`; no throwaway patch; free disk 5.6 GB.
