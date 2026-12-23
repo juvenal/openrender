@@ -3,7 +3,7 @@ atmosphere-*.tif and volume-*-none-*.tif (Linux goldens for Golden_atmosphere-* 
 Rendered 2026-11-09 by tools/capture_goldens.sh --platform linux (the test's own command with --write), three times per
 file, byte-identical, on the starting tree plus the Phase 1 tests.
 
-Host:      ubuntu-2404-desktop (Ubuntu 24.04.5 LTS, kernel 7.0.0-42-generic, x86_64)
+Host:      the Linux validation host (Ubuntu 24.04.5 LTS, kernel 7.0.0-42-generic, x86_64)
 Compiler:  gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, Release (-O3), system toolchain, -Werror
 Tree:      the 056 worktree as staged on 2026-11-09: the starting tree (e83d005d plus the spec documents) plus the Phase 1 tests,
            scenes and shaders; no change under src/ except the added lines of src/libshader/tests/reference. Synced with

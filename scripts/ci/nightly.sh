@@ -5,6 +5,8 @@
 #   nightly.sh report   open or update the issue about a failed nightly
 #   GH_TOKEN, GH_REPO, SHA  set by the workflow; DRY_RUN, TAG, RUN_URL and RESULTS for the steps that use them
 set -euo pipefail
+# shellcheck source=scripts/ci/release-common.sh
+. "$(dirname "$0")/release-common.sh"
 
 keep=14
 issue_title="Nightly build failed"
@@ -22,7 +24,7 @@ open_issue() {
 
 case "${1:-}" in
 plan)
-    version="$(sed -nE '/^project\(openRender/,/\)/s/^ *VERSION +([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)"
+    version="$(project_version)"
     [ -n "${version}" ] || { echo "nightly.sh: no project version in CMakeLists.txt" >&2; exit 1; }
     marker="nightly.$(date -u +%Y%m%d)"
     tag="v${version}-${marker}"
@@ -38,21 +40,11 @@ plan)
     { echo "build=${build}"; echo "marker=${marker}"; echo "tag=${tag}"; } | tee -a "${GITHUB_OUTPUT}"
     ;;
 publish)
-    # GitHub turns "~" in an asset's name into ".", so rename first: SHA256SUMS must list the names people download.
-    for file in packages/*~*; do
-        [ ! -e "${file}" ] || mv -n "${file}" "${file//\~/.}"
-    done
-    (cd packages && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
-    # 4 .deb, 4 Linux archives, 2 for macOS
-    count="$(wc -l < packages/SHA256SUMS)"
-    [ "${count}" -eq 10 ] || { echo "nightly.sh: expected 10 packages, got ${count}" >&2; exit 1; }
+    checksum_packages
     {
         echo "Nightly build of \`master\` at ${SHA}. It passed the full test suite, but it is not a release."
         echo
-        echo "Tests skipped because of open issues:"
-        echo
-        { grep -vE '^[[:space:]]*(#|$)' tests/ci/skips.txt || true; } |
-            awk -F' *[|] *' '{ printf "- `%s` (%s): %s\n", $1, $2, $3 }'
+        skipped_tests
     } > notes.md
     gh release create "${TAG}" packages/* --target "${SHA}" --prerelease --latest=false --title "${TAG#v}" --notes-file notes.md
     nightlies | tail -n +$((keep + 1)) | while read -r old; do

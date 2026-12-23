@@ -62,7 +62,7 @@ quickstart.md:
 W=/Volumes/Projects/Development/CLI/openrender-worktrees/026-shading-contract-v2
 T=$W/specs/026-shading-contract-v2/tools
 CJ=~/.claude/bin/cpujob
-H=juvenal@ubuntu-2404-desktop.v2-labs.io            # always "${H}:path", never $H:path (zsh's :P modifier copies locally and exits 0)
+: "${H:?user@host of the Linux validation host}"            # always "${H}:path", never $H:path (zsh's :P modifier copies locally and exits 0)
 RR=Projects/Development/CLI/openrender-026          # the remote per-spec tree, relative to the remote home
 ```
 

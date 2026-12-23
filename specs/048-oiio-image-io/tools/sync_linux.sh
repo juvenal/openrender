@@ -12,8 +12,8 @@
 # Usage: sync_linux.sh [--remove <relative-path>...]
 set -euo pipefail
 
-H="juvenal@ubuntu-2404-desktop.v2-labs.io"
-R="/home/juvenal/Projects/Development/CLI/openrender-048"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${R:?set R to the absolute path of the openrender-048 tree on the Linux validation host}"
 WT="${OR048_WT:-/Volumes/Projects/Development/CLI/openrender-worktrees/048-oiio-image-io}"
 
 # Refuse to run against anything but the 048 tree.

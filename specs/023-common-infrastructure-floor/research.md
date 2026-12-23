@@ -517,7 +517,7 @@ per-sample loop.
 ## R13 — Linux validation
 
 The user runs it manually. A new build directory `build-023` goes on the Linux host
-(`/home/juvenal/Projects/Development/CLI/openrender`), with GCC 13 and `-Werror`. The procedure
+(`~/Projects/Development/CLI/openrender`), with GCC 13 and `-Werror`. The procedure
 mirrors spec 022:
 - an rsync block, a checksum manifest and a command block;
 - `ctest -L architecture`, `ctest -L common`, then the full suite, compared against the known 9

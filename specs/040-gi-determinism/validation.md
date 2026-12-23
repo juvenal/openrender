@@ -149,7 +149,7 @@ It is not only "`reset()` while another thread is in `store()`". No TSAN run was
 
 ### 0.8 Linux (T016, T017, T018)
 
-Tree `~/Projects/Development/CLI/openrender-040` on `ubuntu-2404-desktop` (2 cores, GCC 13.3, cmake 3.28.3, LLVM 18; Release, JIT on,
+Tree `~/Projects/Development/CLI/openrender-040` on the Linux validation host (2 cores, GCC 13.3, cmake 3.28.3, LLVM 18; Release, JIT on,
 `INSTALL_SELFCONTAINED=OFF`, `-j2` through the remote `cpujob`). `linux_sync.sh push` sent 4348 files, `verify`: **4348 files, 0 differences**
 (re-pushed as tools were added; last verify 0 differences; the host's other trees were not touched). The first build finished in one cpujob (about
 11 minutes, exit 0; the default 2700 s timeout was enough, so the 7200 s variable was not needed). `build-base` was frozen by `cp -a build build-base`; the

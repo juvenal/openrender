@@ -163,7 +163,7 @@ optional, observed whenever the maintainer next tags, and no task depends on it.
 M3a, the prefix build of OIIO 3.1.14.0 (needs network on the host; no sudo; about 9.3 GB free measured):
 
 ```bash
-H=juvenal@ubuntu-2404-desktop.v2-labs.io
+: "${H:?user@host of the Linux validation host}"
 ssh "${H}" 'mkdir -p ~/oiio-048/src && cd ~/oiio-048/src && \
   curl -fL -o oiio-3.1.14.0.tar.gz https://github.com/AcademySoftwareFoundation/OpenImageIO/archive/refs/tags/v3.1.14.0.tar.gz && \
   tar xzf oiio-3.1.14.0.tar.gz && df -h ~ | tail -1'

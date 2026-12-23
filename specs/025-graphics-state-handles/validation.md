@@ -556,9 +556,9 @@ The agent has no Linux access. Linux green is required before the maintainer mer
 
 ```bash
 W=/Volumes/Projects/Development/CLI/openrender-worktrees/025-graphics-state-handles
-H=juvenal@ubuntu-2404-desktop.v2-labs.io
-R=/home/juvenal/Projects/Development/CLI/openrender            # the Linux checkout for the 025 tree
-RB=/home/juvenal/Projects/Development/CLI/openrender-025-base  # a second tree: dfffba0, for the baseline
+: "${H:?user@host of the Linux validation host}"
+: "${R:?the openrender tree on the Linux validation host}"            # the Linux checkout for the 025 tree
+: "${RB:?the openrender-025-base tree on the Linux validation host}"  # a second tree: dfffba0, for the baseline
 
 # The 025 tree: tracked files only, checksum compare, no -t (mtime trap, memory feedback_gcc13_werror_linux_validation.md)
 git -C $W ls-files -z | rsync -rlpc --from0 --files-from=- "$W/" "${H}:${R}/"
@@ -609,7 +609,7 @@ Run the same commands in `${RB}` (a `build-base` directory, same configure optio
 
 ### §9.6 Results
 
-**Run 2026-10-27** (maintainer-approved), over ssh on `ubuntu-2404-desktop` (Ubuntu 24.04, 2 cores, GCC 13.3, cmake 3.28, LLVM 18.1.3, JIT on). Every job ran through the remote `cpujob` at `-j2`; the two trees ran one after the other.
+**Run 2026-10-27** (maintainer-approved), over ssh on the Linux validation host (Ubuntu 24.04, 2 cores, GCC 13.3, cmake 3.28, LLVM 18.1.3, JIT on). Every job ran through the remote `cpujob` at `-j2`; the two trees ran one after the other.
 
 **Trees.** Two fresh directories, never the existing checkout: `~/Projects/Development/CLI/openrender-025` (this worktree's tracked files, staged Phase 8 included; `git status` showed only the staged `validation.md`, no unstaged or untracked files) and `~/Projects/Development/CLI/openrender-025-base` (`git archive dfffba0`).
 - `sha256sum -c tools/025-linux-manifest.sha256`: 96 lines, 0 non-OK.
