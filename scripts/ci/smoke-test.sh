@@ -65,7 +65,9 @@ Surface "plastic"
 Sphere 1 -1 1 360
 WorldEnd
 RIB
-    (cd "${dir}" && "${bin}/orender" scene.rib) 2>&1 | tee "${dir}/log.txt"
+    # -t:1: 1.0 predates spec 039's sampler, so a multithreaded render differs from run to run in a few pixels;
+    # one thread renders the same bytes every time, and the two formats agree byte for byte.
+    (cd "${dir}" && "${bin}/orender" -t:1 scene.rib) 2>&1 | tee "${dir}/log.txt"
     if grep -iE 'error|failed|not found|unable' "${dir}/log.txt"; then fail "the $1 render reported a problem"; fi
     [ -s "${dir}/out.tif" ] || fail "the $1 render wrote no image"
 }
