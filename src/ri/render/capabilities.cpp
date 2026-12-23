@@ -219,7 +219,7 @@ namespace {
     }
 
     int collectFile(const char *file, void *user) {
-        static_cast<std::vector<std::string> *>(user)->push_back(file);
+        static_cast<std::set<std::string> *>(user)->insert(file);
         return TRUE;
     }
 
@@ -233,9 +233,10 @@ namespace {
         }
         closedir(d);
 
-        std::vector<std::string> files;
+        // an ordered set, not a vector that is sorted: sorting strings instantiates std::string::swap, and a weak copy of it in libRIBRender is an
+        // import libRSLRuntime would take from it (Link_ShadingSelfContained)
+        std::set<std::string> files;
         osEnumerate((directory + "*." + osModuleExtension).c_str(), collectFile, &files);
-        std::sort(files.begin(), files.end());
 
         const std::string suffix = std::string(".") + osModuleExtension;
 
