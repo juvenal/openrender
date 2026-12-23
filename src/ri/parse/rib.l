@@ -23,10 +23,27 @@ static inline void ribCountLines(const char *text,int &lineno) {
 
 #ifdef HAVE_ZLIB
 
+// Input that cannot be read (damaged compressed data) is a severe error through the normal diagnostic path, which names the file and ends
+// the process with 255; flex's own handler would print its text and end it with 2 (spec 067, M6). With the error ignored (-q, an error
+// handler that returns) the scene ends where it could be read.
+static void ribInputFailed(gzFile file) {
+	int			errnum	=	Z_OK;
+	const char	*text	=	gzerror(file,&errnum);
+
+	fatal(CODE_BADFILE,"Cannot read the RIB input: %s\n",(text != NULL && text[0] != '\0') ? text : "the data is damaged");
+}
+
 // Overwrite the YYinput so that it uses libz
 #undef YY_INPUT
-#define YY_INPUT(buf, retval, maxlen)	if ( (retval = gzread((gzFile)ribin,buf,maxlen)) < 0) 			\
-											YY_FATAL_ERROR( "input in flex scanner failed" );
+#define YY_INPUT(buf, retval, maxlen)	{																\
+											/* flex's count (retval) is unsigned: test the signed result */	\
+											int	ribRead	=	gzread((gzFile)ribin,buf,maxlen);				\
+											if (ribRead < 0) {												\
+												ribInputFailed((gzFile)ribin);								\
+												ribRead	=	0;												\
+											}																\
+											retval	=	ribRead;											\
+										}
 
 #endif
 

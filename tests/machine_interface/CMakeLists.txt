@@ -269,3 +269,48 @@ mi_test(MachineInterface_CapabilitiesNoise
         "-DWORK=${MI_WORK_ROOT}/MachineInterface_CapabilitiesNoise"
         "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
         "-DMODULES=${MI_FIXTURE_DIR}")
+
+# --- the tests of phase 4: exit status and the usage errors (US3 in part; FR-017, FR-018, FR-019, M6) ---------------------------------
+# Green since src/orender/exitStatus.h, the damaged-scene fix of rib.l, the usage errors of orender.cpp and the error for a frame whose
+# displays all failed exist (T062 to T065); they were red, and guarded, until then.
+
+# The test-double display module (T057): `string behaviour` ["fail"] makes its `start` fail. Built next to the other fixtures.
+add_library(mi_display_fixture MODULE fixtures/display_fixture.c)
+set_target_properties(mi_display_fixture PROPERTIES
+    PREFIX "" SUFFIX ".dsply" OUTPUT_NAME display_fixture
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${MI_FIXTURE_DIR}>")
+target_include_directories(mi_display_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src/include ${CMAKE_SOURCE_DIR}/src/display)
+target_link_libraries(mi_display_fixture PRIVATE openrender_common_flags)
+
+# the damaged scene of M6 is made by the test: a gzipped copy of one_frame.rib with bytes changed in the middle
+find_program(MI_GZIP gzip)
+if(NOT MI_GZIP)
+    set(MI_GZIP "gzip-not-found")
+endif()
+
+# FR-017, FR-018, SC-005, M6: every way a run ends, the status of each and the table of exitStatus.h
+mi_test(MachineInterface_ExitStatus
+    SCRIPT test_exit_status.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DSCENES=${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_ExitStatus"
+        "-DSHADERS=${MI_SHADERPATH}"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
+        "-DMODULES=${MI_FIXTURE_DIR}"
+        "-DEXITSTATUS_H=${CMAKE_SOURCE_DIR}/src/orender/exitStatus.h"
+        "-DGZIP=${MI_GZIP}"
+    TIMEOUT 120)
+
+# FR-019, D4: `--capabilities` with a scene and `--json` alone are usage errors (the `--events` cases are phase 7's test)
+mi_test(MachineInterface_UsageErrors
+    SCRIPT test_usage_errors.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DSCENES=${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_UsageErrors"
+        "-DSHADERS=${MI_SHADERPATH}"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
+    TIMEOUT 120)

@@ -87,6 +87,7 @@ The record is made at one thread. Phase 1 records twice; another number that dif
 | 2, the clean stop on a signal | `MachineInterface_CancelFrame_<hider>` |
 | 3, the PNG close | `MachineInterface_CancelImages` |
 | 4, the deep shadow index | `DeepShadow_IndexInitialised` |
+| 5, status 255 and one error for a frame whose displays all failed | `MachineInterface_ExitStatus`, the every-display-failing row |
 | `--help`, the version string | `MachineInterface_InertText`, `Version_Banner` |
 
 The atomic bucket counter is not an exception: it has no visible effect, and the `-p` text of `MachineInterface_InertText` shows that.

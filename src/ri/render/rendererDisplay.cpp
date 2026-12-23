@@ -352,8 +352,10 @@ void CRenderer::dispatch(int left, int top, int width, int height, float *pixels
                 // Lock this piece of code
                 osLock(displayKillMutex);
                 numActiveDisplays--;
-                if (numActiveDisplays == 0)
+                if (numActiveDisplays == 0) {
+                    error(CODE_SYSTEM, "Frame %d: every display failed, the image is not complete\n", frame);
                     hiderFlags |= HIDER_BREAK;
+                }
                 osUnlock(displayKillMutex);
             }
 
@@ -552,6 +554,7 @@ void CRenderer::getDisplayName(char *out, const char *in, const char *displayTyp
 // Return Value			:
 // Comments				:
 void CRenderer::computeDisplayData() {
+    int numStartFailures = 0; // displays whose driver did not start, which reported nothing itself
     COptions::CDisplay *cDisplay;
     CDisplayChannel *oChannel;
     char displayName[OS_MAX_PATH_LENGTH];
@@ -848,6 +851,8 @@ void CRenderer::computeDisplayData() {
                 // GSHTODO: the sample names the driver is given are now quite incorrect
                 if (displayHost->startDisplay(datas[numDisplays].hostIndex))
                     numActiveDisplays++;
+                else
+                    numStartFailures++;
             }
         }
 
@@ -924,7 +929,11 @@ void CRenderer::computeDisplayData() {
         depthFilter = DEPTH_MIN;
     }
 
-    // No active displays? Abort rendering
-    if (numActiveDisplays == 0)
+    // No active displays? Abort rendering. When every display of the frame failed to start, say so once and name the frame: the exit
+    // status is then 255, where a script would take a frame with no image for a success (spec 067, the fifth exception of FR-001)
+    if (numActiveDisplays == 0) {
+        if (numStartFailures > 0)
+            error(CODE_SYSTEM, "Frame %d: every display failed to start, no image is written\n", frame);
         hiderFlags |= HIDER_BREAK;
+    }
 }

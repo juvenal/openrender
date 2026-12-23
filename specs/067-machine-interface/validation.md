@@ -208,3 +208,62 @@ The maintainer approved the five tests and the six fixtures, with the readings o
 - **The link check.** `Link_ShadingSelfContained` failed on Linux with `imports a symbol libRIBRender defines: ..basic_string..4swapERS4_`. Cause: `scanDisplayDirectory()` in `capabilities.cpp` collected module names in a `std::vector<std::string>` and sorted it; sorting strings instantiates `std::string::swap`, GCC 13 emits a weak copy, and `libRIBRender` then defines a symbol `libRSLRuntime` imports. Reproduced in a tree of its own on the Linux validation host (`-L '^link$'` 14 of 15; `nm -C` found the symbol defined in `capabilities.cpp.o` only). The names are now collected in a `std::set<std::string>` (same order): `-L '^link$'` 15 of 15 and `libRIBRender.so` defines no `basic_string::swap`. The check and its rules are unchanged.
 - **The work directory.** On that host five tests that run `orender` (`MachineInterface_InertText` and four of the `Capabilities` tests) failed with "No such file or directory" as the status of every run: ctest starts a test in its work directory, the script removed that directory and made it again, and cmake's `execute_process` with a `TIMEOUT` could not start a child after that (a throwaway script outside the repository did the same with `/bin/true`; with the directory left in place it did not). The scripts now call `mi_clear_directory()` (`clear_directory.cmake`), which empties the directory and keeps it. No check, expectation or threshold changed. Five scripts changed: `test_inert_text.cmake` and `test_capabilities_{cli,displays,noise,rcfile}.cmake`.
 - **Verification, with the generated `CTestTestfile.cmake` rebuilt by a reconfigure** (the hand edit used to find the cause is gone, checked): Linux, `-L '^machine_interface$'` at -j2 through the host's cpujob, 11 of 11, and `--repeat until-fail:100` on `_CapabilitiesCli` (it holds the SIGTERM row), `_CapabilitiesNoise` and `_CapabilitiesDisplays`, 100 passes each. macOS, the same label, 11 of 11, and the same three repeats, 100 passes each. `-L architecture` on Linux: 51 of 51 at -j1; at -j2 a pure file scan test (`Hcshader_NoReferences`, then `Docs_NoSiteDependency_Fixture`) timed out in two runs while another session's suite loaded the host, and passed alone (4.9 s), so those timeouts are host load.
+
+## Phase 4: exit status
+
+### T056: which damage makes gzread fail (R20 T-h; 2026-12-23, macOS, a throwaway CMake script under cpujob, not staged)
+
+`gzip -c` of `scenes/one_frame.rib` is 373 bytes. On the starting behaviour (rib.l unchanged):
+
+| Scene | Status | stderr |
+|---|---|---|
+| the good file | 0 | empty |
+| truncated by 40 bytes (the trailer gone) | 255 | `./trunc.rib.gz (14): RIB Parse error` and `Bad scope for "RiEnd"`: gzread only returned less data, an ordinary syntax error |
+| 8 bytes of 0xFF at offset 60 | 0 | empty (the damage fell in text the scanner did not mind) |
+| 8 bytes of 0xFF at offset 100, 150 and 200 | **2** | `fatal flex scanner internal error--end of buffer missed` |
+
+So the fixture is a damage in the middle of the deflate stream, and the test makes it at half the compressed size (offset 186 of 373): the file is gzipped by the test's own CMake step with `gzip -c`, eight bytes are overwritten with `dd`, and the test checks that the result differs from the good file and that `gzip -t` rejects it. No binary is committed. The text is flex's own message, not `input in flex scanner failed` (the `YY_FATAL_ERROR` of `YY_INPUT`), and the status is flex's `exit(2)`.
+
+### The other rows of ExitStatus on the starting tree (same script)
+
+| Row | Status | stderr |
+|---|---|---|
+| success (`one_frame.rib`) | 0 | empty |
+| syntax error | 255 | `RIB Parse error` |
+| a stray `@` | 255 | `RIB Parse error` |
+| `Hider "photon"` with `Integrator "direct"` | 255 | `... cannot run integrator "direct": missing ...; the frame is not rendered` |
+| `ErrorHandler "abort"` and an unknown request | 255 | empty |
+| `-q` with a syntax error | 255 | empty |
+| `-s 127.0.0.1:1` and `-s 127.0.0.1:9` | 0 | `NET ERROR: Connection refused`, `Failed to connect to ...` |
+| **every display failing** (`display_fixture`, `"string behaviour" ["fail"]`; also with `-x 4`) | **0** | **empty** |
+
+The last row is not what spec.md Q2 and contracts/exit-status.md say ("every display failing stays 255"). `CDisplayHost::startDisplay` returns false when the driver's `start` fails, and `rendererDisplay.cpp` (around line 849) then only skips `numActiveDisplays++`: no error is reported, so nothing sets the status. A driver whose `data` call fails is disabled the same way (`rendererDisplay.cpp:348-356`, `HIDER_BREAK` when none is left). Reported to the coordinator as a question (the test pins the contract's number, so the row is red until that is settled).
+
+### T060: tests that pin what this phase changes
+
+`grep -rn` under `tests/` (excluding `tests/machine_interface`) for the flex fatal-error texts, an expected status of 2 from `orender`, `Usage: orender` and the banner text found nothing outside `reference/help.txt` and `reference/version.txt` of this spec. The tests that name 255 (`tests/unit/rib_parse/check_syntax_error_exit.cmake`, `tests/unit/common/diagnostics_runner.cmake`) keep their numbers: this phase changes none of those statuses. Nothing to report at T009.
+
+### T057 to T061: the fixture, the two tests, red evidence (configure with `-DOPENRENDER_067_RED_TESTS=ON`, then OFF again)
+
+`tests/machine_interface/fixtures/display_fixture.c` (a display module: `string behaviour` ["fail"] makes `start` fail, anything else takes every tile; phase 5 adds `slow` and `hold`), `test_exit_status.cmake` (47 checks), `test_usage_errors.cmake` (27 checks), registered in the guard. The rows of ExitStatus check two things apart: `<row>: status` (the contract's number: success 0, error 255) and `<row>: table` (that number is the number the table in `src/orender/exitStatus.h` gives the row's status name; the test reads the header: `X(<name>, <number>, "<meaning>")`, three plain numbers and two names whose numbers are computed from the signals).
+
+Red run (`ctest -R '^MachineInterface_(ExitStatus|UsageErrors)$'`, macOS, cpujob): both fail.
+- `MachineInterface_ExitStatus`: 20 of 47 checks fail: every `table` check (no `exitStatus.h`: 15 of the 20, among them the six checks of the header itself), `every display failing: status` (0, wanted 255) and its stderr check, and the damaged gzip row (`status` 2, wanted 255; no mention of the file; flex's text). The status checks of the other rows pass on arrival.
+- `MachineInterface_UsageErrors`: 18 of 27 fail (`--capabilities` with a scene prints the report and ends 0; `--json` alone renders and writes `one_frame.tif`); the three controls pass.
+
+### T062 to T069: exit status, green
+
+Decision of the maintainer, 2026-12-23 (section 1 of the Phase 4 report, option a): when every display of a frame has failed, at start or on data, the renderer reports one error that names the frame and the run ends with 255. Recorded as the fifth exception to FR-001 in `spec.md` (FR-001, D1, SC-003), `plan.md`, `contracts/exit-status.md` and `contracts/checks-and-tests.md`. `rendererDisplay.cpp`: `computeDisplayData()` counts the displays whose driver did not start (`numStartFailures`; a display whose driver is missing already reports its own error and is not counted) and says `Frame <n>: every display failed to start, no image is written` when none is active; `dispatch()` says `Frame <n>: every display failed, the image is not complete` when the last active display is disabled by a failing data call. Measured with the fixture: `./fail_display.rib (12): Frame 1: every display failed to start, no image is written`, status 255 (the frame number is 1 when the scene has no `FrameBegin`). A frame with one working display reports nothing, as before. Not tested: the data-failure message (the approved fixture has no data-failing mode); it is one `error()` at the place `numActiveDisplays` reaches 0 and is covered by reading, and by `plugin_abi`, which passes (below).
+
+`src/orender/exitStatus.h`: `OR_EXIT_STATUS_TABLE(X)` with the five rows, the enum `kExit_<name>` built from it, `finalExitStatus(cancelSignal, lastError)`. `orender.cpp`: every `exit()` goes through `orenderExit()`; the final `return` is `finalExitStatus(0, RiLastError)` (the signal argument is phase 5's), the same 255 as the old `-1`; `printUsage()` prints the table with a `printf` per row of the list; the two usage errors (`--capabilities` with a scene, `--json` without `--capabilities`: status 1, one line on stderr naming the option, also with `-q`, nothing rendered). `man/orender.1` EXIT STATUS gains 130, 143, the unreadable RIB and display text under 255, the precedence rule and the two usage errors; the existing words are unchanged. `reference/help-additions.txt` gains the table block (a blank line, `Exit status:`, five rows).
+
+M6 (T065), and why the first fix did not work: the damaged-gzip failure was never the `YY_FATAL_ERROR` of `YY_INPUT`. flex's count `yy_n_chars` is `yy_size_t` (unsigned), so `(retval = gzread(...)) < 0` was never true; the -1 became a huge count and the scanner stopped on its own consistency check (`end of buffer missed`, status 2). `YY_INPUT` now keeps the result in an `int`, and a negative one calls `fatal(CODE_BADFILE, "Cannot read the RIB input: %s")` through the diagnostic path and ends the scene with a zero count. Now: `./damaged.rib.gz (3): Cannot read the RIB input: ./damaged.rib.gz: invalid distance too far back`, status 255, with `-q` the status is 255 and stderr empty. Before: status 2 and `fatal flex scanner internal error--end of buffer missed` on every damage offset that made `gzread` fail (T056).
+
+Green (macOS, cpujob): `-L '^machine_interface$'` 13 of 13 (both new tests out of the guard; `MachineInterface_InertText` passes with the help block); `--repeat until-fail:50` on `MachineInterface_ExitStatus` and `MachineInterface_UsageErrors` passes; `-L '^version$'` 1 of 1, `-R 'RibParse_'` 3 of 3, `-R 'Sloinfo_|ShaderMetadata_Shipped'` 6 of 6, `-L registry` 24 of 24, `-L plugin_abi` 74 of 74 (run because `rendererDisplay.cpp` changed; its display cases render with display modules the host rejects, and the cases assert on "the display plug-in" diagnostics and a crash-free run, and on the status only under `EXIT_ZERO`, which only cases with `STARTS` of 1 or more pass, so a display starts and the new error is not reported; the rejected-module cases (`STARTS 0`: `check_versions_reject`, three modules) assert no status, and those renders now exit 255 and print one more line (by reading the code, not measured), `Frame 1: every display failed to start, no image is written`, which the test does not count because it counts only the text "the display plug-in"), `-L architecture` 51 of 51 (the count of T006).
+
+Mutations (each seen failing, then reverted; the tree was staged first so `git diff` showed only the mutation):
+- ExitStatus, "swap two rows": `X(usage, 255, ...)` and `X(error, 1, ...)` in `exitStatus.h`: 9 of 47 fail (`table: usage is 1`, `table: error is 255`, and the `table` check of each of the seven rows whose status is 255).
+- ExitStatus, "restore flex's own exit" (`rib.l` as on the starting tree): `damaged gzip scene` fails three checks (status 2, no file name, flex text on stderr).
+- ExitStatus, "no error when every display failed" (`numStartFailures > 1000`): `every display failing: status` (0) and `a message on stderr` fail.
+- UsageErrors, "let `--json` alone pass" (`&& FALSE`): 6 of 27 fail (both `--json` cases: status 0, no message, `one_frame.tif` written).
+The three source mutations were built together in one tree and run once; each failing check names its own row.

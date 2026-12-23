@@ -37,7 +37,7 @@ Technical approach (details and evidence in [research.md](research.md), R1 to R2
 
 **Performance Goals**: with no option, one relaxed atomic load per RIB statement and per bucket and one atomic increment per bucket; with events, at most 10 progress events per second
 
-**Constraints**: byte-identical images, files, stdout and stderr with the options absent, except the four changes FR-001 names, the new lines of `--help` and the version marker; no plug-in interface change and no `kRendererServicesVersion` step (FR-028); no allowlist line added; no test calls `git`; no test or developer document depends on the documentation site
+**Constraints**: byte-identical images, files, stdout and stderr with the options absent, except the five changes FR-001 names, the new lines of `--help` and the version marker; no plug-in interface change and no `kRendererServicesVersion` step (FR-028); no allowlist line added; no test calls `git`; no test or developer document depends on the documentation site
 
 **Scale/Scope**: 7 event kinds, 2 reports, 5 exit-status rows; about 12 new source files and 12 edited ones
 

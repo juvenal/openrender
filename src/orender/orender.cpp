@@ -32,6 +32,7 @@
 #include "common/containers.h"
 #include "common/global.h"
 #include "common/os.h"
+#include "exitStatus.h"
 #include "logging.hpp"
 #include "ri/parse/ri.h"
 
@@ -125,6 +126,15 @@ void printVersion() {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	orenderExit
+// Description			:	End the process with a status of exitStatus.h; the one place orender leaves through exit() (spec 067)
+// Return Value			:	-
+// Comments				:
+static void orenderExit(int status) {
+    exit(status);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	printUsage
 // Description			:	Print the stinking usage
 // Return Value			:	-
@@ -151,6 +161,11 @@ void printUsage() {
     printf("    -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)\n");
     printf("    --capabilities  Print what this build can do; with --json, as JSON\n");
     printf("    -h              Display this help\n\n");
+    printf("Exit status:\n");
+#define OR_EXIT_STATUS_HELP(name, number, meaning) printf("  %5d  %-12s %s\n", (int)(number), #name, meaning);
+    OR_EXIT_STATUS_TABLE(OR_EXIT_STATUS_HELP)
+#undef OR_EXIT_STATUS_HELP
+    printf("\n");
     printf("Environment variables:\n");
     printf("  ORENDERHOME      " OPENRENDER_PROJECT_NAME " installation root path\n");
     printf("  SHADERS          Shader search path\n");
@@ -398,12 +413,12 @@ int runLocalServers(int numChildren, char *ribFile, char *managerString) {
                 // We can actually skip the exec alltogether
                 // which is useful if true local sockets were used
                 rndrc(ribFile, listenPort);
-                exit(0);
+                orenderExit(kExit_success);
 #else
                 // use execvp to search PATH, incase openrender
                 // isn't on the default search path
                 execvp(argv[0], argv);
-                exit(0);
+                orenderExit(kExit_success);
 #endif
             }
 #endif
@@ -596,7 +611,7 @@ static void printCapabilities(int json, int quiet) {
     const int savedStdout = dup(1);
     if (savedStdout < 0 || dup2(2, 1) < 0) {
         fprintf(stderr, "Cannot keep the module output off stdout\n");
-        exit(1);
+        orenderExit(kExit_usage);
     }
     capabilities = collectCapabilities();
     fflush(stdout);
@@ -665,13 +680,13 @@ int main(int argc, char *argv[]) {
             printUsage();
             if (source)
                 free(source);
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "-version") == 0 || strcmp(argv[i], "--version") == 0) {
             printVersion();
             if (source)
                 free(source);
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-r") == 0) {
             i++;
@@ -698,13 +713,13 @@ int main(int argc, char *argv[]) {
             if (i >= argc) {
                 if (silent == FALSE)
                     fprintf(stderr, "Was expecting client port\n");
-                exit(1);
+                orenderExit(kExit_usage);
             }
 
             if (sscanf(argv[i], "%d", &clientport) != 1) {
                 if (silent == FALSE)
                     fprintf(stderr, "Unrecognized client port\n");
-                exit(1);
+                orenderExit(kExit_usage);
             }
         }
         else if (strcmp(argv[i], "--capabilities") == 0) {
@@ -724,7 +739,7 @@ int main(int argc, char *argv[]) {
             printf("         sizeof(T32): %zu\n", sizeof(T32));
             printf("         sizeof(T64): %zu\n", sizeof(T64));
             printf("      sizeof(TMutex): %zu\n", sizeof(TMutex));
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-s") == 0) {
             server = TRUE;
@@ -733,7 +748,7 @@ int main(int argc, char *argv[]) {
             if (i >= argc) {
                 if (silent == FALSE)
                     fprintf(stderr, "Was expecting list of servers\n");
-                exit(1);
+                orenderExit(kExit_usage);
             }
             snprintf(managerString, sizeof(managerString), "servers=%s", argv[i]);
         }
@@ -745,7 +760,7 @@ int main(int argc, char *argv[]) {
             if (i >= argc) {
                 if (silent == FALSE)
                     fprintf(stderr, "Was expecting list of servers\n");
-                exit(1);
+                orenderExit(kExit_usage);
             }
             snprintf(managerString, sizeof(managerString), "killservers=%s", argv[i]);
         }
@@ -754,7 +769,7 @@ int main(int argc, char *argv[]) {
             if (i >= argc) {
                 if (silent == FALSE)
                     fprintf(stderr, "Was expecting the frame range\n");
-                exit(1);
+                orenderExit(kExit_usage);
             }
 
             frameRange = argv[i];
@@ -803,12 +818,25 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    // Errors of the two options (spec 067): status 1 and one line on stderr, also with -q, before anything is read or rendered
+    if (capabilities == TRUE && source != NULL) {
+        fprintf(stderr, "--capabilities does not take a scene file\n");
+        free(source);
+        orenderExit(kExit_usage);
+    }
+    if (jsonOutput == TRUE && capabilities != TRUE) {
+        fprintf(stderr, "--json is only used with --capabilities\n");
+        if (source)
+            free(source);
+        orenderExit(kExit_usage);
+    }
+
     // --capabilities: the report, with no scene read, no renderer started and no signal handler (spec 067)
     if (capabilities == TRUE) {
         printCapabilities(jsonOutput, silent);
         if (source)
             free(source);
-        exit(0);
+        orenderExit(kExit_success);
     }
 
     // Read from STDIN if no source given
@@ -819,7 +847,7 @@ int main(int argc, char *argv[]) {
     if ((client | server | localserver) && (client ^ server ^ localserver) == 0) {
         fprintf(stderr, "Invalid combination of client and server options\n");
         free(source);
-        exit(1);
+        orenderExit(kExit_usage);
     }
 
     // FIXME: remove once multithreaded netrenders are working
@@ -853,13 +881,13 @@ int main(int argc, char *argv[]) {
         if ((localChildren != 0) | server) {
             fprintf(stderr, "Using multiple processes is not possible for network renders\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
 
         noRestart = FALSE;
         rndrd(port);
         free(source);
-        exit(0);
+        orenderExit(kExit_success);
     }
 
     // Deal with stdin renders
@@ -867,7 +895,7 @@ int main(int argc, char *argv[]) {
         if ((client | server | localserver) && (silent == FALSE) && (killservers != TRUE)) {
             fprintf(stderr, "Using STDIN pipe is not possible for network or multiprocess renders\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
     }
 
@@ -886,7 +914,7 @@ int main(int argc, char *argv[]) {
                 if (silent == FALSE)
                     fprintf(stderr, "Cannot find RIB file '%s'\n", pstart);
                 free(source);
-                exit(1);
+                orenderExit(kExit_usage);
             }
             if (pend)
                 *pend = ':';
@@ -898,7 +926,7 @@ int main(int argc, char *argv[]) {
             if (silent == FALSE)
                 fprintf(stderr, "Failed to launch subprocesses\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
     }
 
@@ -906,7 +934,7 @@ int main(int argc, char *argv[]) {
     if (clientport != 0) {
         rndrc(source, clientport);
         free(source);
-        exit(0);
+        orenderExit(kExit_success);
     }
 
     // Create the command line for the ri
@@ -968,5 +996,6 @@ int main(int argc, char *argv[]) {
     RiEnd();
     free(source);
 
-    return (RiLastError != RIE_NOERROR) ? -1 : 0;
+    // No signal handler yet (phase 5): the status is 255 for an error or a severe error, else 0
+    return finalExitStatus(0, RiLastError);
 }

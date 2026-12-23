@@ -16,6 +16,8 @@ The meaning of 0, 1 and 255 is the one the man page has since PR #402, in every 
 
 A refused frame, an aborted frame and the failure of every display are 255. The `frame_end` event tells them apart.
 
+**The failure of every display is the fifth exception to FR-001's list (decided 2026-12-23).** On the starting tree a frame whose displays all fail, at start (the driver's `start` returns an error) or while data is sent, reports nothing and the run ends with 0. The renderer now reports one error, on one line that names the frame (`Frame <n>: every display failed to start, no image is written` or `Frame <n>: every display failed, the image is not complete`), so the status is 255: a script that reads the status would otherwise take a frame with no image for a success. A frame in which at least one display still works reports nothing and keeps its status, as before. A display whose driver cannot be found already reports its own error and is not counted again.
+
 Precedence: 130 or 143 when a first signal was received before the last frame completed, whatever was reported earlier (Q15); else 255; else 0. A signal received after the last frame has completed does not change the status, because the images are complete **(D2)**.
 
 **When the last frame has completed (O2, which adjusts D2)**: `orender` knows that a frame was the last one only when it has read the scene input to its end, the last scene file when there are several. That is the moment: a signal before it gives 130 or 143, also when the last `frame_end` already says `complete`; a signal after it gives the normal status.
