@@ -485,8 +485,9 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
   message for fix, close or resolve next to an issue number before pushing.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
 - Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
-  change needs a new major. 1.3.0 is spec 030's merge and 1.4.0 spec 042's; 1.5 comes with spec 047, 1.6 with 049, 1.7 with 050
-  and 1.8 with 051. A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
+  change needs a new major. Each minor is a spec's merge: 1.0 spec 022 (domain separation), 1.1 spec 039 (sampling), 1.2 spec 030
+  (hider and integrator tables, `classic`), 1.3 spec 054 (one shading rate), 1.4 spec 042 (`direct`); 1.5 comes with spec 047 (RSL 2.0),
+  1.6 with 049 (OSL), 1.7 with 050 (`pathtrace`) and 1.8 with 051 (runtime plug-ins). A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
   `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name.
 - `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
   keeps the newest 14.
