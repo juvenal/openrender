@@ -38,6 +38,8 @@ function(sanitize text out)
     string(REPLACE "${WORK}" "<work>" text "${text}")
     string(REPLACE "${BUILD_DIR}" "<build>" text "${text}")
     string(REPLACE "\r" "" text "${text}")
+    # openRender's own version in the loaders' messages, "(v1.4.0, .rslo format 2.0.0)": a version bump does not move the record
+    string(REGEX REPLACE "\\(v[0-9]+\\.[0-9]+\\.[0-9]+, \\." "(v<version>, ." text "${text}")
     # the warnings are printed without a newline, one after the other: one diagnostic per line
     string(REPLACE "./scene.rib (" "\n./scene.rib (" text "${text}")
     string(REPLACE "\n" ";" lines "${text}")
