@@ -11,7 +11,7 @@ Appended at every checkpoint (commands, counts, what is still red and why). Path
   (`/System/Volumes/Data`) 16 GiB available. Both sit in one APFS container, so the private vcpkg trees under
   `~/.cache` and both build trees draw from the same pool: the 6 GiB and 2 GiB thresholds are read as combined.
 - `~/.claude/bin/cpujob --status` (macOS): free at the start; other specs (057, ...) hold the lock in turn.
-- Linux (`ssh juvenal@ubuntu-2404-desktop.v2-labs.io`): `df -h $HOME` 9.3 GiB available before, 9.1 GiB after the
+- Linux (`ssh ${H}`): `df -h $HOME` 9.3 GiB available before, 9.1 GiB after the
   OIIO source tarball; the remote cpujob was busy with spec 057's build at the start.
 - `VCPKG_ROOT=/Users/juvenal/.vcpkg`, `VCPKG_INSTALLED_DIR=/Users/juvenal/.cache/vcpkg-installed/openrender`
   (the shared tree) are exported in the shell. Every configure of this spec overrides the environment value and passes
@@ -139,8 +139,8 @@ Recorded with `tools/legacy_bake_baseline.sh build specs/048-oiio-image-io/tools
 
 ## 6. Linux (T010, T011, T013 to T015), 2026-11-15
 
-Host `ubuntu-2404-desktop` (GCC 13, system libs: OpenEXR 3.1.5, libtiff 4.5.1, libpng 1.6.43). Tree `${R}` =
-`/home/juvenal/Projects/Development/CLI/openrender-048`, created by `tools/sync_linux.sh` (4339 files, verified with
+The Linux validation host (GCC 13, system libs: OpenEXR 3.1.5, libtiff 4.5.1, libpng 1.6.43). Tree `${R}` =
+`~/Projects/Development/CLI/openrender-048`, created by `tools/sync_linux.sh` (4339 files, verified with
 `sha256sum -c`; re-synced at 4345 files after the tools and docs were added). The remote cpujob polls every 15 s with no
 queue, so other specs' chains delayed 048's jobs by up to about 2.5 hours; no 048 job was refused or timed out.
 
@@ -855,7 +855,7 @@ including `ImageIO_SingleCopy` with shared OIIO and `ImageIO_SingleCopyInstall`.
 Linux install sizes (T121; DESTDIR install, unstripped; `or048-install/usr/local`): `libRIBImageIO.so.1.0.0` 60,896 B, `oiio.dsply` 27,840 B, `libRIBRender.so.1.0.0` 8,400,792 B, `libRIBRender.a` 11,162,308 B, `libRIBVector.so.1.0.0` 3,458,128 B,
 `libRIBOut.so.1.0.0` 480,952 B, `libRIBCommon.so.1.0.0` 194,376 B, `file.dsply` 32,768 B, `openexr.dsply` 28,424 B, `rgbe.dsply` 26,920 B, `otexmake` 17,744 B, `orender` 35,544 B, and the bundled shared OIIO
 `libOpenImageIO.so.3.1.14` 20,072,784 B and `libOpenImageIO_Util.so.3.1.14` 1,182,120 B (the OIIO cost on Linux sits in the bundled OIIO libraries, which the shared build copies into a self-contained install; `libRIBImageIO` itself is 60 KB).
-The legacy drivers and tools carry no OIIO code. (An observation on the existing bundling rule under DESTDIR: it also copies the two OIIO libraries to `or048-install/home/juvenal/.../or048-install/usr/local/lib`, a DESTDIR double-prefix; a normal install
+The legacy drivers and tools carry no OIIO code. (An observation on the existing bundling rule under DESTDIR: it also copies the two OIIO libraries to `or048-install/home/<user>/.../or048-install/usr/local/lib`, a DESTDIR double-prefix; a normal install
 is unaffected; not changed here.)
 
 macOS re-run after the approved script edits (`ctest -R 'ImageIO_SingleCopy|ImageIO_DifferenceListDoc|ImageIO_Display'`, swap 785 MB free before): 7 of 7 passed; `/usr/local` untouched (0 files newer than a marker).

@@ -21,6 +21,8 @@
 #define SHADINGSYSTEM_H
 
 #include <mutex>
+#include <string>
+#include <unordered_map>
 
 #include "common/containers.h"
 #include "common/fileResource.h"
@@ -41,8 +43,10 @@ namespace openrender::shading {
             ShadingSystem(const ShadingSystem &) = delete;
             ShadingSystem &operator=(const ShadingSystem &) = delete;
 
-            // Find or load; no instance. nullptr when no registered backend found and loaded the name. A name already cached answers
-            // whatever the preference says now (the first format wins, GitHub #167)
+            // Find or load; no instance. nullptr when no registered backend found and loaded the name. The cache is keyed by name and
+            // format: a request is answered by the first format of its order (the preferred one, then the others by priority) that is
+            // cached or loads, so one name asked for in two formats is two descriptions (GitHub #167). An adopted description answers its
+            // name whatever the preference says
             CShader *find(const ShaderRequest &request);
 
             // The whole binding of one layer (order in contracts/shading-system.md). nullptr, with today's diagnostics, on failure.
@@ -50,8 +54,8 @@ namespace openrender::shading {
             CShaderInstance *bind(const ShaderRequest &request, CAttributes *attributes, CXform *xform, IShaderBindHost &host);
 
             // Insert a description a caller loaded itself (spec 052, E8: the shading runtime library loads from bytes, with its own loader),
-            // under its own name. Refused (false, desc untouched and still the caller's) when the name is present: the first description
-            // of a name wins, as for a loaded one (#167). After a true the system owns desc, as it owns a loaded one: find() and bind() answer it
+            // under its own name. Refused (false, desc untouched and still the caller's) when the name is present in any format: the first
+            // description of a name wins. After a true the system owns desc, as it owns a loaded one: find() and bind() answer it
             // with no backend load(), and the system's destruction frees it. The renderer never calls it.
             bool adopt(CShader *desc);
 
@@ -59,9 +63,11 @@ namespace openrender::shading {
             static const char *resolvePreference(const char *attributeFormat, const char *optionFormat);
 
         private:
-            std::vector<SShaderBackendEntry> backends; // the registry at construction, by priority
-            CTrie<CFileResource *> *cache;             // loaded descriptions, keyed by the description's own name
-            std::mutex cacheMutex;                     // held across find, load and insert only
+            std::vector<SShaderBackendEntry> backends;          // the registry at construction, by priority
+            std::unordered_map<std::string, CShader *> loaded;  // loaded descriptions (owned), keyed by name, '\x1f' and the format key (#167)
+            std::unordered_map<std::string, CShader *> served;  // not owned: the answer of a (name, preference): a fallback is not located again
+            std::unordered_map<std::string, CShader *> adopted; // owned: adopted descriptions by name, answered whatever the preference
+            std::mutex cacheMutex;                              // held across find, load and insert only
     };
 
 } // namespace openrender::shading

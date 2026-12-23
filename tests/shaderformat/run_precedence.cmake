@@ -208,7 +208,7 @@ if(JIT)
     endforeach()
 endif()
 
-# ---- the cache: one name asked for in both formats in one scene (GitHub #167) --------------------------------------
+# ---- the cache: one name asked for in both formats in one scene: each object gets its own format (GitHub #167) ----
 if(JIT)
     set(stage_dir "${WORK}/stage/cache")
     stage("${stage_dir}" "fmtp.rslo=${FIX}/fmtp_red.rslo" "fmtp.slo=${FIX}/fmtp_green.slo")

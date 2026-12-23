@@ -223,7 +223,7 @@ Every phase ends with this **checkpoint**, and reports before the next phase sta
 1. `~/.claude/bin/cpujob 038-pN-build cmake --build build --config Release -j4`
 2. `~/.claude/bin/cpujob 038-pN-all ctest --test-dir build -LE determinism-sweep -j4 --output-on-failure`
 3. `~/.claude/bin/cpujob 038-pN-arch ctest --test-dir build -L architecture --output-on-failure`
-4. Linux validation on `juvenal@ubuntu-2404-desktop.v2-labs.io`, tree
+4. Linux validation on the Linux validation host, tree
    `~/Projects/Development/CLI/openrender-038` (GCC 13, `-Werror`): sync and verify, then build at
    `-j2`, `ctest -LE determinism-sweep -j2` and `ctest -L architecture` through the remote `cpujob`
    (quickstart.md §3).
