@@ -37,6 +37,21 @@ inline bool formatVersionReadable(int fileMajor, int fileMinor, int supportedMaj
     return fileMajor == supportedMajor && fileMinor <= supportedMinor;
 }
 
+// The semver verdict for a format or protocol that a newer minor may extend (GitHub #427): the saved files
+// of fileResource.h and the network handshake. A file of the reader's MAJOR and a MINOR not greater than the
+// reader's is Readable; a greater MINOR of the same MAJOR is NewerMinor (read, with one warning: a minor only
+// appends to the format, so the reader loads what it knows and ignores what it does not); any other MAJOR is
+// Unreadable. The PATCH never takes part. formatVersionReadable() above stays the shader formats' own rule.
+enum class EFormatVerdict { Readable,
+                            NewerMinor,
+                            Unreadable };
+
+inline EFormatVerdict formatVersionVerdict(int fileMajor, int fileMinor, int supportedMajor, int supportedMinor) {
+    if (fileMajor != supportedMajor || fileMinor < 0)
+        return EFormatVerdict::Unreadable;
+    return fileMinor <= supportedMinor ? EFormatVerdict::Readable : EFormatVerdict::NewerMinor;
+}
+
 // Parse "major.minor.patch": three non-negative decimal numbers, separated by
 // dots, optionally followed by whitespace. Anything else is rejected and `out` is
 // left alone.
