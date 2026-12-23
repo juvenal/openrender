@@ -1,0 +1,54 @@
+name: Master gate
+
+on:
+  pull_request:
+    branches: [master]
+  # Also reports on master itself, which fills the compiler cache that pull requests start from.
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: master-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  suite:
+    name: suite
+    uses: ./.github/workflows/test-suite.yml
+    with:
+      tests: gate
+
+  # The check the branch rules require. It lives in a workflow that runs only for its own branch:
+  # GitHub counts a skipped check as passed, so it must never be reported for the other branch.
+  master-gate:
+    name: master-gate
+    needs: suite
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the suite
+        env:
+          RESULT: ${{ needs.suite.result }}
+        run: '[ "${RESULT}" = success ]'
+
+  # After a push to master, delete the compiler caches nothing will read again (scripts/ci/prune-caches.sh).
+  prune-caches:
+    name: prune caches
+    needs: suite
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete old compiler caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci/prune-caches.sh
