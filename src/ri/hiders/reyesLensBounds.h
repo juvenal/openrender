@@ -42,9 +42,14 @@ namespace reyes_lens {
     };
 
     // The largest |circle of confusion| over the depths [zMin, zMax] (zMax may be +infinity), in screen
-    // units; 0 for a pinhole and for an orthographic lens. c is monotonic in 1/z, so the largest
-    // magnitude is at one of the two ends. A zMin below kMinDepth (the eye plane, or behind it) is
-    // clamped to kMinDepth, and a zMax below the clamped zMin to it.
+    // units; 0 for a pinhole. c is monotonic in 1/z (perspective) and linear in z (orthographic), so the
+    // largest magnitude is at one of the two ends. A zMin below kMinDepth (the eye plane, or behind it) is
+    // clamped to kMinDepth, and a zMax below the clamped zMin to it. An infinite zMax is finite for a
+    // perspective lens (c tends to imagePlane * aperture / f), and +infinity for an orthographic one, whose
+    // c grows without limit (GitHub #155; with no focal distance the limit is the constant |aperture|, never
+    // NaN): the caller's bucket bound then reaches infinity, which drawObject's clamp to the image's sample
+    // extent turns into the whole image before any conversion to an integer. A finite zMax (the far
+    // clipping plane, which drawObject applies before this) gives the exact finite c.
     inline float maxAbsCoc(const openrender::LensModel &lens, float zMin, float zMax) {
         if (zMin < kMinDepth)
             zMin = kMinDepth;
@@ -52,16 +57,22 @@ namespace reyes_lens {
             zMax = zMin;
 
         const float c1 = std::fabs(lens.circleOfConfusion(zMin));
-        const float c2 = std::fabs(lens.circleOfConfusion(zMax));
+        float c2;
+        if (lens.aperture != 0 && lens.projection != OPTIONS_PROJECTION_PERSPECTIVE && std::isinf(zMax))
+            c2 = (lens.invFocaldistance > 0) ? INFINITY : std::fabs(lens.aperture);
+        else
+            c2 = std::fabs(lens.circleOfConfusion(zMax));
         return (c2 > c1) ? c2 : c1;
     }
 
     // The scatter of a circle of confusion c (either sign): |c| * |dSampledx| on x, |c| * |dSampledy| on y
+    // (0 on an axis whose dSampled is 0, also for an infinite c)
     inline SampleExpansion expansion(float c, float dSampledx, float dSampledy) {
         const float m = std::fabs(c);
         SampleExpansion e;
-        e.x = m * std::fabs(dSampledx);
-        e.y = m * std::fabs(dSampledy);
+        // An axis with no samples per unit has no scatter, and infinity times 0 is not a number
+        e.x = (dSampledx == 0) ? 0.0f : m * std::fabs(dSampledx);
+        e.y = (dSampledy == 0) ? 0.0f : m * std::fabs(dSampledy);
         return e;
     }
 

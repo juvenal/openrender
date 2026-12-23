@@ -1,6 +1,6 @@
 # Validation record: Scene Interface Untangle (spec 038)
 
-One section per phase, appended at each checkpoint. Commands run through `~/.claude/bin/cpujob <label> <command>`; `$WT` is `/Volumes/Projects/Development/CLI/openrender-worktrees/038-scene-interface-untangle`. macOS is Apple Silicon (Clang, vcpkg-vendored dependencies and LLVM); Linux is `juvenal@ubuntu-2404-desktop.v2-labs.io`, tree `~/Projects/Development/CLI/openrender-038`, GCC 13 `-Werror`, `-j2`.
+One section per phase, appended at each checkpoint. Commands run through `~/.claude/bin/cpujob <label> <command>`; `$WT` is `/Volumes/Projects/Development/CLI/openrender-worktrees/038-scene-interface-untangle`. macOS is Apple Silicon (Clang, vcpkg-vendored dependencies and LLVM); Linux is the Linux validation host, tree `~/Projects/Development/CLI/openrender-038`, GCC 13 `-Werror`, `-j2`.
 
 ## 0. Phase 0: merge, configure, re-measure (2026-11-02)
 
@@ -42,7 +42,7 @@ Clarification offered for the Phase 2 TEST-APPROVAL stop (not a defect, no docum
 
 ### 0.6 Linux tree and baseline build (T009)
 
-- Created `~/Projects/Development/CLI/openrender-038` on `juvenal@ubuntu-2404-desktop.v2-labs.io`; synced 3500 tracked and new files with `rsync -rlpc -0 --files-from=$WT/build-038-snapshots/files.list` (no `-t`), `sha256sum -c --quiet manifest.sha256` printed OK. The snapshot directory `build-038-snapshots/` is under the gitignored `build-*/` pattern.
+- Created `~/Projects/Development/CLI/openrender-038` on the Linux validation host; synced 3500 tracked and new files with `rsync -rlpc -0 --files-from=$WT/build-038-snapshots/files.list` (no `-t`), `sha256sum -c --quiet manifest.sha256` printed OK. The snapshot directory `build-038-snapshots/` is under the gitignored `build-*/` pattern.
 - `cpujob 038-lx-cfg cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF` exit 0; `cpujob 038-lx-build cmake --build build -j2` (`CPUJOB_TIMEOUT=7200`, background, log `lx-build.log` on the remote): finished with 0 `warning:` lines and no error (GCC 13, `-Werror`).
 
 ### 0.7 Checkpoint 0, macOS (T011)
@@ -205,7 +205,7 @@ The test bodies of the three disabled tests could not be run: their API does not
 
 ### 1.7 Linux gate (T048) and platform differences
 
-Tree `~/Projects/Development/CLI/openrender-038` on `juvenal@ubuntu-2404-desktop.v2-labs.io` (Ubuntu 24.04, GCC 13, LLVM 18, `-Werror`, `-j2`), synced with `rsync -rlpc -0 --files-from` and verified with `sha256sum -c` (3,587 files, OK after each sync). Build: `cpujob 038-p1-lx-build cmake --build build -j2`, 0 `warning:` lines, exit 0 (all the new tests and the disabled drift executable compile under GCC 13 `-Werror`; the three `EXCLUDE_FROM_ALL` API tests were not built, as on macOS). Logs on the remote: `lx-p1-build2.log`, `lx-p1-first/` (the first run, before the fix below), `lx-p1-red-compare.log`, `lx-p1-capture.log`, `lx-p1-red-after.log`, `lx-p1-arch.log`, `lx-p1-run.sh`.
+Tree `~/Projects/Development/CLI/openrender-038` on the Linux validation host (Ubuntu 24.04, GCC 13, LLVM 18, `-Werror`, `-j2`), synced with `rsync -rlpc -0 --files-from` and verified with `sha256sum -c` (3,587 files, OK after each sync). Build: `cpujob 038-p1-lx-build cmake --build build -j2`, 0 `warning:` lines, exit 0 (all the new tests and the disabled drift executable compile under GCC 13 `-Werror`; the three `EXCLUDE_FROM_ALL` API tests were not built, as on macOS). Logs on the remote: `lx-p1-build2.log`, `lx-p1-first/` (the first run, before the fix below), `lx-p1-red-compare.log`, `lx-p1-capture.log`, `lx-p1-red-after.log`, `lx-p1-arch.log`, `lx-p1-run.sh`.
 
 The red set behaves as on macOS: the 8 `or038_red` checks, `SceneInterface_ContextInstall` and the 7 `ShadeopAbi_Jit_*` tests fail for the same reasons, the 4 disabled tests are `Not Run (Disabled)`, `SceneInterface_WriterText`, `_IfCharacterization` and `Precomp_OutputUnchanged` pass against the macOS references unchanged. `ctest -L '^architecture$'`: 21/21 passed (`archcheck` on Linux).
 

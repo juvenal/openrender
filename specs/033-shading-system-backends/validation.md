@@ -26,7 +26,7 @@ Written during implement. Phase 1 fills sections 0 to 4; section 5 is filled in 
 | T011 determinism sweep (`-j2`) | **582/582 passed** twice (787 s, 691 s); `baseline-sweep-images-macos.sha256` 582 images, **0 differ between the two runs** (`baseline-sweep-noise-macos.txt` header only) |
 | T012 JIT-off (`build-nojit`, 137 `.rslo`, no `.slo`) | build `rc=0`; 1061 tests, 1057 passed. The 4 non-passes: `Visual_teapot-motion-raytrace` and `ShadingParity_JitPLEngaged_trace_samples_cone_rslo` (**Timeout**; both pass when re-run alone: `build-logs/033-base-nojit-rerun.log`, the machine was loaded by other specs' jobs), `Registry_IntegratorImageIdentity` (the photon rows, GitHub #163, a known intermittent), and **`Shaders_BytesUnchanged`** (see section 4, finding F-4: its `oshader --help` reference lists `--jit`, which a JIT-less `oshader` does not print; a property of the starting tree, not of this spec) |
 
-### 0.3 Linux baseline (T020 to T024; ubuntu-2404-desktop, GCC 13, `-Werror`, per-spec tree `openrender-033`)
+### 0.3 Linux baseline (T020 to T024; the Linux validation host, GCC 13, `-Werror`, per-spec tree `openrender-033`)
 
 | Item | Result |
 |---|---|

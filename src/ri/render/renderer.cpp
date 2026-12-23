@@ -475,7 +475,7 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // Compute depth of field related stuff
     aperture = focallength / (2 * fstop);
-    if ((aperture <= C_EPSILON) || (projection == OPTIONS_PROJECTION_ORTHOGRAPHIC)) {
+    if (aperture <= C_EPSILON) {
         aperture = 0;
         invFocaldistance = 0;
     }

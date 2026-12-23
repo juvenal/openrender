@@ -68,5 +68,5 @@ ctest --test-dir build -LE 'determinism-sweep|gi_determinism_long' -j4 --output-
 ```
 
 The timing script prints the medians and spreads; the plan-stage spread of the starting tree against itself is in research.md R7.
-Linux: the same commands on `juvenal@ubuntu-2404-desktop.v2-labs.io` in `~/Projects/Development/CLI/openrender-040`, remote
+Linux: the same commands on the Linux validation host in `~/Projects/Development/CLI/openrender-040`, remote
 `cpujob` at `-j2`.

@@ -194,7 +194,7 @@ LLVM 15 (`OPENRENDER_LLVM_MIN_VERSION`): checked by the coordinator against the 
 
 ## 13. Linux baseline (Phase 2, T021 to T029)
 
-Host `ubuntu-2404-desktop.v2-labs.io` (`juvenal@172.16.32.138`, host key alias), Ubuntu 24.04, GCC 13.3.0, cmake 3.28.3, LLVM 18.1.3 (`/usr/lib/llvm-18`), libtiff 4.5.1, OpenEXR 3.1.5, 2 vCPUs (QEMU). Only `/home/juvenal/Projects/Development/CLI/openrender-052` was touched. Every job ran through the remote `~/.claude/bin/cpujob s052-l-*` at `-j2`, one chain at a time. `/home` free space: 8248 MB at T022, never below 7612 MB (the 2 GB rule never came close).
+The Linux validation host (`${H}`, host key alias), Ubuntu 24.04, GCC 13.3.0, cmake 3.28.3, LLVM 18.1.3 (`/usr/lib/llvm-18`), libtiff 4.5.1, OpenEXR 3.1.5, 2 vCPUs (QEMU). Only `~/Projects/Development/CLI/openrender-052` was touched. Every job ran through the remote `~/.claude/bin/cpujob s052-l-*` at `-j2`, one chain at a time. `/home` free space: 8248 MB at T022, never below 7612 MB (the 2 GB rule never came close).
 
 - **T021** `specs/052-shading-runtime-library/tools/sync_linux.sh` (from spec 060's): `R` fixed to `*/openrender-052`, refuses `openrender`, `cellar`, `shrimp`, `openrender-029`, `-038`, `-057`, `-060` (run with four other targets: exit 2 each, message "refusing to run against ..."); `--baseline <commit>` needs the commit (no argument: exit 2); the 2 GB check runs in every mode; `--tools` and `--fetch <remote> <local>` exist. The `SYNC_LINUX_R` environment variable exists only so the refusal can be shown; the guard rejects every value that does not end in `openrender-052`.
 - **T022** before: the tree was absent, `/home` had 8248 MB free.
@@ -391,7 +391,7 @@ Configured `-DOPENRENDER_052_RED_TESTS=ON` (`s052-p5-red-config`), the four gate
 
 ## 19. Phase 6: the skeleton on Linux (T087 to T089)
 
-Host `ubuntu-2404-desktop.v2-labs.io`, GCC 13.3, `-Werror`, remote `cpujob` at `-j2`, the tree synced with `tools/sync_linux.sh` (8272 files, `sha256sum -c`; `/home` far above 2 GB free). The tree at the time was Phase 5 plus E9 (the engine change of Phase 7's review); the library had no Phase 7 code yet.
+The Linux validation host, GCC 13.3, `-Werror`, remote `cpujob` at `-j2`, the tree synced with `tools/sync_linux.sh` (8272 files, `sha256sum -c`; `/home` far above 2 GB free). The tree at the time was Phase 5 plus E9 (the engine change of Phase 7's review); the library had no Phase 7 code yet.
 
 - **Build.** The first run failed on one GCC 13 error in a Phase 5 test, `tests/rslshade/test_api.cpp:155` (`-Werror=extra`: an enumerator and `0u` in one conditional expression); the library itself built. Fixed in the source with a `(uint32_t)` cast, no assertion changed. A second run failed because the remote cache still had `OPENRENDER_052_RED_TESTS=ON` from the red evidence; the chain now configures `-DOPENRENDER_052_RED_TESTS=OFF`. Third run: build exit 0.
 - **Tests (macOS counts in brackets).** `-L rslshade` 12 of 12; `-L link` 12 of 12; `-L architecture` 51 of 51; `TestTmp_NoRawTmp` 1 of 1; `Common_StateOwnership` 1 of 1 (with its `REQUIRE`); G2 (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`) 3 of 3.
@@ -741,7 +741,7 @@ Every job ran as `~/.claude/bin/cpujob s052-<label>` through `build/052-logs/mac
 
 ## 33. Phase 14: closing validation, Linux (T171 to T177)
 
-Host `ubuntu-2404-desktop.v2-labs.io` (Ubuntu 24.04, GCC 13.3.0, LLVM 18.1.3, 2 vCPUs), tree `/home/juvenal/Projects/Development/CLI/openrender-052` only. Every job ran as the remote `~/.claude/bin/cpujob s052-l-final-*` at `-j2`, one at a time, sharing the host's one lock with spec 041 (041's `-j2` build ran first); ssh drops are retried by the chain (none occurred). Logs: `build/052-logs/p14-*.log` (not tracked). `/home` was 8049 to 8300 MB free throughout, 7973 MB at the end (the 2 GB floor never came close).
+The Linux validation host (Ubuntu 24.04, GCC 13.3.0, LLVM 18.1.3, 2 vCPUs), tree `~/Projects/Development/CLI/openrender-052` only. Every job ran as the remote `~/.claude/bin/cpujob s052-l-final-*` at `-j2`, one at a time, sharing the host's one lock with spec 041 (041's `-j2` build ran first); ssh drops are retried by the chain (none occurred). Logs: `build/052-logs/p14-*.log` (not tracked). `/home` was 8049 to 8300 MB free throughout, 7973 MB at the end (the 2 GB floor never came close).
 
 **T171, the sync.** No file was deleted or renamed on the Mac: `git diff --name-status <the baseline of section 1> HEAD` has no `D` or `R` line and nothing is staged as deleted. The host's own file list (everything under the tree except `build*`) was compared with the worktree's tracked and untracked-not-ignored list (`LC_ALL=C comm -13`): seven host-only files, none a tracked file (`build-config.log`, `lp3h-oracle.log`, the two manifests, two `__pycache__` files, and `src/preview/orender-wire-macos/CRibPreview/include/ribpreview_api.h`, an ignored generated header that exists on the Mac too). So `--remove` was given nothing. `sync_linux.sh` (final-tree mode): **8352 files synced and verified by `sha256sum -c`**.
 

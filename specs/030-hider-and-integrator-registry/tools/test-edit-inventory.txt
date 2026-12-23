@@ -132,5 +132,5 @@ the repository root: the Python one does sys.path.append(os.getcwd()/src/python)
 LUA_PATH='src/lua/?.lua;;' (or package.path set) because nothing sets it. Both write helloworld*.rib/test_pipe*.rib into the current directory and delete some of them; a
 CTest registration should run them in a scratch WORKING_DIRECTORY with the paths passed explicitly.
 macOS (this host): python3 = /opt/homebrew/bin/python3, Python 3.15.2; lua = /opt/homebrew/bin/lua, Lua 5.5.1 (PUC-Rio); no luajit, lua5.1, lua5.3 or lua5.4 binary names.
-Linux (ubuntu-2404-desktop): python3 = /usr/bin/python3, Python 3.12.3. At the 2026-11-09 measurement no Lua interpreter existed (lua, luajit, lua5.1, lua5.3, lua5.4 all absent); the maintainer has since installed one: lua = Lua 5.4.6 (Ubuntu 24.04 has no 5.5; macOS has 5.5.1). The new Lua helper test can run on both hosts and its code must work on Lua 5.4; keep the find_program guard.
+Linux (the Linux validation host): python3 = /usr/bin/python3, Python 3.12.3. At the 2026-11-09 measurement no Lua interpreter existed (lua, luajit, lua5.1, lua5.3, lua5.4 all absent); the maintainer has since installed one: lua = Lua 5.4.6 (Ubuntu 24.04 has no 5.5; macOS has 5.5.1). The new Lua helper test can run on both hosts and its code must work on Lua 5.4; keep the find_program guard.
 

@@ -2,7 +2,7 @@
 
 Appended at every checkpoint (tasks.md "Records"): commands, counts, what is still red and why. `$WT` is
 `/Volumes/Projects/Development/CLI/openrender-worktrees/057-area-light-geometry`; Linux is
-`juvenal@ubuntu-2404-desktop.v2-labs.io:/home/juvenal/Projects/Development/CLI/openrender-057`.
+the Linux validation host, tree `~/Projects/Development/CLI/openrender-057`.
 
 ## 0. Conventions followed
 
@@ -636,7 +636,7 @@ First runs (macOS, `-L 'arealight|geometry|architecture'`: 248 of 250; everyday:
 
 ## 31. Phase 10 runs after the approved test fix, the breakage evidence and the two follow-ups (T135; CHECKPOINT 10 numbers)
 
-The approved construction fix (`pwList()`: "Pw", four floats per vertex; `trim->sense = TS_OUTSIDE` in the three trimmed builds) is applied to `test_area_sampling_patches.cpp` and `test_area_sampling_patch_reports.cpp`; no bound, case or count changed. macOS: build clean; `-L 'arealight|geometry|architecture'` 250 of 250; everyday `-LE 'determinism-sweep|gi_determinism_long'` 1616 of 1616, 1 skip (`LibShader_Format_rslo_lower_minor`), 386 s; `-L '^determinism$'` 167 of 167, 199 s; no timeout, nothing re-run. The hole case prints `40032 trim tests and 32 rejections in 20000 draws` (32 expected: 2 x 10^4 x 1.6e-5 / 0.01). Linux: the host (172.16.32.138) was reachable at the implementation run (`-L 'arealight|architecture'`: 242 of 244, the two failures the test construction fixed above) and has been unreachable since from this machine (it moved to another network: "Network is unreachable"); the Linux run of the fixed tests is pending.
+The approved construction fix (`pwList()`: "Pw", four floats per vertex; `trim->sense = TS_OUTSIDE` in the three trimmed builds) is applied to `test_area_sampling_patches.cpp` and `test_area_sampling_patch_reports.cpp`; no bound, case or count changed. macOS: build clean; `-L 'arealight|geometry|architecture'` 250 of 250; everyday `-LE 'determinism-sweep|gi_determinism_long'` 1616 of 1616, 1 skip (`LibShader_Format_rslo_lower_minor`), 386 s; `-L '^determinism$'` 167 of 167, 199 s; no timeout, nothing re-run. The hole case prints `40032 trim tests and 32 rejections in 20000 draws` (32 expected: 2 x 10^4 x 1.6e-5 / 0.01). Linux: the host was reachable at the implementation run (`-L 'arealight|architecture'`: 242 of 244, the two failures the test construction fixed above) and has been unreachable since from this machine (it moved to another network: "Network is unreachable"); the Linux run of the fixed tests is pending.
 
 Deliberate breakage of the hole case (T135 condition): a temporary switch in `areaSampling.{h,cpp}` (a per-face `insideAll` flag and `getenv("OR_057_NO_INSIDE_TRIM_CHECK")` turning the per-candidate trim test off for faces whose probes all accept), built and run on the same binary: without the variable `AreaSampling_Patches` passes (hole case: 40032 trim tests, 32 rejections); with it the hole case fails on `inTrimHole == 0` and on `inGeometricHole == 0` (31 of the 20000 drawn points lie in the hole, 32 expected: the samples the table gave without testing them), and, as a consequence of the same switch, the counting double of the trim rule (`drawCalls == kDraws`). Reverted with `git checkout` of the two files: the unstaged diff of `src` is empty, the library rebuilt without the switch.
 

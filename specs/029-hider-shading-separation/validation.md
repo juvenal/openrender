@@ -88,7 +88,7 @@ research and plan name all three files already (plan.md:72, research.md:121-122)
 
 ## §3 Linux records
 
-Tree `juvenal@ubuntu-2404-desktop.v2-labs.io:~/Projects/Development/CLI/openrender-029` (created in T016; `openrender`, `openrender-038`, `cellar` and
+Tree `${H}:~/Projects/Development/CLI/openrender-029` (created in T016; `openrender`, `openrender-038`, `cellar` and
 `shrimp` untouched). GCC 13.3.0, cmake 3.28.3, LLVM 18, 2 cores, Release, JIT on. Every remote job through the remote `cpujob` at `-j2`.
 
 | Step | Result |
