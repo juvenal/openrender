@@ -18,7 +18,7 @@ Appended by every checkpoint (tasks.md, Conventions: "Records"). Commands go thr
 |---|---|
 | `df -h /Volumes/Projects` at the start | 6.3 GiB free (the tasks.md advice of 6 GiB was met by 0.3 GiB; the coordinator's floor for this run was 2 GiB) |
 | `df -h /Volumes/Projects` after configuring and building | 4.8 GiB free (three other specs were building in parallel) |
-| Linux host `ubuntu-2404-desktop.v2-labs.io` (172.16.32.138) | **unreachable** from this machine for the whole run: `ssh: connect to host ... port 22: Network is unreachable`, with and without the sandbox |
+| Linux validation host | **unreachable** from this machine for the whole run: `ssh: connect to host ... port 22: Network is unreachable`, with and without the sandbox |
 
 ### Configure and build (T002, T003)
 
@@ -42,7 +42,7 @@ Appended by every checkpoint (tasks.md, Conventions: "Records"). Commands go thr
 
 The host was down for the first part of the run (not the network), then came back. `openrender-056` did not exist; it was created
 by `git archive HEAD` (the committed starting tree: no Phase 1 file, checked: `tests/visual/volume-scenes.cmake` absent), so the
-baseline is of the starting tree. `ubuntu-2404-desktop` (Ubuntu 24.04, gcc 13.3.0, Release, `-Werror`, `-DINSTALL_SELFCONTAINED=OFF`),
+baseline is of the starting tree. the Linux validation host (Ubuntu 24.04, gcc 13.3.0, Release, `-Werror`, `-DINSTALL_SELFCONTAINED=OFF`),
 remote `cpujob` at `-j2`, remote disk 9.2 GiB free before and 9.1 GiB after the build.
 
 | Item | Value |
@@ -165,7 +165,7 @@ Synced with `tools/sync_linux.sh` (3948 files, `sha256sum -c` clean) after `git 
 Pending only the maintainer's commit; Phase 2 not started.
 
 T021 and T044 to T056; the Linux tasks T007, T008, T047, T048, T051, T052 and the Linux halves of T053 and T054 cannot run while
-`ubuntu-2404-desktop.v2-labs.io` is unreachable.
+the Linux validation host is unreachable.
 
 ## 1a. Phase 1 correction: glass-sphere `.slo` unregistered (GitHub #157), 2026-11-09
 

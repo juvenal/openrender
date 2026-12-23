@@ -15,7 +15,7 @@ df -h /Volumes/Projects                       # stop below 2 GB
 ~/.claude/bin/cpujob 033-configure-nojit cmake -B build-nojit -S . -DCMAKE_BUILD_TYPE=Release -DOPENRENDER_ENABLE_JIT=OFF -DBISON_EXECUTABLE=/opt/homebrew/opt/bison/bin/bison
 ```
 
-Linux: `~/Projects/Development/CLI/openrender-033` on `juvenal@ubuntu-2404-desktop.v2-labs.io` (ssh over WARP; ping does
+Linux: `~/Projects/Development/CLI/openrender-033` on the Linux validation host (ssh over WARP; ping does
 not work), remote `cpujob -j2`, GCC 13 `-Werror`.
 
 ## 1. Renders do not change (US1, SC-001)

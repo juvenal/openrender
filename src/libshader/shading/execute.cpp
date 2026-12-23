@@ -224,7 +224,9 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
                                           \
     conditionals->prev = lastConditional; \
     lastConditional = conditionals;       \
-    conditionals = lastConditional->next;
+    conditionals = lastConditional->next; \
+    lastConditional->forHook = NULL;      \
+    lastConditional->forBase = NULL;
 
 //	End a conditional block execution
 #define endConditional()                  \
@@ -518,10 +520,34 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
     int numPassive = currentShadingState->numPassive;
     CConditional *lastConditional = NULL; // The last conditional block
 
+// GitHub #437: a loop whose body holds a `continue` is armed (FORBEGIN3EXPR_PRE): the lanes are normalised from the loop's own record when the
+// code reaches the loop's continue label, before the update expression
+#define OR_CONT_HOOK 1
+    const void *contHook = NULL; // the continue label of the innermost armed loop, NULL when none
+
     // Execute
 execStart:
     const TRSLObjectCode opcode = (TRSLObjectCode)code->opcode; // Get the opcode
     int *tags = tagStart;                                       // Set the tags to the start
+
+    if (code == contHook) {
+        // every lane's tag at the continue label: a lane that is running is active (this wakes the lanes that took the continue and the lanes an
+        // `if` the jump skipped had switched off); a lane that left the loop or was not in it keeps the tag the record says
+        const int *base = lastConditional->forBase;
+        const int ec = lastConditional->forExecCount;
+        numActive = 0;
+        numPassive = 0;
+        for (int i = 0; i < numVertices; ++i) {
+            if (base[i] < 0) {
+                tagStart[i] = 0;
+                ++numActive;
+            }
+            else {
+                tagStart[i] = base[i] + ec;
+                ++numPassive;
+            }
+        }
+    }
 
 #define DEFOPCODE(name, text, nargs, expr_pre, expr, expr_update, expr_post, params)            \
     case OPCODE_##name:                                                                         \
@@ -753,6 +779,7 @@ execEnd:
 #undef savestring
 #undef allocbuffer
 #undef freebuffer
+#undef OR_CONT_HOOK
 #undef beginConditional
 #undef endConditional
 #undef operand

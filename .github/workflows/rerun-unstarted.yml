@@ -7,7 +7,7 @@ name: Rerun unstarted jobs
 
 on:
   workflow_run:
-    workflows: [Master gate, Release gate, Nightly]
+    workflows: [Master gate, Release gate, Nightly, Cut release line, Release]
     types: [completed]
 
 permissions:

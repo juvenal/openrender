@@ -3,7 +3,7 @@
  *
  * ShadingSystem_Cache (spec 033, FR-005, GitHub #167, research R10). The description cache:
  *   - one load per name, however often it is asked for;
- *   - the first format that loaded a name wins for every later request, whatever the preference says then (#167, kept);
+ *   - a name asked for in two formats is two descriptions, each loaded once (#167; ShadingSystem_CacheFormat covers the matrix);
  *   - the cache key is the description's own name, never the request's pointer: the RIB parser rewinds the memory a
  *     request's name points into before the next statement, so the key must not alias it;
  *   - two concurrent first requests for one name load it once (find() serialises find, load and insert).
@@ -27,13 +27,16 @@ int main() {
         resolver.add("cached", "tsa", writeTstShader("cached", "surface", 1, 0, 0));
         resolver.add("cached", "tsb", writeTstShader("cached-b", "surface", 0, 1, 0));
 
-        // one load per name; the first format wins for the later requests whatever the preference says
+        // one load per name and format; a request for the other format is answered by that format (#167)
         CShader *first = system.find({"cached", SL_SURFACE, "tsa", nullptr, &resolver});
         CT_EXPECT(first != nullptr && strcmp(first->backend->key(), "tsa") == 0);
-        CShader *second = system.find({"cached", SL_SURFACE, "tsb", nullptr, &resolver});
-        CT_EXPECT(second == first);
+        CT_EXPECT(system.find({"cached", SL_SURFACE, "tsa", nullptr, &resolver}) == first);
         CT_EXPECT(tstLog().loads == 1);
-        CT_EXPECT(resolver.asked("cached.tsb") == 0); // not even asked for the other format
+        CShader *second = system.find({"cached", SL_SURFACE, "tsb", nullptr, &resolver});
+        CT_EXPECT(second != nullptr && second != first && strcmp(second->backend->key(), "tsb") == 0);
+        CT_EXPECT(tstLog().loads == 2);
+        CT_EXPECT(system.find({"cached", SL_SURFACE, "tsb", nullptr, &resolver}) == second);
+        CT_EXPECT(tstLog().loads == 2);
 
         // the key is the description's own name: overwrite the memory the first request's name pointed into
         char scratch[16];
@@ -43,7 +46,7 @@ int main() {
         CT_EXPECT(v != nullptr);
         strcpy(scratch, "xxxxxxxx"); // what a rewound arena would hold now
         CT_EXPECT(system.find({"volatile", SL_SURFACE, "tsa", nullptr, &resolver}) == v);
-        CT_EXPECT(tstLog().loads == 2);
+        CT_EXPECT(tstLog().loads == 3);
         CT_EXPECT(system.find({scratch, SL_SURFACE, "tsa", nullptr, &resolver}) == nullptr); // no such shader, and no stale hit
 
         // two concurrent first requests load once

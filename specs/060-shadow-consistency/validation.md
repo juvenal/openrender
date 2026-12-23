@@ -63,8 +63,8 @@ Not applicable: `rslo.y` and the generated parsers (noted, not formatted), `.sl`
 
 ## T005 Linux tree check
 
-Read-only, run by the coordinator at 22:25 host time (the host was unreachable from this Mac earlier in Phase 1): `ls -d /home/juvenal/Projects/Development/CLI/openrender-060`
-returned `ls: cannot access '/home/juvenal/Projects/Development/CLI/openrender-060': No such file or directory`. The tree is absent, as predicted. Nothing on the host was created,
+Read-only, run by the coordinator at 22:25 host time (the host was unreachable from this Mac earlier in Phase 1): `ls -d ~/Projects/Development/CLI/openrender-060`
+returned `ls: cannot access '/home/<user>/Projects/Development/CLI/openrender-060': No such file or directory`. The tree is absent, as predicted. Nothing on the host was created,
 changed or deleted, and `openrender`, `openrender-029` and `openrender-038` were not touched.
 
 ## Starting-tree artifacts (T008) and the M9 "before" compile (T009) (taken on master 13f58c75)
@@ -1039,9 +1039,9 @@ Worktree HEAD e0e8e14c (Phase 10 committed). Release `build`; every job through 
 
 ## Phase 11: Linux (T163 to T167)
 
-Host `ubuntu-2404-desktop.v2-labs.io` (reached as `juvenal@172.16.32.138`, host key alias), Ubuntu 24.04, GCC 13.3, libtiff 4.5.1, cmake 3.28, 2 cores. Only `~/Projects/Development/CLI/openrender-060`, created by `tools/sync_linux.sh`; one remote chain at a time, every job through the remote `~/.claude/bin/cpujob` at `-j2`, `/home` at 5.6 to 6.1 GB free throughout (the 2 GB rule never came close). Configured `-DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF` as the last Linux validation did.
+The Linux validation host (reached as `${H}`, host key alias), Ubuntu 24.04, GCC 13.3, libtiff 4.5.1, cmake 3.28, 2 cores. Only `~/Projects/Development/CLI/openrender-060`, created by `tools/sync_linux.sh`; one remote chain at a time, every job through the remote `~/.claude/bin/cpujob` at `-j2`, `/home` at 5.6 to 6.1 GB free throughout (the 2 GB rule never came close). Configured `-DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF` as the last Linux validation did.
 
-**T163.** `tools/sync_linux.sh` (a copy of spec 057's: `R` is the 060 tree, the `case` guards refuse `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` and `openrender-057`, the host through `-o HostKeyAlias=... juvenal@172.16.32.138` and `rsync -e` of the same, `"${H}:path"` pairs, a `/home` check below 2 GB, `--remove`, and a `--baseline [hash]` mode that extracts `git archive` of the baseline). The copy is verified on the host by `sha256sum -c manifest.sha256` (not by the copy's exit status): baseline **6071 files extracted and verified**; final tree **6856 files synced and verified**.
+**T163.** `tools/sync_linux.sh` (a copy of spec 057's: `R` is the 060 tree, the `case` guards refuse `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` and `openrender-057`, the host through `-o HostKeyAlias=... ${H}` and `rsync -e` of the same, `"${H}:path"` pairs, a `/home` check below 2 GB, `--remove`, and a `--baseline [hash]` mode that extracts `git archive` of the baseline). The copy is verified on the host by `sha256sum -c manifest.sha256` (not by the copy's exit status): baseline **6071 files extracted and verified**; final tree **6856 files synced and verified**.
 
 **T164, the Linux baseline of the starting tree** (master 13f58c75 without `.specify/` and `specs/060-shadow-consistency`, as T164 says; chain `060-chain.sh 060-lbase`): configure, build (`s060-lbase-build`, no error) and the everyday run in `-I` chunks of 200 (2450 tests, as macOS) and the sweep in chunks of 160 (915 entries, 915 of 915 pass) at `-j2`. Failing set: **`TextureTile_RenderByteIdentical`** (GitHub #45, known: deterministic, 3 of 3 alone), **`DeterminismSweep_sphere-texture3d-bake3d-reyes`** (the intermittent `bake3d` segmentation fault, GitHub #122, known: passes alone 3 of 3), and **`ImageIO_AmendmentAgree`**, which fails only because the T164 export leaves out `.specify/` and the test reads `.specify/memory/constitution.md` (`FAIL: .specify/memory/constitution.md does not exist`); it passes on the final tree. No other test fails.
 
