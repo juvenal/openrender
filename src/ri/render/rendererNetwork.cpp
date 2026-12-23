@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "common/diagnostics.h"
+#include "common/formatVersion.h"
 #include "common/memory.h"
 #include "netFileMapping.h"
 #include "renderer.h"
@@ -509,12 +510,15 @@ void CRenderer::netSetup(const char *ribFile, const char *riNetString) {
         }
 
         // Check the version
-        if ((netBuffer[1].integer != VERSION_MAJOR) ||
-            (netBuffer[2].integer != VERSION_MINOR)) {
+        // The protocol's own rule (GitHub #427): any minor of the server's major is accepted.
+        const EFormatVerdict verdict = formatVersionVerdict(netBuffer[1].integer, netBuffer[2].integer, OR_NET_PROTOCOL_MAJOR, OR_NET_PROTOCOL_MINOR);
+        if (verdict == EFormatVerdict::Unreadable) {
             netBuffer[0].integer = NET_NACK;
-            fatal(CODE_SYSTEM, "Version mismatch with the client\n");
+            fatal(CODE_SYSTEM, "Version mismatch with the client (protocol %d.%d.%d; this server speaks protocol %d.x)\n", (int)netBuffer[1].integer, (int)netBuffer[2].integer, (int)netBuffer[3].integer, OR_NET_PROTOCOL_MAJOR);
         }
         else {
+            if (verdict == EFormatVerdict::NewerMinor)
+                warning(CODE_VERSION, "The client speaks protocol %d.%d.%d, newer than this server's %d.%d: messages it does not know are not answered\n", (int)netBuffer[1].integer, (int)netBuffer[2].integer, (int)netBuffer[3].integer, OR_NET_PROTOCOL_MAJOR, OR_NET_PROTOCOL_MINOR);
             netBuffer[0].integer = NET_ACK;
             info(CODE_LOG, "Accepted incoming connection\n");
         }
@@ -614,9 +618,9 @@ void CRenderer::netSetup(const char *ribFile, const char *riNetString) {
 
                     // Try to establist the connection
                     netBuffer[0].integer = NET_CONNECT;
-                    netBuffer[1].integer = VERSION_MAJOR;
-                    netBuffer[2].integer = VERSION_MINOR;
-                    netBuffer[3].integer = VERSION_PATCH;
+                    netBuffer[1].integer = OR_NET_PROTOCOL_MAJOR;
+                    netBuffer[2].integer = OR_NET_PROTOCOL_MINOR;
+                    netBuffer[3].integer = OR_NET_PROTOCOL_PATCH;
                     rcSend(control, netBuffer, 4 * sizeof(T32)); // Send the client version
                     rcRecv(control, netBuffer, 1 * sizeof(T32)); // Expect an ACK
 
@@ -680,9 +684,9 @@ void CRenderer::netSetup(const char *ribFile, const char *riNetString) {
 
                 // Try to establist the connection
                 netBuffer[0].integer = NET_CONNECT;
-                netBuffer[1].integer = VERSION_MAJOR;
-                netBuffer[2].integer = VERSION_MINOR;
-                netBuffer[3].integer = VERSION_PATCH;
+                netBuffer[1].integer = OR_NET_PROTOCOL_MAJOR;
+                netBuffer[2].integer = OR_NET_PROTOCOL_MINOR;
+                netBuffer[3].integer = OR_NET_PROTOCOL_PATCH;
                 rcSend(control, netBuffer, 4 * sizeof(T32)); // Send the client version
                 rcRecv(control, netBuffer, 1 * sizeof(T32)); // Expect an ACK
 

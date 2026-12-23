@@ -39,6 +39,7 @@
 #include "common/memory.h"
 #include "noise.h"
 #include "ri_config.h"
+#include "rslOps.h"
 #include "rslo_code.h"
 #include "shader.h"
 #include "shaderBackend.h"

@@ -1134,15 +1134,17 @@ rsloBreakStatement:
 
 			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
 
+			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
-				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
-				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
-
-				if (bc == 0) break;
-
-				rslo->error("Break target not found\n");
+				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (--bc == 0) break;      // the Nth enclosing loop is the target
+					continue;                  // an inner loop: keep walking outward
+				}
+				if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
+				cFunction = nullptr;               // a function frame: the loops ran out, so the target is not found
 				break;
 			}
+			rslo->lastFunction	=	rslo->functionStack->pop();
 
 			if (cFunction == nullptr) rslo->error("Break target not found\n");
 
@@ -1159,12 +1161,12 @@ rsloBreakStatement:
 
 			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
-				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
-				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
-
-				if (bc == 0) break;
-
-				rslo->error("Break target not found\n");
+				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (--bc == 0) break;      // the Nth enclosing loop is the target
+					continue;                  // an inner loop: keep walking outward
+				}
+				if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
+				cFunction = nullptr;               // a function frame: the loops ran out, so the target is not found
 				break;
 			}
 			rslo->lastFunction	=	rslo->functionStack->pop();
@@ -1192,15 +1194,17 @@ rsloContinueStatement:
 
 			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
 
+			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
-				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
-				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
-
-				if (bc == 0) break;
-
-				rslo->error("Continue target not found\n");
+				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (--bc == 0) break;      // the Nth enclosing loop is the target
+					continue;                  // an inner loop: keep walking outward
+				}
+				if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
+				cFunction = nullptr;               // a function frame: the loops ran out, so the target is not found
 				break;
 			}
+			rslo->lastFunction	=	rslo->functionStack->pop();
 
 			if (cFunction == nullptr) rslo->error("Continue target not found\n");
 
@@ -1215,15 +1219,17 @@ rsloContinueStatement:
 			char		tmp[256];
 			int			bc	=	(int) 1;
 
+			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
-				if (strcmp(cFunction->symbolName,constantLoopName) == 0) bc--;
-				else if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
-
-				if (bc == 0) break;
-				
-				rslo->error("Continue target not found\n");
+				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (--bc == 0) break;      // the Nth enclosing loop is the target
+					continue;                  // an inner loop: keep walking outward
+				}
+				if (strcmp(cFunction->symbolName,constantBlockName) == 0) continue;
+				cFunction = nullptr;               // a function frame: the loops ran out, so the target is not found
 				break;
 			}
+			rslo->lastFunction	=	rslo->functionStack->pop();
 
 			if (cFunction == nullptr) rslo->error("Continue target not found\n");
 
