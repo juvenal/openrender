@@ -1,5 +1,6 @@
 # News
 
+- (2026-12-23) Saved files and the network handshake carry versions of their own, independent of openRender's (GitHub #427): photon maps, irradiance and gather caches, point clouds, brick maps and transparency shadows are format 1.0.0, and the `-P:N` handshake is protocol 1.0.0, the numbers they already carried, so no byte changed. Both follow semver: a file or a peer of the same major and an equal or older minor is accepted; a newer minor of the same major is accepted with one warning (a minor only appends to a format, never reorders or reinterprets it); another major is refused with a message naming both versions. A later openRender version no longer makes earlier saved files unreadable.
 ## Latest (1.0.0)
 
 openRender 1.0.0 is the first release under the openRender name, rebranded from Pixie. It includes:

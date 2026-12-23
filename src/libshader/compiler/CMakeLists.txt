@@ -44,7 +44,7 @@ set(compiler_sources
 
 if(OPENRENDER_HAVE_LLVM)
     list(APPEND compiler_sources llvmEmitter.cpp)
-    llvm_map_components_to_libnames(_compiler_llvm_libs core bitwriter support)
+    openrender_llvm_libs(_compiler_llvm_libs core bitwriter support)
     list(REMOVE_DUPLICATES _compiler_llvm_libs)
 endif()
 

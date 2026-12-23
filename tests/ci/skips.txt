@@ -1,0 +1,13 @@
+# Tests CI does not run. Every line needs an open issue; remove the line when the issue is fixed.
+# test | linux, macos or all | issue | reason
+# On a release line (release/X.Y), a test that fails because of a bug master fixed after X.Y names the issue that fixed it, closed or not; the release notes list it as a known issue (maintainer's rule, 2026-12-23).
+TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
+Visual_sphere-shader-parameter-reyes | linux | #60 | a thread race changes shader values (intermittent); fixed on master after 1.1
+Visual_sphere-shader-parameter-reyes-slo | linux | #60 | a thread race changes shader values; fixed on master after 1.1
+CoverageAnalytic_alpha-sides2-tjunction-r4_reyes | linux | #112 | a silhouette pixel drops out under a parallel run; fixed on master after 1.1
+TextureTile_CacheByteIdentical | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
+TextureTile_CacheDefaultDirectory | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
+TextureTile_CacheStaleDetection | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
+TextureTile_CacheConcurrentWrite | linux | #46 | orender aborts when the texture disk cache is enabled; fixed on master after 1.1
+LibShader_McompConsistency | linux | #44 | libshader_shading.so cannot be loaded alone (undefined typeinfo for CFileResource); fixed on master after 1.1
+DeterminismSweep_sphere-texture3d-bake3d-reyes-slo | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.1
