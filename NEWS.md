@@ -1,5 +1,9 @@
 # News
 
+## 1.4.9
+
+- (2026-12-22) The loaded-shader cache is keyed by name and format (GitHub #167). It used to be looked up by name before the format preference was resolved, so the first format loaded for a name served every later request for it, whatever the preference said then: a scene that asked for one shader as `.rslo` for one object and as `.slo` for another got the first format for both. Each object now gets the format its own preference resolves to. A scene that did this renders differently; every other scene is unchanged.
+
 ## 1.4.8
 
 - (2026-12-21) Depth of field now works with an orthographic projection (GitHub #155), on the reyes and raytrace hiders; it was off for every hider (spec 031, decision P-Q10). `DepthOfField` on a `Projection "orthographic"` camera blurs a point by `aperture * (z/f - 1)` screen units (the lens radius times its relative distance from the focal plane), where the perspective form is `imagePlane * aperture * (1/f - 1/z)`; the reyes bucket bounds take a finite far depth for it. The z-buffer hider applies no depth of field for any projection. Known limit: the raytracer's ray width (its differentials) ignores the lens, as it does for a perspective camera. A scene that has `DepthOfField` and an orthographic or default projection (the default is orthographic) changes its image.
