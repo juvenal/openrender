@@ -753,6 +753,8 @@ void CShadingContext::traceTransmission(int numRays, CTraceLocation *rays, int p
         // Clear the transmission
         initv(rays->C, 0, 0, 0);
         rays->t = 0;
+        if (rays->suppressed) // GitHub #279: a point no camera hit needs: a miss, no ray
+            continue;
 
         // Sample
         const openrender::sampling::SubstreamKey *keyedSub = rays->keyed ? &rays->sub : nullptr;
@@ -921,6 +923,8 @@ void CShadingContext::traceReflection(int numRays, CTraceLocation *rays, int pro
         // Clear the reflection
         initv(rays->C, 0, 0, 0);
         rays->t = 0;
+        if (rays->suppressed) // GitHub #279: a point no camera hit needs: a miss, no ray
+            continue;
 
         // Sample
         const openrender::sampling::SubstreamKey *keyedSub = rays->keyed ? &rays->sub : nullptr;
