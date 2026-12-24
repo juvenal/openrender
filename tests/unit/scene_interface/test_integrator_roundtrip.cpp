@@ -40,6 +40,7 @@
 #include "ribpreview_api.h"
 #include "riInterface.h"
 #include "rib.h"
+#include "../../support/ribTextCompare.h"
 
 static int failures = 0;
 
@@ -163,7 +164,7 @@ int main() {
 
     // The writer's output is stable.
     parseIntoWriter(written, again);
-    CHECK(slurp(again) == slurp(written));
+    CHECK(ribTextWithoutCreationDate(slurp(again)) == ribTextWithoutCreationDate(slurp(written)));
 
     // 4. The preview back-end ignores the statement silently.
     {
