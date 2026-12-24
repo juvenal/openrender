@@ -95,6 +95,7 @@ DEFFUNC(FaceForward3, "faceforward", "v=vvv", FUN4EXPR_PRE, FACEFORWARD2EXPR, FU
 // has no derivative: 0, as under the JIT (op_Du_ff and friends).
 #ifndef INIT_SHADING
 #define DUDVEXPR_PRE(__derivative, __n)                                               \
+    noteExplicitDerivative();                                                         \
     FUN2EXPR_PRE                                                                      \
     float *dres = (float *)ralloc(numVertices * (__n) * sizeof(float), threadMemory); \
     if (code->uniform) {                                                              \
@@ -148,6 +149,7 @@ DEFFUNC(Dvv, "Dv", "v=v", DUDVEXPR_PRE(dvVector, 3), DUDVEXPR(3), DUDVEXPR_UPDAT
 // deriv "f=ff"
 #ifndef INIT_SHADING
 #define DERIVFEXPR_PRE                                                             \
+    noteExplicitDerivative();                                                      \
     FUN3EXPR_PRE                                                                   \
     float *duTop = (float *)ralloc(numVertices * sizeof(float) * 4, threadMemory); \
     float *duBottom = duTop + numVertices;                                         \
@@ -195,6 +197,7 @@ DEFFUNC(Derivf, "Deriv", "f=ff", DERIVFEXPR_PRE, DERIVFEXPR, DERIVFEXPR_UPDATE, 
 // deriv "v=vf"
 #ifndef INIT_SHADING
 #define DERIVVEXPR_PRE                                                             \
+    noteExplicitDerivative();                                                      \
     FUN3EXPR_PRE                                                                   \
     float *duTop = (float *)ralloc(numVertices * sizeof(float) * 8, threadMemory); \
     float *duBottom = duTop + numVertices * 3;                                     \

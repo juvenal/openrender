@@ -1,5 +1,9 @@
 # News
 
+## 1.4.15
+
+- (2026-12-24) Cell shading no longer traces from points no camera ray sees (GitHub #279). With `Option "shadingrate" "string camerahits" ["cells"]` (the default) a camera hit shaded the whole REYES grid of its cell, and a shader that traces from every point also traced from the far side of a closed surface and from back-facing points, where the rays hit the inside of the object and traced again down to `Option "trace" "maxdepth"`. The rays of `trace()`, `gather()`, `environment("raytrace")`, `transmission()` and a traced `shadow()` now start only from the corners of the quads that hold a camera hit; a later hit that needs another quad shades the grid again with the union of the quads (at most four times, then the grid is shaded whole). Every image is unchanged. The spec 026 replay scenes go from 45,677 and 1,423,756 rays to 149 and 208. A shader that takes `Du`, `Dv` or `Deriv` of a traced value, and `Integrator "direct"`, shade the grid whole. `occlusion()` and `indirectdiffuse()` still run at every point. The statistics line `Cell grids` gains a reshaded count. Test: `CellHidden_TraceBound`.
+
 ## 1.4.14
 
 - (2026-12-21) `ShadeopAbi_Jit_PerThread8` no longer fails at random (GitHub #418). It required exactly 8 per-thread shadeop data pointers, and the same count under `.rslo` and `.slo`, two independently scheduled renders; `threadInit` runs lazily on a thread's first call to the operand, so a shading thread that takes no bucket covering the sphere makes no data, and a run gave 7. Each render is now checked on its own: every `threadInit` has a distinct index below the thread count and a distinct pointer, every `exec` receives one of them, each pointer is cleaned up once, and at least 2 threads made data. `ShadeopAbi_Jit_PerThreadStarved` renders one bucket on 8 threads. A change to the tests only; no renderer behaviour changes.
