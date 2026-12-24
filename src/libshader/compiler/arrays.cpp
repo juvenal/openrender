@@ -92,7 +92,7 @@ namespace {
                     rslo->error("Nested array assignments are not supported yet\n");
                     return;
                 }
-                emit(out, "%s\t%s %s %d\n", copyOpcode(dst->type), dst->codeName(), src->codeName(), resolvedArray(dst)->numItems);
+                emit(out, "%s\t%s %s %d\n", copyOpcode(dst->type), dst->codeName(), src->codeName(), resolvedArrayLength(dst));
             }
 
             CVariable *dst;
@@ -113,11 +113,11 @@ namespace {
                     return;
                 }
                 if (!notEqual) {
-                    emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), dest->codeName(), a->codeName(), b->codeName(), resolvedArray(a)->numItems);
+                    emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), dest->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
                     return;
                 }
                 CVariable *tmp = rslo->lockRegister(dest->type);
-                emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), tmp->codeName(), a->codeName(), b->codeName(), resolvedArray(a)->numItems);
+                emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), tmp->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
                 // not "not": that opcode is a bitwise complement; the negation is the comparison with 0
                 emit(out, "%s\t%s %s 0\n", opcodeFloatEqual, dest->codeName(), tmp->codeName());
                 rslo->releaseRegister(tmp);
@@ -147,7 +147,7 @@ namespace {
                     rslo->warning("Useless %s expression\n", name.c_str());
                     return;
                 }
-                emit(out, "%s\t%s %d\n", opcodeMoveFloatFloat, dest->codeName(), resolvedArray(array)->numItems);
+                emit(out, "%s\t%s %d\n", opcodeMoveFloatFloat, dest->codeName(), resolvedArrayLength(array));
             }
 
             std::string name;
@@ -171,14 +171,14 @@ namespace {
 
 } // namespace
 
-CVariable *resolvedArray(CVariable *v) {
+int resolvedArrayLength(const CVariable *v) {
     // Only a CParameter maps (a function's formal while the function is inlined; a shader parameter never does)
-    while (auto *p = dynamic_cast<CParameter *>(v)) {
+    while (const auto *p = dynamic_cast<const CParameter *>(v)) {
         if (p->mapping == nullptr)
             break;
         v = p->mapping;
     }
-    return v;
+    return v != nullptr ? v->numItems : 0;
 }
 
 bool isWholeArray(CExpression *e) {

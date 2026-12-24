@@ -820,7 +820,7 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
     }
 
     if (checked)
-        out_printf(out, "%s\t%s %s %s %d\n", opcode, dest->codeName(), array->codeName(), op1, resolvedArray(array)->numItems);
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, dest->codeName(), array->codeName(), op1, resolvedArrayLength(array));
     else
         out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
 
@@ -1963,7 +1963,7 @@ void CArrayAssignmentExpression::getCode(FILE *out, CVariable *dest) {
         else
             opcode = opcodeChkStoreS;
 
-        out_printf(out, "%s\t%s %s %s %d\n", opcode, first->codeName(), opi, op, resolvedArray(first)->numItems);
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, first->codeName(), opi, op, resolvedArrayLength(first));
     }
     else {
         out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
@@ -2141,7 +2141,7 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
         lock(iname, iVariable);
 
         if (checked)
-            out_printf(out, "%s %s %s %s %d\n", opcode, first->codeName(), iname, cVariable->codeName(), resolvedArray(first)->numItems);
+            out_printf(out, "%s %s %s %s %d\n", opcode, first->codeName(), iname, cVariable->codeName(), resolvedArrayLength(first));
         else
             out_printf(out, "%s %s %s %s\n", opcode, first->codeName(), iname, cVariable->codeName());
 

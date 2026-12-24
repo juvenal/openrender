@@ -26,9 +26,9 @@
 // True when the expression is the bare name of an array variable (not one of its elements)
 bool isWholeArray(CExpression *e);
 
-// The variable an array stands for when its code is generated: a formal `float v[]` of a function being inlined is its actual (the formal's
-// own length is the placeholder 1); any other variable is itself
-CVariable *resolvedArray(CVariable *v);
+// The length of the array a variable stands for when its code is generated: a formal `float v[]` of a function being inlined is its actual (the
+// formal's own length is the placeholder 1); any other variable is itself. A null variable has length 0 (it is never one: the callers hold arrays)
+int resolvedArrayLength(const CVariable *v);
 
 // The name a diagnostic gives the element type of an array of that type: float, color, point, vector, normal, matrix, string
 const char *arrayElementTypeName(int type);
