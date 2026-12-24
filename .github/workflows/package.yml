@@ -1,0 +1,122 @@
+# Build openRender's packages and try each one on a clean machine. It publishes nothing: the nightly and release
+# workflows call it and take its artifacts. On a pull request that touches the packaging it runs as a report.
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      prerelease:
+        description: Version marker, such as nightly.20261219. Empty keeps the one in CMakeLists.txt.
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - .github/actions/vcpkg/**
+      - scripts/ci/package.sh
+      - scripts/ci/smoke-test.sh
+      - scripts/ci/install-deps.sh
+      - scripts/ci/setup-vcpkg.sh
+      - CMake/CPackConfig.cmake
+      - CMake/vcpkg-triplets/**
+      - vcpkg.json
+
+permissions:
+  contents: read
+
+env:
+  PRERELEASE: ${{ inputs.prerelease }}
+
+jobs:
+  build-linux:
+    name: build linux ${{ matrix.kind }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, tar]
+        arch: [x86_64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the build tools
+        run: |
+          bash scripts/ci/install-deps.sh
+          sudo apt-get install -y --no-install-recommends patchelf
+      - name: Set up the vcpkg libraries
+        if: matrix.kind == 'tar'
+        uses: ./.github/actions/vcpkg
+      - name: Build the packages
+        env:
+          KIND: ${{ matrix.kind }}
+        run: bash scripts/ci/package.sh "${KIND}"
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-linux-${{ matrix.kind }}-${{ matrix.arch }}
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    name: build macos (arm64)
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the build tools
+        run: bash scripts/ci/install-deps.sh
+      - name: Set up the vcpkg libraries
+        uses: ./.github/actions/vcpkg
+      - name: Build the packages
+        run: bash scripts/ci/package.sh macos
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-macos-arm64
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  try-linux:
+    name: try linux ${{ matrix.kind }} (${{ matrix.arch }})
+    needs: build-linux
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # A bare image: the runner itself has many libraries installed, which would hide a missing dependency.
+    container: ubuntu:24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, tar]
+        arch: [x86_64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-linux-${{ matrix.kind }}-${{ matrix.arch }}
+          path: packages
+      - name: Install and render
+        env:
+          KIND: ${{ matrix.kind }}
+        run: bash scripts/ci/smoke-test.sh "${KIND}"
+
+  try-macos:
+    name: try macos (arm64)
+    needs: build-macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-macos-arm64
+          path: packages
+      - name: Install and render
+        run: bash scripts/ci/smoke-test.sh pkg

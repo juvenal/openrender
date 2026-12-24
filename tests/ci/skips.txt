@@ -1,0 +1,10 @@
+# Tests CI does not run. Every line needs an open issue; remove the line when the issue is fixed.
+# test | linux, macos or all | issue | reason
+# On a release line (release/X.Y), a test that fails because of a bug master fixed after X.Y names the issue that fixed it, closed or not; the release notes list it as a known issue (maintainer's rule, 2026-12-23).
+TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
+ShadingParity_JitPLEngaged_envshadow_filter_slo | macos | #225 | orender exits 10 now and then
+ShadingParity_JitPLEngaged_envshadow_width_slo | macos | #225 | orender exits 10 now and then
+Visual_sphere-texture3d-bake3d-reyes | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.2
+Registry_IntegratorImageIdentity | all | #163 | the photon map differs from run to run; fixed on master by spec 040
+ShadeopAbi_Jit_PerThread8 | macos | #418 | the test expects every one of 8 threads to shade the .slo, and one sometimes gets no bucket; master fixed the test after 1.2
+DeterminismSweep_sphere-texture3d-bake3d-reyes-slo | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.2

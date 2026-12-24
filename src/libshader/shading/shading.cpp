@@ -1529,6 +1529,12 @@ void CShadingContext::shade(const ShaderGlobals &g, IPointSource &src) {
         complete(numVertices, varying, usedParameters, currentAttributes, svc);
     }
 
+    // L, Cl and Ol are defined only inside illuminance (RISpec 3.2, table 12.1): outside it they read as zero, not as what the last point's
+    // lights left in the buffers (GitHub #236). Illuminance writes them for every point it runs a light for.
+    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_OL], 0, sizeof(float) * 3 * numVertices);
+
     // Save the memory here
     memBegin(threadMemory);
 
@@ -2006,6 +2012,15 @@ int CShadingContext::rendererInfo(void *dest, const char *name, CVariable **, in
     return queryServiceAttribute(openrender::shading::AttributeScope::RendererInfo, dest, name, expected);
 }
 
+// L and Cl of the shading state before a light runs (GitHub #236). A light's L is defined only inside illuminate/solar and its Cl
+// defaults to black (RISpec 3.2, section 12.2 and table 12.2), but the buffers hold whatever the last light or point left in them: a
+// light that reads L before its illuminate block (shadow("raytrace") does) or never sets Cl would see that. The light writes both
+// before anything of its own reads them, so a run that does is unchanged.
+static inline void clearLightGlobals(float *const *varying, int numVertices) {
+    memset(varying[VARIABLE_L], 0, sizeof(float) * 3 * numVertices);
+    memset(varying[VARIABLE_CL], 0, sizeof(float) * 3 * numVertices);
+}
+
 ///////////////////////////////////////////////////////////////////////
 // CShadingContext::iterateLights — converged light-iteration entry point.
 // Reached by the JIT batch call*/prepare*/setupIlluminance/jitIlluminanceBegin
@@ -2078,6 +2093,7 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
                 }
 
                 if (validLight && (light->flags & SHADERFLAGS_NONAMBIENT)) {
+                    clearLightGlobals(varying, numVertices);
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, numVertices);
@@ -2124,6 +2140,7 @@ void CShadingContext::callAmbient(float *result) {
             for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
                 CProgrammableShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
+                    clearLightGlobals(varying, n);
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, n);
@@ -2351,6 +2368,7 @@ void CShadingContext::prepareAmbient() {
             for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
                 CProgrammableShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
+                    clearLightGlobals(ss->varying, ss->numVertices);
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, ss->varying, ss->numVertices);
@@ -3291,6 +3309,23 @@ void CShadingContext::jitTexture(float *dst, int sd, const char *name, bool colo
     }
 }
 
+bool CShadingContext::shadowLightState() {
+    const CShadingState *ss = currentShadingState;
+    if (ss != nullptr) {
+        if (ss->currentLight != nullptr)
+            return true; // inside a surface's illuminance loop: L is the loop's light
+        // Every instance on this line is a CProgrammableShaderInstance (the only CShaderInstance subclass)
+        const CShaderInstance *running = ss->currentShaderInstance;
+        const CShader *description = running != nullptr ? static_cast<const CProgrammableShaderInstance *>(running)->parent : nullptr;
+        if (description != nullptr && description->type == SL_LIGHTSOURCE)
+            return true; // inside a light: the photon hider runs lights outside iterateLights, so the shader's type is the test
+    }
+    static std::atomic<bool> s_warned{false};
+    if (!s_warned.exchange(true))
+        warning(CODE_BADTOKEN, "shadow(\"raytrace\") outside a light shader and outside illuminance has no light direction: it returns 0 (not shadowed)\n");
+    return false;
+}
+
 void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool color, bool shadow, const float *D, int sD, int n, const int *tags,
                                      const TJitParamList &pl, uint32_t callSite) {
     if (!name)
@@ -3335,6 +3370,19 @@ void CShadingContext::jitEnvironment(float *dst, int sd, const char *name, bool 
     }
     else {
         memset(dDdu, 0, numVertices * 6 * sizeof(float));
+    }
+
+    // A traced shadow() with no light to trace toward answers 0 and builds no ray, reads no L (GitHub #236)
+    if (traced && shadow && !shadowLightState()) {
+        for (int v = 0; v < numRealVertices; ++v) {
+            if (tags && tags[v])
+                continue;
+            float *res = JIT_IDX(dst, sd, v);
+            res[0] = 0.0f;
+            if (color)
+                res[1] = res[2] = 0.0f;
+        }
+        return;
     }
 
     CTraceLocation *raysBase = nullptr;

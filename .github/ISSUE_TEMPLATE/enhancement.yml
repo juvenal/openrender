@@ -1,0 +1,16 @@
+name: Enhancement
+description: A new feature or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: And what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you suggest
+      description: If the RenderMan Interface Specification or another renderer defines it, say where.
