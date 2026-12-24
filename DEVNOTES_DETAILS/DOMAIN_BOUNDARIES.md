@@ -881,7 +881,7 @@ request. Run `ctest -L architecture` locally before review.
   through `motion::cameraRotationAt`, the one function the raytrace side uses; the inlined `slerpq` + `qtoR` pairs and their `identQ` constants are gone from `reyes.cpp`,
   `stochastic.cpp` and `stochasticQuad.h` (`Motion_CameraSlerpEquivalence`, `Motion_Replay_*` and `Motion_FrameParamsEqualCore` pass; no image changed).
 - **Resolved** by spec 031 (`specs/031-geometry-hider-agnostic/`), 2026-11-12, lens half:
-  - One lens: `LensModel::circleOfConfusion(z)` (`state/camera.h`), signed, `imagePlane * aperture * (1/f - 1/z)`, 0 for a pinhole and for orthographic (depth of field stays off there).
+  - One lens: `LensModel::circleOfConfusion(z)` (`state/camera.h`), signed, `imagePlane * aperture * (1/f - 1/z)`, 0 for a pinhole; an orthographic projection has its own form, `aperture * (z/f - 1)` (GitHub #155 turned its depth of field on; it was off, P-Q10).
     Reyes writes it into `vertices[9]` and scatters per axis by `lens * dSampled * c`; Geometry's dicing heuristic (`minCocPixels`) reads its magnitude; every Reyes bound takes the magnitude
     (`reyesLensBounds.h`, `Hiders_ReyesBucketBoundCoversCoC`). The raytracer's `generateRay` is unchanged and pinned to the same function by `Camera_LensRayMatchesCoC`;
     `Camera_LensCircleOfConfusion` checks the function against the thin-lens expression.
@@ -963,7 +963,7 @@ request. Run `ctest -L architecture` locally before review.
 - **Direction**: a `ShadingSystem` facade with `IShaderBackend` implementations (RSL interpreter, RSL JIT, later OSL). Loading, caching and format selection move
   into Shading; the core passes only a preference.
 - **Resolved** by spec 033 (`specs/033-shading-system-backends/`), 2026-11-17: `ShadingSystem` (`libshader/shading/shadingSystem.{h,cpp}`) owns the cache (keyed by the
-  description's own name, GitHub #167 recorded as a known limitation), the format precedence and the whole bind; the backends are `rsloBackend()` and `sloBackend()`
+  description's own name and format; GitHub #167, a known limitation then, is fixed), the format precedence and the whole bind; the backends are `rsloBackend()` and `sloBackend()`
   behind `IShaderBackend` (`shaderBackend.h`), `CShader` is a backend-neutral description with an owned payload, and the core is a `ShadingSystem` client
   (`CShaderSearchPathResolver`, the bind host `CRendererContext::registerLight`/`takeInstanceKey`, `ShaderGroupBuilder`). `src/ri/render/init.cpp` is gone,
   `OPENRENDER_HAVE_LLVM` does not appear under `src/ri`, and `Shading_CoreNoBackendNames` (with its fixture run) scans `src/ri`, `src/display`, `src/shadeop`,

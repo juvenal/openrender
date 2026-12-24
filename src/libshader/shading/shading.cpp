@@ -742,6 +742,9 @@ void CShadingContext::shadeVolumeSegments(CShaderInstance *volume, const CSegmen
         ss->ambientLightsExecuted = FALSE;
         ss->lightCategory = 0;
         ss->lightSideN = nullptr;
+        ss->traceSuppressed = nullptr;
+        ss->numTraceSuppressed = 0;
+        ss->maskSensitive = FALSE;
         for (int a = 0; a < NUM_ACCESSORS; a++)
             ss->locals[a] = NULL;
 
@@ -1085,6 +1088,12 @@ void CShadingContext::bindDraws(int vertex, uint32_t *counts, unsigned callSite,
 }
 
 void CShadingContext::bindLocationDraws(CTraceLocation *location, int vertex, uint32_t *counts, unsigned callSite) {
+    // GitHub #279: every call that makes a ray location comes through here with the point's index; a suppressed point's rays are not traced (traceReflection, traceTransmission)
+    location->suppressed = false;
+    if (currentShadingState->traceSuppressed != nullptr && vertex >= 0 && vertex < currentShadingState->numRealVertices && currentShadingState->traceSuppressed[vertex]) {
+        location->suppressed = true;
+        ++currentShadingState->numTraceSuppressed;
+    }
     location->keyed = counts != nullptr;
     if (location->keyed) {
         location->sub = drawSubstream(vertex, counts, callSite, (uint32_t)location->numSamples, &location->key, &location->occurrence);
@@ -1930,6 +1939,9 @@ CShadingState *CShadingContext::newState() {
         newState->lightSideNStore = new float[mgs * 9]; // numVertices can be 3 * mgs (the derivative-offset tail), like Ns
         bytes += mgs * 9 * sizeof(float);
         newState->lightSideN = nullptr;
+        newState->traceSuppressed = nullptr;
+        newState->numTraceSuppressed = 0;
+        newState->maskSensitive = FALSE;
         newState->shutterFractionStore = new float[mgs * 3]; // like Ns: numVertices can be 3 * mgs
         bytes += mgs * 3 * sizeof(float);
         newState->shutterFraction = nullptr;
@@ -2463,8 +2475,8 @@ CShadingContext::ClassicLightRun CShadingContext::serviceRunClassicLight(CShader
 
 // The bound classic light's direct sample (spec 041, contracts/classic-adapter.md "serviceSampleBoundLight"): what ONE iteration of iterateBoundAreaLight's loop does, with the caller's
 // draws. The emitter points are drawn through the context's IAreaLightSampler at the batch's shutter fractions; the light shader runs once, 0-D, over a composite table of the receiver's
-// globals with the nine light-surface globals replaced; the moving defaults are refreshed at the batch's fractions (FR-019: iterateBoundAreaLight reads them at shutter open, #294, and is
-// not touched). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, the SUM over the entries the light pushed that keep the point (a light with several
+// globals with the nine light-surface globals replaced; the moving defaults are refreshed at the batch's fractions (FR-019; iterateBoundAreaLight refreshes them the same way since #294, and is
+// not touched here). It applies no V / (n pdfA) and traces nothing: the Cl it returns is the shader's own, the SUM over the entries the light pushed that keep the point (a light with several
 // illuminate constructs gives all of them, as iterateBoundAreaLight does), whose emitter cosine and 1 / r^2 are inside it (FR-020). The state is the state
 // before (restoreLightRun), and what the run took from the thread arena is given back.
 CShadingContext::BoundLightSample CShadingContext::serviceSampleBoundLight(CShaderInstance *light, const openrender::shading::AreaLightInfo &info, const OrLightRefBatch &ref, const float *u1,
@@ -3014,6 +3026,7 @@ void CShadingContext::iterateBoundAreaLight(CShaderInstance *light, const openre
         ss->shadingDim = SHADING_0D;
         ss->currentLightInstance = light;
         ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, composite, numVertices);
+        light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], numVertices, ss->shutterFraction); // GitHub #294: each receiver point's own fraction
         light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
         ss->varying = savedVarying;
         ss->shadingDim = savedDim;
@@ -3114,6 +3127,7 @@ void CShadingContext::callAmbient(float *result) {
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, varying, n);
+                    light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], n, ss->shutterFraction); // GitHub #294
                     light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
                     memEnd(shaderStateMemory);
                     // execute()'s execEnd already accumulates Cl into
@@ -3394,6 +3408,7 @@ void CShadingContext::prepareAmbient() {
                     memBegin(shaderStateMemory);
                     ss->currentLightInstance = light;
                     ss->locals[ACCESSOR_LIGHTSOURCE] = light->prepare(shaderStateMemory, ss->varying, ss->numVertices);
+                    light->refreshMovingDefaults(ss->locals[ACCESSOR_LIGHTSOURCE], ss->numVertices, ss->shutterFraction); // GitHub #294
                     light->illuminate(this, ss->locals[ACCESSOR_LIGHTSOURCE]);
                     memEnd(shaderStateMemory);
                     // execute()'s execEnd already accumulates Cl into
@@ -4160,18 +4175,22 @@ void CShadingContext::findCoordinateSystem(const char *name, const float *&from,
 #define JIT_IDX(base, str, i) ((base) + (str) * (i))
 
 void CShadingContext::jitDuFloat(float *dst, const float *src, int /*n*/) {
+    noteExplicitDerivative();
     duFloat(dst, src);
 }
 
 void CShadingContext::jitDvFloat(float *dst, const float *src, int /*n*/) {
+    noteExplicitDerivative();
     dvFloat(dst, src);
 }
 
 void CShadingContext::jitDuVector(float *dst, const float *src, int /*n*/) {
+    noteExplicitDerivative();
     duVector(dst, src);
 }
 
 void CShadingContext::jitDvVector(float *dst, const float *src, int /*n*/) {
+    noteExplicitDerivative();
     dvVector(dst, src);
 }
 
@@ -5437,6 +5456,7 @@ void CShadingContext::jitTextureInfo(float *dst, int sd, const char *const *name
 // rationale.
 void CShadingContext::jitDerivF(float *dst, int sd, const float *num, int sNum,
                                 const float *denom, int sDenom, int n, const int *tags) {
+    noteExplicitDerivative();
     if (n <= 0)
         return;
 
@@ -5476,6 +5496,7 @@ void CShadingContext::jitDerivF(float *dst, int sd, const float *num, int sNum,
 
 void CShadingContext::jitDerivV(float *dst, int sd, const float *num, int sNum,
                                 const float *denom, int sDenom, int n, const int *tags) {
+    noteExplicitDerivative();
     if (n <= 0)
         return;
 
@@ -5950,9 +5971,16 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
     int numPattern = 0;
     const CAttributes *cAttributes = currentShadingState->currentAttributes;
     const int sampleMotion = cAttributes->flags & ATTRIBUTES_FLAGS_SAMPLEMOTION;
+    // GitHub #279: a point whose rays are suppressed (a cell's vertex that no camera hit needs) takes the miss path with no ray traced, as the lighting gate does
+    const unsigned char *suppressed = lastGather->patternOnly ? nullptr : currentShadingState->traceSuppressed;
+    int numSuppressed = 0;
     for (int i = 0; i < numRealVertices; ++i) {
         if (tags[i]) {
             ++tags[i];
+        }
+        else if (suppressed != nullptr && suppressed[i]) {
+            ++tags[i];
+            ++numSuppressed;
         }
         else {
             vector tmp0, tmp1;
@@ -6017,7 +6045,10 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
         return numActive == 0;
     }
 
-    bool shouldJump = false;
+    numActive -= numSuppressed;
+    numPassive += numSuppressed;
+    currentShadingState->numTraceSuppressed += numSuppressed;
+    bool shouldJump = numSuppressed > 0 && numActive == 0;
     if ((numIntRays + numExtRays) > 0) {
         // No volume shader for rays built inside a volume step (FR-009: they have no spawning surface)
         const bool attachVolume = !currentShadingState->volumeSegment;

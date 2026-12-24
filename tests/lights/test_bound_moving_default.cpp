@@ -3,16 +3,11 @@
  * of its own moving "shader" space (lt_bound_moving: Cl = x + 10, whatever the emitter point; tests/lights/scenes/lt-bound-moving.rib, the camera moves 2 units over the shutter, so
  * the space's origin is at x = -2 t in camera space at the shutter fraction t).
  *
- *   iterateBoundAreaLight (the public iterateLights over the batch) reads such a default at SHUTTER OPEN, #294: every entry's Cl, un-scaled by its V / (n pdfA), is 10, whatever the
- *   point's own fraction; the service reads it at the point's own fraction, FR-019. The test pins three things:
- *     agreement at fraction 0   with every shutter fraction of the reference batch replaced by 0, the service's Cl is 10: the reference's value, point for point;
- *     the difference at t > 0   with the batch's own fractions, the service's Cl at each point is 10 - 2 t (the closed form), so it differs from the reference's 10 by the motion of the
- *                               space at t: -2 t. Points with t above 0.25 and above 0.75 exist (counted and printed);
- *     the sign of #294          the reference's value does NOT depend on t.
- * THIS TEST'S EXPECTATION CHANGES WHEN #294 IS FIXED: iterateBoundAreaLight will then read the default at the point's fraction, the difference above disappears, and the second and third
- * checks flip to agreement. Do not "fix" the test before the bug is fixed; when it is, rewrite them (the closed form 10 - 2 t then holds for both).
- *
- * Red on the Phase 8 tree: the service has no bound-light sample.
+ *   iterateBoundAreaLight (the public iterateLights over the batch, the bound-light branch at its end) and the service both read such a default at the point's own fraction
+ *   (#294 was iterateBoundAreaLight reading it at shutter open: every entry's Cl, un-scaled by its V / (n pdfA), was 10). The test pins three things:
+ *     agreement at fraction 0   with every shutter fraction of the reference batch replaced by 0, the service's Cl is 10, the closed form at t = 0;
+ *     the closed form at t > 0  with the batch's own fractions, the service's Cl at each point is 10 - 2 t. Points with t above 0.25 and above 0.75 exist (counted and printed);
+ *     the reference follows it   the reference's value, un-scaled, is 10 - 2 t as well, so the service and iterateBoundAreaLight agree at every point's own fraction.
  */
 #include <cmath>
 #include <cstdio>
@@ -26,7 +21,7 @@ using namespace lighttest::bound;
 int main(int argc, char **argv) {
     const std::string format = argc > 1 ? argv[1] : "rslo";
     std::mutex lock;
-    long points = 0, late = 0, veryLate = 0, atZeroBad = 0, closedBad = 0, refDependsOnT = 0, missing = 0, refMissing = 0;
+    long points = 0, late = 0, veryLate = 0, atZeroBad = 0, closedBad = 0, refBad = 0, missing = 0, refMissing = 0;
     CHarnessConsumer consumer([&](CShadingContext &ctx, const ClosureBatch &batch, CRecorder &) {
         CShaderInstance *light = findBoundLight(ctx, "lt_bound_moving");
         if (light == nullptr || ctx.lightService() == nullptr)
@@ -63,12 +58,12 @@ int main(int argc, char **argv) {
                 continue;
             }
             const double refCl = (double)entries[0]->savedState[1][3 * i] * (double)entries.size() / totalArea; // un-scale the entry
-            if (std::fabs(cl0 - refCl) > 1e-3)
+            if (std::fabs(cl0 - 10.0) > 1e-3) // the closed form at fraction 0; the reference's value is 10 - 2 t, checked below
                 ++atZeroBad;
             if (std::fabs(clT - (10.0 - 2.0 * t)) > 1e-3)
                 ++closedBad;
-            if (std::fabs(refCl - 10.0) > 1e-3) // #294: the reference does not follow the space
-                ++refDependsOnT;
+            if (std::fabs(refCl - (10.0 - 2.0 * t)) > 1e-3) // #294: the reference follows the space too
+                ++refBad;
         }
     });
     SessionOptions o;
@@ -83,9 +78,9 @@ int main(int argc, char **argv) {
     LT_CHECK(!o.rib.empty());
     const SessionResult r = runSession(o);
     LT_CHECK_INT(r.errors, 0);
-    std::printf("  %s: %ld points (%ld with t > 0.25, %ld with t > 0.75); at fraction 0 the service differs from iterateBoundAreaLight at %ld; at t it is off 10 - 2 t at %ld; the reference is not 10 at %ld; "
+    std::printf("  %s: %ld points (%ld with t > 0.25, %ld with t > 0.75); at fraction 0 the service is off 10 at %ld; at t it is off 10 - 2 t at %ld; the reference is off 10 - 2 t at %ld; "
                 "%ld without a service sample, %ld without a reference entry\n",
-                format.c_str(), points, late, veryLate, atZeroBad, closedBad, refDependsOnT, missing, refMissing);
+                format.c_str(), points, late, veryLate, atZeroBad, closedBad, refBad, missing, refMissing);
     LT_CHECK(points > 0);
     LT_CHECK(late > 0);
     LT_CHECK(veryLate > 0);
@@ -93,6 +88,6 @@ int main(int argc, char **argv) {
     LT_CHECK_INT(refMissing, 0);
     LT_CHECK_INT(atZeroBad, 0);
     LT_CHECK_INT(closedBad, 0);
-    LT_CHECK_INT(refDependsOnT, 0);
+    LT_CHECK_INT(refBad, 0);
     return LT_RESULT(("LightBound_MovingDefault294-" + format).c_str());
 }

@@ -98,6 +98,7 @@ class CStats {
 
         // Camera-hit cell shading (spec 054): grids shaded for camera hits, hits that fell back to per-hit shading, surfaces whose layout was captured
         atomic_int32 numCellGridsShaded;
+        atomic_int32 numCellGridsReshaded; // GitHub #279: a cell shaded again for more of its quads
         atomic_int32 numCellFallbackHits;
         atomic_int32 numCellLayouts;
 

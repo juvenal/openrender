@@ -27,8 +27,30 @@ namespace {
     }
 } // namespace
 
+bool irResultIsRead(const IRInstr &instr) {
+    // proto is "o=" and then one character per argument, the first argument's included; a lower-case character is
+    // an input. An upper-case first argument is written as well (setcomp's vector), and that write is the
+    // instruction's own definition of its result, which every pass already sees.
+    return instr.hasResult() && instr.proto.size() > 2 && instr.proto[0] == 'o' && instr.proto[1] == '=' &&
+           instr.proto[2] >= 'a' && instr.proto[2] <= 'z';
+}
+
 std::vector<std::string> irOperandOutputs(const IRInstr &instr) {
     std::vector<std::string> out;
+
+    // A builtin with no return value ("o=" prototype) keeps its first argument in the result slot, so operands[i]
+    // is the prototype's argument i + 1, and an upper-case character marks a variable the call fills. Only
+    // fresnel() has such outputs among the operands today (Kr and Kt, and R and T in the 7-argument form): the
+    // compiler wrote them as an ordinary call argument and the passes believed they were unchanged (GitHub #403).
+    // Upper case means an output only here: in a prototype with a return value it also marks a uniform string.
+    if (instr.hasResult() && instr.proto.size() > 2 && instr.proto[0] == 'o' && instr.proto[1] == '=') {
+        for (size_t i = 0; i < instr.operands.size() && 3 + i < instr.proto.size(); ++i) {
+            const char c = instr.proto[3 + i];
+            if (c >= 'A' && c <= 'Z')
+                out.push_back(instr.operands[i].token);
+        }
+        return out;
+    }
 
     // The first value of the (name, value) list: operands =
     //   gatherHeader:              [category, P, N, sampleCone, samples, name0, value0, ...]
@@ -49,9 +71,14 @@ std::vector<std::string> irOperandOutputs(const IRInstr &instr) {
         return out;
     }
 
+    // texture3d(name, P, N, "channel", value, ...): the value of a pair that names a channel is written the same
+    // way (GitHub #403: a constant given to it before the call was reused after it). The pairs that are
+    // parameters ("interpolate", ...) are only read; listing them is conservative.
     size_t first;
     if (instr.opcode == "gatherHeader")
         first = 6;
+    else if (instr.opcode == "texture3d")
+        first = 4;
     else if (instr.opcode == "occlusion" || instr.opcode == "indirectdiffuse")
         first = 4;
     else

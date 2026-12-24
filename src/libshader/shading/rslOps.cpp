@@ -1652,6 +1652,131 @@ void op_for_break(const int *execCount, int *tags, int n, int *numActive, int *n
     }
 }
 
+// GitHub #437: the loops that hold a `continue` (see rslOps.h). The tag a continued lane gets is the interpreter's (CONTINUE1EXPR_PRE).
+void op_for_begin_b(const int *tags, int n, int *base) {
+    for (int i = 0; i < n; ++i)
+        base[i] = tags[i] > 0 ? tags[i] : -1;
+}
+
+void op_for_check_b(const float *cond, int sc, int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base) {
+    ++(*execCount);
+    const int ec = *execCount;
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] > 0) {
+            tags[i]++;
+        }
+        else if (!(int)(IDX(cond, sc, i)[0])) {
+            tags[i] = ec;
+            base[i] = 0;
+            --(*numActive);
+            ++(*numPassive);
+        }
+    }
+}
+
+int op_for_break_b(const int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base) {
+    const int ec = *execCount;
+    // GitHub #438: a lane that breaks gets the tag of a lane that continued (the enclosing endifs cannot clear it), and the record says it left
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0) {
+            tags[i] = 1 << 24;
+            base[i] = 0;
+            ++(*numPassive);
+            --(*numActive);
+        }
+    }
+    bool continued = false;
+    for (int i = 0; i < n; ++i) {
+        if (base[i] < 0) {
+            if (tags[i] < (1 << 23))
+                return 0; // a lane waits at an enclosing `if` to run the rest of the body
+            continued = true;
+        }
+    }
+    if (continued)
+        return 1; // a lane took a continue: go to the latch, the loop runs on for it
+    // no lane runs on: leave the loop, every tag as a failed condition leaves it (the code goes to op_forend)
+    for (int i = 0; i < n; ++i)
+        tags[i] = base[i] + ec;
+    *numActive = 0;
+    *numPassive = n;
+    return 2;
+}
+
+int op_for_continue(int *tags, int n, int *numActive, int *numPassive, const int *base) {
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0) {
+            tags[i] = 1 << 24;
+            --(*numActive);
+            ++(*numPassive);
+        }
+    }
+    // 1 when every lane that runs in the loop has taken a continue: the code up to the latch is dead for every lane
+    for (int i = 0; i < n; ++i)
+        if (base[i] < 0 && tags[i] < (1 << 23))
+            return 0;
+    return 1;
+}
+
+void op_for_latch(const int *execCount, int *tags, int n, int *numActive, int *numPassive, const int *base) {
+    const int ec = *execCount;
+    *numActive = 0;
+    *numPassive = 0;
+    for (int i = 0; i < n; ++i) {
+        if (base[i] < 0) {
+            tags[i] = 0;
+            ++(*numActive);
+        }
+        else {
+            tags[i] = base[i] + ec;
+            ++(*numPassive);
+        }
+    }
+}
+
+// GitHub #433: `break N` and `continue N`, N > 1 (see rslOps.h). bases[k] and ecs[k] are the record and the execution count of the loop k + 1 levels out
+// of the innermost (k = 0), for k < levels. The lanes that run (tag 0) get the tag of a lane that continued; the loops they leave get the record that says
+// so: BIG * (levels - m) for the loops m < levels (the lane stays out of them until the loop `levels` is reached: the tag the lane has when the loop m ends,
+// that outer loop's own hook and end bring it back) and 0 for loop `levels` when it is a break.
+int op_for_levels(int isContinue, int levels, int *const *bases, const int *const *ecs, int *tags, int n, int *numActive, int *numPassive) {
+    const int big = 1 << 24;
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0) {
+            tags[i] = big;
+            --(*numActive);
+            ++(*numPassive);
+            for (int m = 1; m < levels; ++m)
+                bases[m - 1][i] = big * (levels - m);
+            if (!isContinue)
+                bases[levels - 1][i] = 0;
+        }
+    }
+    // The outermost loop that can be left at once: every lane that runs in loop m has gone out of it for good (a lane that is waiting at an
+    // enclosing `if`, or that goes on in loop m after an inner loop, keeps the code running)
+    for (int m = levels; m >= 1; --m) {
+        const int *base = bases[m - 1];
+        bool waits = false, continued = false;
+        for (int i = 0; i < n && !waits; ++i) {
+            if (base[i] < 0) {
+                if ((m == 1 ? tags[i] : bases[m - 2][i]) < (1 << 23))
+                    waits = true;
+                else
+                    continued = true;
+            }
+        }
+        if (waits)
+            continue;
+        if (continued)
+            return 2 * m - 1; // loop m goes on at its continue label
+        for (int i = 0; i < n; ++i)
+            tags[i] = base[i] + *ecs[m - 1];
+        *numActive = 0;
+        *numPassive = n;
+        return 2 * m; // no lane runs on in loop m: its end, every tag as a failed condition leaves it
+    }
+    return 0;
+}
+
 // =========================================================================
 // illuminance loop (surface shader construct, JIT .slo path)
 // =========================================================================

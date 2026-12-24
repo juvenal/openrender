@@ -926,10 +926,6 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
             }
     }
 
-    // FIXME: Filter non-composited samples
-    if (numExtraNonCompChannels > 0) {
-    }
-
     // Filter the samples
     if (CRenderer::pixelFilterMode == CRenderer::FILTER_MODE_PRECOMPUTED) {
         for (int y = 0; y < yres; y++) {

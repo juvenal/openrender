@@ -124,6 +124,9 @@ class CConditional {
         int forContinue;           // The continue IP of the conditional
         int forEnd;                // The end IP of the conditional
         int forExecCount;          // The execution count of the conditional
+        const void *forHook;       // GitHub #437: the code address the interpreter normalises this loop's lanes at (the continue label), NULL when the loop has no continue
+        int *forBase;              // GitHub #437: per lane, the tag the lane keeps through the loop (the tag it had at loop entry, 0 once it left the loop by break or a failed
+                                   // condition) or -1 for a lane that is running; NULL when the loop has no continue. forBase[i] + forExecCount is the lane's tag at the continue label
         CConditional *next, *prev; // The next in the free list and the prev in the conditional stack
 };
 
@@ -255,6 +258,11 @@ class CShadingState {
         int numActive, numPassive;      // The number of vertices that are active and passive respectively
         CShaderInstance *postShader;    // The volume shader of the segments this ray level's rays travel (copied by enterRayLevel); read by no shading code
         int volumeSegment;              // TRUE while the state runs a segment step (shadeVolumeSegments): the three trace builtins attach no volume shader to rays built in it
+        const unsigned char *traceSuppressed; // GitHub #279: per vertex of a grid, 1 = a ray this vertex's shader would spawn is not traced (a cell the raytrace hider shades for the
+                                        // quads its camera hits lie in: trace(), gather(), the environment, shadow(), transmission() and visibility() answer a miss); null: none is suppressed.
+                                        // Set by the hider around its grid shading and cleared after it, so a nested state never reads another state's mask
+        int maskSensitive;              // TRUE once a derivative ran in this state after one of its rays was suppressed: its values then depend on which vertices were traced
+        int numTraceSuppressed;         // The vertices of this state whose rays were suppressed so far (the hider reads it after the shading: 0 means the grid's values hold for every vertex)
         const float *lightSideN;        // During iterateLights' light loop: a snapshot of the surface's N, one vector per vertex (lightSideNStore); null otherwise
         float *lightSideNStore;         // The buffer lightSideN points into, allocated with the state like Ns (mgs * 9 floats)
         const float *shutterFraction;   // The 0..1 shutter fraction of each vertex (GitHub #278): varying[VARIABLE_TIME] itself, or the copy complete() took before it
@@ -1477,6 +1485,7 @@ class CShadingContext final {
                 float maxDist;        // The maximum intersection distance
                 // Spec 039: the sampler sub-stream of this call (valid when `keyed`)
                 openrender::sampling::SubstreamKey sub;
+                bool suppressed;      // GitHub #279: bindLocationDraws found the point's rays suppressed (CShadingState::traceSuppressed): the trace functions answer a miss
                 bool keyed;
                 openrender::sampling::SampleKey key; // The shading point's key, parent of the rays it spawns
                 uint32_t occurrence;
@@ -1485,6 +1494,14 @@ class CShadingContext final {
 
         // Give a ray location the sub-stream of its call
         void bindLocationDraws(CTraceLocation *location, int vertex, uint32_t *counts, unsigned callSite);
+
+        // GitHub #279: the Du, Dv and Deriv a shader writes (the interpreter's opcodes and the JIT's calls) read the neighbours of a vertex. Once a ray of this state was suppressed,
+        // a neighbour's traced value may be missing, so the values depend on which vertices were traced: the state is marked and the hider shades that grid whole. (The
+        // derivatives the builtins take of their own operands, for a ray's footprint, and calculatenormal and area are not counted: their operands are geometry, not traced values.)
+        void noteExplicitDerivative() {
+            if (currentShadingState->traceSuppressed != nullptr && currentShadingState->numTraceSuppressed > 0)
+                currentShadingState->maskSensitive = TRUE;
+        }
 
         void traceTransmission(int numRays, CTraceLocation *rays, int probeOnly);
         void traceReflection(int numRays, CTraceLocation *rays, int probeOnly);

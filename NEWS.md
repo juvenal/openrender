@@ -1,6 +1,66 @@
 # News
 
-## Unreleased
+## 1.4.15
+
+- (2026-12-24) Cell shading no longer traces from points no camera ray sees (GitHub #279). With `Option "shadingrate" "string camerahits" ["cells"]` (the default) a camera hit shaded the whole REYES grid of its cell, and a shader that traces from every point also traced from the far side of a closed surface and from back-facing points, where the rays hit the inside of the object and traced again down to `Option "trace" "maxdepth"`. The rays of `trace()`, `gather()`, `environment("raytrace")`, `transmission()` and a traced `shadow()` now start only from the corners of the quads that hold a camera hit; a later hit that needs another quad shades the grid again with the union of the quads (at most four times, then the grid is shaded whole). Every image is unchanged. The spec 026 replay scenes go from 45,677 and 1,423,756 rays to 149 and 208. A shader that takes `Du`, `Dv` or `Deriv` of a traced value, and `Integrator "direct"`, shade the grid whole. `occlusion()` and `indirectdiffuse()` still run at every point. The statistics line `Cell grids` gains a reshaded count. Test: `CellHidden_TraceBound`.
+
+## 1.4.14
+
+- (2026-12-21) `ShadeopAbi_Jit_PerThread8` no longer fails at random (GitHub #418). It required exactly 8 per-thread shadeop data pointers, and the same count under `.rslo` and `.slo`, two independently scheduled renders; `threadInit` runs lazily on a thread's first call to the operand, so a shading thread that takes no bucket covering the sphere makes no data, and a run gave 7. Each render is now checked on its own: every `threadInit` has a distinct index below the thread count and a distinct pointer, every `exec` receives one of them, each pointer is cleaned up once, and at least 2 threads made data. `ShadeopAbi_Jit_PerThreadStarved` renders one bucket on 8 threads. A change to the tests only; no renderer behaviour changes.
+
+## 1.4.13
+
+- (2026-12-23) `sloinfo --rslo` on a file that is not a readable `.rslo` now fails (GitHub #442): it printed the reader's parse error (`syntax error`, and a stray `{` that flex's default rule echoed) on stdout, reported the file as a shader named after it, with no parameters, and exited 0. The inspection reader behind `rsloGet()` (`libRSLInfo`, `src/libshader/runtime/rslo.{l,y}`) now returns no shader when the parse fails, so `sloinfo` prints `Failed to find shader` on stderr and exits 1, as for a missing file. The reader writes nothing on stdout any more: its diagnostics (the parse error, an unexpected character, a `#!version` it cannot read) and the `[INFO] rslo: Falling back to .sdr shader` notice go to stderr, and the lexer has no default rule (`%option nodefault`, as the RIB lexer's since #373). Two consequences: a `.rslo` whose `#!version` is not readable (another major, or a newer minor) used to print the mismatch and be read anyway, and is now not found; and `libRSLInfo` has no error channel (`ShaderMetadata` carries only a status), so any program that links it gets these messages on the process's stderr. `rsloGet()` also restarts the scanner on every call, so the file read after one that failed starts clean (a parse that gave up left the scanner on the rest of that file, and the next read, even of a valid `.rslo`, failed). A valid `.rslo` and its output are unchanged. Found by spec 067, whose `sloinfo --json` needs a clean stdout. Tests: `Sloinfo_RsloRejectsNonRslo`, `Rslo_RereadAfterFailure`.
+
+## 1.4.12
+
+- (2026-12-23) `break N` and `continue N` with N greater than 1 now act on the Nth enclosing loop (GitHub #433). They never compiled: the compiler reported "target not found" at the first loop it met with the count still above 0, and a plain `continue;` as the whole body of an unbraced loop did not see its own loop. Once the walk was right, the runtime still ignored N and left only the innermost loop, under both `.rslo` and `.slo`. Both backends now leave or continue the Nth loop on every lane that takes it, through `for` and `while` loops and blocks; a count that reaches through an `illuminance` is refused. `break` and `continue` with N = 1 run as they did, and no shader could use N greater than 1 before, so none is affected.
+
+## 1.4.11
+
+- (2026-12-22) `break` in a uniform `if` now leaves the loop at once on every lane that takes it (GitHub #438). The statements after it still ran once, under both `.rslo` and `.slo`: the issue's loop gave 123 instead of 12. A lane that broke also got a tag an enclosing `endif` could count down, so a `break` in an early iteration woke the lane again (`if (i == 0) break; a += 1;` ran `a += 1`). A loop with a `break` or a `continue` keeps the per-lane record of the `continue` fix: a lane that breaks gets a tag the enclosing `endif`s cannot clear, and when no lane is left waiting the code leaves at once. A uniform loop variable keeps the value it had at the `break`. A loop with neither is unchanged, and no shipped or test shader uses `break`, so no `.rslo` or `.slo` byte moves.
+
+## 1.4.10
+
+- (2026-12-22) `continue` followed by more code in a loop body now skips that code on every lane that took it (GitHub #437). The interpreter ran the code after the `continue` and the JIT failed IR verification, and with only some lanes continuing the wrong lanes woke or were lost. Both backends now mask the lanes that continue until the loop's continue label and run the loop's update for them. A shader with no `continue` in a loop is unchanged, and no shipped shader uses `continue`, so no `.rslo` or `.slo` byte moves. Not covered: a uniform statement after a `continue` inside a split-lane `if` still runs under `.rslo`, as it does after a `break`.
+
+## 1.4.9
+
+- (2026-12-22) The loaded-shader cache is keyed by name and format (GitHub #167). It used to be looked up by name before the format preference was resolved, so the first format loaded for a name served every later request for it, whatever the preference said then: a scene that asked for one shader as `.rslo` for one object and as `.slo` for another got the first format for both. Each object now gets the format its own preference resolves to. A scene that did this renders differently; every other scene is unchanged.
+
+## 1.4.8
+
+- (2026-12-21) Depth of field now works with an orthographic projection (GitHub #155), on the reyes and raytrace hiders; it was off for every hider (spec 031, decision P-Q10). `DepthOfField` on a `Projection "orthographic"` camera blurs a point by `aperture * (z/f - 1)` screen units (the lens radius times its relative distance from the focal plane), where the perspective form is `imagePlane * aperture * (1/f - 1/z)`; the reyes bucket bounds take a finite far depth for it. The z-buffer hider applies no depth of field for any projection. Known limit: the raytracer's ray width (its differentials) ignores the lens, as it does for a perspective camera. A scene that has `DepthOfField` and an orthographic or default projection (the default is orthographic) changes its image.
+
+## 1.4.7
+
+- (2026-12-18) The ambient lights and a bound area light now read a parameter default written in a moving named space at each receiver point's own shutter fraction (GitHub #294, a follow-up of #285). They refreshed no moving default, so under camera motion a default such as `point from = point "world" (...)` stayed where the space was at shutter open, where a classic light follows it. Only a scene that has such a default on an ambient or bound area light and a moving space changes; every other image is unchanged.
+
+## 1.4.6
+
+- (2026-12-21) `oshader`'s optimizer passes no longer ignore what `fresnel()`, `debug()` and `texture3d()` read and write (GitHub #403). A local variable used only as the first argument of `fresnel()` or as the argument of `debug()` lost its assignment, so the shader passed an uninitialised variable; and a constant given to an output of `fresnel()` (`Kr`, `Kt`, `R`, `T`) or to the value of a `texture3d()` channel before the call was still believed after it, so a later use of the same constant read the variable instead. Dead-code elimination now counts the first argument of a builtin with no return value as a use, and the other passes know the outputs `fresnel()` and `texture3d()` write. A shader that used either pattern renders differently once it is recompiled; the 138 shipped and test shaders compile to the same bytes.
+
+## 1.4.5
+
+- (2026-12-21) The JIT passed `fresnel()` its arguments shifted by one (GitHub #157): `I` was read from the wrong slot and `Kr`, `Kt`, `R` and `T` from the ones after it, so a `.slo` shader that calls it computed from the wrong values (nan, or the neighbouring argument's value) and `glass` was not deterministic across thread counts. The `.slo` of `glass` and `shinyplastic` change (their hashes are re-captured); the interpreter was right and its output is unchanged. The three `volume-interior-fog-glass-sphere-*-slo` scenes are registered again, with a parity test and sweep entries.
+
+## 1.4.4
+
+- (2026-12-17) The default `PixelFilter` is now `gaussian 2 2`, as RISpec 3.2 says, where it was `catmull-rom` (GitHub #166): every image changes a little at its edges, and the raytracer's depth-of-field noise falls. A scene that wants the old look says `PixelFilter "catmull-rom" 2 2`.
+
+## 1.4.3
+
+- (2026-12-17) The raytrace hider no longer gives a pixel beyond the pixel filter's support a share of a sample (GitHub #383): a pixel whose centre lay outside the filter window took the weight of the window's outermost cell (precomputed mode) or of the unbounded filter function (continuous mode, e.g. the gaussian), so edges leaked into the next pixel. Edges of raytrace images change slightly; reyes and zbuffer images are unchanged, and the raytrace references of `Visual_photon-parity`, `Visual_photon-solar0-alone` and the texture-tile scenes were re-captured.
+
+## 1.4.2
+
+- (2026-12-21) The RIB lexer no longer copies text it has no rule for to stdout (GitHub #373): an unknown request such as `FooBar` printed on stdout beside the parse error, and a stray character outside a string or a comment (`@`, `^`, `~`, `{`, `}`, `|`) was printed on stdout and dropped with exit status 0. Such a character is now a RIB syntax error, reported on stderr, and `orender` exits 255, as for any other syntax error; nothing reaches stdout. A carriage return is white space, so a file with CRLF line endings reads as before.
+
+## 1.4.1
+
+- (2026-12-17) RIB strings now follow RISpec 3.2's escapes, in the reader and the writer (GitHub #370): `\"`, `\\`, `\n`, `\r`, `\t`, `\b`, `\f`, `\ddd` (one to three octal digits), and a backslash before a newline, which joins the lines; a string can now hold a quote, and the RIB writer escapes the same characters, so what it writes reads back as the same bytes. Visible change: a backslash before any other character is dropped, so a Windows path such as `"C:\dir"` must now be written `"C:\\dir"`, and a string that ends in one backslash no longer ends there. No scene in the repository is affected. The escapes live in `common/ribString.{h,cpp}`; `osProcessEscapes`, which the RSL lexers use, is unchanged.
+
+## 1.4.0
 
 - (2026-12-23) Saved files and the network handshake carry versions of their own, independent of openRender's (GitHub #427): photon maps, irradiance and gather caches, point clouds, brick maps and transparency shadows are format 1.0.0, and the `-P:N` handshake is protocol 1.0.0, the numbers they already carried, so no byte changed. Both follow semver: a file or a peer of the same major and an equal or older minor is accepted; a newer minor of the same major is accepted with one warning (a minor only appends to a format, never reorders or reinterprets it); another major is refused with a message naming both versions. A later openRender version no longer makes earlier saved files unreadable.
 - (2026-12-17) A RIB syntax error is now reported as an error, on stderr, and `orender` exits 255 (GitHub #369): the message went to stdout as a warning and the exit status was 0. The frame is still rendered, as RISpec 3.2 Appendix C.2.2 has it for the default "print" handler. The version marker is `1.0.0-dev.2`.

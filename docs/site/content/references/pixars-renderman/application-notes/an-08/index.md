@@ -41,7 +41,7 @@ separately: each takes the same arguments as its plain form, with the parameter 
 | `RiProjection` | `Projection` | 3.1 | Partial: `"perspective"` (with `"fov"`) and `"orthographic"` only. The default is orthographic |
 | `RiClipping` | `Clipping` | 3.1 | Yes |
 | `RiClippingPlane` | `ClippingPlane` | 3.2 | Partial: only the rays shaders trace are cut, each where it crosses the plane, whichever way the plane faces; what the camera sees is not clipped on any hider, raytrace included (GitHub #260) |
-| `RiDepthOfField` | `DepthOfField` | 3.1 | Yes, not with an orthographic projection |
+| `RiDepthOfField` | `DepthOfField` | 3.1 | Yes, with a perspective or an orthographic projection (not on the z-buffer hider) |
 | `RiShutter` | `Shutter` | 3.1 | Yes |
 | `RiPixelVariance` | `PixelVariance` | 3.1 | No: accepted and stored, no effect |
 | `RiPixelSamples` | `PixelSamples` | 3.1 | Yes |
