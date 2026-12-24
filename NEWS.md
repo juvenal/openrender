@@ -1,5 +1,9 @@
 # News
 
+## 1.4.11
+
+- (2026-12-22) `break` in a uniform `if` now leaves the loop at once on every lane that takes it (GitHub #438). The statements after it still ran once, under both `.rslo` and `.slo`: the issue's loop gave 123 instead of 12. A lane that broke also got a tag an enclosing `endif` could count down, so a `break` in an early iteration woke the lane again (`if (i == 0) break; a += 1;` ran `a += 1`). A loop with a `break` or a `continue` keeps the per-lane record of the `continue` fix: a lane that breaks gets a tag the enclosing `endif`s cannot clear, and when no lane is left waiting the code leaves at once. A uniform loop variable keeps the value it had at the `break`. A loop with neither is unchanged, and no shipped or test shader uses `break`, so no `.rslo` or `.slo` byte moves.
+
 ## 1.4.10
 
 - (2026-12-22) `continue` followed by more code in a loop body now skips that code on every lane that took it (GitHub #437). The interpreter ran the code after the `continue` and the JIT failed IR verification, and with only some lanes continuing the wrong lanes woke or were lost. Both backends now mask the lanes that continue until the loop's continue label and run the loop's update for them. A shader with no `continue` in a loop is unchanged, and no shipped shader uses `continue`, so no `.rslo` or `.slo` byte moves. Not covered: a uniform statement after a `continue` inside a split-lane `if` still runs under `.rslo`, as it does after a `break`.
