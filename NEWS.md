@@ -1,5 +1,9 @@
 # News
 
+## 1.4.3
+
+- (2026-12-17) The raytrace hider no longer gives a pixel beyond the pixel filter's support a share of a sample (GitHub #383): a pixel whose centre lay outside the filter window took the weight of the window's outermost cell (precomputed mode) or of the unbounded filter function (continuous mode, e.g. the gaussian), so edges leaked into the next pixel. Edges of raytrace images change slightly; reyes and zbuffer images are unchanged, and the raytrace references of `Visual_photon-parity`, `Visual_photon-solar0-alone` and the texture-tile scenes were re-captured.
+
 ## 1.4.2
 
 - (2026-12-21) The RIB lexer no longer copies text it has no rule for to stdout (GitHub #373): an unknown request such as `FooBar` printed on stdout beside the parse error, and a stray character outside a string or a comment (`@`, `^`, `~`, `{`, `}`, `|`) was printed on stdout and dropped with exit status 0. Such a character is now a RIB syntax error, reported on stderr, and `orender` exits 255, as for any other syntax error; nothing reaches stdout. A carriage return is white space, so a file with CRLF line endings reads as before.

@@ -1,0 +1,21 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #383: a vertical edge of a flat, unit-depth polygon at x = 10.3 pixels, rendered with a
+# gaussian 2 2 pixel filter (support radius 1 pixel) into a 32-bit float image. A pixel whose centre
+# is more than the support radius from the edge sees nothing of the polygon, so it is exactly 0.
+# Orthographic with a screen window of one unit per pixel, so the edge position is exact: no
+# tessellation, no lighting, no depth of field.
+Hider "@FS_HIDER@"
+Option "hider" "string filter" ["@FS_MODE@"]
+Display "@FS_OUT@" "file" "@FS_DISPLAY@"
+Quantize "rgba" 0 0 0 0
+Projection "orthographic"
+ScreenWindow 0 32 0 16
+Format 32 16 1
+PixelFilter "gaussian" 2 2
+PixelSamples 4 4
+
+WorldBegin
+  Surface "constant"
+  Color 1 1 1
+  Polygon "P" [0 0 1  10.3 0 1  10.3 16 1  0 16 1]
+WorldEnd
