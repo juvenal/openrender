@@ -91,6 +91,15 @@ if(OPENRENDER_HAVE_LLVM)
     add_dependencies(test_shading_system_metadata_shipped openrender_shaders)
 endif()
 
+# GitHub #442: the inspection reader reads a file correctly after one it gave up on (libRSLInfo only, like the test above)
+add_executable(test_shading_system_rslo_reread test_rslo_reread_after_failure.cpp)
+target_compile_features(test_shading_system_rslo_reread PRIVATE cxx_std_20)
+target_include_directories(test_shading_system_rslo_reread PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_shading_system_rslo_reread PRIVATE openrender_common_flags libRSLInfo)
+add_test(NAME Rslo_RereadAfterFailure
+    COMMAND $<TARGET_FILE:test_shading_system_rslo_reread> ${CMAKE_SOURCE_DIR}/tests/shaders/references/somewood.rslo ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(Rslo_RereadAfterFailure PROPERTIES TIMEOUT 60 LABELS "libshader;shading_system;sloinfo")
+
 if(OPENRENDER_HAVE_LLVM)
     # Enabled in Phase 5
     add_test(NAME ShadingSystem_ThirdBackend COMMAND $<TARGET_FILE:test_shading_system_third_backend>)
