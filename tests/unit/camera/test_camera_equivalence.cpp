@@ -13,8 +13,8 @@
  *   those statics, bit for bit), and compares from, dir, da and db with memcmp over:
  *     - a film grid including negative and out-of-window positions;
  *     - lens points on and off the disk edge;
- *     - both projections, depth of field on and off (orthographic with the pinhole only:
- *       the renderer forces aperture 0 there);
+ *     - both projections, depth of field on and off (GitHub #155: the renderer no longer forces
+ *       aperture 0 for an orthographic projection);
  *     - three screen windows (different pixel sizes and origins).
  *   Expression shapes matter for FMA contraction (research R9): the copy keeps the starting
  *   tree's operand order, the compound "from[X] += lensU * aperture" and the same
@@ -148,9 +148,6 @@ int main() {
     for (const SWindow &w : windows) {
         for (int projection : {OPTIONS_PROJECTION_PERSPECTIVE, OPTIONS_PROJECTION_ORTHOGRAPHIC}) {
             for (bool dof : {false, true}) {
-                // The renderer forces aperture 0 for an orthographic projection (renderer.cpp:439)
-                if (dof && projection == OPTIONS_PROJECTION_ORTHOGRAPHIC)
-                    continue;
                 FrameParams fp = frametest::makeFrame(projection);
                 fp.dxdPixel = w.dxdPixel;
                 fp.dydPixel = w.dydPixel;
@@ -163,7 +160,7 @@ int main() {
                     fp.focaldistance = 4.75f;
                     fp.invFocaldistance = 1.0f / fp.focaldistance;
                 }
-                compare(fp, projection == OPTIONS_PROJECTION_PERSPECTIVE ? (dof ? "perspective, thin lens" : "perspective, pinhole") : "orthographic, pinhole");
+                compare(fp, projection == OPTIONS_PROJECTION_PERSPECTIVE ? (dof ? "perspective, thin lens" : "perspective, pinhole") : (dof ? "orthographic, thin lens" : "orthographic, pinhole"));
             }
         }
     }

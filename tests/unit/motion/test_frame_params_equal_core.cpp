@@ -138,7 +138,7 @@ namespace {
 
         // The configuration took effect (the test would otherwise compare defaults with defaults)
         ++g_checks;
-        if (c.dof && !c.orthographic && fp.aperture == 0.0f)
+        if (c.dof && fp.aperture == 0.0f)
             fail(c.name, "depth of field produced no aperture");
         if (c.orthographic && fp.projection != OPTIONS_PROJECTION_ORTHOGRAPHIC)
             fail(c.name, "orthographic projection not installed");

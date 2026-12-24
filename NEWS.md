@@ -1,5 +1,9 @@
 # News
 
+## 1.4.8
+
+- (2026-12-21) Depth of field now works with an orthographic projection (GitHub #155), on the reyes and raytrace hiders; it was off for every hider (spec 031, decision P-Q10). `DepthOfField` on a `Projection "orthographic"` camera blurs a point by `aperture * (z/f - 1)` screen units (the lens radius times its relative distance from the focal plane), where the perspective form is `imagePlane * aperture * (1/f - 1/z)`; the reyes bucket bounds take a finite far depth for it. The z-buffer hider applies no depth of field for any projection. Known limit: the raytracer's ray width (its differentials) ignores the lens, as it does for a perspective camera. A scene that has `DepthOfField` and an orthographic or default projection (the default is orthographic) changes its image.
+
 ## 1.4.7
 
 - (2026-12-18) The ambient lights and a bound area light now read a parameter default written in a moving named space at each receiver point's own shutter fraction (GitHub #294, a follow-up of #285). They refreshed no moving default, so under camera motion a default such as `point from = point "world" (...)` stayed where the space was at shutter open, where a classic light follows it. Only a scene that has such a default on an ambient or bound area light and a moving space changes; every other image is unchanged.
