@@ -131,16 +131,22 @@ std::unique_ptr<IRModule> CIRBuilder::build() {
         SSectionText section;
         if (section.stream == nullptr)
             throw std::bad_alloc();
-        if (ctx_.shaderFunction->initExpression != nullptr)
+        if (ctx_.shaderFunction->initExpression != nullptr) {
+            ctx_.generatingInit = true;
             ctx_.shaderFunction->initExpression->getCode(section.stream, nullptr);
+            ctx_.generatingInit = false;
+        }
         section.close();
         parseSection(section.buffer, mod->initFn);
 #else
         // Windows fallback: use a temp file
         FILE *tmp = tmpfile();
         if (tmp) {
-            if (ctx_.shaderFunction->initExpression != nullptr)
+            if (ctx_.shaderFunction->initExpression != nullptr) {
+                ctx_.generatingInit = true;
                 ctx_.shaderFunction->initExpression->getCode(tmp, nullptr);
+                ctx_.generatingInit = false;
+            }
             long size = ftell(tmp);
             rewind(tmp);
             std::string buf(size, '\0');

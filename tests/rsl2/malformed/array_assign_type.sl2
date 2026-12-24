@@ -1,0 +1,9 @@
+/* Spec 044, Phase 4: element types differ (line 8) */
+surface array_assign_type()
+{
+    float a[2] = {1, 2};
+    color b[2];
+    Ci = 0;
+    Oi = 1;
+    b = a;
+}

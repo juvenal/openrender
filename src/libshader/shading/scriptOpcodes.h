@@ -995,6 +995,177 @@ DEFOPCODE(SToA, "stoa", 3, ARRAY_PRE(char **), STOAEXPR, ARRAY_UPDATE(1), NULL_E
 #undef ARRAY_PRE
 #undef ARRAY_UPDATE
 
+/////////////////////////////////////////////////////////////////
+//
+//	Whole-array and checked-access opcodes (spec 044, RSL 2.0 layer 1; contracts/runtime-ops.md section 1)
+//
+//	Each is one batched call (arrayOps.h) made from the _PRE part; the per-point loop of DEFOPCODE has nothing to do. An operand's step
+//	per point is its varyingStep (0 for a uniform one). The point count is 1 when every operand is uniform. Nothing runs when no point is
+//	active.
+//
+/////////////////////////////////////////////////////////////////
+// The init interpreter (rsloInit.cpp) runs the code of a parameter default and never a layer-1 opcode (R19): there they do nothing
+#ifdef INIT_SHADING
+#define ARRAYOP(_body)
+#else
+#define ARRAYOP(_body) _body
+#endif
+#define ARRAYOP_COUNT (code->uniform ? 1 : numVertices)
+#define ARRAYOP_TAGS ((code->uniform || numPassive == 0) ? (const int *)NULL : (const int *)tags)
+
+// chkload{f,v,m} dest array idx len
+#define CHKLOAD_PRE(_comps)                                                                                                                                            \
+    if (numActive > 0) {                                                                                                                                               \
+        float *dst;                                                                                                                                                    \
+        const float *arr;                                                                                                                                              \
+        const float *idx;                                                                                                                                              \
+        const float *len;                                                                                                                                              \
+        operand(0, dst, float *);                                                                                                                                      \
+        operand(1, arr, const float *);                                                                                                                                \
+        operand(2, idx, const float *);                                                                                                                                \
+        operand(3, len, const float *);                                                                                                                                \
+        libshader::arrayCheckedLoad(dst, operandVaryingStep(0), arr, operandVaryingStep(1), idx, operandVaryingStep(2), (int)*len, _comps, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+
+#define CHKLOADS_PRE                                                                                                                                                   \
+    if (numActive > 0) {                                                                                                                                               \
+        char **dst;                                                                                                                                                    \
+        char *const *arr;                                                                                                                                              \
+        const float *idx;                                                                                                                                              \
+        const float *len;                                                                                                                                              \
+        operand(0, dst, char **);                                                                                                                                      \
+        operand(1, arr, char *const *);                                                                                                                                \
+        operand(2, idx, const float *);                                                                                                                                \
+        operand(3, len, const float *);                                                                                                                                \
+        libshader::arrayCheckedLoad(dst, operandVaryingStep(0), arr, operandVaryingStep(1), idx, operandVaryingStep(2), (int)*len, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+
+DEFOPCODE(ChkLoadF, "chkloadf", 4, ARRAYOP(CHKLOAD_PRE(1)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkLoadV, "chkloadv", 4, ARRAYOP(CHKLOAD_PRE(3)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkLoadM, "chkloadm", 4, ARRAYOP(CHKLOAD_PRE(16)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkLoadS, "chkloads", 4, ARRAYOP(CHKLOADS_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// chkstore{f,v,m} array idx src len
+#define CHKSTORE_PRE(_comps)                                                                                                                                           \
+    if (numActive > 0) {                                                                                                                                               \
+        float *arr;                                                                                                                                                    \
+        const float *idx;                                                                                                                                              \
+        const float *src;                                                                                                                                              \
+        const float *len;                                                                                                                                              \
+        operand(0, arr, float *);                                                                                                                                      \
+        operand(1, idx, const float *);                                                                                                                                \
+        operand(2, src, const float *);                                                                                                                                \
+        operand(3, len, const float *);                                                                                                                                \
+        libshader::arrayCheckedStore(arr, operandVaryingStep(0), idx, operandVaryingStep(1), src, operandVaryingStep(2), (int)*len, _comps, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+
+#define CHKSTORES_PRE                                                                                                                                                  \
+    if (numActive > 0) {                                                                                                                                               \
+        char **arr;                                                                                                                                                    \
+        const float *idx;                                                                                                                                              \
+        char *const *src;                                                                                                                                              \
+        const float *len;                                                                                                                                              \
+        operand(0, arr, char **);                                                                                                                                      \
+        operand(1, idx, const float *);                                                                                                                                \
+        operand(2, src, char *const *);                                                                                                                                \
+        operand(3, len, const float *);                                                                                                                                \
+        libshader::arrayCheckedStore(arr, operandVaryingStep(0), idx, operandVaryingStep(1), src, operandVaryingStep(2), (int)*len, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+
+DEFOPCODE(ChkStoreF, "chkstoref", 4, ARRAYOP(CHKSTORE_PRE(1)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkStoreV, "chkstorev", 4, ARRAYOP(CHKSTORE_PRE(3)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkStoreM, "chkstorem", 4, ARRAYOP(CHKSTORE_PRE(16)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ChkStoreS, "chkstores", 4, ARRAYOP(CHKSTORES_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// chkindex dest i j n
+#define CHKINDEX_PRE                                                                                                                        \
+    if (numActive > 0) {                                                                                                                    \
+        float *dst;                                                                                                                         \
+        const float *iv;                                                                                                                    \
+        const float *jv;                                                                                                                    \
+        const float *nv;                                                                                                                    \
+        operand(0, dst, float *);                                                                                                           \
+        operand(1, iv, const float *);                                                                                                      \
+        operand(2, jv, const float *);                                                                                                      \
+        operand(3, nv, const float *);                                                                                                      \
+        libshader::arrayCheckedIndex(dst, operandVaryingStep(0), iv, operandVaryingStep(1), jv, operandVaryingStep(2), (int)*nv, ARRAYOP_COUNT, ARRAYOP_TAGS); \
+    }
+
+DEFOPCODE(ChkIndex, "chkindex", 4, ARRAYOP(CHKINDEX_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// acopy{f,v,m,s} dest-array source-array len
+#define ACOPY_PRE(_comps)                                                                                                                         \
+    if (numActive > 0) {                                                                                                                          \
+        float *dst;                                                                                                                               \
+        const float *src;                                                                                                                         \
+        const float *len;                                                                                                                         \
+        operand(0, dst, float *);                                                                                                                 \
+        operand(1, src, const float *);                                                                                                           \
+        operand(2, len, const float *);                                                                                                           \
+        libshader::arrayCopy(dst, operandVaryingStep(0), src, operandVaryingStep(1), (int)*len, _comps, ARRAYOP_COUNT, ARRAYOP_TAGS);            \
+    }
+
+#define ACOPYS_PRE                                                                                                                                \
+    if (numActive > 0) {                                                                                                                          \
+        char **dst;                                                                                                                               \
+        char *const *src;                                                                                                                         \
+        const float *len;                                                                                                                         \
+        operand(0, dst, char **);                                                                                                                 \
+        operand(1, src, char *const *);                                                                                                           \
+        operand(2, len, const float *);                                                                                                           \
+        libshader::arrayCopy(dst, operandVaryingStep(0), src, operandVaryingStep(1), (int)*len, ARRAYOP_COUNT, ARRAYOP_TAGS);                    \
+    }
+
+DEFOPCODE(ACopyF, "acopyf", 3, ARRAYOP(ACOPY_PRE(1)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACopyV, "acopyv", 3, ARRAYOP(ACOPY_PRE(3)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACopyM, "acopym", 3, ARRAYOP(ACOPY_PRE(16)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACopyS, "acopys", 3, ARRAYOP(ACOPYS_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// acmp{f,v,m,s} dest array array len
+#define ACMP_PRE(_comps)                                                                                                                                         \
+    if (numActive > 0) {                                                                                                                                         \
+        float *dst;                                                                                                                                              \
+        const float *a;                                                                                                                                          \
+        const float *b;                                                                                                                                          \
+        const float *len;                                                                                                                                        \
+        operand(0, dst, float *);                                                                                                                                \
+        operand(1, a, const float *);                                                                                                                            \
+        operand(2, b, const float *);                                                                                                                            \
+        operand(3, len, const float *);                                                                                                                          \
+        libshader::arrayCompare(dst, operandVaryingStep(0), a, operandVaryingStep(1), b, operandVaryingStep(2), (int)*len, _comps, ARRAYOP_COUNT, ARRAYOP_TAGS); \
+    }
+
+#define ACMPS_PRE                                                                                                                                                \
+    if (numActive > 0) {                                                                                                                                         \
+        float *dst;                                                                                                                                              \
+        char *const *a;                                                                                                                                          \
+        char *const *b;                                                                                                                                          \
+        const float *len;                                                                                                                                        \
+        operand(0, dst, float *);                                                                                                                                \
+        operand(1, a, char *const *);                                                                                                                            \
+        operand(2, b, char *const *);                                                                                                                            \
+        operand(3, len, const float *);                                                                                                                          \
+        libshader::arrayCompare(dst, operandVaryingStep(0), a, operandVaryingStep(1), b, operandVaryingStep(2), (int)*len, ARRAYOP_COUNT, ARRAYOP_TAGS);        \
+    }
+
+DEFOPCODE(ACmpF, "acmpf", 4, ARRAYOP(ACMP_PRE(1)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACmpV, "acmpv", 4, ARRAYOP(ACMP_PRE(3)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACmpM, "acmpm", 4, ARRAYOP(ACMP_PRE(16)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(ACmpS, "acmps", 4, ARRAYOP(ACMPS_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+#undef ARRAYOP
+#undef ARRAYOP_COUNT
+#undef ARRAYOP_TAGS
+#undef CHKLOAD_PRE
+#undef CHKLOADS_PRE
+#undef CHKSTORE_PRE
+#undef CHKSTORES_PRE
+#undef CHKINDEX_PRE
+#undef ACOPY_PRE
+#undef ACOPYS_PRE
+#undef ACMP_PRE
+#undef ACMPS_PRE
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // return
 #define RETURN_PRE BREAK;

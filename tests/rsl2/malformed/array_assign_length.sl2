@@ -1,0 +1,9 @@
+/* Spec 044, Phase 4: fixed arrays of different constant lengths (line 8) */
+surface array_assign_length()
+{
+    float a[3] = {1, 2, 3};
+    float b[4] = {1, 2, 3, 4};
+    Ci = 0;
+    Oi = 1;
+    b = a;
+}

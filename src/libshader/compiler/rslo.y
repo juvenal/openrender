@@ -72,6 +72,7 @@
 #include	"common/global.h"
 #include	"common/os.h"
 #include	"opcodes.h"
+#include	"arrays.h"
 #include	"public/RSLCompile.h"
 #include	"rslo.h"
 
@@ -1378,7 +1379,10 @@ rsloAssignmentStatement:
 			if (cVar == nullptr) {	
 				$$	=	new CNullExpression;
 			} else {
-				$$	=	new CAssignmentExpression(cVar,$4);
+				// Spec 044: `b = a` of two arrays copies every element at the RSL 2.0 level (acopy); at the RSL 1 level it warns and stays what it was
+				CExpression	*whole	=	makeArrayAssignment(cVar,$4);
+
+				$$	=	(whole != nullptr) ? whole : new CAssignmentExpression(cVar,$4);
 				rslo->undesire();
 			}
 		}
@@ -2141,7 +2145,12 @@ rsloAritmeticExpression:
 		SL_COLON
 		rsloAritmeticExpression
 		{
-			if (($3->type & SLC_TYPE_MASK) == ($5->type & SLC_TYPE_MASK)) {
+			if (refuseWholeArrayOperand($3,$5,$1,"?:")) {
+				delete $1;
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if (($3->type & SLC_TYPE_MASK) == ($5->type & SLC_TYPE_MASK)) {
 				$$	=	new CConditionalExpression($3->type,$1,$3,$5);
 			} else {
 				rslo->error("Type mismatch in conditional execution\n");
@@ -2194,20 +2203,27 @@ rsloAritmeticExpression:
 		SL_COMP_EQUAL
 		rsloAritmeticExpression
 		{
-			$$			=	getOperation($1,$3,opcodeFloatEqual,opcodeVectorEqual,nullptr,opcodeStringEqual,SLC_FLOAT);
+			$$			=	makeArrayComparison($1,$3,false);
+			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatEqual,opcodeVectorEqual,nullptr,opcodeStringEqual,SLC_FLOAT);
 		}
 	|
 		rsloAritmeticExpression
 		SL_COMP_DIFFERENT
 		rsloAritmeticExpression
 		{
-			$$			=	getOperation($1,$3,opcodeFloatNotEqual,opcodeVectorNotEqual,nullptr,opcodeStringNotEqual,SLC_FLOAT);
+			$$			=	makeArrayComparison($1,$3,true);
+			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatNotEqual,opcodeVectorNotEqual,nullptr,opcodeStringNotEqual,SLC_FLOAT);
 		}
 	|
 		SL_NOT
 		rsloAritmeticExpression
 		{
-			$$			=	new CUnaryExpression(SLC_FLOAT,opcodeNot,getConversion(SLC_FLOAT,$2));
+			if (refuseWholeArrayOperand($2,nullptr,"!")) {
+				delete $2;
+				$$	=	new CNullExpression;
+			} else {
+				$$			=	new CUnaryExpression(SLC_FLOAT,opcodeNot,getConversion(SLC_FLOAT,$2));
+			}
 		}
 		;
 
@@ -2616,8 +2632,12 @@ rsloFunCall:
 				}
 			}
 
+			// Spec 044: the six array builtins, after the user functions, at the RSL 2.0 level only
+			if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && isArrayBuiltinName($1)) {
+				$$	=	makeArrayBuiltinCall($1,parameters);
+			}
 			// If not found, check the predefined CFunctions
-			if (cFun == nullptr) {
+			else if (cFun == nullptr) {
 				CFunctionPrototype	*cProto;
 				// Check the builtin CFunctions
 
@@ -2650,6 +2670,7 @@ rsloFunCall:
 					$$	=	new CBuiltinExpression(cProto,parameters);
 				} else {
 					rslo->error("Function \"%s\" is not found\n",$1);
+					if (isArrayBuiltinName($1))	hintArrayBuiltin($1);
 					if (parameters->numItems != 0) {
 						CExpression	*cCode;
 						while((cCode = parameters->pop()) != nullptr) {

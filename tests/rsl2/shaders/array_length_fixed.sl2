@@ -1,0 +1,17 @@
+/* Spec 044, Phase 4: arraylength() and capacity() of a fixed array are constants: a local, a formal `uniform float v[]` given a fixed actual and a shader
+ * parameter array. Compiled with -std=rsl2. Ci = (arraylength(a) / 10, arraylength(p) / 10, (arraylength(v) + capacity(v)) / 20) with a[5],
+ * p[4] and a 6-element actual: (0.5, 0.4, 0.6).
+ */
+uniform float both(uniform float v[])
+{
+    return arraylength(v) + capacity(v);
+}
+
+surface array_length_fixed(uniform float p[4] = {1, 2, 3, 4})
+{
+    uniform float a[5] = {1, 2, 3, 4, 5};
+    uniform float w[6] = {1, 2, 3, 4, 5, 6};
+    uniform float n = arraylength(a);
+    Ci = color(n / 10, arraylength(p) / 10, both(w) / 20);
+    Oi = 1;
+}

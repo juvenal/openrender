@@ -29,6 +29,7 @@
 
 #include "api/frontObserver.h"
 #include "common/os.h"
+#include "arrays.h"
 #include "expression.h"
 #include "opcodes.h"
 #include "rslo.h"
@@ -777,7 +778,21 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
     lock(op1, item);
     assert(item->type & SLC_FLOAT);
 
-    if ((array->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) {
+    // An RSL 2.0 object (R9): the read is checked against the array's length. Not in the code of a parameter's default (R19), where an
+    // ordinary fixed-array access keeps the unchecked opcode
+    const bool checked = rslo->layer1Used && !rslo->generatingInit;
+
+    if (checked) {
+        if (array->type & SLC_FLOAT)
+            opcode = opcodeChkLoadF;
+        else if (array->type & SLC_VECTOR)
+            opcode = opcodeChkLoadV;
+        else if (array->type & SLC_MATRIX)
+            opcode = opcodeChkLoadM;
+        else
+            opcode = opcodeChkLoadS;
+    }
+    else if ((array->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) {
         if (array->type & SLC_FLOAT)
             opcode = opcodeUFFromArray;
         else if (array->type & SLC_VECTOR)
@@ -804,7 +819,10 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
-    out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
+    if (checked)
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, dest->codeName(), array->codeName(), op1, resolvedArray(array)->numItems);
+    else
+        out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
 
     release(op1);
 }
@@ -1316,6 +1334,8 @@ CBuiltinExpression::CBuiltinExpression(CFunctionPrototype *f, CList<CExpression 
     int fa = SLC_UNIFORM;
     int i;
     CExpression *cEx;
+
+    checkBuiltinArrayArguments(f->symbolName, f->prototype, p);
 
     replacementPrototype = nullptr;
 
@@ -1932,7 +1952,22 @@ void CArrayAssignmentExpression::getCode(FILE *out, CVariable *dest) {
         assert(FALSE);
     }
 
-    out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    if (rslo->layer1Used && !rslo->generatingInit) {
+        // An RSL 2.0 object (R9): the write is checked against the array's length (see CArrayExpression::getCode)
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeChkStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeChkStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeChkStoreM;
+        else
+            opcode = opcodeChkStoreS;
+
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, first->codeName(), opi, op, resolvedArray(first)->numItems);
+    }
+    else {
+        out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    }
 
     if (dest != nullptr) {
         assert((dest->type & SLC_ARRAY) == 0);
@@ -2082,6 +2117,20 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
         assert(FALSE);
     }
 
+    // An RSL 2.0 object (R9): the initialiser's stores are the checked ones too (their indices are constants inside the array); not in the
+    // code of a parameter's default (R19)
+    const bool checked = rslo->layer1Used && !rslo->generatingInit;
+    if (checked) {
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeChkStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeChkStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeChkStoreM;
+        else
+            opcode = opcodeChkStoreS;
+    }
+
     for (i = 0, cExpression = items->first(); cExpression != nullptr; cExpression = items->next(), i++) {
         CVariable *cVariable = getContainer(out, first->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression);
 
@@ -2091,7 +2140,10 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
 
         lock(iname, iVariable);
 
-        out_printf(out, "%s %s %s %s\n", opcode, first->codeName(), iname, cVariable->codeName());
+        if (checked)
+            out_printf(out, "%s %s %s %s %d\n", opcode, first->codeName(), iname, cVariable->codeName(), resolvedArray(first)->numItems);
+        else
+            out_printf(out, "%s %s %s %s\n", opcode, first->codeName(), iname, cVariable->codeName());
 
         release(iname);
 
@@ -2874,6 +2926,13 @@ CExpression *getOperation(CExpression *first, CExpression *second, const char *o
         return new CNullExpression;
     }
 
+    // RSL 2.0: a whole array is not an operand (language.md section 6); at the RSL 1 level it stays its first element
+    if (refuseWholeArrayOperand(first, second, operatorSpelling(opcodeFloat))) {
+        delete first;
+        delete second;
+        return new CNullExpression;
+    }
+
     // Do the types match
     if ((first->type & SLC_TYPE_MASK) == (second->type & SLC_TYPE_MASK)) {
         // Yesss
@@ -2970,6 +3029,11 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
     if (first->type & SLC_ARRAY) {
         delete first;
         rslo->error("Direct operations on arrays is not possible\n");
+        return new CNullExpression();
+    }
+
+    if (refuseWholeArrayOperand(first, nullptr, operatorSpelling(opcodeFloat))) {
+        delete first;
         return new CNullExpression();
     }
 

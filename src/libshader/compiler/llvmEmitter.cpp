@@ -106,6 +106,9 @@ extern const char *const kHandledOpcodes[] = {
     "vfromvff", "vgt", "visibility", "vlt", "vneql", "vtoa", "vtransform", "vufloat",
     "vumatrix", "vustring", "vuvector", "while", "whilebegin", "xcomp",
     "ycomp", "zcomp",
+    // Spec 044, RSL 2.0 layer 1 (whole arrays): the engine runs these; the .slo form comes with phase 5, so each stops the compile with a record
+    "acmpf", "acmpm", "acmps", "acmpv", "acopyf", "acopym", "acopys", "acopyv",
+    "chkindex", "chkloadf", "chkloadm", "chkloads", "chkloadv", "chkstoref", "chkstorem", "chkstores", "chkstorev",
     nullptr};
 
 static bool isHandledOpcode(const std::string &op) {
@@ -3560,6 +3563,14 @@ static bool emitFunction(const IRFunction &irFn,
             // (shaderFunctions.h), so no numRealVertices-replicate
             // discipline is needed -- loops the full numVerts like any
             // other already-handled simple opcode.
+            // Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044): not in .slo yet (phase 5 adds the op_* entries).
+            else if (op == "acmpf" || op == "acmpv" || op == "acmpm" || op == "acmps" || op == "acopyf" || op == "acopyv" || op == "acopym" || op == "acopys" ||
+                     op == "chkindex" || op == "chkloadf" || op == "chkloadv" || op == "chkloadm" || op == "chkloads" ||
+                     op == "chkstoref" || op == "chkstorev" || op == "chkstorem" || op == "chkstores") {
+                emitterMessage("llvmEmitter: not supported by this library version yet: whole arrays in .slo (planned for spec 044)\n");
+                return false;
+            }
+
             else if (op == "shadername") {
                 if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
                     return false;

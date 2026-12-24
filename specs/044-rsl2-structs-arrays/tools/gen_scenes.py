@@ -26,6 +26,23 @@ PROBES = (
     ("repair_wide_array_control", "repair_wide_array", ' "float mode" [1]'),
 )
 
+# Phase 4 (fixed arrays at the RSL 2.0 level): `.rslo` only, because the `.slo` of a layer-1 object is refused until Phase 5. (stem, surface, parameter line)
+PROBES_P4 = (
+    tuple(("array_copy_%d" % m, "array_copy", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("array_compare_%d" % m, "array_compare", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("array_check_%d" % m, "array_check", ' "float mode" [%d]' % m) for m in range(9))
+    + (
+        ("array_length_fixed", "array_length_fixed", ""),
+        ("array_default_ok", "array_default_ok", ""),
+        ("rsl1_compare_auto", "rsl1_compare_auto", ""),
+        ("rsl1_compare_rsl2", "rsl1_compare_rsl2", ""),
+        ("names_function", "names_function", ""),
+        ("names_variable", "names_variable", ""),
+    )
+)
+# the record-count runs of Rsl2_RuntimeErrors: array_check at -t:4, reyes only (the one-thread runs are the scenes above)
+PROBES_P4_THREADS = tuple(("array_check_%d_t4" % m, "array_check", ' "float mode" [%d]' % m) for m in range(9))
+
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
 # The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n} and v = 1 - (y + 0.5) / {n}.
@@ -34,7 +51,7 @@ Hider "{hider}" "jitter" [0]
 PixelSamples 1 1
 PixelFilter "box" 1 1
 Option "shaderformat" "default" ["{fmt}"]
-Option "limits" "numthreads" [1]
+Option "limits" "numthreads" [{threads}]
 Quantize "rgba" 0 0 0 0
 Display "probe.tif" "file" "rgba"
 Format {n} {n} 1
@@ -54,7 +71,12 @@ def scenes():
         for hider in HIDERS:
             for fmt in FORMATS:
                 name = "%s-%s-%s.rib" % (stem, hider, fmt)
-                yield name, TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params)
+                yield name, TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=1)
+    for stem, surface, params in PROBES_P4:
+        for hider in HIDERS:
+            yield "%s-%s-rslo.rib" % (stem, hider), TEMPLATE.format(n=SIZE, hider=hider, fmt="rslo", surface=surface, params=params, threads=1)
+    for stem, surface, params in PROBES_P4_THREADS:
+        yield "%s-reyes-rslo.rib" % stem, TEMPLATE.format(n=SIZE, hider="reyes", fmt="rslo", surface=surface, params=params, threads=4)
 
 
 def main():

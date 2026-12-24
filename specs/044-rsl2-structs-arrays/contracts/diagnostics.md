@@ -54,7 +54,10 @@ The first five rows have the category `language`; the others have the category o
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |
 | Fixed arrays of different lengths | `cannot assign array "<a>" of length <n> to "<b>" of length <m>` |
-| Whole array in an operator other than `=`, `==` and `!=`, or in `?:` | `a whole array cannot be used with "<op>": "<a>"` |
+| Fixed arrays of different element types (`color b[2]; float a[2]; b = a;`) | `cannot assign array "<a>" of type <T1> to "<b>" of type <T2>` (added in Phase 4, maintainer 2026-12-24) |
+| `==` or `!=` between fixed arrays of different element types (`float a[2]; color b[2]; a == b`) | `cannot compare array "<a>" of type <T1> with "<b>" of type <T2>` (added in Phase 4) |
+| One of the six builtins called on something that is not an array (`arraylength(x)`) | `"<f>" needs an array` (added in Phase 4; Phase 6 refines it for resizable arrays and structs) |
+| Whole array in an operator other than `=`, `==` and `!=`, in `?:`, or as the argument of a builtin that takes none (`sin(a)`; the name is then the builtin's) | `a whole array cannot be used with "<op>": "<a>"` |
 | Resizable array to `spline`, a DSO operand or a message destination | `"<name>" does not take a resizable array: "<a>"` |
 | Layer-1 construct in a parameter's default | `<a struct, a resizable array, a whole-array assignment, "<builtin>"> cannot be used while the default of a shader parameter is computed` |
 | `extern` of another type | `extern "<s>" is not a struct "<S>" in the enclosing function` |

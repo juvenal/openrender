@@ -499,6 +499,9 @@ class CScriptContext {
         // The number of varying regions the code being generated is inside (language.md section 7): the branches of an `if` or `?:` and the body of a loop
         // whose condition is not uniform, a loop with a varying break, illuminance, illuminate, solar, gather and its else. It follows inlined calls
         int varyingDepth = 0;
+        // True while the code of a shader parameter's default (the Init section) is generated (R19): no layer-1 opcode may appear there, and an array access in it stays
+        // the unchecked one. Set by prepareCode()'s collection traversal and by the IR builder around the same expression.
+        bool generatingInit = false;
         int lineNo;          // The current line no
         int statementLineNo; // The line number we started parsing
         char *sourceFile;    // The current source file

@@ -172,6 +172,13 @@ class CShader : public CFileResource {
         // True for the first caller of `spelling` on this description
         bool firstDeprecation(unsigned spelling) const { return (deprecationWarned.fetch_or(spelling) & spelling) == 0; }
 
+        // The run-time array errors this description has reported (spec 044, R9): one bit per kind, set with fetch_or, so each kind is reported once per shader
+        // description however many threads, instances, call sites and points meet it (contracts/diagnostics.md section 3).
+        enum : unsigned { ARRAY_ERROR_INDEX = 1, ARRAY_ERROR_POP = 2, ARRAY_ERROR_LENGTH = 4, ARRAY_ERROR_LIMIT = 8, ARRAY_ERROR_COPY = 16 };
+        mutable std::atomic<unsigned> arrayErrors{0};
+        // True for the first caller of `kind` on this description
+        bool firstArrayError(unsigned kind) const { return (arrayErrors.fetch_or(kind) & kind) == 0; }
+
         // Work out the light flags and the CLightShaderData indices from the parameters. A load-time helper of the RSL loaders: numGlobals
         // is the frame layout's count of global parameters (CRslPayload::numGlobals)
         void analyse(int numGlobals);

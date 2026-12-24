@@ -371,3 +371,86 @@ Results of the shared-verdict change on the merged tree (`cpujob 044-t3j-*`; the
 ### After master's #454 (the `libRSLInfo` reader fails through `rsloFailed`; merged as 8d646942)
 
 `rsloerror()` now writes to stderr and sets `rsloFailed`, and `rsloGet()` returns NULL when it is set. 044's refusals (a `#!format` line below 2.1.0, a second one, an unknown marker value, a `resizable` word below 2.1.0) go through `rsloerror()`, so they are the NULL of `rsloGet()` with no flag of their own: `formatRefused` is removed. A newer minor must still load, so it uses `rsloWarning()` (stderr only, `rsloFailed` untouched). `Rsl2_FormatVersions_Info` now reads the two streams apart and asserts the one "newer than" line is on stderr and stdout is empty. Mutation (`cpujob 044-t3m-*`): the newer-minor path calls `rsloerror()` again: `Rsl2_FormatVersions_Info` red ("a 2.9.0 .rslo must load"); restored byte for byte (`cmp` 0), rebuilt, green. Checks: #454's `Sloinfo_RsloRejectsNonRslo` and `Rslo_RereadAfterFailure` pass unchanged (green with the new tests, no edit to any existing test); the phase labels plus `common` pass; `-R 'Sloinfo_|ShaderMetadata_|RibParse_|Rslo_'`, `-R '^Link_' -j1`, `-L architecture` and the area byte check pass.
+
+## Phase 4: fixed arrays at the RSL 2.0 level, `.rslo` (T052 to T066), macOS, 2026-12-24
+
+### T052 to T054: the tests and the red state
+
+The test plan was approved by the coordinator as written. 99 tests, label `rsl2_arrays` (and `rsl2`): the probe renders `Rsl2_array_copy_<0..5>`, `Rsl2_array_compare_<0..2>`, `Rsl2_RuntimeErrors_<0..8>` (three hiders, plus `-t4-reyes`),
+`Rsl2_array_length_fixed`, `Rsl2_array_default_ok`, `Rsl2_rsl1_compare_{auto,rsl2}`, `Rsl2_names_{function,variable}`, each `-<hider>-rslo`, and the API tests `Rsl2_array_copy_Compile`, `Rsl2_array_compare_Opcodes`,
+`Rsl2_CheckedOpcodes`, `Rsl2_arraylength_fixed`, `Rsl2_Malformed_*` (ten sources), `Rsl2_Malformed_default_fixed`, `Rsl2_Rsl1Compare`, `Rsl2_Rsl1Warnings`, `Rsl2_StdRsl2Same138_{rslo,slo}`, `Rsl2_Names`.
+Red state (`cpujob 044-p4-red`, `-DOPENRENDER_044_RED_TESTS=ON`, `ctest -L '^rsl2_arrays$'`): 99 registered, 28 pass (the RSL 1 controls and the sources that compile today), 71 fail, each because the
+construct does not compile, is not checked, or is not warned about on the starting code.
+
+Hand-computed values are in the header of each probe shader and in `tests/rsl2/rsl2_probe_check.cpp`. Two of them needed a correction once measured, neither a threshold:
+- `array_compare_0` and `array_check_6`: a `varying` array compared (or an index read) under `u > 0.5` changes between two shading vertices, and the pixel that lies between the vertices at u = 0.5 and u = 0.5625 (x = 8) is
+  the interpolation of the two shaded values. The checker now takes "anything between the two values" for that one pixel column (`other` in `expectation()`); the tolerance of 1e-4 is unchanged.
+- `array_length_fixed`: a formal `float v[]` of a function is a varying array in RSL 1 and the sum of two uniform lengths is uniform only if `v` is; the probe's function takes `uniform float v[]`.
+
+### Measurements on the starting tree (`build-base`, read only)
+
+- RSL 1, whole-array `==` and `=` of **varying** arrays are lane dependent (5 different results over 25 lanes). With **uniform** arrays they are consistent: `a == b` of `{1,2}` and `{1,3}` is 1 (element 0 only) and `c = b` copies element 0.
+  The two RSL 1 probes therefore use uniform arrays: `rsl1_compare_auto` gives (1, 0, 0) and `rsl1_compare_rsl2` gives (0, 1, 0). This differs from the table of the plan, which assumed varying arrays.
+- A NaN source: `sqrt(-1)`, `acos(2)` and `log(-1)` are NOT NaN in the interpreter; `zero / zero` (a shader parameter) is. An unchecked `a[NaN]` in RSL 1 read `a[0]`. `array_check.sl2` uses `zero / zero`.
+
+### T055 to T061: what was built
+
+- `src/libshader/shading/arrayOps.{h,cpp}`: `libshader::arrayCheckedLoad/Store/Copy/Compare`, `arrayCheckedIndex` (one batched call per instruction over the operands' strides, `tags` may be null), `reportArrayIndexError` (a
+  `warning(CODE_RANGE)` "array index %g is outside [0, %d)", once per shader and kind through `CShader::arrayErrors`, an atomic bit set; the render goes on and the exit status is unchanged).
+- 17 opcodes in `scriptOpcodes.h` (`chkload{f,v,m,s}`, `chkstore{f,v,m,s}`, `chkindex`, `acopy{f,v,m,s}`, `acmp{f,v,m,s}`), the compiler's `opcodes.{h,cpp}`, `kAllOpcodeMnemonics`, `builtinTables.cpp` regenerated with
+  `test_libshader_compiler_table_drift --emit` (gotcha 32; the diff is 17 added rows, nothing else), `llvmEmitter.cpp`'s `kHandledOpcodes[]` and one dispatch branch that fails with "not supported by this library version yet:
+  whole arrays in .slo (planned for spec 044)" until Phase 5.
+- `src/libshader/compiler/arrays.{h,cpp}` (new): whole-array assignment (`makeArrayAssignment`), `==` and `!=` (`makeArrayComparison`, different constant lengths fold to 0 or 1), the refusal of a whole array in every other
+  operator and in `?:` and as an argument of a builtin whose prototype letter is not an output, the six builtins (`makeArrayBuiltinCall`, resolved in `rsloFunCall` after user functions and only at the RSL 2.0 level), the RSL 1 hint, the two RSL 1
+  warnings, the R19 check (`generatingInit`: no layer-1 opcode in the init code of a parameter default; reported once, at the construct). Every layer-1 construct sets `layer1Used`, which selects the format stamp and the checked accesses.
+- `expression.cpp`: `CArrayExpression`, `CArrayAssignmentExpression` and `CArrayMove` (an array initialiser's stores) emit `chkload`/`chkstore` with the array length when `layer1Used && !generatingInit`; an RSL 1 object keeps `ffroma` and `ftoa`.
+  Lengths are taken from `resolvedArray(v)->numItems` at code generation: a formal `float v[]` has the placeholder length 1 (GitHub #421) and is mapped to the actual argument when its function is inlined.
+- T061: the help line is `-std=<level>        Language level: auto (detect, the default), rsl1, or rsl2 (compile as RSL 2.0: structs and resizable arrays)` in `src/oshader/oshader.cpp`, and the same line in
+  `src/libshader/tests/reference/macos/oshader_help.txt` (approved by the maintainer, relayed 2026-12-24). The reference holds the help text twice (lines 21 and 54): both occurrences carry the line. No Linux help reference exists and nothing else
+  reads `--help`.
+
+Decisions taken inside the phase (each is on the reviewer's list in the report): `not` is a bitwise complement in this engine, so `!=` of arrays is `acmp tmp ...` then `feql dest tmp 0`; array element types are equal when their
+`SLC_TYPE_MASK` is (color, point, vector, normal and matrix are the four array kinds of the opcodes); the RSL 1 warnings quote the source array for an assignment and either array for a comparison. Two rows were added to
+`contracts/diagnostics.md` (section 2, "added in Phase 4"): `cannot compare array "<a>" of type <T1> with "<b>" of type <T2>` and `"<f>" needs an array`.
+
+### T062: the STOP, existing tests
+
+`-L '^rslcompile$'` 38 of 38 and `-L '^libshader$'` 48 of 48 pass. The only reference that moved is `src/libshader/tests/reference/macos/oshader_help.txt` (both occurrences of the one help line, as approved);
+the test that reads it (`Shaders_BytesUnchanged` / the `Oshader_*` help check) is green after the edit. Nothing else needed editing, with one exception that the Phase 3 test `Rsl2_Stamp` forces (below).
+
+### T063, T064: green
+
+`-DOPENRENDER_044_RED_TESTS=OFF`, `RSL2_RED_P4` deleted from `tests/rsl2/CMakeLists.txt`; full build exit 0 (`cpujob 044-p4-g1-build`). Evidence: `-L '^rsl2_arrays$'` 99 of 99 (`044-p4-r5-ctest`).
+`Rsl2_StdRsl2Same138_rslo` and `_slo`: the 138 compile at `-std=rsl2` to the bytes of `auto`, no stamp; `Rsl2_Rsl1Warnings`: none of the 138 raises the new warnings.
+
+### T065: mutations (each: edit, rebuild, the named test red, exact restore checked with `cmp`, rebuild, green)
+
+| # | Mutation | Red | Green after restore |
+|---|---|---|---|
+| 1 | `arrayCompare` (float) compares only the first element (`items = comps`) | `Rsl2_array_compare_0-{reyes,zbuffer,raytrace}-rslo` (the G channel, `{1,2,3}` against `{1,2,4}`, reads 0 where 1 is wanted); 3 of 10 | 10 of 10 |
+| 2 | `selectElement` answers element 0 instead of -1 outside the range (no zero, no record) | `Rsl2_RuntimeErrors_*` (24 of 36 red: the record count and the values read) | 36 of 36 |
+| 3 | the RSL 1 comparison warning is not raised | `Rsl2_Rsl1Compare`: "RSL 1: 1 warnings, want exactly 2" and "no comparison warning at line 6" | 2 of 2 |
+| 4 | the checked access is taken by every object (`layer1Used || true`) | `Compiler_Bytes137`: `array_ops_probe.rslo` 3692 bytes, expected 3655, and `scene_state_probe.rslo` 1039, expected 1035 | 1 of 1 |
+
+The first run of mutation 1 did not compile (`-Werror=unused-parameter` on `length`); its "green" was the unmutated binary and was discarded. It was run again with `comps + 0 * length`.
+With mutation 4 the shipped `.slo` objects also fail to build (an RSL 1 `.slo` would need the checked opcodes), which is the second way the mutation is caught.
+
+### T066: the gate (`cpujob 044-p4-g1-*`, macOS, `OPENRENDER_044_RED_TESTS=OFF`)
+
+- Build exit 0.
+- `-L '^rsl2$'` 140 of 141: the one failure is `Rsl2_Stamp`, see "Needs approval" below. `-L '^rslcompile$'` 38 of 38; `-L '^libshader$'` 48 of 48 (this includes `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift`,
+  `Compiler_DocPaths`, `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`: every byte of the 138 shaders unchanged).
+- `-L '^shading_parity$'` 1623 of 1623. `-L '^architecture$'` 51 of 51 (no allowlist, `domain-map.txt` or `metrics-baseline.txt` line). `-R '^Link_' -j1` 12 of 12.
+- `git merge --no-commit origin/master` (two commits, `.github/workflows/publish-release.yml` and `scripts/ci/release.sh`): clean, staged.
+
+### `Rsl2_Stamp` (a Phase 3 test) and the checked accesses: approved, edited
+
+`Rsl2_Stamp` forces the stamp (the observer sets `layer1Used`) on four RSL 1 sources and expects the stamped `.rslo` to equal the unstamped one with the first lines replaced, and the `.slo` the same with two nodes removed.
+R9 says every array access of an object that uses a layer-1 construct is checked, so the forced-stamp object of the `array` source has `chkstoref`/`chkloadf` where the unstamped one has `ftoa`/`ffroma`, and its `.slo` is refused until Phase 5.
+The coordinator approved the patch on the maintainer's behalf (2026-12-24): `SSource::checkedWhenStamped` is true for the `array` row; its stamped `.rslo` must begin with the stamp header, hold `chkstoref` and no `ftoa`; its stamped `.slo` block
+is skipped until Phase 5 re-enables it against the `.slo` emitter. The alternative, keying the checked accesses on a flag the observer does not set, would make the checked rule differ from R9 and was not taken.
+Also approved: the stale comment of `src/libshader/tests/test_compiler_table_drift.cpp` (the compiler lists 112 mnemonics since the 17 array opcodes; it said 95), and the two new diagnostics rows.
+
+### RSL 1 varying whole arrays (to be filed, the repro is kept by the coordinator)
+
+On the starting tree, `b = a` and `a == b` on varying arrays give results that depend on the shading point (the same source with uniform arrays is consistent: element 0 only). 044 keeps today's bytes under `auto` and warns.

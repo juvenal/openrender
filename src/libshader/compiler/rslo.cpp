@@ -1602,8 +1602,11 @@ bool CScriptContext::prepareCode() {
     // that addVariable() populates the variables list (parameters, temporaries).
     collectingVariables = true;
     runtimeFunctionStack->push(shaderFunction);
-    if (shaderFunction->initExpression != nullptr)
+    if (shaderFunction->initExpression != nullptr) {
+        generatingInit = true;
         shaderFunction->initExpression->getCode(nullptr, nullptr);
+        generatingInit = false;
+    }
     if (shaderFunction->code != nullptr)
         shaderFunction->code->getCode(nullptr, nullptr);
     collectingVariables = false;

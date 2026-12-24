@@ -26,14 +26,16 @@ file(MAKE_DIRECTORY ${RSL2_SHADER_DIR})
 set(RSL2_OUTPUTS "")
 set(RSL2_RED_OUTPUTS "")
 
-# rsl2_shader(<name> [RED]): compiles shaders/<name>.sl2 to ${RSL2_SHADER_DIR}/<name>.rslo and, with the JIT, <name>.slo.
+# rsl2_shader(<name> [RED] [RSLO_ONLY] [STD <level>]): compiles shaders/<name>.sl2 to ${RSL2_SHADER_DIR}/<name>.rslo and, with the JIT, <name>.slo.
+# RSLO_ONLY: no .slo (the .slo of a layer-1 object is refused until Phase 5). STD: the oshader -std= level (CompileProbe.cmake; a probe with no struct
+# and no resizable array is RSL 1 under `auto`, so a Phase 4 probe is compiled with -std=rsl2).
 function(rsl2_shader name)
-    cmake_parse_arguments(ARG "RED" "" "" ${ARGN})
+    cmake_parse_arguments(ARG "RED;RSLO_ONLY" "STD" "" ${ARGN})
     set(src ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.sl2)
     set(outs "")
     foreach(fmt rslo slo)
         if("${fmt}" STREQUAL "slo")
-            if(NOT OPENRENDER_HAVE_LLVM)
+            if(NOT OPENRENDER_HAVE_LLVM OR ARG_RSLO_ONLY)
                 continue()
             endif()
             set(jit -DJIT=ON)
@@ -43,8 +45,8 @@ function(rsl2_shader name)
         add_custom_command(
             OUTPUT ${RSL2_SHADER_DIR}/${name}.${fmt}
             COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${src} -DOUT=${RSL2_SHADER_DIR}/${name}.${fmt}
-                    -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes ${jit} -P ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
-            DEPENDS ${src} oshader ${CMAKE_SOURCE_DIR}/CMake/CompileShader.cmake
+                    -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes ${jit} -DSTD=${ARG_STD} -P ${CMAKE_CURRENT_SOURCE_DIR}/CompileProbe.cmake
+            DEPENDS ${src} oshader ${CMAKE_CURRENT_SOURCE_DIR}/CompileProbe.cmake
             WORKING_DIRECTORY ${RSL2_SHADER_DIR}
             COMMENT ""
             VERBATIM)
@@ -69,6 +71,17 @@ rsl2_shader(repair_formal_comma ${_da_red})
 rsl2_shader(repair_varying_init ${_db_red})
 rsl2_shader(repair_wide_array)
 
+# Phase 4 (tasks.md T052 to T066): fixed arrays at the RSL 2.0 level, `.rslo` only, compiled with -std=rsl2 (rsl1_compare_auto: under `auto`). They were red
+# until T063 (RSL2_RED_P4, which T063 deleted: the variable is now never set, so the shaders and the tests below are always registered).
+set(_p4_red "")
+if(RSL2_RED_P4)
+    set(_p4_red RED)
+endif()
+foreach(_p array_copy array_compare array_check array_length_fixed array_default_ok names_function names_variable rsl1_compare_rsl2)
+    rsl2_shader(${_p} ${_p4_red} RSLO_ONLY STD rsl2)
+endforeach()
+rsl2_shader(rsl1_compare_auto ${_p4_red} RSLO_ONLY)
+
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
     add_dependencies(rsl2_shaders openrender_shaders)
@@ -89,14 +102,20 @@ set(RSL2_ENV "SHADERS=${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHO
 # rsl2_probe(<ctest name> <scene stem> <probe> <hider> <format> [TIMEOUT s] [LABELS l...]): renders scenes/<stem>-<hider>-<format>.rib and
 # compares every pixel with the probe's hand-computed value (rsl2_probe_check.cpp).
 function(rsl2_probe name stem probe hider fmt)
-    cmake_parse_arguments(ARG "" "TIMEOUT" "LABELS" ${ARGN})
+    cmake_parse_arguments(ARG "" "TIMEOUT" "LABELS;RECORDS" ${ARGN})
     if(NOT ARG_TIMEOUT)
         set(ARG_TIMEOUT 120)
     endif()
     set(work ${RSL2_DIR}/work/${name})
     file(MAKE_DIRECTORY ${work})
+    set(_records "")
+    if(ARG_RECORDS)
+        list(GET ARG_RECORDS 0 _text)
+        list(GET ARG_RECORDS 1 _count)
+        set(_records "--records=${_text}=${_count}")
+    endif()
     add_test(NAME ${name}
-        COMMAND rsl2_probe_check $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${stem}-${hider}-${fmt}.rib probe.tif ${probe}
+        COMMAND rsl2_probe_check $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${stem}-${hider}-${fmt}.rib probe.tif ${probe} ${_records}
         WORKING_DIRECTORY ${work})
     set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "rsl2;${ARG_LABELS}" ENVIRONMENT "${RSL2_ENV}")
 endfunction()
@@ -123,6 +142,35 @@ foreach(_hider ${_rsl2_hiders})
         rsl2_probe(Rsl2_Repair_WideArray_Control-${_hider}-${_fmt} repair_wide_array_control wide_array_control ${_hider} ${_fmt} LABELS rsl2_repair)
     endforeach()
 endforeach()
+
+# Phase 4: the probes of the fixed arrays, `.rslo` only, one scene per hider (and array_check at -t:4 on reyes for the record counts)
+#   Rsl2_array_copy_<mode>, Rsl2_array_compare_<mode>, Rsl2_array_check_<mode> (Rsl2_RuntimeErrors), Rsl2_array_length_fixed, Rsl2_array_default_ok,
+#   Rsl2_Rsl1Compare_auto/_rsl2, Rsl2_Names_function/_variable
+if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
+    # the run-time records of array_check: the number of lines with an index error, per mode (one per shader and kind; none when no active point is wrong)
+    set(_check_records 1 1 1 1 1 0 1 0 0)
+    foreach(_hider ${_rsl2_hiders})
+        foreach(_m 0 1 2 3 4 5)
+            rsl2_probe(Rsl2_array_copy_${_m}-${_hider}-rslo array_copy_${_m} array_copy_${_m} ${_hider} rslo LABELS rsl2_arrays)
+        endforeach()
+        foreach(_m 0 1 2)
+            rsl2_probe(Rsl2_array_compare_${_m}-${_hider}-rslo array_compare_${_m} array_compare_${_m} ${_hider} rslo LABELS rsl2_arrays)
+        endforeach()
+        foreach(_m 0 1 2 3 4 5 6 7 8)
+            list(GET _check_records ${_m} _n)
+            rsl2_probe(Rsl2_RuntimeErrors_${_m}-${_hider}-rslo array_check_${_m} array_check_${_m} ${_hider} rslo LABELS rsl2_arrays
+                RECORDS "array index" ${_n})
+        endforeach()
+        foreach(_p array_length_fixed array_default_ok rsl1_compare_auto rsl1_compare_rsl2 names_function names_variable)
+            rsl2_probe(Rsl2_${_p}-${_hider}-rslo ${_p} ${_p} ${_hider} rslo LABELS rsl2_arrays)
+        endforeach()
+    endforeach()
+    foreach(_m 0 1 2 3 4 5 6 7 8)
+        list(GET _check_records ${_m} _n)
+        rsl2_probe(Rsl2_RuntimeErrors_${_m}-t4-reyes-rslo array_check_${_m}_t4 array_check_${_m} reyes rslo LABELS rsl2_arrays
+            RECORDS "array index" ${_n})
+    endforeach()
+endif()
 
 # Phase 2 (tasks.md T029 to T038): the front-end foundations, white-box. One program, one ctest entry per mode, linked against the internal archive
 # of the compiler (the tests reach CScriptContext and a thread_local observer the pipeline calls).
@@ -260,4 +308,32 @@ if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
     target_link_libraries(test_rsl2_refusal PRIVATE rsl2_compile_support openrendercommon)
     rsl2_phase3_test(Rsl2_Refusal_Text test_rsl2_refusal refusal)
     rsl2_phase3_test(Rsl2_Capabilities test_rsl2_refusal capabilities)
+endif()
+
+# Phase 4 (tasks.md T052 to T066): the compile-time and warning tests of the fixed arrays, through the public API. Red until T063 (RSL2_RED_P4, above).
+#   Rsl2_array_copy_Compile, Rsl2_array_compare_Opcodes, Rsl2_CheckedOpcodes, Rsl2_arraylength_fixed, Rsl2_Malformed_array_*, Rsl2_Malformed_default_fixed,
+#   Rsl2_Rsl1Compare, Rsl2_Rsl1Warnings, Rsl2_StdRsl2Same138_rslo / _slo, Rsl2_Names
+if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
+    add_executable(test_rsl2_arrays_fixed test_arrays_fixed.cpp)
+    target_compile_features(test_rsl2_arrays_fixed PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_arrays_fixed PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_arrays_fixed PRIVATE rsl2_compile_support openrendercommon)
+    set(_arrays_env "RSL2_SRC_DIR=${CMAKE_CURRENT_SOURCE_DIR};SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHIPPED_SRC_DIR=${CMAKE_SOURCE_DIR}/shaders;PROBE_SRC_DIR=${CMAKE_SOURCE_DIR}/tests/shaders/probes")
+    function(rsl2_arrays_test name)
+        add_test(NAME ${name} COMMAND test_rsl2_arrays_fixed ${ARGN})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_arrays_env}" SKIP_RETURN_CODE 77)
+    endfunction()
+    rsl2_arrays_test(Rsl2_array_copy_Compile copy_compile)
+    rsl2_arrays_test(Rsl2_array_compare_Opcodes compare_ops)
+    rsl2_arrays_test(Rsl2_CheckedOpcodes checked_ops)
+    rsl2_arrays_test(Rsl2_arraylength_fixed length_fixed)
+    foreach(_f array_assign_length array_assign_type array_assign_varying array_plus array_cond array_builtin_arg array_resize_fixed array_push_fixed)
+        rsl2_arrays_test(Rsl2_Malformed_${_f} malformed ${_f})
+    endforeach()
+    rsl2_arrays_test(Rsl2_Malformed_default_fixed default_fixed)
+    rsl2_arrays_test(Rsl2_Rsl1Compare rsl1compare)
+    rsl2_arrays_test(Rsl2_Rsl1Warnings rsl1warnings)
+    rsl2_arrays_test(Rsl2_StdRsl2Same138_rslo same138 rslo)
+    rsl2_arrays_test(Rsl2_StdRsl2Same138_slo same138 slo)
+    rsl2_arrays_test(Rsl2_Names names)
 endif()

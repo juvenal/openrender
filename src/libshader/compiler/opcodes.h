@@ -172,6 +172,25 @@ extern const char *opcodeUVFromArray;
 extern const char *opcodeUMFromArray;
 extern const char *opcodeUSFromArray;
 
+// Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044)
+extern const char *opcodeChkLoadF;
+extern const char *opcodeChkLoadV;
+extern const char *opcodeChkLoadM;
+extern const char *opcodeChkLoadS;
+extern const char *opcodeChkStoreF;
+extern const char *opcodeChkStoreV;
+extern const char *opcodeChkStoreM;
+extern const char *opcodeChkStoreS;
+extern const char *opcodeACopyF;
+extern const char *opcodeACopyV;
+extern const char *opcodeACopyM;
+extern const char *opcodeACopyS;
+extern const char *opcodeACmpF;
+extern const char *opcodeACmpV;
+extern const char *opcodeACmpM;
+extern const char *opcodeACmpS;
+extern const char *opcodeChkIndex;
+
 /////////////////////////////////////////////////
 // Misc constants
 extern const char *constantLoopName;

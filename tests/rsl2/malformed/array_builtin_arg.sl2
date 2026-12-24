@@ -1,0 +1,8 @@
+/* Spec 044, Phase 4: a whole array as the argument of a builtin that takes none (line 7) */
+surface array_builtin_arg()
+{
+    float a[2] = {1, 2};
+    Ci = 0;
+    Oi = 1;
+    float s = sin(a);
+}

@@ -172,6 +172,25 @@ const char *opcodeUVFromArray = "\tuvfroma           ";
 const char *opcodeUMFromArray = "\tumfroma           ";
 const char *opcodeUSFromArray = "\tusfroma           ";
 
+// Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044)
+const char *opcodeChkLoadF = "\tchkloadf          ";
+const char *opcodeChkLoadV = "\tchkloadv          ";
+const char *opcodeChkLoadM = "\tchkloadm          ";
+const char *opcodeChkLoadS = "\tchkloads          ";
+const char *opcodeChkStoreF = "\tchkstoref         ";
+const char *opcodeChkStoreV = "\tchkstorev         ";
+const char *opcodeChkStoreM = "\tchkstorem         ";
+const char *opcodeChkStoreS = "\tchkstores         ";
+const char *opcodeACopyF = "\tacopyf            ";
+const char *opcodeACopyV = "\tacopyv            ";
+const char *opcodeACopyM = "\tacopym            ";
+const char *opcodeACopyS = "\tacopys            ";
+const char *opcodeACmpF = "\tacmpf             ";
+const char *opcodeACmpV = "\tacmpv             ";
+const char *opcodeACmpM = "\tacmpm             ";
+const char *opcodeACmpS = "\tacmps             ";
+const char *opcodeChkIndex = "\tchkindex          ";
+
 ////////////////////////////////////////////////////////////////////////
 //	Constants
 
@@ -184,7 +203,7 @@ const char *constantBug = "Compiler bug, please report";
 ////////////////////////////////////////////////////////////////////////
 //	Coverage-guard aggregates (spec 011-jit-opcode-parity, FR-006)
 
-// All 95 canonical opcode mnemonics, in definition order above. Entries
+// All 112 canonical opcode mnemonics, in definition order above. Entries
 // are pointer-aliases to the opcodeXxx constants themselves, not re-typed
 // literals, so this array is structurally incapable of drifting from
 // their text.
@@ -217,6 +236,11 @@ const char *const kAllOpcodeMnemonics[] = {
     opcodeFFromArray, opcodeFToArray, opcodeVFromArray, opcodeVToArray,
     opcodeMFromArray, opcodeMToArray, opcodeSFromArray, opcodeSToArray,
     opcodeUFFromArray, opcodeUVFromArray, opcodeUMFromArray, opcodeUSFromArray,
+    opcodeChkLoadF, opcodeChkLoadV, opcodeChkLoadM, opcodeChkLoadS,
+    opcodeChkStoreF, opcodeChkStoreV, opcodeChkStoreM, opcodeChkStoreS,
+    opcodeACopyF, opcodeACopyV, opcodeACopyM, opcodeACopyS,
+    opcodeACmpF, opcodeACmpV, opcodeACmpM, opcodeACmpS,
+    opcodeChkIndex,
     nullptr};
 
 void stripOpcodeMnemonic(const char *raw, char *out, int outSize) {

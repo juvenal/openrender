@@ -1,0 +1,14 @@
+/* Spec 044, Phase 4: a whole-array assignment in a function reached from a shader parameter's default (line 6) */
+float f()
+{
+    uniform float a[2] = {1, 2};
+    uniform float b[2];
+    b = a;
+    return b[0];
+}
+
+surface default_assign(float p = f())
+{
+    Ci = p;
+    Oi = 1;
+}

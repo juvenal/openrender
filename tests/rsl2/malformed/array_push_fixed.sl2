@@ -1,0 +1,8 @@
+/* Spec 044, Phase 4: push onto a fixed array (line 7) */
+surface array_push_fixed()
+{
+    float a[3] = {1, 2, 3};
+    Ci = 0;
+    Oi = 1;
+    push(a, 1);
+}

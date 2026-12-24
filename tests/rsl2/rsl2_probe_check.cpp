@@ -5,7 +5,10 @@
  * The expected values live here and nowhere else (tools/gen_scenes.py writes the scenes only).
  *
  * Usage:
- *   rsl2_probe_check <orender> <rib> <output_tif> <probe> [tolerance]
+ *   rsl2_probe_check <orender> <rib> <output_tif> <probe> [tolerance] [--records=<text>=<count>]
+ *
+ * With --records the rendering's output (stdout and stderr) goes to render.log and the number of lines that contain <text> must be <count> (the
+ * run-time records of Phase 4: one per shader and kind, at -t:1 and -t:4).
  *
  * The scene writes a 16 x 16 image with 32-bit float channels (Quantize "rgba" 0 0 0 0) of a patch that fills it, orthographic: the
  * centre of pixel (x, y) has u = (x + 0.5) / 16 and v = 1 - (y + 0.5) / 16 (measured on the starting tree on reyes, zbuffer and raytrace:
@@ -17,6 +20,17 @@
  *   wide_array           D-c, GitHub #423: float w[300], w[i] = i / 512, Ci = (w[0], w[256], w[299]) = (0, 0.5, 0.583984375)
  *   wide_array_control   the same with float c[200]: Ci = (c[0], c[100], c[199]) = (0, 0.1953125, 0.388671875)
  *
+ * Phase 4 (fixed arrays at the RSL 2.0 level; the shaders carry their own derivation in their header comments):
+ *   array_copy_<0..5>     b = a of float, varying, uniform-to-varying, color, string and matrix arrays
+ *   array_compare_<0..2>  a == b and a != b of fixed arrays
+ *   array_check_<0..8>    the checked element accesses: an index below 0, -0.5, at the length, NaN, a dropped write, an in-range read, a varying region
+ *   array_length_fixed    arraylength and capacity of a fixed local, formal and shader parameter: (0.5, 0.4, 0.6)
+ *   array_default_ok      the unchecked access in a parameter's default, in a layer-1 object: (0.5, 0.5, 0.5)
+ *   rsl1_compare_auto     an RSL 1 whole-array comparison under auto: element 0 only, (1, 0, 0)
+ *   rsl1_compare_rsl2     the same source with -std=rsl2: the whole array, (0, 1, 0)
+ *   names_function        user functions named like the six builtins: (0.5, 0.625, 0.25)
+ *   names_variable        variables, a formal and a parameter named like them: (0.75, 0.25, 0.375)
+ *
  * Exit status: 0 every pixel within the tolerance, 1 a mismatch (the first ones are printed), 2 a usage or render failure.
  */
 
@@ -24,6 +38,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 
 #include "depth_tiff.h"
@@ -36,7 +51,9 @@ namespace {
             double r, g, b;
     };
 
-    bool expectation(const std::string &probe, uint32_t x, uint32_t y, Rgb &out) {
+    // `other` (NaN: none) is the value of the other side of a split between two shading vertices: the one pixel across it is a blend of the two, so any value
+    // between `out` and `other` is the right answer there
+    bool expectation(const std::string &probe, uint32_t x, uint32_t y, Rgb &out, Rgb &other) {
         const double u = (x + 0.5) / kSize;
         const double v = 1.0 - (y + 0.5) / kSize;
         if (probe == "formal_comma")
@@ -47,6 +64,55 @@ namespace {
             out = {0.0, 256.0 / 512.0, 299.0 / 512.0};
         else if (probe == "wide_array_control")
             out = {0.0, 100.0 / 512.0, 199.0 / 512.0};
+        else if (probe.compare(0, 11, "array_copy_") == 0) {
+            switch (probe[11]) {
+                case '0': out = {0.25, 0.5, 0.75}; break;
+                case '1': out = {u, v, u + v}; break;
+                case '2': out = {0.125, 0.25 + u, 0.375}; break;
+                case '3': out = {1, 0.5, 0}; break;
+                case '4': out = {1, 1, 0.5}; break;
+                case '5': out = {1, 2, 2}; break;
+                default: return false;
+            }
+        }
+        else if (probe.compare(0, 14, "array_compare_") == 0) {
+            switch (probe[14]) {
+                case '0': // u <= 0.5 for x < 8; pixel 8 lies between the vertices at u = 0.5 (1) and 0.5625 (0)
+                    out = {1, 1, x < 8 ? 1.0 : 0.0};
+                    if (x == 8)
+                        other = {1, 1, 1.0};
+                    break;
+                case '1': out = {0, 1, 0.5}; break;
+                case '2': out = {1, 0, 1}; break;
+                default: return false;
+            }
+        }
+        else if (probe.compare(0, 12, "array_check_") == 0) {
+            switch (probe[12]) {
+                case '0': case '1': case '2': case '3': out = {0, 0.5, 0.75}; break;
+                case '4': out = {0.25, 0.5, 0.75}; break;
+                case '5': out = {0.5, 0.5, 0.75}; break;
+                case '6': // the region splits between the vertices at u = 0.5 (0.25) and 0.5625 (0): pixel 8 is a blend of the two
+                    out = {x < 8 ? 0.25 : 0.0, 0.5, 0.75};
+                    if (x == 8)
+                        other = {0.25, 0.5, 0.75};
+                    break;
+                case '7': case '8': out = {0.25, 0.5, 0.75}; break;
+                default: return false;
+            }
+        }
+        else if (probe == "array_length_fixed")
+            out = {0.5, 0.4, 0.6};
+        else if (probe == "array_default_ok")
+            out = {0.5, 0.5, 0.5};
+        else if (probe == "rsl1_compare_auto")
+            out = {1, 0, 0};
+        else if (probe == "rsl1_compare_rsl2")
+            out = {0, 1, 0};
+        else if (probe == "names_function")
+            out = {0.5, 0.625, 0.25};
+        else if (probe == "names_variable")
+            out = {0.75, 0.25, 0.375};
         else
             return false;
         return true;
@@ -59,18 +125,52 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "usage: %s <orender> <rib> <output_tif> <probe> [tolerance]\n", argv[0]);
         return 2;
     }
-    const std::string command = std::string("\"") + argv[1] + "\" \"" + argv[2] + "\"";
+    std::string command = std::string("\"") + argv[1] + "\" \"" + argv[2] + "\"";
     const char *tif = argv[3];
     const std::string probe = argv[4];
-    const double tolerance = argc > 5 ? atof(argv[5]) : 1e-4;
+    double tolerance = 1e-4;
+    std::string recordText;
+    long recordCount = -1;
+    for (int i = 5; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a.compare(0, 10, "--records=") == 0) {
+            const size_t eq = a.rfind('=');
+            if (eq == std::string::npos || eq < 10) {
+                fprintf(stderr, "  bad --records argument \"%s\"\n", a.c_str());
+                return 2;
+            }
+            recordText = a.substr(10, eq - 10);
+            recordCount = atol(a.c_str() + eq + 1);
+        }
+        else
+            tolerance = atof(a.c_str());
+    }
+    if (recordCount >= 0)
+        command += " > render.log 2>&1";
 
     Rgb unused{};
-    if (!expectation(probe, 0, 0, unused)) {
+    Rgb unusedOther{NAN, NAN, NAN};
+    if (!expectation(probe, 0, 0, unused, unusedOther)) {
         fprintf(stderr, "  unknown probe \"%s\"\n", probe.c_str());
         return 2;
     }
     if (!renderScene(command, tif))
         return 2;
+    int recordFailure = 0;
+    if (recordCount >= 0) {
+        std::ifstream log("render.log");
+        std::string line;
+        long found = 0;
+        while (std::getline(log, line))
+            if (line.find(recordText) != std::string::npos)
+                ++found;
+        if (found != recordCount) {
+            printf("  records containing \"%s\": %ld, want %ld  FAIL\n", recordText.c_str(), found, recordCount);
+            recordFailure = 1;
+        }
+        else
+            printf("  records containing \"%s\": %ld\n", recordText.c_str(), found);
+    }
     DepthImage img;
     if (!readFloatTiff(tif, img))
         return 2;
@@ -85,12 +185,18 @@ int main(int argc, char *argv[]) {
     for (uint32_t y = 0; y < kSize; ++y)
         for (uint32_t x = 0; x < kSize; ++x) {
             Rgb want{};
-            expectation(probe, x, y, want);
+            Rgb other{NAN, NAN, NAN};
+            expectation(probe, x, y, want, other);
             const float *px = &img.z[((size_t)y * img.width + x) * img.channels];
             const double wants[3] = {want.r, want.g, want.b};
             bool bad = false;
             for (int c = 0; c < 3; ++c) {
-                const double err = std::fabs((double)px[c] - wants[c]);
+                const double others[3] = {other.r, other.g, other.b};
+                double err = std::fabs((double)px[c] - wants[c]);
+                if (others[c] == others[c]) { // a blend: anything between the two values
+                    const double lo = std::fmin(wants[c], others[c]), hi = std::fmax(wants[c], others[c]);
+                    err = px[c] < lo ? lo - px[c] : (px[c] > hi ? px[c] - hi : 0.0);
+                }
                 if (!(err <= tolerance)) // a NaN fails
                     bad = true;
                 if (err > worst || err != err)
@@ -104,5 +210,5 @@ int main(int argc, char *argv[]) {
             }
         }
     printf("  probe %s: %d of %u pixels outside %g, worst error %g\n", probe.c_str(), failures, kSize * kSize, tolerance, worst);
-    return failures == 0 ? 0 : 1;
+    return (failures == 0 && recordFailure == 0) ? 0 : 1;
 }
