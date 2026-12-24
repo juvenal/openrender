@@ -22,8 +22,9 @@
  *
  * Phase 4 (fixed arrays at the RSL 2.0 level; the shaders carry their own derivation in their header comments):
  *   array_copy_<0..5>     b = a of float, varying, uniform-to-varying, color, string and matrix arrays
- *   array_compare_<0..2>  a == b and a != b of fixed arrays
- *   array_check_<0..8>    the checked element accesses: an index below 0, -0.5, at the length, NaN, a dropped write, an in-range read, a varying region
+ *   array_compare_<0..3>  a == b and a != b of fixed arrays
+ *   array_check_<0..9>    the checked element accesses: an index below 0, -0.5, at the length, NaN, a dropped write, an in-range read, a varying region
+ *   array_types           Phase 5: an element write, read, copy and comparison of float, color, matrix and string arrays: (u, 0.75, 0.5)
  *   array_length_fixed    arraylength and capacity of a fixed local, formal and shader parameter: (0.5, 0.4, 0.6)
  *   array_default_ok      the unchecked access in a parameter's default, in a layer-1 object: (0.5, 0.5, 0.5)
  *   rsl1_compare_auto     an RSL 1 whole-array comparison under auto: element 0 only, (1, 0, 0)
@@ -101,6 +102,11 @@ namespace {
                 case '2':
                     out = {1, 0, 1};
                     break;
+                case '3': // a uniform against a varying array: equal for u <= 0.5 (x < 8); pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = {x < 8 ? 1.0 : 0.0, x < 8 ? 1.0 : 0.0, x < 8 ? 0.0 : 1.0};
+                    if (x == 8)
+                        other = {1, 1, 0};
+                    break;
                 default:
                     return false;
             }
@@ -126,12 +132,15 @@ namespace {
                     break;
                 case '7':
                 case '8':
+                case '9':
                     out = {0.25, 0.5, 0.75};
                     break;
                 default:
                     return false;
             }
         }
+        else if (probe == "array_types")
+            out = {u, 0.75, 0.5};
         else if (probe == "array_length_fixed")
             out = {0.5, 0.4, 0.6};
         else if (probe == "array_default_ok")

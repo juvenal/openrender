@@ -55,4 +55,40 @@ namespace libshader {
 
 } // namespace libshader
 
+/* The entries of the JIT's code (spec 044, phase 5): thin wrappers over the functions above, so the interpreter and the .slo run one body each
+ * (FR-016). Each takes the operands as the other op_* of rslOps.h do: a pointer and a step per point in items of the element type (0 for a uniform
+ * operand), the array length in elements, the point count and the tags (null: every point active). The shader's state, for the error report, is the
+ * thread's active context's. The names are found at bind time like every op_* function (CLAUDE.md gotcha 3): they are exported by libRSLRuntime and
+ * Rsl2_JitSymbols checks it.
+ */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void op_chkloadf(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags);
+void op_chkloadv(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags);
+void op_chkloadm(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags);
+void op_chkloads(char **dst, int dstStep, char *const *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags);
+
+void op_chkstoref(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_chkstorev(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_chkstorem(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_chkstores(char **arr, int arrStep, const float *idx, int idxStep, char *const *src, int srcStep, int length, int n, const int *tags);
+
+void op_chkindex(float *dst, int dstStep, const float *i, int iStep, const float *j, int jStep, int inner, int n, const int *tags);
+
+void op_acopyf(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_acopyv(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_acopym(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags);
+void op_acopys(char **dst, int dstStep, char *const *src, int srcStep, int length, int n, const int *tags);
+
+void op_acmpf(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags);
+void op_acmpv(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags);
+void op_acmpm(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags);
+void op_acmps(float *dst, int dstStep, char *const *a, int aStep, char *const *b, int bStep, int length, int n, const int *tags);
+
+#ifdef __cplusplus
+}
+#endif
+
 #endif // ARRAYOPS_H

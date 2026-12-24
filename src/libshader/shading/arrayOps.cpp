@@ -17,6 +17,7 @@
  */
 
 #include "arrayOps.h"
+#include "activeContext.h"
 
 #include <math.h>
 #include <string.h>
@@ -214,3 +215,81 @@ namespace libshader {
     }
 
 } // namespace libshader
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// The JIT's entries (arrayOps.h): each is one call of the function the interpreter's opcode makes
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+namespace {
+    const CShadingState *activeState() {
+        CShadingContext *ctx = libshader::activeContext();
+        return ctx != nullptr ? ctx->currentShadingState : nullptr;
+    }
+} // namespace
+
+void op_chkloadf(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedLoad(dst, dstStep, arr, arrStep, idx, idxStep, length, 1, n, tags, activeState());
+}
+
+void op_chkloadv(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedLoad(dst, dstStep, arr, arrStep, idx, idxStep, length, 3, n, tags, activeState());
+}
+
+void op_chkloadm(float *dst, int dstStep, const float *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedLoad(dst, dstStep, arr, arrStep, idx, idxStep, length, 16, n, tags, activeState());
+}
+
+void op_chkloads(char **dst, int dstStep, char *const *arr, int arrStep, const float *idx, int idxStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedLoad(dst, dstStep, arr, arrStep, idx, idxStep, length, n, tags, activeState());
+}
+
+void op_chkstoref(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedStore(arr, arrStep, idx, idxStep, src, srcStep, length, 1, n, tags, activeState());
+}
+
+void op_chkstorev(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedStore(arr, arrStep, idx, idxStep, src, srcStep, length, 3, n, tags, activeState());
+}
+
+void op_chkstorem(float *arr, int arrStep, const float *idx, int idxStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedStore(arr, arrStep, idx, idxStep, src, srcStep, length, 16, n, tags, activeState());
+}
+
+void op_chkstores(char **arr, int arrStep, const float *idx, int idxStep, char *const *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCheckedStore(arr, arrStep, idx, idxStep, src, srcStep, length, n, tags, activeState());
+}
+
+void op_chkindex(float *dst, int dstStep, const float *i, int iStep, const float *j, int jStep, int inner, int n, const int *tags) {
+    libshader::arrayCheckedIndex(dst, dstStep, i, iStep, j, jStep, inner, n, tags);
+}
+
+void op_acopyf(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCopy(dst, dstStep, src, srcStep, length, 1, n, tags);
+}
+
+void op_acopyv(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCopy(dst, dstStep, src, srcStep, length, 3, n, tags);
+}
+
+void op_acopym(float *dst, int dstStep, const float *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCopy(dst, dstStep, src, srcStep, length, 16, n, tags);
+}
+
+void op_acopys(char **dst, int dstStep, char *const *src, int srcStep, int length, int n, const int *tags) {
+    libshader::arrayCopy(dst, dstStep, src, srcStep, length, n, tags);
+}
+
+void op_acmpf(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags) {
+    libshader::arrayCompare(dst, dstStep, a, aStep, b, bStep, length, 1, n, tags);
+}
+
+void op_acmpv(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags) {
+    libshader::arrayCompare(dst, dstStep, a, aStep, b, bStep, length, 3, n, tags);
+}
+
+void op_acmpm(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags) {
+    libshader::arrayCompare(dst, dstStep, a, aStep, b, bStep, length, 16, n, tags);
+}
+
+void op_acmps(float *dst, int dstStep, char *const *a, int aStep, char *const *b, int bStep, int length, int n, const int *tags) {
+    libshader::arrayCompare(dst, dstStep, a, aStep, b, bStep, length, n, tags);
+}

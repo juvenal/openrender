@@ -130,8 +130,6 @@ namespace {
         RSL2_EXPECT_MSG(sloFormatOf(path, fmt) && fmt[0] == 2 && fmt[1] == src.unstampedSloMinor, src.name << " .slo format " << fmt[0] << "." << fmt[1] << "." << fmt[2]);
         RSL2_EXPECT_MSG(!sloHasNode(path, "openrender.shader.format"), src.name << " .slo has the marker node");
 
-        if (src.checkedWhenStamped) // the checked opcodes are emitted in Phase 5 (T071 and after); this row is re-enabled there
-            return;
         const rsl2c::SOutcome stamped = compileSource(src.text, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO, "probe.sl2", true);
         RSL2_EXPECT_MSG(stamped.status == OR_STATUS_OK && stamped.haveObject, src.name << " .slo stamped: " << describe(stamped));
         if (stamped.haveObject) {
@@ -141,7 +139,11 @@ namespace {
             RSL2_EXPECT_MSG(sloFormatOf(spath, sfmt) && sfmt[0] == 2 && sfmt[1] == 3, src.name << " .slo stamped format " << sfmt[0] << "." << sfmt[1] << "." << sfmt[2]);
             RSL2_EXPECT_MSG(sloHasNode(spath, "openrender.shader.format"), src.name << " .slo stamped has no marker node");
             RSL2_EXPECT_MSG(sloHasNode(spath, "openrender.shader.timeglobals") == sloHasNode(path, "openrender.shader.timeglobals"), src.name << " .slo stamped: the time-globals node moved");
-            RSL2_EXPECT_MSG(withoutStamp(stamped.object) == withoutStamp(autoLevel.object), src.name << " .slo stamped differs from the unstamped module by more than its two nodes");
+            if (src.checkedWhenStamped) // the element accesses are the checked functions of the JIT (Phase 5): the symbol names are in the module's string table
+                RSL2_EXPECT_MSG(contains(stamped.object, "op_chkstoref") && !contains(stamped.object, "op_ftoa") && !contains(autoLevel.object, "op_chkstoref"),
+                                src.name << " .slo stamped: not the checked accesses, or the unstamped module has them");
+            else
+                RSL2_EXPECT_MSG(withoutStamp(stamped.object) == withoutStamp(autoLevel.object), src.name << " .slo stamped differs from the unstamped module by more than its two nodes");
             RSL2_EXPECT_MSG(stamped.haveMetadata && stamped.metaLanguageVersion == "2.0", src.name << " .slo stamped languageVersion \"" << stamped.metaLanguageVersion << "\"");
         }
         const rsl2c::SOutcome again = compileSource(src.text, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO);

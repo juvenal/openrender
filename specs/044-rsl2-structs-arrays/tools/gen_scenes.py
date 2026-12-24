@@ -26,11 +26,11 @@ PROBES = (
     ("repair_wide_array_control", "repair_wide_array", ' "float mode" [1]'),
 )
 
-# Phase 4 (fixed arrays at the RSL 2.0 level): `.rslo` only, because the `.slo` of a layer-1 object is refused until Phase 5. (stem, surface, parameter line)
+# Phase 4 (fixed arrays at the RSL 2.0 level), in both formats since Phase 5 (the `.slo` of a layer-1 object was refused until then). (stem, surface, parameter line)
 PROBES_P4 = (
     tuple(("array_copy_%d" % m, "array_copy", ' "float mode" [%d]' % m) for m in range(6))
-    + tuple(("array_compare_%d" % m, "array_compare", ' "float mode" [%d]' % m) for m in range(3))
-    + tuple(("array_check_%d" % m, "array_check", ' "float mode" [%d]' % m) for m in range(9))
+    + tuple(("array_compare_%d" % m, "array_compare", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("array_check_%d" % m, "array_check", ' "float mode" [%d]' % m) for m in range(10))
     + (
         ("array_length_fixed", "array_length_fixed", ""),
         ("array_default_ok", "array_default_ok", ""),
@@ -38,10 +38,20 @@ PROBES_P4 = (
         ("rsl1_compare_rsl2", "rsl1_compare_rsl2", ""),
         ("names_function", "names_function", ""),
         ("names_variable", "names_variable", ""),
+        ("array_types", "array_types", ""),
     )
 )
 # the record-count runs of Rsl2_RuntimeErrors: array_check at -t:4, reyes only (the one-thread runs are the scenes above)
-PROBES_P4_THREADS = tuple(("array_check_%d_t4" % m, "array_check", ' "float mode" [%d]' % m) for m in range(9))
+PROBES_P4_THREADS = tuple(("array_check_%d_t4" % m, "array_check", ' "float mode" [%d]' % m) for m in range(10))
+# Phase 5: the parity pairs, `.rslo` against `.slo` (tests/visual's test_hider_parity reads 8-bit images, so these are 8-bit copies of five probes whose
+# batches differ most: a varying array, a uniform array copied to a varying one, a varying comparison, a varying `if` over a bad index, every element type)
+PARITY_P5 = (
+    ("array_copy_1", "array_copy", ' "float mode" [1]'),
+    ("array_copy_2", "array_copy", ' "float mode" [2]'),
+    ("array_compare_0", "array_compare", ' "float mode" [0]'),
+    ("array_check_6", "array_check", ' "float mode" [6]'),
+    ("array_types", "array_types", ""),
+)
 
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
@@ -52,8 +62,8 @@ PixelSamples 1 1
 PixelFilter "box" 1 1
 Option "shaderformat" "default" ["{fmt}"]
 Option "limits" "numthreads" [{threads}]
-Quantize "rgba" 0 0 0 0
-Display "probe.tif" "file" "rgba"
+Quantize "rgba" {quantize}
+Display "{display}" "file" "rgba"
 Format {n} {n} 1
 Projection "orthographic"
 ScreenWindow 0 1 0 1
@@ -66,17 +76,28 @@ WorldEnd
 """
 
 
+def render(hider, fmt, surface, params, threads, eight_bit=False):
+    return TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=threads,
+                           display="parity-%s.tif" % fmt if eight_bit else "probe.tif", quantize="255 0 255 0" if eight_bit else "0 0 0 0")
+
+
 def scenes():
     for stem, surface, params in PROBES:
         for hider in HIDERS:
             for fmt in FORMATS:
                 name = "%s-%s-%s.rib" % (stem, hider, fmt)
-                yield name, TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=1)
+                yield name, render(hider, fmt, surface, params, 1)
     for stem, surface, params in PROBES_P4:
         for hider in HIDERS:
-            yield "%s-%s-rslo.rib" % (stem, hider), TEMPLATE.format(n=SIZE, hider=hider, fmt="rslo", surface=surface, params=params, threads=1)
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
     for stem, surface, params in PROBES_P4_THREADS:
-        yield "%s-reyes-rslo.rib" % stem, TEMPLATE.format(n=SIZE, hider="reyes", fmt="rslo", surface=surface, params=params, threads=4)
+        for fmt in FORMATS:
+            yield "%s-reyes-%s.rib" % (stem, fmt), render("reyes", fmt, surface, params, 4)
+    for stem, surface, params in PARITY_P5:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
 
 
 def main():

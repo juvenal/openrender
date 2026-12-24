@@ -118,8 +118,17 @@ namespace {
                 }
                 CVariable *tmp = rslo->lockRegister(dest->type);
                 emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), tmp->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
-                // not "not": that opcode is a bitwise complement; the negation is the comparison with 0
-                emit(out, "%s\t%s %s 0\n", opcodeFloatEqual, dest->codeName(), tmp->codeName());
+                // not "not": that opcode is a bitwise complement; the negation is the comparison with 0. A varying result takes its 0 from a varying register: the
+                // interpreter steps every operand of a varying comparison, so a literal would be read past its one cell (the outcome then depends on what follows it)
+                if (dest->type & SLC_UNIFORM) {
+                    emit(out, "%s\t%s %s 0\n", opcodeFloatEqual, dest->codeName(), tmp->codeName());
+                }
+                else {
+                    CVariable *zero = rslo->lockRegister(dest->type);
+                    emit(out, "%s\t%s 0\n", opcodeVUFloat, zero->codeName());
+                    emit(out, "%s\t%s %s %s\n", opcodeFloatEqual, dest->codeName(), tmp->codeName(), zero->codeName());
+                    rslo->releaseRegister(zero);
+                }
                 rslo->releaseRegister(tmp);
             }
 

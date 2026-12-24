@@ -4,6 +4,9 @@
  *           Ci = (1, 1, x < 8 ? 1 : 0); the pixel between the vertices at u = 0.5 (1) and 0.5625 (0), x = 8, is a blend: anything between
  *   mode 1  different constant lengths (3 and 4) are not equal, folded at compile time        Ci = (0, 1, 0.5)
  *   mode 2  color, string and matrix arrays: equal colours 1, strings differing in element 1 give 0, equal matrices 1       Ci = (1, 0, 1)
+ *   mode 3  a uniform array against a varying one that depends on u, in both orders (the strides of the two operands differ):
+ *           ua = {0, 0.25}, va = {0, 0.25} and va[1] = 0.75 for u > 0.5.  R: ua == va, G: va == ua, B: va != ua
+ *           Ci = (1, 1, 0) for x < 8 and (0, 0, 1) from x = 8 (the pixel between the vertices at u = 0.5 and 0.5625 is a blend: anything between)
  */
 surface array_compare(float mode = 0)
 {
@@ -40,7 +43,7 @@ surface array_compare(float mode = 0)
             g = 1;
         bl = 0.5;
     }
-    else {
+    else if (mode == 2) {
         uniform color c1[2] = {color(1, 0, 0), color(0, 1, 0)};
         uniform color c2[2] = {color(1, 0, 0), color(0, 1, 0)};
         uniform string s1[2] = {"a", "b"};
@@ -52,6 +55,18 @@ surface array_compare(float mode = 0)
         if (s1 == s2)
             g = 1;
         if (m1 == m2)
+            bl = 1;
+    }
+    else {
+        uniform float ua[2] = {0, 0.25};
+        varying float va[2] = {0, 0.25};
+        if (u > 0.5)
+            va[1] = 0.75;
+        if (ua == va)
+            r = 1;
+        if (va == ua)
+            g = 1;
+        if (va != ua)
             bl = 1;
     }
     Ci = color(r, g, bl);

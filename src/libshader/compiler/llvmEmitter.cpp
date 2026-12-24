@@ -54,6 +54,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <cstdarg>
@@ -106,7 +107,7 @@ extern const char *const kHandledOpcodes[] = {
     "vfromvff", "vgt", "visibility", "vlt", "vneql", "vtoa", "vtransform", "vufloat",
     "vumatrix", "vustring", "vuvector", "while", "whilebegin", "xcomp",
     "ycomp", "zcomp",
-    // Spec 044, RSL 2.0 layer 1 (whole arrays): the engine runs these; the .slo form comes with phase 5, so each stops the compile with a record
+    // Spec 044, RSL 2.0 layer 1 (whole arrays and checked accesses): each is a call of an op_* function of arrayOps.cpp
     "acmpf", "acmpm", "acmps", "acmpv", "acopyf", "acopym", "acopys", "acopyv",
     "chkindex", "chkloadf", "chkloadm", "chkloads", "chkloadv", "chkstoref", "chkstorem", "chkstores", "chkstorev",
     nullptr};
@@ -385,6 +386,24 @@ buildVarTable(const IRModule &mod) {
 
     int slot2Idx = 0;
 
+    // A variable is known by its code name (unique: "a_1") and by its source name ("a"), and the same source name in two scopes gives two variables with
+    // one source name. An instruction names a variable by its code name only, but the entry of a later source name replaced the earlier variable's
+    // (the second of two arrays `a` took the first one's name, and its stride, in the checked accesses of the first: spec 044, phase 5). In an object that
+    // uses a layer-1 construct a code name is never replaced by a source name. An RSL 1 object keeps the old rule, which is what the bytes of the 138
+    // shipped .slo files record (Shaders_BytesUnchanged: a module that has two loops over `i` addresses the slot of the later one); a defect that
+    // outlives this spec, filed.
+    std::unordered_set<std::string> byCodeName;
+    auto addEntry = [&](const IRVarInfo &v, const VarDesc &d) {
+        tbl[v.cName] = d;
+        if (!mod.layer1Used) {
+            tbl[v.symbolName] = d;
+            return;
+        }
+        byCodeName.insert(v.cName);
+        if (byCodeName.count(v.symbolName) == 0)
+            tbl[v.symbolName] = d;
+    };
+
     // Parameters first (SLC_PARAMETER set, SLC_GLOBAL clear)
     for (const IRVarInfo &v : mod.vars) {
         if (v.slcType & SLC_GLOBAL)
@@ -397,8 +416,7 @@ buildVarTable(const IRModule &mod) {
                                                   : 1;
         int stride = (v.slcType & SLC_UNIFORM) ? 0 : elemSize * v.numItems;
 
-        tbl[v.cName] = {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)};
-        tbl[v.symbolName] = {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)};
+        addEntry(v, {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)});
         ++slot2Idx;
     }
 
@@ -414,8 +432,7 @@ buildVarTable(const IRModule &mod) {
                                                   : 1;
         int stride = (v.slcType & SLC_UNIFORM) ? 0 : elemSize * v.numItems;
 
-        tbl[v.cName] = {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)};
-        tbl[v.symbolName] = {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)};
+        addEntry(v, {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)});
         ++slot2Idx;
     }
 
@@ -1091,7 +1108,7 @@ static bool emitFunction(const IRFunction &irFn,
     // no per-vertex ACTIVE() masking narrows it further. n is therefore
     // computed at runtime from numActivePtr rather than hardcoded to 1.
     auto collapseArgs = [&](int dstStrideVal,
-                            std::initializer_list<int> operandStrides)
+                            const std::vector<int> &operandStrides)
         -> std::pair<llvm::Value *, llvm::Value *> {
         bool uniform = (dstStrideVal == 0);
         for (int s : operandStrides)
@@ -3557,20 +3574,61 @@ static bool emitFunction(const IRFunction &irFn,
                                   numVerts, tags});
             }
 
+            // Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044, phase 5). Each is one call of the function the interpreter's
+            // opcode calls (arrayOps.cpp), with the operands' strides (0 for a uniform operand); the array length is the last operand, a constant.
+            // The first operand of the text is `ins.result` (the array a `chkstore` or `acopy` writes, the destination of the others). An instruction
+            // whose destination and operands are all uniform runs once (collapseArgs, as the interpreter's `code->uniform`).
+            else if (op == "acmpf" || op == "acmpv" || op == "acmpm" || op == "acmps" || op == "acopyf" || op == "acopyv" || op == "acopym" || op == "acopys" ||
+                     op == "chkindex" || op == "chkloadf" || op == "chkloadv" || op == "chkloadm" || op == "chkloads" ||
+                     op == "chkstoref" || op == "chkstorev" || op == "chkstorem" || op == "chkstores") {
+                const bool isCopy = op.compare(0, 5, "acopy") == 0;
+                // the operands after the first, the length included: chkload arr idx len, chkstore idx src len, acopy src len, acmp a b len, chkindex i j n
+                const size_t nOperands = isCopy ? 2 : 3;
+                if (!operandsOk(ins, nOperands, {{"first", dst != nullptr}}))
+                    return false;
+                std::vector<llvm::Type *> callTypes;
+                std::vector<llvm::Value *> callArgs;
+                std::vector<int> strides;
+                callArgs.push_back(dst);
+                callTypes.push_back(ptrTy);
+                callArgs.push_back(B.getInt32(dstStrideVal));
+                callTypes.push_back(i32Ty);
+                strides.push_back(dstStrideVal);
+                for (size_t i = 0; i + 1 < nOperands; ++i) {
+                    // a variable, or a literal (getVar: allocLiteral makes the pointer cell of a string literal too)
+                    auto [v, st] = getVar(ins, (int)i);
+                    if (!operandsOk(ins, 0, {{"operand", v != nullptr}}))
+                        return false;
+                    callArgs.push_back(v);
+                    callTypes.push_back(ptrTy);
+                    callArgs.push_back(B.getInt32(st));
+                    callTypes.push_back(i32Ty);
+                    strides.push_back(st);
+                }
+                // the length: the last operand, a constant
+                auto [lenPtr, lenStride] = getVar(ins, (int)nOperands - 1);
+                (void)lenStride;
+                if (!operandsOk(ins, 0, {{"length", lenPtr != nullptr}}))
+                    return false;
+                callArgs.push_back(B.CreateFPToSI(B.CreateLoad(f32Ty, lenPtr), i32Ty));
+                callTypes.push_back(i32Ty);
+                strides.erase(strides.begin());
+                auto [n, tg] = collapseArgs(dstStrideVal, strides);
+                callArgs.push_back(n);
+                callTypes.push_back(i32Ty);
+                callArgs.push_back(tg);
+                callTypes.push_back(ptrTy);
+                auto *ty = llvm::FunctionType::get(voidTy, callTypes, false);
+                auto *fn = declareOp(mod, ("op_" + op).c_str(), ty);
+                B.CreateCall(fn, callArgs);
+            }
+
             // shadername() (spec 017-jit-builtin-function-coverage, US5):
             // two overloads distinguished by ARITY (0 vs 1 operands), not
             // result type -- both always return a string. A plain DEFFUNC
             // (shaderFunctions.h), so no numRealVertices-replicate
             // discipline is needed -- loops the full numVerts like any
             // other already-handled simple opcode.
-            // Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044): not in .slo yet (phase 5 adds the op_* entries).
-            else if (op == "acmpf" || op == "acmpv" || op == "acmpm" || op == "acmps" || op == "acopyf" || op == "acopyv" || op == "acopym" || op == "acopys" ||
-                     op == "chkindex" || op == "chkloadf" || op == "chkloadv" || op == "chkloadm" || op == "chkloads" ||
-                     op == "chkstoref" || op == "chkstorev" || op == "chkstorem" || op == "chkstores") {
-                emitterMessage("llvmEmitter: not supported by this library version yet: whole arrays in .slo (planned for spec 044)\n");
-                return false;
-            }
-
             else if (op == "shadername") {
                 if (!operandsOk(ins, 0, {{"dst", dst != nullptr}}))
                     return false;

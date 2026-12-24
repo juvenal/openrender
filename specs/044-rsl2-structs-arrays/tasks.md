@@ -194,14 +194,14 @@ Who decides (maintainer, 2026-12-21): **TEST-APPROVAL** of new tests goes to the
 
 **Purpose**: the JIT runs the Phase 4 opcodes through the same C++ functions, so both formats agree by construction (plan.md phase 5; R8; FR-016). **Phase labels**: `^rsl2$`, `^libshader$`, `^shading_parity$`, `^architecture$`.
 
-- [ ] T067 **TEST-APPROVAL (coordinator).** Report: the Phase 4 probes lose `RSLO_ONLY` and gain `.slo` runs and `Parity_rsl2-array_*` pairs (`.rslo` against `.slo`, three hiders, the existing parity thresholds, none widened); `Rsl2_RuntimeErrors` also under `.slo`: the same kind and number of records, and at `-t:1` the same point and index (FR-016); `Rsl2_JitSymbols` (every new `op_*` function resolves at bind time without a retention hook, gotcha 3: a `.slo` that calls each is loaded and run); the mutation that dispatches `acmp` to the wrong function. Wait for approval.
-- [ ] T068 [P] After approval extend `tests/rsl2/CMakeLists.txt` (drop `RSLO_ONLY` from the Phase 4 probes; register the parity pairs with `add_parity_test` of `tests/visual`, variables taken by name), `tests/rsl2/test_jit_symbols.cpp`, and the generated scenes.
-- [ ] T069 Run them on the Phase 4 tree: the `.slo` compile fails with the Phase 4 record; recorded as the red state.
-- [ ] T070 [US2] `src/libshader/compiler/llvmEmitter.cpp`: replace the refusing branches of T057 by dispatch cases calling the `op_*` functions of `src/libshader/shading/arrayOps.cpp` with the operand strides (a uniform operand has step 0); `src/libshader/shading/llvmJit.cpp` and `src/libshader/shading/llvmJitMetadata.cpp` declare only the functions a module calls; the `.slo` loader needs nothing else. **Area byte check** (area: JIT emitter: the 138 `.slo` files unchanged).
-- [ ] T071 [US4] Nothing in detection changes; the `.slo` of a Phase 4 source compiles and loads. `Rsl2_Detect` and `LibShader_OpcodeCoverage` stay green.
-- [ ] T072 Build; the Phase 5 tests and labels green (including the parity pairs on reyes, zbuffer and raytrace and `-t:1`, `-t:4`).
-- [ ] T073 Mutations: the JIT passes the two arrays of `acmp` swapped: parity pair red; the JIT skips the length check of `chkstore`: `Rsl2_RuntimeErrors` `.slo` red. Record; restore.
-- [ ] T074 Phase 5 gate G1 to G5. Allowed files: `src/libshader/compiler/llvmEmitter.cpp`, `src/libshader/shading/{llvmJit.cpp,llvmJitMetadata.cpp}` if needed, `tests/rsl2/**`, records. **The agent stops.**
+- [X] T067 **TEST-APPROVAL (coordinator).** Report: the Phase 4 probes lose `RSLO_ONLY` and gain `.slo` runs and `Parity_rsl2-array_*` pairs (`.rslo` against `.slo`, three hiders, the existing parity thresholds, none widened); `Rsl2_RuntimeErrors` also under `.slo`: the same kind and number of records, and at `-t:1` the same point and index (FR-016); `Rsl2_JitSymbols` (every new `op_*` function resolves at bind time without a retention hook, gotcha 3: a `.slo` that calls each is loaded and run); the mutation that dispatches `acmp` to the wrong function. Wait for approval.
+- [X] T068 [P] After approval extend `tests/rsl2/CMakeLists.txt` (drop `RSLO_ONLY` from the Phase 4 probes; register the parity pairs with `add_parity_test` of `tests/visual`, variables taken by name), `tests/rsl2/test_jit_symbols.cpp`, and the generated scenes.
+- [X] T069 Run them on the Phase 4 tree: the `.slo` compile fails with the Phase 4 record; recorded as the red state.
+- [X] T070 [US2] `src/libshader/compiler/llvmEmitter.cpp`: replace the refusing branches of T057 by dispatch cases calling the `op_*` functions of `src/libshader/shading/arrayOps.cpp` with the operand strides (a uniform operand has step 0); `src/libshader/shading/llvmJit.cpp` and `src/libshader/shading/llvmJitMetadata.cpp` declare only the functions a module calls; the `.slo` loader needs nothing else. **Area byte check** (area: JIT emitter: the 138 `.slo` files unchanged).
+- [X] T071 [US4] Nothing in detection changes; the `.slo` of a Phase 4 source compiles and loads. `Rsl2_Detect` and `LibShader_OpcodeCoverage` stay green.
+- [X] T072 Build; the Phase 5 tests and labels green (including the parity pairs on reyes, zbuffer and raytrace and `-t:1`, `-t:4`).
+- [X] T073 Mutations: the JIT passes the two arrays of `acmp` swapped: parity pair red; the JIT skips the length check of `chkstore`: `Rsl2_RuntimeErrors` `.slo` red. Record; restore.
+- [X] T074 Phase 5 gate G1 to G5. Allowed files: `src/libshader/compiler/llvmEmitter.cpp`, `src/libshader/shading/{llvmJit.cpp,llvmJitMetadata.cpp}` if needed, `tests/rsl2/**`, records. **The agent stops.**
 
 ---
 

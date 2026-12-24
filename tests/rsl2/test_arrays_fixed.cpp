@@ -275,8 +275,9 @@ namespace {
         EXPECT_MSG(stamped(r.object), "not stamped");
         const SObject o = parse(r.object);
         // mode 0: a == b, a != b, a != c, a == c (uniform) and v1 == v2 (varying) are five acmpf; mode 1's {3} against {4} fold to 0 and emit
-        // nothing; mode 2: one each of colour, string and matrix
-        EXPECT_MSG(countOpcodes(o.code, "acmpf") == 5, "acmpf: %zu, want 5", countOpcodes(o.code, "acmpf"));
+        // nothing; mode 2: one each of colour, string and matrix; mode 3: ua == va, va == ua and va != ua are three more acmpf (the `!=` of a varying result
+        // takes its 0 from a varying register)
+        EXPECT_MSG(countOpcodes(o.code, "acmpf") == 8, "acmpf: %zu, want 8", countOpcodes(o.code, "acmpf"));
         EXPECT_MSG(countOpcodes(o.code, "acmpv") == 1, "acmpv: %zu, want 1", countOpcodes(o.code, "acmpv"));
         EXPECT_MSG(countOpcodes(o.code, "acmps") == 1, "acmps: %zu, want 1", countOpcodes(o.code, "acmps"));
         EXPECT_MSG(countOpcodes(o.code, "acmpm") == 1, "acmpm: %zu, want 1", countOpcodes(o.code, "acmpm"));

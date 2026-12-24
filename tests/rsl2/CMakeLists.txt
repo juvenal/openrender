@@ -19,43 +19,57 @@
 
 set(RSL2_DIR ${CMAKE_CURRENT_BINARY_DIR})
 set(RSL2_SHADER_DIR ${RSL2_DIR}/shaders)
-file(MAKE_DIRECTORY ${RSL2_SHADER_DIR})
+# The .slo of a Phase 4 probe is built here and nowhere else (rsl2_shader SLO_DIR): a scene that asks for `slo` and finds none, or finds one that does not load,
+# would otherwise be answered silently by the .rslo of the same name in RSL2_SHADER_DIR, and a green run would prove nothing about the JIT.
+set(RSL2_SLO_DIR ${RSL2_DIR}/shaders-slo)
+file(MAKE_DIRECTORY ${RSL2_SHADER_DIR} ${RSL2_SLO_DIR})
 
 # The RED flags of Phase 1 are gone: T023 removed the D-a flag and T024 the D-b flag (both repairs are in).
 
 set(RSL2_OUTPUTS "")
 set(RSL2_RED_OUTPUTS "")
 
-# rsl2_shader(<name> [RED] [RSLO_ONLY] [STD <level>]): compiles shaders/<name>.sl2 to ${RSL2_SHADER_DIR}/<name>.rslo and, with the JIT, <name>.slo.
-# RSLO_ONLY: no .slo (the .slo of a layer-1 object is refused until Phase 5). STD: the oshader -std= level (CompileProbe.cmake; a probe with no struct
+# rsl2_shader(<name> [RED] [RED_SLO] [RSLO_ONLY] [SLO_DIR] [STD <level>]): compiles shaders/<name>.sl2 to ${RSL2_SHADER_DIR}/<name>.rslo and, with the JIT, <name>.slo.
+# RSLO_ONLY: no .slo. SLO_DIR: the .slo goes to ${RSL2_SLO_DIR} instead (see above). RED_SLO: the .slo is a red output (rsl2_red_shaders, not part of ALL: the state
+# of the tree before Phase 5, when the JIT still refuses the opcodes of a layer-1 object). STD: the oshader -std= level (CompileProbe.cmake; a probe with no struct
 # and no resizable array is RSL 1 under `auto`, so a Phase 4 probe is compiled with -std=rsl2).
 function(rsl2_shader name)
-    cmake_parse_arguments(ARG "RED;RSLO_ONLY" "STD" "" ${ARGN})
+    cmake_parse_arguments(ARG "RED;RED_SLO;RSLO_ONLY;SLO_DIR" "STD" "" ${ARGN})
     set(src ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.sl2)
     set(outs "")
+    set(red_slo "")
     foreach(fmt rslo slo)
+        set(outdir ${RSL2_SHADER_DIR})
         if("${fmt}" STREQUAL "slo")
             if(NOT OPENRENDER_HAVE_LLVM OR ARG_RSLO_ONLY)
                 continue()
             endif()
             set(jit -DJIT=ON)
+            if(ARG_SLO_DIR)
+                set(outdir ${RSL2_SLO_DIR})
+            endif()
         else()
             set(jit "")
         endif()
         add_custom_command(
-            OUTPUT ${RSL2_SHADER_DIR}/${name}.${fmt}
-            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${src} -DOUT=${RSL2_SHADER_DIR}/${name}.${fmt}
+            OUTPUT ${outdir}/${name}.${fmt}
+            COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSRC=${src} -DOUT=${outdir}/${name}.${fmt}
                     -DINCDIR=${CMAKE_SOURCE_DIR}/shaders/includes ${jit} -DSTD=${ARG_STD} -P ${CMAKE_CURRENT_SOURCE_DIR}/CompileProbe.cmake
             DEPENDS ${src} oshader ${CMAKE_CURRENT_SOURCE_DIR}/CompileProbe.cmake
-            WORKING_DIRECTORY ${RSL2_SHADER_DIR}
+            WORKING_DIRECTORY ${outdir}
             COMMENT ""
             VERBATIM)
-        list(APPEND outs ${RSL2_SHADER_DIR}/${name}.${fmt})
+        if("${fmt}" STREQUAL "slo" AND ARG_RED_SLO)
+            list(APPEND red_slo ${outdir}/${name}.${fmt})
+        else()
+            list(APPEND outs ${outdir}/${name}.${fmt})
+        endif()
     endforeach()
     if(ARG_RED)
-        set(RSL2_RED_OUTPUTS ${RSL2_RED_OUTPUTS} ${outs} PARENT_SCOPE)
+        set(RSL2_RED_OUTPUTS ${RSL2_RED_OUTPUTS} ${outs} ${red_slo} PARENT_SCOPE)
     else()
         set(RSL2_OUTPUTS ${RSL2_OUTPUTS} ${outs} PARENT_SCOPE)
+        set(RSL2_RED_OUTPUTS ${RSL2_RED_OUTPUTS} ${red_slo} PARENT_SCOPE)
     endif()
 endfunction()
 
@@ -71,16 +85,18 @@ rsl2_shader(repair_formal_comma ${_da_red})
 rsl2_shader(repair_varying_init ${_db_red})
 rsl2_shader(repair_wide_array)
 
-# Phase 4 (tasks.md T052 to T066): fixed arrays at the RSL 2.0 level, `.rslo` only, compiled with -std=rsl2 (rsl1_compare_auto: under `auto`). They were red
+# Phase 4 (tasks.md T052 to T066): fixed arrays at the RSL 2.0 level, compiled with -std=rsl2 (rsl1_compare_auto: under `auto`). They were red
 # until T063 (RSL2_RED_P4, which T063 deleted: the variable is now never set, so the shaders and the tests below are always registered).
+# Phase 5 (T067 to T074): their .slo too, built into RSL2_SLO_DIR. They were red until T070 (RSL2_RED_P5, which T072 deleted: the JIT refused the opcodes of a
+# layer-1 object, so the .slo outputs were red outputs and the .slo tests failed); the variable is now never set.
 set(_p4_red "")
 if(RSL2_RED_P4)
     set(_p4_red RED)
 endif()
-foreach(_p array_copy array_compare array_check array_length_fixed array_default_ok names_function names_variable rsl1_compare_rsl2)
-    rsl2_shader(${_p} ${_p4_red} RSLO_ONLY STD rsl2)
+foreach(_p array_copy array_compare array_check array_length_fixed array_default_ok names_function names_variable rsl1_compare_rsl2 array_types)
+    rsl2_shader(${_p} ${_p4_red} SLO_DIR STD rsl2)
 endforeach()
-rsl2_shader(rsl1_compare_auto ${_p4_red} RSLO_ONLY)
+rsl2_shader(rsl1_compare_auto ${_p4_red} SLO_DIR)
 
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
@@ -99,10 +115,11 @@ add_dependencies(rsl2_probe_check orender)
 
 set(RSL2_ENV "SHADERS=${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:file>:$<TARGET_FILE_DIR:rgbe>:$<TARGET_FILE_DIR:framebuffer>;GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry")
 
-# rsl2_probe(<ctest name> <scene stem> <probe> <hider> <format> [TIMEOUT s] [LABELS l...]): renders scenes/<stem>-<hider>-<format>.rib and
-# compares every pixel with the probe's hand-computed value (rsl2_probe_check.cpp).
+# rsl2_probe(<ctest name> <scene stem> <probe> <hider> <format> [TIMEOUT s] [SLO_DIR] [LABELS l...] [RECORDS text count]): renders
+# scenes/<stem>-<hider>-<format>.rib and compares every pixel with the probe's hand-computed value (rsl2_probe_check.cpp). SLO_DIR: the search path
+# holds RSL2_SLO_DIR (only the .slo of the probes) in place of RSL2_SHADER_DIR, so a `slo` scene cannot be answered by the .rslo of the same name.
 function(rsl2_probe name stem probe hider fmt)
-    cmake_parse_arguments(ARG "" "TIMEOUT" "LABELS;RECORDS" ${ARGN})
+    cmake_parse_arguments(ARG "SLO_DIR" "TIMEOUT" "LABELS;RECORDS" ${ARGN})
     if(NOT ARG_TIMEOUT)
         set(ARG_TIMEOUT 120)
     endif()
@@ -117,7 +134,12 @@ function(rsl2_probe name stem probe hider fmt)
     add_test(NAME ${name}
         COMMAND rsl2_probe_check $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${stem}-${hider}-${fmt}.rib probe.tif ${probe} ${_records}
         WORKING_DIRECTORY ${work})
-    set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "rsl2;${ARG_LABELS}" ENVIRONMENT "${RSL2_ENV}")
+    set(_env "${RSL2_ENV}")
+    if(ARG_SLO_DIR)
+        list(FILTER _env EXCLUDE REGEX "^SHADERS=")
+        list(APPEND _env "SHADERS=${RSL2_SLO_DIR}:${OPENRENDER_TEST_SHADERPATH}")
+    endif()
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "rsl2;${ARG_LABELS}" ENVIRONMENT "${_env}")
 endfunction()
 
 set(_rsl2_formats rslo)
@@ -143,32 +165,77 @@ foreach(_hider ${_rsl2_hiders})
     endforeach()
 endforeach()
 
-# Phase 4: the probes of the fixed arrays, `.rslo` only, one scene per hider (and array_check at -t:4 on reyes for the record counts)
-#   Rsl2_array_copy_<mode>, Rsl2_array_compare_<mode>, Rsl2_array_check_<mode> (Rsl2_RuntimeErrors), Rsl2_array_length_fixed, Rsl2_array_default_ok,
-#   Rsl2_Rsl1Compare_auto/_rsl2, Rsl2_Names_function/_variable
+# Phase 4: the probes of the fixed arrays, one scene per hider and format (array_check at -t:4 on reyes for the record counts); `.rslo` since Phase 4, `.slo` since Phase 5
+#   Rsl2_array_copy_<mode>, Rsl2_array_compare_<mode>, Rsl2_RuntimeErrors_<mode> (array_check), Rsl2_array_length_fixed, Rsl2_array_default_ok,
+#   Rsl2_rsl1_compare_auto/_rsl2, Rsl2_names_function/_variable, Rsl2_array_types (Phase 5: every element type)
+# and, with the JIT, Rsl2_RuntimeErrorsText_<mode>: the record's text names the index, and both formats must say the same index (FR-016; one thread: the first
+# point that reads a bad element reports it, in the same order in both). Not for mode 3 (an index of NaN: printf spells it by platform).
 if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
     # the run-time records of array_check: the number of lines with an index error, per mode (one per shader and kind; none when no active point is wrong)
-    set(_check_records 1 1 1 1 1 0 1 0 0)
-    foreach(_hider ${_rsl2_hiders})
-        foreach(_m 0 1 2 3 4 5)
-            rsl2_probe(Rsl2_array_copy_${_m}-${_hider}-rslo array_copy_${_m} array_copy_${_m} ${_hider} rslo LABELS rsl2_arrays)
+    set(_check_records 1 1 1 1 1 0 1 0 0 1)
+    # the text of the record of the modes that have a fixed index: array_check.sl2 reads or writes element -1 (modes 0, 1, 4, 6; floor(-0.5) is -1) or 3 (modes 2, 9); no bracket, a CMake list takes one for a group
+    set(_check_text_0 "array index -1 is outside")
+    set(_check_text_1 "array index -1 is outside")
+    set(_check_text_2 "array index 3 is outside")
+    set(_check_text_4 "array index -1 is outside")
+    set(_check_text_6 "array index -1 is outside")
+    set(_check_text_9 "array index 3 is outside")
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_m 0 1 2 3 4 5)
+                rsl2_probe(Rsl2_array_copy_${_m}-${_hider}-${_fmt} array_copy_${_m} array_copy_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays)
+            endforeach()
+            foreach(_m 0 1 2 3)
+                rsl2_probe(Rsl2_array_compare_${_m}-${_hider}-${_fmt} array_compare_${_m} array_compare_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays)
+            endforeach()
+            foreach(_m 0 1 2 3 4 5 6 7 8 9)
+                list(GET _check_records ${_m} _n)
+                rsl2_probe(Rsl2_RuntimeErrors_${_m}-${_hider}-${_fmt} array_check_${_m} array_check_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays
+                    RECORDS "array index" ${_n})
+            endforeach()
+            foreach(_p array_length_fixed array_default_ok rsl1_compare_auto rsl1_compare_rsl2 names_function names_variable array_types)
+                rsl2_probe(Rsl2_${_p}-${_hider}-${_fmt} ${_p} ${_p} ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays)
+            endforeach()
         endforeach()
-        foreach(_m 0 1 2)
-            rsl2_probe(Rsl2_array_compare_${_m}-${_hider}-rslo array_compare_${_m} array_compare_${_m} ${_hider} rslo LABELS rsl2_arrays)
-        endforeach()
-        foreach(_m 0 1 2 3 4 5 6 7 8)
+        foreach(_m 0 1 2 3 4 5 6 7 8 9)
             list(GET _check_records ${_m} _n)
-            rsl2_probe(Rsl2_RuntimeErrors_${_m}-${_hider}-rslo array_check_${_m} array_check_${_m} ${_hider} rslo LABELS rsl2_arrays
+            rsl2_probe(Rsl2_RuntimeErrors_${_m}-t4-reyes-${_fmt} array_check_${_m}_t4 array_check_${_m} reyes ${_fmt} ${_slo} LABELS rsl2_arrays
                 RECORDS "array index" ${_n})
         endforeach()
-        foreach(_p array_length_fixed array_default_ok rsl1_compare_auto rsl1_compare_rsl2 names_function names_variable)
-            rsl2_probe(Rsl2_${_p}-${_hider}-rslo ${_p} ${_p} ${_hider} rslo LABELS rsl2_arrays)
+        foreach(_m 0 1 2 4 6 9)
+            rsl2_probe(Rsl2_RuntimeErrorsText_${_m}-reyes-${_fmt} array_check_${_m} array_check_${_m} reyes ${_fmt} ${_slo} LABELS rsl2_arrays
+                RECORDS "${_check_text_${_m}}" 1)
         endforeach()
     endforeach()
-    foreach(_m 0 1 2 3 4 5 6 7 8)
-        list(GET _check_records ${_m} _n)
-        rsl2_probe(Rsl2_RuntimeErrors_${_m}-t4-reyes-rslo array_check_${_m}_t4 array_check_${_m} reyes rslo LABELS rsl2_arrays
-            RECORDS "array index" ${_n})
+endif()
+
+# Phase 5: the parity pairs, `.rslo` against `.slo` of the same probe on one hider (tests/visual's add_parity_test, the existing threshold, none widened).
+#   Parity_rsl2-<probe>-<hider> for array_copy_1 (varying), array_copy_2 (uniform to varying), array_compare_0 (a varying comparison), array_check_6 (a varying `if`
+#   over a bad index) and array_types (every element type), on reyes, zbuffer and raytrace. test_hider_parity reads 8-bit images, so the scenes are 8-bit copies
+#   (`<probe>-parity-<hider>-<format>.rib`); the exact values of every mode under both formats are the Rsl2_* probes above. The macro and the threshold are
+#   tests/visual's: a CMake command is global, a variable of that directory is read by name (as tests/direct/determinism-scenes.cmake does).
+if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test AND (NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS))
+    get_directory_property(_rsl2_parity_threshold DIRECTORY ${CMAKE_SOURCE_DIR}/tests/visual DEFINITION VISUAL_THRESHOLD)
+    if("${_rsl2_parity_threshold}" STREQUAL "")
+        message(FATAL_ERROR "tests/rsl2/CMakeLists.txt: tests/visual defines no VISUAL_THRESHOLD")
+    endif()
+    # the search path has both: the .rslo scene finds its .rslo in RSL2_SHADER_DIR and the .slo scene its .slo in RSL2_SLO_DIR
+    set(_rsl2_parity_env "${RSL2_ENV}")
+    list(FILTER _rsl2_parity_env EXCLUDE REGEX "^SHADERS=")
+    list(APPEND _rsl2_parity_env "SHADERS=${RSL2_SLO_DIR}:${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}")
+    foreach(_p array_copy_1 array_copy_2 array_compare_0 array_check_6 array_types)
+        foreach(_hider ${_rsl2_hiders})
+            add_parity_test(rsl2-${_p}-${_hider}
+                tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                ${_rsl2_parity_threshold}
+                "${_rsl2_parity_env}")
+            set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_arrays")
+        endforeach()
     endforeach()
 endif()
 
@@ -252,6 +319,14 @@ if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
     rsl2_phase3_test(Rsl2_FormatVersions_Constants test_rsl2_formats constants)
     rsl2_phase3_test(Rsl2_FormatVersions_Rslo test_rsl2_formats rslo)
     rsl2_phase3_test(Rsl2_FormatVersions_Slo test_rsl2_formats slo)
+
+    # Phase 5: the op_* functions of the array opcodes are found by the process-wide search (the JIT's), with no retention hook (gotcha 3); a link error before T070
+    if(OPENRENDER_HAVE_LLVM)
+        add_executable(test_rsl2_jit_symbols test_jit_symbols.cpp)
+        target_compile_features(test_rsl2_jit_symbols PRIVATE cxx_std_20)
+        target_link_libraries(test_rsl2_jit_symbols PRIVATE libshader_shading openrendercommon ${CMAKE_DL_LIBS})
+        rsl2_phase3_test(Rsl2_JitSymbols test_rsl2_jit_symbols)
+    endif()
 
     # libRSLShade
     add_executable(test_rsl2_formats_shade test_formats_shade.cpp)
