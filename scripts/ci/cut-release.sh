@@ -2,8 +2,9 @@
 # The steps of .github/workflows/cut-release.yml that check and talk to GitHub (docs/RELEASING.md).
 #   cut-release.sh plan  check the commit and the version; prints the full commit id
 #   cut-release.sh cut   create release/X.Y at the commit, open the pull request that empties the line's prerelease
-#                        marker and the one that raises master's version, and start their gates. A cut that stopped
-#                        halfway is finished by running it again: every step already done is skipped.
+#                        marker and start its gate. Master's version is not touched: the milestone spec's own
+#                        completion PR already moved it to X.Y.0-dev.0.0. A cut that stopped halfway is finished by
+#                        running it again: every step already done is skipped.
 # Set by the workflow: GH_TOKEN, GH_REPO, GITHUB_SHA, GITHUB_OUTPUT; INPUT_SHA, INPUT_VERSION, DRY_RUN and REF for
 # plan; SHA and VERSION for cut. The run is started on master and checks it out with its whole history.
 set -euo pipefail
@@ -62,8 +63,6 @@ plan)
     ;;
 cut)
     line="release/${VERSION}"
-    major="${VERSION%.*}"
-    next="${major}.$((${VERSION#*.} + 1)).0"
 
     if gh api "repos/${GH_REPO}/git/ref/heads/${line}" > /dev/null 2>&1; then
         echo "${line} exists"
@@ -84,25 +83,6 @@ cut)
     open_pr "${branch}" "${line}" gate-release.yml "release: drop the prerelease marker for ${VERSION}.0" \
         "Makes ${line} releasable: \`orender -v\` prints ${VERSION}.0, as \`publish-release.yml\` requires."
 
-    # Master moves on to the next minor version, from its tip now (the run may have taken hours).
-    branch="cut/${VERSION}-bump"
-    if ! has_branch "${branch}"; then
-        git fetch -q origin master
-        git switch -c "${branch}" origin/master
-        current="$(project_version)"
-        if [ "${current}" != "${VERSION}.0" ]; then
-            echo "cut-release.sh: master is at ${current}, not ${VERSION}.0, so its version is left alone" >&2
-            exit 0
-        fi
-        sed -i -E "/^project\(openRender/,/\)/s/^( *VERSION +)${VERSION//./\\.}\.0/\1${next}/" CMakeLists.txt
-        sed -i -E 's/^(set\(OPENRENDER_VERSION_PRERELEASE_DEFAULT )"[^"]*"\)/\1"dev.1")/' CMakeLists.txt
-        [ "$(project_version)" = "${next}" ] && [ "$(prerelease_marker)" = dev.1 ] ||
-            { echo "cut-release.sh: could not raise the version" >&2; exit 1; }
-        git "${author[@]}" commit -q -am "release: raise master to ${next} after cutting ${line}"
-        git push -q origin "${branch}"
-    fi
-    open_pr "${branch}" master gate-master.yml "release: raise master to ${next}" \
-        "${line} was cut at ${SHA}. Master carries the next minor version, ${next}, with the marker dev.1."
     ;;
 *) echo "usage: cut-release.sh plan|cut" >&2; exit 2 ;;
 esac
