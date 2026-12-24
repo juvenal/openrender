@@ -1,5 +1,9 @@
 # News
 
+## 1.4.6
+
+- (2026-12-21) `oshader`'s optimizer passes no longer ignore what `fresnel()`, `debug()` and `texture3d()` read and write (GitHub #403). A local variable used only as the first argument of `fresnel()` or as the argument of `debug()` lost its assignment, so the shader passed an uninitialised variable; and a constant given to an output of `fresnel()` (`Kr`, `Kt`, `R`, `T`) or to the value of a `texture3d()` channel before the call was still believed after it, so a later use of the same constant read the variable instead. Dead-code elimination now counts the first argument of a builtin with no return value as a use, and the other passes know the outputs `fresnel()` and `texture3d()` write. A shader that used either pattern renders differently once it is recompiled; the 138 shipped and test shaders compile to the same bytes.
+
 ## 1.4.5
 
 - (2026-12-21) The JIT passed `fresnel()` its arguments shifted by one (GitHub #157): `I` was read from the wrong slot and `Kr`, `Kt`, `R` and `T` from the ones after it, so a `.slo` shader that calls it computed from the wrong values (nan, or the neighbouring argument's value) and `glass` was not deterministic across thread counts. The `.slo` of `glass` and `shinyplastic` change (their hashes are re-captured); the interpreter was right and its output is unchanged. The three `volume-interior-fog-glass-sphere-*-slo` scenes are registered again, with a parity test and sweep entries.
