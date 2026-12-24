@@ -1,6 +1,10 @@
 # News
 
-## Unreleased
+## 1.4.1
+
+- (2026-12-17) RIB strings now follow RISpec 3.2's escapes, in the reader and the writer (GitHub #370): `\"`, `\\`, `\n`, `\r`, `\t`, `\b`, `\f`, `\ddd` (one to three octal digits), and a backslash before a newline, which joins the lines; a string can now hold a quote, and the RIB writer escapes the same characters, so what it writes reads back as the same bytes. Visible change: a backslash before any other character is dropped, so a Windows path such as `"C:\dir"` must now be written `"C:\\dir"`, and a string that ends in one backslash no longer ends there. No scene in the repository is affected. The escapes live in `common/ribString.{h,cpp}`; `osProcessEscapes`, which the RSL lexers use, is unchanged.
+
+## 1.4.0
 
 - (2026-12-23) Saved files and the network handshake carry versions of their own, independent of openRender's (GitHub #427): photon maps, irradiance and gather caches, point clouds, brick maps and transparency shadows are format 1.0.0, and the `-P:N` handshake is protocol 1.0.0, the numbers they already carried, so no byte changed. Both follow semver: a file or a peer of the same major and an equal or older minor is accepted; a newer minor of the same major is accepted with one warning (a minor only appends to a format, never reorders or reinterprets it); another major is refused with a message naming both versions. A later openRender version no longer makes earlier saved files unreadable.
 - (2026-12-17) A RIB syntax error is now reported as an error, on stderr, and `orender` exits 255 (GitHub #369): the message went to stdout as a warning and the exit status was 0. The frame is still rendered, as RISpec 3.2 Appendix C.2.2 has it for the default "print" handler. The version marker is `1.0.0-dev.2`.
