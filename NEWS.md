@@ -1,5 +1,9 @@
 # News
 
+## 1.4.4
+
+- (2026-12-17) The default `PixelFilter` is now `gaussian 2 2`, as RISpec 3.2 says, where it was `catmull-rom` (GitHub #166): every image changes a little at its edges, and the raytracer's depth-of-field noise falls. A scene that wants the old look says `PixelFilter "catmull-rom" 2 2`.
+
 ## 1.4.3
 
 - (2026-12-17) The raytrace hider no longer gives a pixel beyond the pixel filter's support a share of a sample (GitHub #383): a pixel whose centre lay outside the filter window took the weight of the window's outermost cell (precomputed mode) or of the unbounded filter function (continuous mode, e.g. the gaussian), so edges leaked into the next pixel. Edges of raytrace images change slightly; reyes and zbuffer images are unchanged, and the raytrace references of `Visual_photon-parity`, `Visual_photon-solar0-alone` and the texture-tile scenes were re-captured.
