@@ -203,6 +203,10 @@ rsls_test(Shade_ContinueSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_t
 rsls_facade_executable(rslshade_test_break test_break.cpp)
 rsls_test(Shade_BreakSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break)
 
+# GitHub #433
+rsls_facade_executable(rslshade_test_break_levels test_break_levels.cpp)
+rsls_test(Shade_BreakContinueLevels LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break_levels)
+
 # T093
 rsls_facade_executable(rslshade_test_phase7 test_phase7.cpp)
 foreach(_mode rerun editloop displacement compileerror wrapper keyrule)

@@ -1,5 +1,9 @@
 # News
 
+## 1.4.12
+
+- (2026-12-23) `break N` and `continue N` with N greater than 1 now act on the Nth enclosing loop (GitHub #433). They never compiled: the compiler reported "target not found" at the first loop it met with the count still above 0, and a plain `continue;` as the whole body of an unbraced loop did not see its own loop. Once the walk was right, the runtime still ignored N and left only the innermost loop, under both `.rslo` and `.slo`. Both backends now leave or continue the Nth loop on every lane that takes it, through `for` and `while` loops and blocks; a count that reaches through an `illuminance` is refused. `break` and `continue` with N = 1 run as they did, and no shader could use N greater than 1 before, so none is affected.
+
 ## 1.4.11
 
 - (2026-12-22) `break` in a uniform `if` now leaves the loop at once on every lane that takes it (GitHub #438). The statements after it still ran once, under both `.rslo` and `.slo`: the issue's loop gave 123 instead of 12. A lane that broke also got a tag an enclosing `endif` could count down, so a `break` in an early iteration woke the lane again (`if (i == 0) break; a += 1;` ran `a += 1`). A loop with a `break` or a `continue` keeps the per-lane record of the `continue` fix: a lane that breaks gets a tag the enclosing `endif`s cannot clear, and when no lane is left waiting the code leaves at once. A uniform loop variable keeps the value it had at the `break`. A loop with neither is unchanged, and no shipped or test shader uses `break`, so no `.rslo` or `.slo` byte moves.
