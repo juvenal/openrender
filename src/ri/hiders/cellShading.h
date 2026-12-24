@@ -64,6 +64,11 @@ class CCellDicer : public IDicer {
 // (kCellTimeStrata + 1 shadings), and a hit at time t blends the two strata that bound it. A frame that is static for shading shades each grid once, at time 0.
 constexpr int kCellTimeStrata = openrender::kFrameTimeStrata;
 
+// GitHub #279: a camera hit's cell is shaded with rays traced from the corners of the hit's quad and the vertices within kMaskHalo of them (a shader that takes the derivative of a
+// traced value reads its neighbours); an entry takes at most kMaxReshades larger masks before it shades the whole grid.
+constexpr int kMaskHalo = 0;
+constexpr int kMaxReshades = 4;
+
 // A test seam (spec 054, Phase 3): called once per per-hit fallback shade call of a camera hit with the scale the fallback applies to the rays' differentials
 // (1: none) and the number of hits shaded. Null in production; only tests install one.
 typedef void (*CellFallbackScaleObserver)(float scale, int numHits);
@@ -92,16 +97,26 @@ class CCellShader {
         void shadeHits(CHider &hider, CSurface *object, int numHits, CRay **rays, float **varying);
 
     private:
+        // What one shading of a (leaf, time stratum) left (GitHub #279). `mask` flags the vertices whose rays were traced: a vertex outside it holds values nobody may read
+        // (its rays were suppressed). `complete`: every vertex holds the values a shading of the whole grid gives (the mask is all ones, or nothing was suppressed). An
+        // object is immutable once published and is never freed before the frame ends, so a reader keeps the pointer it was given.
+        struct Shaded {
+                std::vector<float> data;         // (udiv + 1) (vdiv + 1) vertices of stride floats: Ci, Oi, then the channels
+                std::vector<unsigned char> mask; // one flag per vertex: 1 = its rays were traced
+                bool complete = false;
+        };
+
         struct Entry {
                 std::mutex lock;
-                std::atomic<int> state{0};     // 0 empty, 1 ready (release store, acquire load)
-                std::vector<float> data;       // (udiv + 1) (vdiv + 1) vertices of stride floats: Ci, Oi, then the channels
+                std::atomic<const Shaded *> current{nullptr}; // the latest shading (release store, acquire load); null: not shaded yet
+                std::vector<std::unique_ptr<Shaded>> generations; // every shading of the entry, in order (guarded by `lock`)
         };
 
         struct SurfaceCells {
                 std::once_flag built;
                 CCellLayout layout;
                 bool dicable = false;
+                std::atomic<bool> maskSensitive{false};      // GitHub #279: the surface's shader takes a derivative after a ray, so its grids are shaded whole
                 int numTimes = 1;                            // 1 (a frame static for shading) or kCellTimeStrata + 1
                 std::vector<std::unique_ptr<Entry>> entries; // leaf * numTimes + time index
                 std::vector<CSurface *> held;                // the surfaces the capture attach()ed
@@ -109,7 +124,9 @@ class CCellShader {
         };
 
         SurfaceCells *cellsOf(CHider &hider, CSurface *object);
-        void ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf, int timeIndex);
+        // The shading of (leaf, timeIndex) that holds the values of `corners` (vertex indices of the leaf's grid): the entry's current shading if it does, else
+        // a new one whose mask is the old mask plus those corners and their neighbourhood (GitHub #279). A vertex outside the mask traces no ray.
+        const Shaded *ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leaf, int timeIndex, const std::vector<int> &corners);
         // Spec 042 (D20, T074): the camera hits whose leaf holds a Bxdf's trees at both of their keys are lit at the hit, through the integrator, over the cell's reconstructed
         // sample; returns the hits' staged colour and opacity (3 floats per entry of `direct`, in its order) after the atmosphere
         void renderDirectHits(CHider &hider, CSurface *object, SurfaceCells &cells, bool constant, const std::vector<int> &direct, const std::vector<CCellHit> &hits, const std::vector<int> &stratum,

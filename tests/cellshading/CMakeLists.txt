@@ -131,6 +131,7 @@ cell_shader(cell_p_surface)
 cell_shader(cell_width_surface)
 cell_shader(cell_deriv_surface)
 cell_shader(cell_mirror_surface)
+cell_shader(cell_hidden_trace_surface)
 cell_shader(cell_time_surface)
 cell_shader(cell_time_light)
 cell_shader(cell_shadow_surface)
@@ -227,6 +228,17 @@ foreach(_kind triangle quad sphere cone cylinder disk paraboloid hyperboloid tor
 endforeach()
 
 # ---- the red-tests block: each later test whose API does not exist yet is its own executable in here ----------------------------
+# CellHidden_TraceBound (GitHub #279): a mirror traces from the vertices of the quads the camera hits, not from every vertex of the cells it shades (the far side of a
+# closed surface at its silhouette, back-facing vertices). The scene is the replay scene of spec 026 with a mirror sphere; the bound is 5 times what `hits` traces (36 rays; master with `cells` traces 30,036, the fix 116).
+set(CELL_TRACE_BOUND_RATIO 5)
+add_test(NAME CellHidden_TraceBound
+    COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/scenes/hidden-vertices-trace-raytrace.rib
+            -DMAX_RATIO=${CELL_TRACE_BOUND_RATIO} -P ${CMAKE_CURRENT_SOURCE_DIR}/trace_bound.cmake
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work/CellHidden_TraceBound)
+set_tests_properties(CellHidden_TraceBound PROPERTIES TIMEOUT 600 LABELS "cellshading;raytrace" ENVIRONMENT "${CELL_ENV}"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/work/CellHidden_TraceBound)
+
 # CellShade_GridObserver (T039): the grid-shade observer reports every full grid shading and no displacement-only one (own test: T032 approval)
 cell_executable(test_cell_grid_observer test_grid_observer.cpp)
 cell_test(CellShade_GridObserver test_cell_grid_observer LABELS visual TIMEOUT 300)

@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <map>
 
 #include "common/memory.h"
 #include "common/rendererc.h"
@@ -164,37 +165,90 @@ CCellShader::SurfaceCells *CCellShader::cellsOf(CHider &hider, CSurface *object)
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CCellShader
 // Method				:	ensure
-// Description			:	Shade a leaf's grid at one time stratum once and keep its vertex outputs
-// Return Value			:	-
-// Comments				:	An acquire load of the state first; else lock, check again, shade in a state of its own, store, release-store Ready, unlock
-//							(the pattern of GitHub #127). Grid shading traces only rays of depth 1 and above, which never take this path, so a
+// Description			:	Shade a leaf's grid at one time stratum, for the vertices a camera hit needs, and keep its vertex outputs
+// Return Value			:	The shading to read the corners from (never null; it stays valid until the frame ends)
+// Comments				:	An acquire load of the current shading first; if it holds the corners it is the answer. Else lock, check again, shade in a state of its own, publish with a
+//							release store, unlock (the pattern of GitHub #127). Grid shading traces only rays of depth 1 and above, which never take this path, so a
 //							thread never waits on an entry while it holds another. Time index 0 shades with the start-of-shutter sample and the cell rule's keys
 //							as REYES does; the last stratum with the end-of-shutter sample; every stratum from 1 on takes the keys cellKey(id, u, v, k, frame, seed) and
-//							the batch key mix(cellKey(id, u0, v0, k, ...).full, 0xBA7C4, k), set by the hider (NQ3: one scheme for all the strata after the first)
-void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leafIndex, int timeIndex) {
+//							the batch key mix(cellKey(id, u0, v0, k, ...).full, 0xBA7C4, k), set by the hider (NQ3: one scheme for all the strata after the first).
+//							GitHub #279: the first shading traces rays only from the corners of the hit's quad and kMaskHalo vertices around them (the derivatives of a traced
+//							value read the neighbours); the vertices of the grid that no camera hit needs (the far side of a closed surface at the silhouette, back-facing ones) trace
+//							nothing. A later hit that needs a vertex outside the mask shades the grid again with the union of the masks. Every vertex's values are a function of the
+//							vertex alone, so the union does not depend on the order the hits arrive in. A shading that suppressed nothing is complete, and an entry takes at most
+//							kMaxReshades new masks before it shades the whole grid. A frame whose integrator renders is always shaded whole (its tree fields are written once).
+const CCellShader::Shaded *CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, int leafIndex, int timeIndex, const std::vector<int> &corners) {
     Entry &entry = *cells.entries[(size_t)leafIndex * cells.numTimes + timeIndex];
-    if (entry.state.load(std::memory_order_acquire) == 1)
-        return;
+    auto covers = [&](const Shaded *shaded) {
+        if (shaded == nullptr)
+            return false;
+        if (shaded->complete)
+            return true;
+        for (int corner : corners)
+            if (!shaded->mask[(size_t)corner])
+                return false;
+        return true;
+    };
+
+    const Shaded *seen = entry.current.load(std::memory_order_acquire);
+    if (covers(seen))
+        return seen;
 
     std::lock_guard<std::mutex> guard(entry.lock);
-    if (entry.state.load(std::memory_order_relaxed) == 1)
-        return;
+    seen = entry.current.load(std::memory_order_relaxed);
+    if (covers(seen))
+        return seen;
 
     const CCellLeaf &leaf = cells.layout.leaves()[leafIndex];
     CSurface *piece = leaf.surface != nullptr ? leaf.surface : object;
     const int numVertices = (leaf.udiv + 1) * (leaf.vdiv + 1);
+    const int row = leaf.udiv + 1;
 
-    void *saved = hider.saveShadingState();
-    {
+    // The mask of this shading: the old one, the corners and the vertices within kMaskHalo of them. With a frame that renders, after kMaxReshades, or for a surface whose shader
+    // takes a derivative after a ray (maskSensitive: its values depend on the mask), nothing is suppressed
+    bool suppress = !hider.integratorRenders() && (int)entry.generations.size() <= kMaxReshades && !cells.maskSensitive.load(std::memory_order_relaxed);
+    std::vector<unsigned char> mask((size_t)numVertices, suppress ? 0 : 1);
+    if (suppress) {
+        if (seen != nullptr)
+            mask = seen->mask;
+        for (int corner : corners) {
+            const int ci = corner % row, cj = corner / row;
+            for (int j = std::max(cj - kMaskHalo, 0); j <= std::min(cj + kMaskHalo, leaf.vdiv); j++)
+                for (int i = std::max(ci - kMaskHalo, 0); i <= std::min(ci + kMaskHalo, leaf.udiv); i++)
+                    mask[(size_t)j * row + i] = 1;
+        }
+    }
+
+    void *savedState = hider.saveShadingState();
+    for (;;) {
+        std::vector<unsigned char> suppressed((size_t)numVertices, 0);
+        if (suppress)
+            for (int k = 0; k < numVertices; k++)
+                suppressed[k] = mask[k] ? 0 : 1;
+
         // Spec 042 (T073): the capture is armed for this grid's shading under an integrator that renders; a Surface leaves the field empty at this key
         CTreeField *field = (size_t)leafIndex < cells.fields.size() ? cells.fields[(size_t)leafIndex].get() : nullptr;
         CHider::DeferredCapture capture(hider, field, timeIndex);
+        hider.gridTraceSuppress = suppress ? suppressed.data() : nullptr;
         hider.shadeGridStratum(piece, leaf.udiv, leaf.vdiv, leaf.umin, leaf.umax, leaf.vmin, leaf.vmax, timeIndex, piece->moving() != 0);
+        hider.gridTraceSuppress = nullptr;
+        if (!(suppress && hider.lastMaskSensitive))
+            break;
+        // A derivative ran after a suppressed ray: the values at the mask's vertices are not those of the whole grid. Remember it for the surface and shade the grid whole
+        cells.maskSensitive.store(true, std::memory_order_relaxed);
+        suppress = false;
+        std::fill(mask.begin(), mask.end(), (unsigned char)1);
     }
 
+    std::unique_ptr<Shaded> shaded(new Shaded());
+    shaded->complete = !suppress || hider.lastTraceSuppressed == 0; // nothing was suppressed: every vertex holds what the whole grid gives
+    shaded->mask = std::move(mask);
+    if (shaded->complete)
+        std::fill(shaded->mask.begin(), shaded->mask.end(), (unsigned char)1);
+
     float **varying = hider.varyings();
-    entry.data.resize((size_t)numVertices * stride);
-    float *out = entry.data.data();
+    shaded->data.resize((size_t)numVertices * stride);
+    float *out = shaded->data.data();
     for (int k = 0; k < numVertices; k++, out += stride) {
         memcpy(out, varying[VARIABLE_CI] + 3 * k, 3 * sizeof(float));
         memcpy(out + 3, varying[VARIABLE_OI] + 3 * k, 3 * sizeof(float));
@@ -204,10 +258,16 @@ void CCellShader::ensure(CHider &hider, CSurface *object, SurfaceCells &cells, i
             c += channel.chanSamples;
         }
     }
-    hider.restoreShadingState(saved);
+    hider.restoreShadingState(savedState);
 
-    stats.numCellGridsShaded++;
-    entry.state.store(1, std::memory_order_release);
+    if (seen == nullptr)
+        stats.numCellGridsShaded++;
+    else
+        stats.numCellGridsReshaded++;
+    const Shaded *published = shaded.get();
+    entry.generations.push_back(std::move(shaded));
+    entry.current.store(published, std::memory_order_release);
+    return published;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -408,9 +468,11 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         stats.numCellFallbackHits += n;
     }
 
-    // 3. The grids the cell hits need, shaded once each: the hit's time picks the stratum k = min(floor(t K), K - 1) and the next one, and the weight f = t K - k
+    // 3. The grids the cell hits need: the hit's time picks the stratum k = min(floor(t K), K - 1) and the next one, and the weight f = t K - k. Each (leaf, stratum) is shaded for
+    // the corners of every hit of this chunk that needs it (GitHub #279: one shading for the union, not one per hit), then each hit reads the shadings it needs
     std::vector<int> stratum(numHits, 0);
     std::vector<float> weight(numHits, 0.0f);
+    std::map<int, std::vector<int>> needed; // entry index (leaf * numTimes + time) -> the corners of the chunk's hits that read it
     for (int i = 0; i < numHits; i++)
         if (inCell[i]) {
             if (cells->numTimes > 1) {
@@ -418,12 +480,19 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
                 const int k = std::min((int)std::floor(x), kCellTimeStrata - 1);
                 stratum[i] = std::max(k, 0);
                 weight[i] = std::min(std::max(x - (float)stratum[i], 0.0f), 1.0f);
-                ensure(hider, object, *cells, hits[i].leaf, stratum[i]);
-                ensure(hider, object, *cells, hits[i].leaf, stratum[i] + 1);
             }
-            else
-                ensure(hider, object, *cells, hits[i].leaf, 0);
+            const int last = cells->numTimes > 1 ? 1 : 0;
+            for (int t = 0; t <= last; t++) {
+                std::vector<int> &corners = needed[hits[i].leaf * cells->numTimes + stratum[i] + t];
+                corners.insert(corners.end(), hits[i].corner, hits[i].corner + 4);
+            }
         }
+    std::map<int, const Shaded *> shadedOf;
+    for (auto &item : needed) {
+        std::sort(item.second.begin(), item.second.end());
+        item.second.erase(std::unique(item.second.begin(), item.second.end()), item.second.end());
+        shadedOf[item.first] = ensure(hider, object, *cells, item.first / cells->numTimes, item.first % cells->numTimes, item.second);
+    }
 
     // 3b. Spec 042 (T074): a hit whose leaf holds a Bxdf's trees at both of its keys is lit at the hit, through the integrator (the colour of the cell is the black the capture left)
     // A hit whose cell is a full holdout at its keys (every vertex of the leaf, the raytrace analogue of CReyes::settleTreeField's rule, M7) takes the hider's matte path:
@@ -473,7 +542,7 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
         // The spatial value of one float of an entry: the colour of the quad's (i, j) corner under ShadingInterpolation "constant" (as REYES does, GitHub #204),
         // else the bilinear blend as lerps over the quad's local coordinates (s along u, r along v): equal corner values blend to exactly that value
         // (a - a is zero), so a constant colour or opacity is not moved by the interpolation
-        auto spatial = [&](const Entry &entry, int idx) {
+        auto spatial = [&](const Shaded &entry, int idx) {
             const float *base = entry.data.data() + idx;
             if (constant)
                 return base[(size_t)hit.corner[0] * stride];
@@ -484,14 +553,14 @@ void CCellShader::shadeHits(CHider &hider, CSurface *object, int numHits, CRay *
             return top + hit.r * (bottom - top);
         };
 
-        const Entry &first = *cells->entries[(size_t)hit.leaf * cells->numTimes + stratum[i]];
+        const Shaded &first = *shadedOf[hit.leaf * cells->numTimes + stratum[i]];
         if (cells->numTimes == 1) {
             for (int idx = 0; idx < stride; idx++)
                 value[idx] = spatial(first, idx);
         }
         else {
             // in time, REYES's lerp shape: x_k (1 - f) + x_(k+1) f
-            const Entry &second = *cells->entries[(size_t)hit.leaf * cells->numTimes + stratum[i] + 1];
+            const Shaded &second = *shadedOf[hit.leaf * cells->numTimes + stratum[i] + 1];
             const float f = weight[i];
             for (int idx = 0; idx < stride; idx++)
                 value[idx] = spatial(first, idx) * (1.0f - f) + spatial(second, idx) * f;

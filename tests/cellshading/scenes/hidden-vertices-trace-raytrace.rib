@@ -1,0 +1,40 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #279: the replay scene of spec 026 (tests/shading_contract/replay/scenes/replay_trace.rib) with the closed sphere tracing a reflection from every point. A camera hit
+# shades the whole grid of its cell; the sphere's cells reach vertices no camera ray sees (the far side at the silhouette, back-facing ones), and a
+# mirror traces from every point, so those vertices trace into the sphere's inside, to the ray-depth limit.
+version 3.03
+Option "shaderformat" "default" ["rslo"]
+Option "statistics" "int endofframe" [3]
+Hider "raytrace" "jitter" [0]
+Option "sampling" "sampler" ["sobol"]
+Option "sampling" "seed" [1]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "hidden-vertices-trace-raytrace.tif" "file" "rgba"
+Format 4 4 1
+Projection "perspective" "fov" 30
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Attribute "visibility" "int specular" [1]
+  Attribute "visibility" "int transmission" [1]
+  Attribute "visibility" "int diffuse" [1]
+  AttributeBegin
+    Surface "constant"
+    Color 0.8 0.7 0.5
+    Translate 0 -1.6 0
+    Rotate -90 1 0 0
+    Disk 0 4 360
+  AttributeEnd
+  AttributeBegin
+    Surface "constant"
+    Color 0.2 0.5 0.9
+    Translate 1.4 0.2 -1.2
+    Sphere 0.7 -0.7 0.7 360
+  AttributeEnd
+  AttributeBegin
+    Surface "cell_hidden_trace_surface"
+    Sphere 1 -1 1 360
+  AttributeEnd
+WorldEnd
