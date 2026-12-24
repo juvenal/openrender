@@ -89,6 +89,7 @@ void CStats::reset() {
     numRasterGridsRendered = 0;
     numRasterQuadsRendered = 0;
     numCellGridsShaded = 0;
+    numCellGridsReshaded = 0;
     numCellFallbackHits = 0;
     numCellLayouts = 0;
     numSplits = 0;
@@ -162,7 +163,7 @@ void CStats::printStats(int level) {
         }
 
         if (numCellLayouts.load() > 0 || numCellFallbackHits.load() > 0) {
-            info(CODE_STATS, "        Cell grids: %d (shaded)  %d (layouts)  %d (fallback hits)\n", numCellGridsShaded.load(), numCellLayouts.load(), numCellFallbackHits.load());
+            info(CODE_STATS, "        Cell grids: %d (shaded)  %d (layouts)  %d (fallback hits)  %d (reshaded)\n", numCellGridsShaded.load(), numCellLayouts.load(), numCellFallbackHits.load(), numCellGridsReshaded.load());
         }
 
         info(CODE_STATS, "          Surfaces: %d       (peak)\n", numPeakSurfaces);
