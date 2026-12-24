@@ -5,7 +5,7 @@
 # Each program is run with `-v` (through ctest, never by hand), and the version is parsed from its banner line
 # `... Open Rendering Tools <version> (Adheres ...)`. It must equal EXPECTED, and must be SemVer 2.0:
 # MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]. In the tracked tree (OVERRIDDEN=OFF) the string is further limited to
-# MAJOR.MINOR.PATCH[-dev.N] (N a non-negative integer); when the marker or the build metadata is overridden any SemVer
+# MAJOR.MINOR.PATCH[-dev.S.F] (S and F non-negative integers: the spec and fix counts); when the marker or the build metadata is overridden any SemVer
 # form passes. An unreadable input fails (CLAUDE.md gotcha 43): no programs, no banner line, a program that exits non-zero.
 cmake_minimum_required(VERSION 3.19)
 
@@ -16,13 +16,13 @@ foreach(_v PROGRAMS EXPECTED)
 endforeach()
 
 set(_semver "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$")
-set(_tracked "^[0-9]+\\.[0-9]+\\.[0-9]+(-dev\\.[0-9]+)?$")
+set(_tracked "^[0-9]+\\.[0-9]+\\.[0-9]+(-dev\\.[0-9]+\\.[0-9]+)?$")
 
 if(NOT "${EXPECTED}" MATCHES "${_semver}")
     message(FATAL_ERROR "check_version: OPENRENDER_VERSION_STRING '${EXPECTED}' is not SemVer")
 endif()
 if(NOT OVERRIDDEN AND NOT "${EXPECTED}" MATCHES "${_tracked}")
-    message(FATAL_ERROR "check_version: '${EXPECTED}' does not match ${_tracked} (the tracked marker is dev.N)")
+    message(FATAL_ERROR "check_version: '${EXPECTED}' does not match ${_tracked} (the tracked marker is dev.S.F)")
 endif()
 
 foreach(_exe IN LISTS PROGRAMS)
