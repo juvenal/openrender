@@ -23,10 +23,12 @@ openRender follows Semantic Versioning, and the minor version follows the milest
 From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge ([Next lines](#next-lines)). Within a major
 version everything stays compatible; a change that breaks compatibility needs a new major version.
 
-`master` carries the next version with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
-`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.N`) in the root `CMakeLists.txt`. When a line is cut, a bump PR raises
-master to the next minor version and resets the marker to `dev.1`. Nightlies are tagged `vX.Y.Z-nightly.YYYYMMDD` with
-master's version.
+`master` carries the last milestone it has passed with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
+`OPENRENDER_VERSION_PRERELEASE_DEFAULT` (`dev.S.F`) in the root `CMakeLists.txt`. `S` counts the spec merges since the
+minor and `F` the fix merges since the last spec: a spec's completion PR raises `S` and sets `F` to 0, a fix PR raises
+`F`, and a milestone spec's completion PR moves the minor itself and starts again at `dev.0.0` (1.4.0-dev.S.F until spec
+047's PR makes it 1.5.0-dev.0.0). Cutting a line never changes master's version. Nightlies are tagged
+`vX.Y.Z-nightly.YYYYMMDD` with master's version.
 
 ### Saved files
 
@@ -65,11 +67,11 @@ gh workflow run cut-release.yml --ref master -f sha=<commit> -f version=1.5 -f d
 2. It runs the full suite on the commit. A dry run stops here and creates nothing.
 3. It creates `release/X.Y` at the commit. The ruleset lets a new line be created; after that it takes changes only
    through pull requests.
-4. It opens a pull request into the line that empties the prerelease marker, so the line builds `X.Y.0`, and one into
-   master that raises its version to `X.(Y+1).0` with the marker `dev.1` (left out if master already moved past
-   `X.Y.0`). A pull request opened by a workflow starts no workflow, so the run starts each one's gate itself.
+4. It opens a pull request into the line that empties the prerelease marker, so the line builds `X.Y.0`. A pull
+   request opened by a workflow starts no workflow, so the run starts its gate itself. Master is left alone: the
+   milestone spec's completion PR already set it to `X.Y.0-dev.0.0`.
 
-The maintainer merges both. The commits carry the maintainer's name and GitHub address. A cut that stops after
+The maintainer merges it. The commits carry the maintainer's name and GitHub address. A cut that stops after
 creating the line is finished by running it again with the same commit: it accepts a line already at that commit and
 skips every step already done. Run it again before merging the line's pull request, which moves the line past the
 commit; after that, open whatever is missing by hand.
@@ -90,8 +92,8 @@ Each starts at its milestone's merge commit, listed in [Versions](#versions).
 ### Next lines
 
 From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge, first as a dry run. The milestone's merge
-must carry version `X.Y.0`. After a cut, the bump pull request moves master to the next line's version. 1.4 was made
-by hand, so a bump pull request raises master to `1.5.0` before spec 047 merges.
+carries version `X.Y.0` because the spec's own completion PR moved master's minor; the cut opens no pull request into
+master. Spec 047's completion PR moves master to `1.5.0-dev.0.0`, and `release/1.5` is cut at its merge.
 
 ## Publishing a version
 
