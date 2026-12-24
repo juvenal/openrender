@@ -25,7 +25,7 @@ Key CMake options: `USE_FLEX_BISON`, `INSTALL_SELFCONTAINED`,
 default OFF, needs OpenImageIO 3.0 or newer),
 `OPENRENDER_TSAN` (ThreadSanitizer, off by default), `OR037_RECAPTURE` (test baselines).
 
-**Version marker (GitHub #360).** `orender -v` prints `1.0.0-dev.N`: `N` is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`, bumped by the PR the Blender add-on must pin (the rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`); `-D`, then the environment variable (empty = no marker), override it; only string forms carry it (`Version_Banner`, label `version`).
+**Version marker (GitHub #360).** `orender -v` prints `X.Y.Z-dev.S.F` (`1.4.0-dev.S.F` while master is 1.4; `X.Y.Z` is `project(openRender VERSION ...)`): `S` counts the spec merges since the minor and `F` the fix merges since the last spec; a spec's completion PR raises `S` and sets `F` to 0, a fix PR raises `F`, and a milestone spec's completion PR moves the minor and starts again at `dev.0.0`. The marker is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt` (the rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`); `-D`, then the environment variable (empty = no marker), override it; only string forms carry it (`Version_Banner`, label `version`).
 
 **flex and bison are mandatory.** No pre-generated parser sources are kept in
 the repo, so there is nothing to fall back to; the old `USE_FLEX_BISON=OFF`
@@ -485,8 +485,9 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
   message for fix, close or resolve next to an issue number before pushing.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
 - Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
-  change needs a new major. 1.3.0 is spec 030's merge and 1.4.0 spec 042's; 1.5 comes with spec 047, 1.6 with 049, 1.7 with 050
-  and 1.8 with 051. A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
+  change needs a new major. Each minor is a spec's merge: 1.0 spec 022 (domain separation), 1.1 spec 039 (sampling), 1.2 spec 030
+  (hider and integrator tables, `classic`), 1.3 spec 054 (one shading rate), 1.4 spec 042 (`direct`); 1.5 comes with spec 047 (RSL 2.0),
+  1.6 with 049 (OSL), 1.7 with 050 (`pathtrace`) and 1.8 with 051 (runtime plug-ins). A milestone spec's completion PR sets `project(openRender VERSION ...)` and resets the marker to `dev.0.0`; each version is a tag
   `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name.
 - `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
   keeps the newest 14.
