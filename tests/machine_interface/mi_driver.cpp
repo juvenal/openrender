@@ -93,11 +93,29 @@ namespace mi {
     CDriver::~CDriver() {
         closeFd(streamReadFd);
         closeFd(streamFileFd);
+        closeFd(stdinWriteFd);
     }
 
     void CDriver::onLine(LineCallback callback) { lineCallbacks.push_back(std::move(callback)); }
 
     void CDriver::onEvent(const std::string &type, EventCallback callback) { events.push_back(SEvent{type, std::move(callback)}); }
+
+    void CDriver::writeStdin(const std::string &text) {
+        size_t done = 0;
+        while (stdinWriteFd >= 0 && done < text.size()) {
+            const ssize_t n = write(stdinWriteFd, text.data() + done, text.size() - done);
+            if (n > 0)
+                done += static_cast<size_t>(n);
+            else if (n < 0 && errno == EINTR)
+                continue;
+            else
+                break; // the child closed its input, or a hard error
+        }
+    }
+
+    void CDriver::closeStdin() { closeFd(stdinWriteFd); }
+
+    void CDriver::onTick(EventCallback callback) { tickCallbacks.push_back(std::move(callback)); }
 
     void CDriver::signalChild(int sig) {
         if (child > 0 && !reaped)
@@ -180,8 +198,9 @@ namespace mi {
         int errPipe[2] = {-1, -1};
         int streamPipe[2] = {-1, -1};
         int execPipe[2] = {-1, -1};
+        int inPipe[2] = {-1, -1};
         const bool pipeStream = opts.stream == SDriverOptions::EStream::Fd;
-        if (!makePipe(outPipe) || !makePipe(errPipe) || !makePipe(execPipe) || (pipeStream && !makePipe(streamPipe)))
+        if (!makePipe(outPipe) || !makePipe(errPipe) || !makePipe(execPipe) || (pipeStream && !makePipe(streamPipe)) || (opts.stdinPipe && !makePipe(inPipe)))
             return result;
         if (opts.stream == SDriverOptions::EStream::Path) {
             // created and truncated before the child starts, so the driver reads from offset 0 whatever an earlier run left
@@ -233,6 +252,8 @@ namespace mi {
             // standard output: the stream or the captured text
             dup2(outPipe[1], 1);
             dup2(errPipe[1], 2);
+            if (opts.stdinPipe)
+                dup2(inPipe[0], 0);
             if (pipeStream) {
                 if (streamPipe[1] != opts.streamFd) {
                     dup2(streamPipe[1], opts.streamFd);
@@ -261,6 +282,11 @@ namespace mi {
         closeFd(errPipe[1]);
         closeFd(execPipe[1]);
         closeFd(streamPipe[1]);
+        closeFd(inPipe[0]);
+        if (opts.stdinPipe) {
+            stdinWriteFd = inPipe[1];
+            fcntl(stdinWriteFd, F_SETFD, fcntl(stdinWriteFd, F_GETFD) | FD_CLOEXEC);
+        }
         setNonBlocking(outPipe[0]);
         setNonBlocking(errPipe[0]);
         if (pipeStream) {
@@ -349,6 +375,9 @@ namespace mi {
                     feed(streamPending, fresh.data(), fresh.size(), true);
             }
 
+            for (size_t t = 0; t < tickCallbacks.size() && !reaped; t++)
+                tickCallbacks[t](*this);
+
             const pid_t done = waitpid(child, &waitStatus, WNOHANG);
             if (done == child) {
                 reaped = true;
@@ -400,6 +429,7 @@ namespace mi {
         closeFd(streamReadFd);
         closeFd(streamFileFd);
         closeFd(streamPipe[0]);
+        closeFd(stdinWriteFd);
 
         if (WIFEXITED(waitStatus)) {
             result.exited = true;

@@ -9,6 +9,8 @@
 //   - it ends a child that never speaks at its own time limit, and kills only that child: a bystander of the test process lives on;
 //   - the child is in a process group of its own: a signal sent to the group reaches the child's descendants and not the test process,
 //     whose own group is unchanged (a row where the child forks a grandchild);
+//   - the tick callback runs while the child runs and acts on a condition the test looks at (a file the child creates), with no stream
+//     event; the standard input of the child can be a pipe the test writes and ends (phase 5: the tests that cancel a parse);
 //   - the stream may be the child's standard output, a descriptor number or a file; standard error and the exit status are reported.
 //
 // usage: test_driver_selftest                      (the test)
@@ -138,6 +140,27 @@ namespace {
             writeAll(1, "not the stream\n");
             return 0;
         }
+        if (mode == "tick-wait") {
+            // creates the file `arg` and waits for SIGUSR1: no line on the stream, so only a tick callback that looks for the file can send it
+            blockUsr1();
+            const int fd = open(arg.c_str(), O_WRONLY | O_CREAT, 0600);
+            if (fd < 0)
+                return 5;
+            close(fd);
+            waitForUsr1();
+            writeAll(1, "{\"type\":\"got\"}\n");
+            return 0;
+        }
+        if (mode == "stdin-echo") {
+            // reads its standard input to the end and says what it read, as a number of bytes and the first characters
+            std::string text;
+            char buffer[256];
+            ssize_t n;
+            while ((n = read(0, buffer, sizeof(buffer))) > 0)
+                text.append(buffer, static_cast<size_t>(n));
+            writeAll(1, "{\"type\":\"stdin\",\"bytes\":" + std::to_string(text.size()) + ",\"head\":\"" + text.substr(0, 5) + "\"}\n");
+            return 0;
+        }
         if (mode == "exit7") {
             writeAll(2, "oops\n");
             return 7;
@@ -209,6 +232,47 @@ namespace {
         check(r.exited && r.status == 0, "event row: the child exited 0");
         check(r.lines.size() == 2 && r.lines[0] == "{\"type\":\"ready\"}" && r.lines[1] == "{\"type\":\"got\"}", "event row: both lines arrived, in order");
         check(r.seconds < 10, "event row: it took no timeout");
+    }
+
+    void rowTick() {
+        const std::string marker = "mi_selftest_tick_" + std::to_string(getpid());
+        unlink(marker.c_str());
+        mi::CDriver driver(childOptions("tick-wait", marker));
+        int ticks = 0, acted = 0;
+        driver.onTick([&](mi::CDriver &d) {
+            ticks++;
+            if (acted == 0 && access(marker.c_str(), F_OK) == 0) {
+                acted++;
+                d.signalChild(SIGUSR1);
+            }
+        });
+        const mi::SDriverResult r = driver.run();
+        unlink(marker.c_str());
+        check(r.started, "tick row: the child started");
+        check(acted == 1, "tick row: the callback saw the file and acted once");
+        check(ticks >= 1, "tick row: the callback ran");
+        check(!r.timedOut, "tick row: the child ended without the driver's time limit (it waits for the action for ever)");
+        check(r.exited && r.status == 0, "tick row: the child exited 0");
+        check(r.lines.size() == 1 && r.lines[0] == "{\"type\":\"got\"}", "tick row: the line after the signal arrived");
+    }
+
+    void rowStdinPipe() {
+        mi::SDriverOptions o = childOptions("stdin-echo");
+        o.stdinPipe = true;
+        mi::CDriver driver(std::move(o));
+        int acted = 0;
+        driver.onTick([&](mi::CDriver &d) {
+            if (acted++ != 0)
+                return;
+            d.writeStdin("hello ");
+            d.writeStdin("world");
+            d.closeStdin(); // the child reads to the end of its input: only this ends it
+        });
+        const mi::SDriverResult r = driver.run();
+        check(r.started, "stdin row: the child started");
+        check(!r.timedOut, "stdin row: the child ended without the driver's time limit (it waits for the end of its input)");
+        check(r.exited && r.status == 0, "stdin row: the child exited 0");
+        check(r.lines.size() == 1 && field(r.lines[0], "bytes") == "11" && field(r.lines[0], "head") == "hello", "stdin row: the child read what was written, to the end");
     }
 
     void rowCloseReader() {
@@ -347,6 +411,8 @@ int main(int argc, char **argv) {
     sigprocmask(SIG_BLOCK, &set, nullptr);
 
     rowEventAction();
+    rowTick();
+    rowStdinPipe();
     rowCloseReader();
     rowDispositions();
     rowTimeLimitAndBystander();

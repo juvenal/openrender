@@ -6,6 +6,7 @@ typedef struct TRibFile {
 	int				ribLineno;
 	const char		*ribFile;
 	YY_BUFFER_STATE	ribState;
+	FILE			*ribIn;		// the input the pushed file was being read from (spec 067: ribAbandonArchives)
 	TRibFile		*next;
 } TRibFile;
 
@@ -222,6 +223,7 @@ ReadArchive[ \t]*\"([^\"\\]|\\(.|\n))*\"							{
 
 																newFile->ribLineno		=	ribLineno;
 																newFile->ribState		=	YY_CURRENT_BUFFER;
+																newFile->ribIn			=	ribin;
 																newFile->ribFile		=	ribFile;
 																newFile->next			=	ribStack;
 																ribStack				=	newFile;

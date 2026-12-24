@@ -289,3 +289,118 @@ CI on the Linux validation host failed `SceneInterface_IfCharacterization`: it i
 The other tests that install a refusing display (`RiCustomDisplay` with a start that returns null), found by searching `tests/` for `RiCustomDisplay` and for start functions that return null: `test_rib_parser_sessions` (`RibParse_SessionsReadArchives`), `test_gzip_rib` (`GzipRib_parse`, `_archive`, `_write`, `_OrenderRender`), `test_surface_params` (`Blobby_SurfaceParams`), `tests/unit/motion/replay_capture.h` (`Motion_ReplayRecord`, `Motion_Replay_*`, and `CellMap_RoundTrip_*` through `test_cellmap_roundtrip.cpp`), `test_session_release` (`State_SessionRelease_*`). All were run on macOS after the change and pass unchanged (36 tests). The other `RiCustomDisplay` users (`tests/direct/test_aov_channels.cpp`, `tests/plugins/procedures/*`, `tests/plugins/display/test_custom_display.cpp`, `tests/shading_contract/case_*.cpp`, `trace_replay.h`, `tests/closures/*`, `tests/lights/lightHarness.cpp`) install a display that starts.
 
 Run on macOS (cpujob) after the change: `-L '^machine_interface$'` 13 of 13, `-R 'SceneInterface_'` 10 of 10, `-L plugin_abi` 74 of 74, `-L architecture` 51 of 51, and the 36 tests above.
+
+## Phase 5: cancelling a frame (the tests, before the code)
+
+macOS, Release build, `build/` tree. Jobs went through `cpujob`; the guarded tests are registered only with `-DOPENRENDER_067_RED_TESTS=ON` (the default is OFF and the cache was checked to read OFF at the end of this section).
+
+### T070 (R20, T-b and T-c): the starting behaviour of a frame that stops early
+
+Measured with a throwaway patch (reverted, `git diff` of `src/` empty afterwards) that set `HIDER_BREAK` in `dispatchReyes` after the first bucket and moved the photon pass's cursor to its last 1000 photons, selected by an environment variable, with scenes of 64 x 64 and 20000 photons, driven by a `cmake -P` script under `cpujob`:
+
+| Case | Result |
+|---|---|
+| reyes, zbuffer, raytrace, 1 and 4 threads, a TIFF display, stopped after the first bucket | status 0, no crash; a 389-byte TIFF (header only, no strips; a full run is 4567 bytes) |
+| photon, 1 and 4 threads, stopped near the start | status 0, no file (the photon hider starts no display) |
+| deep shadow (`tsm`, reyes, bucket 16, 64 x 64), 1 and 4 threads, stopped after the first bucket | status 0, 17283 bytes (a full run is 455091) |
+| a PNG display, stopped after the first bucket (R10) | `libpng error: No IDATs written into file`, then `Subprocess aborted`: SIGABRT, a 64-byte file left (a full PNG is 3883 bytes) |
+
+So no hider's or display's destructor was unsafe after an early stop (T071's stop was not opened), and the starting behaviour has the one defect R10 names: the PNG writer aborts when it is closed without rows. The deep shadow index (exception 4) is looked at by the new test `DeepShadow_IndexInitialised`, whose red run below already finds 64 index entries that are neither 0 nor a place in the file.
+
+`-p` with the photon hider prints no progress text, so a photon pass has no in-frame event a test can wait for before phase 8; `MachineInterface_CancelFrame_photon` sends its signal one second into the pass instead (see the question in the report).
+
+### T072 to T080: the fixture, the driver and the tests
+
+| Piece | What it is |
+|---|---|
+| `tests/machine_interface/fixtures/display_fixture.c` | behaviours `ok`, `fail` (start), `faildata` (the first data call), `slow` (a delay per tile), `hold` (waits for a `release` file at tile N); parameters `started`, `finished`, `release`, `tiles`, `delay` |
+| `tests/machine_interface/mi_driver.{h,cpp}` | `onTick`, `SDriverOptions::stdinPipe`, `writeStdin`, `closeStdin` (additions to the phase 1 driver) |
+| `tests/machine_interface/test_exit_status.cmake` | two rows for a display that fails at its data call (with and without `FrameBegin`): the carried item of phase 4 |
+| `tests/machine_interface/test_cancel.cpp` | `MachineInterface_CancelFrame_{reyes,zbuffer,raytrace,photon}` (1 and 4 threads, SIGINT and SIGTERM), `_CancelParse` (open attribute and motion, solid, object blocks, between frames, inside a nested archive that is a named pipe), `_CancelTwice`, `_CancelAfterLast` (end to end), `_CancelStartup` (a server that accepts and never answers), `_CancelAfterError`, `_CancelImages` (PNG, TIFF, RGBE, OpenEXR; cancelled after the first tile and after 17 tiles of 192), `DeepShadow_IndexInitialised` |
+| `tests/machine_interface/test_cancel_rule.cpp` | `MachineInterface_CancelAfterLast_Rule`: links `orender_core`, the real handlers and `finalExitStatus`, six cases each in a child process of its own |
+
+Two facts about the test scenes that were found by running them and are kept in the sources: a second `Display` of a frame needs the name `"+..."`, or it replaces the first; and a scene on standard input is read by flex in blocks of 8 kB (`fread` waits for a full block on a pipe), so a scene on a pipe is followed by comment lines until its statements have been delivered.
+
+### T081: red evidence (the starting code, `-DOPENRENDER_067_RED_TESTS=ON`)
+
+`cmake --build build --target test_cancel test_cancel_rule -- -k`: `test_cancel` builds; `test_cancel_rule` fails to compile (`cancelSignals.h` and `common/cancel.h` do not exist). `ctest -R '^(MachineInterface_Cancel|DeepShadow_IndexInitialised)'`: 12 of 12 fail.
+
+| Test | Why it is red |
+|---|---|
+| `CancelFrame_{reyes,zbuffer,raytrace}` | the process is ended by the signal (no handler): `signal=2` or `15`, no exit status, the display never finished, the cancelled frame's file does not exist |
+| `CancelFrame_photon` | the same, one second into the pass |
+| `CancelParse` | the process is ended by the signal in all five cases; the displays are not finished |
+| `CancelTwice` | the first signal already ends the process |
+| `CancelAfterLast`, `CancelAfterError` | the process is ended by SIGINT instead of exiting 130 |
+| `CancelStartup` | both runs are ended by the signal |
+| `CancelImages` | the process is ended by the signal; no PNG, TIFF, RGBE or OpenEXR file is finished |
+| `DeepShadow_IndexInitialised` | the process is ended by the signal; the file it leaves holds 64 index entries that are neither 0 nor a place in the file |
+| `CancelAfterLast_Rule` | not built (the missing headers) |
+
+The three exception tests (`CancelImages`, `DeepShadow_IndexInitialised`, and the PNG case in it) fail on the starting behaviour for this first reason (the signal ends the process); the PNG abort and the undefined index bytes themselves show once the handlers exist and a signal cuts a frame, which the mutations of T091 (remove the PNG change, remove the index initialisation) pin.
+
+The two new rows of `MachineInterface_ExitStatus` are green on arrival (the phase 4 code reports a data-call failure); the mutation that removes the `reportAllDisplaysFailed` call of the data path fails exactly those two rows (`status got 0, wanted 255`, the message missing, no line on stderr), and the restored tree passes `-R '^MachineInterface_ExitStatus$'` again.
+
+### Answers recorded with the approval (2026-12-24)
+
+- **CancelAfterLast, the limit.** The tests cover the rule in-process (`MachineInterface_CancelAfterLast_Rule`: the real handlers, the flag and `finalExitStatus`, a signal just before and just after the read) and, end to end, a signal after the last frame ended while the scene still comes from an open pipe (130). They cannot time a signal between the one read of `cancelSignal()` at the end of the scene input and the exit of the process, so the mutation "read the flag again at the exit" is not caught by any test; the read happens in one place in `orender.cpp` and is reviewed there (T085).
+- **`.orenderrc` "read whole" (D3).** There is no test: reading the file is not observable from outside. No message, file or status says whether the file was read to its end, and a start-up that is cut short by a signal still ends with 130 with or without it. `MachineInterface_CancelStartup` tests what is observable: a first signal during start-up starts no frame (130 once the server answers) and a second signal ends the process at once.
+- **A cancelled PNG.** It is checked structurally (signature, IHDR of the image's size, an IDAT, IEND last, every chunk inside the file). The byte-identity of a finished PNG against the starting tree is covered by the byte oracle at converge, with no per-platform reference.
+- **Self-test rows for the new driver hooks** (`MachineInterface_DriverSelfTest`: `rowTick`, `rowStdinPipe`). Green on arrival (the hooks exist); mutations: with the tick loop disabled both rows fail by the driver's time limit (the tick row and, because the stdin test closes its pipe from a tick, the stdin row too); with `closeStdin` a no-op the stdin row fails by the time limit and the line it expects. Restored: 1 of 1.
+- **The photon test checks that no `cancelled.gpm` is left** (the scene names a global map). Data files of a cancelled frame are phase 6's (M1, T104): if the phase 5 code leaves the file, this check is red until then and I will report it as a question and not weaken it.
+
+### T084 to T089: the code (2026-12-24)
+
+| Task | Change |
+|---|---|
+| T084 | `src/orender/cancelSignals.{h,cpp}` (in `orender_core`): `installCancelHandlers()`, `sigaction` with `SA_RESTART` for SIGINT and SIGTERM; the first signal calls `requestCancel(sig)`, a later one `_exit(128 + sig)` with its own number (an atomic exchange, `requestCancel` and `_exit`: all async-signal-safe) |
+| T085 | `src/orender/orender.cpp`: the handlers are installed after the `-r` branch and the stdin check, only when `clientport == 0 && killservers != TRUE`, before the `localChildren` block and before `RiBegin`; `armCancelChecks()` after `RiBegin`; no later scene file is read once a request is set; `cancelSignal()` is read once, at the end of the scene input (O2); after a cut-short parse `riEndOpenBlocks()` runs before `RiEnd()`; the status is `finalExitStatus(signalAtEnd, RiLastError)`. SIGHUP and SIGINFO keep their statistics handler |
+| T086 | `rib.y`: at the start of each statement, with a request set, the parser leaves the files a `ReadArchive` stacked (`ribAbandonArchives`, the lexer's end-of-file steps, the stacked file's input saved in `TRibFile::ribIn` in `rib.l`) and accepts; `riberror` is silent once a request is set; `ri.cpp`: `riEndOpenBlocks()` (declared in `rib.h`, which `orender.cpp` already reaches through `ri/parse`), the matching public `Ri...End` for the current block, innermost first, until the block is `RiBegin`'s, compared by block-stack depth (an attribute inside an attribute has the same kind) |
+| T087 | `rendererJobs.cpp`: `dispatchReyes` (no-client branch, under `jobMutex`) and `dispatchPhoton` (before each bundle of 1000 photons) set `HIDER_BREAK` and end the work; `renderer.cpp`: `renderFrame()` returns at once when a request is set, as for a refused frame, so `endFrame()` still finishes every started display. The `-P:N` server thread is phase 6 |
+| T088 | `file_png.cpp`: when rows are missing at close, `lastSavedLine .. height - 1` are written as zero rows before `png_write_end`; a finished image has none and takes the same path as before |
+| T089 | `rendererDisplay.cpp`: `deepShadowIndex = new int[xBuckets * yBuckets * 2]()` |
+
+**Q5 (the deep shadow map's layout, answered with the code).** The file starts with the file resource's own prefix that `ropen` writes (a magic number, the type name `TransparencyShadow` and its length: 43 bytes), then `CDeepShadowHeader` (six ints, two 4 x 4 float matrices: 152 bytes), then the index (`xBuckets * yBuckets` offsets, then as many lengths, offsets absolute in the file). The test had read the header from byte 0; it now finds the type name and reads from the end of it (`xTiles` and `yTiles` are 8 and 8 for 128 x 128 with 16-pixel buckets, as the test expected). The end-of-frame rewrite of the index (`endDisplays`) runs on a cancelled frame (the index of a cut frame has zeros and places).
+
+**Changes to the approved tests, found by running them** (all in `test_cancel.cpp` and the fixture; no threshold widened, nothing disabled; the maintainer is told in the report):
+
+1. `CancelTwice` and `CancelStartup` (second signal): the two signals were sent back to back. A multi-threaded process handles two pending signals on different threads in either order, and the order decides which is "first" (130 got where 143 was wanted). The second signal is now sent 200 ms after the first (`kSecondSignalDelay`; the delay is a stimulus, not an assertion).
+2. `CancelStartup` (first signal): the server hung up (`close`) to end start-up. That is a failed start-up (`-s` then ends the program with SIGPIPE on its next write, or 255), not an answer. The server now answers the client's handshake (the RIB file's name, four 32-bit words, `NET_ACK`) and says nothing more; the test asserts that the answer was made, start-up ends, and no frame starts.
+3. `DeepShadow_IndexInitialised`: reads the header after the file resource's prefix (Q5 above).
+4. `CancelFrame_{reyes,zbuffer,raytrace}`: found by the mutation run. With the dispatcher check removed the three tests still passed (the frame ran to its end, status 130, the file opened): nothing asserted that the frame was cut. The fixture's `finished` file now holds the number of tiles the display received, and the test checks `1 <= received < 192` (the frame's bucket size is set to 16 x 16: 16 x 12 tiles). With the check removed all three fail (`192 of 192 tiles`).
+5. `CancelFrame_photon`: no `.gpm` check any more (it moved to phase 6, below); the same scenario with the check is `test_cancel frame photon-gpm`, registered as `MachineInterface_CancelFrame_photon_Gpm` behind `OPENRENDER_067_RED_TESTS` until T099.
+6. `CancelFrame_*` print, never assert, the time from the first signal to the end of the process (T090).
+
+**The `.gpm` check (maintainer's answer: if red after the phase 5 code, move it to phase 6, T099).** With the phase 5 code the photon pass ends with 130 or 143 and `cancelled.gpm` is left on disk (measured: the four photon runs failed only that check). The rule that a cancelled frame writes no data file is M1 (T104). The check is not weakened: it is the same assertion in the same scene, in a second registration (`MachineInterface_CancelFrame_photon_Gpm`) that is guarded and red until T104; the T099 line of `tasks.md` records the carry.
+
+### T091: build and run (macOS, cpujob, `OPENRENDER_067_RED_TESTS` OFF)
+
+The tests left the guard (the block of `tests/machine_interface/CMakeLists.txt` is now registered outright, except `MachineInterface_CancelFrame_photon_Gpm`). `cmake --build build --config Release -j4`: exit 0, no warning of ours. `ctest -L '^machine_interface$'`: **25 of 25 passed** (the 14 of phases 1 to 4 and the 11 of this phase: `CancelFrame_{reyes,zbuffer,raytrace,photon}`, `CancelParse`, `CancelTwice`, `CancelAfterLast`, `CancelAfterLast_Rule`, `CancelStartup`, `CancelAfterError`, `CancelImages`, `DeepShadow_IndexInitialised`). `--repeat until-fail:100` (`-j2`) passed for `CancelFrame_{reyes,zbuffer,raytrace}`, `CancelParse`, `CancelTwice`, `CancelAfterLast`, `CancelAfterLast_Rule`, `CancelStartup`, `CancelAfterError`, `CancelImages` and `DeepShadow_IndexInitialised`; `CancelFrame_photon` (9 s a run) passed `until-fail:10`. Existing, unchanged: `-L '^version$|^libshader$'` 49 of 49, `-R 'RibParse_'` 3 of 3, `-L '^common$'` 34 of 34.
+
+**Mutations** (each one patched, rebuilt, run, reverted; the tree was compared with a copy taken before the first mutation and a final rebuild passed 25 of 25):
+
+| Mutation | Result |
+|---|---|
+| remove the checks in `dispatchReyes` and `dispatchPhoton` | `CancelFrame_{reyes,zbuffer,raytrace}` fail in all four runs each (`192 of 192 tiles reached the display`); `CancelFrame_photon` fails in all four runs (the pass is never cut: the 20 s limit, killed) |
+| `requestCancel(SIGINT)` for every signal (130 for both) | `CancelFrame_reyes` SIGTERM runs (got 130, wanted 143) and `CancelAfterLast_Rule` `before_sigterm` fail |
+| no `riEndOpenBlocks()` | `CancelParse`: the four cases with an open block fail (displays not finished, "Bad scope for RiEnd") |
+| a second signal ignored | `CancelTwice` and `CancelStartup` (second signal) fail by the time limit (status -1) |
+| no `armCancelChecks()` | `CancelStartup`: "no frame started" fails |
+| the status prefers 255 to the signal | `CancelAfterError`: got 255, wanted 130 |
+| the PNG change removed (the starting `file_png.cpp`) | `CancelImages`: the PNG runs end by SIGABRT, no abort allowed, the file does not open |
+| the index not initialised | `DeepShadow_IndexInitialised`: 63 and 60 index entries that are neither 0 nor a place in the file, and the unreached tile check |
+| `CancelAfterLast`: read the signal again at exit | not testable (stated in the answers above): a signal between the read and `RiEnd` cannot be timed from outside |
+
+Exceptions 2, 3 and 4 of FR-001 each have a test that fails on the starting behaviour: the PNG close (`CancelImages`, a SIGABRT and a file that does not open without the change), the deep shadow index (`DeepShadow_IndexInitialised`, undefined bytes without the initialisation) and the cancellation exit (`CancelFrame_*`, 130 and 143 only with the handlers).
+
+### T090: the first signal to the end of the process (R20 T-f; macOS, inside cpujob; recorded, never asserted)
+
+The cancelled frame of `CancelFrame_<hider>` is 256 x 192 with 16 x 16 buckets and a display that takes 25 ms a tile; the signal comes when the display has received its first tile. From the signal to the end of the process: reyes, zbuffer and raytrace **0.03 to 0.06 s** at 1 and 4 threads (the display received 1 tile at -t:1 and 4 at -t:4 of 192: the buckets in progress finish, none starts). The photon pass (50 million photons, a bundle of 1000 at a time): **0.65 s** at -t:1 and **1.3 to 2.5 s** at -t:4. The time is the cost of the bucket or bundle in progress; a scene whose buckets take longer takes longer, and no document promises a figure.
+
+### T092: the architecture label
+
+`ctest --test-dir build -L architecture -j4`: **51 of 51 passed**. `Common_StateOwnership` (not in that label) passed on its own: the six cancel symbols are defined once, by `libRIBCommon`. No allowlist, residual-list, metrics-baseline or domain-map line changed.
+
+### The end of phase 5
+
+`OPENRENDER_067_RED_TESTS` is OFF in the cache; no throwaway patch is applied; everything is staged and nothing is committed. A job of mine was started once with a plain `&` (the mutation script of the test-writing step, `selftest.sh`); each build and test step inside it went through `cpujob`.

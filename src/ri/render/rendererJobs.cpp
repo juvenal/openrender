@@ -28,6 +28,7 @@
 #include "hider.h"
 #include "renderer.h"
 #include "shading.h"
+#include "common/cancel.h"
 #include "common/stats.h"
 
 void (*CRenderer::dispatchJob)(int thread, CJob &job) = NULL;
@@ -77,6 +78,11 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
 
     // Lock the bucket info
     osLock(jobMutex);
+
+    // A request to cancel (spec 067): no bucket starts from now on, the ones in progress finish; the frame is closed by endFrame()
+    if (cancelRequested()) {
+        hiderFlags |= HIDER_BREAK;
+    }
 
     // If we're done, tell the hider to terminate
     if (hiderFlags & (HIDER_DONE | HIDER_BREAK)) {
@@ -152,7 +158,12 @@ void CRenderer::dispatchPhoton(int, CJob &job) {
     // Lock
     osLock(jobMutex);
 
-    if (currentPhoton < numEmitPhotons) {
+    // A request to cancel (spec 067): no bundle of photons starts from now on, the ones in progress finish
+    if (cancelRequested()) {
+        hiderFlags |= HIDER_BREAK;
+        job.type = CJob::TERMINATE;
+    }
+    else if (currentPhoton < numEmitPhotons) {
 
         // There are still photons to trace
         job.type = CJob::PHOTON_BUNDLE;

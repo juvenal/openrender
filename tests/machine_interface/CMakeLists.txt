@@ -314,3 +314,56 @@ mi_test(MachineInterface_UsageErrors
         "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
         "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
     TIMEOUT 120)
+
+# --- the tests of phase 5: cancelling a frame (US3 in part; FR-020 for one process, SC-011; FR-001 exceptions 2, 3 and 4) ---------------
+# Registered outright since T091 (they were behind OPENRENDER_067_RED_TESTS until the code of phase 5 existed: the cancel flag, the handlers,
+# the checks in the dispatchers and the parser, the PNG close, the deep shadow index).
+# the displays the tests need: the test double (slow, hold, started, finished), the file, rgbe and, when built, openexr drivers
+set(MI_CANCEL_DISPLAYS "${MI_FIXTURE_DIR}:$<TARGET_FILE_DIR:file>:$<TARGET_FILE_DIR:rgbe>")
+if(HAVE_OPENEXR)
+    set(MI_CANCEL_DISPLAYS "${MI_CANCEL_DISPLAYS}:$<TARGET_FILE_DIR:openexr>")
+    set(MI_CANCEL_EXR "exr=1")
+else()
+    set(MI_CANCEL_EXR "exr=0")
+endif()
+
+# one program, one scenario per test name: `test_cancel <scenario> <orender> <work dir> <shader path> <ORENDERHOME> <display path> [extra]`
+add_executable(test_cancel test_cancel.cpp)
+target_compile_features(test_cancel PRIVATE cxx_std_20)
+target_include_directories(test_cancel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_cancel PRIVATE mi_driver openrender_common_flags)
+add_dependencies(test_cancel orender mi_display_fixture file rgbe)
+
+function(mi_cancel_test name scenario)
+    set(work ${MI_WORK_ROOT}/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name}
+        COMMAND test_cancel ${scenario} $<TARGET_FILE:orender> ${work} ${MI_SHADERPATH} ${CMAKE_SOURCE_DIR} ${MI_CANCEL_DISPLAYS} ${ARGN}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 240 LABELS "machine_interface")
+endfunction()
+
+# T073: a signal during a frame, for each hider, at 1 and 4 threads, with SIGINT and SIGTERM
+foreach(hider IN ITEMS reyes zbuffer raytrace photon)
+    mi_cancel_test(MachineInterface_CancelFrame_${hider} frame ${hider})
+endforeach()
+# The photon pass with the check that a cancelled pass leaves no .gpm file. The rule that a cancelled frame writes no data file (M1) is built
+# in phase 6 (T104), so the test is registered there (T099), where it moves out of this guard; it is red until then.
+if(OPENRENDER_067_RED_TESTS)
+    mi_cancel_test(MachineInterface_CancelFrame_photon_Gpm frame photon-gpm)
+endif()
+mi_cancel_test(MachineInterface_CancelParse parse)             # T074
+mi_cancel_test(MachineInterface_CancelTwice twice)             # T075
+mi_cancel_test(MachineInterface_CancelAfterLast afterlast)     # T076, end to end
+mi_cancel_test(MachineInterface_CancelStartup startup)         # T077
+mi_cancel_test(MachineInterface_CancelAfterError aftererror)   # T078
+mi_cancel_test(MachineInterface_CancelImages images ${MI_CANCEL_EXR}) # T079
+mi_cancel_test(DeepShadow_IndexInitialised deepshadow)         # T080
+
+# T076, the rule with the real handlers: a program that links orender_core
+add_executable(test_cancel_rule test_cancel_rule.cpp)
+target_compile_features(test_cancel_rule PRIVATE cxx_std_20)
+target_include_directories(test_cancel_rule PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/orender)
+target_link_libraries(test_cancel_rule PRIVATE orender_core openrendercommon openrender_common_flags)
+add_test(NAME MachineInterface_CancelAfterLast_Rule COMMAND test_cancel_rule WORKING_DIRECTORY ${MI_WORK_ROOT}/MachineInterface_CancelAfterLast)
+set_tests_properties(MachineInterface_CancelAfterLast_Rule PROPERTIES TIMEOUT 60 LABELS "machine_interface")

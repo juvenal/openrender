@@ -820,7 +820,7 @@ void CRenderer::computeDisplayData() {
                                 numActiveDisplays++;
                                 flags |= OPTIONS_FLAGS_DEEP_SHADOW_RENDERING;
 
-                                deepShadowIndex = new int[xBuckets * yBuckets * 2];
+                                deepShadowIndex = new int[xBuckets * yBuckets * 2](); // value-initialised (spec 067, R11): a cancelled frame leaves places no bucket wrote, and the index is written whole
                                 deepShadowFileName = strdup(displayName);
 
                                 // Write the header

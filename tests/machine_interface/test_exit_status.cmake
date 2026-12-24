@@ -11,6 +11,8 @@
 #   refused frame              Hider "photon" with Integrator "direct"                               255
 #   every display failing      the display_fixture module with "string behaviour" ["fail"]          255
 #   every display failing, no FrameBegin   the same scene without FrameBegin: the message names no frame               255
+#   every display failing at its data call   "string behaviour" ["faildata"]: the first tile disables the only display (Frame 1: ...)   255
+#   ... at its data call, no FrameBegin      the same scene without FrameBegin: the message names no frame                                  255
 #   ErrorHandler "abort"       a syntax error under ErrorHandler "abort"                             255
 #   -q with an error           syntax_error.rib with -q: nothing on stderr, the same status         255
 #   a start-up error           -s to a port nobody listens on: the error is reported, the status    0
@@ -83,6 +85,11 @@ file(WRITE "${WORK}/fail_display.rib" "${faildisplay}")
 string(REPLACE "FrameBegin 1\n" "" faildisplay_bare "${faildisplay}")
 string(REPLACE "FrameEnd" "" faildisplay_bare "${faildisplay_bare}")
 file(WRITE "${WORK}/fail_display_bare.rib" "${faildisplay_bare}")
+# a display whose data call fails (T072, "faildata"): it starts, the first tile disables it, the frame has no display left
+string(REPLACE "\"string behaviour\" [\"fail\"]" "\"string behaviour\" [\"faildata\"]" faildata "${faildisplay}")
+file(WRITE "${WORK}/fail_data.rib" "${faildata}")
+string(REPLACE "\"string behaviour\" [\"fail\"]" "\"string behaviour\" [\"faildata\"]" faildata_bare "${faildisplay_bare}")
+file(WRITE "${WORK}/fail_data_bare.rib" "${faildata_bare}")
 file(MAKE_DIRECTORY "${WORK}/modules")
 file(COPY "${MODULES}/display_fixture.dsply" DESTINATION "${WORK}/modules")
 
@@ -147,6 +154,15 @@ caps_lacks("every display failing, no FrameBegin: no frame number" "${every_disp
 string(REGEX MATCHALL "\n" lines "${every_display_failing__no_FrameBegin_ERR}")
 list(LENGTH lines numLines)
 caps_check("every display failing, no FrameBegin: one line on stderr" "${numLines}" "1")
+row("every display failing at its data call" error "Frame 1: every display failed, the image is not complete" "${failing_environment}" fail_data.rib)
+string(REGEX MATCHALL "\n" lines "${every_display_failing_at_its_data_call_ERR}")
+list(LENGTH lines numLines)
+caps_check("every display failing at its data call: one line on stderr" "${numLines}" "1")
+row("every display failing at its data call, no FrameBegin" error "Every display failed, the image is not complete" "${failing_environment}" fail_data_bare.rib)
+caps_lacks("every display failing at its data call, no FrameBegin: no frame number" "${every_display_failing_at_its_data_call__no_FrameBegin_ERR}" "Frame")
+string(REGEX MATCHALL "\n" lines "${every_display_failing_at_its_data_call__no_FrameBegin_ERR}")
+list(LENGTH lines numLines)
+caps_check("every display failing at its data call, no FrameBegin: one line on stderr" "${numLines}" "1")
 row("ErrorHandler abort" error - "${environment}" abort.rib)
 row("quiet with an error" error - "${environment}" -q syntax_error.rib)
 caps_check("quiet with an error: stderr" "${quiet_with_an_error_ERR}" "")

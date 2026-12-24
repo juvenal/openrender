@@ -25,6 +25,7 @@ add_library(openrendercommon_obj OBJECT
     diagnostics.cpp   # error/warning/fatal/info + the installable sink (spec 023, from parse/error.cpp)
     ribString.cpp     # the escapes of a RIB string (GitHub #370)
     jsonWriter.cpp    # the JSON text appender of the machine interface (spec 067)
+    cancel.cpp        # the process's cancel flag (spec 067)
     pluginAbi.cpp     # the one plug-in version check and table check (spec 037)
     logging.cpp       # the one current_log_level (spec 023)
     # Generic infrastructure moved from src/ri/core (spec 023): libshader_shading

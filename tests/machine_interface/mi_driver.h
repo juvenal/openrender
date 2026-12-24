@@ -38,6 +38,7 @@ namespace mi {
             int streamFd = 3;       // EStream::Fd: the descriptor the child writes the stream to
             std::string streamPath; // EStream::Path: the file the child writes the stream to
             double timeLimit = 30;  // seconds
+            bool stdinPipe = false; // the child's standard input is a pipe the test writes with writeStdin and ends with closeStdin (default: inherited)
     };
 
     struct SDriverResult {
@@ -66,6 +67,10 @@ namespace mi {
             void onLine(LineCallback callback);
             // Called for every line of the stream whose "type" member is `type`, after the onLine callbacks of that line
             void onEvent(const std::string &type, EventCallback callback);
+            // Called after every pass of the driver's loop (every 20 ms at most, and whenever the child wrote something) while the child runs: a test
+            // looks at a file, a counter or the clock there and acts. This is how a test that has no stream event yet (the stream is phase 8)
+            // waits for "a frame is in progress" without a sleep of its own: the fixture display creates a file at its first tile
+            void onTick(EventCallback callback);
 
             // Runs the child to its end (or to the time limit) and returns what happened. Callable once.
             SDriverResult run();
@@ -81,6 +86,10 @@ namespace mi {
             void signalGroup(int sig);
             // Closes the driver's end of the stream: the child's next write meets a closed pipe (SIGPIPE, if it is default)
             void closeReader();
+            // With SDriverOptions::stdinPipe: writes `text` to the child's standard input, and closes that input (end of file for the child). The
+            // writing process should ignore SIGPIPE (a write to a child that has ended must not end the test); both do nothing without the pipe
+            void writeStdin(const std::string &text);
+            void closeStdin();
 
         private:
             struct SEvent {
@@ -95,6 +104,7 @@ namespace mi {
             SDriverOptions opts;
             std::vector<LineCallback> lineCallbacks;
             std::vector<SEvent> events;
+            std::vector<EventCallback> tickCallbacks;
             SDriverResult result;
             pid_t child = 0;
             pid_t group = 0;
@@ -102,6 +112,7 @@ namespace mi {
             bool ran = false;
             int streamReadFd = -1; // the read end of the stream pipe, or -1
             int streamFileFd = -1; // EStream::Path: the file being read
+            int stdinWriteFd = -1; // SDriverOptions::stdinPipe: the write end of the child's standard input, or -1
             std::string streamPending;
     };
 

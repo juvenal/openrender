@@ -27,14 +27,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "cancelSignals.h"
 #include "capabilities.h"
 #include "capabilityReport.h"
+#include "common/cancel.h"
 #include "common/containers.h"
 #include "common/global.h"
 #include "common/os.h"
 #include "exitStatus.h"
 #include "logging.hpp"
 #include "ri/parse/ri.h"
+#include "ri/parse/rib.h"
 
 #ifdef _WINDOWS
 #include <io.h>
@@ -899,6 +902,13 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    // From here the render is under way: SIGINT and SIGTERM stop it (spec 067, D3). Not for a -c child (its parent ends it; its branch comes
+    // after runLocalServers below) and not for -k (it renders nothing). Installed before the subprocesses start and before RiBegin, so a signal
+    // that comes while they start is kept and acted on when start-up has ended.
+    if (clientport == 0 && killservers != TRUE) {
+        installCancelHandlers();
+    }
+
     // Launch local servers if needed
     if (localChildren != 0) {
         noRestart = TRUE;
@@ -956,6 +966,9 @@ int main(int argc, char *argv[]) {
 
     RiBegin(managerString2);
 
+    // Start-up has ended: the parser and the dispatchers now act on a request, one made during start-up included (D3)
+    armCancelChecks();
+
 #ifndef _WINDOWS
     signal(SIGHUP, printStatsHandler);
 #ifdef SIGINFO
@@ -986,16 +999,28 @@ int main(int argc, char *argv[]) {
             pend = strchr(pstart, ':');
             if (pend)
                 *pend = '\0';
-            RiReadArchive(pstart, NULL, NULL);
+            if (!cancelRequested()) { // no later scene file starts once a signal came
+                RiReadArchive(pstart, NULL, NULL);
+            }
             if (pend)
                 *pend = ':';
             pstart = pend + 1;
         } while (pend);
     }
 
+    // The end of the scene input is the moment that decides whether a signal stopped the render (D2, O2): the number is read once, here. A
+    // signal after this read does not change the status, because the images are complete.
+    const int signalAtEnd = cancelSignal();
+
+    // A parse that was cut short may leave blocks open (a world block, an attribute, a motion, a solid, an object): close them so that
+    // every started display is finished
+    if (cancelRequested()) {
+        riEndOpenBlocks();
+    }
+
     RiEnd();
     free(source);
 
-    // No signal handler yet (phase 5): the status is 255 for an error or a severe error, else 0
-    return finalExitStatus(0, RiLastError);
+    // 128 + the signal when a first signal came before the end of the scene input, else 255 for an error or a severe error, else 0
+    return finalExitStatus(signalAtEnd, RiLastError);
 }

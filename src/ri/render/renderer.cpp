@@ -34,6 +34,7 @@
 #include "curves.h"
 #include "delayed.h"
 #include "dlobject.h"
+#include "common/cancel.h"
 #include "common/diagnostics.h"
 #include "implicitSurface.h"
 #include "irradianceCache.h"
@@ -1148,6 +1149,11 @@ void CRenderer::renderFrame() {
 
     // A refused or aborted frame renders nothing: it has no hiders to hand the hierarchy to or to run
     if (frameTransport().refused || frameTransport().aborted)
+        return;
+
+    // A request to cancel (spec 067) that came before this frame started renders nothing, as a refused frame does: endFrame() still finishes
+    // every display the frame started, so the file of each one is complete
+    if (cancelRequested())
         return;
 
     // Resolve every bound area light once, here on the main thread, before any thread dices or traces (spec 057, plan.md): the
