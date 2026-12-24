@@ -7,16 +7,20 @@ How a version `vX.Y.Z` is made and published. The branch and pull-request rules 
 
 openRender follows Semantic Versioning, and the minor version follows the milestones:
 
-| Version | Milestone (the merge of) |
-|---|---|
-| 1.3 | spec 030 |
-| 1.4 | spec 042 |
-| 1.5 | spec 047 |
-| 1.6 | spec 049 |
-| 1.7 | spec 050 |
-| 1.8 | spec 051 |
+| Version | Milestone (the merge of) | Commit |
+|---|---|---|
+| 1.0 | spec 022, domain separation | `010ce049` |
+| 1.1 | spec 039, Sobol sampling | `9db0491e` |
+| 1.2 | spec 030, the hider table and `Integrator "classic"` | `c2e3cce3` |
+| 1.3 | spec 054, one shading rate on every hider | `f2239f76` |
+| 1.4 | spec 042, `Integrator "direct"` | `14a0f5f6` |
+| 1.5 | spec 047, full RSL 2.0 | |
+| 1.6 | spec 049, the OSL backend | |
+| 1.7 | spec 050, `Integrator "pathtrace"` | |
+| 1.8 | spec 051, full runtime plug-in loading | |
 
-1.0, 1.1 and 1.2 were never released; their lines will be made later, by hand, like 1.3's and 1.4's. Within a major
+1.0 to 1.4 were merged before the release workflows existed; their lines are made by hand ([Past lines](#past-lines)).
+From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge ([Next lines](#next-lines)). Within a major
 version everything stays compatible; a change that breaks compatibility needs a new major version.
 
 `master` carries the next version with a prerelease marker: `project(openRender VERSION X.Y.Z)` and
@@ -26,9 +30,13 @@ master's version.
 
 ### Saved files
 
-- Within a major version, a file saved by a newer minor version is read, with one warning per file.
-- A minor version may only append to a saved-file format. Reordering or reinterpreting anything needs a new major
-  version.
+openRender's version is independent of every interface and file-format version. Saved files and the `-P:N` network
+handshake carry versions of their own, and follow the same rule:
+
+- A file or a peer of the same major version and an equal or older minor version is accepted.
+- A newer minor version of the same major is accepted with one warning; another major version is refused with a
+  message naming both versions.
+- A minor version may only append to a format. Reordering or reinterpreting anything needs a new major version.
 - The saved-file header has an extension section (#428) that lets a reader name and skip what a newer minor version
   added. It merges before `master` moves to 1.5.
 
@@ -68,7 +76,7 @@ commit; after that, open whatever is missing by hand.
 
 ### Past lines
 
-The lines of the versions released before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
+The lines of the versions merged before the workflows existed, 1.0 to 1.4, are made by hand from their milestone's
 merge commit; their commits have no CI to run. The first pull request into such a line makes it releasable:
 
 - it sets `project(openRender VERSION X.Y.0)` and leaves the prerelease marker empty;
@@ -77,7 +85,13 @@ merge commit; their commits have no CI to run. The first pull request into such 
   A pull request runs `gate-release.yml` from its own tree, so the first PR into a line that has no CI can bring it;
 - its skip and nightly-only lists name only the tests that tree registers (the runner fails on an unknown name).
 
-The 1.3 and 1.4 lines start at spec 030's merge (`c2e3cce3`) and spec 042's (`14a0f5f6`).
+Each starts at its milestone's merge commit, listed in [Versions](#versions).
+
+### Next lines
+
+From 1.5 on, `cut-release.yml` cuts each line at its milestone's merge, first as a dry run. The milestone's merge
+must carry version `X.Y.0`. After a cut, the bump pull request moves master to the next line's version. 1.4 was made
+by hand, so a bump pull request raises master to `1.5.0` before spec 047 merges.
 
 ## Publishing a version
 
