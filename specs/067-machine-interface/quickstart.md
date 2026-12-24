@@ -28,6 +28,6 @@ ORENDER=build/src/orender/orender
 | 9 | `build/src/sloinfo/sloinfo --json build/shaders/matte.rslo` | one object with the parameters and their defaults |
 | 10 | `$ORENDER --events fd: scene.rib; echo $?` | a message and 1 |
 | 11 | `$ORENDER --events fd:3 --events - scene.rib 3>events.jsonl; echo $?` | a message and 1; the file has `session`, one `diagnostic` with `RIE_CONSISTENCY` and `session_end` |
-| 12 | `$ORENDER -v` | the raised version marker, the one change of `-v` |
+| 12 | `$ORENDER -v` | the new version marker, the one change of `-v` |
 
 At the end of converge, once on each platform: the tests of `tests/ci/nightly-only.txt`, the determinism sweep at `-j2` and the byte oracle, all equal to the starting tree (spec.md, Overview, says which tree that is), apart from what FR-001 names.

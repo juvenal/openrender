@@ -267,3 +267,25 @@ Mutations (each seen failing, then reverted; the tree was staged first so `git d
 - ExitStatus, "no error when every display failed" (`numStartFailures > 1000`): `every display failing: status` (0) and `a message on stderr` fail.
 - UsageErrors, "let `--json` alone pass" (`&& FALSE`): 6 of 27 fail (both `--json` cases: status 0, no message, `one_frame.tif` written).
 The three source mutations were built together in one tree and run once; each failing check names its own row.
+
+### Phase 4, after the merge of master (CI of 3d5bffb9): the frame number, and the tests that refuse a display on purpose
+
+CI on the Linux validation host failed `SceneInterface_IfCharacterization`: it installs an `RiCustomDisplay` whose start returns null so that no frame renders, and it compares every diagnostic with `tests/unit/scene_interface/reference/if_branches.txt`; the new error added the line `code=2 severity=2 Frame -1: every display failed to start, no image is written`. Two decisions of the maintainer:
+1. The test filters that one diagnostic, as it already leaves out the file-resolution lines; the reference is unchanged. The edit (the only change of an existing test, approved):
+```
+-    // The file-resolution info lines (CODE_RESOLUTION) carry absolute paths of the machine: they say nothing about the evaluator
++    // The file-resolution info lines (CODE_RESOLUTION) carry absolute paths of the machine: they say nothing about the evaluator. Nor does
++    // the error of a frame whose displays have all failed (spec 067): the display above refuses on purpose, so no frame renders
+     std::string diagnostics;
+     for (const std::string &line : sink.lines)
+-        if (line.rfind("code=" + std::to_string((int)CODE_RESOLUTION) + " ", 0) != 0)
++        if (line.rfind("code=" + std::to_string((int)CODE_RESOLUTION) + " ", 0) != 0 &&
++            line.find("isplay failed to start, no image is written") == std::string::npos)
+             diagnostics += line + "\n";
+```
+(`isplay` covers both forms of the message, "Every display ..." and "Frame <n>: every display ...".)
+2. A scene with no `FrameBegin` has the frame number -1 (`COptions::frame`, set by `RiFrameBegin`, default -1; the renderer copies it to `CRenderer::frame`): the message then names no frame, `Every display failed to start, no image is written` (and `Every display failed, the image is not complete` for a data call); a scene that numbers its frames keeps `Frame <n>: ...`. `reportAllDisplaysFailed()` in `rendererDisplay.cpp` does it. Why the Phase 4 measurement said "Frame 1": `tests/machine_interface/scenes/one_frame.rib` has `FrameBegin 1`, the characterization scene has none; it is the same code path and only the scene differs. `MachineInterface_ExitStatus` has one row for each form (`every display failing`: `Frame 1: ...`, one line on stderr; `every display failing, no FrameBegin`: `Every display failed to start, no image is written`, no `Frame`, one line). The contract (`exit-status.md`), `spec.md` (FR-001 exception 5) carry the two forms.
+
+The other tests that install a refusing display (`RiCustomDisplay` with a start that returns null), found by searching `tests/` for `RiCustomDisplay` and for start functions that return null: `test_rib_parser_sessions` (`RibParse_SessionsReadArchives`), `test_gzip_rib` (`GzipRib_parse`, `_archive`, `_write`, `_OrenderRender`), `test_surface_params` (`Blobby_SurfaceParams`), `tests/unit/motion/replay_capture.h` (`Motion_ReplayRecord`, `Motion_Replay_*`, and `CellMap_RoundTrip_*` through `test_cellmap_roundtrip.cpp`), `test_session_release` (`State_SessionRelease_*`). All were run on macOS after the change and pass unchanged (36 tests). The other `RiCustomDisplay` users (`tests/direct/test_aov_channels.cpp`, `tests/plugins/procedures/*`, `tests/plugins/display/test_custom_display.cpp`, `tests/shading_contract/case_*.cpp`, `trace_replay.h`, `tests/closures/*`, `tests/lights/lightHarness.cpp`) install a display that starts.
+
+Run on macOS (cpujob) after the change: `-L '^machine_interface$'` 13 of 13, `-R 'SceneInterface_'` 10 of 10, `-L plugin_abi` 74 of 74, `-L architecture` 51 of 51, and the 36 tests above.

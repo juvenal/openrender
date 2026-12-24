@@ -10,6 +10,7 @@
 #   stray character            `@` in the world block (GitHub #373 is on the tree)                  255
 #   refused frame              Hider "photon" with Integrator "direct"                               255
 #   every display failing      the display_fixture module with "string behaviour" ["fail"]          255
+#   every display failing, no FrameBegin   the same scene without FrameBegin: the message names no frame               255
 #   ErrorHandler "abort"       a syntax error under ErrorHandler "abort"                             255
 #   -q with an error           syntax_error.rib with -q: nothing on stderr, the same status         255
 #   a start-up error           -s to a port nobody listens on: the error is reported, the status    0
@@ -78,6 +79,10 @@ file(WRITE "${WORK}/abort.rib" "${abort}")
 string(REPLACE "Display \"one_frame.tif\" \"file\" \"rgba\""
     "Display \"fixture.out\" \"display_fixture\" \"rgba\" \"string behaviour\" [\"fail\"]" faildisplay "${base}")
 file(WRITE "${WORK}/fail_display.rib" "${faildisplay}")
+# the same scene with no FrameBegin and FrameEnd: the frame has no number (the renderer holds -1), and the message says none
+string(REPLACE "FrameBegin 1\n" "" faildisplay_bare "${faildisplay}")
+string(REPLACE "FrameEnd" "" faildisplay_bare "${faildisplay_bare}")
+file(WRITE "${WORK}/fail_display_bare.rib" "${faildisplay_bare}")
 file(MAKE_DIRECTORY "${WORK}/modules")
 file(COPY "${MODULES}/display_fixture.dsply" DESTINATION "${WORK}/modules")
 
@@ -129,8 +134,19 @@ endif()
 row("parse error" error "RIB Parse error" "${environment}" syntax_error.rib)
 row("stray character" error "RIB Parse error" "${environment}" stray.rib)
 row("refused frame" error "cannot run integrator" "${environment}" refused.rib)
-row("every display failing" error - "SHADERS=${SHADERS};ORENDERHOME=${ORENDERHOME};DISPLAYS=${WORK}/modules" fail_display.rib)
+# the fifth exception of FR-001: one error, on one line, naming the frame when the scene numbers its frames (FrameBegin 1) and naming
+# none when it does not
+set(failing_environment "SHADERS=${SHADERS};ORENDERHOME=${ORENDERHOME};DISPLAYS=${WORK}/modules")
+row("every display failing" error "Frame 1: every display failed to start, no image is written" "${failing_environment}" fail_display.rib)
 caps_nonempty("every display failing: a message on stderr" "${every_display_failing_ERR}")
+string(REGEX MATCHALL "\n" lines "${every_display_failing_ERR}")
+list(LENGTH lines numLines)
+caps_check("every display failing: one line on stderr" "${numLines}" "1")
+row("every display failing, no FrameBegin" error "Every display failed to start, no image is written" "${failing_environment}" fail_display_bare.rib)
+caps_lacks("every display failing, no FrameBegin: no frame number" "${every_display_failing__no_FrameBegin_ERR}" "Frame")
+string(REGEX MATCHALL "\n" lines "${every_display_failing__no_FrameBegin_ERR}")
+list(LENGTH lines numLines)
+caps_check("every display failing, no FrameBegin: one line on stderr" "${numLines}" "1")
 row("ErrorHandler abort" error - "${environment}" abort.rib)
 row("quiet with an error" error - "${environment}" -q syntax_error.rib)
 caps_check("quiet with an error: stderr" "${quiet_with_an_error_ERR}" "")

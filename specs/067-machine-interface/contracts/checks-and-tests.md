@@ -75,7 +75,7 @@ The expected value is always what the handler receives; a code written here is a
 
 - times: the elapsed time and the end-of-frame time;
 - memory: both numbers of the zone memory line, the texture bytes, the zone peak, the peak memory of textures, of 3D textures and of the tessellation, the tessellation memory and its overhead;
-- the version string of `-v`, because the marker is raised in phase 9 (FR-029). For the same reason this spec's copy of the byte oracle hashes a written RIB without its `##Creator` line (decision of 2026-12-21; the masking is recorded in `validation.md`). The oracle hashes files only: the text on stdout and stderr is guarded by `MachineInterface_InertText`'s named cases.
+- the version string of `-v`, because the marker is written in phase 9 (FR-029). For the same reason this spec's copy of the byte oracle hashes a written RIB without its `##Creator` line (decision of 2026-12-21; the masking is recorded in `validation.md`). The oracle hashes files only: the text on stdout and stderr is guarded by `MachineInterface_InertText`'s named cases.
 
 The record is made at one thread. Phase 1 records twice; another number that differs is reported to the maintainer and is not added to this list.
 
@@ -113,7 +113,7 @@ A check that needs code from a later phase is a new test of its own, kept off un
 | FR-023, no UI hints | `Sloinfo_JsonEqualsApi` (no extra field) |
 | FR-027, architecture | `ctest -L architecture`; `allowlist.txt` unchanged |
 | FR-028, no interface change | the `plugin_abi` and `shading_contract` labels unchanged |
-| FR-029, the version marker | `Version_Banner` reads the default of `CMakeLists.txt`; that the number is one above master's is checked by reading in phase 9, because no test may call `git` |
+| FR-029, the version marker | `Version_Banner` reads the default of `CMakeLists.txt`; that the marker follows the rule of PR #447 (S plus one, F 0, from master's values) is checked by reading in phase 9, because no test may call `git` |
 | SC-003, whole suite | once at the end of converge, on both platforms: the everyday suite in CI, the nightly-only tests, the determinism sweep (no entry added) and the byte oracle |
 
 ## Timing

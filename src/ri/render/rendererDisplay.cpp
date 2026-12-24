@@ -25,6 +25,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include <math.h>
+#include <ctype.h>
 #include <string.h>
 
 #include <vector>
@@ -174,6 +175,24 @@ int CRenderer::getAOVFilter(const char *name) {
 
     error(CODE_BADTOKEN, "Unknown AOV filter type: \"%s\"\n", name);
     return AOV_FILTER_DEFAULT;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	reportAllDisplaysFailed
+// Description			:	The one error of a frame whose displays have all failed (spec 067, the fifth exception of FR-001)
+// Return Value			:	-
+// Comments				:	A scene that numbers its frames gets "Frame <n>: <what>"; one that does not (the frame number is -1) gets <what> with its
+//							first letter in capitals, and no number.
+static void reportAllDisplaysFailed(int frameNumber, const char *what) {
+    if (frameNumber >= 0) {
+        error(CODE_SYSTEM, "Frame %d: %s\n", frameNumber, what);
+    }
+    else {
+        char text[OS_MAX_PATH_LENGTH];
+        snprintf(text, sizeof(text), "%s", what);
+        text[0] = (char)toupper((unsigned char)text[0]);
+        error(CODE_SYSTEM, "%s\n", text);
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -353,7 +372,7 @@ void CRenderer::dispatch(int left, int top, int width, int height, float *pixels
                 osLock(displayKillMutex);
                 numActiveDisplays--;
                 if (numActiveDisplays == 0) {
-                    error(CODE_SYSTEM, "Frame %d: every display failed, the image is not complete\n", frame);
+                    reportAllDisplaysFailed(frame, "every display failed, the image is not complete");
                     hiderFlags |= HIDER_BREAK;
                 }
                 osUnlock(displayKillMutex);
@@ -933,7 +952,7 @@ void CRenderer::computeDisplayData() {
     // status is then 255, where a script would take a frame with no image for a success (spec 067, the fifth exception of FR-001)
     if (numActiveDisplays == 0) {
         if (numStartFailures > 0)
-            error(CODE_SYSTEM, "Frame %d: every display failed to start, no image is written\n", frame);
+            reportAllDisplaysFailed(frame, "every display failed to start, no image is written");
         hiderFlags |= HIDER_BREAK;
     }
 }

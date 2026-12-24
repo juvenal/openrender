@@ -92,7 +92,7 @@ The maintainer accepted the recommendation for each of the fifteen decisions the
 - D12: while `--capabilities` loads display modules, anything they print on stdout goes to stderr, so the JSON stays valid.
 - D13: an unreadable display directory is skipped with a message on stderr.
 - D14: `sloinfo.schema.json` requires `name`, `parameters` and the other "present when found" fields of a `found` object, through `oneOf`.
-- D15: this spec raises the version marker by one from the value master has at that time, in its last phase, because the Blender add-on depends on the interface.
+- D15: this spec's last phase writes the version marker, because the Blender add-on depends on the interface, as the completion PR of any spec does under the rule of PR #447: the marker is `<major>.<minor>.0-dev.S.F`, where S counts the spec merges since the last minor's spec and F counts the fix PRs since the last spec; the spec's completion PR sets S to master's S plus one and F to 0, both taken from master's values when the task runs. 067 is not a milestone spec (047, 049, 050 and 051 move the minor instead).
 
 ### Session 2026-12-22, analyze stage (maintainer answers; they change no requirement)
 
@@ -257,9 +257,9 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
     2. `SIGINT` and `SIGTERM` stop a render cleanly and give 130 or 143, where the process died at once (FR-020);
     3. a PNG image closed before all its rows were written is a valid file, where libpng ended the process with `abort()`;
     4. a deep shadow map closed before all its tiles were written has zeros in its index, where the bytes were undefined.
-    5. a frame whose displays have all failed, at start or while data was sent, reports one error that names the frame and ends the run with 255, where it reported nothing and ended with 0: a script that reads the status would otherwise take a frame with no image for a success (decided by the maintainer, 2026-12-23; a frame with some displays still working reports nothing, as before).
+    5. a frame whose displays have all failed, at start or while data was sent, reports one error and ends the run with 255, naming the frame when the scene numbers its frames and no frame when it does not (no `FrameBegin`), where it reported nothing and ended with 0: a script that reads the status would otherwise take a frame with no image for a success (decided by the maintainer, 2026-12-23; a frame with some displays still working reports nothing, as before).
   - `orender --help` gains the new options and the exit-status table (FR-024).
-  - The version string carries the raised marker wherever it is written as text: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB (`src/ri/output/ribOut.cpp:151`), the host information given to a display driver, and package names (FR-029, D15; `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`, "Version marker").
+  - The version string carries the new marker wherever it is written as text: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB (`src/ri/output/ribOut.cpp:151`), the host information given to a display driver, and package names (FR-029, D15; `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`, "Version marker").
   - A change inside the program that nothing outside can see is not an exception. The bucket counter that becomes atomic is one: the text of `-p` stays the same.
 - **FR-002**: Nothing the new code reads or writes may feed rendering: no sampling, key, bucket order, thread count or output byte depends on whether events are enabled.
 - **FR-003**: The spec adds no dependency (Principle V). The JSON writer and the schema check are written in the project.
@@ -323,7 +323,7 @@ A developer of openrender-blender, orender-dispatch or specs 069 and 070 reads a
 
 **Version marker**
 
-- **FR-029**: The last implement phase raises the version marker (the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`) by one from the value master has at that time, as `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` asks of a change the Blender add-on must pin (D15). No file under `specs/067-machine-interface/` names the number; the `NEWS.md` and `ChangeLog.md` entries may name it, as older entries do (tasks stage, 2026-12-21). Master's marker may have been reset by a minor-version bump (a minor bump restarts the count): the raise is still one from whatever value master has when the task runs. If master is merged into the branch after that phase, the marker is set again to master's value plus one: when both sides have written the same number, git reports no conflict.
+- **FR-029**: The last implement phase writes the version marker (the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`) as the completion PR of a spec does, under the rule of PR #447 in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md` for a change the Blender add-on must pin (D15): the marker is `dev.S.F`, S goes up by one and F is set to 0, both taken from master's values when the task runs. Until PR #447 is on master the default may still be a single number: the task reads whatever master has when it runs. No file under `specs/067-machine-interface/` names the number; the `NEWS.md` and `ChangeLog.md` entries may name it, as older entries do (tasks stage, 2026-12-21). Master's marker may have been moved by a minor-version bump or by fix PRs: S and F are still taken from whatever master has when the task runs. If master is merged into the branch after that phase, the marker is written again from master's new values (S plus one, F 0): when both sides have written the same value, git reports no conflict.
 
 ### Key Entities
 
