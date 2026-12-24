@@ -94,7 +94,7 @@ The maintainer approved `Sloinfo_JsonEqualsApi` and `Sloinfo_JsonFailures` as wr
 
 Red for the new rows (RED ON, only `Sloinfo_JsonFailures`, before any code): 140 checks, 111 failed (the 20 first-version checks that pass are the starting-tree rows, the others, new rows included, fail for want of `--json`: `Failed to find shader "--json"`).
 
-**A finding, not changed: the `.rslo` reader on a file that is not `.rslo`.** I first wrote one more row, `--json --rslo F.slo` expecting `notFound`. The `.rslo` reader (libRSLInfo, `rsloGet`) reads the bitcode, prints `syntax error` on stdout, and answers `found` with the file's name and no parameters; the text form does the same (`sloinfo --rslo matte.slo` prints `syntax error` and `surface "matte.slo"`, status 0). The row was removed: it tests a defect of the reader that is not this spec's, and in `--json` mode its text on stdout breaks the JSON. The maintainer had it filed as GitHub #442; spec 067 leaves it alone, does not test `--rslo` on a `.slo`, and records it as a known limitation in `contracts/sloinfo-json.md`.
+**A finding in Phase 2, fixed on master since (GitHub #442, fixed by #454).** I first wrote one more row, `--json --rslo F.slo` expecting `notFound`. At that time the `.rslo` reader (libRSLInfo, `rsloGet`) read the bitcode, printed `syntax error` on stdout and answered `found` with the file's name and no parameters, so the row was removed and the case recorded as a known limitation. #454 fixed it: the reader writes nothing on stdout and reports a file that is not `.rslo` as not found. Measured after the merge of master (4c8f55a5): `sloinfo --json --rslo matte.slo` prints one object on stdout, `status` `notFound`, `format` `rslo`, and ends 1; the text `syntax error` is on stderr. The maintainer approved the row (2026-12-24, stderr not checked) and it is in `Sloinfo_JsonFailures` (`rslo_on_slo`: status 1, stdout one `notFound` object that `mi_schema` accepts, format `rslo`). Mutations, each built, seen red and reverted (`cmp`): sloinfo prints `syntax error` on stdout before the object for a failure (the row's kind, type, schema, file, status, mi_schema and format checks fail); `notFound` answered as `found` (the row's status and mi_schema checks fail). The contract's sentence on stderr gained "except the `.rslo` reader's own parse message".
 
 ### T032 to T036: the code, green, and the mutations
 
@@ -113,7 +113,7 @@ Red for the new rows (RED ON, only `Sloinfo_JsonFailures`, before any code): 140
 
 ### Maintainer answers after the Phase 2 report (2026-12-22)
 
-- GitHub #442 (the `.rslo` reader on a file that is not `.rslo`) is a known limitation of `--json --rslo`, written in `contracts/sloinfo-json.md`.
+- GitHub #442 (the `.rslo` reader on a file that is not `.rslo`) was filed then as a known limitation of `--json --rslo`; #454 fixed it on master (see the Phase 2 finding above).
 - `man/sloinfo.1`: the ENVIRONMENT section (`OPENRENDER_SHADERPATH`, "when no files are specified") is removed too; the maintainer approved it. It was the section's only entry.
 - `--rslo` wins when both `--rslo` and `--slo` are given: kept, and written into the contract.
 - T034 (`Link_*`), T036's runs of the existing labels and T037 (`-L architecture`) wait for room on the disk (2.2 GB free; the floor is 2.5 GB).

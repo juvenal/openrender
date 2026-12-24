@@ -216,8 +216,8 @@ foreach(arrangement IN ITEMS "--json;--rslo;SHADER" "--rslo;--json;SHADER" "SHAD
     expect_eq("rslo forced (${arrangement_name}): stderr" "${forced_rslo_ERR}" "")
     expect_eq("rslo forced (${arrangement_name}): the object of --json alone" "${forced_rslo_OUT}" "${one_OUT}")
 endforeach()
-# --slo on an .rslo file reads it as bitcode (it is not). The reverse, --rslo on a .slo file, is not a row: the .rslo reader answers `found` for
-# it with no parameters and prints `syntax error` on stdout (it does the same in the text form), which is not this spec's to fix.
+# --slo on an .rslo file reads it as bitcode (it is not): noMetadata. The reverse, --rslo on a .slo file, is the .rslo reader's `notFound`
+# (GitHub #442, fixed by #454): stdout is that one object and nothing else, and the reader's own "syntax error" goes to stderr, which is not checked.
 if(JIT)
     run(slo_on_rslo "${WORK}" --slo --json "${SHADER}")
     expect_eq("slo on an .rslo: status" "${slo_on_rslo_RC}" "1")
@@ -225,6 +225,14 @@ if(JIT)
     check_object(slo_on_rslo "${slo_on_rslo_OUT}" "noMetadata" "${SHADER}")
     json_member(slo_on_rslo_format "${slo_on_rslo_OUT}" format)
     expect_eq("slo on an .rslo: format" "${slo_on_rslo_format}" "slo")
+
+    # --rslo on a real .slo: the .rslo reader does not know the file. stdout is the one notFound object (check_object parses it whole, so any
+    # text before or after it fails), format rslo, status 1. stderr is not checked: the reader's own parse message is its own (maintainer, 2026-12-24)
+    run(rslo_on_slo "${WORK}" --json --rslo "${SLOSHADER}")
+    expect_eq("rslo on a .slo: status" "${rslo_on_slo_RC}" "1")
+    check_object(rslo_on_slo "${rslo_on_slo_OUT}" "notFound" "${SLOSHADER}")
+    json_member(rslo_on_slo_format "${rslo_on_slo_OUT}" format)
+    expect_eq("rslo on a .slo: format" "${rslo_on_slo_format}" "rslo")
 
     # --slo on a real .slo: the same object as without the flag (found, format slo, hasJitEntry)
     run(slo_plain "${WORK}" --json "${SLOSHADER}")
