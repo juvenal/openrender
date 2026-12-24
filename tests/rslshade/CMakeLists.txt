@@ -195,6 +195,18 @@ rsls_test(Shade_CompileAndRun_FilledHost LABELS "us1;us2" TIMEOUT 300 EXECUTABLE
     ARGS --source=${CMAKE_CURRENT_SOURCE_DIR}/shaders/rsls_surface_params.sl --oracle=${RSLS_ORACLE_FILE} ENV RSLS_TEST_FILLED_HOST=1)
 set_tests_properties(Shade_CompileAndRun_FilledHost PROPERTIES FIXTURES_REQUIRED rsls_oracle)
 
+# GitHub #437
+rsls_facade_executable(rslshade_test_continue test_continue.cpp)
+rsls_test(Shade_ContinueSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_continue)
+
+# GitHub #438
+rsls_facade_executable(rslshade_test_break test_break.cpp)
+rsls_test(Shade_BreakSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break)
+
+# GitHub #433
+rsls_facade_executable(rslshade_test_break_levels test_break_levels.cpp)
+rsls_test(Shade_BreakContinueLevels LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break_levels)
+
 # T093
 rsls_facade_executable(rslshade_test_phase7 test_phase7.cpp)
 foreach(_mode rerun editloop displacement compileerror wrapper keyrule)

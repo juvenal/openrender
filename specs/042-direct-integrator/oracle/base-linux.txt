@@ -1,4 +1,4 @@
-host: juvenal@172.16.32.138 (ubuntu-2404-desktop), tree openrender-042
+host: <user>@<linux-host> (the Linux validation host), tree openrender-042
 gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
 base-tree.sha256: 0ccbf59f1e213d05c5db11f06ccbf94df79a620a513fc83efe977174347ded1f
 date: Tue Dec 15 2026

@@ -1438,6 +1438,37 @@ add_parity_test(dof
     examples/rib/tests/parity/dof-raytrace.rib
     dof-raytrace.tif  60)
 
+# --- Depth of field, orthographic camera (GitHub #155): three spheres in front of, at and behind the focal plane.
+# The zbuffer hider has no depth of field, so the pair is reyes and raytrace.
+add_parity_test(dof-ortho
+    examples/rib/tests/parity/dof-ortho-reyes.rib
+    dof-ortho-reyes.tif
+    examples/rib/tests/parity/dof-ortho-raytrace.rib
+    dof-ortho-raytrace.tif  4)
+
+# DofOrtho_<scene>-<hider> (GitHub #155): an orthographic camera with DepthOfField renders differently from the same scene
+# without it, on reyes and on raytrace (float output; at least DOF_ORTHO_MIN_DIFFERING values differ). "float" has three
+# spheres in front of, at and behind the focal plane; "unbounded" has a ground plane receding to 1e20 (an object with a very
+# far bound), which must render. Red before the fix, where the orthographic aperture is forced to 0.
+# Measured (GitHub #155): 5582 and 95939 values of 120000 differ on reyes, 5596 and 1313 on raytrace.
+set(DOF_ORTHO_MIN_DIFFERING 500)
+foreach(_hider reyes raytrace)
+    foreach(_kind float unbounded)
+        set(_a dof-ortho-${_kind}-${_hider})
+        set(_b dof-ortho-${_kind}-none-${_hider})
+        set(_scratch ${CMAKE_BINARY_DIR}/tests/visual/dof-ortho-${_kind}-${_hider})
+        file(MAKE_DIRECTORY ${_scratch})
+        add_test(NAME DofOrtho_${_kind}-${_hider}
+            COMMAND test_render_compare $<TARGET_FILE:orender> differ
+                ${CMAKE_SOURCE_DIR}/examples/rib/tests/parity/${_a}.rib ${_a}.tif
+                ${CMAKE_SOURCE_DIR}/examples/rib/tests/parity/${_b}.rib ${_b}.tif
+                --threshold=${DOF_ORTHO_MIN_DIFFERING}
+            WORKING_DIRECTORY ${_scratch})
+        set_tests_properties(DofOrtho_${_kind}-${_hider} PROPERTIES TIMEOUT 240 LABELS "visual;regression;dof_ortho"
+            ENVIRONMENT "${VISUAL_ENV}" DEPENDS orender)
+    endforeach()
+endforeach()
+
 # --- AOV capture without transparency: single-file "N" (surface normal) ---
 add_parity_test(aov
     examples/rib/tests/parity/aov-reyes.rib

@@ -130,7 +130,7 @@ grep -rnE '(->|\.)(findCoordinateSystemWithType|lookupUserOption|pixelXsamples)\
 
 ## §4 Linux (Ubuntu 24.04, GCC 13, `-Werror`): the agent, over ssh
 
-- **Host**: `juvenal@ubuntu-2404-desktop.v2-labs.io`.
+- **Host**: the Linux validation host.
 - **Tree**: `~/Projects/Development/CLI/openrender-026`, a per-spec tree.
 - **Never touched**: `~/Projects/Development/CLI/openrender` and `openrender-039`.
 - **Jobs**: every job goes through the remote `~/.claude/bin/cpujob` at `-j2`.
@@ -138,7 +138,7 @@ grep -rnE '(->|\.)(findCoordinateSystemWithType|lookupUserOption|pixelXsamples)\
   exits 0). Verify the remote tree after each copy.
 
 ```bash
-H=juvenal@ubuntu-2404-desktop.v2-labs.io
+: "${H:?user@host of the Linux validation host}"
 RR=Projects/Development/CLI/openrender-026
 # The sync is the maintainer's recipe, not `rsync -a --delete`: specs/026-shading-contract-v2/tools/linux_sync.sh
 #   push   : file list = git ls-files -z --cached --others --exclude-standard (--others, because a new file is untracked until `git add`),

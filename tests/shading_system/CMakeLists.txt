@@ -33,7 +33,7 @@ target_link_libraries(bench_shader_load_system PRIVATE openrender_common_flags r
 #
 #   ShadingSystem_ThirdBackend       SC-003                      Phase 4 (JIT trees)
 #   ShadingSystem_Precedence         the format precedence       Phase 4
-#   ShadingSystem_Cache              one load per name, #167     Phase 4
+#   ShadingSystem_Cache              one load per name and format, #167  Phase 4
 #   ShadingSystem_BindOrder          the bind order              Phase 4
 #   ShadingSystem_GroupOneLayer      US4                         Phase 6
 #   ShadingSystem_NoJitFallback      JIT-less trees only         Phase 5
@@ -71,6 +71,7 @@ if(TARGET state_only_sources)
         add_system_test_exe(test_shading_system_third_backend test_third_backend.cpp)
         add_system_test_exe(test_shading_system_precedence test_precedence.cpp)
         add_system_test_exe(test_shading_system_cache test_cache.cpp)
+        add_system_test_exe(test_shading_system_cache_format test_cache_format.cpp)
         # Enabled in Phase 6 (the Test gate): the group builder tests
         add_system_test_exe(test_shading_system_bind_order test_bind_order.cpp)
         add_system_test_exe(test_shading_system_group_one_layer test_group_one_layer.cpp)
@@ -90,14 +91,24 @@ if(OPENRENDER_HAVE_LLVM)
     add_dependencies(test_shading_system_metadata_shipped openrender_shaders)
 endif()
 
+# GitHub #442: the inspection reader reads a file correctly after one it gave up on (libRSLInfo only, like the test above)
+add_executable(test_shading_system_rslo_reread test_rslo_reread_after_failure.cpp)
+target_compile_features(test_shading_system_rslo_reread PRIVATE cxx_std_20)
+target_include_directories(test_shading_system_rslo_reread PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_shading_system_rslo_reread PRIVATE openrender_common_flags libRSLInfo)
+add_test(NAME Rslo_RereadAfterFailure
+    COMMAND $<TARGET_FILE:test_shading_system_rslo_reread> ${CMAKE_SOURCE_DIR}/tests/shaders/references/somewood.rslo ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(Rslo_RereadAfterFailure PROPERTIES TIMEOUT 60 LABELS "libshader;shading_system;sloinfo")
+
 if(OPENRENDER_HAVE_LLVM)
     # Enabled in Phase 5
     add_test(NAME ShadingSystem_ThirdBackend COMMAND $<TARGET_FILE:test_shading_system_third_backend>)
     add_test(NAME ShadingSystem_Precedence COMMAND $<TARGET_FILE:test_shading_system_precedence>)
     add_test(NAME ShadingSystem_Cache COMMAND $<TARGET_FILE:test_shading_system_cache>)
-    set_tests_properties(ShadingSystem_ThirdBackend ShadingSystem_Precedence ShadingSystem_Cache PROPERTIES
+    add_test(NAME ShadingSystem_CacheFormat COMMAND $<TARGET_FILE:test_shading_system_cache_format>)
+    set_tests_properties(ShadingSystem_ThirdBackend ShadingSystem_Precedence ShadingSystem_Cache ShadingSystem_CacheFormat PROPERTIES
         TIMEOUT 120 ENVIRONMENT "${SHADING_SYSTEM_ENV}")
-    set_tests_properties(ShadingSystem_ThirdBackend ShadingSystem_Cache PROPERTIES LABELS "shading_system")
+    set_tests_properties(ShadingSystem_ThirdBackend ShadingSystem_Cache ShadingSystem_CacheFormat PROPERTIES LABELS "shading_system")
     set_tests_properties(ShadingSystem_Precedence PROPERTIES LABELS "shading_system;shaderformat")
     # Enabled in Phase 6
     add_test(NAME ShadingSystem_BindOrder COMMAND $<TARGET_FILE:test_shading_system_bind_order>)

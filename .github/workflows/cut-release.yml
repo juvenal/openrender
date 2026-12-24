@@ -1,0 +1,86 @@
+# Cut a release line release/X.Y from a master commit (docs/RELEASING.md), started by hand on master. The full suite
+# runs on the commit first; only if it passes is the line created. The run then opens the pull request that empties the
+# line's prerelease marker and the one that raises master to the next minor version, and starts their gates. A dry run
+# tests the commit and creates nothing.
+name: Cut release line
+run-name: Cut release/${{ inputs.version }} (${{ inputs.dry-run && 'dry run' || 'cut' }}) at ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The master commit the line starts at, normally the milestone's merge
+        type: string
+        required: true
+      version:
+        description: X.Y; the commit's CMakeLists.txt must have X.Y.0
+        type: string
+        required: true
+      dry-run:
+        description: Test the commit, create nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the commit and the version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          REF: ${{ github.ref_name }}
+        run: bash scripts/ci/cut-release.sh plan
+
+  # master's test-suite.yml with the commit's own .github/actions/ci (a local action comes from the checked-out tree):
+  # plan refuses a commit too old to have the CI they share.
+  suite:
+    name: suite
+    needs: plan
+    uses: ./.github/workflows/test-suite.yml
+    with:
+      tests: full
+      ref: ${{ needs.plan.outputs.sha }}
+
+  cut:
+    name: cut
+    needs: [plan, suite]
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Create the line and open its pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ inputs.version }}
+        # The script switches branches, so it runs from a copy outside the tree.
+        run: |
+          cp scripts/ci/cut-release.sh scripts/ci/release-common.sh "${RUNNER_TEMP}/"
+          bash "${RUNNER_TEMP}/cut-release.sh" cut

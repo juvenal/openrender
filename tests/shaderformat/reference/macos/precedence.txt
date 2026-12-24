@@ -271,9 +271,9 @@ case missing DSO operand attr=rslo
     ./scene.rib (15): Failed to find shader "probe"
 case cache slo-then-rslo
   pixel(0,1) 0.000000 1.000000 0.000000 1.000000
-  pixel(3,1) 0.000000 1.000000 0.000000 1.000000
+  pixel(3,1) 1.000000 0.000000 0.000000 1.000000
   exit 0
 case cache rslo-then-slo
   pixel(0,1) 1.000000 0.000000 0.000000 1.000000
-  pixel(3,1) 1.000000 0.000000 0.000000 1.000000
+  pixel(3,1) 0.000000 1.000000 0.000000 1.000000
   exit 0

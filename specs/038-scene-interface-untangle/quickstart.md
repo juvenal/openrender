@@ -10,8 +10,8 @@ How to prove the feature works end to end. Interfaces are in [contracts/](contra
 
 ```bash
 WT=/Volumes/Projects/Development/CLI/openrender-worktrees/038-scene-interface-untangle
-H=juvenal@ubuntu-2404-desktop.v2-labs.io; : "${H:?}"
-R=/home/juvenal/Projects/Development/CLI/openrender-038; : "${R:?}"   # the Linux tree (new for 038)
+: "${H:?user@host of the Linux validation host}"
+: "${R:?the openrender-038 tree on the Linux validation host}"   # the Linux tree (new for 038)
 ```
 
 ## 0. Preconditions
