@@ -151,7 +151,7 @@ endif()
 cmake_minimum_required(VERSION 3.19)
 
 project(openRender
-    VERSION 1.4.6
+    VERSION 1.4.7
     DESCRIPTION "Open-source RenderMan-compliant renderer"
     LANGUAGES C CXX
 )

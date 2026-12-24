@@ -1,5 +1,9 @@
 # News
 
+## 1.4.7
+
+- (2026-12-18) The ambient lights and a bound area light now read a parameter default written in a moving named space at each receiver point's own shutter fraction (GitHub #294, a follow-up of #285). They refreshed no moving default, so under camera motion a default such as `point from = point "world" (...)` stayed where the space was at shutter open, where a classic light follows it. Only a scene that has such a default on an ambient or bound area light and a moving space changes; every other image is unchanged.
+
 ## 1.4.6
 
 - (2026-12-21) `oshader`'s optimizer passes no longer ignore what `fresnel()`, `debug()` and `texture3d()` read and write (GitHub #403). A local variable used only as the first argument of `fresnel()` or as the argument of `debug()` lost its assignment, so the shader passed an uninitialised variable; and a constant given to an output of `fresnel()` (`Kr`, `Kt`, `R`, `T`) or to the value of a `texture3d()` channel before the call was still believed after it, so a later use of the same constant read the variable instead. Dead-code elimination now counts the first argument of a builtin with no return value as a use, and the other passes know the outputs `fresnel()` and `texture3d()` write. A shader that used either pattern renders differently once it is recompiled; the 138 shipped and test shaders compile to the same bytes.
