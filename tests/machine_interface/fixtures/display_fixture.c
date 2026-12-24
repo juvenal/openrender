@@ -32,10 +32,13 @@
  * License: GNU Lesser General Public License (LGPL) 2.1
  *
  */
+// strict C17 hides nanosleep (POSIX) on glibc: ask for POSIX 2008 before the first include
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <time.h>
 
 #include "dsply.h"
 
@@ -50,6 +53,13 @@ typedef struct {
         char release[1024];
         char finished[1024];
 } SFixture;
+
+static void sleepMs(int ms) {
+    struct timespec t;
+    t.tv_sec = ms / 1000;
+    t.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&t, NULL);
+}
 
 static void touch(const char *path) {
     if (path[0] != '\0') {
@@ -130,11 +140,11 @@ static OrStatus displayData(OrDisplayContext *ctx, void *instance, int x, int y,
     if (received == fixture->tiles)
         touch(fixture->started);
     if (fixture->behaviour == 1)
-        usleep((useconds_t)fixture->delayMs * 1000);
+        sleepMs(fixture->delayMs);
     else if (fixture->behaviour == 2 && received == fixture->tiles) {
         int waited;
         for (waited = 0; waited < 10000 && !fileExists(fixture->release); waited++)
-            usleep(2000);
+            sleepMs(2);
     }
     return OR_STATUS_OK;
 }
