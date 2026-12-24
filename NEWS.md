@@ -1,5 +1,9 @@
 # News
 
+## 1.4.5
+
+- (2026-12-21) The JIT passed `fresnel()` its arguments shifted by one (GitHub #157): `I` was read from the wrong slot and `Kr`, `Kt`, `R` and `T` from the ones after it, so a `.slo` shader that calls it computed from the wrong values (nan, or the neighbouring argument's value) and `glass` was not deterministic across thread counts. The `.slo` of `glass` and `shinyplastic` change (their hashes are re-captured); the interpreter was right and its output is unchanged. The three `volume-interior-fog-glass-sphere-*-slo` scenes are registered again, with a parity test and sweep entries.
+
 ## 1.4.4
 
 - (2026-12-17) The default `PixelFilter` is now `gaussian 2 2`, as RISpec 3.2 says, where it was `catmull-rom` (GitHub #166): every image changes a little at its edges, and the raytracer's depth-of-field noise falls. A scene that wants the old look says `PixelFilter "catmull-rom" 2 2`.
