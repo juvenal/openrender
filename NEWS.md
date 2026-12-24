@@ -1,5 +1,9 @@
 # News
 
+## 1.4.2
+
+- (2026-12-21) The RIB lexer no longer copies text it has no rule for to stdout (GitHub #373): an unknown request such as `FooBar` printed on stdout beside the parse error, and a stray character outside a string or a comment (`@`, `^`, `~`, `{`, `}`, `|`) was printed on stdout and dropped with exit status 0. Such a character is now a RIB syntax error, reported on stderr, and `orender` exits 255, as for any other syntax error; nothing reaches stdout. A carriage return is white space, so a file with CRLF line endings reads as before.
+
 ## 1.4.1
 
 - (2026-12-17) RIB strings now follow RISpec 3.2's escapes, in the reader and the writer (GitHub #370): `\"`, `\\`, `\n`, `\r`, `\t`, `\b`, `\f`, `\ddd` (one to three octal digits), and a backslash before a newline, which joins the lines; a string can now hold a quote, and the RIB writer escapes the same characters, so what it writes reads back as the same bytes. Visible change: a backslash before any other character is dropped, so a Windows path such as `"C:\dir"` must now be written `"C:\\dir"`, and a string that ends in one backslash no longer ends there. No scene in the repository is affected. The escapes live in `common/ribString.{h,cpp}`; `osProcessEscapes`, which the RSL lexers use, is unchanged.
