@@ -1652,6 +1652,71 @@ void op_for_break(const int *execCount, int *tags, int n, int *numActive, int *n
     }
 }
 
+// GitHub #437: the loops that hold a `continue` (see rslOps.h). The tag a continued lane gets is the interpreter's (CONTINUE1EXPR_PRE).
+void op_for_begin_b(const int *tags, int n, int *base) {
+    for (int i = 0; i < n; ++i)
+        base[i] = tags[i] > 0 ? tags[i] : -1;
+}
+
+void op_for_check_b(const float *cond, int sc, int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base) {
+    ++(*execCount);
+    const int ec = *execCount;
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] > 0) {
+            tags[i]++;
+        }
+        else if (!(int)(IDX(cond, sc, i)[0])) {
+            tags[i] = ec;
+            base[i] = 0;
+            --(*numActive);
+            ++(*numPassive);
+        }
+    }
+}
+
+void op_for_break_b(const int *execCount, int *tags, int n, int *numActive, int *numPassive, int *base) {
+    const int ec = *execCount;
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0) {
+            tags[i] = ec;
+            base[i] = 0;
+            ++(*numPassive);
+            --(*numActive);
+        }
+    }
+}
+
+int op_for_continue(int *tags, int n, int *numActive, int *numPassive, const int *base) {
+    for (int i = 0; i < n; ++i) {
+        if (tags[i] == 0) {
+            tags[i] = 1 << 24;
+            --(*numActive);
+            ++(*numPassive);
+        }
+    }
+    // 1 when every lane that runs in the loop has taken a continue: the code up to the latch is dead for every lane
+    for (int i = 0; i < n; ++i)
+        if (base[i] < 0 && tags[i] < (1 << 23))
+            return 0;
+    return 1;
+}
+
+void op_for_latch(const int *execCount, int *tags, int n, int *numActive, int *numPassive, const int *base) {
+    const int ec = *execCount;
+    *numActive = 0;
+    *numPassive = 0;
+    for (int i = 0; i < n; ++i) {
+        if (base[i] < 0) {
+            tags[i] = 0;
+            ++(*numActive);
+        }
+        else {
+            tags[i] = base[i] + ec;
+            ++(*numPassive);
+        }
+    }
+}
+
 // =========================================================================
 // illuminance loop (surface shader construct, JIT .slo path)
 // =========================================================================

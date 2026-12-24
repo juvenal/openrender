@@ -1,5 +1,9 @@
 # News
 
+## 1.4.10
+
+- (2026-12-22) `continue` followed by more code in a loop body now skips that code on every lane that took it (GitHub #437). The interpreter ran the code after the `continue` and the JIT failed IR verification, and with only some lanes continuing the wrong lanes woke or were lost. Both backends now mask the lanes that continue until the loop's continue label and run the loop's update for them. A shader with no `continue` in a loop is unchanged, and no shipped shader uses `continue`, so no `.rslo` or `.slo` byte moves. Not covered: a uniform statement after a `continue` inside a split-lane `if` still runs under `.rslo`, as it does after a `break`.
+
 ## 1.4.9
 
 - (2026-12-22) The loaded-shader cache is keyed by name and format (GitHub #167). It used to be looked up by name before the format preference was resolved, so the first format loaded for a name served every later request for it, whatever the preference said then: a scene that asked for one shader as `.rslo` for one object and as `.slo` for another got the first format for both. Each object now gets the format its own preference resolves to. A scene that did this renders differently; every other scene is unchanged.
