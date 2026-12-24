@@ -85,7 +85,7 @@ namespace {
             if (src.checkedWhenStamped) // only the header and the checked access opcodes differ
                 RSL2_EXPECT_MSG(stamped.object.compare(0, strlen(kHeader21), kHeader21) == 0 && contains(stamped.object, "chkstoref") && !contains(stamped.object, "ftoa"), src.name << " .rslo stamped: not a header and checked accesses");
             else
-            RSL2_EXPECT_MSG(stamped.object == expected, src.name << " .rslo stamped differs from the unstamped object by more than its first lines; begins: " << stamped.object.substr(0, 60));
+                RSL2_EXPECT_MSG(stamped.object == expected, src.name << " .rslo stamped differs from the unstamped object by more than its first lines; begins: " << stamped.object.substr(0, 60));
             RSL2_EXPECT_MSG(stamped.haveMetadata && stamped.metaLanguageVersion == "2.0", src.name << " .rslo stamped languageVersion \"" << stamped.metaLanguageVersion << "\"");
         }
 

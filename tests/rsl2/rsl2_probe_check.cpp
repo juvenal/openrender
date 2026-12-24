@@ -66,13 +66,26 @@ namespace {
             out = {0.0, 100.0 / 512.0, 199.0 / 512.0};
         else if (probe.compare(0, 11, "array_copy_") == 0) {
             switch (probe[11]) {
-                case '0': out = {0.25, 0.5, 0.75}; break;
-                case '1': out = {u, v, u + v}; break;
-                case '2': out = {0.125, 0.25 + u, 0.375}; break;
-                case '3': out = {1, 0.5, 0}; break;
-                case '4': out = {1, 1, 0.5}; break;
-                case '5': out = {1, 2, 2}; break;
-                default: return false;
+                case '0':
+                    out = {0.25, 0.5, 0.75};
+                    break;
+                case '1':
+                    out = {u, v, u + v};
+                    break;
+                case '2':
+                    out = {0.125, 0.25 + u, 0.375};
+                    break;
+                case '3':
+                    out = {1, 0.5, 0};
+                    break;
+                case '4':
+                    out = {1, 1, 0.5};
+                    break;
+                case '5':
+                    out = {1, 2, 2};
+                    break;
+                default:
+                    return false;
             }
         }
         else if (probe.compare(0, 14, "array_compare_") == 0) {
@@ -82,23 +95,41 @@ namespace {
                     if (x == 8)
                         other = {1, 1, 1.0};
                     break;
-                case '1': out = {0, 1, 0.5}; break;
-                case '2': out = {1, 0, 1}; break;
-                default: return false;
+                case '1':
+                    out = {0, 1, 0.5};
+                    break;
+                case '2':
+                    out = {1, 0, 1};
+                    break;
+                default:
+                    return false;
             }
         }
         else if (probe.compare(0, 12, "array_check_") == 0) {
             switch (probe[12]) {
-                case '0': case '1': case '2': case '3': out = {0, 0.5, 0.75}; break;
-                case '4': out = {0.25, 0.5, 0.75}; break;
-                case '5': out = {0.5, 0.5, 0.75}; break;
+                case '0':
+                case '1':
+                case '2':
+                case '3':
+                    out = {0, 0.5, 0.75};
+                    break;
+                case '4':
+                    out = {0.25, 0.5, 0.75};
+                    break;
+                case '5':
+                    out = {0.5, 0.5, 0.75};
+                    break;
                 case '6': // the region splits between the vertices at u = 0.5 (0.25) and 0.5625 (0): pixel 8 is a blend of the two
                     out = {x < 8 ? 0.25 : 0.0, 0.5, 0.75};
                     if (x == 8)
                         other = {0.25, 0.5, 0.75};
                     break;
-                case '7': case '8': out = {0.25, 0.5, 0.75}; break;
-                default: return false;
+                case '7':
+                case '8':
+                    out = {0.25, 0.5, 0.75};
+                    break;
+                default:
+                    return false;
             }
         }
         else if (probe == "array_length_fixed")

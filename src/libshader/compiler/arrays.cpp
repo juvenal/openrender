@@ -49,27 +49,27 @@ namespace {
 
     const char *copyOpcode(int type) {
         switch (familyOf(type)) {
-        case 'f':
-            return opcodeACopyF;
-        case 'v':
-            return opcodeACopyV;
-        case 'm':
-            return opcodeACopyM;
-        default:
-            return opcodeACopyS;
+            case 'f':
+                return opcodeACopyF;
+            case 'v':
+                return opcodeACopyV;
+            case 'm':
+                return opcodeACopyM;
+            default:
+                return opcodeACopyS;
         }
     }
 
     const char *compareOpcode(int type) {
         switch (familyOf(type)) {
-        case 'f':
-            return opcodeACmpF;
-        case 'v':
-            return opcodeACmpV;
-        case 'm':
-            return opcodeACmpM;
-        default:
-            return opcodeACmpS;
+            case 'f':
+                return opcodeACmpF;
+            case 'v':
+                return opcodeACmpV;
+            case 'm':
+                return opcodeACmpM;
+            default:
+                return opcodeACmpS;
         }
     }
 
@@ -303,9 +303,20 @@ const char *operatorSpelling(const char *opcodeFloat) {
             const char *text;
     };
     static const SSpelling table[] = {
-        {&opcodeAddFloatFloat, "+"}, {&opcodeSubFloatFloat, "-"}, {&opcodeMulFloatFloat, "*"}, {&opcodeDivFloatFloat, "/"}, {&opcodeAnd, "&&"}, {&opcodeOr, "||"},
-        {&opcodeFloatGreater, ">"}, {&opcodeFloatLess, "<"}, {&opcodeFloatEGreater, ">="}, {&opcodeFloatELess, "<="}, {&opcodeFloatEqual, "=="}, {&opcodeFloatNotEqual, "!="},
-        {&opcodeNegFloat, "-"}, {&opcodeNot, "!"},
+        {&opcodeAddFloatFloat, "+"},
+        {&opcodeSubFloatFloat, "-"},
+        {&opcodeMulFloatFloat, "*"},
+        {&opcodeDivFloatFloat, "/"},
+        {&opcodeAnd, "&&"},
+        {&opcodeOr, "||"},
+        {&opcodeFloatGreater, ">"},
+        {&opcodeFloatLess, "<"},
+        {&opcodeFloatEGreater, ">="},
+        {&opcodeFloatELess, "<="},
+        {&opcodeFloatEqual, "=="},
+        {&opcodeFloatNotEqual, "!="},
+        {&opcodeNegFloat, "-"},
+        {&opcodeNot, "!"},
     };
     for (const SSpelling &s : table)
         if (opcodeFloat == *s.opcode)

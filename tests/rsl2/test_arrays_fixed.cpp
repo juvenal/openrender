@@ -162,7 +162,7 @@ namespace {
     // ---- reading a .rslo text ---------------------------------------------------------------------------------------------------
 
     struct SObject {
-            std::vector<std::string> init, code;       // the instruction lines, trimmed
+            std::vector<std::string> init, code;        // the instruction lines, trimmed
             std::map<std::string, std::string> storage; // variable name -> "uniform" or "varying"
     };
 
@@ -384,12 +384,12 @@ namespace {
     }
 
     const char *const kRsl1Source =
-        "surface s()\n"            // 1
-        "{\n"                      // 2
+        "surface s()\n"                      // 1
+        "{\n"                                // 2
         "    uniform float a[2] = {1, 2};\n" // 3
-        "    uniform float b[2];\n" // 4
-        "    b = a;\n"             // 5
-        "    if (a == b)\n"        // 6
+        "    uniform float b[2];\n"          // 4
+        "    b = a;\n"                       // 5
+        "    if (a == b)\n"                  // 6
         "        Ci = color(1, 0, 0);\n"
         "    else\n"
         "        Ci = color(0, 1, 0);\n"

@@ -28,8 +28,8 @@
 #include <string.h>
 
 #include "api/frontObserver.h"
-#include "common/os.h"
 #include "arrays.h"
+#include "common/os.h"
 #include "expression.h"
 #include "opcodes.h"
 #include "rslo.h"

@@ -139,7 +139,8 @@ namespace libshader {
                 }
             }
             else {
-                STEP(arr, arrStep, i)[k] = *STEP(src, srcStep, i);
+                STEP(arr, arrStep, i)
+                [k] = *STEP(src, srcStep, i);
             }
         }
     }
