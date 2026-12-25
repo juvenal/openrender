@@ -263,11 +263,12 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
         float *time = varying[VARIABLE_TIME];
         memcpy(fractionStore, time, num * sizeof(float));
         fraction = fractionStore;
-        const float idtime = svc ? svc->invShutterTime() : 1.0f;
+        // time = shutterOpen + fraction * (shutterClose - shutterOpen) (GitHub #107)
+        const float length = varying[VARIABLE_DTIME][0];
         const float t0 = svc ? svc->shutterOpen() : 0.0f;
 
         for (i = num; i > 0; i--) {
-            time[0] = (time[0] * idtime + t0);
+            time[0] = (time[0] * length + t0);
             time++;
         }
     }
@@ -406,11 +407,12 @@ inline void complete(int num, float **varying, unsigned int usedParameters, cons
         float *time = varying[VARIABLE_TIME];
         memcpy(fractionStore, time, num * sizeof(float));
         fraction = fractionStore;
-        const float idtime = svc ? svc->invShutterTime() : 1.0f;
+        // time = shutterOpen + fraction * (shutterClose - shutterOpen) (GitHub #107)
+        const float length = varying[VARIABLE_DTIME][0];
         const float t0 = svc ? svc->shutterOpen() : 0.0f;
 
         for (i = num; i > 0; i--) {
-            time[0] = (time[0] * idtime + t0);
+            time[0] = (time[0] * length + t0);
             time++;
         }
     }

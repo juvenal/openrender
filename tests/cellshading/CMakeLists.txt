@@ -139,6 +139,7 @@ cell_shader(cell_env_surface)
 cell_shader(cell_transmission_surface)
 cell_shader(cell_visibility_surface)
 cell_shader(cell_dtime_surface)
+cell_shader(cell_shutter_time_surface)
 cell_shader(cell_dpdtime_surface)
 cell_shader(cell_shadow_light)
 cell_shader(cell_transmission_light)
@@ -268,6 +269,7 @@ cell_shading_test(CellShade_OneHitPerPixel one-hit)
 cell_shading_test(CellFoot_Deriv foot-deriv)
 include(${CMAKE_CURRENT_SOURCE_DIR}/emittermotion.cmake) # T077: spec 057's emitter-motion probes on the cells copy of the scene
 include(${CMAKE_CURRENT_SOURCE_DIR}/shutterspace.cmake) # GitHub #278: coordinate systems at the shading time
+include(${CMAKE_CURRENT_SOURCE_DIR}/shuttertime.cmake) # GitHub #107: `time` on a shutter that is not one unit long
 # ---- Phase 4 (tasks.md T075, T076): the time strata, the GI cache and the crop ----
 cell_shading_test(CellTime_Static time-static)
 cell_shading_test(CellTime_Motion time-motion)
