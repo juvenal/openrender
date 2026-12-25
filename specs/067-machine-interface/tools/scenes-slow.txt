@@ -1,0 +1,8 @@
+# The six slowest scenes of case t1, as measured by spec 063 on its starting tree (macOS base record): together about 7,490 s of the record's 7,931 s.
+# `oracle.py --skip-slow` leaves them out of the per-phase checks; converge's complete runs render them.
+tests/direct/scenes/dr-secondary-environment.rib
+tests/direct/sweep/direct-diffuse-zbuffer-slo.rib
+tests/direct/scenes/dr-secondary-gather.rib
+tests/direct/scenes/dr-spot-wall.rib
+tests/direct/scenes/dr-mis-dielectric.rib
+tests/direct/scenes/dr-quad-occ-clear.rib

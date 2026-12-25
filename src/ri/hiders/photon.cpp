@@ -28,6 +28,7 @@
 #include <math.h>
 
 #include "common/diagnostics.h"
+#include "common/cancel.h"
 #include "common/memory.h"
 #include "object.h"
 #include "photon.h"
@@ -102,7 +103,9 @@ CPhotonHider::~CPhotonHider() {
         // Note that we are single threaded in the destructor
         // but we may have items in this list which are already written
         // write() takes care of this
-        cMap->writePhotons(CRenderer::world);
+        // A cancelled frame writes no data file (spec 067, M1): the map would hold some of the photons
+        if (!discardFrameData())
+            cMap->writePhotons(CRenderer::world);
     }
 
     phony->detach();

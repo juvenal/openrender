@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "orender event stream 1.0.0: one object per line",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["type", "schema", "version", "build", "threads", "pid"],
+      "properties": {
+        "type": {"const": "session"},
+        "schema": {"type": "string"},
+        "version": {"type": "string"},
+        "build": {
+          "type": "object",
+          "required": ["jit", "llvm", "oiio", "openexr"],
+          "properties": {
+            "jit": {"type": "boolean"},
+            "llvm": {"type": ["string", "null"]},
+            "oiio": {"type": ["string", "null"]},
+            "openexr": {"type": ["string", "null"]}
+          }
+        },
+        "threads": {"type": ["integer", "null"]},
+        "pid": {"type": "integer"},
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "index", "frame", "width", "height", "threads", "hider", "integrator", "displays"],
+      "properties": {
+        "type": {"const": "frame_begin"},
+        "index": {"type": "integer"},
+        "frame": {"type": ["integer", "null"]},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+        "threads": {"type": "integer"},
+        "hider": {"type": "string"},
+        "integrator": {"type": "string"},
+        "displays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type", "mode", "started"],
+            "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "mode": {"type": "string"}, "started": {"type": "boolean"}}
+          }
+        },
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "index", "frame", "done", "total", "fraction"],
+      "properties": {
+        "type": {"const": "progress"},
+        "index": {"type": "integer"},
+        "frame": {"type": ["integer", "null"]},
+        "done": {"type": "integer"},
+        "total": {"type": "integer"},
+        "fraction": {"type": "number"},
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "code", "codeName", "severity", "severityName", "message"],
+      "properties": {
+        "type": {"const": "diagnostic"},
+        "index": {"type": "integer"},
+        "frame": {"type": ["integer", "null"]},
+        "code": {"type": "integer"},
+        "codeName": {"type": "string"},
+        "severity": {"enum": [0, 1, 2, 3]},
+        "severityName": {"enum": ["RIE_INFO", "RIE_WARNING", "RIE_ERROR", "RIE_SEVERE"]},
+        "message": {"type": "string"},
+        "file": {"type": "string"},
+        "line": {"type": "integer"},
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "index", "frame", "values"],
+      "properties": {
+        "type": {"const": "stats"},
+        "index": {"type": "integer"},
+        "frame": {"type": ["integer", "null"]},
+        "values": {
+          "type": "object",
+          "required": [
+            "frameCpuTime", "elapsedTime", "zoneMemory", "peakZoneMemory", "netBytesReceived", "netBytesSent", "numXforms", "numAttributes",
+            "numGprims", "numOptions", "textureMemory", "numTextures", "numRasterGridsCreated", "numRasterGridsShaded",
+            "numRasterVerticesCreated", "numRasterGridsRendered", "numPeakSurfaces", "numSplits", "numUsplits", "numVsplits", "numUVsplits",
+            "numCellGridsShaded", "numCellLayouts", "numCellFallbackHits", "numBlobbies", "numBlobbyLeaves", "numBlobbyFieldEvals",
+            "numBlobbyWeightedEvals", "numBlobbyCellsVisited", "numBlobbySurfaceCells", "numBlobbyTriangles", "numBlobbyLatticeCells",
+            "numCsgClassifications", "numCsgSeamSplits", "numCsgInstancesResolved", "numCsgProceduralExpansions", "numTracedRays",
+            "numReflectionRays", "numTransmissionRays", "numGatherRays", "numIndirectDiffuseRays", "numOcclusionRays", "numPhotonRays",
+            "numPeakTextures", "numPeakEnvironments", "peakTextureSize", "numTextureMisses", "transferredTextureData", "numSampled",
+            "numShaded", "numShade", "numIndirectDiffuseSamples", "numOcclusionSamples", "numIndirectDiffusePhotonmapLookups",
+            "brickmapPeakMem", "numBrickmapLookups", "numBrickmapCacheHits", "numBrickmapCachePageins", "numBrickmapCachePageouts",
+            "tesselationPeakMemory", "tesselationMemory", "tesselationCacheHits", "tesselationCacheMisses", "tesselationOverhead"
+          ],
+          "properties": {
+            "frameCpuTime": {"type": "number"}, "elapsedTime": {"type": "number"}, "zoneMemory": {"type": "integer"},
+            "peakZoneMemory": {"type": "integer"}, "netBytesReceived": {"type": "integer"}, "netBytesSent": {"type": "integer"},
+            "numXforms": {"type": "integer"}, "numAttributes": {"type": "integer"}, "numGprims": {"type": "integer"},
+            "numOptions": {"type": "integer"}, "textureMemory": {"type": "integer"}, "numTextures": {"type": "integer"},
+            "numRasterGridsCreated": {"type": "integer"}, "numRasterGridsShaded": {"type": "integer"},
+            "numRasterVerticesCreated": {"type": "integer"}, "numRasterGridsRendered": {"type": "integer"},
+            "numPeakSurfaces": {"type": "integer"}, "numSplits": {"type": "integer"}, "numUsplits": {"type": "integer"},
+            "numVsplits": {"type": "integer"}, "numUVsplits": {"type": "integer"}, "numCellGridsShaded": {"type": "integer"},
+            "numCellLayouts": {"type": "integer"}, "numCellFallbackHits": {"type": "integer"}, "numBlobbies": {"type": "integer"},
+            "numBlobbyLeaves": {"type": "integer"}, "numBlobbyFieldEvals": {"type": "integer"}, "numBlobbyWeightedEvals": {"type": "integer"},
+            "numBlobbyCellsVisited": {"type": "integer"}, "numBlobbySurfaceCells": {"type": "integer"},
+            "numBlobbyTriangles": {"type": "integer"}, "numBlobbyLatticeCells": {"type": "integer"},
+            "numCsgClassifications": {"type": "integer"}, "numCsgSeamSplits": {"type": "integer"},
+            "numCsgInstancesResolved": {"type": "integer"}, "numCsgProceduralExpansions": {"type": "integer"},
+            "numTracedRays": {"type": "integer"}, "numReflectionRays": {"type": "integer"}, "numTransmissionRays": {"type": "integer"},
+            "numGatherRays": {"type": "integer"}, "numIndirectDiffuseRays": {"type": "integer"}, "numOcclusionRays": {"type": "integer"},
+            "numPhotonRays": {"type": "integer"}, "numPeakTextures": {"type": "integer"}, "numPeakEnvironments": {"type": "integer"},
+            "peakTextureSize": {"type": "integer"}, "numTextureMisses": {"type": "integer"}, "transferredTextureData": {"type": "integer"},
+            "numSampled": {"type": "integer"}, "numShaded": {"type": "integer"}, "numShade": {"type": "integer"},
+            "numIndirectDiffuseSamples": {"type": "integer"}, "numOcclusionSamples": {"type": "integer"},
+            "numIndirectDiffusePhotonmapLookups": {"type": "integer"}, "brickmapPeakMem": {"type": "integer"},
+            "numBrickmapLookups": {"type": "integer"}, "numBrickmapCacheHits": {"type": "integer"},
+            "numBrickmapCachePageins": {"type": "integer"}, "numBrickmapCachePageouts": {"type": "integer"},
+            "tesselationPeakMemory": {"type": "integer"}, "tesselationMemory": {"type": "integer"},
+            "tesselationCacheHits": {"type": "integer"}, "tesselationCacheMisses": {"type": "integer"},
+            "tesselationOverhead": {"type": "integer"}, "gridCullingPercent": {"type": "number"}, "verticesPerGrid": {"type": "number"},
+            "overdraw": {"type": "number"}, "uSplitPercent": {"type": "number"}, "vSplitPercent": {"type": "number"},
+            "uvSplitPercent": {"type": "number"}, "surfaceCellPercent": {"type": "number"}, "visitedCellPercent": {"type": "number"},
+            "bytesPerTextureMiss": {"type": "number"}, "averageSampling": {"type": "number"}, "averageShading": {"type": "number"}
+          }
+        },
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "index", "frame", "status", "wallTime", "cpuTime", "outputs"],
+      "properties": {
+        "type": {"const": "frame_end"},
+        "index": {"type": "integer"},
+        "frame": {"type": ["integer", "null"]},
+        "status": {"enum": ["complete", "refused", "aborted", "display-failed", "cancelled"]},
+        "wallTime": {"type": "number"},
+        "cpuTime": {"type": "number"},
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "path": {"type": "string"}}
+          }
+        },
+        "job": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "exit", "exitName"],
+      "properties": {
+        "type": {"const": "session_end"},
+        "exit": {"enum": [0, 1, 130, 143, 255]},
+        "exitName": {"enum": ["success", "usage", "interrupted", "terminated", "error"]},
+        "job": {"type": "string"}
+      }
+    }
+  ]
+}

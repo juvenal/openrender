@@ -154,6 +154,8 @@ class CRenderer {
         static int netNumServers;                                         // The number of servers (0 if server)
         static SOCKET *netServers;                                        // The array of servers that are serving us
         static int numRenderedBuckets;                                    // The number of rendered buckets
+        static int bucketJobsGiven;                                       // The buckets handed out in this frame (a request to cancel left some if it is below xBuckets * yBuckets)
+        static bool frameCutByCancel;                                     // A request to cancel stopped the frame with work left: its data files are not written (spec 067, M1)
         static char temporaryPath[OS_MAX_PATH_LENGTH];                    // Where tmp files are stored
 
         ////////////////////////////////////////////////////////////////////

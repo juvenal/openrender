@@ -33,6 +33,11 @@ void parserCleanup();
 // The ColorSamples count in force (3 by default): the number of floats a RIB Color or Opacity statement takes.
 int ribColorSamples();
 
+// Spec 067: calls the matching Ri...End for each block the scene left open (a frame, a world block, an attribute, a transform, a motion,
+// a solid, an object, a resource, an archive), innermost first, until the block is RiBegin's. Does nothing when none is open. Called by
+// orender after a parse that a cancel request cut short, before RiEnd, so that every display the frame started is finished.
+void riEndOpenBlocks();
+
 class CRiInterface;
 
 // Begin a session with the back-end registered under key (riHooks.h), without RiBegin's full start (no

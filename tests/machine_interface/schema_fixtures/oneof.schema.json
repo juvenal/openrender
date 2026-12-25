@@ -1,0 +1,36 @@
+{
+ "type": "object",
+ "required": [
+  "status"
+ ],
+ "properties": {
+  "status": {
+   "enum": [
+    "found",
+    "error"
+   ]
+  }
+ },
+ "oneOf": [
+  {
+   "properties": {
+    "status": {
+     "const": "found"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  },
+  {
+   "properties": {
+    "status": {
+     "const": "error"
+    }
+   },
+   "required": [
+    "message"
+   ]
+  }
+ ]
+}

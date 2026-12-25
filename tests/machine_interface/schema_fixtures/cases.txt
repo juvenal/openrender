@@ -1,0 +1,79 @@
+# expected-exit schema instance  # what the row checks (spec 067, T014). `-` leaves the argument out.
+# 0: the instance is valid, 1: it is not, 2: the schema, the instance or the arguments are bad (the checker could not decide).
+0 type-string.schema.json type-string-accept.json  # type string accepts
+1 type-string.schema.json type-string-refuse.json  # type string refuses
+0 type-number.schema.json type-number-accept.json  # type number accepts
+1 type-number.schema.json type-number-refuse.json  # type number refuses
+0 type-object.schema.json type-object-accept.json  # type object accepts
+1 type-object.schema.json type-object-refuse.json  # type object refuses
+0 type-array.schema.json type-array-accept.json  # type array accepts
+1 type-array.schema.json type-array-refuse.json  # type array refuses
+0 type-boolean.schema.json type-boolean-accept.json  # type boolean accepts
+1 type-boolean.schema.json type-boolean-refuse.json  # type boolean refuses
+0 type-null.schema.json type-null-accept.json  # type null accepts
+1 type-null.schema.json type-null-refuse.json  # type null refuses
+0 type-number.schema.json type-number-accept-int.json  # type number accepts an integer
+0 type-integer.schema.json type-integer-accept.json  # type integer accepts 5
+0 type-integer.schema.json type-integer-accept-big.json  # type integer accepts an integer above 2^53
+0 type-integer.schema.json type-integer-accept-negative.json  # type integer accepts a large negative integer
+1 type-integer.schema.json type-integer-refuse-point.json  # an integer written as 1.0 is not an integer
+1 type-integer.schema.json type-integer-refuse-fraction.json  # type integer refuses 1.5
+1 type-integer.schema.json type-integer-refuse-string.json  # type integer refuses a string
+0 type-list.schema.json type-list-accept-string.json  # type list accepts the first name
+0 type-list.schema.json type-list-accept-null.json  # type list accepts the second name
+1 type-list.schema.json type-list-refuse.json  # type list refuses a type not named
+0 required.schema.json required-accept.json  # required accepts an object that has the members
+1 required.schema.json required-refuse.json  # required refuses an object that lacks one
+1 required.schema.json required-refuse-empty.json  # required refuses an empty object
+0 properties.schema.json properties-accept.json  # properties accepts a member of the right type, an unlisted member and a nested one
+0 properties.schema.json properties-accept-absent.json  # properties accepts an object with none of the members
+1 properties.schema.json properties-refuse.json  # properties refuses a member of the wrong type
+1 properties.schema.json properties-refuse-nested.json  # properties refuses a nested member of the wrong type
+0 properties-only.schema.json properties-nonobject-accept.json  # properties says nothing about a value that is not an object
+0 properties-keyword-names.schema.json properties-keyword-names-accept.json  # a property may be named like a keyword
+1 properties-keyword-names.schema.json properties-keyword-names-refuse.json  # a property named like a keyword is still checked
+0 items.schema.json items-accept.json  # items accepts an array of strings
+0 items.schema.json items-accept-empty.json  # items accepts an empty array
+1 items.schema.json items-refuse.json  # items refuses one element of the wrong type
+0 items-objects.schema.json items-objects-accept.json  # items checks the schema of each element
+1 items-objects.schema.json items-objects-refuse.json  # items refuses an element that lacks a required member
+0 enum.schema.json enum-accept-string.json  # enum accepts a string it lists
+0 enum.schema.json enum-accept-number.json  # enum accepts a number it lists
+0 enum.schema.json enum-accept-null.json  # enum accepts null when it lists null
+1 enum.schema.json enum-refuse.json  # enum refuses a value it does not list
+1 enum.schema.json enum-refuse-type.json  # enum refuses the text of a listed number
+0 const.schema.json const-accept.json  # const accepts its value
+1 const.schema.json const-refuse.json  # const refuses another value
+0 const-number.schema.json const-number-accept.json  # const accepts its number
+1 const-number.schema.json const-number-refuse.json  # const refuses the text of its number
+0 oneof.schema.json oneof-accept-found.json  # oneOf accepts the first branch
+0 oneof.schema.json oneof-accept-error.json  # oneOf accepts the second branch
+1 oneof.schema.json oneof-refuse-neither.json  # oneOf refuses a value that fits no branch
+1 oneof.schema.json oneof-refuse-toplevel.json  # the required of the same object is still checked next to oneOf
+1 oneof.schema.json oneof-refuse-status.json  # the properties of the same object are still checked next to oneOf
+1 oneof-both.schema.json oneof-both-refuse.json  # oneOf refuses a value that fits two branches
+0 oneof-both.schema.json oneof-both-accept.json  # oneOf accepts a value that fits one branch
+0 annotations.schema.json annotations-accept.json  # $schema and title are annotations
+1 annotations.schema.json annotations-refuse.json  # the rest of the schema is checked next to the annotations
+0 lines.schema.json lines-accept.jsonl  # every line of a JSON Lines file is checked: all valid
+1 lines.schema.json lines-refuse.jsonl  # every line of a JSON Lines file is checked: the second is not
+0 lines.schema.json pretty-accept.json  # one value over several lines
+2 unknown-top.schema.json any-object.json  # an unknown keyword is an error: top
+2 unknown-property.schema.json any-object.json  # an unknown keyword is an error: property
+2 unknown-items.schema.json any-object.json  # an unknown keyword is an error: items
+2 unknown-oneof.schema.json any-object.json  # an unknown keyword is an error: oneof
+2 unknown-defs.schema.json any-object.json  # an unknown keyword is an error: defs
+2 unknown-ref.schema.json any-object.json  # an unknown keyword is an error: ref
+2 unknown-allof.schema.json any-object.json  # an unknown keyword is an error: allof
+2 no-such-file.schema.json any-object.json  # a missing schema file is an error
+2 empty.json any-object.json  # an empty schema file is an error
+2 blank.json any-object.json  # a schema file of blanks is an error
+2 malformed-schema.json any-object.json  # a schema that is not JSON is an error
+2 not-an-object.schema.json any-object.json  # a schema that is not an object is an error
+2 lines.schema.json no-such-file.json  # a missing instance file is an error
+2 lines.schema.json empty.json  # an empty instance file is an error
+2 lines.schema.json blank.json  # an instance file of blanks is an error
+2 lines.schema.json malformed.json  # an instance that is not JSON is an error
+2 lines.schema.json malformed-trailing.json  # text after a JSON value is an error
+2 - -  # no argument is an error
+2 lines.schema.json -  # one argument is an error

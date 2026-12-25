@@ -9,6 +9,8 @@ orender \- render a rib file
 \fBorender\fR -k <port>
 .br
 \fBorender\fR [ options... ] [ name.rib ...  ] -s <srv1:port1,srv2:port2...>
+.br
+\fBorender\fR --capabilities [ --json ]
 .SH DESCRIPTION
 .I  Orender
 Renders a file with openRender.
@@ -49,6 +51,22 @@ Specify the number of threads for a multithreaded render.  May not be used with 
 .TP
 .B \-c <client port>
 Specify a client (for subprocesses, used internally by orender).
+.TP
+.B \-\-capabilities
+Print what this build of
+.I orender
+can do, and exit with status 0. No scene is read, no render starts, no display opens and no file is written.
+The report lists the version and the build (the JIT, and the versions of LLVM, OpenImageIO and OpenEXR the build has),
+the shader formats in the order a render tries them when a scene states no preference, the hiders and integrators with their
+aliases and capabilities, the Bxdfs with their parameters, the display drivers found in the display search path with their
+interface versions, the default search paths, the \fB.orenderrc\fR file a render would read, and the interface versions of the plug-in
+families.  A display driver is loaded to read its version, so what it prints on standard output goes to standard error instead, and
+a directory of the display search path that cannot be read is named on standard error and skipped.
+.TP
+.B \-\-json
+With
+.BR \-\-capabilities ,
+print the report as one JSON object on one line (schema 1.0.0) instead of text.
 .SH "EXIT STATUS"
 .TP
 .B 0
@@ -79,6 +97,36 @@ the renderer stops at the first error with this status, and an image file it had
 already opened may be incomplete.  An error reported while the renderer
 starts, before the RIB files are read, such as a failed connection to a render
 server, does not change the status.
+A RIB file that cannot be read, for example a compressed one whose data is
+damaged, is a severe error with this status; a frame whose displays have all
+failed, at start or while data is sent, reports one error that names the frame
+and gives this status.
+.TP
+.B 130
+.B SIGINT
+stopped the render (128 + 2).  Buckets in progress finish and the frame in
+progress is closed, so a partial image stays on disk; no later frame starts.
+Do not use the images of a frame that did not complete.
+.TP
+.B 143
+.B SIGTERM
+stopped the render (128 + 15), in the same way.
+.PP
+A status of 130 or 143 wins over an error reported earlier, when the first
+signal was received before the last frame completed, that is before the scene
+input was read to its end; a signal received after that does not change the
+status.  Otherwise the status is 255 if an error was reported, else 0.
+.PP
+Two command\-line errors have status 1 and a message on stderr that
+.B \-q
+does not hide:
+.B \-\-capabilities
+given with a scene file, and
+.B \-\-json
+given without
+.BR \-\-capabilities .
+.B orender \-h
+prints the same table.
 .SH ENVIRONMENT
 .TP
 .B OPENRENDERHOME

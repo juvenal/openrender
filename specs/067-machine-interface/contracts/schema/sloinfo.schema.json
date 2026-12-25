@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "one object of sloinfo --json 1.0.0",
+  "type": "object",
+  "required": ["type", "schema", "file", "status"],
+  "oneOf": [
+    {
+      "required": ["format", "typeName", "name", "parameters"],
+      "properties": {"status": {"const": "found"}, "format": {"const": "rslo"}}
+    },
+    {
+      "required": ["format", "typeName", "name", "parameters", "hasJitEntry"],
+      "properties": {"status": {"const": "found"}, "format": {"const": "slo"}}
+    },
+    {
+      "properties": {"status": {"enum": ["notFound", "noMetadata", "unsupported"]}}
+    }
+  ],
+  "properties": {
+    "type": {"const": "shader"},
+    "schema": {"type": "string"},
+    "file": {"type": "string"},
+    "status": {"enum": ["found", "notFound", "noMetadata", "unsupported"]},
+    "format": {"enum": ["rslo", "slo"]},
+    "typeName": {"type": "string"},
+    "name": {"type": "string"},
+    "formatVersion": {"type": "string"},
+    "languageVersion": {"type": "string"},
+    "usedParameters": {"type": "integer"},
+    "hasJitEntry": {"type": "boolean"},
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "typeName", "storage", "arraySize", "output"],
+        "properties": {
+          "name": {"type": "string"},
+          "type": {"enum": ["float", "color", "point", "vector", "normal", "matrix", "string"]},
+          "typeName": {"type": "string"},
+          "storage": {"type": "string"},
+          "arraySize": {"type": "integer"},
+          "output": {"type": "boolean"},
+          "space": {"type": "string"},
+          "defaultFloats": {"type": "array", "items": {"type": ["number", "string"]}},
+          "defaultStrings": {"type": "array", "items": {"type": "string"}},
+          "defaultText": {"type": "string"}
+        }
+      }
+    }
+  }
+}

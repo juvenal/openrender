@@ -25,10 +25,12 @@
 //
 ////////////////////////////////////////////////////////////////////////
 #include <math.h>
+#include <ctype.h>
 #include <string.h>
 
 #include <vector>
 
+#include "common/cancel.h"
 #include "channelRegistry.h"
 #include "displayChannel.h"
 #include "common/diagnostics.h"
@@ -177,6 +179,24 @@ int CRenderer::getAOVFilter(const char *name) {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	reportAllDisplaysFailed
+// Description			:	The one error of a frame whose displays have all failed (spec 067, the fifth exception of FR-001)
+// Return Value			:	-
+// Comments				:	A scene that numbers its frames gets "Frame <n>: <what>"; one that does not (the frame number is -1) gets <what> with its
+//							first letter in capitals, and no number.
+static void reportAllDisplaysFailed(int frameNumber, const char *what) {
+    if (frameNumber >= 0) {
+        error(CODE_SYSTEM, "Frame %d: %s\n", frameNumber, what);
+    }
+    else {
+        char text[OS_MAX_PATH_LENGTH];
+        snprintf(text, sizeof(text), "%s", what);
+        text[0] = (char)toupper((unsigned char)text[0]);
+        error(CODE_SYSTEM, "%s\n", text);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CRenderer
 // Method				:	beginDisplays
 // Description			:	Initiate the displays
@@ -239,7 +259,8 @@ void CRenderer::endDisplays() {
     }
 
     for (i = 0; i < numDisplays; i++) {
-        if (madeFile[(size_t)i] && strcmp(datas[i].display->outDevice, RI_SHADOW) == 0) {
+        // A cancelled frame bakes no shadow map (spec 067, M1): the file holds part of the depths
+        if (madeFile[(size_t)i] && !discardFrameData() && strcmp(datas[i].display->outDevice, RI_SHADOW) == 0) {
             CRenderer::context->RiMakeShadowV(datas[i].displayName, datas[i].displayName, 0, NULL, NULL);
         }
         if (datas[i].displayName != NULL)
@@ -271,6 +292,11 @@ void CRenderer::endDisplays() {
         fseek(deepShadowFile, deepShadowIndexStart, SEEK_SET);
         fwrite(deepShadowIndex, sizeof(int), xBuckets * yBuckets * 2, deepShadowFile); // Override the deep shadow map index
         fclose(deepShadowFile);
+
+        // A cancelled frame leaves no deep shadow map (spec 067, M1): the file is closed (its index is defined) and deleted, as no
+        // reader can tell that the tiles that were not reached are missing
+        if (discardFrameData() && deepShadowFileName != NULL)
+            remove(deepShadowFileName);
     }
 
     if (deepShadowIndex != NULL) {
@@ -352,8 +378,10 @@ void CRenderer::dispatch(int left, int top, int width, int height, float *pixels
                 // Lock this piece of code
                 osLock(displayKillMutex);
                 numActiveDisplays--;
-                if (numActiveDisplays == 0)
+                if (numActiveDisplays == 0) {
+                    reportAllDisplaysFailed(frame, "every display failed, the image is not complete");
                     hiderFlags |= HIDER_BREAK;
+                }
                 osUnlock(displayKillMutex);
             }
 
@@ -552,6 +580,7 @@ void CRenderer::getDisplayName(char *out, const char *in, const char *displayTyp
 // Return Value			:
 // Comments				:
 void CRenderer::computeDisplayData() {
+    int numStartFailures = 0; // displays whose driver did not start, which reported nothing itself
     COptions::CDisplay *cDisplay;
     CDisplayChannel *oChannel;
     char displayName[OS_MAX_PATH_LENGTH];
@@ -798,7 +827,7 @@ void CRenderer::computeDisplayData() {
                                 numActiveDisplays++;
                                 flags |= OPTIONS_FLAGS_DEEP_SHADOW_RENDERING;
 
-                                deepShadowIndex = new int[xBuckets * yBuckets * 2];
+                                deepShadowIndex = new int[xBuckets * yBuckets * 2](); // value-initialised (spec 067, R11): a cancelled frame leaves places no bucket wrote, and the index is written whole
                                 deepShadowFileName = strdup(displayName);
 
                                 // Write the header
@@ -848,6 +877,8 @@ void CRenderer::computeDisplayData() {
                 // GSHTODO: the sample names the driver is given are now quite incorrect
                 if (displayHost->startDisplay(datas[numDisplays].hostIndex))
                     numActiveDisplays++;
+                else
+                    numStartFailures++;
             }
         }
 
@@ -924,7 +955,11 @@ void CRenderer::computeDisplayData() {
         depthFilter = DEPTH_MIN;
     }
 
-    // No active displays? Abort rendering
-    if (numActiveDisplays == 0)
+    // No active displays? Abort rendering. When every display of the frame failed to start, say so once and name the frame: the exit
+    // status is then 255, where a script would take a frame with no image for a success (spec 067, the fifth exception of FR-001)
+    if (numActiveDisplays == 0) {
+        if (numStartFailures > 0)
+            reportAllDisplaysFailed(frame, "every display failed to start, no image is written");
         hiderFlags |= HIDER_BREAK;
+    }
 }

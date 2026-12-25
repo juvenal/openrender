@@ -1,0 +1,20 @@
+# Spec 067 (MachineInterface_InertText): the lines the help text of orender has beyond reference/help.txt, recorded on the starting tree.
+# It starts empty and gains one block per phase that changes the help text (phase 3: --capabilities and --json, phase 4: the exit
+# status table, phase 7: --events). A block is
+#   after: <a line of reference/help.txt, exactly>
+#   + <a line to insert after it; the text after the plus and one space, so an indentation is kept>   (one or more)
+# Lines that start with `#` and empty lines are comments.
+
+# phase 3 (T051): the --capabilities line, after the -x line
+after:     -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)
++     --capabilities  Print what this build can do; with --json, as JSON
+
+# phase 4 (T063): the exit status table, after the -h line (a blank line, the table, and the blank line that was already there)
+after:     -h              Display this help
++ 
++ Exit status:
++       0  success      No error was reported; warnings do not change the status
++       1  usage        A command-line error, found before anything is rendered
++     255  error        At least one error or severe error was reported while the RIB files were read or rendered
++     130  interrupted  SIGINT stopped the render
++     143  terminated   SIGTERM stopped the render

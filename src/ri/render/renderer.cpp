@@ -34,6 +34,7 @@
 #include "curves.h"
 #include "delayed.h"
 #include "dlobject.h"
+#include "common/cancel.h"
 #include "common/diagnostics.h"
 #include "implicitSurface.h"
 #include "irradianceCache.h"
@@ -302,6 +303,11 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // Record the frame start time
     stats.frameStartTime = osCPUTime();
+
+    // The frame's data files are written until a request to cancel cuts it (spec 067, M1)
+    bucketJobsGiven = 0;
+    frameCutByCancel = false;
+    setDiscardFrameData(false);
 
     // Create a checkpoint in the global memory
     arenaSave(frameCheckpoint, globalArena);
@@ -1150,6 +1156,14 @@ void CRenderer::renderFrame() {
     if (frameTransport().refused || frameTransport().aborted)
         return;
 
+    // A request to cancel (spec 067) that came before this frame started renders nothing, as a refused frame does: endFrame() still finishes
+    // every display the frame started, so the file of each one is complete
+    if (cancelRequested()) {
+        frameCutByCancel = true;
+        setDiscardFrameData(true);
+        return;
+    }
+
     // Resolve every bound area light once, here on the main thread, before any thread dices or traces (spec 057, plan.md): the
     // sampled leaves stay attached until the frame ends, so no render thread builds a set or creates an object mid-render
     if (CEmitterRegistry *emitters = frameEmitters()) {
@@ -1221,6 +1235,10 @@ void CRenderer::renderFrame() {
             osWaitThread(threads[i]);
         }
     }
+
+    // The threads are joined: whether a request to cancel cut the frame is settled, once (M1). The destructors that write the frame's data files
+    // and endDisplays() read the answer, and the next frame's beginFrame() clears it
+    setDiscardFrameData(frameCutByCancel);
 
     // No render thread is left to read the frame's lights or its shading times (specs 041, 054)
     lightFrameClearContexts();

@@ -28,11 +28,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <vector>
 
 #include "common/global.h"
 #include "common/os.h"
 #include "logging.hpp"
 #include "libshader/include/openrender/ShaderMetadata.h" // the shader-metadata API (libRSLInfo)
+#include "sloinfoJson.h"                                  // --json (spec 067)
 
 using namespace openrender::shading;
 
@@ -194,18 +196,59 @@ static int displaySlo(const char *filename) {
     return 0;
 }
 
+// The usage text: the same for no argument and for `--json` with no file
+static void printUsage(const char *program) {
+    fprintf(stderr,
+            "Usage: %s [--rslo|--slo] <shader_file>\n"
+            "  Auto-detects .rslo (text) vs .slo (LLVM bitcode) from file magic.\n"
+            "  Invoking as 'rsloinfo' forces .rslo mode.\n",
+            program);
+}
+
+// -------------------------------------------------------------------------
+// --json (spec 067): the options may come in any order and the other arguments are the files. --rslo and --slo force the format as in the
+// text form (--rslo wins when both are given, and when the program is invoked as rsloinfo); with no file the output is an empty array and
+// the usage on stderr.
+// -------------------------------------------------------------------------
+static int runJson(int argc, char *argv[], bool forceRslo) {
+    bool forceSlo = false;
+    std::vector<std::string> files;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--json") == 0)
+            continue;
+        if (strcmp(argv[i], "--rslo") == 0)
+            forceRslo = true;
+        else if (strcmp(argv[i], "--slo") == 0)
+            forceSlo = true;
+        else
+            files.push_back(argv[i]);
+    }
+
+    if (files.empty()) {
+        fprintf(stdout, "[]\n");
+        printUsage(argv[0]);
+        return 1;
+    }
+    return sloinfoJson(files, forceRslo ? "rslo" : (forceSlo ? "slo" : nullptr));
+}
+
 // =========================================================================
 // main
 // =========================================================================
 int main(int argc, char *argv[]) {
     set_log_level(LogLevel::NONE);
 
+    // `--json` anywhere among the arguments selects the JSON form; the text path below is untouched
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--json") == 0) {
+            const char *name = strrchr(argv[0], '/');
+            name = name ? name + 1 : argv[0];
+            return runJson(argc, argv, strstr(name, "rsloinfo") != nullptr);
+        }
+    }
+
     if (argc < 2) {
-        fprintf(stderr,
-                "Usage: %s [--rslo|--slo] <shader_file>\n"
-                "  Auto-detects .rslo (text) vs .slo (LLVM bitcode) from file magic.\n"
-                "  Invoking as 'rsloinfo' forces .rslo mode.\n",
-                argv[0]);
+        printUsage(argv[0]);
         return 1;
     }
 

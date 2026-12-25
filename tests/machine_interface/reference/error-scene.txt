@@ -1,0 +1,5 @@
+--- stdout ---
+--- stderr ---
+./syntax_error.rib (15): RIB Parse error
+--- status ---
+255

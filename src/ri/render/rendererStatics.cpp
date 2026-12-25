@@ -258,5 +258,7 @@ int *CRenderer::nonCompChannelOrder;                              // initialized
 int CRenderer::numExtraNonCompChannels;                           // initialized in beginDisplays / computeDisplayData
 int CRenderer::numExtraChannels;                                  // initialized in beginDisplays / computeDisplayData
 int CRenderer::numRenderedBuckets = 0;                            // initialized in beginFrame
+int CRenderer::bucketJobsGiven = 0;                               // initialized in beginFrame
+bool CRenderer::frameCutByCancel = false;                         // initialized in beginFrame
 
 const CUserAttributeDictionary *CRenderer::userOptions = NULL; // initialized in beginFrame

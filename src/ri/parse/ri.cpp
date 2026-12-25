@@ -2380,3 +2380,48 @@ RiReadArchiveV(RtString filename, RtArchiveCallback callback, int n, RtToken tok
 
     renderMan->RiReadArchiveV(filename, callback, n, tokens, params);
 }
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	riEndOpenBlocks
+// Description			:	Close the blocks a cut-short scene left open (rib.h)
+// Return Value			:	-
+// Comments				:	Each call is the public Ri...End of the block that is current, so every check and every effect of a normal end applies
+//							(a world block's end finishes the frame's displays). Stops when an end is refused, so it cannot loop.
+void riEndOpenBlocks() {
+    while (renderMan != NULL && currentBlock != 0 && currentBlock != RENDERMAN_BLOCK) {
+        const int depthBefore = blocks.numItems; // the block kind alone can repeat (an attribute inside an attribute)
+        switch (currentBlock) {
+        case RENDERMAN_FRAME_BLOCK:
+            RiFrameEnd();
+            break;
+        case RENDERMAN_WORLD_BLOCK:
+            RiWorldEnd();
+            break;
+        case RENDERMAN_ATTRIBUTE_BLOCK:
+            RiAttributeEnd();
+            break;
+        case RENDERMAN_XFORM_BLOCK:
+            RiTransformEnd();
+            break;
+        case RENDERMAN_MOTION_BLOCK:
+            RiMotionEnd();
+            break;
+        case RENDERMAN_SOLID_PRIMITIVE_BLOCK:
+            RiSolidEnd();
+            break;
+        case RENDERMAN_OBJECT_BLOCK:
+            RiObjectEnd();
+            break;
+        case RENDERMAN_RESOURCE_BLOCK:
+            RiResourceEnd();
+            break;
+        case RENDERMAN_ARCHIVE_BLOCK:
+            RiArchiveEnd();
+            break;
+        default:
+            return;
+        }
+        if (blocks.numItems == depthBefore)
+            return;
+    }
+}
