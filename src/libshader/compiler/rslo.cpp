@@ -291,6 +291,11 @@ CVariable *CFunction::getVariable(const char *name, int probe) {
         if (strcmp(cVariable->symbolName, name) == 0)
             return cVariable;
 
+    // The struct variables of this function (spec 044)
+    for (CVariable *aggregate : aggregates)
+        if (strcmp(aggregate->symbolName, name) == 0)
+            return aggregate;
+
     if ((strcmp(this->symbolName, constantLoopName) == 0) ||
         (strcmp(this->symbolName, constantBlockName) == 0)) {
         if (parent != nullptr) {
@@ -1332,6 +1337,10 @@ CVariable *CScriptContext::getVariable(const char *vn) {
 
     if (v == nullptr)
         v = rootFunction->getVariable(vn);
+
+    // Spec 044: a path through struct members that no leaf spells: a struct inside a struct, or a use that is an error
+    if (v == nullptr && languageLevel == SLC_LEVEL_RSL2 && strstr(vn, "->") != nullptr)
+        v = resolveStructPath(*this, vn);
 
     if (v != nullptr) {
         printDefine(v);

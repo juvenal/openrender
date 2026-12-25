@@ -29,6 +29,9 @@ file(MAKE_DIRECTORY ${RSL2_SHADER_DIR} ${RSL2_SLO_DIR})
 set(RSL2_OUTPUTS "")
 set(RSL2_RED_OUTPUTS "")
 
+# Phase 6 (structs, both formats): green since T091, which deleted the switch RSL2_RED_P6 (the variable is now never set, so the shaders and the tests of the
+# block at the end are always registered).
+
 # rsl2_shader(<name> [RED] [RED_SLO] [RSLO_ONLY] [SLO_DIR] [STD <level>]): compiles shaders/<name>.sl2 to ${RSL2_SHADER_DIR}/<name>.rslo and, with the JIT, <name>.slo.
 # RSLO_ONLY: no .slo. SLO_DIR: the .slo goes to ${RSL2_SLO_DIR} instead (see above). RED_SLO: the .slo is a red output (rsl2_red_shaders, not part of ALL: the state
 # of the tree before Phase 5, when the JIT still refuses the opcodes of a layer-1 object). STD: the oshader -std= level (CompileProbe.cmake; a probe with no struct
@@ -97,6 +100,15 @@ foreach(_p array_copy array_compare array_check array_length_fixed array_default
     rsl2_shader(${_p} ${_p4_red} SLO_DIR STD rsl2)
 endforeach()
 rsl2_shader(rsl1_compare_auto ${_p4_red} SLO_DIR)
+
+# Phase 6 (T075 to T096): the struct probes, both formats; compiled with -std=rsl2 (a struct definition is RSL 2.0 under `auto` too). RED until T091 (RSL2_RED_P6).
+set(_p6_red "")
+if(RSL2_RED_P6)
+    set(_p6_red RED)
+endif()
+foreach(_p struct_members struct_defaults struct_constructor struct_assign struct_nested arrow struct_compare struct_scope struct_extern)
+    rsl2_shader(${_p} ${_p6_red} SLO_DIR STD rsl2)
+endforeach()
 
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
@@ -411,4 +423,81 @@ if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
     rsl2_arrays_test(Rsl2_StdRsl2Same138_rslo same138 rslo)
     rsl2_arrays_test(Rsl2_StdRsl2Same138_slo same138 slo)
     rsl2_arrays_test(Rsl2_Names names)
+endif()
+
+# Phase 6 (tasks.md T075 to T096): structs, both formats. Red until T091 (RSL2_RED_P6, above): registered only with -DOPENRENDER_044_RED_TESTS=ON until then.
+#   Rsl2_struct_members_<m>, Rsl2_struct_defaults_<m>, Rsl2_struct_constructor_<m>, Rsl2_struct_assign_<m>, Rsl2_struct_nested_<m>, Rsl2_Arrow_<m>,
+#   Rsl2_struct_compare_<m>, Rsl2_struct_scope_<m>, Rsl2_struct_extern: one test per hider and format (label rsl2_structs), the pixels of rsl2_probe_check.cpp
+#   Parity_rsl2-<probe>-<hider>: .rslo against .slo (add_parity_test), label rsl2;rsl2_structs
+#   Rsl2_IncludeStruct, Rsl2_struct_scope_Compile, Rsl2_struct_levels, Rsl2_Rsl1TokensUnchanged, Rsl2_struct_compare_Opcodes (test_structs.cpp)
+#   Rsl2_Malformed_struct_<x> (test_malformed.cpp): one source of malformed/ per row, the text, file and line in the program's table
+if(NOT RSL2_RED_P6 OR OPENRENDER_044_RED_TESTS)
+    # <shader>:<modes>:<test name prefix>
+    set(_p6_probes struct_members:2:Rsl2_struct_members struct_defaults:5:Rsl2_struct_defaults struct_constructor:5:Rsl2_struct_constructor
+        struct_assign:4:Rsl2_struct_assign struct_nested:4:Rsl2_struct_nested arrow:3:Rsl2_Arrow struct_compare:7:Rsl2_struct_compare struct_scope:2:Rsl2_struct_scope)
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_spec ${_p6_probes})
+                string(REPLACE ":" ";" _sp "${_spec}")
+                list(GET _sp 0 _shader)
+                list(GET _sp 1 _modes)
+                list(GET _sp 2 _prefix)
+                math(EXPR _last "${_modes} - 1")
+                foreach(_m RANGE ${_last})
+                    rsl2_probe(${_prefix}_${_m}-${_hider}-${_fmt} ${_shader}_${_m} ${_shader}_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_structs)
+                endforeach()
+            endforeach()
+            rsl2_probe(Rsl2_struct_extern-${_hider}-${_fmt} struct_extern struct_extern ${_hider} ${_fmt} ${_slo} LABELS rsl2_structs)
+        endforeach()
+    endforeach()
+
+    # the parity pairs (8-bit copies of the probes whose batches differ most; the exact values are the probes above)
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        get_directory_property(_rsl2_parity_threshold6 DIRECTORY ${CMAKE_SOURCE_DIR}/tests/visual DEFINITION VISUAL_THRESHOLD)
+        if("${_rsl2_parity_threshold6}" STREQUAL "")
+            message(FATAL_ERROR "tests/rsl2/CMakeLists.txt: tests/visual defines no VISUAL_THRESHOLD")
+        endif()
+        set(_rsl2_parity_env6 "${RSL2_ENV}")
+        list(FILTER _rsl2_parity_env6 EXCLUDE REGEX "^SHADERS=")
+        list(APPEND _rsl2_parity_env6 "SHADERS=${RSL2_SLO_DIR}:${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}")
+        foreach(_p struct_members_1 struct_assign_2 struct_compare_3 struct_nested_1 struct_constructor_3 struct_extern)
+            foreach(_hider ${_rsl2_hiders})
+                add_parity_test(rsl2-${_p}-${_hider}
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold6}
+                    "${_rsl2_parity_env6}")
+                set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_structs")
+            endforeach()
+        endforeach()
+    endif()
+
+    # the compile-time tests, through the public API (api_compile.h)
+    set(_structs_env "RSL2_SRC_DIR=${CMAKE_CURRENT_SOURCE_DIR};SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHIPPED_SRC_DIR=${CMAKE_SOURCE_DIR}/shaders")
+    add_executable(test_rsl2_structs test_structs.cpp)
+    target_compile_features(test_rsl2_structs PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_structs PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_structs PRIVATE rsl2_compile_support openrendercommon)
+    function(rsl2_structs_test name)
+        add_test(NAME ${name} COMMAND test_rsl2_structs ${ARGN})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endfunction()
+    rsl2_structs_test(Rsl2_IncludeStruct include)
+    rsl2_structs_test(Rsl2_struct_scope_Compile scope)
+    rsl2_structs_test(Rsl2_struct_levels levels)
+    rsl2_structs_test(Rsl2_Rsl1TokensUnchanged rsl1tokens)
+    rsl2_structs_test(Rsl2_struct_compare_Opcodes compare_ops)
+
+    add_executable(test_rsl2_malformed test_malformed.cpp)
+    target_compile_features(test_rsl2_malformed PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_malformed PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_malformed PRIVATE rsl2_compile_support openrendercommon)
+    foreach(_f struct_storage_uniform struct_storage_varying struct_storage_member struct_default_none struct_default_var struct_default_call struct_default_nested struct_default_array_length struct_member_twice struct_ctor_unknown struct_ctor_twice struct_ctor_name_variable struct_ctor_odd struct_ctor_varying struct_scope_different struct_scope_function_first struct_scope_struct_first struct_scope_builtin_noise struct_scope_builtin_push struct_scope_before struct_scope_outside struct_arrow_unknown struct_arrow_nonstruct struct_assign_type struct_compare_types struct_compare_plus struct_compare_cond struct_recursive_member struct_recursive_array struct_refusal_method struct_refusal_inherit struct_refusal_this struct_refusal_scope struct_refusal_private struct_param struct_param_output struct_resizable_member struct_list_for_struct struct_no_member struct_extern_type)
+        add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+        set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endforeach()
 endif()

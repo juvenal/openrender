@@ -168,6 +168,7 @@ namespace rslcapi {
         auto isTypeName = [&](size_t k, const std::set<std::string> &structs) { return tokens[k].kind == EKind::Ident && (isTypeKeyword(tokens[k].text) || structs.count(tokens[k].text) != 0); };
 
         int braces = 0, parens = 0;
+        bool shaderHeader = false; // the parentheses just opened are a shader's parameter list
         std::set<std::string> structs;
         int structBodyDepth = 0;          // the brace depth inside a struct body, 0 outside one
         bool structBodyPending = false;   // `struct NAME {` was seen: the next `{` opens the body
@@ -189,6 +190,17 @@ namespace rslcapi {
                         break;
                     case '(':
                         ++parens;
+                        if (parens == 1 && braces == 0)
+                            shaderHeader = k >= 2 && tokens[k - 1].kind == EKind::Ident && tokens[k - 2].kind == EKind::Ident &&
+                                           (tokens[k - 2].text == "surface" || tokens[k - 2].text == "displacement" || tokens[k - 2].text == "light" || tokens[k - 2].text == "volume" ||
+                                            tokens[k - 2].text == "imager" || tokens[k - 2].text == "transformation");
+                        break;
+                    case ':':
+                        // `::`, the scope resolution of spec 045: two colons in a row occur nowhere else
+                        if (isPunct(k + 1, ':')) {
+                            found(k, "scope resolution", 0, 45);
+                            ++k;
+                        }
                         break;
                     case ')':
                         if (parens > 0)
@@ -202,11 +214,35 @@ namespace rslcapi {
             if (tokens[k].kind != EKind::Ident)
                 continue;
             const std::string &word = tokens[k].text;
-            if (word == "struct" && isIdent(k + 1, nullptr) && isPunct(k + 2, '{')) {
-                found(k, "a struct definition", 1, 44);
+            if (word == "struct" && isIdent(k + 1, nullptr) && (isPunct(k + 2, '{') || isPunct(k + 2, ':'))) {
+                if (isPunct(k + 2, ':'))
+                    found(k, "struct inheritance", 0, 45);
+                else
+                    found(k, "a struct definition", 1, 44);
                 structs.insert(tokens[k + 1].text);
                 structBodyPending = true;
                 continue;
+            }
+            // `this` of a struct's own member (spec 045): only before `->`, so a variable of an RSL 1 shader that happens to be named `this` is not a construct
+            if (word == "this" && isPunct(k + 1, '-') && isPunct(k + 2, '>')) {
+                found(k, "\"this\"", 0, 45);
+                continue;
+            }
+            // a member function of a struct (spec 045): a type, a name and a parenthesis at the struct body's own depth
+            if (structBodyDepth != 0 && braces == structBodyDepth && parens == 0 && (isTypeName(k, structs) || word == "void") && isIdent(k + 1, nullptr) && isPunct(k + 2, '(')) {
+                found(k, "a struct member function", 0, 45);
+                continue;
+            }
+            // a struct as a formal parameter or a return type, and an array of structs: layer 1 of spec 044, built by a later phase
+            if (structBodyDepth == 0 && structs.count(word) != 0 && isIdent(k + 1, nullptr)) {
+                if (parens > 0 && !shaderHeader) {
+                    found(k, "a struct formal parameter", 1, 44);
+                    continue;
+                }
+                if (parens == 0 && isPunct(k + 2, '(')) {
+                    found(k, "a struct return type", 1, 44);
+                    continue;
+                }
             }
             if (word == "class" && braces == 0 && parens == 0 && isIdent(k + 1, nullptr) && isPunct(k + 2, '(')) {
                 found(k, "a class shader", 0, 45);
@@ -233,6 +269,8 @@ namespace rslcapi {
                         found(k, ofStructs ? "a resizable array of structs" : "a resizable array", 1, 44);
                     else if (!(length == 1 && tokens[k + 3].kind == EKind::Number))
                         found(k, "an array with a computed length", 1, 44);
+                    else if (ofStructs)
+                        found(k, "an array of structs", 1, 44);
                 }
             }
         }
@@ -241,9 +279,10 @@ namespace rslcapi {
 
     namespace {
 
-        // The layer-1 constructs this build compiles: none yet. A phase that builds a construct makes this answer true for its phrase (Phases 4, 6, 9)
-        bool layer1Compiled(const SRsl2Construct &) {
-            return false;
+        // The layer-1 constructs this build compiles. A phase that builds a construct makes this answer true for its phrase (Phase 6: a struct definition,
+        // its variables, members and comparisons; the interim constructs a later phase builds stay refused: struct formals and returns, arrays of structs)
+        bool layer1Compiled(const SRsl2Construct &c) {
+            return c.phrase == "a struct definition";
         }
 
     } // namespace

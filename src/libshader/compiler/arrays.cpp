@@ -15,6 +15,7 @@
  *
  */
 #include "arrays.h"
+#include "structs.h"
 #include "opcodes.h"
 #include "rslo.h"
 #include <cstdarg>
@@ -295,6 +296,8 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
 bool refuseWholeArrayOperand(CExpression *a, CExpression *b, const char *op) {
     if (!atRsl2())
         return false;
+    if (refuseStructOperand(a, b, op))
+        return true;
     CVariable *v = (a != nullptr && isWholeArray(a)) ? a->getVariable() : ((b != nullptr && isWholeArray(b)) ? b->getVariable() : nullptr);
     if (v == nullptr)
         return false;
@@ -347,6 +350,10 @@ void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<C
             const bool repeats = p[1] == '*' || p[1] == '+';
             if (!repeats && c != '!')
                 p++;
+        }
+        if (isStructValue(e)) {
+            if (refuseStructOperand(e, nullptr, name))
+                return;
         }
         if (CVariable *v = arrayArgument(e)) {
             if (!(c >= 'A' && c <= 'Z')) {

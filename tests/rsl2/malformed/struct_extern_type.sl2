@@ -1,0 +1,16 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_extern_type): `extern` naming a variable that is not the struct of its declaration.
+ * The error is on line 7. */
+struct S { float a = 1; };
+struct T { float a = 1; };
+void f()
+{
+    extern T s;
+    s->a = 2;
+}
+surface struct_extern_type()
+{
+    S s;
+    f();
+    Ci = s->a;
+    Oi = 1;
+}

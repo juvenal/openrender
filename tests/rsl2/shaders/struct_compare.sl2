@@ -1,0 +1,130 @@
+/* Spec 044, Phase 6: `==` and `!=` on structs of one type (compiled with -std=rsl2): equal when every member is equal (an array member element by element),
+ * varying per point when any member is varying, uniform when every member is. `p == q` is read with an `if` (as the array probes do).
+ *   mode 0  every member equal                                                      R: p == q is 1, G: p != q is 0     Ci = (1, 0, 0.5)
+ *   mode 1  one float member different (q->a = 0.5)                                  Ci = (0, 1, 0.5)
+ *   mode 2  one element of a member array different (q->arr[1] = 3)                  Ci = (0, 1, 0.5)
+ *   mode 3  the varying member different for u > 0.5 only (p->vf = u, q->vf = u for u <= 0.5 and 0 beyond)
+ *           Ci = (1, 0, 0.5) for u <= 0.5 (x < 8) and (0, 1, 0.5) beyond; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+ *   mode 4  a struct of uniform members only: the result is uniform, checked through uniform destinations (a varying result would be a compile error)
+ *           equal: e1 = 1, e2 = 0; after uq->arr[0] = 5: e3 = 0 and e4 = 1        Ci = (e1, e2, e3 + e4 * 0.5) = (1, 0, 0.5)
+ *   mode 5  `!=` is the negation of `==` in every state: for the equal pair, a different member, a different array element and the varying difference of mode 3,
+ *           (p == q) + (p != q) is exactly 1 each time          Ci = (1, 1, 1) * 0.5 = (0.5, 0.5, 0.5)
+ *   mode 6  one different member of each other leaf kind: a color (R), a matrix (G), a string (B); each pair is unequal   Ci = (0, 0, 0)
+ */
+struct Cmp {
+    float a = 0.25;
+    float arr[2] = {1, 2};
+    varying float vf = 0.5;
+    color c = 0.5;
+    matrix m = 1;
+    string s = "q";
+};
+
+struct UCmp {
+    float a = 0.25;
+    float arr[2] = {1, 2};
+    string s = "q";
+};
+
+surface struct_compare(float mode = 0)
+{
+    color result = 0;
+    float r = 0;
+    float g = 0;
+    float bl = 0;
+    if (mode == 0) {
+        Cmp p;
+        Cmp q;
+        if (p == q)
+            r = 1;
+        if (p != q)
+            g = 1;
+        bl = 0.5;
+    }
+    else if (mode == 1) {
+        Cmp p;
+        Cmp q;
+        q->a = 0.5;
+        if (p == q)
+            r = 1;
+        if (p != q)
+            g = 1;
+        bl = 0.5;
+    }
+    else if (mode == 2) {
+        Cmp p;
+        Cmp q;
+        q->arr[1] = 3;
+        if (p == q)
+            r = 1;
+        if (p != q)
+            g = 1;
+        bl = 0.5;
+    }
+    else if (mode == 3) {
+        Cmp p;
+        Cmp q;
+        p->vf = u;
+        if (u > 0.5)
+            q->vf = 0;
+        else
+            q->vf = u;
+        if (p == q)
+            r = 1;
+        if (p != q)
+            g = 1;
+        bl = 0.5;
+    }
+    else if (mode == 4) {
+        UCmp up;
+        UCmp uq;
+        uniform float e1 = (up == uq) ? 1 : 0;
+        uniform float e2 = (up != uq) ? 1 : 0;
+        uq->arr[0] = 5;
+        uniform float e3 = (up == uq) ? 1 : 0;
+        uniform float e4 = (up != uq) ? 1 : 0;
+        r = e1;
+        g = e2;
+        bl = e3 + e4 * 0.5;
+    }
+    else if (mode == 5) {
+        Cmp p;
+        Cmp q;
+        float s1 = (p == q ? 1 : 0) + (p != q ? 1 : 0);
+        q->a = 0.5;
+        float s2 = (p == q ? 1 : 0) + (p != q ? 1 : 0);
+        q->a = 0.25;
+        q->arr[1] = 3;
+        float s3 = (p == q ? 1 : 0) + (p != q ? 1 : 0);
+        q->arr[1] = 2;
+        p->vf = u;
+        if (u > 0.5)
+            q->vf = 0;
+        else
+            q->vf = u;
+        float s4 = (p == q ? 1 : 0) + (p != q ? 1 : 0);
+        r = (s1 + s2) * 0.25;
+        g = (s3 + s4) * 0.25;
+        bl = (s1 + s2 + s3 + s4) * 0.125;
+    }
+    else {
+        Cmp p;
+        Cmp q;
+        Cmp p2;
+        Cmp q2;
+        Cmp p3;
+        Cmp q3;
+        q->c = 0.75;
+        q2->m = matrix(2);
+        q3->s = "z";
+        if (p == q)
+            r = 1;
+        if (p2 == q2)
+            g = 1;
+        if (p3 == q3)
+            bl = 1;
+    }
+    result = color(r, g, bl);
+    Ci = result;
+    Oi = 1;
+}

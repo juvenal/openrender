@@ -29,6 +29,7 @@
 
 #include "api/frontObserver.h"
 #include "arrays.h"
+#include "structs.h"
 #include "common/os.h"
 #include "expression.h"
 #include "opcodes.h"
@@ -1248,6 +1249,10 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     for (cVariable = function->variables->first(); cVariable != nullptr; cVariable = function->variables->next()) {
         if (cVariable->type & SLC_EXTERN) {
             CFunction *lFunction;
+
+            // Spec 044: a leaf of an extern struct variable is found through its aggregate (the same struct type, or one error)
+            if (externStructLeaf(cVariable))
+                continue;
 
             for (lFunction = rslo->runtimeFunctionStack->last(); lFunction != nullptr; lFunction = rslo->runtimeFunctionStack->prev()) {
                 CVariable *tVariable = lFunction->getVariable(cVariable->symbolName, TRUE);

@@ -73,6 +73,7 @@
 #include	"common/os.h"
 #include	"opcodes.h"
 #include	"arrays.h"
+#include	"structs.h"
 #include	"public/RSLCompile.h"
 #include	"rslo.h"
 
@@ -128,6 +129,9 @@
 %token			SL_FCN_PI										// Predefined PI constant
 
 %token<string>	SL_IDENTIFIER_VALUE								// Identifier value	
+%token			SL_STRUCT										// `struct` (spec 044: the RSL 2.0 level only)
+%token<string>	SL_STRUCT_TYPE									// The name of a struct type that is visible (spec 044)
+%token			SL_ARROW										// `->` (spec 044: the RSL 2.0 level only)
 %token<string>	SL_FLOAT_VALUE									// A floating point value
 
 %token			SL_COMMA										// Punctuation marks
@@ -206,6 +210,12 @@
 %type<code>			rsloBlock
 %type<code>			rsloVariableInitializer
 %type<code>			rsloVariableDeclarations
+%type<code>			rsloStructDeclarations
+%type<code>			rsloStructIdentifierList
+%type<code>			rsloStructInitializer
+%type<code>			rsloStructIdentifierTail
+%type<code>			rsloStructCall
+%type<string>		rsloStructCallHeader
 %type<code>			rsloVariableIdentifierList
 %type<code>			rsloVariableIdentifierTail
 %type<code>			rsloStatement
@@ -423,7 +433,142 @@ rsloShader:
 		;
 
 rsloMainOrFunction:
-		rsloMain | rsloFunction	;
+		rsloMain | rsloFunction	| rsloStructDefinition ;
+
+		////////////////////////////////////////////////
+		//
+		// A struct definition (spec 044, RSL 2.0 level):
+		//	struct NAME { members } ;
+		// The members: a basic type with a constant default, or the name of a struct type
+		//
+		////////////////////////////////////////////////
+rsloStructDefinition:
+		SL_STRUCT
+		SL_IDENTIFIER_VALUE
+		{
+			structDefinitionBegin($2);
+		}
+		SL_OPEN_CRL_PARANTHESIS
+		rsloStructMembers
+		SL_CLOSE_CRL_PARANTHESIS
+		{
+			structDefinitionEnd();
+		}
+		SL_SEMI_COLON
+		;
+
+rsloStructMembers:
+		|
+		rsloStructMembers
+		rsloStructMember
+		;
+
+rsloStructMember:
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,0,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloAritmeticExpression
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,0,$6,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloArrayList
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,(int) $5,nullptr,$9);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,(int) $5,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloArrayList
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,-1,nullptr,$8);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,-1,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,0,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,(int) $5,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_EQUAL
+		rsloAritmeticExpression
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,0,$5);
+		}
+		;
 
 		////////////////////////////////////////////////
 		//
@@ -440,6 +585,9 @@ rsloFunctionHeader:
 		{
 			CFunction	*thisFunction	=	rslo->newFunction($2);
 			
+			if (rslo->languageLevel == SLC_LEVEL_RSL2 && rslo->structTypes->lookup($2) != nullptr)
+				rslo->error("\"%s\" is already the name of a struct\n",$2);
+
 			if ($1 & (SLC_OUTPUT | SLC_EXTERN | SLC_RDONLY)) {
 				rslo->error("Invalid return type for function %s\n",$2);
 				$1	&=	~(SLC_OUTPUT | SLC_EXTERN | SLC_RDONLY);
@@ -457,6 +605,9 @@ rsloFunctionHeader:
 		{
 			CFunction	*thisFunction	=	rslo->newFunction($2);
 			
+			if (rslo->languageLevel == SLC_LEVEL_RSL2 && rslo->structTypes->lookup($2) != nullptr)
+				rslo->error("\"%s\" is already the name of a struct\n",$2);
+
 			thisFunction->returnValue	=	nullptr;
 			checkPoint();
 		}
@@ -718,8 +869,31 @@ rsloShaderParameter:
 			rslo->undesire();
 		}
 		|
+		rsloInheritanceClass
+		rsloOutputClass
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		{
+			// Spec 044: a struct is no shader parameter
+			rslo->error("a shader parameter cannot be a struct: \"%s\"\n",$5);
+		}
+		rsloStructParameterInitializer
 		{
 			$$	=	new CNullExpression;
+		}
+		|
+		{
+			$$	=	new CNullExpression;
+		}
+		;
+
+rsloStructParameterInitializer:
+		|
+		SL_EQUAL
+		rsloAritmeticExpression
+		{
+			delete $2;
 		}
 		;
 
@@ -821,15 +995,22 @@ rsloBlock:
 		SL_OPEN_CRL_PARANTHESIS
 		{
 			(void)rslo->newFunction(constantBlockName);
+			rslo->structTypes->pushScope();
 		}
 		rsloStatements
-		SL_CLOSE_CRL_PARANTHESIS
 		{
+			// Spec 044: the block's struct types and variables end before the token after the closing brace is read (it may be a type name)
 			CFunction	*cFun	=	rslo->popFunction();
+
+			rslo->structTypes->popScope();
 
 			cFun->code			=	$3;
 
-			$$					=	new	CFuncallExpression(cFun,nullptr);
+			$<code>$			=	new	CFuncallExpression(cFun,nullptr);
+		}
+		SL_CLOSE_CRL_PARANTHESIS
+		{
+			$$					=	$<code>4;
 		}
 		;
 
@@ -853,6 +1034,66 @@ rsloVariableDeclarations:
 			rslo->undesire();
 
 			$$	=	$2;
+		}
+		;
+
+		////////////////////////////////////////////////
+		// Struct variables (spec 044): `S a, b = S("x", 1);`
+rsloStructDeclarations:
+		rsloInheritanceClass
+		rsloOutputClass
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		{
+			structDeclareBegin($1 | $2 | $3,$4);
+		}
+		rsloStructIdentifierList
+		{
+			$$	=	$6;
+		}
+		;
+
+rsloStructIdentifierList:
+		SL_IDENTIFIER_VALUE
+		{
+			structDeclareVariable($1);
+		}
+		rsloStructInitializer
+		rsloStructIdentifierTail
+		{
+			$$	=	new CTwoExpressions($3,$4);
+		}
+		;
+
+rsloStructInitializer:
+		{
+			$$	=	structDefaultsOfDeclared();
+		}
+	|
+		SL_EQUAL
+		rsloAritmeticExpression
+		{
+			$$	=	structInitializeDeclared($2);
+		}
+	|
+		SL_EQUAL
+		rsloArrayList
+		{
+			structListInitializer($2);
+			$$	=	new CNullExpression;
+		}
+		;
+
+rsloStructIdentifierTail:
+		SL_COMMA
+		rsloStructIdentifierList
+		{
+			$$	=	$2;
+		}
+	|
+		SL_SEMI_COLON
+		{
+			$$	=	new CNullExpression;
 		}
 		;
 
@@ -1063,6 +1304,29 @@ rsloMatchedStatement:
 		rsloVariableDeclarations
 		{
 			$$	=	$1;
+		}
+	|
+		rsloStructDeclarations
+		{
+			$$	=	$1;
+		}
+	|
+		rsloStructDefinition
+		{
+			$$	=	new CNullExpression;
+		}
+	|
+		SL_IDENTIFIER_VALUE
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			// Spec 044: `S s;` where S is no type. At the RSL 1 level this is the syntax error it always was
+			if (rslo->languageLevel != SLC_LEVEL_RSL2) {
+				rslcerror("syntax error");
+				YYERROR;
+			}
+			rslo->error("\"%s\" is not a type; a struct must be defined before it is used\n",$1);
+			$$	=	new CNullExpression;
 		}
 	|
 		rsloFunction
@@ -1370,7 +1634,7 @@ rsloAssignmentStatement:
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else				rslo->desire(cVar->type);
+			else				rslo->desire((cVar->type & SLC_STRUCT) ? SLC_NONE : cVar->type);
 		}
 		rsloAritmeticExpression
 		{
@@ -1378,6 +1642,16 @@ rsloAssignmentStatement:
 
 			if (cVar == nullptr) {	
 				$$	=	new CNullExpression;
+			} else if (cVar->type & SLC_STRUCT) {
+				// Spec 044: `s = value` of a struct is one assignment per leaf
+				$$	=	makeStructAssignment(cVar,$4);
+				rslo->undesire();
+			} else if (cVar->leafOfStruct != nullptr && (cVar->type & SLC_UNIFORM) && !($4->type & SLC_UNIFORM) && !(cVar->type & SLC_ARRAY) && dynamic_cast<CNullExpression *>($4) == nullptr) {
+				// Spec 044: a varying value for a member that is not declared varying
+				rslo->error("Can not assign to uniform variable %s\n",cVar->symbolName);
+				delete $4;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else {
 				// Spec 044: `b = a` of two arrays copies every element at the RSL 2.0 level (acopy); at the RSL 1 level it warns and stays what it was
 				CExpression	*whole	=	makeArrayAssignment(cVar,$4);
@@ -2203,7 +2477,8 @@ rsloAritmeticExpression:
 		SL_COMP_EQUAL
 		rsloAritmeticExpression
 		{
-			$$			=	makeArrayComparison($1,$3,false);
+			$$			=	makeStructComparison($1,$3,false);
+			if ($$ == nullptr)	$$	=	makeArrayComparison($1,$3,false);
 			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatEqual,opcodeVectorEqual,nullptr,opcodeStringEqual,SLC_FLOAT);
 		}
 	|
@@ -2211,7 +2486,8 @@ rsloAritmeticExpression:
 		SL_COMP_DIFFERENT
 		rsloAritmeticExpression
 		{
-			$$			=	makeArrayComparison($1,$3,true);
+			$$			=	makeStructComparison($1,$3,true);
+			if ($$ == nullptr)	$$	=	makeArrayComparison($1,$3,true);
 			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatNotEqual,opcodeVectorNotEqual,nullptr,opcodeStringNotEqual,SLC_FLOAT);
 		}
 	|
@@ -2301,9 +2577,24 @@ rsloAritmeticTerminalValue:
 			if (cVar == nullptr) {
 				rslo->error("Identifier \"%s\" is not found\n",$1);
 				$$	=	new CNullExpression;
+			} else if (cVar->type & SLC_STRUCT) {
+				// Spec 044: a struct variable is a value of its own kind (CStructValue), lowered by the statement it is in
+				$$	=	makeStructVariableValue(cVar);
 			} else { 
 				$$	=	new CTerminalExpression(cVar);
 			}
+		}
+	|
+		rsloStructCall
+		{
+			$$	=	$1;
+		}
+	|
+		rsloStructCall
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	makeStructMemberOfConstructor(static_cast<CStructValue *>($1),$3);
 		}
 	|
 		rsloTypeDecl
@@ -2606,6 +2897,36 @@ rsloFunCallHeader:
 		}
 		;
 
+rsloStructCallHeader:
+		SL_STRUCT_TYPE
+		SL_OPEN_PARANTHESIS
+		{
+			// Save the old parameters
+			rslo->actualParameterStack->push(rslo->actualParameters);
+			// Start a new parameter list
+			rslo->actualParameters	=	new CList<CExpression *>;
+
+			// Make sure we do not do something stupid with the parameters
+			rslo->desire(SLC_NONE);
+
+			$<string>$	=	$1;
+		}
+		;
+
+rsloStructCall:
+		rsloStructCallHeader
+		rsloFunctionCallParameterList
+		SL_CLOSE_PARANTHESIS
+		{
+			CList<CExpression *>	*parameters	=	rslo->actualParameters;
+
+			rslo->undesire();
+			rslo->actualParameters		=	rslo->actualParameterStack->pop();
+
+			$$	=	makeStructConstructor($1,parameters);
+		}
+		;
+
 rsloFunCall:
 		rsloFunCallHeader
 		rsloFunctionCallParameterList
@@ -2856,6 +3177,7 @@ rsloFunctionCallParameters:
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wnull-dereference"
+#pragma GCC diagnostic ignored "-Wmisleading-indentation" // the flex skeleton of a scanner that uses REJECT (spec 044: `->` at the RSL 1 level)
 #include	"lex.rslc.cpp"
 #pragma GCC diagnostic pop
 

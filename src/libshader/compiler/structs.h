@@ -4,10 +4,12 @@
  * File: structs.h
  *
  * Description:
- *   The front end's foundations for RSL 2.0 structs (spec 044, Phase 2; data-model.md, research R4 and R22): the registry of struct types of a
- *   compile (a stack of scopes that follows the scopes of variables), the identity comparison of two definitions of one name, the recursion
- *   check, the computation of a type's leaves, and the aggregate symbol, a struct variable that has no storage of its own: one ordinary
- *   variable per leaf member takes its place. Nothing in the grammar calls any of it yet; a later phase does.
+ *   The front end of RSL 2.0 structs (spec 044; data-model.md, research R4, R22 and S1 to S13): the registry of struct types of a compile (a stack of
+ *   scopes that follows the scopes of variables), the identity comparison of two definitions of one name, the recursion check, the computation of a
+ *   type's leaves, and the aggregate symbol, a struct variable that has no storage of its own: one ordinary variable per leaf member takes its place
+ *   (Phase 2). Phase 6 adds what the grammar calls: the definition of a type, the declaration of a variable (every leaf starts at its default), the
+ *   constructor, the assignment and the comparison of two struct values, `->` paths and the checks around them. A struct value is lowered to the
+ *   assignments, array copies and comparisons the compiler already has, one per leaf: no new opcode.
  *
  *   The registry belongs to the CScriptContext of one compile (`structTypes`), so nothing here is process-wide (FR-027).
  *
@@ -74,6 +76,12 @@ class CStructRegistry {
 
         CStructVariable *adopt(std::unique_ptr<CStructVariable> variable); // the registry owns the aggregates a compile declares
 
+        // The definitions the grammar is reading (a struct cannot be defined inside a struct, so one at a time) and the declaration in progress
+        std::vector<CStructType *> openDefinitions;
+        const CStructType *declType = nullptr; // `S a, b;`: the type of the identifiers that follow
+        int declClass = 0;                     // the container classes written before it (SLC_UNIFORM, SLC_VARYING, SLC_EXTERN, SLC_OUTPUT)
+        CStructVariable *declared = nullptr;   // the variable the last identifier declared
+
     private:
         std::vector<std::unique_ptr<CStructType>> owned_;
         std::vector<std::unique_ptr<CStructVariable>> aggregates_;
@@ -101,10 +109,72 @@ class CStructVariable : public CVariable {
 // resizable, its length is the aggregate's current length times the member's own fixed count, every leaf resizes together with the aggregate, and all start
 // at 0. Resizing is not built yet (a later phase): until then a leaf of a resizable aggregate is an array that carries the member's own count (the factor).
 // Needs `rslo` set, as in a compile (a duplicate name is reported through it)
-CStructVariable *declareStructVariable(CScriptContext &ctx, const std::string &name, const CStructType &type, EArrayShape shape, int length);
+// `externFlag` makes every leaf and the aggregate an extern (`extern S s;`): the leaves are resolved by their spelling at each call, like any extern variable
+CStructVariable *declareStructVariable(CScriptContext &ctx, const std::string &name, const CStructType &type, EArrayShape shape, int length, bool externFlag = false);
 
 // The base of a leaf's code name: the variable's identifier cut to 40 characters, then `_` and the leaf's number (1-based); the loader's
 // `char name[64]` is the bound, and CScriptContext::addVariable makes it unique
 std::string leafCodeBase(const std::string &variableName, int leafNumber);
+
+///////////////////////////////////////////////////////////////////////
+// Phase 6: what the grammar and the scanner call
+
+// A struct-valued expression: a struct variable (or a struct inside one), or a constructor call `S("m", v, ...)`. It has no code of its own; the
+// statement it appears in lowers it, one assignment per leaf (lowerStructValue)
+class CStructValue : public CExpression {
+    public:
+        struct SPair {
+                std::string member;
+                CExpression *value = nullptr; // owned
+                CSourceLocation where;
+        };
+
+        CStructValue(const CStructType *t, std::vector<CVariable *> sourceLeaves, std::string spelling);       // a variable
+        CStructValue(const CStructType *t, std::string spelling);                                              // a constructor call (pairs added by the caller)
+        ~CStructValue() override;
+
+        void getCode(FILE *out, CVariable *dest) override;
+
+        std::string spelling;            // `s`, `s->mid`, `S(...)`
+        bool constructor = false;
+        bool broken = false;             // an error was reported: it lowers to nothing
+        std::vector<CVariable *> leaves; // a variable: its leaves
+        std::vector<SPair> pairs;        // a constructor
+};
+
+// The scanner: true when `name` is the name of a struct type that is visible and not hidden by a variable or a function of that name
+bool lexIsStructTypeName(const char *name);
+
+// The grammar: the definition of a type
+void structDefinitionBegin(const char *name);                                       // after `struct NAME`
+void structDefinitionEnd();                                                         // after the closing brace
+// A member of a basic type. `storage` is SLC_UNIFORM, SLC_VARYING or 0; `arrayLength` 0 for none, -1 for `[]`; `scalarDefault` or `listDefault` is the default, if one was written
+void structAddBasicMember(const char *name, int storage, int basicType, int arrayLength, CExpression *scalarDefault, CList<CExpression *> *listDefault);
+void structAddStructMember(const char *name, const char *typeName, int arrayLength, CExpression *defaultGiven);
+
+// The grammar: variables
+void structDeclareBegin(int classes, const char *typeName); // `S` after the container classes
+void structDeclareVariable(const char *name);               // the identifier: declares the aggregate and its leaves
+CExpression *structDefaultsOfDeclared();                    // no initializer: every leaf takes its default
+CExpression *structInitializeDeclared(CExpression *value);  // `= value`
+void structListInitializer(CList<CExpression *> *list);     // `= {...}`: the error
+
+// The parts of an expression
+CExpression *makeStructVariableValue(CVariable *aggregate);                    // `s` as a value
+CStructValue *makeStructConstructor(const char *typeName, CList<CExpression *> *arguments);
+CExpression *makeStructMemberOfConstructor(CStructValue *constructor, const char *path);
+CExpression *makeStructAssignment(CVariable *target, CExpression *value);       // `s = value`
+CExpression *makeStructComparison(CExpression *a, CExpression *b, bool notEqual); // null when neither side is a struct value
+bool refuseStructOperand(CExpression *a, CExpression *b, const char *op);       // an error and true when an operand is a struct value
+bool isStructValue(const CExpression *e);
+
+// `a->b->c` where no leaf has that spelling: a struct inside a struct (a view of the inner leaves), or a use that is an error (a poisoned stand-in, so one error)
+CVariable *resolveStructPath(CScriptContext &ctx, const char *path);
+
+// An extern leaf of a struct variable: true when it is dealt with here (an extern of another struct type is one error; see CFuncallExpression::getCode)
+bool externStructLeaf(CVariable *leaf);
+
+// A name that the language reserves for a function: a user function in scope, a builtin, or one of the six array builtins
+bool nameIsFunction(const char *name, bool *userDefined = nullptr);
 
 #endif

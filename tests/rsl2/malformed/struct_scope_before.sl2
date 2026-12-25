@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_scope_before): a struct used before its definition.
+ * The error is on line 5. */
+surface struct_scope_before()
+{
+    S s;
+    Ci = 0;
+    Oi = 1;
+}
+struct S { float a = 1; };

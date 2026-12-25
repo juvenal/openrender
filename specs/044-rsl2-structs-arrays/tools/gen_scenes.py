@@ -53,6 +53,29 @@ PARITY_P5 = (
     ("array_types", "array_types", ""),
 )
 
+# Phase 6 (structs, both formats): (stem, surface, parameter line); the mode counts are the number of modes of each shader
+PROBES_P6 = (
+    tuple(("struct_members_%d" % m, "struct_members", ' "float mode" [%d]' % m) for m in range(2))
+    + tuple(("struct_defaults_%d" % m, "struct_defaults", ' "float mode" [%d]' % m) for m in range(5))
+    + tuple(("struct_constructor_%d" % m, "struct_constructor", ' "float mode" [%d]' % m) for m in range(5))
+    + tuple(("struct_assign_%d" % m, "struct_assign", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("struct_nested_%d" % m, "struct_nested", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("arrow_%d" % m, "arrow", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("struct_compare_%d" % m, "struct_compare", ' "float mode" [%d]' % m) for m in range(7))
+    + tuple(("struct_scope_%d" % m, "struct_scope", ' "float mode" [%d]' % m) for m in range(2))
+    + (("struct_extern", "struct_extern", ""),)
+)
+# Phase 6: the parity pairs (8-bit copies, as in Phase 5): a varying member, a varying-condition whole-struct assignment, a varying comparison, a nested
+# varying write, a varying constructor value, the `extern` struct
+PARITY_P6 = (
+    ("struct_members_1", "struct_members", ' "float mode" [1]'),
+    ("struct_assign_2", "struct_assign", ' "float mode" [2]'),
+    ("struct_compare_3", "struct_compare", ' "float mode" [3]'),
+    ("struct_nested_1", "struct_nested", ' "float mode" [1]'),
+    ("struct_constructor_3", "struct_constructor", ' "float mode" [3]'),
+    ("struct_extern", "struct_extern", ""),
+)
+
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
 # The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n} and v = 1 - (y + 0.5) / {n}.
@@ -95,6 +118,14 @@ def scenes():
         for fmt in FORMATS:
             yield "%s-reyes-%s.rib" % (stem, fmt), render("reyes", fmt, surface, params, 4)
     for stem, surface, params in PARITY_P5:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    for stem, surface, params in PROBES_P6:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
+    for stem, surface, params in PARITY_P6:
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)

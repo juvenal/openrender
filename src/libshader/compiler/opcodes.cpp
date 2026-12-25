@@ -260,9 +260,9 @@ const char *const kDeadOpcodes[] = {
     // Matrix arithmetic -- type checker rejects matrix*point/normal/vector,
     // zero opcodeMul* emission sites in expression.cpp.
     "mulmp", "mulpm", "mulmn", "mulnm", "mulmv", "mulvm",
-    // Comparison -- rslo.y hardcodes nullptr for the matrix comparison
-    // opcode parameter on == and !=.
-    "meql", "mneql",
+    // (meql left this list in spec 044, Phase 6: the whole-struct == emits it for a matrix member, and the JIT has op_meql; mneql stays: a struct's !=
+    // is the negation of its ==.)
+    "mneql",
     // Boolean -- zero call sites in src/libshader/compiler/; no xor/nxor
     // token in the lexer or grammar.
     "xor", "nxor",

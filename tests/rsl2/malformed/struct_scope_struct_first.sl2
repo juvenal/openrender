@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_scope_struct_first): a function named like a struct defined before it.
+ * The error is on line 4. */
+struct S { float a = 1; };
+float S() { return 1; }
+surface struct_scope_struct_first()
+{
+    Ci = S();
+    Oi = 1;
+}

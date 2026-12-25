@@ -1,0 +1,94 @@
+/* Spec 044, Phase 6: where a struct is defined and what its name hides (compiled with -std=rsl2).
+ * File scope: S { a = 0.125 }, and R twice, identically (the repeat is ignored).
+ *   mode 0  struct definitions in function bodies and an inner definition that hides an outer one
+ *           useinner(): its own S { a = 0.5, b = 0.25 } hides the file-scope S inside the function            0.5 + 0.25 = 0.75
+ *           useouter(): called after it, the file-scope S is back                                            0.125
+ *           local(): a struct L defined and used inside a function body                                      0.375
+ *           Ci = (0.75, 0.125, 0.375)
+ *   mode 1  a variable named like the struct, the repeats, an identical repeat inside a function
+ *           var_scopes(): S t first (the type), then a variable S = 0.5 declared in the same scope: t->a + S  0.125 + 0.5 = 0.625
+ *           var_inner(): the type, then an inner block where S is a variable (+ 0.5), then the type again    0.125 + 0.5 + 0.125 = 0.75
+ *           repeat(): R twice at file scope, Q twice in the body, identical each time (the repeat is ignored)  R 0.375 * 0.5 + Q 0.25 * 0.5 = 0.3125
+ *           Ci = (0.625, 0.75, 0.3125)
+ */
+struct S {
+    float a = 0.125;
+};
+
+struct R {
+    float r = 0.375;
+};
+
+struct R {
+    float r = 0.375;
+};
+
+float useinner()
+{
+    struct S {
+        float a = 0.5;
+        float b = 0.25;
+    };
+    S t;
+    return t->a + t->b;
+}
+
+float useouter()
+{
+    S t;
+    return t->a;
+}
+
+float local()
+{
+    struct L {
+        float q = 0.375;
+    };
+    L l;
+    return l->q;
+}
+
+float var_scopes()
+{
+    S t;
+    float r = t->a;
+    float S = 0.5;
+    r += S;
+    return r;
+}
+
+float var_inner()
+{
+    S t;
+    float r = t->a;
+    {
+        float S = 0.5;
+        r += S;
+    }
+    S t2;
+    return r + t2->a;
+}
+
+float repeat()
+{
+    struct Q {
+        float q = 0.25;
+    };
+    struct Q {
+        float q = 0.25;
+    };
+    R x;
+    Q y;
+    return x->r * 0.5 + y->q * 0.5;
+}
+
+surface struct_scope(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0)
+        result = color(useinner(), useouter(), local());
+    else
+        result = color(var_scopes(), var_inner(), repeat());
+    Ci = result;
+    Oi = 1;
+}

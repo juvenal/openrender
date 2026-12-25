@@ -865,6 +865,38 @@ namespace {
         "    Ci = Ci * Kd; Oi = Os;\n"
         "}\n";
 
+    // Phase 6 (T095): the same, with the abort in the middle of a real member access. The source defines a struct, declares a variable of it, reads and writes
+    // its members and passes a member expression to a function; the observer aborts when the code of that call is generated, so the registry holds the type, the
+    // function holds the aggregate and its leaves, and the member access is half generated.
+    const char *kSourceS =
+        "struct Acc { float a = 1; float arr[2] = {1, 2}; };\n"
+        "float helper(float x) { return x * 2; }\n"
+        "surface mid(float Kd = 0.5)\n"
+        "{\n"
+        "    Acc s;\n"
+        "    s->a = Kd;\n"
+        "    s = Acc(\"a\", Kd);\n" // a hidden variable of the front end (`__ctor0`): the counter of them is state of the compile
+        "    float r = helper(s->arr[1] + s->a);\n"
+        "    Ci = r; Oi = Os;\n"
+        "}\n";
+
+    class CAbortAtCallObserver : public rslcapi::IFrontObserver {
+        public:
+            bool aborted = false;
+            bool sawStruct = false;
+            void onCall(const char *callee, int, int) override {
+                if (strcmp(callee, "helper") == 0) {
+                    aborted = true;
+                    throw CCompileAbort{};
+                }
+            }
+            bool sawHidden = false;
+            void onCompiled(CScriptContext &ctx) override {
+                sawStruct = ctx.structTypes != nullptr && ctx.structTypes->lookup("Acc") != nullptr; // the aborted compile held the type when it ended
+                sawHidden = ctx.hiddenCounter > 0;                                                    // and a hidden variable of the front end
+            }
+    };
+
     // Compile F: the observer fills the context with every kind of half-built state a compile aborted in the middle of a member access would
     // leave (the level, the flag, the depth, two struct scopes holding a type under construction and a broken one), then aborts.
     class CAbortingObserver : public rslcapi::IFrontObserver {
@@ -893,7 +925,8 @@ namespace {
             void onContextReady(CScriptContext &ctx) override {
                 checked = true;
                 fresh = ctx.languageLevel == SLC_LEVEL_RSL1 && !ctx.layer1Used && ctx.varyingDepth == 0 && ctx.structTypes != nullptr && ctx.structTypes->scopeDepth() == 1 &&
-                        ctx.structTypes->size() == 0 && ctx.structTypes->lookup("Half") == nullptr && ctx.structTypes->lookup("Loop") == nullptr;
+                        ctx.structTypes->size() == 0 && ctx.structTypes->lookup("Half") == nullptr && ctx.structTypes->lookup("Loop") == nullptr && ctx.structTypes->lookup("Acc") == nullptr &&
+                        ctx.hiddenCounter == 0;
             }
     };
 
@@ -953,6 +986,43 @@ namespace {
         const SBytes last = compileBoth();
         EXPECT(before.rslo == reversed.rslo && before.rslo == last.rslo);
         EXPECT(before.slo == reversed.slo && before.slo == last.slo);
+        EXPECT(rslcapi::frontObserverSlot() == nullptr);
+
+        // Phase 6 (T095): an abort in the middle of a real member access, between two compiles of the same struct source and one of X
+        auto compileS = [&]() {
+            SBytes b;
+            SOutcome r = compileSource(kSourceS, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO);
+            EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject, "S (rslo) status %d", (int)r.status);
+            b.rslo = r.object;
+            if (jit) {
+                SOutcome t = compileSource(kSourceS, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO);
+                EXPECT_MSG(t.status == OR_STATUS_OK && t.haveObject, "S (slo) status %d", (int)t.status);
+                b.slo = t.object;
+            }
+            return b;
+        };
+        auto abortInAccess = [&]() {
+            CAbortAtCallObserver f;
+            SOutcome out;
+            {
+                SObserverScope scope(&f);
+                out = compileSource(kSourceS, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO);
+            }
+            EXPECT_MSG(f.aborted, "the observer never saw the call after the member access");
+            EXPECT_MSG(f.sawStruct, "the aborted compile did not hold the struct type when it ended");
+            EXPECT_MSG(f.sawHidden, "the aborted compile had made no hidden variable");
+            EXPECT_MSG(out.status == OR_STATUS_ERROR && out.aborted == OR_RSLC_ABORT_COMPILE && !out.haveObject, "S aborted: status %d, aborted %d", (int)out.status, (int)out.aborted);
+            EXPECT(rslcapi::frontObserverSlot() == nullptr);
+        };
+        const SBytes sBefore = compileS();
+        abortInAccess();
+        freshOnce();
+        const SBytes sAfter = compileS();
+        EXPECT(!sBefore.rslo.empty() && sBefore.rslo == sAfter.rslo);
+        EXPECT(sBefore.slo == sAfter.slo);
+        abortInAccess();
+        const SBytes xAfter = compileBoth();
+        EXPECT(before.rslo == xAfter.rslo && before.slo == xAfter.slo);
         EXPECT(rslcapi::frontObserverSlot() == nullptr);
     }
 

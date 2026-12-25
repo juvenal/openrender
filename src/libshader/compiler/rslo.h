@@ -212,6 +212,11 @@ class CVariable : public CSymbol {
 
         // Spec 044. The struct type of a variable marked SLC_STRUCT, null for every basic type
         const CStructType *structType = nullptr;
+        // Spec 044. For a leaf of a struct variable: the type of the aggregate it belongs to and the leaf's number in it (a poisoned stand-in has none),
+        // and where the aggregate was declared (the place an extern of another type is reported at)
+        const CStructType *leafOfStruct = nullptr;
+        int leafIndex = -1;
+        CSourceLocation declaredAt;
         // The base of the code name when it is not the symbol's (the leaf of a struct variable: its symbol is the source spelling `s->a`, which is not a
         // name the object can hold); CScriptContext::addVariable makes it unique. Null for every other variable
         char *codeBase = nullptr;
@@ -344,6 +349,10 @@ class CFunction : public CSymbol {
         // first inlining)
         std::vector<CScopedGlobalRead> scopedReads;
         bool scopedReadsChecked = false;
+
+        // Spec 044: the struct variables declared in this function (the aggregate symbols; each is owned by the context's struct registry, and its leaves are
+        // in `variables`). getVariable finds `s` here, and a leaf by its spelling `s->a`
+        std::vector<CVariable *> aggregates;
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -493,6 +502,8 @@ class CScriptContext {
         int illuminanceDepth = 0;
 
         // Spec 044. All per compile: the context is made anew for each one, so a compile that fails half way leaves nothing for the next (FR-027)
+        int lastToken = 0;      // the token the scanner returned last (the scanner reads it to tell a variable from a struct type name)
+        int hiddenCounter = 0;  // the numbers of the hidden variables the front end makes (`__ctor3`)
         int languageLevel = SLC_LEVEL_RSL1; // set by the pipeline before the parse (api/detect.cpp applyLevel)
         bool layer1Used = false;            // set by the first layer-1 construct the parser accepts; never cleared; selects the stamp and checked accesses
         std::unique_ptr<CStructRegistry> structTypes; // the struct types in scope (a stack of scopes, structs.h); made by construct()

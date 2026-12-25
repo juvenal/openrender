@@ -1,0 +1,14 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_scope_outside): a struct defined in a function body, used outside it.
+ * The error is on line 11. */
+float f()
+{
+    struct L { float a = 1; };
+    L l;
+    return l->a;
+}
+surface struct_scope_outside()
+{
+    L l;
+    Ci = f();
+    Oi = 1;
+}

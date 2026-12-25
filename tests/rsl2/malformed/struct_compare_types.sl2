@@ -1,0 +1,14 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_compare_types): `==` between two struct types.
+ * The error is on line 10. */
+struct S { float a = 1; };
+struct T { float a = 1; };
+surface struct_compare_types()
+{
+    S s;
+    T t;
+    float r = 0;
+    if (s == t)
+        r = 1;
+    Ci = r;
+    Oi = 1;
+}

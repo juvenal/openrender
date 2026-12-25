@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_ctor_unknown): a constructor naming a member the struct does not have.
+ * The error is on line 6. */
+struct S { float a = 1; };
+surface struct_ctor_unknown()
+{
+    S s = S("zz", 1);
+    Ci = s->a;
+    Oi = 1;
+}

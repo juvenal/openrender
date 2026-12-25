@@ -4,7 +4,7 @@
 //   detection    Compiler_Detection    the 138 shipped shaders and shaders/includes are RSL 1 (no false positive); each fixture of
 //                                      fixtures/rsl2 is RSL 2.0 with the expected construct phrase, file and line (mapped through #line);
 //                                      each near miss is RSL 1
-//   refused      Compiler_Rsl2Refused  an RSL 2.0 source, in auto and forced RSL 2: UNSUPPORTED, no object, one record of category language
+//   refused      Compiler_Rsl2Refused  an RSL 2.0 source, in auto and forced RSL 2: UNSUPPORTED, no object, one record of category language (a struct source compiles since spec 044 Phase 6)
 //                                      with the approved text; a preprocessor error makes it ERROR, never UNSUPPORTED
 //   forcersl1    Compiler_ForceRsl1    forced RSL 1 on each fixture: the RSL 1 parser's own error, status ERROR, no object, no crash
 #include <dirent.h>
@@ -153,16 +153,17 @@ namespace {
     struct SFixture {
             const char *file, *phrase, *sourceSuffix;
             uint32_t line;
-            const char *refusal; // what the compile is refused for, after "not supported by this library version yet: " (contracts/diagnostics.md section 1)
+            const char *refusal; // what the compile is refused for, after "not supported by this library version yet: " (contracts/diagnostics.md section 1); null: this build compiles it
     };
     // the first construct of each fixture, as the detection names it, and the refusal text of the construct this build does not compile; the file is the one the line
-    // belongs to. A class or a method is spec 045's, a struct or a resizable array spec 044's (planned for spec 044 until its phase builds it)
+    // belongs to. A class or a method is spec 045's, a struct or a resizable array spec 044's (planned for spec 044 until its phase builds it: a struct
+    // definition compiles since Phase 6, so those two entries have no refusal and "refused" checks that they compile)
     const SFixture rsl2Fixtures[] = {
-        {"struct.sl", "a struct definition", "struct.sl", 4, "a struct definition (planned for spec 044)"},
+        {"struct.sl", "a struct definition", "struct.sl", 4, nullptr},
         {"class.sl", "a class shader", "class.sl", 3, "a class shader (planned for spec 045)"},
         {"method.sl", "a shader method", "method.sl", 3, "a shader method (planned for spec 045)"},
         {"resizable.sl", "a resizable array", "resizable.sl", 4, "a resizable array (planned for spec 044)"},
-        {"include-struct.sl", "a struct definition", "rsl2_header.h", 2, "a struct definition (planned for spec 044)"},
+        {"include-struct.sl", "a struct definition", "rsl2_header.h", 2, nullptr},
     };
     const char *nearMisses[] = {"nm-formal-array.sl", "nm-comment-string.sl", "nm-user-functions.sl", "nm-shader-name.sl"};
 
@@ -223,6 +224,13 @@ namespace {
         for (const SFixture &f : rsl2Fixtures) {
             for (OrRslcLanguage language : {OR_RSLC_LANGUAGE_AUTO, OR_RSLC_LANGUAGE_RSL2}) {
                 SRun r = run(arg("rsl2") + "/" + f.file, language, false);
+                if (f.refusal == nullptr) { // a construct this build compiles: an object, the RSL 2.0 level, no language record
+                    EXPECT_MSG(r.status == OR_STATUS_OK && r.hasObject && r.level == OR_RSLC_LANGUAGE_RSL2, "%s (language %d): status %d, object %d, level %d", f.file, (int)language, (int)r.status,
+                               (int)r.hasObject, (int)r.level);
+                    for (const SRecord &rec : r.records)
+                        EXPECT_MSG(rec.category != OR_RSLC_CATEGORY_LANGUAGE, "%s (language %d): a language record '%s'", f.file, (int)language, rec.text.c_str());
+                    continue;
+                }
                 EXPECT_MSG(r.status == OR_STATUS_UNSUPPORTED && !r.hasObject, "%s (language %d): status %d, object %d", f.file, (int)language, (int)r.status, (int)r.hasObject);
                 EXPECT_MSG(r.level == OR_RSLC_LANGUAGE_RSL2, "%s: result level %d", f.file, (int)r.level);
                 size_t languageRecords = 0;

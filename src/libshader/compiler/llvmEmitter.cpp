@@ -93,7 +93,7 @@ extern const char *const kHandledOpcodes[] = {
     "gather", "gatherElse", "gatherEnd", "gatherHeader", "if",
     "illuminance", "illuminate", "incident", "indirectdiffuse", "inversesqrt", "jmp", "length",
     "lightsource", "log", "match", "max", "maxf", "mfrom", "mfromf", "mfromv", "min", "minf",
-    "mfroma", "mix", "mixf", "mixv",
+    "meql", "mfroma", "mix", "mixf", "mixv",
     "mod", "moveff", "movemm", "movess", "movevv", "mtoa", "mulff", "mulmm",
     "mulvf", "mulvf2", "mulvv", "negf", "negm",
     "negv", "nfrom", "noise", "normalize", "not", "ntransform", "occlusion", "opposite", "option", "or", "orf",
@@ -1999,6 +1999,9 @@ static bool emitFunction(const IRFunction &irFn,
                 emitBin(ins, "op_veql", dst, dstStride, dstStrideVal);
             else if (op == "vneql")
                 emitBin(ins, "op_vneql", dst, dstStride, dstStrideVal);
+            // Spec 044: matrix equality (the whole-struct == of a matrix member; != is its negation)
+            else if (op == "meql")
+                emitBin(ins, "op_meql", dst, dstStride, dstStrideVal);
             else if (op == "velt")
                 emitBin(ins, "op_velt", dst, dstStride, dstStrideVal);
             else if (op == "vlt")

@@ -10,21 +10,23 @@ malformed source ends the process. Quoted text is the message; `<...>` is filled
 | class shader | `not supported by this library version yet: a class shader (planned for spec 045)` |
 | `public` / `private` method | `not supported by this library version yet: a shader method (planned for spec 045)` |
 | `private` inside a struct body | `not supported by this library version yet: a private struct member (planned for spec 045)` |
+| member function in a struct | `not supported by this library version yet: a struct member function (planned for spec 045)` |
+| `struct B : A` | `not supported by this library version yet: struct inheritance (planned for spec 045)` |
+| `this`, or `::` scope resolution (`B::m`, `::f()`) | `not supported by this library version yet: <"this", scope resolution> (planned for spec 045)` |
+
+All five constructs that spec 045 implements are refusals of one kind: status `UNSUPPORTED`, category `language` (maintainer ruling, Phase 6, 2026-12-24; they were listed as compile errors in section 2 until then).
 
 A source that also uses layer-1 constructs is refused for the construct above, not for the struct.
 
 ## 2. Compile errors (status `ERROR`, all reported, not only the first)
 
-The first five rows have the category `language`; the others have the category of the same error on a basic type.
+The rows have the category of the same error on a basic type, where there is one, and `language` otherwise.
 
 | Case | Message |
 |---|---|
-| Member function in a struct | `not supported by this library version yet: a struct member function (planned for spec 045)` |
-| `struct B : A` | `not supported by this library version yet: struct inheritance (planned for spec 045)` |
-| `this`, or `::` scope resolution (`B::m`, `::f()`) | `not supported by this library version yet: <"this", scope resolution> (planned for spec 045)` |
-| `private` in a struct | `not supported by this library version yet: a private struct member (planned for spec 045)` |
 | Struct definition in a class | refused with the class shader (section 1) |
-| Struct defined twice in one scope, differently | `struct "<S>" is already defined differently at <file>(<line>)` (an identical repeat is ignored, no record) |
+| Struct defined twice in one scope, differently | `struct "<S>" is already defined differently at <file>(<line>)` (an identical repeat is ignored, no record) (added in Phase 6, maintainer 2026-12-24) |
+| A member default of another type than the member (`float a = "x";`) | `the default of struct member "<m>" is not of the type of the member` (added in Phase 6, maintainer 2026-12-25) |
 | Use before definition | `"<S>" is not a type; a struct must be defined before it is used` |
 | Struct naming itself as a member or member array | `struct "<S>" contains itself: <S>-><m> (<S>)` (the chain of members) |
 | No member | `struct "<S>" has no member` |
@@ -48,7 +50,7 @@ The first five rows have the category `language`; the others have the category o
 | Assigning another type | `cannot assign <type> to "<s>" of type struct "<S>"` |
 | `==` or `!=` between different struct types | `cannot compare struct "<S>" with <type>` |
 | A struct in another operator, in `?:` or as a builtin argument | `struct "<S>" cannot be used with "<op>"` |
-| Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s->m` |
+| Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s->m` (added in Phase 6, maintainer 2026-12-24) |
 | Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
 | Constant length that rounds below 0 in `resize` (`resize(a, -1)`) | `the length <n> given to "<resize>" is below 0` (a computed length is the run-time "Bad length", section 3) |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |

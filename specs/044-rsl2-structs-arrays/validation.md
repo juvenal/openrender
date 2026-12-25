@@ -552,3 +552,117 @@ compares arrays changes (a layer-1 object), so no shipped shader's bytes move. `
 - macOS: build exit 0; the new tests and `Rsl2_array_compare_Opcodes` 17 of 17; `-L '^rsl2$'` 270 of 270 (254 + the 16 new tests: `Rsl2_array_compare_3` x 3 hiders x 2 formats, `Rsl2_RuntimeErrors_9` x 3 hiders and `-t4-reyes` x 2 formats, `Rsl2_RuntimeErrorsText_9-reyes` x 2 formats);
   the 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) 7 of 7.
 - Linux: build exit 0, `-L '^rsl2$'` 270 of 270.
+
+## Phase 6: structs, both formats (T075 to T096), macOS, 2026-12-24
+
+### T075 to T080: the tests and the red state (stage 1: written, red, waiting for the coordinator's approval)
+
+New files (all under `tests/rsl2` except the generator): the probes `shaders/{struct_members,struct_defaults,struct_constructor,struct_assign,struct_nested,arrow,struct_compare,struct_scope,struct_extern}.sl2`,
+`shaders/include_struct.sl2` with `shaders/include/struct_header.h`, `api_compile.h` (the C-API compile helper and the `.rslo` reader of `test_arrays_fixed.cpp`, copied so that the existing test is not edited), `test_structs.cpp`,
+`test_malformed.cpp`, 40 sources `malformed/struct_*.sl2`, and 234 scenes (`gen_scenes.py`: `PROBES_P6` and `PARITY_P6`; the 236 existing scenes are byte for byte unchanged, `git status` shows no modified scene). Edited, 044's own
+files: `tests/rsl2/CMakeLists.txt` (the red switch `RSL2_RED_P6` and the Phase 6 block), `rsl2_probe_check.cpp` (the expectations of the new probes; the existing ones untouched), `gen_scenes.py`.
+
+Hand-computed values (pixel centre u = (x + 0.5) / 16; a step at `u > 0.5` is x < 8 against x >= 8, and pixel 8 is a blend of the vertices at u = 0.5 and 0.5625). Each shader carries the derivation in its header comment.
+
+| Probe (modes) | Ci | Probe (modes) | Ci |
+|---|---|---|---|
+| `struct_members` 0 | (0.5, 0.75, 0.625) | `struct_nested` 0 | (0.125, 0.25, 0.5) |
+| `struct_members` 1 | (0.5, 0.25, 0.75) x < 8, (0.75, 0.25, 1) beyond | `struct_nested` 1 | (0.75, u, 0.25) |
+| `struct_defaults` 0 | (0.25, 0.5, 0.5) | `struct_nested` 2 | (0.625, 0.25, 0.5) |
+| `struct_defaults` 1 | (0.25, 0.375, 0.125) | `struct_nested` 3 | (u, 0.25, 0.5) |
+| `struct_defaults` 2 | (0.125, 0.25, 0.375) | `arrow` 0 | (0.5, 0.5, 0.5): `a . b`, `s->n . s->v`, `s->n . b` all 32 / 64 |
+| `struct_defaults` 3, 4 | (0.75, 0.375, 0.5): a struct in a loop body is reset each iteration; (0.375, 0.5, 0.25): colour, vector, point and matrix defaults written `color(...)`, `vector(...)`, `point(...)`, `matrix(2)` | `arrow` 1 | (0.25, 0.375, 0.25): `-s->x`, `s->x * 2 + 1`, `-s->x * 2` |
+| `struct_constructor` 0 | (0.75, 0.5, 0.3125): pairs in two orders | `arrow` 2 | (0.125, 0.875, 0.5): a variable named like a member |
+| `struct_constructor` 1 | (0.125, 0.25, 0.5): no pair | `struct_compare` 0 | (1, 0, 0.5): equal |
+| `struct_constructor` 2 | (0.125, 0.75, 0.5): a nested value | `struct_compare` 1, 2 | (0, 1, 0.5): a float member, a member-array element different |
+| `struct_constructor` 3 | (u, 0.25, 0.5): a varying value | `struct_compare` 3 | (1, 0, 0.5) x < 8, (0, 1, 0.5) beyond: a varying member different at u > 0.5 |
+| `struct_constructor` 4 | (0.375, 0.25, 0.5): `Pair("x", 0.375)->x`, `Pair()->y` | `struct_compare` 4 | (1, 0, 0.5): all-uniform members, uniform destinations |
+| `struct_assign` 0 | (0.25, 0.75, 0.25): the copy keeps 0.25 | `struct_compare` 5 | (0.5, 0.5, 0.5): `==` plus `!=` is 1 in four states |
+| `struct_assign` 1 | (u, 0, 0.5) | `struct_compare` 6 | (0, 0, 0): a colour, a matrix, a string member different |
+| `struct_assign` 2 | (0.25, 0.25, 0.5) x < 8, (0.75, 0.25, 0.5) beyond: `a = VPair("v", 0.75)` under `if (u > 0.5)` | `struct_scope` 0 | (0.75, 0.125, 0.375): inner hides outer, a struct in a function body |
+| `struct_assign` 3 | (0.75, 0.5, 0): `Pair t = s` | `struct_scope` 1 | (0.625, 0.75, 0.3125): a variable named like the struct, identical repeats |
+| `struct_extern` | (0.75, 0.5, 0.625): the caller sees 0.75 | | |
+
+Tests (label `rsl2;rsl2_structs`, 261 in all): `Rsl2_struct_members_<0..1>`, `Rsl2_struct_defaults_<0..4>`, `Rsl2_struct_constructor_<0..4>`, `Rsl2_struct_assign_<0..3>`, `Rsl2_struct_nested_<0..3>`, `Rsl2_Arrow_<0..2>`,
+`Rsl2_struct_compare_<0..6>`, `Rsl2_struct_scope_<0..1>`, `Rsl2_struct_extern`, each `-<hider>-<format>` (198); `Parity_rsl2-<probe>-<hider>` for `struct_members_1`, `struct_assign_2`, `struct_compare_3`, `struct_nested_1`,
+`struct_constructor_3`, `struct_extern` (18, `add_parity_test`, the existing threshold 20); `Rsl2_IncludeStruct`, `Rsl2_struct_scope_Compile`, `Rsl2_struct_levels`, `Rsl2_Rsl1TokensUnchanged`, `Rsl2_struct_compare_Opcodes` (5, `test_structs.cpp`);
+`Rsl2_Malformed_struct_*` (40, `test_malformed.cpp`, one source each, the text, file and line in its table). Two details of the contract that the tests took as written: the member-function, `struct B : A`, `this` and `::` rows are
+status ERROR with category `language` (diagnostics.md section 2, first rows; not UNSUPPORTED), `private` in a struct is UNSUPPORTED (section 1); a varying value into a uniform member is the existing "Can not assign to uniform variable s->a".
+Member defaults: language.md section 2 defines a constant as a literal, literals joined by operators and parentheses, and type casts with no space name, which admits `color(0.25, 0.375, 0.75)` and `matrix(2)`; `struct_defaults` mode 4 has such defaults (expected (0.375, 0.5, 0.25)), the other probes use scalars (`color c = 0.25`, `matrix m = 1`).
+
+Red state (`-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p6-red-*`; logs `build/044-p6-red-*.txt`, not tracked): the nine probe shaders are RED outputs (`rsl2_red_shaders`, built with `-- -k`): all 18 outputs fail with
+`not supported by this library version yet: a struct definition (planned for spec 044)`. `ctest -L '^rsl2_structs$'`: 261 registered, **2 pass, 259 fail**. The 198 probe tests and the 18 parity tests fail with
+`Failed to find shader "<probe>"`; the compile-time tests fail on the interim refusal (status 2 where the test wants OK or ERROR); the malformed ones fail on the status or on the text. The two that pass today: `Rsl2_Rsl1TokensUnchanged`
+(a guard of what must not change at the RSL 1 level: a variable named `struct` compiles, `a->b` is a syntax error; its mutation comes with the implementation) and `Rsl2_Malformed_struct_refusal_private` (`private` in a struct is already refused by
+Phase 3's detection). With the option OFF nothing of Phase 6 is registered (the `rsl2` label is unchanged).
+
+Checks made before the tests were reported, on RSL 1 text with the tree's own `oshader` and `orender` (no lock; the files are scratch): a variable declared in a bare `{ }` block goes out of scope at the brace (`float k` in a block, `float k` again after it: 0.125 + 0.5 + 0.25 = 0.875 in `.rslo` and `.slo`), so `struct_scope`'s `var_inner()` can be produced; the array half of `struct_extern` written
+without structs (`extern float a[3]` through two calls, a read before the write) renders (0.75, 0.5, 0.625) in both formats, the value the probe expects, so a later red there is the struct work's. The struct rows of the diagnostics contract with no source in Phase 6 belong to Phase 7 (T097: the struct formal and return types, `Rsl2_Malformed_dso_struct`, `Rsl2_Malformed_struct_builtin_arg`).
+`struct_no_member` (`struct E { };`) and `struct_extern_type` (`extern T s;` where the caller's `s` is an `S`) cover the two rows added after the first draft.
+
+Mutations of the plan that this phase's tests are to catch (run at T092 to T095, after the implementation): 9 (skip the default fill of a struct local) `Rsl2_struct_defaults_{0,1,2,3,4}`; 10 (struct `==` compares the first leaf only) `Rsl2_struct_compare_{2,3,6}` (the difference sits in a later leaf: member `a` is the first leaf of `Cmp`, so mode 1 passes under that mutation by design; 2, 3 and 6 do not); 12 (struct `==` uniform when a member is varying) `Rsl2_struct_compare_3` and the `-slo` twin; 13 (a constructor ignores its second pair) `Rsl2_struct_constructor_0`;
+14 (accept a different repeated definition in one scope) `Rsl2_Malformed_struct_scope_different` (and not `Rsl2_struct_scope_*`: that probe only repeats identically, a different repeat being an error by design).
+
+Linux validation host (GCC 13, `-Werror`, `-DOPENRENDER_044_RED_TESTS=ON`, `-j2`): the three new programs (`test_rsl2_structs`, `test_rsl2_malformed`, `rsl2_probe_check`, with `api_compile.h`) build with exit 0 and no warning; the six tests tried there give the macOS result (the two that pass at red pass, the four others fail: `Rsl2_IncludeStruct`, `Rsl2_struct_levels`, `Rsl2_Malformed_struct_ctor_odd`, `Rsl2_Malformed_struct_scope_different`).
+The 40 rows of the malformed table now each name `nullptr` or the second substring (no defaulted member left out). With the option OFF the `rsl2` label is 270 tests, as before the phase, and `rsl2_structs` is empty.
+
+### The maintainer's ruling on the five spec 045 constructs (2026-12-24), and what moved
+
+A member function in a struct, `struct B : A`, `this`, `::` and `private` in a struct are all refused the same way: status `OR_STATUS_UNSUPPORTED`, category `language`, one record, no object, the text
+`not supported by this library version yet: <construct> (planned for spec 045)`. The first sentence of the paragraph above ("status ERROR with category `language`") is superseded. What changed: `contracts/diagnostics.md` (the four rows
+of section 2 moved to section 1, the `private` row removed from section 2, the two new texts "struct defined twice, differently" and "varying into a uniform member" marked "added in Phase 6"); `tests/rsl2/test_malformed.cpp`
+(`kLanguageError` is gone, the four rows `struct_refusal_{method,inherit,this,scope}` are `kRefusal`, as `struct_refusal_private` was); `tasks.md` (T075 names, T078 wording, T095 names `Rsl2_Malformed_struct_scope_different`).
+Red re-shown after the change (`-DOPENRENDER_044_RED_TESTS=ON`): `Rsl2_Malformed_struct_refusal_{method,inherit,this,scope}` fail (the interim refusal names `a struct definition`, not the construct), `Rsl2_Malformed_struct_refusal_private` passes.
+
+### T081 to T089: the implementation, green (macOS, `cpujob 044-p6-*`, `OPENRENDER_044_RED_TESTS=ON`)
+
+- `-L '^rsl2_structs$'` 261 of 261 (249 of 261 before the two fixes below; the 12 reds were `struct_compare` modes 0, 3 and 5 and their parity rows), `-L '^rsl2$'` 531 of 531, `-L '^libshader$'` 48 of 48, `-L '^rslcompile$'` 37 of 38: only `Compiler_Rsl2Refused` is red, the T090 stop. The grammar still reports exactly one conflict (`%expect 1`).
+- The 40 `Rsl2_Malformed_struct_*` tests each give exactly one record with the contract's text and line (the five spec 045 constructs are UNSUPPORTED, category `language`).
+- **T088, detection.** `api/detect.cpp`: `struct NAME {` is "a struct definition" layer 1 and now compiles (`layer1Compiled`); `struct NAME :` is "struct inheritance", `NAME::`/`::` is "scope resolution", `this->` is "\"this\"", a method inside a struct body is "a struct member function" (all spec 045, UNSUPPORTED); a struct formal, a struct return type and an array of structs stay layer-1 interim refusals (T097).
+- **The two 044-owned Phase 3 tests that flip because a struct source compiles** (own new files in `tests/rsl2`, listed here, not an existing test of the tree): `tests/rsl2/test_refusal.cpp` loses the row `struct` ("a struct definition (planned for spec 044)") and gains a check that a struct-only source compiles (status OK, an object, no `language` record) under `auto` and `-std=rsl2`; `tests/rsl2/test_detect.cpp` rows "struct then resizable" and "array of structs" move their `firstUnsupported` index from 0 (the struct) to 1 (the resizable array): the struct definition is no longer the construct the compile is refused for.
+- **T089, the two approved fixture rewrites** (no stop): `tests/rslcompile/fixtures/rsl2/struct.sl` line 4 `struct pair { float a; float b; };` is now `struct pair { float a = 0; float b = 0; };` and `tests/rslcompile/fixtures/rsl2/rsl2_header.h` line 2 `struct included_pair { float a; float b; };` is now `struct included_pair { float a = 0; float b = 0; };`; both keep their line numbers (`Compiler_Detection` is green).
+- **Probe shader edit** (044's own file): `tests/rsl2/shaders/arrow.sl2` declares `n` and `v` of `struct Arr` as `varying vector`: a local vector is varying, and `s->n = a` into a uniform member is the error the language gives (language.md 4).
+- **The matrix compare in the `.slo`.** `struct_compare.sl2` needs `meql` (a matrix member compared with `==`), which was a dead opcode: the interpreter has it, the JIT had no case. Added `op_meql` (`shading/rslOps.{h,cpp}`) and its case in `llvmEmitter.cpp`; `meql` leaves `kDeadOpcodes` (`compiler/opcodes.cpp`), so `LibShader_OpcodeCoverage` now covers it. `mneql` stays dead and is not used: the interpreter's `MNCMPEXPR` is wrong (`!(a != b)` sets 1 when the elements are equal); `!=` of a struct is lowered as the negation of the joined `==` (tasks T086 says so). No image, no other opcode and no shader byte moved.
+- **Name resolution fix found on the way:** the `extern S s;` lookup skips the RSL globals (`s`, `t`, ...) when it looks for the caller's variable, because a struct variable named `s` met the global `s` first.
+
+### T091: the red switch removed (macOS, `OPENRENDER_044_RED_TESTS=OFF`)
+
+`set(RSL2_RED_P6 ON)` is deleted from `tests/rsl2/CMakeLists.txt` (the variable is never set now, as RSL2_RED_P4 after T063). Reconfigured with `-DOPENRENDER_044_RED_TESTS=OFF`, built: `-L '^rsl2_structs$'` 261 of 261, `-L '^rslcompile$'` 38 of 38 (`Compiler_Rsl2Refused` is green with the approved `test_language.cpp` edit: `struct.sl` and `include-struct.sl` now have `nullptr` for the refusal and are checked as compiling). Every probe is identical in `.rslo` and `.slo` on the three hiders (the 36 `Parity_rsl2-<probe>-<hider>` rows and the 108 render rows of the struct probes).
+
+### T092 to T095: the mutations (`build/mut6.sh <n>`: apply, build, run the exact tests under `cpujob`, restore, `cmp` byte-exact, rebuild, run green)
+
+| # | Mutation (structs.cpp unless noted) | Tests run | Red | Restored |
+|---|---|---|---|---|
+| 9 | `structDefaultsOfDeclared` returns nothing: a struct local is not initialised to its defaults | `Rsl2_struct_defaults_*` (30) | 30 of 30 | 30 of 30 green |
+| 10 | `==` compares only the first leaf | `Rsl2_struct_compare_*` (42) | 24 of 42 | 42 of 42 green |
+| 12 | `==` leaves the varying members out of the comparison (the result is uniform when a member is varying) | `Rsl2_struct_compare_*` (42) | 6 of 42: the varying case, mode 3, in every hider and format | 42 of 42 green |
+| 13 | a constructor ignores its second pair | `Rsl2_struct_constructor_*` (30) | 12 of 30 | 30 of 30 green |
+| 14 | a different repeated definition is accepted | `Rsl2_Malformed_struct_scope_different` | red | green; `Rsl2_struct_scope_*` repeat identically and stay green by design |
+| 15 | `rslo.h`: `hiddenCounter` is `static inline` (state shared between compiles) | `Rsl2_Front_NoSharedState` | red: the fresh-context check and the byte identity of two compiles of the struct source | green |
+
+Mutation 15 first used `lastToken`: it was NOT caught (the last token of any finished compile is the end of file, 0), so the test did not look at it. The test now checks `hiddenCounter` (a state a struct compile leaves behind) and the mutation on it is red.
+
+**`Rsl2_Front_NoSharedState` with the abort in the middle of a real member access (T095, coordinator 2026-12-22).** `tests/rsl2/test_front_end.cpp` (a Phase 2 file of 044's own) gains a struct source (`Acc s; s->a = Kd; s = Acc("a", Kd); float r = helper(s->arr[1] + s->a);`) and an observer that throws `CCompileAbort` from `onCall` when the code of the call after the member access is generated. The test asserts that the aborted compile still held the type `Acc` and had made a hidden variable when it ended, that the compile after it gets a fresh context (no `Acc`, `hiddenCounter` 0), and that the bytes of the struct source (`.rslo` and `.slo`) and of the source X are identical before and after one and two aborts.
+
+### T090: the `test_language.cpp` edit (approved by the maintainer, 2026-12-25)
+
+Applied exactly as proposed (`SFixture::refusal` is `nullptr` for `struct.sl` and `include-struct.sl`; `modeRefused()` checks they compile at RSL 2.0 with status OK, an object and no language record). `Compiler_Rsl2Refused` was the only red test of `-L '^rslcompile$'` (37 of 38) and is green with it (38 of 38). New diagnostics text, accepted by the maintainer and added to `contracts/diagnostics.md` section 2 as "added in Phase 6": `the default of struct member "<m>" is not of the type of the member`.
+
+### T096: the Phase 6 gate (macOS, final tree, `OPENRENDER_044_RED_TESTS=OFF`)
+
+| Gate | Result |
+|---|---|
+| `-L '^rsl2_structs$'` | 261 of 261 |
+| `-L '^rsl2$'` | 531 of 531 |
+| `-L '^rslcompile$'` | 38 of 38 |
+| `-L '^libshader$'` | 48 of 48 |
+| `-L '^architecture$'` | 51 of 51 (no allowlist, `domain-map.txt` or `metrics-baseline.txt` line added) |
+| `-L '^shading_parity$'` | 1622 of 1623 on the first run; the one miss was `ShadingParity_JitPL_trace_samples_cone`, a 120 s timeout under `-j4` load (it passes alone in 112 s: a slow test that predates 044); the rerun on the final tree with `--timeout 300` is 1623 of 1623 |
+| The 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) and `Oshader_Transcript` | all pass |
+| Bison | still one conflict (`%expect 1`) |
+
+The `mneql` defect in the interpreter (`MNCMPEXPR` computes `!(a != b)`) was left untouched and `mneql` stays in `kDeadOpcodes`; a struct `!=` is the negation of the joined `==`. The maintainer is being asked about it.
+
+The GCC 13 build on the Linux validation host failed once, on `-Werror=missing-declarations` for the new scanner function `rslclex_scan` (a flex `YY_DECL` function with no previous declaration; Clang does not report it). `rslo.l` now declares it first; macOS rebuilt and rerun green after the change (the declaration changes no byte).
+
+**The Linux validation host (GCC 13.3, `-Werror`, `-j2`, per-spec tree, final tree synced and verified by `sha256sum -c`):** build exit 0 after the `rslclex_scan` declaration; `-L '^rsl2_structs$'` 261 of 261, `-L '^rsl2$'` 531 of 531, `-L '^rslcompile$'` 38 of 38, `-L '^libshader$'` 48 of 48, `-L '^architecture$'` 51 of 51, and the 7 byte tests 7 of 7.

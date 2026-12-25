@@ -32,6 +32,19 @@
  *   names_function        user functions named like the six builtins: (0.5, 0.625, 0.25)
  *   names_variable        variables, a formal and a parameter named like them: (0.75, 0.25, 0.375)
  *
+ * Phase 6 (structs, both formats; each shader carries its own derivation in its header comment; a step of u > 0.5 is x < 8 against x >= 8, and the pixel x = 8
+ * is a blend of the vertices at u = 0.5 and 0.5625, so anything between the two values is right there):
+ *   struct_members_<0..1>      every basic member type written and read back (0.5, 0.75, 0.625); the varying member steps at u > 0.5, the uniform one stays
+ *   struct_defaults_<0..4>     an unwritten local, a nested member, a member array {1, 2, 3}, a struct re-declared in a loop body, colour/vector/point/matrix defaults
+ *   struct_constructor_<0..4>  pairs in two orders, none, a nested value, a varying value, a member of a constructed value
+ *   struct_assign_<0..3>       a copy, a varying member, a whole-struct assignment under a varying condition, a copy by declaration
+ *   struct_nested_<0..3>       a->b->c read, written and passed as `output` (uniform and varying)
+ *   arrow_<0..2>               `.` is the dot product (32 / 64), `->` binds tighter than unary minus and `*`, a variable named like a member
+ *   struct_compare_<0..6>      struct == and != : equal, a member different, a member array different, a varying member different at u > 0.5, a uniform
+ *                              result, != as the negation, one different member of each other leaf kind
+ *   struct_scope_<0..1>        structs in function bodies, hiding, repeats, a variable named like a struct
+ *   struct_extern              a nested function reads and writes the caller's struct and array through `extern`
+ *
  * Exit status: 0 every pixel within the tolerance, 1 a mismatch (the first ones are printed), 2 a usage or render failure.
  */
 
@@ -153,6 +166,149 @@ namespace {
             out = {0.5, 0.625, 0.25};
         else if (probe == "names_variable")
             out = {0.75, 0.25, 0.375};
+        else if (probe.compare(0, 15, "struct_members_") == 0) {
+            if (probe[15] == '0')
+                out = {0.5, 0.75, 0.625};
+            else if (probe[15] == '1') {
+                out = x < 8 ? Rgb{0.5, 0.25, 0.75} : Rgb{0.75, 0.25, 1.0};
+                if (x == 8)
+                    other = {0.5, 0.25, 0.75};
+            }
+            else
+                return false;
+        }
+        else if (probe.compare(0, 16, "struct_defaults_") == 0) {
+            switch (probe[16]) {
+                case '0':
+                    out = {0.25, 0.5, 0.5};
+                    break;
+                case '1':
+                    out = {0.25, 0.375, 0.125};
+                    break;
+                case '2':
+                    out = {0.125, 0.25, 0.375};
+                    break;
+                case '3':
+                    out = {0.75, 0.375, 0.5};
+                    break;
+                case '4':
+                    out = {0.375, 0.5, 0.25};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 19, "struct_constructor_") == 0) {
+            switch (probe[19]) {
+                case '0':
+                    out = {0.75, 0.5, 0.3125};
+                    break;
+                case '1':
+                    out = {0.125, 0.25, 0.5};
+                    break;
+                case '2':
+                    out = {0.125, 0.75, 0.5};
+                    break;
+                case '3':
+                    out = {u, 0.25, 0.5};
+                    break;
+                case '4':
+                    out = {0.375, 0.25, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 14, "struct_assign_") == 0) {
+            switch (probe[14]) {
+                case '0':
+                    out = {0.25, 0.75, 0.25};
+                    break;
+                case '1':
+                    out = {u, 0.0, 0.5};
+                    break;
+                case '2':
+                    out = x < 8 ? Rgb{0.25, 0.25, 0.5} : Rgb{0.75, 0.25, 0.5};
+                    if (x == 8)
+                        other = {0.25, 0.25, 0.5};
+                    break;
+                case '3':
+                    out = {0.75, 0.5, 0.0};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 14, "struct_nested_") == 0) {
+            switch (probe[14]) {
+                case '0':
+                    out = {0.125, 0.25, 0.5};
+                    break;
+                case '1':
+                    out = {0.75, u, 0.25};
+                    break;
+                case '2':
+                    out = {0.625, 0.25, 0.5};
+                    break;
+                case '3':
+                    out = {u, 0.25, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 6, "arrow_") == 0) {
+            switch (probe[6]) {
+                case '0':
+                    out = {0.5, 0.5, 0.5};
+                    break;
+                case '1':
+                    out = {0.25, 0.375, 0.25};
+                    break;
+                case '2':
+                    out = {0.125, 0.875, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 15, "struct_compare_") == 0) {
+            switch (probe[15]) {
+                case '0':
+                    out = {1, 0, 0.5};
+                    break;
+                case '1':
+                case '2':
+                    out = {0, 1, 0.5};
+                    break;
+                case '3': // equal for u <= 0.5, different beyond
+                    out = x < 8 ? Rgb{1, 0, 0.5} : Rgb{0, 1, 0.5};
+                    if (x == 8)
+                        other = {1, 0, 0.5};
+                    break;
+                case '4':
+                    out = {1, 0, 0.5};
+                    break;
+                case '5':
+                    out = {0.5, 0.5, 0.5};
+                    break;
+                case '6':
+                    out = {0, 0, 0};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 13, "struct_scope_") == 0) {
+            if (probe[13] == '0')
+                out = {0.75, 0.125, 0.375};
+            else if (probe[13] == '1')
+                out = {0.625, 0.75, 0.3125};
+            else
+                return false;
+        }
+        else if (probe == "struct_extern")
+            out = {0.75, 0.5, 0.625};
         else
             return false;
         return true;

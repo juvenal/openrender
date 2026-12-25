@@ -93,12 +93,13 @@ namespace {
         // 2. The class first: the same refusal, the same first layer-1 construct
         row("class then struct", "#line 1 \"main.sl2\"\nclass pair()\n{\n}\nstruct P { float x = 0; };\n",
             {{"a class shader", "main.sl2", 1, 0, 45}, {"a struct definition", "main.sl2", 4, 1, 44}}, 1, 0);
-        // 3. Layer-1 constructs only: the scan goes past the first; nothing outranks it, so it is the one refused
+        // 3. Layer-1 constructs only: the scan goes past the first; nothing outranks it. Since Phase 6 a struct definition compiles, so the one refused is
+        //    the next layer-1 construct (it was the struct, index 0, before)
         row("struct then resizable", "#line 1 \"main.sl2\"\nstruct P { float x = 0; };\nsurface s()\n{\n    float a[];\n}\n",
-            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array", "main.sl2", 4, 1, 44}}, 0, 0);
+            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array", "main.sl2", 4, 1, 44}}, 0, 1);
         // 4. `S a[]` for a struct name seen before
         row("array of structs", "#line 1 \"main.sl2\"\nstruct S { float x = 0; };\nsurface s()\n{\n    S a[];\n}\n",
-            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array of structs", "main.sl2", 4, 1, 44}}, 0, 0);
+            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array of structs", "main.sl2", 4, 1, 44}}, 0, 1);
         // 4b. `S a[]` where S is not a struct seen before is not that form (a plain identifier before `[`)
         row("a literal length", "#line 1 \"main.sl2\"\nsurface s()\n{\n    float a[3];\n}\n", {}, -1, -1);
         // 5. A local array whose length is not one numeric literal (RSL 1 allows only a literal; the rest is a hard error there today)
