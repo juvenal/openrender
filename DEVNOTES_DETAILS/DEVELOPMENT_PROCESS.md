@@ -100,10 +100,10 @@ Each minor version has a release line, `release/X.Y`. Cutting a line and publish
 
 1. The maintainer starts the workflow on `master` with the milestone's merge commit, whose version must be `X.Y.0`. A dry run comes first, and is the default.
 2. It runs the full suite on the commit. A dry run stops here and creates nothing.
-3. A real run creates `release/X.Y` at the commit and opens two pull requests. The one into the line empties the pre-release marker, so the line builds `X.Y.0`. The one into `master` raises its version to `X.(Y+1).0`. The run starts each one's gate itself. This second pull request predates the `dev.S.F` marker: under its rules a milestone spec's own completion pull request moves `master`, so the workflow is due to stop opening it.
-4. The maintainer merges both. A run that stopped after creating the line is finished by running it again with the same commit, before the line's pull request is merged.
+3. A real run creates `release/X.Y` at the commit and opens one pull request, into the line, that empties the pre-release marker, so the line builds `X.Y.0`. The run starts its gate itself. It opens nothing into `master`: the milestone spec's own completion pull request already moved `master` to `X.Y.0-dev.0.0` ([#465](https://github.com/juvenal/openrender/pull/465)).
+4. The maintainer merges it. A run that stopped after creating the line is finished by running it again with the same commit, before the line's pull request is merged.
 
-**The lines of 1.0 to 1.4** were merged before the workflow existed. They were prepared by hand from their milestones' merge commits. The first pull request into such a line makes it releasable: it sets the version to `X.Y.0` with an empty pre-release marker, brings the packaging and the CI workflows the line needs, and gives the line its own lists of skipped and nightly-only tests. 1.0.0 and 1.4.0 are published; 1.1, 1.2 and 1.3 are published once their tags exist. Because the 1.4 line was made by hand, no cut moves `master` past 1.4: spec 047's completion pull request raises it to 1.5.0.
+**The lines of 1.0 to 1.4** were merged before the workflow existed. They were prepared by hand from their milestones' merge commits. The first pull request into such a line makes it releasable: it sets the version to `X.Y.0` with an empty pre-release marker, brings the packaging and the CI workflows the line needs, and gives the line its own lists of skipped and nightly-only tests. 1.0.0 and 1.4.0 are published; 1.1, 1.2 and 1.3 are published once their tags exist. No cut moves `master`: spec 047's completion pull request raises it to 1.5.0.
 
 **Patch versions.** A fix merged into `master` is checked on the tip of the newest release line only. If the bug is there, the fix is ported to that line by a pull request that also raises the line's patch version; older lines get nothing. On `release/1.4` this is a rehearsal: the fixes are ported (1.4.1 to 1.4.15), but its patch versions are not published.
 
@@ -155,7 +155,7 @@ Before anything is published, the packages are tried on a machine other than the
 | Release workflows: cutting a line, publishing a version | | Done ([#432](https://github.com/juvenal/openrender/pull/432)) |
 | `master` no longer has to be up to date to merge | | Done ([#441](https://github.com/juvenal/openrender/pull/441)) |
 | First versions published | | Done (1.0.0 and 1.4.0, 24 December 2026) |
-| Patch versions from the newest release line, rehearsed on 1.4 | | In progress ([#456](https://github.com/juvenal/openrender/pull/456)) |
+| Patch versions from the newest release line, rehearsed on 1.4 | | Ported, 1.4.1 to 1.4.15 ([#456](https://github.com/juvenal/openrender/pull/456)) |
 
 ## Still to decide
 
