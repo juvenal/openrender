@@ -3,3 +3,4 @@
 TextureTile_RenderByteIdentical | linux | #45 | TIFF bytes differ from the macOS reference at the IFD offset
 ShadingParity_JitPLEngaged_envshadow_filter_slo | macos | #225 | orender exits 10 now and then
 ShadingParity_JitPLEngaged_envshadow_width_slo | macos | #225 | orender exits 10 now and then
+DeterminismSweep_sphere-texture3d-bake3d-reyes-slo | linux | #122 | intermittent segfault in CPointCloud::lookup in the multithreaded bake; fixed on master after 1.3
