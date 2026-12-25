@@ -1,5 +1,6 @@
 %{
 #include "common/ribString.h"
+#include "common/cancel.h"
 
 // Saves information about a rib file
 typedef struct TRibFile {
@@ -36,12 +37,19 @@ static void ribInputFailed(gzFile file) {
 
 // Overwrite the YYinput so that it uses libz
 #undef YY_INPUT
+// A read that blocks on a pipe or a terminal is ended by a cancel request (spec 067, R15): the scope makes SIGINT and SIGTERM interrupt it,
+// and a failed read with the request set is the end of the input, not an error.
 #define YY_INPUT(buf, retval, maxlen)	{																\
 											/* flex's count (retval) is unsigned: test the signed result */	\
-											int	ribRead	=	gzread((gzFile)ribin,buf,maxlen);				\
+											int	ribRead	=	0;												\
+											{	CInterruptibleRead	interruptible;							\
+												if (!cancelRequested())										\
+													ribRead	=	gzread((gzFile)ribin,buf,maxlen);			\
+											}																\
 											if (ribRead < 0) {												\
-												ribInputFailed((gzFile)ribin);								\
 												ribRead	=	0;												\
+												if (!cancelRequested())										\
+													ribInputFailed((gzFile)ribin);							\
 											}																\
 											retval	=	ribRead;											\
 										}

@@ -17,6 +17,7 @@
 #include "cancelSignals.h"
 
 #include <atomic>
+#include <initializer_list>
 #include <signal.h>
 
 #ifdef _WINDOWS
@@ -40,16 +41,24 @@ static void cancelHandler(int sig) {
     _exit(128 + sig);
 }
 
+// A signal that is "ignored" when the handlers would be installed stays ignored (spec 067, M2): whoever started the program that way
+// (`nohup`, a shell's background job, `trap ''`) asked for it, and a render that a terminal's Ctrl-C must not end keeps rendering.
 void installCancelHandlers() {
 #ifdef _WINDOWS
-    signal(SIGINT, cancelHandler);
-    signal(SIGTERM, cancelHandler);
+    if (signal(SIGINT, cancelHandler) == SIG_IGN)
+        signal(SIGINT, SIG_IGN);
+    if (signal(SIGTERM, cancelHandler) == SIG_IGN)
+        signal(SIGTERM, SIG_IGN);
 #else
-    struct sigaction action;
-    sigemptyset(&action.sa_mask);
-    action.sa_handler = cancelHandler;
-    action.sa_flags = SA_RESTART;
-    sigaction(SIGINT, &action, nullptr);
-    sigaction(SIGTERM, &action, nullptr);
+    for (const int sig : {SIGINT, SIGTERM}) {
+        struct sigaction current;
+        if (sigaction(sig, nullptr, &current) == 0 && (current.sa_flags & SA_SIGINFO) == 0 && current.sa_handler == SIG_IGN)
+            continue;
+        struct sigaction action;
+        sigemptyset(&action.sa_mask);
+        action.sa_handler = cancelHandler;
+        action.sa_flags = SA_RESTART;
+        sigaction(sig, &action, nullptr);
+    }
 #endif
 }

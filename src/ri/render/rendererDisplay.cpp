@@ -30,6 +30,7 @@
 
 #include <vector>
 
+#include "common/cancel.h"
 #include "channelRegistry.h"
 #include "displayChannel.h"
 #include "common/diagnostics.h"
@@ -258,7 +259,8 @@ void CRenderer::endDisplays() {
     }
 
     for (i = 0; i < numDisplays; i++) {
-        if (madeFile[(size_t)i] && strcmp(datas[i].display->outDevice, RI_SHADOW) == 0) {
+        // A cancelled frame bakes no shadow map (spec 067, M1): the file holds part of the depths
+        if (madeFile[(size_t)i] && !discardFrameData() && strcmp(datas[i].display->outDevice, RI_SHADOW) == 0) {
             CRenderer::context->RiMakeShadowV(datas[i].displayName, datas[i].displayName, 0, NULL, NULL);
         }
         if (datas[i].displayName != NULL)
@@ -290,6 +292,11 @@ void CRenderer::endDisplays() {
         fseek(deepShadowFile, deepShadowIndexStart, SEEK_SET);
         fwrite(deepShadowIndex, sizeof(int), xBuckets * yBuckets * 2, deepShadowFile); // Override the deep shadow map index
         fclose(deepShadowFile);
+
+        // A cancelled frame leaves no deep shadow map (spec 067, M1): the file is closed (its index is defined) and deleted, as no
+        // reader can tell that the tiles that were not reached are missing
+        if (discardFrameData() && deepShadowFileName != NULL)
+            remove(deepShadowFileName);
     }
 
     if (deepShadowIndex != NULL) {

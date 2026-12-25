@@ -16,7 +16,7 @@
  *   The atomics are lock-free, so requestCancel is async-signal-safe and the answers are one load each.
  *
  *   The data files of a cancelled frame (setDiscardFrameData / discardFrameData) and the scope of an interruptible read
- *   (CInterruptibleRead) are declared here for phase 6 of the spec: nothing sets or reads the flag and nothing defines the scope yet.
+ *   (CInterruptibleRead, a read of the scene input that a signal ends) belong to phase 6 of the spec.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -47,7 +47,7 @@ void setDiscardFrameData(bool discard);
 bool discardFrameData();
 
 // While one is alive, a blocking read of the process's input is ended by the signals of the cancel handlers (the handlers lose
-// SA_RESTART); it does nothing when the handlers are not installed. Declared for phase 6; defined there.
+// SA_RESTART); it does nothing when the handlers are not installed or the checks are not armed.
 class CInterruptibleRead {
     public:
         CInterruptibleRead();

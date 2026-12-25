@@ -404,3 +404,78 @@ The cancelled frame of `CancelFrame_<hider>` is 256 x 192 with 16 x 16 buckets a
 ### The end of phase 5
 
 `OPENRENDER_067_RED_TESTS` is OFF in the cache; no throwaway patch is applied; everything is staged and nothing is committed. A job of mine was started once with a plain `&` (the mutation script of the test-writing step, `selftest.sh`); each build and test step inside it went through `cpujob`.
+
+## Phase 6: cancellation at the edges (the tests, before the code)
+
+### T094 (R20, T-d): what a `-P:2` child does when the parent goes, and what it leaves behind
+
+Throwaway measurement (not staged), inside cpujob, on the phase 5 tree: a raytrace frame of 256 x 192 with 16 x 16 buckets and a display that takes 40 ms a tile, `orender -t:1 -P:2` (the two children are `orender -q -c <port> <rib>`, in the parent's process group), `TMPDIR` in a directory of its own.
+
+| What is done | What follows |
+|---|---|
+| `SIGKILL` to the parent | both children end by themselves within 4 s, each printing `Connection broken` (end of file on the socket); the temporary directory is empty |
+| `SIGKILL` to one child | the parent ends with 255 and `Connection broken`; no child is left; the temporary directory is empty |
+| `SIGINT` to the whole group (a terminal's Ctrl-C) | the parent ends with **255** and `Connection broken`, not 130: the children die of the same signal under it; no process is left; the temporary directory is empty |
+| `SIGINT` to the parent alone | 130; the display finished; no child left 4 s later; no `Connection broken` |
+
+Result: a local `-P:N` child finds the scene and its files where the parent finds them, so it downloads nothing and **leaves nothing in the temporary directory**; the parent therefore removes no file after a cancel. A parent that is gone ends its children by end of file (R18's reading is right); the case to fix is the group's signal (the red `CancelSubprocesses` rows).
+
+### T095 to T099: the tests (new file, no existing test edited)
+
+`tests/machine_interface/test_cancel_edges.cpp` (a new program; `test_cancel.cpp` is not touched), registered through `mi_edge_test` inside `if(OPENRENDER_067_RED_TESTS)` (the tests leave the guard at T105; so does `MachineInterface_CancelFrame_photon_Gpm`, which T099 says moves out now: outside the guard it would turn CI red before T104).
+
+| Test | What it checks | Mutation planned (T105) |
+|---|---|---|
+| `MachineInterface_CancelStdin` | the scene comes from a pipe the driver keeps open, plain, gzip and (maintainer's addition) by a `|3` stream (a shell moves the pipe to descriptor 3 and gives the program no standard input); the frame ends; the program waits for the next statement; `SIGINT` gives 130 at once (nothing more is written, the pipe stays open) | keep `SA_RESTART` in the read scope |
+| `MachineInterface_CancelSubprocesses` | `-P:2` raytrace; `SIGINT` and `SIGTERM`, each to the parent alone and to the whole group of the driver: 130 or 143, the display finished, three processes in the group while it runs and none after, no `Connection broken` | do not ignore the signal in the `-c` child |
+| `MachineInterface_IgnoredSignals` | `sh -c "trap '' INT TERM; exec orender ..."` (an ignored disposition survives `exec`), both signals sent while a frame is in progress: status 0, all 192 tiles, the next frame written | install the handlers always |
+| `MachineInterface_CancelDataFiles` | photon map, irradiance cache and point cloud, deep shadow map, baked shadow map: a control run first (the files exist, the shadow map is tiled), then a cancelled second frame: no file of the second frame (the shadow map not baked and no attempt to read the cut image; the deep shadow file deleted), the first frame's files kept, an older file of the cancelled frame's name byte-identical | drop one check |
+| `MachineInterface_CancelFrame_<hider>_Data` (reyes, zbuffer, raytrace, photon) | -t:1 and -t:4, `SIGINT` and `SIGTERM`: no irradiance cache, no point cloud, no baked shadow map (a shadow-map frame of its own), no `.gpm`; the image of the cancelled frame is kept; for photon the file of the finished frame before it is kept | skip the check in one destructor |
+
+Two facts found while writing them: a frame whose **first display is not the shadow display** makes no shadow map (the shadow display after a `file` display writes only the display's own file), so the shadow-map case is a frame of its own with the `shadow` display first and the test display after it; and a stale `started*` marker of an earlier run in the same directory would send the signal at once, so a run removes the markers first.
+
+### T100: red evidence (macOS, `OPENRENDER_067_RED_TESTS=ON`, the phase 5 code)
+
+All eight fail, for the reasons the phase's code must remove:
+
+| Test | Result on the phase 5 tree |
+|---|---|
+| `CancelStdin` | all three runs (plain, gzip, `|3`) time out at 25 s and the child is killed: the read restarts after the signal (12 of 25 checks fail) |
+| `CancelSubprocesses` | the two group rows end 255 with `Connection broken` (the parent-alone rows pass: they are the control) |
+| `IgnoredSignals` | status 130 after the first signal; the handlers replace the inherited "ignored" |
+| `CancelDataFiles` | `two.gpm`, `two.icache`, the point cloud and `two.tsm` of the cancelled frame exist or were rewritten; the cut shadow map is baked (`Failed to read the source image "./two.shd"`); the control rows (every file written by a finished frame, the shadow map tiled) pass |
+| `CancelFrame_reyes_Data`, `_zbuffer_`, `_raytrace_` | the icache and the point cloud exist, the shadow map is baked (the stderr line above), 8 of 72 checks fail in each |
+| `CancelFrame_photon_Data` | `two.gpm` exists after a cancelled pass, 4 of 36 |
+
+`MachineInterface_CancelFrame_photon_Gpm` (phase 5, same guard) is red for the same reason.
+
+### T095 addition: the `|3` row
+
+Maintainer's addition: `CancelStdin` has a third run, the scene on a `|3` stream (`sh -c 'exec orender ... "|3" 3<&0 </dev/null'`: the pipe is descriptor 3 and the program has no standard input), cancelled while waiting for the next statement. Red on the phase 5 tree with the other two: 12 of 25 checks fail, each run times out at 25 s.
+
+## Phase 6: the code (T101 to T104), green
+
+- **T101** `CInterruptibleRead` (`src/common/cancel.cpp`): when the checks are armed it takes `SA_RESTART` off the SIGINT and SIGTERM actions for the length of the scope and puts the saved actions back; it does nothing for an action that is default, ignored or not restartable. `YY_INPUT` (`rib.l`) runs `gzread` inside the scope, reads nothing when a request is already set, and takes a failed read with a request set as the end of the input (no `ribInputFailed`). The same function reads standard input (`-`), a `|fd` stream and a file, so one place covers all three. zlib's `gz_load` ends a blocked read with an error on EINTR, which `gzread` returns as -1. The scope has one narrow window (a signal between the flag test and the `read` call finds nothing to interrupt): the second signal ends the process (D3).
+- **T102** `-P:N`: a `-c` client ignores SIGINT and SIGTERM (before `rndrc`); the parent keeps the process ids of the children (`localServerPids`); `serverThread` treats a request as "no bucket left", so the `NET_FINISH_FRAME` exchange ends the frame; after `RiEnd`, a cancelled render sends SIGKILL to the children and waits (`ECHILD` counts as done). The children get no `--events`: their argument list is built by hand and still is. `-r` and `-k` are unchanged (M3). `-s`: the same `serverThread` path.
+- **T103** `installCancelHandlers`: an action that is "ignored" stays ignored.
+- **T104** M1: `CRenderer::frameCutByCancel`, decided in the dispatchers (`dispatchReyes`: a request with fewer buckets handed out than `xBuckets * yBuckets`; `dispatchPhoton`: photons left; `serverThread`: the same count) and in `renderFrame` (a request before the frame starts), read once when the render threads are joined (`setDiscardFrameData`), cleared by `beginFrame`. The photon hider's destructor, `~CIrradianceCache`, `~CPointCloud` skip the write; `endDisplays` bakes no shadow map and deletes the deep shadow file after its index is written. A request that comes after the last bucket was handed out is not a cut: the frame's files are written.
+
+Green on macOS (`OPENRENDER_067_RED_TESTS` OFF): `-L '^machine_interface$'` 33 of 34; `-L architecture` 51 of 51; `Common_StateOwnership` 1 of 1; `-L gi_split` 11 of 11, `-L texture_tile` 22 of 22, `-L '^version$'` 1 of 1. Linux (GCC 13, `-Werror`, no warning): `-L '^machine_interface$'` 33 of 34. The one failure on both is `DeepShadow_IndexInitialised` (see the report: M1 deletes the file that test reads). One run of `CancelFrame_photon_Gpm` at -j2 on macOS failed its "first frame's file is unchanged" check and passed six times in a row afterwards; the test snapshots `f1.tif` when the file first exists, which a loaded machine can catch while the display is still writing it.
+
+### T105: the mutations (macOS, each built, run, restored byte-exact with `cmp`, then the tree rebuilt)
+
+| Mutation | Test | Result |
+|---|---|---|
+| T095: keep `SA_RESTART` in `CInterruptibleRead` (the line `sa_flags &= ~SA_RESTART` removed) | `CancelStdin` | fails (75 s: all three runs time out) |
+| T096: a `-c` child does not ignore SIGINT and SIGTERM | `CancelSubprocesses` | fails (the group rows end 255 with `Connection broken`) |
+| T098: the handlers are installed over an "ignored" action | `IgnoredSignals` | fails (130 after the first signal) |
+| T097/T099: the photon hider's destructor writes the map whatever the discard flag says | `CancelDataFiles`, `CancelFrame_photon_Data`, `CancelFrame_photon_Gpm` | all three fail |
+
+### Edits of two approved tests (maintainer, 2026-12-25)
+
+- **`DeepShadow_IndexInitialised`** (`test_cancel.cpp`, `runDeepShadow`) now checks that the cancelled frame leaves no `map.tsm`. Why the index bytes are no longer observable: T104 (M1) deletes the deep shadow file of a cancelled frame after `endDisplays()` has written the index and closed it, and the map of a frame that was not cut is complete, so no run leaves a partly written index to read. The initialisation of the index (FR-001 exception 4) stays in the code and is the reason the file that is deleted is well formed when it is closed; the check that its unreached tiles read zero is gone with the file. The helpers for it (the tiles-across and tiles-down reads, the tile loop) were removed from the test; the end-to-end check of the cancelled-frame status stays.
+- **`CancelFrame_photon_Gpm`** (the photon case of `runFrame`) took its snapshot of `f1.tif` as soon as the file existed, which a loaded machine can catch while the display is still writing it (one failure in a run at -j2). The first frame of the photon case now carries a test display of its own (markers `started1`, `finished1`, behaviour `ok`, listed after the file display), and the snapshot is taken after `finished1` exists. The check itself ("the first frame's file is unchanged") is as it was. `--repeat until-fail:20 -j2` of the four tests that run a cancelled frame under load (`CancelFrame_photon_Gpm`, `CancelFrame_{reyes,zbuffer,raytrace}_Data`): 80 of 80 passes.
+
+### The end of phase 6 (after the two test edits and the mutations)
+
+macOS: `-L '^machine_interface$'` **34 of 34**, `-L architecture` **51 of 51** (earlier in the phase: `Common_StateOwnership` 1 of 1, `-L gi_split` 11 of 11, `-L texture_tile` 22 of 22, `-L '^version$'` 1 of 1). The Linux validation host (GCC 13, `-Werror`, full build with no warning): `-L '^machine_interface$'` **34 of 34**. `OPENRENDER_067_RED_TESTS` is OFF; the tests of this phase are registered outright. No allowlist, residual-list, metrics-baseline or domain-map line changed.

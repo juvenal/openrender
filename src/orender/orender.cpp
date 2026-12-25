@@ -24,6 +24,7 @@
 //  Description			:	rib parser
 //
 ////////////////////////////////////////////////////////////////////////
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -46,6 +47,7 @@
 #include <netinet/tcp.h>
 #include <signal.h>
 #include <sys/select.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -68,6 +70,10 @@ static int noRestart;
 static SOCKET listenSock;
 static int numLocalServers;
 static SOCKET localServerSockets[MAX_LOCALSERVERS];
+#ifndef _WINDOWS
+static pid_t localServerPids[MAX_LOCALSERVERS]; // the -P:N children, kept to end them after a cancelled render (spec 067, R18)
+static int numLocalPids;
+#endif
 
 // Stats signal handling
 extern "C" {
@@ -424,6 +430,8 @@ int runLocalServers(int numChildren, char *ribFile, char *managerString) {
                 orenderExit(kExit_success);
 #endif
             }
+            if (numLocalPids < MAX_LOCALSERVERS)
+                localServerPids[numLocalPids++] = (pid_t)pid;
 #endif
         }
     }
@@ -483,6 +491,26 @@ int runLocalServers(int numChildren, char *ribFile, char *managerString) {
     (void)closesocket(sock);
 
     return TRUE;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	endLocalServers
+// Description			:	End the -P:N children of a render that was cancelled (spec 067, R18)
+// Return Value			:	-
+// Comments				:	A child reads the whole RIB itself, so after the cancelled frame it would go on to the next one. It ignores the
+//							signals of the terminal (rndrc's caller), so the parent is the one that ends it: SIGKILL, then wait. The framebuffer
+//							display sets SIGCHLD to ignored, in which case waitpid answers ECHILD, and that counts as done.
+static void endLocalServers() {
+#ifndef _WINDOWS
+    for (int i = 0; i < numLocalPids; i++)
+        kill(localServerPids[i], SIGKILL);
+    for (int i = 0; i < numLocalPids; i++) {
+        int status;
+        while (waitpid(localServerPids[i], &status, 0) < 0 && errno == EINTR) {
+        }
+    }
+    numLocalPids = 0;
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -942,6 +970,12 @@ int main(int argc, char *argv[]) {
 
     // Launch as spawned local server if needed
     if (clientport != 0) {
+        // A -P:N child (and any -c client): a signal of the terminal reaches the whole process group, and a child that died first would turn
+        // the parent's "cancelled" into "Connection broken". The parent ends it (endLocalServers); with no parent, the end of the connection does
+#ifndef _WINDOWS
+        signal(SIGINT, SIG_IGN);
+        signal(SIGTERM, SIG_IGN);
+#endif
         rndrc(source, clientport);
         free(source);
         orenderExit(kExit_success);
@@ -1020,6 +1054,11 @@ int main(int argc, char *argv[]) {
 
     RiEnd();
     free(source);
+
+    // A cancelled render ends its -P:N children (they would otherwise go on to read the next frame)
+    if (signalAtEnd != 0 || cancelRequested()) {
+        endLocalServers();
+    }
 
     // 128 + the signal when a first signal came before the end of the scene input, else 255 for an error or a severe error, else 0
     return finalExitStatus(signalAtEnd, RiLastError);

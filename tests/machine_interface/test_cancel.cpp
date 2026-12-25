@@ -15,7 +15,7 @@
 //                         signal starts no frame (130), a second one ends the process at once
 //   aftererror      T078  MachineInterface_CancelAfterError: an error, then a signal: 130, and the error was reported
 //   images          T079  MachineInterface_CancelImages: PNG, TIFF, RGBE and OpenEXR cancelled before the first row and after some rows
-//   deepshadow      T080  DeepShadow_IndexInitialised: no undefined byte in the index of a cancelled deep shadow map
+//   deepshadow      T080  DeepShadow_IndexInitialised: a cancelled deep shadow frame leaves no map (its index was checked until phase 6 deleted the file)
 //
 // How "a frame is in progress" is known without a sleep: the fixture display (fixtures/display_fixture.c) creates the file named by its
 // `started` parameter when it has received its Nth tile, and the driver's tick callback looks for that file. The photon hider has no
@@ -264,7 +264,13 @@ namespace {
         const bool photon = hider == "photon";
 
         std::string scene = "version 3.03\n";
-        scene += frame(1, "", tif("f1.tif"), 64, 48);
+        // The photon case snapshots the first frame's image once the display has finished it: a test display of its own, with markers of its own
+        // (the second frame has none), is the first frame's "finished" (a file that merely exists may still be written)
+        const std::string firstFrameDisplays =
+            photon ? tif("f1.tif") + "  Display \"+fixture1.out\" \"display_fixture\" \"rgba\" \"string behaviour\" [\"ok\"] \"string started\" [\"started1\"] \"string finished\" "
+                                     "[\"finished1\"] \"string release\" [\"release1\"] \"int tiles\" [1] \"int delay\" [0]\n"
+                   : tif("f1.tif");
+        scene += frame(1, "", firstFrameDisplays, 64, 48);
         if (photon)
             // a global map, so that a cancelled pass has a file it must not leave
             scene += frame(2, "\"photon\" \"int emit\" [50000000]", "", 64, 48, "", "    Attribute \"photon\" \"string globalmap\" [\"cancelled.gpm\"]\n");
@@ -281,7 +287,7 @@ namespace {
         driver.onTick([&](mi::CDriver &d) {
             if (sent)
                 return;
-            const bool ready = photon ? (std::chrono::duration<double>(Clock::now() - begin).count() >= kPhotonDelay && fileExists(dir / "f1.tif"))
+            const bool ready = photon ? (std::chrono::duration<double>(Clock::now() - begin).count() >= kPhotonDelay && fileExists(dir / "finished1"))
                                       : fileExists(dir / "started");
             if (!ready)
                 return;
@@ -682,7 +688,7 @@ namespace {
         const std::string label = "deep shadow -t:" + std::to_string(threads);
         const fs::path dir = fs::path(env.work) / ("deepshadow_t" + std::to_string(threads));
         clearDirectory(dir);
-        const int width = 128, height = 128, tile = 16;
+        const int width = 128, height = 128;
         std::ostringstream scene;
         scene << "version 3.03\nFrameBegin 1\n  Hider \"reyes\"\n  Option \"limits\" \"bucketsize\" [16 16]\n  Display \"map.tsm\" \"tsm\" \"z\"\n"
               << fixtureDisplay("slow", 1) << "  Format " << width << " " << height << " 1\n  PixelSamples 1 1\n  Projection \"orthographic\"\n"
@@ -700,38 +706,10 @@ namespace {
         const mi::SDriverResult r = driver.run();
         expectCancelled(r, SIGINT, label);
         check(sent, label + ": the frame was in progress");
-        const std::string map = readFile(dir / "map.tsm");
-        check(!map.empty(), label + ": the map exists and is not empty");
-        // The map starts with the file resource's own prefix (a magic number, the file's type name "TransparencyShadow" and its length: what
-        // ropen writes), then the deep shadow header (six ints and two 4 x 4 float matrices), then the index: for each tile an offset, and
-        // (after all the offsets) a length. The prefix is found by the type name, which ends it
-        const std::string typeName = "TransparencyShadow";
-        const size_t nameAt = map.find(typeName);
-        check(nameAt != std::string::npos, label + ": the map carries its file type name");
-        if (nameAt == std::string::npos)
-            return;
-        const size_t prefix = nameAt + typeName.size() + 1;
-        const size_t headerSize = prefix + 6 * 4 + 2 * 16 * 4;
-        const int tiles = (width / tile) * (height / tile);
-        checkEq((int)le32(map, prefix + 8), width / tile, label + ": the map's tiles across");
-        checkEq((int)le32(map, prefix + 12), height / tile, label + ": the map's tiles down");
-        const size_t indexEnd = headerSize + (size_t)tiles * 2 * 4;
-        check(map.size() >= indexEnd, label + ": the map holds its whole index");
-        int reached = 0, unreached = 0, bad = 0;
-        for (int i = 0; i < tiles && map.size() >= indexEnd; i++) {
-            const uint32_t offset = le32(map, headerSize + (size_t)i * 4);
-            const uint32_t length = le32(map, headerSize + (size_t)(tiles + i) * 4);
-            if (offset == 0 && length == 0)
-                unreached++;
-            else if (offset >= indexEnd && length > 0 && (size_t)offset + length <= map.size())
-                reached++;
-            else
-                bad++;
-        }
-        std::cout << label << ": " << reached << " tiles reached, " << unreached << " not, " << bad << " with undefined index bytes\n";
-        checkEq(bad, 0, label + ": index entries that are neither zero nor a place in the file");
-        check(reached > 0, label + ": a tile was reached");
-        check(unreached > 0, label + ": a tile was not reached (the frame was cut)");
+        // Phase 6 (M1, T104): a cancelled frame leaves no deep shadow map. The index is still written before the file is closed (the fix of
+        // FR-001 exception 4: the unreached tiles read zero), and the file is then deleted, so no reader and no test can see the index bytes:
+        // the test that used to read them now checks that nothing is left (validation.md, Phase 6)
+        check(!fileExists(dir / "map.tsm"), label + ": the cancelled frame leaves no deep shadow map");
     }
 
     void sceneDeepShadow(const SEnv &env) {

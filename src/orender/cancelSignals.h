@@ -10,7 +10,8 @@
  *   installs.
  *
  *   installCancelHandlers() is called for a render only, after the options are read and before start-up begins; a run that renders
- *   nothing (--capabilities, -h, -v, -k) and every other program keep the default behaviour of a signal.
+ *   nothing (--capabilities, -h, -v, -k) and every other program keep the default behaviour of a signal. A signal that is ignored when
+ *   the function runs stays ignored (M2).
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>

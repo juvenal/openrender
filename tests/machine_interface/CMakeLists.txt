@@ -347,11 +347,9 @@ endfunction()
 foreach(hider IN ITEMS reyes zbuffer raytrace photon)
     mi_cancel_test(MachineInterface_CancelFrame_${hider} frame ${hider})
 endforeach()
-# The photon pass with the check that a cancelled pass leaves no .gpm file. The rule that a cancelled frame writes no data file (M1) is built
-# in phase 6 (T104), so the test is registered there (T099), where it moves out of this guard; it is red until then.
-if(OPENRENDER_067_RED_TESTS)
-    mi_cancel_test(MachineInterface_CancelFrame_photon_Gpm frame photon-gpm)
-endif()
+# The photon pass with the check that a cancelled pass leaves no .gpm file (the rule that a cancelled frame writes no data file, M1, is built in
+# phase 6, T104: the test was red, behind OPENRENDER_067_RED_TESTS, until then)
+mi_cancel_test(MachineInterface_CancelFrame_photon_Gpm frame photon-gpm)
 mi_cancel_test(MachineInterface_CancelParse parse)             # T074
 mi_cancel_test(MachineInterface_CancelTwice twice)             # T075
 mi_cancel_test(MachineInterface_CancelAfterLast afterlast)     # T076, end to end
@@ -367,3 +365,30 @@ target_include_directories(test_cancel_rule PRIVATE ${CMAKE_SOURCE_DIR}/src ${CM
 target_link_libraries(test_cancel_rule PRIVATE orender_core openrendercommon openrender_common_flags)
 add_test(NAME MachineInterface_CancelAfterLast_Rule COMMAND test_cancel_rule WORKING_DIRECTORY ${MI_WORK_ROOT}/MachineInterface_CancelAfterLast)
 set_tests_properties(MachineInterface_CancelAfterLast_Rule PROPERTIES TIMEOUT 60 LABELS "machine_interface")
+
+# --- the tests of phase 6: cancellation at the edges (FR-020 for pipes and subprocesses; M1, M2, M3; SC-010 data files) -----------------
+# They were red until the code of phase 6 existed (CInterruptibleRead, the -c children and the parent's end of them, the inherited "ignored" rule,
+# the discard of a cancelled frame's data files: T101 to T104) and were registered inside OPENRENDER_067_RED_TESTS until then.
+# The same display module and display path as test_cancel, and the shader path with the probes (the occlusion and bake3d probe shaders)
+add_executable(test_cancel_edges test_cancel_edges.cpp)
+target_compile_features(test_cancel_edges PRIVATE cxx_std_20)
+target_include_directories(test_cancel_edges PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_cancel_edges PRIVATE mi_driver openrender_common_flags)
+add_dependencies(test_cancel_edges orender mi_display_fixture file rgbe openrender_probe_shaders)
+
+function(mi_edge_test name scenario)
+    set(work ${MI_WORK_ROOT}/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name}
+        COMMAND test_cancel_edges ${scenario} $<TARGET_FILE:orender> ${work} ${OPENRENDER_TEST_SHADERPATH} ${CMAKE_SOURCE_DIR} ${MI_CANCEL_DISPLAYS} ${ARGN}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 300 LABELS "machine_interface")
+endfunction()
+
+mi_edge_test(MachineInterface_CancelStdin stdin)                  # T095
+mi_edge_test(MachineInterface_CancelSubprocesses subprocesses)    # T096
+mi_edge_test(MachineInterface_CancelDataFiles datakinds)          # T097
+mi_edge_test(MachineInterface_IgnoredSignals ignored)             # T098
+foreach(hider IN ITEMS reyes zbuffer raytrace photon)             # T099
+    mi_edge_test(MachineInterface_CancelFrame_${hider}_Data datahider ${hider})
+endforeach()
