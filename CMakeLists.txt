@@ -179,7 +179,7 @@ set(OPENRENDER_VERSION ${PROJECT_VERSION})
 # resolved on every configure and never stored by this file, so a stale cache cannot hold an old marker; the build never asks git.
 # Only the string forms carry the marker; the numeric ones (rendererinfo, file headers, network protocol, SOVERSION) and
 # openRenderConfigVersion.cmake (a CMake package version holds no pre-release) stay MAJOR.MINOR.PATCH.
-set(OPENRENDER_VERSION_PRERELEASE_DEFAULT "dev.0.19")
+set(OPENRENDER_VERSION_PRERELEASE_DEFAULT "dev.1.0")
 if(DEFINED CACHE{OPENRENDER_VERSION_PRERELEASE})
     # given with -D: the cache value is the one read below
 elseif(DEFINED ENV{OPENRENDER_VERSION_PRERELEASE})

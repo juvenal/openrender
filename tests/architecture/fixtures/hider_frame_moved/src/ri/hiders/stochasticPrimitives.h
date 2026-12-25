@@ -1,6 +1,6 @@
 // Fixture of HiderFrame_MovedNames_Fixture: a trimmed copy of the generated header (the real one is 350 KB), with the
 // restored read of the depth filter that spec 063's phase 6 removed from it.
-//Internally generated header file.
+// Internally generated header file.
 // Do not mess with it
 
 #ifdef DEFINE_STOCHASTIC_SWITCH

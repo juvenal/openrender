@@ -1,9 +1,10 @@
-oracle check of the finished tree (build) against the Linux base recorded at ad02c752, --check base, case by case
-(Linux, GCC 13; `orender` of the finished tree against `base-linux.json`)
-
-== lfin-t1
+oracle check of the finished tree (build, merge commit 4967ef48 plus the staged converge records) against the Linux base recorded at fe71e4ca (--check base), Linux, GCC 13
+(base-src of the Linux validation tree moved to fe71e4ca by exporting that commit; the finished tree re-synced with tools/sync_linux.sh, 9619 files verified; both built at -j2 through the host's cpujob; orender sha256 of both is 4923b81b5a5204d5 because the executable is a thin front end, the code is in the shared libraries, 355 of 356 objects of src/ri and src/libshader were rebuilt)
 checked 1297 renders (1297 scenes, case t1) against base: 0 differing
-== lfin-t4
 checked 86 renders (86 scenes, case t4) against base: 0 differing
-== lfin-p2
 checked 5 renders (5 scenes, case p2) against base: 0 differing
+supplementary (examples/rib/tests/parity/dof*.rib, 14 scenes, outside the oracle's scene globs; label ortho429, both renders at fe71e4ca and 4967ef48):
+checked 14 renders (14 scenes, case t1) against ortho429: 0 differing
+checked 14 renders (14 scenes, case t4) against ortho429: 0 differing
+ctest -L architecture: 100% passed, 53 of 53; archcheck METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23), TOTAL the same
+ctest -L '^hider_frame$': 100% passed, 3 of 3

@@ -1,13 +1,4 @@
-determinism sweep (-L '^determinism-sweep$', 1067 tests), Linux, -j2, in three slices by family prefix (each under the 2700 s limit)
+determinism sweep (-L '^determinism-sweep$', 1067 tests), Linux, -j2, one run (CPUJOB_TIMEOUT 5400), the finished tree at 4967ef48
 
-== sweep a
-100% tests passed, 0 tests failed out of 428
-Total Test time (real) = 691.45 sec
-== sweep b
-100% tests passed, 0 tests failed out of 262
-Total Test time (real) = 200.80 sec
-== sweep c
-100% tests passed, 0 tests failed out of 377
-Total Test time (real) = 321.34 sec
-
-428 + 262 + 377 = 1067, every test passed; 0 failures.
+100% tests passed, 0 tests failed out of 1067
+Total Test time (real) = 1162.48 sec

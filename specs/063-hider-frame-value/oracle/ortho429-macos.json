@@ -1,0 +1,246 @@
+{
+ "cases": {
+  "t1": {
+   "excluded": [],
+   "orender_sha256": "6cc0c8846448a4df0a446150a2b11f7a58d8dbfca885e720e483e6e59979cb04",
+   "scenes": {
+    "examples/rib/tests/parity/dof-motion-raytrace.rib": {
+     "files": {
+      "dof-motion-raytrace.tif": "5d030d3ae0c0b2ac6b57af182c7e16c984396e2973250a168ef862010fe08c35"
+     },
+     "hider": "raytrace",
+     "seconds": 0.4,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-motion-reyes.rib": {
+     "files": {
+      "dof-motion-reyes.tif": "6b35ae8598ba89e9d4201b02aaee91a810141f5254dd0656c6cbaac74deea438"
+     },
+     "hider": "reyes",
+     "seconds": 0.8,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-none-raytrace.rib": {
+     "files": {
+      "dof-ortho-float-none-raytrace.tif": "2e7f70b1adf4f7c5e40159a49e6b870fa5e35cae3ab16205f8292c42a370b490"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-none-reyes.rib": {
+     "files": {
+      "dof-ortho-float-none-reyes.tif": "349e5fc652ba3d73b6bbf6bddf0f17828184ed356a827743c32a44179cc47856"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-raytrace.rib": {
+     "files": {
+      "dof-ortho-float-raytrace.tif": "33978d07376a88dd982c53337d2fc2eb9f316ed7c1b94a1ea73831f81c0717c2"
+     },
+     "hider": "raytrace",
+     "seconds": 0.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-reyes.rib": {
+     "files": {
+      "dof-ortho-float-reyes.tif": "8989bf32655252ae5024c097ba2ca0299d8e9ef7c82118e1512a04f78420e2b7"
+     },
+     "hider": "reyes",
+     "seconds": 0.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-raytrace.rib": {
+     "files": {
+      "dof-ortho-raytrace.tif": "6bb470fde9eb9def90dcd26ab87854bab907d46f06cc1dc756f8cae274dc1988"
+     },
+     "hider": "raytrace",
+     "seconds": 0.8,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-reyes.rib": {
+     "files": {
+      "dof-ortho-reyes.tif": "cedbb4f05013020360eb6bf65933db842f84f8ff5d7df9a647d292ba0cedf23b"
+     },
+     "hider": "reyes",
+     "seconds": 1.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-none-raytrace.rib": {
+     "files": {
+      "dof-ortho-unbounded-none-raytrace.tif": "9d478db3aa4b71ada8fddc4070045ad729a88e3bbe50f38138baf65e99d0eb43"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-none-reyes.rib": {
+     "files": {
+      "dof-ortho-unbounded-none-reyes.tif": "e79ce09c359bb7ffdbfb53e32d20090ce83f31e3174cf4188120d7b1c37e226c"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-raytrace.rib": {
+     "files": {
+      "dof-ortho-unbounded-raytrace.tif": "8b5356152e140475a7044e25206798c90b77b210e2532980b0abd0f1d0447109"
+     },
+     "hider": "raytrace",
+     "seconds": 0.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-reyes.rib": {
+     "files": {
+      "dof-ortho-unbounded-reyes.tif": "73a6a9dc8bbddf7b01716250ab20ec7f44ce87fa7db91c14a15224c0b7d3ed81"
+     },
+     "hider": "reyes",
+     "seconds": 0.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-raytrace.rib": {
+     "files": {
+      "dof-raytrace.tif": "a3ea9e7a33a03bd9850d07ef701db64eb8e7005cd6a76b84e257f8e833fac599"
+     },
+     "hider": "raytrace",
+     "seconds": 1.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-reyes.rib": {
+     "files": {
+      "dof-reyes.tif": "c2fa2f35311fbb6f4d0c0dce6494732b7a7c7f0514f6d36173a5221381dc16d2"
+     },
+     "hider": "reyes",
+     "seconds": 1.6,
+     "status": "exit 0"
+    }
+   }
+  },
+  "t4": {
+   "excluded": [
+    "specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib",
+    "tests/gi_determinism/scenes/miss-probe-slo.rib",
+    "tests/gi_determinism/scenes/miss-probe.rib"
+   ],
+   "orender_sha256": "6cc0c8846448a4df0a446150a2b11f7a58d8dbfca885e720e483e6e59979cb04",
+   "scenes": {
+    "examples/rib/tests/parity/dof-motion-raytrace.rib": {
+     "files": {
+      "dof-motion-raytrace.tif": "5d030d3ae0c0b2ac6b57af182c7e16c984396e2973250a168ef862010fe08c35"
+     },
+     "hider": "raytrace",
+     "seconds": 0.1,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-motion-reyes.rib": {
+     "files": {
+      "dof-motion-reyes.tif": "6b35ae8598ba89e9d4201b02aaee91a810141f5254dd0656c6cbaac74deea438"
+     },
+     "hider": "reyes",
+     "seconds": 0.2,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-none-raytrace.rib": {
+     "files": {
+      "dof-ortho-float-none-raytrace.tif": "2e7f70b1adf4f7c5e40159a49e6b870fa5e35cae3ab16205f8292c42a370b490"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-none-reyes.rib": {
+     "files": {
+      "dof-ortho-float-none-reyes.tif": "349e5fc652ba3d73b6bbf6bddf0f17828184ed356a827743c32a44179cc47856"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-raytrace.rib": {
+     "files": {
+      "dof-ortho-float-raytrace.tif": "33978d07376a88dd982c53337d2fc2eb9f316ed7c1b94a1ea73831f81c0717c2"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-float-reyes.rib": {
+     "files": {
+      "dof-ortho-float-reyes.tif": "8989bf32655252ae5024c097ba2ca0299d8e9ef7c82118e1512a04f78420e2b7"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-raytrace.rib": {
+     "files": {
+      "dof-ortho-raytrace.tif": "6bb470fde9eb9def90dcd26ab87854bab907d46f06cc1dc756f8cae274dc1988"
+     },
+     "hider": "raytrace",
+     "seconds": 0.2,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-reyes.rib": {
+     "files": {
+      "dof-ortho-reyes.tif": "cedbb4f05013020360eb6bf65933db842f84f8ff5d7df9a647d292ba0cedf23b"
+     },
+     "hider": "reyes",
+     "seconds": 0.3,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-none-raytrace.rib": {
+     "files": {
+      "dof-ortho-unbounded-none-raytrace.tif": "9d478db3aa4b71ada8fddc4070045ad729a88e3bbe50f38138baf65e99d0eb43"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-none-reyes.rib": {
+     "files": {
+      "dof-ortho-unbounded-none-reyes.tif": "e79ce09c359bb7ffdbfb53e32d20090ce83f31e3174cf4188120d7b1c37e226c"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-raytrace.rib": {
+     "files": {
+      "dof-ortho-unbounded-raytrace.tif": "8b5356152e140475a7044e25206798c90b77b210e2532980b0abd0f1d0447109"
+     },
+     "hider": "raytrace",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-ortho-unbounded-reyes.rib": {
+     "files": {
+      "dof-ortho-unbounded-reyes.tif": "73a6a9dc8bbddf7b01716250ab20ec7f44ce87fa7db91c14a15224c0b7d3ed81"
+     },
+     "hider": "reyes",
+     "seconds": 0.0,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-raytrace.rib": {
+     "files": {
+      "dof-raytrace.tif": "a3ea9e7a33a03bd9850d07ef701db64eb8e7005cd6a76b84e257f8e833fac599"
+     },
+     "hider": "raytrace",
+     "seconds": 0.3,
+     "status": "exit 0"
+    },
+    "examples/rib/tests/parity/dof-reyes.rib": {
+     "files": {
+      "dof-reyes.tif": "c2fa2f35311fbb6f4d0c0dce6494732b7a7c7f0514f6d36173a5221381dc16d2"
+     },
+     "hider": "reyes",
+     "seconds": 0.4,
+     "status": "exit 0"
+    }
+   }
+  }
+ },
+ "label": "ortho429",
+ "platform": "macos"
+}

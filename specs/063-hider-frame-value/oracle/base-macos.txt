@@ -1,11 +1,11 @@
 oracle record base on macos (the files of every case; written by oracle.py --record)
 
-case p2 (-P:2): 5 scenes, 7 files, hashed from 5f36148386005835
+case p2 (-P:2): 5 scenes, 7 files, hashed from 6cc0c8846448a4df
   scenes per first hider: raytrace 1, reyes 3, zbuffer 1
   scenes with a status other than exit 0: 0
   scenes excluded for this case and platform: 0
 
-case t1 (-t:1): 1297 scenes, 1420 files, hashed from 5f36148386005835
+case t1 (-t:1): 1297 scenes, 1420 files, hashed from 6cc0c8846448a4df
   scenes per first hider: photon 28, raytrace 446, reyes 616, zbuffer 207
   scenes with a status other than exit 0: 28
     examples/rib/bowl.rib: exit 255
@@ -38,7 +38,7 @@ case t1 (-t:1): 1297 scenes, 1420 files, hashed from 5f36148386005835
     tests/shading_contract/scenes/sit_row5_shadow_implicit_primitive.rib: exit 255
   scenes excluded for this case and platform: 0
 
-case t4 (-t:4): 86 scenes, 136 files, hashed from 5f36148386005835
+case t4 (-t:4): 86 scenes, 136 files, hashed from 6cc0c8846448a4df
   scenes per first hider: photon 28, raytrace 19, reyes 29, zbuffer 10
   scenes with a status other than exit 0: 0
   scenes excluded for this case and platform: 3

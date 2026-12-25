@@ -77,12 +77,39 @@ def cpu_idle():
         return None
 
 
+GATE = {"min_idle": None, "lock_label": None, "max_wait": 1800}
+
+
+def lock_ok():
+    """True when `cpujob --status` shows no holder, or the holder is this job (the harness runs under cpujob itself)."""
+    try:
+        out = subprocess.run([os.path.expanduser("~/.claude/bin/cpujob"), "--status"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=30).stdout.decode("utf-8", "replace").strip().splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    line = out[-1] if out else ""
+    return line == "free" or (GATE["lock_label"] is not None and line.startswith("busy: %s " % GATE["lock_label"]))
+
+
+def wait_gate():
+    """The idle gate (--min-idle): returns the idle percentage of the 3 s sample that passed, taken immediately before the run; waits (re-sampling)
+    until the sample shows at least --min-idle percent idle and the lock is free (or this job's); gives up after --max-wait seconds."""
+    start = time.time()
+    while True:
+        idle = cpu_idle()
+        if idle is not None and idle >= GATE["min_idle"] and lock_ok():
+            return idle
+        if time.time() - start > GATE["max_wait"]:
+            sys.exit("timing.py: the machine was not idle (>= %s%%) for %d s: stopping instead of timing a loaded machine" % (GATE["min_idle"], GATE["max_wait"]))
+        time.sleep(3)
+
+
 def one_run(oracle, build, scene, threads, timeout):
     """One timed render; returns {seconds, status, load, idle}: the 1-minute load average and the CPU idle percentage (3 s sample) at its start."""
     oracle.BUILD = build
     scratch, rib = oracle.stage_scratch(scene)
     try:
-        idle = cpu_idle()
+        idle = wait_gate() if GATE["min_idle"] is not None else cpu_idle()
         load = os.getloadavg()[0]
         t0 = time.perf_counter()
         try:
@@ -92,7 +119,10 @@ def one_run(oracle, build, scene, threads, timeout):
         except subprocess.TimeoutExpired:
             status = "timeout"
         seconds = time.perf_counter() - t0
-        return {"seconds": round(seconds, 3), "status": status, "load": round(load, 2), "idle": idle}
+        res = {"seconds": round(seconds, 3), "status": status, "load": round(load, 2), "idle": idle}
+        if GATE["min_idle"] is not None:
+            res["idle_after"] = cpu_idle()  # a 3 s sample right after the run: recorded, not gated
+        return res
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -126,7 +156,12 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--min-idle", type=float, default=None, metavar="PCT",
+                    help="the idle gate: before every run wait for a 3 s CPU sample of at least PCT percent idle and a free cpujob lock; a run is taken only after such a sample (its idle figure is the sample before it; a sample after it is recorded as idle_after, not gated)")
+    ap.add_argument("--lock-label", default=None, help="the label of the cpujob this harness runs under (its own holding of the lock does not count as busy)")
+    ap.add_argument("--max-wait", type=int, default=1800, help="with --min-idle: stop after this many seconds without an idle sample (default 1800)")
     args = ap.parse_args()
+    GATE.update(min_idle=args.min_idle, lock_label=args.lock_label, max_wait=args.max_wait)
 
     if args.list:
         for name, path in SCENES:
@@ -183,8 +218,10 @@ def main():
             for r in range(args.repeat):
                 for label, b in builds:  # alternately: base, new, base, new, ...
                     res = one_run(oracle, b, path, t, args.timeout)
+                    tries = 1
+                    res["tries"] = tries
                     runs[label].append(res)
-                    print("  %-42s -t:%d %-4s run %d: %8.3f s  %s  load %.2f  idle %s%%" % (name, t, label, r + 1, res["seconds"], res["status"], res["load"], res["idle"]), flush=True)
+                    print("  %-42s -t:%d %-4s run %d: %8.3f s  %s  load %.2f  idle %s%% (after %s%%, tries %d)" % (name, t, label, r + 1, res["seconds"], res["status"], res["load"], res["idle"], res.get("idle_after"), res["tries"]), flush=True)
                     if res["status"] != "exit 0":
                         bad += 1
             entry["t%d" % t] = {label: stats(runs[label]) for label, _ in builds}
