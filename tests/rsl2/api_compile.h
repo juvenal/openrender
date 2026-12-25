@@ -78,8 +78,10 @@ namespace apic {
             }
     };
 
-    // One compile of a file (path) or of text (name), with the shader include directories of the environment.
-    SResult compile(const std::string &pathOrName, const std::string *text, OrRslcLanguage language, OrRslcFormat format, const std::vector<std::string> &includes) {
+    // One compile of a file (path) or of text (name), with the shader include directories of the environment (and, when given, the directories searched for
+    // shadeop modules: Phase 7's Rsl2_Malformed_dso_struct).
+    SResult compile(const std::string &pathOrName, const std::string *text, OrRslcLanguage language, OrRslcFormat format, const std::vector<std::string> &includes,
+                    const std::vector<std::string> &shadeops = {}) {
         SResult out;
         OrRslcSessionDesc desc{};
         desc.structSize = sizeof(desc);
@@ -99,6 +101,11 @@ namespace apic {
         options.format = format;
         options.includeDirs = inc.data();
         options.numIncludeDirs = inc.size();
+        std::vector<const char *> dso;
+        for (const std::string &s : shadeops)
+            dso.push_back(s.c_str());
+        options.shadeopDirs = dso.empty() ? nullptr : dso.data();
+        options.numShadeopDirs = dso.size();
         OrRslcInput in{};
         in.structSize = sizeof(in);
         if (text != nullptr) {

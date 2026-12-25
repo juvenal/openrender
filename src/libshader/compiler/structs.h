@@ -140,6 +140,7 @@ class CStructValue : public CExpression {
         bool broken = false;             // an error was reported: it lowers to nothing
         std::vector<CVariable *> leaves; // a variable: its leaves
         std::vector<SPair> pairs;        // a constructor
+        CExpression *pre = nullptr;      // the call that makes the leaves of a struct a function returned (Phase 7): run first by the statement that uses the value; owned
 };
 
 // The scanner: true when `name` is the name of a struct type that is visible and not hidden by a variable or a function of that name
@@ -153,11 +154,25 @@ void structAddBasicMember(const char *name, int storage, int basicType, int arra
 void structAddStructMember(const char *name, const char *typeName, int arrayLength, CExpression *defaultGiven);
 
 // The grammar: variables
-void structDeclareBegin(int classes, const char *typeName); // `S` after the container classes
 void structDeclareVariable(const char *name);               // the identifier: declares the aggregate and its leaves
 CExpression *structDefaultsOfDeclared();                    // no initializer: every leaf takes its default
 CExpression *structInitializeDeclared(CExpression *value);  // `= value`
 void structListInitializer(CList<CExpression *> *list);     // `= {...}`: the error
+
+// Phase 7: functions. `S` at the head of a function's return type or formal, shared by the declaration of a variable (the three container classes and the type)
+void structHeadBegin(int classes, const char *typeName);
+void structFunctionHeader(const char *name);   // `S f(`: the function, its return value of that struct type (one return variable per leaf, at the member's storage)
+void structFormalDeclare(const char *name);    // a formal `S p`: one formal per leaf, bound by reference, read-only unless `output`
+CExpression *makeStructReturn(CFunction *function, CExpression *value); // `return value;` in a function that returns a struct
+// The call of a function: the struct arguments become variables of the caller (a constructor or a call result is evaluated into a hidden one, `pre` has the code),
+// and a call of a function that returns a struct gets hidden variables to land in (`returnLeaves`, `returnInit` is their defaults)
+CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre);
+void makeStructReturnTarget(const CStructType &type, std::vector<CVariable *> &leaves, CExpression *&defaults);
+void bindStructFormal(CParameter *formal, CExpression *argument);       // code generation: the formal's leaves are the actual's
+CExpression *makeStructCallValue(CExpression *call, const CStructType &type, const std::vector<CVariable *> &leaves, const char *name); // the value of the call
+CExpression *makeStructMemberOfCall(CExpression *value, const char *member);       // `f()->x`
+CExpression *makeStructCallStatement(CExpression *expression);                   // `f();`: the call's code, when the value is a struct
+bool refuseStructArguments(const char *name, CList<CExpression *> *parameters); // a struct among the arguments of a builtin or an operand: the error, and true (parameters deleted)
 
 // The parts of an expression
 CExpression *makeStructVariableValue(CVariable *aggregate);                    // `s` as a value

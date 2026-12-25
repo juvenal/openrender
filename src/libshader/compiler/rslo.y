@@ -211,6 +211,7 @@
 %type<code>			rsloVariableInitializer
 %type<code>			rsloVariableDeclarations
 %type<code>			rsloStructDeclarations
+%type<code>			rsloStructFormalList
 %type<code>			rsloStructIdentifierList
 %type<code>			rsloStructInitializer
 %type<code>			rsloStructIdentifierTail
@@ -611,6 +612,14 @@ rsloFunctionHeader:
 			thisFunction->returnValue	=	nullptr;
 			checkPoint();
 		}
+		|
+		rsloStructHead
+		SL_IDENTIFIER_VALUE									// A function that returns a struct (spec 044)
+		SL_OPEN_PARANTHESIS
+		{
+			structFunctionHeader($2);
+			checkPoint();
+		}
 		;
 
 rsloFunction:
@@ -678,7 +687,32 @@ rsloFunctionParameter:
 			rslo->undesire();						// We're done with the type
 		}
 		|
+		rsloStructHead
+		rsloStructFormalList
 		{
+			$$	=	$2;
+		}
+		|
+		{
+			$$	=	new CNullExpression;
+		}
+		;
+
+		// A struct formal (spec 044): one formal per leaf member, by reference
+rsloStructFormalList:
+		SL_IDENTIFIER_VALUE
+		{
+			structFormalDeclare($1);
+		}
+		SL_COMMA
+		rsloStructFormalList
+		{
+			$$	=	$4;
+		}
+	|
+		SL_IDENTIFIER_VALUE
+		{
+			structFormalDeclare($1);
 			$$	=	new CNullExpression;
 		}
 		;
@@ -1040,16 +1074,21 @@ rsloVariableDeclarations:
 		////////////////////////////////////////////////
 		// Struct variables (spec 044): `S a, b = S("x", 1);`
 rsloStructDeclarations:
+		rsloStructHead
+		rsloStructIdentifierList
+		{
+			$$	=	$2;
+		}
+		;
+
+		// The head of a struct variable, of a function that returns a struct and of a struct formal: `[extern] [output] [uniform|varying] S`
+rsloStructHead:
 		rsloInheritanceClass
 		rsloOutputClass
 		rsloContainerClass
 		SL_STRUCT_TYPE
 		{
-			structDeclareBegin($1 | $2 | $3,$4);
-		}
-		rsloStructIdentifierList
-		{
-			$$	=	$6;
+			structHeadBegin($1 | $2 | $3,$4);
 		}
 		;
 
@@ -1336,7 +1375,7 @@ rsloMatchedStatement:
 	|
 		rsloFunctionCall SL_SEMI_COLON
 		{
-			$$	=	$1;
+			$$	=	makeStructCallStatement($1);
 		}
 	|
 		SL_SEMI_COLON
@@ -1520,7 +1559,9 @@ rsloReturnStatement:
 
 			// Figure out what the return type is and desire it
 			CParameter	*retParam = (cFun != nullptr) ? cFun->returnValue : nullptr;
-			if (retParam) {
+			if (retParam && (retParam->type & SLC_STRUCT)) {
+				rslo->desire(SLC_NONE);					// A struct value (spec 044)
+			} else if (retParam) {
 				int returnType = retParam->type;
 				rslo->desire(returnType);
 			} else {
@@ -1551,6 +1592,8 @@ rsloReturnStatement:
 					else
 						rslo->error("Function \"%s\" was not expecting a return value\n",cFun->symbolName);
 					c	=	new CNullExpression;
+				} else if (cFun->returnValue->type & SLC_STRUCT) {
+					c	=	makeStructReturn(cFun,$3);				// Spec 044: one assignment per leaf of the return value
 				} else {
 					// Warn if the actual return type is different from the declared return type. Some type conversions
 					// (like upconvert float to vector) can be done, but may not be intended.
@@ -2554,6 +2597,13 @@ rsloAritmeticTerminalValue:
 			$$	=	$1;
 		}
 	|
+		rsloFunctionCall
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	makeStructMemberOfCall($1,$3);					// Spec 044: a member of what a function returned
+		}
+	|
 		rsloTypeDecl
 		rsloFunctionCall
 		{
@@ -2949,12 +2999,21 @@ rsloFunCall:
 				// Try to match the parameters;
 				if (cFun->parameters->numItems == parameters->numItems) {	// The number of parameters match
 					// A function with the same name is defined and the number of Parameters match
-					$$	=	new CFuncallExpression(cFun,parameters);					
+					CFuncallExpression	*call	=	new CFuncallExpression(cFun,parameters);
+
+					if (cFun->returnValue != nullptr && (cFun->returnValue->type & SLC_STRUCT) && cFun->returnValue->structType != nullptr)
+						$$	=	makeStructCallValue(call,*cFun->returnValue->structType,call->returnLeaves,$1);	// Spec 044: a struct is the value
+					else
+						$$	=	call;
 				}
 			}
 
+			// Spec 044: a struct argument is no argument of a builtin or of a shadeop operand
+			if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && refuseStructArguments($1,parameters)) {
+				$$	=	new CNullExpression;
+			}
 			// Spec 044: the six array builtins, after the user functions, at the RSL 2.0 level only
-			if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && isArrayBuiltinName($1)) {
+			else if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && isArrayBuiltinName($1)) {
 				$$	=	makeArrayBuiltinCall($1,parameters);
 			}
 			// If not found, check the predefined CFunctions

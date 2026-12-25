@@ -1,0 +1,74 @@
+/* Spec 044, Phase 7: a struct as the return value of a function (compiled with -std=rsl2). The return value is one variable per leaf, starting at the
+ * struct's defaults and with ONE terminal `return` (gotcha 5: an early return of a uniform and a later one of a varying would not compile); a returned
+ * struct that was never written reads its defaults. Vec is {x = 0.125 (uniform), y = 0.0625 (varying)}.
+ *   mode 0  made() writes x = 0.375; unwritten() returns the defaults; `f()->member`        Ci = (made()->x, made()->y, unwritten()->x) = (0.375, 0.0625, 0.125)
+ *   mode 1  a declaration copies a returned struct, then a varying write                    Ci = (c->x, c->y, c->x + c->y) = (0.375, u, 0.375 + u)
+ *   mode 2  a constructor as the return value: ctor(0.5) = Vec("x", 0.5, "y", u)             Ci = (d->x, d->y, 0.25) = (0.5, u, 0.25)
+ *   mode 3  a write under a uniform condition (pick(1) and pick(0))                         Ci = (pick(1)->x, pick(0)->x, unwritten()->y) = (0.875, 0.125, 0.0625)
+ *   mode 4  a write under a varying condition: pickv() sets y = 1 where u > 0.5             Ci = (r->y, r->x, 0.5) = (0.0625, 0.125, 0.5) for x < 8 and (1, 0.125, 0.5) beyond;
+ *           the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625
+ */
+struct Vec {
+    float x = 0.125;
+    varying float y = 0.0625;
+};
+
+Vec made()
+{
+    Vec r;
+    r->x = 0.375;
+    return r;
+}
+
+Vec unwritten()
+{
+    Vec r;
+    return r;
+}
+
+Vec ctor(uniform float a)
+{
+    return Vec("x", a, "y", u);
+}
+
+Vec pick(uniform float c)
+{
+    Vec r;
+    if (c > 0.5)
+        r->x = 0.875;
+    return r;
+}
+
+Vec pickv()
+{
+    Vec r;
+    if (u > 0.5)
+        r->y = 1;
+    return r;
+}
+
+surface struct_return(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        result = color(made()->x, made()->y, unwritten()->x);
+    }
+    else if (mode == 1) {
+        Vec c = made();
+        c->y = u;
+        result = color(c->x, c->y, c->x + c->y);
+    }
+    else if (mode == 2) {
+        Vec d = ctor(0.5);
+        result = color(d->x, d->y, 0.25);
+    }
+    else if (mode == 3) {
+        result = color(pick(1)->x, pick(0)->x, unwritten()->y);
+    }
+    else {
+        Vec r = pickv();
+        result = color(r->y, r->x, 0.5);
+    }
+    Ci = result;
+    Oi = 1;
+}

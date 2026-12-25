@@ -666,3 +666,90 @@ The `mneql` defect in the interpreter (`MNCMPEXPR` computes `!(a != b)`) was lef
 The GCC 13 build on the Linux validation host failed once, on `-Werror=missing-declarations` for the new scanner function `rslclex_scan` (a flex `YY_DECL` function with no previous declaration; Clang does not report it). `rslo.l` now declares it first; macOS rebuilt and rerun green after the change (the declaration changes no byte).
 
 **The Linux validation host (GCC 13.3, `-Werror`, `-j2`, per-spec tree, final tree synced and verified by `sha256sum -c`):** build exit 0 after the `rslclex_scan` declaration; `-L '^rsl2_structs$'` 261 of 261, `-L '^rsl2$'` 531 of 531, `-L '^rslcompile$'` 38 of 38, `-L '^libshader$'` 48 of 48, `-L '^architecture$'` 51 of 51, and the 7 byte tests 7 of 7.
+
+## Phase 7: struct formals and returns, `output` elements, array formals, builtins, DSO rows (T097 to T109), macOS, 2026-12-25
+
+### T097 to T100: the tests and the red state (stage 1: written, red, waiting for the coordinator's approval)
+
+Red evidence on the Phase 6 tree (`build`, `-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p7-*`; the regex is in `build/044-p7-regex.txt`; 235 tests, 181 failed, 54 passed):
+
+| Group | Tests | Red | Why it is red on the Phase 6 tree |
+|---|---|---|---|
+| `Rsl2_struct_formal_<0..6>` (3 hiders, 2 formats) | 42 | 42 | the shader does not compile: `not supported by this library version yet: a struct formal parameter` (the interim row of `detect.cpp`) |
+| `Rsl2_struct_return_<0..4>` | 30 | 30 | same, `a struct return type` |
+| `Rsl2_passes_element_<0..5>` | 36 | 36 | the shader does not compile: `Identifier expected as return value` then `Varying to uniform assignment` (an array element is not a valid operand of `fresnel`, `setcomp`, `displacement`, `lightsource`) |
+| `Rsl2_struct_output_element_<0..5>` | 36 | 36 | compiles; the pixels are wrong: the write through `output float x` is lost (D-d) and a uniform array reaches a varying formal as element 0 (D-e), e.g. mode 0 green is 0.25, want 0.75 |
+| `Rsl2_array_formal_fixed_<0..2>` | 18 | 12 | modes 0 and 2 fail on the pixels (element 0 read three times: 0.375, want 0.875); mode 1 (a varying array to a varying formal) passes: it pins what already works |
+| `Rsl2_rsl1_formals_rsl2` | 6 | 6 | `-std=rsl2` pixel (0.25, 0.125, 0.375), want (0.75, 0.125, 0.875) |
+| `Rsl2_rsl1_formals_auto` | 6 | 0 | green by design: RSL 1 under `auto` keeps its values (0.25, 0.125, 0) |
+| `Rsl2_passes_member_<0..5>` | 36 | 0 | green by design: a member is a variable, so a member as the first or output operand of a builtin already works; it is the regression pin of FR-018's member half |
+| `Parity_rsl2-<probe>-<hider>` | 18 | 12 | `struct_formal_1`, `struct_formal_5`, `struct_return_4`, `passes_element_0`: the shader does not compile; `struct_output_element_5` and `array_formal_fixed_1` pass (their rslo and slo agree on the wrong or right value alike: parity is not a value check) |
+| `LibShader_Rsl2Passes` | 1 | 1 | 11 builtin calls with element operands do not compile (the same two diagnostics); the member half and the store counts are written but not reached |
+| `Rsl2_Malformed_dso_struct` | 1 | 1 | `dso_struct_arg`: `Function "struct_op" is not found` (want `the shadeop "struct_op" cannot take or return a struct: "S"` at line 8). `dso_struct_member` (compiles, one `DSO` instruction) and `dso_struct_proto` pass |
+| `Rsl2_Malformed_struct_storage_return`, `_storage_formal`, `_formal_write` | 3 | 3 | status 2 (UNSUPPORTED, the interim refusal) where an ERROR with the text is wanted |
+| `Rsl2_Malformed_struct_builtin_arg`, `_builtin_message` | 2 | 2 | `Function "sin" is not found` and a different text for `displacement("d", s)` |
+
+Expected values (one table per probe, `tests/rsl2/rsl2_probe_check.cpp`), all in exact binary fractions, at 8 x 8 and 1 sample, tolerance 0.0001 (u is the pixel's x / 16 where the probe says so):
+
+* `struct_formal` modes 0 to 6: (0.125 + u, 0.125, u), (0.75, u, 0.75 + u), (0.75 + u, 0.25, 0.125), (0.5, 0.875, 1.125), (0.5 + u, 0.25, 0.5), a varying-condition split at x < 8 (0, 0.125, 0.125) / (1, 0.125, 1.125), (0.25 + 2u, 0.125, u).
+* `struct_return` modes 0 to 4: (0.375, 0.0625, 0.125), (0.375, u, 0.375 + u), (0.5, u, 0.25), (0.875, 0.125, 0.0625), a split at x < 8 (0.0625, 0.125, 0.5) / (1, 0.125, 0.5).
+* `struct_output_element` modes 0 to 5: (0.125, 0.75, 0.5), (0.75, 1, 0.25), (0.125, 0.75, 0.5), (0, u, 0.125), (0.125, 0.5, 0.5), a split at x < 8 (0.125, 0.25, 0.5) / (0.125, 0.75, 0.5): the element index is evaluated ONCE (`a[next(c)]`), the copy-back writes the element the call read (D-d); a uniform array reaches a varying formal element by element (D-e).
+* `array_formal_fixed`: (0.875, 0.5, 0.25), (u + 0.75, u, 0), (0, 1, 0).
+* `passes_member` and `passes_element`, one table: `fresnel` (0.04, 0.96, 1) (normal incidence, eta 1 / 1.5), `setcomp` (0.125, 0.75, 0.5), `setx/y/zcomp` (0.25, 0.5, 0.875), `displacement("d", x)` (1, 0.375, 0.5), `lightsource("k", x)` inside `illuminance(P)` (1, 0.625, 0.5), and mode 5 prints `P7MEMBER 0.437500 0.187500` / `P7ELEMENT 0.437500 0.187500` to the log (`rsl2_probe_check --contains`) and Ci (0.4375, 0.1875, 0.5).
+* `rsl1_formals_auto` (an RSL 1 source compiled with no `-std`: its bytes and image do not move): (0.25, 0.125, 0); `rsl1_formals_rsl2` (the same body under `-std=rsl2`): (0.75, 0.125, 0.875).
+
+`LibShader_Rsl2Passes` (`tests/rsl2/test_passes.cpp`, mode `passes`): each of fresnel, setcomp, setxcomp, setycomp, setzcomp, surface, displacement, lightsource, textureinfo, debug and printf with array elements and with struct members compiles at RSL 2.0 with zero records, and the number of element stores (`chkstore*`, `ftoa`, `vtoa`, `mtoa`, `stoa`) exceeds a control by the expected delta (fresnel 2, setcomp and the three setXcomp 1 each, surface 1, displacement 1, lightsource 1, textureinfo 1, debug and printf 0; members add 0). `surface()` and `textureinfo()` are covered at compile level only: no texture file, and `surface()` needs a bound surface reader.
+
+**Findings for the coordinator.**
+
+1. *The "prototype names a struct" half of T099/T103 has no record of its own with `src/shadeop` untouched.* The declaration parser knows the eight basic type words only, so `float struct_vec(Vec)` is rejected and the operand never registered; the shader then says `Function "struct_vec" is not found` (the text of any unknown function). `dso_struct_proto` pins that existing text (green today, and after T103 unless the maintainer wants the shadeop parser changed, which is not 044). The record T103 adds is for the call of a registered operand with a whole struct as an argument (`dso_struct_arg`, red).
+2. *New texts that need the maintainer's approval (diagnostics contract additions):* `Can not assign to rdonly p->a` (a write to a member of a non-`output` struct formal; the existing float text with the member spelling), `a struct variable has no storage of its own: "<name>" (declare the members "varying")` reused for a return and for a formal, `struct "<S>" cannot be used with "<op>"` for a builtin and a message builtin, and the contract's DSO text.
+3. *Phase 6 behaviour the tests pin and T101 must keep:* RSL 1 under `auto` is untouched (`Rsl2_rsl1_formals_auto`, D-d and D-e). A uniform array of three given to a varying array formal under RSL 1 reads element 0 and then garbage that depends on the pixel (measured at the first attempt of the probe: 0.375, 0.34375, 0.28126 at different pixels): not pinned, and found, not fixed (same class as the `b = a` finding of Phase 4).
+
+Edits to files of 044's own that existed before this phase (all additive): `tests/rsl2/CMakeLists.txt` (the Phase 7 block and `CONTAINS`), `tests/rsl2/rsl2_probe_check.cpp` (the expectations above and `--contains`), `tests/rsl2/test_malformed.cpp` (five rows), `tests/rsl2/api_compile.h` (a trailing `shadeops` parameter with a default), `specs/044-rsl2-structs-arrays/tools/gen_scenes.py` (the Phase 7 scenes; 246 new scenes, none changed). No existing test, reference, fixture or count changed. With `OPENRENDER_044_RED_TESTS=OFF` the new tests are not registered and `-L '^rsl2$'` is 531 of 531 as at the Phase 6 gate.
+
+### Maintainer rulings of 2026-12-25 (Phase 7)
+
+- The four new diagnostics are accepted as given and are in `contracts/diagnostics.md` section 2, marked added in Phase 7: `Can not assign to rdonly p->a`, the storage-word text for a struct return or formal, `struct "<S>" cannot be used with "<op>"` for a builtin or message builtin, and the DSO text for a whole struct passed to a registered operand.
+- A DSO prototype that names a struct (`float struct_vec(Vec)`) is rejected by the shadeop declaration parser, which 044 does not touch (`src/shadeop` has no edit), so the operand never registers and a call of it is the ordinary `Function "struct_vec" is not found`; `Rsl2_Malformed_dso_struct` (row `dso_struct_proto`) pins that text, and the new DSO text is given only for a whole struct passed to a registered operand.
+- The coverage limits for `surface()` and `textureinfo()` (no scene reads them back in this tree) are accepted as compile-level store counts: `LibShader_Rsl2Passes` counts the stores the compiler emits for an element used as their operand (one each) and the scene tests cover `fresnel`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`, `displacement` and `lightsource` by value.
+- The RSL 1 behaviour of a uniform array given to a varying array formal (elements 1 and later are read as garbage that depends on the pixel) is added to GitHub #405 as a comment; the minimal repro (the `.sl`, the RIB, the command and the measured pixels) is in `/private/tmp/claude-501/s/430344846712/scratchpad/rsl1-array-formal-bug/`. 044 changes no RSL 1 byte: the fix applies to an RSL 2.0 source only (D-e).
+
+### T101 to T108: implementation and results on the Linux validation host (GCC 13 `-Werror`), 2026-12-25
+
+The macOS jobs of this phase wait for the maintainer's "timing done" (spec 063's timing run owns the Mac); the build, the Phase 7 labels and mutation 7 ran on the Linux validation host first.
+
+* Build: bison reports no new conflict (`%expect 1` holds), no warning. Two compile errors found and fixed on the way (an unused variable in `detect.cpp` after T104 removed its use; the copy-back register of an element operand was re-locked by the builtin's own release loop, which toggles a lock: `CElementActual::giveBack()` releases what is still locked after that loop).
+* `-L '^rsl2$'`: 758 of 766 pass. The 8 failures are two decisions the maintainer has to take (see the report): `Rsl2_StdRsl2Same138_{rslo,slo}` (supertexmap.sl passes a uniform shader-parameter array to a varying array formal, which D-e now copies element by element at the RSL 2.0 level) and `Rsl2_struct_output_element_2` (a uniform member array element given to a varying `output` formal: a varying write cannot go back into uniform storage).
+* The other byte tests pass: `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Oshader_Transcript`, `ShaderFormat_Precedence`.
+* Mutation 7 (Linux): (a) `CElementActual::end` made a no-op (copy-back left out): 67 of 73 tests of `Rsl2_struct_output_element`, `Rsl2_passes_element` and `LibShader_Rsl2Passes` red, `LibShader_Rsl2Passes` included; (b) a struct formal's leaves given the variable's varying storage instead of the member's: 18 of 42 `Rsl2_struct_formal` red. Both restored byte for byte (`cmp` against the saved copies) and the tree rebuilt: the same 8 tests as above, nothing else.
+* Probe fixes in 044's own new files: `struct_formal.sl2` calls `raise(...)` (`bump` is an RSL keyword), `struct_return.sl2` has `uniform float` formals for `ctor` and `pick`.
+
+### Maintainer decisions of 2026-12-25 on the two conflicts, applied and run on the Linux validation host
+
+* `Rsl2_StdRsl2Same138_{rslo,slo}` exempt `shaders/supertexmap.sl` from the byte comparison, by name (`isSupertexmap()` in `tests/rsl2/test_arrays_fixed.cpp`, with a comment citing #405). It passes its uniform shader-parameter arrays `Csmx`, `Osmx`, `Ksmx` and `dispmx` to `array_to_mx(float m[16])`, a varying array formal, and at the RSL 2.0 level D-e copies a uniform array given to a varying array formal element by element (under RSL 1 the call reads element 0 and then garbage). The shader must still compile at `-std=rsl2` and, in `.rslo`, carry no stamp; the other 137 keep the byte check. Nothing under `auto` moves (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped` pass).
+* `struct_output_element.sl2`: `struct Hold` declares `varying float arr[3]`; the expected pixels are unchanged. A UNIFORM actual (an element or a member) given to a varying `output` formal keeps the RSL 1 behaviour: the write is lost silently (a varying result cannot go back into uniform storage; no varying-to-uniform opcode exists), and 044 adds no error text for it.
+* The renames in `struct_formal.sl2` (`bump` to `raise`, a keyword) and `struct_return.sl2` (`uniform float` formals) are accepted.
+* Linux result after the edits: `-L '^rsl2$'` 766 of 766; `-L '^(rslcompile|libshader|shading_parity|architecture)$'` 1767 of 1767 (architecture included); the byte tests, `Oshader_Transcript` and `ShaderFormat_Precedence` pass.
+
+### T105: the inlining cost record (macOS, 2026-12-25; no threshold, the maintainer decides whether a warning is wanted)
+
+Probes (scratch, not in the tree): `struct Big` of N varying float leaves; `float take(Big b)` and `Big make(float v)`; a shader that calls `t += take(a); a = make(t);` K times, so a struct formal and a struct return are inlined K times each. `oshader -std=rsl2`, five runs per row on the build tree under `cpujob` (`cpujob --status` was `free`; the load average at the start was 5.0, falling from the previous jobs' tail, so the machine was quiet but not at rest: the first run of the second block took 0.638 s after the relink, the rest stay within 8 %).
+
+| Case | Pass | Run times (s) | Median | `.rslo` bytes | lines | `#!Code:` lines |
+|---|---|---|---|---|---|---|
+| 100 leaves, 50 inlines | with DCE | 0.266 0.246 0.243 0.244 0.244 | 0.244 | 669,963 | 25,467 | 20,255 |
+| 100 leaves, 50 inlines | without DCE | 0.638 0.238 0.242 0.244 0.238 | 0.242 | 669,963 | 25,467 | 20,255 |
+| 8 leaves, 5 inlines | with DCE | 0.006 0.005 0.005 0.006 0.005 | 0.005 | 5,864 | 256 | 188 |
+| 8 leaves, 5 inlines | without DCE | 0.006 0.005 0.005 0.005 0.005 | 0.005 | 5,864 | 256 | 188 |
+
+"Without DCE" is the same compiler with the one `pm.addPass(CDCEPass)` line commented out in a scratch edit (restored byte for byte, `cmp`, and the tree rebuilt). DCE removes nothing here: it works on whole variables that are never read, and in this chain every leaf is read by the next copy, so each of the 100 x 50 moves stays. A leaf that is written and never read anywhere is removed (a 3-leaf probe that writes `b` and reads `a` leaves one variable and no write of `b`). So the cost of a struct of K leaves inlined N times is about K x N moves plus the defaults, 20,255 lines for 5,000 leaf copies, 0.24 s of compile time, and nothing is saved by DCE when the copies feed each other.
+
+### macOS gate (T106, T108 and T109), 2026-12-25
+
+* Build: `cmake --build build --config Release -j4` green (cpujob label `044-p7-m1`).
+* `-L '^(rsl2|rslcompile|libshader|shading_parity|architecture)$'`: 2532 of 2532 pass (`rsl2` 766, `rslcompile` 38, `libshader` 49, `shading_parity` 1631, `architecture` 51 of 51). T106: no existing `rslcompile` test changed.
+* The 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) plus `Oshader_Transcript` and `ShaderFormat_Precedence`: 9 of 9.
+* Mutation 7 on macOS: (a) copy-back of an element actual left out (`CElementActual::end` a no-op): 67 of 73 of `Rsl2_struct_output_element`, `Rsl2_passes_element` and `LibShader_Rsl2Passes` red, `LibShader_Rsl2Passes` among them; (b) a struct formal's leaves given the variable's varying storage instead of the member's: 18 of 42 `Rsl2_struct_formal` red. Both restored byte for byte (`cmp`), no `MUTATION` text left, rebuilt; the four affected groups 115 of 115 green.
+* The Linux validation host (GCC 13 `-Werror`) ran the same labels before the macOS gate: `-L '^rsl2$'` 766 of 766 and the four other labels 1767 of 1767.
+

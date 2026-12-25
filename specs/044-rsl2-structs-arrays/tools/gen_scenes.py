@@ -76,6 +76,31 @@ PARITY_P6 = (
     ("struct_extern", "struct_extern", ""),
 )
 
+# Phase 7 (struct formals and returns, `output` elements, array formals, the builtins of FR-018, both formats): (stem, surface, parameter line)
+PROBES_P7 = (
+    tuple(("struct_formal_%d" % m, "struct_formal", ' "float mode" [%d]' % m) for m in range(7))
+    + tuple(("struct_return_%d" % m, "struct_return", ' "float mode" [%d]' % m) for m in range(5))
+    + tuple(("struct_output_element_%d" % m, "struct_output_element", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("array_formal_fixed_%d" % m, "array_formal_fixed", ' "float mode" [%d]' % m) for m in range(3))
+    + (("rsl1_formals_auto", "rsl1_formals_auto", ""), ("rsl1_formals_rsl2", "rsl1_formals_rsl2", ""))
+)
+# the builtin probes bind a displacement shader and a light for displacement() and lightsource() to read
+P7_EXTRA = '  Displacement "passes_disp"\n  LightSource "passes_light" 1\n'
+PROBES_P7_PASSES = (
+    tuple(("passes_member_%d" % m, "passes_member", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("passes_element_%d" % m, "passes_element", ' "float mode" [%d]' % m) for m in range(6))
+)
+# Phase 7: the parity pairs (8-bit copies): an `output` struct with varying and uniform members, a masked struct write, a masked return, a masked element write,
+# a varying array given to a formal, an element as the output of fresnel
+PARITY_P7 = (
+    ("struct_formal_1", "struct_formal", ' "float mode" [1]'),
+    ("struct_formal_5", "struct_formal", ' "float mode" [5]'),
+    ("struct_return_4", "struct_return", ' "float mode" [4]'),
+    ("struct_output_element_5", "struct_output_element", ' "float mode" [5]'),
+    ("array_formal_fixed_1", "array_formal_fixed", ' "float mode" [1]'),
+    ("passes_element_0", "passes_element", ' "float mode" [0]'),
+)
+
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
 # The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n} and v = 1 - (y + 0.5) / {n}.
@@ -93,14 +118,14 @@ ScreenWindow 0 1 0 1
 Clipping 0.1 100
 Translate 0 0 5
 WorldBegin
-  Surface "{surface}"{params}
+{extra}  Surface "{surface}"{params}
   Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
 WorldEnd
 """
 
 
-def render(hider, fmt, surface, params, threads, eight_bit=False):
-    return TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=threads,
+def render(hider, fmt, surface, params, threads, eight_bit=False, extra=""):
+    return TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=threads, extra=extra,
                            display="parity-%s.tif" % fmt if eight_bit else "probe.tif", quantize="255 0 255 0" if eight_bit else "0 0 0 0")
 
 
@@ -129,6 +154,19 @@ def scenes():
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    for stem, surface, params in PROBES_P7:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
+    for stem, surface, params in PROBES_P7_PASSES:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, extra=P7_EXTRA)
+    for stem, surface, params in PARITY_P7:
+        extra = P7_EXTRA if surface.startswith("passes_") else ""
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True, extra=extra)
 
 
 def main():

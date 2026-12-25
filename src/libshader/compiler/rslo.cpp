@@ -143,6 +143,8 @@ CParameter::CParameter(const char *name, int varType, int multiplicity) : CVaria
 CParameter::~CParameter() {
     if (defaultValue != nullptr)
         free(defaultValue);
+    for (CParameter *leaf : structLeaves)
+        delete leaf;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -282,9 +284,17 @@ CVariable *CFunction::getVariable(const char *name, int probe) {
     CVariable *cVariable;
 
     // Check the function parameters
-    for (cVariable = parameters->first(); cVariable != nullptr; cVariable = parameters->next())
+    for (cVariable = parameters->first(); cVariable != nullptr; cVariable = parameters->next()) {
+        if (cVariable->type & SLC_STRUCT) {
+            // Spec 044: a struct formal is found as its aggregate (below) and its leaves by their spelling `p->a`
+            for (CParameter *leaf : static_cast<CParameter *>(cVariable)->structLeaves)
+                if (strcmp(leaf->symbolName, name) == 0)
+                    return leaf;
+            continue;
+        }
         if (strcmp(cVariable->symbolName, name) == 0)
             return cVariable;
+    }
 
     // Check the function variables
     for (cVariable = variables->first(); cVariable != nullptr; cVariable = variables->next())
@@ -340,6 +350,13 @@ CFunction *CFunction::getFunction(const char *name, CList<CExpression *> *args, 
 
         // Try 1 to 1 matching first
         for (cPar = cFun->parameters->first(), cArg = args->first(); cPar != nullptr; cPar = cFun->parameters->next(), cArg = args->next()) {
+
+            // Spec 044: a struct formal takes a struct of the same type and nothing else, a struct is the argument of no other formal
+            if ((cPar->type & SLC_STRUCT) || (cArg->type & SLC_STRUCT)) {
+                if ((cPar->type & SLC_STRUCT) && (cArg->type & SLC_STRUCT) && cPar->structType == cArg->structType)
+                    continue;
+                break;
+            }
 
             // Do the types match	?
             if ((cPar->type & SLC_TYPE_MASK) & (cArg->type & SLC_TYPE_MASK)) {
@@ -418,6 +435,12 @@ CFunction *CFunction::getFunction(const char *name, CList<CExpression *> *args, 
             continue;
 
         for (cPar = cFun->parameters->first(), cArg = args->first(); cPar != nullptr; cPar = cFun->parameters->next(), cArg = args->next()) {
+            if ((cPar->type & SLC_STRUCT) || (cArg->type & SLC_STRUCT)) {
+                if ((cPar->type & SLC_STRUCT) && (cArg->type & SLC_STRUCT) && cPar->structType == cArg->structType)
+                    continue;
+                break;
+            }
+
             if ((cPar->type & SLC_TYPE_MASK) & (cArg->type & SLC_TYPE_MASK))
                 continue;
 

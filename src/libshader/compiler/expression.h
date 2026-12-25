@@ -43,6 +43,7 @@
 #include "common/containers.h"
 #include "common/os.h"
 #include <string>
+#include <vector>
 
 // Forward definitions used
 class CSymbol;            // CSymbol class
@@ -255,6 +256,15 @@ class CFuncallExpression : public CExpression {
         CFunction *function;
         int error;
         int line; // the line of the call (spec 044: the observer's event); 0 when there was no lexer
+
+        // Spec 044 (Phase 7). `argumentPre` is the code that makes the struct arguments that are not variables (a constructor, the value of a call) into
+        // hidden variables of the caller. A function that returns a struct lands in `returnLeaves` (hidden variables of the caller), which `returnInit` gives
+        // the defaults of the type before the body runs
+        CExpression *argumentPre = nullptr;
+        CExpression *returnInit = nullptr;
+        std::vector<CVariable *> returnLeaves;
+        // The code that copies a uniform array given to a varying array formal, element by element, into a hidden varying array the formal reads (D-e)
+        CExpression *arrayCopyCode = nullptr;
 };
 
 ///////////////////////////////////////////////////////////////////////

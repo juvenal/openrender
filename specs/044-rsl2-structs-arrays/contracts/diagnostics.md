@@ -51,6 +51,10 @@ The rows have the category of the same error on a basic type, where there is one
 | `==` or `!=` between different struct types | `cannot compare struct "<S>" with <type>` |
 | A struct in another operator, in `?:` or as a builtin argument | `struct "<S>" cannot be used with "<op>"` |
 | Varying into a uniform member | the existing text, with the member's spelling: `Can not assign to uniform variable s->m` (added in Phase 6, maintainer 2026-12-24) |
+| A write to a member of a struct formal that is not `output` | `Can not assign to rdonly p->a` (the existing text of a read-only formal, with the member's spelling; added in Phase 7, maintainer 2026-12-25) |
+| A struct return type, or a struct formal, with a storage word (`uniform S f()`, `uniform S p`) | `a struct variable has no storage of its own: "<name>" (declare the members "varying")` (the row above, the name being the function's or the formal's; added in Phase 7, maintainer 2026-12-25) |
+| A whole struct as the argument of a builtin or of a message builtin (`sin(s)`, `displacement("d", s)`) | `struct "<S>" cannot be used with "<op>"` (the row above, `<op>` being the builtin's name; added in Phase 7, maintainer 2026-12-25) |
+| A whole struct as the argument of a registered DSO operand | `the shadeop "<f>" cannot take or return a struct: "<S>"` (the row above, at the call; a prototype that names a struct is not registered by the declaration parser, which 044 does not touch, so a call of it is the ordinary `Function "<f>" is not found`; added in Phase 7, maintainer 2026-12-25) |
 | Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
 | Constant length that rounds below 0 in `resize` (`resize(a, -1)`) | `the length <n> given to "<resize>" is below 0` (a computed length is the run-time "Bad length", section 3) |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |

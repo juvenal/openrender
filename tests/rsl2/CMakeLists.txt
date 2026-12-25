@@ -110,6 +110,17 @@ foreach(_p struct_members struct_defaults struct_constructor struct_assign struc
     rsl2_shader(${_p} ${_p6_red} SLO_DIR STD rsl2)
 endforeach()
 
+# Phase 7 (T097 to T109): struct formals and returns, `output` elements, array formals, the builtins of FR-018, the DSO rows. Green since T107, which deleted the
+# switch RSL2_RED_P7 (the variable is now never set, so the shaders and the tests of the block at the end are always registered). On the Phase 6 tree the three
+# shaders below did not compile (a struct formal and a struct return were refused, an array element was not a valid operand of a builtin that writes it).
+foreach(_p struct_formal struct_return passes_element)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+foreach(_p struct_output_element array_formal_fixed rsl1_formals_rsl2 passes_member passes_disp passes_light)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+rsl2_shader(rsl1_formals_auto SLO_DIR)
+
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
     add_dependencies(rsl2_shaders openrender_shaders)
@@ -127,11 +138,11 @@ add_dependencies(rsl2_probe_check orender)
 
 set(RSL2_ENV "SHADERS=${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_BINARY_DIR}/tests/visual/_home;DISPLAYS=$<TARGET_FILE_DIR:file>:$<TARGET_FILE_DIR:rgbe>:$<TARGET_FILE_DIR:framebuffer>;GEOMETRIES=${CMAKE_SOURCE_DIR}/geometry")
 
-# rsl2_probe(<ctest name> <scene stem> <probe> <hider> <format> [TIMEOUT s] [SLO_DIR] [LABELS l...] [RECORDS text count]): renders
+# rsl2_probe(<ctest name> <scene stem> <probe> <hider> <format> [TIMEOUT s] [SLO_DIR] [LABELS l...] [RECORDS text count] [CONTAINS text]): renders
 # scenes/<stem>-<hider>-<format>.rib and compares every pixel with the probe's hand-computed value (rsl2_probe_check.cpp). SLO_DIR: the search path
 # holds RSL2_SLO_DIR (only the .slo of the probes) in place of RSL2_SHADER_DIR, so a `slo` scene cannot be answered by the .rslo of the same name.
 function(rsl2_probe name stem probe hider fmt)
-    cmake_parse_arguments(ARG "SLO_DIR" "TIMEOUT" "LABELS;RECORDS" ${ARGN})
+    cmake_parse_arguments(ARG "SLO_DIR" "TIMEOUT;CONTAINS" "LABELS;RECORDS" ${ARGN})
     if(NOT ARG_TIMEOUT)
         set(ARG_TIMEOUT 120)
     endif()
@@ -142,6 +153,9 @@ function(rsl2_probe name stem probe hider fmt)
         list(GET ARG_RECORDS 0 _text)
         list(GET ARG_RECORDS 1 _count)
         set(_records "--records=${_text}=${_count}")
+    endif()
+    if(ARG_CONTAINS)
+        list(APPEND _records "--contains=${ARG_CONTAINS}")
     endif()
     add_test(NAME ${name}
         COMMAND rsl2_probe_check $<TARGET_FILE:orender> ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${stem}-${hider}-${fmt}.rib probe.tif ${probe} ${_records}
@@ -499,5 +513,89 @@ if(NOT RSL2_RED_P6 OR OPENRENDER_044_RED_TESTS)
     foreach(_f struct_storage_uniform struct_storage_varying struct_storage_member struct_default_none struct_default_var struct_default_call struct_default_nested struct_default_array_length struct_member_twice struct_ctor_unknown struct_ctor_twice struct_ctor_name_variable struct_ctor_odd struct_ctor_varying struct_scope_different struct_scope_function_first struct_scope_struct_first struct_scope_builtin_noise struct_scope_builtin_push struct_scope_before struct_scope_outside struct_arrow_unknown struct_arrow_nonstruct struct_assign_type struct_compare_types struct_compare_plus struct_compare_cond struct_recursive_member struct_recursive_array struct_refusal_method struct_refusal_inherit struct_refusal_this struct_refusal_scope struct_refusal_private struct_param struct_param_output struct_resizable_member struct_list_for_struct struct_no_member struct_extern_type)
         add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
         set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endforeach()
+endif()
+
+# Phase 7 (tasks.md T097 to T109): struct formals and returns, `output` elements, array formals, the builtins of FR-018, the DSO rows. Green since T107.
+#   Rsl2_struct_formal_<m>, Rsl2_struct_return_<m>, Rsl2_struct_output_element_<m>, Rsl2_array_formal_fixed_<m>, Rsl2_rsl1_formals_auto, Rsl2_rsl1_formals_rsl2,
+#   Rsl2_passes_member_<m>, Rsl2_passes_element_<m>: one test per hider and format (label rsl2_functions), the pixels of rsl2_probe_check.cpp; the printf of mode 5 is
+#   also looked for in the log
+#   Parity_rsl2-<probe>-<hider>: .rslo against .slo (add_parity_test), label rsl2;rsl2_functions
+#   LibShader_Rsl2Passes (test_passes.cpp, mode passes), Rsl2_Malformed_dso_struct (mode dso, the fixture module dso/struct_op.c)
+#   Rsl2_Malformed_<x> (test_malformed.cpp): the five rows of functions
+if(TRUE) # was if(NOT RSL2_RED_P7 OR OPENRENDER_044_RED_TESTS)
+    # <shader>:<modes>:<test name prefix>
+    set(_p7_probes struct_formal:7:Rsl2_struct_formal struct_return:5:Rsl2_struct_return struct_output_element:6:Rsl2_struct_output_element
+        array_formal_fixed:3:Rsl2_array_formal_fixed passes_member:6:Rsl2_passes_member passes_element:6:Rsl2_passes_element)
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_spec ${_p7_probes})
+                string(REPLACE ":" ";" _sp "${_spec}")
+                list(GET _sp 0 _shader)
+                list(GET _sp 1 _modes)
+                list(GET _sp 2 _prefix)
+                math(EXPR _last "${_modes} - 1")
+                foreach(_m RANGE ${_last})
+                    set(_contains "")
+                    if("${_shader}" STREQUAL "passes_member" AND ${_m} EQUAL 5)
+                        set(_contains CONTAINS "P7MEMBER 0.437500 0.187500")
+                    elseif("${_shader}" STREQUAL "passes_element" AND ${_m} EQUAL 5)
+                        set(_contains CONTAINS "P7ELEMENT 0.437500 0.187500")
+                    endif()
+                    rsl2_probe(${_prefix}_${_m}-${_hider}-${_fmt} ${_shader}_${_m} ${_shader}_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_functions ${_contains})
+                endforeach()
+            endforeach()
+            rsl2_probe(Rsl2_rsl1_formals_auto-${_hider}-${_fmt} rsl1_formals_auto rsl1_formals_auto ${_hider} ${_fmt} ${_slo} LABELS rsl2_functions)
+            rsl2_probe(Rsl2_rsl1_formals_rsl2-${_hider}-${_fmt} rsl1_formals_rsl2 rsl1_formals_rsl2 ${_hider} ${_fmt} ${_slo} LABELS rsl2_functions)
+        endforeach()
+    endforeach()
+
+    # the parity pairs (8-bit copies; the exact values are the probes above)
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        get_directory_property(_rsl2_parity_threshold7 DIRECTORY ${CMAKE_SOURCE_DIR}/tests/visual DEFINITION VISUAL_THRESHOLD)
+        if("${_rsl2_parity_threshold7}" STREQUAL "")
+            message(FATAL_ERROR "tests/rsl2/CMakeLists.txt: tests/visual defines no VISUAL_THRESHOLD")
+        endif()
+        set(_rsl2_parity_env7 "${RSL2_ENV}")
+        list(FILTER _rsl2_parity_env7 EXCLUDE REGEX "^SHADERS=")
+        list(APPEND _rsl2_parity_env7 "SHADERS=${RSL2_SLO_DIR}:${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}")
+        foreach(_p struct_formal_1 struct_formal_5 struct_return_4 struct_output_element_5 array_formal_fixed_1 passes_element_0)
+            foreach(_hider ${_rsl2_hiders})
+                add_parity_test(rsl2-${_p}-${_hider}
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold7}
+                    "${_rsl2_parity_env7}")
+                set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_functions")
+            endforeach()
+        endforeach()
+    endif()
+
+    # the fixture shadeop of the DSO rows: strict C17, built as the fixtures of tests/plugins/shadeop are (a MODULE, no prefix, the suffix the module scan takes)
+    add_library(rsl2_struct_op MODULE dso/struct_op.c)
+    set_target_properties(rsl2_struct_op PROPERTIES PREFIX "" SUFFIX ".dsply" OUTPUT_NAME struct_op LIBRARY_OUTPUT_DIRECTORY "$<1:${RSL2_DIR}/dso>"
+        C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    target_include_directories(rsl2_struct_op PRIVATE ${CMAKE_SOURCE_DIR}/src/shadeop ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(rsl2_struct_op PRIVATE openrender_common_flags)
+
+    # the passes and the DSO rows, through the public API
+    add_executable(test_rsl2_passes test_passes.cpp)
+    target_compile_features(test_rsl2_passes PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_passes PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_passes PRIVATE rsl2_compile_support openrendercommon)
+    add_dependencies(test_rsl2_passes rsl2_struct_op)
+    set(_passes_env "RSL2_SRC_DIR=${CMAKE_CURRENT_SOURCE_DIR};SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHIPPED_SRC_DIR=${CMAKE_SOURCE_DIR}/shaders;RSL2_DSO_DIR=${RSL2_DIR}/dso")
+    add_test(NAME LibShader_Rsl2Passes COMMAND test_rsl2_passes passes)
+    set_tests_properties(LibShader_Rsl2Passes PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_functions;libshader" ENVIRONMENT "${_passes_env}" SKIP_RETURN_CODE 77)
+    add_test(NAME Rsl2_Malformed_dso_struct COMMAND test_rsl2_passes dso)
+    set_tests_properties(Rsl2_Malformed_dso_struct PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_functions" ENVIRONMENT "${_passes_env}" SKIP_RETURN_CODE 77)
+
+    foreach(_f struct_storage_return struct_storage_formal struct_formal_write struct_builtin_arg struct_builtin_message)
+        add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+        set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_functions" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     endforeach()
 endif()

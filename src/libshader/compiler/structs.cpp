@@ -616,7 +616,8 @@ namespace {
     // `temps` evaluates the values that are not constants into hidden variables first, because the target's own leaves may be among them
     CExpression *lowerValueInto(const CStructType &t, const std::vector<CVariable *> &dst, CStructValue *value, bool temps) {
         if (!value->constructor) {
-            CExpression *code = nullptr;
+            CExpression *code = value->pre; // the call a function's struct value comes from runs first
+            value->pre = nullptr;
             for (size_t i = 0; i < dst.size() && i < value->leaves.size(); ++i)
                 code = chain(code, assignLeaf(dst[i], new CTerminalExpression(value->leaves[i])));
             return code;
@@ -671,6 +672,11 @@ namespace {
             delete value;
             return new CNullExpression;
         }
+        if (tv->type & SLC_RDONLY) { // a struct formal that is not `output`
+            rslo->error("Can not assign to rdonly %s\n", target->symbolName);
+            delete value;
+            return new CNullExpression;
+        }
         CStructValue *sv = dynamic_cast<CStructValue *>(value);
         if (sv == nullptr) {
             rslo->error("cannot assign %s to \"%s\" of type struct \"%s\"\n", valueTypeName(value->type), target->symbolName, tv->structType->name.c_str());
@@ -693,8 +699,11 @@ namespace {
 
     // The leaves a struct value stands for, as variables: a constructor is evaluated into a hidden variable first (`pre` holds that code)
     std::vector<CVariable *> leavesOf(CStructValue *v, CExpression *&pre) {
-        if (!v->constructor)
+        if (!v->constructor) {
+            pre = chain(pre, v->pre);
+            v->pre = nullptr;
             return v->leaves;
+        }
         char name[48];
         snprintf(name, sizeof(name), "__ctor%d", rslo->hiddenCounter++);
         CStructVariable *agg = declareStructVariable(*rslo, name, *v->structType, EArrayShape::None, 0);
@@ -747,6 +756,7 @@ CStructValue::CStructValue(const CStructType *t, std::string name) : CExpression
 CStructValue::~CStructValue() {
     for (SPair &p : pairs)
         delete p.value;
+    delete pre;
 }
 
 void CStructValue::getCode(FILE *, CVariable *) {
@@ -896,26 +906,39 @@ void structAddStructMember(const char *name, const char *typeName, int arrayLeng
 static bool structDeclaredExtern = false;
 static bool structDeclaredBadStorage = false;
 
-void structDeclareBegin(int classes, const char *typeName) {
+// The head `[extern] [output] [uniform|varying] S` is shared by a declaration (`S a;`), a function that returns a struct (`S f(`) and a struct formal
+// (`S p`): the grammar only tells which one at the identifier, so nothing is reported here
+static bool structDeclaredChecked = true;
+
+void structHeadBegin(int classes, const char *typeName) {
     CStructRegistry &reg = *rslo->structTypes;
     reg.declType = reg.lookup(typeName);
     reg.declClass = classes;
     reg.declared = nullptr;
     structDeclaredExtern = (classes & SLC_EXTERN) != 0;
     structDeclaredBadStorage = (classes & (SLC_UNIFORM | SLC_VARYING)) != 0;
-    if (classes & (SLC_OUTPUT | SLC_RDONLY))
-        rslo->error("Invalid container class for local variables\n");
+    structDeclaredChecked = false;
     rslo->layer1Used = true;
+}
+
+// A struct has no storage of its own: the words uniform and varying belong to the members (data-model.md, S2)
+static void structStorageError(const char *name) {
+    rslo->error("a struct variable has no storage of its own: \"%s\" (declare the members \"varying\")\n", name);
 }
 
 void structDeclareVariable(const char *name) {
     CStructRegistry &reg = *rslo->structTypes;
     reg.declared = nullptr;
+    if (!structDeclaredChecked) {
+        structDeclaredChecked = true;
+        if (reg.declClass & (SLC_OUTPUT | SLC_RDONLY))
+            rslo->error("Invalid container class for local variables\n");
+    }
     if (reg.declType == nullptr)
         return;
 
     if (structDeclaredBadStorage)
-        rslo->error("a struct variable has no storage of its own: \"%s\" (declare the members \"varying\")\n", name);
+        structStorageError(name);
 
     // a name used twice in one scope
     CFunction *f = rslo->lastFunction;
@@ -924,6 +947,8 @@ void structDeclareVariable(const char *name) {
         again = again || strcmp(v->symbolName, name) == 0;
     for (CVariable *v : f->aggregates)
         again = again || strcmp(v->symbolName, name) == 0;
+    for (CParameter *p = f->parameters->first(); p != nullptr; p = f->parameters->next())
+        again = again || strcmp(p->symbolName, name) == 0;
     if (again)
         rslo->error("Variable \"%s\" is already defined\n", name);
 
@@ -1208,5 +1233,210 @@ bool externStructLeaf(CVariable *leaf) {
     if (leaf->cName != nullptr)
         free(leaf->cName);
     leaf->cName = strdup("extern_struct_error");
+    return true;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Phase 7: functions (spec 044, language.md section 5, research.md R4)
+//
+// A struct formal is one entry in the function's parameters, marked SLC_STRUCT, that owns one formal per leaf member (spelled `p->a`, with the
+// member's own storage: S2). Functions are inlined, so a call binds each of those to the leaf of its actual by reference (bindStructFormal): the leaves of
+// the formal ARE the leaves of the actual, and a write to an `output` formal is a write to the caller's variable. A function that returns a struct has a
+// return value of the same shape; the call lands in hidden variables of the caller that start at the type's defaults, and the value of the call is those.
+
+namespace {
+
+    // The formals of one leaf each, and the aggregate that names them. `readOnly` marks them SLC_RDONLY (a formal that is not `output`)
+    CStructVariable *makeLeafParameters(CParameter *owner, const std::string &name, const CStructType &type, bool readOnly) {
+        auto aggregate = std::make_unique<CStructVariable>(name.c_str(), &type, EArrayShape::None, 0);
+        if (readOnly)
+            aggregate->type |= SLC_RDONLY;
+        int number = 0;
+        for (const SLeaf &leaf : type.leaves) {
+            const std::string spelling = name + "->" + leaf.path;
+            const int type_ = (leaf.type & ~SLC_VARYING) | (leaf.array ? SLC_ARRAY : 0) | (readOnly ? SLC_RDONLY : 0);
+            CParameter *p = new CParameter(spelling.c_str(), type_, leaf.count);
+            p->leafOfStruct = &type;
+            p->leafIndex = number++;
+            p->declaredAt = rslo->currentLocation();
+            owner->structLeaves.push_back(p);
+            aggregate->leafVariables.push_back(p);
+            aggregate->leafSpellings.push_back(spelling);
+        }
+        CStructVariable *result = rslo->structTypes->adopt(std::move(aggregate));
+        rslo->lastFunction->aggregates.push_back(result);
+        return result;
+    }
+
+} // namespace
+
+void structFunctionHeader(const char *name) {
+    CStructRegistry &reg = *rslo->structTypes;
+    const CStructType *type = reg.declType;
+    const int classes = reg.declClass;
+    structDeclaredChecked = true;
+
+    CFunction *function = rslo->newFunction(name);
+    if (rslo->languageLevel == SLC_LEVEL_RSL2 && reg.lookup(name) != nullptr)
+        rslo->error("\"%s\" is already the name of a struct\n", name);
+    if (classes & (SLC_OUTPUT | SLC_EXTERN | SLC_RDONLY))
+        rslo->error("Invalid return type for function %s\n", name);
+    if (classes & (SLC_UNIFORM | SLC_VARYING))
+        structStorageError(name);
+
+    CParameter *value = new CParameter(name, SLC_STRUCT, 1);
+    value->structType = type;
+    function->returnValue = value;
+    if (type != nullptr)
+        function->returnAggregate = makeLeafParameters(value, "__return", *type, false);
+}
+
+void structFormalDeclare(const char *name) {
+    CStructRegistry &reg = *rslo->structTypes;
+    const CStructType *type = reg.declType;
+    const int classes = reg.declClass;
+    structDeclaredChecked = true;
+
+    if (classes & SLC_EXTERN)
+        rslo->error("Invalid parameter type\n");
+    if (classes & (SLC_UNIFORM | SLC_VARYING))
+        structStorageError(name);
+    if (type == nullptr)
+        return;
+
+    const bool output = (classes & SLC_OUTPUT) != 0;
+    CParameter *entry = rslo->newParameter(name, SLC_STRUCT | (output ? 0 : SLC_RDONLY), 1);
+    if (!(entry->type & SLC_STRUCT) || entry->structType != nullptr)
+        return; // the same name twice: reported by newParameter
+    entry->structType = type;
+    (void)makeLeafParameters(entry, name, *type, !output);
+}
+
+CExpression *makeStructReturn(CFunction *function, CExpression *value) {
+    function->returnValueGiven = TRUE;
+    if (function->returnAggregate == nullptr) {
+        delete value;
+        return new CNullExpression;
+    }
+    return assignStruct(function->returnAggregate, value, false);
+}
+
+CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre) {
+    CStructValue *sv = dynamic_cast<CStructValue *>(argument);
+    if (sv == nullptr || sv->broken)
+        return argument;
+    std::vector<CVariable *> leaves = leavesOf(sv, pre);
+    CStructValue *variable = new CStructValue(sv->structType, leaves, sv->spelling);
+    delete sv;
+    return variable;
+}
+
+void makeStructReturnTarget(const CStructType &type, std::vector<CVariable *> &leaves, CExpression *&defaults) {
+    char name[48];
+    snprintf(name, sizeof(name), "__ret%d", rslo->hiddenCounter++);
+    CStructVariable *agg = declareStructVariable(*rslo, name, type, EArrayShape::None, 0);
+    leaves = agg->leafVariables;
+    defaults = type.broken ? nullptr : lowerDefaults(type, agg->leafVariables, 0, agg->leafVariables.size());
+}
+
+void bindStructFormal(CParameter *formal, CExpression *argument) {
+    CStructValue *sv = dynamic_cast<CStructValue *>(argument);
+    if (sv == nullptr)
+        return;
+    for (size_t i = 0; i < formal->structLeaves.size() && i < sv->leaves.size(); ++i)
+        formal->structLeaves[i]->mapping = sv->leaves[i];
+}
+
+CExpression *makeStructCallValue(CExpression *call, const CStructType &type, const std::vector<CVariable *> &leaves, const char *name) {
+    CStructValue *value = new CStructValue(&type, leaves, std::string(name) + "()");
+    value->broken = type.broken;
+    value->pre = call;
+    return value;
+}
+
+CExpression *makeStructMemberOfCall(CExpression *expression, const char *member) {
+    CStructValue *call = dynamic_cast<CStructValue *>(expression);
+    if (call == nullptr) { // a call of a function that does not return a struct
+        rslo->error("\"->\" needs a struct: \"%s\" is a %s\n", member, valueTypeName(expression->type));
+        delete expression;
+        return new CNullExpression;
+    }
+    if (call->broken) {
+        delete call;
+        return new CNullExpression;
+    }
+    const CStructType &t = *call->structType;
+    const SRange *found = nullptr;
+    const std::vector<SRange> ranges = rangesOf(t);
+    for (const SRange &r : ranges)
+        if (r.member->name == member)
+            found = &r;
+    if (found == nullptr) {
+        rslo->error("struct \"%s\" has no member \"%s\"\n", t.name.c_str(), member);
+        delete call;
+        return new CNullExpression;
+    }
+    CExpression *pre = call->pre;
+    call->pre = nullptr;
+    CExpression *value;
+    if (found->member->structType != nullptr) {
+        std::vector<CVariable *> slice(call->leaves.begin() + (long)found->first, call->leaves.begin() + (long)(found->first + found->count));
+        CStructValue *inner = new CStructValue(found->member->structType, slice, call->spelling + "->" + member);
+        value = inner;
+    }
+    else
+        value = new CTerminalExpression(call->leaves[found->first]);
+    delete call;
+    return new CSequenceExpression(pre != nullptr ? pre : new CNullExpression, value);
+}
+
+CExpression *makeStructCallStatement(CExpression *expression) {
+    CStructValue *call = dynamic_cast<CStructValue *>(expression);
+    if (call == nullptr)
+        return expression;
+    CExpression *pre = call->pre;
+    call->pre = nullptr;
+    delete call;
+    return pre != nullptr ? pre : new CNullExpression;
+}
+
+bool refuseStructArguments(const char *name, CList<CExpression *> *parameters) {
+    CStructValue *first = nullptr;
+    for (CExpression *e = parameters->first(); e != nullptr; e = parameters->next())
+        if (CStructValue *s = dynamic_cast<CStructValue *>(e)) {
+            first = s;
+            break;
+        }
+    if (first == nullptr)
+        return false;
+
+    auto named = [&](bool wantDso, bool &any) {
+        for (CFunctionPrototype *p = rslo->builtinFunctions->first(); p != nullptr; p = rslo->builtinFunctions->next())
+            if (strcmp(p->symbolName, name) == 0) {
+                any = true;
+                if (p->dso == (wantDso ? TRUE : FALSE))
+                    return true;
+            }
+        return false;
+    };
+    bool any = false;
+    bool dso = named(true, any);
+    if (!any) {
+        rslo->enumerateDso(name); // a registered operand of that name
+        dso = named(true, any);
+    }
+    if (!any)
+        return false; // no such function: the ordinary "not found"
+
+    if (!first->broken) {
+        if (dso)
+            rslo->error("the shadeop \"%s\" cannot take or return a struct: \"%s\"\n", name, first->structType->name.c_str());
+        else
+            rslo->error("struct \"%s\" cannot be used with \"%s\"\n", first->structType->name.c_str(), name);
+    }
+    CExpression *e;
+    while ((e = parameters->pop()) != nullptr)
+        delete e;
+    delete parameters;
     return true;
 }

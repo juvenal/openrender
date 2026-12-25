@@ -289,6 +289,11 @@ class CParameter : public CVariable {
         CVariable *mapping; // The variable having the value of the parameter
         char *defaultValue; // The default value of the parameter. This field is used only for the script parameters for the time being
         int savedType;      // The actual type of the parameter
+
+        // Spec 044 (Phase 7). A struct formal, or the return value of a function that returns a struct, is one entry marked SLC_STRUCT whose `structType` is
+        // the type and whose `structLeaves` are one formal per leaf member (spelled `p->a`, with the member's own storage), in the order of the type's leaves.
+        // A call binds each to the leaf of its actual by reference. The entry owns its leaves
+        std::vector<CParameter *> structLeaves;
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -353,6 +358,10 @@ class CFunction : public CSymbol {
         // Spec 044: the struct variables declared in this function (the aggregate symbols; each is owned by the context's struct registry, and its leaves are
         // in `variables`). getVariable finds `s` here, and a leaf by its spelling `s->a`
         std::vector<CVariable *> aggregates;
+
+        // Spec 044 (Phase 7): the aggregate of the return value of a function that returns a struct (its leaves are the leaves of `returnValue`); a
+        // `return` assigns to it. Owned by the context's struct registry. Null for every other function
+        CVariable *returnAggregate = nullptr;
 };
 
 ///////////////////////////////////////////////////////////////////////

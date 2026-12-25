@@ -5,10 +5,11 @@
  * The expected values live here and nowhere else (tools/gen_scenes.py writes the scenes only).
  *
  * Usage:
- *   rsl2_probe_check <orender> <rib> <output_tif> <probe> [tolerance] [--records=<text>=<count>]
+ *   rsl2_probe_check <orender> <rib> <output_tif> <probe> [tolerance] [--records=<text>=<count>] [--contains=<text>]
  *
  * With --records the rendering's output (stdout and stderr) goes to render.log and the number of lines that contain <text> must be <count> (the
- * run-time records of Phase 4: one per shader and kind, at -t:1 and -t:4).
+ * run-time records of Phase 4: one per shader and kind, at -t:1 and -t:4). With --contains it goes to render.log too and at least one line must contain
+ * <text> (Phase 7: the text a printf of a member or an element wrote; how many lines there are depends on the hider and its buckets).
  *
  * The scene writes a 16 x 16 image with 32-bit float channels (Quantize "rgba" 0 0 0 0) of a patch that fills it, orthographic: the
  * centre of pixel (x, y) has u = (x + 0.5) / 16 and v = 1 - (y + 0.5) / 16 (measured on the starting tree on reyes, zbuffer and raytrace:
@@ -44,6 +45,17 @@
  *                              result, != as the negation, one different member of each other leaf kind
  *   struct_scope_<0..1>        structs in function bodies, hiding, repeats, a variable named like a struct
  *   struct_extern              a nested function reads and writes the caller's struct and array through `extern`
+
+ * Phase 7 (struct formals and returns, `output` elements, array formals, the builtins of FR-018; each shader carries its own derivation in its header comment):
+ *   struct_formal_<0..6>        a struct as an input formal, an `output` formal (varying and uniform members), a nested struct, a constructor as the actual, a masked write,
+ *                               a formal passed on to another call
+ *   struct_return_<0..4>        a returned struct: written, unwritten (the defaults), a constructor, uniform and varying conditions, `f()->member`
+ *   struct_output_element_<0..5>  an array element or a member-array element as the `output` actual: copied back, the index evaluated once, copied in, masked
+ *   array_formal_fixed_<0..2>   a uniform array given to a varying array formal (D-e), a varying array, a colour array
+ *   rsl1_formals_auto           the RSL 1 source under `auto`: the write through an element is lost, (0.25, 0.125, 0) (element 0 of a uniform array read by a varying formal is right; the other elements are garbage that depends on the pixel, so they are not pinned)
+ *   rsl1_formals_rsl2           a source under -std=rsl2: the write is kept and the formal reads every element, (0.75, 0.125, 0.875)
+ *   passes_member_<0..5>, passes_element_<0..5>   a member and an element as the first argument of fresnel, setcomp, setxcomp, setycomp, setzcomp, debug, printf and as the
+ *                               output of fresnel, displacement and lightsource: the value written is the value read, one table for both
  *
  * Exit status: 0 every pixel within the tolerance, 1 a mismatch (the first ones are printed), 2 a usage or render failure.
  */
@@ -309,6 +321,125 @@ namespace {
         }
         else if (probe == "struct_extern")
             out = {0.75, 0.5, 0.625};
+        else if (probe.compare(0, 14, "struct_formal_") == 0) {
+            switch (probe[14]) {
+                case '0':
+                    out = {0.125 + u, 0.125, u};
+                    break;
+                case '1':
+                    out = {0.75, u, 0.75 + u};
+                    break;
+                case '2':
+                    out = {0.75 + u, 0.25, 0.125};
+                    break;
+                case '3':
+                    out = {0.5, 0.875, 1.125};
+                    break;
+                case '4':
+                    out = {0.5 + u, 0.25, 0.5};
+                    break;
+                case '5': // y = 1 where u > 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{0, 0.125, 0.125} : Rgb{1, 0.125, 1.125};
+                    if (x == 8)
+                        other = {0, 0.125, 0.125};
+                    break;
+                case '6':
+                    out = {0.25 + 2 * u, 0.125, u};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 14, "struct_return_") == 0) {
+            switch (probe[14]) {
+                case '0':
+                    out = {0.375, 0.0625, 0.125};
+                    break;
+                case '1':
+                    out = {0.375, u, 0.375 + u};
+                    break;
+                case '2':
+                    out = {0.5, u, 0.25};
+                    break;
+                case '3':
+                    out = {0.875, 0.125, 0.0625};
+                    break;
+                case '4':
+                    out = x < 8 ? Rgb{0.0625, 0.125, 0.5} : Rgb{1, 0.125, 0.5};
+                    if (x == 8)
+                        other = {0.0625, 0.125, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 21, "struct_output_element") == 0 && probe.size() == 23) {
+            switch (probe[22]) {
+                case '0':
+                case '2':
+                    out = {0.125, 0.75, 0.5};
+                    break;
+                case '1':
+                    out = {0.75, 1, 0.25};
+                    break;
+                case '3':
+                    out = {0, u, 0.125};
+                    break;
+                case '4':
+                    out = {0.125, 0.5, 0.5};
+                    break;
+                case '5': // the write is masked: element 1 is 0.75 where u > 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{0.125, 0.25, 0.5} : Rgb{0.125, 0.75, 0.5};
+                    if (x == 8)
+                        other = {0.125, 0.25, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 18, "array_formal_fixed") == 0 && probe.size() == 20) {
+            switch (probe[19]) {
+                case '0':
+                    out = {0.875, 0.5, 0.25};
+                    break;
+                case '1':
+                    out = {u + 0.75, u, 0};
+                    break;
+                case '2':
+                    out = {0, 1, 0};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe == "rsl1_formals_auto")
+            out = {0.25, 0.125, 0};
+        else if (probe == "rsl1_formals_rsl2")
+            out = {0.75, 0.125, 0.875};
+        else if ((probe.compare(0, 14, "passes_member_") == 0 || probe.compare(0, 15, "passes_element_") == 0) && probe.size() > 14) {
+            switch (probe[probe.size() - 1]) {
+                case '0':
+                    out = {0.04, 0.96, 1.0};
+                    break;
+                case '1':
+                    out = {0.125, 0.75, 0.5};
+                    break;
+                case '2':
+                    out = {0.25, 0.5, 0.875};
+                    break;
+                case '3':
+                    out = {1, 0.375, 0.5};
+                    break;
+                case '4':
+                    out = {1, 0.625, 0.5};
+                    break;
+                case '5':
+                    out = {0.4375, 0.1875, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
         else
             return false;
         return true;
@@ -327,6 +458,7 @@ int main(int argc, char *argv[]) {
     double tolerance = 1e-4;
     std::string recordText;
     long recordCount = -1;
+    std::string containsText;
     for (int i = 5; i < argc; ++i) {
         const std::string a = argv[i];
         if (a.compare(0, 10, "--records=") == 0) {
@@ -338,10 +470,12 @@ int main(int argc, char *argv[]) {
             recordText = a.substr(10, eq - 10);
             recordCount = atol(a.c_str() + eq + 1);
         }
+        else if (a.compare(0, 11, "--contains=") == 0)
+            containsText = a.substr(11);
         else
             tolerance = atof(a.c_str());
     }
-    if (recordCount >= 0)
+    if (recordCount >= 0 || !containsText.empty())
         command += " > render.log 2>&1";
 
     Rgb unused{};
@@ -353,6 +487,20 @@ int main(int argc, char *argv[]) {
     if (!renderScene(command, tif))
         return 2;
     int recordFailure = 0;
+    if (!containsText.empty()) {
+        std::ifstream log("render.log");
+        std::string line;
+        long found = 0;
+        while (std::getline(log, line))
+            if (line.find(containsText) != std::string::npos)
+                ++found;
+        if (found < 1) {
+            printf("  no line of the render log contains \"%s\"  FAIL\n", containsText.c_str());
+            recordFailure = 1;
+        }
+        else
+            printf("  lines containing \"%s\": %ld\n", containsText.c_str(), found);
+    }
     if (recordCount >= 0) {
         std::ifstream log("render.log");
         std::string line;

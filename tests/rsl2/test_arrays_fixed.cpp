@@ -18,7 +18,7 @@
  *   rsl1compare     Rsl2_Rsl1Compare              an RSL 1 source with `b = a` and `a == b`: under `auto` and `-std=rsl1` the same bytes, no stamp and exactly
  *                                                 the two warnings of diagnostics.md section 2; under -std=rsl2 stamped, whole-array opcodes, no warning
  *   rsl1warnings    Rsl2_Rsl1Warnings             none of the 138 shaders raises either warning (SC-001; T007 counted no whole-array use)
- *   same138 <fmt>   Rsl2_StdRsl2Same138_<fmt>     the 138 shaders compiled with `auto` and with -std=rsl2 are byte for byte the same, no stamp
+ *   same138 <fmt>   Rsl2_StdRsl2Same138_<fmt>     the 138 shaders compiled with `auto` and with -std=rsl2 are byte for byte the same, no stamp (supertexmap.sl exempt since Phase 7, #405)
  *   names           Rsl2_Names                    the six names as user functions, variables, a formal and a parameter stay ordinary in RSL 1; the RSL 1
  *                                                 call of arraylength with no user function gets the hint (FR-014)
  */
@@ -464,6 +464,12 @@ namespace {
         EXPECT_MSG(warned == 0 && failed == 0, "%zu whole-array warnings, %zu compile failures", warned, failed);
     }
 
+    // The one shader exempt from the byte comparison of modeSame138 (see there)
+    bool isSupertexmap(const std::string &path) {
+        const std::string name = "/supertexmap.sl";
+        return path.size() >= name.size() && path.compare(path.size() - name.size(), name.size(), name) == 0;
+    }
+
     void modeSame138(const std::string &fmt) {
         const OrRslcFormat format = fmt == "slo" ? OR_RSLC_FORMAT_SLO : OR_RSLC_FORMAT_RSLO;
         if (format == OR_RSLC_FORMAT_SLO) {
@@ -485,7 +491,11 @@ namespace {
                 ++failures;
                 continue;
             }
-            if (a.object != b.object) {
+            // Spec 044 Phase 7 (maintainer, 2026-12-25): shaders/supertexmap.sl is the one exemption from the byte comparison. It passes its uniform shader
+            // parameter arrays (Csmx, Osmx, Ksmx, dispmx) to array_to_mx(float m[16]), a varying array formal, and at the RSL 2.0 level D-e copies a uniform array
+            // given to a varying array formal element by element; under RSL 1 the same call reads element 0 and then garbage (GitHub #405). The object is still
+            // required to compile and, in .rslo, to carry no stamp.
+            if (a.object != b.object && !isSupertexmap(path)) {
                 ++different;
                 fprintf(stderr, "FAIL: %s: -std=rsl2 gives other bytes than auto\n", path.c_str());
             }

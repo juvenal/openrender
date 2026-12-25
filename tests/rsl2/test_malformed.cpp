@@ -6,8 +6,8 @@
  *   kError          status ERROR, no object, exactly one error record, with the message (a substring) at the line of the table, in the file itself
  *   kRefusal        status UNSUPPORTED, category `language`, no object, exactly one record (diagnostics.md section 1: the five constructs of spec 045, a struct
  *                   member function, `struct B : A`, `this`, `::` and `private`; maintainer ruling, 2026-12-24)
- * and the process is still alive when the compile returns (FR-023: reaching the end of the program is that check). Later phases add rows to the table;
- * the array rows of Phase 4 stay in test_arrays_fixed.cpp.
+ * and the process is still alive when the compile returns (FR-023: reaching the end of the program is that check). Later phases add rows to the table
+ * (Phase 7: the five rows of functions, at the end); the array rows of Phase 4 stay in test_arrays_fixed.cpp.
  *
  * Usage: test_rsl2_malformed <name>
  */
@@ -69,6 +69,12 @@ namespace {
         {"struct_list_for_struct", 6, "a struct variable cannot be initialised with a list: \"s\"", kError, nullptr},
         {"struct_no_member", 3, "struct \"E\" has no member", kError, nullptr},
         {"struct_extern_type", 7, "extern \"s\" is not a struct \"T\" in the enclosing function", kError, nullptr},
+        // Phase 7 (functions): the storage rule for a return and a formal, a write to a formal that is not `output`, a whole struct given to a builtin
+        {"struct_storage_return", 4, "a struct variable has no storage of its own: \"f\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_storage_formal", 4, "a struct variable has no storage of its own: \"p\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_formal_write", 7, "Can not assign to rdonly p->a", kError, nullptr},
+        {"struct_builtin_arg", 8, "struct \"S\" cannot be used with \"sin\"", kError, nullptr},
+        {"struct_builtin_message", 7, "struct \"S\" cannot be used with \"displacement\"", kError, nullptr},
     };
 
     void run(const SMalformed &m) {

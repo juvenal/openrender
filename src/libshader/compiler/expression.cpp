@@ -24,6 +24,7 @@
 //  Description			:
 //
 ////////////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstdarg>
 #include <string.h>
 
@@ -1120,6 +1121,61 @@ int CSysConversionExpression::value(char *dest) {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+///////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Spec 044 (Phase 7, D-d): an element of an array as the actual of an `output` formal, or as the output operand of a builtin (`fresnel(..., k[1], ...)`,
+// `setcomp(c[2], ...)`). In an RSL 2.0 source the element is copied into a register, the callee works on that, and the new value is stored back into the element
+// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). An RSL 1 source keeps its code.
+namespace {
+
+    class CElementActual {
+        public:
+            // True when `actual` is such an element of the RSL 2.0 compile and the register `temp` now holds it
+            bool begin(FILE *out, CExpression *actual) {
+                element = rslo->languageLevel == SLC_LEVEL_RSL2 ? dynamic_cast<CArrayExpression *>(actual) : nullptr;
+                if (element == nullptr)
+                    return false;
+                // the index register has the element's own uniformity: the read and the write of the element then take it as it is (a mismatch would make
+                // lock() convert it and release the register)
+                index = rslo->lockRegister(SLC_FLOAT | (element->type & SLC_UNIFORM));
+                getContainer(out, index, element->item);
+                temp = rslo->lockRegister(element->type);
+                CExpression *load = new CArrayExpression(element->array, new CTerminalExpression(index));
+                load->getCode(out, temp);
+                delete load;
+                return true;
+            }
+
+            void end(FILE *out) {
+                if (element == nullptr)
+                    return;
+                CExpression *store = new CArrayAssignmentExpression(element->array, new CTerminalExpression(index), new CTerminalExpression(temp));
+                store->getCode(out, nullptr);
+                delete store;
+            }
+
+            // The registers go back after the caller's own release loop (which toggles the lock of an operand it holds): release what is still locked
+            void giveBack() {
+                if (element == nullptr)
+                    return;
+                if (temp->type & SLC_LOCKED)
+                    rslo->releaseRegister(temp);
+                if (index->type & SLC_LOCKED)
+                    rslo->releaseRegister(index);
+            }
+
+            CArrayExpression *element = nullptr;
+            CVariable *index = nullptr;
+            CVariable *temp = nullptr;
+    };
+
+    // The operand of an output position that is such an element: no "Identifier expected" warning for it
+    bool isElementActual(CExpression *e) {
+        return rslo->languageLevel == SLC_LEVEL_RSL2 && dynamic_cast<CArrayExpression *>(e) != nullptr;
+    }
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CFuncallExpression
 // Method				:	CFuncallExpression
@@ -1159,8 +1215,38 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         }
         else {
             for (argument = p->first(), parameter = function->parameters->first(); (argument != nullptr) && (parameter != nullptr); argument = p->next(), parameter = function->parameters->next()) {
-                newArguments->push(getConversion(parameter->type & SLC_TYPE_MASK, argument));
-                if (!(argument->type & SLC_UNIFORM)) {
+                const bool argumentUniform = (argument->type & SLC_UNIFORM) != 0; // read before the argument is replaced
+                if (parameter->type & SLC_STRUCT) {
+                    // Spec 044: a struct argument is kept as it is, as variables of the caller (a constructor or the value of a call is evaluated into hidden ones)
+                    CExpression *pre = nullptr;
+                    newArguments->push(prepareStructArgument(argument, pre));
+                    if (pre != nullptr)
+                        argumentPre = argumentPre == nullptr ? pre : new CTwoExpressions(argumentPre, pre);
+                }
+                else {
+                    CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
+                    // Spec 044 (D-e): an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
+                    if (rslo->languageLevel == SLC_LEVEL_RSL2 && (parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
+                        CVariable *source = converted->getVariable();
+                        if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT)) {
+                            char name[48];
+                            snprintf(name, sizeof(name), "__arr%d", rslo->hiddenCounter++);
+                            CVariable *hidden = rslo->newVariable(name, (source->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | SLC_ARRAY, std::max(1, resolvedArrayLength(source)));
+                            const int length = resolvedArrayLength(source);
+                            for (int k = 0; k < length; ++k) {
+                                char number[16];
+                                snprintf(number, sizeof(number), "%d", k);
+                                CExpression *store = new CArrayAssignmentExpression(hidden, new CConstantTerminalExpression(SLC_FLOAT | SLC_UNIFORM, strdup(number)),
+                                                                                    new CArrayExpression(source, new CConstantTerminalExpression(SLC_FLOAT | SLC_UNIFORM, strdup(number))));
+                                arrayCopyCode = arrayCopyCode == nullptr ? store : new CTwoExpressions(arrayCopyCode, store);
+                            }
+                            delete converted;
+                            converted = new CTerminalExpression(hidden);
+                        }
+                    }
+                    newArguments->push(converted);
+                }
+                if (!argumentUniform) {
                     type &= ~SLC_UNIFORM;
                 }
             }
@@ -1169,6 +1255,10 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         delete p;
         arguments = newArguments;
     }
+
+    // Spec 044: a function that returns a struct lands in hidden variables of the caller, which start at the defaults of the type
+    if (f->returnValue != nullptr && (f->returnValue->type & SLC_STRUCT) && f->returnValue->structType != nullptr)
+        makeStructReturnTarget(*f->returnValue->structType, returnLeaves, returnInit);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1185,6 +1275,9 @@ CFuncallExpression::~CFuncallExpression() {
             delete cExpression;
         delete arguments;
     }
+    delete argumentPre;
+    delete returnInit;
+    delete arrayCopyCode;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1200,6 +1293,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     CParameter *cP;
     CVariable *cVariable;
     CVariable *temp = nullptr;
+    std::vector<CElementActual> elements;
 
     if (error == TRUE)
         return;
@@ -1225,8 +1319,24 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
             observer->onCall(function->symbolName, rslo->varyingDepth, line);
     }
 
+    const bool structReturn = function->returnValue != nullptr && (function->returnValue->type & SLC_STRUCT);
+
+    // Spec 044: the code that makes the struct arguments variables of the caller, and the copies of uniform arrays that a varying array formal reads, run
+    // in the caller, before the body
+    if (argumentPre != nullptr)
+        argumentPre->getCode(out, nullptr);
+    if (arrayCopyCode != nullptr)
+        arrayCopyCode->getCode(out, nullptr);
+
     // Check the return value
-    if (dest == nullptr) {
+    if (structReturn) {
+        // the value is the hidden variables of the caller, which start at the defaults of the type; nothing is written to dest
+        if (returnInit != nullptr)
+            returnInit->getCode(out, nullptr);
+        for (size_t k = 0; k < function->returnValue->structLeaves.size() && k < returnLeaves.size(); ++k)
+            function->returnValue->structLeaves[k]->mapping = returnLeaves[k];
+    }
+    else if (dest == nullptr) {
         if (function->returnValue != nullptr) {
             temp = rslo->lockRegister(type);
             dest = temp;
@@ -1242,7 +1352,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     }
 
     // Set the return value to dest
-    if (function->returnValue != nullptr)
+    if (function->returnValue != nullptr && !structReturn)
         function->returnValue->mapping = dest;
 
     // Figure out which variables the extern variables refer to
@@ -1283,7 +1393,22 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
 
         // Go over the parameters and convert them as necessary
         for (cP = function->parameters->first(), cParameter = arguments->first(); cParameter != nullptr; cParameter = arguments->next(), cP = function->parameters->next()) {
+            if (cP->type & SLC_STRUCT) {
+                bindStructFormal(cP, cParameter); // the formal's leaves are the actual's
+                continue;
+            }
+
             CVariable *cVar = cParameter->getVariable();
+
+            // Spec 044 (D-d): an element given to an `output` formal is copied in and, after the call, back
+            if (cVar == nullptr && (cP->type & SLC_OUTPUT) && !(cP->type & SLC_RDONLY) && !((cParameter->type ^ cP->type) & SLC_UNIFORM)) {
+                CElementActual element;
+                if (element.begin(out, cParameter)) {
+                    cP->mapping = element.temp;
+                    elements.push_back(element);
+                    continue;
+                }
+            }
 
             if (cVar == nullptr) {
                 getContainer(out, cP->type, cVar, cParameter);
@@ -1309,6 +1434,12 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     // Go over the code
     if (function->code != nullptr)
         function->code->getCode(out, nullptr);
+
+    // Spec 044 (D-d): the new values of the elements given to `output` formals go back, in the opposite order
+    for (size_t k = elements.size(); k-- > 0;)
+        elements[k].end(out);
+    for (CElementActual &element : elements)
+        element.giveBack();
 
     // Release the locked registers
     for (j = 0; j < i; j++) {
@@ -1606,7 +1737,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'F') {
             expressions[i] = getConversion(SLC_FLOAT, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'F';
             cPrototype++;
@@ -1615,7 +1746,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'V') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VVECTOR, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'V';
             cPrototype++;
@@ -1624,7 +1755,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'N') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VNORMAL, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'N';
             cPrototype++;
@@ -1633,7 +1764,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'P') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VPOINT, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'P';
             cPrototype++;
@@ -1642,7 +1773,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'C') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VCOLOR, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'C';
             cPrototype++;
@@ -1651,7 +1782,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'M') {
             expressions[i] = getConversion(SLC_MATRIX, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'M';
             cPrototype++;
@@ -1660,7 +1791,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'S') {
             expressions[i] = getConversion(SLC_STRING, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'S';
             cPrototype++;
@@ -1705,6 +1836,20 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
     if (plStart == -1)
         plStart = nParameters;
 
+    // Spec 044 (D-d): an element given to an output operand is copied into a register and back; the operand is then that register
+    std::vector<CElementActual> elements;
+    std::vector<CExpression *> elementOperands;
+    for (i = 0; i < nParameters; i++) {
+        if (i < plStart && usedPrototype[i + 2] >= 'A' && usedPrototype[i + 2] <= 'Z' && isElementActual(expressions[i])) {
+            CElementActual element;
+            if (element.begin(out, expressions[i])) {
+                expressions[i] = new CTerminalExpression(element.temp);
+                elementOperands.push_back(expressions[i]);
+                elements.push_back(element);
+            }
+        }
+    }
+
     for (i = 0; i < nParameters; i++) {
         int dt = type;
 
@@ -1747,6 +1892,8 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, "\n");
 
+    for (size_t k = elements.size(); k-- > 0;)
+        elements[k].end(out);
     // Release the locked registers
     for (i = 0; i < arguments->numItems; i++) {
         if (c[i] != nullptr) {
@@ -1755,6 +1902,11 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         else {
         }
     }
+
+    for (CElementActual &element : elements)
+        element.giveBack();
+    for (CExpression *e : elementOperands)
+        delete e;
 
     if (d != dest) {
         rslo->releaseRegister(temp);
