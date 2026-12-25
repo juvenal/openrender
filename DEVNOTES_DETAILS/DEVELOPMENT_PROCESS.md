@@ -2,7 +2,7 @@
 
 How a change reaches `master`, how nightly builds are made and how a version is released.
 
-**Status on 24 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it. Since 17 December `master` is protected: a pull request merges only when the gate passes on it. The packages are built and tried by a workflow of their own, which the nightly calls. The first nightly build was published on 21 December 2026. Since 22 December the release branches and the version tags are protected too, and the workflows that cut a release line and publish a version are in place. The first versions, 1.0.0 and 1.4.0, were published on 24 December 2026. [Rollout](#rollout) shows what is done.
+**Status on 25 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it. Since 17 December `master` is protected: a pull request merges only when the gate passes on it. The packages are built and tried by a workflow of their own, which the nightly calls. The first nightly build was published on 21 December 2026. Since 22 December the release branches and the version tags are protected too, and the workflows that cut a release line and publish a version are in place. The first versions, 1.0.0 and 1.4.0, were published on 24 December 2026. 1.4.15, the first patch version, and 1.1.0 followed on 25 December. [Rollout](#rollout) shows what is done.
 
 ![Map of the branches. A spec or fix branch leaves master and returns through the master gate. Nightly builds come from master. A release branch leaves master at a milestone, takes changes through the full test suite and carries version tags.](images/development-process.svg)
 
@@ -82,7 +82,7 @@ openRender follows Semantic Versioning, and each minor version is the merge of o
 | 1.7 | 050 | The `pathtrace` integrator |
 | 1.8 | 051 | Full runtime plug-in loading |
 
-The release lines `release/1.0` to `release/1.4` exist, and 1.0.0 and 1.4.0 are published. `master` has passed 1.4 and stays on it until spec 047's completion pull request moves it to 1.5.0; its builds carry a [pre-release marker](#version-marker). Within a major version everything stays compatible; a change that breaks compatibility needs a new major version.
+The release lines `release/1.0` to `release/1.4` exist, and 1.0.0, 1.1.0, 1.4.0 and 1.4.15 are published. `master` has passed 1.4 and stays on it until spec 047's completion pull request moves it to 1.5.0; its builds carry a [pre-release marker](#version-marker). Within a major version everything stays compatible; a change that breaks compatibility needs a new major version.
 
 openRender's version is independent of every interface and file-format version. No plug-in ABI, shader format, saved file or network protocol changes with it. Saved files and the `-P:N` network handshake carry versions of their own, and follow the same rule:
 
@@ -103,9 +103,9 @@ Each minor version has a release line, `release/X.Y`. Cutting a line and publish
 3. A real run creates `release/X.Y` at the commit and opens one pull request, into the line, that empties the pre-release marker, so the line builds `X.Y.0`. The run starts its gate itself. It opens nothing into `master`: the milestone spec's own completion pull request already moved `master` to `X.Y.0-dev.0.0` ([#465](https://github.com/juvenal/openrender/pull/465)).
 4. The maintainer merges it. A run that stopped after creating the line is finished by running it again with the same commit, before the line's pull request is merged.
 
-**The lines of 1.0 to 1.4** were merged before the workflow existed. They were prepared by hand from their milestones' merge commits. The first pull request into such a line makes it releasable: it sets the version to `X.Y.0` with an empty pre-release marker, brings the packaging and the CI workflows the line needs, and gives the line its own lists of skipped and nightly-only tests. 1.0.0 and 1.4.0 are published; 1.1, 1.2 and 1.3 are published once their tags exist. No cut moves `master`: spec 047's completion pull request raises it to 1.5.0.
+**The lines of 1.0 to 1.4** were merged before the workflow existed. They were prepared by hand from their milestones' merge commits. The first pull request into such a line makes it releasable: it sets the version to `X.Y.0` with an empty pre-release marker, brings the packaging and the CI workflows the line needs, and gives the line its own lists of skipped and nightly-only tests. 1.0.0, 1.1.0, 1.4.0 and 1.4.15 are published; 1.2 and 1.3 are published once their tags exist. No cut moves `master`: spec 047's completion pull request raises it to 1.5.0.
 
-**Patch versions.** A fix merged into `master` is checked on the tip of the newest release line only. If the bug is there, the fix is ported to that line by a pull request that also raises the line's patch version; older lines get nothing. On `release/1.4` this is a rehearsal: the fixes are ported (1.4.1 to 1.4.15), but its patch versions are not published.
+**Patch versions.** A fix merged into `master` is checked on the tip of the newest release line only. If the bug is there, the fix is ported to that line by a pull request that also raises the line's patch version; older lines get nothing. Only the version at a line's tip is tagged: `release/1.4` took fifteen fixes (1.4.1 to 1.4.15) and 1.4.15 alone is published.
 
 **To publish a version:**
 
@@ -154,8 +154,8 @@ Before anything is published, the packages are tried on a machine other than the
 | Nightly builds | | Done ([#400](https://github.com/juvenal/openrender/pull/400); first published 21 December 2026) |
 | Release workflows: cutting a line, publishing a version | | Done ([#432](https://github.com/juvenal/openrender/pull/432)) |
 | `master` no longer has to be up to date to merge | | Done ([#441](https://github.com/juvenal/openrender/pull/441)) |
-| First versions published | | Done (1.0.0 and 1.4.0, 24 December 2026) |
-| Patch versions from the newest release line, rehearsed on 1.4 | | Ported, 1.4.1 to 1.4.15 ([#456](https://github.com/juvenal/openrender/pull/456)) |
+| First versions published | | Done (1.0.0 and 1.4.0, 24 December 2026; 1.1.0, 25 December 2026) |
+| Patch versions from the newest release line | | Done: 1.4.1 to 1.4.15 ported ([#456](https://github.com/juvenal/openrender/pull/456)), 1.4.15 published 25 December 2026 |
 
 ## Still to decide
 
