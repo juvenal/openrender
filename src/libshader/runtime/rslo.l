@@ -1,6 +1,7 @@
 %option never-interactive
 %option noyywrap
 %option nounput noinput
+%option nodefault
 %%
 \#\!parameters										return SCRL_PARAMETERS;
 \#\!variables										return SCRL_VARIABLES;
@@ -48,5 +49,6 @@ DSO													return SCRL_DSO;
 [\t ]												;
 
 \n													{	extern int rsloLineno; rsloLineno++; return SCRL_NL;	}
+.													{	rsloerror("Unexpected character in the shader object");	}
 %%
 

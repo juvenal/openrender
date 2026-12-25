@@ -36,7 +36,7 @@ ls "$S/023-libshader-undef-before.txt"
 **Linux "before" lists.** The user runs these on the Linux host, from master's `build-022`:
 
 ```bash
-cd /home/juvenal/Projects/Development/CLI/openrender
+cd $R
 T=specs/023-common-infrastructure-floor/tools
 nm -D --undefined-only build-022/src/libshader/shading/libshader_shading.so.1 | c++filt \
   > $T/023-libshader-undef-before-linux.txt

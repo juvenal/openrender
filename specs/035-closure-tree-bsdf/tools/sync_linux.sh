@@ -10,9 +10,10 @@
 # $H:path is a modifier.
 set -euo pipefail
 
-H="juvenal@172.16.32.138"
-SSH_OPTS=(-o HostKeyAlias=ubuntu-2404-desktop.v2-labs.io)
-R="/home/juvenal/Projects/Development/CLI/openrender-035"
+: "${H:?set H to user@host of the Linux validation host}"
+: "${SSHO:?set SSHO to the ssh options of the Linux validation host (its host key alias)}"
+read -r -a SSH_OPTS <<< "${SSHO}"
+: "${R:?set R to the absolute path of the openrender-035 tree on the Linux validation host}"
 case "${R}" in
     */openrender-035) ;;
     *) echo "sync_linux.sh: refusing to run against ${R}: not the openrender-035 tree" >&2; exit 2 ;;

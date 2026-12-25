@@ -3,14 +3,38 @@ title: "Release notes"
 date: 2026-08-29
 ---
 
-openRender 1.0.0, the current version, is in development and has no tagged release yet; build it from source as
-[Installing and running](/manual/reference/installing-and-running) describes. A development build names itself
-`1.0.0-dev.N` (`orender -v`); a larger `N` is a later build of `master`. The notes below record changes made in
-development builds.
+openRender 1.4.0 is the current version, published on 24 December 2026 together with 1.0.0. Its packages are on the
+[releases page](https://github.com/juvenal/openrender/releases), and
+[Installing and running](/manual/reference/installing-and-running#releases) lists them; you can also build it from source
+or install a [nightly build](/manual/reference/installing-and-running#nightly-builds) of `master`.
+A build of `master` names itself `X.Y.Z-dev.S.F` (`orender -v`): `X.Y.Z` is the last milestone `master` has passed
+(1.4.0 until spec 047), `S` counts the spec merges since it and `F` the fix merges since the last spec. A nightly build
+names itself `X.Y.Z-nightly.YYYYMMDD`, the date it was built. The notes below record what each version contains, and
+changes made in development builds.
 
-## openRender 1.0.0 (in development)
+## Versions
 
-What 1.0.0 contains, in short.
+openRender follows Semantic Versioning. Each minor version is the merge of one spec:
+
+| Version | Spec | What it brings |
+|---|---|---|
+| 1.0 | 022 | Domain separation |
+| 1.1 | 039 | Sobol sampling |
+| 1.2 | 030 | The hider table and the `classic` integrator |
+| 1.3 | 054 | One shading rate on every hider |
+| 1.4 | 042 | The `direct` integrator |
+| 1.5 | 047 | Full RSL 2.0 |
+| 1.6 | 049 | The OSL shading backend |
+| 1.7 | 050 | The `pathtrace` integrator |
+| 1.8 | 051 | Full runtime plug-in loading |
+
+Each of 1.0 to 1.4 has a release line, made from its spec's merge commit. 1.0.0 and 1.4.0 are published on the releases
+page; 1.1, 1.2 and 1.3 follow once their tags exist. openRender's version is independent of the versions of its plug-in interfaces,
+shader formats, saved files and network protocol.
+
+## openRender 1.4.0 (24 December 2026)
+
+What 1.4.0 contains, in short.
 
 **Shading.** A second shader backend: `oshader --jit` compiles a shader to LLVM bitcode (`.slo`), which the renderer turns into native code when it loads the shader. The bytecode interpreter (`.rslo`) remains, and the format is chosen per primitive (`Attribute "shade" "shaderformat"`), for the whole scene (`Option "shaderformat" "default"`), or else by the build's default, `.rslo`. A shader whose preferred format is missing or refused loads in the other format. Imager shaders run with the seven variables the specification gives them (`Ci`, `Oi`, `alpha`, `P`, `time`, `ncomps`, `dtime`), after exposure and before quantization. See [Imager shaders](/manual/reference/imager-shaders).
 

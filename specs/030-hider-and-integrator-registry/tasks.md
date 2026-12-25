@@ -77,7 +77,7 @@ W=/Volumes/Projects/Development/CLI/openrender-worktrees/030-hider-and-integrato
 S=$W/specs/030-hider-and-integrator-registry
 T=$S/tools
 CJ=~/.claude/bin/cpujob
-H=juvenal@ubuntu-2404-desktop.v2-labs.io      # always "${H}:path", never $H:path (zsh's :P modifier copies locally and exits 0)
+: "${H:?user@host of the Linux validation host}"      # always "${H}:path", never $H:path (zsh's :P modifier copies locally and exits 0)
 RR=Projects/Development/CLI/openrender-030    # the remote per-spec tree, relative to the remote home
 BASE=e83d005d
 ```

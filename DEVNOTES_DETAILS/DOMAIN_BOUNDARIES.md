@@ -972,7 +972,7 @@ includes `-L architecture`, on every pull request into master and every push to 
 - **Direction**: a `ShadingSystem` facade with `IShaderBackend` implementations (RSL interpreter, RSL JIT, later OSL). Loading, caching and format selection move
   into Shading; the core passes only a preference.
 - **Resolved** by spec 033 (`specs/033-shading-system-backends/`), 2026-11-17: `ShadingSystem` (`libshader/shading/shadingSystem.{h,cpp}`) owns the cache (keyed by the
-  description's own name, GitHub #167 recorded as a known limitation), the format precedence and the whole bind; the backends are `rsloBackend()` and `sloBackend()`
+  description's own name and format; GitHub #167, a known limitation then, is fixed), the format precedence and the whole bind; the backends are `rsloBackend()` and `sloBackend()`
   behind `IShaderBackend` (`shaderBackend.h`), `CShader` is a backend-neutral description with an owned payload, and the core is a `ShadingSystem` client
   (`CShaderSearchPathResolver`, the bind host `CRendererContext::registerLight`/`takeInstanceKey`, `ShaderGroupBuilder`). `src/ri/render/init.cpp` is gone,
   `OPENRENDER_HAVE_LLVM` does not appear under `src/ri`, and `Shading_CoreNoBackendNames` (with its fixture run) scans `src/ri`, `src/display`, `src/shadeop`,

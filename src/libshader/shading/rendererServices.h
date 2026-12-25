@@ -367,10 +367,11 @@ class CRendererServices {
         // Shutter / timing  (used by shade() for motion interpolation)
         ///////////////////////////////////////////////////////////////
         // The shutter of the frame, in the time units of RiShutter. Shading sets the global `dtime` to
-        // shutterClose - shutterOpen and rescales each point's `time` as time * invShutterTime() +
-        // shutterOpen. invShutterTime() is 1 / (shutterClose - shutterOpen), or 1 when that interval is not
-        // positive; the renderer computes it once and Shading reads it, never recomputes it (CLAUDE.md
-        // gotcha 26). Constant during a frame, safe from any thread.
+        // shutterClose - shutterOpen and rescales each point's `time` from the 0..1 shutter fraction as
+        // shutterOpen + fraction * dtime (GitHub #107). invShutterTime() is 1 / (shutterClose - shutterOpen), or 1
+        // when that interval is not positive; it scales time derivatives (dPdtime), not `time`. The renderer
+        // computes it once and Shading reads it, never recomputes it (CLAUDE.md gotcha 26). Constant during a
+        // frame, safe from any thread.
         virtual float shutterOpen() const = 0;
         virtual float shutterClose() const = 0;
         virtual float invShutterTime() const = 0;

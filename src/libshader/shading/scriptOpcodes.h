@@ -130,6 +130,38 @@ DEFOPCODE(Endif, "endif", 0, ENDIFEXPR_PRE, NULL_EXPR, NULL_EXPR, ENDIFEXPR_POST
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //	forbegin <body> <continue> <end>
+// GitHub #437, #438: only the interpreter proper (execute.cpp) defines OR_CONT_HOOK. A loop whose body holds a `continue` or a `break` is armed
+// there: it gets a record of what each lane keeps through the loop (forBase) and a hook at its continue label, where the lanes are normalised from
+// that record. A loop with neither, and every loop of the init code, is exactly what it was.
+#undef FORBEGIN3_ARM
+#undef CONT_NOTE_LEFT
+#ifdef OR_CONT_HOOK
+#define FORBEGIN3_ARM                                                                                    \
+    {                                                                                                    \
+        bool hasExit = false;                                                                            \
+        for (const TCode *c = payload->codeArea + bodyIndex; c < payload->codeArea + continueIndex; ++c) \
+            if (c->opcode == OPCODE_Continue1 || c->opcode == OPCODE_Break1) {                           \
+                hasExit = true;                                                                          \
+                break;                                                                                   \
+            }                                                                                            \
+        if (hasExit) {                                                                                   \
+            int *base = (int *)ralloc(numVertices * sizeof(int), threadMemory);                          \
+            for (int i = 0; i < numVertices; ++i)                                                        \
+                base[i] = tagStart[i] != 0 ? tagStart[i] : -1;                                           \
+            lastConditional->forBase = base;                                                             \
+            lastConditional->forHook = payload->codeArea + continueIndex;                                \
+            contHook = lastConditional->forHook;                                                         \
+        }                                                                                                \
+    }
+// a lane that stops running in this loop (break, a failed condition) keeps the tag 0 + the execution count
+#define CONT_NOTE_LEFT(i)         \
+    if (lastConditional->forBase) \
+    lastConditional->forBase[i] = 0
+#else
+#define FORBEGIN3_ARM
+#define CONT_NOTE_LEFT(i)
+#endif
+
 #define FORBEGIN3EXPR_PRE                         \
     const int bodyIndex = argument(0);            \
     const int continueIndex = argument(1);        \
@@ -138,7 +170,8 @@ DEFOPCODE(Endif, "endif", 0, ENDIFEXPR_PRE, NULL_EXPR, NULL_EXPR, ENDIFEXPR_POST
     lastConditional->forStart = bodyIndex;        \
     lastConditional->forContinue = continueIndex; \
     lastConditional->forEnd = endIndex;           \
-    lastConditional->forExecCount = 0;
+    lastConditional->forExecCount = 0;            \
+    FORBEGIN3_ARM
 
 DEFOPCODE(Forbegin3, "forbegin", 3, FORBEGIN3EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 
@@ -157,6 +190,7 @@ DEFOPCODE(Forbegin3, "forbegin", 3, FORBEGIN3EXPR_PRE, NULL_EXPR, NULL_EXPR, NUL
             }                                             \
             else {                                        \
                 *tags = lastConditional->forExecCount;    \
+                CONT_NOTE_LEFT(numVertices - i);          \
                 --numActive;                              \
                 ++numPassive;                             \
             }                                             \
@@ -175,7 +209,20 @@ DEFOPCODE(For3, "for", 1, FOR3EXPR_PRE, NULL_EXPR, NULL_EXPR, FOR3EXPR_POST, 0)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //	forend
+#undef FOREND3_ARMED
+#undef FOREND3_DISARM
+#ifdef OR_CONT_HOOK
+#define FOREND3_ARMED const bool contArmed = lastConditional->forBase != NULL;
+#define FOREND3_DISARM \
+    if (contArmed)     \
+        contHook = lastConditional != NULL ? lastConditional->forHook : NULL;
+#else
+#define FOREND3_ARMED
+#define FOREND3_DISARM
+#endif
+
 #define FOREND3EXPR_PRE                                                                \
+    FOREND3_ARMED                                                                      \
     if (numActive > 0)                                                                 \
         jmp(lastConditional->forStart);                                                \
     log_debug("[RSLO-forend] ec={} n={}", lastConditional->forExecCount, numVertices); \
@@ -191,13 +238,110 @@ DEFOPCODE(For3, "for", 1, FOR3EXPR_PRE, NULL_EXPR, NULL_EXPR, FOR3EXPR_POST, 0)
             }                                                                          \
         }                                                                              \
     }                                                                                  \
-    endConditional();
+    endConditional();                                                                  \
+    FOREND3_DISARM
 DEFOPCODE(Forend3, "forend", 0, FOREND3EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 
 #undef FOREND3EXPR_PRE
 
+#undef LEVELS_PRE
+#undef LEVELS_POST
+#ifdef OR_CONT_HOOK
+// GitHub #433: `break N` and `continue N` with N > 1 (the operand is the count). The N innermost conditionals must be armed loops: op_for_levels marks
+// the lanes and the records of the loops they leave and answers where the code goes (rslOps.h); POST pops the inner loops and jumps.
+#define LEVELS_PRE(isContinue)                                                                                               \
+    {                                                                                                                        \
+        int **lvBases = (int **)ralloc(levelCount * 2 * sizeof(int *), threadMemory);                                        \
+        const int **lvEcs = (const int **)(lvBases + levelCount);                                                            \
+        CConditional *lvC = lastConditional;                                                                                 \
+        for (int k = 0; k < levelCount; ++k, lvC = lvC->prev) {                                                              \
+            if (lvC == NULL || lvC->forBase == NULL)                                                                         \
+                scripterror("break or continue count reaches past a construct that is not a for or while loop");             \
+            lvBases[k] = lvC->forBase;                                                                                       \
+            lvEcs[k] = &lvC->forExecCount;                                                                                   \
+        }                                                                                                                    \
+        levelTarget = op_for_levels(isContinue, levelCount, lvBases, lvEcs, tagStart, numVertices, &numActive, &numPassive); \
+    }
+
+#define LEVELS_POST                                   \
+    for (int k = 1; k < (levelTarget + 1) / 2; ++k) { \
+        endConditional();                             \
+    }                                                 \
+    contHook = lastConditional->forHook;              \
+    if (levelTarget & 1) {                            \
+        jmp(lastConditional->forContinue);            \
+    }                                                 \
+    else {                                            \
+        jmp(lastConditional->forEnd);                 \
+    }
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //	break
+// GitHub #438: in an armed loop (FORBEGIN3_ARM) a lane that breaks gets the tag of a lane that continued, which the enclosing endifs cannot bring
+// back to 0 (the old tag, the execution count, was cleared by the endifs of an `if` in the first iterations: a break in iteration 1 woke the lane),
+// and the loop's record says it has left. When no lane is left waiting at an enclosing `if` to run the rest of the body the code leaves the loop at
+// once: at the continue label when a lane has taken a continue (it runs the next iteration), at the loop's end otherwise, with every lane's tag set
+// as the loop's failed condition leaves it. Any other conditional (an illuminance, a loop of the init code) keeps the old tag.
+#ifdef OR_CONT_HOOK
+#define BREAK1EXPR_PRE                                  \
+    int levelTarget = 0;                                \
+    const float *levelOperand;                          \
+    operand(0, levelOperand, const float *);            \
+    const int levelCount = (int)*levelOperand;          \
+    if (levelCount > 1) {                               \
+        LEVELS_PRE(0)                                   \
+    }                                                   \
+    else if (lastConditional->forBase) {                \
+        for (int i = 0; i < numVertices; ++i) {         \
+            if (tagStart[i] == 0) {                     \
+                tagStart[i] = 1 << 24;                  \
+                lastConditional->forBase[i] = 0;        \
+                ++numPassive;                           \
+                --numActive;                            \
+            }                                           \
+        }                                               \
+    }                                                   \
+    else {                                              \
+        for (int i = 0; i < numVertices; ++i, ++tags) { \
+            if (*tags == 0) {                           \
+                *tags = lastConditional->forExecCount;  \
+                ++numPassive;                           \
+                --numActive;                            \
+            }                                           \
+        }                                               \
+    }
+
+#define BREAK1EXPR_POST                                                                        \
+    if (levelTarget != 0) {                                                                    \
+        LEVELS_POST                                                                            \
+    }                                                                                          \
+    else if (levelCount > 1) {                                                                 \
+    }                                                                                          \
+    else if (lastConditional->forBase) {                                                       \
+        bool waiting = false, continued = false;                                               \
+        for (int i = 0; i < numVertices && !waiting; ++i) {                                    \
+            if (lastConditional->forBase[i] < 0) {                                             \
+                if (tagStart[i] < (1 << 23))                                                   \
+                    waiting = true;                                                            \
+                else                                                                           \
+                    continued = true;                                                          \
+            }                                                                                  \
+        }                                                                                      \
+        if (!waiting) {                                                                        \
+            if (continued) {                                                                   \
+                jmp(lastConditional->forContinue);                                             \
+            }                                                                                  \
+            else {                                                                             \
+                for (int i = 0; i < numVertices; ++i)                                          \
+                    tagStart[i] = lastConditional->forBase[i] + lastConditional->forExecCount; \
+                numActive = 0;                                                                 \
+                numPassive = numVertices;                                                      \
+                jmp(lastConditional->forEnd);                                                  \
+            }                                                                                  \
+        }                                                                                      \
+    }
+#else
 #define BREAK1EXPR_PRE                              \
     for (int i = 0; i < numVertices; ++i, ++tags) { \
         if (*tags == 0) {                           \
@@ -208,6 +352,7 @@ DEFOPCODE(Forend3, "forend", 0, FOREND3EXPR_PRE, NULL_EXPR, NULL_EXPR, NULL_EXPR
     }
 
 #define BREAK1EXPR_POST
+#endif
 
 // FIXME: this optmization 'breaks' varying breaks! because they need to exit the conditional
 // in which they are defined.  No easy fix
@@ -224,13 +369,58 @@ DEFOPCODE(Break1, "break", 1, BREAK1EXPR_PRE, NULL_EXPR, NULL_EXPR, BREAK1EXPR_P
 //	continue
 //  FIXME: check this, I don't think it works inside a varying conditional
 
+// GitHub #437: in an armed loop (OR_CONT_HOOK, FORBEGIN3_ARM) the lanes that are running switch off with a tag far above any count an `if` or a
+// loop adds, which the enclosing endifs cannot bring back to 0, and the hook at the continue label sets every lane's tag from the loop's record.
+// When every lane that runs in the loop has taken a continue (none is waiting at an enclosing `if` to run the rest of the body) everything up to
+// the label is dead for every lane, uniform statements included, and the code goes to the label at once. Any other conditional (an
+// illuminance, a loop of the init code) keeps the old jump.
+#ifdef OR_CONT_HOOK
+#define CONTINUE1EXPR_PRE                       \
+    int levelTarget = 0;                        \
+    const float *levelOperand;                  \
+    operand(0, levelOperand, const float *);    \
+    const int levelCount = (int)*levelOperand;  \
+    if (levelCount > 1) {                       \
+        LEVELS_PRE(1)                           \
+    }                                           \
+    else if (lastConditional->forBase) {        \
+        for (int i = 0; i < numVertices; ++i) { \
+            if (tagStart[i] == 0) {             \
+                tagStart[i] = 1 << 24;          \
+                --numActive;                    \
+                ++numPassive;                   \
+            }                                   \
+        }                                       \
+    }
+
+#define CONTINUE1EXPR_POST                                                        \
+    if (levelTarget != 0) {                                                       \
+        LEVELS_POST                                                               \
+    }                                                                             \
+    else if (levelCount > 1) {                                                    \
+    }                                                                             \
+    else if (lastConditional->forBase) {                                          \
+        bool waiting = false;                                                     \
+        for (int i = 0; i < numVertices && !waiting; ++i)                         \
+            waiting = lastConditional->forBase[i] < 0 && tagStart[i] < (1 << 23); \
+        if (!waiting) {                                                           \
+            jmp(lastConditional->forContinue);                                    \
+        }                                                                         \
+    }                                                                             \
+    else if (numPassive != 0) {                                                   \
+        jmp(lastConditional->forContinue);                                        \
+    }
+#else
+#define CONTINUE1EXPR_PRE NULL_EXPR
 #define CONTINUE1EXPR_POST                 \
     if (numPassive != 0) {                 \
         jmp(lastConditional->forContinue); \
     }
+#endif
 
-DEFOPCODE(Continue1, "continue", 1, NULL_EXPR, NULL_EXPR, NULL_EXPR, CONTINUE1EXPR_POST, 0)
+DEFOPCODE(Continue1, "continue", 1, CONTINUE1EXPR_PRE, NULL_EXPR, NULL_EXPR, CONTINUE1EXPR_POST, 0)
 
+#undef CONTINUE1EXPR_PRE
 #undef CONTINUE1EXPR_POST
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////

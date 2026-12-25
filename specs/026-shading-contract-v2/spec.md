@@ -337,7 +337,7 @@ A maintainer reading `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` and `tests/architec
 - Texture, 3D-texture channel and `textureSystem()` access stay exactly as spec 027 left them (FR-013). Spec 027 defined the texture part of the interface; this spec adopts it.
 - DB-018 has no allowlist line (it is not a dependency edge), so "allowlist lines of every resolved entry deleted" is met through DB-006's lines, and DB-018 stays Open for the JIT and group-layer parts; DB-001 loses its three `trace`/`traceEx` lines (Q1), and DB-005 loses none.
 - Out of scope and already filed: the JIT's `printf()` is a no-op dispatch case (GitHub #11), a JIT-wide uniform-conditional defect (GitHub #8), `setcomp`/`comp` index inconsistency (#9), and `transform()`'s matrix overload (#10).
-- Linux is validated by the agent over ssh (`juvenal@ubuntu-2404-desktop.v2-labs.io`) in the per-spec tree `~/Projects/Development/CLI/openrender-026`, with the remote `cpujob` at `-j2` (Q13). The Linux baseline is a gate before Phase 2 (plan quickstart §4).
+- Linux is validated by the agent over ssh (the Linux validation host) in the per-spec tree `~/Projects/Development/CLI/openrender-026`, with the remote `cpujob` at `-j2` (Q13). The Linux baseline is a gate before Phase 2 (plan quickstart §4).
 
 ## Open Questions
 

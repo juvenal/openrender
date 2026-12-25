@@ -506,13 +506,13 @@ three hiders; put every new scene in the determinism sweep; verify that no inter
   `build/start-tree/baseline-sweep.log` entry by entry (the 785 entries equal, plus the N new ones passing).
 - [X] T092 `~/.claude/bin/cpujob s059-arch6 ctest --test-dir build -L architecture --output-on-failure`, and `git diff --stat 1e4c5b47 -- tests/architecture` is empty (allowlist and metrics unchanged, SC-008).
 - [X] T093 Audit for SC-008 and FR-020: `git diff 1e4c5b47 -- tests src/libshader/tests` (and the untracked files of `git status --short`) read for a widened threshold, a `DISABLED` property, a removed or relabelled test, or a reference other than those of the moved shaders justified in T051 (and their Linux lines of T099). Record the result in validation.md.
-- [X] T094 Linux sync (SC-010): copy `specs/057-area-light-geometry/tools/sync_linux.sh` to `specs/059-light-globals-in-blocks/tools/sync_linux.sh` with `R=/home/juvenal/Projects/Development/CLI/openrender-059` (and
+- [X] T094 Linux sync (SC-010): copy `specs/057-area-light-geometry/tools/sync_linux.sh` to `specs/059-light-globals-in-blocks/tools/sync_linux.sh` with `R` (the `openrender-059` tree on the host) (and
   its `case` guards pointing at the 059 tree), keep its refusal of every other tree, and in zsh write host-path pairs as `${H}:path`. The coordinator confirms the host and the tree; Maestri is the fallback.
   Run it and check its `sha256sum -c`.
 - [X] T095 **(long)** Linux build on Ubuntu 24.04, GCC 13, `-Werror`, through a remote `~/.claude/bin/cpujob s059-linux-build cmake --build build -j2` (one chain at a time on the host; a timeout is re-run
   alone). Any new GCC 13 warning (array-bounds, sign-compare, `-Wnull-dereference` near `llvmEmitter.cpp`: see gotcha 4a and the LLVM header notes) is fixed in the source, never suppressed.
 - [X] T096 **(long)** Linux baseline failing set of the starting tree, built here and not asked for: the plan and quickstart give no source for it. On the Linux host, in a tree of its own for this purpose
-  (`R=/home/juvenal/Projects/Development/CLI/openrender-059-base`, never one of `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` or another spec's tree; refuse to run against anything else),
+  (`R` (the `openrender-059-base` tree on the host), never one of `openrender`, `cellar`, `shrimp`, `openrender-029`, `openrender-038` or another spec's tree; refuse to run against anything else),
   put a clean export of master `1e4c5b47` (`git archive 1e4c5b47` piped over ssh into `R`; not the working tree, so no spec 059 file is in it; it is the branch's base apart from the 059 artifacts), following the GCC 13 `-Werror` validation pattern: in zsh write every
   host-path pair as `"${H}:path"` (`$H:path` applies the `:P` modifier, copies locally and exits 0), and verify the copy on the remote side (a sha256 manifest of the export made here, copied over and checked with
   `sha256sum -c` on the host; a copy that reports success is not evidence). Configure with the host's environment as the last Linux validation did, also through the remote cpujob (`'~/.claude/bin/cpujob s059-base-config cmake -B build ...'`), then

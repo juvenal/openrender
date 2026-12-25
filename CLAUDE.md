@@ -25,7 +25,7 @@ Key CMake options: `USE_FLEX_BISON`, `INSTALL_SELFCONTAINED`,
 default OFF, needs OpenImageIO 3.0 or newer),
 `OPENRENDER_TSAN` (ThreadSanitizer, off by default), `OR037_RECAPTURE` (test baselines).
 
-**Version marker (GitHub #360).** `orender -v` prints `1.0.0-dev.N`: `N` is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`, bumped by the PR the Blender add-on must pin (the rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`); `-D`, then the environment variable (empty = no marker), override it; only string forms carry it (`Version_Banner`, label `version`).
+**Version marker (GitHub #360).** `orender -v` prints `X.Y.Z-dev.S.F` (`1.4.0-dev.S.F` while master is 1.4; `X.Y.Z` is `project(openRender VERSION ...)`): `S` counts the spec merges since the minor and `F` the fix merges since the last spec; a spec's completion PR raises `S` and sets `F` to 0, a fix PR raises `F`, and a milestone spec's completion PR moves the minor and starts again at `dev.0.0`. The marker is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt` (the rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`); `-D`, then the environment variable (empty = no marker), override it; only string forms carry it (`Version_Banner`, label `version`).
 
 **flex and bison are mandatory.** No pre-generated parser sources are kept in
 the repo, so there is nothing to fall back to; the old `USE_FLEX_BISON=OFF`
@@ -478,16 +478,20 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 **Every change reaches `master` through a pull request.** The process is `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`; the rules that bind a session:
 - Work on a branch in a worktree under `../openrender-worktrees`: `fix/<N>-<slug>` for a bug, `NNN-name` for a spec, `ci/...` or
   `docs/...` otherwise. Several specs that land together go in one PR from an integration branch (`integrate-<a>-<b>`).
+- The session commits in the maintainer's name, pushes the branch and opens the PR; a bug fix does so once the maintainer has
+  approved its last checkpoint. The maintainer merges. No commit or PR text carries an attribution line.
 - `master` takes a PR, merged with a merge commit, only when `master-gate` (`.github/workflows/gate-master.yml`: macOS and Linux,
-  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on a branch up to date with
-  master. No approval is required and no one can bypass it or push to master. If master moves while a PR is open, merge it into
-  the branch and push; the gate runs again. A flaky failure is never retried automatically.
+  every test but `tests/ci/nightly-only.txt` and `tests/ci/skips.txt`, about 15 to 19 min) passes on the PR. The branch need not
+  be up to date with master: a moved master starts no new gate run, and the gate runs again on master after every merge. A PR that
+  conflicts with master merges master in and pushes, which runs the gate again. No approval is required and no one can bypass it
+  or push to master. A flaky failure is never retried automatically.
 - Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
   message for fix, close or resolve next to an issue number before pushing.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
 - Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
-  change needs a new major. 1.3.0 is spec 030's merge and 1.4.0 spec 042's; 1.5 comes with spec 047, 1.6 with 049, 1.7 with 050
-  and 1.8 with 051. A bump PR sets `project(openRender VERSION ...)` and resets the marker to `dev.1`; each version is a tag
+  change needs a new major. Each minor is a spec's merge: 1.0 spec 022 (domain separation), 1.1 spec 039 (sampling), 1.2 spec 030
+  (hider and integrator tables, `classic`), 1.3 spec 054 (one shading rate), 1.4 spec 042 (`direct`); 1.5 comes with spec 047 (RSL 2.0),
+  1.6 with 049 (OSL), 1.7 with 050 (`pathtrace`) and 1.8 with 051 (runtime plug-ins). A milestone spec's completion PR sets `project(openRender VERSION ...)` and resets the marker to `dev.0.0`; each version is a tag
   `vX.Y.Z` with its packages published, created only after the maintainer confirms its commit and name.
 - `nightly.yml` publishes `vX.Y.Z-nightly.YYYYMMDD` (X.Y.Z from `CMakeLists.txt`) from master when the full suite passes and
   keeps the newest 14.
@@ -566,10 +570,14 @@ not in the agent definitions.
   Linux, once at the end of converge, before the final commit:
   - the tests named in `tests/ci/nightly-only.txt`;
   - the determinism sweep (`-L '^determinism-sweep$' -j2`);
-  - the byte oracle (`tools/oracle.py`).
-- `master` is protected. A PR merges only when `master-gate` passes on a
-  branch that is up to date with master. If master moves, merge it into the
-  spec branch before the PR is marked ready for review.
+  - the byte oracle (`tools/oracle.py` at the repository root, shared by
+    every spec).
+  A new spec runs the shared `tools/oracle.py --spec specs/NNN-...` and keeps
+  its records in its own `oracle/` directory; a spec that already carries a
+  copy keeps it.
+- `master` is protected. A PR merges only when `master-gate` passes on it;
+  the branch need not be up to date with master. Merge master into the spec
+  branch only when it conflicts, or when a change on master affects the spec.
 - Run clang-format with the repo's `.clang-format` on an edited file only if
   it was clang-format clean before.
 - Never write a task that depends on the merge (no post-merge steps, no
@@ -1153,10 +1161,12 @@ not in the agent definitions.
    and `Camera_LensRayMatchesCoC` pins them to the function. Geometry's dicing heuristic `minCocPixels` reads `|c|` times the pixel size. It relaxes the shading rate only when a scene asks for it (GitHub #205): `GeometricApproximation "focusfactor" f` (an attribute like `motionfactor`: `CAttributes::focusFactor`, scoped by AttributeBegin/End, answered to shaders as `GeometricApproximation:focusfactor`) multiplies the rate by `max(1, f * minCocPixels)` in `CPatch::probe`, for reyes and zbuffer alike. The default 0 is no relaxation (RISpec 3.2 section 4.2.7: shade at least at ShadingRate), and 0.5 is the rule before #205. The five reyes depth-of-field test scenes (`camera-dof-reyes`, `camera-motion-small+dof-reyes`, `parity/dof-reyes`, `parity/dof-motion-reyes`, the convergence `dof-reyes.rib.in`) and the five `examples/rib/presentation/*dof*.rib` scenes set 0.5, which keeps their references and their speed (at the default `Visual_camera-dof-reyes` takes 171 s instead of 1 s and `Convergence_dof-reyes` fails); `DofShadingRate_*` (`-L dof_shading_rate`) pins the default and the scoping by the count of shaded vertices. Before spec 031 Reyes blurred `sqrt(2) f/(f + A)` times the raytracer's radius
    (1.35 times for `DepthOfField 2 1 5`); only the five Reyes depth-of-field images changed (`Parity_dof` 40.45 to 9.92). The raytracer's remaining depth-of-field noise was the default Catmull-Rom pixel filter's (`specs/031-geometry-hider-agnostic/lens-investigation.md`); the default `PixelFilter` is
    now `gaussian 2 2`, as RISpec 3.2 has it (GitHub #166), which is not the lens sampler's noise and moved every image's edges (the photon, texture-tile and cell-shading references were re-captured once for it).
-40. **`ShadingSystem` is the one place a shader name becomes a description, and its cache answers by name first (spec 033).** `CRenderer::shadingSystem` (created in `initFiles()`,
-   deleted in `shutdownFiles()`) owns a `CTrie` keyed by the **description's own name** (never the request's pointer: the RIB parser's arena is rewound per statement). `find()` looks
-   the name up *before* it resolves a format, so the first format loaded for a name serves every later request whatever the preference says then (GitHub #167, known limitation, pinned by
-   `ShaderFormat_Precedence`). `bind()` is the whole binding in one order: find or load, type check (`error(CODE_NOSHADER, ...)`, no key taken), instance, `takeInstanceKey()`, a light's
+40. **`ShadingSystem` is the one place a shader name becomes a description, and its cache answers by name and format (spec 033, GitHub #167).** `CRenderer::shadingSystem` (created in `initFiles()`,
+   deleted in `shutdownFiles()`) owns a cache keyed by **a copy of the requested name and the format that loaded it** (never the request's pointer: the RIB parser's arena is rewound per statement). `find()` walks the
+   format order (the preferred format, then the others by priority) and answers the first format that is cached or loads; before GitHub #167 was fixed it looked the name up *before* it
+   resolved a format, so the first format loaded for a name served every later request whatever the preference said then. Now one name asked for in two formats is two descriptions
+   (`ShadingSystem_CacheFormat`, the "cache" cases of `ShaderFormat_Precedence`); a fallback (no file in the preferred format) is remembered per (name, preference) and not located again, and an
+   adopted description (spec 052) answers its name whatever the preference says. `bind()` is the whole binding in one order: find or load, type check (`error(CODE_NOSHADER, ...)`, no key taken), instance, `takeInstanceKey()`, a light's
    `createCategories()` then `registerLight()` (no extra reference), then the backend's `initialise()` inside `arenaBegin/arenaEnd(globalArena)`; the caller sets the RIB's parameters
    afterwards and, for a light, calls `createCategories()` again so the RIB's `__category` is the one `iterateLights` reads (GitHub #199; `createCategories()` frees the list it replaces). The `"null"` shader returns before the facade (`CRendererContext::getShader`). A backend registers itself with `registerShaderBackend()` (a third one needs no edit of `src/ri`,
    `src/display`, `src/shadeop`, `src/procedures` or `src/common`: `Shading_CoreNoBackendNames`, `ShadingSystem_ThirdBackend`). `CShader` is a backend-neutral description (`name`, `type`,
@@ -1344,7 +1354,7 @@ not in the agent definitions.
      gives the hit the Camera or Secondary row. A point has no cell (`CCellDicer::drawPoints` stays empty), so a camera hit takes `shadeHits`'s per-hit
      fallback under `cells` and `hits` alike. `CCurveMesh::intersect` calls `create()` like `CPolygonMesh`; its `CCurve` pieces use `CSurface::intersect`'s
      lazy tessellation (a ribbon turned to face the eye by `dPdv x P`: a strip's plane depends on where it is) and real cell layouts. Tests: `ctest -L points_curves`.
-   Still open: #279 (a cell's grid includes vertices no camera ray sees, the far side at a silhouette and back-facing ones; a shader that traces from every point traces inward from them to the ray-depth limit; REYES shades the same vertices), #210 (a static micropolygon's extra samples read the wrong corner: the floor of `Parity_aov-cells`, 6.98). With spec 035 merged, `closuremode` and `Bxdf` shade a cell like any grid: the consumer receives the trees of the grid's vertices (ray type `Camera`, no ray identity, once per (cell, time stratum)), not one tree per camera hit; see gotcha 49.
+   A cell's grid includes vertices no camera ray sees (the far side at a silhouette, back-facing ones; REYES shades the same vertices): since GitHub #279 a cell traces rays only from the corners of the quads that hold a camera hit (every vertex is still shaded; a later hit outside the mask re-shades with the union, at most `kMaxReshades` 4 times, then whole; a grid whose shader takes `Du`/`Dv`/`Deriv` after a suppressed ray, or a frame under `Integrator "direct"`, is shaded whole; `occlusion()`/`indirectdiffuse()` still trace from every vertex). Still open: #210 (a static micropolygon's extra samples read the wrong corner: the floor of `Parity_aov-cells`, 6.98). With spec 035 merged, `closuremode` and `Bxdf` shade a cell like any grid: the consumer receives the trees of the grid's vertices (ray type `Camera`, no ray identity, once per (cell, time stratum)), not one tree per camera hit; see gotcha 49.
 
 51. **The compiler is a library: failure is a value, one lock serialises it, and its parser symbols are private (spec 043).**
    `libRSLCompile` exports only the `orRslc*` functions of `RSLCompile.h` (`exports.txt` on macOS, `OR_RSLC_API` visibility elsewhere: `Compiler_SymbolTable`); the Bison and Flex
@@ -1388,8 +1398,8 @@ not in the agent definitions.
      (`ior` too: a connected `ior` never refuses the frame), turns a value at or below an exclusive minimum into `nextafterf(min, +inf)` (O-2: `dielectric`'s `ior`, `nextafterf(0, 1)`), warns once per (Bxdf, parameter) per frame
      (`ClosureFrame::firstInFrame(warnKey)`) and calls `buildPoint`. `ColorSamples` converts RIB literals only (O-3); a connected colour is used as computed. With no consumer the nodes never run (`usedShaderParameters()`
      adds the network's bits only with a consumer) and IR-026 renders as it did.
-   - *Tests and identity.* The test shaders live in `tests/networks/shaders/`, never in `shaders/` or `tests/shaders/probes/` (O-4: the 138-shader checks do not move); a mixed-format scene uses distinct node names (GitHub #167: the
-     first format loaded for a name serves every later request), and the sweep and parity scenes are generated by `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (the parity scenes are 8-bit: `test_hider_parity` cannot
+   - *Tests and identity.* The test shaders live in `tests/networks/shaders/`, never in `shaders/` or `tests/shaders/probes/` (O-4: the 138-shader checks do not move); a mixed-format scene uses distinct node names (written when the first format loaded for a name served every later request, GitHub #167,
+     since fixed; the scenes keep them on purpose, their references are unchanged), and the sweep and parity scenes are generated by `specs/034-pattern-bxdf-networks/tools/gen_scenes.py` (the parity scenes are 8-bit: `test_hider_parity` cannot
      read a float display). With no `Pattern` and no `reference` every image, file, key and shader byte equals the starting tree (the byte oracle, 1038 scenes on macOS and Linux). **Inherited, pinned, not changed**
      (`Network_Keys_PreWorldSharesOrdinal`): with no `FrameBegin` `RiWorldBegin` resets `shaderOrdinal` to 0, so a pre-world shader instance (a `Pattern` node, a `Displacement`) and the world's default surface share an instance key
      (the first user shader of the world takes ordinal 2); the draft issue is `specs/034-pattern-bxdf-networks/tools/proposed/issue-preworld-instance-key.md`.
@@ -1739,7 +1749,7 @@ not in the agent definitions.
   (`rslo` and `slo` backends; `CShader` is a backend-neutral description with an owned payload); the bind-time init moved into Shading (`getMatrix` phase Bind, #134); every binding is a group of one
   layer (`ShaderGroupBuilder`); `kRendererServicesVersion` 2.4.0 (`destBytes`, `getShaderName`: `op_lightsource_f` and `shadername(type)` reach the renderer only through the services); the shader-metadata
   API and `libRSLInfo` (`sloinfo` reads shaders through it only: `CONSUMER` 71 to 69); `libshader_shading` is `libRSLRuntime` and `libshader_runtime` is `libRSLInfo`, the old names resolving for one
-  release. DB-007 Resolved, DB-018 and DB-024 narrowed; no image, reference or threshold changed on either platform. #167 recorded as a known limitation.
+  release. DB-007 Resolved, DB-018 and DB-024 narrowed; no image, reference or threshold changed on either platform. #167 was recorded as a known limitation then and has been fixed since.
 - 031-geometry-hider-agnostic: Geometry names neither the hiders nor Shading: `IRayContext`, `IDicer` and `IObjectSink` (implemented by the hiders and the core) replace the `CReyes *`/`CShadingContext *`
   parameters of every Geometry virtual, the forwarding entries of `CShadingContext` and `IShadingProducer` are retired, a per-frame `CGeometryFrame` replaces Geometry's `CRenderer::` reads, and `libRIBVector` compiles the real
   Geometry (`geometryDispatch.cpp` and every `vector/*Stub.cpp` are gone). Reyes reads `FrameParams` and rotates the camera through `motion::cameraRotationAt` (DB-009's rotation half). One thin lens, `LensModel::circleOfConfusion`, serves

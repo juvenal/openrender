@@ -44,6 +44,18 @@ set_tests_properties(SloinfoGoldenOutput PROPERTIES
     DEPENDS  "sloinfo;oshader"
 )
 
+# GitHub #442: `sloinfo --rslo` on a file that is not a readable .rslo fails (stderr, nonzero status) and writes nothing on stdout.
+add_test(NAME Sloinfo_RsloRejectsNonRslo
+    COMMAND ${CMAKE_COMMAND} -DSLOINFO=$<TARGET_FILE:sloinfo> -DOSHADER=$<TARGET_FILE:oshader>
+            -DSHADERS_DIR=${CMAKE_SOURCE_DIR}/shaders -DREFERENCES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/references
+            -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/sloinfo_rslo_rejects
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sloinfo_rslo_rejects.cmake)
+set_tests_properties(Sloinfo_RsloRejectsNonRslo PROPERTIES
+    TIMEOUT  60
+    LABELS   "shader;sloinfo;regression"
+    DEPENDS  "sloinfo;oshader"
+)
+
 # Spec 033 (Phase 1): the output of sloinfo for the 137 shipped shaders in both formats, recorded on the unchanged tree.
 # The script writes a missing reference on its first run and never replaces an existing one.
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

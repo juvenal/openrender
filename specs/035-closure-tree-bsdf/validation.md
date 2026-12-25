@@ -105,7 +105,7 @@ Corrections to plan.md's table: the `attributes.cpp` numbers (`:265`, `:503`, `:
 
 ### Linux (T007 to T009), GCC 13 `-Werror`, Ubuntu 24.04 (2 cores, 5.6 GB), kernel 7.0.0-43
 
-- T007 `tools/sync_linux.sh` ran once (5203 files verified into `/home/juvenal/Projects/Development/CLI/openrender-035`, 81 s). No other tree was touched.
+- T007 `tools/sync_linux.sh` ran once (5203 files verified into `~/Projects/Development/CLI/openrender-035`, 81 s). No other tree was touched.
 - T008: the first attempt of the configure was denied by the permission classifier; the maintainer approved it and it ran exactly as tasks.md says, through the remote cpujob, except that `CPUJOB_TIMEOUT=7200` was **not** set (standing rule: never set `CPUJOB_TIMEOUT`; the default 2700 s was enough). `~/.claude/bin/cpujob 035-lx-cfg cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DINSTALL_SELFCONTAINED=OFF`: rc 0 (configure 31 s). `035-p0-lx-build cmake --build build -j2`: rc 0, **about 9 min of job time** (00:14:01 to about 00:23), 137 `.rslo` and 137 `.slo`. One compiler warning, in a test: `tests/arealight/test_photon_smoke.cpp:124` ignores the return value of `system()` (`warn_unused_result`, not an error: tests are not built with `-Werror` for it). Not touched (spec 057's file).
 - T009 architecture: `035-p0-lx-arch`, 45 of 45 passed (17 s); again after the full run, 45 of 45.
 - T009 full run: `035-p0-lx-test ctest -LE 'determinism-sweep|gi_determinism_long' -j2`, ctest wall **813.9 s** (00:24:00 to 00:37:34): **1746 tests, 1744 passed, 2 failed** (`p0-lx-all.log` in the remote tree). `ctest -N`: 2510 tests in all (macOS 2509), sweep **761** entries (the same as macOS).

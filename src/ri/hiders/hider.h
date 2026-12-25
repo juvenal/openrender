@@ -175,6 +175,13 @@ class CHider : public openrender::shading::ITracer, public openrender::shading::
         // ray hit's (NQ3: one scheme for all the strata after the first).
         void shadeGridStratum(CSurface *surface, int udiv, int vdiv, float umin, float umax, float vmin, float vmax, int timeIndex, bool moves);
 
+        // GitHub #279: the vertices of the next grid shading whose rays are suppressed (one flag per vertex, row-major as the grid; null: none). shadeGridVertices hands it to the
+        // shading state for the call and clears it there afterwards, and leaves in `lastTraceSuppressed` how many vertices had a ray suppressed (0: the grid's values hold for every
+        // vertex, a vertex outside the mask included). Set by the raytrace cell shader only.
+        const unsigned char *gridTraceSuppress = nullptr;
+        int lastTraceSuppressed = 0;
+        bool lastMaskSensitive = false; // a derivative ran after a suppressed ray: the values of the grid depend on the mask (the cell shader then shades the grid whole)
+
         // True for the hiders that rasterize (the frame's hider kind). The batch's situation no longer depends on it (spec 058: the producer
         // states the origin); the grid-shade observer's report still carries it.
         virtual bool rasterizes() const { return false; }
