@@ -8,7 +8,7 @@ You can install a [release](#releases), install a [nightly build](#nightly-build
 
 ## Releases
 
-The released versions are on the [releases page](https://github.com/juvenal/openrender/releases), tagged `vX.Y.Z`. 1.4.0 is the current one; 1.0.0 is published too. Each was built from its release line, `release/X.Y`, and passed that commit's full test suite; its notes list the tests skipped because of open issues. A release has the same packages as a nightly build, in the table below.
+The released versions are on the [releases page](https://github.com/juvenal/openrender/releases), tagged `vX.Y.Z`. 1.4.15 is the current one; 1.0.0, 1.1.0 and 1.4.0 are published too. Each was built from its release line, `release/X.Y`, and passed that commit's full test suite; its notes list the tests skipped because of open issues. A release has the same packages as a nightly build, in the table below.
 
 ## Nightly builds
 
