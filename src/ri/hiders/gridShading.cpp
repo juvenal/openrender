@@ -57,7 +57,15 @@ void CHider::shadeGridVertices(CSurface *surface, int udiv, int vdiv, float umin
     if (afterParameters)
         afterParameters();
 
+    CShadingState *shadingState = context.currentShadingState;
+    shadingState->traceSuppressed = gridTraceSuppress; // GitHub #279: null for every grid REYES shades
+    shadingState->numTraceSuppressed = 0;
+    shadingState->maskSensitive = FALSE;
     shadeSurface(surface, udiv + 1, vdiv + 1, SHADING_2D_GRID, usedParameters, displaceOnly, displaceOnly ? libshader::BatchOrigin::Displacement : libshader::BatchOrigin::CameraVisibility);
+    lastTraceSuppressed = shadingState->numTraceSuppressed;
+    lastMaskSensitive = shadingState->maskSensitive != FALSE;
+    shadingState->traceSuppressed = nullptr;
+    shadingState->numTraceSuppressed = 0;
 
     if (displaceOnly == FALSE) {
         if (void (*observer)(const CGridShadeReport &) = gridShadeObserver.load(std::memory_order_acquire)) {

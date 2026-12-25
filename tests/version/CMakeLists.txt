@@ -1,4 +1,4 @@
-# GitHub #360: the pre-release marker. `orender -v` and `oshader -v` print OPENRENDER_VERSION_STRING (MAJOR.MINOR.PATCH-dev.N in the
+# GitHub #360: the pre-release marker. `orender -v` and `oshader -v` print OPENRENDER_VERSION_STRING (MAJOR.MINOR.PATCH-dev.S.F in the
 # tracked tree), checked through ctest and never by running the program by hand. Label: version.
 set(OR360_OVERRIDDEN OFF)
 if(DEFINED CACHE{OPENRENDER_VERSION_PRERELEASE} OR DEFINED ENV{OPENRENDER_VERSION_PRERELEASE} OR OPENRENDER_VERSION_BUILD_METADATA)

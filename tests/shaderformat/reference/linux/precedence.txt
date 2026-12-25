@@ -222,7 +222,7 @@ case dotted name=fmtd.slo attr=rslo
   pixel(1,1) 1.000000 1.000000 1.000000 1.000000
   exit 255
   stdout:
-    ./scene.rib (15): Error in shader "<work>/stage/dotted-rslo-fmtd.slo/fmtd.slo" (0) ("syntax error") (v1.0.0, .rslo format 2.1.0)
+    ./scene.rib (15): Error in shader "<work>/stage/dotted-rslo-fmtd.slo/fmtd.slo" (0) ("syntax error") (v<version>, .rslo format 2.1.0)
     ./scene.rib (17): Shader "fmtd.slo" has no bytecode and no JIT entry — skipping
     ./scene.rib (17): Shader "fmtd.slo" has no bytecode and no JIT entry — skipping
     ./scene.rib (17): Shader "fmtd.slo" has no bytecode and no JIT entry — skipping
@@ -255,9 +255,9 @@ case missing DSO operand attr=slo
   pixel(1,1) 0.982368 0.982368 0.982368 1.000000
   exit 255
   stdout:
-    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.3.0)
+    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v<version>, .slo format 2.3.0)
     ./scene.rib (15): Error in shader "<work>/stage/dso/probe.rslo" (9) ("Failed to locate DSO function
-    ") (v1.0.0, .rslo format 2.1.0)
+    ") (v<version>, .rslo format 2.1.0)
   stderr:
     ./scene.rib (15): Failed to find shader "probe"
 case missing DSO operand attr=rslo
@@ -265,8 +265,8 @@ case missing DSO operand attr=rslo
   exit 255
   stdout:
     ./scene.rib (15): Error in shader "<work>/stage/dso/probe.rslo" (9) ("Failed to locate DSO function
-    ") (v1.0.0, .rslo format 2.1.0)
-    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v1.0.0, .slo format 2.3.0)
+    ") (v<version>, .rslo format 2.1.0)
+    ./scene.rib (15): Error in shader "probe" ("Failed to locate DSO function probe_add (f=ff)") (v<version>, .slo format 2.3.0)
   stderr:
     ./scene.rib (15): Failed to find shader "probe"
 case cache slo-then-rslo

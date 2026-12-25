@@ -2,9 +2,9 @@
 
 How a change reaches `master`, how nightly builds are made and how a version is released.
 
-**Status on 19 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it. Since 17 December `master` is protected: a pull request merges only when the gate passes on a branch that contains the latest `master`. The packages are built and tried by a workflow of their own, which publishes nothing. Release branches and version tags are not protected yet, and no nightly build or release has been published. The target is to have all of it working by the end of spec 042. [Rollout](#rollout) shows what is done.
+**Status on 24 December 2026: in progress.** The master gate runs on pull requests into `master` and on every push to it. Since 17 December `master` is protected: a pull request merges only when the gate passes on it. The packages are built and tried by a workflow of their own, which the nightly calls. The first nightly build was published on 21 December 2026. Since 22 December the release branches and the version tags are protected too, and the workflows that cut a release line and publish a version are in place. The first versions, 1.0.0 and 1.4.0, were published on 24 December 2026. [Rollout](#rollout) shows what is done.
 
-![Map of the branches. A spec or fix branch leaves master and returns through the master gate. Nightly builds come from master. A release branch leaves master through the full test suite and carries version tags.](images/development-process.svg)
+![Map of the branches. A spec or fix branch leaves master and returns through the master gate. Nightly builds come from master. A release branch leaves master at a milestone, takes changes through the full test suite and carries version tags.](images/development-process.svg)
 
 Red circles are test gates. The version numbers are examples.
 
@@ -13,20 +13,20 @@ Red circles are test gates. The version numbers are examples.
 | Name | What it is |
 |---|---|
 | `master` | The main line. Every change starts from it and returns to it through a pull request. |
-| `release/X.Y` | One release line, for example `release/1.0`. Created from a `master` commit. |
-| `vX.Y.Z` | A tag: one published version, for example `v1.0.0`. |
+| `release/X.Y` | One release line, for example `release/1.5`. Cut from the merge commit of a milestone on `master`. |
+| `vX.Y.Z` | A tag: one published version, for example `v1.3.0`. |
 | `vX.Y.Z-nightly.YYYYMMDD` | A tag: the nightly build of one day, for example `v1.0.0-nightly.20261212`. |
 
-`master` is protected. It accepts only pull requests that pass the master gate, merged with a merge commit; it can't be deleted or force-pushed, and no one can bypass the gate. The release branches are to be protected the same way with their own gate, and the version tags made impossible to move or delete, except the nightly ones; neither is in place yet (see [Rollout](#rollout)).
+`master` is protected. It accepts only pull requests that pass the master gate, merged with a merge commit; it can't be deleted or force-pushed, and no one can bypass the gate. A pull request's branch need not contain the latest `master`. The release branches are protected with their own gate, `release-gate`, and a stricter rule: a pull request must pass it on a branch that contains the latest tip of the line. They also take only merge commits, with no bypass, no deletion and no force-push. Version tags `v*` can't be moved or deleted, except the nightly ones. The three rulesets are kept in `.github/rulesets/`.
 
 ## How a change reaches master
 
 1. Work on a branch made from `master`, in its own worktree.
 2. The branch is pushed and a pull request into `master` is opened. Its description follows the template: what changes and why, a `Closes #NN` line if it closes an issue, then what was tested and which images or test references changed.
-3. The branch must contain the latest `master` and pass the master gate. When `master` moves on, the branch is updated and tested again.
+3. The branch must pass the master gate. When `master` moves on, the branch needs no new run, because the gate also runs on `master` after every merge. A branch that conflicts with `master` merges `master` in, and that push runs the gate again.
 4. The maintainer merges it with a merge commit, or turns on auto-merge so that it merges itself when the gate passes. No approval is required.
 
-A spec is validated by CI phase by phase. After its first implement phase the branch is pushed and its pull request opened as a draft; every later phase is pushed to the same pull request, and the next phase starts only when the master gate is green on it. The tests left out of the gate (`tests/ci/nightly-only.txt`), the determinism sweep and the byte oracle run locally on macOS and Linux once, at the end of converge. The final converge commit and the pull request description carry a `Closes #NN` line for every issue the spec closes, the spec's own included, and the pull request is marked ready for review once `master` has been merged into it and the gate is green.
+A spec is validated by CI phase by phase. After its first implement phase the branch is pushed and its pull request opened as a draft; every later phase is pushed to the same pull request, and the next phase starts only when the master gate is green on it. The tests left out of the gate (`tests/ci/nightly-only.txt`), the determinism sweep and the byte oracle run locally on macOS and Linux once, at the end of converge. The final converge commit and the pull request description carry a `Closes #NN` line for every issue the spec closes, the spec's own included, and the pull request is marked ready for review once the gate is green. `master` is merged into a spec branch only when it conflicts, or when a change on `master` affects the spec.
 
 A change that touches only the documentation site doesn't run the renderer's tests. The site is built and its links are checked instead. A change to this document or its diagram gets both, because the site shows them.
 
@@ -41,7 +41,7 @@ Dependabot checks the GitHub Actions used by the workflows and by the shared CI 
 | Pull request into `master`, or a push to it (the master gate) | Everything except the slow tests | Linux GCC and macOS |
 | Nightly build | Full suite | Linux GCC and macOS |
 | Pull request into a release branch | Full suite | Linux GCC and macOS |
-| Creating or publishing a release | Full suite | Linux GCC and macOS |
+| Publishing a release | Full suite | Linux GCC and macOS |
 
 - The **full suite** is every test, including the determinism sweep, minus the skipped tests described below.
 - The master gate takes about 15 to 19 minutes.
@@ -58,44 +58,75 @@ A name that matches no test is an error in either list.
 
 ## Nightly builds
 
-No nightly build has been published yet (see [Rollout](#rollout)). This is how they are to work:
+The nightly builds are published on the repository's [releases page](https://github.com/juvenal/openrender/releases) as prereleases; the first is `v1.0.0-nightly.20261221`, made before `master` moved to 1.4. A nightly carries the version `master` has at the time. This is how they work:
 
-1. Every night at 03:17 UTC, if `master` has changed since the last nightly, the full suite runs and the [packages](#packages) are built and tried, side by side.
+1. Every night, if `master` has changed since the last nightly, the full suite runs and the [packages](#packages) are built and tried, side by side. The run is scheduled for 03:17 UTC, but GitHub can start a scheduled run hours late (the first started at 10:29 UTC), so the publication time is not fixed.
 2. If both succeed, the packages are published as a GitHub prerelease with the tag `vX.Y.Z-nightly.YYYYMMDD`, a `SHA256SUMS` file and the list of skipped tests. The newest 14 are kept.
 3. If anything fails, nothing is published, and the issue "Nightly build failed" is opened, or gets a comment if it is already open. The next published nightly closes it.
 
 The maintainer can also start one by hand. By default that is a dry run: it tests and builds, publishes nothing and reports no failure.
 
+## Versions
+
+openRender follows Semantic Versioning, and each minor version is the merge of one spec:
+
+| Version | Spec | What it brings |
+|---|---|---|
+| 1.0 | 022 | Domain separation |
+| 1.1 | 039 | Sobol sampling |
+| 1.2 | 030 | The hider table and the `classic` integrator |
+| 1.3 | 054 | One shading rate on every hider |
+| 1.4 | 042 | The `direct` integrator |
+| 1.5 | 047 | Full RSL 2.0 |
+| 1.6 | 049 | The OSL shading backend |
+| 1.7 | 050 | The `pathtrace` integrator |
+| 1.8 | 051 | Full runtime plug-in loading |
+
+The release lines `release/1.0` to `release/1.4` exist, and 1.0.0 and 1.4.0 are published. `master` has passed 1.4 and stays on it until spec 047's completion pull request moves it to 1.5.0; its builds carry a [pre-release marker](#version-marker). Within a major version everything stays compatible; a change that breaks compatibility needs a new major version.
+
+openRender's version is independent of every interface and file-format version. No plug-in ABI, shader format, saved file or network protocol changes with it. Saved files and the `-P:N` network handshake carry versions of their own, and follow the same rule:
+
+- A file or a peer of the same major version and an equal or older minor version is accepted. A newer minor version of the same major is accepted with one warning, and another major version is refused with a message naming both versions.
+- A minor version may only append to a format. Reordering or reinterpreting anything needs a new major version.
+- The saved-file header gets an extension section ([#428](https://github.com/juvenal/openrender/issues/428)) that lets a reader name and skip what a newer minor version added. It merges before `master` moves to 1.5.
+
+[#427](https://github.com/juvenal/openrender/issues/427) tracks the work that keeps saved files, network peers and unversioned plug-ins compatible within a major version.
+
 ## Releases
 
-Creating a release line and publishing a version are separate steps. The maintainer starts each one by hand, and each can be rehearsed without making anything public.
+Each minor version has a release line, `release/X.Y`. Cutting a line and publishing a version are separate steps, and the maintainer starts each workflow by hand. The details, commands included, are in [docs/RELEASING.md](../docs/RELEASING.md).
 
-**To create a release line:**
+**To cut a release line** (`cut-release.yml`, from 1.5 on):
 
-1. The maintainer picks a `master` commit.
-2. The full suite runs on it. If it passes, `release/X.Y` is created.
-3. A pull request raises the version on `master` to the next minor version. The same pull request resets the version marker to `dev.1`.
+1. The maintainer starts the workflow on `master` with the milestone's merge commit, whose version must be `X.Y.0`. A dry run comes first, and is the default.
+2. It runs the full suite on the commit. A dry run stops here and creates nothing.
+3. A real run creates `release/X.Y` at the commit and opens one pull request, into the line, that empties the pre-release marker, so the line builds `X.Y.0`. The run starts its gate itself. It opens nothing into `master`: the milestone spec's own completion pull request already moved `master` to `X.Y.0-dev.0.0` ([#465](https://github.com/juvenal/openrender/pull/465)).
+4. The maintainer merges it. A run that stopped after creating the line is finished by running it again with the same commit, before the line's pull request is merged.
+
+**The lines of 1.0 to 1.4** were merged before the workflow existed. They were prepared by hand from their milestones' merge commits. The first pull request into such a line makes it releasable: it sets the version to `X.Y.0` with an empty pre-release marker, brings the packaging and the CI workflows the line needs, and gives the line its own lists of skipped and nightly-only tests. 1.0.0 and 1.4.0 are published; 1.1, 1.2 and 1.3 are published once their tags exist. No cut moves `master`: spec 047's completion pull request raises it to 1.5.0.
+
+**Patch versions.** A fix merged into `master` is checked on the tip of the newest release line only. If the bug is there, the fix is ported to that line by a pull request that also raises the line's patch version; older lines get nothing. On `release/1.4` this is a rehearsal: the fixes are ported (1.4.1 to 1.4.15), but its patch versions are not published.
 
 **To publish a version:**
 
-1. Changes go into `release/X.Y` through pull requests that pass the full suite.
-2. The full suite runs on the branch again.
-3. If it passes, the packages are built, the version is tagged `vX.Y.Z` and the release is published.
+1. Changes go into `release/X.Y` through pull requests that pass `release-gate`, the full suite on macOS and Linux.
+2. A dry run tests the tip of the line and builds and tries the packages, publishing nothing.
+3. The maintainer confirms the commit and the version, and a publish run, started within 7 days of the dry run, tags the commit `vX.Y.Z` and publishes the dry run's packages. A version tag is made only by that run, never by hand.
 
 ## Version marker
 
-`orender -v` prints the version with a pre-release marker, `1.0.0-dev.N`, so two commits of `master` can be told apart and ordered. `N` is a whole number kept in the repository: the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`. The build never asks git for it.
+`orender -v` prints the version with a pre-release marker, `X.Y.Z-dev.S.F`, so two commits of `master` can be told apart and ordered. `X.Y.Z` is the version in `project()` of the root `CMakeLists.txt`: the last milestone `master` has passed, 1.4.0 until spec 047. `S` counts the spec merges since that milestone and `F` the fix merges since the last spec. Both are whole numbers kept in the repository, in the default of `OPENRENDER_VERSION_PRERELEASE` in the same file. The build never asks git for them.
 
-- **Who bumps it.** The pull request that the Blender add-on must pin raises `N` by one: a spec merge, or a fix the add-on depends on. The maintainer checks it at merge. A pull request that nothing needs to pin leaves it alone.
-- **How it orders.** `1.0.0-dev.3` sorts before `1.0.0-dev.10`, and both before `1.0.0`. The `.deb` and `.rpm` packages carry it as `1.0.0~dev.N`, which sorts the same way.
-- **What carries it.** The strings: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB, the display host info and the package names. The numbers stay `1.0.0`: `rendererinfo("version")`, file headers, the network protocol, the library SOVERSION and `openRenderConfigVersion.cmake` (a CMake package version cannot hold a pre-release).
-- **Overrides.** `-DOPENRENDER_VERSION_PRERELEASE=<label>` on the command line wins, then the environment variable of the same name, then the default. An empty value means no marker, a clean `1.0.0`: a `vX.Y.Z` release build passes one. Any SemVer pre-release is allowed, for example `alpha.1`.
-- **Nightly builds.** The date replaces `dev.N`: `1.0.0-nightly.YYYYMMDD`. It sorts after every `1.0.0-dev.N` and before `1.0.0`.
-- **At 1.0.0.** The release commit sets the default to empty, and the marker is gone.
+- **Who bumps it.** A spec's completion pull request raises `S` by one and sets `F` to 0. A fix pull request raises `F` by one. A milestone spec's completion pull request moves `X.Y` to the next minor version and starts the marker again at `dev.0.0`. For example, `1.4.0-dev.0.17` is 17 fixes after spec 042, the next spec makes it `1.4.0-dev.1.0`, and spec 047 makes it `1.5.0-dev.0.0`.
+- **How it orders.** `S` is compared first, then `F`, both as numbers: `dev.0.17` sorts before `dev.1.0`, and `dev.1.2` before `dev.1.10`. Every `X.Y.Z-dev.S.F` sorts before `X.Y.Z` itself, although it is built after it; this is accepted, because the marker orders the builds of `master` and is never compared with a release. The `.deb` and `.rpm` packages carry it as `X.Y.Z~dev.S.F`, which sorts the same way.
+- **What carries it.** The strings: `orender -v`, `oshader -v`, `orender-wire`, the `##Creator` line of a written RIB, the display host info and the package names. The numbers stay `X.Y.Z`: `rendererinfo("version")`, the library SOVERSION and `openRenderConfigVersion.cmake` (a CMake package version cannot hold a pre-release). Saved files and the network protocol carry their own format versions (see [Versions](#versions)), not openRender's.
+- **Overrides.** `-DOPENRENDER_VERSION_PRERELEASE=<label>` on the command line wins, then the environment variable of the same name, then the default. An empty value means no marker, a clean `X.Y.Z`. Any SemVer pre-release is allowed, for example `alpha.1`.
+- **Nightly builds.** The date replaces `dev.S.F`: `X.Y.Z-nightly.YYYYMMDD`. It sorts after every `X.Y.Z-dev.S.F` and before `X.Y.Z`.
+- **On a release line.** The first pull request into `release/X.Y` sets the default to empty, so every build of the line is a clean `X.Y.Z`. For a line cut by `cut-release.yml` that is the cut's own pull request. `publish-release.yml` refuses to publish a version whose marker is not empty.
 
 ## Packages
 
-The `Packages` workflow (`.github/workflows/package.yml`) builds these ten files. It publishes nothing itself: the nightly and release workflows are to call it. It also runs, as a report, on a pull request that touches the packaging.
+The `Packages` workflow (`.github/workflows/package.yml`) builds these ten files. It publishes nothing itself: the nightly workflow and the release workflow call it. It also runs, as a report, on a pull request that touches the packaging.
 
 | Package | Build type | Processors |
 |---|---|---|
@@ -118,11 +149,13 @@ Before anything is published, the packages are tried on a machine other than the
 | Tests run on pull requests without blocking | Alongside specs 041 and 052 | Done ([#313](https://github.com/juvenal/openrender/pull/313)) |
 | Dependabot, templates, CodeQL and formatting reports | Alongside specs 041 and 052 | Done ([#315](https://github.com/juvenal/openrender/pull/315)) |
 | `master` protected | After 042 merged | Done (17 December 2026) |
-| Release branches and version tags protected | | Planned |
+| Release branches and version tags protected | | Done (22 December 2026) |
 | Packages built and tried, nothing published | | Done ([#399](https://github.com/juvenal/openrender/pull/399)) |
-| Nightly builds | | In progress ([#400](https://github.com/juvenal/openrender/pull/400)) |
-| Release workflows | During 042 | Planned |
-| Release rehearsal, nothing published | Before 042 merges | Planned |
+| Nightly builds | | Done ([#400](https://github.com/juvenal/openrender/pull/400); first published 21 December 2026) |
+| Release workflows: cutting a line, publishing a version | | Done ([#432](https://github.com/juvenal/openrender/pull/432)) |
+| `master` no longer has to be up to date to merge | | Done ([#441](https://github.com/juvenal/openrender/pull/441)) |
+| First versions published | | Done (1.0.0 and 1.4.0, 24 December 2026) |
+| Patch versions from the newest release line, rehearsed on 1.4 | | Ported, 1.4.1 to 1.4.15 ([#456](https://github.com/juvenal/openrender/pull/456)) |
 
 ## Still to decide
 
