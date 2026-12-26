@@ -2,7 +2,8 @@
 # A cmake -P script (no git call, no build tree): cmake -DROOT=<source root> -P check_doc_paths.cmake. Prints one FAIL line per item and
 # fails at the end if any item failed; with every document edited it prints "AreaLight_DocPaths: OK".
 #
-# The maintained documents: DEVNOTES.md, DEVNOTES_DETAILS/*.md, man/*, docs/references/*.md. No test reads the site (docs/site).
+# The maintained documents: DEVNOTES_DETAILS/*.md, man/*, docs/references/*.md. No test reads the site (docs/site), and none requires a
+# release file such as DEVNOTES.md to state anything (docs/constraints/README.md).
 #
 # Items:
 #   D1  RISPEC_GAPS.md no longer cites rendererContext.cpp:2045 (the stale line of RiAreaLightSourceV)
@@ -28,7 +29,7 @@ endmacro()
 file(GLOB _devnotes_details "${ROOT}/DEVNOTES_DETAILS/*.md")
 file(GLOB _man "${ROOT}/man/*")
 file(GLOB _refs "${ROOT}/docs/references/*.md")
-set(_pages "${ROOT}/DEVNOTES.md" ${_devnotes_details} ${_man} ${_refs})
+set(_pages ${_devnotes_details} ${_man} ${_refs})
 
 # page text with newlines folded to spaces, cached by path
 function(page_text _path _out)

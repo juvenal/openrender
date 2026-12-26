@@ -1,7 +1,7 @@
 # PluginAbi_RegistryConsistency (spec 037, FR-029, SC-009, SC-020). Run as
 #   cmake -DSOURCE_DIR=<repo> -P this
 #
-# DEVNOTES.md, DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md, tests/architecture/allowlist.txt and the tree agree about
+# docs/constraints/037-plugin-abi-semver.txt, DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md, tests/architecture/allowlist.txt and the tree agree about
 # what spec 037 resolved (contracts/allowlist-end-state.md):
 #   * DB-003, DB-014 and DB-021 are entries under "## Resolved", each carrying "**Resolved** by spec 037 ... <date>"
 #     on one line (a date as YYYY-MM-DD); none of them is left under "## Open";
@@ -9,27 +9,29 @@
 #   * DB-019 is Resolved by spec 038 ("**Resolved** by spec 038 ... YYYY-MM-DD") and its Size counts no include edges (0 allowlist lines);
 #   * DB-024's History records that the "one display ABI definition" item (037) is done;
 #   * the allowlist has no line for DB-003, DB-014, DB-019 or DB-021, and no line whose id is not an Open entry;
-#   * DEVNOTES.md has a status-table row for spec 037 (spec 037 in its first cell) that names DB-003, DB-014 and DB-021 as resolved, points to
-#     PLUGIN_ABI.md, and makes no claim about the merge;
+#   * docs/constraints/037-plugin-abi-semver.txt (the facts the release files, DEVNOTES.md among them, are updated from; no test requires a release
+#     file to state anything: docs/constraints/README.md) names DB-003, DB-014 and DB-021 as resolved and the guide PLUGIN_ABI.md, which exists;
 #   * the tree: texture3d.cpp includes neither renderer.h nor displayChannel.h, and no file of src/libshader includes
 #     the old src/ri/parse/dso.h.
 #
-# Red on the starting tree: the three entries are still Open, the preamble says v1.2.0+, DEVNOTES.md has no row for 037.
+# Red on the starting tree: the three entries are still Open, the preamble says v1.2.0+.
 cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in script mode, whatever the CMake version
 set(_failures "")
 
 set(_registry_path "${SOURCE_DIR}/DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md")
-set(_devnotes_path "${SOURCE_DIR}/DEVNOTES.md")
+set(_constraints_rel "docs/constraints/037-plugin-abi-semver.txt")
+set(_constraints_path "${SOURCE_DIR}/${_constraints_rel}")
 set(_allowlist_path "${SOURCE_DIR}/tests/architecture/allowlist.txt")
-foreach(_path "${_registry_path}" "${_devnotes_path}" "${_allowlist_path}")
+foreach(_path "${_registry_path}" "${_constraints_path}" "${_allowlist_path}")
     if(NOT EXISTS "${_path}")
         message(FATAL_ERROR "PRECONDITION: ${_path} does not exist")
     endif()
 endforeach()
 file(READ "${_registry_path}" _registry)
-file(READ "${_devnotes_path}" _devnotes)
-# a status-table row can contain ';', which CMake list handling would split: keep it out of the way
-string(REPLACE ";" "@@SEMI@@" _devnotes "${_devnotes}")
+file(STRINGS "${_constraints_path}" _constraints)
+if(NOT _constraints)
+    message(FATAL_ERROR "PRECONDITION: ${_constraints_path} is empty or unreadable")
+endif()
 
 # --- the registry: sections ---
 string(FIND "${_registry}" "\n## Open\n" _open_at)
@@ -139,27 +141,33 @@ foreach(_id IN LISTS _allow_ids)
     endif()
 endforeach()
 
-# --- DEVNOTES.md ---
-string(REGEX MATCHALL "\n\\|[^|\n]*[Ss]pec 037[^\n]*" _rows "${_devnotes}")
-if(NOT _rows)
-    list(APPEND _failures "DEVNOTES.md: no status-table row mentions spec 037")
+# --- the constraints (docs/constraints/README.md: DEVNOTES.md is a release file, which no test requires to state anything) ---
+foreach(_line IN LISTS _constraints)
+    if(_line MATCHES "^[ \t]*(#|$)")
+        continue()
+    endif()
+    if(NOT _line MATCHES "^([a-z-]+): (.+)$")
+        list(APPEND _failures "${_constraints_rel}: a line is not \"key: value\": ${_line}")
+        continue()
+    endif()
+    if(DEFINED _c_${CMAKE_MATCH_1})
+        list(APPEND _failures "${_constraints_rel}: the key ${CMAKE_MATCH_1} appears twice")
+    endif()
+    string(STRIP "${CMAKE_MATCH_2}" _c_${CMAKE_MATCH_1})
+endforeach()
+if(NOT DEFINED _c_resolved)
+    list(APPEND _failures "${_constraints_rel}: has no resolved line")
 else()
-    list(GET _rows 0 _row)
-    string(REPLACE "@@SEMI@@" ";" _row "${_row}")
-    foreach(_id DB-003 DB-014 DB-021)
-        if(NOT _row MATCHES "${_id}")
-            list(APPEND _failures "DEVNOTES.md: the spec 037 row does not name ${_id}")
-        endif()
-    endforeach()
-    if(NOT _row MATCHES "[Rr]esolved")
-        list(APPEND _failures "DEVNOTES.md: the spec 037 row does not say the DB entries are resolved")
+    string(REGEX MATCHALL "DB-[0-9]+" _c_ids "${_c_resolved}")
+    list(SORT _c_ids)
+    if(NOT "${_c_ids}" STREQUAL "DB-003;DB-014;DB-021")
+        list(APPEND _failures "${_constraints_rel}: resolved names ${_c_ids}, not the entries spec 037 resolved (DB-003, DB-014, DB-021)")
     endif()
-    if(NOT _row MATCHES "PLUGIN_ABI\\.md")
-        list(APPEND _failures "DEVNOTES.md: the spec 037 row does not point to PLUGIN_ABI.md")
-    endif()
-    if(_row MATCHES "[Mm]erged|merge commit|[Cc]loses #")
-        list(APPEND _failures "DEVNOTES.md: the spec 037 row makes a claim about the merge")
-    endif()
+endif()
+if(NOT DEFINED _c_guide)
+    list(APPEND _failures "${_constraints_rel}: has no guide line")
+elseif(NOT _c_guide STREQUAL "DEVNOTES_DETAILS/PLUGIN_ABI.md" OR NOT EXISTS "${SOURCE_DIR}/${_c_guide}")
+    list(APPEND _failures "${_constraints_rel}: guide is \"${_c_guide}\", not DEVNOTES_DETAILS/PLUGIN_ABI.md, or it does not exist")
 endif()
 
 # --- the tree ---
@@ -183,5 +191,5 @@ list(LENGTH _resolved_ids _n_resolved)
 message("registry: ${_n_open} Open and ${_n_resolved} Resolved entries; allowlist ids: ${_allow_ids}")
 if(_failures)
     string(REPLACE ";" "\n  " _report "${_failures}")
-    message(FATAL_ERROR "DEFECT FR-029/SC-009/SC-020: DEVNOTES.md, DOMAIN_BOUNDARIES.md, the allowlist and the tree disagree:\n  ${_report}")
+    message(FATAL_ERROR "DEFECT FR-029/SC-009/SC-020: the constraints, DOMAIN_BOUNDARIES.md, the allowlist and the tree disagree:\n  ${_report}")
 endif()

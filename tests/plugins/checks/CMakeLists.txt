@@ -10,7 +10,7 @@
 #   PluginAbi_NoFileBaseInstalled    FR-026  no install() rule names file_base.h
 #   PluginAbi_ShadeopSoversion       SC-019  libRIBShadeop carries OPENRENDER_COMPAT_SOVERSION
 #   PluginAbi_InstallLayouts         SC-011, SC-019  scratch-prefix install of both layouts + a find_package consumer
-#   PluginAbi_RegistryConsistency    FR-029, SC-020  DEVNOTES.md and DOMAIN_BOUNDARIES.md agree with the allowlist and the tree
+#   PluginAbi_RegistryConsistency    FR-029, SC-020  docs/constraints and DOMAIN_BOUNDARIES.md agree with the allowlist and the tree
 #   PluginAbi_VersionHistory         FR-001, FR-047  every family header declares its version and a history
 #   PluginAbi_SingleCheckRoutine     SC-008  checkPluginVersion has one definer (enabled by T093)
 
@@ -51,7 +51,7 @@ or_plugin_add_test(PluginAbi_DocPaths 60
         -DSTAGE=${OR_PLUGIN_BIN}/checks/stage_docpaths
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
 
-# FR-029, SC-009, SC-020 -- DEVNOTES.md and DOMAIN_BOUNDARIES.md agree with the allowlist and the tree: DB-003,
+# FR-029, SC-009, SC-020 -- docs/constraints and DOMAIN_BOUNDARIES.md agree with the allowlist and the tree: DB-003,
 # DB-014 and DB-021 are Resolved by spec 037 with a date, no allowlist line is left for them (T108a).
 or_plugin_add_test(PluginAbi_RegistryConsistency 60
     COMMAND ${CMAKE_COMMAND}

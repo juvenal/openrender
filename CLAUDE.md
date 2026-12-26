@@ -487,6 +487,13 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
   or push to master. A flaky failure is never retried automatically.
 - Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
   message for fix, close or resolve next to an issue number before pushing.
+- A fix or spec PR puts its detail in `NEWS.md` and the dev notes, never in `ChangeLog.md`: the plain-English, per-release
+  `ChangeLog.md` is edited only by the documentation session (orender-docs-and-site), which the author tells about each merge or port.
+- No test requires a release file to state anything (`ChangeLog.md`, `NEWS.md`, `README.md`, `INSTALL.md`, `AUTHORS.md`, `COPYING.md`, `LICENSE.md`,
+  `DEVNOTES.md`: the documents CMake installs). A fact a test needs a document to state goes in `docs/constraints/<spec>.txt` (`key: value`
+  lines, `docs/constraints/README.md`), which the test compares with the header, the contract or the tree; the release files are updated from
+  it by hand and nothing checks that they agree. The one scan that reads them, `Docs_NoSiteDependency`, only forbids a link to the site. The
+  `DEVNOTES_DETAILS/` guides keep their own `*_DocPaths` checks.
 - A test CI cannot run goes in `tests/ci/skips.txt` with its platform and an open issue, through a PR like any change.
 - Versions follow milestones (SemVer): the minor steps at a milestone and stays compatible within the major, a breaking
   change needs a new major. Each minor is a spec's merge: 1.0 spec 022 (domain separation), 1.1 spec 039 (sampling), 1.2 spec 030
