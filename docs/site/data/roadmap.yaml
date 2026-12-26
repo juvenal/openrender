@@ -19,12 +19,12 @@
 
 # ---- figures: measured by docs/tools/roadmap-figures.py ----
 figures:
-  date: "17 December 2026"
-  commit: "14a0f5f6"
+  date: "25 December 2026"
+  commit: "e07680cd"
   edges_first: 686        # forbidden dependency edges at spec 022's first audit
-  edges: 142              # ... on master: the lines of tests/architecture/allowlist.txt
+  edges: 49               # ... on master: the lines of tests/architecture/allowlist.txt
   refs_first: 813         # references to CRenderer and CRendererContext at the first audit
-  refs: 488               # ... on master: TOTAL of tests/architecture/metrics-baseline.txt
+  refs: 78                # ... on master: TOTAL of tests/architecture/metrics-baseline.txt
   registry_open: 4        # DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md
   registry_resolved: 22
   sweep: 1067             # tests of the determinism sweep
@@ -32,7 +32,7 @@ figures:
 
 # References by domain. `now` is measured too (the class names are archcheck's).
 domains:
-  - { name: Hiders, class: Hiders, first: 588, now: 488 }
+  - { name: Hiders, class: Hiders, first: 588, now: 78 }
   - { name: Texturing, class: Texturing, first: 104, now: 0 }
   - { name: Geometry, class: Geometry, first: 76, now: 0 }
   - { name: Scene, class: SceneInterface, first: 19, now: 0 }
@@ -41,7 +41,7 @@ domains:
 
 # Dependencies that break the rules, by domain: the lines of tests/architecture/allowlist.txt. Measured too.
 violations:
-  - { from: Hiders, to: Core, edges: 142 }
+  - { from: Hiders, to: Core, edges: 49 }
 
 # ---- the page, from top to bottom ----
 stats:
@@ -50,7 +50,7 @@ stats:
   - value: "12 → 0"
     text: "symbols the shading library borrows from the core at load time; it now links on its own"
   - value: "{merged} / {specs_total}"
-    text: "roadmap specs merged; the light service (041) and the shading runtime library (052) are the latest"
+    text: "roadmap specs merged; the direct integrator (042) and the hider frame value (063) are the latest"
   - value: "0"
     text: >-
       images changed by accident. Six specs changed images on purpose: 027, 039, 040, 056, 054's shading rate, and
@@ -79,9 +79,9 @@ now_text: >-
   for every kind of light what it gives a point and where it starts a path, and spec 042's direct integrator is its
   first consumer: the renderer now integrates the light of `Bxdf` objects on reyes, zbuffer and raytrace. Spec 052
   made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct
-  reads of the renderer core: spec 063 gives the hiders one per-frame value in place of the renderer's statics, and
-  spec 064 puts their work, film and outputs behind a host interface, which empties the allowlist. Both come before
-  OSL, and spec 065 then builds every domain as its own target.
+  reads of the renderer core, and spec 063 took most of them away: the hiders now read one per-frame value in place
+  of 45 of the renderer's statics. Spec 064 puts their work, film and outputs behind a host interface, which empties
+  the allowlist. It comes before OSL, and spec 065 then builds every domain as its own target.
 
 # The three choices. state: now (on master) or next.
 choices:
@@ -305,6 +305,11 @@ merged:
       The PBR milestone: `Integrator "direct"` lights `Bxdf` objects at every visibility sample on reyes, zbuffer and
       raytrace, with next-event estimation and multiple importance sampling. With `classic` every image is
       unchanged.
+  - id: "063"
+    title: "Hider frame value"
+    text: >-
+      The hiders read the frame's options, raster window, buckets and scene from one per-frame value instead of 45
+      renderer statics. No image changed.
 
 # The critical path. state: done, now, milestone or next.
 road:
@@ -339,12 +344,14 @@ road:
     id: "042"
     title: "Direct integrator: PBR"
     text: "the milestone, on reyes, zbuffer and raytrace (merged)"
+  - state: "done"
+    id: "063"
+    title: "Hider frame value"
+    text: "the hiders read one per-frame value, not the renderer's statics (merged)"
   - state: "now"
-    id: "063 · 066"
-    title: "Hider frame value · per-context state"
-    text: >-
-      the hiders read one per-frame value, not the renderer's statics; a per-context arena and statistics replace
-      the global ones
+    id: "066"
+    title: "Per-context state"
+    text: "a per-context arena and statistics replace the global ones"
   - state: "next"
     id: "064"
     title: "Hider host interface"
@@ -425,12 +432,13 @@ risks:
     label: "High"
     title: "The hiders still lean on the core"
     text: >-
-      {hider_refs} references and {edges} allowlist lines remain in the hiders. The link-time substitution pairs are
-      gone. The reference count has drifted: archcheck measured 503 on master on 2026-12-18, against the baseline of
-      {hider_refs}, because an increase only warns (#289).
+      {hider_refs} references and {edges} allowlist lines remain in the hiders, in seven files. The link-time
+      substitution pairs are gone. An increase in the reference count still only warns (#289), so it can drift above
+      the baseline unnoticed.
     guard: >-
-      Specs 063 and 064 remove the rest before OSL: 063 replaces the hiders' reads of renderer statics with a
-      per-frame value, and 064 puts work, film and outputs behind a host interface, which empties the allowlist.
+      Spec 063 replaced the hiders' reads of renderer statics with a per-frame value (from 142 allowlist lines to
+      49). Spec 064 removes the rest before OSL: it puts work, film and outputs behind a host interface, which
+      empties the allowlist.
       Each violation is listed by name in the registry, and the build check runs on every pull request and push to
       master.
   - level: "med"
@@ -438,7 +446,7 @@ risks:
     title: "A long, strictly ordered critical path"
     text: >-
       {stops_left} stops remain on the road to the path tracer, and each one depends on the stop before. A slip
-      early on, in 063 or 064, pushes back everything after it.
+      early on, in 064, pushes back everything after it.
     guard: >-
       Two items in flight at once. The off-path specs (034, 043, 048 and 052 so far, 061 and 062 next) fill idle
       capacity, and each spec is a mergeable slice that delivers value alone.
