@@ -1,0 +1,13 @@
+# Read by Shade_DocPaths (tests/rslshade/check_doc_paths.cmake, MODE=project). Spec 052, the shading runtime library.
+# library: the library's name, as RSLShade.h names it.
+# issue: the GitHub issue of the spec.
+# engine-changes: the number of engine changes in specs/052-shading-runtime-library/contracts/engine-changes.md.
+# renderer-services-version: kRendererServicesVersion as the engine's header has it.
+# session-rule: the O-11 rule in the header's words.
+# guide: the developer guide of the library.
+library: libRSLShade
+issue: #92
+engine-changes: 14
+renderer-services-version: 2.10.0
+session-rule: destroy every session before RiBegin
+guide: DEVNOTES_DETAILS/SHADING_LIBRARY.md

@@ -1,120 +1,326 @@
 # Changelog
 
-All notable changes to openRender are documented in this file.
+All notable changes to openRender, release by release, in plain words. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html): each minor version is the merge of one milestone spec, and a
+patch version is a fix ported to a release line.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+A number such as (#370) is a GitHub issue and (PR #450) a pull request; "spec 042" is a feature specification under `specs/`. The technical detail
+behind each line (functions, files, interface versions, tests) is in [NEWS.md](NEWS.md), [DEVNOTES.md](DEVNOTES.md), the
+guides in `DEVNOTES_DETAILS/` and the spec directories. Changes to tests, CI and the documentation alone are not listed.
 
 ## [Unreleased]
 
-### Added
-
-- (2026-12-17) RIB strings now follow RISpec 3.2's escapes, in the reader and the writer (GitHub #370): `\"`, `\\`, `\n`, `\r`, `\t`, `\b`, `\f`, `\ddd` (one to three octal digits), and a backslash before a newline, which joins the lines; a string can now hold a quote, and the RIB writer escapes the same characters, so what it writes reads back as the same bytes. Visible change: a backslash before any other character is dropped, so a Windows path such as `"C:\dir"` must now be written `"C:\\dir"`, and a string that ends in one backslash no longer ends there. No scene in the repository is affected. The escapes live in `common/ribString.{h,cpp}`; `osProcessEscapes`, which the RSL lexers use, is unchanged.
-- (2026-12-16) `orender -v`, `oshader -v` and the packages print a tracked pre-release version, `1.0.0-dev.N` (GitHub #360): `N` is the default of `OPENRENDER_VERSION_PRERELEASE` in the root `CMakeLists.txt`, bumped by the pull request that the Blender add-on must pin, so two master commits can be told apart and ordered by SemVer. `-DOPENRENDER_VERSION_PRERELEASE=` (or the environment variable, even empty) overrides it, and the 1.0.0 release commit sets the default to empty. The `.deb` and `.rpm` versions are `1.0.0~dev.N`; the numeric forms (`rendererinfo("version")`, file headers, SOVERSION, `openRenderConfigVersion.cmake`) stay `1.0.0`. The bump rule is in `DEVNOTES_DETAILS/DEVELOPMENT_PROCESS.md`.
-- (2026-12-17) Direct integrator (spec 042): `Integrator "direct"` lights `Bxdf` objects on reyes, zbuffer and raytrace, at every visibility sample (deferred lighting at the end of the bucket on the two rasterizers, per hit on the raytracer), with next-event estimation and MIS (power heuristic, the emitter query for a bound area light), the `lightsamples` parameter, `emissive`, presence and holdout from the closure accessors (`closureTreeHasTransparent` is new), the `surfacefallback` token and notices for what it does not light. `CHider::shadeCameraHits` marks a full-holdout camera hit shaded one by one so `camerahits` `hits` composites it as a Matte hit like the cell path. `classic` is unchanged. Integrator interface 2.1.0, light ABI 1.1.0, `kRendererServicesVersion` 2.10.0; `Direct_DocPaths` checks the guide `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`; 36 determinism sweep entries. See `specs/042-direct-integrator/`.
-- (2026-12-11) Shading runtime library (spec 052): `libRSLShade` (shared only; installed as `openRender::RSLShade`) with the public C API `src/libshader/shade/public/RSLShade.h` (RSLShade API 1.0.0, strict C17) and the C++20 wrapper `RSLShade.hpp`: sessions, loading `.rslo` and `.slo` from a path or memory, instances, scenes of light instances, grid and point-set evaluation of surface, displacement and light shaders, the host table (attributes, options, renderer information, coordinate systems, texture files and images), failure as a value, diagnostics as records (a shader's printf() and debug() included), opaque handles with a generation. 14 engine changes (E1 to E13 and T1, `specs/052-shading-runtime-library/contracts/engine-changes.md`); no image, file or hash of the renderer changed and `kRendererServicesVersion` stays 2.9.0. Destroy every session before RiBegin in a program that also renders. Area lights and rays are reserved. Guide: `DEVNOTES_DETAILS/SHADING_LIBRARY.md` (GitHub #92).
-- (2026-12-11) Light service (spec 041): `CLightService` per hider thread over registered light kinds (light ABI 1.0.0: point, spot, distant, rect, sphere, environment, mesh, the classic adapter for RSL lights, the bound area light, `rsl2` refused), batched direct and emission queries with explicit measures, a visibility query that never answers an unsampled shadow as exact, keyed sampling sites `0xFF30` to `0xFF3F`, and a test seam for C++ kinds. Inert until a consumer calls it: no image, file or hash changes.
-- (2026-12-10) Constitution 1.6.0: the documentation site depends on the project, never the other way round; the test `Docs_NoSiteDependency` enforces it.
-- (2026-11-26) Shader compiler library (spec 043): `libRSLCompile` (formerly `libshader_compiler`, the old names for one release) with the public C API `src/libshader/compiler/public/RSLCompile.h` (compiler API 1.0.0, sessions, compile from a path or memory to a path or memory, `.rslo` and `.slo`, diagnostics as records, language detection, compile-time metadata with a C mirror of `ShaderMetadata`) and the C++20 wrapper `RSLCompile.hpp`; failure as a value (the `fatal()` paths and the preprocessor's exits end the call, not the process); one internal compile lock; the Bison and Flex prefix `rslc` and an export list, so the library co-links with `libRSLRuntime` and `libRSLInfo`; `.rslo`-only `libRSLCompile_static` linking the shared `libRIBCommon` and `libRIBShadeop`; the installed package (`openRender::RSLCompile`, `RSLCompile_static`, the old aliases) and the out-of-tree consumer `tests/rslcompile/consumer/`; `oshader` rewritten as a front end over the public API with `-std=` and `--diagnostics=json` (exit status 2 for a preprocessor error, RISpec 3.2 Appendix B.4). New: `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`, the `compiler-library` page of the manual, the `rslcompile` and `rslcompile-package` ctest labels.
-- (2026-11-21) `AreaLightSource` binds its block's geometry as the emitter: per-frame emitter registry (Geometry), area sampling for polygons, polygon meshes, subdivision surfaces, the quadrics, patches, patch meshes and NURBS with trims, a bound-light branch of `iterateLights` weighting each sample by `V / (n p_A)`, `Option`/`Attribute "arealight"`, `ITracer::occluded` and `IAreaLightSampler` (`kRendererServicesVersion` 2.6.0), photon emission from bound lights (spec 057).
-- (2026-11-18) Optional OpenImageIO image backend (`OPENRENDER_ENABLE_OIIO`, off by default): `libRIBImageIO`, `Option "imageio" "backend"`, the per-call `"imageio"` parameter, `otexmake -imageio`, and the `oiio` display driver (spec 048).
-- (2026-11-18) Constitution 1.5.0: utility libraries (the Image I/O library is the first).
-
-- (2026-11-10) Volume shader segments (spec 056): `Interior`/`Exterior` shaders run once per ray segment for every surface (`shadeVolumeSegments()`, `CSegmentBundle`/`CSegmentRay` in `src/libshader/shading/bundles.{h,cpp}`), for `trace()`, `environment("raytrace")`, `gather()`, `transmission()` and ray-traced `shadow()` rays, hits and misses, on reyes, zbuffer and raytrace and under the interpreter and the JIT; `CShadingState::volumeSegment`, `CTraceLocation::sideN` and the light-loop `N` snapshot (`lightSideN`) carry the spawning surface's side. 137 shaders now build (7 new probe shaders), 159 `VolumeProbe_*` tests and 151 new determinism-sweep entries.
-
-- (2026-11-04) Scene Interface untangle (spec 038, GitHub #43): `CDeclarations` (`src/ri/state/declarations.{h,cpp}`, the reference-counted declaration table with the same declared set and global numbering), the Scene Interface services `CRiDeclarationService`/`CRiFileSearchService` and `CRiStandardSession` (`src/ri/parse/riServices.{h,cpp}`), `riEvaluateCondition` (`riCondition.h`), explicit active-context installation (`riInstallContext`, `riUninstallContext`, `riPreviousContext`), named back-ends (`RiRegisterBackEnd` in `riHooks.h`, `RiBeginBackEnd`/`RiEndBackEnd` in `rib.h`; the preview registers itself as `"preview"`), and `src/ri/hiders/rasterFlags.h`. The architecture check gains `SceneInterface_RibOutNoCore`, `_NoCoreInclude`, `_HooksAndRecords`, `_ActiveContextAssignments`, `_RibVectorResidual` (with `tests/architecture/ribvector-core-residual.txt`), `Preview_NoCoreReach`, `Compiler_IncludeBoundary` and `Precomp_NoHiderCore`.
-- (2026-11-04) `.slo` shaders can call DSO shadeop operands (spec 038): `oshader --jit` lowers a call to the new runtime entry `op_dso_call` and records the operand slots (`openrender.shader.shadeops`); the loader binds them with the renderer's `getDSO` service on every load. The `.slo` format becomes 2.1.0 for a module that calls an operand (2.0.0 for every other module); a missing operand falls back to the `.rslo`. `CRendererServices` stays 2.0.0 and the shadeop interface stays 1.1.0.
-
-- (2026-10-31) Versioned plug-in ABIs (spec 037, GitHub #26): `src/include/orplugin.h` and `orplugin.hpp` (the version encoding, export macros, status codes and table header every family shares), an interface version and a version-history table in `dsply.h`, `shadeop.h`, `dlo.h` and `implicit.h`, and one host-side routine, `checkPluginVersion` (`src/common/pluginAbi.{h,cpp}`), that decides every load. Display 2.0.0 (`OrDisplayPlugin`, `OrDisplayInfo`, channel descriptors, `CDisplayHost` in the renderer core, and a confined version 1 adapter for MAJOR 1 and `RiCustomDisplay`), shadeop 1.1.0 (`<name>_shadeop_threads[]`), dlo, implicit and dynamicload at 1.0.0, the shadeop library `libRIBShadeop` (`src/shadeop/`: a hand-written declaration parser replacing the flex/bison `dso` grammar, the scan, the version check, per-thread operand data), the Procedures module (`src/procedures/`: one loader with reference-counted release and a frame reference for `DynamicLoad` generators), and a Texturing channel interface that replaces Texturing's call into the renderer core. `OR_PLUGIN_UNVERSIONED_SUNSET` names the release (1.2.0) that rejects plug-ins without a version. New: `examples/display/simpledisplay.c`, `DEVNOTES_DETAILS/PLUGIN_ABI.md`, a rewritten `DISPLAY_PLUGIN_GUIDE.md`, the `plugin-abi` page of the manual, the `plugin_abi` ctest label, and the `OPENRENDER_TSAN` option.
-
-- (2026-08-10 – 2026-08-13) Added full RISpec subdivision surface support: `RiHierarchicalSubdivisionMesh` (grammar, RI entry point, renderer, RIB round-trip, `orender-wire` preview, Lua binding), the `facevaryinginterpolateboundary`/`facevaryingpropagatecorners`/`creasemethod` subdivision tags, and the Loop subdivision scheme (`subdivisionLoop.{h,cpp}`) alongside Catmull-Clark. Fixed a facevarying pointer-collapse bug causing per-corner UV-seam data loss on shared vertices. Extended visual regression coverage to 75 scenes (from 33) plus 25 parity scenes, spanning REYES, raytrace, and photon hiders. See [SUBDIVISION_SURFACES.md](DEVNOTES_DETAILS/SUBDIVISION_SURFACES.md) (branch `010-full-subdivision-support`, pending commit — no SHA yet).
-- (2026-06-07 – 2026-07-08) Added `sloinfo` binary: unified shader inspector that auto-detects `.slo` (LLVM bitcode) vs `.rslo` (interpreter) format by file magic bytes. Reports shader name, type, parameters, types, and default values for both formats. `rsloinfo` is now a compatibility symlink to `sloinfo`.
-- (2026-06-07 – 2026-07-08) Added `oshader --jit` flag: compiles RSL shaders to LLVM bitcode (`.slo`) with embedded metadata (shader type, `usedParameters` bitmask, parameter defaults). JIT runtime loads `.slo` via LLJIT and dispatches through the `op_*`/`rsl_*` C-linkage ABI.
-- (2026-06-07 – 2026-07-08) Added shader format selection with three-tier priority: `Attribute "shade" "shaderformat" ["slo"|"rslo"]` for per-primitive override; `Option "shaderformat" "default" ["slo"|"rslo"]` to set the scene-wide default before `WorldBegin`; `OPENRENDER_DEFAULT_FORMAT` env var / CMake cache variable as compile-time fallback.
-- (2026-06-07 – 2026-07-08) Added structured logging: `ORENDER_INSTR_LEVEL` (`debug`/`info`/`warn`/`error`) and `ORENDER_INSTR_OUTPUT` (`stderr`/`stdout`/path) environment variables. `OPENRENDER_DUMP_JIT_IR` dumps IR before/after each pass.
-- (2026-06-07 – 2026-07-08) Added 8 `cellnoise` batch ops to the JIT emitter: `rsl_cellnoise_f_f`, `_f_p`, `_v_f`, `_v_p`, and `_f_ff`/`_f_pf`/`_v_ff`/`_v_pf` float-parameter variants.
-- (2026-06-07 – 2026-07-08) Added token constants: `RI_FILTER`, `RI_PIXELFILTER`, `RI_MODE`, `RI_CONTINUOUS`, `RI_PRECOMPUTED`, `RI_DEFAULT`, `RI_DEFAULTLIGHT`, `RI_GEOMETRY`.
-- (2026-06-07 – 2026-07-08) Visual regression suite expanded to 43 scenes, including `.slo` JIT parity tests for all material shaders. New somewood reference images added (`examples/rib/tests/references/teapot-somewood-reyes.tif`, `teapot-somewood-raytrace.tif`).
-- (2026-05-27) Added Python (`prman.py`) and Lua (`prman.lua`) binding install targets to the CMake build. Both bindings are installed under `python/` and `lua/` (self-contained) or `share/openRender/python/` and `share/openRender/lua/` (FHS). Install destinations can be overridden with `-DOPENRENDER_PYTHONDIR` and `-DOPENRENDER_LUADIR` (f01c59c).
-- (2026-05-21) Added `CRibGeometryContext` — lightweight `CRiInterface` subclass for geometry-only RIB parsing without renderer initialization. Lifted `addObject()` to `CRiInterface`; changed all geometry `instantiate()` signatures from `CRendererContext*` to `CRiInterface*`. Added `RiBeginLite()` to `ri.cpp`/`rib.h`. Extended all tessellators with per-vertex surface color output. Updated Metal wireframe shaders for per-vertex color buffers (8f94f66).
-- (2026-05-19) Added `orender-wire`: interactive RIB wireframe previewer — Metal/AppKit on macOS, GTK 4/OpenGL on Linux. Includes `libribpreview` static library with tessellators for all RenderMan primitive types (polygon, patch, NURBS, quadric, curve, points, subdivision, procedural), arcball camera, camera export/replace, and full test suite (117d77c).
-- (2026-05-19) Added automatic standard RenderMan RIB preamble headers to all RIB generated via C++, Python, and Lua (e7a63b1, 97c3265).
-- (2026-03-10) Added compiled shader extension `.rslo` support and dual-lookup logic for backward compatibility.
-- (2026-02-08–2026-02-10) Added comprehensive README for openRender and Geometry RIB statement support with updated geometry definitions (7cd1eed, 43b23a0, a992b91).
-- (2026-01-02–2026-01-04) Added new shaders, debugging scripts, wood rendering examples, custom geometry directory, Utah Teapot RIB, and NSI PDF references (3186153, 9483a60, 12f9aef, c95d2df, 8f6148d).
-- (2025-12-18) Added Homebrew setup guide and quickstart script for openRender (133fe82).
-- (2025-12-12–2025-12-16) Added Hugo documentation migration workflow, theme subrepo, site content, and GitHub Actions deployment for the documentation site (b7a69ec, 67ba426, a809bcb, 6913619, dbb592b).
-- (2025-10-23) Added speckit templates and agent context management for developer tooling (8ef2931).
+What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 
 ### Changed
 
-- (2026-12-17) The default `PixelFilter` is `gaussian 2 2`, as RISpec 3.2 says, instead of `catmull-rom` (GitHub #166): images change at their edges and the raytracer's depth-of-field noise falls; the photon, texture-tile and cell-shading references were re-captured.
-- (2026-11-21) `quadlight.sl` and `spherelight.sl` are deprecated in favour of `AreaLightSource` plus geometry (header comments only; compiled bytes unchanged). `AreaLightSource` with no geometry that can emit contributes nothing instead of acting as a point light.
-- (2026-11-10) `incident()` and `opposite()` read the volume shader on the side the incoming ray comes from (chosen once per call from vertex 0's `dot(I, N)`), in the interpreter and the JIT; they used to read `Interior` and `Exterior` unconditionally (spec 056, GitHub #120 item 3).
-- (2026-11-10) CSG solids no longer fog camera rays by the arrival-side rule: the `Interior`/`Exterior` shader of a fragment now attenuates the secondary rays that leave it, like any other surface; `csg-sphere-sphere-difference-interior-raytrace(-inside)` were rewritten with a mirror and re-rendered (spec 056).
-
-- (2026-11-04) Reports raised while the renderer context is constructed now reach the sink installed before `RiBegin` and no longer set `RiLastError`, so a failed network connect no longer makes `orender` exit with -1 (spec 038). The shader compiler owns its builtin function and opcode tables (`builtinTables.cpp`, generated by `test_libshader_compiler_table_drift --emit`, checked by `LibShader_CompilerTableDrift`) and its include path holds no Scene Interface, renderer or shading-engine directory. `libRIBVector` no longer compiles `rendererClipping.cpp` and `resource.cpp`. `riHooks.h` moved to `src/ri/parse/`. A RIB-writer, preview or data-viewer file lookup made after a renderer session in the same process now finds a bare file name that exists only in the working directory (GitHub #136, not fixed by this change).
-
-- (2026-10-31) Spec 037: the public headers install from one list (`CMake/openRenderPublicHeaders.cmake`) into the layout's include directory (`<ORENDERHOME>/include` self-contained, `include/openRender` FHS), with `COMPONENT Development` on the headers and the package files, and `find_package(openRender)` exports that directory (`openRender_INCLUDE_DIR`); `rslo.h` is part of the list; `libRIBShadeop` takes `OPENRENDER_COMPAT_SOVERSION` like the other libraries (the plug-in interface versions are independent of it). `shadeop.h`, `dlo.h` and `implicit.h` moved with `git mv` into `src/shadeop/` and `src/procedures/`; `dso.{l,y,h}` and their generated parsers are gone. `RiDisplay` parameters of type `double`, `quad` and `mpoint` are dropped with a warning instead of being stored with uninitialized entries. The display drivers (`file`, `openexr`, `rgbe`, `framebuffer`) declare display 2.0.0 and read their parameters from the snapshot. DB-003, DB-014 and DB-021 moved to Resolved in the domain-boundary registry, and 6 allowlist lines were deleted (none added).
-
-- (2026-10-28) Texture system (spec 027): Texturing owns its state in a per-frame `CTextureSystem` (tile cache, per-thread budgets, file families, a file resolver the core supplies); lookups take a caller-built `TextureOpt` instead of a `CShadingContext`; Shading reaches textures through `CRendererServices::textureSystem()` and three 3D forwarders (flat-namespace imports 7 → 6); the point hierarchy takes its solid-angle limit through an accessor. The RGBE codec moved to `src/common/rgbe.{h,cpp}` (`libRIBCommon`). `.rslo` renders are byte-identical.
-- (2026-10-28) JIT (`.slo`): `texture()`, `environment()` and `shadow()` now honour their optional parameter lists, build the interpreter's filtered footprint, write all three channels of the color forms and trace `"raytrace"` like the interpreter; the `op_texture_*_v2`, `op_environment_*_v2` and `op_shadow_f_v2` entry points are replaced by `_v3` ones, so a `.slo` compiled before must be rebuilt. A shader's own parameter or local now shadows a same-named built-in variable under the JIT.
-- (2026-10-01) Install fixes (branch `fix/install-ribout-shaders`): `libRIBOut` (RIB text output) is now installed, shared and static — it was built but never installed. `ribVector` and `ribOut` follow `ribRender`'s naming (`libRIBVector`, `libRIBOut`) and gain static archives (`libRIBVector.a`, `libRIBOut.a`). Each `libRIB*` library gets a lowercase compatibility symlink (`libri`, `libribVector`, `libribOut`; shared and static), created through `CMake/createCompatAlias.cmake`, which skips case-only aliases on case-insensitive filesystems where they would overwrite the real library. Existing prefixes keep stale pre-rename `libribVector.1*.dylib` files; nothing references them after a rebuild, and they can be deleted. Shader install output is collapsed to one summary line per group (`.sl`, `includes/`, `.rslo`, `.slo`) instead of one line per file. Follow-up fixes on the same branch: all `install(CODE)` rules honor `DESTDIR` (staged installs used to create `orender-fb`/`orender-wire` symlinks in the real prefix, and the self-contained bundler scanned the real prefix); the bundler no longer aborts the rest of the install (and `install_manifest.txt`) with `return()` when it finds nothing to scan; and the static archives now link standalone: the shared internal code ships once as `libRIBCommon.a`, which every other archive depends on instead of embedding its own copy, so whole-archive linking several of them can't produce duplicate symbols. Added a CMake package (`find_package(openRender)`, `lib/cmake/openRender/`) with a `Shared` component (self-contained shared libraries, no dev dependencies needed) and an optional `Static` component, which applies the whole-archive link `libRIBRender.a` currently requires (GitHub #24).
-- (2026-06-07 – 2026-07-08) Extracted shader compiler (`src/oshader` → `src/libshader/compiler`) and interpreter runtime (`src/rslo` → `src/libshader/runtime`) into a new `libshader` static library hierarchy. Common data tables (basis matrices, filter functions, Sobol tables) moved to `src/common/`.
-- (2026-06-07 – 2026-07-08) `oshader` now produces `.slo` LLVM bitcode when `--jit` is specified; default output remains `.rslo`. Backward-compatible `.rslo`/`.sdr` lookup order unchanged.
-- (2026-05-28) Overhauled file-format display plugin architecture: extracted shared scanline accumulation, mutex management, quantization, and dither into `CFileOutputBase` (`src/file/file_base.h`/`file_base.cpp`). TIFF, PNG, OpenEXR, and RGBE writers now implement only `fillPixels()` and `flushRow()`. Display modules use the `.dsply` extension on all non-Windows platforms. `file_base.h` is installed to `<prefix>/include/` for third-party authors. Expanded default `ORENDERHOME`-relative search paths (64e15c8).
-- (2026-05-28) macOS `orender-wire` app bundle now copies `libri.<SOVERSION>.dylib` into `Contents/Frameworks/` and creates an unversioned symlink, matching install-tree ABI naming and ensuring correct `@rpath` resolution (4a6b762).
-- (2026-05-27) Overhauled the CMake build system: bumped `cmake_minimum_required` to 3.16; added `libri.a` and `librslo.a` static archives (built via OBJECT library pattern — one compilation pass for both shared and static); added `VERSION`/`SOVERSION` metadata to shared libraries (`OPENRENDER_COMPAT_SOVERSION` cache var); set `CMAKE_INSTALL_RPATH` globally for self-contained installs (`@loader_path/../lib` on macOS, `$ORIGIN/../lib` on Linux); bundled external Homebrew dependencies into `lib/` on self-contained installs with `file(GET_RUNTIME_DEPENDENCIES)` + `install_name_tool` rewrites + `codesign`; removed `openrendercommon` from the install step (object code is embedded in libri/librslo) (e9dd8a9).
-- (2026-05-24) Hardened Linux `orender-wire` startup: lowered GTK requirement to 4.20, linked `epoxy` explicitly, installed binary under `libexec`, configured relative library lookup via RPATH, suppressed Mesa/EGL diagnostics, detached launches from terminal, and allowed independent application instances (6c1c010).
-- (2026-05-19) Refactored the shader compiler subsystem rename (`sdr` → `rslo`), including internal symbols, directory structure, and tooling (f80a6ad).
-- (2026-05-19) Removed legacy `src/gui/` Qt/FLTK directory; arcball camera math ported to Swift (`ArcballCamera.swift`) and C++20 (`arcball.cpp`) (117d77c).
-- (2026-03-10) Updated `oshader` to output `.rslo` by default and added `--legacy-sdr` flag.
-- (2026-02-08) Refactored `clampData`, renamed Pixie to openRender and updated related components, added speckit commands, and adjusted configuration formatting (ce208bf, c4e15a5, c3ab17f, 43737b7).
-- (2025-12-27–2025-12-31) Replaced max/min macros with clearer conditionals, improved versioning and path handling in options, and refreshed shader sets and `.gitignore` entries (b6dacb9, 24ea6e7, bb70eb6, ddf438e, 6756d8b).
-- (2025-12-16–2025-12-18) Updated CMake configuration and project structure, merged upstream changes, refreshed project configuration, and standardized shader formatting (a26eca0, 09029dd, ad42a3d, a8da1a3).
-- (2025-12-08) Updated CMake installation paths and modernized the codebase for C++20/C17 with 64-bit portable I/O for photon maps, point clouds, and deep shadow maps (fdcdc94, 3952bf1, a9348a9, f23095a, 602559f, 15cb212).
-- (2025-12-07) Updated framebuffer classes, algebra/align headers, and header comments to Doxygen style; added a `.clang-format` configuration; established the project constitution (3be02d7, 0e1b9a5, d121092, 8e6ba32, 855b25a).
-- (2025-08-27) Standardized source formatting and cleaned up the build process (17b40c9, 6f91888).
-
-### Removed
-
-- (2026-11-10) `selectVolumeShader` and `ATTRIBUTES_FLAGS_SOLID_FRAGMENT` (the CSG-only volume selection of spec 013/021), and the unit test `CSG_InteriorExteriorSelection` (spec 056).
-
-- (2026-11-04) `RiBeginLite` is removed from `rib.h` (spec 038); `RiBeginBackEnd`/`RiEndBackEnd` replace it. The `savedRenderMan` global and the constructor side effect of `CRiInterface` (it used to install itself as `renderMan`) are gone.
-
-- (2026-10-31) `file_base.h` is no longer installed (spec 037, FR-026): `CFileOutputBase` and `openrenderfilebase` remain an in-tree helper for the in-tree file drivers, and it included an uninstalled header (`common/os.h`). Display 1.x entry `displayRawData` is ignored by the host; the free functions `findParameter` and `currentDisplay` of the renderer core are deleted.
+- Development builds have a new version scheme: `orender -v` prints `1.4.0-dev.S.F`, where `S` counts the specs merged
+  since 1.4.0 and `F` the fixes merged since the last spec. Nightly builds are named `v1.4.0-nightly.YYYYMMDD`.
+- Internal: the hiders read the frame's settings from one per-frame value instead of the renderer's globals (spec 063,
+  #344). No image, file or interface changes.
 
 ### Fixed
 
-- (2026-12-21) Depth of field now works with an orthographic projection (GitHub #155), on the reyes and raytrace hiders; it was off for every hider (spec 031, decision P-Q10). `DepthOfField` on a `Projection "orthographic"` camera blurs a point by `aperture * (z/f - 1)` screen units (the lens radius times its relative distance from the focal plane), where the perspective form is `imagePlane * aperture * (1/f - 1/z)`; the reyes bucket bounds take a finite far depth for it. The z-buffer hider applies no depth of field for any projection. Known limit: the raytracer's ray width (its differentials) ignores the lens, as it does for a perspective camera. A scene that has `DepthOfField` and an orthographic or default projection (the default is orthographic) changes its image.
-- (2026-12-21) `oshader`'s optimizer passes no longer ignore what `fresnel()`, `debug()` and `texture3d()` read and write (GitHub #403). A local variable used only as the first argument of `fresnel()` or as the argument of `debug()` lost its assignment, so the shader passed an uninitialised variable; and a constant given to an output of `fresnel()` (`Kr`, `Kt`, `R`, `T`) or to the value of a `texture3d()` channel before the call was still believed after it, so a later use of the same constant read the variable instead. Dead-code elimination now counts the first argument of a builtin with no return value as a use, and the other passes know the outputs `fresnel()` and `texture3d()` write. A shader that used either pattern renders differently once it is recompiled; the 138 shipped and test shaders compile to the same bytes.
-- (2026-12-21) The RIB lexer no longer copies text it has no rule for to stdout (GitHub #373): an unknown request such as `FooBar` printed on stdout beside the parse error, and a stray character outside a string or a comment (`@`, `^`, `~`, `{`, `}`, `|`) was printed on stdout and dropped with exit status 0. Such a character is now a RIB syntax error, reported on stderr, and `orender` exits 255, as for any other syntax error; nothing reaches stdout. A carriage return is white space, so a file with CRLF line endings reads as before. The version marker is `1.0.0-dev.4`.
-- (2026-12-17) The raytrace hider no longer gives a pixel beyond the pixel filter's support a share of a sample (GitHub #383), so edges of raytrace images change slightly; the raytrace references of `Visual_photon-parity`, `Visual_photon-solar0-alone` and the texture-tile scenes were re-captured.
-- (2026-12-17) A RIB syntax error is now reported as an error, on stderr, and `orender` exits 255 (GitHub #369): the message went to stdout as a warning and the exit status was 0. The frame is still rendered, as RISpec 3.2 Appendix C.2.2 has it for the default "print" handler. The version marker is `1.0.0-dev.2`.
-- (2026-11-21) A light statement that failed (a missing shader, a wrong-type shader, `"null"`) left a pending instance key, so the random draws of the next light depended on whether the failed statement was present; every exit now clears it.
-- (2026-11-03) The interpreter's void shader DSO operands step varying arguments correctly: `DSOVOIDEXEC_PRE` held its argument pointers as `float **` while the steps are in bytes, so each pointer advanced four times too far per point (found by `ShadeopAbi_Jit_Void`, spec 038).
+- The `time` shading variable is right for a shutter that is not one unit long; with `Shutter 0 0.5` it reached 2 at
+  shutter close instead of 0.5 (#107).
+- The zbuffer hider makes a pixel transparent (alpha 0) where a matte object is the visible surface, as reyes and
+  raytrace do; it was black and opaque (#367).
 
-- (2026-10-28) Fixed three JIT (`.slo`) defects found while giving `texture()`/`environment()`/`shadow()` interpreter parity: `shadow()` read its channel operand as the point; `textureinfo()` always produced a string result (the result-type letter was read from the wrong end of the prototype); and a shader parameter or local with the name of a built-in variable (for example `width`) was read as the built-in.
-- (2026-07-08) Fixed JIT shader-space parameter defaults at shader-bind time: introduced `jitSetInitXform()` thread-local mechanism in `rslOps.cpp`. `CRendererContext::init()` calls it with the shader's CTM before `jitInitEntry` and clears it after, allowing `op_pfrom("shader", ...)` to resolve the correct matrix when `activeContext()` is null. Symptom: wrong wood-vein orientation in `somewood.sl` when rendered via `.slo`.
-- (2026-06-18) Fixed `callDiffuse` and `callSpecular` in `shading.cpp`: added `light->lightTags[i]` guard before accumulating per-vertex contributions. Without it, non-illuminated vertices received garbage `L` (uninitialized `savedState[0]`) and stale `Cl`, causing reddish tint and incorrect shadow boundaries in the JIT render path.
-- (2026-06-07 – 2026-07-08) Fixed `op_vtransform`, `op_ntransform`, `op_ptransform`: corrected from/to matrix selection for coordinate-space direction.
-- (2026-06-07 – 2026-07-08) Fixed macOS dead-stripping of JIT runtime symbols: `jitSymbolRetain.cpp` uses `__attribute__((constructor))` to register all `op_*`/`rsl_*` functions with `CLLVMJitEngine` and LLVM's `DynamicLibrarySearchGenerator`.
-- (2026-05-31) Fixed CSE optimizer cross-block corruption: `CCSEPass::cseFn()` now clears `exprMap` at the start of each IR basic block, restricting Common Subexpression Elimination to intra-block scope. The previous shared map caused constant loads inside if/else branches to replace identical constants in subsequent blocks on unrelated control-flow paths. The concrete regression was `windowhighlight.sl`, where the x-range boundary test was compiled against `yfract` instead of the literal `0` (1742e5b).
-- (2026-05-31) Fixed `oshader` wrongly accepting `Ps` (the illuminated surface point) inside surface shaders. `Ps` is only defined for light shaders per RI Spec. `addGlobalVariable()` now records per-variable scope masks in a new `globalVarScope` map; `getVariable()` is restructured so the scope check applies regardless of which internal lookup path resolved the variable. Imager output variables (`Ci`, `Oi`, `alpha`, `ncomps`, `time`, `dtime`) had `SLC_IMAGER` added to their scope masks to prevent false rejections in imager shaders (1742e5b).
-- (2026-05-28) Fixed imager shader pipeline order: `CRenderer::dispatch()` now applies exposure (gain/gamma) to color (Ci) and coverage (Oi/alpha) before executing the imager shader, per the RenderMan spec (Render → Exposure → Imager → Quantize). Previously the imager received raw linear-light values, violating the spec. Exposure is removed from `CFileOutputBase::applyColorPipeline()`, which is now quantize-only. The `gain` member is removed from `CFileOutputBase`; `gamma` is retained for PNG gAMA metadata.
-- (2026-05-24) Fixed `debug_openrender.sh` to honor the `OPTS` environment variable — caller-supplied renderer options are now forwarded instead of being silently dropped (6d00b99).
-- (2026-02-08) Replaced `sprintf` with `snprintf` to prevent buffer overflows and resolve related warnings (fca5271).
-- (2025-12-13) Fixed Hugo build workflow issues and parameter placement in the documentation pipeline (8b2f277, 99bf323, 740f97a).
+## [1.4.15] - 2026-12-25
 
-### Docs
+1.4.0 with fifteen fixes ported from `master`, each raising the patch version by one. Only 1.4.0 and 1.4.15 are
+published.
 
-- (2026-11-10) `DEVNOTES_DETAILS/RISPEC_GAPS.md`: the volume-shading entry is implemented and its rule is written down; the "parsed, stored and never executed" claim is gone (spec 056).
+### Changed
 
-- (2025-12-16) Updated Hugo configuration for the openRender documentation site (dbb592b).
-- (2025-12-08) Updated migration guide for Phase 2 completion (15cb212).
+- The default pixel filter is `gaussian 2 2`, as RISpec 3.2 says, instead of `catmull-rom`. Edges change slightly and
+  depth-of-field noise falls (#166).
 
-## [1.0.0] - 2025-02-10
+### Fixed
+
+- RIB strings accept RISpec 3.2's escape sequences (`\"`, `\\`, `\n` and the others), and the RIB writer uses them, so a
+  string can hold a quote. A backslash before any other character is now dropped: write a Windows path as
+  `"C:\\dir"` (#370).
+- The RIB reader no longer prints text it cannot parse to standard output; it reports an error instead (#373).
+- The raytrace hider no longer gives a pixel outside the pixel filter's reach a share of a sample (#383).
+- The shipped `glass` shader renders correctly and the same every time under the JIT (`.slo`) (#157).
+- The shader compiler's optimizer no longer drops assignments that `fresnel()`, `debug()` or `texture3d()` depend on
+  (#403).
+- Ambient lights and area lights follow a light parameter's default when its coordinate system moves during the
+  shutter (#294).
+- An orthographic camera has depth of field on the reyes and raytrace hiders (#155).
+- A shader asked for in two formats (`.rslo` and `.slo`) loads in the format each request asks for; the first format
+  loaded used to serve every later request (#167).
+- `continue` skips the rest of the loop body on every point that takes it (#437).
+- `break` leaves the loop at once on every point that takes it (#438).
+- `break N` and `continue N` act on the Nth enclosing loop (#433).
+- `sloinfo --rslo` fails, with an error, on a file that is not a readable `.rslo` (#442).
+- Cell shading on the raytrace hider no longer traces rays from points no camera ray sees, which made some scenes far
+  slower (#279).
+- A test of per-thread shader DSO data checks each render, not each thread (test only) (#418).
+
+## [1.4.0] - 2026-12-24
+
+The `direct` integrator milestone, made from `master` of 17 December 2026 (spec 042).
 
 ### Added
 
-- openRender 1.0.0: rebrand from Pixie; CMake-based build and install; documentation converted to Markdown; semantic versioning (MAJOR.MINOR.PATCH).
+- `Integrator "direct"`: direct lighting of `Bxdf` materials on the reyes, zbuffer and raytrace hiders, with light
+  sampling, multiple importance sampling, an `emissive` material, presence and holdout (spec 042, #81).
+- `Pattern` shader nodes, and shader parameters that read another node's output, for surfaces, displacements and
+  `Bxdf` materials (spec 034, #40).
+- The shader compiler as a library, `libRSLCompile`, with a C and a C++ interface; `oshader` is now a front end over it,
+  and a missing `#include` or an `#error` fails the compile (spec 043, #206).
+- `libRSLShade`, a library that runs openRender shaders in a program that is not a renderer; a program that uses it
+  and also renders must destroy every session before `RiBegin` (spec 052, #92).
+- Internal: a light service that answers lighting queries for every kind of light; it is what the `direct` integrator
+  uses (spec 041, #80).
+- `illuminance` runs in `Interior`, `Exterior` and `Atmosphere` shaders, an extension of RISpec 3.2 (spec 059).
+- Development builds print a pre-release version, so two builds of `master` can be told apart (#360).
+
+### Changed
+
+- A traced `shadow()` works from any shader type: it runs from the point it is given to the light (spec 060, #104,
+  #148, #256, #265, #274, #276, #286).
+- `L`, `Cl` and `Ol` have defined values in and around light loops, and each light's `Ol` reaches only that light's
+  pass (spec 059).
+- The shader compiler refuses `illuminance`, `illuminate`, `solar` and builtins used in a shader type that does not allow
+  them (spec 059).
+- A camera-visible point reports the ray type `camera` on every hider; reyes and zbuffer grids reported none (spec 058,
+  #267).
+- The shipped shader directory no longer holds the test shaders that used to sit beside the library (#290).
+- Saved files (photon maps, caches, point clouds, brick maps) and the network handshake carry their own version
+  numbers, independent of openRender's (#427).
+
+### Fixed
+
+- Small objects no longer shade in two flat tones (#291).
+- Coordinate systems, and parameter defaults written in a named space, are taken at the point's shutter time, not at
+  shutter open (#278, #285).
+- The raytrace hider draws `Points` and `Curves`, and they cast shadows (#195).
+- Implicit surfaces draw under the raytrace hider and are shaded with derivatives (#119, #144).
+- A ray exactly on the shared edge of two bilinear patches hits them (#282).
+- `Option "trace" "maxdepth"` also limits single-ray tests such as `visibility()` and `occlusion()` (#288).
+- `gather()` with no samples runs no pass; it ran one and divided by zero (#257).
+- `gather()` reads its category argument (#202).
+- One-channel textures are no longer read past the end of their data (#297).
+- A `texture3d()` lookup on a point cloud no longer crashes (#122).
+- Normals cast into a named coordinate system are transformed correctly (#125).
+- Under the JIT, `diffuse(P, N, angle)` uses its normal and angle (#245), and `occlusion()` and `indirectdiffuse()`
+  write their result when there is no cache (#158).
+- The shader compiler reports an error, instead of producing wrong code, when a builtin's argument cannot be resolved
+  (#237, #283).
+- `Surface` and `Attribute` calls inside `ObjectBegin`/`ObjectEnd` are refused, as RISpec 3.2 says (#207).
+- The RIB writer keeps seven `Option` classes it used to drop (#298).
+- A reyes silhouette pixel no longer drops out now and then in multi-threaded renders (#112).
+- The sampler no longer repeats the same random numbers within a pixel (#362).
+- The zbuffer hider writes a matte pixel's colour as black (#364).
+- `orender` reads gzip-compressed RIB files (#368).
+- A RIB syntax error is reported as an error on standard error and `orender` exits with a failure status (#369).
+- The light cache no longer reads released memory (#273).
+- A Debug build with the JIT links (#299).
+
+## [1.3.0] - 2026-12-25
+
+The milestone of one shading rate on every hider, made from `master` of 29 November 2026 (spec 054).
+
+### Added
+
+- `ShadingRate` controls the raytrace hider too: camera hits are shaded on the same grids reyes uses.
+  `Option "shadingrate" "string camerahits" ["hits"]` keeps the old per-hit shading for one release (spec 054, #94).
+- Motion is shaded over the whole shutter on reyes and on the raytrace cells (spec 054, #196).
+- `AreaLightSource` uses the geometry in its block as the light's emitter, on every hider and for photons (spec 057,
+  #152).
+- A closure model and the `Bxdf` statement with the `diffuse`, `plastic`, `conductor` and `dielectric` materials, and the
+  `closuremode` option (spec 035, #41).
+- An optional OpenImageIO backend for reading and baking textures, and an `oiio` display driver
+  (`OPENRENDER_ENABLE_OIIO`, off by default) (spec 048).
+- `GeometricApproximation "focusfactor"`: depth of field no longer makes reyes shade coarser than `ShadingRate` unless
+  a scene asks for it (#205).
+
+### Changed
+
+- One thin-lens model serves reyes and raytrace, so their depth of field agrees; the five reyes depth-of-field images
+  changed (spec 031).
+- Photon maps and irradiance caches are the same at any thread count and across network renders (spec 040, #160, #161,
+  #163, #164, #165).
+- `quadlight.sl` and `spherelight.sl` are deprecated in favour of `AreaLightSource` with geometry.
+- Internal: shader loading and the shader cache moved into the shading library (spec 033), and Geometry no longer
+  depends on the hiders (spec 031).
+- Saved files and the network handshake carry their own version numbers (#427).
+
+### Fixed
+
+- `ShadingInterpolation "constant"` is honoured (#204).
+- `camerahitmode` is honoured on every hider (#117).
+- `visibility()` reports occluders, so they shadow lights that use it (#169).
+- `round()` rounds to the nearest integer (#208).
+- Under the interpreter, `indirectdiffuse()` traces its rays (#173), and `texture()` with an optional parameter given
+  as a literal no longer crashes (#268).
+- Under the JIT: `lightsource()` matches the interpreter (#115); lights honour `__nondiffuse` and `__nonspecular`
+  (#197); `illuminance(P)` with one argument gathers light (#126); `illuminance()` honours its category (#200); `phong()`
+  reads a varying size (#113); two-argument `atan()` uses both arguments (#229); message passing fills every point
+  (#203); a string parameter with a computed default is set (#192); lights no longer over-count active points (#100).
+- A traced `shadow()` with no light running answers "not shadowed" instead of reading undefined data (#236).
+- A light's `__category` set in the RIB is used (#199).
+- `ColorSamples` reads its matrix the way RISpec 3.2 defines it (#269).
+- `SolidEnd` and `ObjectEnd` restore attributes (#235).
+- RSL string variables start empty instead of holding garbage (#191).
+- The optimizer keeps a message-passing output varying (#209).
+- CSG solids with motion blur are no longer displaced and smeared (#193).
+- A `SubdivisionMesh` of more than about 2,000 faces no longer crashes (#194).
+- `Points` under the zbuffer hider with `Clipping` no longer hang (#198).
+- Reyes with an orthographic camera no longer floods the log with eye-split warnings (#212).
+- The photon hider refracts with the right index ratio (#211).
+- Reyes extra outputs (AOVs) use the right corner, and a `"P"` output is in the same space on every hider (#210, #230).
+- DSO (`dlo`) objects hit by rays have defined parameters and derivatives (#234).
+- A ray with an exactly zero direction component no longer misses what it crosses (#156).
+- A data race between shading and rasterizing a reyes grid is gone (#127).
+- The teapot in `geometry/teapot.rib` faces outward (#228).
+- A failed light statement no longer changes the random numbers of the next light.
+- The renderer builds without LLVM again (#16, #201).
+- One-channel textures are no longer read past the end of their data (#297).
+
+## [1.2.0] - 2026-12-25
+
+The hider table milestone, made from `master` of 12 November 2026 (spec 030).
+
+### Added
+
+- Hiders are chosen from a table, and a new `Integrator` statement selects how light is transported; the built-in
+  `classic` integrator renders as before (spec 030, #36).
+- `Interior` and `Exterior` volume shaders act on every surface's traced rays, not only on CSG solids (spec 056).
+- Plug-in interfaces are versioned: display drivers (display interface 2.0), shader DSOs and procedural modules
+  declare a version, and the renderer checks it when it loads them (spec 037, #26).
+- `.slo` shaders can call shader DSO operands (spec 038).
+
+### Changed
+
+- Under the JIT, `texture()`, `environment()` and `shadow()` honour their optional parameters and match the
+  interpreter (spec 027).
+- `incident()` and `opposite()` read the volume shader on the side the ray comes from (spec 056).
+- CSG solids no longer fog camera rays; their volume shaders act on the rays that leave them (spec 056).
+- A failed network connection no longer makes `orender` exit with an error (spec 038).
+- `RiDisplay` parameters of type `double`, `quad` and `mpoint` are dropped with a warning (spec 037).
+- Internal: Graphics State, the texture system, the camera and motion layer, the shading contract, the separation of
+  hiders from shading, the Scene Interface and the GI stores were each given clear boundaries (specs 025, 026, 027,
+  028, 029, 032, 038; #24, #43). No image changed.
+- Saved files and the network handshake carry their own version numbers (#427).
+
+### Removed
+
+- The built-in C++ `spherelight` and `quadlight`; without their compiled shaders a scene reports a missing shader
+  (spec 030).
+- `RiBeginLite`; use `RiBeginBackEnd` (spec 038).
+- `file_base.h` is no longer installed (spec 037).
+
+### Fixed
+
+- Under the JIT: `specular()` matches the interpreter and honours `__nonspecular` (#111); a light parameter's default
+  in a named space matches the interpreter (#123); `trace()` and `occlusion()` honour their optional parameters; an
+  `if` that no point enters is skipped.
+- An unknown `Option "sampling"` sampler falls back to the default (#76).
+- `Geometry "dlo"` no longer crashes under raytrace (#129).
+- The texture disk cache no longer aborts on Linux (#46).
+- Thin pole slivers are no longer dropped by reyes and zbuffer on Linux (#57).
+- A continued shadow ray keeps its destination and no longer hits geometry beyond its light (#153).
+- Shader DSO operands that return nothing step through varying arguments correctly.
+- Grid derivatives no longer read inactive points, `normalFix()` honours its start, and `Ci` and `Oi` always start at
+  `Cs` and `Os`.
+- Displaced CSG renders are the same every time.
+- A traced `shadow()` with no light running answers "not shadowed" (#236).
+- A one-argument `illuminance(P)` in a `.slo` surface gathers light (#126).
+- One-channel textures are no longer read past the end of their data (#297).
+
+## [1.1.0] - 2026-12-25
+
+The sampling milestone, made from `master` of 22 October 2026 (spec 039).
+
+### Added
+
+- A new sampler: every random number comes from the sample it belongs to, so a render no longer depends on how
+  threads are scheduled (spec 039).
+
+### Changed
+
+- Internal: the common infrastructure (diagnostics, memory, the RenderMan vocabulary) is one shared library,
+  `libRIBCommon` (spec 023).
+- The shading library reaches the renderer only through its services, and the JIT honours the photon pass's
+  illumination hook, so a photon render with `.slo` lights no longer crashes (spec 024).
+- Saved files and the network handshake carry their own version numbers (#427).
+
+### Fixed
+
+- Reyes and zbuffer edges are watertight, and T-junction cracks between grids are closed (#50, #51).
+- The raytrace hider's midpoint depth and camera depth are right (#47, #49), and reyes clamps its average and midpoint
+  depth.
+- Jittered ray origins stay above the surface.
+- Photon maps are no longer freed while still in use.
+- `.slo` string defaults, the compiler's prototype reads and `osProcessEscapes` no longer read or write past their
+  buffers.
+- Illumination hooks receive the values their operands were given.
+- A no-argument `solar()` light emits photons from a fresh state.
+
+## [1.0.0] - 2026-12-24
+
+The first milestone, domain separation, made from `master` of 8 October 2026 (spec 022). It holds everything from the
+rename from Pixie to that date.
+
+### Added
+
+- A second shader backend: `oshader --jit` compiles a shader to LLVM bitcode (`.slo`), which the renderer turns into
+  native code. The `.rslo` interpreter remains, and the format can be chosen per object, per scene or at build time
+  (specs 011, 012, 014, 017).
+- `sloinfo`, which describes a `.rslo` or `.slo` shader.
+- `orender-wire`, a viewer for RIB scenes and for the data files a render writes (photon maps, irradiance caches, point
+  clouds, brick maps), on macOS and Linux (specs 006, 016).
+- Solid CSG operations: union, intersection and difference, evaluated on demand (specs 013, 021).
+- Full subdivision surfaces: Catmull-Clark and Loop, every RISpec tag, `HierarchicalSubdivisionMesh` and motion blur
+  (spec 010).
+- NURBS trim curves that cut the same holes on every hider (spec 009).
+- Blobby implicit surfaces with every field primitive and operation (spec 015).
+- Imager shaders (spec 005).
+- The `framebuffer` display in a helper program on macOS and Linux, with Wayland support (specs 002, 004).
+- Textures from PNG, OpenEXR and RGBE (Radiance HDR) images, baked by `otexmake` or used directly, with an optional
+  disk cache (specs 018, 019, 020).
+- Python (`prman.py`) and Lua (`prman.lua`) bindings that write RIB.
+- Structured logging, chosen with `ORENDER_INSTR_LEVEL` and `ORENDER_INSTR_OUTPUT`.
+- An architecture check that keeps each part of the renderer within its allowed dependencies (spec 022).
+- A documentation site built with Hugo (spec 001).
+
+### Changed
+
+- Compiled shaders use the `.rslo` extension; `.sdr` files still load (spec 003).
+- The build installs shared and static libraries with version numbers, the RIB output library included, and every
+  RenderMan library is named `libRIB*`.
+- The reyes and raytrace hiders share one lens sampler, one sample generator and one compositor, and every hider shares
+  one pixel-filter step (specs 007, 008).
+- The display drivers for TIFF, PNG, OpenEXR and RGBE share one implementation.
+- The code base moved to C++20 and C17, with 64-bit portable reading and writing of photon maps, point clouds and deep
+  shadow maps.
+- Saved files and the network handshake carry their own version numbers (#427).
+
+### Removed
+
+- The old Qt/FLTK user interface in `src/gui/`.
+
+### Fixed
+
+- The raytrace hider's depth of field is no longer biased toward the lens centre (spec 007).
+- Under the JIT, a point no light reaches no longer gets garbage light from `diffuse()` and `specular()`.
+- A shader parameter's default in "shader" space is right under the JIT.
+- The JIT's `vtransform()`, `ntransform()` and `transform()` convert in the right direction.
+- The compiler's common-subexpression pass no longer corrupts code across `if`/`else` branches.
+- The compiler refuses `Ps` in a surface shader.
+- Exposure is applied before the imager shader runs, as RISpec says.
+- Comparing a varying element of a `uniform string` array no longer crashes the interpreter.
+- The teapot's dark spot at its apex, motion blur of a rotating camera, and stale pixels from a skipped bucket are
+  fixed.
+- Buffer overflows from `sprintf` are gone.
+
+## Before version numbers (February 2025)
+
+openRender began as a rename of Pixie, Okan Arikan's RenderMan-compliant renderer, on 10 February 2025: a CMake build
+and install, the documentation converted to Markdown, and semantic versioning. Version numbers are tracked from 1.0.0
+above.
