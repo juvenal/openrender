@@ -29,9 +29,9 @@ By default a matte object also holds out every arbitrary output variable, as it 
 |---|---|
 | reyes | fractional, as above |
 | raytrace | fractional, as above |
-| zbuffer | not fractional: this hider ignores opacity |
+| zbuffer | a full hole, whatever the opacity |
 
-The reyes and raytrace hiders share one compositor, so a matte object gives the same result on both. The zbuffer hider keeps only the nearest surface of each sample and ignores opacity, so it cannot express a fractional matte.
+The reyes and raytrace hiders share one compositor, so a matte object gives the same result on both. The zbuffer hider keeps only the nearest surface of each sample and ignores opacity, so it cannot express a fractional matte. Where a matte object is the nearest surface, the pixel is black with alpha 0, as RISpec 3.2 has it; a nearer ordinary surface hides the hole.
 
 ## Example
 
