@@ -60,6 +60,7 @@
 #include "libshader/lights/lightSeam.h"
 #include "hiderAbi.hpp"
 #include "frameObserver.h"
+#include "hiderFrameValue.h"
 #include "hiderRegistry.h"
 #include "renderer.h"
 #include "rendererContext.h"
@@ -883,6 +884,10 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
     // The frame's shutter, raster, lens and camera-motion values, as one immutable value in Graphics
     // State's slot, and the frame's camera (spec 028). Before the contexts exist: no thread reads yet.
     beginFrameParams(samplingConfig, o->cameraHits);
+
+    // The hiders' frame value (spec 063): the early members, final after beginDisplays() and installed before the first hider is built. A refused
+    // and an aborted frame install it too, and endFrame() clears it on every path
+    beginHiderFrame();
     beginShadingTimeFacts(); // spec 054: the facts of the "static for shading" decision, from this frame's world block only
 
     // Start the contexts: one hider per render thread, built by the resolved hider's table. A refused frame (an unsupported
@@ -912,7 +917,7 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
         dispatchJob = hiderTable->dispatch == OR_HIDER_DISPATCH_BUCKETS ? dispatchReyes : dispatchPhoton;
 
         // The world attributes are acquired only by a hider that asks for them (the photon hider), once per thread, as before
-        SHiderFrame hiderFrame = {&frameTransport().peers, &frameCamera(), acquireWorldAttributes, context};
+        SHiderFrame hiderFrame = {&frameTransport().peers, &frameCamera(), acquireWorldAttributes, context, &hiderFrameValue()};
 
         for (i = 0; i < numThreads; i++) {
             OrHiderCreateInfo info = {sizeof(OrHiderCreateInfo), i, numThreads, reinterpret_cast<const OrHiderFrame *>(&hiderFrame)};
@@ -986,6 +991,9 @@ void CRenderer::endFrame() {
 
     // No context is left to read the frame parameters (specs 026, 028)
     endFrameParams();
+
+    // The hiders' frame value goes with the last hider (spec 063)
+    endHiderFrame();
 
     assert(stats.numRasterGrids == 0);
     assert(stats.numRasterObjects == 0);
@@ -1241,6 +1249,10 @@ void CRenderer::renderFrame() {
                 emitters->lightAt(light)->resolve(*contexts[0]);
         }
     }
+
+    // The world bound and the light list are final: the second install of the hiders' frame value (spec 063), on the main thread before any
+    // render thread exists
+    completeHiderFrame();
 
     // The frame's "static for shading" decision (spec 054): once, here on the main thread, after the world block is read and before any
     // render thread exists; uninstalled when the threads are joined

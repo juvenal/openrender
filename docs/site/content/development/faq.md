@@ -15,8 +15,12 @@ This is a list of things to check if you can't get openRender to build or run.
 
 ## Are the requirements satisfied?
 
-openRender is built from source; there is no binary distribution to unpack.
-The full prerequisite list is in
+Install a [release](/manual/reference/installing-and-running#releases)
+(1.4.15 is the current one) or a
+[nightly build](/manual/reference/installing-and-running#nightly-builds), a
+test build of `master`, for Linux or macOS on Apple Silicon, or build it
+from source. To build it,
+the full prerequisite list is in
 [Installing / running openRender](/manual/reference/installing-and-running#prerequisites),
 but the ones that most often go missing are:
 

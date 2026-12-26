@@ -1,0 +1,10 @@
+oracle check of the finished tree (build, merge commit 4967ef48 plus the staged converge records) against the macOS base recorded at fe71e4ca (--check base)
+base orender sha256 6cc0c8846448a4df, finished tree orender sha256 c65a628b07cf8ebc
+checked 1297 renders (1297 scenes, case t1) against base: 0 differing
+checked 86 renders (86 scenes, case t4) against base: 0 differing
+checked 5 renders (5 scenes, case p2) against base: 0 differing
+supplementary (examples/rib/tests/parity/dof*.rib, 14 scenes, outside the oracle's scene globs; label ortho429, both renders at fe71e4ca and 4967ef48):
+checked 14 renders (14 scenes, case t1) against ortho429: 0 differing
+checked 14 renders (14 scenes, case t4) against ortho429: 0 differing
+ctest -L architecture: 100% passed, 53 of 53 (HiderFrame_MovedNames and HiderFrame_MovedNames_Fixture included); archcheck METRIC Hiders refs 78 (baseline 78) distinct 23 (baseline 23), TOTAL the same
+ctest -L '^hider_frame$': 100% passed, 3 of 3

@@ -1,6 +1,6 @@
 # Cut a release line release/X.Y from a master commit (docs/RELEASING.md), started by hand on master. The full suite
 # runs on the commit first; only if it passes is the line created. The run then opens the pull request that empties the
-# line's prerelease marker and the one that raises master to the next minor version, and starts their gates. A dry run
+# line's prerelease marker and starts its gate; master's version is the milestone spec's own PR's to move. A dry run
 # tests the commit and creates nothing.
 name: Cut release line
 run-name: Cut release/${{ inputs.version }} (${{ inputs.dry-run && 'dry run' || 'cut' }}) at ${{ inputs.sha }}

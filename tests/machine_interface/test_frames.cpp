@@ -295,7 +295,7 @@ namespace {
             {"->Rasterizer", "Grid Culling", false, {{"gridCullingPercent", F}}},
             {"->Rasterizer", "Vertex/Grid", false, {{"verticesPerGrid", F}, {"numRasterVerticesCreated", I}, {"numRasterGridsCreated", I}}},
             {"->Rasterizer", "Overdraw", false, {{"overdraw", F}}},
-            {"->Rasterizer", "Cell grids", false, {{"numCellGridsShaded", I}, {"numCellLayouts", I}, {"numCellFallbackHits", I}}},
+            {"->Rasterizer", "Cell grids", false, {{"numCellGridsShaded", I}, {"numCellLayouts", I}, {"numCellFallbackHits", I}, {"numCellGridsReshaded", I}}},
             {"->Rasterizer", "Surfaces", false, {{"numPeakSurfaces", I}}},
             {"->Rasterizer", "U splits", true, {{"uSplitPercent", F}}},
             {"->Rasterizer", "V splits", true, {{"vSplitPercent", F}}},

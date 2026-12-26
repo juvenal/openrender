@@ -1,0 +1,174 @@
+{
+ "builds": {
+  "base": "/Volumes/Projects/Development/CLI/openrender-worktrees/063-hider-frame-value/../063-base-5c30db09/build",
+  "new": "/Volumes/Projects/Development/CLI/openrender-worktrees/063-hider-frame-value/build"
+ },
+ "platform": "macos",
+ "repeat": 9,
+ "scenes": {
+  "timing-photon": {
+   "t4": {
+    "base": {
+     "max": 7.85,
+     "median": 6.779,
+     "min": 6.563,
+     "runs": [
+      {
+       "idle": 87.23,
+       "idle_after": 81.65,
+       "load": 2.63,
+       "seconds": 7.151,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 87.15,
+       "idle_after": 88.92,
+       "load": 3.19,
+       "seconds": 6.84,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 82.35,
+       "idle_after": 90.1,
+       "load": 3.0,
+       "seconds": 6.717,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 88.78,
+       "idle_after": 83.23,
+       "load": 2.46,
+       "seconds": 7.85,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 90.14,
+       "idle_after": 79.46,
+       "load": 3.46,
+       "seconds": 6.652,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 82.83,
+       "idle_after": 87.12,
+       "load": 4.13,
+       "seconds": 6.563,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 82.57,
+       "idle_after": 88.95,
+       "load": 3.75,
+       "seconds": 6.711,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 87.61,
+       "idle_after": 86.68,
+       "load": 2.87,
+       "seconds": 7.394,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 85.33,
+       "idle_after": 85.42,
+       "load": 2.61,
+       "seconds": 6.779,
+       "status": "exit 0",
+       "tries": 1
+      }
+     ],
+     "spread": 1.287
+    },
+    "new": {
+     "max": 7.849,
+     "median": 7.045,
+     "min": 6.755,
+     "runs": [
+      {
+       "idle": 89.11,
+       "idle_after": 48.9,
+       "load": 2.48,
+       "seconds": 6.755,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 81.32,
+       "idle_after": 59.2,
+       "load": 3.01,
+       "seconds": 7.849,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 82.66,
+       "idle_after": 79.8,
+       "load": 2.68,
+       "seconds": 7.24,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 80.97,
+       "idle_after": 82.7,
+       "load": 3.55,
+       "seconds": 7.033,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 89.0,
+       "idle_after": 87.21,
+       "load": 3.34,
+       "seconds": 7.42,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 80.18,
+       "idle_after": 86.91,
+       "load": 3.79,
+       "seconds": 7.425,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 84.94,
+       "idle_after": 86.14,
+       "load": 3.22,
+       "seconds": 7.02,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 88.1,
+       "idle_after": 82.76,
+       "load": 2.81,
+       "seconds": 6.849,
+       "status": "exit 0",
+       "tries": 1
+      },
+      {
+       "idle": 89.97,
+       "idle_after": 87.73,
+       "load": 2.68,
+       "seconds": 7.045,
+       "status": "exit 0",
+       "tries": 1
+      }
+     ],
+     "spread": 1.094
+    }
+   }
+  }
+ }
+}

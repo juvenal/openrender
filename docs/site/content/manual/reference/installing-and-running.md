@@ -4,7 +4,23 @@ title: "Installing / running openRender"
 
 openRender is a renderer with no modelling interface. It reads RIB files (the RenderMan Interface Bytestream), and it can be linked into a program as a C/C++ library through the RenderMan interface (`ri.h`). This manual does not teach that interface: a book such as *The RenderMan Companion* does, and [the RISpec page](/references/renderman-rispec) lists what openRender implements of it.
 
-There is no binary download: build openRender from source, with CMake, from the repository at [github.com/juvenal/openrender](https://github.com/juvenal/openrender).
+You can install a [release](#releases), install a [nightly build](#nightly-builds) of `master`, or build openRender from source, with CMake, from the repository at [github.com/juvenal/openrender](https://github.com/juvenal/openrender).
+
+## Releases
+
+The released versions are on the [releases page](https://github.com/juvenal/openrender/releases), tagged `vX.Y.Z`. 1.4.15 is the current one; 1.0.0, 1.1.0, 1.2.0, 1.3.0 and 1.4.0 are published too. Each was built from its release line, `release/X.Y`, and passed that commit's full test suite; its notes list the tests skipped because of open issues. A release has the same packages as a nightly build, in the table below.
+
+## Nightly builds
+
+When `master` has changed, a nightly build of it is published as a prerelease on the [releases page](https://github.com/juvenal/openrender/releases), tagged `vX.Y.Z-nightly.YYYYMMDD`. Each build has passed the full test suite, and its notes list the tests skipped because of open issues. A nightly build is a test build, not a release. The newest 14 are kept.
+
+| Package | Layout | Runs on |
+|---|---|---|
+| `openrender_*.deb` | [system](#install-layout) | Ubuntu 24.04, on Intel/AMD (`amd64`) or ARM (`arm64`), with the distribution's libraries and its LLVM 18 |
+| `openrender-*-linux-*.tar.gz` | [self-contained](#install-layout) | Linux with glibc 2.39 or newer, on `x86_64` or `aarch64` |
+| `openrender-*-macos-arm64.pkg` and `.tar.gz` | [self-contained](#install-layout) | macOS on Apple Silicon; the installer is not signed or notarized |
+
+On Linux the `openrender-desktop` package, `.deb` or archive, is optional. It holds the programs that need a desktop, the `framebuffer` display's window and [orender-wire](/tools/orender-wire), and needs GTK 4. Its archive unpacks over the main one. There is no package for Intel Macs or for Windows. `SHA256SUMS` holds the checksum of every file.
 
 ## Prerequisites
 

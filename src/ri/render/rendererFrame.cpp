@@ -24,6 +24,7 @@
 #include "frameShadingTime.h"
 #include "emitterRegistry.h"
 #include "geometryFrame.h"
+#include "hiderFrameValue.h"
 #include "object.h"
 #include "renderer.h"
 
@@ -126,6 +127,58 @@ void beginFrameParams(const openrender::sampling::CSamplingConfig &samplingConfi
 
     delete frameCameraObject;
     frameCameraObject = new openrender::CFrameCamera(frameValue);
+}
+
+void beginHiderFrame() {
+    CHiderFrameValue v = CHiderFrameValue();
+
+    v.flags = CRenderer::flags;
+    v.numThreads = CRenderer::numThreads; // after the network server's line that forces 1
+    v.maxGridSize = CRenderer::maxGridSize;
+    v.maxRayDepth = CRenderer::maxRayDepth;
+    v.shootStep = CRenderer::shootStep;
+    v.numEmitPhotons = CRenderer::numEmitPhotons;
+    v.numSamples = CRenderer::numSamples;
+    v.numExtraSamples = CRenderer::numExtraSamples;
+    v.xSampleOffset = CRenderer::xSampleOffset;
+    v.ySampleOffset = CRenderer::ySampleOffset;
+    v.xPixels = CRenderer::xPixels;
+    v.yPixels = CRenderer::yPixels;
+    v.pixelLeft = CRenderer::pixelLeft;
+    v.pixelTop = CRenderer::pixelTop;
+    v.clipMin = CRenderer::clipMin;
+    v.clipMax = CRenderer::clipMax;
+    v.sampleClipLeft = CRenderer::sampleClipLeft;
+    v.sampleClipRight = CRenderer::sampleClipRight;
+    v.sampleClipTop = CRenderer::sampleClipTop;
+    v.sampleClipBottom = CRenderer::sampleClipBottom;
+    movvv(v.opacityThreshold, CRenderer::opacityThreshold);
+    movvv(v.zvisibilityThreshold, CRenderer::zvisibilityThreshold);
+    v.depthFilter = CRenderer::depthFilter;
+
+    v.xBuckets = CRenderer::xBuckets;
+    v.yBuckets = CRenderer::yBuckets;
+    v.xBucketsMinusOne = CRenderer::xBucketsMinusOne;
+    v.yBucketsMinusOne = CRenderer::yBucketsMinusOne;
+    v.bucketWidth = CRenderer::bucketWidth;
+    v.bucketHeight = CRenderer::bucketHeight;
+    v.invBucketSampleWidth = CRenderer::invBucketSampleWidth;
+    v.invBucketSampleHeight = CRenderer::invBucketSampleHeight;
+
+    v.clipPlanes = CRenderer::clipPlanes;
+    v.root = CRenderer::root;
+    v.world = CRenderer::world;
+    v.hierarchyMutex = &CRenderer::hierarchyMutex;
+
+    installHiderFrameValue(v);
+}
+
+void completeHiderFrame() {
+    installHiderFrameScene(CRenderer::worldBmin, CRenderer::worldBmax, CRenderer::allLights);
+}
+
+void endHiderFrame() {
+    uninstallHiderFrameValue();
 }
 
 void beginGeometryFrame() {

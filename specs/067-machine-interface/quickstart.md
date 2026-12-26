@@ -32,4 +32,4 @@ ORENDER=build/src/orender/orender
 
 At the end of converge, once on each platform: the tests of `tests/ci/nightly-only.txt`, the determinism sweep at `-j2` and the byte oracle, all equal to the starting tree (spec.md, Overview, says which tree that is), apart from what FR-001 names.
 
-Checked by hand under `cpujob` in phase 9 (a script that starts the programs, reads their streams and sends the signals): rows 1 to 11 held as written above; row 12 is checked after the version marker is set.
+Checked by hand under `cpujob` in phase 9 (a script that starts the programs, reads their streams and sends the signals): rows 1 to 11 held as written above; row 12 held after the version marker was set: `orender -v` printed the banner line with the version `1.4.0` and the marker that is the default in the root `CMakeLists.txt`, and nothing else of `-v` changed.

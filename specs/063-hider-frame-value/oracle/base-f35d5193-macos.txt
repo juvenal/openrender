@@ -1,0 +1,44 @@
+oracle record base on macos (the files of every case; written by oracle.py --record)
+
+case p2 (-P:2): 5 scenes, 7 files, hashed from d6aab26e5e3c4e23
+  scenes per first hider: raytrace 1, reyes 3, zbuffer 1
+  scenes with a status other than exit 0: 0
+  scenes excluded for this case and platform: 0
+
+case t1 (-t:1): 1297 scenes, 1420 files, hashed from d6aab26e5e3c4e23
+  scenes per first hider: photon 28, raytrace 446, reyes 616, zbuffer 207
+  scenes with a status other than exit 0: 28
+    examples/rib/bowl.rib: exit 255
+    examples/rib/bunny.rib: exit 255
+    examples/rib/gumbo.rib: exit 255
+    examples/rib/killeroo.rib: exit 255
+    examples/rib/teapot.rib: exit 255
+    examples/rib/tests/csg-malformed-bogus-operation.rib: exit 255
+    examples/rib/tests/csg-malformed-nested-in-primitive.rib: exit 255
+    examples/rib/tests/csg-malformed-unmatched-solidend.rib: exit 255
+    examples/rib/tests/csg-procedural-missing-archive.rib: exit 255
+    examples/rib/vasegallery.rib: exit 255
+    examples/rib/woodpot.rib: exit 255
+    tests/direct/scenes/dr-fb-error-orender.rib: exit 255
+    tests/direct/scenes/dr-vh-diffuse-edf.rib: exit 255
+    tests/direct/scenes/dr-vh-edf-bright.rib: exit 255
+    tests/direct/scenes/dr-vh-edf-os.rib: exit 255
+    tests/direct/scenes/dr-vh-edf.rib: exit 255
+    tests/direct/scenes/dr-vh-holdout-full.rib: exit 255
+    tests/direct/scenes/dr-vh-holdout-half.rib: exit 255
+    tests/direct/scenes/dr-vh-holdout-implicit-matte.rib: exit 255
+    tests/direct/scenes/dr-vh-holdout-implicit.rib: exit 255
+    tests/direct/scenes/dr-vh-presence-alone.rib: exit 255
+    tests/direct/scenes/dr-vh-presence-os.rib: exit 255
+    tests/direct/scenes/dr-vh-presence.rib: exit 255
+    tests/direct/scenes/dr-wo-lens.rib: exit 255
+    tests/direct/scenes/dr-wo-pinhole.rib: exit 255
+    tests/gi_determinism/scenes/miss-probe-slo.rib: exit 255
+    tests/gi_determinism/scenes/miss-probe.rib: exit 255
+    tests/shading_contract/scenes/sit_row5_shadow_implicit_primitive.rib: exit 255
+  scenes excluded for this case and platform: 0
+
+case t4 (-t:4): 86 scenes, 136 files, hashed from d6aab26e5e3c4e23
+  scenes per first hider: photon 28, raytrace 19, reyes 29, zbuffer 10
+  scenes with a status other than exit 0: 0
+  scenes excluded for this case and platform: 3

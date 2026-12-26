@@ -176,6 +176,7 @@ The scope tells how to read a value. `frame`: the value starts again with each f
 | `numCellGridsShaded` | session | count | cell grids shaded for the raytrace hider |
 | `numCellLayouts` | session | count | cell layouts built |
 | `numCellFallbackHits` | session | count | camera hits that fell back to per-hit shading |
+| `numCellGridsReshaded` | session | count | cells shaded again for more of their quads |
 | `numBlobbies` | session | count | blobby primitives |
 | `numBlobbyLeaves` | session | count | blobby primitive fields |
 | `numBlobbyFieldEvals` | session | count | field evaluations |

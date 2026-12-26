@@ -28,10 +28,12 @@
 
 #include "common/memory.h"
 #include "hiderAbi.hpp"
+#include "hiderFrameValue.h"
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "rasterEdge.h"
 #include "sampler.h"
+#include "state/frameParams.h"
 #include <unordered_set>
 #include "zbuffer.h"
 #include "treeField.h"
@@ -44,7 +46,7 @@
 //	Sample	3	->	b
 //	Samples	4-6	->	the key of the fragment that owns the sample (CTieKey, rasterTie.h)
 
-#define SAMPLES_PER_PIXEL 7 // Four, then the tie key (rasterTie.h) in three more floats
+#define SAMPLES_PER_PIXEL 8 // Four, then the tie key (rasterTie.h) in three more floats, then the matte flag (GitHub #367)
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CZbuffer
@@ -54,9 +56,10 @@
 // Comments				:
 CZbuffer::CZbuffer(int thread, const CHiderPeers &peers) : CReyes(thread, peers), COcclusionCuller() {
     int i;
+    const openrender::FrameParams &fp = openrender::frameParams();
 
-    totalWidth = CRenderer::bucketWidth * CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    totalHeight = CRenderer::bucketHeight * CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    totalWidth = hiderFrameValue().bucketWidth * fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    totalHeight = hiderFrameValue().bucketHeight * fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
 
     // Allocate the framebuffer (globalArena is checkpointed)
     fb = (float **)ralloc(totalHeight * sizeof(float *), globalArena);
@@ -94,22 +97,23 @@ CZbuffer::~CZbuffer() {
 // Comments				:	Thread safe
 void CZbuffer::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     int i, j;
+    const openrender::FrameParams &fp = openrender::frameParams();
 
     // Set the digits
     width = w;
     height = h;
     left = l;
     top = t;
-    sampleWidth = width * CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    sampleHeight = height * CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    sampleWidth = width * fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    sampleHeight = height * fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     right = left + sampleWidth;
     bottom = top + sampleHeight;
 
     assert(sampleWidth <= totalWidth);
     assert(sampleHeight <= totalHeight);
 
-    assert(width <= CRenderer::bucketWidth);
-    assert(height <= CRenderer::bucketHeight);
+    assert(width <= hiderFrameValue().bucketWidth);
+    assert(height <= hiderFrameValue().bucketHeight);
     assert(sampleWidth <= totalWidth);
     assert(sampleHeight <= totalHeight);
 
@@ -138,16 +142,17 @@ void CZbuffer::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
         for (j = 0; j < sampleWidth; j++) {
             COcclusionNode *cNode;
 
-            cLine[0] = CRenderer::clipMax;         // z
+            cLine[0] = hiderFrameValue().clipMax;         // z
             cLine[1] = 0;                          // r
             cLine[2] = 0;                          // g
             cLine[3] = 0;                          // b
             storeTieKey(cLine + 4, CTieKey{0, 0}); // tie key: nothing wins a tie against an empty sample
+            cLine[7] = 0;                          // matte flag
             cLine += SAMPLES_PER_PIXEL;
 
             // Set the occlusion cache entry
             cNode = getNode(j, i);
-            cNode->zmax = CRenderer::clipMax;
+            cNode->zmax = hiderFrameValue().clipMax;
         }
     }
     resetHierarchy();
@@ -160,6 +165,7 @@ void CZbuffer::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
 // Return Value			:	-
 // Comments				:	Thread safe
 void CZbuffer::rasterDrawPrimitives(CRasterGrid *grid) {
+    const openrender::FrameParams &fp = openrender::frameParams();
 
     // Draw the suckers one by one
     if (grid->flags & RASTER_POINT) {
@@ -186,7 +192,7 @@ void CZbuffer::collectDeferred(std::vector<SResolveItem> &items) {
     for (int y = 0; y < sampleHeight; y++) {
         for (int x = 0; x < sampleWidth; x++) {
             float *sample = &fb[y][x * SAMPLES_PER_PIXEL];
-            if (sample[0] == CRenderer::clipMax)
+            if (sample[0] == hiderFrameValue().clipMax)
                 continue;
             deferredReport.fragments++;
             CDeferredRef *ref = deferredRefs[(size_t)y * totalWidth + x];
@@ -237,11 +243,12 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
     int i, y;
     const int xres = width;
     const int yres = height;
-    const int filterWidth = CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    const int filterHeight = CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    const openrender::FrameParams &fp = openrender::frameParams();
+    const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     float *tmp;
 
-    assert(CRenderer::numSamples == 5);
+    assert(hiderFrameValue().numSamples == 5);
 
     // Spec 042 (D20): light the deferred samples before they are filtered
     deferredReport.directBucket = directBucket;
@@ -265,18 +272,19 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
     for (y = 0; y < yres; y++) {
         for (sy = 0; sy < filterHeight; sy++) {
             for (sx = 0; sx < filterWidth; sx++) {
-                const float *sampleLine = &fb[y * CRenderer::pixelYsamples + sy][sx * SAMPLES_PER_PIXEL];
+                const float *sampleLine = &fb[y * fp.sampling.ny + sy][sx * SAMPLES_PER_PIXEL];
                 float *pixelLine = &fb2[y * xres * 5];
                 const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
 
                 for (i = 0; i < xres; i++) {
-                    const float coverage = (sampleLine[0] != CRenderer::clipMax) ? 1.0f : 0.0f;
+                    // A matte sample is transparent in the output (RISpec 3.2 section 4.2.9, GitHub #367)
+                    const float coverage = (sampleLine[0] != hiderFrameValue().clipMax && sampleLine[7] == 0) ? 1.0f : 0.0f;
 
                     CPixelFilterAccumulator::splat(&pixelLine[0], &sampleLine[1], 3, filterResponse);
                     CPixelFilterAccumulator::splat(&pixelLine[3], &coverage, 1, filterResponse);
                     CPixelFilterAccumulator::splat(&pixelLine[4], &sampleLine[0], 1, filterResponse);
                     pixelLine += 5;
-                    sampleLine += CRenderer::pixelXsamples * SAMPLES_PER_PIXEL;
+                    sampleLine += fp.sampling.nx * SAMPLES_PER_PIXEL;
                 }
             }
         }

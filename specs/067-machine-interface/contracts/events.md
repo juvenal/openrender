@@ -134,7 +134,7 @@ An error of `--events` itself is an event only when an earlier `--events` opened
 | Memory and network, bytes | `zoneMemory`, `peakZoneMemory`, `netBytesReceived`, `netBytesSent` |
 | Live objects | `numXforms`, `numAttributes`, `numGprims`, `numOptions`, `textureMemory` (bytes), `numTextures` |
 | Rasterizer | `numRasterGridsCreated`, `numRasterGridsShaded`, `numRasterVerticesCreated`, `numRasterGridsRendered`, `numPeakSurfaces`, `numSplits`, `numUsplits`, `numVsplits`, `numUVsplits` |
-| Cells | `numCellGridsShaded`, `numCellLayouts`, `numCellFallbackHits` |
+| Cells | `numCellGridsShaded`, `numCellLayouts`, `numCellFallbackHits`, `numCellGridsReshaded` (added in phase 9, from the merge of GitHub #279: the fourth number of the `Cell grids:` line) |
 | Blobby | `numBlobbies`, `numBlobbyLeaves`, `numBlobbyFieldEvals`, `numBlobbyWeightedEvals`, `numBlobbyCellsVisited`, `numBlobbySurfaceCells`, `numBlobbyTriangles`, `numBlobbyLatticeCells` |
 | CSG (**frame**, all four) | `numCsgClassifications`, `numCsgSeamSplits`, `numCsgInstancesResolved`, `numCsgProceduralExpansions` |
 | Rays | `numTracedRays`, `numReflectionRays`, `numTransmissionRays`, `numGatherRays`, `numIndirectDiffuseRays`, `numOcclusionRays`, `numPhotonRays` |

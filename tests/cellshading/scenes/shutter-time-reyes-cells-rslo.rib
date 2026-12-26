@@ -1,0 +1,25 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #107: a shutter that is open from 1 to 1.5 (length 0.5). A plane that translates over it makes the frame non-static for shading, and
+# cell_shutter_time_surface writes (time, dtime, time - 1). The pixel is the time average over the shutter: (1.25, 0.5, 0.25).
+# The unfixed conversion (open + fraction / length) gives time 2 and blue 1.
+version 3.03
+Option "shaderformat" "default" ["rslo"]
+Option "shadingrate" "string camerahits" ["cells"]
+Hider "reyes"
+PixelSamples 16 16
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "shutter-time-reyes-cells-rslo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+Shutter 1 1.5
+WorldBegin
+  Translate 0 0 5
+  MotionBegin [1 1.5]
+    Translate 0 0 0
+    Translate 2 0 0
+  MotionEnd
+  Surface "cell_shutter_time_surface"
+  Polygon "P" [-10 -10 0  10 -10 0  10 10 0  -10 10 0]
+WorldEnd

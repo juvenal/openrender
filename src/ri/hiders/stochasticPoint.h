@@ -55,7 +55,7 @@ if (grid->flags & RASTER_SHADE_HIDDEN) {
     }
 
 #ifdef STOCHASTIC_EXTRA_SAMPLES
-#define displacement (10 + CRenderer::numExtraSamples)
+#define displacement (10 + hiderFrameValue().numExtraSamples)
 #else
 #define displacement 10
 #endif
@@ -89,7 +89,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s0 = v0 + 10;                                                                                                 \
         float *dest;                                                                                                               \
                                                                                                                                    \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--, s0++) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--, s0++) { \
             *dest++ = (s0[0] * (1 - jt) + s0[displacement] * jt);                                                                  \
         }                                                                                                                          \
     }
@@ -101,7 +101,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s0 = v0 + 10;                                                                                                 \
         float *dest;                                                                                                               \
                                                                                                                                    \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--, s0++) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--, s0++) { \
             *dest++ = s0[0];                                                                                                       \
         }                                                                                                                          \
     }

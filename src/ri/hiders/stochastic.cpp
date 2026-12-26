@@ -42,6 +42,7 @@
 #include "state/frameShadingTime.h"
 #include "stochastic.h"
 #include "hiderAbi.hpp"
+#include "hiderFrameValue.h"
 #include "hiderRegistry.h"
 #include "treeField.h"
 #include "visibilitySamples.h"
@@ -52,8 +53,8 @@
 #define newFragment(__a)                                               \
     if (freeFragments == NULL) {                                       \
         __a = new CFragment;                                           \
-        if (CRenderer::numExtraSamples > 0) {                          \
-            __a->extraSamples = new float[CRenderer::numExtraSamples]; \
+        if (hiderFrameValue().numExtraSamples > 0) {                   \
+            __a->extraSamples = new float[hiderFrameValue().numExtraSamples]; \
         }                                                              \
         else {                                                         \
             __a->extraSamples = NULL;                                  \
@@ -78,17 +79,18 @@
 // Return Value			:	-
 // Comments				:
 CStochastic::CStochastic(int thread, const CHiderPeers &peers) : CReyes(thread, peers), COcclusionCuller() {
+    const openrender::FrameParams &fp = openrender::frameParams();
     int i, j;
     float *cExtraSample;
     CPixel *cPixel;
 
     // The maximum width/height we should handle
-    totalWidth = CRenderer::pixelXsamples * CRenderer::bucketWidth + 2 * CRenderer::xSampleOffset;
-    totalHeight = CRenderer::pixelYsamples * CRenderer::bucketHeight + 2 * CRenderer::ySampleOffset;
+    totalWidth = fp.sampling.nx * hiderFrameValue().bucketWidth + 2 * hiderFrameValue().xSampleOffset;
+    totalHeight = fp.sampling.ny * hiderFrameValue().bucketHeight + 2 * hiderFrameValue().ySampleOffset;
 
     // Allocate the framebuffer for extra samples (checkpointed)
-    if (CRenderer::numExtraSamples > 0) {
-        extraSampleMemory = (float *)ralloc(totalWidth * totalHeight * CRenderer::numExtraSamples * sizeof(float), globalArena);
+    if (hiderFrameValue().numExtraSamples > 0) {
+        extraSampleMemory = (float *)ralloc(totalWidth * totalHeight * hiderFrameValue().numExtraSamples * sizeof(float), globalArena);
     }
     else {
         extraSampleMemory = NULL;
@@ -99,7 +101,7 @@ CStochastic::CStochastic(int thread, const CHiderPeers &peers) : CReyes(thread, 
     for (i = 0; i < totalHeight; i++) {
         cPixel = fb[i] = (CPixel *)ralloc(totalWidth * sizeof(CPixel), globalArena);
 
-        for (j = totalWidth; j > 0; j--, cPixel++, cExtraSample += CRenderer::numExtraSamples) {
+        for (j = totalWidth; j > 0; j--, cPixel++, cExtraSample += hiderFrameValue().numExtraSamples) {
             cPixel->last.extraSamples = cExtraSample;
             cPixel->first.extraSamples = NULL;
         }
@@ -132,7 +134,7 @@ CStochastic::~CStochastic() {
     // Ditch the extra fragments
     while ((cFragment = freeFragments) != NULL) {
         freeFragments = cFragment->next;
-        if (CRenderer::numExtraSamples > 0) {
+        if (hiderFrameValue().numExtraSamples > 0) {
             delete[] cFragment->extraSamples;
         }
         delete cFragment;
@@ -146,21 +148,22 @@ CStochastic::~CStochastic() {
 // Return Value			:	-
 // Comments				:
 void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
+    const openrender::FrameParams &fp = openrender::frameParams();
     int i, j, pxi, pxj;
     float zoldStart;
     CFragment *cFragment;
 
     assert(numFragments == 0);
 
-    zoldStart = CRenderer::clipMax;
+    zoldStart = hiderFrameValue().clipMax;
 
     // Set the digits
     width = w;
     height = h;
     left = l;
     top = t;
-    sampleWidth = width * CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    sampleHeight = height * CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    sampleWidth = width * fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    sampleHeight = height * fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     right = left + sampleWidth;
     bottom = top + sampleHeight;
 
@@ -170,7 +173,6 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     // Camera pure-rotation fast path: precompute the inverse rotation so each
     // sample can be rotated back to the t=0 camera frame once, letting the
     // rasterizer test moving quads against their static positions
-    const openrender::FrameParams &fp = openrender::frameParams();
     quaternion invRotQ = {0.0f, 0.0f, 0.0f, 1.0f};
     if (fp.camera.rotationOnly) {
         invRotQ[0] = -fp.camera.relRotQ[0];
@@ -184,30 +186,30 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
     // subpixels here), so raytrace and a neighbouring bucket compute the same values
     // for the same subpixel.
     const openrender::sampling::CSamplingConfig &samplingCfg = context.samplingConfig();
-    const bool wantLens = (CRenderer::flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
+    const bool wantLens = (hiderFrameValue().flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
 
     // Spec 042 (D20): a bucket of a frame whose integrator renders writes a material reference for every sample it draws (deep shadow maps are never deferred)
-    directBucket = integratorRenders() && !(CRenderer::flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING);
+    directBucket = integratorRenders() && !(hiderFrameValue().flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING);
     deferredUsed = 0;
     if (directBucket)
         sampleKeys.resize((size_t)totalWidth * (size_t)totalHeight);
 
     // Init the occlusion culler to zero
     initToZero();
-    for (i = 0, pxi = CRenderer::pixelYsamples - CRenderer::ySampleOffset; i < sampleHeight; i++, pxi++) {
+    for (i = 0, pxi = fp.sampling.ny - hiderFrameValue().ySampleOffset; i < sampleHeight; i++, pxi++) {
         CPixel *pixel = fb[i];
 
-        if (pxi >= CRenderer::pixelYsamples) {
+        if (pxi >= fp.sampling.ny) {
             pxi = 0;
         }
 
-        for (j = 0, pxj = CRenderer::pixelXsamples - CRenderer::xSampleOffset; j < sampleWidth; j++, pxj++, pixel++) {
+        for (j = 0, pxj = fp.sampling.nx - hiderFrameValue().xSampleOffset; j < sampleWidth; j++, pxj++, pixel++) {
 
             // Time of the sample for motion blur
-            if (pxj >= CRenderer::pixelXsamples) {
+            if (pxj >= fp.sampling.nx) {
                 pxj = 0;
             }
-            pixel->jtStratum = ((pxi * CRenderer::pixelXsamples + pxj) * rasterTimeStrata()) / (CRenderer::pixelXsamples * CRenderer::pixelYsamples);
+            pixel->jtStratum = ((pxi * fp.sampling.nx + pxj) * rasterTimeStrata(fp)) / (fp.sampling.nx * fp.sampling.ny);
 
             // `left`/`top` count from the rendered window; the crop's origin makes them absolute
             // in the full image, so a crop draws the same samples (spec 039, T116)
@@ -237,14 +239,14 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
                 // interpolated depth to the sample's own time.
                 matrix M;
                 openrender::motion::cameraRotationAt(M, invRotQ, pixel->jt);
-                const float sx = pixel->xcent / CRenderer::dSampledx + CRenderer::pixelLeft;
-                const float sy = pixel->ycent / CRenderer::dSampledy + CRenderer::pixelTop;
-                const float d[3] = {sx * CRenderer::invImagePlane, sy * CRenderer::invImagePlane, 1.0f};
+                const float sx = pixel->xcent / fp.dSampledx + hiderFrameValue().pixelLeft;
+                const float sy = pixel->ycent / fp.dSampledy + hiderFrameValue().pixelTop;
+                const float d[3] = {sx * fp.invImagePlane, sy * fp.invImagePlane, 1.0f};
                 float r[3];
                 mulmp(r, M, d);
                 if (r[2] > C_EPSILON) {
-                    pixel->xcentRot = (CRenderer::imagePlane * r[0] / r[2] - CRenderer::pixelLeft) * CRenderer::dSampledx;
-                    pixel->ycentRot = (CRenderer::imagePlane * r[1] / r[2] - CRenderer::pixelTop) * CRenderer::dSampledy;
+                    pixel->xcentRot = (fp.imagePlane * r[0] / r[2] - hiderFrameValue().pixelLeft) * fp.dSampledx;
+                    pixel->ycentRot = (fp.imagePlane * r[1] / r[2] - hiderFrameValue().pixelTop) * fp.dSampledy;
                     pixel->zScale = 1.0f / r[2];
                 }
                 else {
@@ -256,23 +258,23 @@ void CStochastic::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
                 }
             }
 
-            pixel->z = CRenderer::clipMax;
+            pixel->z = hiderFrameValue().clipMax;
             pixel->tie = CTieKey{0, 0}; // nothing wins a tie against an empty sample
             pixel->zold = zoldStart;
             pixel->numSplats = 0;
             pixel->node = getNode(j, i);
-            pixel->node->zmax = CRenderer::clipMax;
+            pixel->node->zmax = hiderFrameValue().clipMax;
 
             cFragment = &pixel->last;
-            cFragment->z = CRenderer::clipMax;
+            cFragment->z = hiderFrameValue().clipMax;
             cFragment->deferred = NULL;
             initv(cFragment->color, 0);
             initv(cFragment->opacity, 0);
             cFragment->next = NULL;
             cFragment->prev = &pixel->first;
             // The last sample's extra samples are genuine AOV data
-            if (CRenderer::numExtraSamples > 0) {
-                memcpy(cFragment->extraSamples, CRenderer::sampleDefaults, sizeof(float) * CRenderer::numExtraSamples);
+            if (hiderFrameValue().numExtraSamples > 0) {
+                memcpy(cFragment->extraSamples, CRenderer::sampleDefaults, sizeof(float) * hiderFrameValue().numExtraSamples);
             }
             initv(cFragment->accumulatedOpacity, 0);
 
@@ -404,7 +406,7 @@ void CStochastic::rasterDrawPrimitives(CRasterGrid *grid){
         const float *Oc;                                                                                                                   \
         CFragment *cSample = nSample->prev;                                                                                                \
         movvv(O, cSample->accumulatedOpacity);                                                                                             \
-        if (O[0] < CRenderer::opacityThreshold[0] && O[1] < CRenderer::opacityThreshold[1] && O[2] < CRenderer::opacityThreshold[2]) {     \
+        if (O[0] < hiderFrameValue().opacityThreshold[0] && O[1] < hiderFrameValue().opacityThreshold[1] && O[2] < hiderFrameValue().opacityThreshold[2]) { \
             /* not already opaque */                                                                                                       \
             cSample = nSample;                                                                                                             \
         }                                                                                                                                  \
@@ -427,7 +429,7 @@ void CStochastic::rasterDrawPrimitives(CRasterGrid *grid){
             }                                                                                                                              \
             movvv(cSample->accumulatedOpacity, O);                                                                                         \
                                                                                                                                            \
-            if (O[0] > CRenderer::opacityThreshold[0] && O[1] > CRenderer::opacityThreshold[1] && O[2] > CRenderer::opacityThreshold[2]) { \
+            if (O[0] > hiderFrameValue().opacityThreshold[0] && O[1] > hiderFrameValue().opacityThreshold[1] && O[2] > hiderFrameValue().opacityThreshold[2]) { \
                 /* opaque after this point */                                                                                              \
                 CFragment *dSample = cSample->next;                                                                                        \
                 if (dSample && dSample != &pixel->last) {                                                                                  \
@@ -442,7 +444,7 @@ void CStochastic::rasterDrawPrimitives(CRasterGrid *grid){
                     /*initv(pixel->last.color,0);				*/                                                                                    \
                     /*initv(pixel->last.opacity,0);				*/                                                                                  \
                     /*initv(pixel->last.accumulatedOpacity,1);	*/                                                                          \
-                    /*pixel->last.z = CRenderer::clipMax;		*/                                                                              \
+                    /*pixel->last.z = the far clip;		*/                                                                                    \
                     /*initv(cSample->accumulatedOpacity,1);		*/                                                                            \
                 }                                                                                                                          \
                 const float z = cSample->z;                                                                                                \
@@ -490,7 +492,7 @@ void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
             const openrender::sampling::SampleKey &key = sampleKeys[(size_t)y * totalWidth + x];
             int layer = 0;
             for (CFragment *f = cPixel->first.next; f != NULL; f = f->next) {
-                if (f->z >= CRenderer::clipMax && f->deferred == NULL)
+                if (f->z >= hiderFrameValue().clipMax && f->deferred == NULL)
                     continue; // the empty far sentinel
                 deferredReport.fragments++;
                 CDeferredRef *ref = f->deferred;
@@ -550,13 +552,14 @@ void CStochastic::collectDeferred(std::vector<SResolveItem> &items) {
 // Return Value			:	-
 // Comments				:
 void CStochastic::rasterEnd(float *fb2, int noObjects) {
+    const openrender::FrameParams &fp = openrender::frameParams();
     int i;
     const int xres = width;
     const int yres = height;
     float *tmp;
 
     // Deep shadow map computation
-    if (CRenderer::flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING)
+    if (hiderFrameValue().flags & OPTIONS_FLAGS_DEEP_SHADOW_RENDERING)
         deepShadowCompute();
     else if (noObjects) {
         // early-out if we have no data
@@ -570,10 +573,10 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
             *tmp++ = C_INFINITY; // z
 
             // default-fill extra samples
-            if (CRenderer::numExtraSamples > 0) {
-                memcpy(tmp, CRenderer::sampleDefaults, CRenderer::numExtraSamples * sizeof(float));
+            if (hiderFrameValue().numExtraSamples > 0) {
+                memcpy(tmp, CRenderer::sampleDefaults, hiderFrameValue().numExtraSamples * sizeof(float));
 
-                tmp += CRenderer::numExtraSamples;
+                tmp += hiderFrameValue().numExtraSamples;
             }
         }
 
@@ -598,15 +601,15 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 
     // pull local for speed
     vector zvisibilityThreshold;
-    movvv(zvisibilityThreshold, CRenderer::zvisibilityThreshold);
+    movvv(zvisibilityThreshold, hiderFrameValue().zvisibilityThreshold);
 
-    const int filterWidth = CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    const int filterHeight = CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     const float halfFilterWidth = filterWidth * 0.5f;
     const float halfFilterHeight = filterHeight * 0.5f;
-    const int pixelSize = 6 + CRenderer::numExtraSamples; // alpha + depth + color + opacity + extra samples
+    const int pixelSize = 6 + hiderFrameValue().numExtraSamples; // alpha + depth + color + opacity + extra samples
     float *fbs = (float *)ralloc(totalWidth * totalHeight * pixelSize * sizeof(float), context.threadMemory);
-    const int sampleLineDisplacement = CRenderer::pixelXsamples * pixelSize;
+    const int sampleLineDisplacement = fp.sampling.nx * pixelSize;
     int sx, sy;
 
     // Reused across subsamples so vector capacity is amortized rather than
@@ -713,7 +716,7 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                     // Min/Max/Avg all resolve identically at this per-sample-point level
                     // (nearest passing candidate) -- only Mid's second-candidate search
                     // differs, so any non-Mid mode is passed through as Min here.
-                    const DepthFilterMode mode = (CRenderer::depthFilter == DEPTH_MID) ? DepthFilterMode::Mid : DepthFilterMode::Min;
+                    const DepthFilterMode mode = (hiderFrameValue().depthFilter == DEPTH_MID) ? DepthFilterMode::Mid : DepthFilterMode::Min;
 
                     Z[0] = CCompositor::evaluateDepth(depthFilterZs.data(), depthFilterOpacities.data(),
                                                       (int)depthFilterZs.size(), mode, zvisibilityThreshold,
@@ -772,37 +775,37 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
     // We could output subpixel samples here if we wish to support a subpixel hider
 
     // Clear the memory first
-    for (tmp = fb2, i = xres * yres * CRenderer::numSamples; i > 0; i--)
+    for (tmp = fb2, i = xres * yres * hiderFrameValue().numSamples; i > 0; i--)
         *tmp++ = 0;
 
     // Perform non area-filtering for depth
     // Note: technically, this should filter in the specified width/height
     // but > 1 pixel doesn't really make sense
-    switch (CRenderer::depthFilter) {
+    switch (hiderFrameValue().depthFilter) {
         case DEPTH_MIN:
 
             for (int y = 0; y < yres; y++) {
-                float *cPixelLine = &fb2[y * xres * CRenderer::numSamples];
+                float *cPixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                 float *cPixel = cPixelLine;
-                float *cSampleLine = &fbs[((y * CRenderer::pixelYsamples + CRenderer::ySampleOffset) * totalWidth + CRenderer::xSampleOffset) * pixelSize];
+                float *cSampleLine = &fbs[((y * fp.sampling.ny + hiderFrameValue().ySampleOffset) * totalWidth + hiderFrameValue().xSampleOffset) * pixelSize];
                 float *cSample = cSampleLine;
 
-                for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples, cSample += CRenderer::pixelXsamples * pixelSize) {
+                for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples, cSample += fp.sampling.nx * pixelSize) {
                     cPixel[4] = cSample[1]; // initialize with first sample
                 }
 
                 cSample = cSampleLine;
-                for (sy = 0; sy < CRenderer::pixelYsamples; sy++) {
+                for (sy = 0; sy < fp.sampling.ny; sy++) {
                     cPixel = cPixelLine;
                     for (i = 0; i < xres; i++) {
-                        for (sx = 0; sx < CRenderer::pixelXsamples; sx++, cSample += pixelSize) {
+                        for (sx = 0; sx < fp.sampling.nx; sx++, cSample += pixelSize) {
                             if (cSample[1] < cPixel[4]) {
                                 cPixel[4] = cSample[1];
                             }
                         }
-                        cPixel += CRenderer::numSamples;
+                        cPixel += hiderFrameValue().numSamples;
                     }
-                    // cSample += CRenderer::xSampleOffset*pixelSize;
+                    // cSample += the x sample offset*pixelSize;
                     cSample = cSampleLine + totalWidth * pixelSize;
                     cSampleLine = cSample;
                 }
@@ -812,27 +815,27 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
         case DEPTH_MAX:
 
             for (int y = 0; y < yres; y++) {
-                float *cPixelLine = &fb2[y * xres * CRenderer::numSamples];
+                float *cPixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                 float *cPixel = cPixelLine;
-                float *cSampleLine = &fbs[((y * CRenderer::pixelYsamples + CRenderer::ySampleOffset) * totalWidth + CRenderer::xSampleOffset) * pixelSize];
+                float *cSampleLine = &fbs[((y * fp.sampling.ny + hiderFrameValue().ySampleOffset) * totalWidth + hiderFrameValue().xSampleOffset) * pixelSize];
                 float *cSample = cSampleLine;
 
-                for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples, cSample += CRenderer::pixelXsamples * pixelSize) {
+                for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples, cSample += fp.sampling.nx * pixelSize) {
                     cPixel[4] = cSample[1]; // initialize with first sample
                 }
 
                 cSample = cSampleLine;
-                for (sy = 0; sy < CRenderer::pixelYsamples; sy++) {
+                for (sy = 0; sy < fp.sampling.ny; sy++) {
                     cPixel = cPixelLine;
                     for (i = 0; i < xres; i++) {
-                        for (sx = 0; sx < CRenderer::pixelXsamples; sx++, cSample += pixelSize) {
+                        for (sx = 0; sx < fp.sampling.nx; sx++, cSample += pixelSize) {
                             if (cSample[1] > cPixel[4]) {
                                 cPixel[4] = cSample[1];
                             }
                         }
-                        cPixel += CRenderer::numSamples;
+                        cPixel += hiderFrameValue().numSamples;
                     }
-                    // cSample += CRenderer::xSampleOffset*pixelSize;
+                    // cSample += the x sample offset*pixelSize;
                     cSample = cSampleLine + totalWidth * pixelSize;
                     cSampleLine = cSample;
                 }
@@ -842,25 +845,25 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
         case DEPTH_AVG:
 
             for (int y = 0; y < yres; y++) {
-                float *cPixelLine = &fb2[y * xres * CRenderer::numSamples];
+                float *cPixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                 float *cPixel = cPixelLine;
-                float *cSampleLine = &fbs[((y * CRenderer::pixelYsamples + CRenderer::ySampleOffset) * totalWidth + CRenderer::xSampleOffset) * pixelSize];
+                float *cSampleLine = &fbs[((y * fp.sampling.ny + hiderFrameValue().ySampleOffset) * totalWidth + hiderFrameValue().xSampleOffset) * pixelSize];
                 float *cSample = cSampleLine;
 
-                for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples, cSample += CRenderer::pixelXsamples * pixelSize) {
+                for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples, cSample += fp.sampling.nx * pixelSize) {
                     cPixel[4] = 0; // initialize with zero
                 }
 
                 cSample = cSampleLine;
-                for (sy = 0; sy < CRenderer::pixelYsamples; sy++) {
+                for (sy = 0; sy < fp.sampling.ny; sy++) {
                     cPixel = cPixelLine;
                     for (i = 0; i < xres; i++) {
-                        for (sx = 0; sx < CRenderer::pixelXsamples; sx++, cSample += pixelSize) {
+                        for (sx = 0; sx < fp.sampling.nx; sx++, cSample += pixelSize) {
                             cPixel[4] += cSample[1];
                         }
-                        cPixel += CRenderer::numSamples;
+                        cPixel += hiderFrameValue().numSamples;
                     }
-                    // cSample += CRenderer::xSampleOffset*pixelSize;
+                    // cSample += the x sample offset*pixelSize;
                     cSample = cSampleLine + totalWidth * pixelSize;
                     cSampleLine = cSample;
                 }
@@ -873,10 +876,10 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                 // whether a bucket has objects queued depends on thread timing. Any
                 // finite subsample keeps the average well below C_INFINITY, so the
                 // clamp touches only all-background pixels.
-                const float normalizer = 1.0f / ((float)CRenderer::pixelXsamples * (float)CRenderer::pixelYsamples);
+                const float normalizer = 1.0f / ((float)fp.sampling.nx * (float)fp.sampling.ny);
                 for (int y = 0; y < yres; y++) {
-                    float *cPixel = &fb2[y * xres * CRenderer::numSamples];
-                    for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples) {
+                    float *cPixel = &fb2[y * xres * hiderFrameValue().numSamples];
+                    for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples) {
                         cPixel[4] = std::min(cPixel[4] * normalizer, C_INFINITY);
                     }
                 }
@@ -890,25 +893,25 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
             // this is just the cross-subsample average of that value.
 
             for (int y = 0; y < yres; y++) {
-                float *cPixelLine = &fb2[y * xres * CRenderer::numSamples];
+                float *cPixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
                 float *cPixel = cPixelLine;
-                float *cSampleLine = &fbs[((y * CRenderer::pixelYsamples + CRenderer::ySampleOffset) * totalWidth + CRenderer::xSampleOffset) * pixelSize];
+                float *cSampleLine = &fbs[((y * fp.sampling.ny + hiderFrameValue().ySampleOffset) * totalWidth + hiderFrameValue().xSampleOffset) * pixelSize];
                 float *cSample = cSampleLine;
 
-                for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples, cSample += CRenderer::pixelXsamples * pixelSize) {
+                for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples, cSample += fp.sampling.nx * pixelSize) {
                     cPixel[4] = 0; // initialize with zero
                 }
 
                 cSample = cSampleLine;
-                for (sy = 0; sy < CRenderer::pixelYsamples; sy++) {
+                for (sy = 0; sy < fp.sampling.ny; sy++) {
                     cPixel = cPixelLine;
                     for (i = 0; i < xres; i++) {
-                        for (sx = 0; sx < CRenderer::pixelXsamples; sx++, cSample += pixelSize) {
+                        for (sx = 0; sx < fp.sampling.nx; sx++, cSample += pixelSize) {
                             cPixel[4] += cSample[1];
                         }
-                        cPixel += CRenderer::numSamples;
+                        cPixel += hiderFrameValue().numSamples;
                     }
-                    // cSample += CRenderer::xSampleOffset*pixelSize;
+                    // cSample += the x sample offset*pixelSize;
                     cSample = cSampleLine + totalWidth * pixelSize;
                     cSampleLine = cSample;
                 }
@@ -916,10 +919,10 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 
             {
                 // Clamped at C_INFINITY as in DEPTH_AVG above.
-                const float normalizer = 1.0f / ((float)CRenderer::pixelXsamples * (float)CRenderer::pixelYsamples);
+                const float normalizer = 1.0f / ((float)fp.sampling.nx * (float)fp.sampling.ny);
                 for (int y = 0; y < yres; y++) {
-                    float *cPixel = &fb2[y * xres * CRenderer::numSamples];
-                    for (i = 0; i < xres; i++, cPixel += CRenderer::numSamples) {
+                    float *cPixel = &fb2[y * xres * hiderFrameValue().numSamples];
+                    for (i = 0; i < xres; i++, cPixel += hiderFrameValue().numSamples) {
                         cPixel[4] = std::min(cPixel[4] * normalizer, C_INFINITY);
                     }
                 }
@@ -931,8 +934,8 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
         for (int y = 0; y < yres; y++) {
             for (sy = 0; sy < filterHeight; sy++) {
                 for (sx = 0; sx < filterWidth; sx++) {
-                    float *pixelLine = &fb2[y * xres * CRenderer::numSamples];
-                    const float *sampleLine = &fbs[((y * CRenderer::pixelYsamples + sy) * totalWidth + sx) * pixelSize];
+                    float *pixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
+                    const float *sampleLine = &fbs[((y * fp.sampling.ny + sy) * totalWidth + sx) * pixelSize];
                     const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
 
                     for (i = 0; i < xres; i++) {
@@ -942,10 +945,10 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                         CPixelFilterAccumulator::splat(&pixelLine[3], &sampleLine[0], 1, filterResponse);
 
                         // Filter the extra samples here
-                        CPixelFilterAccumulator::splat(&pixelLine[5], &sampleLine[6], CRenderer::numExtraSamples, filterResponse);
+                        CPixelFilterAccumulator::splat(&pixelLine[5], &sampleLine[6], hiderFrameValue().numExtraSamples, filterResponse);
 
                         // Advance
-                        pixelLine += CRenderer::numSamples;
+                        pixelLine += hiderFrameValue().numSamples;
                         sampleLine += sampleLineDisplacement;
                     }
                 }
@@ -958,14 +961,14 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
 
         for (int y = 0; y < yres; y++) {
             memset(filterNorm, 0, xres * sizeof(float));
-            float *pixelLine = &fb2[y * xres * CRenderer::numSamples];
+            float *pixelLine = &fb2[y * xres * hiderFrameValue().numSamples];
 
             for (sy = 0; sy < filterHeight; sy++) {
                 for (sx = 0; sx < filterWidth; sx++) {
-                    const float *sampleLine = &fbs[((y * CRenderer::pixelYsamples + sy) * totalWidth + sx) * pixelSize];
+                    const float *sampleLine = &fbs[((y * fp.sampling.ny + sy) * totalWidth + sx) * pixelSize];
                     // Position of this sample relative to the pixel center, in pixel units
-                    const float cy = (sy - halfFilterHeight + 0.5f) / (float)CRenderer::pixelYsamples;
-                    const float cx = (sx - halfFilterWidth + 0.5f) / (float)CRenderer::pixelXsamples;
+                    const float cy = (sy - halfFilterHeight + 0.5f) / (float)fp.sampling.ny;
+                    const float cx = (sx - halfFilterWidth + 0.5f) / (float)fp.sampling.nx;
                     const float filterResponse = CRenderer::pixelFilter(
                         cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
 
@@ -977,17 +980,17 @@ void CStochastic::rasterEnd(float *fb2, int noObjects) {
                         CPixelFilterAccumulator::splat(&pLine[2], &sLine[4], 1, filterResponse);
                         CPixelFilterAccumulator::splat(&pLine[3], &sLine[0], 1, filterResponse);
 
-                        CPixelFilterAccumulator::splat(&pLine[5], &sLine[6], CRenderer::numExtraSamples, filterResponse);
+                        CPixelFilterAccumulator::splat(&pLine[5], &sLine[6], hiderFrameValue().numExtraSamples, filterResponse);
 
                         filterNorm[i] += filterResponse;
-                        pLine += CRenderer::numSamples;
+                        pLine += hiderFrameValue().numSamples;
                         sLine += sampleLineDisplacement;
                     }
                 }
             }
 
             // Normalize each pixel by accumulated filter weight
-            CPixelFilterAccumulator::normalizeByWeight(pixelLine, filterNorm, xres, CRenderer::numSamples);
+            CPixelFilterAccumulator::normalizeByWeight(pixelLine, filterNorm, xres, hiderFrameValue().numSamples);
         }
     }
 
@@ -1296,13 +1299,14 @@ void CStochastic::filterSamples(int numSamples, CFragment **samples, float *weig
 // Return Value			:	-
 // Comments				:
 void CStochastic::deepShadowCompute() {
+    const openrender::FrameParams &fp = openrender::frameParams();
     int i;
     const int xres = width;
     const int yres = height;
-    const int filterWidth = CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    const int filterHeight = CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
-    const float invPixelXsamples = 1 / (float)CRenderer::pixelXsamples;
-    const float invPixelYsamples = 1 / (float)CRenderer::pixelYsamples;
+    const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
+    const float invPixelXsamples = 1 / (float)fp.sampling.nx;
+    const float invPixelYsamples = 1 / (float)fp.sampling.ny;
     int prevFilePos;
     int numSamples;
     int x, y;
@@ -1332,12 +1336,12 @@ void CStochastic::deepShadowCompute() {
         }
     }
 
-    assert(CRenderer::bucketWidth >= xres);
-    assert(CRenderer::bucketHeight >= yres);
+    assert(hiderFrameValue().bucketWidth >= xres);
+    assert(hiderFrameValue().bucketHeight >= yres);
 
     // Compute the visibility function for each pixel
-    for (y = 0; y < CRenderer::bucketHeight; y++) {
-        for (x = 0; x < CRenderer::bucketWidth; x++) {
+    for (y = 0; y < hiderFrameValue().bucketHeight; y++) {
+        for (x = 0; x < hiderFrameValue().bucketWidth; x++) {
 
             if ((x < xres) && (y < yres)) {
                 // Gather the samples for this pixel and the filter response
@@ -1346,8 +1350,8 @@ void CStochastic::deepShadowCompute() {
 
                 for (i = 0, sy = 0; sy < filterHeight; sy++) {
                     for (sx = 0; sx < filterWidth; sx++, i++) {
-                        const int xsample = x * CRenderer::pixelXsamples + sx;
-                        const int ysample = y * CRenderer::pixelYsamples + sy;
+                        const int xsample = x * fp.sampling.nx + sx;
+                        const int ysample = y * fp.sampling.ny + sy;
                         const CPixel *pixels = &fb[ysample][xsample];
                         const float cx = (sx + pixels->jx - filterWidth * 0.5f * invPixelXsamples);
                         const float cy = (sy + pixels->jy - filterHeight * 0.5f * invPixelYsamples);
@@ -1402,9 +1406,9 @@ void CStochastic::deepShadowCompute() {
     // Record the index in the file
     //	we now save sizes too in order to support arbitrary bucket orders
     //	indices are now bucket starts
-    const int tileIndex = context.currentYBucket * CRenderer::xBuckets + context.currentXBucket;
+    const int tileIndex = context.currentYBucket * hiderFrameValue().xBuckets + context.currentXBucket;
     CRenderer::deepShadowIndex[tileIndex] = prevFilePos;
-    CRenderer::deepShadowIndex[tileIndex + CRenderer::xBuckets * CRenderer::yBuckets] = ftell(CRenderer::deepShadowFile) - prevFilePos;
+    CRenderer::deepShadowIndex[tileIndex + hiderFrameValue().xBuckets * hiderFrameValue().yBuckets] = ftell(CRenderer::deepShadowFile) - prevFilePos;
 
     memEnd(context.threadMemory);
 

@@ -33,6 +33,7 @@
 #include "object.h"
 #include "photon.h"
 #include "hiderAbi.hpp"
+#include "hiderFrameValue.h"
 #include "hiderRegistry.h"
 #include "photonMapAccess.h"
 #include "libshader/shading/areaLightControls.h"
@@ -77,7 +78,7 @@ CPhotonHider::CPhotonHider(int thread, CAttributes *a) : CHider(thread) {
 
     CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;
     bias = a->bias;
-    phony = new CPhonySurface(a, CRenderer::world);
+    phony = new CPhonySurface(a, hiderFrameValue().world);
     phony->attach();
 
     numTracedPhotons = 0;
@@ -105,7 +106,7 @@ CPhotonHider::~CPhotonHider() {
         // write() takes care of this
         // A cancelled frame writes no data file (spec 067, M1): the map would hold some of the photons
         if (!discardFrameData())
-            cMap->writePhotons(CRenderer::world);
+            cMap->writePhotons(hiderFrameValue().world);
     }
 
     phony->detach();
@@ -136,14 +137,14 @@ void CPhotonHider::renderingLoop() {
 
             // Compute the world bounding sphere
             vector tmp;
-            addvv(worldCenter, CRenderer::worldBmin, CRenderer::worldBmax);
+            addvv(worldCenter, hiderFrameValue().worldBmin, hiderFrameValue().worldBmax);
             mulvf(worldCenter, 0.5f);
-            subvv(tmp, CRenderer::worldBmax, worldCenter);
+            subvv(tmp, hiderFrameValue().worldBmax, worldCenter);
             worldRadius = lengthv(tmp);
 
             // The actual photon tracing stage
-            const int numLights = CRenderer::allLights->numItems;
-            CShaderInstance **lights = CRenderer::allLights->array;
+            const int numLights = hiderFrameValue().allLights->numItems;
+            CShaderInstance **lights = hiderFrameValue().allLights->array;
             int i, j;
             for (i = 0; i < numLights; i++) {
                 CShaderInstance *cLight = lights[i];
@@ -164,15 +165,15 @@ void CPhotonHider::renderingLoop() {
                 emit = job.numPhotons;
 
                 if (emit > 0) {
-                    photonPower = 1 / (float)CRenderer::numEmitPhotons;
+                    photonPower = 1 / (float)hiderFrameValue().numEmitPhotons;
 
                     while (emit > 0) {
                         int numVertices;
-                        if (emit < CRenderer::maxGridSize) {
+                        if (emit < hiderFrameValue().maxGridSize) {
                             numVertices = emit;
                         }
                         else {
-                            numVertices = CRenderer::maxGridSize;
+                            numVertices = hiderFrameValue().maxGridSize;
                         }
 
                         context.currentShadingState->numVertices = numVertices;
@@ -388,7 +389,7 @@ void CPhotonHider::solarEnd() {
     float *Cl = varying[VARIABLE_CL];
     int i;
 
-    if (CRenderer::flags & OPTIONS_FLAGS_SAMPLESPECTRUM) {
+    if (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLESPECTRUM) {
         vector T;
         vector Ce, Cc;
         const float *ubasis = (const float *)RiBSplineBasis;
@@ -541,7 +542,7 @@ void CPhotonHider::illuminateEnd() {
     float *Cl = varying[VARIABLE_CL];
     int i;
 
-    if (CRenderer::flags & OPTIONS_FLAGS_SAMPLESPECTRUM) {
+    if (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLESPECTRUM) {
         vector Ce, Cc;
         float *ubasis = (float *)RiBSplineBasis;
         const int numPoints = sizeof(spectrumSpline) / (sizeof(float) * 3);
