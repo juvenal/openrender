@@ -1,0 +1,43 @@
+/* Spec 044, Phase 8 (R6): an array of 32 structs with a matrix member: the leaf is one array of 32 matrices (512 floats), wider than the 256 an index
+ * register of a narrow array reaches. Element i holds the matrix with i / 64 on its diagonal; element 31 must read back (the defect D-c, GitHub #423,
+ * was a leaf like this one reading its first element for every index).
+ *   mode 0  a uniform member
+ *   mode 1  a varying member (written with i / 64 + 0 * u, so that the store is a varying one)
+ *   both    Ci = (comp(a[31]->m, 1, 1), comp(a[0]->m, 0, 0) + comp(a[16]->m, 2, 2), comp(a[30]->m, 0, 0)) = (31 / 64, 0 + 16 / 64, 30 / 64)
+ *           = (0.484375, 0.25, 0.46875)
+ */
+struct U {
+    matrix m = 1;
+};
+
+struct V {
+    varying matrix m = 1;
+};
+
+surface wide_leaf(float mode = 0)
+{
+    color result = 0;
+    uniform float i;
+    if (mode == 0) {
+        U a[32];
+        for (i = 0; i < 32; i += 1)
+            a[i]->m = matrix(i / 64);
+        matrix m31 = a[31]->m;
+        matrix m0 = a[0]->m;
+        matrix m16 = a[16]->m;
+        matrix m30 = a[30]->m;
+        result = color(comp(m31, 1, 1), comp(m0, 0, 0) + comp(m16, 2, 2), comp(m30, 0, 0));
+    }
+    else {
+        V a[32];
+        for (i = 0; i < 32; i += 1)
+            a[i]->m = matrix(i / 64 + 0 * u);
+        matrix m31 = a[31]->m;
+        matrix m0 = a[0]->m;
+        matrix m16 = a[16]->m;
+        matrix m30 = a[30]->m;
+        result = color(comp(m31, 1, 1), comp(m0, 0, 0) + comp(m16, 2, 2), comp(m30, 0, 0));
+    }
+    Ci = result;
+    Oi = 1;
+}

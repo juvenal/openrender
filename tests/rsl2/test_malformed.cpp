@@ -7,7 +7,7 @@
  *   kRefusal        status UNSUPPORTED, category `language`, no object, exactly one record (diagnostics.md section 1: the five constructs of spec 045, a struct
  *                   member function, `struct B : A`, `this`, `::` and `private`; maintainer ruling, 2026-12-24)
  * and the process is still alive when the compile returns (FR-023: reaching the end of the program is that check). Later phases add rows to the table
- * (Phase 7: the five rows of functions, at the end); the array rows of Phase 4 stay in test_arrays_fixed.cpp.
+ * (Phase 7: the five rows of functions; Phase 8: the three rows of arrays of structs, at the end); the array rows of Phase 4 stay in test_arrays_fixed.cpp.
  *
  * Usage: test_rsl2_malformed <name>
  */
@@ -75,6 +75,18 @@ namespace {
         {"struct_formal_write", 7, "Can not assign to rdonly p->a", kError, nullptr},
         {"struct_builtin_arg", 8, "struct \"S\" cannot be used with \"sin\"", kError, nullptr},
         {"struct_builtin_message", 7, "struct \"S\" cannot be used with \"displacement\"", kError, nullptr},
+        // Phase 8 (arrays of structs): a list of the wrong length, an element of the list that is not a call of S, a varying value for a uniform member of an element
+        {"struct_array_list2", 6, "the initialiser of \"b\" needs 1 or 3 calls of \"S(...)\"", kError, nullptr},
+        {"struct_array_notctor", 7, "the initialiser of \"b\" needs 1 or 3 calls of \"S(...)\"", kError, nullptr},
+        {"struct_array_uniform_write", 7, "Can not assign to uniform variable a[i]->k", kError, nullptr},
+        // Phase 8, texts added by the maintainer (2026-12-26): a whole array of structs where an element or a struct is needed, and the zero length
+        {"struct_array_member_arrow", 6, "\"->\" needs a struct: \"a\" is an array of structs", kError, nullptr},
+        {"struct_array_whole_member", 6, "a whole array cannot be used with \"->\": \"a[0]->b\"", kError, nullptr},
+        {"struct_array_whole_arg", 7, "a whole array cannot be used with \"f\": \"a\"", kError, nullptr},
+        {"struct_array_compare_struct", 7, "cannot compare an array of struct \"S\" with struct \"S\"", kError, nullptr},
+        {"struct_array_assign_to_array", 7, "cannot assign struct \"S\" to \"a\" of type array of struct \"S\"", kError, nullptr},
+        {"struct_array_assign_to_struct", 7, "cannot assign an array of struct \"S\" to \"c\" of type struct \"S\"", kError, nullptr},
+        {"struct_array_zero_length", 6, "Array size for \"d\" is invalid (0)", kError, nullptr},
     };
 
     void run(const SMalformed &m) {

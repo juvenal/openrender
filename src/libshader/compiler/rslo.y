@@ -215,6 +215,8 @@
 %type<code>			rsloStructIdentifierList
 %type<code>			rsloStructInitializer
 %type<code>			rsloStructIdentifierTail
+%type<code>			rsloElementTail
+%type<code>			rsloElementSteps
 %type<code>			rsloStructCall
 %type<string>		rsloStructCallHeader
 %type<code>			rsloVariableIdentifierList
@@ -1102,6 +1104,19 @@ rsloStructIdentifierList:
 		{
 			$$	=	new CTwoExpressions($3,$4);
 		}
+		|
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		{
+			structDeclareArray($1,(int) $3);			// `S a[N]` (Phase 8)
+		}
+		rsloStructInitializer
+		rsloStructIdentifierTail
+		{
+			$$	=	new CTwoExpressions($6,$7);
+		}
 		;
 
 rsloStructInitializer:
@@ -1118,8 +1133,7 @@ rsloStructInitializer:
 		SL_EQUAL
 		rsloArrayList
 		{
-			structListInitializer($2);
-			$$	=	new CNullExpression;
+			$$	=	structListInitializer($2);
 		}
 		;
 
@@ -1708,11 +1722,13 @@ rsloAssignmentStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_EQUAL
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1720,9 +1736,16 @@ rsloAssignmentStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				// Spec 044 (Phase 8): `a[i] = s`, `a[i]->x = v`, `a[i]->m[j] = v`
+				$$	=	elementAssign(cVar,$1,$3,$5,$8);
+				rslo->undesire();
 			} else if (cVar->type & SLC_ARRAY) {
-				$$	=	new CArrayAssignmentExpression(cVar,$3,$7);
+				$$	=	new CArrayAssignmentExpression(cVar,$3,$8);
 				rslo->undesire();
 			} else {
 				CList<CExpression *>	*dummyParams = new CList<CExpression *>;
@@ -1730,7 +1753,7 @@ rsloAssignmentStatement:
 
 				dummyParams->push(new CTerminalExpression(cVar));
 				dummyParams->push($3);
-				dummyParams->push($7);
+				dummyParams->push($8);
 
 				// Check the builtin functions
 				for (cFun = rslo->builtinFunctions->first(); cFun != nullptr; cFun = rslo->builtinFunctions->next()) {
@@ -1864,21 +1887,29 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_INCREMENT_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
 		{
 			CVariable			*cVar		=	rslo->getVariable($1);
-			
+
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"+=",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1887,11 +1918,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DECREMENT_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1899,9 +1932,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"-=",opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1910,12 +1949,19 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_INCREMENT
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
-			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else {
+			if (cVar == nullptr) {
+				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,new CConstantTerminalExpression(SLC_FLOAT,strdup("1")),"++",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+			} else {
 				$$	=	new CArrayUpdateExpression(cVar,$3,new CConstantTerminalExpression(SLC_FLOAT,strdup("1")),opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 			}
 		}
@@ -1924,12 +1970,19 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DECREMENT
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
-			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else {
+			if (cVar == nullptr) {
+				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,new CConstantTerminalExpression(SLC_FLOAT,strdup("-1")),"--",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+			} else {
 				$$	=	new CArrayUpdateExpression(cVar,$3,new CConstantTerminalExpression(SLC_FLOAT,strdup("-1")),opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 			}
 		}
@@ -1938,11 +1991,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_MULTIPLY_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1950,9 +2005,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"*=",opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1961,11 +2022,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DIVIDE_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1973,9 +2036,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"/=",opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -2546,6 +2615,42 @@ rsloAritmeticExpression:
 		}
 		;
 
+		////////////////////////////////////////////////
+		// What follows `a[i]` of an array of structs (Phase 8): `->member` and `[index]` steps; empty for everything else
+rsloElementTail:
+		{
+			$$	=	nullptr;
+		}
+	|
+		rsloElementSteps
+		{
+			$$	=	$1;
+		}
+		;
+
+rsloElementSteps:
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	elementStepsMember(nullptr,$2);
+		}
+	|
+		rsloElementSteps
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	elementStepsMember($1,$3);
+		}
+	|
+		rsloElementSteps
+		SL_OPEN_SQR_PARANTHESIS
+		rsloAritmeticExpression
+		SL_CLOSE_SQR_PARANTHESIS
+		{
+			$$	=	elementStepsIndex($1,$3);
+		}
+		;
+
 rsloArrayList:
 		SL_OPEN_CRL_PARANTHESIS
 		rsloArrayItems
@@ -2667,12 +2772,18 @@ rsloAritmeticTerminalValue:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		{
 			CVariable *cVar	=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
 				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				// Spec 044 (Phase 8): `a[i]`, `a[i]->x`, `a[i]->m[j]`
+				$$	=	elementRead(cVar,$1,$3,$5);
 			} else if (cVar->type & SLC_ARRAY) { 
 				$$	=	new CArrayExpression(cVar,$3);
 			} else {

@@ -266,7 +266,7 @@ namespace rslcapi {
         // The layer-1 constructs this build compiles. A phase that builds a construct makes this answer true for its phrase (Phase 6: a struct definition,
         // its variables, members and comparisons; Phase 7: struct formals and returns; the interim constructs a later phase builds stay refused: arrays of structs)
         bool layer1Compiled(const SRsl2Construct &c) {
-            return c.phrase == "a struct definition";
+            return c.phrase == "a struct definition" || c.phrase == "an array of structs";
         }
 
     } // namespace

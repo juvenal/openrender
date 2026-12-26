@@ -1,0 +1,43 @@
+/* Spec 044, Phase 8: the declaration of an array of structs. S { float x = 1; varying float y = 2; float b[2] = {3, 4}; } (compiled with -std=rsl2).
+ *   mode 0  S a[3]; every element starts at the defaults                                    Ci = (a[2]->x, a[1]->y, a[0]->b[1]) / 4 = (0.25, 0.5, 1)
+ *   mode 1  S a[3] = { S("x", 4), S("x", 8, "y", 6), S("y", 7) }: three calls, one per element
+ *           Ci = (a[0]->x / 8, a[1]->y / 8, (a[2]->y + a[2]->x) / 8) = (0.5, 0.75, (7 + 1) / 8 = 1)
+ *   mode 2  S a[3] = { S("x", 5) }: one call fills the three elements                       Ci = (a[0]->x / 8, a[2]->x / 8, a[1]->y / 8) = (0.625, 0.625, 0.25)
+ *   mode 3  S a[2] declared in a loop body starts at its defaults at every iteration: a[1]->x is read (1) and then written (10), three times
+ *           Ci = (acc / 4, 0.5, 0.25) = (0.75, 0.5, 0.25)     (21 / 4 if the array kept its value)
+ * Lists of another length, and an element that is not a call of S, are malformed/struct_array_list2 and struct_array_notctor.
+ */
+struct S {
+    float x = 1;
+    varying float y = 2;
+    float b[2] = {3, 4};
+};
+
+surface struct_array_init(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        S a[3];
+        result = color(a[2]->x / 4, a[1]->y / 4, a[0]->b[1] / 4);
+    }
+    else if (mode == 1) {
+        S a[3] = {S("x", 4), S("x", 8, "y", 6), S("y", 7)};
+        result = color(a[0]->x / 8, a[1]->y / 8, (a[2]->y + a[2]->x) / 8);
+    }
+    else if (mode == 2) {
+        S a[3] = {S("x", 5)};
+        result = color(a[0]->x / 8, a[2]->x / 8, a[1]->y / 8);
+    }
+    else {
+        uniform float n;
+        uniform float acc = 0;
+        for (n = 0; n < 3; n += 1) {
+            S a[2];
+            acc += a[1]->x;
+            a[1]->x = 10;
+        }
+        result = color(acc / 4, 0.5, 0.25);
+    }
+    Ci = result;
+    Oi = 1;
+}

@@ -753,3 +753,53 @@ Probes (scratch, not in the tree): `struct Big` of N varying float leaves; `floa
 * Mutation 7 on macOS: (a) copy-back of an element actual left out (`CElementActual::end` a no-op): 67 of 73 of `Rsl2_struct_output_element`, `Rsl2_passes_element` and `LibShader_Rsl2Passes` red, `LibShader_Rsl2Passes` among them; (b) a struct formal's leaves given the variable's varying storage instead of the member's: 18 of 42 `Rsl2_struct_formal` red. Both restored byte for byte (`cmp`), no `MUTATION` text left, rebuilt; the four affected groups 115 of 115 green.
 * The Linux validation host (GCC 13 `-Werror`) ran the same labels before the macOS gate: `-L '^rsl2$'` 766 of 766 and the four other labels 1767 of 1767.
 
+
+## Phase 8: arrays of structs, both formats (T110 to T118), macOS, 2026-12-26
+
+Followed the `## Spec-kit agent rules` of the worktree's `CLAUDE.md` (identical to the main checkout's). Every build and test ran through `cpujob` (labels `p8-*`, `-j4`).
+
+### T111 and T112: the tests and their red evidence
+
+* New: six probes (`struct_arrays` 5 modes, `wide_leaf` 2, `struct_array_init` 4, `struct_array_compare` 6, `struct_array_copy` 6, `struct_array_actual` 7), three malformed sources (`struct_array_list2`, `struct_array_notctor`, `struct_array_uniform_write`), the opcode test `Rsl2_struct_array_compare_Opcodes`, and 6 parity pairs. 202 registered tests: 180 probe (30 modes x 3 hiders x 2 formats), 18 parity, 1 opcode, 3 malformed. Scenes come from `tools/gen_scenes.py` (`--check` returns 0).
+* Red on the Phase 7 tree (`-DOPENRENDER_044_RED_TESTS=ON`): the six shaders do not compile in either format (`not supported by this library version yet: an array of structs`), and `0% tests passed, 202 tests failed out of 202` (the malformed rows give status 2 UNSUPPORTED where an ERROR text is expected).
+
+### T113 and T114: implementation
+
+* `api/detect.cpp`: the layer-1 compiler accepts `an array of structs`; a resizable array of structs and a computed length stay refused (Phases 9 and 11).
+* Declaration: `S a[N]` is one aggregate whose leaves are arrays (leaf of a member of `count` items: item `i * count + m` of element `i`); each leaf's `symbolName` is `a[]->path`, so `a->x` finds no variable and reports `"->" needs a struct: "a" is an array of structs`. Defaults repeat the member default for every element. `= { S(...) }` fills all elements, `= { N calls }` fills element by element; any other count, or an item that is not a call of the array's own type, is `the initialiser of "b" needs 1 or 3 calls of "S(...)"` (an error that was already reported inside a call stays alone).
+* Element access (`rsloElementTail`, `rsloElementSteps` in `rslo.y`; `elementRead`, `elementAssign`, `elementUpdate` in `structs.cpp`): `a[i]->x`, `a[i]->m[j]`, `a[i]->t->x`, `s->inner[k]->m` read, write, update (`+=`, `-=`, `*=`, `/=`, `++`, `--`); the combined index of nested arrays is `chkindex(outer, inner, n)` (new `CChkIndexExpression`, the first time the compiler emits that opcode), every access is a `chkload`/`chkstore`, so an index outside its array is a read of 0 or a dropped write plus one `array index N is outside` record. A struct element (`a[i]`, `a[i]->t`) as a value is loaded into hidden leaves by `pre`; `a[i] = s` evaluates `s` once and stores the leaves at one hidden index.
+* `f(a[i])` and `f(a[i]->t)` as an `output` struct formal: the element is loaded, the formal works on the copy, `argumentPost` stores it back after the body (new `CStructValue::makePost`, `CFuncallExpression::argumentPost`); `f(a[i]->x)` as an `output float` goes through the existing `CElementActual` (index evaluated once). A whole array of structs as an argument: `a whole array cannot be used with "f": "a"`.
+* Whole arrays: `==` and `!=` are one `acmp` per leaf joined by `and` (`Rsl2_struct_array_compare_Opcodes`: 3 `acmpf`, 2 `and`, no struct opcode), `b = a` copies leaf by leaf; arrays of different length are not equal (constant 0) and cannot be assigned.
+* Bison: no new conflict (`%expect 1` holds), no warning.
+* Not new text from the contract (instances of existing rows, reported to the maintainer): `"->" needs a struct: "a" is an array of structs`, `a whole array cannot be used with "->": "a[0]->b"`, `a whole array cannot be used with "f": "a"`, `cannot compare an array of struct "S" with struct "S"`, `cannot assign struct "S" to "a" of type array of struct "S"`, `cannot assign an array of struct "S" to "c" of type struct "S"`, the `a[i]->k` spelling rule below.
+* Spelling rule of the element in a message: the root name, `[`, the index text, `]`, then `->path`; the index text is the constant as written, or the plain variable's name, else `...` (`Can not assign to uniform variable a[i]->k`).
+* A fractional element index is rounded down like every array index (maintainer, 2026-12-26): `op_chkindex`'s caller `libshader::arrayCheckedIndex` (`arrayOps.cpp`, the one implementation both formats call) floors the outer index as `selectElement` floors the inner one, so `a[1.5]->x` and `a[1.5]->b[j]` read element 1 (a negative or not-a-number outer index still gives no element). Probe `struct_arrays` mode 5 (a uniform `f = 1.5` and a varying `g = 1.5 + 0 * u`, a read of `a[f]->b[2]`, `a[g]->b[3]` and a write `a[f]->b[0] = 50` read back through `a[1]`) in both formats on the three hiders: red before the fix (6 of 6: got (0.078125, 0.039062, 0.082031), want (0.046875, 0.195312, 0.050781)), green after (6 of 6). `contracts/runtime-ops.md` states the rule.
+* Fixes in 044's own new test files: `struct_array_actual.sl2` renamed `bump` (an RSL keyword) to `lift`; `wide_leaf.sl2` read `comp(m, 3, 3)`, which is 1 for every element (the `matrix(s)` constructor leaves [3][3] at 1), so its third component uses `comp(m30, 0, 0)` (value unchanged, 30/64).
+
+### T115 and T116: results
+
+* T115: `-L '^rslcompile$'` 38 of 38 pass; no existing test, reference or count changed.
+* T116: the switch `RSL2_RED_P8` is deleted (`if(TRUE) # was ...`), `OPENRENDER_044_RED_TESTS` is reconfigured OFF. The 202 Phase 8 tests all pass (first run: 190 of 202, the 12 failures were the `comp(m, 3, 3)` expectation above); the slowest takes 0.76 s.
+
+### T117: mutations (macOS)
+
+* Mutation 4, the index itself in place of `chkindex` (`structs.cpp`, the step into a member array): 72 of 144 of the Phase 8 probe tests (`Rsl2_struct_arrays` 30 of 30, `Rsl2_struct_array_copy` modes 0, 1, 4: 18, `Rsl2_struct_array_actual` modes 1, 4, 5, 6: 24, both formats, three hiders), `Rsl2_struct_arrays_1` naming `records containing "array index": 0, want 1` and the wrong pixel of `a[0]->b[5]`.
+* Mutation 8, the leaf read of element `i + 1` (`elementRead`): 132 of 144 red, `Rsl2_struct_arrays` 30 of 30 included.
+* Restored with `cmp` against the saved copy, rebuilt, green again; `grep MUTATION` finds nothing.
+
+### T118: macOS gate G1 to G5
+
+* G1: `cmake --build build --config Release -j4` green.
+* G2: `-L '^rsl2$'` 968 of 968 (766 before Phase 8 plus the 202), `-L '^libshader$'` 49 of 49, `-L '^shading_parity$'` 1631 of 1631, the 9 byte tests (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_{rslo,slo}`, `Oshader_Transcript`, `ShaderFormat_Precedence`) 9 of 9, `-L '^rslcompile$'` 38 of 38.
+* G3: `-L architecture` 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
+* G4: `git diff --name-only HEAD` lists only the compiler files named (`api/detect.cpp`, `expression.{cpp,h}`, `rslo.y`, `structs.{cpp,h}`), `tests/rsl2/**`, `tools/gen_scenes.py`, `tasks.md` and this file; nothing under `src/ri/hiders/` or `src/shadeop/`.
+* No Linux run in this phase (the rules validate Linux at the end of converge).
+
+### Phase 8 follow-up: the maintainer's decisions of 2026-12-26 (macOS)
+
+* Seven texts added to `contracts/diagnostics.md` (marked "added in Phase 8") and the element spelling rule, each pinned by a new malformed test (`Rsl2_Malformed_struct_array_{member_arrow,whole_member,whole_arg,compare_struct,assign_to_array,assign_to_struct,zero_length}`, sources in `tests/rsl2/malformed/`, rows in `test_malformed.cpp`): `"->" needs a struct: "a" is an array of structs`; `a whole array cannot be used with "->": "a[0]->b"`; `a whole array cannot be used with "f": "a"`; `cannot compare an array of struct "S" with struct "S"`; `cannot assign struct "S" to "a" of type array of struct "S"`; `cannot assign an array of struct "S" to "c" of type struct "S"`; `Array size for "d" is invalid (0)`. The two initialiser texts and the uniform-write text keep the Phase 8 rows (`struct_array_list2`, `struct_array_notctor`, `struct_array_uniform_write`).
+* Red evidence, the Phase 7 refusal put back (`api/detect.cpp` returning only "a struct definition" for `layer1Compiled`, so an array of structs is refused as UNSUPPORTED again): 10 of 10 `Rsl2_Malformed_struct_array_*` red (status 2 where 1 is wanted). One build with six checks in `structs.cpp` switched off (`false &&` in front of each: the shape test of `assignStruct` for `assign_to_array` and `assign_to_struct`, the `is an array of structs` test in `walkElement` for `member_arrow`, the whole-array test at the end of `walkElement` for `whole_member`, `prepareStructArgument` for `whole_arg`, `makeStructComparison` for `compare_struct`): exactly those six tests red (6 of 10), the other four green; weakening `structDeclareArray`'s `length < 1` test leaves `zero_length` green because `rslo.cpp:91` raises the same text for the declaration, so that row is pinned by the Phase 7 run only (red 1 of 1 there). All restored by `cmp`, no `MUTATION` text left.
+* Floor fix: see the bullet in the Phase 8 section. `Rsl2_struct_arrays_5-*` 6 of 6 red before, green after; `-L '^rsl2$'` is 981 of 981 (968 plus 6 probe tests plus 7 malformed tests).
+* Mutations 4 and 8 re-run on the tree with the floor: mutation 4 (the index itself in place of `chkindex`) 78 of 981 red: `Rsl2_struct_arrays` 36 of 36, `Rsl2_struct_array_copy` modes 0, 1, 4 (18), `Rsl2_struct_array_actual` modes 1, 4, 5, 6 (24); mutation 8 (the read of the next item after the one asked for) 144 of 981 red. Both restored by `cmp`, rebuilt, green.
+* Gate on the final tree: build green; `-L '^rsl2$'` 981 of 981; the 9 byte tests 9 of 9; `-L '^rslcompile$'` 38 of 38; `-L architecture` 51 of 51 (no allowlist, `domain-map.txt` or `metrics-baseline.txt` line). `arrayOps.cpp` is the one file outside the Phase 8 list that changed (one `floorf`, approved by the maintainer's decision 2); it is clang-format clean.
+

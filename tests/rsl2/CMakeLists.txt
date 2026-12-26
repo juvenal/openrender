@@ -121,6 +121,12 @@ foreach(_p struct_output_element array_formal_fixed rsl1_formals_rsl2 passes_mem
 endforeach()
 rsl2_shader(rsl1_formals_auto SLO_DIR)
 
+# Phase 8 (T111 to T118): arrays of structs, both formats. Green since T116, which deleted the switch RSL2_RED_P8 (the variable is now never set, so the shaders
+# and the tests of the block at the end are always registered).
+foreach(_p struct_arrays wide_leaf struct_array_init struct_array_compare struct_array_copy struct_array_actual)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
     add_dependencies(rsl2_shaders openrender_shaders)
@@ -597,5 +603,68 @@ if(TRUE) # was if(NOT RSL2_RED_P7 OR OPENRENDER_044_RED_TESTS)
     foreach(_f struct_storage_return struct_storage_formal struct_formal_write struct_builtin_arg struct_builtin_message)
         add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
         set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_functions" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endforeach()
+endif()
+
+# Phase 8 (tasks.md T110 to T118): arrays of structs, both formats. Green since T116 (the switch RSL2_RED_P8 is deleted).
+#   Rsl2_struct_arrays_<m> (6), Rsl2_wide_leaf_<m> (2), Rsl2_struct_array_init_<m> (4), Rsl2_struct_array_compare_<m> (6), Rsl2_struct_array_copy_<m> (6),
+#   Rsl2_struct_array_actual_<m> (7): one test per hider and format (label rsl2_structs), the pixels of rsl2_probe_check.cpp; the "array index" records of
+#   struct_arrays modes 1 to 3 are counted (one per shader and kind, at -t:4 on reyes too)
+#   Parity_rsl2-<probe>-<hider>: .rslo against .slo (add_parity_test), label rsl2;rsl2_structs
+#   Rsl2_struct_array_compare_Opcodes (test_structs.cpp): one acmp per leaf joined by `and`
+#   Rsl2_Malformed_struct_array_{list2,notctor,uniform_write,member_arrow,whole_member,whole_arg,compare_struct,assign_to_array,assign_to_struct,zero_length} (test_malformed.cpp)
+if(TRUE) # was if(NOT RSL2_RED_P8 OR OPENRENDER_044_RED_TESTS)
+    # <shader>:<modes>:<test name prefix>
+    set(_p8_probes struct_arrays:6:Rsl2_struct_arrays wide_leaf:2:Rsl2_wide_leaf struct_array_init:4:Rsl2_struct_array_init
+        struct_array_compare:6:Rsl2_struct_array_compare struct_array_copy:6:Rsl2_struct_array_copy struct_array_actual:7:Rsl2_struct_array_actual)
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_spec ${_p8_probes})
+                string(REPLACE ":" ";" _sp "${_spec}")
+                list(GET _sp 0 _shader)
+                list(GET _sp 1 _modes)
+                list(GET _sp 2 _prefix)
+                math(EXPR _last "${_modes} - 1")
+                foreach(_m RANGE ${_last})
+                    set(_records "")
+                    if("${_shader}" STREQUAL "struct_arrays" AND ${_m} GREATER 0 AND ${_m} LESS 4)
+                        set(_records RECORDS "array index" 1)
+                    endif()
+                    rsl2_probe(${_prefix}_${_m}-${_hider}-${_fmt} ${_shader}_${_m} ${_shader}_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_structs ${_records})
+                endforeach()
+            endforeach()
+        endforeach()
+    endforeach()
+
+    # the parity pairs (8-bit copies; the exact values are the probes above)
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        get_directory_property(_rsl2_parity_threshold8 DIRECTORY ${CMAKE_SOURCE_DIR}/tests/visual DEFINITION VISUAL_THRESHOLD)
+        if("${_rsl2_parity_threshold8}" STREQUAL "")
+            message(FATAL_ERROR "tests/rsl2/CMakeLists.txt: tests/visual defines no VISUAL_THRESHOLD")
+        endif()
+        set(_rsl2_parity_env8 "${RSL2_ENV}")
+        list(FILTER _rsl2_parity_env8 EXCLUDE REGEX "^SHADERS=")
+        list(APPEND _rsl2_parity_env8 "SHADERS=${RSL2_SLO_DIR}:${RSL2_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH}")
+        foreach(_p struct_arrays_4 wide_leaf_1 struct_array_compare_2 struct_array_copy_3 struct_array_actual_5 struct_array_actual_6)
+            foreach(_hider ${_rsl2_hiders})
+                add_parity_test(rsl2-${_p}-${_hider}
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold8}
+                    "${_rsl2_parity_env8}")
+                set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_structs")
+            endforeach()
+        endforeach()
+    endif()
+
+    rsl2_structs_test(Rsl2_struct_array_compare_Opcodes array_compare_ops)
+
+    foreach(_f struct_array_list2 struct_array_notctor struct_array_uniform_write struct_array_member_arrow struct_array_whole_member struct_array_whole_arg struct_array_compare_struct struct_array_assign_to_array struct_array_assign_to_struct struct_array_zero_length)
+        add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+        set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     endforeach()
 endif()

@@ -25,6 +25,7 @@
 #ifndef RSLCOMPILE_STRUCTS_H
 #define RSLCOMPILE_STRUCTS_H
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -141,6 +142,10 @@ class CStructValue : public CExpression {
         std::vector<CVariable *> leaves; // a variable: its leaves
         std::vector<SPair> pairs;        // a constructor
         CExpression *pre = nullptr;      // the call that makes the leaves of a struct a function returned (Phase 7): run first by the statement that uses the value; owned
+        // Phase 8: an element of an array of structs (`a[i]`) is loaded into hidden leaves by `pre`; `makePost` makes the code that stores them back, run after a
+        // call that took the element as an `output` formal (null for any other value)
+        std::function<CExpression *()> makePost;
+        bool array = false; // a whole array of structs (a variable of `S a[N]`), whose leaves are the arrays of the elements' members
 };
 
 // The scanner: true when `name` is the name of a struct type that is visible and not hidden by a variable or a function of that name
@@ -157,7 +162,8 @@ void structAddStructMember(const char *name, const char *typeName, int arrayLeng
 void structDeclareVariable(const char *name);               // the identifier: declares the aggregate and its leaves
 CExpression *structDefaultsOfDeclared();                    // no initializer: every leaf takes its default
 CExpression *structInitializeDeclared(CExpression *value);  // `= value`
-void structListInitializer(CList<CExpression *> *list);     // `= {...}`: the error
+CExpression *structListInitializer(CList<CExpression *> *list); // `= {...}`: the error for a struct, the calls that fill an array of structs (Phase 8)
+void structDeclareArray(const char *name, int length);      // `S a[N]` (Phase 8): the aggregate of N elements and its leaves
 
 // Phase 7: functions. `S` at the head of a function's return type or formal, shared by the declaration of a variable (the three container classes and the type)
 void structHeadBegin(int classes, const char *typeName);
@@ -166,7 +172,7 @@ void structFormalDeclare(const char *name);    // a formal `S p`: one formal per
 CExpression *makeStructReturn(CFunction *function, CExpression *value); // `return value;` in a function that returns a struct
 // The call of a function: the struct arguments become variables of the caller (a constructor or a call result is evaluated into a hidden one, `pre` has the code),
 // and a call of a function that returns a struct gets hidden variables to land in (`returnLeaves`, `returnInit` is their defaults)
-CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre);
+CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre, CExpression *&post, const char *function, bool output); // `post`: the store back of an element of an array of structs given to an `output` formal
 void makeStructReturnTarget(const CStructType &type, std::vector<CVariable *> &leaves, CExpression *&defaults);
 void bindStructFormal(CParameter *formal, CExpression *argument);       // code generation: the formal's leaves are the actual's
 CExpression *makeStructCallValue(CExpression *call, const CStructType &type, const std::vector<CVariable *> &leaves, const char *name); // the value of the call
@@ -182,6 +188,29 @@ CExpression *makeStructAssignment(CVariable *target, CExpression *value);       
 CExpression *makeStructComparison(CExpression *a, CExpression *b, bool notEqual); // null when neither side is a struct value
 bool refuseStructOperand(CExpression *a, CExpression *b, const char *op);       // an error and true when an operand is a struct value
 bool isStructValue(const CExpression *e);
+
+// Phase 8: an element of an array of structs, and what follows it: `a[i]`, `a[i]->m`, `a[i]->m[j]`, `a[i]->t->m`, `s->inner[k]->m`. The steps after the first index are
+// a chain of `->` members and `[index]`s that the grammar collects (a CElementSteps, null when there are none)
+class CElementSteps : public CExpression {
+    public:
+        struct SItem {
+                bool isIndex = false;
+                std::string member; // `m` or a glued path `t->m`
+                CExpression *index = nullptr; // owned
+        };
+        CElementSteps() : CExpression(SLC_NONE) {}
+        ~CElementSteps() override;
+        void getCode(FILE *, CVariable *) override {}
+        std::vector<SItem> items;
+};
+CExpression *elementStepsMember(CExpression *steps, const char *member);
+CExpression *elementStepsIndex(CExpression *steps, CExpression *index);
+// The type the element is read or written as (the variable's type, a member's leaf), SLC_NONE for a struct element or an error. Reports nothing and takes nothing
+int elementDesired(CVariable *root, const char *rootName, CExpression *steps);
+// Take the index and the steps. `root` is the variable named before the first `[`
+CExpression *elementRead(CVariable *root, const char *rootName, CExpression *first, CExpression *steps);
+CExpression *elementAssign(CVariable *root, const char *rootName, CExpression *first, CExpression *steps, CExpression *value);
+CExpression *elementUpdate(CVariable *root, const char *rootName, CExpression *first, CExpression *steps, CExpression *value, const char *op, const char *opFloat, const char *opVector, const char *opMatrix);
 
 // `a->b->c` where no leaf has that spelling: a struct inside a struct (a view of the inner leaves), or a use that is an error (a poisoned stand-in, so one error)
 CVariable *resolveStructPath(CScriptContext &ctx, const char *path);

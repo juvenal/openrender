@@ -261,14 +261,14 @@ Who decides (maintainer, 2026-12-21): **TEST-APPROVAL** of new tests goes to the
 **Purpose**: arrays of structs and struct members that are fixed arrays, in any nesting, defaults, constructor lists, element copies and `==` (plan.md phase 8; R4 table rows "Array of structs" and "Member array"; FR-004, FR-032 S5, FR-034). **Area reworked**: assignment targets (element and member forms), the call actual that is an element. **Phase labels**: `^rsl2$`, `^libshader$`, `^shading_parity$`, `^architecture$`.
 
 - [ ] T110 **TEST-APPROVAL (coordinator).** Report: `Rsl2_struct_arrays` (`a[i]->b[j]` with `S a[3]`, `b[4]`, value `10i + j`: sum over all 138; `a[0]->b[5]` reads 0 and reports, it does not read `a[1]->b[1]`), `Rsl2_wide_leaf` (32 structs with a matrix member: element 31 reads back; R6), `Rsl2_struct_array_init` (fixed: `S a[3]` from defaults, from three constructor calls, from one call that fills all three; a list of 2 is an error), `Rsl2_struct_array_compare` (fixed arrays: equal, one member of one element different, a varying member different for `u > 0.5` only, different lengths not equal), element copy `a[i] = s` and `s = a[i]` with `i` evaluated once, an element as a function actual, mutations 4 and 8. Wait for approval.
-- [ ] T111 [P] After approval write the probes and malformed sources for the rows above and their parity pairs.
-- [ ] T112 Red evidence on the Phase 7 tree, recorded.
-- [ ] T113 [US1] Assignment targets and typing (areas): one array per leaf of length N (and N times M for a member array, with the combined index from `chkindex`, which gives -1 when `j` is outside `[0, M)` so a wrong `j` cannot reach a neighbour, R4); `a[i]->x`, `a[i]->m[j]` read, write and `output`; `a[i] = s` and `s = a[i]` one load or store per leaf; the default fill (one move per element and leaf, or a fill from one constructor value; a list of 1 fills the array, any other length but N is an error `the initialiser of "<a>" needs 1 or <n> calls of "<S>(...)"`); fixed arrays of structs compare with `acmp` per leaf joined with `and`. Files: `src/libshader/compiler/{structs.cpp,arrays.cpp,expression.cpp,rslo.y}`. **Area byte check** (area: assignment targets and expression typing).
-- [ ] T114 [US1] An element as a function actual (`f(a[i])`, `f(a[i]->x)`): per-leaf copy in and out using the Phase 7 binding.
-- [ ] T115 Run `-L '^rslcompile$'`: no existing test changes; a failure is a defect to find.
-- [ ] T116 Move tests out of the red block; build; green on three hiders and both formats.
-- [ ] T117 Mutation 4: use the index itself in place of `chkindex`: `Rsl2_struct_arrays` red (the read of `a[0]->b[5]`). Mutation 8: read the leaf of element `i + 1`: `Rsl2_struct_arrays` red. Restore.
-- [ ] T118 Phase 8 gate G1 to G5. Allowed files: the compiler files named, `tests/rsl2/**`, records. **The agent stops.**
+- [X] T111 [P] After approval write the probes and malformed sources for the rows above and their parity pairs.
+- [X] T112 Red evidence on the Phase 7 tree, recorded.
+- [X] T113 [US1] Assignment targets and typing (areas): one array per leaf of length N (and N times M for a member array, with the combined index from `chkindex`, which gives -1 when `j` is outside `[0, M)` so a wrong `j` cannot reach a neighbour, R4); `a[i]->x`, `a[i]->m[j]` read, write and `output`; `a[i] = s` and `s = a[i]` one load or store per leaf; the default fill (one move per element and leaf, or a fill from one constructor value; a list of 1 fills the array, any other length but N is an error `the initialiser of "<a>" needs 1 or <n> calls of "<S>(...)"`); fixed arrays of structs compare with `acmp` per leaf joined with `and`. Files: `src/libshader/compiler/{structs.cpp,arrays.cpp,expression.cpp,rslo.y}`. **Area byte check** (area: assignment targets and expression typing).
+- [X] T114 [US1] An element as a function actual (`f(a[i])`, `f(a[i]->x)`): per-leaf copy in and out using the Phase 7 binding.
+- [X] T115 Run `-L '^rslcompile$'`: no existing test changes; a failure is a defect to find.
+- [X] T116 Move tests out of the red block; build; green on three hiders and both formats.
+- [X] T117 Mutation 4: use the index itself in place of `chkindex`: `Rsl2_struct_arrays` red (the read of `a[0]->b[5]`). Mutation 8: read the leaf of element `i + 1`: `Rsl2_struct_arrays` red. Restore.
+- [X] T118 Phase 8 gate G1 to G5. Allowed files: the compiler files named, `tests/rsl2/**`, records. **The agent stops.**
 
 ---
 

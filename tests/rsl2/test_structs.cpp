@@ -20,6 +20,8 @@
  *   compare_ops    Rsl2_struct_compare_Opcodes struct_compare.sl2: a struct `==` and `!=` are one comparison per leaf joined by `and` (feql, veql, meql, seql,
  *                                              acmpf for the member array) and no new opcode of a struct; the all-uniform struct of mode 4 compares
  *                                              with uniform destinations (no varying result: the object compiles)
+ *   array_compare_ops Rsl2_struct_array_compare_Opcodes   (Phase 8) `==` of two arrays of structs of three leaves is three acmpf joined by two `and`, and
+ *                                              no opcode of a struct
  */
 
 #include "api_compile.h"
@@ -138,11 +140,30 @@ namespace {
             EXPECT_MSG(opcodeOf(l).find("struct") == std::string::npos && opcodeOf(l).find("scmp") == std::string::npos, "an opcode of a struct: %s", l.c_str());
     }
 
+    void modeArrayCompareOps() {
+        const std::string text = "struct S { float x = 1; varying float v = 2; float b[2] = {3, 4}; };\n"
+                                 "surface ops()\n{\n"
+                                 "    S a[3];\n    S c[3];\n"
+                                 "    float r = (a == c);\n"
+                                 "    Ci = r;\n    Oi = 1;\n}\n";
+        SResult r = compileText("array_compare_ops.sl2", text, OR_RSLC_LANGUAGE_RSL2);
+        EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject, "-std=rsl2: %s", r.describe().c_str());
+        if (!r.haveObject)
+            return;
+        EXPECT_MSG(r.count(OR_RSLC_SEVERITY_WARNING) == 0, "a warning: %s", r.describe().c_str());
+        const SObject o = parse(r.object);
+        // one acmp per leaf (x, v and b: three arrays) joined by `and` (two), and no opcode that names a struct
+        EXPECT_MSG(countOpcodes(o.code, "acmpf") == 3, "%d acmpf, want 3", (int)countOpcodes(o.code, "acmpf"));
+        EXPECT_MSG(countOpcodes(o.code, "and") == 2, "%d and, want 2", (int)countOpcodes(o.code, "and"));
+        for (const std::string &l : o.code)
+            EXPECT_MSG(opcodeOf(l).find("struct") == std::string::npos && opcodeOf(l).find("scmp") == std::string::npos, "an opcode of a struct: %s", l.c_str());
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <include|scope|levels|rsl1tokens|compare_ops>\n", argv[0]);
+        fprintf(stderr, "usage: %s <include|scope|levels|rsl1tokens|compare_ops|array_compare_ops>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];
@@ -156,6 +177,8 @@ int main(int argc, char **argv) {
         modeRsl1Tokens();
     else if (mode == "compare_ops")
         modeCompareOps();
+    else if (mode == "array_compare_ops")
+        modeArrayCompareOps();
     else {
         fprintf(stderr, "unknown mode %s\n", mode.c_str());
         return 2;

@@ -832,6 +832,50 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	CChkIndexExpression
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:
+CChkIndexExpression::CChkIndexExpression(CExpression *o, CExpression *i, int length) : CExpression(SLC_FLOAT | (o->type & i->type & SLC_UNIFORM)) {
+    n = length;
+    outer = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), o);
+    inner = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	~CChkIndexExpression
+// Description			:	Dtor
+// Return Value			:	-
+// Comments				:
+CChkIndexExpression::~CChkIndexExpression() {
+    delete outer;
+    delete inner;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	getCode
+// Description			:	(see CExpression)
+// Return Value			:	-
+// Comments				:
+void CChkIndexExpression::getCode(FILE *out, CVariable *dest) {
+    if (dest == nullptr)
+        return;
+
+    assert(((dest->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) == 0);
+
+    lock(op1, outer);
+    lock(op2, inner);
+
+    out_printf(out, "%s\t%s %s %s %d\n", opcodeChkIndex, dest->codeName(), op1, op2, n);
+
+    release(op2);
+    release(op1);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CTerminalExpression
 // Method				:	CTerminalExpression
 // Description			:	Ctor
@@ -1218,10 +1262,12 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
                 const bool argumentUniform = (argument->type & SLC_UNIFORM) != 0; // read before the argument is replaced
                 if (parameter->type & SLC_STRUCT) {
                     // Spec 044: a struct argument is kept as it is, as variables of the caller (a constructor or the value of a call is evaluated into hidden ones)
-                    CExpression *pre = nullptr;
-                    newArguments->push(prepareStructArgument(argument, pre));
+                    CExpression *pre = nullptr, *post = nullptr;
+                    newArguments->push(prepareStructArgument(argument, pre, post, f->symbolName, !(parameter->type & SLC_RDONLY)));
                     if (pre != nullptr)
                         argumentPre = argumentPre == nullptr ? pre : new CTwoExpressions(argumentPre, pre);
+                    if (post != nullptr)
+                        argumentPost = argumentPost == nullptr ? post : new CTwoExpressions(argumentPost, post);
                 }
                 else {
                     CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
@@ -1276,6 +1322,7 @@ CFuncallExpression::~CFuncallExpression() {
         delete arguments;
     }
     delete argumentPre;
+    delete argumentPost;
     delete returnInit;
     delete arrayCopyCode;
 }
@@ -1440,6 +1487,10 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
         elements[k].end(out);
     for (CElementActual &element : elements)
         element.giveBack();
+
+    // Spec 044 (Phase 8): an element of an array of structs given to an `output` struct formal goes back into the array
+    if (argumentPost != nullptr)
+        argumentPost->getCode(out, nullptr);
 
     // Release the locked registers
     for (j = 0; j < i; j++) {

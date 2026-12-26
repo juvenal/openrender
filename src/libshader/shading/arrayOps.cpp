@@ -208,7 +208,7 @@ namespace libshader {
         for (int p = 0; p < n; ++p) {
             if (!ACTIVE(tags, p))
                 continue;
-            const float outer = *STEP(i, iStep, p);
+            const float outer = floorf(*STEP(i, iStep, p)); // the outer index is rounded down like every array index (a fractional element index selects element floor(i))
             const int k = selectElement(*STEP(j, jStep, p), inner);
             *STEP(dst, dstStep, p) = (k < 0 || !(outer >= 0.0f)) ? -1.0f : outer * (float)inner + (float)k;
         }

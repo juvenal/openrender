@@ -1,0 +1,9 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_zero_length): an array of structs of length 0. The error is on line 6. */
+struct S { varying float x = 0; };
+surface struct_array_zero_length()
+{
+    S a[2];
+    S d[0];
+    Ci = 0;
+    Oi = 1;
+}

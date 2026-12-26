@@ -101,6 +101,26 @@ PARITY_P7 = (
     ("passes_element_0", "passes_element", ' "float mode" [0]'),
 )
 
+# Phase 8 (arrays of structs, both formats): (stem, surface, parameter line)
+PROBES_P8 = (
+    tuple(("struct_arrays_%d" % m, "struct_arrays", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("wide_leaf_%d" % m, "wide_leaf", ' "float mode" [%d]' % m) for m in range(2))
+    + tuple(("struct_array_init_%d" % m, "struct_array_init", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("struct_array_compare_%d" % m, "struct_array_compare", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("struct_array_copy_%d" % m, "struct_array_copy", ' "float mode" [%d]' % m) for m in range(6))
+    + tuple(("struct_array_actual_%d" % m, "struct_array_actual", ' "float mode" [%d]' % m) for m in range(7))
+)
+# Phase 8: the parity pairs (8-bit copies): a varying element index with a masked write, the 32-struct leaf, a varying array comparison, a masked element
+# copy, a masked `output` struct call, an inner struct as the actual
+PARITY_P8 = (
+    ("struct_arrays_4", "struct_arrays", ' "float mode" [4]'),
+    ("wide_leaf_1", "wide_leaf", ' "float mode" [1]'),
+    ("struct_array_compare_2", "struct_array_compare", ' "float mode" [2]'),
+    ("struct_array_copy_3", "struct_array_copy", ' "float mode" [3]'),
+    ("struct_array_actual_5", "struct_array_actual", ' "float mode" [5]'),
+    ("struct_array_actual_6", "struct_array_actual", ' "float mode" [6]'),
+)
+
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
 # The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n} and v = 1 - (y + 0.5) / {n}.
@@ -167,6 +187,15 @@ def scenes():
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True, extra=extra)
+
+    for stem, surface, params in PROBES_P8:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
+    for stem, surface, params in PARITY_P8:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
 
 
 def main():

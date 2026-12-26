@@ -1,0 +1,10 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_assign_to_array): a struct assigned to an array of structs. The error is on line 7. */
+struct S { varying float x = 0; };
+surface struct_array_assign_to_array()
+{
+    S a[2];
+    S c;
+    a = c;
+    Ci = 0;
+    Oi = 1;
+}

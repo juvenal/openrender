@@ -57,6 +57,14 @@
  *   passes_member_<0..5>, passes_element_<0..5>   a member and an element as the first argument of fresnel, setcomp, setxcomp, setycomp, setzcomp, debug, printf and as the
  *                               output of fresnel, displacement and lightsource: the value written is the value read, one table for both
  *
+ * Phase 8 (arrays of structs, both formats; each shader carries its own derivation in its header comment):
+ *   struct_arrays_<0..5>        S a[3] with a member array of 4: the sum 138 over a[i]->b[j], a j or an i outside the array (0, one record, no neighbour), a varying index
+ *   wide_leaf_<0..1>            32 structs with a matrix member (512 floats in one leaf): element 31 reads back
+ *   struct_array_init_<0..3>    the defaults, three constructor calls, one call for all three, a declaration in a loop body
+ *   struct_array_compare_<0..5> `==` and `!=` of arrays of structs: equal, one member different, a varying member different, a member-array element, different lengths, uniform
+ *   struct_array_copy_<0..5>    a[i] = s, s = a[i] (the index evaluated once), a masked copy, element to element, a whole array
+ *   struct_array_actual_<0..6>  an element as an input and an `output` struct formal, a member and a member-array element as an `output float`, a masked call, an inner struct
+ *
  * Exit status: 0 every pixel within the tolerance, 1 a mismatch (the first ones are printed), 2 a usage or render failure.
  */
 
@@ -392,6 +400,133 @@ namespace {
                     out = x < 8 ? Rgb{0.125, 0.25, 0.5} : Rgb{0.125, 0.75, 0.5};
                     if (x == 8)
                         other = {0.125, 0.25, 0.5};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 14, "struct_arrays_") == 0 && probe.size() == 15) {
+            switch (probe[14]) {
+                case '0':
+                    out = {138.0 / 256, 23.0 / 256, 1 + 7.0 / 64};
+                    break;
+                case '1':
+                    out = {0, 11.0 / 256, 3.0 / 256};
+                    break;
+                case '2':
+                    out = {11.0 / 256, 3.0 / 256, 20.0 / 256};
+                    break;
+                case '3':
+                    out = {0, 0, 23.0 / 256};
+                    break;
+                case '4': // idx = 2 and a[1]->x = 5 where u > 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{0, 1.0 / 256, 0.125} : Rgb{1, 21.0 / 256, 0.625};
+                    if (x == 8)
+                        other = {0, 1.0 / 256, 0.125};
+                    break;
+                case '5': // a fractional element index is floored: element 1
+                    out = {12.0 / 256, 50.0 / 256, 13.0 / 256};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 10, "wide_leaf_") == 0 && probe.size() == 11)
+            out = {31.0 / 64, 0.25, 30.0 / 64};
+        else if (probe.compare(0, 18, "struct_array_init_") == 0 && probe.size() == 19) {
+            switch (probe[18]) {
+                case '0':
+                    out = {0.25, 0.5, 1};
+                    break;
+                case '1':
+                    out = {0.5, 0.75, 1};
+                    break;
+                case '2':
+                    out = {0.625, 0.625, 0.25};
+                    break;
+                case '3':
+                    out = {0.75, 0.5, 0.25};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 21, "struct_array_compare_") == 0 && probe.size() == 22) {
+            switch (probe[21]) {
+                case '0':
+                    out = {1, 0, 0.5};
+                    break;
+                case '1':
+                    out = {0, 1, 0.5};
+                    break;
+                case '2': // equal where u <= 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{1, 0, 0.5} : Rgb{0, 1, 0.5};
+                    if (x == 8)
+                        other = {1, 0, 0.5};
+                    break;
+                case '3':
+                    out = {0, 1, 0.625};
+                    break;
+                case '4':
+                    out = {0, 1, 0.25};
+                    break;
+                case '5':
+                    out = {1, 0, 0.25};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 18, "struct_array_copy_") == 0 && probe.size() == 19) {
+            switch (probe[18]) {
+                case '0':
+                    out = {0.75, 0.875, 11.0 / 16};
+                    break;
+                case '1':
+                    out = {0.5625, 0.3125, 0.125};
+                    break;
+                case '2':
+                    out = {0.25, 0.75, 0.125};
+                    break;
+                case '3': // a[1] = s where u > 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{0.125, 0.25, 0.5} : Rgb{0.75, 0.875, 0.5};
+                    if (x == 8)
+                        other = {0.125, 0.25, 0.5};
+                    break;
+                case '4':
+                    out = {0.5625, 0.375, 0.0625};
+                    break;
+                case '5':
+                    out = {0.5, 0.875, 0.125};
+                    break;
+                default:
+                    return false;
+            }
+        }
+        else if (probe.compare(0, 19, "struct_array_actual") == 0 && probe.size() == 21) {
+            switch (probe[20]) {
+                case '0':
+                    out = {0.625, 0.125, 0.5};
+                    break;
+                case '1':
+                    out = {0.25, 0.5, 0.125};
+                    break;
+                case '2':
+                    out = {0.25, 0.25, 0.125};
+                    break;
+                case '3':
+                    out = {0.75, 0.125, 0.125};
+                    break;
+                case '4':
+                    out = {0.75, 0.375, 0.5};
+                    break;
+                case '5': // lift(a[1]) where u > 0.5; pixel 8 is a blend of the vertices at u = 0.5 and 0.5625
+                    out = x < 8 ? Rgb{0.25, 0.25, 0.125} : Rgb{0.5, 0.5, 0.125};
+                    if (x == 8)
+                        other = {0.25, 0.25, 0.125};
+                    break;
+                case '6':
+                    out = {0.25, 0.5, 0.125};
                     break;
                 default:
                     return false;

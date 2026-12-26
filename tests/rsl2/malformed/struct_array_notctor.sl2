@@ -1,0 +1,10 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_notctor): an element of the list that is not a call of S. The error is on line 7. */
+struct S { float x = 1; };
+surface struct_array_notctor()
+{
+    S s;
+    S a[3];
+    S b[3] = {S("x", 1), s, S("x", 3)};
+    Ci = 0;
+    Oi = 1;
+}

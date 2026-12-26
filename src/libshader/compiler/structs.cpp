@@ -258,18 +258,42 @@ std::string leafCodeBase(const std::string &variableName, int leafNumber) {
     return variableName.substr(0, 40) + "_" + std::to_string(leafNumber);
 }
 
+namespace {
+
+    // For each leaf of `t`, in the order of `t.leaves`: does its path go through a member that is an array of structs? (Phase 8)
+    void leavesThroughArrays(const CStructType &t, std::vector<bool> &out) {
+        for (const SMemberDecl &m : t.members) {
+            if (m.structType == nullptr) {
+                out.push_back(false);
+                continue;
+            }
+            std::vector<bool> inner;
+            leavesThroughArrays(*m.structType, inner);
+            for (bool b : inner)
+                out.push_back(b || m.arrayLength > 0);
+        }
+    }
+
+} // namespace
+
 CStructVariable *declareStructVariable(CScriptContext &ctx, const std::string &name, const CStructType &type, EArrayShape shape, int length, bool externFlag) {
     auto aggregate = std::make_unique<CStructVariable>(name.c_str(), &type, shape, length);
     if (externFlag)
         aggregate->type |= SLC_EXTERN;
     const int copies = shape == EArrayShape::Fixed ? std::max(1, length) : 1;
+    std::vector<bool> throughArray;
+    leavesThroughArrays(type, throughArray);
     int number = 0;
     for (const SLeaf &leaf : type.leaves) {
         ++number;
         const std::string spelling = name + "->" + leaf.path;
+        // A leaf of an array of structs holds every element: `a->x` written in a source must not find it (it is an error, "needs a struct"), so its own symbol is
+        // not the spelling a path would give
+        const bool inArray = shape != EArrayShape::None || ((size_t)number <= throughArray.size() && throughArray[(size_t)number - 1]);
+        const std::string symbol = inArray ? name + "[]->" + leaf.path : spelling;
         const bool array = leaf.array || shape != EArrayShape::None;
         const int type_ = (leaf.type & ~SLC_VARYING) | (array ? SLC_ARRAY : 0) | (externFlag ? SLC_EXTERN : 0); // SLC_VARYING is a parse-time marker only
-        CVariable *v = ctx.newVariable(spelling.c_str(), type_, leaf.count * copies);
+        CVariable *v = ctx.newVariable(symbol.c_str(), type_, leaf.count * copies);
         if (v->codeBase != nullptr)
             free(v->codeBase);
         v->codeBase = strdup(leafCodeBase(name, number).c_str());
@@ -569,8 +593,10 @@ namespace {
         const int comps = componentsOfLeaf(v->type);
         if (v->type & SLC_ARRAY) {
             CList<CExpression *> *list = new CList<CExpression *>;
+            // the leaf of an array of structs holds every element: the member's own default repeats for each
+            const int per = std::max(1, leaf.count);
             for (int i = v->numItems - 1; i >= 0; --i)
-                list->push(constItem(v->type, leaf.numbers, (size_t)i * comps, leaf.strings, (size_t)i));
+                list->push(constItem(v->type, leaf.numbers, (size_t)(i % per) * comps, leaf.strings, (size_t)(i % per)));
             CExpression *e = new CArrayMove(v, list);
             delete list;
             return e;
@@ -692,6 +718,15 @@ namespace {
             delete value;
             return new CNullExpression;
         }
+        // Phase 8: a whole array of structs takes a whole array of the same type, and a struct takes a struct
+        if ((tv->shape != EArrayShape::None) != sv->array) {
+            if (tv->shape != EArrayShape::None)
+                rslo->error("cannot assign struct \"%s\" to \"%s\" of type array of struct \"%s\"\n", sv->structType->name.c_str(), target->symbolName, tv->structType->name.c_str());
+            else
+                rslo->error("cannot assign an array of struct \"%s\" to \"%s\" of type struct \"%s\"\n", sv->structType->name.c_str(), target->symbolName, tv->structType->name.c_str());
+            delete value;
+            return new CNullExpression;
+        }
         CExpression *code = lowerValueInto(*tv->structType, tv->leafVariables, sv, temps);
         delete value;
         return code != nullptr ? code : new CNullExpression;
@@ -760,6 +795,334 @@ CStructValue::~CStructValue() {
 }
 
 void CStructValue::getCode(FILE *, CVariable *) {
+}
+
+
+///////////////////////////////////////////////////////////////////////
+// Phase 8: arrays of structs (spec 044, language.md sections 3.6 and 4, runtime-ops.md `chkindex`)
+//
+// `S a[N]` is one aggregate whose leaves are arrays: leaf k holds, for element i, its items at `i * count + m` (`count` the leaf's own items per element, 1 for a
+// member that is not an array). An element is reached by an index that the compiler combines: `a[i]->b[j]` is item `chkindex(i, j, M)` of the leaf of `b`, a
+// `chkload` or `chkstore` of the leaf at that index, so an index outside its own array is a read of 0 or a dropped write and never an element of a neighbour.
+// A struct element (`a[i]`, `a[i]->t`) as a value is loaded, leaf by leaf, into hidden leaves that the statement then uses like the leaves of any struct
+// variable; the index is evaluated once, into a hidden variable.
+
+namespace {
+
+    CExpression *constIndex(int k) {
+        char text[16];
+        snprintf(text, sizeof(text), "%d", k);
+        return new CConstantTerminalExpression(SLC_FLOAT, strdup(text));
+    }
+
+    // The index as the source wrote it, for the name of an element in a message: a constant, a plain variable, or `...`
+    std::string indexText(CExpression *e) {
+        char text[256];
+        if (e != nullptr && e->value(text) != 0)
+            return text;
+        if (e != nullptr) {
+            const CVariable *v = e->getVariable();
+            if (v != nullptr && v->symbolName != nullptr && strncmp(v->symbolName, "__", 2) != 0)
+                return v->symbolName;
+        }
+        return "...";
+    }
+
+    // One element of an array of structs, or something inside one, found by walking `a[i]->m[j]->...`
+    struct SElement {
+            bool ok = false;
+            const CStructType *type = nullptr; // the struct type reached; null at a member of a basic type
+            std::vector<CVariable *> slice;    // its leaves (one leaf for a member of a basic type)
+            CVariable *leaf = nullptr;         // the leaf of a member of a basic type
+            std::vector<int> dims;             // the lengths of the arrays on the way: the aggregate's own, then the members' own
+            size_t used = 0;                   // how many of them have an index
+            CExpression *index = nullptr;      // owned: the combined index of the indices so far
+            std::string spelling;              // `a[i]->k`
+    };
+
+    // `build` false: the type only. Nothing is reported, `first` and the indices of `steps` are not touched
+    SElement walkElement(CVariable *root, const char *rootName, CExpression *first, CElementSteps *steps, bool build) {
+        SElement p;
+        p.index = build ? first : nullptr;
+        auto fail = [&](const std::string &message) {
+            if (build && !message.empty())
+                rslo->error("%s\n", message.c_str());
+            return p;
+        };
+        CStructVariable *agg = asAggregate(root);
+        if (agg == nullptr) {
+            if (steps != nullptr)
+                return fail(std::string("\"->\" needs a struct: \"") + rootName + "\" is a " + valueTypeName(root->type));
+            return fail("Can't index non array");
+        }
+        if (agg->shape == EArrayShape::None)
+            return fail("Can't index non array");
+        if (agg->structType->broken)
+            return fail("");
+        p.type = agg->structType;
+        p.slice = agg->leafVariables;
+        p.dims.push_back(agg->length);
+        p.used = 1;
+        p.spelling = std::string(rootName) + "[" + (build ? indexText(first) : std::string()) + "]";
+
+        if (steps != nullptr) {
+            for (CElementSteps::SItem &item : steps->items) {
+                if (item.isIndex) {
+                    if (p.used >= p.dims.size())
+                        return fail("Can't index non array");
+                    p.spelling += "[" + (build ? indexText(item.index) : std::string()) + "]";
+                    if (build) {
+                        p.index = new CChkIndexExpression(p.index, item.index, p.dims[p.used]);
+                        item.index = nullptr;
+                    }
+                    ++p.used;
+                    continue;
+                }
+                for (const std::string &name : splitPath(item.member.c_str())) {
+                    if (p.used != p.dims.size())
+                        return fail("\"->\" needs a struct: \"" + p.spelling + "\" is an array of structs");
+                    if (p.type == nullptr)
+                        return fail("\"->\" needs a struct: \"" + p.spelling + "\" is a " + valueTypeName(p.leaf->type));
+                    const SRange *found = nullptr;
+                    const std::vector<SRange> ranges = rangesOf(*p.type);
+                    for (const SRange &r : ranges)
+                        if (r.member->name == name)
+                            found = &r;
+                    if (found == nullptr)
+                        return fail("struct \"" + p.type->name + "\" has no member \"" + name + "\"");
+                    p.spelling += "->" + name;
+                    if (found->member->structType != nullptr) {
+                        p.slice = std::vector<CVariable *>(p.slice.begin() + (long)found->first, p.slice.begin() + (long)(found->first + found->count));
+                        p.type = found->member->structType;
+                    }
+                    else {
+                        p.leaf = p.slice[found->first];
+                        p.slice = {p.leaf};
+                        p.type = nullptr;
+                    }
+                    if (found->member->arrayLength > 0)
+                        p.dims.push_back(found->member->arrayLength);
+                }
+            }
+        }
+        if (p.used != p.dims.size())
+            return fail("a whole array cannot be used with \"->\": \"" + p.spelling + "\"");
+        p.ok = true;
+        return p;
+    }
+
+    CVariable *hiddenIndex(CExpression *index, CExpression *&assign) {
+        char name[48];
+        snprintf(name, sizeof(name), "__idx%d", rslo->hiddenCounter++);
+        CVariable *v = rslo->newVariable(name, SLC_FLOAT | (index->type & SLC_UNIFORM), 1);
+        assign = new CAssignmentExpression(v, index);
+        return v;
+    }
+
+    // The stores of the leaves `src` (the leaves of a struct value of type `type`) into the element `index()` of the leaves `dst`: one store per leaf, one per
+    // item of a member array. `indexUniform`: the index is the same for every point; a uniform member needs that and a uniform value
+    CExpression *storeElementLeaves(const CStructType &type, const std::vector<CVariable *> &dst, const std::function<CExpression *()> &index, bool indexUniform, const std::vector<CVariable *> &src, const std::string &spelling) {
+        CExpression *code = nullptr;
+        for (size_t k = 0; k < type.leaves.size() && k < dst.size() && k < src.size(); ++k) {
+            const SLeaf &leaf = type.leaves[k];
+            CVariable *d = dst[k];
+            CVariable *v = src[k];
+            if ((d->type & SLC_UNIFORM) && (!indexUniform || !(v->type & SLC_UNIFORM))) {
+                rslo->error("Can not assign to uniform variable %s->%s\n", spelling.c_str(), leaf.path.c_str());
+                continue;
+            }
+            if (!leaf.array) {
+                code = chain(code, new CArrayAssignmentExpression(d, index(), new CTerminalExpression(v)));
+                continue;
+            }
+            for (int m = 0; m < leaf.count; ++m)
+                code = chain(code, new CArrayAssignmentExpression(d, new CChkIndexExpression(index(), constIndex(m), leaf.count), new CArrayExpression(v, constIndex(m))));
+        }
+        return code;
+    }
+
+    // `a[i]` as a value: the leaves of the element are loaded into hidden ones (`pre`), and stored back by `makePost`
+    CStructValue *loadElement(SElement &p) {
+        CExpression *pre = nullptr;
+        CVariable *idx = hiddenIndex(p.index, pre);
+        p.index = nullptr;
+        const bool idxUniform = (idx->type & SLC_UNIFORM) != 0;
+        const int id = rslo->hiddenCounter++;
+        std::vector<CVariable *> hidden;
+        for (size_t k = 0; k < p.type->leaves.size() && k < p.slice.size(); ++k) {
+            const SLeaf &leaf = p.type->leaves[k];
+            CVariable *src = p.slice[k];
+            char name[48];
+            snprintf(name, sizeof(name), "__elem%d_%d", id, (int)k);
+            const int t = (src->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | (leaf.array ? SLC_ARRAY : 0) | (((src->type & SLC_UNIFORM) && idxUniform) ? SLC_UNIFORM : 0);
+            CVariable *h = rslo->newVariable(name, t, leaf.count);
+            hidden.push_back(h);
+            if (!leaf.array) {
+                pre = chain(pre, new CAssignmentExpression(h, new CArrayExpression(src, new CTerminalExpression(idx))));
+                continue;
+            }
+            for (int m = 0; m < leaf.count; ++m)
+                pre = chain(pre, new CArrayAssignmentExpression(h, constIndex(m), new CArrayExpression(src, new CChkIndexExpression(new CTerminalExpression(idx), constIndex(m), leaf.count))));
+        }
+        CStructValue *value = new CStructValue(p.type, hidden, p.spelling);
+        value->broken = p.type->broken;
+        value->pre = pre;
+        const CStructType *type = p.type;
+        const std::vector<CVariable *> slice = p.slice;
+        const std::string spelling = p.spelling;
+        value->makePost = [type, slice, spelling, idx, idxUniform, hidden]() {
+            return storeElementLeaves(
+                *type, slice, [idx]() { return (CExpression *)new CTerminalExpression(idx); }, idxUniform, hidden, spelling);
+        };
+        return value;
+    }
+
+    // `a[i] = value` for a struct element
+    CExpression *storeStructElement(SElement &p, CExpression *value) {
+        auto drop = [&]() {
+            delete p.index;
+            delete value;
+            return (CExpression *)new CNullExpression;
+        };
+        if (isNullExpression(value) || p.type->broken)
+            return drop();
+        CStructValue *sv = dynamic_cast<CStructValue *>(value);
+        if (sv == nullptr) {
+            rslo->error("cannot assign %s to \"%s\" of type struct \"%s\"\n", valueTypeName(value->type), p.spelling.c_str(), p.type->name.c_str());
+            return drop();
+        }
+        if (sv->broken)
+            return drop();
+        if (sv->array) {
+            rslo->error("cannot assign an array of struct \"%s\" to \"%s\" of type struct \"%s\"\n", sv->structType->name.c_str(), p.spelling.c_str(), p.type->name.c_str());
+            return drop();
+        }
+        if (sv->structType != p.type) {
+            rslo->error("cannot assign struct \"%s\" to \"%s\" of type struct \"%s\"\n", sv->structType->name.c_str(), p.spelling.c_str(), p.type->name.c_str());
+            return drop();
+        }
+        CExpression *code = nullptr;
+        const std::vector<CVariable *> src = leavesOf(sv, code);
+        CExpression *assign = nullptr;
+        CVariable *idx = hiddenIndex(p.index, assign);
+        p.index = nullptr;
+        code = chain(code, assign);
+        code = chain(code, storeElementLeaves(
+                               *p.type, p.slice, [idx]() { return (CExpression *)new CTerminalExpression(idx); }, (idx->type & SLC_UNIFORM) != 0, src, p.spelling));
+        delete sv;
+        return code != nullptr ? code : new CNullExpression;
+    }
+
+    // The error of writing a varying value, or at a varying index, into a uniform member: `Can not assign to uniform variable a[i]->k`
+    bool uniformWriteRefused(const SElement &p, const CExpression *value) {
+        if ((p.leaf->type & SLC_UNIFORM) && (!(value->type & SLC_UNIFORM) || !(p.index->type & SLC_UNIFORM))) {
+            rslo->error("Can not assign to uniform variable %s\n", p.spelling.c_str());
+            return true;
+        }
+        return false;
+    }
+
+    CElementSteps *stepsOf(CExpression *e) {
+        return dynamic_cast<CElementSteps *>(e);
+    }
+
+} // namespace
+
+CElementSteps::~CElementSteps() {
+    for (SItem &item : items)
+        delete item.index;
+}
+
+CExpression *elementStepsMember(CExpression *steps, const char *member) {
+    CElementSteps *list = steps != nullptr ? stepsOf(steps) : new CElementSteps;
+    CElementSteps::SItem item;
+    item.member = member;
+    list->items.push_back(item);
+    return list;
+}
+
+CExpression *elementStepsIndex(CExpression *steps, CExpression *index) {
+    CElementSteps *list = steps != nullptr ? stepsOf(steps) : new CElementSteps;
+    CElementSteps::SItem item;
+    item.isIndex = true;
+    item.index = index;
+    list->items.push_back(item);
+    return list;
+}
+
+int elementDesired(CVariable *root, const char *rootName, CExpression *steps) {
+    SElement p = walkElement(root, rootName, nullptr, stepsOf(steps), false);
+    if (!p.ok || p.type != nullptr)
+        return SLC_NONE;
+    return p.leaf->type;
+}
+
+CExpression *elementRead(CVariable *root, const char *rootName, CExpression *first, CExpression *steps) {
+    CElementSteps *list = stepsOf(steps);
+    SElement p = walkElement(root, rootName, first, list, true);
+    delete list;
+    if (!p.ok || (p.type != nullptr && p.type->broken)) {
+        delete p.index;
+        return new CNullExpression;
+    }
+    if (p.type == nullptr)
+        return new CArrayExpression(p.leaf, p.index);
+    return loadElement(p);
+}
+
+CExpression *elementAssign(CVariable *root, const char *rootName, CExpression *first, CExpression *steps, CExpression *value) {
+    CElementSteps *list = stepsOf(steps);
+    SElement p = walkElement(root, rootName, first, list, true);
+    delete list;
+    if (!p.ok) {
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    if (p.type != nullptr)
+        return storeStructElement(p, value);
+    if (isNullExpression(value)) {
+        delete p.index;
+        return value;
+    }
+    if (isStructValue(value)) {
+        rslo->error("cannot assign a struct to \"%s\"\n", p.spelling.c_str());
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    if (uniformWriteRefused(p, value)) {
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    return new CArrayAssignmentExpression(p.leaf, p.index, value);
+}
+
+CExpression *elementUpdate(CVariable *root, const char *rootName, CExpression *first, CExpression *steps, CExpression *value, const char *op, const char *opFloat, const char *opVector, const char *opMatrix) {
+    CElementSteps *list = stepsOf(steps);
+    SElement p = walkElement(root, rootName, first, list, true);
+    delete list;
+    if (!p.ok) {
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    if (p.type != nullptr) {
+        if (!p.type->broken)
+            rslo->error("struct \"%s\" cannot be used with \"%s\"\n", p.type->name.c_str(), op);
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    if (isNullExpression(value) || isStructValue(value) || uniformWriteRefused(p, value)) {
+        if (isStructValue(value))
+            rslo->error("cannot assign a struct to \"%s\"\n", p.spelling.c_str());
+        delete p.index;
+        delete value;
+        return new CNullExpression;
+    }
+    return new CArrayUpdateExpression(p.leaf, p.index, value, opFloat, opVector, opMatrix);
 }
 
 bool isStructValue(const CExpression *e) {
@@ -926,7 +1289,22 @@ static void structStorageError(const char *name) {
     rslo->error("a struct variable has no storage of its own: \"%s\" (declare the members \"varying\")\n", name);
 }
 
+static void structDeclareShaped(const char *name, EArrayShape shape, int length);
+
 void structDeclareVariable(const char *name) {
+    structDeclareShaped(name, EArrayShape::None, 0);
+}
+
+// Phase 8: `S a[N];` the same declaration with N elements. A length that is not at least 1 is the error of every array
+void structDeclareArray(const char *name, int length) {
+    if (length < 1) {
+        rslo->error("Array size for \"%s\" is invalid (%d)\n", name, length);
+        length = 1;
+    }
+    structDeclareShaped(name, EArrayShape::Fixed, length);
+}
+
+static void structDeclareShaped(const char *name, EArrayShape shape, int length) {
     CStructRegistry &reg = *rslo->structTypes;
     reg.declared = nullptr;
     if (!structDeclaredChecked) {
@@ -952,7 +1330,7 @@ void structDeclareVariable(const char *name) {
     if (again)
         rslo->error("Variable \"%s\" is already defined\n", name);
 
-    reg.declared = declareStructVariable(*rslo, name, *reg.declType, EArrayShape::None, 0, structDeclaredExtern);
+    reg.declared = declareStructVariable(*rslo, name, *reg.declType, shape, length, structDeclaredExtern);
 }
 
 CExpression *structDefaultsOfDeclared() {
@@ -977,14 +1355,57 @@ CExpression *structInitializeDeclared(CExpression *value) {
     return assignStruct(v, value, false);
 }
 
-void structListInitializer(CList<CExpression *> *list) {
+CExpression *structListInitializer(CList<CExpression *> *list) {
     CStructVariable *v = rslo->structTypes->declared;
-    if (v != nullptr)
-        rslo->error("a struct variable cannot be initialised with a list: \"%s\"\n", v->symbolName);
+    std::vector<CExpression *> items; // in the order written
     CExpression *e;
     while ((e = list->pop()) != nullptr)
-        delete e;
+        items.push_back(e);
     delete list;
+    auto dropAll = [&]() {
+        for (CExpression *item : items)
+            delete item;
+        return (CExpression *)new CNullExpression;
+    };
+    if (v == nullptr)
+        return dropAll();
+    if (v->shape == EArrayShape::None) {
+        rslo->error("a struct variable cannot be initialised with a list: \"%s\"\n", v->symbolName);
+        return dropAll();
+    }
+    if (structDeclaredExtern) {
+        rslo->error("an extern variable cannot be initialised: \"%s\"\n", v->symbolName);
+        return dropAll();
+    }
+    // Phase 8 (language.md 3.6): one call fills the whole array; otherwise exactly N calls of the array's own type
+    bool good = items.size() == 1 || (int)items.size() == v->length;
+    for (CExpression *item : items) {
+        CStructValue *sv = dynamic_cast<CStructValue *>(item);
+        good = good && sv != nullptr && sv->constructor && sv->structType == v->structType;
+    }
+    if (!good) {
+        bool quiet = false; // an error already reported inside a call: no second one
+        for (CExpression *item : items)
+            quiet = quiet || isNullExpression(item) || (dynamic_cast<CStructValue *>(item) != nullptr && static_cast<CStructValue *>(item)->broken);
+        if (!quiet)
+            rslo->error("the initialiser of \"%s\" needs 1 or %d calls of \"%s(...)\"\n", v->symbolName, v->length, v->structType->name.c_str());
+        return dropAll();
+    }
+    if (v->structType->broken)
+        return dropAll();
+    CExpression *code = nullptr;
+    std::vector<std::vector<CVariable *>> sources; // each call is evaluated once, into hidden variables
+    for (CExpression *item : items) {
+        CStructValue *sv = static_cast<CStructValue *>(item);
+        sources.push_back(leavesOf(sv, code));
+    }
+    for (int k = 0; k < v->length; ++k) {
+        const std::vector<CVariable *> &src = sources.size() == 1 ? sources[0] : sources[(size_t)k];
+        code = chain(code, storeElementLeaves(*v->structType, v->leafVariables, [k]() { return constIndex(k); }, true, src, std::string(v->symbolName) + "[" + std::to_string(k) + "]"));
+    }
+    for (CExpression *item : items)
+        delete item;
+    return code != nullptr ? code : new CNullExpression;
 }
 
 // ---- values
@@ -993,6 +1414,7 @@ CExpression *makeStructVariableValue(CVariable *aggregate) {
     CStructVariable *v = asAggregate(aggregate);
     CStructValue *value = new CStructValue(v->structType, v->leafVariables, v->symbolName);
     value->broken = v->structType->broken;
+    value->array = v->shape != EArrayShape::None; // a whole array of structs (Phase 8)
     return value;
 }
 
@@ -1121,6 +1543,11 @@ CExpression *makeStructComparison(CExpression *a, CExpression *b, bool notEqual)
         rslo->error("cannot compare struct \"%s\" with struct \"%s\"\n", sa->structType->name.c_str(), sb->structType->name.c_str());
         return failed();
     }
+    if (sa->array != sb->array) { // Phase 8: a whole array of structs is compared with a whole array
+        auto describe = [](const CStructValue *v) { return std::string(v->array ? "an array of struct \"" : "struct \"") + v->structType->name + "\""; };
+        rslo->error("cannot compare %s with %s\n", describe(sa).c_str(), describe(sb).c_str());
+        return failed();
+    }
 
     CExpression *pre = nullptr;
     const std::vector<CVariable *> la = leavesOf(sa, pre);
@@ -1181,6 +1608,10 @@ CVariable *resolveStructPath(CScriptContext &ctx, const char *path) {
             ctx.error("\"->\" needs a struct: \"%s\" is a %s\n", spelled.c_str(), valueTypeName(cur->type));
             return poison();
         }
+        if (agg->shape != EArrayShape::None) { // Phase 8: the element comes first: `a[i]->x`
+            ctx.error("\"->\" needs a struct: \"%s\" is an array of structs\n", spelled.c_str());
+            return poison();
+        }
         const CStructType *t = agg->structType;
         if (t->broken)
             return poison();
@@ -1195,7 +1626,8 @@ CVariable *resolveStructPath(CScriptContext &ctx, const char *path) {
         }
         spelled += "->" + parts[i];
         if (found->member->structType != nullptr) {
-            auto view = std::make_unique<CStructVariable>(spelled.c_str(), found->member->structType, EArrayShape::None, 0);
+            const int elements = found->member->arrayLength; // a member that is an array of structs: a view that is an array (Phase 8)
+            auto view = std::make_unique<CStructVariable>(spelled.c_str(), found->member->structType, elements > 0 ? EArrayShape::Fixed : EArrayShape::None, elements > 0 ? elements : 0);
             for (size_t k = 0; k < found->count && found->first + k < agg->leafVariables.size(); ++k)
                 view->leafVariables.push_back(agg->leafVariables[found->first + k]);
             cur = ctx.structTypes->adopt(std::move(view));
@@ -1321,10 +1753,17 @@ CExpression *makeStructReturn(CFunction *function, CExpression *value) {
     return assignStruct(function->returnAggregate, value, false);
 }
 
-CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre) {
+CExpression *prepareStructArgument(CExpression *argument, CExpression *&pre, CExpression *&post, const char *function, bool output) {
     CStructValue *sv = dynamic_cast<CStructValue *>(argument);
     if (sv == nullptr || sv->broken)
         return argument;
+    if (sv->array) { // Phase 8: a whole array of structs is no argument
+        rslo->error("a whole array cannot be used with \"%s\": \"%s\"\n", function, sv->spelling.c_str());
+        sv->broken = true;
+        return sv;
+    }
+    if (output && sv->makePost)
+        post = sv->makePost(); // an element of an array of structs: the formal writes it, and the call stores it back
     std::vector<CVariable *> leaves = leavesOf(sv, pre);
     CStructValue *variable = new CStructValue(sv->structType, leaves, sv->spelling);
     delete sv;

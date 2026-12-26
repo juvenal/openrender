@@ -176,6 +176,22 @@ class CArrayExpression : public CExpression {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Description			:	The combined index of an element of an array of structs (spec 044, Phase 8): `outer * n + inner`, or -1 when the inner index is
+//						outside [0, n) (the `chkindex` opcode). The result is uniform when both indices are
+// Comments				:
+class CChkIndexExpression : public CExpression {
+    public:
+        CChkIndexExpression(CExpression *outer, CExpression *inner, int n);
+        ~CChkIndexExpression() override;
+
+        void getCode(FILE *, CVariable *) override;
+
+        CExpression *outer, *inner;
+        int n;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CConstantExpression
 // Description			:	This encapsulates a constant expression
 // Comments				:
@@ -265,6 +281,8 @@ class CFuncallExpression : public CExpression {
         std::vector<CVariable *> returnLeaves;
         // The code that copies a uniform array given to a varying array formal, element by element, into a hidden varying array the formal reads (D-e)
         CExpression *arrayCopyCode = nullptr;
+        // Spec 044 (Phase 8): the code that stores back an element of an array of structs given to an `output` struct formal, run after the call
+        CExpression *argumentPost = nullptr;
 };
 
 ///////////////////////////////////////////////////////////////////////

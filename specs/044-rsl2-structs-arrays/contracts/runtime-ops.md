@@ -26,7 +26,7 @@ First operand first; "arr" is a header slot.
 | `racmp{f,v,m,s}` | dest, arr, arr | Whole-array `==` when either side is resizable (a fixed side is passed with its length): per active point 1 when the lengths are equal and every element is equal, else 0; different lengths give 0 without reading elements. `!=` is its negation |
 | `chkload{f,v,m,s}` | dest, array, idx, len | Checked read of a fixed array |
 | `chkstore{f,v,m,s}` | array, idx, src, len | Checked write of a fixed array |
-| `chkindex` | dest, i, j, n | `i*n + j`, or -1 when `j` is outside `[0, n)` |
+| `chkindex` | dest, i, j, n | `floor(i)*n + floor(j)`, or -1 when `floor(j)` is outside `[0, n)` or `floor(i)` is below 0 or not a number (the rule of every array index; Phase 8, maintainer 2026-12-26) |
 
 **Struct `==` and `!=` (S6) need no opcode of their own.** Structs are lowered to one variable per leaf member (research R4), so the
 compiler emits one existing comparison per leaf and joins the results with the existing `and`:
