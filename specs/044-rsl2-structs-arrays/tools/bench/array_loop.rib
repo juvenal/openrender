@@ -1,0 +1,11 @@
+# Spec 044 benchmark scene (tools/bench.py renders it with the shader array_loop compiled by the build under test)
+Display "bench.tif" "file" "rgba"
+Format 192 192 1
+PixelSamples 1 1
+ShadingRate 1
+Projection "perspective" "fov" 40
+Translate 0 0 3
+WorldBegin
+Surface "array_loop"
+Sphere 1 -1 1 360
+WorldEnd

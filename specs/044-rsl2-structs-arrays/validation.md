@@ -1,0 +1,755 @@
+# Validation record: spec 044, RSL 2.0 layer 1 (structs and resizable arrays)
+
+The branch's history was rewritten on 2026-12-22 to remove the Linux validation host's name, address and home path (the maintainer's decision). The commit hashes below are the rewritten ones; the CI runs named here ran on the earlier commits, whose source trees are the same.
+
+Written during implement, Phase 1 onward. Every command is run through `~/.claude/bin/cpujob`. "Starting tree" means the master commit below.
+
+## Starting tree (T001)
+
+- Starting master commit: `ad02c752c5409cb82da63f2492dab599798dd889` (`Merge pull request #424 from juvenal/fix/403-pass-void-builtin-args`), merged into the branch as `42f575d7`.
+- Date: 2026-12-21.
+- `gh issue view 403`: state CLOSED. `git merge-base --is-ancestor origin/master HEAD`: succeeds (origin/master fetched on 2026-12-21, still `ad02c752`).
+- #403's change (`e1d7975a`) is on the branch: `irResultIsRead()` and the "o=" branch of `irOperandOutputs()` in `src/libshader/compiler/passes/irOutputs.cpp`, its use in `collectLive` (`passDCE.cpp:41`). #404 (#157) is in the tree: the `fresnel` branch of `emitFunction()` (`llvmEmitter.cpp:2658`) reads its first argument from the result slot (`auto *I = dst`) and the other operands from index 0.
+
+## Pass statements (T002)
+
+| # | Statement of the plan | State | Where |
+|---|---|---|---|
+| 1 | `irBuilder.cpp` gives every opcode except a short control-flow list a `result` slot, the first token after the prototype | CONFIRMED | `irBuilder.cpp:295-317` (the list: return, for, forbegin, forend, if, else, endif, illuminance/end, illuminate/end, solar/end, gatherHeader, gather, gatherElse, gatherEnd, break, continue) |
+| 2 | A void builtin ("o=" prototype: fresnel, debug, printf, setcomp, setxcomp, setycomp, setzcomp) keeps its first argument in `IRInstr::result`, not in `operands` | CONFIRMED | consequence of 1; `llvmEmitter.cpp:2654-2658` comment and code (`I = dst`, other arguments from operand 0) |
+| 3 | `collectLive` special-cased `printf` only | CHANGED by #403 (as the plan expects) | `passDCE.cpp:41`: `if (irResultIsRead(instr)) live.insert(instr.result);` the printf test is gone |
+| 4 | `irOperandOutputs()` did not list the `fresnel` outputs | CHANGED by #403 | `irOutputs.cpp:46-55`: for an "o=" prototype the operands whose prototype character is upper case (Kr, Kt, R, T) are returned; `texture3d` channel values from operand 4 (`irOutputs.cpp:80`) |
+| 5 | The emitter read operands from index 0 as if the first argument were among them | CHANGED by #404 | `llvmEmitter.cpp:2654-2680`: `I` from `dst` (the result), `N` at operand 0, `eta` 1, `Kr` 2, `Kt` 3, `R`/`T` 4/5 |
+| 6 | The mechanism #403's fix added for "the result slot is read" | `irResultIsRead(instr)` (`irOutputs.cpp:30`): true when the prototype starts "o=" and the first argument's character is lower case; false for an upper-case first argument (`setcomp`'s vector, a definition) and for every instruction with a real result | `irOutputs.h` |
+
+No CHANGED statement makes a later task wrong. Observations for later phases (not a STOP): (a) `irResultIsRead` is driven by the prototype, so a new array opcode that keeps its array in the result slot is read by DCE only if its prototype is "o=" with a lower-case first character (T130 must either give `push`, `resize`, `reserve`, `rastore` and `chkstore` such prototypes or extend `irResultIsRead`); (b) the "o=" branch of `irOperandOutputs()` returns before the opcode-specific lists, so a void opcode lists its outputs by upper-case prototype characters only (`pop` has a value result and is listed by T130 in the later branches).
+
+
+## Build trees (T004)
+
+`build-base` is configured and built once from the starting tree and is never rebuilt, reconfigured or touched again. `build` is the working tree.
+
+## Phase 1: baselines (macOS)
+
+### T004, T005: the frozen base tree and the byte baseline
+
+- `build-base`: `cpujob 044-base-configure cmake -S . -B build-base`, then `cpujob 044-base-build cmake --build build-base --config Release -j4` (exit 0; log `build-base/044-base-build.log`). Built from the starting tree; never rebuilt, reconfigured or touched again. VCPKG_ROOT is `~/.vcpkg` and the install directory the shared one, as the root CMakeLists detects.
+- Byte tests on `build-base` (`cpujob 044-base-bytes ctest --test-dir build-base -j4 -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`): 5 of 5 passed (log `build-base/044-base-bytes.log`).
+- `ctest -N` on `build-base`: `-L '^determinism-sweep$'` 1067 tests, `-L '^determinism$'` 179 tests (the bases for Phase 12).
+- `oracle/bytes-base-macos.sha256`: `shasum -a 256` of every `.rslo` and `.slo` of `build-base/shaders` (59 + 59) and `build-base/tests/shaders/probes` (79 + 79): 276 files, 138 shaders in both formats.
+
+### T006: the `.sl2` rule
+
+`build-base/src/oshader/oshader -o x.rslo probe.sl2` and `--jit -o x.slo probe.sl2` compile an RSL 1 source with that extension (exit 0, both objects written). Walkers of the tree: only `Compiler_NoNewShadowWarnings` (`src/libshader/tests/test_no_new_shadow_warnings.cpp:75-86`) walks `shaders/` and `tests/` for `*.sl` (`extension() == ".sl"`); the other `GLOB_RECURSE` and `recursive_directory_iterator` users read named trees (`src/`, `tests/rslcompile`, `tests/rslshade`, `tests/link`, `tests/architecture`, `tests/plugins`, `tests/unit/imageio`) for other extensions, and none lists `*.sl2`. The rule holds; the skip list is not edited.
+
+### T007 and T008 so far (macOS, `build-base` unless stated)
+
+- Bison: `bison -v` on `rslo.y` (prefix `rslc`, the Homebrew bison the build uses) reports `State 106 conflicts: 1 shift/reduce`, the one `%expect 1` declares (line 62).
+- D-a on the starting tree: `oshader -o da.rslo` of `void f(float a[], b)` fails with `Array size for "a" is invalid (-1)` at each of its two uses (exit 3).
+- D-b on the starting tree, under lldb: `Process stopped, EXC_BAD_ACCESS (code=1, address=0x0)` in `CArrayMove::getCode(__sFILE*, CVariable*) + 596` (`libRSLCompile.1.dylib`), after the warning `Useless binary expression`: a null pointer virtual call, `ldr x8, [x23]` with x23 null. The line of the null operand is task T022's to read.
+- D-c on the starting tree (probe `surface dc(float mode)`: `float w[300]` and `float c[200]` filled with `i / 512`; mode 0 outputs `color(w[0], w[256], w[299])`, mode 1 `color(c[0], c[100], c[199])`; a 16 x 16 reyes image, `-t:1`): `.slo` mode 0 gives (0, 0.5, 0.583984) in every pixel, correct. `.rslo` mode 0 gives red = w[0] varying across the image (7 distinct values, 0.279 to 0.494, expected 0) while green and blue are right: the defect shows at element 0 and not at the last elements, so a probe that reads only the last element would pass with it. Mode 1 (the 200-float control) is correct in both formats (0, 0.195312, 0.388672).
+- T007 token scan: see the earlier table; the two hits for `->`, `struct` and `resize` are the C++ headers `src/libshader/tests/loader_harness.h` and `loader_support.h`, not shader sources. A second scan of the shader text embedded in test C++ sources (raw strings and adjacent literals, 1259 files, 38 files with shader text) found no `struct`, `arraylength`, `resize`, `push`, `pop`, `reserve` or `capacity` call; its 8 `->` hits are comment arrows (`-> PARAMETER_...`, `-> %d random`), not field access.
+
+### T012: the oracle self-test (build-base, macOS)
+
+`oracle.py --build build-base --record selftest --sample 12 --jobs 2` recorded 12 scenes (24 renders, 0 unstable); `--check selftest --sample 12` rendered them again: 0 differing, exit 0. With `--override examples/rib/tests/arealight-controls-precedence-light-slo.rib=<a copy with its Format width raised by one>` the check printed `DIFF  examples/rib/tests/arealight-controls-precedence-light-slo.rib [case A]` and `arealight-controls-precedence-light-slo.tif: differs`, exit 1. The transcript is `oracle/selftest-evidence/t12-selftest.txt`; `oracle/selftest-*.json` and the unstable list were deleted. (Note: the one non-zero scene of the sample, `tests/direct/scenes/dr-vh-edf-os.rib` exit 255, is in the base's 37; see T013.)
+
+### T013, T018: the oracle bases
+
+| | macOS | Linux validation host |
+|---|---|---|
+| scenes | 1336 | 1336 |
+| exit 0 / exit 255 | 1299 / 37 | 1299 / 37 (the same 37) |
+| unstable (two renders differ) | 0 | 0 |
+| record | `oracle/base-macos.json` | `oracle/base-linux.json` |
+
+- The scene set is 042's plus `tests/shading_contract/scenes/*/*.rib`, `tests/direct`, `tests/arealight`, `tests/networks` (the 042 and 052 bases hold 1144). 042's tool took its shader search path from nine fixed directories; this one adds every `build/tests/**/shaders` directory (to depth 3) after them and before `build/shaders`, so the suites above find their shaders. Rule: a name that two of these directories share would be served by the first; the shaders of `tests/rsl2/` end in `.sl2` and are named `repair_*`, `rsl2_*`, so they collide with nothing.
+- The 37 exit-255 scenes: the 14 of the 042 and 052 bases (`examples/rib/bowl.rib`, `examples/rib/bunny.rib`, `examples/rib/gumbo.rib`, `examples/rib/killeroo.rib`, `examples/rib/teapot.rib`, `examples/rib/tests/csg-malformed-bogus-operation.rib`, `examples/rib/tests/csg-malformed-nested-in-primitive.rib`, `examples/rib/tests/csg-malformed-unmatched-solidend.rib`, `examples/rib/tests/csg-procedural-missing-archive.rib`, `examples/rib/vasegallery.rib`, `examples/rib/woodpot.rib`, `tests/gi_determinism/scenes/miss-probe-slo.rib`, `tests/gi_determinism/scenes/miss-probe.rib`, `tests/shading_contract/scenes/sit_row5_shadow_implicit_primitive.rib`) and the 23 this scene set adds (`tests/arealight/scenes/archives/leaf-quad.rib`, `tests/arealight/scenes/archives/leaf-two-quads.rib`, `tests/arealight/scenes/delayed/arealight-delayed-emitter.rib`, `tests/arealight/scenes/leak/leak-missing-arealight.rib`, `tests/arealight/scenes/leak/leak-missing-light.rib`, `tests/arealight/scenes/leak/leak-wrongtype-arealight.rib`, `tests/arealight/scenes/leak/leak-wrongtype-light.rib`, `tests/direct/scenes/dr-fb-error-orender.rib`, `tests/direct/scenes/dr-vh-diffuse-edf.rib`, `tests/direct/scenes/dr-vh-edf-bright.rib`, `tests/direct/scenes/dr-vh-edf-os.rib`, `tests/direct/scenes/dr-vh-edf.rib`, `tests/direct/scenes/dr-vh-holdout-full.rib`, `tests/direct/scenes/dr-vh-holdout-half.rib`, `tests/direct/scenes/dr-vh-holdout-implicit-matte.rib`, `tests/direct/scenes/dr-vh-holdout-implicit.rib`, `tests/direct/scenes/dr-vh-presence-alone.rib`, `tests/direct/scenes/dr-vh-presence-os.rib`, `tests/direct/scenes/dr-vh-presence.rib`, `tests/direct/scenes/dr-wo-lens.rib`, `tests/direct/scenes/dr-wo-pinhole.rib`, `tests/shading_contract/scenes/camera_ray_type/dso.rib`, `tests/shading_contract/scenes/camera_ray_type/implicit.rib`). They fail the same way on both platforms and twice in a row, so they are a stable base (the oracle compares status and files). They are listed in `oracle/base-<platform>.txt`. Their reason was not investigated and nothing was filed.
+- Compared with spec 052's macOS base on the 1144 shared scenes: 708 are identical in status and file hashes and 436 differ. 433 of the 436 have no `PixelFilter` statement (690 of the 708 identical ones have one): the cause is the default pixel filter becoming `gaussian 2 2` (commit `7372accb`, GitHub #166, merged after 052's base). The other 3 are `examples/rib/tests/volume-interior-fog-glass-sphere-{raytrace,reyes,zbuffer}-slo.rib`, which the JIT `fresnel()` argument fix `55c8ee4f` explains by its subject (not rendered separately to confirm). The starting tree of this spec is master `ad02c752`, so these are master's changes; they were not isolated by a render with 042's search path.
+- `excluded-scenes.txt` lists no scene (every scene was stable on both platforms).
+- The slowest scene is `tests/direct/scenes/dr-secondary-environment.rib` (919 s per render on macOS, 446 s on Linux; the two renders of it run at once under `--jobs 2`). Both records finished inside one cpujob run (no exit 124).
+
+### T008 item 5: the lane count (a temporary print at the end of `CShadingContext::interpret`, removed; `build`, `-t:1`, `.rslo`)
+
+A surface that calls `calculatenormal(P)`, `Du(u)` and `Dv(v)`, on a patch that covers a 16 x 16 pixel image (`ShadingRate` 1, `Option "limits" "gridsize" [1024]` so the grid is not split), printed `numVertices` and the shading state's `numRealVertices`:
+
+| case | numVertices | numRealVertices |
+|---|---|---|
+| reyes, one 17 x 17 grid | 289 | 289 |
+| zbuffer, one 17 x 17 grid | 289 | 289 |
+| raytrace, `camerahits` `hits` (a derivative shade: 256 hits, three vertices each) | 768 | 256 |
+| raytrace, `camerahits` `cells` (the default; a 9 x 9 cell grid) | 81 | 81 |
+
+So the lane count of a grid is its vertex count, and a per-hit raytrace shade runs three times as many lanes as it has real points (R16 item 5; T133 re-measures the memory with real arrays).
+
+### T007 whole-array counter (a throwaway `fprintf` in `rslo.y`, built in `build`, reverted)
+
+The two parser sites (`rsloAssignmentStatement`'s first rule, for an array target and for a bare array identifier on the right; and the `==` and `!=` rules, for a bare array identifier on either side) printed a `044-COUNT` line. A control shader (`float a[2], b[2]; a = b; if (a == b)`) printed all three lines, so the counter works (RSL 1 accepts both forms). Run over the 138 shaders of `shaders/` and `tests/shaders/probes/` (`.rslo`, `oshader -I shaders/includes`): 0 whole-array assignments and 0 whole-array comparisons, 0 compile errors. Run over the other 596 `.sl` files of `tests/`, `examples/` and `src/libshader/tests/` (58 of them do not compile on their own: negative fixtures or sources that need their directory's headers): 0 hits. `git diff` of `rslo.y` is empty again. This feeds Phase 4's `Rsl2_Rsl1Compare` and the R20 decision (no RSL 1 object changes through whole-array assignment).
+
+### T009: `threadMemory` inside one interpreter execution (`build`, macOS)
+
+- Instrumentation (temporary; in `src/libshader/shading/execute.cpp`, in `CShadingContext::interpret`, the function that runs the `.rslo` bytecode, and not in `shading.cpp` as the task names it, because the per-instruction loop is there): at every `execStart` it computed the page depth of `threadMemory` (the number of `prev` links) and compared (depth, `memory` pointer) with the values at the previous instruction of the same call; it aborted with `044-FIRING` if the depth was lower, or the same page's `memory` was lower. Removed; `git diff -- src` is empty.
+- Results (`cpujob 044-t9-<label> ctest --test-dir build -j4 -L '^<label>$'`; logs `build/044-t9-<label>.log`, ignored by git): `networks` 171 of 171 passed, `light_service` 201 of 201, `volume` 234 of 234, `arealight` 275 of 275, `shading_parity` 1623 of 1623; zero `044-FIRING` lines in any log. No edit of `src/ri/hiders/photon.cpp` or `src/ri/render/imager.cpp` is needed. R7 stands for the interpreter.
+- Positive control: with the comparison reversed (`memory >` in place of `memory <`) one render of `examples/rib/tests/arealight-controls-fast-16.rib` aborted at once with `044-FIRING ... of arealight: depth 0 -> 0, memory ...8168 -> ...8e60` (exit 134), so the check is live and the light runs do allocate from `threadMemory` inside an execution (forward only, which the check allows).
+- Limit: only the interpreter loop is checked. A `.slo` execution does not pass through `interpret()`; its allocations are the `op_*` runtime functions', which the same `ralloc` calls serve. The five groups run the interpreter and the JIT, so the JIT legs exercise those functions, but the check does not see inside them.
+
+### T010, T011, T014: the benchmark and the "before" record (macOS)
+
+- `tools/bench.py` with `tools/bench/array_loop.sl2` (plain RSL 1, `uniform float ua[16]` and `float va[16]`, `rounds` 800) and `array_loop.rib` (192 x 192, reyes, `-t:1`) compiles with each build's own `oshader` and renders A B A B ...; `--compile-time` times `oshader` over the 138 shaders.
+- "Before" record `oracle/bench-base-macos.json` (`cpujob 044-bench-base ... --a build-base --b build-base --repeat 5`), seconds per render, five runs each:
+
+| format | A median | A spread | B median | B spread |
+|---|---|---|---|---|
+| `.rslo` | 2.124 | 2.5 % | 2.117 | 1.5 % |
+| `.slo` | 3.577 | 2.7 % | 3.576 | 1.0 % |
+
+  The spread is (max - min) / median. **The machine was not idle**: other sessions' jobs were running (the load average read 4.0 / 5.2 / 8.9 at the start, recorded in the JSON, and the cpujob lock was held only by this job). T170's gate must compare an "after" run taken under the same conditions against these spreads; a slowdown above them is a defect. If the maintainer wants the "before" taken on an idle machine, it is one command and about two minutes.
+- Compile time, `oracle/compile-time-base-macos.json` (five runs): `.rslo` 138 shaders median 0.689 s (spread 5.3 %), `.slo` median 0.756 s (spread 4.6 %).
+
+### T015: the Linux validation host
+
+`ssh -o BatchMode ... true` answered. 4 CPUs, 6.3 GB RAM, `/home` had 9.0 GB free before the tree and 8.1 GB after the tree and the build (`df -k`; the 2 GB floor holds), GCC 13.3.0, cmake 3.28.3, flex, bison, ninja, LLVM 18, Python 3.12.3, its own `cpujob`; no `VCPKG_ROOT` (distro libraries). Other `openrender*` trees exist there and were not touched.
+
+### T016, T017, T018: the Linux base
+
+- `tools/sync_linux.sh` (address, alias, user and path come from the environment only; refuses a path that does not end in `/openrender-044`; 2 GB free guard; `git ls-files` plus staged spec files, `rsync` by checksum, a `shasum`/`sha256sum` manifest checked on the host): 9538 files synced and verified.
+- `cpujob 044-linux-configure cmake -S . -B build` (configure 43.5 s, exit 0) and `cpujob 044-linux-base-build cmake --build build --config Release -j2` (exit 0, one pass, no exit 124).
+- Byte tests (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`): 5 of 5 passed. `ctest -N`: determinism sweep 1067, determinism 179 (equal to macOS).
+- `oracle.py --record base --jobs 2` on the host: see T013 (1336 scenes, 0 unstable, 37 exit 255, the same set as macOS). `oracle/base-linux.json` and `.txt` are copied back and staged.
+
+### T019 inputs measured on the starting tree (design probes, not tests)
+
+A `surface uvp() { Ci = color(u, u + v, v); }` on a bilinear patch that fills a 16 x 16 image (orthographic, `Hider` set, `jitter` 0, `PixelSamples 1 1`, box filter 1 1, `Quantize "rgba" 0 0 0 0`, float TIFF): on reyes, zbuffer and raytrace the pixel (x, y) holds u = (x + 0.5) / 16 and v = 1 - (y + 0.5) / 16 (row 0 is the top), worst absolute error over all pixels and the three channels 6.3e-6 on each hider. A probe tolerance of 1e-4 therefore holds on all three.
+
+### Coordinator's answers to the T019 report (2026-12-21)
+
+- D-a form: `void f(float a[], b)`. In RSL a comma continues the declarators of the same type and `;` separates formals, so `void f(float a[], float b)` (the earlier text of T019) is a parse error, not D-a; T019 and T020 now say so.
+- T009's probe is in `src/libshader/shading/execute.cpp` (`CShadingContext::interpret`), not `shading.cpp`, because the per-instruction loop is there (accepted). Interpreter only: a `.slo` execution does not pass through `interpret()`.
+- T014's base is **recorded under load (load average about 4 to 5)**. The comparison at T170 must re-run the base and the new build together in the same session on an idle machine; the numbers above are not changed.
+- Red-state mechanics (accepted): the D-a and D-b shaders compile in a non-ALL custom target under `OPENRENDER_044_RED_TESTS` (default OFF), kept out of the tests' dependencies by a `RED` flag that T023 and T024 remove; the default build stays green at every step.
+- T130 carries the note on `irResultIsRead()` and the early return of the `"o="` branch of `irOperandOutputs()`.
+
+## Phase 1 repairs (T020 to T027), macOS
+
+### T020, T021: the tests
+
+- Shaders `tests/rsl2/shaders/repair_formal_comma.sl2`, `repair_varying_init.sl2`, `repair_wide_array.sl2` (one shader with a `mode` parameter: 0 the 300-float array, 1 the 200-float control); scenes generated by `tools/gen_scenes.py` (24: 4 probes x reyes, zbuffer, raytrace x rslo, slo; 16 x 16, float TIFF, `jitter` 0, box 1 1); the checker `tests/rsl2/rsl2_probe_check.cpp` compares EVERY pixel (256) with the hand-computed value (tolerance 1e-4; the measured worst error of u, v and u + v on the three hiders is 6.3e-6). Expected values: D-a (0.5, 0.375, 0.09375); D-b (u, u + v, v); D-c (0, 0.5, 0.583984375), control (0, 0.1953125, 0.388671875). The wide-array shader fills all 300 elements and then reads element 0, 256 and 299 (a probe of the last element alone passes with the defect).
+- 24 tests, label `rsl2` (and `rsl2_repair`): `Rsl2_Repair_FormalArrayComma-<hider>-<format>`, `Rsl2_Repair_VaryingArrayInit-...`, `Rsl2_Repair_WideArray-...`, `Rsl2_Repair_WideArray_Control-...` (hider reyes, zbuffer, raytrace; format rslo, slo). Each runs in 0.02 to 1.1 s. `tests/CMakeLists.txt`: 6 added lines (the option `OPENRENDER_044_RED_TESTS`, default OFF, and `add_subdirectory(rsl2)`).
+- Red-state mechanics as approved: `rsl2_shader(<name> RED)` puts the outputs in the non-ALL target `rsl2_red_shaders` and registers the tests only with `-DOPENRENDER_044_RED_TESTS=ON`. T023 and T024 removed the two flags (`RSL2_RED_D_A`, `RSL2_RED_D_B`); the option now changes nothing, and stays as the anchor for the later phases.
+
+### T022: red evidence on the starting source (`cpujob 044-p1-red-*`, configure with `OPENRENDER_044_RED_TESTS=ON`)
+
+- Build of the default targets: exit 0 (the red shaders are not in ALL). `cmake --build build --target rsl2_red_shaders`: exit 2, `repair_formal_comma.sl2(19) Error: Array size for "a" is invalid (-1)`, `oshader failed (3)`.
+- `oshader` on each red shader (build `build`, starting source): `repair_formal_comma.sl2`: `(14) Error: Array size for "a" is invalid (-1)` and the same at `(19)`, exit 3 (`rslo.y` the formal-list rule with `-1`; `rslo.cpp:81-95`, `CVariable::CVariable`). `repair_varying_init.sl2`: `(12) Warning: Useless binary expression`, then exit 139 (segmentation fault).
+- `ctest -L '^rsl2$'`: 15 of 24 failed, 9 passed. The 12 D-a and D-b tests fail with `Failed to find shader "repair_formal_comma"` / `"repair_varying_init"` (no object, the compile failed); the 3 `.rslo` `Rsl2_Repair_WideArray-*` fail with 256 of 256 pixels wrong: `got (0.515625, 0.500000, 0.583984), want (0.000000, 0.500000, 0.583984)`, worst error 0.515625; the 3 `.slo` `Rsl2_Repair_WideArray-*` and all 6 `_Control` tests pass (the `.slo` format and the 200-float array were right on the starting tree: the wrong leg is the `.rslo` interpreter at 256 floats or more).
+
+### T023, T024, T025: the repairs
+
+- D-a (GitHub #421), `src/libshader/compiler/rslo.y`: the formal `name[]` followed by a comma passed multiplicity -1 to `newParameter`; it passes 1, as the last formal of a list already did (the one-line change; `rslo.cpp` needs no change, the constructor's check of a multiplicity of 0 or less is kept for every other caller). Result: the six `Rsl2_Repair_FormalArrayComma-*` pass.
+- D-b (GitHub #422), `src/libshader/compiler/expression.cpp`, the overload `getContainer(FILE *, int, CExpression *)`: in the branch of a varying destination and a varying source the register was locked and the result thrown away (`(void)rslo->lockRegister(src->type);`), so `dest` stayed null: the following `src->getCode(out, dest)` of a binary expression warned "Useless binary expression" and returned, and `CArrayMove::getCode` called `codeName()` on the null result (the address-0 fault of the debugger). The line is `dest = rslo->lockRegister(src->type);`, as the uniform branch and the other overloads have it. The file is not in the "allowed files" list that T027 names (`rslo.y`, `rslo.cpp`, `shader.h`, `shading/rslo.y`): the cause the debugger names is here, so the list needs this file (reported as a question).
+- D-c (GitHub #423): `src/libshader/shading/shader.h` `TArgument.numItems` and `TArgument.varyingStep` are `int` (the struct grows from 8 to 16 bytes in memory; it is not read from a file); `src/libshader/shading/rslo.y` lost the two `< 256` asserts (`cVariable->multiplicity * numComponents` and `var->numFloats`) and the two `(char)` truncations. Every reader (`operandSize`, `operandNumItems`, `operandVaryingStep`) already stores in `int` locals; no other file changed. Result: the six `.rslo` `Rsl2_Repair_WideArray-*` pass, the `.slo` and control legs stay green.
+- After T023: `ctest -L '^rsl2$'` 9 failed (D-b 6, D-c 3), byte tests 5 of 5. After T024: 3 failed (D-c). After T025: 24 of 24.
+
+### Area byte checks (`ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`, zero differences)
+
+| area | after | result |
+|---|---|---|
+| declarations, formals (compiler grammar of formal parameters) | T023 | 5 of 5 passed |
+| declarations, locals (expression code generation of array initialisers) | T024 | 5 of 5 passed |
+| engine only (`TArgument`, the `.rslo` loader; no compiler file) | T025 | 5 of 5 passed |
+| the whole phase | G2 | 5 of 5 passed |
+
+### T025: the oracle against the base (`oracle.py --build build --check base --case A --jobs 2`)
+
+- The subset (53 scenes: `tests/shading_contract/scenes/**`, `examples/rib/tests/network-parity-*`, `photon-parity*`): 53 renders, 0 differing, exit 0 (8 s).
+- The whole scene set, run as well because it took 1017 s at `--jobs 2`: 1336 renders (1336 scenes), **0 differing**, 24 new scenes (the `tests/rsl2/scenes`, never compared), 0 unstable skipped, exit 0. The output is `oracle/p1-full-check-macos.txt`. (The task asked for the subset only; with a `.rslo` argument layout that changed, the whole set is the better evidence and cost 17 minutes.)
+
+### T026: mutation evidence (each repair reverted in turn, built, the matching test run, restored; nothing committed)
+
+| mutation | build | tests | the named cause |
+|---|---|---|---|
+| D-a: `rslo.y` formal rule back to `-1` | the four shader compiles of `repair_formal_comma` fail (`-k`) | `Rsl2_Repair_FormalArrayComma-*`: 6 of 6 fail | `Error: Array size for "a" is invalid (-1)` (shader objects deleted first, so no stale object passes) |
+| D-b: `(void)rslo->lockRegister(...)` back | `oshader failed (Segmentation fault) compiling repair_varying_init.sl2` after `Warning: Useless binary expression` | `Rsl2_Repair_VaryingArrayInit-*`: 6 of 6 fail | the null result of `getContainer` |
+| D-c: `TArgument.numItems` and `varyingStep` back to `unsigned char` | exit 0 | `Rsl2_Repair_WideArray-*`: the 3 `.rslo` fail (256 of 256 pixels, `got (0.515625, 0.5, 0.583984), want (0, 0.5, 0.583984)`), the 3 `.slo` pass | the 8-bit step |
+
+Restored with the saved copies (`cmp` identical to the repaired files), rebuilt: `ctest -L '^rsl2$'` 24 of 24. Logs: `build/044-p1-t26-*` (not tracked).
+
+### T027: the Phase 1 gate
+
+- G1: `cpujob 044-p1-build cmake --build build --config Release -j4` (configured with `OPENRENDER_044_RED_TESTS=OFF`): exit 0; the only warnings are the linker's "ignoring duplicate libraries" (not first-party).
+- G2: `ctest -L '^rsl2$'`: 24 of 24; byte tests 5 of 5. Red/green: 15 red on the starting source (T022), 0 red after T025; mutation T026.
+- G3: `ctest -L architecture -j4`: 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
+- G4: `git diff --cached --name-only` lists `specs/044-rsl2-structs-arrays/**` (tools, oracle, validation.md, tasks.md), `tests/rsl2/**`, `tests/CMakeLists.txt` (6 added lines) and the four source files (`src/libshader/compiler/rslo.y`, `src/libshader/compiler/expression.cpp`, `src/libshader/shading/rslo.y`, `src/libshader/shading/shader.h`); nothing under `src/ri/hiders/`. `rslo.cpp` needed no change.
+- Not done in this phase, by design: the Linux run of the repairs (the Linux host holds the base; the CI gate runs the new tests on Linux).
+
+## Phase 2: front-end foundations (T028 to T038), macOS
+
+### T028 to T030: the design, the tests and the red state
+
+- T028: the design was approved by the coordinator with eight answers (recorded in the report of the phase); the corrections that reached the tests afterwards: a struct member of a basic type with no default is an error (spec.md edge cases, diagnostics.md "Member with no default": `struct member "<m>" needs a default value`), it does not start at zero; and how many items a resizable aggregate's leaf declares is not stated by data-model.md or research R4, so no test pins it (the provisional rule in `declareStructVariable`: the member path's own count; an open question to the maintainer).
+- T030 (red): configured with `-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p2-red cmake --build build --target test_rsl2_front_end -j4` stops at the first error: `tests/rsl2/test_front_end.cpp:28:10: fatal error: 'api/frontObserver.h' file not found` (exit 2; one error, because the preprocessor stops there; every other header, type and function the tests name is missing as well: `structs.h`, `CStructRegistry`, `selectLevel`, `applyLevel`, `reportInterimRefusal`, the new `CScriptContext` fields). Log: `build/044-p2-red.txt` (not tracked).
+- Accepted by the coordinator: the declaration marker (`CDeclarationMarker`, the empty node that emits nothing, wrapped around an uninitialized array declaration) as long as the area byte check stays green; it did.
+
+### T031 to T035: what was built
+
+- Types: `SLC_STRUCT`, `CStructType`/`SMemberDecl`/`SLeaf` in `rslo.h`; `CVariable::structType` and `codeBase`, `CExpression::structType`; `structs.{h,cpp}` (registry, identity, recursion, leaves, the no-default error, `CStructVariable`, `declareStructVariable`, `leafCodeBase`); `CScriptContext::addVariable(cVariable, base)` with the unique-name loop unchanged for RSL 1.
+- `CScriptContext::languageLevel`, `layer1Used`, `structTypes` (made in `construct()`, reset in `destroyMembers()`), `varyingDepth`; `selectLevel` and `applyLevel` (`api/detect.*`), `reportInterimRefusal` (`api/diagnostics.*`), the observer seam `api/frontObserver.h` (the slot is defined once, in `api/compile.cpp`, because a header-inline thread-local made `Link_CompilerStaticCoLink` count the symbol twice: `defined more than once: __ZZN7rslcapi17frontObserverSlotEvE4slot$tlv$init`; found by the first gate run, fixed, rerun green).
+- Regions: `CVaryingRegion` and `leavesLoopUnderVarying` in `expression.cpp`; `CLoopExitExpression` (the four break/continue actions of `rslo.y`), `CDeclarationMarker` (the uninitialized-array alternative of `rsloVariableIdentifierList`).
+- Not changed: the lexer, the grammar of any RSL 1 construct, the `.rslo`/`.slo` format versions (no format version moved in this phase), `src/ri/hiders/`.
+- A defect of RSL 1 found on the way and NOT touched: `break N` and `continue N` with N greater than 1 always report `Break target not found` / `Continue target not found` (`rslo.y`: the loop over `functionStack` has `if (bc == 0) break; rslo->error(...); break;`, so the first function that is not a loop with the count used up is an error). The counter's `count > loops` rule for such a statement is written and cannot be tested until it is repaired; the regions test uses `break 1` for the numbered form. No existing GitHub issue found by search ("break count").
+
+### T036, T037: green and mutations (`cpujob 044-p2-*`; configure with `OPENRENDER_044_RED_TESTS=OFF`; the block is now registered unconditionally)
+
+`ctest -R '^Rsl2_Front_'`: 6 of 6 passed (0.3 to 0.5 s each). Each mutation: a temporary edit (never committed), `cmake --build build --target test_rsl2_front_end`, `ctest -R '^Rsl2_Front_'`, the edit restored from a saved copy (`cmp` identical), and the whole tree rebuilt afterwards.
+
+| mutation | red test | the failing lines (first ones) |
+|---|---|---|
+| 1. the registry accepts a different repeat (`if (false && !identical(...))`) | `Rsl2_Front_StructRegistry` | `test_front_end.cpp:434: f.sink.stored().size() == 1: member added: 0 records` (and member removed, name changed, order swapped, type, subtype, storage changed) |
+| 2. the depth counter forgets the `while` condition | `Rsl2_Front_Regions` | `depths of m8: got [ 0 ], expected [ 1 ]` (only m8) |
+| 3. `selectLevel` takes RSL 2.0 for `auto` | `Rsl2_Front_Level`, and `Regions` and `NoSharedState` (the pipeline refuses RSL 2.0: status 2) | `Level` and the compiles of the other two fail |
+| 4. identity ignores the storage | `Rsl2_Front_StructRegistry` | `:434 ... storage changed: 0 records` and `subtype changed (color to point): 0 records` |
+| 5. identity ignores the default | `Rsl2_Front_StructRegistry` | `:434 ... float default changed (0.5 to 0.25): 0 records`, vector component, string default |
+| 6. no 40-character cut of a leaf name | `Rsl2_Front_Leaves` | `:658: std::regex_match(leaf->cName, form): name "qqq..." has the wrong form` |
+| 7. `?:` not counted | `Rsl2_Front_Regions` | the depths of m3 and m4 (`got [ 0 ], expected [ 1 ]`) |
+| 8. the refusal text says spec 045 | `Rsl2_Front_InterimRefusal` | `:842: r.message == message: message "not supported by this library version yet: a struct definition (planned for spec 045)"` and the `text` line |
+| 9. `structTypes` is one registry shared by every compile | `Rsl2_Front_NoSharedState` (and `StructRegistry`) | `:931: c.fresh: the compile after the aborted one did not get a fresh context` (and the `StructRegistry` rows that start from an empty registry) |
+| 14. a member with no default is not an error | `Rsl2_Front_Leaves` | `:565: z != nullptr && z->broken && z->leaves.empty()` and `:566: h.sink.stored().size() == 2: 0 records` |
+
+Notes: a first run of mutation 2 left the closing decrement in place (depth went negative) and mutation 3 first failed to compile (`unused parameter 'detected'`, so the test ran the previous binary); both were redone as 12 and 13 (the proper forms, the results above). Mutation 9: `Rsl2_Front_NoSharedState` is red because the state the aborting observer leaves in the registry (two scopes, a half-built and a broken struct) is still there for the next compile.
+
+### Area byte checks (`ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`, zero differences)
+
+Both areas were rebuilt before the one run (the whole tree: the compiler changed, so every shader was recompiled by the new `oshader`: the green is genuine), so the two areas share one row.
+
+| area | after | result |
+|---|---|---|
+| types and the `SLC_*` mask (T031 to T033) | the full build `044-p2-build` | 5 of 5 passed |
+| statements and control flow, the region counter and the declaration marker (T034) | the same build | 5 of 5 passed |
+| the whole phase | G2 | 5 of 5 passed |
+
+### T038: the Phase 2 gate
+
+- G1: `cpujob 044-p2-build3 cmake --build build --config Release -j4` (`OPENRENDER_044_RED_TESTS=OFF`): exit 0; the only warning is the linker's "ignoring duplicate libraries".
+- G2: `ctest -L '^rsl2$'` 30 of 30 (24 of Phase 1, 6 of Phase 2); `-L '^rslcompile$'` 38 of 38; `-L '^libshader$'` 47 of 47; byte tests 5 of 5. Red/green: 6 Phase 2 tests red by compile failure (T030), green after T035, mutations above.
+- G3: `ctest -L architecture -j4`: 51 of 51; no allowlist, `domain-map.txt` or `metrics-baseline.txt` line.
+- G4: `git diff --cached --name-only` (below): only allowed files; nothing under `src/ri/hiders/`.
+- G4 file list: `specs/044-rsl2-structs-arrays/{tasks.md, validation.md, contracts/language.md}`, `tests/rsl2/{CMakeLists.txt, test_front_end.cpp}`, and under `src/libshader/compiler/`: `CMakeLists.txt`, `rslo.h`, `rslo.cpp`, `rslo.y`, `expression.h`, `expression.cpp`, `structs.h`, `structs.cpp`, `api/compile.cpp`, `api/detect.h`, `api/detect.cpp`, `api/diagnostics.h`, `api/diagnostics.cpp`, `api/frontObserver.h`. Nothing under `src/ri/hiders/`, no allowlist, `domain-map.txt` or `metrics-baseline.txt` line. The new files were formatted with the repo's `.clang-format`; the edited existing files were not (not checked to have been clean before).
+- After formatting, the final tree: full build exit 0; `ctest -L '^(rsl2|rslcompile|libshader|architecture)$'` 164 of 164 (the labels overlap); byte tests 5 of 5.
+
+## Phase 3: formats, stamp, detection, refusal text, capabilities (T039 to T051), macOS
+
+### T039, T040: the tests (approved by the coordinator as designed)
+
+Twelve tests, label `rsl2;rsl2_phase3`, registered in the red block of `tests/rsl2/CMakeLists.txt` until T049:
+`Rsl2_FormatVersions_{Constants,Rslo,Slo}` (`libRSLRuntime` loaders), `Rsl2_FormatVersions_Shade_{Rslo,Slo}` (`libRSLShade`),
+`Rsl2_FormatVersions_Info` (`libRSLInfo`'s `rsloGet`), `Rsl2_MetadataLanguage` and `Rsl2_MetadataLanguage_CompileTime`, `Rsl2_Stamp`, `Rsl2_Detect`,
+`Rsl2_Refusal_Text`, `Rsl2_Capabilities`. The pinned refusal texts are in `contracts/diagnostics.md` section 5 (maintainer's decision: a message that names the
+construct and the format that introduced it, one text per case, the same in every loader). Controls (an RSL 1 `.rslo` of 2.0.0, a plain `.slo`) are in the same
+programs and are green on the unmodified tree.
+
+### T041: the existing `LibShader_Format_*` cases on the unmodified tree (`cpujob 044-p3-t041`, `-R '^LibShader_Format_'`): 9 passed, 1 skipped (`rslo_lower_minor`: no lower minor exists)
+
+- `.rslo` 1.x refused: `Version mismatch: this file is .rslo format 1.0.7, this renderer reads format 2.0.0 (same major, minor up to 0); recompile the shader with oshader`
+- `.rslo` 3.0.7 and 2.1.7 refused with the same form (`this file is .rslo format 3.0.7` / `2.1.7`).
+- `.slo` 1.0.7, 3.0.7 and 2.3.7 refused: `Cannot load JIT shader "<name>" (<path>): its .slo format is 2.3.7, this renderer reads 2.2.0 (same major, minor up to 2). Recompile it with `oshader --jit`.`
+- `.slo` with no readable format record: `its .slo format is 1.0.0 (it has no readable format record, which counts as 1.0.0), this renderer reads 2.2.0 ...`
+- `slo_emitted`, `slo_dso_emitted`, `slo_current_loads`, `rslo_current_loads` pass.
+
+### T042: red state (configure `-DOPENRENDER_044_RED_TESTS=ON`; `cpujob 044-p3-red`, `ctest -L '^rsl2_phase3$'`): 0 of 12 pass
+
+- `Rsl2_FormatVersions_Constants`: `RSLO_FORMAT_MINOR_LAYER1` and `SLO_FORMAT_MINOR_LAYER1` are not defined; `CShader::languageVersion` does not exist.
+- `Rsl2_FormatVersions_Rslo`: the 2.1.0 object with `#!language 2.0` and resizable variables is refused ("Version mismatch ... reads format 2.0.0"); `l1_nolang`, `v20_lang` and `v20_resizable` are refused with the wrong text (a version mismatch, a bare "syntax error"). The 2.0.0 control loads.
+- `Rsl2_FormatVersions_Slo`: the 2.3.0 modules are refused ("this library reads 2.2.0"); the 2.2.0 module with the language node is accepted (no refusal), so the pinned text never appears.
+- `Rsl2_FormatVersions_Shade_Rslo/_Slo`: the same through `libRSLShade` (the records carry the engine's old text; `v22_lang` evaluates).
+- `Rsl2_FormatVersions_Info`: `rsloGet` prints a bare "syntax error" for `l1_nolang`, `v20_lang`, `v20_resizable` and does not refuse them with the pinned text.
+- `Rsl2_MetadataLanguage`, `_CompileTime`: `languageVersion` reads "" for the 2.1.0 object, the 2.3.0 module and both stamped compiles; `sloinfo` prints no `language` line.
+- `Rsl2_Stamp`: the forced-layer-1 compile writes `#!version 2.0.0` (no language line) and `.slo` 2.2.0 or 2.0.0 (no node); `-std=rsl2` on an RSL 1 source is refused ("the language level was forced to RSL 2.0").
+- `Rsl2_Detect`: compile failure (`rslcapi::SRsl2Detection` and the `layer`/`spec` members do not exist).
+- `Rsl2_Refusal_Text`: every refusal says "RSL 2.0 not supported by this library version: <phrase>" (and "the language level was forced ..." at `-std=rsl2`, with line 1 and the file `main.sl2`) instead of the pinned text; a struct with a private member reports "a struct definition".
+- `Rsl2_Capabilities`: `orRslcApiVersion()` is 0x10000 (1.0.0); `OrRslcCapabilities` has no `rsl2Layers`.
+
+### T045 and the format-free part of T046 (built while the format step is on hold; `cpujob 044-p3-t045-*`)
+
+Built: `api/detect.{h,cpp}` (every construct with its layer and spec, `SRsl2Detection::firstLayer1/firstUnsupported`, the compiled-construct table, empty), the refusal in `api/compile.cpp`
+(the new text of diagnostics.md section 1; a forced `-std=rsl2` over a source with no unsupported construct now compiles, to the object `auto` gives), `sloinfo`'s `language` line.
+No format, API or loader version was touched (`RSLO_FORMAT_MINOR`, `SLO_FORMAT_MINOR`, the compiler API version are as at the start of Phase 3).
+
+- `-L '^rsl2_phase3$'`: `Rsl2_Detect` and `Rsl2_Refusal_Text` are now green (they were red by compile failure and by text); 10 of 12 remain red, all of them for a format, stamp, loader or API-version reason (T043, T044, T047).
+- `ctest -R '^(Compiler_Bytes137|Shaders_BytesUnchanged|ShaderCompilerImmutability|Sloinfo_Output137|ShaderMetadata_Shipped)$'`: 5 of 5, zero differences (area: detection).
+- `ctest -L architecture`: 51 of 51.
+- Existing tests that this change turns red, by design (the T048 STOP; none edited): `Compiler_Detection` (phrase `a public/private shader method` now `a shader method`, test_language.cpp:205), `Compiler_Rsl2Refused`
+  (the shared tail `RSL 2.0 not supported by this library version: <phrase>` and the O-23 forced-level text, test_language.cpp:234, 239, 248, 253), `Oshader_StdOptionRsl2`
+  (check_oshader_std_rsl2.cmake:54: the class text, and `-std=rsl2` on an RSL 1 source now exits 0), and three that T048 does not list: `Oshader_StdOption`
+  (check_oshader_std_option.cmake:68: `-std=rsl2` on a clean source expected exit 3), `Compiler_Capabilities` and `Compiler_CapabilitiesStatic` (test_api.cpp:360: a forced RSL 2.0 compile of a clean source
+  expected `OR_STATUS_UNSUPPORTED`). Everything else in `-L '^(rsl2|rslcompile|libshader)$'` passes (109 of 115, `rslo_lower_minor` skipped as before).
+- Interim mismatch (coordinator, 2026-12-22, spec.md FR-020): a forced `-std=rsl2` compiles an RSL 1 source as RSL 2.0 and stamps nothing, while `compilableLanguages` has no RSL 2 bit until Phase 11 (T151), when layer 1 compiles.
+  `Compiler_Capabilities` keeps expecting the clear bit; the proposed edit (T048 patches) changes only its forced-compile expectation and says so in a comment.
+
+### T048: approval and the edits (2026-12-22)
+
+The maintainer approved applying the five patches of the T048 proposal on 2026-12-22 (relayed by the coordinator): `Compiler_Detection` and `Compiler_Rsl2Refused` (`test_language.cpp`), `Oshader_StdOptionRsl2`,
+`Oshader_StdOption` (not named in T048), `Compiler_Capabilities` and `Compiler_CapabilitiesStatic` (`test_api.cpp`, not named in T048) and `Rsl2_Front_Level` (`test_front_end.cpp`). They expect the new refusal texts of FR-021 and that a forced
+`-std=rsl2` compiles an RSL 1 source and stamps nothing (FR-020). The status line of `Oshader_StdOption` was reworded to one sentence. `LibShader_Format_rslo_current_loads` is not edited: it waits for the format step.
+- After the edits (`cpujob 044-t048-*`, `OPENRENDER_044_RED_TESTS=OFF`, full build exit 0): the seven tests `Compiler_Detection`, `Compiler_Rsl2Refused`, `Oshader_StdOptionRsl2`, `Oshader_StdOption`, `Compiler_Capabilities`, `Compiler_CapabilitiesStatic`, `Rsl2_Front_Level` 7 of 7;
+  `-L '^(rsl2|rslcompile|libshader)$'` 115 of 115 passed (`LibShader_Format_rslo_lower_minor` skipped, as before); `-L architecture` 51 of 51. The Phase 3 tests of the red block are not registered in this configuration.
+
+
+### The format decision of 2026-12-23: the marker `format 2.0` (rework of the staged Phase 3 tests and contracts)
+
+The maintainer's decision, relayed by the coordinator on 2026-12-23: `.rslo` 2.0.0 to 2.1.0 and `.slo` 2.2.0 to 2.3.0 are ordinary SemVer minor steps, and the language level is a separate marker written only
+into an object that uses a feature exclusive to RSL 2.0: `#!format 2.0` right after `#!version` in a `.rslo`, the named metadata `openrender.shader.format` = "2.0" in a `.slo`. It replaces `#!language 2.0`
+and `openrender.shader.language`. A plain RSL object carries no marker (its bytes do not change; `format 1.0` is never written). Only the marker refuses.
+
+Reworked first, before any code: `contracts/formats-and-api.md` (sections 1 to 4), `contracts/diagnostics.md` section 5 (the three pinned `#!language` and node texts move to `#!format` and `openrender.shader.format`; the
+refusal "2.1.0 or newer with no marker" is deleted because the minor is ordinary; two texts are added for a marker value other than 2.0), `research.md` R14, `plan.md`, `quickstart.md`, `tasks.md`, the checklist
+note. The staged Phase 3 tests and objects: `l1_nolang.rslo` is now `l1_nomarker.rslo` and LOADS (2.1.0 without the marker, `languageVersion` ""), `v20_lang.rslo` is `v20_format.rslo` (2.0.0 with `#!format`: refused),
+new `l1_format3.rslo` (`#!format 3.0`: refused with "this renderer runs RSL format 2.0 and the object says format 3.0"), and the same cases for the `.slo` modules (`slo_builder.h` takes the marker value; `slo_make.cpp`
+builds `l1_nomarker` and `l1_format3`).
+
+Open point found while doing this (not built, asked in the Phase 3 report): `formatVersionReadable` (`src/common/formatVersion.h`, spec 038) refuses a file whose minor is above the reader's, for the `.rslo`
+parsers, the `.slo` loader and `libRSLShade`, and the existing `LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` pin it (a MINOR + 1 file is refused). The maintainer's wording
+("an older renderer reads a newer-minor object with one warning, the existing newer-minor path") describes a path that does not exist for the shader formats. 044 leaves that rule and those tests untouched.
+
+Master was NOT merged: the index holds the staged, uncommitted Phase 3 work, and a merge would commit it (the agent rules forbid committing and merging). `git merge-tree` of the branch tip with `origin/master`
+(37 commits ahead, local ref) reports no conflict, and no file master changed is also staged here; master touches `src/libshader/compiler/llvmEmitter.cpp`, `shading/{execute,rslOps,scriptOpcodes,shading,shadingSystem}.*`,
+`tests/rslshade/*`, which the loader work and `LibShader_CompilerTableDrift` will meet.
+
+Red evidence after the rework (`-DOPENRENDER_044_RED_TESTS=ON`, all eight Phase 3 targets built, exit 0; `cpujob 044-t3r-*`, `ctest -L '^rsl2_phase3$'`): 2 of 12 pass (`Rsl2_Detect`, `Rsl2_Refusal_Text`), 10 fail, each for a
+format, marker, loader or API-version reason and none by accident:
+- `Rsl2_FormatVersions_Constants`: `RSLO_FORMAT_MINOR_LAYER1`, `SLO_FORMAT_MINOR_LAYER1` and `CShader::languageVersion` are not defined.
+- `_Rslo`, `_Shade_Rslo`, `_Info`: `l1_ok` and `l1_nomarker` (2.1.0) are refused with "Version mismatch ... reads format 2.0.0 (same major, minor up to 0)"; `l1_format3`, `v20_format` and `v20_resizable` give the
+  version mismatch or a bare "syntax error" instead of the pinned texts.
+- `_Slo`, `_Shade_Slo`: every 2.3.0 module (`l1_ok`, `l1_time`, `l1_nomarker`, `l1_format3`) is refused with "its .slo format is 2.3.0, this library reads 2.2.0"; the 2.2.0 module with the marker node loads.
+- `Rsl2_MetadataLanguage`, `_CompileTime`: `languageVersion` is "" for the marked object, the marked module and both compiles that use a layer-1 construct; `sloinfo` prints no `language` line.
+- `Rsl2_Stamp`: a forced layer-1 compile writes `#!version 2.0.0` with no `#!format` line and a `.slo` 2.0.0 with no marker node.
+- `Rsl2_Capabilities`: `orRslcApiVersion()` is 1.0.0 and `OrRslcCapabilities` has no `rsl2Layers`.
+
+### Phase 3 implementation (T043 to T047, T049 to T051), macOS, 2026-12-23
+
+The maintainer's decision relayed on 2026-12-23: a newer MINOR of the same MAJOR loads with ONE warning (the rule of `checkPluginVersion`); a newer MAJOR is refused; only the `#!format` line and the `openrender.shader.format` node refuse (marker text "this renderer runs RSL format 2.0 and the object says format <f>", ".slo": "... the module says format <f>").
+
+What was built: `formatVersionReadable` is "same major"; `formatVersionNewerMinor` is new (`common/formatVersion.h`); `RSLO_FORMAT_MINOR` 1 (`_MINOR_BASE` 0, `_MINOR_LAYER1` 1), `SLO_FORMAT_MINOR` 3 (`_MINOR_LAYER1` 3), `SLO_FORMAT_MARKER_KEY`; both `.rslo` parsers (`shading/rslo.{l,y}`, `runtime/rslo.{l,y}`) read `#!format` and the `resizable` storage word (both refused below 2.1.0; a second `#!format` and a value other than 2.0 refused); the `.slo` loader (`llvmJit.cpp`) warns for a newer minor and refuses a marker other than "2.0"; `CShader::languageVersion`, `SLOShaderInfo::languageVersion`, both metadata readers; the `.rslo` emitter writes `#!version 2.1.0` and `#!format 2.0` and the JIT emitter 2.3.0 and the node only when `layer1Used`; `openrender.shader.version` is unchanged by a stamp; compile-time metadata `languageVersion` is "2.0" for a stamped object; compiler API 1.1.0 (`rsl2Layers`, reads 0; `compilableLanguages` unchanged).
+
+Merged-tree baseline (after the coordinator merged origin/master, before any Phase 3 source change): configure 0, full build 0; `ctest -L '^(rsl2|rslcompile|libshader)$' -j2` 115 of 115 (one Skipped: `LibShader_Format_rslo_lower_minor`); `-L architecture` 51 of 51.
+
+After the source edits (`cpujob 044-t3b-*`, `-L '^(rsl2|rslcompile|libshader|rslshade|shaderformat)$' -j2`): every `Rsl2_*` test passes after the stamp fix (the stamp had leaked into the `openrender.shader.version` string: `mod->version` is always the base minor now). Existing tests that this rule moves, each shown to the coordinator with the exact diff and NOT edited without approval: `LibShader_Format_rslo_newer_refused`, `LibShader_Format_slo_newer_refused`, `Compiler_ApiVersion`, `Shade_BadInputs` (case "an .rslo of a future MINOR"), `ShaderFormat_Precedence` (macOS and Linux references: the reader's own format shows as 2.1.0 and 2.3.0). `Shade_PackageConsumer` and its two mutations fail on this machine only because the disk gate wants 4 GB free (environmental).
+
+### T050: mutation evidence (temporary edit, build, named test red, exact restore checked with `cmp`, rebuild, green; `cpujob 044-t3mut*`)
+
+| # | Mutation | Test | Red | After restore |
+|---|---|---|---|---|
+| 1 | `layer1Used` starts true (every object stamped) in `compiler/rslo.h` | `Rsl2_Stamp` | failed | passed |
+| 2 | the `libRSLInfo` parser's `#!format` too-old check turned off (`fileMinor < 0`), `runtime/rslo.y` | `Rsl2_FormatVersions_Info` | failed | passed |
+| 3 | detection keeps only the first construct, `compiler/api/detect.cpp` | `Rsl2_Detect` | failed | passed |
+
+### T049, T051: final run on the restored tree (`cpujob 044-t3g-*`)
+
+- `ctest -L '^(rsl2|rslcompile|libshader|rslshade|shaderformat|link|shading_system)$' -j2`: 251 of 259 pass. The eight failures are all named above: five existing tests that the newer-minor rule and the version steps move (`Compiler_ApiVersion`, `LibShader_Format_rslo_newer_refused`, `LibShader_Format_slo_newer_refused`, `Shade_BadInputs`, `ShaderFormat_Precedence`; waiting for approval of the diffs) and three that fail only for the disk gate (`Shade_PackageConsumer` and its two mutations: 2 GB free, 4 GB required).
+- Every `Rsl2_*` test passes; `-L architecture` 51 of 51; the area byte check, `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` and `Compiler_DocPaths` pass (8 of 8).
+- `OPENRENDER_044_RED_TESTS` is OFF in the cache; the Phase 3 block of `tests/rsl2/CMakeLists.txt` is registered unconditionally.
+
+### Approved edits of existing tests and references (maintainer, 2026-12-23; applied exactly as proposed, source only until the disk allows a build)
+
+`LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` (a newer minor loads with one "newer than" warning naming both versions; a newer major still refuses), `Compiler_ApiVersion` (API 1.1.0; the "newer MINOR accepted" case moves to 1.2.0), `Shade_BadInputs` ("an .rslo of a future MINOR": `{UNS}` to `{ERR}`), and the `ShaderFormat_Precedence` references for macOS and Linux (five lines each: ".rslo format 2.0.0" to "2.1.0", ".slo format 2.2.0" to "2.3.0"). The macOS file equals the fresh record of the run before the edit byte for byte; the Linux file has the same five-line edit by hand (CI checks it).
+
+### T049, T051: final run after the approved edits (`cpujob 044-t3i-*`, disk 6 GB free)
+
+A first run after the edits (`044-t3h-*`) found one defect of mine: the shading `.rslo` parser reads a file in two passes, so the newer-minor warning was printed twice. The warning is now issued in pass 1 only (`shading/rslo.l`). The same run showed `Link_InfoRuntimeNotCoLinked` and `Link_ShadeInfoMutation` failing on a missing `link.txt` under `Compiler_PackageConsumer`'s work directory (a concurrent run of that test at `-j2` recreates it); both passed on the rerun without any change.
+
+Rerun: `ctest -L '^(rsl2|rslcompile|libshader|rslshade|shaderformat|link|shading_system)$' -j2` 259 of 259 (the three package-consumer tests included: the disk now allows them); `-L architecture` 51 of 51; the area byte check, `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift` and `Compiler_DocPaths` 8 of 8.
+
+### One shared verdict (maintainer, 2026-12-23, after the merge of master #445 and #446)
+
+Master's `formatVersionVerdict()` (`Readable`, `NewerMinor`, `Unreadable`; GitHub #427) is the single rule. Every shader-format caller now asks it (`shading/rslo.l`, `runtime/rslo.l`, `llvmJit.cpp` at both sites, `shade/api/load.cpp`); `formatVersionReadable` and `formatVersionNewerMinor` are removed and the header comment covers the shader formats. `tests/unit/common/test_saved_file_version.cpp` line 73 asserted that the shader formats still refuse a newer minor; its replacement is shown to the coordinator before it is applied.
+
+Results of the shared-verdict change on the merged tree (`cpujob 044-t3j-*`; the build used `make -k`, because `test_saved_file_version.cpp` line 73 no longer compiles until its edit is approved): every other target built. `-L` of the Phase 3 labels plus `link` and `shading_system`: 259 of 260 before a serial rerun (`Link_ShadeInfoMutation` failed on the same `CMakeScratch` race with `Compiler_PackageConsumer` at `-j2` as before; `-R '^Link_' -j1` 12 of 12); `-R 'RibParse_|BreakLevels|Shade_'` 127 of 127 (`Shade_BreakSemantics` and `Shade_BreakContinueLevels` included); `-L architecture` 51 of 51; the area byte check, opcode coverage, table drift and doc paths 8 of 8; `-L '^common$'` 32 of 33 (`Common_SavedFileVersion` not built, waiting for its approved edit). The `writtenCount` merge in `compiler/rslo.y` is right: it is read before master's walk decrements `bc`, so `CLoopExitExpression` gets the written level (1 for the forms with no count). `libRSLInfo` with a newer-minor `.rslo` (hand-made 2.9.0 copy of a shipped shader, `sloinfo`): loads, prints the one "newer than" line on stdout, then the normal output; no test covers that case.
+
+### The newer-minor case of `Rsl2_FormatVersions_Info` and the shared-verdict test edit (approved 2026-12-23)
+
+`tests/unit/common/test_saved_file_version.cpp` lines 72 and 73 now say the shader formats ask the same verdict and check `formatVersionVerdict(2, 1, 2, 0) == NewerMinor` and `(3, 0, 2, 0) == Unreadable`. `Rsl2_FormatVersions_Info` gained a case: the `l0_ok.rslo` body with `#!version 2.9.0` loads in `rsloGet` and prints exactly one "newer than" line. Mutation (`cpujob 044-t3k-*`): in `runtime/rslo.l` the newer-minor branch also sets `formatRefused`, so the parser refuses a newer minor: `Rsl2_FormatVersions_Info` red; restored byte for byte (`cmp` 0), rebuilt, green. Then `-L '^common$'` 33 of 33, `-R '^Link_' -j1` all pass, `-L architecture` 51 of 51.
+
+### After master's #454 (the `libRSLInfo` reader fails through `rsloFailed`; merged as 8d646942)
+
+`rsloerror()` now writes to stderr and sets `rsloFailed`, and `rsloGet()` returns NULL when it is set. 044's refusals (a `#!format` line below 2.1.0, a second one, an unknown marker value, a `resizable` word below 2.1.0) go through `rsloerror()`, so they are the NULL of `rsloGet()` with no flag of their own: `formatRefused` is removed. A newer minor must still load, so it uses `rsloWarning()` (stderr only, `rsloFailed` untouched). `Rsl2_FormatVersions_Info` now reads the two streams apart and asserts the one "newer than" line is on stderr and stdout is empty. Mutation (`cpujob 044-t3m-*`): the newer-minor path calls `rsloerror()` again: `Rsl2_FormatVersions_Info` red ("a 2.9.0 .rslo must load"); restored byte for byte (`cmp` 0), rebuilt, green. Checks: #454's `Sloinfo_RsloRejectsNonRslo` and `Rslo_RereadAfterFailure` pass unchanged (green with the new tests, no edit to any existing test); the phase labels plus `common` pass; `-R 'Sloinfo_|ShaderMetadata_|RibParse_|Rslo_'`, `-R '^Link_' -j1`, `-L architecture` and the area byte check pass.
+
+## Phase 4: fixed arrays at the RSL 2.0 level, `.rslo` (T052 to T066), macOS, 2026-12-24
+
+### T052 to T054: the tests and the red state
+
+The test plan was approved by the coordinator as written. 99 tests, label `rsl2_arrays` (and `rsl2`): the probe renders `Rsl2_array_copy_<0..5>`, `Rsl2_array_compare_<0..2>`, `Rsl2_RuntimeErrors_<0..8>` (three hiders, plus `-t4-reyes`),
+`Rsl2_array_length_fixed`, `Rsl2_array_default_ok`, `Rsl2_rsl1_compare_{auto,rsl2}`, `Rsl2_names_{function,variable}`, each `-<hider>-rslo`, and the API tests `Rsl2_array_copy_Compile`, `Rsl2_array_compare_Opcodes`,
+`Rsl2_CheckedOpcodes`, `Rsl2_arraylength_fixed`, `Rsl2_Malformed_*` (ten sources), `Rsl2_Malformed_default_fixed`, `Rsl2_Rsl1Compare`, `Rsl2_Rsl1Warnings`, `Rsl2_StdRsl2Same138_{rslo,slo}`, `Rsl2_Names`.
+Red state (`cpujob 044-p4-red`, `-DOPENRENDER_044_RED_TESTS=ON`, `ctest -L '^rsl2_arrays$'`): 99 registered, 28 pass (the RSL 1 controls and the sources that compile today), 71 fail, each because the
+construct does not compile, is not checked, or is not warned about on the starting code.
+
+Hand-computed values are in the header of each probe shader and in `tests/rsl2/rsl2_probe_check.cpp`. Two of them needed a correction once measured, neither a threshold:
+- `array_compare_0` and `array_check_6`: a `varying` array compared (or an index read) under `u > 0.5` changes between two shading vertices, and the pixel that lies between the vertices at u = 0.5 and u = 0.5625 (x = 8) is
+  the interpolation of the two shaded values. The checker now takes "anything between the two values" for that one pixel column (`other` in `expectation()`); the tolerance of 1e-4 is unchanged.
+- `array_length_fixed`: a formal `float v[]` of a function is a varying array in RSL 1 and the sum of two uniform lengths is uniform only if `v` is; the probe's function takes `uniform float v[]`.
+
+### Measurements on the starting tree (`build-base`, read only)
+
+- RSL 1, whole-array `==` and `=` of **varying** arrays are lane dependent (5 different results over 25 lanes). With **uniform** arrays they are consistent: `a == b` of `{1,2}` and `{1,3}` is 1 (element 0 only) and `c = b` copies element 0.
+  The two RSL 1 probes therefore use uniform arrays: `rsl1_compare_auto` gives (1, 0, 0) and `rsl1_compare_rsl2` gives (0, 1, 0). This differs from the table of the plan, which assumed varying arrays.
+- A NaN source: `sqrt(-1)`, `acos(2)` and `log(-1)` are NOT NaN in the interpreter; `zero / zero` (a shader parameter) is. An unchecked `a[NaN]` in RSL 1 read `a[0]`. `array_check.sl2` uses `zero / zero`.
+
+### T055 to T061: what was built
+
+- `src/libshader/shading/arrayOps.{h,cpp}`: `libshader::arrayCheckedLoad/Store/Copy/Compare`, `arrayCheckedIndex` (one batched call per instruction over the operands' strides, `tags` may be null), `reportArrayIndexError` (a
+  `warning(CODE_RANGE)` "array index %g is outside [0, %d)", once per shader and kind through `CShader::arrayErrors`, an atomic bit set; the render goes on and the exit status is unchanged).
+- 17 opcodes in `scriptOpcodes.h` (`chkload{f,v,m,s}`, `chkstore{f,v,m,s}`, `chkindex`, `acopy{f,v,m,s}`, `acmp{f,v,m,s}`), the compiler's `opcodes.{h,cpp}`, `kAllOpcodeMnemonics`, `builtinTables.cpp` regenerated with
+  `test_libshader_compiler_table_drift --emit` (gotcha 32; the diff is 17 added rows, nothing else), `llvmEmitter.cpp`'s `kHandledOpcodes[]` and one dispatch branch that fails with "not supported by this library version yet:
+  whole arrays in .slo (planned for spec 044)" until Phase 5.
+- `src/libshader/compiler/arrays.{h,cpp}` (new): whole-array assignment (`makeArrayAssignment`), `==` and `!=` (`makeArrayComparison`, different constant lengths fold to 0 or 1), the refusal of a whole array in every other
+  operator and in `?:` and as an argument of a builtin whose prototype letter is not an output, the six builtins (`makeArrayBuiltinCall`, resolved in `rsloFunCall` after user functions and only at the RSL 2.0 level), the RSL 1 hint, the two RSL 1
+  warnings, the R19 check (`generatingInit`: no layer-1 opcode in the init code of a parameter default; reported once, at the construct). Every layer-1 construct sets `layer1Used`, which selects the format stamp and the checked accesses.
+- `expression.cpp`: `CArrayExpression`, `CArrayAssignmentExpression` and `CArrayMove` (an array initialiser's stores) emit `chkload`/`chkstore` with the array length when `layer1Used && !generatingInit`; an RSL 1 object keeps `ffroma` and `ftoa`.
+  Lengths are taken from `resolvedArray(v)->numItems` at code generation: a formal `float v[]` has the placeholder length 1 (GitHub #421) and is mapped to the actual argument when its function is inlined.
+- T061: the help line is `-std=<level>        Language level: auto (detect, the default), rsl1, or rsl2 (compile as RSL 2.0: structs and resizable arrays)` in `src/oshader/oshader.cpp`, and the same line in
+  `src/libshader/tests/reference/macos/oshader_help.txt` (approved by the maintainer, relayed 2026-12-24). The reference holds the help text twice (lines 21 and 54): both occurrences carry the line. No Linux help reference exists and nothing else
+  reads `--help`.
+
+Decisions taken inside the phase (each is on the reviewer's list in the report): `not` is a bitwise complement in this engine, so `!=` of arrays is `acmp tmp ...` then `feql dest tmp 0`; array element types are equal when their
+`SLC_TYPE_MASK` is (color, point, vector, normal and matrix are the four array kinds of the opcodes); the RSL 1 warnings quote the source array for an assignment and either array for a comparison. Two rows were added to
+`contracts/diagnostics.md` (section 2, "added in Phase 4"): `cannot compare array "<a>" of type <T1> with "<b>" of type <T2>` and `"<f>" needs an array`.
+
+### T062: the STOP, existing tests
+
+`-L '^rslcompile$'` 38 of 38 and `-L '^libshader$'` 48 of 48 pass. The only reference that moved is `src/libshader/tests/reference/macos/oshader_help.txt` (both occurrences of the one help line, as approved);
+the test that reads it (`Shaders_BytesUnchanged` / the `Oshader_*` help check) is green after the edit. Nothing else needed editing, with one exception that the Phase 3 test `Rsl2_Stamp` forces (below).
+
+### T063, T064: green
+
+`-DOPENRENDER_044_RED_TESTS=OFF`, `RSL2_RED_P4` deleted from `tests/rsl2/CMakeLists.txt`; full build exit 0 (`cpujob 044-p4-g1-build`). Evidence: `-L '^rsl2_arrays$'` 99 of 99 (`044-p4-r5-ctest`).
+`Rsl2_StdRsl2Same138_rslo` and `_slo`: the 138 compile at `-std=rsl2` to the bytes of `auto`, no stamp; `Rsl2_Rsl1Warnings`: none of the 138 raises the new warnings.
+
+### T065: mutations (each: edit, rebuild, the named test red, exact restore checked with `cmp`, rebuild, green)
+
+| # | Mutation | Red | Green after restore |
+|---|---|---|---|
+| 1 | `arrayCompare` (float) compares only the first element (`items = comps`) | `Rsl2_array_compare_0-{reyes,zbuffer,raytrace}-rslo` (the G channel, `{1,2,3}` against `{1,2,4}`, reads 0 where 1 is wanted); 3 of 10 | 10 of 10 |
+| 2 | `selectElement` answers element 0 instead of -1 outside the range (no zero, no record) | `Rsl2_RuntimeErrors_*` (24 of 36 red: the record count and the values read) | 36 of 36 |
+| 3 | the RSL 1 comparison warning is not raised | `Rsl2_Rsl1Compare`: "RSL 1: 1 warnings, want exactly 2" and "no comparison warning at line 6" | 2 of 2 |
+| 4 | the checked access is taken by every object (`layer1Used || true`) | `Compiler_Bytes137`: `array_ops_probe.rslo` 3692 bytes, expected 3655, and `scene_state_probe.rslo` 1039, expected 1035 | 1 of 1 |
+
+The first run of mutation 1 did not compile (`-Werror=unused-parameter` on `length`); its "green" was the unmutated binary and was discarded. It was run again with `comps + 0 * length`.
+With mutation 4 the shipped `.slo` objects also fail to build (an RSL 1 `.slo` would need the checked opcodes), which is the second way the mutation is caught.
+
+### T066: the gate (`cpujob 044-p4-g1-*`, macOS, `OPENRENDER_044_RED_TESTS=OFF`)
+
+- Build exit 0.
+- `-L '^rsl2$'` 140 of 141: the one failure is `Rsl2_Stamp`, see "Needs approval" below. `-L '^rslcompile$'` 38 of 38; `-L '^libshader$'` 48 of 48 (this includes `LibShader_OpcodeCoverage`, `LibShader_CompilerTableDrift`,
+  `Compiler_DocPaths`, `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`: every byte of the 138 shaders unchanged).
+- `-L '^shading_parity$'` 1623 of 1623. `-L '^architecture$'` 51 of 51 (no allowlist, `domain-map.txt` or `metrics-baseline.txt` line). `-R '^Link_' -j1` 12 of 12.
+- `git merge --no-commit origin/master` (two commits, `.github/workflows/publish-release.yml` and `scripts/ci/release.sh`): clean, staged.
+
+### `Rsl2_Stamp` (a Phase 3 test) and the checked accesses: approved, edited
+
+`Rsl2_Stamp` forces the stamp (the observer sets `layer1Used`) on four RSL 1 sources and expects the stamped `.rslo` to equal the unstamped one with the first lines replaced, and the `.slo` the same with two nodes removed.
+R9 says every array access of an object that uses a layer-1 construct is checked, so the forced-stamp object of the `array` source has `chkstoref`/`chkloadf` where the unstamped one has `ftoa`/`ffroma`, and its `.slo` is refused until Phase 5.
+The coordinator approved the patch on the maintainer's behalf (2026-12-24): `SSource::checkedWhenStamped` is true for the `array` row; its stamped `.rslo` must begin with the stamp header, hold `chkstoref` and no `ftoa`; its stamped `.slo` block
+is skipped until Phase 5 re-enables it against the `.slo` emitter. The alternative, keying the checked accesses on a flag the observer does not set, would make the checked rule differ from R9 and was not taken.
+Also approved: the stale comment of `src/libshader/tests/test_compiler_table_drift.cpp` (the compiler lists 112 mnemonics since the 17 array opcodes; it said 95), and the two new diagnostics rows.
+
+### RSL 1 varying whole arrays (to be filed, the repro is kept by the coordinator)
+
+On the starting tree, `b = a` and `a == b` on varying arrays give results that depend on the shading point (the same source with uniform arrays is consistent: element 0 only). 044 keeps today's bytes under `auto` and warns.
+
+## Phase 5: the same, `.slo` (T067 to T074), macOS, 2026-12-24
+
+### T067 to T069: the tests and the red state (approved by the coordinator as written, 2026-12-24)
+
+What was added (tests only, nothing of the implementation; the coordinator was given the list for approval):
+
+- The nine Phase 4 probe shaders lose `RSLO_ONLY` and are built in both formats; the `.slo` goes to its own directory (`build/tests/rsl2/shaders-slo`) and a `.slo` test's search path holds that directory
+  in place of the one with the `.rslo`s, so a scene that asks for `slo` cannot be answered by the `.rslo` of the same name (a missing or unloadable `.slo` falls back silently, which would make a green run mean nothing).
+  New probe `array_types` (an element write, read, copy and comparison of float, color, matrix and string arrays, `Ci = (u, 0.75, 0.5)`).
+- `Rsl2_array_copy_<0..5>`, `Rsl2_array_compare_<0..2>`, `Rsl2_RuntimeErrors_<0..8>` (and the `-t4-reyes` runs), `Rsl2_array_length_fixed`, `Rsl2_array_default_ok`, `Rsl2_rsl1_compare_{auto,rsl2}`, `Rsl2_names_{function,variable}` and
+  `Rsl2_array_types` under `-slo`, on reyes, zbuffer and raytrace: the same names as the `.rslo` tests with the suffix `-slo`.
+- `Rsl2_RuntimeErrorsText_<0,1,2,4,6>-reyes-{rslo,slo}`: the record's text names the index (`array index -1 is outside`, `array index 3 is outside`), one record, at `-t:1`, in both formats (FR-016). The bracketed
+  length is not in the match (a CMake list takes `[` for a group). Mode 3 (an index of NaN) is not text-checked: printf spells NaN by platform. The text carries the index, not the point: the point is checked by the
+  image (mode 6 reads 0 for `u > 0.5` only).
+- `Rsl2_JitSymbols` (`tests/rsl2/test_jit_symbols.cpp`): the 17 `op_*` functions are named as extern "C" functions (a link error if `libRSLRuntime` does not export one) and `dlsym(RTLD_DEFAULT, name)` finds the same address.
+  The one name no Phase 4 source reaches, `chkindex`, is covered only here.
+- `Parity_rsl2-<probe>-<hider>` (15 tests: `array_copy_1`, `array_copy_2`, `array_compare_0`, `array_check_6`, `array_types` on three hiders), `.rslo` against `.slo`, tests/visual's `add_parity_test` with its threshold read by name (20,
+  none widened), on 8-bit scenes (`<probe>-parity-<hider>-<format>.rib`, generated). **They are green in the red state**: the `.slo` is missing and the shader falls back to the `.rslo`, so they cannot show red; the exact `Rsl2_*-slo`
+  tests above carry the proof that the `.slo` ran (the parity pairs can only fail if a `.slo` loads and differs; they are a second check, never the evidence that the `.slo` is used).
+- `Rsl2_Stamp`: the array row's `.slo` no longer returns early; its stamped module must be OK, format 2.3.0, carry the marker node, call `op_chkstoref` and not `op_ftoa`, and the unstamped module must not call `op_chkstoref`
+  (an edit of a Phase 3 test, below).
+- `specs/044-rsl2-structs-arrays/tools/gen_scenes.py`: the `-slo` scenes of the Phase 4 probes (84), `array_types` in `.rslo` (3) and the parity scenes (30). No existing scene file changed.
+- `tests/rsl2/CMakeLists.txt`: `rsl2_shader` takes `SLO_DIR` and `RED_SLO`, `rsl2_probe` takes `SLO_DIR`, the Phase 4 loop runs over both formats, the parity block, `Rsl2_JitSymbols`. `RSL2_RED_P5` (configure with `-DRSL2_RED_P5=ON`)
+  routes the Phase 4 probes' `.slo` outputs to `rsl2_red_shaders`, which is not part of ALL; it is deleted when T072 passes, as `RSL2_RED_P4` was.
+
+Red state (`build/t5red.sh`, `cpujob 044-p5-red-*`, `-DRSL2_RED_P5=ON`, the tree of `4bf069b5` plus the test files):
+
+- `cmake --build build` (keep going): exit 2, only `test_rsl2_jit_symbols` fails: `Undefined symbols for architecture arm64` (the 17 `_op_acmp*`, `_op_acopy*`, `_op_chk*`).
+- `cmake --build build --target rsl2_red_shaders -- -k`: exit 2, seven `.slo` refused with `llvmEmitter: not supported by this library version yet: whole arrays in .slo (planned for spec 044)`:
+  `array_check`, `array_compare`, `array_copy`, `array_default_ok`, `array_length_fixed`, `array_types`, `rsl1_compare_rsl2`. `names_function`, `names_variable` and `rsl1_compare_auto` have no layer-1 construct and compile.
+- `ctest -L '^rsl2$'`: 254 tests, 172 passed, 82 failed: 27 `Rsl2_RuntimeErrors_*-slo` + 9 `-t4-reyes-slo`, 18 `Rsl2_array_copy_*-slo`, 9 `Rsl2_array_compare_*-slo`, 5 `Rsl2_RuntimeErrorsText_*-reyes-slo`, 3 each of `array_types`,
+  `array_length_fixed`, `array_default_ok`, `rsl1_compare_rsl2` under `-slo` (every one `Failed to find shader "<name>"`: no `.slo`, and no `.rslo` on the path), `Rsl2_Stamp` (`array .slo stamped: status 1; llvmEmitter: not supported
+  by this library version yet: whole arrays in .slo`), and `Rsl2_JitSymbols` (Not Run: not built). Every `-rslo` test passes, including the five new `Rsl2_RuntimeErrorsText_*-rslo`; `Rsl2_names_*-slo` and
+  `Rsl2_rsl1_compare_auto-*-slo` pass (RSL 1 objects, `.slo` already works); the 15 parity tests pass for the reason above.
+
+### T070 to T072: the JIT dispatch, green
+
+- `src/libshader/shading/arrayOps.{h,cpp}`: the 17 extern "C" entries `op_chkload{f,v,m,s}`, `op_chkstore{f,v,m,s}`, `op_chkindex`, `op_acopy{f,v,m,s}`, `op_acmp{f,v,m,s}`, each one call of the function the interpreter's opcode calls
+  (so the two backends have one body each, FR-016); the state for the error report is the thread's active context's (`libshader::activeContext()->currentShadingState`). No hook and no list: the names are found at bind time
+  like every `op_*` (gotcha 3), `llvmJit.cpp` and `llvmJitMetadata.cpp` are unchanged.
+- `src/libshader/compiler/llvmEmitter.cpp`: the refusing branch is one dispatch branch for the 17 opcodes. The operands are `getVar` (a variable, or a literal: `allocLiteral` makes the pointer cell of a string literal too), the
+  strides are the operands' (0 for a uniform one), the length is the constant last operand (`fptosi`), and `collapseArgs` gives the count and the tags (an instruction with every operand uniform runs once, as the interpreter's
+  `code->uniform`). `collapseArgs` takes a `std::vector<int>` instead of an `initializer_list` (every existing caller still compiles unchanged). The comment of the `shadername` branch, which an earlier edit of this spec had
+  separated from it, is back above it.
+- **A defect found by the first green run and its scope.** `array_copy_0-slo` was red on both platforms (pixel 0.75 for 0.25) while the same source passed once the `else if` branch was removed. The cause is in
+  `buildVarTable`: it enters every variable under its code name (`a`, `a_1`) and then under its source name (`a`), so the second of two same-named locals in different scopes replaced the first one's entry: the
+  first array was read with the second's slot and stride (3 elements at the stride of 2). It was not reachable before, because only a layer-1 object has checked accesses that read a stride of an array. Changing the rule for every
+  object moves the bytes of shipped `.slo` files (`Compiler_Bytes137` and `Shaders_BytesUnchanged` red on both platforms, measured once): shipped RSL 1 shaders with two same-named locals address the slot of the later one. The fix
+  is therefore limited to an object that uses a layer-1 construct (`IRModule::layer1Used`): in it a code name is never replaced by a source name. **For RSL 1 the old rule stays**; the latent defect is GitHub #461 (the bug-fix session fixes it generally before spec 045; repro on the frozen base tree: a `float x` in an outer scope and another in a block, the outer one read after the block: `.rslo` gives the outer value, `.slo` the inner one).
+- Build: `cpujob 044-p5-d-build` exit 0 (the build directory has `RSL2_RED_P5` unset: T072 deleted the variable and its use in `tests/rsl2/CMakeLists.txt`, as `RSL2_RED_P4` was).
+- macOS, `cpujob 044-p5-d-*`: `-L '^rsl2$'` 254 of 254 (the 82 red tests of the red state are green, with the 15 parity pairs on reyes, zbuffer and raytrace and `-t:1`, `-t:4`), `-L '^rslcompile$'` 38 of 38,
+  `-L '^libshader$'` 48 of 48 (`LibShader_OpcodeCoverage`, `Shaders_BytesUnchanged`), `-L '^shading_parity$'` 1623 of 1623, `-L '^architecture$'` 51 of 51, `-R '^Link_'` 12 of 12.
+  One earlier run of `-L '^shading_parity$'` ended with `ShadingParity_JitPL_trace_samples_cone` at its 120 s timeout with the machine loaded by other sessions; alone it passes in 54 s, and it passed in the later runs.
+- The Linux validation host (Ubuntu 24.04, GCC 13 `-Werror`, `cpujob -j2`): build exit 0, `-L '^(rsl2|libshader|rslcompile)$'` 340 of 340, and `Rsl2_JitSymbols` alone 1 of 1: ELF exports the 17 names from `libRSLRuntime`.
+  An intermediate run (before the scoping of the table fix above) failed only `Compiler_Bytes137` and `Shaders_BytesUnchanged`.
+
+### T073: mutations (the JIT emitter; edit, rebuild through `cpujob`, the exact `-slo` tests, restore, `cmp`, rebuild, green; harness `build/mut5.sh`)
+
+| # | Mutation | Tests run | Result |
+| 1 | `acmp`: the pointers of the two arrays swapped, the strides kept | the 15 `Rsl2_(array_compare|array_types|rsl1_compare_rsl2)*-slo` | **survives (15 of 15 pass)** |
+| 2 | `chkstore`: the length given to the JIT's call is `INT_MAX` (the upper bound unchecked) | the 14 `Rsl2_RuntimeErrors*-reyes-slo` | **survives (14 of 14 pass)** |
+| 3 | `acmpf` dispatched to `op_acmpv` (the vector function: 3 components of a float array) | the same 15 | red: `Rsl2_array_compare_0` and `Rsl2_array_types` on reyes, zbuffer and raytrace (6 of 15) |
+| 4 | `chkstore`: the call is made for no point (n = 0) | the 14 `Rsl2_RuntimeErrors*-reyes-slo` | red: 14 of 14 (every probe's array initialiser is a `chkstore`) |
+
+Each restored byte for byte (`cmp` against the saved copy), rebuilt, and the same tests green (`build/044-p5-mut{1,2,3,4}-i.txt`).
+
+**Mutations 1 and 2 survived the tests as first approved, and the reason was in the tests, not in the JIT.** `==` is symmetric, so swapping the two arrays can show only through their strides, and no probe compared a uniform array
+with a varying one; `array_check` stored at the index -1 only, and the lower bound is checked by `idx >= 0` whatever the length (the interpreter has the same gap). The coordinator approved two more probes, in both formats and on
+the three hiders: `array_compare` mode 3 (a uniform array against a varying one whose elements depend on `u`: `ua == va`, `va == ua`, `va != ua`; expected (1, 1, 0) for x < 8 and (0, 0, 1) from x = 9) and `array_check` mode 9 (a store
+of `a[3]` in a 3-element array: one record, `array index 3 is outside`, nothing written, `Ci` unchanged; also `Rsl2_RuntimeErrors_9-t4-reyes-*` and `Rsl2_RuntimeErrorsText_9-reyes-*`). 14 scenes added to `tests/rsl2/scenes`
+(`gen_scenes.py`; the existing scenes are byte for byte unchanged); `rsl2_probe_check.cpp` has the two expectations.
+
+Re-run with the new tests (`build/mut5.sh 1` and `2` with `REO` set to the new tests' names; restored byte for byte with `cmp`, rebuilt, green; `build/044-p5-mut{1,2}-i.txt`):
+
+| # | Mutation | Tests run | Mutated | Restored |
+| 1 | `acmp`: the pointers of the two arrays swapped, the strides kept | `Rsl2_array_compare_3-{reyes,zbuffer,raytrace}-slo` | **red, 3 of 3** | green, 3 of 3 |
+| 2 | `chkstore`: the length given to the JIT's call is `INT_MAX` | `Rsl2_RuntimeErrors_9-{reyes,zbuffer,raytrace,t4-reyes}-slo`, `Rsl2_RuntimeErrorsText_9-reyes-slo` | **red, 5 of 5** | green, 5 of 5 |
+
+**What mode 3 found.** `Rsl2_array_compare_3-*-rslo` was red on the first run (blue 0 where 1 is expected from x = 9) while `-slo` passed. The cause was in the compiler, in the code of Phase 4: `a != b` with a varying result was
+emitted as `acmp tmp a b n` and `feql dest tmp 0` with a literal 0. The interpreter steps every operand of a varying `feql`, so the literal was read past its one cell and the result depended on the memory after it (by chance right at
+the top level of a shader, wrong under three nested `if`s; mode 0 compares uniform arrays with `!=` only, where the literal is right). Shown by editing the `.rslo` by hand: `feql bl t 0` and `feql bl t 1` gave 0 everywhere,
+`vufloat z 0` and `feql bl t z` gave the expected row. Fixed in `CArrayCompareExpression::getCode` (`arrays.cpp`): a varying destination takes its 0 from a varying register (`vufloat`); a uniform destination keeps the literal. Only an object that
+compares arrays changes (a layer-1 object), so no shipped shader's bytes move. `Rsl2_array_compare_Opcodes` (`test_arrays_fixed.cpp`, 044's own test) counts 8 `acmpf` instead of 5 (mode 3 adds three); approved by the coordinator.
+
+### T074: the gate
+
+- Area byte check (the JIT emitter): `Compiler_Bytes137` (the bytes of the 138 shaders' `.rslo` and `.slo`), `Shaders_BytesUnchanged` (both formats, the build's own shaders against the recorded hashes), `ShaderCompilerImmutability`,
+  `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo` and `Rsl2_StdRsl2Same138_slo`: 7 of 7 on macOS (`cpujob 044-p5-d-bytes`); the `Compiler_Bytes137` and `Shaders_BytesUnchanged` runs of the Linux validation
+  host (inside its 340) pass. These are the evidence that the 138 `.rslo` and `.slo` are byte for byte unchanged.
+- G1 (build): macOS and Linux exit 0, no warning (`-Werror`). G2 (the phase labels), G3 (`-L '^architecture$'` 51 of 51, no allowlist, `domain-map.txt` or `metrics-baseline.txt` line added), G4 (no test widened or disabled: the parity
+  thresholds are `tests/visual`'s 20, read by name; the only edits of existing tests are the `Rsl2_Stamp` array row, approved) as above. G5: the files changed are `llvmEmitter.cpp`, `arrayOps.{h,cpp}`, `tests/rsl2/**` and the records.
+
+### T073 follow-up: the run after the two gap tests and the `!=` fix (macOS `cpujob 044-p5-q-*`, Linux validation host `-j2`)
+
+- macOS: build exit 0; the new tests and `Rsl2_array_compare_Opcodes` 17 of 17; `-L '^rsl2$'` 270 of 270 (254 + the 16 new tests: `Rsl2_array_compare_3` x 3 hiders x 2 formats, `Rsl2_RuntimeErrors_9` x 3 hiders and `-t4-reyes` x 2 formats, `Rsl2_RuntimeErrorsText_9-reyes` x 2 formats);
+  the 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) 7 of 7.
+- Linux: build exit 0, `-L '^rsl2$'` 270 of 270.
+
+## Phase 6: structs, both formats (T075 to T096), macOS, 2026-12-24
+
+### T075 to T080: the tests and the red state (stage 1: written, red, waiting for the coordinator's approval)
+
+New files (all under `tests/rsl2` except the generator): the probes `shaders/{struct_members,struct_defaults,struct_constructor,struct_assign,struct_nested,arrow,struct_compare,struct_scope,struct_extern}.sl2`,
+`shaders/include_struct.sl2` with `shaders/include/struct_header.h`, `api_compile.h` (the C-API compile helper and the `.rslo` reader of `test_arrays_fixed.cpp`, copied so that the existing test is not edited), `test_structs.cpp`,
+`test_malformed.cpp`, 40 sources `malformed/struct_*.sl2`, and 234 scenes (`gen_scenes.py`: `PROBES_P6` and `PARITY_P6`; the 236 existing scenes are byte for byte unchanged, `git status` shows no modified scene). Edited, 044's own
+files: `tests/rsl2/CMakeLists.txt` (the red switch `RSL2_RED_P6` and the Phase 6 block), `rsl2_probe_check.cpp` (the expectations of the new probes; the existing ones untouched), `gen_scenes.py`.
+
+Hand-computed values (pixel centre u = (x + 0.5) / 16; a step at `u > 0.5` is x < 8 against x >= 8, and pixel 8 is a blend of the vertices at u = 0.5 and 0.5625). Each shader carries the derivation in its header comment.
+
+| Probe (modes) | Ci | Probe (modes) | Ci |
+|---|---|---|---|
+| `struct_members` 0 | (0.5, 0.75, 0.625) | `struct_nested` 0 | (0.125, 0.25, 0.5) |
+| `struct_members` 1 | (0.5, 0.25, 0.75) x < 8, (0.75, 0.25, 1) beyond | `struct_nested` 1 | (0.75, u, 0.25) |
+| `struct_defaults` 0 | (0.25, 0.5, 0.5) | `struct_nested` 2 | (0.625, 0.25, 0.5) |
+| `struct_defaults` 1 | (0.25, 0.375, 0.125) | `struct_nested` 3 | (u, 0.25, 0.5) |
+| `struct_defaults` 2 | (0.125, 0.25, 0.375) | `arrow` 0 | (0.5, 0.5, 0.5): `a . b`, `s->n . s->v`, `s->n . b` all 32 / 64 |
+| `struct_defaults` 3, 4 | (0.75, 0.375, 0.5): a struct in a loop body is reset each iteration; (0.375, 0.5, 0.25): colour, vector, point and matrix defaults written `color(...)`, `vector(...)`, `point(...)`, `matrix(2)` | `arrow` 1 | (0.25, 0.375, 0.25): `-s->x`, `s->x * 2 + 1`, `-s->x * 2` |
+| `struct_constructor` 0 | (0.75, 0.5, 0.3125): pairs in two orders | `arrow` 2 | (0.125, 0.875, 0.5): a variable named like a member |
+| `struct_constructor` 1 | (0.125, 0.25, 0.5): no pair | `struct_compare` 0 | (1, 0, 0.5): equal |
+| `struct_constructor` 2 | (0.125, 0.75, 0.5): a nested value | `struct_compare` 1, 2 | (0, 1, 0.5): a float member, a member-array element different |
+| `struct_constructor` 3 | (u, 0.25, 0.5): a varying value | `struct_compare` 3 | (1, 0, 0.5) x < 8, (0, 1, 0.5) beyond: a varying member different at u > 0.5 |
+| `struct_constructor` 4 | (0.375, 0.25, 0.5): `Pair("x", 0.375)->x`, `Pair()->y` | `struct_compare` 4 | (1, 0, 0.5): all-uniform members, uniform destinations |
+| `struct_assign` 0 | (0.25, 0.75, 0.25): the copy keeps 0.25 | `struct_compare` 5 | (0.5, 0.5, 0.5): `==` plus `!=` is 1 in four states |
+| `struct_assign` 1 | (u, 0, 0.5) | `struct_compare` 6 | (0, 0, 0): a colour, a matrix, a string member different |
+| `struct_assign` 2 | (0.25, 0.25, 0.5) x < 8, (0.75, 0.25, 0.5) beyond: `a = VPair("v", 0.75)` under `if (u > 0.5)` | `struct_scope` 0 | (0.75, 0.125, 0.375): inner hides outer, a struct in a function body |
+| `struct_assign` 3 | (0.75, 0.5, 0): `Pair t = s` | `struct_scope` 1 | (0.625, 0.75, 0.3125): a variable named like the struct, identical repeats |
+| `struct_extern` | (0.75, 0.5, 0.625): the caller sees 0.75 | | |
+
+Tests (label `rsl2;rsl2_structs`, 261 in all): `Rsl2_struct_members_<0..1>`, `Rsl2_struct_defaults_<0..4>`, `Rsl2_struct_constructor_<0..4>`, `Rsl2_struct_assign_<0..3>`, `Rsl2_struct_nested_<0..3>`, `Rsl2_Arrow_<0..2>`,
+`Rsl2_struct_compare_<0..6>`, `Rsl2_struct_scope_<0..1>`, `Rsl2_struct_extern`, each `-<hider>-<format>` (198); `Parity_rsl2-<probe>-<hider>` for `struct_members_1`, `struct_assign_2`, `struct_compare_3`, `struct_nested_1`,
+`struct_constructor_3`, `struct_extern` (18, `add_parity_test`, the existing threshold 20); `Rsl2_IncludeStruct`, `Rsl2_struct_scope_Compile`, `Rsl2_struct_levels`, `Rsl2_Rsl1TokensUnchanged`, `Rsl2_struct_compare_Opcodes` (5, `test_structs.cpp`);
+`Rsl2_Malformed_struct_*` (40, `test_malformed.cpp`, one source each, the text, file and line in its table). Two details of the contract that the tests took as written: the member-function, `struct B : A`, `this` and `::` rows are
+status ERROR with category `language` (diagnostics.md section 2, first rows; not UNSUPPORTED), `private` in a struct is UNSUPPORTED (section 1); a varying value into a uniform member is the existing "Can not assign to uniform variable s->a".
+Member defaults: language.md section 2 defines a constant as a literal, literals joined by operators and parentheses, and type casts with no space name, which admits `color(0.25, 0.375, 0.75)` and `matrix(2)`; `struct_defaults` mode 4 has such defaults (expected (0.375, 0.5, 0.25)), the other probes use scalars (`color c = 0.25`, `matrix m = 1`).
+
+Red state (`-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p6-red-*`; logs `build/044-p6-red-*.txt`, not tracked): the nine probe shaders are RED outputs (`rsl2_red_shaders`, built with `-- -k`): all 18 outputs fail with
+`not supported by this library version yet: a struct definition (planned for spec 044)`. `ctest -L '^rsl2_structs$'`: 261 registered, **2 pass, 259 fail**. The 198 probe tests and the 18 parity tests fail with
+`Failed to find shader "<probe>"`; the compile-time tests fail on the interim refusal (status 2 where the test wants OK or ERROR); the malformed ones fail on the status or on the text. The two that pass today: `Rsl2_Rsl1TokensUnchanged`
+(a guard of what must not change at the RSL 1 level: a variable named `struct` compiles, `a->b` is a syntax error; its mutation comes with the implementation) and `Rsl2_Malformed_struct_refusal_private` (`private` in a struct is already refused by
+Phase 3's detection). With the option OFF nothing of Phase 6 is registered (the `rsl2` label is unchanged).
+
+Checks made before the tests were reported, on RSL 1 text with the tree's own `oshader` and `orender` (no lock; the files are scratch): a variable declared in a bare `{ }` block goes out of scope at the brace (`float k` in a block, `float k` again after it: 0.125 + 0.5 + 0.25 = 0.875 in `.rslo` and `.slo`), so `struct_scope`'s `var_inner()` can be produced; the array half of `struct_extern` written
+without structs (`extern float a[3]` through two calls, a read before the write) renders (0.75, 0.5, 0.625) in both formats, the value the probe expects, so a later red there is the struct work's. The struct rows of the diagnostics contract with no source in Phase 6 belong to Phase 7 (T097: the struct formal and return types, `Rsl2_Malformed_dso_struct`, `Rsl2_Malformed_struct_builtin_arg`).
+`struct_no_member` (`struct E { };`) and `struct_extern_type` (`extern T s;` where the caller's `s` is an `S`) cover the two rows added after the first draft.
+
+Mutations of the plan that this phase's tests are to catch (run at T092 to T095, after the implementation): 9 (skip the default fill of a struct local) `Rsl2_struct_defaults_{0,1,2,3,4}`; 10 (struct `==` compares the first leaf only) `Rsl2_struct_compare_{2,3,6}` (the difference sits in a later leaf: member `a` is the first leaf of `Cmp`, so mode 1 passes under that mutation by design; 2, 3 and 6 do not); 12 (struct `==` uniform when a member is varying) `Rsl2_struct_compare_3` and the `-slo` twin; 13 (a constructor ignores its second pair) `Rsl2_struct_constructor_0`;
+14 (accept a different repeated definition in one scope) `Rsl2_Malformed_struct_scope_different` (and not `Rsl2_struct_scope_*`: that probe only repeats identically, a different repeat being an error by design).
+
+Linux validation host (GCC 13, `-Werror`, `-DOPENRENDER_044_RED_TESTS=ON`, `-j2`): the three new programs (`test_rsl2_structs`, `test_rsl2_malformed`, `rsl2_probe_check`, with `api_compile.h`) build with exit 0 and no warning; the six tests tried there give the macOS result (the two that pass at red pass, the four others fail: `Rsl2_IncludeStruct`, `Rsl2_struct_levels`, `Rsl2_Malformed_struct_ctor_odd`, `Rsl2_Malformed_struct_scope_different`).
+The 40 rows of the malformed table now each name `nullptr` or the second substring (no defaulted member left out). With the option OFF the `rsl2` label is 270 tests, as before the phase, and `rsl2_structs` is empty.
+
+### The maintainer's ruling on the five spec 045 constructs (2026-12-24), and what moved
+
+A member function in a struct, `struct B : A`, `this`, `::` and `private` in a struct are all refused the same way: status `OR_STATUS_UNSUPPORTED`, category `language`, one record, no object, the text
+`not supported by this library version yet: <construct> (planned for spec 045)`. The first sentence of the paragraph above ("status ERROR with category `language`") is superseded. What changed: `contracts/diagnostics.md` (the four rows
+of section 2 moved to section 1, the `private` row removed from section 2, the two new texts "struct defined twice, differently" and "varying into a uniform member" marked "added in Phase 6"); `tests/rsl2/test_malformed.cpp`
+(`kLanguageError` is gone, the four rows `struct_refusal_{method,inherit,this,scope}` are `kRefusal`, as `struct_refusal_private` was); `tasks.md` (T075 names, T078 wording, T095 names `Rsl2_Malformed_struct_scope_different`).
+Red re-shown after the change (`-DOPENRENDER_044_RED_TESTS=ON`): `Rsl2_Malformed_struct_refusal_{method,inherit,this,scope}` fail (the interim refusal names `a struct definition`, not the construct), `Rsl2_Malformed_struct_refusal_private` passes.
+
+### T081 to T089: the implementation, green (macOS, `cpujob 044-p6-*`, `OPENRENDER_044_RED_TESTS=ON`)
+
+- `-L '^rsl2_structs$'` 261 of 261 (249 of 261 before the two fixes below; the 12 reds were `struct_compare` modes 0, 3 and 5 and their parity rows), `-L '^rsl2$'` 531 of 531, `-L '^libshader$'` 48 of 48, `-L '^rslcompile$'` 37 of 38: only `Compiler_Rsl2Refused` is red, the T090 stop. The grammar still reports exactly one conflict (`%expect 1`).
+- The 40 `Rsl2_Malformed_struct_*` tests each give exactly one record with the contract's text and line (the five spec 045 constructs are UNSUPPORTED, category `language`).
+- **T088, detection.** `api/detect.cpp`: `struct NAME {` is "a struct definition" layer 1 and now compiles (`layer1Compiled`); `struct NAME :` is "struct inheritance", `NAME::`/`::` is "scope resolution", `this->` is "\"this\"", a method inside a struct body is "a struct member function" (all spec 045, UNSUPPORTED); a struct formal, a struct return type and an array of structs stay layer-1 interim refusals (T097).
+- **The two 044-owned Phase 3 tests that flip because a struct source compiles** (own new files in `tests/rsl2`, listed here, not an existing test of the tree): `tests/rsl2/test_refusal.cpp` loses the row `struct` ("a struct definition (planned for spec 044)") and gains a check that a struct-only source compiles (status OK, an object, no `language` record) under `auto` and `-std=rsl2`; `tests/rsl2/test_detect.cpp` rows "struct then resizable" and "array of structs" move their `firstUnsupported` index from 0 (the struct) to 1 (the resizable array): the struct definition is no longer the construct the compile is refused for.
+- **T089, the two approved fixture rewrites** (no stop): `tests/rslcompile/fixtures/rsl2/struct.sl` line 4 `struct pair { float a; float b; };` is now `struct pair { float a = 0; float b = 0; };` and `tests/rslcompile/fixtures/rsl2/rsl2_header.h` line 2 `struct included_pair { float a; float b; };` is now `struct included_pair { float a = 0; float b = 0; };`; both keep their line numbers (`Compiler_Detection` is green).
+- **Probe shader edit** (044's own file): `tests/rsl2/shaders/arrow.sl2` declares `n` and `v` of `struct Arr` as `varying vector`: a local vector is varying, and `s->n = a` into a uniform member is the error the language gives (language.md 4).
+- **The matrix compare in the `.slo`.** `struct_compare.sl2` needs `meql` (a matrix member compared with `==`), which was a dead opcode: the interpreter has it, the JIT had no case. Added `op_meql` (`shading/rslOps.{h,cpp}`) and its case in `llvmEmitter.cpp`; `meql` leaves `kDeadOpcodes` (`compiler/opcodes.cpp`), so `LibShader_OpcodeCoverage` now covers it. `mneql` stays dead and is not used: the interpreter's `MNCMPEXPR` is wrong (`!(a != b)` sets 1 when the elements are equal); `!=` of a struct is lowered as the negation of the joined `==` (tasks T086 says so). No image, no other opcode and no shader byte moved.
+- **Name resolution fix found on the way:** the `extern S s;` lookup skips the RSL globals (`s`, `t`, ...) when it looks for the caller's variable, because a struct variable named `s` met the global `s` first.
+
+### T091: the red switch removed (macOS, `OPENRENDER_044_RED_TESTS=OFF`)
+
+`set(RSL2_RED_P6 ON)` is deleted from `tests/rsl2/CMakeLists.txt` (the variable is never set now, as RSL2_RED_P4 after T063). Reconfigured with `-DOPENRENDER_044_RED_TESTS=OFF`, built: `-L '^rsl2_structs$'` 261 of 261, `-L '^rslcompile$'` 38 of 38 (`Compiler_Rsl2Refused` is green with the approved `test_language.cpp` edit: `struct.sl` and `include-struct.sl` now have `nullptr` for the refusal and are checked as compiling). Every probe is identical in `.rslo` and `.slo` on the three hiders (the 36 `Parity_rsl2-<probe>-<hider>` rows and the 108 render rows of the struct probes).
+
+### T092 to T095: the mutations (`build/mut6.sh <n>`: apply, build, run the exact tests under `cpujob`, restore, `cmp` byte-exact, rebuild, run green)
+
+| # | Mutation (structs.cpp unless noted) | Tests run | Red | Restored |
+|---|---|---|---|---|
+| 9 | `structDefaultsOfDeclared` returns nothing: a struct local is not initialised to its defaults | `Rsl2_struct_defaults_*` (30) | 30 of 30 | 30 of 30 green |
+| 10 | `==` compares only the first leaf | `Rsl2_struct_compare_*` (42) | 24 of 42 | 42 of 42 green |
+| 12 | `==` leaves the varying members out of the comparison (the result is uniform when a member is varying) | `Rsl2_struct_compare_*` (42) | 6 of 42: the varying case, mode 3, in every hider and format | 42 of 42 green |
+| 13 | a constructor ignores its second pair | `Rsl2_struct_constructor_*` (30) | 12 of 30 | 30 of 30 green |
+| 14 | a different repeated definition is accepted | `Rsl2_Malformed_struct_scope_different` | red | green; `Rsl2_struct_scope_*` repeat identically and stay green by design |
+| 15 | `rslo.h`: `hiddenCounter` is `static inline` (state shared between compiles) | `Rsl2_Front_NoSharedState` | red: the fresh-context check and the byte identity of two compiles of the struct source | green |
+
+Mutation 15 first used `lastToken`: it was NOT caught (the last token of any finished compile is the end of file, 0), so the test did not look at it. The test now checks `hiddenCounter` (a state a struct compile leaves behind) and the mutation on it is red.
+
+**`Rsl2_Front_NoSharedState` with the abort in the middle of a real member access (T095, coordinator 2026-12-22).** `tests/rsl2/test_front_end.cpp` (a Phase 2 file of 044's own) gains a struct source (`Acc s; s->a = Kd; s = Acc("a", Kd); float r = helper(s->arr[1] + s->a);`) and an observer that throws `CCompileAbort` from `onCall` when the code of the call after the member access is generated. The test asserts that the aborted compile still held the type `Acc` and had made a hidden variable when it ended, that the compile after it gets a fresh context (no `Acc`, `hiddenCounter` 0), and that the bytes of the struct source (`.rslo` and `.slo`) and of the source X are identical before and after one and two aborts.
+
+### T090: the `test_language.cpp` edit (approved by the maintainer, 2026-12-25)
+
+Applied exactly as proposed (`SFixture::refusal` is `nullptr` for `struct.sl` and `include-struct.sl`; `modeRefused()` checks they compile at RSL 2.0 with status OK, an object and no language record). `Compiler_Rsl2Refused` was the only red test of `-L '^rslcompile$'` (37 of 38) and is green with it (38 of 38). New diagnostics text, accepted by the maintainer and added to `contracts/diagnostics.md` section 2 as "added in Phase 6": `the default of struct member "<m>" is not of the type of the member`.
+
+### T096: the Phase 6 gate (macOS, final tree, `OPENRENDER_044_RED_TESTS=OFF`)
+
+| Gate | Result |
+|---|---|
+| `-L '^rsl2_structs$'` | 261 of 261 |
+| `-L '^rsl2$'` | 531 of 531 |
+| `-L '^rslcompile$'` | 38 of 38 |
+| `-L '^libshader$'` | 48 of 48 |
+| `-L '^architecture$'` | 51 of 51 (no allowlist, `domain-map.txt` or `metrics-baseline.txt` line added) |
+| `-L '^shading_parity$'` | 1622 of 1623 on the first run; the one miss was `ShadingParity_JitPL_trace_samples_cone`, a 120 s timeout under `-j4` load (it passes alone in 112 s: a slow test that predates 044); the rerun on the final tree with `--timeout 300` is 1623 of 1623 |
+| The 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) and `Oshader_Transcript` | all pass |
+| Bison | still one conflict (`%expect 1`) |
+
+The `mneql` defect in the interpreter (`MNCMPEXPR` computes `!(a != b)`) was left untouched and `mneql` stays in `kDeadOpcodes`; a struct `!=` is the negation of the joined `==`. The maintainer is being asked about it.
+
+The GCC 13 build on the Linux validation host failed once, on `-Werror=missing-declarations` for the new scanner function `rslclex_scan` (a flex `YY_DECL` function with no previous declaration; Clang does not report it). `rslo.l` now declares it first; macOS rebuilt and rerun green after the change (the declaration changes no byte).
+
+**The Linux validation host (GCC 13.3, `-Werror`, `-j2`, per-spec tree, final tree synced and verified by `sha256sum -c`):** build exit 0 after the `rslclex_scan` declaration; `-L '^rsl2_structs$'` 261 of 261, `-L '^rsl2$'` 531 of 531, `-L '^rslcompile$'` 38 of 38, `-L '^libshader$'` 48 of 48, `-L '^architecture$'` 51 of 51, and the 7 byte tests 7 of 7.
+
+## Phase 7: struct formals and returns, `output` elements, array formals, builtins, DSO rows (T097 to T109), macOS, 2026-12-25
+
+### T097 to T100: the tests and the red state (stage 1: written, red, waiting for the coordinator's approval)
+
+Red evidence on the Phase 6 tree (`build`, `-DOPENRENDER_044_RED_TESTS=ON`, `cpujob 044-p7-*`; the regex is in `build/044-p7-regex.txt`; 235 tests, 181 failed, 54 passed):
+
+| Group | Tests | Red | Why it is red on the Phase 6 tree |
+|---|---|---|---|
+| `Rsl2_struct_formal_<0..6>` (3 hiders, 2 formats) | 42 | 42 | the shader does not compile: `not supported by this library version yet: a struct formal parameter` (the interim row of `detect.cpp`) |
+| `Rsl2_struct_return_<0..4>` | 30 | 30 | same, `a struct return type` |
+| `Rsl2_passes_element_<0..5>` | 36 | 36 | the shader does not compile: `Identifier expected as return value` then `Varying to uniform assignment` (an array element is not a valid operand of `fresnel`, `setcomp`, `displacement`, `lightsource`) |
+| `Rsl2_struct_output_element_<0..5>` | 36 | 36 | compiles; the pixels are wrong: the write through `output float x` is lost (D-d) and a uniform array reaches a varying formal as element 0 (D-e), e.g. mode 0 green is 0.25, want 0.75 |
+| `Rsl2_array_formal_fixed_<0..2>` | 18 | 12 | modes 0 and 2 fail on the pixels (element 0 read three times: 0.375, want 0.875); mode 1 (a varying array to a varying formal) passes: it pins what already works |
+| `Rsl2_rsl1_formals_rsl2` | 6 | 6 | `-std=rsl2` pixel (0.25, 0.125, 0.375), want (0.75, 0.125, 0.875) |
+| `Rsl2_rsl1_formals_auto` | 6 | 0 | green by design: RSL 1 under `auto` keeps its values (0.25, 0.125, 0) |
+| `Rsl2_passes_member_<0..5>` | 36 | 0 | green by design: a member is a variable, so a member as the first or output operand of a builtin already works; it is the regression pin of FR-018's member half |
+| `Parity_rsl2-<probe>-<hider>` | 18 | 12 | `struct_formal_1`, `struct_formal_5`, `struct_return_4`, `passes_element_0`: the shader does not compile; `struct_output_element_5` and `array_formal_fixed_1` pass (their rslo and slo agree on the wrong or right value alike: parity is not a value check) |
+| `LibShader_Rsl2Passes` | 1 | 1 | 11 builtin calls with element operands do not compile (the same two diagnostics); the member half and the store counts are written but not reached |
+| `Rsl2_Malformed_dso_struct` | 1 | 1 | `dso_struct_arg`: `Function "struct_op" is not found` (want `the shadeop "struct_op" cannot take or return a struct: "S"` at line 8). `dso_struct_member` (compiles, one `DSO` instruction) and `dso_struct_proto` pass |
+| `Rsl2_Malformed_struct_storage_return`, `_storage_formal`, `_formal_write` | 3 | 3 | status 2 (UNSUPPORTED, the interim refusal) where an ERROR with the text is wanted |
+| `Rsl2_Malformed_struct_builtin_arg`, `_builtin_message` | 2 | 2 | `Function "sin" is not found` and a different text for `displacement("d", s)` |
+
+Expected values (one table per probe, `tests/rsl2/rsl2_probe_check.cpp`), all in exact binary fractions, at 8 x 8 and 1 sample, tolerance 0.0001 (u is the pixel's x / 16 where the probe says so):
+
+* `struct_formal` modes 0 to 6: (0.125 + u, 0.125, u), (0.75, u, 0.75 + u), (0.75 + u, 0.25, 0.125), (0.5, 0.875, 1.125), (0.5 + u, 0.25, 0.5), a varying-condition split at x < 8 (0, 0.125, 0.125) / (1, 0.125, 1.125), (0.25 + 2u, 0.125, u).
+* `struct_return` modes 0 to 4: (0.375, 0.0625, 0.125), (0.375, u, 0.375 + u), (0.5, u, 0.25), (0.875, 0.125, 0.0625), a split at x < 8 (0.0625, 0.125, 0.5) / (1, 0.125, 0.5).
+* `struct_output_element` modes 0 to 5: (0.125, 0.75, 0.5), (0.75, 1, 0.25), (0.125, 0.75, 0.5), (0, u, 0.125), (0.125, 0.5, 0.5), a split at x < 8 (0.125, 0.25, 0.5) / (0.125, 0.75, 0.5): the element index is evaluated ONCE (`a[next(c)]`), the copy-back writes the element the call read (D-d); a uniform array reaches a varying formal element by element (D-e).
+* `array_formal_fixed`: (0.875, 0.5, 0.25), (u + 0.75, u, 0), (0, 1, 0).
+* `passes_member` and `passes_element`, one table: `fresnel` (0.04, 0.96, 1) (normal incidence, eta 1 / 1.5), `setcomp` (0.125, 0.75, 0.5), `setx/y/zcomp` (0.25, 0.5, 0.875), `displacement("d", x)` (1, 0.375, 0.5), `lightsource("k", x)` inside `illuminance(P)` (1, 0.625, 0.5), and mode 5 prints `P7MEMBER 0.437500 0.187500` / `P7ELEMENT 0.437500 0.187500` to the log (`rsl2_probe_check --contains`) and Ci (0.4375, 0.1875, 0.5).
+* `rsl1_formals_auto` (an RSL 1 source compiled with no `-std`: its bytes and image do not move): (0.25, 0.125, 0); `rsl1_formals_rsl2` (the same body under `-std=rsl2`): (0.75, 0.125, 0.875).
+
+`LibShader_Rsl2Passes` (`tests/rsl2/test_passes.cpp`, mode `passes`): each of fresnel, setcomp, setxcomp, setycomp, setzcomp, surface, displacement, lightsource, textureinfo, debug and printf with array elements and with struct members compiles at RSL 2.0 with zero records, and the number of element stores (`chkstore*`, `ftoa`, `vtoa`, `mtoa`, `stoa`) exceeds a control by the expected delta (fresnel 2, setcomp and the three setXcomp 1 each, surface 1, displacement 1, lightsource 1, textureinfo 1, debug and printf 0; members add 0). `surface()` and `textureinfo()` are covered at compile level only: no texture file, and `surface()` needs a bound surface reader.
+
+**Findings for the coordinator.**
+
+1. *The "prototype names a struct" half of T099/T103 has no record of its own with `src/shadeop` untouched.* The declaration parser knows the eight basic type words only, so `float struct_vec(Vec)` is rejected and the operand never registered; the shader then says `Function "struct_vec" is not found` (the text of any unknown function). `dso_struct_proto` pins that existing text (green today, and after T103 unless the maintainer wants the shadeop parser changed, which is not 044). The record T103 adds is for the call of a registered operand with a whole struct as an argument (`dso_struct_arg`, red).
+2. *New texts that need the maintainer's approval (diagnostics contract additions):* `Can not assign to rdonly p->a` (a write to a member of a non-`output` struct formal; the existing float text with the member spelling), `a struct variable has no storage of its own: "<name>" (declare the members "varying")` reused for a return and for a formal, `struct "<S>" cannot be used with "<op>"` for a builtin and a message builtin, and the contract's DSO text.
+3. *Phase 6 behaviour the tests pin and T101 must keep:* RSL 1 under `auto` is untouched (`Rsl2_rsl1_formals_auto`, D-d and D-e). A uniform array of three given to a varying array formal under RSL 1 reads element 0 and then garbage that depends on the pixel (measured at the first attempt of the probe: 0.375, 0.34375, 0.28126 at different pixels): not pinned, and found, not fixed (same class as the `b = a` finding of Phase 4).
+
+Edits to files of 044's own that existed before this phase (all additive): `tests/rsl2/CMakeLists.txt` (the Phase 7 block and `CONTAINS`), `tests/rsl2/rsl2_probe_check.cpp` (the expectations above and `--contains`), `tests/rsl2/test_malformed.cpp` (five rows), `tests/rsl2/api_compile.h` (a trailing `shadeops` parameter with a default), `specs/044-rsl2-structs-arrays/tools/gen_scenes.py` (the Phase 7 scenes; 246 new scenes, none changed). No existing test, reference, fixture or count changed. With `OPENRENDER_044_RED_TESTS=OFF` the new tests are not registered and `-L '^rsl2$'` is 531 of 531 as at the Phase 6 gate.
+
+### Maintainer rulings of 2026-12-25 (Phase 7)
+
+- The four new diagnostics are accepted as given and are in `contracts/diagnostics.md` section 2, marked added in Phase 7: `Can not assign to rdonly p->a`, the storage-word text for a struct return or formal, `struct "<S>" cannot be used with "<op>"` for a builtin or message builtin, and the DSO text for a whole struct passed to a registered operand.
+- A DSO prototype that names a struct (`float struct_vec(Vec)`) is rejected by the shadeop declaration parser, which 044 does not touch (`src/shadeop` has no edit), so the operand never registers and a call of it is the ordinary `Function "struct_vec" is not found`; `Rsl2_Malformed_dso_struct` (row `dso_struct_proto`) pins that text, and the new DSO text is given only for a whole struct passed to a registered operand.
+- The coverage limits for `surface()` and `textureinfo()` (no scene reads them back in this tree) are accepted as compile-level store counts: `LibShader_Rsl2Passes` counts the stores the compiler emits for an element used as their operand (one each) and the scene tests cover `fresnel`, `setcomp`, `setxcomp`, `setycomp`, `setzcomp`, `displacement` and `lightsource` by value.
+- The RSL 1 behaviour of a uniform array given to a varying array formal (elements 1 and later are read as garbage that depends on the pixel) is added to GitHub #405 as a comment; the minimal repro (the `.sl`, the RIB, the command and the measured pixels) is in `/private/tmp/claude-501/s/430344846712/scratchpad/rsl1-array-formal-bug/`. 044 changes no RSL 1 byte: the fix applies to an RSL 2.0 source only (D-e).
+
+### T101 to T108: implementation and results on the Linux validation host (GCC 13 `-Werror`), 2026-12-25
+
+The macOS jobs of this phase wait for the maintainer's "timing done" (spec 063's timing run owns the Mac); the build, the Phase 7 labels and mutation 7 ran on the Linux validation host first.
+
+* Build: bison reports no new conflict (`%expect 1` holds), no warning. Two compile errors found and fixed on the way (an unused variable in `detect.cpp` after T104 removed its use; the copy-back register of an element operand was re-locked by the builtin's own release loop, which toggles a lock: `CElementActual::giveBack()` releases what is still locked after that loop).
+* `-L '^rsl2$'`: 758 of 766 pass. The 8 failures are two decisions the maintainer has to take (see the report): `Rsl2_StdRsl2Same138_{rslo,slo}` (supertexmap.sl passes a uniform shader-parameter array to a varying array formal, which D-e now copies element by element at the RSL 2.0 level) and `Rsl2_struct_output_element_2` (a uniform member array element given to a varying `output` formal: a varying write cannot go back into uniform storage).
+* The other byte tests pass: `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Oshader_Transcript`, `ShaderFormat_Precedence`.
+* Mutation 7 (Linux): (a) `CElementActual::end` made a no-op (copy-back left out): 67 of 73 tests of `Rsl2_struct_output_element`, `Rsl2_passes_element` and `LibShader_Rsl2Passes` red, `LibShader_Rsl2Passes` included; (b) a struct formal's leaves given the variable's varying storage instead of the member's: 18 of 42 `Rsl2_struct_formal` red. Both restored byte for byte (`cmp` against the saved copies) and the tree rebuilt: the same 8 tests as above, nothing else.
+* Probe fixes in 044's own new files: `struct_formal.sl2` calls `raise(...)` (`bump` is an RSL keyword), `struct_return.sl2` has `uniform float` formals for `ctor` and `pick`.
+
+### Maintainer decisions of 2026-12-25 on the two conflicts, applied and run on the Linux validation host
+
+* `Rsl2_StdRsl2Same138_{rslo,slo}` exempt `shaders/supertexmap.sl` from the byte comparison, by name (`isSupertexmap()` in `tests/rsl2/test_arrays_fixed.cpp`, with a comment citing #405). It passes its uniform shader-parameter arrays `Csmx`, `Osmx`, `Ksmx` and `dispmx` to `array_to_mx(float m[16])`, a varying array formal, and at the RSL 2.0 level D-e copies a uniform array given to a varying array formal element by element (under RSL 1 the call reads element 0 and then garbage). The shader must still compile at `-std=rsl2` and, in `.rslo`, carry no stamp; the other 137 keep the byte check. Nothing under `auto` moves (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped` pass).
+* `struct_output_element.sl2`: `struct Hold` declares `varying float arr[3]`; the expected pixels are unchanged. A UNIFORM actual (an element or a member) given to a varying `output` formal keeps the RSL 1 behaviour: the write is lost silently (a varying result cannot go back into uniform storage; no varying-to-uniform opcode exists), and 044 adds no error text for it.
+* The renames in `struct_formal.sl2` (`bump` to `raise`, a keyword) and `struct_return.sl2` (`uniform float` formals) are accepted.
+* Linux result after the edits: `-L '^rsl2$'` 766 of 766; `-L '^(rslcompile|libshader|shading_parity|architecture)$'` 1767 of 1767 (architecture included); the byte tests, `Oshader_Transcript` and `ShaderFormat_Precedence` pass.
+
+### T105: the inlining cost record (macOS, 2026-12-25; no threshold, the maintainer decides whether a warning is wanted)
+
+Probes (scratch, not in the tree): `struct Big` of N varying float leaves; `float take(Big b)` and `Big make(float v)`; a shader that calls `t += take(a); a = make(t);` K times, so a struct formal and a struct return are inlined K times each. `oshader -std=rsl2`, five runs per row on the build tree under `cpujob` (`cpujob --status` was `free`; the load average at the start was 5.0, falling from the previous jobs' tail, so the machine was quiet but not at rest: the first run of the second block took 0.638 s after the relink, the rest stay within 8 %).
+
+| Case | Pass | Run times (s) | Median | `.rslo` bytes | lines | `#!Code:` lines |
+|---|---|---|---|---|---|---|
+| 100 leaves, 50 inlines | with DCE | 0.266 0.246 0.243 0.244 0.244 | 0.244 | 669,963 | 25,467 | 20,255 |
+| 100 leaves, 50 inlines | without DCE | 0.638 0.238 0.242 0.244 0.238 | 0.242 | 669,963 | 25,467 | 20,255 |
+| 8 leaves, 5 inlines | with DCE | 0.006 0.005 0.005 0.006 0.005 | 0.005 | 5,864 | 256 | 188 |
+| 8 leaves, 5 inlines | without DCE | 0.006 0.005 0.005 0.005 0.005 | 0.005 | 5,864 | 256 | 188 |
+
+"Without DCE" is the same compiler with the one `pm.addPass(CDCEPass)` line commented out in a scratch edit (restored byte for byte, `cmp`, and the tree rebuilt). DCE removes nothing here: it works on whole variables that are never read, and in this chain every leaf is read by the next copy, so each of the 100 x 50 moves stays. A leaf that is written and never read anywhere is removed (a 3-leaf probe that writes `b` and reads `a` leaves one variable and no write of `b`). So the cost of a struct of K leaves inlined N times is about K x N moves plus the defaults, 20,255 lines for 5,000 leaf copies, 0.24 s of compile time, and nothing is saved by DCE when the copies feed each other.
+
+### macOS gate (T106, T108 and T109), 2026-12-25
+
+* Build: `cmake --build build --config Release -j4` green (cpujob label `044-p7-m1`).
+* `-L '^(rsl2|rslcompile|libshader|shading_parity|architecture)$'`: 2532 of 2532 pass (`rsl2` 766, `rslcompile` 38, `libshader` 49, `shading_parity` 1631, `architecture` 51 of 51). T106: no existing `rslcompile` test changed.
+* The 7 byte tests (`Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Compiler_Bytes137`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`) plus `Oshader_Transcript` and `ShaderFormat_Precedence`: 9 of 9.
+* Mutation 7 on macOS: (a) copy-back of an element actual left out (`CElementActual::end` a no-op): 67 of 73 of `Rsl2_struct_output_element`, `Rsl2_passes_element` and `LibShader_Rsl2Passes` red, `LibShader_Rsl2Passes` among them; (b) a struct formal's leaves given the variable's varying storage instead of the member's: 18 of 42 `Rsl2_struct_formal` red. Both restored byte for byte (`cmp`), no `MUTATION` text left, rebuilt; the four affected groups 115 of 115 green.
+* The Linux validation host (GCC 13 `-Werror`) ran the same labels before the macOS gate: `-L '^rsl2$'` 766 of 766 and the four other labels 1767 of 1767.
+

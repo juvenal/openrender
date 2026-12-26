@@ -1,0 +1,6 @@
+/* Spec 044, Phase 7: the light whose parameter k the probes passes_member and passes_element read with lightsource("k", ...) inside illuminance. One solar
+ * light along +z: the surface (a patch facing +z) sees exactly one light, and k = 0.625. */
+light passes_light(float k = 0.625)
+{
+    solar(vector(0, 0, 1), 0) Cl = color(1, 1, 1);
+}

@@ -141,8 +141,8 @@ namespace {
     // ---- version ----------------------------------------------------------------------------------------------------------------
 
     void modeVersion() {
-        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 0, 0));
-        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 0, 0));
+        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 1, 0));
+        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 1, 0));
 
         SCallbackLog log;
         OrRslcSessionDesc desc{};
@@ -161,16 +161,16 @@ namespace {
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_ERROR && log.records[0].category == OR_RSLC_CATEGORY_USAGE);
             EXPECT(log.records[0].text.find("2.0.0") != std::string::npos);
-            EXPECT(log.records[0].text.find("1.0.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.1.0") != std::string::npos);
         }
 
-        desc.apiVersion = OR_ABI_VERSION(1, 1, 0); // a newer MINOR: accepted, with one warning record
+        desc.apiVersion = OR_ABI_VERSION(1, 2, 0); // a newer MINOR: accepted, with one warning record
         log = SCallbackLog();
         EXPECT(orRslcSessionCreate(&desc, &s) == OR_STATUS_OK && s != nullptr);
         EXPECT(log.records.size() == 1);
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_WARNING);
-            EXPECT(log.records[0].text.find("1.1.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.2.0") != std::string::npos);
         }
         orRslcSessionDestroy(s);
         s = nullptr;
@@ -317,7 +317,8 @@ namespace {
         EXPECT((c.formats & (1u << 3)) == 0); // 3 is reserved
         EXPECT(c.hasLLVM == (expectLlvm ? 1 : 0));
         EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
-        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0); // RSL 2.0 is detected and refused
+        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0); // the bit is set in Phase 11 of spec 044, when layer 1 compiles; until then RSL 2.0 is detected, and a
+                                                                              // forced -std=rsl2 compiles an RSL 1 source (FR-020) without the bit
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0);
 
@@ -350,14 +351,14 @@ namespace {
             orRslcSessionDestroy(s);
         }
         {
-            // RSL 2.0 forced: refused
+            // RSL 2.0 forced on an RSL 1 source: compiles (FR-020), and stamps nothing
             SCallbackLog log;
             OrRslcSession *s = makeSession(&log);
             OrRslcOptions o{};
             o.structSize = sizeof(o);
             o.language = OR_RSLC_LANGUAGE_RSL2;
             OrRslcResult *r = nullptr;
-            EXPECT(compileFile(s, &o, clean, "capabilities-out.rslo", &r) == OR_STATUS_UNSUPPORTED);
+            EXPECT(compileFile(s, &o, clean, "capabilities-out.rslo", &r) == OR_STATUS_OK);
             orRslcResultRelease(r);
             orRslcSessionDestroy(s);
         }

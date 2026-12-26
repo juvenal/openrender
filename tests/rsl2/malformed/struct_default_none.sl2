@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_default_none): a member with no default.
+ * The error is on line 3. */
+struct T { float a; };
+surface struct_default_none()
+{
+    T t;
+    Ci = t->a;
+    Oi = 1;
+}

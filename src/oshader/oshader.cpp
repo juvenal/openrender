@@ -110,7 +110,7 @@ static void printUsage() {
     printf("      %s        Force .sdr output extension (legacy)\n", argumentLegacyRSLObject);
     if (jitAvailable())
         printf("      %s              Emit .slo (LLVM JIT bitcode) instead of .rslo\n", argumentJIT);
-    printf("      %s<level>        Language level: auto (detect, the default), rsl1 or rsl2\n", argumentLanguage);
+    printf("      %s<level>        Language level: auto (detect, the default), rsl1, or rsl2 (compile as RSL 2.0: structs and resizable arrays)\n", argumentLanguage);
     printf("      %sjson  Print each diagnostic as one JSON object on stderr\n", argumentDiagnostics);
     printf("      %s                 Suppress warnings\n", argumentSuppressWarnings);
     printf("      %s                 Suppress errors\n", argumentSuppressErrors);

@@ -34,13 +34,16 @@
  *   |---------|------------------------------------------------------------------------------------------------------|
  *   | 1.0.0   | First version (spec 043): sessions, compile from a path or memory to a path or memory, .rslo and .slo, |
  *   |         | language detection (RSL 1 compiles, RSL 2.0 is detected and refused), diagnostics, metadata.          |
+ *   | 1.1.0   | Spec 044: OrRslcCapabilities gains rsl2Layers (which layers of RSL 2.0 compile; 0 until the structs and |
+ *   |         | resizable arrays of layer 1 do). Appended at the end, so a 1.0.0 caller is unaffected. The RSL 2.0     |
+ *   |         | refusal text names the construct and its spec; an object records the language level with a marker.    |
  *
  * The API stays 1.x through the openRender 026-055 milestone and after it, until a real breaking change. 1.x is UNSTABLE
  * until the milestone closes: until then a MINOR step may break source or binary compatibility, and its row says so. A bug fix steps PATCH; a comment-only change steps nothing. The API version is
  * independent of the library's SOVERSION, of the RSL language level and of the .rslo/.slo format versions (D22).
  */
 #define OR_RSLC_API_VERSION_MAJOR 1
-#define OR_RSLC_API_VERSION_MINOR 0
+#define OR_RSLC_API_VERSION_MINOR 1
 #define OR_RSLC_API_VERSION_PATCH 0
 #define OR_RSLC_API_VERSION \
     OR_ABI_VERSION(OR_RSLC_API_VERSION_MAJOR, OR_RSLC_API_VERSION_MINOR, OR_RSLC_API_VERSION_PATCH)
@@ -64,7 +67,7 @@ typedef enum OrRslcFormat {
 typedef enum OrRslcLanguage {
     OR_RSLC_LANGUAGE_AUTO = 0, /* detect from syntax (D12)                          */
     OR_RSLC_LANGUAGE_RSL1 = 1, /* classic RSL                                       */
-    OR_RSLC_LANGUAGE_RSL2 = 2  /* RSL 2.0: detected; refused by this version         */
+    OR_RSLC_LANGUAGE_RSL2 = 2  /* RSL 2.0: detected; compiles as rsl2Layers says (none yet) */
 } OrRslcLanguage;
 
 typedef enum OrRslcSeverity {
@@ -132,9 +135,11 @@ typedef struct OrRslcCapabilities {
     uint32_t structSize;
     uint32_t apiVersion;           /* the library's OR_RSLC_API_VERSION                           */
     uint32_t formats;              /* bit (1u << OrRslcFormat): RSLO always; SLO with LLVM          */
-    uint32_t compilableLanguages;  /* bit (1u << OrRslcLanguage): RSL1 only in 1.0.0                */
+    uint32_t compilableLanguages;  /* bit (1u << OrRslcLanguage): RSL1 only until layer 1 of RSL 2.0 compiles   */
     uint32_t detectableLanguages;  /* RSL1 | RSL2                                                   */
     int32_t hasLLVM;               /* 1 when this image was built with the LLVM emitter            */
+    uint32_t rsl2Layers;           /* 1.1.0: bit (1u << (layer - 1)) of the RSL 2.0 layers that compile; bit 0 = structs
+                                      and resizable arrays (0 until they do)                                        */
 } OrRslcCapabilities;
 
 OR_RSLC_API uint32_t orRslcApiVersion(void);
@@ -171,7 +176,7 @@ typedef struct OrRslcOptions {
     size_t numDefines;
     const char *const *shadeopDirs;  /* searched in this order for DSO shadeop modules; none when 0                  */
     size_t numShadeopDirs;
-    OrRslcLanguage language;         /* AUTO (default), RSL1 (force), RSL2 (force: refused)                          */
+    OrRslcLanguage language;         /* AUTO (default), RSL1 (force), RSL2 (force: an RSL 1 source compiles, stamped nothing) */
     OrRslcFormat format;             /* RSLO (default when NONE) or SLO                                              */
     uint32_t flags;                  /* OR_RSLC_FLAG_*                                                               */
     uint32_t maxStoredDiagnostics;   /* records kept in the result; 0 = 1000; the callback sees every record         */
@@ -213,7 +218,7 @@ typedef struct OrRslcOutput {
 
 /* ---- compile and detect ---- */
 /* Returns OR_STATUS_OK when an object was produced; OR_STATUS_ERROR when the source has errors (the result holds the
- * diagnostics; any preprocessor error fails the compile, RISpec 3.2 B.4: see orRslcResultPreprocessErrors); OR_STATUS_UNSUPPORTED for a format or language level this library cannot produce (RSL 2.0, .slo
+ * diagnostics; any preprocessor error fails the compile, RISpec 3.2 B.4: see orRslcResultPreprocessErrors); OR_STATUS_UNSUPPORTED for a format or language construct this library cannot produce yet (an RSL 2.0 construct no layer builds, .slo
  * without LLVM, an unknown format), with a diagnostic; OR_STATUS_BAD_ARGUMENT, OR_STATUS_OUT_OF_MEMORY as named.
  * *out is set whenever the call got far enough to make a result (always, except BAD_ARGUMENT for a NULL out). */
 OR_RSLC_API OrStatus orRslcCompile(OrRslcSession *session, const OrRslcOptions *options /* NULL = session's */,

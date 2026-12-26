@@ -29,6 +29,7 @@
 #include <stddef.h>
 
 #include "activeContext.h"
+#include "arrayOps.h"
 #include "bundles.h"
 #include "common/colorSpace.h"
 #include "common/global.h"

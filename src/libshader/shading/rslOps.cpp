@@ -250,6 +250,18 @@ void op_vneql(float *dst, int sd, const float *a, int sa, const float *b, int sb
             [0] = (ai[0] != bi[0] || ai[1] != bi[1] || ai[2] != bi[2]) ? 1.0f : 0.0f;
         }
 }
+void op_meql(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags) {
+    for (int i = 0; i < n; i++)
+        if (ACTIVE(tags, i)) {
+            const float *ai = IDX(a, sa, i), *bi = IDX(b, sb, i);
+            float same = 1.0f;
+            for (int k = 0; k < 16; ++k)
+                if (!(ai[k] == bi[k]))
+                    same = 0;
+            IDX(dst, sd, i)
+            [0] = same;
+        }
+}
 void op_velt(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags) {
     for (int i = 0; i < n; i++)
         if (ACTIVE(tags, i)) {

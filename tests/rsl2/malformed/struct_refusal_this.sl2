@@ -1,0 +1,13 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_refusal_this): `this` (spec 045).
+ * The error is on line 6. */
+struct S { float a = 1; };
+float f()
+{
+    float r = this->a;
+    return r;
+}
+surface struct_refusal_this()
+{
+    Ci = f();
+    Oi = 1;
+}

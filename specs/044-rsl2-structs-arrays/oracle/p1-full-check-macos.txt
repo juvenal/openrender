@@ -1,0 +1,80 @@
+NEW   tests/rsl2/scenes/repair_formal_comma-raytrace-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_formal_comma-raytrace-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_formal_comma-reyes-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_formal_comma-reyes-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_formal_comma-zbuffer-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_formal_comma-zbuffer-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-raytrace-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-raytrace-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-reyes-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-reyes-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-zbuffer-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_varying_init-zbuffer-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-raytrace-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-raytrace-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-reyes-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-reyes-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-zbuffer-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array-zbuffer-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-raytrace-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-raytrace-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-reyes-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-reyes-slo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-zbuffer-rslo.rib (no record in base: not compared)
+NEW   tests/rsl2/scenes/repair_wide_array_control-zbuffer-slo.rib (no record in base: not compared)
+  25/1336 renders, 6 s
+  50/1336 renders, 11 s
+  75/1336 renders, 15 s
+  100/1336 renders, 21 s
+  125/1336 renders, 28 s
+  150/1336 renders, 35 s
+  175/1336 renders, 52 s
+  200/1336 renders, 59 s
+  225/1336 renders, 65 s
+  250/1336 renders, 76 s
+  275/1336 renders, 84 s
+  300/1336 renders, 97 s
+  325/1336 renders, 102 s
+  350/1336 renders, 113 s
+  375/1336 renders, 117 s
+  400/1336 renders, 121 s
+  425/1336 renders, 126 s
+  450/1336 renders, 130 s
+  475/1336 renders, 147 s
+  500/1336 renders, 165 s
+  525/1336 renders, 195 s
+  550/1336 renders, 204 s
+  575/1336 renders, 210 s
+  600/1336 renders, 215 s
+  625/1336 renders, 220 s
+  650/1336 renders, 231 s
+  675/1336 renders, 237 s
+  700/1336 renders, 242 s
+  725/1336 renders, 246 s
+  750/1336 renders, 251 s
+  775/1336 renders, 259 s
+  800/1336 renders, 265 s
+  825/1336 renders, 272 s
+  850/1336 renders, 278 s
+  875/1336 renders, 284 s
+  900/1336 renders, 291 s
+  925/1336 renders, 301 s
+  950/1336 renders, 321 s
+  975/1336 renders, 329 s
+  1000/1336 renders, 339 s
+  1025/1336 renders, 349 s
+  1050/1336 renders, 359 s
+  1075/1336 renders, 365 s
+  1100/1336 renders, 371 s
+  1125/1336 renders, 377 s
+  1150/1336 renders, 384 s
+  1175/1336 renders, 444 s
+  1200/1336 renders, 481 s
+  1225/1336 renders, 500 s
+  1250/1336 renders, 509 s
+  1275/1336 renders, 516 s
+  1300/1336 renders, 523 s
+  1325/1336 renders, 531 s
+  1336/1336 renders, 1017 s
+checked 1336 renders (1336 scenes) against base: 0 differing; 24 new scenes, 0 unstable scenes skipped
+oracle exit 0

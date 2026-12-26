@@ -18,7 +18,7 @@ The filenames are wildcard-expanded
       -o <filename>       Output to <filename> 
       --legacy-sdr        Force .sdr output extension (legacy)
       --jit              Emit .slo (LLVM JIT bitcode) instead of .rslo
-      -std=<level>        Language level: auto (detect, the default), rsl1 or rsl2
+      -std=<level>        Language level: auto (detect, the default), rsl1, or rsl2 (compile as RSL 2.0: structs and resizable arrays)
       --diagnostics=json  Print each diagnostic as one JSON object on stderr
       -nw                 Suppress warnings
       -ne                 Suppress errors
@@ -51,7 +51,7 @@ The filenames are wildcard-expanded
       -o <filename>       Output to <filename> 
       --legacy-sdr        Force .sdr output extension (legacy)
       --jit              Emit .slo (LLVM JIT bitcode) instead of .rslo
-      -std=<level>        Language level: auto (detect, the default), rsl1 or rsl2
+      -std=<level>        Language level: auto (detect, the default), rsl1, or rsl2 (compile as RSL 2.0: structs and resizable arrays)
       --diagnostics=json  Print each diagnostic as one JSON object on stderr
       -nw                 Suppress warnings
       -ne                 Suppress errors

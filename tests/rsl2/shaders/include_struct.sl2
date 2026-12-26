@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_IncludeStruct): an error in an included header is reported at the header's line (compiled with -std=rsl2): include/struct_header.h
+ * line 5, `struct member "b" needs a default value`. The #include is on line 3 of this file. */
+#include "include/struct_header.h"
+surface include_struct()
+{
+    Hdr h;
+    Ci = h->a;
+    Oi = 1;
+}

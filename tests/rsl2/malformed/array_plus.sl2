@@ -1,0 +1,9 @@
+/* Spec 044, Phase 4: a whole array in `+` (line 8) */
+surface array_plus()
+{
+    float a[2] = {1, 2};
+    float b[2] = {3, 4};
+    Ci = 0;
+    Oi = 1;
+    float c = a + b;
+}

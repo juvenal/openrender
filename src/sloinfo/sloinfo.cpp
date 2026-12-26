@@ -95,6 +95,8 @@ static int displayRslo(const char *arg) {
     if (!m.typeName.empty())
         fprintf(stdout, "%s ", m.typeName.c_str());
     fprintf(stdout, "\"%s\"\n", m.name.c_str());
+    if (!m.languageVersion.empty()) // only a stamped shader has one: the records of the shipped shaders do not change
+        fprintf(stdout, "\tlanguage \"%s\"\n", m.languageVersion.c_str());
 
     for (const ShaderParameterMetadata &p : m.parameters) {
         fprintf(stdout, "\t\"%s\" ", p.name.c_str());
@@ -177,6 +179,8 @@ static int displaySlo(const char *filename) {
     }
 
     fprintf(stdout, "%s \"%s\"%s\n", m.typeName.c_str(), m.name.c_str(), m.hasJitEntry ? " (JIT version)" : "");
+    if (!m.languageVersion.empty())
+        fprintf(stdout, "\tlanguage \"%s\"\n", m.languageVersion.c_str());
 
     for (const ShaderParameterMetadata &p : m.parameters) {
         fprintf(stdout, "\t\"%s\" \"", p.name.c_str());

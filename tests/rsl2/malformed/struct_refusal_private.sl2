@@ -1,0 +1,8 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_refusal_private): `private` in a struct (spec 045).
+ * The error is on line 3. */
+struct B { private float x = 1; };
+surface struct_refusal_private()
+{
+    Ci = 0;
+    Oi = 1;
+}

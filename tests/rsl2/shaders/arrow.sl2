@@ -1,0 +1,40 @@
+/* Spec 044, Phase 6 (Rsl2_Arrow): `.` is always the dot product and `->` is a postfix operator that binds tighter than every infix operator, unary minus
+ * included (compiled with -std=rsl2). a = (1, 2, 3) and b = (4, 5, 6): a . b = 4 + 10 + 18 = 32, and 32 / 64 = 0.5.
+ *   mode 0  R = (a . b) / 64, G = (s->n . s->v) / 64, B = (s->n . b) / 64, with s->n = a and s->v = b        Ci = (0.5, 0.5, 0.5)
+ *   mode 1  with s->x = 0.25:  R = 0.5 + -s->x (the sign applies to the member, -(s->x))                       0.25
+ *                              G = (s->x * 2 + 1) * 0.25 (the member is selected first: 1.5 * 0.25)           0.375
+ *                              B = 0.75 + -s->x * 2 (-(s->x) * 2 = -0.5)                                       0.25
+ *           Ci = (0.25, 0.375, 0.25)
+ *   mode 2  a variable named like a member does not change s->x or s->n: x = 0.875 and n = (9, 9, 9) are locals, s->x is the default 0.125, s->n . (4, 5, 6)
+ *           is 32          Ci = (s->x, x, (s->n . vector(4, 5, 6)) / 64) = (0.125, 0.875, 0.5)
+ */
+struct Arr {
+    float x = 0.125;
+    varying vector n = 0;
+    varying vector v = 0;
+};
+
+surface arrow(float mode = 0)
+{
+    color result = 0;
+    Arr s;
+    if (mode == 0) {
+        vector a = vector(1, 2, 3);
+        vector b = vector(4, 5, 6);
+        s->n = a;
+        s->v = b;
+        result = color((a . b) / 64, (s->n . s->v) / 64, (s->n . b) / 64);
+    }
+    else if (mode == 1) {
+        s->x = 0.25;
+        result = color(0.5 + -s->x, (s->x * 2 + 1) * 0.25, 0.75 + -s->x * 2);
+    }
+    else {
+        float x = 0.875;
+        vector n = vector(9, 9, 9);
+        s->n = vector(1, 2, 3);
+        result = color(s->x, x, (s->n . vector(4, 5, 6)) / 64);
+    }
+    Ci = result;
+    Oi = 1;
+}

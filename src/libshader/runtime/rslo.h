@@ -91,6 +91,7 @@ typedef struct TRSLObjectShader {
         char *name;                             // Name of the shader
         ERSLObjectShaderType type;              // Type of the shader
         struct TRSLObjectParameter *parameters; // A linked list of parameters to the shader
+        char languageVersion[16];               // Spec 044: the language marker of the object ("2.0"), "" when it has none
 } TRSLObjectShader;
 
 // The library interface

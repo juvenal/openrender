@@ -45,6 +45,7 @@
 #include "rslo.h"
 #include "rsloEmitter.h"
 #include "shadeop/shadeopModule.h"
+#include "structs.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	symbol
@@ -105,6 +106,8 @@ CVariable::CVariable(const char *name, int varType, int multiplicity) : CSymbol(
 CVariable::~CVariable() {
     if (cName != nullptr)
         free(cName);
+    if (codeBase != nullptr)
+        free(codeBase);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -140,6 +143,8 @@ CParameter::CParameter(const char *name, int varType, int multiplicity) : CVaria
 CParameter::~CParameter() {
     if (defaultValue != nullptr)
         free(defaultValue);
+    for (CParameter *leaf : structLeaves)
+        delete leaf;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -279,14 +284,27 @@ CVariable *CFunction::getVariable(const char *name, int probe) {
     CVariable *cVariable;
 
     // Check the function parameters
-    for (cVariable = parameters->first(); cVariable != nullptr; cVariable = parameters->next())
+    for (cVariable = parameters->first(); cVariable != nullptr; cVariable = parameters->next()) {
+        if (cVariable->type & SLC_STRUCT) {
+            // Spec 044: a struct formal is found as its aggregate (below) and its leaves by their spelling `p->a`
+            for (CParameter *leaf : static_cast<CParameter *>(cVariable)->structLeaves)
+                if (strcmp(leaf->symbolName, name) == 0)
+                    return leaf;
+            continue;
+        }
         if (strcmp(cVariable->symbolName, name) == 0)
             return cVariable;
+    }
 
     // Check the function variables
     for (cVariable = variables->first(); cVariable != nullptr; cVariable = variables->next())
         if (strcmp(cVariable->symbolName, name) == 0)
             return cVariable;
+
+    // The struct variables of this function (spec 044)
+    for (CVariable *aggregate : aggregates)
+        if (strcmp(aggregate->symbolName, name) == 0)
+            return aggregate;
 
     if ((strcmp(this->symbolName, constantLoopName) == 0) ||
         (strcmp(this->symbolName, constantBlockName) == 0)) {
@@ -332,6 +350,13 @@ CFunction *CFunction::getFunction(const char *name, CList<CExpression *> *args, 
 
         // Try 1 to 1 matching first
         for (cPar = cFun->parameters->first(), cArg = args->first(); cPar != nullptr; cPar = cFun->parameters->next(), cArg = args->next()) {
+
+            // Spec 044: a struct formal takes a struct of the same type and nothing else, a struct is the argument of no other formal
+            if ((cPar->type & SLC_STRUCT) || (cArg->type & SLC_STRUCT)) {
+                if ((cPar->type & SLC_STRUCT) && (cArg->type & SLC_STRUCT) && cPar->structType == cArg->structType)
+                    continue;
+                break;
+            }
 
             // Do the types match	?
             if ((cPar->type & SLC_TYPE_MASK) & (cArg->type & SLC_TYPE_MASK)) {
@@ -410,6 +435,12 @@ CFunction *CFunction::getFunction(const char *name, CList<CExpression *> *args, 
             continue;
 
         for (cPar = cFun->parameters->first(), cArg = args->first(); cPar != nullptr; cPar = cFun->parameters->next(), cArg = args->next()) {
+            if ((cPar->type & SLC_STRUCT) || (cArg->type & SLC_STRUCT)) {
+                if ((cPar->type & SLC_STRUCT) && (cArg->type & SLC_STRUCT) && cPar->structType == cArg->structType)
+                    continue;
+                break;
+            }
+
             if ((cPar->type & SLC_TYPE_MASK) & (cArg->type & SLC_TYPE_MASK))
                 continue;
 
@@ -783,6 +814,7 @@ void CScriptContext::construct(int s) {
     // Create a dummy "root" function that will contain
     // all the global variables defined
     rootFunction = new CFunction("root", nullptr);
+    structTypes = std::make_unique<CStructRegistry>(); // spec 044: the struct types of this compile alone (FR-027)
 
     variables = new CList<CVariable *>;          // Pointers to all defined variables (except function parameters)
     temporaryRegisters = new CList<CVariable *>; // Temporary variables used
@@ -1210,6 +1242,8 @@ CScriptContext::~CScriptContext() {
 void CScriptContext::destroyMembers() {
     char *str;
 
+    structTypes.reset(); // spec 044: nothing of a compile outlives it
+
     delete rootFunction;
     rootFunction = nullptr;
 
@@ -1326,6 +1360,10 @@ CVariable *CScriptContext::getVariable(const char *vn) {
 
     if (v == nullptr)
         v = rootFunction->getVariable(vn);
+
+    // Spec 044: a path through struct members that no leaf spells: a struct inside a struct, or a use that is an error
+    if (v == nullptr && languageLevel == SLC_LEVEL_RSL2 && strstr(vn, "->") != nullptr)
+        v = resolveStructPath(*this, vn);
 
     if (v != nullptr) {
         printDefine(v);
@@ -1466,6 +1504,12 @@ CFunction *CScriptContext::newFunction(const char *name) {
 // Return Value			:
 // Comments				:
 void CScriptContext::addVariable(CVariable *cVariable) {
+    addVariable(cVariable, cVariable->codeBase != nullptr ? cVariable->codeBase : cVariable->symbolName);
+}
+
+// The base of the unique code name is `base`: the symbol's own name for every variable the grammar declares, and the generated name of a struct
+// variable's leaf (whose symbol is the source spelling `s->a`, not a name the object can hold)
+void CScriptContext::addVariable(CVariable *cVariable, const char *base) {
     CVariable *tVar;
     char tmp[512];
     int count = 0;
@@ -1478,7 +1522,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
         if (cVariable->cName != nullptr)
             return;
 
-        snprintf(tmp, sizeof(tmp), "%s", cVariable->symbolName);
+        snprintf(tmp, sizeof(tmp), "%s", base);
 
         while (collusion == TRUE) {
             collusion = FALSE;
@@ -1487,7 +1531,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
                 if (tVar->cName != nullptr) {
                     if (strcmp(tmp, tVar->cName) == 0) {
                         count++;
-                        snprintf(tmp, sizeof(tmp), "%s_%d", cVariable->symbolName, count);
+                        snprintf(tmp, sizeof(tmp), "%s_%d", base, count);
                         collusion = TRUE;
                         break;
                     }
@@ -1495,7 +1539,7 @@ void CScriptContext::addVariable(CVariable *cVariable) {
                 else {
                     if (strcmp(tmp, tVar->symbolName) == 0) {
                         count++;
-                        snprintf(tmp, sizeof(tmp), "%s_%d", cVariable->symbolName, count);
+                        snprintf(tmp, sizeof(tmp), "%s_%d", base, count);
                         collusion = TRUE;
                         break;
                     }
@@ -1590,8 +1634,11 @@ bool CScriptContext::prepareCode() {
     // that addVariable() populates the variables list (parameters, temporaries).
     collectingVariables = true;
     runtimeFunctionStack->push(shaderFunction);
-    if (shaderFunction->initExpression != nullptr)
+    if (shaderFunction->initExpression != nullptr) {
+        generatingInit = true;
         shaderFunction->initExpression->getCode(nullptr, nullptr);
+        generatingInit = false;
+    }
     if (shaderFunction->code != nullptr)
         shaderFunction->code->getCode(nullptr, nullptr);
     collectingVariables = false;
@@ -1649,7 +1696,11 @@ void CScriptContext::writeCode(FILE *out) {
         out = discard.stream;
     }
 
-    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
+    // Spec 044: an object records the lowest minor that reads it (RSL 1: the base, so its bytes do not change) and, only when it uses a layer-1
+    // construct of RSL 2.0, the language marker after the version line
+    fprintf(out, "#!version %d.%d.%d\n", RSLO_FORMAT_MAJOR, layer1Used ? RSLO_FORMAT_MINOR_LAYER1 : RSLO_FORMAT_MINOR_BASE, RSLO_FORMAT_PATCH);
+    if (layer1Used)
+        fprintf(out, "#!format 2.0\n");
     fprintf(out, "#!name \"%s\"\n", shaderName);
 
     switch (shaderType) {

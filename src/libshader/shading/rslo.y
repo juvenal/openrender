@@ -214,6 +214,14 @@ static	TRSLObjectFunction		functions[]	=	{
 				int						codeEntryPoint;			// Indices in the code array for corresponding entry points
 				int						initEntryPoint;
 
+				// Spec 044: what the version line and the language marker said (set by the lexer)
+				int						fileMajor;
+				int						fileMinor;
+				int						filePatch;
+				int						formatSeen;				// a #!format line was read since the version line
+				int						resizableNext;			// the next variable is a resizable one: it takes a header slot (kResizableSlotFloats floats, uniform)
+				char					languageVersion[16];	// the marker's value ("2.0"), empty when the object has none
+
 				char					*memory;				// The memory base for the area that's allocated
 				TCode					*code;					// Code blocks
 				TArgument				*arguments;				// Argument blocks
@@ -228,6 +236,50 @@ static	TRSLObjectFunction		functions[]	=	{
 		} TShaderData;
 
 		TShaderData						currentData;
+
+		// The header slot of a resizable variable (runtime-ops.md section 3: 32 bytes at most; an 8-float uniform slot)
+		static const int				kResizableSlotFloats	=	8;
+
+		// Spec 044. The three lexer actions: the version line records what the object says, the format line is the language marker and `resizable` takes a header
+		// slot. Each refusal goes through rsloerror like the version mismatch of the same lexer, so one message reaches the diagnostics
+		static void						formatVersionLine(int major,int minor,int patch) {
+			currentData.fileMajor		=	major;
+			currentData.fileMinor		=	minor;
+			currentData.filePatch		=	patch;
+			currentData.formatSeen		=	0;
+			currentData.languageVersion[0]	=	'\0';
+		}
+		static void						formatMarkerLine(const char *text) {
+			char	text2[320];
+			char	level[16]	=	"";
+
+			if (currentData.fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				rsloFormatLineTooOldText(text2,sizeof(text2),currentData.fileMajor,currentData.fileMinor,currentData.filePatch);
+				rsloerror(text2);
+				return;
+			}
+			if (currentData.formatSeen++ != 0) {
+				rsloerror("the object has more than one #!format line");
+				return;
+			}
+			sscanf(text," %15s",level);
+			if (strcmp(level,"2.0") != 0) {
+				rsloFormatMarkerText(text2,sizeof(text2),level);
+				rsloerror(text2);
+				return;
+			}
+			strcpy(currentData.languageVersion,level);
+		}
+		static void						resizableWord() {
+			if (currentData.fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				char	text[320];
+
+				rsloResizableTooOldText(text,sizeof(text),currentData.fileMajor,currentData.fileMinor,currentData.filePatch);
+				rsloerror(text);
+				return;
+			}
+			currentData.resizableNext	=	TRUE;
+		}
 		std::vector<char>				currentStringSlots;		// Per variable: is it a string (becomes the payload's stringSlot)
 		std::vector<std::pair<std::string,std::string>>	currentSpaces;	// Spec 052 (E10): parameter name -> the named space its default is written in (becomes CShader::parameterSpaces)
 		std::string						pendingSpace;			// The space of the vector default being read (the next parameter takes it)
@@ -287,6 +339,14 @@ static	TRSLObjectFunction		functions[]	=	{
 									// Return Value			:	The default area if available
 									// Comments				:
 		static	void				*newVariable(char *name,EVariableType type,int numItems,int parameter) {
+										if (currentData.resizableNext) {
+											// A resizable variable is its header slot: eight uniform floats, whatever its element type says (runtime-ops.md section 3)
+											currentData.resizableNext	=	FALSE;
+											type						=	TYPE_FLOAT;
+											numItems					=	kResizableSlotFloats;
+											currentData.uniform			=	TRUE;
+										}
+
 										const int	numComp			=	numComponents(type);
 
 										switch(currentData.passNumber) {
@@ -537,10 +597,9 @@ static	TRSLObjectFunction		functions[]	=	{
 														}
 
 														assert(cVariable->index < 65536);
-														assert((cVariable->multiplicity*numComponents(cVariable->type)) < 256);
 
 														currentData.currentArgumentPlace->index			=	(unsigned short) cVariable->index;
-														currentData.currentArgumentPlace->numItems		=	(char) (cVariable->multiplicity*numComponents(cVariable->type));
+														currentData.currentArgumentPlace->numItems		=	cVariable->multiplicity*numComponents(cVariable->type);
 														currentData.currentArgumentPlace->bytesPerItem	=	(cVariable->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
 														currentData.currentArgumentPlace->accessor		=	SL_VARYING_OPERAND;
 														currentData.currentArgumentPlace->varyingStep	=	(cVariable->uniform ? 0 : currentData.currentArgumentPlace->numItems);
@@ -560,10 +619,9 @@ static	TRSLObjectFunction		functions[]	=	{
 													currentData.timeGlobals											|=	var->usageMarker & (PARAMETER_TIME | PARAMETER_DTIME | PARAMETER_DPDTIME);
 
 													assert(var->entry < 65536);
-													assert(var->numFloats < 256);
 
 													currentData.currentArgumentPlace->index			=	(unsigned short) var->entry;
-													currentData.currentArgumentPlace->numItems		=	(char) var->numFloats;
+													currentData.currentArgumentPlace->numItems		=	var->numFloats;
 													currentData.currentArgumentPlace->bytesPerItem	=	(var->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
 													currentData.currentArgumentPlace->accessor		=	SL_GLOBAL_OPERAND;
 
@@ -796,6 +854,7 @@ static	TRSLObjectFunction		functions[]	=	{
 %token	 SCRL_OUTPUT
 %token	 SCRL_VARYING
 %token	 SCRL_UNIFORM
+%token	 SCRL_RESIZABLE
 %token	 SCRL_FLOAT
 %token	 SCRL_COLOR
 %token	 SCRL_VECTOR
@@ -1721,6 +1780,13 @@ rsloVariables:
 				;
 
 rsloVariable:
+				rsloVariableBody
+				|
+				SCRL_RESIZABLE
+				rsloVariableBody
+				;
+
+rsloVariableBody:
 				rsloContainer
 				rsloFloatVariable
 				|
@@ -2462,6 +2528,7 @@ CShader	*shaderCreate(const char *shaderName) {
 	cShader->usedParameters				=	currentData.usedParameters;
 	cShader->timeGlobals				=	currentData.timeGlobals;
 	cShader->lightVisibilityEvidence	=	currentData.visibilityEvidence != 0;
+	cShader->languageVersion			=	currentData.languageVersion;
 
 	cShader->type						=	currentData.shaderType;
 

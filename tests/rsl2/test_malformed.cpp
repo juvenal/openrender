@@ -1,0 +1,118 @@
+/**
+ * tests/rsl2/test_malformed.cpp
+ *
+ * Spec 044, Phase 6 (T078): the malformed sources of the struct rows of contracts/diagnostics.md, one ctest entry per source
+ * (Rsl2_Malformed_<name>, label rsl2;rsl2_structs). Each source is compiled in process through the public API with -std=rsl2 and must give:
+ *   kError          status ERROR, no object, exactly one error record, with the message (a substring) at the line of the table, in the file itself
+ *   kRefusal        status UNSUPPORTED, category `language`, no object, exactly one record (diagnostics.md section 1: the five constructs of spec 045, a struct
+ *                   member function, `struct B : A`, `this`, `::` and `private`; maintainer ruling, 2026-12-24)
+ * and the process is still alive when the compile returns (FR-023: reaching the end of the program is that check). Later phases add rows to the table
+ * (Phase 7: the five rows of functions, at the end); the array rows of Phase 4 stay in test_arrays_fixed.cpp.
+ *
+ * Usage: test_rsl2_malformed <name>
+ */
+
+#include "api_compile.h"
+
+using namespace apic;
+
+namespace {
+
+    enum EKind { kError, kRefusal };
+
+    struct SMalformed {
+            const char *file;
+            uint32_t line;
+            const char *message; // a substring of the record's message
+            EKind kind;
+            const char *also;   // nullptr, or a second substring the same message must hold (the place of the first definition)
+    };
+
+    const SMalformed kTable[] = {
+        {"struct_storage_uniform", 6, "a struct variable has no storage of its own: \"s\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_storage_varying", 6, "a struct variable has no storage of its own: \"s\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_storage_member", 7, "Can not assign to uniform variable s->a", kError, nullptr},
+        {"struct_default_none", 3, "struct member \"a\" needs a default value", kError, nullptr},
+        {"struct_default_var", 6, "the default of struct member \"a\" must be a constant", kError, nullptr},
+        {"struct_default_call", 3, "the default of struct member \"a\" must be a constant", kError, nullptr},
+        {"struct_default_nested", 4, "struct member \"s\" takes its default from struct \"S\"", kError, nullptr},
+        {"struct_default_array_length", 3, "the default of struct member \"a\" has 2 values; it needs 3", kError, nullptr},
+        {"struct_member_twice", 3, "struct \"T\" has two members named \"a\"", kError, nullptr},
+        {"struct_ctor_unknown", 6, "struct \"S\" has no member \"zz\"", kError, nullptr},
+        {"struct_ctor_twice", 6, "member \"a\" is given twice in \"S(...)\"", kError, nullptr},
+        {"struct_ctor_name_variable", 7, "\"S(...)\" takes pairs of a member name in quotes and a value", kError, nullptr},
+        {"struct_ctor_odd", 6, "\"S(...)\" takes pairs of a member name in quotes and a value", kError, nullptr},
+        {"struct_ctor_varying", 6, "Can not assign to uniform variable", kError, nullptr},
+        {"struct_scope_different", 4, "struct \"S\" is already defined differently at ", kError, "struct_scope_different.sl2(3)"},
+        {"struct_scope_function_first", 4, "\"S\" is already the name of a function", kError, nullptr},
+        {"struct_scope_struct_first", 4, "\"S\" is already the name of a struct", kError, nullptr},
+        {"struct_scope_builtin_noise", 3, "\"noise\" is already the name of a function", kError, nullptr},
+        {"struct_scope_builtin_push", 3, "\"push\" is already the name of a function", kError, nullptr},
+        {"struct_scope_before", 5, "\"S\" is not a type; a struct must be defined before it is used", kError, nullptr},
+        {"struct_scope_outside", 11, "\"L\" is not a type; a struct must be defined before it is used", kError, nullptr},
+        {"struct_arrow_unknown", 7, "struct \"S\" has no member \"zz\"", kError, nullptr},
+        {"struct_arrow_nonstruct", 6, "\"->\" needs a struct: \"x\" is a float", kError, nullptr},
+        {"struct_assign_type", 8, "cannot assign float to \"s\" of type struct \"S\"", kError, nullptr},
+        {"struct_compare_types", 10, "cannot compare struct \"S\" with", kError, nullptr},
+        {"struct_compare_plus", 9, "struct \"S\" cannot be used with \"+\"", kError, nullptr},
+        {"struct_compare_cond", 9, "struct \"S\" cannot be used with \"?:\"", kError, nullptr},
+        {"struct_recursive_member", 3, "struct \"A\" contains itself: A->a (A)", kError, nullptr},
+        {"struct_recursive_array", 3, "struct \"A\" contains itself: A->a (A)", kError, nullptr},
+        {"struct_refusal_method", 3, "not supported by this library version yet: a struct member function (planned for spec 045)", kRefusal, nullptr},
+        {"struct_refusal_inherit", 4, "not supported by this library version yet: struct inheritance (planned for spec 045)", kRefusal, nullptr},
+        {"struct_refusal_this", 6, "not supported by this library version yet: \"this\" (planned for spec 045)", kRefusal, nullptr},
+        {"struct_refusal_scope", 6, "not supported by this library version yet: scope resolution (planned for spec 045)", kRefusal, nullptr},
+        {"struct_refusal_private", 3, "not supported by this library version yet: a private struct member (planned for spec 045)", kRefusal, nullptr},
+        {"struct_param", 4, "a shader parameter cannot be a struct: \"s\"", kError, nullptr},
+        {"struct_param_output", 4, "a shader parameter cannot be a struct: \"s\"", kError, nullptr},
+        {"struct_resizable_member", 3, "a struct member cannot be a resizable array: \"a\"", kError, nullptr},
+        {"struct_list_for_struct", 6, "a struct variable cannot be initialised with a list: \"s\"", kError, nullptr},
+        {"struct_no_member", 3, "struct \"E\" has no member", kError, nullptr},
+        {"struct_extern_type", 7, "extern \"s\" is not a struct \"T\" in the enclosing function", kError, nullptr},
+        // Phase 7 (functions): the storage rule for a return and a formal, a write to a formal that is not `output`, a whole struct given to a builtin
+        {"struct_storage_return", 4, "a struct variable has no storage of its own: \"f\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_storage_formal", 4, "a struct variable has no storage of its own: \"p\" (declare the members \"varying\")", kError, nullptr},
+        {"struct_formal_write", 7, "Can not assign to rdonly p->a", kError, nullptr},
+        {"struct_builtin_arg", 8, "struct \"S\" cannot be used with \"sin\"", kError, nullptr},
+        {"struct_builtin_message", 7, "struct \"S\" cannot be used with \"displacement\"", kError, nullptr},
+    };
+
+    void run(const SMalformed &m) {
+        SResult r = compileFile(probeSource(std::string("malformed/") + m.file + ".sl2"), OR_RSLC_LANGUAGE_RSL2);
+        const OrStatus want = m.kind == kRefusal ? OR_STATUS_UNSUPPORTED : OR_STATUS_ERROR;
+        EXPECT_MSG(r.status == want && !r.haveObject, "%s: status %d (want %d), object %d (%s)", m.file, (int)r.status, (int)want, (int)r.haveObject, r.describe().c_str());
+        EXPECT_MSG(r.count(OR_RSLC_SEVERITY_ERROR) == 1, "%s: %zu error records (%s)", m.file, r.count(OR_RSLC_SEVERITY_ERROR), r.describe().c_str());
+        if (m.kind == kRefusal)
+            EXPECT_MSG(r.records.size() == 1, "%s: %zu records, want exactly one (%s)", m.file, r.records.size(), r.describe().c_str());
+        bool found = false, language = false;
+        for (const SRecord &rec : r.records)
+            if (rec.severity == OR_RSLC_SEVERITY_ERROR && contains(rec.message, m.message) && (m.also == nullptr || contains(rec.message, m.also)) && rec.line == m.line && contains(rec.source, std::string(m.file) + ".sl2")) {
+                found = true;
+                language = rec.category == OR_RSLC_CATEGORY_LANGUAGE;
+            }
+        EXPECT_MSG(found, "%s: no error '%s' at line %u in the file; got: %s", m.file, m.message, m.line, r.describe().c_str());
+        if (m.kind != kError)
+            EXPECT_MSG(language, "%s: the record is not of category language", m.file);
+    }
+
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <name>\n", argv[0]);
+        return 2;
+    }
+    const std::string name = argv[1];
+    for (const SMalformed &m : kTable)
+        if (name == m.file) {
+            run(m);
+            if (failures != 0) {
+                fprintf(stderr, "%d failure(s)\n", failures);
+                return 1;
+            }
+            printf("%s: ok\n", m.file);
+            return 0;
+        }
+    fprintf(stderr, "test_rsl2_malformed: no case \"%s\"\n", name.c_str());
+    return 2;
+}

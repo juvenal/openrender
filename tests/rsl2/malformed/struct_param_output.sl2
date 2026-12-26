@@ -1,0 +1,8 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_param_output): a struct as a Pattern output parameter.
+ * The error is on line 4. */
+struct S { float a = 1; };
+surface struct_param_output(output S s = S())
+{
+    Ci = 0;
+    Oi = 1;
+}

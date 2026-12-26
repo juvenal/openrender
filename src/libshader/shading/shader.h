@@ -63,10 +63,10 @@ const unsigned int SL_VARYING_OPERAND = 2;   // Local variable references (this 
 
 // This structure holds an argument for a code
 typedef struct {
-        unsigned char numItems;     // The number of items to step for this variable (0 for constants,parameters, cardinality for variables,globals)
+        int numItems;               // The number of items to step for this variable (0 for constants,parameters, cardinality for variables,globals)
         unsigned char accessor;     // The type of the variable (SL_IMMEDIATE,SL_PARAMETER,SL_VARIABLE,SL_GLOBAL)
         unsigned char bytesPerItem; // The number of bytes per item
-        unsigned char varyingStep;  // Used to store whether operand is uniform (step 0) or varying (step) ... important PADDING also
+        int varyingStep;            // Used to store whether operand is uniform (step 0) or varying (step) ... important PADDING also
         unsigned int index;         // The index of the variable in the corresponding entry array
 } TArgument;
 
@@ -141,6 +141,10 @@ class CShader : public CFileResource {
 
         int usedParameters;
 
+        // Spec 044: the language level the object states with its marker (`#!format` in a .rslo, the node openrender.shader.format in a .slo): "2.0" for an
+        // object that uses a feature exclusive to RSL 2.0, "" for every other (an RSL 1 object, whatever its format minor)
+        std::string languageVersion;
+
         // Spec 052 (E10): the named space ("shader", "world") a vector-valued parameter's default is written in, by parameter name. Filled by the
         // .rslo loader from what it already parses and read only by the shading runtime library (OrRslsParameter.space); a .slo has none.
         std::vector<std::pair<std::string, std::string>> parameterSpaces;
@@ -167,6 +171,13 @@ class CShader : public CFileResource {
         mutable std::atomic<unsigned> deprecationWarned{0};
         // True for the first caller of `spelling` on this description
         bool firstDeprecation(unsigned spelling) const { return (deprecationWarned.fetch_or(spelling) & spelling) == 0; }
+
+        // The run-time array errors this description has reported (spec 044, R9): one bit per kind, set with fetch_or, so each kind is reported once per shader
+        // description however many threads, instances, call sites and points meet it (contracts/diagnostics.md section 3).
+        enum : unsigned { ARRAY_ERROR_INDEX = 1, ARRAY_ERROR_POP = 2, ARRAY_ERROR_LENGTH = 4, ARRAY_ERROR_LIMIT = 8, ARRAY_ERROR_COPY = 16 };
+        mutable std::atomic<unsigned> arrayErrors{0};
+        // True for the first caller of `kind` on this description
+        bool firstArrayError(unsigned kind) const { return (arrayErrors.fetch_or(kind) & kind) == 0; }
 
         // Work out the light flags and the CLightShaderData indices from the parameters. A load-time helper of the RSL loaders: numGlobals
         // is the frame layout's count of global parameters (CRslPayload::numGlobals)

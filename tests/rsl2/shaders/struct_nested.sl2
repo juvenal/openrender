@@ -1,0 +1,54 @@
+/* Spec 044, Phase 6: structs inside structs: a->b->c read, written and passed as `output` (compiled with -std=rsl2).
+ *   mode 0  read the defaults: t->mid->leaf->val = 0.125, t->mid->k = 0.25, t->k = 0.5   Ci = (0.125, 0.25, 0.5)
+ *   mode 1  write a uniform and a varying nested member: val = 0.75, vv = u              Ci = (t->mid->leaf->val, t->mid->leaf->vv, t->mid->k) = (0.75, u, 0.25)
+ *   mode 2  a nested member as the `output` actual of a function that sets it to 0.625    Ci = (t->mid->leaf->val, t->mid->k, t->k) = (0.625, 0.25, 0.5)
+ *   mode 3  a varying nested member as the actual of an `output varying` formal (sets u)  Ci = (t->mid->leaf->vv, t->mid->k, t->k) = (u, 0.25, 0.5)
+ */
+struct Leaf {
+    float val = 0.125;
+    varying float vv = 0;
+};
+
+struct Mid {
+    Leaf leaf;
+    float k = 0.25;
+};
+
+struct Top {
+    Mid mid;
+    float k = 0.5;
+};
+
+void setuniform(output uniform float x)
+{
+    x = 0.625;
+}
+
+void setvarying(output varying float x)
+{
+    x = u;
+}
+
+surface struct_nested(float mode = 0)
+{
+    color result = 0;
+    Top t;
+    if (mode == 0) {
+        result = color(t->mid->leaf->val, t->mid->k, t->k);
+    }
+    else if (mode == 1) {
+        t->mid->leaf->val = 0.75;
+        t->mid->leaf->vv = u;
+        result = color(t->mid->leaf->val, t->mid->leaf->vv, t->mid->k);
+    }
+    else if (mode == 2) {
+        setuniform(t->mid->leaf->val);
+        result = color(t->mid->leaf->val, t->mid->k, t->k);
+    }
+    else {
+        setvarying(t->mid->leaf->vv);
+        result = color(t->mid->leaf->vv, t->mid->k, t->k);
+    }
+    Ci = result;
+    Oi = 1;
+}

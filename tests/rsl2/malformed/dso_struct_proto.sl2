@@ -1,0 +1,11 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_dso_struct, S10, #415): an operand whose declaration names a struct type, float struct_vec(Vec) in tests/rsl2/dso/struct_op.c.
+ * The declaration parser of libRIBShadeop rejects a word that is not one of its eight type words, so the operand is not registered and the call is the error of
+ * any unknown function. The error is on line 8. */
+struct S { float a = 1; float b = 2; };
+surface dso_struct_proto()
+{
+    S s;
+    float r = struct_vec(s);
+    Ci = r;
+    Oi = 1;
+}

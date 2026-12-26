@@ -1,0 +1,12 @@
+/* Spec 044, Phase 4: an RSL 1 source with a whole-array comparison, compiled with -std=rsl2 (the same body as rsl1_compare_auto.sl2). The whole
+ * arrays differ ({1, 2} against {1, 3}), so Ci = (0, 1, 0). Uniform arrays: a varying array's whole-array result in RSL 1 depends on the lane (GitHub #405). */
+surface rsl1_compare_rsl2()
+{
+    uniform float a[2] = {1, 2};
+    uniform float b[2] = {1, 3};
+    if (a == b)
+        Ci = color(1, 0, 0);
+    else
+        Ci = color(0, 1, 0);
+    Oi = 1;
+}

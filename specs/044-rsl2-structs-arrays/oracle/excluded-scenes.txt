@@ -1,0 +1,2 @@
+# Scenes the oracle never compares (path [macos|linux] # reason).
+# Spec 044, T013: none. Every one of the 1336 scenes rendered twice gave the same files on the starting tree, on macOS and on the Linux validation host.

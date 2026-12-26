@@ -87,7 +87,10 @@ std::unique_ptr<IRModule> CIRBuilder::build() {
 
     // Version and shader type strings come from ctx_ (caller sets them via
     // the version constants; we reconstruct them from the shader type flag).
-    mod->version = std::to_string(RSLO_FORMAT_MAJOR) + "." + std::to_string(RSLO_FORMAT_MINOR) + "." + std::to_string(RSLO_FORMAT_PATCH);
+    mod->layer1Used = ctx_.layer1Used;
+    // the version of the .rslo text format this IR corresponds to: the base one for every object (the minor a layer-1 object records is written
+    // from layer1Used by the two emitters; the .slo's openrender.shader.version holds this string, so a stamp changes only its two nodes)
+    mod->version = std::to_string(RSLO_FORMAT_MAJOR) + "." + std::to_string(RSLO_FORMAT_MINOR_BASE) + "." + std::to_string(RSLO_FORMAT_PATCH);
 
     switch (ctx_.shaderType) {
         case SLC_SURFACE:
@@ -128,16 +131,22 @@ std::unique_ptr<IRModule> CIRBuilder::build() {
         SSectionText section;
         if (section.stream == nullptr)
             throw std::bad_alloc();
-        if (ctx_.shaderFunction->initExpression != nullptr)
+        if (ctx_.shaderFunction->initExpression != nullptr) {
+            ctx_.generatingInit = true;
             ctx_.shaderFunction->initExpression->getCode(section.stream, nullptr);
+            ctx_.generatingInit = false;
+        }
         section.close();
         parseSection(section.buffer, mod->initFn);
 #else
         // Windows fallback: use a temp file
         FILE *tmp = tmpfile();
         if (tmp) {
-            if (ctx_.shaderFunction->initExpression != nullptr)
+            if (ctx_.shaderFunction->initExpression != nullptr) {
+                ctx_.generatingInit = true;
                 ctx_.shaderFunction->initExpression->getCode(tmp, nullptr);
+                ctx_.generatingInit = false;
+            }
             long size = ftell(tmp);
             rewind(tmp);
             std::string buf(size, '\0');

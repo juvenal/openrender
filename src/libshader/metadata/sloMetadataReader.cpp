@@ -63,6 +63,7 @@ namespace openrender::shading {
                     m.name = info.name;
                     m.typeName = info.typeName;
                     m.formatVersion = std::to_string(info.version);
+                    m.languageVersion = info.languageVersion;
                     m.usedParameters = (int)info.usedParameters;
                     m.hasJitEntry = info.hasJitEntry;
                     for (const SLOParamInfo &p : info.params) {

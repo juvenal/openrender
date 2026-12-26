@@ -40,6 +40,7 @@
 
 // Some forward definitions
 		void							rsloerror(const char *);		// Forward definition for stupid yacc
+		void							rsloWarning(const char *);		// Spec 044: a line on stderr that does not fail the read
 		static	int						rsloFailed	=	0;			// GitHub #442: set by rsloerror(), read by rsloGet()
 		int								rslolex(void );				// Forward definition for stupid yacc
 
@@ -52,6 +53,49 @@
 		int				numArrayItemsRemaining;
 		ERSLObjectShaderType	shaderType;
 		char			parsedShaderName[512];	// Populated by the "#!name" pragma, if present
+
+		// Spec 044: what the version line and the language marker said. A refusal for them goes through rsloerror(), so it is the NULL of rsloGet()
+		// (GitHub #442); a newer minor only warns, through rsloWarning(), and the object loads
+		static int		fileMajor,fileMinor,filePatch;
+		static int		formatSeen;
+		static char		languageVersion[16];
+
+		static void		formatVersionLine(int major,int minor,int patch) {
+			fileMajor			=	major;
+			fileMinor			=	minor;
+			filePatch			=	patch;
+			formatSeen			=	0;
+			languageVersion[0]	=	'\0';
+		}
+		static void		formatMarkerLine(const char *text) {
+			char	text2[320];
+			char	level[16]	=	"";
+
+			if (fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				rsloFormatLineTooOldText(text2,sizeof(text2),fileMajor,fileMinor,filePatch);
+				rsloerror(text2);
+				return;
+			}
+			if (formatSeen++ != 0) {
+				rsloerror("the object has more than one #!format line");
+				return;
+			}
+			sscanf(text," %15s",level);
+			if (strcmp(level,"2.0") != 0) {
+				rsloFormatMarkerText(text2,sizeof(text2),level);
+				rsloerror(text2);
+				return;
+			}
+			strcpy(languageVersion,level);
+		}
+		static void		resizableWord() {
+			if (fileMinor < RSLO_FORMAT_MINOR_LAYER1) {
+				char	text[320];
+
+				rsloResizableTooOldText(text,sizeof(text),fileMajor,fileMinor,filePatch);
+				rsloerror(text);
+			}
+		}
 
 %}
 %union rsloval {
@@ -70,6 +114,7 @@
 %token	 SCRL_OUTPUT
 %token	 SCRL_VARYING
 %token	 SCRL_UNIFORM
+%token	 SCRL_RESIZABLE
 %token	 SCRL_BOOLEAN
 %token	 SCRL_FLOAT
 %token	 SCRL_COLOR
@@ -983,6 +1028,13 @@ rsloVariables:
 		;
 
 rsloVariable:
+		rsloVariableBody
+	|
+		SCRL_RESIZABLE
+		rsloVariableBody
+		;
+
+rsloVariableBody:
 		rsloContainer
 		rsloBooleanVariable
 		SCRL_NL
@@ -1294,6 +1346,15 @@ void			rsloerror(const char *s) {
 	fprintf(stderr,"%s\n",s);
 }
 
+///////////////////////////////////////////////////////////////////////
+// Function				:	rsloWarning
+// Description			:	A note about a file that is still read (a format minor newer than this reader's, spec 044)
+// Return Value			:
+// Comments				:	stderr only, like rsloerror(), and it does not set rsloFailed: the shader loads
+void			rsloWarning(const char *s) {
+	fprintf(stderr,"%s\n",s);
+}
+
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	rsloGet
@@ -1408,6 +1469,9 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 
 	parameters			=	NULL;
 	parsedShaderName[0]	=	'\0';
+	fileMajor			=	fileMinor	=	filePatch	=	0;
+	formatSeen			=	0;
+	languageVersion[0]	=	'\0';
 
 	rsloFailed	=	0;
 	rslorestart(rsloin);		// GitHub #442: a parse that gave up leaves the scanner's buffer on the rest of that file
@@ -1464,6 +1528,7 @@ TRSLObjectShader		*rsloGet(const char *in,const char *searchpath) {
 		parameters = next;
 	}
 	cShader->parameters	=	reversed;
+	strcpy(cShader->languageVersion,languageVersion);
 
 	return cShader;
 }

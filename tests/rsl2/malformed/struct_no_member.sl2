@@ -1,0 +1,8 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_no_member): a struct with no member.
+ * The error is on line 3. */
+struct E { };
+surface struct_no_member()
+{
+    Ci = 0;
+    Oi = 1;
+}

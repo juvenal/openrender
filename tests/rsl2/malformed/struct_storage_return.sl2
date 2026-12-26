@@ -1,0 +1,14 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_struct_storage_return): `uniform S f()`: a struct return has no storage of its own either (S2, FR-006).
+ * The error is on line 4. */
+struct S { float a = 1; };
+uniform S f()
+{
+    S r;
+    return r;
+}
+surface struct_storage_return()
+{
+    S s = f();
+    Ci = s->a;
+    Oi = 1;
+}

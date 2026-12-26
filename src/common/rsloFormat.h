@@ -15,7 +15,8 @@
  *            newer files and newer loaders cannot read older ones.
  *     MINOR  additive: a file may use more than an older one, but everything an
  *            older file uses still means what it did. A loader reads a file when
- *            file.major == supported.major and file.minor <= supported.minor.
+ *            file.major == supported.major; a file with a greater minor loads
+ *            with one warning (rsloFormatNewerMinorText).
  *     PATCH  no effect on the format; never checked.
  *
  *   History:
@@ -38,7 +39,11 @@
 #define RSLO_FORMAT_H
 
 #define RSLO_FORMAT_MAJOR 2
-#define RSLO_FORMAT_MINOR 0
+#define RSLO_FORMAT_MINOR 1
+// What an object that uses none of the MINOR additions records (spec 044), so every RSL 1 object keeps its bytes.
+#define RSLO_FORMAT_MINOR_BASE 0
+// What an object with a layer-1 construct of RSL 2.0 records (spec 044).
+#define RSLO_FORMAT_MINOR_LAYER1 1
 #define RSLO_FORMAT_PATCH 0
 
 #include <stdio.h>
@@ -51,8 +56,32 @@
 inline void rsloFormatMismatchText(char *buffer, size_t size, int fileMajor, int fileMinor, int filePatch) {
     snprintf(buffer, size,
              "Version mismatch: this file is .rslo format %d.%d.%d, this renderer reads format %d.%d.%d "
-             "(same major, minor up to %d); recompile the shader with oshader",
-             fileMajor, fileMinor, filePatch, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH, RSLO_FORMAT_MINOR);
+             "(same major; a newer minor loads with a warning); recompile the shader with oshader",
+             fileMajor, fileMinor, filePatch, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
+}
+
+// The warning for a file of the same major and a newer minor (it is loaded).
+inline void rsloFormatNewerMinorText(char *buffer, size_t size, int fileMajor, int fileMinor, int filePatch) {
+    snprintf(buffer, size,
+             "this file is .rslo format %d.%d.%d, newer than the .rslo format %d.%d.%d this renderer reads (same major); "
+             "it is loaded, and what it uses beyond %d.%d.%d may not run",
+             fileMajor, fileMinor, filePatch, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH, RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR,
+             RSLO_FORMAT_PATCH);
+}
+
+// A `#!format` line or a `resizable` variable in an object whose format minor predates them (spec 044).
+inline void rsloFormatLineTooOldText(char *buffer, size_t size, int fileMajor, int fileMinor, int filePatch) {
+    snprintf(buffer, size, "a #!format line needs .rslo format %d.%d.0 or newer (the object says %d.%d.%d)", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_LAYER1,
+             fileMajor, fileMinor, filePatch);
+}
+inline void rsloResizableTooOldText(char *buffer, size_t size, int fileMajor, int fileMinor, int filePatch) {
+    snprintf(buffer, size, "a resizable variable needs .rslo format %d.%d.0 or newer (the object says %d.%d.%d)", RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_LAYER1,
+             fileMajor, fileMinor, filePatch);
+}
+
+// The refusal of a language level this renderer does not run: the `#!format` marker (spec 044).
+inline void rsloFormatMarkerText(char *buffer, size_t size, const char *level) {
+    snprintf(buffer, size, "this renderer runs RSL format 2.0 and the object says format %s", level);
 }
 
 #endif

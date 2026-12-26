@@ -1,0 +1,10 @@
+/* Spec 044, Phase 4: whole arrays in `?:` (line 9) */
+surface array_cond()
+{
+    float a[2] = {1, 2};
+    float b[2] = {3, 4};
+    float c[2];
+    Ci = 0;
+    Oi = 1;
+    c = (u > 0.5) ? a : b;
+}

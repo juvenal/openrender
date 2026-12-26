@@ -1,0 +1,50 @@
+/* Spec 044, Phase 6: constructors S("member", value, ...) (compiled with -std=rsl2): the defaults, then each named member set; the pairs come in any order.
+ *   mode 0  Pair a = Pair("x", 0.75, "y", 0.5) and Pair b = Pair("y", 0.5, "x", 0.75): both orders give x = 0.75, y = 0.5, z = 0.5 (the default)
+ *           Ci = (a->x, b->y, (a->z + b->x) * 0.25) = (0.75, 0.5, 0.3125)
+ *   mode 1  no pair: Pair() is the defaults                                              Ci = (0.125, 0.25, 0.5)
+ *   mode 2  a nested value: Wrap("p", Pair("y", 0.75), "c", color(0.25, 0.5, 0.75))      Ci = (w->p->x, w->p->y, comp(w->c, 1)) = (0.125, 0.75, 0.5)
+ *   mode 3  a varying value into a varying member: VPair("v", u)                          Ci = (q->v, q->u0, 0.5) = (u, 0.25, 0.5)
+ *   mode 4  a member of a constructed value: Pair("x", 0.375)->x and Pair()->y            Ci = (0.375, 0.25, 0.5)
+ */
+struct Pair {
+    float x = 0.125;
+    float y = 0.25;
+    float z = 0.5;
+};
+
+struct Wrap {
+    Pair p;
+    color c = 0;
+};
+
+struct VPair {
+    varying float v = 0;
+    float u0 = 0.25;
+};
+
+surface struct_constructor(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        Pair a = Pair("x", 0.75, "y", 0.5);
+        Pair b = Pair("y", 0.5, "x", 0.75);
+        result = color(a->x, b->y, (a->z + b->x) * 0.25);
+    }
+    else if (mode == 1) {
+        Pair d = Pair();
+        result = color(d->x, d->y, d->z);
+    }
+    else if (mode == 2) {
+        Wrap w = Wrap("p", Pair("y", 0.75), "c", color(0.25, 0.5, 0.75));
+        result = color(w->p->x, w->p->y, comp(w->c, 1));
+    }
+    else if (mode == 3) {
+        VPair q = VPair("v", u);
+        result = color(q->v, q->u0, 0.5);
+    }
+    else {
+        result = color(Pair("x", 0.375)->x, Pair()->y, 0.5);
+    }
+    Ci = result;
+    Oi = 1;
+}

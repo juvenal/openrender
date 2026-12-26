@@ -50,6 +50,8 @@ set(compiler_core_sources
     api/memoryStreams.cpp         # open_memstream, fmemopen, the atomic file write
     api/result.cpp                # the result accessors
     expression.cpp
+    arrays.cpp
+    structs.cpp
     ir.cpp
     irBuilder.cpp
     opcodes.cpp

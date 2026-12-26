@@ -155,6 +155,31 @@ bool CLLVMJitEngine::getCachedMetadata(const std::string &shaderName, SLOShaderI
 // =========================================================================
 // CLLVMJitEngine::compileShader
 // =========================================================================
+// Spec 044: the language marker of a module (the named metadata openrender.shader.format) and what a reader does with it. A module whose format predates the node
+// is refused, and so is a language level this renderer does not run. Returns true when the module may be loaded; `refusal` holds the text otherwise.
+static bool sloMarkerAccepted(const llvm::Module &module, const SFormatVersion &format, std::string &refusal) {
+    const llvm::NamedMDNode *node = module.getNamedMetadata(SLO_FORMAT_MARKER_KEY);
+    if (node == nullptr || node->getNumOperands() == 0)
+        return true;
+    char text[320];
+    if (format.minor < SLO_FORMAT_MINOR_LAYER1) {
+        sloFormatNodeTooOldText(text, sizeof(text), format.major, format.minor, format.patch);
+        refusal = text;
+        return false;
+    }
+    std::string level;
+    const llvm::MDNode *entry = node->getOperand(0);
+    if (entry->getNumOperands() >= 1)
+        if (const auto *s = llvm::dyn_cast<llvm::MDString>(entry->getOperand(0)))
+            level = s->getString().str();
+    if (level != "2.0") {
+        sloFormatMarkerText(text, sizeof(text), level.c_str());
+        refusal = text;
+        return false;
+    }
+    return true;
+}
+
 TShaderJitEntry CLLVMJitEngine::compileShader(const std::string &filename,
                                               const std::string &shaderName) {
     if (!jit)
@@ -191,13 +216,24 @@ TShaderJitEntry CLLVMJitEngine::compileShader(const std::string &filename,
     {
         SFormatVersion format{1, 0, 0};
         const bool recorded = readFormat(*module, format);
-        if (!formatVersionReadable(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {
             error(CODE_BADFILE,
                   "Cannot load JIT shader \"%s\" (%s): its .slo format is %d.%d.%d%s, this renderer reads %d.%d.%d "
-                  "(same major, minor up to %d). Recompile it with `oshader --jit`.\n",
+                  "(same major; a newer minor loads with a warning). Recompile it with `oshader --jit`.\n",
                   shaderName.c_str(), filename.c_str(), format.major, format.minor, format.patch,
                   recorded ? "" : " (it has no readable format record, which counts as 1.0.0)", SLO_FORMAT_MAJOR,
-                  SLO_FORMAT_MINOR, SLO_FORMAT_PATCH, SLO_FORMAT_MINOR);
+                  SLO_FORMAT_MINOR, SLO_FORMAT_PATCH);
+            return nullptr;
+        }
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::NewerMinor) {
+            char text[320];
+            sloFormatNewerMinorText(text, sizeof(text), format.major, format.minor, format.patch);
+            warning(CODE_BADFILE, "JIT shader \"%s\" (%s): %s\n", shaderName.c_str(), filename.c_str(), text);
+        }
+        std::string refusal;
+        if (!sloMarkerAccepted(*module, format, refusal)) {
+            error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (%s): %s. Recompile it with `oshader --jit`.\n", shaderName.c_str(), filename.c_str(),
+                  refusal.c_str());
             return nullptr;
         }
     }
@@ -359,13 +395,23 @@ CSloModule *CLLVMJitEngine::compileShaderFromBuffer(const std::string &logicalNa
     {
         SFormatVersion format{1, 0, 0};
         const bool recorded = readFormat(*module, format);
-        if (!formatVersionReadable(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR)) {
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::Unreadable) {
             error(CODE_BADFILE,
                   "Cannot load JIT shader \"%s\" (from memory): its .slo format is %d.%d.%d%s, this library reads %d.%d.%d "
-                  "(same major, minor up to %d). Recompile it with `oshader --jit`.\n",
+                  "(same major; a newer minor loads with a warning). Recompile it with `oshader --jit`.\n",
                   logicalName.c_str(), format.major, format.minor, format.patch,
                   recorded ? "" : " (it has no readable format record, which counts as 1.0.0)", SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR,
-                  SLO_FORMAT_PATCH, SLO_FORMAT_MINOR);
+                  SLO_FORMAT_PATCH);
+            return nullptr;
+        }
+        if (formatVersionVerdict(format.major, format.minor, SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR) == EFormatVerdict::NewerMinor) {
+            char text[320];
+            sloFormatNewerMinorText(text, sizeof(text), format.major, format.minor, format.patch);
+            warning(CODE_BADFILE, "JIT shader \"%s\" (from memory): %s\n", logicalName.c_str(), text);
+        }
+        std::string refusal;
+        if (!sloMarkerAccepted(*module, format, refusal)) {
+            error(CODE_BADFILE, "Cannot load JIT shader \"%s\" (from memory): %s. Recompile it with `oshader --jit`.\n", logicalName.c_str(), refusal.c_str());
             return nullptr;
         }
     }

@@ -1,0 +1,59 @@
+/* Spec 044, Phase 4: whole-array assignment `b = a` of fixed arrays at the RSL 2.0 level (compiled with -std=rsl2: the source has no struct and no
+ * resizable array, so `auto` would take it for RSL 1 and copy the first element only). Each mode writes the destination and reads it back.
+ *   mode 0  float, a copy is by value: a[0] is changed afterwards          Ci = (0.25, 0.5, 0.75)
+ *   mode 1  varying elements {u, v}                                        Ci = (u, v, u + v)
+ *   mode 2  a uniform array to a varying one, then a varying write         Ci = (0.125, 0.25 + u, 0.375)
+ *   mode 3  color                                                          Ci = (1, 0.5, 0)
+ *   mode 4  string                                                         Ci = (1, 1, 0.5)
+ *   mode 5  matrix                                                         Ci = (1, 2, 2)
+ */
+surface array_copy(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        float a[3] = {0.25, 0.5, 0.75};
+        float b[3];
+        b = a;
+        a[0] = 0.9;
+        result = color(b[0], b[1], b[2]);
+    }
+    else if (mode == 1) {
+        varying float a[2] = {u, v};
+        varying float b[2];
+        b = a;
+        result = color(b[0], b[1], b[0] + b[1]);
+    }
+    else if (mode == 2) {
+        uniform float s[3] = {0.125, 0.25, 0.375};
+        varying float d[3];
+        d = s;
+        d[1] += u;
+        result = color(d[0], d[1], d[2]);
+    }
+    else if (mode == 3) {
+        uniform color c[2] = {color(1, 0, 0), color(0, 1, 0)};
+        uniform color e[2];
+        e = c;
+        result = e[0] + 0.5 * e[1];
+    }
+    else if (mode == 4) {
+        uniform string s[2] = {"a", "b"};
+        uniform string t[2];
+        float r0 = 0;
+        float r1 = 0;
+        t = s;
+        if (t[0] == "a")
+            r0 = 1;
+        if (t[1] == "b")
+            r1 = 1;
+        result = color(r0, r1, 0.5);
+    }
+    else {
+        uniform matrix m1[2] = {matrix(1), matrix(2)};
+        uniform matrix n[2];
+        n = m1;
+        result = color(comp(n[0], 0, 0), comp(n[1], 0, 0), comp(n[1], 1, 1));
+    }
+    Ci = result;
+    Oi = 1;
+}
