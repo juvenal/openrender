@@ -64,10 +64,11 @@ namespace {
                "    point pa[2] = {point(0, 0, 0), point(1, 1, 1)};\n"
                "    vector va[1] = {vector(0, 0, -1)};\n"
                "    float r1 = 0;\n"
-               "    " + call + "\n"
-               "    Ci = color(r1 + fa[0] + xcomp(pa[1]) + xcomp(va[0]) + m->kr + m->kt + xcomp(m->p) + comp(m->c, 1), fa[1], 0) + ca[1];\n"
-               "    Oi = 1;\n"
-               "}\n";
+               "    " +
+               call + "\n"
+                      "    Ci = color(r1 + fa[0] + xcomp(pa[1]) + xcomp(va[0]) + m->kr + m->kt + xcomp(m->p) + comp(m->c, 1), fa[1], 0) + ca[1];\n"
+                      "    Oi = 1;\n"
+                      "}\n";
     }
 
     size_t elementStores(const SObject &o) {

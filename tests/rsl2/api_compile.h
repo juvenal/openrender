@@ -80,8 +80,7 @@ namespace apic {
 
     // One compile of a file (path) or of text (name), with the shader include directories of the environment (and, when given, the directories searched for
     // shadeop modules: Phase 7's Rsl2_Malformed_dso_struct).
-    SResult compile(const std::string &pathOrName, const std::string *text, OrRslcLanguage language, OrRslcFormat format, const std::vector<std::string> &includes,
-                    const std::vector<std::string> &shadeops = {}) {
+    SResult compile(const std::string &pathOrName, const std::string *text, OrRslcLanguage language, OrRslcFormat format, const std::vector<std::string> &includes, const std::vector<std::string> &shadeops = {}) {
         SResult out;
         OrRslcSessionDesc desc{};
         desc.structSize = sizeof(desc);
