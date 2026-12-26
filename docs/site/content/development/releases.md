@@ -28,8 +28,8 @@ openRender follows Semantic Versioning. Each minor version is the merge of one s
 | 1.7 | 050 | The `pathtrace` integrator |
 | 1.8 | 051 | Full runtime plug-in loading |
 
-Each of 1.0 to 1.4 has a release line, made from its spec's merge commit. 1.0.0, 1.1.0, 1.4.0 and 1.4.15 are published on
-the releases page; 1.2 and 1.3 follow once their tags exist. 1.4.1 to 1.4.14 are not published: a fix ported to a line
+Each of 1.0 to 1.4 has a release line, made from its spec's merge commit, and every one is published on the releases
+page: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0 and 1.4.15. 1.4.1 to 1.4.14 are not published: a fix ported to a line
 raises its patch version, and only the version at the line's tip is tagged. openRender's version is independent of the versions of its plug-in interfaces,
 shader formats, saved files and network protocol.
 
