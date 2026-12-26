@@ -84,6 +84,7 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                         storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));
                         if (directBucket)
                             deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, 0.0f) : nullptr;
+                        sample[7] = (flags & RASTER_MATTE) ? 1.0f : 0.0f; // matte flag: rasterEnd writes alpha 0 (GitHub #367)
                         if (flags & RASTER_MATTE) {
                             // Matte: colour 0, keep the depth just written (GitHub #364)
                             initv(sample + 1, 0);
