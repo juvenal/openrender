@@ -27,7 +27,17 @@ namespace {
     }
 } // namespace
 
+namespace {
+    // Spec 044 (Phase 9): the instructions that keep the array they change in the result slot and also depend on what it holds: push, resize, reserve and a store
+    // (a resizable array's, rapush/raresize/rareserve/rastore, and a fixed array's chkstore) read its header or its other elements
+    bool changesArrayInPlace(const std::string &opcode) {
+        return opcode.compare(0, 6, "rapush") == 0 || opcode == "raresize" || opcode == "rareserve" || opcode.compare(0, 7, "rastore") == 0 || opcode.compare(0, 8, "chkstore") == 0;
+    }
+} // namespace
+
 bool irResultIsRead(const IRInstr &instr) {
+    if (instr.hasResult() && changesArrayInPlace(instr.opcode))
+        return true;
     // proto is "o=" and then one character per argument, the first argument's included; a lower-case character is
     // an input. An upper-case first argument is written as well (setcomp's vector), and that write is the
     // instruction's own definition of its result, which every pass already sees.
@@ -49,6 +59,14 @@ std::vector<std::string> irOperandOutputs(const IRInstr &instr) {
             if (c >= 'A' && c <= 'Z')
                 out.push_back(instr.operands[i].token);
         }
+        return out;
+    }
+
+    // Spec 044 (Phase 9): pop(a), `rapop dest a`, writes the array it is given: its destination is the result, the array is an operand the instruction changes (the other
+    // instructions that change a resizable array, push, resize, reserve, a store and a copy, name it in the result slot, which every pass sees as a write)
+    if (instr.opcode.compare(0, 5, "rapop") == 0) {
+        if (!instr.operands.empty())
+            out.push_back(instr.operands[0].token);
         return out;
     }
 

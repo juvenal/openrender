@@ -17,10 +17,15 @@
  *                                   declaration names a struct type, `float struct_vec(Vec)`, is not registered by the declaration parser (src/shadeop is not part of 044)
  *                                   and the call is the error of any unknown function (S10, #415)
  *
+ * Phase 9 (T122): mode passes also holds modePassesResizable: the calls of push, pop, resize, reserve and an element store of a resizable array against DCE, CSE,
+ * ConstFold, LICM and uniform lifting (one instruction per call, none dropped, none merged, none hoisted out of a loop; runtime-ops.md section 6).
+ *
  * Usage: test_rsl2_passes <passes|dso>
  */
 
 #include "api_compile.h"
+
+#include <cstring>
 
 using namespace apic;
 
@@ -100,6 +105,69 @@ namespace {
         }
     }
 
+    // ---- Phase 9 (T122): the passes and the instructions of a resizable array ------------------------------------------------------------------------------------
+    // Each source holds calls of push, pop, resize, reserve and an element store, with the array read nowhere or only by arraylength afterwards. The object must
+    // hold exactly one instruction per call (DCE does not drop it because the array is never read: the call counts as reading its first operand; CSE does not merge two
+    // identical calls; ConstFold does not take a call for a constant), and an instruction written inside a loop stays inside it (LICM and uniform lifting hoist nothing
+    // of a call that changes an array). The names of the opcodes are those of contracts/runtime-ops.md section 1.
+    struct SResizableCase {
+            const char *name;
+            const char *body; // statements of the shader, after `float a[];`
+            const char *opcode;
+            size_t count;
+            bool inLoop; // every instruction of that opcode lies between forbegin and forend
+    };
+
+    const SResizableCase kResizableCases[] = {
+        {"dce_push", "push(a, 1);", "rapush", 1, false},
+        {"dce_resize", "resize(a, 4);", "raresize", 1, false},
+        {"dce_reserve", "reserve(a, 8);", "rareserve", 1, false},
+        {"dce_store", "push(a, 1); a[0] = 3;", "rastore", 1, false},
+        {"cse_push", "float x = u; push(a, x); push(a, x);", "rapush", 2, false},
+        {"cse_resize", "resize(a, 4); resize(a, 4);", "raresize", 2, false},
+        {"cse_reserve", "reserve(a, 8); reserve(a, 8);", "rareserve", 2, false},
+        {"cse_store", "push(a, 1); a[0] = 3; a[0] = 3;", "rastore", 2, false},
+        {"cse_pop", "push(a, 1); push(a, 2); float p = pop(a); float q = pop(a); Ci = p + q;", "rapop", 2, false},
+        {"fold_pop", "push(a, 7); float p = pop(a); float n = arraylength(a); Ci = p + n;", "ralength", 1, false},
+        {"licm_push", "uniform float i; for (i = 0; i < 3; i += 1) { push(a, 1); }", "rapush", 1, true},
+        {"licm_resize", "uniform float i; for (i = 0; i < 3; i += 1) { resize(a, 2); }", "raresize", 1, true},
+        {"licm_reserve", "uniform float i; for (i = 0; i < 3; i += 1) { reserve(a, 2); }", "rareserve", 1, true},
+        {"licm_pop", "push(a, 1); uniform float i; float s = 0; for (i = 0; i < 1; i += 1) { s += pop(a); } Ci = s;", "rapop", 1, true},
+        {"licm_store", "push(a, 1); uniform float i; for (i = 0; i < 3; i += 1) { a[0] = 2; }", "rastore", 1, true},
+        {"licm_length", "uniform float i; float s = 0; for (i = 0; i < 3; i += 1) { push(a, 1); s += arraylength(a); } Ci = s;", "ralength", 1, true},
+    };
+
+    std::string resizableSource(const SResizableCase &c) {
+        std::string body = c.body;
+        const bool setsCi = body.find("Ci =") != std::string::npos;
+        return std::string("surface passes_resizable()\n{\n    float a[];\n    ") + body + "\n" + (setsCi ? "" : "    Ci = 0;\n") + "    Oi = 1;\n}\n";
+    }
+
+    void modePassesResizable() {
+        for (const SResizableCase &c : kResizableCases) {
+            SResult r = compileText(std::string("resizable_") + c.name + ".sl2", resizableSource(c), OR_RSLC_LANGUAGE_RSL2);
+            EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject && r.records.empty(), "%s: %s", c.name, r.describe().c_str());
+            if (!r.haveObject)
+                continue;
+            const SObject o = parse(r.object);
+            const size_t n = countOpcodes(o.code, c.opcode);
+            EXPECT_MSG(n == c.count, "%s: %zu instructions of %s, want %zu", c.name, n, c.opcode, c.count);
+            if (c.inLoop) {
+                bool inside = false;
+                size_t insideCount = 0;
+                for (const std::string &line : o.code) {
+                    if (line.compare(0, 8, "forbegin") == 0)
+                        inside = true;
+                    else if (line.compare(0, 6, "forend") == 0)
+                        inside = false;
+                    else if (inside && opcodeOf(line).compare(0, strlen(c.opcode), c.opcode) == 0)
+                        ++insideCount;
+                }
+                EXPECT_MSG(insideCount == c.count, "%s: %zu of the %zu %s instructions are inside the loop (a call that changes an array is not hoisted)", c.name, insideCount, c.count, c.opcode);
+            }
+        }
+    }
+
     void modeDso() {
         const std::vector<std::string> shadeops = {envOrDie("RSL2_DSO_DIR")};
         auto build = [&](const char *file) { return compile(probeSource(std::string("malformed/") + file + ".sl2"), nullptr, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_RSLO, includeDirs(), shadeops); };
@@ -139,8 +207,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     const std::string mode = argv[1];
-    if (mode == "passes")
+    if (mode == "passes") {
         modePasses();
+        modePassesResizable();
+    }
     else if (mode == "dso")
         modeDso();
     else {

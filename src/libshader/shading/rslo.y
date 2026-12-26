@@ -88,6 +88,12 @@ typedef struct TRSLObjectVariable {
 	EVariableClass	container;
 	int				uniform;
 	CVariable		*variable;
+	// Spec 044: a resizable variable is its header slot (eight uniform floats). The operands that name it carry the element's shape: its components,
+	// the size of its unit and whether the elements are varying (the TArgument's numItems, bytesPerItem and varyingStep)
+	int				resizable;
+	int				elementComps;
+	int				elementIsString;
+	int				elementUniform;
 	TRSLObjectVariable		*next;
 } TRSLObjectVariable;
 
@@ -339,8 +345,17 @@ static	TRSLObjectFunction		functions[]	=	{
 									// Return Value			:	The default area if available
 									// Comments				:
 		static	void				*newVariable(char *name,EVariableType type,int numItems,int parameter) {
-										if (currentData.resizableNext) {
-											// A resizable variable is its header slot: eight uniform floats, whatever its element type says (runtime-ops.md section 3)
+										int		resizableElementComps	=	0;
+										int		resizableElementString	=	FALSE;
+										int		resizableElementUniform	=	TRUE;
+										const	int	isResizable			=	currentData.resizableNext;
+
+										if (isResizable) {
+											// A resizable variable is its header slot: eight uniform floats, whatever its element type says (runtime-ops.md section 3). What the
+											// element is stays with the variable, for the operands that name it
+											resizableElementComps		=	numComponents(type);
+											resizableElementString		=	(type == TYPE_STRING);
+											resizableElementUniform		=	currentData.uniform;
 											currentData.resizableNext	=	FALSE;
 											type						=	TYPE_FLOAT;
 											numItems					=	kResizableSlotFloats;
@@ -369,6 +384,10 @@ static	TRSLObjectFunction		functions[]	=	{
 												cVariable->uniform		=	currentData.uniform;
 												cVariable->variable		=	NULL;
 												cVariable->index		=	currentData.currentVariable;
+												cVariable->resizable		=	isResizable;
+												cVariable->elementComps		=	resizableElementComps;
+												cVariable->elementIsString	=	resizableElementString;
+												cVariable->elementUniform	=	resizableElementUniform;
 
 												if ((int) currentStringSlots.size() <= currentData.currentVariable)	currentStringSlots.resize(currentData.currentVariable + 1, 0);
 												currentStringSlots[currentData.currentVariable]	=	(type == TYPE_STRING);
@@ -599,6 +618,19 @@ static	TRSLObjectFunction		functions[]	=	{
 														assert(cVariable->index < 65536);
 
 														currentData.currentArgumentPlace->index			=	(unsigned short) cVariable->index;
+														if (cVariable->resizable) {
+															// A header: the operand carries the element's shape; the instruction is a varying one when the elements are
+															currentData.currentArgumentPlace->numItems		=	cVariable->elementComps;
+															currentData.currentArgumentPlace->bytesPerItem	=	(cVariable->elementIsString ? sizeof(char *) : sizeof(float));
+															currentData.currentArgumentPlace->accessor		=	SL_VARYING_OPERAND;
+															currentData.currentArgumentPlace->varyingStep	=	(cVariable->elementUniform ? 0 : cVariable->elementComps);
+															currentData.currentArgumentPlace++;
+
+															if (!cVariable->elementUniform)
+																currentData.opcodeUniform									=	FALSE;
+
+															return;
+														}
 														currentData.currentArgumentPlace->numItems		=	cVariable->multiplicity*numComponents(cVariable->type);
 														currentData.currentArgumentPlace->bytesPerItem	=	(cVariable->type == TYPE_STRING ? sizeof(char *) : sizeof(float));
 														currentData.currentArgumentPlace->accessor		=	SL_VARYING_OPERAND;

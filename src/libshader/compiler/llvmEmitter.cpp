@@ -110,7 +110,27 @@ extern const char *const kHandledOpcodes[] = {
     // Spec 044, RSL 2.0 layer 1 (whole arrays and checked accesses): each is a call of an op_* function of arrayOps.cpp
     "acmpf", "acmpm", "acmps", "acmpv", "acopyf", "acopym", "acopys", "acopyv",
     "chkindex", "chkloadf", "chkloadm", "chkloads", "chkloadv", "chkstoref", "chkstorem", "chkstores", "chkstorev",
+    // Spec 044, Phase 9: the resizable array. Each is refused by the emitter until the .slo phase (R17), so the opcode coverage guard sees it handled
+    "racapacity", "racmpf", "racmpm", "racmps", "racmpv", "racopyf", "racopym", "racopys", "racopyv", "radrainf", "radrainm", "radrains", "radrainv", "rafillf", "rafillm", "rafills", "rafillv", "ralength", "raloadf", "raloadm", "raloads", "raloadv", "rapopf", "rapopm", "rapops", "rapopv", "rapushf", "rapushm", "rapushs", "rapushv", "rareserve", "rareset", "raresize", "rastoref", "rastorem", "rastores", "rastorev",
     nullptr};
+
+// The opcodes of a resizable array (spec 044, Phase 9): rareset, raresize, rareserve, ralength, racapacity and the families rapush, rapop, raload, rastore, racopy,
+// rafill, radrain and racmp, each in f, v, m and s
+static bool isResizableArrayOpcode(const std::string &op) {
+    static const char *const names[] = {"rareset", "raresize", "rareserve", "ralength", "racapacity"};
+    static const char *const families[] = {"rapush", "rapop", "raload", "rastore", "racopy", "rafill", "radrain", "racmp"};
+    for (const char *n : names)
+        if (op == n)
+            return true;
+    if (op.size() != 7 && op.size() != 8 && op.size() != 6)
+        return false;
+    for (const char *f : families) {
+        const size_t len = strlen(f);
+        if (op.size() == len + 1 && op.compare(0, len, f) == 0 && strchr("fvms", op[len]) != nullptr)
+            return true;
+    }
+    return false;
+}
 
 static bool isHandledOpcode(const std::string &op) {
     for (int i = 0; kHandledOpcodes[i] != nullptr; ++i) {
@@ -3575,6 +3595,13 @@ static bool emitFunction(const IRFunction &irFn,
                 auto *fn = declareOp(mod, dstIsVec ? "op_deriv_v" : "op_deriv_f", ty);
                 B.CreateCall(fn, {dst, dstStride, num, B.getInt32(sNum), denom, B.getInt32(sDenom),
                                   numVerts, tags});
+            }
+
+            // The resizable array (spec 044, Phase 9; R17): no .slo is made of it yet. The record names the construct, and the compile fails with no module
+            else if (isResizableArrayOpcode(op)) {
+                emitterMessage("llvmEmitter: in '%s': resizable arrays in .slo (planned for spec 044) (instruction: %s)\n", std::string(func->getName()).c_str(), op.c_str());
+                operandFailure = true;
+                return false;
             }
 
             // Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044, phase 5). Each is one call of the function the interpreter's

@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_spline_resizable): a resizable array to spline. The error is on line 9. */
+surface spline_resizable()
+{
+    float a[];
+    push(a, 1);
+    push(a, 2);
+    push(a, 3);
+    push(a, 4);
+    float r = spline(u, a);
+    Ci = 0;
+    Oi = 1;
+}

@@ -190,6 +190,44 @@ extern const char *opcodeACmpV;
 extern const char *opcodeACmpM;
 extern const char *opcodeACmpS;
 extern const char *opcodeChkIndex;
+// The resizable array (spec 044, Phase 9)
+extern const char *opcodeRAReset;
+extern const char *opcodeRAResize;
+extern const char *opcodeRAReserve;
+extern const char *opcodeRALength;
+extern const char *opcodeRACapacity;
+extern const char *opcodeRAPushF;
+extern const char *opcodeRAPushV;
+extern const char *opcodeRAPushM;
+extern const char *opcodeRAPushS;
+extern const char *opcodeRAPopF;
+extern const char *opcodeRAPopV;
+extern const char *opcodeRAPopM;
+extern const char *opcodeRAPopS;
+extern const char *opcodeRALoadF;
+extern const char *opcodeRALoadV;
+extern const char *opcodeRALoadM;
+extern const char *opcodeRALoadS;
+extern const char *opcodeRAStoreF;
+extern const char *opcodeRAStoreV;
+extern const char *opcodeRAStoreM;
+extern const char *opcodeRAStoreS;
+extern const char *opcodeRACopyF;
+extern const char *opcodeRACopyV;
+extern const char *opcodeRACopyM;
+extern const char *opcodeRACopyS;
+extern const char *opcodeRAFillF;
+extern const char *opcodeRAFillV;
+extern const char *opcodeRAFillM;
+extern const char *opcodeRAFillS;
+extern const char *opcodeRADrainF;
+extern const char *opcodeRADrainV;
+extern const char *opcodeRADrainM;
+extern const char *opcodeRADrainS;
+extern const char *opcodeRACmpF;
+extern const char *opcodeRACmpV;
+extern const char *opcodeRACmpM;
+extern const char *opcodeRACmpS;
 
 /////////////////////////////////////////////////
 // Misc constants

@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_declared_inside): an array declared inside a varying region may change its length there (M3). */
+surface twin_declared_inside()
+{
+    float r = 0;
+    if (u > 0.5) {
+        float b[];
+        push(b, 1);
+        r = arraylength(b);
+    }
+    Ci = 0;
+    Oi = 1;
+}

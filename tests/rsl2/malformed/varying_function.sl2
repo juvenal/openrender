@@ -1,0 +1,13 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_function): a function that pushes onto its formal, called under a varying if with an array declared outside it. The error is on line 4. */
+void add(output float v[])
+{
+    push(v, 1);
+}
+surface varying_function()
+{
+    float a[];
+    if (u > 0.5)
+        add(a);
+    Ci = 0;
+    Oi = 1;
+}

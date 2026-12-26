@@ -1,0 +1,8 @@
+/* Spec 044, Phase 9 (names_resizable_variable): a variable named like a builtin: the name is the variable. */
+surface names_resizable_variable()
+{
+    float push = 1, pop = 2, resize = 3, reserve = 4, arraylength = 5, capacity = 6;
+    float a[];
+    Ci = push + pop + resize + reserve + arraylength + capacity;
+    Oi = 1;
+}

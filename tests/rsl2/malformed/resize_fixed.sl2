@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_resize_fixed): resize of a fixed array through a formal: the error is at the call. The error is on line 9. */
+void grow(output float v[])
+{
+    resize(v, 5);
+}
+surface resize_fixed()
+{
+    float f[3] = {1, 2, 3};
+    grow(f);
+    Ci = 0;
+    Oi = 1;
+}

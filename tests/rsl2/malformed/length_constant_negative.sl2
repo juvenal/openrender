@@ -1,0 +1,7 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_length_constant_negative): constant length -1. The error is on line 4. */
+surface length_constant_negative()
+{
+    float a[-1];
+    Ci = 0;
+    Oi = 1;
+}

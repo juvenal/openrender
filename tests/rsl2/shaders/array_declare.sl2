@@ -1,0 +1,50 @@
+/* Spec 044, Phase 9: the three declaration forms of a resizable local and what a declaration does every time it is executed (compiled with -std=rsl2, .rslo only).
+ *   mode 0  `float a[];` has length 0, `float b[] = {1, 2};` length 2, `float c[n];` (n = 3, a uniform parameter) length 3 with every element 0
+ *           Ci = ((length of a + c[0] + c[1] + c[2]) / 4, length of b / 4, length of c / 4) = (0, 0.5, 0.75)
+ *   mode 1  a declaration executed twice (a loop body, pass 0 and pass 1 (the loop counter ps)) starts a new array: after `resize(a, 3)` of pass 1 no lane shows a value pass 0 left in the block.
+ *           Pass 0 stores a[1] = 11 at every lane, pass 1 stores a[1] = 21 only where u > 0.5; r0 and r1 are a[1] read after each pass:
+ *           r0 = 11 at every lane, r1 = 21 where u > 0.5 and 0 elsewhere (never the 11 of pass 0)
+ *           Ci = (r0 / 64, r1 / 64, 0) = (0.171875, 0, 0) for u <= 0.5 and (0.171875, 0.328125, 0) for u > 0.5 (the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625)
+ *   mode 2  an array declared inside a varying region may change its length there (only the points that run the region see it): where u > 0.5, b = {5, 6}
+ *           and r = b[0] + b[1] + arraylength(b) = 13
+ *           Ci = (0, 0, r / 64) = (0, 0, 0) for u <= 0.5 and (0, 0, 0.203125) for u > 0.5
+ */
+surface array_declare(float mode = 0; float n = 3)
+{
+    color result = 0;
+    if (mode == 0) {
+        float a[];
+        float b[] = {1, 2};
+        float c[n];
+        result = color((arraylength(a) + c[0] + c[1] + c[2]) / 4, arraylength(b) / 4, arraylength(c) / 4);
+    }
+    else if (mode == 1) {
+        varying float r0 = 0, r1 = 0;
+        uniform float ps;
+        for (ps = 0; ps < 2; ps += 1) {
+            float a[];
+            resize(a, 3);
+            if (ps == 0)
+                a[1] = 11;
+            else if (u > 0.5)
+                a[1] = 21;
+            if (ps == 0)
+                r0 = a[1];
+            else
+                r1 = a[1];
+        }
+        result = color(r0 / 64, r1 / 64, 0);
+    }
+    else {
+        varying float r = 0;
+        if (u > 0.5) {
+            float b[];
+            push(b, 5);
+            push(b, 6);
+            r = b[0] + b[1] + arraylength(b);
+        }
+        result = color(0, 0, r / 64);
+    }
+    Ci = result;
+    Oi = 1;
+}

@@ -157,12 +157,12 @@ namespace {
     };
     // the first construct of each fixture, as the detection names it, and the refusal text of the construct this build does not compile; the file is the one the line
     // belongs to. A class or a method is spec 045's, a struct or a resizable array spec 044's (planned for spec 044 until its phase builds it: a struct
-    // definition compiles since Phase 6, so those two entries have no refusal and "refused" checks that they compile)
+    // definition compiles since Phase 6 and a resizable array of a basic type since Phase 9, so those entries have no refusal and "refused" checks that they compile)
     const SFixture rsl2Fixtures[] = {
         {"struct.sl", "a struct definition", "struct.sl", 4, nullptr},
         {"class.sl", "a class shader", "class.sl", 3, "a class shader (planned for spec 045)"},
         {"method.sl", "a shader method", "method.sl", 3, "a shader method (planned for spec 045)"},
-        {"resizable.sl", "a resizable array", "resizable.sl", 4, "a resizable array (planned for spec 044)"},
+        {"resizable.sl", "a resizable array", "resizable.sl", 4, nullptr},
         {"include-struct.sl", "a struct definition", "rsl2_header.h", 2, nullptr},
     };
     const char *nearMisses[] = {"nm-formal-array.sl", "nm-comment-string.sl", "nm-user-functions.sl", "nm-shader-name.sl"};

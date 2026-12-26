@@ -220,6 +220,17 @@ class CVariable : public CSymbol {
         // The base of the code name when it is not the symbol's (the leaf of a struct variable: its symbol is the source spelling `s->a`, which is not a
         // name the object can hold); CScriptContext::addVariable makes it unique. Null for every other variable
         char *codeBase = nullptr;
+
+        // Spec 044 (Phase 9). A resizable array (`T a[]`, `T a[n]`): `type` holds SLC_ARRAY and the element's storage, `numItems` is 1 (its length is a run-time
+        // value, kept in the header the variable's slot holds). Of a formal `T v[]` (unsized) the actual decides; see arrayRoot() in arrays.h
+        bool resizable = false;
+        bool unsized = false;
+        // The depth of varying regions at the declaration (contracts/language.md section 7), set each time the declaration's code is generated
+        int declDepth = 0;
+        // Of an `extern` array: the variable of the enclosing function it names, set when the call that inlines the function is generated
+        CVariable *externTarget = nullptr;
+        // Of a formal: where the call that gave it its actual is (the place a mismatch of the actual's kind is reported)
+        CSourceLocation boundAt;
 };
 
 ///////////////////////////////////////////////////////////////////////

@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (names_resizable_formal): a formal named like a builtin: the name is the formal. */
+float f(float push, pop; float resize)
+{
+    float reserve = push + pop;
+    return reserve + resize;
+}
+surface names_resizable_formal()
+{
+    float a[];
+    Ci = f(1, 2, 3);
+    Oi = 1;
+}

@@ -1,0 +1,8 @@
+/* Spec 044, Phase 9 (refuse_struct_computed): S a[n] with a computed n is refused by name until Phase 11. The refusal is on line 5. */
+struct S { float x = 1; };
+surface refuse_struct_computed(float n = 2)
+{
+    S a[n];
+    Ci = 0;
+    Oi = 1;
+}

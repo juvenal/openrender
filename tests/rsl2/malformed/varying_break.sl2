@@ -1,0 +1,13 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_break): a loop with a uniform condition whose body holds a break under a varying condition: the push after the break is in a varying region. The error is on line 9. */
+surface varying_break()
+{
+    float a[];
+    uniform float i;
+    for (i = 0; i < 4; i += 1) {
+        if (u > 0.5)
+            break;
+        push(a, i);
+    }
+    Ci = 0;
+    Oi = 1;
+}

@@ -47,6 +47,7 @@ struct IRVarInfo {
         int slcType;              // SLC_xxx bit flags from rslo.h (type + qualifiers)
         int numItems;             // 1 for scalars; >1 for arrays
         std::string defaultValue; // parameter default, or "" if none
+        bool resizable = false;   // spec 044: a resizable array's header slot (numItems is 1; slcType has SLC_ARRAY)
 
         // Convenience predicates
         bool isUniform() const;

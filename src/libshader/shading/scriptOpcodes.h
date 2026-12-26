@@ -1153,6 +1153,203 @@ DEFOPCODE(ACmpV, "acmpv", 4, ARRAYOP(ACMP_PRE(3)), NULL_EXPR, NULL_EXPR, NULL_EX
 DEFOPCODE(ACmpM, "acmpm", 4, ARRAYOP(ACMP_PRE(16)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 DEFOPCODE(ACmpS, "acmps", 4, ARRAYOP(ACMPS_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 
+
+/////////////////////////////////////////////////////////////////
+//
+//	The opcodes of the resizable array (spec 044, Phase 9; contracts/runtime-ops.md section 1)
+//
+//	An `arr` operand is the array's header slot (arrayOps.h: SArrayHeader). The loader gives that operand the element's own shape: numItems is the
+//	element's components (1, 3 or 16), bytesPerItem the size of the element's unit (a string is a pointer) and varyingStep is non-zero when the
+//	elements are varying, so the instruction is a varying one and runs over every point. The shape of the elements is read from there, never from
+//	the opcode's family letter.
+//
+/////////////////////////////////////////////////////////////////
+// the element of the header operand `_i`: strings (a pointer) and the floats of one item
+#define RA_SHAPE(_i)                                                      \
+    const bool strings = operandBytesPerItem(_i) == (int)sizeof(char *);  \
+    const int comps = strings ? libshader::kStringComps : operandNumItems(_i);   \
+    (void)strings;                                                        \
+    (void)comps
+// the step of an operand in floats: a string operand steps in pointers
+#define RA_STEP(_i) (strings ? operandVaryingStep(_i) * libshader::kStringComps : operandVaryingStep(_i))
+#define RA_ENV(_i) libshader::SArrayEnv env{threadMemory, operandVaryingStep(_i) != 0 ? numVertices : 1, currentShadingState, strings}
+
+// rareset arr n
+#define RARESET_PRE                                                \
+    if (numActive > 0) {                                           \
+        libshader::SArrayHeader *hdr;                              \
+        const float *items;                                        \
+        operand(0, hdr, libshader::SArrayHeader *);                \
+        operand(1, items, const float *);                          \
+        libshader::arrayReset(*hdr, (int)*items, ARRAYOP_COUNT, ARRAYOP_TAGS); \
+    }
+DEFOPCODE(RAReset, "rareset", 2, ARRAYOP(RARESET_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// raresize arr len, rareserve arr len
+#define RARESIZE_PRE(_function)                                       \
+    if (numActive > 0) {                                              \
+        libshader::SArrayHeader *hdr;                                 \
+        const float *len;                                             \
+        operand(0, hdr, libshader::SArrayHeader *);                   \
+        operand(1, len, const float *);                               \
+        RA_SHAPE(0);                                                  \
+        RA_ENV(0);                                                    \
+        _function(*hdr, *len, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env); \
+    }
+DEFOPCODE(RAResize, "raresize", 2, ARRAYOP(RARESIZE_PRE(libshader::arrayResize)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAReserve, "rareserve", 2, ARRAYOP(RARESIZE_PRE(libshader::arrayReserve)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// ralength dest arr, racapacity dest arr
+#define RAQUERY_PRE(_capacity)                                                                           \
+    if (numActive > 0) {                                                                                 \
+        float *dst;                                                                                      \
+        libshader::SArrayHeader *hdr;                                                                    \
+        operand(0, dst, float *);                                                                        \
+        operand(1, hdr, libshader::SArrayHeader *);                                                      \
+        libshader::arrayQuery(dst, operandVaryingStep(0), *hdr, _capacity, ARRAYOP_COUNT, ARRAYOP_TAGS); \
+    }
+DEFOPCODE(RALength, "ralength", 2, ARRAYOP(RAQUERY_PRE(false)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACapacity, "racapacity", 2, ARRAYOP(RAQUERY_PRE(true)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// rapush{f,v,m,s} arr src
+#define RAPUSH_PRE                                                                                  \
+    if (numActive > 0) {                                                                            \
+        libshader::SArrayHeader *hdr;                                                               \
+        const float *src;                                                                           \
+        operand(0, hdr, libshader::SArrayHeader *);                                                 \
+        operand(1, src, const float *);                                                             \
+        RA_SHAPE(0);                                                                                \
+        RA_ENV(0);                                                                                  \
+        libshader::arrayPush(*hdr, src, RA_STEP(1), comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env);       \
+    }
+DEFOPCODE(RAPushF, "rapushf", 2, ARRAYOP(RAPUSH_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPushV, "rapushv", 2, ARRAYOP(RAPUSH_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPushM, "rapushm", 2, ARRAYOP(RAPUSH_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPushS, "rapushs", 2, ARRAYOP(RAPUSH_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// rapop{f,v,m,s} dest arr
+#define RAPOP_PRE                                                                                  \
+    if (numActive > 0) {                                                                           \
+        float *dst;                                                                                \
+        libshader::SArrayHeader *hdr;                                                              \
+        operand(0, dst, float *);                                                                  \
+        operand(1, hdr, libshader::SArrayHeader *);                                                \
+        RA_SHAPE(1);                                                                               \
+        RA_ENV(1);                                                                                 \
+        libshader::arrayPop(dst, RA_STEP(0), *hdr, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env);       \
+    }
+DEFOPCODE(RAPopF, "rapopf", 2, ARRAYOP(RAPOP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPopV, "rapopv", 2, ARRAYOP(RAPOP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPopM, "rapopm", 2, ARRAYOP(RAPOP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAPopS, "rapops", 2, ARRAYOP(RAPOP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// raload{f,v,m,s} dest arr idx
+#define RALOAD_PRE                                                                                                          \
+    if (numActive > 0) {                                                                                                    \
+        float *dst;                                                                                                         \
+        libshader::SArrayHeader *hdr;                                                                                       \
+        const float *idx;                                                                                                   \
+        operand(0, dst, float *);                                                                                           \
+        operand(1, hdr, libshader::SArrayHeader *);                                                                         \
+        operand(2, idx, const float *);                                                                                     \
+        RA_SHAPE(1);                                                                                                        \
+        libshader::arrayLoad(dst, RA_STEP(0), *hdr, idx, operandVaryingStep(2), comps, strings, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+DEFOPCODE(RALoadF, "raloadf", 3, ARRAYOP(RALOAD_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RALoadV, "raloadv", 3, ARRAYOP(RALOAD_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RALoadM, "raloadm", 3, ARRAYOP(RALOAD_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RALoadS, "raloads", 3, ARRAYOP(RALOAD_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// rastore{f,v,m,s} arr idx src
+#define RASTORE_PRE                                                                                                         \
+    if (numActive > 0) {                                                                                                    \
+        libshader::SArrayHeader *hdr;                                                                                       \
+        const float *idx;                                                                                                   \
+        const float *src;                                                                                                   \
+        operand(0, hdr, libshader::SArrayHeader *);                                                                         \
+        operand(1, idx, const float *);                                                                                     \
+        operand(2, src, const float *);                                                                                     \
+        RA_SHAPE(0);                                                                                                        \
+        libshader::arrayStore(*hdr, idx, operandVaryingStep(1), src, RA_STEP(2), comps, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+DEFOPCODE(RAStoreF, "rastoref", 3, ARRAYOP(RASTORE_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAStoreV, "rastorev", 3, ARRAYOP(RASTORE_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAStoreM, "rastorem", 3, ARRAYOP(RASTORE_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAStoreS, "rastores", 3, ARRAYOP(RASTORE_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// racopy{f,v,m,s} dst src: resizable to resizable
+#define RACOPY_PRE                                                                           \
+    if (numActive > 0) {                                                                     \
+        libshader::SArrayHeader *dst;                                                        \
+        libshader::SArrayHeader *src;                                                        \
+        operand(0, dst, libshader::SArrayHeader *);                                          \
+        operand(1, src, libshader::SArrayHeader *);                                          \
+        RA_SHAPE(0);                                                                         \
+        RA_ENV(0);                                                                           \
+        libshader::arrayAssign(*dst, *src, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env);         \
+    }
+DEFOPCODE(RACopyF, "racopyf", 2, ARRAYOP(RACOPY_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACopyV, "racopyv", 2, ARRAYOP(RACOPY_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACopyM, "racopym", 2, ARRAYOP(RACOPY_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACopyS, "racopys", 2, ARRAYOP(RACOPY_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// rafill{f,v,m,s} arr array len: a fixed array to a resizable one
+#define RAFILL_PRE                                                                                     \
+    if (numActive > 0) {                                                                               \
+        libshader::SArrayHeader *dst;                                                                  \
+        const float *src;                                                                              \
+        const float *len;                                                                              \
+        operand(0, dst, libshader::SArrayHeader *);                                                    \
+        operand(1, src, const float *);                                                                \
+        operand(2, len, const float *);                                                                \
+        RA_SHAPE(0);                                                                                   \
+        RA_ENV(0);                                                                                     \
+        libshader::arrayFill(*dst, src, RA_STEP(1), (int)*len, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env); \
+    }
+DEFOPCODE(RAFillF, "rafillf", 3, ARRAYOP(RAFILL_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAFillV, "rafillv", 3, ARRAYOP(RAFILL_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAFillM, "rafillm", 3, ARRAYOP(RAFILL_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAFillS, "rafills", 3, ARRAYOP(RAFILL_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// radrain{f,v,m,s} array len arr: a resizable array to a fixed one, the lengths compared at run time
+#define RADRAIN_PRE                                                                                                \
+    if (numActive > 0) {                                                                                           \
+        float *dst;                                                                                                \
+        const float *len;                                                                                          \
+        libshader::SArrayHeader *src;                                                                              \
+        operand(0, dst, float *);                                                                                  \
+        operand(1, len, const float *);                                                                            \
+        operand(2, src, libshader::SArrayHeader *);                                                                \
+        RA_SHAPE(2);                                                                                               \
+        libshader::arrayDrain(dst, RA_STEP(0), (int)*len, *src, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, currentShadingState); \
+    }
+DEFOPCODE(RADrainF, "radrainf", 3, ARRAYOP(RADRAIN_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RADrainV, "radrainv", 3, ARRAYOP(RADRAIN_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RADrainM, "radrainm", 3, ARRAYOP(RADRAIN_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RADrainS, "radrains", 3, ARRAYOP(RADRAIN_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
+// racmp{f,v,m,s} dest a b la lb: `==` with a resizable side. A side whose length operand is below 0 is a header; any other is a fixed array of that length
+#define RACMP_PRE                                                                                                                          \
+    if (numActive > 0) {                                                                                                                   \
+        float *dst;                                                                                                                        \
+        const void *a;                                                                                                                     \
+        const void *b;                                                                                                                     \
+        const float *la;                                                                                                                   \
+        const float *lb;                                                                                                                   \
+        operand(0, dst, float *);                                                                                                          \
+        operand(1, a, const void *);                                                                                                       \
+        operand(2, b, const void *);                                                                                                       \
+        operand(3, la, const float *);                                                                                                     \
+        operand(4, lb, const float *);                                                                                                     \
+        const int headerSide = *la < 0 ? 1 : 2;                                                                                            \
+        RA_SHAPE(headerSide);                                                                                                              \
+        libshader::arrayRCompare(dst, operandVaryingStep(0), a, RA_STEP(1), (int)*la, b, RA_STEP(2), (int)*lb, comps, strings, ARRAYOP_COUNT, ARRAYOP_TAGS); \
+    }
+DEFOPCODE(RACmpF, "racmpf", 5, ARRAYOP(RACMP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACmpV, "racmpv", 5, ARRAYOP(RACMP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACmpM, "racmpm", 5, ARRAYOP(RACMP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RACmpS, "racmps", 5, ARRAYOP(RACMP_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
 #undef ARRAYOP
 #undef ARRAYOP_COUNT
 #undef ARRAYOP_TAGS

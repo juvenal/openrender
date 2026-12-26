@@ -18,6 +18,7 @@
 #include "structs.h"
 #include "opcodes.h"
 #include "rslo.h"
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -82,7 +83,203 @@ namespace {
         rslo->errorAt(where, "%s cannot be used while the default of a shader parameter is computed\n", what);
     }
 
-    // `b = a` of two fixed arrays: acopy b a n
+    // The value of a constant number: a literal, or a literal negated (`-1`: the grammar does not fold it, and CExpression::value() of a negation is false)
+    bool constantNumber(CExpression *e, double &v) {
+        char text[256];
+        if (e->value(text)) {
+            v = atof(text);
+            return true;
+        }
+        if (const auto *u = dynamic_cast<const CUnaryExpression *>(e)) {
+            if (u->opcode == opcodeNegFloat && u->first != nullptr && constantNumber(u->first, v)) {
+                v = -v;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // An array whose kind (fixed or resizable) and length are known only when the call that inlines the function is generated: a resizable array, an unsized
+    // formal `T v[]` and an extern
+    bool openKind(const CVariable *v) {
+        return v->resizable || v->unsized || (v->type & SLC_EXTERN) != 0;
+    }
+
+    // A formal of a function or an extern: what it stands for is known when a call is generated
+    bool deferredKind(const CVariable *v) {
+        return (v->type & SLC_EXTERN) != 0 || (dynamic_cast<const CParameter *>(v) != nullptr && !(v->type & SLC_PARAMETER));
+    }
+
+    // The opcode of an element family
+    const char *familyOpcode(int type, const char *f, const char *v, const char *m, const char *s) {
+        switch (familyOf(type)) {
+            case 'f':
+                return f;
+            case 'v':
+                return v;
+            case 'm':
+                return m;
+            default:
+                return s;
+        }
+    }
+
+    // Where the call that gave a formal its actual is: the last formal of the chain from `v` to the variable it stands for (its mapping is the variable)
+    CSourceLocation boundLocation(const CVariable *v, const CSourceLocation &fallback) {
+        const CParameter *last = nullptr;
+        for (int guard = 0; v != nullptr && guard < 256; ++guard) {
+            const auto *p = dynamic_cast<const CParameter *>(v);
+            if (p == nullptr || p->mapping == nullptr)
+                break;
+            last = p;
+            v = p->mapping;
+        }
+        if (last != nullptr && last->boundAt.line != 0)
+            return last->boundAt;
+        return fallback;
+    }
+
+    // A call that changes the length of an array (push, pop, resize, reserve, a whole-array assignment): the array's variable when it is resizable and the
+    // varying-region check (language.md section 7) passes, null after the one error (reported once per construct, in the collecting traversal)
+    CVariable *lengthChangeTarget(const char *what, CVariable *v, const CSourceLocation &where, bool &reported) {
+        CVariable *root = arrayRoot(v);
+        if (root == nullptr || !(root->type & SLC_ARRAY))
+            return nullptr;
+        if (!root->resizable) {
+            if (rslo->collectingVariables && !reported) {
+                reported = true;
+                rslo->errorAt(boundLocation(v, where), "\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", what, root->symbolName, root->numItems);
+            }
+            return nullptr;
+        }
+        if (rslo->varyingDepth > root->declDepth) {
+            if (rslo->collectingVariables && !reported) {
+                reported = true;
+                rslo->errorAt(where, "\"%s\" on \"%s\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")\n", what, v->symbolName);
+            }
+            return nullptr;
+        }
+        return root;
+    }
+
+    // The declaration of a resizable array, executed each time it is reached: `rareset a 1`, then `raresize a n` for `T a[n]`
+    class CResizableDeclaration : public CExpression {
+        public:
+            CResizableDeclaration(CVariable *v, CExpression *n) : CExpression(SLC_NONE | SLC_UNIFORM), var(v), length(n != nullptr ? getConversion(SLC_FLOAT | SLC_UNIFORM, n) : nullptr), where(rslo->currentLocation()) {}
+            ~CResizableDeclaration() override { delete length; }
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                var->declDepth = rslo->varyingDepth;
+                refuseInDefault(reported, where, "a resizable array");
+                emit(out, "%s\t%s 1\n", opcodeRAReset, var->codeName());
+                if (length != nullptr) {
+                    CVariable *n = evaluateOperand(out, SLC_FLOAT | SLC_UNIFORM, length);
+                    emit(out, "%s\t%s %s\n", opcodeRAResize, var->codeName(), n->codeName());
+                    if (n->type & SLC_LOCKED)
+                        rslo->releaseRegister(n);
+                }
+            }
+
+            CVariable *var;
+            CExpression *length;
+            CSourceLocation where;
+            bool reported = false;
+    };
+
+    // push(a, v): rapush a v. The value is evaluated first (a register), then the array changes
+    class CResizablePush : public CExpression {
+        public:
+            CResizablePush(CVariable *a, CExpression *v) : CExpression(SLC_NONE | SLC_UNIFORM), array(a), where(rslo->currentLocation()) {
+                if ((a->type & SLC_UNIFORM) && !(v->type & SLC_UNIFORM))
+                    rslo->error("Can not assign varying to uniform %s\n", a->symbolName);
+                value = getConversion(a->type & (SLC_TYPE_MASK | SLC_UNIFORM), v);
+            }
+            ~CResizablePush() override { delete value; }
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                refuseInDefault(reportedDefault, where, "\"push\"");
+                CVariable *root = lengthChangeTarget("push", array, where, reported);
+                if (root == nullptr)
+                    return;
+                CVariable *v = evaluateOperand(out, root->type, value);
+                emit(out, "%s\t%s %s\n", familyOpcode(root->type, opcodeRAPushF, opcodeRAPushV, opcodeRAPushM, opcodeRAPushS), array->codeName(), v->codeName());
+                if (v->type & SLC_LOCKED)
+                    rslo->releaseRegister(v);
+            }
+
+            CVariable *array;
+            CExpression *value;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // pop(a): rapop dest a
+    class CResizablePop : public CExpression {
+        public:
+            explicit CResizablePop(CVariable *a) : CExpression(a->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK | SLC_UNIFORM)), array(a), where(rslo->currentLocation()) {}
+
+            void getCode(FILE *out, CVariable *dest) override {
+                refuseInDefault(reportedDefault, where, "\"pop\"");
+                CVariable *root = lengthChangeTarget("pop", array, where, reported);
+                if (root == nullptr)
+                    return;
+                CVariable *target = dest;
+                CVariable *temp = nullptr;
+                if (target == nullptr) {
+                    temp = rslo->lockRegister(type);
+                    target = temp;
+                }
+                emit(out, "%s\t%s %s\n", familyOpcode(root->type, opcodeRAPopF, opcodeRAPopV, opcodeRAPopM, opcodeRAPopS), target->codeName(), array->codeName());
+                if (temp != nullptr)
+                    rslo->releaseRegister(temp);
+            }
+
+            CVariable *array;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // resize(a, n) and reserve(a, n): raresize a n, rareserve a n
+    class CResizableLength : public CExpression {
+        public:
+            CResizableLength(const char *n, CVariable *a, CExpression *len) : CExpression(SLC_NONE | SLC_UNIFORM), name(n), array(a), where(rslo->currentLocation()) {
+                if (!(len->type & SLC_UNIFORM)) {
+                    rslo->error("the length of \"%s\" must be uniform\n", a->symbolName);
+                    delete len;
+                    return;
+                }
+                double v = 0;
+                if (name == "resize" && constantNumber(len, v)) {
+                    if (std::floor(v) < 0)
+                        rslo->error("the length %d given to \"resize\" is below 0\n", (int)std::floor(v));
+                }
+                length = getConversion(SLC_FLOAT | SLC_UNIFORM, len);
+            }
+            ~CResizableLength() override { delete length; }
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                refuseInDefault(reportedDefault, where, ("\"" + name + "\"").c_str());
+                CVariable *root = lengthChangeTarget(name.c_str(), array, where, reported);
+                if (root == nullptr || length == nullptr)
+                    return;
+                CVariable *n = evaluateOperand(out, SLC_FLOAT | SLC_UNIFORM, length);
+                emit(out, "%s\t%s %s\n", name == "resize" ? opcodeRAResize : opcodeRAReserve, array->codeName(), n->codeName());
+                if (n->type & SLC_LOCKED)
+                    rslo->releaseRegister(n);
+            }
+
+            std::string name;
+            CVariable *array;
+            CExpression *length = nullptr;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // `b = a` of two arrays: acopy b a n of two fixed ones; with a resizable side (Phase 9) racopy (both resizable), rafill (a fixed array into a resizable one)
+    // or radrain (a resizable array into a fixed one, the lengths compared at run time)
     class CArrayCopyExpression : public CExpression {
         public:
             CArrayCopyExpression(CVariable *d, CVariable *s) : CExpression(d->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK | SLC_UNIFORM)), dst(d), src(s), where(rslo->currentLocation()) {}
@@ -93,19 +290,53 @@ namespace {
                     rslo->error("Nested array assignments are not supported yet\n");
                     return;
                 }
-                emit(out, "%s\t%s %s %d\n", copyOpcode(dst->type), dst->codeName(), src->codeName(), resolvedArrayLength(dst));
+                CVariable *rd = arrayRoot(dst);
+                CVariable *rs = arrayRoot(src);
+                const bool dr = rd != nullptr && rd->resizable;
+                const bool sr = rs != nullptr && rs->resizable;
+                if (!dr && !sr) {
+                    emit(out, "%s\t%s %s %d\n", copyOpcode(dst->type), dst->codeName(), src->codeName(), resolvedArrayLength(dst));
+                    return;
+                }
+                if (dr && lengthChangeTarget("=", dst, where, reportedChange) == nullptr)
+                    return;
+                if (dr && sr)
+                    emit(out, "%s\t%s %s\n", familyOpcode(dst->type, opcodeRACopyF, opcodeRACopyV, opcodeRACopyM, opcodeRACopyS), dst->codeName(), src->codeName());
+                else if (dr)
+                    emit(out, "%s\t%s %s %d\n", familyOpcode(dst->type, opcodeRAFillF, opcodeRAFillV, opcodeRAFillM, opcodeRAFillS), dst->codeName(), src->codeName(), resolvedArrayLength(src));
+                else
+                    emit(out, "%s\t%s %d %s\n", familyOpcode(dst->type, opcodeRADrainF, opcodeRADrainV, opcodeRADrainM, opcodeRADrainS), dst->codeName(), resolvedArrayLength(dst), src->codeName());
             }
 
             CVariable *dst;
             CVariable *src;
             CSourceLocation where;
             bool reported = false;
+            bool reportedChange = false;
     };
 
     // `a == b` (or `a != b`) of two fixed arrays of one length: acmp dest a b n, and a comparison with 0 for the second
     class CArrayCompareExpression : public CExpression {
         public:
             CArrayCompareExpression(CVariable *x, CVariable *y, bool ne) : CExpression(SLC_FLOAT | (x->type & y->type & SLC_UNIFORM)), a(x), b(y), notEqual(ne), where(rslo->currentLocation()) {}
+
+            // The comparison of the two arrays into `into`: acmp of two fixed arrays of one length, racmp (a length operand each: -1 for a header) with a resizable side
+            void compare(FILE *out, CVariable *into) {
+                CVariable *ra = arrayRoot(a);
+                CVariable *rb = arrayRoot(b);
+                const bool resizable = (ra != nullptr && ra->resizable) || (rb != nullptr && rb->resizable);
+                if (!resizable) {
+                    // Arrays of different lengths are not equal (a formal's length is known now): a constant
+                    if (resolvedArrayLength(a) != resolvedArrayLength(b)) {
+                        emit(out, "%s\t%s 0\n", (into->type & SLC_UNIFORM) ? opcodeMoveFloatFloat : opcodeVUFloat, into->codeName());
+                        return;
+                    }
+                    emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), into->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
+                    return;
+                }
+                emit(out, "%s\t%s %s %s %d %d\n", familyOpcode(a->type, opcodeRACmpF, opcodeRACmpV, opcodeRACmpM, opcodeRACmpS), into->codeName(), a->codeName(), b->codeName(),
+                     (ra != nullptr && ra->resizable) ? -1 : resolvedArrayLength(a), (rb != nullptr && rb->resizable) ? -1 : resolvedArrayLength(b));
+            }
 
             void getCode(FILE *out, CVariable *dest) override {
                 refuseInDefault(reported, where, "a whole-array comparison");
@@ -114,11 +345,11 @@ namespace {
                     return;
                 }
                 if (!notEqual) {
-                    emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), dest->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
+                    compare(out, dest);
                     return;
                 }
                 CVariable *tmp = rslo->lockRegister(dest->type);
-                emit(out, "%s\t%s %s %s %d\n", compareOpcode(a->type), tmp->codeName(), a->codeName(), b->codeName(), resolvedArrayLength(a));
+                compare(out, tmp);
                 // not "not": that opcode is a bitwise complement; the negation is the comparison with 0. A varying result takes its 0 from a varying register: the
                 // interpreter steps every operand of a varying comparison, so a literal would be read past its one cell (the outcome then depends on what follows it)
                 if (dest->type & SLC_UNIFORM) {
@@ -157,6 +388,10 @@ namespace {
                     rslo->warning("Useless %s expression\n", name.c_str());
                     return;
                 }
+                if (isResizableArray(array)) {
+                    emit(out, "%s\t%s %s\n", name == "capacity" ? opcodeRACapacity : opcodeRALength, dest->codeName(), array->codeName());
+                    return;
+                }
                 emit(out, "%s\t%s %d\n", opcodeMoveFloatFloat, dest->codeName(), resolvedArrayLength(array));
             }
 
@@ -173,9 +408,8 @@ namespace {
     }
 
     void deleteAll(CList<CExpression *> *parameters) {
-        CExpression *e;
-        while ((e = parameters->pop()) != nullptr)
-            delete e;
+        for (int i = 0; i < parameters->numItems; i++)
+            delete (*parameters)[i];
         delete parameters;
     }
 
@@ -189,6 +423,85 @@ int resolvedArrayLength(const CVariable *v) {
         v = p->mapping;
     }
     return v != nullptr ? v->numItems : 0;
+}
+
+CVariable *arrayRoot(CVariable *v) {
+    for (int guard = 0; v != nullptr && guard < 256; ++guard) {
+        if (const auto *p = dynamic_cast<const CParameter *>(v)) {
+            if (p->mapping != nullptr) {
+                v = p->mapping;
+                continue;
+            }
+        }
+        if (v->externTarget != nullptr) {
+            v = v->externTarget;
+            continue;
+        }
+        break;
+    }
+    return v;
+}
+
+bool isResizableArray(CVariable *v) {
+    const CVariable *r = arrayRoot(v);
+    return r != nullptr && r->resizable && (r->type & SLC_ARRAY) != 0;
+}
+
+CExpression *declareLocalArray(const char *name, CExpression *length) {
+    const int desired = rslo->desired();
+    int len = 0;
+    bool resizable = false;
+
+    if (length != nullptr) {
+        double v = 0;
+        if (!(length->type & SLC_FLOAT)) {
+            rslo->error("Expecting a float argument\n");
+        }
+        else if (constantNumber(length, v)) {
+            len = (int)(float)v;
+        }
+        else if (atRsl2() && (desired & SLC_EXTERN) == 0) {
+            resizable = true; // a computed length: the run-time length of a resizable array
+        }
+        else {
+            rslo->error("Expecting a simple float argument\n");
+        }
+    }
+    else if (atRsl2()) {
+        resizable = true; // `[]`
+    }
+    else {
+        len = 1; // RSL 1: the syntax error is reported; the variable stands so that nothing follows from it
+    }
+
+    if (!resizable) {
+        CVariable *cVar = rslo->newVariable(name, desired | SLC_ARRAY, len);
+        rslo->variableList->push(cVar);
+        delete length;
+        return nullptr;
+    }
+
+    rslo->layer1Used = true;
+
+    // An extern array takes what the variable it names is (a fixed or a resizable array), when the call is generated
+    if (desired & SLC_EXTERN) {
+        CVariable *cVar = rslo->newVariable(name, desired | SLC_ARRAY, 1);
+        cVar->unsized = true;
+        rslo->variableList->push(cVar);
+        delete length;
+        return nullptr;
+    }
+
+    CVariable *cVar = rslo->newVariable(name, desired | SLC_ARRAY, 1);
+    cVar->resizable = true;
+    rslo->variableList->push(cVar);
+
+    if (length != nullptr && !(length->type & SLC_UNIFORM)) {
+        rslo->error("the length of \"%s\" must be uniform\n", name);
+        delete length;
+        return nullptr;
+    }
+    return new CResizableDeclaration(cVar, length);
 }
 
 bool isWholeArray(CExpression *e) {
@@ -235,7 +548,7 @@ CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs) {
         delete rhs;
         return new CNullExpression;
     }
-    if (dst->numItems != src->numItems) {
+    if (!openKind(dst) && !openKind(src) && dst->numItems != src->numItems) {
         rslo->error("cannot assign array \"%s\" of length %d to \"%s\" of length %d\n", src->symbolName, src->numItems, dst->symbolName, dst->numItems);
         delete rhs;
         return new CNullExpression;
@@ -280,8 +593,8 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
         return new CNullExpression;
     }
 
-    // Arrays of different lengths are not equal: folded, nothing is emitted
-    if (va->numItems != vb->numItems) {
+    // Arrays of different lengths are not equal: folded, nothing is emitted (a resizable array or an unsized formal is compared when the code is generated)
+    if (!openKind(va) && !openKind(vb) && va->numItems != vb->numItems) {
         delete a;
         delete b;
         return new CConstantTerminalExpression(SLC_FLOAT, strdup(notEqual ? "1" : "0"));
@@ -336,8 +649,31 @@ const char *operatorSpelling(const char *opcodeFloat) {
     return "operator";
 }
 
+bool refuseResizableArguments(const char *name, CList<CExpression *> *arguments, const CSourceLocation &where) {
+    if (!atRsl2() || arguments == nullptr)
+        return false;
+    for (CExpression *e = arguments->first(); e != nullptr; e = arguments->next()) {
+        CVariable *v = arrayArgument(e);
+        if (v != nullptr && !v->resizable && isResizableArray(v)) {
+            rslo->errorAt(where, "\"%s\" does not take a resizable array: \"%s\"\n", name, v->symbolName);
+            return true;
+        }
+    }
+    return false;
+}
+
 void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<CExpression *> *arguments) {
-    if (!atRsl2() || arguments == nullptr || prototype == nullptr || prototype[0] == '\0' || prototype[1] != '=')
+    if (!atRsl2() || arguments == nullptr)
+        return;
+    for (CExpression *e = arguments->first(); e != nullptr; e = arguments->next()) {
+        CVariable *v = arrayArgument(e);
+        if (v != nullptr && v->resizable) {
+            rslo->layer1Used = true;
+            rslo->error("\"%s\" does not take a resizable array: \"%s\"\n", name, v->symbolName);
+            return;
+        }
+    }
+    if (prototype == nullptr || prototype[0] == '\0' || prototype[1] != '=')
         return;
 
     // The prototype letter each argument matches: a letter followed by '*' or '+' repeats, '!' (a parameter list) stays, and past the
@@ -391,9 +727,31 @@ CExpression *makeArrayBuiltinCall(const char *name, CList<CExpression *> *parame
         return e;
     }
     if (!query) {
-        rslo->error("\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", name, v->symbolName, v->numItems);
+        // A local array or a shader parameter that is not resizable is known now; a formal or an extern is checked when the call that inlines it is generated
+        if (!openKind(v) && !deferredKind(v)) {
+            rslo->error("\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", name, v->symbolName, v->numItems);
+            deleteAll(parameters);
+            return new CNullExpression;
+        }
+        const bool push = strcmp(name, "push") == 0;
+        const bool pop = strcmp(name, "pop") == 0;
+        const int want = pop ? 1 : 2;
+        if (parameters->numItems != want) {
+            rslo->error("Function \"%s\" is not found\n", name);
+            deleteAll(parameters);
+            return new CNullExpression;
+        }
+        CExpression *result;
+        if (pop) {
+            result = new CResizablePop(v);
+        }
+        else {
+            CExpression *arg = (*parameters)[1];
+            (*parameters)[1] = nullptr;
+            result = push ? static_cast<CExpression *>(new CResizablePush(v, arg)) : static_cast<CExpression *>(new CResizableLength(name, v, arg));
+        }
         deleteAll(parameters);
-        return new CNullExpression;
+        return result;
     }
     rslo->error("Function \"%s\" is not found\n", name);
     deleteAll(parameters);

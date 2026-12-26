@@ -780,11 +780,24 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
     lock(op1, item);
     assert(item->type & SLC_FLOAT);
 
+    // A resizable array (spec 044, Phase 9): the read is checked against the header's length at run time, whatever the element's storage and the index's
+    const bool resizableArray = isResizableArray(array);
+
     // An RSL 2.0 object (R9): the read is checked against the array's length. Not in the code of a parameter's default (R19), where an
     // ordinary fixed-array access keeps the unchecked opcode
     const bool checked = rslo->layer1Used && !rslo->generatingInit;
 
-    if (checked) {
+    if (resizableArray) {
+        if (array->type & SLC_FLOAT)
+            opcode = opcodeRALoadF;
+        else if (array->type & SLC_VECTOR)
+            opcode = opcodeRALoadV;
+        else if (array->type & SLC_MATRIX)
+            opcode = opcodeRALoadM;
+        else
+            opcode = opcodeRALoadS;
+    }
+    else if (checked) {
         if (array->type & SLC_FLOAT)
             opcode = opcodeChkLoadF;
         else if (array->type & SLC_VECTOR)
@@ -821,7 +834,9 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
-    if (checked)
+    if (resizableArray)
+        out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
+    else if (checked)
         out_printf(out, "%s\t%s %s %s %d\n", opcode, dest->codeName(), array->codeName(), op1, resolvedArrayLength(array));
     else
         out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
@@ -1232,6 +1247,7 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
     function = f;
     error = FALSE;
     line = rslo->lineNo;
+    where = rslo->currentLocation();
 
     // take the container from subexpressions
     if (function->code)
@@ -1274,7 +1290,7 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
                     // Spec 044 (D-e): an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
                     if (rslo->languageLevel == SLC_LEVEL_RSL2 && (parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
                         CVariable *source = converted->getVariable();
-                        if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT)) {
+                        if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT) && !source->resizable && !source->unsized && !(source->type & SLC_EXTERN)) {
                             char name[48];
                             snprintf(name, sizeof(name), "__arr%d", rslo->hiddenCounter++);
                             CVariable *hidden = rslo->newVariable(name, (source->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | SLC_ARRAY, std::max(1, resolvedArrayLength(source)));
@@ -1418,6 +1434,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
                     if (cVariable->cName != nullptr)
                         free(cVariable->cName);
                     cVariable->cName = strdup(tVariable->codeName());
+                    cVariable->externTarget = (cVariable->type & SLC_ARRAY) ? tVariable : nullptr; // spec 044: an extern array is what the variable it names is
                     break;
                 }
             }
@@ -1461,13 +1478,21 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
                 getContainer(out, cP->type, cVar, cParameter);
                 c[i++] = cVar;
             }
-            else if ((cVar->type & SLC_UNIFORM) ^ (cP->type & SLC_UNIFORM)) {
+            else if (((cVar->type & SLC_UNIFORM) ^ (cP->type & SLC_UNIFORM)) && !isResizableArray(cVar)) {
                 getContainer(out, cP->type, cVar, cParameter);
                 c[i++] = cVar;
             }
 
             assert(cVar != nullptr);
             cP->mapping = cVar;
+
+            // Spec 044 (Phase 9): a resizable array to a formal that has a fixed length of its own is an error at the call; the formal remembers the call's place
+            if (cP->type & SLC_ARRAY) {
+                cP->boundAt = where;
+                if (rslo->collectingVariables && !cP->unsized && !(cP->type & SLC_PARAMETER) && isResizableArray(cVar)) {
+                    rslo->errorAt(where, "\"%s\" takes an array of fixed length; \"%s\" is resizable\n", function->symbolName, cVar->symbolName);
+                }
+            }
         }
     }
     else {
@@ -1683,6 +1708,10 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
                             shaderTypeWithArticle(rslo->shaderType).c_str());
         }
     }
+
+    // Spec 044 (Phase 9): a formal or an extern that turned out to be a resizable array, given to a builtin that takes none
+    if (rslo->collectingVariables && !resizableReported)
+        resizableReported = refuseResizableArguments(function->symbolName, arguments, where);
 
     char **op;
     CVariable **c;
@@ -2160,7 +2189,20 @@ void CArrayAssignmentExpression::getCode(FILE *out, CVariable *dest) {
         assert(FALSE);
     }
 
-    if (rslo->layer1Used && !rslo->generatingInit) {
+    if (isResizableArray(first)) {
+        // A resizable array (spec 044, Phase 9): the write is checked against the header's length at run time
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeRAStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeRAStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeRAStoreM;
+        else
+            opcode = opcodeRAStoreS;
+
+        out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    }
+    else if (rslo->layer1Used && !rslo->generatingInit) {
         // An RSL 2.0 object (R9): the write is checked against the array's length (see CArrayExpression::getCode)
         if (first->type & SLC_FLOAT)
             opcode = opcodeChkStoreF;
@@ -2267,7 +2309,8 @@ CArrayMove::CArrayMove(CVariable *f, CList<CExpression *> *e) : CExpression(f->t
     }
 
     if (f->type & SLC_ARRAY) {
-        if (f->numItems == numItems) {
+        if (f->numItems == numItems || f->resizable || f->unsized || (f->type & SLC_EXTERN)) {
+            // a resizable array takes the items it is given; an unsized formal or an extern is checked when the call is generated
         }
         else {
             rslo->error("Number of items mismatch for %s\n", f->symbolName);
@@ -2323,6 +2366,38 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
     }
     else {
         assert(FALSE);
+    }
+
+    // A resizable array takes its items by push (the declaration made it empty)
+    if (isResizableArray(first)) {
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeRAPushF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeRAPushV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeRAPushM;
+        else
+            opcode = opcodeRAPushS;
+
+        for (cExpression = items->first(); cExpression != nullptr; cExpression = items->next()) {
+            CVariable *cVariable = getContainer(out, first->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression);
+
+            out_printf(out, "%s %s %s\n", opcode, first->codeName(), cVariable->codeName());
+
+            if (cVariable->type & SLC_LOCKED) {
+                rslo->releaseRegister(cVariable);
+            }
+        }
+        return;
+    }
+
+    // An unsized formal or an extern that stands for a fixed array: the count is checked now that the array is known
+    if (first->unsized || (first->type & SLC_EXTERN)) {
+        if (resolvedArrayLength(first) != items->numItems) {
+            if (rslo->collectingVariables)
+                rslo->error("Number of items mismatch for %s\n", first->symbolName);
+            return;
+        }
     }
 
     // An RSL 2.0 object (R9): the initialiser's stores are the checked ones too (their indices are constants inside the array); not in the
@@ -3258,6 +3333,16 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
     }
 
     return new CNullExpression;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	evaluateOperand
+// Description			:	The variable that holds an expression's value in the storage `type` asks for (uniform or varying): the expression's own variable, or a
+//							register it was evaluated into (locked: the caller releases it when `type & SLC_LOCKED`). Spec 044 (Phase 9), for the expressions of arrays.cpp
+// Return Value			:	-
+// Comments				:
+CVariable *evaluateOperand(FILE *out, int type, CExpression *src) {
+    return getContainer(out, type, src);
 }
 
 ///////////////////////////////////////////////////////////////////////

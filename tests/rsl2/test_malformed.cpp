@@ -9,6 +9,8 @@
  * and the process is still alive when the compile returns (FR-023: reaching the end of the program is that check). Later phases add rows to the table
  * (Phase 7: the five rows of functions; Phase 8: the three rows of arrays of structs, at the end); the array rows of Phase 4 stay in test_arrays_fixed.cpp.
  *
+ * Phase 9 (resizable arrays) adds the rows of the varying-region check, of the length errors and of the formals, and the kind kCompiles for the twins that must compile.
+ *
  * Usage: test_rsl2_malformed <name>
  */
 
@@ -18,13 +20,13 @@ using namespace apic;
 
 namespace {
 
-    enum EKind { kError, kRefusal };
+    enum EKind { kError, kRefusal, kCompiles };
 
     struct SMalformed {
             const char *file;
             uint32_t line;
             const char *message; // a substring of the record's message
-            EKind kind;
+            EKind kind;   // (kCompiles: the source compiles, status OK, an object and no record; line and message are not read)
             const char *also;   // nullptr, or a second substring the same message must hold (the place of the first definition)
     };
 
@@ -87,9 +89,45 @@ namespace {
         {"struct_array_assign_to_array", 7, "cannot assign struct \"S\" to \"a\" of type array of struct \"S\"", kError, nullptr},
         {"struct_array_assign_to_struct", 7, "cannot assign an array of struct \"S\" to \"c\" of type struct \"S\"", kError, nullptr},
         {"struct_array_zero_length", 6, "Array size for \"d\" is invalid (0)", kError, nullptr},
+        // Phase 9 (resizable arrays): the varying-region check (FR-013, language section 7) and the other compile errors of a resizable array. A row of kind kCompiles is
+        // the twin that must compile: the same construct where the region is uniform, or the array is declared inside it (M3)
+        {"varying_if", 6, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_for", 7, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_while", 7, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_break", 9, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_illuminance", 7, "\"pop\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_gather", 7, "\"resize\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_gather_else", 9, "\"reserve\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_assign", 7, "\"=\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_function", 4, "\"push\" on \"v\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_formal", 4, "\"push\" on \"w\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_extern", 5, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"varying_local_function", 6, "\"push\" on \"b\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"computed_varying", 4, "the length of \"a\" must be uniform", kError, nullptr},
+        {"length_constant", 4, "Array size for \"a\" is invalid (0)", kError, nullptr},
+        {"length_constant_negative", 4, "Array size for \"a\" is invalid (-1)", kError, nullptr},
+        {"resize_constant_negative", 5, "the length -1 given to \"resize\" is below 0", kError, nullptr},
+        {"resize_fixed", 9, "\"resize\" needs a resizable array; \"f\" has the fixed length 3", kError, nullptr},
+        {"resize_fixed_push", 9, "\"push\" needs a resizable array; \"f\" has the fixed length 3", kError, nullptr},
+        {"fixed_formal_resizable", 8, "\"f\" takes an array of fixed length; \"a\" is resizable", kError, nullptr},
+        {"spline_resizable", 9, "\"spline\" does not take a resizable array: \"a\"", kError, nullptr},
+        {"message_resizable", 5, "\"surface\" does not take a resizable array: \"a\"", kError, nullptr},
+        {"twin_uniform_if", 0, "", kCompiles, nullptr},
+        {"twin_uniform_for", 0, "", kCompiles, nullptr},
+        {"twin_uniform_while", 0, "", kCompiles, nullptr},
+        {"twin_declared_inside", 0, "", kCompiles, nullptr},
+        {"twin_local_function_varying_if", 0, "", kCompiles, nullptr},
+        {"twin_local_function_illuminance", 0, "", kCompiles, nullptr},
     };
 
+    void runCompiles(const SMalformed &m) {
+        SResult r = compileFile(probeSource(std::string("malformed/") + m.file + ".sl2"), OR_RSLC_LANGUAGE_RSL2);
+        EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject && r.count(OR_RSLC_SEVERITY_ERROR) == 0, "%s: status %d, object %d (%s)", m.file, (int)r.status, (int)r.haveObject, r.describe().c_str());
+    }
+
     void run(const SMalformed &m) {
+        if (m.kind == kCompiles)
+            return runCompiles(m);
         SResult r = compileFile(probeSource(std::string("malformed/") + m.file + ".sl2"), OR_RSLC_LANGUAGE_RSL2);
         const OrStatus want = m.kind == kRefusal ? OR_STATUS_UNSUPPORTED : OR_STATUS_ERROR;
         EXPECT_MSG(r.status == want && !r.haveObject, "%s: status %d (want %d), object %d (%s)", m.file, (int)r.status, (int)want, (int)r.haveObject, r.describe().c_str());

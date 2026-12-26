@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_while): push in a while whose condition is varying. The error is on line 7. */
+surface varying_while()
+{
+    float a[];
+    float i = 0;
+    while (i < u * 4) {
+        push(a, i);
+        i += 1;
+    }
+    Ci = 0;
+    Oi = 1;
+}

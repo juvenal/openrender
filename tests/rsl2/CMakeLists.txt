@@ -29,6 +29,9 @@ file(MAKE_DIRECTORY ${RSL2_SHADER_DIR} ${RSL2_SLO_DIR})
 set(RSL2_OUTPUTS "")
 set(RSL2_RED_OUTPUTS "")
 
+# Phase 9 (resizable arrays, T119 to T137): green since T135, which deleted the switch RSL2_RED_P9 (the variable is now never set, so the shaders and the tests of
+# the block at the end are always registered).
+
 # Phase 6 (structs, both formats): green since T091, which deleted the switch RSL2_RED_P6 (the variable is now never set, so the shaders and the tests of the
 # block at the end are always registered).
 
@@ -125,6 +128,12 @@ rsl2_shader(rsl1_formals_auto SLO_DIR)
 # and the tests of the block at the end are always registered).
 foreach(_p struct_arrays wide_leaf struct_array_init struct_array_compare struct_array_copy struct_array_actual)
     rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+
+# Phase 9 (T120): resizable arrays, .rslo only (a resizable array is refused in .slo until the .slo phase). Green since T135.
+foreach(_p array_declare array_push_pop array_resize array_reserve array_declare_computed array_formal array_alias array_copy_resizable array_compare_resizable
+        array_check_resizable array_gather)
+    rsl2_shader(${_p} RSLO_ONLY STD rsl2)
 endforeach()
 
 if(RSL2_OUTPUTS)
@@ -408,6 +417,14 @@ if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
     target_link_libraries(test_rsl2_detect PRIVATE libRSLCompile_internal openrendercommon)
     rsl2_phase3_test(Rsl2_Detect test_rsl2_detect detect)
 
+    # Phase 9 (T136, mutation 5): what irOperandOutputs() and irResultIsRead() answer for the instructions of a resizable array (white-box: the internal archive)
+    add_executable(test_rsl2_ir_outputs test_ir_outputs.cpp)
+    target_compile_features(test_rsl2_ir_outputs PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_ir_outputs PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_rsl2_ir_outputs PRIVATE libRSLCompile_internal openrendercommon)
+    rsl2_phase3_test(Rsl2_IrOutputs test_rsl2_ir_outputs outputs)
+
     # the refusal texts and the capabilities (the public API)
     add_executable(test_rsl2_refusal test_refusal.cpp)
     target_compile_features(test_rsl2_refusal PRIVATE cxx_std_20)
@@ -667,4 +684,110 @@ if(TRUE) # was if(NOT RSL2_RED_P8 OR OPENRENDER_044_RED_TESTS)
         add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
         set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     endforeach()
+endif()
+
+# Phase 9 (tasks.md T119 to T137): resizable arrays, .rslo. Green since T135 (the switch RSL2_RED_P9 is deleted).
+#   Rsl2_array_declare_<m> (3), Rsl2_array_push_pop_<m> (3), Rsl2_array_resize_<m> (3), Rsl2_array_reserve_<m> (3), Rsl2_array_declare_computed_<k> (4),
+#   Rsl2_array_formal_<m> (3), Rsl2_array_alias, Rsl2_array_copy_resizable_<m> (4), Rsl2_array_compare_resizable, Rsl2_array_gather_<m> (2): one test per hider (.rslo only,
+#   label rsl2_arrays), the pixels of rsl2_probe_check.cpp (probes named resizable_<shader>_<mode>)
+#   Rsl2_RuntimeErrors_resizable_<m>-<hider>-rslo and -t4-reyes-rslo (5 modes): the records of array_check_resizable, once per shader and kind at -t:1 and -t:4
+#   Rsl2_Limit, Rsl2_Memory, Rsl2_array_leaf_rule (test_limit.cpp, white-box on the engine functions: its own executable, which does not compile until T125)
+#   Rsl2_Malformed_<x> (test_malformed.cpp): the varying-region rows, the length and formal errors and the twins that compile (kind kCompiles)
+#   Rsl2_ResizableRefusals, Rsl2_Names_Resizable, Rsl2_Malformed_dso_resizable (test_resizable.cpp); LibShader_Rsl2Passes (test_passes.cpp) also runs the resizable cases
+if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
+    foreach(_hider ${_rsl2_hiders})
+        # <scene stem>:<probe>:<test name>[:<records text>:<records count>]
+        set(_p9_specs "")
+        foreach(_m 0 1 2)
+            list(APPEND _p9_specs "array_declare_${_m}:resizable_declare_${_m}:Rsl2_array_declare_${_m}"
+                "array_push_pop_${_m}:resizable_push_pop_${_m}:Rsl2_array_push_pop_${_m}"
+                "array_resize_${_m}:resizable_resize_${_m}:Rsl2_array_resize_${_m}"
+                "array_reserve_${_m}:resizable_reserve_${_m}:Rsl2_array_reserve_${_m}"
+                "array_formal_${_m}:resizable_formal_${_m}:Rsl2_array_formal_${_m}")
+        endforeach()
+        list(APPEND _p9_specs
+            "array_declare_computed_0:resizable_computed_0:Rsl2_array_declare_computed_0:array length:0"
+            "array_declare_computed_1:resizable_computed_1:Rsl2_array_declare_computed_1:is not valid:1"
+            "array_declare_computed_2:resizable_computed_2:Rsl2_array_declare_computed_2:over the limit of 4096:1"
+            "array_declare_computed_3:resizable_computed_3:Rsl2_array_declare_computed_3:array length:0"
+            "array_alias:resizable_alias:Rsl2_array_alias"
+            "array_compare_resizable:resizable_compare:Rsl2_array_compare_resizable"
+            "array_copy_resizable_0:resizable_copy_0:Rsl2_array_copy_resizable_0:cannot copy:0"
+            "array_copy_resizable_1:resizable_copy_1:Rsl2_array_copy_resizable_1:cannot copy:0"
+            "array_copy_resizable_2:resizable_copy_2:Rsl2_array_copy_resizable_2:cannot copy:0"
+            "array_copy_resizable_3:resizable_copy_3:Rsl2_array_copy_resizable_3:cannot copy an array:1"
+            "array_gather_0:resizable_gather_0:Rsl2_array_gather_0:array:0"
+            "array_gather_1:resizable_gather_1:Rsl2_array_gather_1:array:0"
+            "array_check_resizable_0:resizable_check_0:Rsl2_RuntimeErrors_resizable_0:array index:1"
+            "array_check_resizable_1:resizable_check_1:Rsl2_RuntimeErrors_resizable_1:pop of an empty array:1"
+            "array_check_resizable_2:resizable_check_2:Rsl2_RuntimeErrors_resizable_2:is not valid:1"
+            "array_check_resizable_3:resizable_check_3:Rsl2_RuntimeErrors_resizable_3:over the limit of 4096:1"
+            "array_check_resizable_4:resizable_check_4:Rsl2_RuntimeErrors_resizable_4:array:0")
+        foreach(_spec ${_p9_specs})
+            string(REPLACE ":" ";" _sp "${_spec}")
+            list(GET _sp 0 _stem)
+            list(GET _sp 1 _probe)
+            list(GET _sp 2 _name)
+            set(_records "")
+            list(LENGTH _sp _splen)
+            if(_splen GREATER 4)
+                list(GET _sp 3 _text)
+                list(GET _sp 4 _count)
+                set(_records RECORDS "${_text}" ${_count})
+            endif()
+            rsl2_probe(${_name}-${_hider}-rslo ${_stem} ${_probe} ${_hider} rslo LABELS rsl2_arrays ${_records})
+        endforeach()
+    endforeach()
+    # the record counts at four threads (reyes only): one record per shader and kind whatever the number of threads
+    foreach(_m 0 1 2 3 4)
+        set(_c 1)
+        if(${_m} EQUAL 4)
+            set(_c 0)
+        endif()
+        if(${_m} EQUAL 0)
+            set(_t "array index")
+        elseif(${_m} EQUAL 1)
+            set(_t "pop of an empty array")
+        elseif(${_m} EQUAL 2)
+            set(_t "is not valid")
+        elseif(${_m} EQUAL 3)
+            set(_t "over the limit of 4096")
+        else()
+            set(_t "array")
+        endif()
+        rsl2_probe(Rsl2_RuntimeErrors_resizable_${_m}-t4-reyes-rslo array_check_resizable_${_m}_t4 resizable_check_${_m} reyes rslo LABELS rsl2_arrays RECORDS "${_t}" ${_c})
+    endforeach()
+
+    # the engine functions (white-box): the program does not compile before T125
+    add_executable(test_rsl2_limit test_limit.cpp)
+    target_compile_features(test_rsl2_limit PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_limit PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/common ${CMAKE_SOURCE_DIR}/src/libshader/shading)
+    target_link_libraries(test_rsl2_limit PRIVATE libshader_shading openrendercommon Threads::Threads)
+    foreach(_t Rsl2_Limit:limit Rsl2_Memory:memory Rsl2_array_leaf_rule:leaf)
+        string(REPLACE ":" ";" _tp "${_t}")
+        list(GET _tp 0 _tn)
+        list(GET _tp 1 _tm)
+        add_test(NAME ${_tn} COMMAND test_rsl2_limit ${_tm})
+        set_tests_properties(${_tn} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays")
+    endforeach()
+
+    # the compile-level rows
+    foreach(_f varying_if varying_for varying_while varying_break varying_illuminance varying_gather varying_gather_else varying_assign varying_function varying_formal varying_extern varying_local_function computed_varying length_constant length_constant_negative resize_constant_negative resize_fixed resize_fixed_push fixed_formal_resizable spline_resizable message_resizable twin_uniform_if twin_uniform_for twin_uniform_while twin_declared_inside twin_local_function_varying_if twin_local_function_illuminance)
+        add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+        set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endforeach()
+
+    add_executable(test_rsl2_resizable test_resizable.cpp)
+    target_compile_features(test_rsl2_resizable PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_resizable PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_resizable PRIVATE rsl2_compile_support openrendercommon)
+    if(OPENRENDER_HAVE_LLVM)
+        target_compile_definitions(test_rsl2_resizable PRIVATE RSL2_HAVE_JIT=1)
+    endif()
+    add_dependencies(test_rsl2_resizable rsl2_struct_op)
+    add_test(NAME Rsl2_ResizableRefusals COMMAND test_rsl2_resizable refusals)
+    add_test(NAME Rsl2_Names_Resizable COMMAND test_rsl2_resizable names)
+    add_test(NAME Rsl2_Malformed_dso_resizable COMMAND test_rsl2_resizable dso)
+    set_tests_properties(Rsl2_ResizableRefusals Rsl2_Names_Resizable PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    set_tests_properties(Rsl2_Malformed_dso_resizable PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_passes_env}" SKIP_RETURN_CODE 77)
 endif()

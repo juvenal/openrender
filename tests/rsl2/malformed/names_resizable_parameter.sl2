@@ -1,0 +1,7 @@
+/* Spec 044, Phase 9 (names_resizable_parameter): a shader parameter named like a builtin: the name is the parameter. */
+surface names_resizable_parameter(float push = 1; float capacity = 2)
+{
+    float a[];
+    Ci = push + capacity;
+    Oi = 1;
+}

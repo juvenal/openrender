@@ -252,7 +252,7 @@ namespace rslcapi {
                     if (length == 0)
                         found(k, ofStructs ? "a resizable array of structs" : "a resizable array", 1, 44);
                     else if (!(length == 1 && tokens[k + 3].kind == EKind::Number))
-                        found(k, "an array with a computed length", 1, 44);
+                        found(k, ofStructs ? "an array of structs with a computed length" : "an array with a computed length", 1, 44);
                     else if (ofStructs)
                         found(k, "an array of structs", 1, 44);
                 }
@@ -264,9 +264,9 @@ namespace rslcapi {
     namespace {
 
         // The layer-1 constructs this build compiles. A phase that builds a construct makes this answer true for its phrase (Phase 6: a struct definition,
-        // its variables, members and comparisons; Phase 7: struct formals and returns; the interim constructs a later phase builds stay refused: arrays of structs)
+        // its variables, members and comparisons; Phase 7: struct formals and returns; Phase 8: arrays of structs; Phase 9: a resizable array and an array with a computed length of a basic type; the interim constructs a later phase builds stay refused: a resizable array of structs and an array of structs with a computed length, until Phase 11)
         bool layer1Compiled(const SRsl2Construct &c) {
-            return c.phrase == "a struct definition" || c.phrase == "an array of structs";
+            return c.phrase == "a struct definition" || c.phrase == "an array of structs" || c.phrase == "a resizable array" || c.phrase == "an array with a computed length";
         }
 
     } // namespace

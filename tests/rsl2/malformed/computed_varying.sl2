@@ -1,0 +1,7 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_computed_varying): a varying length in a declaration. The error is on line 4. */
+surface computed_varying()
+{
+    float a[u * 4];
+    Ci = 0;
+    Oi = 1;
+}

@@ -1,0 +1,10 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_assign): whole-array assignment to a resizable array under a varying if: a length change (the name of the operation in the text is the maintainer's to approve). The error is on line 7. */
+surface varying_assign()
+{
+    float a[];
+    float b[] = {1, 2};
+    if (u > 0.5)
+        a = b;
+    Ci = 0;
+    Oi = 1;
+}

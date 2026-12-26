@@ -121,6 +121,34 @@ PARITY_P8 = (
     ("struct_array_actual_6", "struct_array_actual", ' "float mode" [6]'),
 )
 
+# Phase 9 (resizable arrays, `.rslo` only: the .slo of a resizable array is refused until spec 044's later phase): (stem, surface, parameter line)
+PROBES_P9 = (
+    tuple(("array_declare_%d" % m, "array_declare", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("array_push_pop_%d" % m, "array_push_pop", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("array_resize_%d" % m, "array_resize", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("array_reserve_%d" % m, "array_reserve", ' "float mode" [%d]' % m) for m in range(3))
+    + (
+        ("array_declare_computed_0", "array_declare_computed", ' "float n" [0.5]'),
+        ("array_declare_computed_1", "array_declare_computed", ' "float n" [-1]'),
+        ("array_declare_computed_2", "array_declare_computed", ' "float n" [4097]'),
+        ("array_declare_computed_3", "array_declare_computed", ' "float n" [3]'),
+    )
+    + tuple(("array_formal_%d" % m, "array_formal", ' "float mode" [%d]' % m) for m in range(3))
+    + (("array_alias", "array_alias", ""),)
+    + tuple(("array_copy_resizable_%d" % m, "array_copy_resizable", ' "float mode" [%d]' % m) for m in range(4))
+    + (("array_compare_resizable", "array_compare_resizable", ""),)
+    + (
+        ("array_check_resizable_0", "array_check_resizable", ' "float mode" [0]'),
+        ("array_check_resizable_1", "array_check_resizable", ' "float mode" [1]'),
+        ("array_check_resizable_2", "array_check_resizable", ' "float mode" [2] "float n" [-1]'),
+        ("array_check_resizable_3", "array_check_resizable", ' "float mode" [3] "float n" [5000]'),
+        ("array_check_resizable_4", "array_check_resizable", ' "float mode" [4] "float n" [-1]'),
+    )
+    + tuple(("array_gather_%d" % m, "array_gather", ' "float mode" [%d]' % m) for m in range(2))
+)
+# Phase 9: the record-count runs of Rsl2_RuntimeErrors for a resizable array at -t:4, reyes only
+PROBES_P9_THREADS = tuple(("%s_t4" % stem, surface, params) for stem, surface, params in PROBES_P9 if surface == "array_check_resizable")
+
 TEMPLATE = """##RenderMan RIB-Structure 1.0
 # Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
 # The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n} and v = 1 - (y + 0.5) / {n}.
@@ -196,6 +224,11 @@ def scenes():
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    for stem, surface, params in PROBES_P9:
+        for hider in HIDERS:
+            yield "%s-%s-rslo.rib" % (stem, hider), render(hider, "rslo", surface, params, 1)
+    for stem, surface, params in PROBES_P9_THREADS:
+        yield "%s-reyes-rslo.rib" % stem, render("reyes", "rslo", surface, params, 4)
 
 
 def main():

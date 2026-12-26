@@ -25,6 +25,7 @@
  *   array_copy_<0..5>     b = a of float, varying, uniform-to-varying, color, string and matrix arrays
  *   array_compare_<0..3>  a == b and a != b of fixed arrays
  *   array_check_<0..9>    the checked element accesses: an index below 0, -0.5, at the length, NaN, a dropped write, an in-range read, a varying region
+ *   resizable_<shader>_<mode>   Phase 9 (resizable arrays, .rslo): declare, push_pop, resize, reserve, computed, formal, alias, copy, compare, check, gather
  *   array_types           Phase 5: an element write, read, copy and comparison of float, color, matrix and string arrays: (u, 0.75, 0.5)
  *   array_length_fixed    arraylength and capacity of a fixed local, formal and shader parameter: (0.5, 0.4, 0.6)
  *   array_default_ok      the unchecked access in a parameter's default, in a layer-1 object: (0.5, 0.5, 0.5)
@@ -85,11 +86,121 @@ namespace {
             double r, g, b;
     };
 
+    // Phase 9 (resizable arrays, `.rslo`): the probes named resizable_<shader>_<mode>; the shaders carry their own derivation in their header comments. A split at
+    // u = 0.5 (x < 8 on the left, the pixel x = 8 a blend of the vertices at u = 0.5 and 0.5625) has `A` left of it and `B` right of it
+    bool resizableExpectation(const std::string &probe, uint32_t x, Rgb &out, Rgb &other) {
+        auto split = [&](Rgb a, Rgb b) {
+            out = x < 8 ? a : b;
+            if (x == 8)
+                other = a;
+        };
+        const char mode = probe.empty() ? '?' : probe[probe.size() - 1];
+        if (probe.compare(0, 18, "resizable_declare_") == 0) {
+            if (mode == '0')
+                out = {0, 0.5, 0.75};
+            else if (mode == '1')
+                split({0.171875, 0, 0}, {0.171875, 0.328125, 0});
+            else if (mode == '2')
+                split({0, 0, 0}, {0, 0, 0.203125});
+            else
+                return false;
+        }
+        else if (probe.compare(0, 19, "resizable_push_pop_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0.875, 0.5};
+            else if (mode == '1')
+                out = {1, 0.5, 0.25};
+            else if (mode == '2')
+                split({0.25, 0.5, 0.25}, {0.5, 0.5, 0.25});
+            else
+                return false;
+        }
+        else if (probe.compare(0, 17, "resizable_resize_") == 0) {
+            if (mode == '0')
+                out = {0, 0, 0.75};
+            else if (mode == '1')
+                out = {0, 0.5, 0.75};
+            else if (mode == '2')
+                out = {0, 0.5625, 0.5};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 18, "resizable_reserve_") == 0) {
+            if (mode == '0')
+                out = {0.604248046875, 0.78125, 1};
+            else if (mode == '1')
+                out = {0.75, 0.5, 0};
+            else if (mode == '2')
+                out = {0.625, 0, 0};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 18, "resizable_computed") == 0) {
+            if (mode == '0' || mode == '1' || mode == '2')
+                out = {0.25, 0.625, 0.5};
+            else if (mode == '3')
+                out = {0.75, 0, 0.5};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 17, "resizable_formal_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0.75, 0};
+            else if (mode == '1')
+                out = {0.75, 0, 0};
+            else if (mode == '2')
+                out = {0.75, 0.75, 0.75};
+            else
+                return false;
+        }
+        else if (probe == "resizable_alias")
+            out = {0.25, 0.625, 0.25};
+        else if (probe.compare(0, 15, "resizable_copy_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0.75, 0};
+            else if (mode == '1')
+                out = {0.5, 0.625, 0.75};
+            else if (mode == '2')
+                out = {0.5, 0.625, 0};
+            else if (mode == '3')
+                out = {0.25, 0.5, 0.75};
+            else
+                return false;
+        }
+        else if (probe == "resizable_compare")
+            split({1, 1, 0}, {1, 1, 1});
+        else if (probe.compare(0, 16, "resizable_check_") == 0) {
+            if (mode == '0')
+                out = {0, 0.5, 0.5};
+            else if (mode == '1')
+                out = {0, 0.5, 0.75};
+            else if (mode == '2' || mode == '3')
+                out = {0.75, 0.75, 0.5};
+            else if (mode == '4')
+                out = {0.5, 0.5, 0.75};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 17, "resizable_gather_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0, 0.5};
+            else if (mode == '1')
+                out = {0.5, 0.375, 0.5};
+            else
+                return false;
+        }
+        else
+            return false;
+        return true;
+    }
+
     // `other` (NaN: none) is the value of the other side of a split between two shading vertices: the one pixel across it is a blend of the two, so any value
     // between `out` and `other` is the right answer there
     bool expectation(const std::string &probe, uint32_t x, uint32_t y, Rgb &out, Rgb &other) {
         const double u = (x + 0.5) / kSize;
         const double v = 1.0 - (y + 0.5) / kSize;
+        if (probe.compare(0, 10, "resizable_") == 0)
+            return resizableExpectation(probe, x, out, other);
         if (probe == "formal_comma")
             out = {0.5, 0.375, 0.09375};
         else if (probe == "varying_init")

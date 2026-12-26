@@ -1,0 +1,13 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_local_function): an array declared in a called function counts as declared at the place of the call: the function enters a varying if after the declaration. The error is on line 6. */
+void work()
+{
+    float b[];
+    if (u > 0.5)
+        push(b, 1);
+}
+surface varying_local_function()
+{
+    work();
+    Ci = 0;
+    Oi = 1;
+}

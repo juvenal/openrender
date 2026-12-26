@@ -8,8 +8,9 @@
  *                    class shader       not supported by this library version yet: a class shader (planned for spec 045)
  *                    method             not supported by this library version yet: a shader method (planned for spec 045)
  *                    private member     not supported by this library version yet: a private struct member (planned for spec 045)
- *                    resizable array    not supported by this library version yet: a resizable array (planned for spec 044)
- *                  (Phase 6 removed the row of the struct definition: a source with only a struct compiles, checked below)
+ *                    resizable array of structs   not supported by this library version yet: a resizable array of structs (planned for spec 044)
+ *                  (Phase 6 removed the row of the struct definition: a source with only a struct compiles, checked below; Phase 9 replaced the row of a resizable
+ *                  array of basic type, which compiles to .rslo since then, by the row of structs, which stays refused until Phase 11)
  *                  a source with a struct and a class is refused for the class; `-std=rsl1` on a struct source is an ordinary parse error (no
  *                  language record); `-std=rsl2` on an RSL 1 source compiles
  *   capabilities   Compiler API 1.1.0: OrRslcCapabilities has rsl2Layers, which reads 0 in this phase (bit 0, structs and resizable arrays, is set in
@@ -61,7 +62,7 @@ namespace {
             {"class shader", mark + "class pair()\n{\n}\n", "a class shader (planned for spec 045)", 20},
             {"method", mark + "public float scale(float x) { return 2 * x; }\nsurface fx() { Ci = scale(1); Oi = 1; }\n", "a shader method (planned for spec 045)", 20},
             {"private member", mark + "struct S\n{\n    private float m = 0;\n};\n" + tail, "a private struct member (planned for spec 045)", 22},
-            {"resizable array", mark + "surface fx()\n{\n    float a[];\n    Ci = 1;\n    Oi = 1;\n}\n", "a resizable array (planned for spec 044)", 22},
+            {"resizable array of structs", mark + "struct S { float x = 1; };\nsurface fx()\n{\n    S a[];\n    Ci = 1;\n    Oi = 1;\n}\n", "a resizable array of structs (planned for spec 044)", 23},
             {"struct and class", mark + "struct P { float x = 0; };\nclass pair()\n{\n}\n", "a class shader (planned for spec 045)", 21},
             {"class and struct", mark + "class pair()\n{\n}\nstruct P { float x = 0; };\n", "a class shader (planned for spec 045)", 20},
         };
@@ -91,6 +92,13 @@ namespace {
             EXPECT_MSG(out.status == OR_STATUS_OK && out.haveObject, "a struct source (language %d): status %d, object %d", (int)language, (int)out.status, (int)out.haveObject);
             for (const rsl2c::SRecord &rec : out.records)
                 EXPECT_MSG(rec.category != OR_RSLC_CATEGORY_LANGUAGE, "a struct source gave a language record: %s", rec.text.c_str());
+        }
+        // A resizable array of a basic type compiles since Phase 9 (it was refused with "a resizable array (planned for spec 044)" before): to an object, no language record
+        for (OrRslcLanguage language : {OR_RSLC_LANGUAGE_AUTO, OR_RSLC_LANGUAGE_RSL2}) {
+            const rsl2c::SOutcome out = rsl2c::compileSource(mark + "surface fx()\n{\n    float a[];\n    Ci = 1;\n    Oi = 1;\n}\n", language, OR_RSLC_FORMAT_RSLO, "main.sl2");
+            EXPECT_MSG(out.status == OR_STATUS_OK && out.haveObject, "a resizable array (language %d): status %d, object %d", (int)language, (int)out.status, (int)out.haveObject);
+            for (const rsl2c::SRecord &rec : out.records)
+                EXPECT_MSG(rec.category != OR_RSLC_CATEGORY_LANGUAGE, "a resizable array gave a language record: %s", rec.text.c_str());
         }
         // -std=rsl1 on a struct source: an ordinary parse error, no language record
         {

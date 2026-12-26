@@ -1,0 +1,17 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_formal): the depth of the actual goes through a chain of calls: outer passes its formal to inner. The error is on line 4. */
+void inner(output float w[])
+{
+    push(w, 1);
+}
+void outer(output float v[])
+{
+    inner(v);
+}
+surface varying_formal()
+{
+    float a[];
+    if (u > 0.5)
+        outer(a);
+    Ci = 0;
+    Oi = 1;
+}

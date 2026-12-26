@@ -1,0 +1,39 @@
+/* Spec 044, Phase 9: `push` appends and `pop` gives the last element and shortens the array (compiled with -std=rsl2, .rslo only).
+ *   mode 0  push 1, 2, 3; p1 = pop = 3; push 7; p2 = pop = 7; p3 = pop = 2
+ *           Ci = (p1 / 4, p2 / 8, p3 / 4) = (0.75, 0.875, 0.5)
+ *   mode 1  a color array: push (1, 0, 0) and (0, 0.5, 0.25); pop gives the second and c[0] is the first
+ *           Ci = pop(c) + c[0] = (1, 0.5, 0.25)
+ *   mode 2  a varying element: push 1 and w, w = 4 where u > 0.5 and 2 elsewhere; p = pop = w, a[0] = 1, the length is 1
+ *           Ci = (p / 8, a[0] / 2, arraylength(a) / 4) = (0.25, 0.5, 0.25) for u <= 0.5 and (0.5, 0.5, 0.25) for u > 0.5 (the pixel x = 8 is a blend)
+ */
+surface array_push_pop(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        float a[];
+        push(a, 1);
+        push(a, 2);
+        push(a, 3);
+        float p1 = pop(a);
+        push(a, 7);
+        float p2 = pop(a);
+        float p3 = pop(a);
+        result = color(p1 / 4, p2 / 8, p3 / 4);
+    }
+    else if (mode == 1) {
+        color c[];
+        push(c, color(1, 0, 0));
+        push(c, color(0, 0.5, 0.25));
+        result = pop(c) + c[0];
+    }
+    else {
+        float a[];
+        float w = (u > 0.5) ? 4 : 2;
+        push(a, 1);
+        push(a, w);
+        float p = pop(a);
+        result = color(p / 8, a[0] / 2, arraylength(a) / 4);
+    }
+    Ci = result;
+    Oi = 1;
+}

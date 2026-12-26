@@ -1791,6 +1791,11 @@ void CScriptContext::writeCode(FILE *out) {
             if (cVariable->type & SLC_NONE)
                 continue;
 
+            // Spec 044 (Phase 9): a resizable array is a header slot; the line has the element's container and type and no length
+            const bool resizableVariable = cVariable->resizable && (cVariable->type & SLC_ARRAY);
+            if (resizableVariable)
+                fprintf(out, "resizable ");
+
             // Write the container class
             if (cVariable->type & SLC_UNIFORM) {
                 fprintf(out, "uniform\t");
@@ -1812,7 +1817,10 @@ void CScriptContext::writeCode(FILE *out) {
 
             fprintf(out, "%s", cVariable->cName);
 
-            if (cVariable->type & SLC_ARRAY) {
+            if (resizableVariable) {
+                fprintf(out, "\n");
+            }
+            else if (cVariable->type & SLC_ARRAY) {
                 fprintf(out, "[%d]\n", cVariable->numItems);
             }
             else

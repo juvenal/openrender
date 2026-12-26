@@ -19,10 +19,13 @@
 #include "arrayOps.h"
 #include "activeContext.h"
 
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 
 #include "common/diagnostics.h"
+#include "common/memory.h"
+#include "common/rslArrayLimits.h"
 #include "shader.h"
 #include "shading.h"
 
@@ -211,6 +214,394 @@ namespace libshader {
             const float outer = floorf(*STEP(i, iStep, p)); // the outer index is rounded down like every array index (a fractional element index selects element floor(i))
             const int k = selectElement(*STEP(j, jStep, p), inner);
             *STEP(dst, dstStep, p) = (k < 0 || !(outer >= 0.0f)) ? -1.0f : outer * (float)inner + (float)k;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // The resizable array (see arrayOps.h)
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    namespace {
+
+        bool anyActive(int n, const int *tags) {
+            for (int i = 0; i < n; ++i)
+                if (ACTIVE(tags, i))
+                    return true;
+            return false;
+        }
+
+        // The state's shader name for a report, and whether this is the first report of `kind` for its description
+        bool firstReport(const CShadingState *state, unsigned kind, const char *&name) {
+            const CShaderInstance *running = state != nullptr ? state->currentShaderInstance : nullptr;
+            const CShader *description = running != nullptr ? running->shaderDescription() : nullptr;
+            name = running != nullptr ? const_cast<CShaderInstance *>(running)->getName() : "?";
+            return description == nullptr || description->firstArrayError(kind);
+        }
+
+        void reportPop(const CShadingState *state) {
+            const char *name;
+            if (firstReport(state, CShader::ARRAY_ERROR_POP, name))
+                warning(CODE_RANGE, "%s: pop of an empty array\n", name);
+        }
+
+        void reportBadLength(const CShadingState *state, float length) {
+            const char *name;
+            if (firstReport(state, CShader::ARRAY_ERROR_LENGTH, name))
+                warning(CODE_RANGE, "%s: array length %g is not valid\n", name, (double)length);
+        }
+
+        void reportLimit(const CShadingState *state, double length) {
+            const char *name;
+            if (firstReport(state, CShader::ARRAY_ERROR_LIMIT, name))
+                warning(CODE_RANGE, "%s: array length %.0f is over the limit of %d\n", name, length, kMaxResizableLength);
+        }
+
+        void reportCopy(const CShadingState *state, int from, int to) {
+            const char *name;
+            if (firstReport(state, CShader::ARRAY_ERROR_COPY, name))
+                warning(CODE_RANGE, "%s: cannot copy an array of length %d to one of length %d\n", name, from, to);
+        }
+
+        // The most one growth may take from the thread memory (ralloc() takes an int)
+        constexpr size_t kMaxBlockBytes = (size_t)1 << 30;
+
+        inline int itemsOf(const SArrayHeader &h) {
+            return h.items > 0 ? h.items : 1;
+        }
+
+        // The lane a point reads and writes: the point itself in a varying array, lane 0 in a uniform one
+        inline int laneOf(const SArrayHeader &h, int p) {
+            return (h.lanes > 1 && p < h.lanes) ? p : 0;
+        }
+
+        inline float *itemAddress(const SArrayHeader &h, int comps, int element, int item, int lane) {
+            return (float *)h.data + (((size_t)element * itemsOf(h) + item) * (size_t)(h.lanes > 0 ? h.lanes : 1) + lane) * comps;
+        }
+
+        // Elements [from, to) read 0 (or "") at every lane
+        void clearElements(const SArrayHeader &h, int from, int to, int comps, bool strings) {
+            if (h.data == nullptr || to <= from)
+                return;
+            const size_t floatsPerElement = (size_t)itemsOf(h) * (size_t)(h.lanes > 0 ? h.lanes : 1) * comps;
+            float *start = (float *)h.data + (size_t)from * floatsPerElement;
+            const size_t count = (size_t)(to - from) * floatsPerElement;
+            if (!strings) {
+                memset(start, 0, count * sizeof(float));
+                return;
+            }
+            char **pointers = (char **)start;
+            for (size_t k = 0; k < count / kStringComps; ++k)
+                pointers[k] = kEmptyString;
+        }
+
+        // Makes room for `needed` elements (never above the limit: the caller has checked). A growth that crosses `allocated` takes a new block from the thread
+        // memory, copies the used part and leaves the rest 0; the old block stays until the execution's bracket closes. `exact` takes the capacity as asked
+        // (reserve); otherwise it is min(limit, max(needed, 2 * capacity, 8)). This is the one place a block is taken.
+        bool ensureCapacity(SArrayHeader &h, int needed, bool exact, int comps, const SArrayEnv &env) {
+            if (needed <= h.capacity)
+                return true;
+            int capacity = needed;
+            if (!exact) {
+                capacity = std::max(std::max(needed, 2 * h.capacity), kMinResizableCapacity);
+                capacity = std::min(capacity, kMaxResizableLength);
+            }
+            if (h.items <= 0)
+                h.items = 1;
+            if (h.lanes <= 0)
+                h.lanes = env.lanes > 0 ? env.lanes : 1;
+            if (capacity > h.allocated) {
+                const size_t floatsPerElement = (size_t)h.items * (size_t)h.lanes * comps;
+                const size_t bytes = (size_t)capacity * floatsPerElement * sizeof(float);
+                if (bytes > kMaxBlockBytes) {
+                    // a block ralloc() cannot take: the same answer as a length over the limit
+                    reportLimit(env.state, (double)needed);
+                    return false;
+                }
+                void *block = ralloc((int)bytes, env.memory);
+                const size_t used = (size_t)h.length * floatsPerElement * sizeof(float);
+                SArrayHeader fresh = h;
+                fresh.data = block;
+                clearElements(fresh, 0, capacity, comps, env.strings);
+                if (h.data != nullptr && used > 0)
+                    memcpy(block, h.data, used);
+                h.data = block;
+                h.allocated = capacity;
+            }
+            h.capacity = capacity;
+            return true;
+        }
+
+        // A length given to resize or reserve: false (and reported) when it is not valid, or above the limit
+        bool checkLength(float length, const CShadingState *state, int &value) {
+            if (!(length >= 0.0f)) {
+                reportBadLength(state, length);
+                return false;
+            }
+            const double rounded = floor((double)length);
+            if (rounded > (double)kMaxResizableLength) {
+                reportLimit(state, rounded);
+                return false;
+            }
+            value = (int)rounded;
+            return true;
+        }
+
+        // `length` elements, the new ones 0 at every lane; false (the array unchanged) when the block cannot be had
+        bool setLength(SArrayHeader &h, int length, int comps, const SArrayEnv &env) {
+            if (length == 0) {
+                h.length = 0;
+                h.capacity = 0;
+                return true;
+            }
+            if (length > h.length) {
+                if (!ensureCapacity(h, length, false, comps, env))
+                    return false;
+                clearElements(h, h.length, length, comps, env.strings);
+            }
+            h.length = length;
+            return true;
+        }
+
+        inline void copyItem(float *to, const float *from, int comps) {
+            for (int c = 0; c < comps; ++c)
+                to[c] = from[c];
+        }
+
+        inline void clearItem(float *to, int comps, bool strings) {
+            if (strings) {
+                *(char **)to = kEmptyString;
+                return;
+            }
+            for (int c = 0; c < comps; ++c)
+                to[c] = 0.0f;
+        }
+
+        // The address of item `item` of element `i` of one side of a comparison, at point p
+        struct SSide {
+                const SArrayHeader *header = nullptr; // a header, or
+                const float *fixed = nullptr;         // a fixed array, `step` floats per point
+                int step = 0;
+                int length = 0;
+        };
+
+        inline const float *sideItem(const SSide &s, int comps, int element, int item, int p) {
+            if (s.header != nullptr)
+                return itemAddress(*s.header, comps, element, item, laneOf(*s.header, p));
+            return s.fixed + (size_t)p * s.step + (size_t)element * comps;
+        }
+
+    } // namespace
+
+    void arrayReset(SArrayHeader &h, int items, int n, const int *tags) {
+        if (!anyActive(n, tags))
+            return;
+        if (h.data != nullptr && h.items != items) {
+            // the shape of the element changed: the block does not fit
+            h.data = nullptr;
+            h.allocated = 0;
+            h.lanes = 0;
+        }
+        h.length = 0;
+        h.capacity = 0;
+        h.items = items;
+    }
+
+    void arrayQuery(float *dst, int dstStep, const SArrayHeader &h, bool capacity, int n, const int *tags) {
+        const float value = (float)(capacity ? h.capacity : h.length);
+        for (int p = 0; p < n; ++p)
+            if (ACTIVE(tags, p))
+                *STEP(dst, dstStep, p) = value;
+    }
+
+    void arrayResize(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags))
+            return;
+        int value = 0;
+        if (!checkLength(length, env.state, value))
+            return;
+        (void)setLength(h, value, comps, env);
+    }
+
+    void arrayReserve(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags))
+            return;
+        int value = 0;
+        if (!checkLength(length, env.state, value))
+            return;
+        if (value == 0) {
+            if (h.length == 0)
+                h.capacity = 0; // an empty array is reclaimed: its block serves the next growth
+            return;
+        }
+        if (value > h.capacity)
+            (void)ensureCapacity(h, value, true, comps, env);
+    }
+
+    void arrayPush(SArrayHeader &h, const float *src, int srcStep, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags))
+            return;
+        if (h.length >= kMaxResizableLength) {
+            reportLimit(env.state, (double)h.length + 1.0);
+            return;
+        }
+        if (!ensureCapacity(h, h.length + 1, false, comps, env))
+            return;
+        clearElements(h, h.length, h.length + 1, comps, env.strings);
+        const int items = itemsOf(h);
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            const float *from = STEP(src, srcStep, p);
+            const int lane = laneOf(h, p);
+            for (int k = 0; k < items; ++k)
+                copyItem(itemAddress(h, comps, h.length, k, lane), from + k * comps, comps);
+        }
+        h.length++;
+    }
+
+    void arrayPop(float *dst, int dstStep, SArrayHeader &h, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags))
+            return;
+        if (h.length == 0) {
+            reportPop(env.state);
+            for (int p = 0; p < n; ++p)
+                if (ACTIVE(tags, p))
+                    clearItem(STEP(dst, dstStep, p), comps, env.strings);
+            return;
+        }
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            copyItem(STEP(dst, dstStep, p), itemAddress(h, comps, h.length - 1, 0, laneOf(h, p)), comps);
+        }
+        h.length--;
+    }
+
+    void arrayLoad(float *dst, int dstStep, const SArrayHeader &h, const float *idx, int idxStep, int comps, bool strings, int n, const int *tags, const CShadingState *state) {
+        bool reported = false;
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            float *res = STEP(dst, dstStep, p);
+            const float index = *STEP(idx, idxStep, p);
+            const int k = selectElement(index, h.length);
+            if (k < 0) {
+                clearItem(res, comps, strings);
+                if (!reported) {
+                    reportArrayIndexError(state, index, h.length);
+                    reported = true;
+                }
+            }
+            else {
+                copyItem(res, itemAddress(h, comps, k, 0, laneOf(h, p)), comps);
+            }
+        }
+    }
+
+    void arrayStore(SArrayHeader &h, const float *idx, int idxStep, const float *src, int srcStep, int comps, int n, const int *tags, const CShadingState *state) {
+        bool reported = false;
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            const float index = *STEP(idx, idxStep, p);
+            const int k = selectElement(index, h.length);
+            if (k < 0) {
+                if (!reported) {
+                    reportArrayIndexError(state, index, h.length);
+                    reported = true;
+                }
+            }
+            else {
+                copyItem(itemAddress(h, comps, k, 0, laneOf(h, p)), STEP(src, srcStep, p), comps);
+            }
+        }
+    }
+
+    void arrayAssign(SArrayHeader &dst, const SArrayHeader &src, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags) || &dst == &src)
+            return;
+        const int length = src.length;
+        const int items = itemsOf(dst);
+        if (!setLength(dst, length, comps, env))
+            return;
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            for (int i = 0; i < length; ++i)
+                for (int k = 0; k < items; ++k)
+                    copyItem(itemAddress(dst, comps, i, k, laneOf(dst, p)), itemAddress(src, comps, i, k, laneOf(src, p)), comps);
+        }
+    }
+
+    void arrayFill(SArrayHeader &dst, const float *src, int srcStep, int length, int comps, int n, const int *tags, const SArrayEnv &env) {
+        if (!anyActive(n, tags))
+            return;
+        if (!setLength(dst, length, comps, env))
+            return;
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            const float *from = STEP(src, srcStep, p);
+            for (int i = 0; i < length; ++i)
+                copyItem(itemAddress(dst, comps, i, 0, laneOf(dst, p)), from + (size_t)i * comps, comps);
+        }
+    }
+
+    void arrayDrain(float *dst, int dstStep, int length, const SArrayHeader &src, int comps, int n, const int *tags, const CShadingState *state) {
+        if (!anyActive(n, tags))
+            return;
+        if (src.length != length) {
+            reportCopy(state, src.length, length);
+            return;
+        }
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            float *to = STEP(dst, dstStep, p);
+            for (int i = 0; i < length; ++i)
+                copyItem(to + (size_t)i * comps, itemAddress(src, comps, i, 0, laneOf(src, p)), comps);
+        }
+    }
+
+    void arrayRCompare(float *dst, int dstStep, const void *a, int aStep, int aLength, const void *b, int bStep, int bLength, int comps, bool strings, int n, const int *tags) {
+        SSide left, right;
+        if (aLength < 0) {
+            left.header = (const SArrayHeader *)a;
+            left.length = left.header->length;
+        }
+        else {
+            left.fixed = (const float *)a;
+            left.step = aStep;
+            left.length = aLength;
+        }
+        if (bLength < 0) {
+            right.header = (const SArrayHeader *)b;
+            right.length = right.header->length;
+        }
+        else {
+            right.fixed = (const float *)b;
+            right.step = bStep;
+            right.length = bLength;
+        }
+        const int items = left.header != nullptr ? itemsOf(*left.header) : (right.header != nullptr ? itemsOf(*right.header) : 1);
+        for (int p = 0; p < n; ++p) {
+            if (!ACTIVE(tags, p))
+                continue;
+            int equal = left.length == right.length;
+            for (int i = 0; equal && i < left.length; ++i) {
+                for (int k = 0; equal && k < items; ++k) {
+                    const float *x = sideItem(left, comps, i, k, p);
+                    const float *y = sideItem(right, comps, i, k, p);
+                    if (strings)
+                        equal = stringsEqual(*(char *const *)x, *(char *const *)y);
+                    else
+                        for (int c = 0; c < comps; ++c)
+                            if (!(x[c] == y[c])) {
+                                equal = 0;
+                                break;
+                            }
+                }
+            }
+            *STEP(dst, dstStep, p) = equal ? 1.0f : 0.0f;
         }
     }
 

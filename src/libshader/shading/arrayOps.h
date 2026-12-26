@@ -28,6 +28,7 @@
 #define ARRAYOPS_H
 
 class CShadingState;
+class CMemPage;
 
 namespace libshader {
 
@@ -52,6 +53,72 @@ namespace libshader {
 
     // The first report of an out-of-range index of the shader running in `state` (once per shader description)
     void reportArrayIndexError(const CShadingState *state, float index, int length);
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // The resizable array (spec 044, Phase 9; contracts/runtime-ops.md section 1, data-model.md "Array header")
+    //
+    // A resizable array is a header in a local slot (zeroed by prepare()) and a block of the thread memory. Item k of element i at lane p
+    // (a point of a varying array; lane 0 of a uniform one, whose `lanes` is 1) is at
+    //     data + ((i * items + k) * lanes + p) * comps          (comps floats per item: 1 float, 3 triple, 16 matrix; 2 for a string pointer)
+    // so each element is a plane per item and a plane per lane, and the first `length` elements are one run of the block.
+    // A point whose tag is not 0 is not active; `tags` may be null (every point active); a call with no active point changes nothing.
+    // None of these functions draws a random number, takes a lock or touches the global arena: a growth takes its block from env.memory,
+    // which the context brackets around a shader execution (nothing is kept between executions).
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    // 32 bytes at most: it lives in a local slot of kResizableSlotFloats (8) floats
+    struct SArrayHeader {
+            void *data;    // the block, null until the first growth
+            int length;    // elements in use
+            int capacity;  // elements the array may take before the next growth (capacity <= allocated)
+            int allocated; // elements the block holds
+            int items;     // items per element: 1, or the member's own count for a leaf of a resizable array of structs
+            int lanes;     // points per plane: the state's numVertices at the first growth (1 for a uniform array), never numRealVertices
+    };
+
+    struct SArrayEnv {
+            CMemPage *&memory;          // the thread memory a growth takes its block from (the one place the allocation is taken: spec 045 gives a class member another)
+            int lanes;                  // what the first growth makes of `lanes`: numVertices, or 1 for a uniform array
+            const CShadingState *state; // the shader's state, for the once-per-shader reports (null: every call reports)
+            bool strings = false;       // the elements are string pointers: a new element holds "", not a null pointer
+    };
+
+    // Declaration point: length 0, capacity 0 and `items` items per element; the block is kept
+    void arrayReset(SArrayHeader &h, int items, int n, const int *tags);
+
+    // dst = the length (or the capacity) in elements
+    void arrayQuery(float *dst, int dstStep, const SArrayHeader &h, bool capacity, int n, const int *tags);
+
+    // Length becomes floor(length); new elements are 0 at every lane; 0 also sets the capacity to 0 and keeps the block
+    void arrayResize(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env);
+
+    // Capacity of at least floor(length) (exactly that when it grows); reserve(a, 0) of an empty array sets the capacity to 0
+    void arrayReserve(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env);
+
+    // Appends one element, `items` items taken from src (`srcStep` floats per point, 0 for a uniform operand)
+    void arrayPush(SArrayHeader &h, const float *src, int srcStep, int comps, int n, const int *tags, const SArrayEnv &env);
+
+    // dst = the last element, the length minus one; an empty array reports and gives 0 (or "")
+    void arrayPop(float *dst, int dstStep, SArrayHeader &h, int comps, int n, const int *tags, const SArrayEnv &env);
+
+    // dst[point] = element floor(idx[point]); an index outside [0, length) reads 0 (or "") and reports
+    void arrayLoad(float *dst, int dstStep, const SArrayHeader &h, const float *idx, int idxStep, int comps, bool strings, int n, const int *tags, const CShadingState *state);
+    // array[floor(idx[point])] = src[point]; an index outside [0, length) writes nothing and reports
+    void arrayStore(SArrayHeader &h, const float *idx, int idxStep, const float *src, int srcStep, int comps, int n, const int *tags, const CShadingState *state);
+
+    // dst = src: the destination takes the source's length, the active points their values
+    void arrayAssign(SArrayHeader &dst, const SArrayHeader &src, int comps, int n, const int *tags, const SArrayEnv &env);
+    // dst = a fixed array of `length` elements (`srcStep` floats per point; the source array's elements are `comps` items)
+    void arrayFill(SArrayHeader &dst, const float *src, int srcStep, int length, int comps, int n, const int *tags, const SArrayEnv &env);
+    // a fixed array of `length` elements = src when the lengths are equal; otherwise the destination is left alone and the copy error is reported
+    void arrayDrain(float *dst, int dstStep, int length, const SArrayHeader &src, int comps, int n, const int *tags, const CShadingState *state);
+
+    // dst[point] = 1 when the two arrays have the same length and every element is equal, else 0. A side whose `*Length` is below 0 is a header; any other
+    // is a fixed array of that many elements (`*Step` floats per point). Different lengths give 0 without reading an element.
+    void arrayRCompare(float *dst, int dstStep, const void *a, int aStep, int aLength, const void *b, int bStep, int bLength, int comps, bool strings, int n, const int *tags);
+
+    // The strings' flavour of the above: the element is a pointer (comps = sizeof(char *) / sizeof(float)); `step`s are in floats like the others
+    inline constexpr int kStringComps = (int)(sizeof(char *) / sizeof(float));
 
 } // namespace libshader
 

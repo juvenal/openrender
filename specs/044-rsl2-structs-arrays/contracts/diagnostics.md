@@ -64,6 +64,7 @@ The rows have the category of the same error on a basic type, where there is one
 | An array of structs assigned to a struct | `cannot assign an array of struct "<S>" to "<s>" of type struct "<S>"` (the assignment row above; added in Phase 8, maintainer 2026-12-26) |
 | An array of structs of length below 1 (`S d[0]`) | `Array size for "<d>" is invalid (0)` (the existing text of every array; added in Phase 8, maintainer 2026-12-26) |
 | Length change in a varying region, on an array declared outside it | `"<push>" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` |
+| A whole-array assignment to a resizable array in a varying region, on an array declared outside it | `"=" on "<a>" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")` (the row above, `<push>` being `=`: a whole-array assignment changes the length; added in Phase 9, maintainer 2026-12-26) |
 | Constant length that rounds below 0 in `resize` (`resize(a, -1)`) | `the length <n> given to "<resize>" is below 0` (a computed length is the run-time "Bad length", section 3) |
 | Length change of a fixed array | `"<resize>" needs a resizable array; "<a>" has the fixed length <n>` (with the call's line when it comes through a formal) |
 | Varying length | `the length of "<a>" must be uniform` |
@@ -105,6 +106,8 @@ the file and line:
 | Construct | Message |
 |---|---|
 | any unbuilt layer-1 construct | `not supported by this library version yet: <construct> (planned for spec 044)` |
+| a resizable array of structs (`S a[];`) | `not supported by this library version yet: a resizable array of structs (planned for spec 044)` (added in Phase 9, maintainer 2026-12-26; goes away in Phase 11) |
+| an array of structs with a computed length (`S a[n];`) | `not supported by this library version yet: an array of structs with a computed length (planned for spec 044)` (added in Phase 9, maintainer 2026-12-26; goes away in Phase 11) |
 
 This wording is **interim**: it exists only between the phase that adds detection (3) and the phase that builds the construct (a resizable array
 of structs and `S a[n]` with a computed `n` are the last, phase 11). The final tree has no such refusal, and a test (`Rsl2_NoInterimRefusals`,

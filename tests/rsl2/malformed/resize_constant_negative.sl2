@@ -1,0 +1,8 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_resize_constant_negative): a constant length that rounds below 0. The error is on line 5. */
+surface resize_constant_negative()
+{
+    float a[];
+    resize(a, -1);
+    Ci = 0;
+    Oi = 1;
+}

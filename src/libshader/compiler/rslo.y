@@ -220,6 +220,7 @@
 %type<code>			rsloStructCall
 %type<string>		rsloStructCallHeader
 %type<code>			rsloVariableIdentifierList
+%type<code>			rsloArrayLength
 %type<code>			rsloVariableIdentifierTail
 %type<code>			rsloStatement
 %type<code>			rsloStatements
@@ -743,7 +744,7 @@ rsloFunctionParameterIdentifierList:
 		SL_OPEN_SQR_PARANTHESIS
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1);	// An unspecified length is 1, as in the last formal of a list (GitHub #421)
+			rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1)->unsized	=	TRUE;	// An unspecified length is 1, as in the last formal of a list (GitHub #421); the actual decides (spec 044)
 		}
 		SL_COMMA
 		rsloFunctionParameterIdentifierList
@@ -768,7 +769,7 @@ rsloFunctionParameterIdentifierList:
 		SL_OPEN_SQR_PARANTHESIS
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1);
+			rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1)->unsized	=	TRUE;
 			
 			$$	=	new CNullExpression;
 		}
@@ -1193,33 +1194,46 @@ rsloVariableIdentifierList:
 		
 		SL_IDENTIFIER_VALUE
 		SL_OPEN_SQR_PARANTHESIS
-		rsloFloatValue
+		rsloArrayLength
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			CVariable	*cVar	=	rslo->newVariable($1,rslo->desired() | SLC_ARRAY,(int) $3);
-
-			rslo->variableList->push(cVar);
+			// Spec 044: `[]` and a computed length make a resizable array (RSL 2.0); a constant length is the fixed array it always was. The expression is
+			// what the declaration executes (nothing for a fixed array)
+			$<code>$	=	declareLocalArray($1,$3);
 		}
 		rsloVariableIdentifierTail
 		{
 			// spec 044: a marker that emits nothing; the front-end observer sees the declaration through it
-			$$	=	new CDeclarationMarker($1,$6);
+			$$	=	new CDeclarationMarker($1,$<code>5 != nullptr ? new CTwoExpressions($<code>5,$6) : $6);
 		}
 	|
 		SL_IDENTIFIER_VALUE
 		SL_OPEN_SQR_PARANTHESIS
-		rsloFloatValue
+		rsloArrayLength
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			CVariable	*cVar	=	rslo->newVariable($1,rslo->desired() | SLC_ARRAY,(int) $3);
-
-			rslo->variableList->push(cVar);
+			$<code>$	=	declareLocalArray($1,$3);
 		}
 
 		rsloVariableInitializer
 		rsloVariableIdentifierTail
 		{
 			$$	=	new CTwoExpressions($6,$7);
+			if ($<code>5 != nullptr)	$$	=	new CTwoExpressions($<code>5,$$);
+		}
+		;
+
+rsloArrayLength:
+		{
+			// `[]` is a resizable array: RSL 2.0 only (at the RSL 1 level it is the syntax error it always was)
+			if (rslo->languageLevel != SLC_LEVEL_RSL2)
+				rslcerror("");
+			$$	=	nullptr;
+		}
+	|
+		rsloAritmeticExpression
+		{
+			$$	=	$1;
 		}
 		;
 

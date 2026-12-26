@@ -1,0 +1,11 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_fixed_formal_resizable): a formal of fixed length given a resizable array. The error is on line 8. */
+void f(float v[3])
+{
+}
+surface fixed_formal_resizable()
+{
+    float a[];
+    f(a);
+    Ci = 0;
+    Oi = 1;
+}

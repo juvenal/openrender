@@ -30,6 +30,17 @@ bool isWholeArray(CExpression *e);
 // formal's own length is the placeholder 1); any other variable is itself. A null variable has length 0 (it is never one: the callers hold arrays)
 int resolvedArrayLength(const CVariable *v);
 
+// The variable an array name stands for when its code is generated: through a formal's mapping to its actual (any chain of calls) and through an `extern` to the
+// variable it names. Any other variable is itself. Spec 044 (Phase 9): what decides whether an array is resizable, and the depth of the varying regions it
+// was declared at
+CVariable *arrayRoot(CVariable *v);
+bool isResizableArray(CVariable *v);
+
+// A local array declaration `T name[length]` or `T name[]` (rsloVariableIdentifierList). `length` is the expression between the brackets, null for `[]`; it is
+// consumed. Makes the variable and puts it in the declaration list. A constant length is the fixed array it always was (null: nothing to execute); `[]` and a uniform
+// computed length at the RSL 2.0 level are a resizable array, and the expression returned is what the declaration executes each time it is reached
+CExpression *declareLocalArray(const char *name, CExpression *length);
+
 // The name a diagnostic gives the element type of an array of that type: float, color, point, vector, normal, matrix, string
 const char *arrayElementTypeName(int type);
 
@@ -52,6 +63,11 @@ const char *operatorSpelling(const char *opcodeFloat);
 // At the RSL 2.0 level, a whole array among the arguments of a builtin that takes none in that place is an error naming the builtin.
 // `prototype` is the builtin's (uppercase letters are output variables or arrays and take one).
 void checkBuiltinArrayArguments(const char *name, const char *prototype, CList<CExpression *> *arguments);
+
+// A resizable array given to a builtin or a DSO operand: they take no resizable array, at the RSL 2.0 level the error `"<name>" does not take a resizable array: "<a>"`.
+// The first form reads the arrays that are resizable as declared (the parse), the second those a formal or an extern turned out to be (the call being generated);
+// true when it reported
+bool refuseResizableArguments(const char *name, CList<CExpression *> *arguments, const CSourceLocation &where);
 
 // The six names of layer 1 (arraylength, capacity, resize, reserve, push, pop)
 bool isArrayBuiltinName(const char *name);

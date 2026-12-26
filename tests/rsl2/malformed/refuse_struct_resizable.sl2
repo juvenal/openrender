@@ -1,0 +1,9 @@
+/* Spec 044, Phase 9 (refuse_struct_resizable): a resizable array of structs is refused by name until Phase 11. The refusal is on line 6. */
+struct S { float x = 1; };
+surface refuse_struct_resizable()
+{
+    float r = 0;
+    S a[];
+    Ci = r;
+    Oi = 1;
+}

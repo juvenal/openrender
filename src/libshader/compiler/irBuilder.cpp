@@ -206,6 +206,7 @@ static void addVar(IRModule &mod, CVariable *cvar) {
     v.cName = cvar->cName ? cvar->cName : v.symbolName;
     v.slcType = cvar->type;
     v.numItems = cvar->numItems;
+    v.resizable = cvar->resizable && (cvar->type & SLC_ARRAY) != 0;
     v.defaultValue = "";
     if (cvar->type & SLC_PARAMETER) {
         CParameter *cp = static_cast<CParameter *>(cvar);

@@ -191,6 +191,45 @@ const char *opcodeACmpM = "\tacmpm             ";
 const char *opcodeACmpS = "\tacmps             ";
 const char *opcodeChkIndex = "\tchkindex          ";
 
+// The resizable array (spec 044, Phase 9)
+const char *opcodeRAReset = "\trareset           ";
+const char *opcodeRAResize = "\traresize          ";
+const char *opcodeRAReserve = "\trareserve         ";
+const char *opcodeRALength = "\tralength          ";
+const char *opcodeRACapacity = "\tracapacity        ";
+const char *opcodeRAPushF = "\trapushf           ";
+const char *opcodeRAPushV = "\trapushv           ";
+const char *opcodeRAPushM = "\trapushm           ";
+const char *opcodeRAPushS = "\trapushs           ";
+const char *opcodeRAPopF = "\trapopf            ";
+const char *opcodeRAPopV = "\trapopv            ";
+const char *opcodeRAPopM = "\trapopm            ";
+const char *opcodeRAPopS = "\trapops            ";
+const char *opcodeRALoadF = "\traloadf           ";
+const char *opcodeRALoadV = "\traloadv           ";
+const char *opcodeRALoadM = "\traloadm           ";
+const char *opcodeRALoadS = "\traloads           ";
+const char *opcodeRAStoreF = "\trastoref          ";
+const char *opcodeRAStoreV = "\trastorev          ";
+const char *opcodeRAStoreM = "\trastorem          ";
+const char *opcodeRAStoreS = "\trastores          ";
+const char *opcodeRACopyF = "\tracopyf           ";
+const char *opcodeRACopyV = "\tracopyv           ";
+const char *opcodeRACopyM = "\tracopym           ";
+const char *opcodeRACopyS = "\tracopys           ";
+const char *opcodeRAFillF = "\trafillf           ";
+const char *opcodeRAFillV = "\trafillv           ";
+const char *opcodeRAFillM = "\trafillm           ";
+const char *opcodeRAFillS = "\trafills           ";
+const char *opcodeRADrainF = "\tradrainf          ";
+const char *opcodeRADrainV = "\tradrainv          ";
+const char *opcodeRADrainM = "\tradrainm          ";
+const char *opcodeRADrainS = "\tradrains          ";
+const char *opcodeRACmpF = "\tracmpf            ";
+const char *opcodeRACmpV = "\tracmpv            ";
+const char *opcodeRACmpM = "\tracmpm            ";
+const char *opcodeRACmpS = "\tracmps            ";
+
 ////////////////////////////////////////////////////////////////////////
 //	Constants
 
@@ -241,6 +280,16 @@ const char *const kAllOpcodeMnemonics[] = {
     opcodeACopyF, opcodeACopyV, opcodeACopyM, opcodeACopyS,
     opcodeACmpF, opcodeACmpV, opcodeACmpM, opcodeACmpS,
     opcodeChkIndex,
+    opcodeRAReset, opcodeRAResize, opcodeRAReserve, opcodeRALength,
+    opcodeRACapacity, opcodeRAPushF, opcodeRAPushV, opcodeRAPushM,
+    opcodeRAPushS, opcodeRAPopF, opcodeRAPopV, opcodeRAPopM,
+    opcodeRAPopS, opcodeRALoadF, opcodeRALoadV, opcodeRALoadM,
+    opcodeRALoadS, opcodeRAStoreF, opcodeRAStoreV, opcodeRAStoreM,
+    opcodeRAStoreS, opcodeRACopyF, opcodeRACopyV, opcodeRACopyM,
+    opcodeRACopyS, opcodeRAFillF, opcodeRAFillV, opcodeRAFillM,
+    opcodeRAFillS, opcodeRADrainF, opcodeRADrainV, opcodeRADrainM,
+    opcodeRADrainS, opcodeRACmpF, opcodeRACmpV, opcodeRACmpM,
+    opcodeRACmpS,
     nullptr};
 
 void stripOpcodeMnemonic(const char *raw, char *out, int outSize) {

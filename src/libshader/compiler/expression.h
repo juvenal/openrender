@@ -272,6 +272,7 @@ class CFuncallExpression : public CExpression {
         CFunction *function;
         int error;
         int line; // the line of the call (spec 044: the observer's event); 0 when there was no lexer
+        CSourceLocation where; // spec 044 (Phase 9): the call's place, where a formal's mismatch with its actual is reported
 
         // Spec 044 (Phase 7). `argumentPre` is the code that makes the struct arguments that are not variables (a constructor, the value of a call) into
         // hidden variables of the caller. A function that returns a struct lands in `returnLeaves` (hidden variables of the caller), which `returnInit` gives
@@ -303,6 +304,7 @@ class CBuiltinExpression : public CExpression {
         CSourceLocation where;        // The call's position (FR-023: the shader-type mask is checked at code generation)
         bool contextReported = false; // The mask error was printed for this call already
         bool tracedReported = false;  // The traced-shadow() warning was printed for this call already (spec 060, FR-020)
+        bool resizableReported = false; // A resizable array given to a builtin that takes none was reported for this call already (spec 044, Phase 9)
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -545,6 +547,7 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
 CExpression *getConversion(int type, CExpression *first);
 CExpression *getConversion(int type, const char *system, CExpression *first);
 void getConversion(FILE *, CVariable *, CExpression *);
+CVariable *evaluateOperand(FILE *out, int type, CExpression *src);
 CExpression *getAssignment(CList<CVariable *> *, CExpression *);
 CExpression *getAssignment(CList<CVariable *> *, CList<CExpression *> *);
 
