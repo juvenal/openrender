@@ -73,7 +73,7 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                 const float z = vertices[2];
 
                 if (z < sample[0] || (z == sample[0] && tieKeyLess(RASTER_TIE_KEY(vertices), loadTieKey(sample + 4))) || (flags & RASTER_SHADE_HIDDEN)) {
-                    if (z > CRenderer::clipMin) {
+                    if (z > hiderFrameValue().clipMin) {
                         if (flags & RASTER_UNSHADED) {
                             shadeGrid(grid, FALSE);
                             rasterDrawPrimitives(grid);

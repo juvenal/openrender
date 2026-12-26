@@ -1,0 +1,22 @@
+tests/ci/nightly-only.txt (18 names), ctest -R '^(names)$' -j2, macOS, the finished tree
+
+ 1/18 Test #4081: CellShade_ReyesByteIdentical ..............................   Passed   28.23 sec
+ 2/18 Test  #178: Visual_teapot-motion-raytrace .............................   Passed   37.37 sec
+ 3/18 Test  #365: Parity_csg-sphere-cube-difference-1600-raytrace-reyes .....   Passed   17.46 sec
+ 4/18 Test  #366: Parity_csg-sphere-cube-difference-1600-raytrace-zbuffer ...   Passed   15.14 sec
+ 5/18 Test #2614: ShadingParity_JitPL_trace_samples_cone ....................   Passed   87.48 sec
+ 6/18 Test #2615: ShadingParity_JitPLEngaged_trace_samples_cone_rslo ........   Passed   41.19 sec
+ 7/18 Test #2616: ShadingParity_JitPLEngaged_trace_samples_cone_slo .........   Passed   39.09 sec
+ 8/18 Test #2817: Sloinfo_Output137 .........................................   Passed   13.42 sec
+ 9/18 Test #2896: Blobby_Tolerance ..........................................   Passed   15.32 sec
+10/18 Test #2913: ImageIO_AbsentBuild .......................................   Passed   13.91 sec
+11/18 Test #2995: Sampling_Discrepancy ......................................   Passed    2.36 sec
+12/18 Test #3007: Sampling_CameraSeedsPerFrame ..............................   Passed    0.35 sec
+13/18 Test #2118: SloGates_JitlessDisabled ..................................   Passed  227.85 sec
+14/18 Test #3112: AreaLight_ThreadIdentity ..................................   Passed   23.61 sec
+15/18 Test #3671: Compiler_PackageConsumer ..................................   Passed   20.59 sec
+16/18 Test #5002: PluginAbi_InstallLayouts ..................................   Passed   35.58 sec
+17/18 Test #5071: Convergence_occlusion-raytrace ............................   Passed   30.81 sec
+18/18 Test #5073: Convergence_glossy-mirror-raytrace ........................   Passed   20.51 sec
+100% tests passed out of 18
+Total Test time (real) = 345.83 sec

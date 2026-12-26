@@ -30,9 +30,9 @@
 #include "common/memory.h"
 #include "geometryFrame.h"
 #include "hider.h"
+#include "hiderFrameValue.h"
 #include "options.h"
 #include "points.h"
-#include "renderer.h"
 #include "shading.h"
 #include "state/frameParams.h"
 #include "common/stats.h"
@@ -67,7 +67,7 @@ void CHider::traceGroups(CRayBundle *bundle) {
         t = ray->t;
 
         // Check the ray against the clipping planes
-        for (cPlane = CRenderer::clipPlanes; cPlane != NULL; cPlane = cPlane->next) {
+        for (cPlane = hiderFrameValue().clipPlanes; cPlane != NULL; cPlane = cPlane->next) {
             tt = -(dotvv(cPlane->normal, ray->from) + cPlane->d) / dotvv(cPlane->normal, ray->dir);
 
             if ((tt > 0) && (tt < t))
@@ -192,8 +192,8 @@ void CHider::traceGroups(CRayBundle *bundle) {
                 int chunkIndex = 0; // The index of the maxGridSize chunk within this object's rays in this pass
 
                 while ((numShading = shadingGroups->numRays) > 0) {
-                    if (numShading > CRenderer::maxGridSize)
-                        numShading = CRenderer::maxGridSize;
+                    if (numShading > hiderFrameValue().maxGridSize)
+                        numShading = hiderFrameValue().maxGridSize;
 
                     // Restore the object pointers in the rays for the bundle code
                     for (i = 0; i < numShading; i++) {
@@ -268,7 +268,7 @@ void CHider::traceBundle(CShadingContext &ctx, CRayBundle *bundle) {
     (void)ctx;
 
     CShadingContext::CRayLevel saved;
-    if (context.enterRayLevel(*bundle, CRenderer::maxRayDepth, saved)) {
+    if (context.enterRayLevel(*bundle, hiderFrameValue().maxRayDepth, saved)) {
         traceGroups(bundle);
         context.leaveRayLevel(saved);
     }
@@ -307,7 +307,7 @@ bool CHider::occluded(CShadingContext &ctx, CRay *ray, const CShaderGroupRefTarg
 // Description			:	Is a single-ray probe made now past the maximum ray depth ?
 // Return Value			:	TRUE if the context is at or past Option "trace" "maxdepth"
 // Comments				:	The rule enterRayLevel() applies to a bundle (GitHub #288)
-bool CHider::probeRefused(const CShadingContext &ctx) { return ctx.rayDepth() >= CRenderer::maxRayDepth; }
+bool CHider::probeRefused(const CShadingContext &ctx) { return ctx.rayDepth() >= hiderFrameValue().maxRayDepth; }
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CHider
@@ -350,8 +350,8 @@ void CHider::traceRayImpl(CShadingContext &ctx, CRay *ray) {
     ray->invDir[2] = 1.0 / (double)ray->dir[2];
 
     // Compute the first entry in the heap
-    heap[1].tmin = nearestBox(CRenderer::root->bmin, CRenderer::root->bmax, ray->from, ray->invDir, ray->tmin, ray->t);
-    heap[1].object = CRenderer::root;
+    heap[1].tmin = nearestBox(hiderFrameValue().root->bmin, hiderFrameValue().root->bmax, ray->from, ray->invDir, ray->tmin, ray->t);
+    heap[1].object = hiderFrameValue().root;
     // A primary ray under the new samplers already carries its camera importance;
     // every other ray draws one.
     if (!ray->cameraImportance)
@@ -392,7 +392,7 @@ void CHider::traceRayImpl(CShadingContext &ctx, CRay *ray) {
 
             // Lock the thing
             // IDEA: This mutex can be per object, but it would increase the dummy object overhead
-            osLock(CRenderer::hierarchyMutex);
+            osLock(*hiderFrameValue().hierarchyMutex);
             if ((object->flags & OBJECT_HIERARCHY_READY) == 0) {
 
                 // Do the clustering
@@ -401,7 +401,7 @@ void CHider::traceRayImpl(CShadingContext &ctx, CRay *ray) {
                 // Mark the object as ready
                 object->flags |= OBJECT_HIERARCHY_READY;
             }
-            osUnlock(CRenderer::hierarchyMutex);
+            osUnlock(*hiderFrameValue().hierarchyMutex);
         }
 
         // Insert the children objects into the queue

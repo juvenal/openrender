@@ -67,7 +67,7 @@ if ((_flags & RASTER_SHADE_HIDDEN) &&
     }
 
 #ifdef STOCHASTIC_EXTRA_SAMPLES
-const int displacement = 10 + CRenderer::numExtraSamples;
+const int displacement = 10 + hiderFrameValue().numExtraSamples;
 (void)displacement; // Suppress unused variable warning
 #else
 #define displacement 10
@@ -80,7 +80,7 @@ const int displacement = 10 + CRenderer::numExtraSamples;
 // sDeltaE the steps to stratum k + 1's.
 #ifdef STOCHASTIC_MOVING
 #ifdef STOCHASTIC_EXTRA_SAMPLES
-[[maybe_unused]] const int strataSlot = 6 + CRenderer::numExtraSamples;
+[[maybe_unused]] const int strataSlot = 6 + hiderFrameValue().numExtraSamples;
 #else
 [[maybe_unused]] const int strataSlot = 6;
 #endif
@@ -142,7 +142,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s3 = v3 + 10 + sBaseE;                                                                                                                   \
         float *dest;                                                                                                                                 \
                                                                                                                                                      \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--, s0++, s1++, s2++, s3++) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--, s0++, s1++, s2++, s3++) { \
             *dest++ = ((s0[0] * (1 - jt) + s0[sDeltaE] * jt) * (1 - cu) + (s1[0] * (1 - jt) + s1[sDeltaE] * jt) * cu) * (1 - cv) +         \
                       ((s2[0] * (1 - jt) + s2[sDeltaE] * jt) * (1 - cu) + (s3[0] * (1 - jt) + s3[sDeltaE] * jt) * cu) * cv;                \
         }                                                                                                                                            \
@@ -160,7 +160,7 @@ const float importance = grid->object->attributes->lodImportance;
         const float *s3 = v3 + 10;                                                                                           \
         float *dest;                                                                                                         \
                                                                                                                              \
-        for (dest = nSample->extraSamples, currentSample = CRenderer::numExtraSamples; currentSample > 0; currentSample--) { \
+        for (dest = nSample->extraSamples, currentSample = hiderFrameValue().numExtraSamples; currentSample > 0; currentSample--) { \
             *dest++ = ((*s0++) * (1 - cu) + (*s1++) * cu) * (1 - cv) + ((*s2++) * (1 - cu) + (*s3++) * cu) * cv;             \
         }                                                                                                                    \
     }
@@ -456,7 +456,7 @@ const float importance = grid->object->attributes->lodImportance;
     if (camRotFast) {                                                                                     \
         z *= pixel->zScale;                                                                               \
     }                                                                                                     \
-    if (z < CRenderer::clipMin) {                                                                         \
+    if (z < hiderFrameValue().clipMin) {                                                                  \
         continue;                                                                                         \
     }
 
@@ -473,7 +473,7 @@ const float importance = grid->object->attributes->lodImportance;
     const float u = aleft / (aleft + aright);                                                             \
     const float v = atop / (atop + abottom);                                                              \
     const float z = rasterQuadDepth(v0[COMP_Z], v1[COMP_Z], v2[COMP_Z], v3[COMP_Z], u, v);                \
-    if (z < CRenderer::clipMin) {                                                                         \
+    if (z < hiderFrameValue().clipMin) {                                                                  \
         continue;                                                                                         \
     }
 
@@ -651,10 +651,10 @@ for (y = ymin; y <= ymax; y++) {
                         //                    0         1      2   3..5  6..8    9
                         // Rotation matrix pre-computed per-pixel as Mjt_pix above
                         // (hoisted out of the quad loop — same jt for all quads at this pixel).
-                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt_pix, tx_pix, ty_pix, tz_pix) ||
-                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt_pix, tx_pix, ty_pix, tz_pix)) {
+                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt_pix, tx_pix, ty_pix, tz_pix, fp) ||
+                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt_pix, tx_pix, ty_pix, tz_pix, fp)) {
                             // A vertex landed at/behind the eye plane at this time
                             continue;
                         }
@@ -937,10 +937,10 @@ for (j = 0; j < vdiv; j++) {
                         const float ty = jt * fp.camera.relTrans[1];
                         const float tz = jt * fp.camera.relTrans[2];
 
-                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt, tx, ty, tz) ||
-                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt, tx, ty, tz)) {
+                        if (!rasterCameraMotionTransform(v0movTmp + COMP_X, v0movTmp + COMP_Y, v0movTmp + COMP_Z, v0, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v1movTmp + COMP_X, v1movTmp + COMP_Y, v1movTmp + COMP_Z, v1, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v2movTmp + COMP_X, v2movTmp + COMP_Y, v2movTmp + COMP_Z, v2, Mjt, tx, ty, tz, fp) ||
+                            !rasterCameraMotionTransform(v3movTmp + COMP_X, v3movTmp + COMP_Y, v3movTmp + COMP_Z, v3, Mjt, tx, ty, tz, fp)) {
                             // A vertex landed at/behind the eye plane at this time
                             continue;
                         }
