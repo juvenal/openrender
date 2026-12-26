@@ -25,11 +25,10 @@ Updated 2026-12-26, master `406e954e`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#461](https://github.com/juvenal/openrender/issues/461) | JIT: a local shadowed by a same-named inner local reads the inner one's slot. | Wrong output under `.slo`; the interpreter is right. Fixed before spec 045 starts. The general fix moves shipped `.slo` bytes, so each reference waits for approval, and it edits `llvmEmitter.cpp` as spec 044's branch does: line it up with spec 044's work there before it starts. **Next.** |
-| 2 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. |
-| 3 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
-| 4 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
-| 5 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message; a server that hangs up a moment later gives the expected `Connection broken`. |
+| 1 | [#146](https://github.com/juvenal/openrender/issues/146) | `ambient()` in an imager shader segfaults: the GI builtins read a null shaded object. | A crash a scene can reach. `gather()` and `photonmap()` have the same unguarded read. **Next.** |
+| 2 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. |
+| 3 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 4 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message; a server that hangs up a moment later gives the expected `Connection broken`. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
@@ -84,3 +83,4 @@ Not yet placed; the maintainer decides where they go:
 - [#279](https://github.com/juvenal/openrender/issues/279), merged as `97e633a8` (PR #457).
 - [#107](https://github.com/juvenal/openrender/issues/107), merged as `5c30db09` (PR #467).
 - [#367](https://github.com/juvenal/openrender/issues/367), fixed by the change that removes it from this queue.
+- [#461](https://github.com/juvenal/openrender/issues/461), fixed by the change that removes it from this queue.
