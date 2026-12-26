@@ -108,6 +108,7 @@ for (j = 0; j < vdiv; j++) {
                 deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), \
                                                                                          constantShading ? 0.0f : u, constantShading ? 0.0f : v, 0.0f) \
                                                                         : nullptr;                                                                \
+            sample[7] = (flags & RASTER_MATTE) ? 1.0f : 0.0f; /* matte flag: rasterEnd writes alpha 0 (GitHub #367) */                       \
             if (flags & RASTER_MATTE) {                                                                                                       \
                 /* Matte: colour 0, keep the depth just written (GitHub #364) */                                                             \
                 initv(sample + 1, 0);                                                                                                         \

@@ -22,7 +22,7 @@
  *   EmissiveRadiance      Bxdf "emissive" "color emittance" [0.2 0.4 0.6] with Os 0.5 renders 0.5 e, opacity 0.5; with no parameter the default emittance 1 renders 0.5 (FR-052)
  *   EmissiveIgnoresLights the same emissive plane under a much brighter light and a second one: the same image bit for bit
  *
- * zbuffer notes: its coverage is the alpha it writes (1 for a covered pixel, GitHub #367), so the holdout comparison on zbuffer asserts no alpha; its matte branch keeps the
+ * zbuffer notes: its coverage is the alpha it writes (1 for a covered pixel, 0 for a matte one since GitHub #367), so the holdout comparison on zbuffer asserts no alpha; its matte branch keeps the
  * sample's depth and writes colour (0, 0, 0) since GitHub #364 (`initv(sample + 1, 0)`), so the red, green and blue of the covered region are asserted on every hider.
  *
  * Usage: test_emission_presence_holdout <Section> <reyes|zbuffer|raytrace>.
@@ -150,7 +150,7 @@ namespace {
         const double tol = kRelTolerance * pointPlane(0, 0, kKd, kI, 3.0);
         for (int ch = 0; ch < 3; ++ch)
             report("HoldoutFull wall rgb", maxDeviation(holdout.result, ch, 4, kSize, [](double x, double y) { return lambert(x, y, 3.0); }), tol);
-        // the left half: no radiance and the wall hidden, on every hider: zbuffer's matte branch writes colour (0, 0, 0) since GitHub #364 (alpha stays 1: #367)
+        // the left half: no radiance and the wall hidden, on every hider: zbuffer's matte branch writes colour (0, 0, 0) since GitHub #364 (and alpha 0 since #367)
         for (int ch = 0; ch < 3; ++ch)
             report("HoldoutFull left rgb (no radiance)", maxDeviationConst(holdout.result, ch, 0, 4, 0.0), 0.0);
         if (!isZbuffer())

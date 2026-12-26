@@ -243,7 +243,7 @@ The run is in `validation.md`.
 
 - A direct render has no bounce: no indirect light, no caustic, no ambient (skipped with a notice), no solar cone (not sampled, with a notice).
 - A fog does not revisit culling (section 11).
-- The zbuffer hider shades at time 0 in every frame (spec 054, RQ5); its matte branch keeps the depth and writes colour (0, 0, 0) since GitHub #364 (the alpha it writes stays 1: #367).
+- The zbuffer hider shades at time 0 in every frame (spec 054, RQ5); its matte branch keeps the depth and writes colour (0, 0, 0) since GitHub #364 (and alpha 0 since GitHub #367: its coverage is 0 where a matte sample owns the pixel).
 - A partial holdout scales the radiance only (M7); the matte path is for a full holdout.
 - The delta-lobe notice is once per frame, not per Bxdf name (GitHub #375: the work record carries no name).
 - A `Surface` object with `error` fallback renders with the default surface and sets `RiLastError`.

@@ -1,6 +1,6 @@
 # GitHub #364: the zbuffer hider's matte branch (zbufferQuad.h's recordPixel, zbufferPoint.h) zeroed the sample's depth, red and
 # green and left blue stale. Two separate claims, each for quads and for points, read back as one pixel of a 8 x 8 float image
-# (examples/rib/tests/zbuffer-matte-*.rib; the zbuffer hider is opaque-only, so a covered pixel has alpha 1, as matte-points-zbuffer):
+# (examples/rib/tests/zbuffer-matte-*.rib; the zbuffer hider is opaque-only: a covered pixel has alpha 1, a matte one alpha 0 since GitHub #367, as matte-points-zbuffer):
 #   *-blue:  a matte primitive drawn over a blue one must leave (0 0 0), not the blue the sample held before
 #   *-depth: a nearer green primitive drawn after a matte one must still be visible: the matte must keep its depth, not zero it
 #   quad-depth-reverse: the control, the same two primitives in the other draw order (green in either order)
@@ -15,8 +15,8 @@ macro(add_zbuffer_matte_probe NAME R G B A)
     set_tests_properties(ZbufferMatte_${NAME} PROPERTIES
         TIMEOUT 30 LABELS "visual;regression" ENVIRONMENT "${VISUAL_ENV}" DEPENDS orender)
 endmacro()
-add_zbuffer_matte_probe(quad-blue 0 0 0 1)
+add_zbuffer_matte_probe(quad-blue 0 0 0 0)
 add_zbuffer_matte_probe(quad-depth 0 1 0 1)
 add_zbuffer_matte_probe(quad-depth-reverse 0 1 0 1)
-add_zbuffer_matte_probe(points-blue 0 0 0 1)
+add_zbuffer_matte_probe(points-blue 0 0 0 0)
 add_zbuffer_matte_probe(points-depth 0 1 0 1)

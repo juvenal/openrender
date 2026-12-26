@@ -46,7 +46,7 @@
 //	Sample	3	->	b
 //	Samples	4-6	->	the key of the fragment that owns the sample (CTieKey, rasterTie.h)
 
-#define SAMPLES_PER_PIXEL 7 // Four, then the tie key (rasterTie.h) in three more floats
+#define SAMPLES_PER_PIXEL 8 // Four, then the tie key (rasterTie.h) in three more floats, then the matte flag (GitHub #367)
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CZbuffer
@@ -147,6 +147,7 @@ void CZbuffer::rasterBegin(int w, int h, int l, int t, int /*nullBucket*/) {
             cLine[2] = 0;                          // g
             cLine[3] = 0;                          // b
             storeTieKey(cLine + 4, CTieKey{0, 0}); // tie key: nothing wins a tie against an empty sample
+            cLine[7] = 0;                          // matte flag
             cLine += SAMPLES_PER_PIXEL;
 
             // Set the occlusion cache entry
@@ -276,7 +277,8 @@ void CZbuffer::rasterEnd(float *fb2, int /*noObjects*/) {
                 const float filterResponse = CRenderer::pixelFilterKernel[sy * filterWidth + sx];
 
                 for (i = 0; i < xres; i++) {
-                    const float coverage = (sampleLine[0] != hiderFrameValue().clipMax) ? 1.0f : 0.0f;
+                    // A matte sample is transparent in the output (RISpec 3.2 section 4.2.9, GitHub #367)
+                    const float coverage = (sampleLine[0] != hiderFrameValue().clipMax && sampleLine[7] == 0) ? 1.0f : 0.0f;
 
                     CPixelFilterAccumulator::splat(&pixelLine[0], &sampleLine[1], 3, filterResponse);
                     CPixelFilterAccumulator::splat(&pixelLine[3], &coverage, 1, filterResponse);
