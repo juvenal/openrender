@@ -230,7 +230,7 @@ static void eventsAtExit() {
 
 ///////////////////////////////////////////////////////////////////////
 // Function				:	openEventStream
-// Description			:	--events <destination>: opens the stream and routes the diagnostics to it
+// Description			:	--events <destination>: opens the stream and routes the diagnostics and the renderer's frame events to it
 // Return Value			:	-
 // Comments				:	A destination that cannot be used leaves one line on stderr and no stream; the run goes on (FR-019).
 static void openEventStream(const char *destination) {
@@ -240,6 +240,7 @@ static void openEventStream(const char *destination) {
     if (!stream.open(destination, problem))
         return;
     installDiagnosticObserver(&stream);
+    installFrameObserver(&stream);
     installDiagnosticSink(&startupSink);
     atexit(eventsAtExit);
 }

@@ -582,3 +582,47 @@ Evidence (macOS, cpujob, Release):
 | Mutation: the handler calls `stats.printStats(3)` again (the old code) | `StatsSignal` fails 8 of 10; restored byte for byte (`cmp`), 10 of 10 green again |
 
 The Linux validation host (GCC 13, `-Werror`, built with the fix and the two macOS corrections): `MachineInterface_StatsSignal` 10 of 10, `-L '^machine_interface$'` 43 of 43, `Common_StateOwnership` 1 of 1, `RibParse_*` 3 of 3, `-L '^version$'` 1 of 1, `-L registry` 24 of 24, `-L architecture` 51 of 51.
+
+## Phase 8: frames, progress and statistics (T126 to T139)
+
+The CLAUDE.md followed is the worktree's `## Spec-kit agent rules`. macOS only; the Linux validation host is not used per phase.
+
+**What was built.**
+
+- `src/ri/render/frameObserver.{h,cpp}`: `IFrameObserver` (`frameBegin`, `progress`, `stats`, `frameEnd`), the value types of data-model section 3 (`SFrameBegin`, `SFrameDisplay`, `SStatsQuantity` from `common/stats.h`, `SFrameEnd`, `SFrameOutput`, `EFrameStatus`) and an atomic slot (`installFrameObserver`, `frameObserver`). It is compiled into `ribRender` and not into `libRIBVector`.
+- `CRenderer`: `numRenderedBuckets` is a `std::atomic<int>` and `commit()` increments it for every bucket (it was incremented only with `-p`), then calls the observer from the render thread; `beginFrame()` calls `frameBegin` after `beginDisplays()`; `endFrame()` calls `stats` and then `frameEnd` after `printStats` and after `endDisplays()` (R6, R8); the status is refused, aborted, cancelled, display-failed or complete in that order; the outputs are the displays that finished with a file or a deep shadow file, never the framebuffer (M5); a path is given only when the file exists.
+- `CStats::forEachQuantity` (`stats.{h,cpp}`): the 64 quantities of the contract table and the 11 ratios (absent when the divisor is 0), one place for names and scopes. `printStats` is unchanged.
+- `RiSkippedWorldBlocks()` (`parse/rib.h`, `ri.cpp`): counts the world blocks that `-f` leaves out, reset by `RiBegin`; `frame_begin.index` is the block's number in the process, so a skipped block still takes its index (decision of the maintainer, written into `contracts/events.md` "Order" and marked as added in phase 8). With `-f 2` on three frames, frame 2 has index 2.
+- `CProgressLimiter` and the frame events in `src/orender/eventStream.{h,cpp}` (R9: a count that does not rise is dropped; the last event of a frame, count equals total, is never limited; otherwise 100 ms between two progress events, the clock being the process's); a diagnostic carries `index` and `frame` while a frame is open (between `frame_begin` and `frame_end`, D8). The observer is installed only with `--events`.
+- `F_SETNOSIGPIPE` on the event descriptor (macOS): a write to a pipe whose reader has gone raises SIGPIPE for the process, not for the writing thread, so the writer's mask did not keep a render thread's progress write from ending the process (`MachineInterface_Destinations_Stream` found it; Linux sends the signal to the writing thread, where the mask and `sigwait` take it).
+
+**Differences from the assumed APIs of the tests.** None in the code's names. Four defects of the approved tests were corrected, each keeping every assertion: `test_frames.cpp` read the boolean `started` through `.text` (`mi_json.h` keeps booleans in `.flag`); the framebuffer display was named `fbwindow` and the driver took it as a file name (`+fbwindow` is the fixture's own naming, no file); the output-file check looked for a file of an output with no path; the "frame 4, an empty world" row ran after three frames, whose session totals (`numRasterGridsCreated`, the splits, the textures and the shading counters are scope `session`) make a divisor non-zero, so the row runs the empty world as the first frame of its own process (`emptyScene()`, the same text and the same assertions; the four-frame run keeps comparing the ratios with the text). The `.tsm` row at `-t:4` stays a size check with a comment citing #413; the `-t:1` row is byte for byte.
+
+**Red evidence (T132, before the code).** 14 of the 16 `test_frames` scenarios failed on their own assertions (no `frame_begin`, no `progress`, no `stats`, no `frame_end`); `MachineInterface_CancelStartup_Stream` and `MachineInterface_CancelTwice_Stream` were already green (they check what phases 5 to 7 deliver: a stream that begins with `session`, no `session_end` after a second signal, no frame event before the first frame); the photon cancel row failed after 160 s; `test_progress` and `test_frames_inproc` did not compile (no `IFrameObserver`, no `CProgressLimiter`).
+
+**Green (macOS, Release, cpujob).**
+
+| Run | Result |
+| --- | --- |
+| `-L '^machine_interface$'` (all phases) | 63 of 63 |
+| the phase 8 tests (Stream_t1, Stream_t4, Stats, Stats_BigInteger, FrameStatus, FrameStatus_Aborted, FrameStatus_AfterStats, SameImage, the four CancelFrame_*_Stream, the five other Cancel*_Stream, Destinations_Stream, Interleave_Render, Progress) | all green; first run 16 of 21, the five failures were the four test defects above and the SIGPIPE defect of the code |
+| `-L '^version$'` | 1 of 1 |
+| `-L architecture` | 51 of 51 (no allowlist, residual, domain-map or metrics line) |
+
+**Mutations (each seen failing, restored byte for byte, `cmp` 0).**
+
+| Mutation | Failing tests |
+| --- | --- |
+| A: the limiter also holds back the last progress of a frame (count equals total) | Stream_t1, Stream_t4, Progress, Interleave_Render |
+| B: `numGprims` left out of the stats event | Stream_t1, Stream_t4, Stats, Progress (schema: the event no longer fits) |
+| C: `overdraw` written as `overDraw` | Stats (the event has no `overdraw`; a name outside the schema) |
+| D: `endDisplays()` after `frame_end` | Stream_t1, FrameStatus (the outputs are missing, the finished marker) |
+| E: `frame_begin.threads` one more than the threads asked for | Stream_t1, Stream_t4 |
+| F: `session_end` not written | Stream_t1, Progress, CancelFrame_reyes_Stream, CancelStartup_Stream |
+| G: the second signal does not end the process | CancelTwice_Stream (timeout after 15 s, status -1) |
+| H: `stats` sent after `frame_end` | Stream_t1, Stream_t4, Stats, FrameStatus, FrameStatus_Aborted |
+| J: the event writer closes the frame at `stats` | FrameStatus_AfterStats |
+
+`CancelStartup_Stream` is caught by F and `CancelTwice_Stream` by G, the two tests that were green before the code.
+
+**Finding, not changed here: #413.** A deep shadow `.tsm` at `-t:4` differs between two runs on master; the test compares its size only and cites #413.

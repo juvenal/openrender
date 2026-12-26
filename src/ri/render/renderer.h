@@ -28,6 +28,7 @@
 #define FRAME_H
 
 #include <atomic>
+#include <string>
 #include <vector>
 
 #include "common/containers.h"
@@ -153,7 +154,11 @@ class CRenderer {
         static SOCKET netClient;                                          // The client that we're serving (-1 if client)
         static int netNumServers;                                         // The number of servers (0 if server)
         static SOCKET *netServers;                                        // The array of servers that are serving us
-        static int numRenderedBuckets;                                    // The number of rendered buckets
+        static std::atomic<int> numRenderedBuckets;                       // The number of rendered buckets: counted by every commit() (spec 067, R8), reset by renderFrame()
+        static int numBuckets() { return xBuckets * yBuckets; }           // The buckets of the frame: the total progress counts against (spec 067, R8)
+        static long long frameIndex;                                      // The index of the frame's world block, from 1 (spec 067): the blocks begun in this session and the ones a frame range skipped
+        static long long frameBlocksBegun;                                // The world blocks the renderer began in this session
+        static double frameWallStart;                                     // The wall clock (seconds) when beginFrame() ran
         static int bucketJobsGiven;                                       // The buckets handed out in this frame (a request to cancel left some if it is below xBuckets * yBuckets)
         static bool frameCutByCancel;                                     // A request to cancel stopped the frame with work left: its data files are not written (spec 067, M1)
         static char temporaryPath[OS_MAX_PATH_LENGTH];                    // Where tmp files are stored
@@ -455,6 +460,7 @@ class CRenderer {
                 int numChannels;
                 char *displayName;           // The computed display name
                 COptions::CDisplay *display; // The display corresponding to this display
+                bool started;                // The driver started (or the tsm file opened), for the frame observer (spec 067)
         };
 
         static CDisplayHost *displayHost; // Loads, starts, feeds, finishes and releases the display drivers (displayHost.h)
@@ -470,6 +476,15 @@ class CRenderer {
         static int numExtraChannels;
 
         static void computeDisplayData();
+
+        // What the displays that were still working when the frame's displays were finished leave for the frame observer's frame_end (spec 067): filled by
+        // endDisplays() when an observer is installed, read by endFrame()
+        struct SFinishedOutput {
+                std::string name;
+                std::string type;
+                bool hasPath;
+        };
+        static std::vector<SFinishedOutput> finishedOutputs;
 };
 
 // These two are defined in frameNetwork.cpp and can be used to send/receive data over network

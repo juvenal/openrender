@@ -19,6 +19,10 @@
  *   path. With `-` (stderr) the writer also holds flockfile(stderr), so an event is never cut by a message of fprintf(stderr, ...).
  *   A process that is not the one that opened the stream (a forked child) writes nothing.
  *
+ *   The stream is also the frame observer of the renderer (spec 067, phase 8): `frame_begin`, `progress`, `stats` and `frame_end` are written
+ *   through the same mutex and line writer. It keeps the index and the number of the frame that is open, so a diagnostic raised from the
+ *   `frame_begin` to the `frame_end` carries them (events.md, D8). `progress` goes through CProgressLimiter (research R9).
+ *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
  *
@@ -31,15 +35,39 @@
 #define EVENTSTREAM_H
 
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include <sys/types.h>
 
+#include "frameObserver.h"
 #include "ri/parse/diagnosticObserver.h"
 
-class CEventStream final : public IDiagnosticObserver {
+// The rate rule of `progress` (research R9), with the clock a parameter: an event is sent when its count is above the last count sent for the frame and
+// either it ends the frame (done equal to total) or at least 100 ms passed since the last progress event of the process was sent (or none was sent
+// yet). The counts are per frame, the time is the process's. One object belongs to the stream; the caller serialises the calls
+class CProgressLimiter {
+    public:
+        // `nowMs` answers a steady clock in milliseconds
+        explicit CProgressLimiter(std::function<long long()> nowMs);
+
+        // A new frame: its counts start again, the time of the last event sent stays
+        void beginFrame();
+
+        // True when the event is to be sent; sending it is recorded here
+        bool admit(long long done, long long total);
+
+    private:
+        std::function<long long()> now;
+        bool sentAny = false;     // a progress event was sent in this process
+        long long lastSentAt = 0; // when, in milliseconds
+        long long lastCount = 0;  // the count of the last event sent in this frame
+};
+
+class CEventStream final : public IDiagnosticObserver, public IFrameObserver {
     public:
         enum EState { kClosed,
                       kHeld,
@@ -76,6 +104,12 @@ class CEventStream final : public IDiagnosticObserver {
         // IDiagnosticObserver
         void report(const SDiagnosticReport &report) override;
 
+        // IFrameObserver: the frame's events. A frame_end closes the frame that frame_begin opened
+        void frameBegin(const SFrameBegin &begin) override;
+        void progress(long long index, long long frame, long long done, long long total) override;
+        void stats(long long index, long long frame, const SStatsQuantity *quantities, int count) override;
+        void frameEnd(const SFrameEnd &end) override;
+
     private:
         CEventStream() = default;
         ~CEventStream() = default;
@@ -85,6 +119,8 @@ class CEventStream final : public IDiagnosticObserver {
         bool writeLocked(const std::string &line);
         void failLocked(const char *what, int error);
         bool ownedByThisProcess() const;
+        // Held: kept for `start`; open: written. Anything else drops it. The mutex is not held by the caller
+        void emit(const std::string &line);
 
         std::atomic<int> stateValue{kClosed};
         std::atomic<long long> threadCount{-1};
@@ -93,6 +129,10 @@ class CEventStream final : public IDiagnosticObserver {
         bool toStderr = false; // the destination is `-`
         pid_t owner = 0;
         std::vector<std::string> held;
+        bool frameOpen = false; // between frame_begin and frame_end
+        long long openIndex = 0;
+        long long openFrame = -1;
+        CProgressLimiter limiter{[] { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }};
 };
 
 #endif

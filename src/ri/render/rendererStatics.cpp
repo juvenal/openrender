@@ -257,7 +257,11 @@ int CRenderer::numExtraCompChannels;                              // initialized
 int *CRenderer::nonCompChannelOrder;                              // initialized in beginDisplays / computeDisplayData
 int CRenderer::numExtraNonCompChannels;                           // initialized in beginDisplays / computeDisplayData
 int CRenderer::numExtraChannels;                                  // initialized in beginDisplays / computeDisplayData
-int CRenderer::numRenderedBuckets = 0;                            // initialized in beginFrame
+std::atomic<int> CRenderer::numRenderedBuckets{0};                // initialized in renderFrame
+long long CRenderer::frameIndex = 0;                              // initialized in beginFrame
+long long CRenderer::frameBlocksBegun = 0;                        // initialized in beginRenderer
+double CRenderer::frameWallStart = 0;                             // initialized in beginFrame
+std::vector<CRenderer::SFinishedOutput> CRenderer::finishedOutputs; // filled by endDisplays
 int CRenderer::bucketJobsGiven = 0;                               // initialized in beginFrame
 bool CRenderer::frameCutByCancel = false;                         // initialized in beginFrame
 

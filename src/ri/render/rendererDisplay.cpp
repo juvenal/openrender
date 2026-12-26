@@ -46,6 +46,7 @@
 #include "stateConversions.h"
 #include "common/stats.h"
 #include "displayHost.h"
+#include "frameObserver.h"
 
 namespace {
 
@@ -252,6 +253,14 @@ void CRenderer::endDisplays() {
     std::vector<bool> madeFile((size_t)numDisplays, false);
     for (i = 0; i < numDisplays; i++)
         madeFile[(size_t)i] = datas[i].hostIndex >= 0 && displayHost->enabled(datas[i].hostIndex);
+
+    // The displays that are still working now are the outputs of the frame (spec 067, M5): the display's name and type, and its path once the files are
+    // final. A deep shadow map has no host index: its file is open when it started
+    finishedOutputs.clear();
+    const bool wantOutputs = frameObserver() != NULL;
+    std::vector<bool> working((size_t)numDisplays, false);
+    for (i = 0; i < numDisplays; i++)
+        working[(size_t)i] = datas[i].started && (datas[i].hostIndex >= 0 ? madeFile[(size_t)i] : deepShadowFile != NULL);
     if (displayHost != NULL) {
         displayHost->finishAll();
         delete displayHost;
@@ -263,6 +272,8 @@ void CRenderer::endDisplays() {
         if (madeFile[(size_t)i] && !discardFrameData() && strcmp(datas[i].display->outDevice, RI_SHADOW) == 0) {
             CRenderer::context->RiMakeShadowV(datas[i].displayName, datas[i].displayName, 0, NULL, NULL);
         }
+        if (wantOutputs && working[(size_t)i] && datas[i].displayName != NULL && strcmp(datas[i].display->outDevice, RI_FRAMEBUFFER) != 0)
+            finishedOutputs.push_back({datas[i].displayName, datas[i].display->outDevice, false});
         if (datas[i].displayName != NULL)
             free(datas[i].displayName);
 
@@ -298,6 +309,11 @@ void CRenderer::endDisplays() {
         if (discardFrameData() && deepShadowFileName != NULL)
             remove(deepShadowFileName);
     }
+
+    // The path of an output is its name when a file of that name exists now: after the drivers finished, the shadow maps were made and a cancelled frame's
+    // deep shadow map was removed
+    for (SFinishedOutput &output : finishedOutputs)
+        output.hasPath = osFileExists(output.name.c_str());
 
     if (deepShadowIndex != NULL) {
         delete[] deepShadowIndex;
@@ -421,17 +437,19 @@ void CRenderer::clear(int left, int top, int width, int height) {
 // Return Value			:	-
 // Comments				:	Thread safe
 void CRenderer::commit(int left, int top, int xpixels, int ypixels, float *pixels) {
-    // Progress stats
+    // Progress: every committed bucket is counted (spec 067, R8: the count was kept only under -p), by the thread that commits it
+    const int doneBuckets = ++numRenderedBuckets;
     if (flags & OPTIONS_FLAGS_PROGRESS) {
-        // FIXME: This is not thread safe !!!
-        // But it's just for reporting progress, so who cares
-        numRenderedBuckets++;
-        stats.progress = (numRenderedBuckets * 100) / (float)(xBuckets * yBuckets);
-        if (numRenderedBuckets == xBuckets * yBuckets)
+        stats.progress = (doneBuckets * 100) / (float)numBuckets();
+        if (doneBuckets == numBuckets())
             info(CODE_PROGRESS, "Done                    \r\n");
         else
             info(CODE_PROGRESS, "Done %%%3.2f\r", stats.progress);
     }
+
+    // The frame observer is told of every bucket and decides which ones it reports (spec 067, R9)
+    if (IFrameObserver *observer = frameObserver())
+        observer->progress(frameIndex, frame, doneBuckets, numBuckets());
 
     if (netClient != INVALID_SOCKET) {
         // We are rendering for a client, so just send the result to the waiting client
@@ -614,6 +632,7 @@ void CRenderer::computeDisplayData() {
         datas[numDisplays].numChannels = 0;
         datas[numDisplays].channels = NULL;
         datas[numDisplays].numSamples = 0;
+        datas[numDisplays].started = false;
 
         int dspError = FALSE;
         int dspNumExtraChannels = 0;
@@ -825,6 +844,7 @@ void CRenderer::computeDisplayData() {
 
                             if (deepShadowFile != NULL) {
                                 numActiveDisplays++;
+                                datas[numDisplays].started = true;
                                 flags |= OPTIONS_FLAGS_DEEP_SHADOW_RENDERING;
 
                                 deepShadowIndex = new int[xBuckets * yBuckets * 2](); // value-initialised (spec 067, R11): a cancelled frame leaves places no bucket wrote, and the index is written whole
@@ -875,8 +895,10 @@ void CRenderer::computeDisplayData() {
                 fillDisplaySpec(spec, cDisplay, displayName, xres, yres, dspNumChannels, datas[numDisplays].channels, valueTypes);
                 datas[numDisplays].hostIndex = displayHost->add(spec);
                 // GSHTODO: the sample names the driver is given are now quite incorrect
-                if (displayHost->startDisplay(datas[numDisplays].hostIndex))
+                if (displayHost->startDisplay(datas[numDisplays].hostIndex)) {
                     numActiveDisplays++;
+                    datas[numDisplays].started = true;
+                }
                 else
                     numStartFailures++;
             }

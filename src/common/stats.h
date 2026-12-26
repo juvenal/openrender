@@ -31,6 +31,19 @@
 #include "global.h" // The global header file
 
 ///////////////////////////////////////////////////////////////////////
+// Structure			:	SStatsQuantity
+// Description			:	One quantity of the end-of-frame report as a number (spec 067, contracts/events.md `stats`): the name of the
+//							event, an integer (`integral`, in `integer`) or a real (`real`), and whether the value starts again with each frame
+// Comments				:	An integral quantity also carries its value in `real`, for a reader that wants a double
+struct SStatsQuantity {
+        const char *name;
+        bool integral;
+        long long integer;
+        double real;
+        bool perFrame;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CStats
 // Description			:	Holds statistics
 // Comments				:
@@ -39,6 +52,10 @@ class CStats {
         void reset();         // Reset all the stats
         void printStats(int); // Print the frame statistics
         void check();         // Check we have clean shutdown
+
+        // Calls `visit` once for every quantity of the end-of-frame report (spec 067): the 64 counters, sizes and times in the order of the
+        // table of contracts/events.md, then the ratios whose divisor is not 0. The values are the raw ones; printStats() rounds them
+        void forEachQuantity(void (*visit)(void *state, const SStatsQuantity &quantity), void *state) const;
 
         ///////////////////////////////////////////////////////////////////////////////
         //

@@ -27,6 +27,8 @@
 #include <math.h>
 #include <string.h>
 
+#include <chrono>
+
 #include "shadeop/shadeopModule.h"
 #include "include/logging.hpp"
 
@@ -57,6 +59,7 @@
 #include "libshader/closures/closureFrame.h"
 #include "libshader/lights/lightSeam.h"
 #include "hiderAbi.hpp"
+#include "frameObserver.h"
 #include "hiderRegistry.h"
 #include "renderer.h"
 #include "rendererContext.h"
@@ -88,6 +91,19 @@ void rendererShadingServicesShutdown();
 // comment for why this file (the actual render pipeline) is excluded from a
 // ribVector build while rendererStatics.cpp is not.
 
+namespace {
+
+    // The wall clock in seconds, for the frame's wallTime (spec 067): a steady clock, so a change of the system time does not reach it
+    double wallSeconds() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    void collectQuantity(void *state, const SStatsQuantity &quantity) {
+        static_cast<std::vector<SStatsQuantity> *>(state)->push_back(quantity);
+    }
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CRenderer
 // Method				:	beginRenderer
@@ -107,6 +123,10 @@ void CRenderer::beginRenderer(CRendererContext *c, const char *ribFile, const ch
 
     // Reset the stats
     stats.reset();
+
+    // The frame index counts the world blocks of this session (spec 067)
+    frameBlocksBegun = 0;
+    frameIndex = 0;
 
     // Init the global memory
     globalArena.init();
@@ -303,6 +323,12 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
 
     // Record the frame start time
     stats.frameStartTime = osCPUTime();
+    frameWallStart = wallSeconds();
+
+    // The frame's index (spec 067): this world block after the ones a frame range left out and the ones already begun
+    frameBlocksBegun++;
+    frameIndex = frameBlocksBegun + RiSkippedWorldBlocks();
+    finishedOutputs.clear();
 
     // The frame's data files are written until a request to cancel cuts it (spec 067, M1)
     bucketJobsGiven = 0;
@@ -830,6 +856,25 @@ void CRenderer::beginFrame(const COptions *o, CAttributes *a, CXform *x) {
     // Set up displays
     beginDisplays();
 
+    // The frame observer hears that the frame began, with the displays as they started (spec 067)
+    if (IFrameObserver *observer = frameObserver()) {
+        std::vector<SFrameDisplay> shown;
+        for (i = 0; i < numDisplays; i++)
+            shown.push_back({datas[i].displayName != NULL ? datas[i].displayName : "", datas[i].display->outDevice, datas[i].display->outSamples, datas[i].started});
+        const OrHiderTable *beginHider = frameTransport().hider;
+        const OrIntegratorTable *beginIntegrator = frameTransport().integrator;
+        const SFrameBegin begin = {frameIndex,
+                                   frame,
+                                   xPixels,
+                                   yPixels,
+                                   numThreads,
+                                   beginHider != NULL ? beginHider->name : "",
+                                   beginIntegrator != NULL ? beginIntegrator->name : "",
+                                   shown.data(),
+                                   (int)shown.size()};
+        observer->frameBegin(begin);
+    }
+
     // The sampling configuration of the frame (spec 039): immutable, built here
     // from the frame's options and handed to every context below.
     const openrender::sampling::CSamplingConfig samplingConfig{
@@ -1069,6 +1114,30 @@ void CRenderer::endFrame() {
     if (endofframe > 0)
         stats.printStats(endofframe);
 
+    // The frame observer gets the statistics whatever the level and then the end of the frame, with one status (spec 067): the frame has ended in
+    // every way that reaches this function, and the displays were finished above
+    if (IFrameObserver *observer = frameObserver()) {
+        std::vector<SStatsQuantity> quantities;
+        stats.forEachQuantity(collectQuantity, &quantities);
+        observer->stats(frameIndex, frame, quantities.data(), (int)quantities.size());
+
+        EFrameStatus status = EFrameStatus::Complete;
+        if (frameTransport().refused)
+            status = EFrameStatus::Refused;
+        else if (frameTransport().aborted)
+            status = EFrameStatus::Aborted;
+        else if (frameCutByCancel)
+            status = EFrameStatus::Cancelled;
+        else if (numDisplays > 0 && numActiveDisplays == 0)
+            status = EFrameStatus::DisplayFailed;
+
+        std::vector<SFrameOutput> outputs;
+        for (const SFinishedOutput &output : finishedOutputs)
+            outputs.push_back({output.name.c_str(), output.type.c_str(), output.hasPath ? output.name.c_str() : NULL});
+        const SFrameEnd end = {frameIndex, frame, status, wallSeconds() - frameWallStart, (double)(osCPUTime() - stats.frameStartTime), outputs.data(), (int)outputs.size()};
+        observer->frameEnd(end);
+    }
+
     // The frame's closure object goes with the contexts that read it (null-safe: it is made on every path of beginFrame())
     delete s_closureFrame;
     s_closureFrame = nullptr;
@@ -1187,7 +1256,7 @@ void CRenderer::renderFrame() {
     movvv(root->bmin, worldBmin);
     movvv(root->bmax, worldBmax);
     root->setChildren(root->children);
-    numRenderedBuckets = 0;
+    numRenderedBuckets.store(0);
 
     // Render the frame
     if (netNumServers != 0) {

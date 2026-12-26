@@ -344,6 +344,125 @@ void CStats::printStats(int level) {
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CStats
+// Method				:	forEachQuantity
+// Description			:	The quantities of the end-of-frame report as numbers (spec 067, contracts/events.md `stats`)
+// Return Value			:	-
+// Comments				:	The names and the order are the table of the contract; `frame` marks the quantities that start again with each frame. A
+//							ratio whose divisor is 0 is not given, so the event never carries inf or NaN. printStats() is not changed: its text rounds
+//							what is given here
+void CStats::forEachQuantity(void (*visit)(void *state, const SStatsQuantity &quantity), void *state) const {
+    auto whole = [&](const char *name, long long value, bool perFrame = false) {
+        const SStatsQuantity quantity = {name, true, value, (double)value, perFrame};
+        visit(state, quantity);
+    };
+    auto real = [&](const char *name, double value, bool perFrame = false) {
+        const SStatsQuantity quantity = {name, false, 0, value, perFrame};
+        visit(state, quantity);
+    };
+
+    real("frameCpuTime", frameTime, true);
+    real("elapsedTime", osTime() - rendererStartTime);
+
+    whole("zoneMemory", zoneMemory);
+    whole("peakZoneMemory", peakZoneMemory);
+    whole("netBytesReceived", totalNetRecv);
+    whole("netBytesSent", totalNetSend);
+
+    whole("numXforms", numXforms.load());
+    whole("numAttributes", numAttributes.load());
+    whole("numGprims", numGprims.load());
+    whole("numOptions", numOptions.load());
+    whole("textureMemory", textureMemory);
+    whole("numTextures", numTextures.load());
+
+    whole("numRasterGridsCreated", numRasterGridsCreated);
+    whole("numRasterGridsShaded", numRasterGridsShaded);
+    whole("numRasterVerticesCreated", numRasterVerticesCreated);
+    whole("numRasterGridsRendered", numRasterGridsRendered);
+    whole("numPeakSurfaces", numPeakSurfaces);
+    whole("numSplits", numSplits);
+    whole("numUsplits", numUsplits);
+    whole("numVsplits", numVsplits);
+    whole("numUVsplits", numUVsplits);
+
+    whole("numCellGridsShaded", numCellGridsShaded.load());
+    whole("numCellLayouts", numCellLayouts.load());
+    whole("numCellFallbackHits", numCellFallbackHits.load());
+
+    whole("numBlobbies", numBlobbies.load());
+    whole("numBlobbyLeaves", numBlobbyLeaves.load());
+    whole("numBlobbyFieldEvals", numBlobbyFieldEvals.load());
+    whole("numBlobbyWeightedEvals", numBlobbyWeightedEvals.load());
+    whole("numBlobbyCellsVisited", numBlobbyCellsVisited.load());
+    whole("numBlobbySurfaceCells", numBlobbySurfaceCells.load());
+    whole("numBlobbyTriangles", numBlobbyTriangles.load());
+    whole("numBlobbyLatticeCells", numBlobbyLatticeCells);
+
+    whole("numCsgClassifications", numCsgClassifications.load(), true);
+    whole("numCsgSeamSplits", numCsgSeamSplits.load(), true);
+    whole("numCsgInstancesResolved", numCsgInstancesResolved.load(), true);
+    whole("numCsgProceduralExpansions", numCsgProceduralExpansions.load(), true);
+
+    whole("numTracedRays", numTracedRays);
+    whole("numReflectionRays", numReflectionRays);
+    whole("numTransmissionRays", numTransmissionRays);
+    whole("numGatherRays", numGatherRays);
+    whole("numIndirectDiffuseRays", numIndirectDiffuseRays);
+    whole("numOcclusionRays", numOcclusionRays);
+    whole("numPhotonRays", numPhotonRays);
+
+    whole("numPeakTextures", numPeakTextures);
+    whole("numPeakEnvironments", numPeakEnvironments);
+    whole("peakTextureSize", peakTextureSize);
+    whole("numTextureMisses", numTextureMisses);
+    whole("transferredTextureData", transferredTextureData);
+
+    whole("numSampled", numSampled);
+    whole("numShaded", numShaded);
+    whole("numShade", numShade);
+
+    whole("numIndirectDiffuseSamples", numIndirectDiffuseSamples);
+    whole("numOcclusionSamples", numOcclusionSamples);
+    whole("numIndirectDiffusePhotonmapLookups", numIndirectDiffusePhotonmapLookups);
+
+    whole("brickmapPeakMem", brickmapPeakMem);
+    whole("numBrickmapLookups", numBrickmapLookups.load());
+    whole("numBrickmapCacheHits", numBrickmapCacheHits.load());
+    whole("numBrickmapCachePageins", numBrickmapCachePageins.load());
+    whole("numBrickmapCachePageouts", numBrickmapCachePageouts);
+
+    whole("tesselationPeakMemory", tesselationPeakMemory);
+    whole("tesselationMemory", tesselationMemory);
+    whole("tesselationCacheHits", tesselationCacheHits.load());
+    whole("tesselationCacheMisses", tesselationCacheMisses.load());
+    whole("tesselationOverhead", tesselationOverhead, true);
+
+    // The ratios, each from the quantities above and absent when its divisor is 0
+    if (numRasterGridsCreated > 0) {
+        const double grids = numRasterGridsCreated;
+        real("gridCullingPercent", 100.0 * (numRasterGridsCreated - numRasterGridsShaded) / grids);
+        real("verticesPerGrid", numRasterVerticesCreated / grids);
+        real("overdraw", numRasterGridsRendered / grids);
+    }
+    if (numSplits > 0) {
+        real("uSplitPercent", 100.0 * numUsplits / numSplits);
+        real("vSplitPercent", 100.0 * numVsplits / numSplits);
+        real("uvSplitPercent", 100.0 * numUVsplits / numSplits);
+    }
+    if (numBlobbyCellsVisited.load() > 0)
+        real("surfaceCellPercent", 100.0 * numBlobbySurfaceCells.load() / numBlobbyCellsVisited.load());
+    if (numBlobbyLatticeCells > 0)
+        real("visitedCellPercent", 100.0 * numBlobbyCellsVisited.load() / numBlobbyLatticeCells);
+    if (numTextureMisses > 0)
+        real("bytesPerTextureMiss", transferredTextureData / (double)numTextureMisses);
+    if (numShade > 0) {
+        real("averageSampling", numSampled / (double)numShade);
+        real("averageShading", numShaded / (double)numShade);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CStats
 // Method				:	check
 // Description			:	Make sure everything is deallocated
 // Return Value			:

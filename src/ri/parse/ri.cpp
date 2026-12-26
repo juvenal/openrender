@@ -111,6 +111,7 @@ static int frameBegin = 0;
 static int frameEnd = 0;
 static int frameStep = 0;
 static int ignoreFrame = FALSE;
+static long long skippedWorldBlocks = 0; // the world blocks the frame range left out (spec 067)
 static int colorSamples = 3;      // The ColorSamples count of the frame being read: the floats of a Color or Opacity
 static int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd restores
 static int currentBlock = 0;
@@ -369,6 +370,7 @@ RiBegin(RtToken name) {
 
     colorSamples = 3;
     savedColorSamples = 3;
+    skippedWorldBlocks = 0;
 
     // Set for the CRibOut branches below; used to bootstrap
     // globalArena/declarations around the .orenderrc ribParse()
@@ -584,8 +586,16 @@ RiFrameEnd(void) {
 }
 
 // WorldBegin - End stuff
+long long RiSkippedWorldBlocks() {
+    return skippedWorldBlocks;
+}
+
 EXTERN(RtVoid)
 RiWorldBegin(void) {
+    // A world block a frame range leaves out still takes its place in the count of world blocks (spec 067, events.md)
+    if (ignoreFrame && !ignoreCommand && (RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_ARCHIVE_BLOCK) & currentBlock & allowedCommands)
+        skippedWorldBlocks++;
+
     if (check("RiWorldBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
         return;
 

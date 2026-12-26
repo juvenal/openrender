@@ -447,3 +447,79 @@ mi_test(MachineInterface_UsageErrors_events
         "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
         "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
     TIMEOUT 240)
+
+# --- the tests of phase 8: frames, progress and statistics (US1; FR-005, FR-007, FR-010, FR-011, SC-002, SC-009, SC-010) ----------------------
+# They were red until the frame observer, the progress counter, the statistics as values and the frame events of the writer existed (T133 to T136) and
+# were registered inside OPENRENDER_067_RED_TESTS until then (T132 recorded their red evidence; T137 moved them out).
+
+# the framebuffer driver is a window: a test double of the display fixture under that name stands for it, in a directory of its own, so that
+# `Display "x" "framebuffer"` finds a module that opens no window (the frame_end event leaves a framebuffer out of its outputs, M5)
+add_library(mi_framebuffer_fixture MODULE fixtures/display_fixture.c)
+set_target_properties(mi_framebuffer_fixture PROPERTIES
+    PREFIX "" SUFFIX ".dsply" OUTPUT_NAME framebuffer
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${MI_FIXTURE_DIR}/fb>")
+target_include_directories(mi_framebuffer_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src/include ${CMAKE_SOURCE_DIR}/src/display)
+target_link_libraries(mi_framebuffer_fixture PRIVATE openrender_common_flags)
+
+# T126, T128 to T131 with a real orender: one program, one scenario for each test name
+add_executable(test_frames test_frames.cpp)
+target_compile_features(test_frames PRIVATE cxx_std_20)
+target_include_directories(test_frames PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_frames PRIVATE mi_driver openrender_common_flags)
+add_dependencies(test_frames orender file rgbe mi_schema mi_display_fixture mi_framebuffer_fixture openrender_shaders)
+
+function(mi_frames_test name scenario timeout)
+    set(work ${MI_WORK_ROOT}/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name}
+        COMMAND test_frames ${scenario} $<TARGET_FILE:orender> ${work} ${OPENRENDER_TEST_SHADERPATH} ${CMAKE_SOURCE_DIR}
+            ${MI_CANCEL_DISPLAYS} $<TARGET_FILE:mi_schema> ${MI_EVENTS_SCHEMA} ${MI_FIXTURE_DIR}/fb ${ARGN}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} LABELS "machine_interface")
+endfunction()
+
+mi_frames_test(MachineInterface_Stream_t1 stream 300 1)                        # T126
+mi_frames_test(MachineInterface_Stream_t4 stream 300 4)                        # T126
+mi_frames_test(MachineInterface_Stats stats 300)                               # T128
+mi_frames_test(MachineInterface_FrameStatus status 300)                        # T129
+mi_frames_test(MachineInterface_SameImage sameimage 600)                       # T130
+foreach(hider IN ITEMS reyes zbuffer raytrace photon)                          # T131
+    mi_frames_test(MachineInterface_CancelFrame_${hider}_Stream cancel 300 ${hider})
+endforeach()
+mi_frames_test(MachineInterface_CancelParse_Stream cancelparse 300)
+mi_frames_test(MachineInterface_CancelAfterLast_Stream cancelafterlast 300)
+mi_frames_test(MachineInterface_CancelAfterError_Stream cancelaftererror 300)
+mi_frames_test(MachineInterface_CancelStartup_Stream cancelstartup 300)
+mi_frames_test(MachineInterface_CancelTwice_Stream canceltwice 300)
+mi_frames_test(MachineInterface_Destinations_Stream destinations 300)
+mi_frames_test(MachineInterface_Interleave_Render interleave 600)
+
+# T127: the limiter with a fake clock, and what a photon frame and a cancelled frame send
+add_executable(test_progress test_progress.cpp)
+target_compile_features(test_progress PRIVATE cxx_std_20)
+target_include_directories(test_progress PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/orender ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_progress PRIVATE mi_driver orender_core openrendercommon openrender_common_flags)
+add_dependencies(test_progress orender file mi_schema mi_display_fixture openrender_shaders)
+add_test(NAME MachineInterface_Progress
+    COMMAND test_progress $<TARGET_FILE:orender> ${MI_WORK_ROOT}/MachineInterface_Progress ${OPENRENDER_TEST_SHADERPATH} ${CMAKE_SOURCE_DIR}
+        ${MI_CANCEL_DISPLAYS} $<TARGET_FILE:mi_schema> ${MI_EVENTS_SCHEMA}
+    WORKING_DIRECTORY ${MI_WORK_ROOT})
+file(MAKE_DIRECTORY ${MI_WORK_ROOT}/MachineInterface_Progress)
+set_tests_properties(MachineInterface_Progress PROPERTIES TIMEOUT 300 LABELS "machine_interface")
+
+# T129 (aborted), D8 and the integer row of T131: in-process, with the doubles of tests/unit/registry
+add_executable(test_frames_inproc test_frames_inproc.cpp
+    ${CMAKE_SOURCE_DIR}/tests/unit/registry/hider_double.cpp ${CMAKE_SOURCE_DIR}/tests/unit/registry/integrator_doubles.cpp)
+target_compile_features(test_frames_inproc PRIVATE cxx_std_20)
+target_include_directories(test_frames_inproc PRIVATE ${MI_RENDERER_INCLUDES} ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/orender
+    ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/core
+    ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/tests/unit/registry ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_frames_inproc PRIVATE orender_core ribRender libRSLRuntime openrendercommon openrender_common_flags)
+add_dependencies(test_frames_inproc openrender_shaders)
+foreach(case IN ITEMS "MachineInterface_FrameStatus_Aborted;aborted" "MachineInterface_FrameStatus_AfterStats;afterstats" "MachineInterface_Stats_BigInteger;bigint")
+    list(GET case 0 name)
+    list(GET case 1 scenario)
+    file(MAKE_DIRECTORY ${MI_WORK_ROOT}/${name})
+    add_test(NAME ${name} COMMAND test_frames_inproc ${scenario} WORKING_DIRECTORY ${MI_WORK_ROOT}/${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "machine_interface" ENVIRONMENT "${MI_CAPS_ENV}")
+endforeach()

@@ -17,6 +17,7 @@
 #include "eventStream.h"
 
 #include <cerrno>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -104,7 +105,36 @@ namespace {
         return true;
     }
 
+    // The members every event of a frame has: its index, and its number or null
+    void writeFrameKeys(CJsonWriter &json, long long index, long long frame) {
+        json.key("index");
+        json.value(index);
+        json.key("frame");
+        if (frame < 0)
+            json.null();
+        else
+            json.value(frame);
+    }
+
 } // namespace
+
+CProgressLimiter::CProgressLimiter(std::function<long long()> nowMs) : now(std::move(nowMs)) {}
+
+void CProgressLimiter::beginFrame() {
+    lastCount = 0;
+}
+
+bool CProgressLimiter::admit(long long done, long long total) {
+    if (done <= lastCount)
+        return false;
+    const long long at = now();
+    if (done < total && sentAny && at - lastSentAt < 100)
+        return false;
+    sentAny = true;
+    lastSentAt = at;
+    lastCount = done;
+    return true;
+}
 
 CEventStream &CEventStream::instance() {
     // allocated once and never destroyed: an event can be written while the process ends
@@ -164,6 +194,12 @@ bool CEventStream::open(const std::string &destination, std::string &problem) {
         fprintf(stderr, "Cannot use '%s' for the event stream: %s\n", destination.c_str(), problem.c_str());
         return false;
     }
+#ifdef F_SETNOSIGPIPE
+    // macOS raises the SIGPIPE of a write to a pipe whose reader has gone for the whole process, not for the writing thread, so the mask of the
+    // writer (writeLocked) does not keep a render thread's write from ending the process: the descriptor is told to raise none. Linux sends it to
+    // the writing thread, where the mask and sigwait take it
+    fcntl(fd, F_SETNOSIGPIPE, 1);
+#endif
     descriptor = fd;
     stateValue.store(kHeld);
     return true;
@@ -296,6 +332,15 @@ void CEventStream::end(int exitStatus) {
     }
 }
 
+void CEventStream::emit(const std::string &line) {
+    std::lock_guard<std::mutex> lock(mutex);
+    const int now = stateValue.load();
+    if (now == kHeld)
+        held.push_back(line);
+    else if (now == kOpen)
+        writeLocked(line);
+}
+
 void CEventStream::report(const SDiagnosticReport &r) {
     // The statistics signal runs printStats inside its handler, which reports through this path: these are dropped before the lock is asked for
     if (r.code == RIE_STATS || r.code == RIE_PROGRESS || r.code == RIE_LOG)
@@ -304,12 +349,17 @@ void CEventStream::report(const SDiagnosticReport &r) {
     if ((before != kHeld && before != kOpen) || !ownedByThisProcess())
         return;
 
+    // The frame that is open is read and the line written under one lock: a diagnostic raised from the frame_begin to the frame_end carries the frame's
+    // index and number, and none raised after the frame_end does
+    std::lock_guard<std::mutex> lock(mutex);
     std::string line;
     {
         CJsonWriter json(line);
         json.beginObject();
         json.key("type");
         json.value("diagnostic");
+        if (frameOpen)
+            writeFrameKeys(json, openIndex, openFrame);
         json.key("code");
         json.value(r.code);
         json.key("codeName");
@@ -332,10 +382,163 @@ void CEventStream::report(const SDiagnosticReport &r) {
         line += '\n';
     }
 
+    const int now = stateValue.load();
+    if (now == kHeld)
+        held.push_back(std::move(line));
+    else if (now == kOpen)
+        writeLocked(line);
+}
+
+void CEventStream::frameBegin(const SFrameBegin &begin) {
+    const int before = stateValue.load();
+    if ((before != kHeld && before != kOpen) || !ownedByThisProcess())
+        return;
+    std::string line;
+    {
+        CJsonWriter json(line);
+        json.beginObject();
+        json.key("type");
+        json.value("frame_begin");
+        writeFrameKeys(json, begin.index, begin.frame);
+        json.key("width");
+        json.value(begin.width);
+        json.key("height");
+        json.value(begin.height);
+        json.key("threads");
+        json.value(begin.threads);
+        json.key("hider");
+        json.value(begin.hider);
+        json.key("integrator");
+        json.value(begin.integrator);
+        json.key("displays");
+        json.beginArray();
+        for (int i = 0; i < begin.numDisplays; i++) {
+            const SFrameDisplay &display = begin.displays[i];
+            json.beginObject();
+            json.key("name");
+            json.value(display.name);
+            json.key("type");
+            json.value(display.type);
+            json.key("mode");
+            json.value(display.mode);
+            json.key("started");
+            json.value(display.started);
+            json.endObject();
+        }
+        json.endArray();
+        json.endObject();
+        line += '\n';
+    }
+    std::lock_guard<std::mutex> lock(mutex);
+    frameOpen = true;
+    openIndex = begin.index;
+    openFrame = begin.frame;
+    limiter.beginFrame();
+    const int now = stateValue.load();
+    if (now == kHeld)
+        held.push_back(std::move(line));
+    else if (now == kOpen)
+        writeLocked(line);
+}
+
+void CEventStream::progress(long long index, long long frame, long long done, long long total) {
+    const int before = stateValue.load();
+    if (before != kOpen || !ownedByThisProcess() || total <= 0)
+        return;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (stateValue.load() != kOpen || !limiter.admit(done, total))
+        return;
+    std::string line;
+    {
+        CJsonWriter json(line);
+        json.beginObject();
+        json.key("type");
+        json.value("progress");
+        writeFrameKeys(json, index, frame);
+        json.key("done");
+        json.value(done);
+        json.key("total");
+        json.value(total);
+        json.key("fraction");
+        json.value((double)done / (double)total);
+        json.endObject();
+        line += '\n';
+    }
+    writeLocked(line);
+}
+
+void CEventStream::stats(long long index, long long frame, const SStatsQuantity *quantities, int count) {
+    const int before = stateValue.load();
+    if ((before != kHeld && before != kOpen) || !ownedByThisProcess())
+        return;
+    std::string line;
+    {
+        CJsonWriter json(line);
+        json.beginObject();
+        json.key("type");
+        json.value("stats");
+        writeFrameKeys(json, index, frame);
+        json.key("values");
+        json.beginObject();
+        for (int i = 0; i < count; i++) {
+            const SStatsQuantity &quantity = quantities[i];
+            if (quantity.integral) {
+                json.key(quantity.name);
+                json.value(quantity.integer);
+            }
+            else if (std::isfinite(quantity.real)) {
+                json.key(quantity.name);
+                json.value(quantity.real);
+            }
+        }
+        json.endObject();
+        json.endObject();
+        line += '\n';
+    }
+    emit(line);
+}
+
+void CEventStream::frameEnd(const SFrameEnd &end) {
+    const int before = stateValue.load();
+    if ((before != kHeld && before != kOpen) || !ownedByThisProcess())
+        return;
+    std::string line;
+    {
+        CJsonWriter json(line);
+        json.beginObject();
+        json.key("type");
+        json.value("frame_end");
+        writeFrameKeys(json, end.index, end.frame);
+        json.key("status");
+        json.value(frameStatusName(end.status));
+        json.key("wallTime");
+        json.value(end.wallTime);
+        json.key("cpuTime");
+        json.value(end.cpuTime);
+        json.key("outputs");
+        json.beginArray();
+        for (int i = 0; i < end.numOutputs; i++) {
+            const SFrameOutput &output = end.outputs[i];
+            json.beginObject();
+            json.key("name");
+            json.value(output.name);
+            json.key("type");
+            json.value(output.type);
+            if (output.path != nullptr) {
+                json.key("path");
+                json.value(output.path);
+            }
+            json.endObject();
+        }
+        json.endArray();
+        json.endObject();
+        line += '\n';
+    }
     std::lock_guard<std::mutex> lock(mutex);
     const int now = stateValue.load();
     if (now == kHeld)
         held.push_back(std::move(line));
     else if (now == kOpen)
         writeLocked(line);
+    frameOpen = false;
 }

@@ -44,7 +44,7 @@ frame := frame_begin { progress | diagnostic }* stats { diagnostic }* frame_end
 - A frame that was begun always has exactly one `stats` and one `frame_end`, whatever its status, with two exceptions: the process ended by a severe error, or the scene ended inside an open world block (GitHub #329). `stats` can be missing in those two cases only, and `session_end` closes the stream.
 - Nothing follows a second `SIGINT` or `SIGTERM`, a crash or `SIGKILL`: a stream without `session_end` was cut.
 - A "frame" is one world block. `index` counts them from 1 in this process. `frame` is the number of `FrameBegin`, or null when there is none. Two world blocks in one `FrameBegin` have the same `frame` and different `index`.
-- A frame that the `-f` range leaves out has no events.
+- A frame that the `-f` range leaves out has no events, and its world block still takes its `index` (added in phase 8, decided by the maintainer): there is one index per world block of the scene, so indexes can have gaps. With `-f 2` on a scene of three frames, frame 2 has `index` 2.
 
 ## Events
 

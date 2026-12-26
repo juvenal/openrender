@@ -50,4 +50,8 @@ CRiInterface *RiBeginBackEnd(const char *key, void *argument);
 // predecessor it does not run RiTini.
 void RiEndBackEnd(CRiInterface *context);
 
+// The world blocks the frame range of RiBegin's net string ("frames:", orender's -f) left out since RiBegin (spec 067): they never reach the
+// renderer, which counts them in its frame index so a block keeps its index whatever the range is
+long long RiSkippedWorldBlocks();
+
 #endif
