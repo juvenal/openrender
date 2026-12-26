@@ -171,7 +171,7 @@ When several statuses fit, the first of this list is sent: `refused`, `aborted`,
 ## Example
 
 ```json
-{"type":"session","schema":"1.0.0","version":"1.0.0-dev.N","build":{"jit":true,"llvm":"21.1","oiio":null,"openexr":"3.4.1"},"threads":8,"pid":4711}
+{"type":"session","schema":"1.0.0","version":"1.0.0-dev.S.F","build":{"jit":true,"llvm":"21.1","oiio":null,"openexr":"3.4.1"},"threads":8,"pid":4711}
 {"type":"frame_begin","index":1,"frame":1,"width":640,"height":480,"threads":8,"hider":"reyes","integrator":"classic","displays":[{"name":"a.tif","type":"file","mode":"rgba","started":true}]}
 {"type":"progress","index":1,"frame":1,"done":120,"total":1200,"fraction":0.1}
 {"type":"diagnostic","index":1,"frame":1,"code":45,"codeName":"RIE_NOSHADER","severity":2,"severityName":"RIE_ERROR","message":"a.rib (12): Failed to find shader \"foo\"\n","file":"a.rib","line":12}
@@ -181,7 +181,7 @@ When several statuses fit, the first of this list is sent: `refused`, `aborted`,
 {"type":"session_end","exit":255,"exitName":"error"}
 ```
 
-In a real stream `N` is a number and `values` holds every quantity of the table; the `...` stands for the rest.
+In a real stream `S` and `F` are numbers and `values` holds every quantity of the table; the `...` stands for the rest.
 
 ## Schema files
 

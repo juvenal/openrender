@@ -76,8 +76,12 @@ for the open file descriptor
 (for example
 .B fd:3
 with a pipe the caller opened), or the name of a file, which is created if it does not exist and truncated if it does.
-The stream starts with a \fBsession\fR event, carries a \fBdiagnostic\fR event for every message the renderer reports, with the
-code and severity of the error handler, and ends with a \fBsession_end\fR event that holds the exit status.
+The stream starts with a \fBsession\fR event and ends with a \fBsession_end\fR event that holds the exit status.
+Each frame (world block) is a \fBframe_begin\fR event, \fBprogress\fR events (at most ten a second), a \fBstats\fR event with
+the quantities of the end-of-frame statistics, whatever the statistics level, and a \fBframe_end\fR event with its status
+(\fBcomplete\fR, \fBrefused\fR, \fBaborted\fR, \fBdisplay-failed\fR or \fBcancelled\fR) and its outputs.
+A \fBdiagnostic\fR event is written for every message the renderer reports, with the code and severity of the error handler.
+The fields of every event, and the rules for a program that reads them, are in DEVNOTES_DETAILS/MACHINE_INTERFACE.md of the source tree.
 Standard output and standard error keep their text, so
 .B fd:1
 shares standard output with it: use another descriptor or a file to keep the stream apart.

@@ -252,3 +252,7 @@ material; `Attribute "visibility" "int transmission" [1]` makes an object cast s
 matte hit on every hider, with `camerahits` `"cells"` or `"hits"`). Ambient lights, a solar cone and the volume shaders of a Bxdf object are not applied and say so once (a warning per frame or per light).
 The statement is the existing `Integrator` of spec 030; nothing new in the bindings (`Integrator "direct"` is written by the generic writers). The guide has the parameters, the notices and the matrix:
 `DEVNOTES_DETAILS/DIRECT_INTEGRATOR.md`.
+
+## Statistics and machine output
+
+The end-of-frame statistics of `-t` are text for people (and print nothing without `-x 3`). A program that wants the same numbers, the messages of the renderer, the progress of a frame and the exit status reads them from the machine interface instead: `orender --events <destination>` writes them as JSON Lines (the `stats` event holds every quantity whatever the statistics level), `orender --capabilities --json` reports what the build can do and `sloinfo --json` describes a compiled shader. The formats, the exit-status table and the clean stop on `SIGINT` and `SIGTERM` are in `DEVNOTES_DETAILS/MACHINE_INTERFACE.md`.

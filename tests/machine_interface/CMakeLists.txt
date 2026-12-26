@@ -523,3 +523,39 @@ foreach(case IN ITEMS "MachineInterface_FrameStatus_Aborted;aborted" "MachineInt
     add_test(NAME ${name} COMMAND test_frames_inproc ${scenario} WORKING_DIRECTORY ${MI_WORK_ROOT}/${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "machine_interface" ENVIRONMENT "${MI_CAPS_ENV}")
 endforeach()
+
+# --- the tests of phase 9: the schema mutations and the documents (US5; FR-017, FR-024 to FR-026, SC-005, SC-008) ---------------------------------
+# They were registered inside OPENRENDER_067_RED_TESTS until the documents existed (T142 recorded the red evidence, T148 moved them out).
+# MachineInterface_SchemaMutation reads schema files that exist since phase 1, so it was green on arrival and its evidence is the mutation of a
+# schema copy; MachineInterface_DocPaths was red until DEVNOTES_DETAILS/MACHINE_INTERFACE.md and the rest of T143 to T144 existed.
+set(MI_CAPABILITIES_SCHEMA_FILE ${CMAKE_SOURCE_DIR}/DEVNOTES_DETAILS/machine-interface/capabilities.schema.json)
+set(MI_EXIT_HEADER ${CMAKE_SOURCE_DIR}/src/orender/exitStatus.h)
+
+# T140: a renamed required field fails mi_schema, for each event kind and each report
+mi_test(MachineInterface_SchemaMutation
+    TARGET test_schema_mutation SOURCES test_schema_mutation.cpp
+    LINK mi_driver
+    ARGS $<TARGET_FILE:mi_schema> ${MI_WORK_ROOT}/MachineInterface_SchemaMutation/copies ${CMAKE_CURRENT_SOURCE_DIR}/schema_instances
+        ${MI_EVENTS_SCHEMA} ${MI_CAPABILITIES_SCHEMA_FILE} ${MI_SLOINFO_SCHEMA}
+    TIMEOUT 300)
+if(TARGET test_schema_mutation)
+    add_dependencies(test_schema_mutation mi_schema)
+endif()
+
+# T141: the documents agree with the code; the second run changes the copies of the documents and must see each change
+set(MI_DOCPATHS_ARGS $<TARGET_FILE:orender> $<TARGET_FILE:sloinfo> ${MI_WORK_ROOT}/MachineInterface_DocPaths/run ${CMAKE_SOURCE_DIR} ${MI_EXIT_HEADER}
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/shaders/plastic.rslo ${MI_EVENTS_SCHEMA} ${MI_CAPABILITIES_SCHEMA_FILE} ${MI_SLOINFO_SCHEMA})
+mi_test(MachineInterface_DocPaths
+    TARGET test_doc_paths SOURCES test_doc_paths.cpp
+    LINK mi_driver
+    ARGS ${MI_DOCPATHS_ARGS}
+    TIMEOUT 300)
+if(TARGET test_doc_paths)
+    add_dependencies(test_doc_paths orender sloinfo openrender_shaders)
+    file(MAKE_DIRECTORY ${MI_WORK_ROOT}/MachineInterface_DocPaths_Mutation)
+    set(MI_DOCPATHS_MUTATION_ARGS ${MI_DOCPATHS_ARGS})
+    list(TRANSFORM MI_DOCPATHS_MUTATION_ARGS REPLACE "MachineInterface_DocPaths/run" "MachineInterface_DocPaths_Mutation/run")
+    add_test(NAME MachineInterface_DocPaths_Mutation COMMAND test_doc_paths --mutation ${MI_DOCPATHS_MUTATION_ARGS}
+        WORKING_DIRECTORY ${MI_WORK_ROOT}/MachineInterface_DocPaths_Mutation)
+    set_tests_properties(MachineInterface_DocPaths_Mutation PROPERTIES TIMEOUT 300 LABELS "machine_interface")
+endif()
