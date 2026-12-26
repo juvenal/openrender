@@ -160,17 +160,17 @@ namespace {
 
     // ---- the build and the interfaces ----
 
-    void collectBuild(SCapabilities &caps) {
+    void collectBuild(SCapabilityBuild &build) {
         // config.h writes 0 for the LLVM version of a build without the JIT
 #if OPENRENDER_LLVM_VERSION_MAJOR > 0
-        caps.build.jit = true;
-        caps.build.llvm = std::to_string(OPENRENDER_LLVM_VERSION_MAJOR) + "." + std::to_string(OPENRENDER_LLVM_VERSION_MINOR);
+        build.jit = true;
+        build.llvm = std::to_string(OPENRENDER_LLVM_VERSION_MAJOR) + "." + std::to_string(OPENRENDER_LLVM_VERSION_MINOR);
 #endif
 #ifdef HAVE_OIIO
-        caps.build.oiio = orimageio::oiioVersion();
+        build.oiio = orimageio::oiioVersion();
 #endif
 #ifdef HAVE_OPENEXR
-        caps.build.openexr = OPENEXR_VERSION_STRING;
+        build.openexr = OPENEXR_VERSION_STRING;
 #endif
     }
 
@@ -277,10 +277,16 @@ namespace {
 
 } // namespace
 
+SCapabilityBuild collectBuildInfo() {
+    SCapabilityBuild build;
+    collectBuild(build);
+    return build;
+}
+
 SCapabilities collectCapabilities() {
     SCapabilities caps;
     caps.version = openrender_version_string();
-    collectBuild(caps);
+    collectBuild(caps.build);
     collectShaderFormats(caps);
     collectHiders(caps);
     collectIntegrators(caps);

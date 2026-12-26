@@ -18,3 +18,7 @@ after:     -h              Display this help
 +     255  error        At least one error or severe error was reported while the RIB files were read or rendered
 +     130  interrupted  SIGINT stopped the render
 +     143  terminated   SIGTERM stopped the render
+
+# phase 7 (T122): the --events line, after the -x line and so before the --capabilities line of phase 3
+after:     -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)
++     --events <dest> Write events as JSON Lines to <dest>: -, fd:<n> or a file

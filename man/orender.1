@@ -11,6 +11,8 @@ orender \- render a rib file
 \fBorender\fR [ options... ] [ name.rib ...  ] -s <srv1:port1,srv2:port2...>
 .br
 \fBorender\fR --capabilities [ --json ]
+.br
+\fBorender\fR --events <destination> [ options ... ] [ name.rib ...  ]
 .SH DESCRIPTION
 .I  Orender
 Renders a file with openRender.
@@ -62,6 +64,33 @@ aliases and capabilities, the Bxdfs with their parameters, the display drivers f
 interface versions, the default search paths, the \fB.orenderrc\fR file a render would read, and the interface versions of the plug-in
 families.  A display driver is loaded to read its version, so what it prints on standard output goes to standard error instead, and
 a directory of the display search path that cannot be read is named on standard error and skipped.
+.TP
+.B \-\-events <destination>
+Write what happens during the run as JSON Lines, one object per line, so that another program can follow it.
+The destination is
+.B \-
+for standard error,
+.BI fd: n
+for the open file descriptor
+.I n
+(for example
+.B fd:3
+with a pipe the caller opened), or the name of a file, which is created if it does not exist and truncated if it does.
+The stream starts with a \fBsession\fR event, carries a \fBdiagnostic\fR event for every message the renderer reports, with the
+code and severity of the error handler, and ends with a \fBsession_end\fR event that holds the exit status.
+Standard output and standard error keep their text, so
+.B fd:1
+shares standard output with it: use another descriptor or a file to keep the stream apart.
+.B \-q
+does not silence the events.
+A destination that cannot be opened or written is reported once on standard error and the render goes on without events.
+The option is given once, and not with
+.BR \-r ,
+.B \-c
+or
+.BR \-k ,
+and not with
+.BR \-\-capabilities .
 .TP
 .B \-\-json
 With

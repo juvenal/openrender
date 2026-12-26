@@ -116,7 +116,8 @@ Edited files:
 | `src/ri/parse/error.cpp`, `riDiagnostics.h` | the observer slot, names of codes and severities |
 | `src/ri/parse/rib.y`, `rib.l`, `ri.cpp` | stop at a statement when cancelled; an interrupted read is an end of file; `riEndOpenBlocks()` |
 | `src/ri/render/renderer.{h,cpp}`, `rendererDisplay.cpp`, `rendererJobs.cpp`, `rendererStatics.cpp` | frame hook calls, atomic commit counter, bucket-total accessor, cancel checks, initialised deep shadow index |
-| `src/common/stats.{h,cpp}` | a list of the report's quantities as values; `printStats` is not changed |
+| `src/common/stats.{h,cpp}` | a list of the report's quantities as values; `printStats` itself is not edited, but it no longer runs in the signal handler (decision of 2026-12-25, phase 7): `printStatsHandler` writes a byte to a pipe and a thread of `stats.cpp` (`startStatsSignalThread()`, started by `orender`) prints the report, so a report's lines can interleave with other diagnostics, line by line, each line whole; this reverses the earlier "`printStats` is not changed" |
+| `src/orender/orender.cpp` (stats signals) | the three `signal(SIGHUP/SIGINFO, printStatsHandler)` blocks become `installStatsSignals()`, which starts the stats thread first |
 | `src/common/CMakeLists.txt`, `src/ri/CMakeLists.txt`, `src/sloinfo/CMakeLists.txt` | new sources |
 | `src/libshader/closures/bxdfRegistry.{h,cpp}` | `registeredBxdfs()`, read-only |
 | `src/ri/hiders/photon.cpp`, `src/ri/texture/irradianceCache.cpp`, `pointCloud.cpp` | a cancelled frame writes no data file (M1) |

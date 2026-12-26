@@ -28,18 +28,21 @@
 ////////////////////////////////////////////////////////////////////////
 #include <stdarg.h>
 
+#include <atomic>
+
 #include "common/diagnostics.h"
+#include "diagnosticObserver.h"
 #include "ri.h"
 #include "riDiagnostics.h"
 #include "riInterface.h"
 #include "ri_config.h"
 
 ///////////////////////////////////////////////////////////////////////
-// Function				:	translate
+// Function				:	rieCodeFor
 // Description			:	Translate an error code
 // Return Value			:
-// Comments				:
-static int translate(EErrorCode c) {
+// Comments				:	Callable since spec 067 (the sink of a program with no context yet)
+int rieCodeFor(EErrorCode c) {
     int code;
 
     switch (c) {
@@ -152,11 +155,11 @@ static int translate(EErrorCode c) {
 }
 
 ///////////////////////////////////////////////////////////////////////
-// Function				:	toRIE
+// Function				:	rieSeverityFor
 // Description			:	Map a diagnostic severity onto the RI severity
 // Return Value			:
-// Comments				:
-static int toRIE(EDiagnosticSeverity severity) {
+// Comments				:	Callable since spec 067
+int rieSeverityFor(EDiagnosticSeverity severity) {
     switch (severity) {
         case DIAGNOSTIC_INFO:
             return RIE_INFO;
@@ -183,7 +186,7 @@ class CRiDiagnosticSink : public CDiagnosticSink {
     public:
         void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) override {
             if (renderMan != NULL)
-                renderMan->RiError(translate(code), toRIE(severity), message);
+                renderMan->RiError(rieCodeFor(code), rieSeverityFor(severity), message);
             else
                 diagnosticsPrintDefault(severity, message);
         }
@@ -220,4 +223,75 @@ void riDiagnosticsDetach() {
     installDiagnosticSink(sinkBeforeAttach);
     sinkBeforeAttach = NULL;
     riSinkAttached = false;
+}
+
+///////////////////////////////////////////////////////////////////////
+// The diagnostic observer (spec 067)
+static std::atomic<IDiagnosticObserver *> theObserver{nullptr};
+
+IDiagnosticObserver *installDiagnosticObserver(IDiagnosticObserver *observer) {
+    return theObserver.exchange(observer);
+}
+
+IDiagnosticObserver *diagnosticObserver() {
+    return theObserver.load(std::memory_order_acquire);
+}
+
+const char *rieCodeName(int code) {
+    switch (code) {
+#define RIE_NAME(name) \
+    case name:         \
+        return #name;
+        RIE_NAME(RIE_NOERROR)
+        RIE_NAME(RIE_NOMEM)
+        RIE_NAME(RIE_SYSTEM)
+        RIE_NAME(RIE_NOFILE)
+        RIE_NAME(RIE_BADFILE)
+        RIE_NAME(RIE_VERSION)
+        RIE_NAME(RIE_INCAPABLE) // 11, which RIE_OPTIONAL shares
+        RIE_NAME(RIE_UNIMPLEMENT)
+        RIE_NAME(RIE_LIMIT)
+        RIE_NAME(RIE_BUG)
+        RIE_NAME(RIE_NOTSTARTED)
+        RIE_NAME(RIE_NESTING)
+        RIE_NAME(RIE_NOTOPTIONS)
+        RIE_NAME(RIE_NOTATTRIBS)
+        RIE_NAME(RIE_NOTPRIMS)
+        RIE_NAME(RIE_ILLSTATE)
+        RIE_NAME(RIE_BADMOTION)
+        RIE_NAME(RIE_BADSOLID)
+        RIE_NAME(RIE_BADTOKEN)
+        RIE_NAME(RIE_RANGE)
+        RIE_NAME(RIE_CONSISTENCY)
+        RIE_NAME(RIE_BADHANDLE)
+        RIE_NAME(RIE_NOSHADER)
+        RIE_NAME(RIE_MISSINGDATA)
+        RIE_NAME(RIE_SYNTAX)
+        RIE_NAME(RIE_MATH)
+        RIE_NAME(RIE_LOG)
+        RIE_NAME(RIE_PROGRESS)
+        RIE_NAME(RIE_PRINTF)
+        RIE_NAME(RIE_SCRIPT)
+        RIE_NAME(RIE_BEGIN)
+        RIE_NAME(RIE_END)
+        RIE_NAME(RIE_STATS)
+#undef RIE_NAME
+        default:
+            return nullptr;
+    }
+}
+
+const char *rieSeverityName(int severity) {
+    switch (severity) {
+        case RIE_INFO:
+            return "RIE_INFO";
+        case RIE_WARNING:
+            return "RIE_WARNING";
+        case RIE_ERROR:
+            return "RIE_ERROR";
+        case RIE_SEVERE:
+            return "RIE_SEVERE";
+        default:
+            return nullptr;
+    }
 }

@@ -131,6 +131,10 @@ struct SCapabilities {
         bool operator==(const SCapabilities &) const = default;
 };
 
+// The build part of the report alone (the `build` object of the capability report and of the `session` event): no registry is read and no
+// display module is loaded
+SCapabilityBuild collectBuildInfo();
+
 // Builds the report. Loads the display modules of the display path (their initialisers run) and unloads them again; anything a module prints on
 // stdout is the caller's to redirect (D12, orender does it). Never calls RiBegin and never writes a file.
 SCapabilities collectCapabilities();

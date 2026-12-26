@@ -479,3 +479,106 @@ Green on macOS (`OPENRENDER_067_RED_TESTS` OFF): `-L '^machine_interface$'` 33 o
 ### The end of phase 6 (after the two test edits and the mutations)
 
 macOS: `-L '^machine_interface$'` **34 of 34**, `-L architecture` **51 of 51** (earlier in the phase: `Common_StateOwnership` 1 of 1, `-L gi_split` 11 of 11, `-L texture_tile` 22 of 22, `-L '^version$'` 1 of 1). The Linux validation host (GCC 13, `-Werror`, full build with no warning): `-L '^machine_interface$'` **34 of 34**. `OPENRENDER_067_RED_TESTS` is OFF; the tests of this phase are registered outright. No allowlist, residual-list, metrics-baseline or domain-map line changed.
+
+## Phase 7: the event stream, diagnostics and the end of the session
+
+### T108 to T117: the tests, before the code
+
+Eight new tests and one new schema copy; no existing test, reference or fixture was edited. `DEVNOTES_DETAILS/machine-interface/events.schema.json` is a byte copy of `contracts/schema/events.schema.json` (`cmp`). The tests, all registered inside `OPENRENDER_067_RED_TESTS` until T123: `MachineInterface_Diagnostics` (in-process, one fork for each case C1 to C9 plus an information message and a report outside any RIB, under the print, ignore and abort handlers; the observer and the handler get the same reports), `MachineInterface_ArgumentDiagnostics` (23 command-line rows of the table of `contracts/events.md`), `MachineInterface_SevereEnd`, `MachineInterface_Destinations`, `MachineInterface_NoChildEvents`, `MachineInterface_Interleave` (8 writer threads and 4 noise threads, to `-` and to a pipe), `MachineInterface_StatsSignal` (up to 600 `SIGHUP` while 4000 diagnostics are written), `MachineInterface_Diagnostics_Cli` (C10) and `MachineInterface_UsageErrors_events` (a `.cmake` test).
+
+Red evidence (macOS, cpujob, the starting code of the phase, `OPENRENDER_067_RED_TESTS=ON`): `test_diagnostics` and `test_interleave` did not compile (`'diagnosticObserver.h' file not found`); the others ran and failed because `--events` was an unknown option: `ArgumentDiagnostics` 42 of 94 checks, `SevereEnd` 12 of 25, `Destinations` 22 of 47, `NoChildEvents` 5 of 6, `StatsSignal` 3 of 7, `Diagnostics_Cli` 4 of 6, `UsageErrors_events` 36 of 75. The Linux validation host (GCC 13, `-Werror`) compiled `test_events` red as well.
+
+Answers recorded with the approval (2026-12-25): the row "an integer above 2^53 arrives whole" of `Destinations` moves to T131 (the stats events of phase 8; no phase 7 event carries such a number); `ErrorHandler "abort"` on a render thread, triggered by a missing texture, is enough for the severe error on a render thread; two message sites have no test row: `-r` with `-P` or `-s` (unreachable with `--events`: `-r --events` is already a usage error) and "Failed to launch subprocesses" (cannot be provoked); the test names `MachineInterface_Interleave`, `MachineInterface_Diagnostics_Cli` and (phase 8) `MachineInterface_Interleave_Render` stay; if the SIGPIPE bug (#460) forces a change of the `SevereEnd` row "a signal followed by a severe error" it is reported before it is changed (it was not needed); a mutation the timing cannot see is reported as such.
+
+### T118 to T122: the code
+
+- **T118** `src/ri/parse/diagnosticObserver.h`: `SDiagnosticReport`, `IDiagnosticObserver`, `installDiagnosticObserver`/`diagnosticObserver` (an atomic pointer, release and acquire), `rieCodeName`, `rieSeverityName`, and `rieCodeFor`/`rieSeverityFor` (the two translation functions of `error.cpp`, no longer `static`: the pre-context sink of `orender` uses them). The observer is in the Scene Interface, so no allowlist line.
+- **T119** `CRendererContext::RiError`: the observer is called with the code, severity, text and the file and line of the prefix just before the handler, for every report that is not `RIE_LOG`, whatever the handler is (`print`, `ignore`, `abort`).
+- **T120** `src/orender/eventStream.{h,cpp}`: `CEventStream`, a leaked singleton in `orender_core`: states closed, held, open, ended, failed; one mutex and one whole-line `write` loop; `-` duplicates stderr (and holds `flockfile(stderr)` while it writes), `fd:N` is checked with `fcntl(F_GETFD)` and duplicated with close-on-exec (the original descriptor above 2 is made close-on-exec too), a path is opened `O_CREAT | O_TRUNC`, mode 0666; SIGPIPE, SIGHUP and SIGINFO are blocked in the writing thread, an EPIPE takes its pending SIGPIPE with `sigwait`; a first failed open or write prints one line that names the event stream and drops every later event; a forked child writes nothing (owner process id); reports with `RIE_STATS`, `RIE_PROGRESS` and `RIE_LOG` are dropped before the lock is asked for; JSON from `CJsonWriter`, built outside the lock. `session` carries `build` from `collectBuildInfo()`, the new function of `capabilities.{h,cpp}` that the capability report's `collectBuild` now shares (the two objects are the same code).
+- **T121** `orender.cpp`: `--events <dest>`; the options loop holds the diagnostics; `session` is written after the check that can drop `-t:N`; every exit goes through `orenderExit`, which records the status; an `atexit` function (registered after `exitFunction`, so it runs before it) writes `session` and the held diagnostics for a process that ended inside the loop (`threads` null) and `session_end` for every end; a first signal followed by a severe error writes `session_end` with 128 + the signal, flushes both streams and calls `_exit`; a process-wide `CStartupSink` (only with `--events`) reports to the stream and then applies the default rules, so a report raised while the renderer starts (C10) reaches the stream; the `-c` children are not given the option. Every message of the command line goes through `argDiagnostic`, which prints the text as before (with `-q` as before) and sends the event with the code and severity of the table D7.
+- **T122** the `--events <dest>` line of `--help` (after `-x`, before `--capabilities`), the block of phase 7 of `reference/help-additions.txt`, and the option, the destinations and the warning about `fd:1` in `man/orender.1`.
+
+The wording of the new texts of `--events` (the tests match only the option name): `Was expecting a destination after --events`, `--events can be given only once`, `Cannot read the destination '<d>' of --events: use -, fd:<number> or a file name`, `--events cannot be used with -r` (or `-c`, `-k`), `--capabilities does not take --events`; a destination that cannot be used: `Cannot use '<d>' for the event stream: <reason>`, a write that fails: `Cannot write the event stream: <reason>`.
+
+One behaviour is unchanged on purpose: with `-q`, `-s`/`-c` and a scene from standard input still go on (the text was never an error there); with `-q` and `-P:N` the run ended with status 1 at "Cannot find RIB file '-'", and now ends with status 1 at the standard-input message, whose event is sent (one event, as the test row expects).
+
+### T123: build, green and mutations
+
+Linux validation host (GCC 13, `-Werror`, no warning), `-L '^machine_interface$'` with the eight tests as approved: 39 of 43 passed. Four tests failed for faults of the tests, not of the code. The maintainer approved all seven fixes below on 2026-12-25 (and the `infoCallback` signature fix); they are applied, and `-L '^machine_interface$'` is then 43 of 43 on the Linux validation host:
+
+| Test | Fault of the test | Proposed edit | With it |
+|---|---|---|---|
+| `Diagnostics` | C1 expects the text `Foo`; the parser's message is `RIB Parse error` and stops the read | the expected text of C1 is `RIB Parse error` | 3 checks green |
+| `Diagnostics` | C8: the polygon lies in the plane y = 0 and is seen edge on, so nothing is shaded and no texture is looked up | C8 uses a polygon in the plane z = 1 | green |
+| `Diagnostics` | "info while a RIB is read": the scene has `##...`; the callback is called for `#!...` only (`RIB_STRUCTURE_COMMENT`) | the scene line is `#!an information message here` | green |
+| `Destinations` | the old content is gone: `content.find('x')` finds the x of `"exit"` in `session_end` | `content.find("xxxx")` | green |
+| `Destinations` | a message of 100000 characters: the engine cuts every message at `OS_MAX_PATH_LENGTH` (512 bytes, newline included) in `dispatch()` before any handler or observer sees it, so no path gives such a message | a name of 5000 characters; the diagnostic holds it exactly as the handler printed it (511 characters, no newline); D11's no-limit rule is the writer's, which cuts nothing | green |
+| `StatsSignal` | the scene is `Foo0`, `Foo1`, ...: the first unknown request is a parse error that ends the read, so the scene gives 1 diagnostic, not 4000 | 4000 lines `Surface "no_such_shader_067_<i>"` (one error each, parse goes on) | green (4000 diagnostics, 600 SIGHUP) |
+| `UsageErrors_events` | an empty argument is dropped when a CMake list is expanded, so `--events ""` was never given | `run_in` starts the program through `sh -c`, which puts the empty argument back | green |
+
+Mutations (the Linux validation host, each built with its target, run, restored byte-exact with `cmp`, the tree rebuilt; a mutation whose build failed is not counted):
+
+| Mutation | Test | Result |
+|---|---|---|
+| M1 SIGPIPE unblocked at once after it was blocked | `Destinations` | fails |
+| M2c the `-P` children are given `--events fd:3`, `--events` does not refuse `-c` and the original descriptor stays inheritable | `NoChildEvents` | fails |
+| M2a the `-P` children are given `--events fd:3` | `NoChildEvents` | fails (the children end 1; the parent waits 4 s and ends 1) |
+| M2 the original descriptor stays inheritable, children as before | `NoChildEvents` | **not caught**: the children end before the parent, so the pipe still closes; the test sees no difference. M2c is the mutation that matters |
+| M3 no lock in `report()` and the line written in 8-byte pieces | `Interleave` | fails |
+| M4 SIGHUP not blocked while the lock is held | `StatsSignal` | **cannot be observed any more**: since the stats-signal fix (section "The statistics signal" below) the handler takes no lock and writes no event; the writer's block of SIGHUP and SIGINFO stays, harmless |
+| M5 an empty destination is accepted | `UsageErrors_events` | fails |
+| M6 a second `--events` is accepted | `UsageErrors_events` | fails |
+| M7 `RiError` does not call the observer | `Diagnostics`, `SevereEnd` | both fail (`Diagnostics_Cli` passes: its report comes through the start-up sink) |
+| M8 the held diagnostics are written in reverse | `ArgumentDiagnostics` | fails |
+| M9 no function at exit | `ArgumentDiagnostics`, `SevereEnd` | both fail |
+| M10 a signal then a severe error keeps 255 | `SevereEnd` | fails |
+| M11 `-q` also prints the unknown option | `ArgumentDiagnostics` | fails |
+| M12 `--capabilities` with `--events` is accepted | `UsageErrors_events` | fails |
+| M13 `--events` with `-r`, `-c`, `-k` is accepted | `UsageErrors_events` | fails |
+
+The signal-then-severe row of `SevereEnd` passed as written: the fake server's close after the client sent its file name is enough, and #460 did not interfere. Also green on the Linux validation host: `RibParse_*` (3 of 3), `-L '^version$'` (1 of 1), `-L registry`.
+
+An observation for the report: the `session` event of `orender` with `--events -` shows the stream and the text interleaved on stderr, as the man page says.
+
+### Approved edits applied, the writer-level long message, and two decisions
+
+- The seven fixes of the table above are in `test_diagnostics.cpp`, `test_events.cpp` and `test_usage_errors_events.cmake`, together with the `infoCallback` signature fix.
+- **Added at the maintainer's request:** `MachineInterface_Interleave` has one more child (`long`) that sends one diagnostic of 100000 characters through `CEventStream::report` to a pipe; the parent checks three lines (session, diagnostic, session_end) and that the message holds all 100000 characters, newline included. This is the writer's own property (D11), since the engine cuts a message at 512 bytes before any handler. Red evidence: the mutation M14 (the writer cuts a message at 4096 characters) makes `MachineInterface_Interleave` fail; with the code as written the test passes. Linux validation host: `-L '^machine_interface$'` 43 of 43, no warning at GCC 13 `-Werror`.
+- **`-q` and standard input (decision of the maintainer, 2026-12-25: keep the old rule).** With `-q`, `-s` and `-c` with a scene on standard input carry on, with no event and no exit; `-q -P:N` with standard input still exits 1, now with the STDIN event (`RIE_CONSISTENCY`) and no text.
+- **Mutation M4 ("SIGHUP is not blocked while the lock is held") can no longer be observed:** the signal handler of the statistics report takes no lock and writes no event (see "The statistics signal"), so no signal can meet the writer's lock. The writer still blocks SIGHUP and SIGINFO while it writes (kept: harmless); no later phase needs a test for it. The other uncaught mutation (the original `fd:N` stays inheritable, alone) is covered by the combined mutation M2c.
+- Pending: the macOS build, the macOS phase labels (`-L '^machine_interface$'`, `-L '^version$'`, `-L registry`, `RibParse_*`) and `-L architecture` wait for the maintainer's "timing done" for spec 063's Mac timing run; T123 and T124 are ticked when they have run.
+
+### macOS results (2026-12-25, cpujob, Release build, no warning of ours; `OPENRENDER_067_RED_TESTS=OFF`)
+
+First run, before the two corrections below: `-L '^machine_interface$'` 38 of 43 (the five failures are the three findings that follow), `RibParse_*` 3 of 3, `-L '^version$'` 1 of 1, `-L registry` 24 of 24, `-L architecture` 51 of 51.
+
+Three findings, two corrected:
+
+1. **`session.threads` was null on macOS** (corrected in `orender.cpp`). `osAvailableCPUs()` answers -1 on macOS (its `sysctl` test is inverted: it returns `ncpu` only when the call failed), and `COptions` then takes `DEFAULT_NUM_THREADS`. `threadsInEffect()` now applies the same rule (`ri/core/ri_config.h`), so the `session` event carries the number the renderer uses. `osAvailableCPUs()` itself is not changed (filed: #474).
+2. **The damaged gzip fixture of the approved tests did not fail on macOS** (corrected in the tests, new header `tests/machine_interface/mi_damaged_gzip.h`, used by `test_events.cpp` and `test_diagnostics.cpp`). The header plus sixteen 0xff bytes is an error to the Linux zlib at once, but on macOS `gzread` answers 0 without an error and the scene is read as empty (status 0, no message; damage at the start of the stream behaves the same on macOS, as T056 found). The fixture is now the 359 bytes of `gzip -n` of `scenes/one_frame.rib` with eight bytes of 0xff at half the file, the damage T056 used; `gzip -t` rejects it. The macOS failures of `SevereEnd` (severe on the main thread), `Diagnostics` C9 and the dependent `session.threads` checks are gone with the two corrections: `-L '^machine_interface$'` is 42 of 43, `-L architecture` 51 of 51, `RibParse_*`, `-L '^version$'`, `-L registry` as before.
+3. **`MachineInterface_StatsSignal` fails on macOS in 7 of 10 runs (corrected afterwards: see "The statistics signal" at the end).** The program ends with SIGKILL after about 400 of the 4000 diagnostics. The crash report shows `os_unfair_lock_recursive_abort` in `localeconv_l` called from `vsnprintf`, from `info()`, from `CStats::printStats()`, from `_sigtramp`, with the interrupted frames below it `localeconv_l`, `__vfprintf`, `vsnprintf`, `snprintf`: `printStatsHandler` formats text in the signal handler, and macOS's C library takes a non-recursive lock inside `vsnprintf`, so a SIGHUP that lands inside the main thread's own `snprintf` aborts the process. The handler is the existing one (`stats.cpp:37`; `plan.md` says "`printStats` is not changed"), not the code of this phase; the event writer is not in the stack (it blocks SIGHUP while it holds its lock, and stats reports are dropped before the lock). Linux (glibc) survives it: 600 SIGHUP and 4000 diagnostics, 43 of 43. T123 stayed unticked until that fix.
+
+Not run on macOS in this phase: the mutations (run on the Linux validation host, above). The Linux validation host was unreachable when the two corrections were made, so they have not been rebuilt or run there yet.
+
+## The statistics signal (T123, decision of the maintainer, 2026-12-25)
+
+`printStats` now runs from a thread, not from the signal handler. This reverses the sentence of `plan.md` "`printStats` is not changed": its body is still unedited, but the existing handler (`stats.cpp:37`) formatted text inside the handler, which macOS's C library does not survive (finding 3 above).
+
+- **Handler.** `printStatsHandler` saves `errno`, writes one byte to a self-pipe with `write()` (async-signal-safe) and restores `errno`. It writes only in the process that started the thread (`getpid() == statsOwner`).
+- **Thread.** `startStatsSignalThread()` (declared in `stats.h`, empty on `_WINDOWS`; `orender` calls it from `installStatsSignals()`, which replaces the three identical `signal(SIGHUP/SIGINFO, printStatsHandler)` blocks and keeps their install points) creates the pipe (both ends close-on-exec, the write end non-blocking) and one pthread, created with every signal blocked so SIGINT and SIGTERM stay with the scene-reading thread. The thread reads up to 256 bytes at a time and prints ONE `stats.printStats(3)` for a batch of requests (a burst of signals is one report). `atexit(stopStatsSignalThread)` writes `q` and joins.
+- **Why a thread and not a flag read at a safe point:** a flag needs polling in the parse loop and in every hider (a report would come late during a long bucket). The phase 8 `stats` event is built in `endFrame()` from `CStats::forEachQuantity` and does not depend on the signal; a signal only prints text, from an ordinary thread.
+- **A forked child never joins the parent's thread (maintainer's addition).** In the `-P:N` path a failed `execvp` makes the child leave through `atexit(stopStatsSignalThread)`, with no thread to join. Chosen: record the pid that started the thread (`statsOwner = getpid()`), and `stopStatsSignalThread` does nothing when `getpid() != statsOwner`. Instead of `_exit` after the failed exec, because the guard covers every fork-without-exec path and any later fork, keeps the child's other `atexit` functions (`exitFunction`, the event stream's) running as before, and also stops a child's stray SIGHUP from waking the parent's printer through the shared pipe (the handler writes only in the owner). `_exit` would fix that one site only and would skip those functions.
+- **Consequence for the report.** The lines of a statistics report can interleave line by line with other diagnostics (the thread prints while the render continues), each line whole (every line is one `info()` call). Nothing relies on the report being contiguous.
+- **Consequence for the writer.** The event writer's block of SIGHUP and SIGINFO while it holds its lock is kept; mutation M4 can no longer be observed (the handler takes no lock).
+
+Evidence (macOS, cpujob, Release):
+
+| Run | Result |
+| --- | --- |
+| Before the fix (the handler formats text) | `MachineInterface_StatsSignal` failed 7 of 10 (SIGKILL; crash report with `os_unfair_lock_recursive_abort` under `printStats` under `_sigtramp`) |
+| After the fix, repeated alone | 20 of 20 green |
+| After the fix, `-L '^machine_interface$'` | 43 of 43 |
+| `RibParse_*` 3 of 3, `-L '^version$'` 1 of 1, `-L registry` 24 of 24, `-L common` 34 of 34 (with `Common_StateOwnership`: `stats.cpp` is in `libRIBCommon`), `-L architecture` 51 of 51 (no allowlist, metrics or domain-map line) | green |
+| Mutation: the handler calls `stats.printStats(3)` again (the old code) | `StatsSignal` fails 8 of 10; restored byte for byte (`cmp`), 10 of 10 green again |
+
+The Linux validation host (GCC 13, `-Werror`, built with the fix and the two macOS corrections): `MachineInterface_StatsSignal` 10 of 10, `-L '^machine_interface$'` 43 of 43, `Common_StateOwnership` 1 of 1, `RibParse_*` 3 of 3, `-L '^version$'` 1 of 1, `-L registry` 24 of 24, `-L architecture` 51 of 51.

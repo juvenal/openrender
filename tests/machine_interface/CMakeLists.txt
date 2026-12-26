@@ -392,3 +392,58 @@ mi_edge_test(MachineInterface_IgnoredSignals ignored)             # T098
 foreach(hider IN ITEMS reyes zbuffer raytrace photon)             # T099
     mi_edge_test(MachineInterface_CancelFrame_${hider}_Data datahider ${hider})
 endforeach()
+
+# --- the tests of phase 7: the event stream, diagnostics and the end of the session (US2 in part; FR-004, FR-006, FR-008, FR-009, FR-012, FR-019) ---
+# They were red until the code of phase 7 existed (the diagnostic observer, the event writer, `--events`: T118 to T122) and were registered inside
+# OPENRENDER_067_RED_TESTS until then (T123).
+set(MI_EVENTS_SCHEMA ${CMAKE_SOURCE_DIR}/DEVNOTES_DETAILS/machine-interface/events.schema.json)
+# T109 and the observer: in-process, one fork for each case (needs src/ri/parse/diagnosticObserver.h)
+mi_test(MachineInterface_Diagnostics
+    TARGET test_diagnostics SOURCES test_diagnostics.cpp
+    INCLUDES ${MI_RENDERER_INCLUDES}
+    LINK ribRender libRSLRuntime
+    ENVIRONMENT ${MI_CAPS_ENV})
+
+# T114: the writer under 8 writer threads and 4 noise threads (needs src/orender/eventStream.h)
+add_executable(test_interleave test_interleave.cpp)
+target_compile_features(test_interleave PRIVATE cxx_std_20)
+target_include_directories(test_interleave PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/orender ${CMAKE_SOURCE_DIR}/src/ri/parse
+    ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_interleave PRIVATE mi_driver orender_core openrendercommon openrender_common_flags)
+add_test(NAME MachineInterface_Interleave COMMAND test_interleave WORKING_DIRECTORY ${MI_WORK_ROOT})
+set_tests_properties(MachineInterface_Interleave PROPERTIES TIMEOUT 300 LABELS "machine_interface")
+
+# T110, T111, T112, T113, T115 and C10: one program, one scenario for each test name
+add_executable(test_events test_events.cpp)
+target_compile_features(test_events PRIVATE cxx_std_20)
+target_include_directories(test_events PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_events PRIVATE mi_driver openrender_common_flags)
+add_dependencies(test_events orender file mi_schema)
+
+function(mi_events_test name scenario timeout)
+    set(work ${MI_WORK_ROOT}/${name})
+    file(MAKE_DIRECTORY ${work})
+    add_test(NAME ${name}
+        COMMAND test_events ${scenario} $<TARGET_FILE:orender> ${work} ${OPENRENDER_TEST_SHADERPATH} ${CMAKE_SOURCE_DIR}
+            $<TARGET_FILE_DIR:file> $<TARGET_FILE:mi_schema> ${MI_EVENTS_SCHEMA}
+        WORKING_DIRECTORY ${work})
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} LABELS "machine_interface")
+endfunction()
+mi_events_test(MachineInterface_ArgumentDiagnostics argdiag 300)      # T110
+mi_events_test(MachineInterface_SevereEnd severe 300)                 # T111
+mi_events_test(MachineInterface_Destinations destinations 300)        # T112
+mi_events_test(MachineInterface_NoChildEvents nochild 120)            # T113
+mi_events_test(MachineInterface_StatsSignal statssignal 300)          # T115
+mi_events_test(MachineInterface_Diagnostics_Cli startuperror 120)     # T109, C10
+
+# T116: the usage errors of --events
+mi_test(MachineInterface_UsageErrors_events
+    SCRIPT test_usage_errors_events.cmake
+    DEFINES
+        "-DORENDER=$<TARGET_FILE:orender>"
+        "-DSCENES=${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+        "-DWORK=${MI_WORK_ROOT}/MachineInterface_UsageErrors_events"
+        "-DSHADERS=${MI_SHADERPATH}"
+        "-DORENDERHOME=${CMAKE_SOURCE_DIR}"
+        "-DDISPLAYS=$<TARGET_FILE_DIR:file>"
+    TIMEOUT 240)

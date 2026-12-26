@@ -147,4 +147,8 @@ class CStats {
 
 extern CStats stats;
 
+// Starts the thread that prints the report when printStatsHandler (installed for SIGHUP and SIGINFO) is called; call it before the handlers are
+// installed. Without it the handler does nothing.
+void startStatsSignalThread();
+
 #endif
