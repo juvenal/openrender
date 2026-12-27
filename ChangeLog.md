@@ -13,12 +13,22 @@ guides in `DEVNOTES_DETAILS/` and the spec directories. Changes to tests, CI and
 
 What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 
+### Added
+
+- A machine interface for programs that drive `orender` (spec 067, #349): `orender --events <destination>` writes
+  a JSON stream of messages, frame start and end, progress and statistics; `orender --capabilities` (with `--json`)
+  reports what the build can do; and `sloinfo --json` describes a compiled shader.
+
 ### Changed
 
 - Development builds have a new version scheme: `orender -v` prints `1.4.0-dev.S.F`, where `S` counts the specs merged
   since 1.4.0 and `F` the fixes merged since the last spec. Nightly builds are named `v1.4.0-nightly.YYYYMMDD`.
 - Internal: the hiders read the frame's settings from one per-frame value instead of the renderer's globals (spec 063,
   #344). No image, file or interface changes.
+- `orender` has fixed exit statuses, listed by `orender -h`: 0 success, 1 usage, 255 error, 130 and 143 for a render
+  stopped by `SIGINT` or `SIGTERM`. Ctrl-C now stops a render cleanly and closes the frame in progress. A RIB file that
+  cannot be read exits 255 instead of 2, and a frame whose displays all failed reports an error and exits 255 instead
+  of 0 (spec 067).
 
 ### Fixed
 
@@ -26,6 +36,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   shutter close instead of 0.5 (#107).
 - The zbuffer hider makes a pixel transparent (alpha 0) where a matte object is the visible surface, as reyes and
   raytrace do; it was black and opaque (#367).
+- A `.slo` shader with two local variables of the same name in different blocks reads the right one; the outer
+  variable used to read the inner one's value after the inner block (#461).
+- The statistics report that `SIGHUP` or `SIGINFO` asks for no longer crashes `orender` on macOS (spec 067).
+- A PNG image whose display is closed early is a valid file (spec 067).
 
 ## [1.4.15] - 2026-12-25
 
