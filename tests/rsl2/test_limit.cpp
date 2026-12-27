@@ -56,7 +56,7 @@
 #ifdef RSL2_LIMIT_JIT
 extern "C" {
 void op_rareset(void *arr, const float *items, int n, const int *tags);
-void op_raresize(void *arr, int arrStep, const float *length, int n, const int *tags);
+void op_raresize(void *arr, int arrStep, const float *length, int elem, int n, const int *tags);
 void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags);
 void op_racapacity(float *dst, int dstStep, const void *arr, int n, const int *tags);
 void op_rapushf(void *arr, int arrStep, const float *src, int srcStep, int n, const int *tags);
@@ -285,7 +285,7 @@ namespace {
             op_racapacity(capacity, 1, &h, lanes, nullptr);
             EXPECT(h.length == 100 && h.capacity == 128 && h.lanes == lanes, "batch %d: length %d capacity %d lanes %d", batch, h.length, h.capacity, h.lanes);
             EXPECT(length[0] == 100.0f && length[lanes - 1] == 100.0f && capacity[0] == 128.0f && capacity[lanes - 1] == 128.0f, "batch %d: ralength %g racapacity %g", batch, length[0], capacity[0]);
-            op_raresize(&h, arrayStep, &zero, lanes, nullptr);
+            op_raresize(&h, arrayStep, &zero, 1, lanes, nullptr);
             op_ralength(length, 1, &h, lanes, nullptr);
             EXPECT(h.length == 0 && length[0] == 0.0f, "batch %d: length %d after resize(a, 0)", batch, h.length);
             for (int i = 0; i < 100; ++i)

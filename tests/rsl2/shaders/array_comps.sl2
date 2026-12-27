@@ -1,0 +1,130 @@
+/* Spec 044, Phase 11 follow-up: resizable arrays of the multi-component types (color, point, matrix) and of structs with a color member, grown by resize and by reserve,
+ * then pushed to and stored to at every element and read back whole. The JIT's op_raresize and op_rareserve passed the engine one component for every type, so the
+ * block of a color array was a third of what the pushes and stores write (a sixteenth for a matrix) and the arrays overlapped. Compiled with -std=rsl2, both formats.
+ * Several arrays are alive at once so that an overlap shows in the sums. Every sum weights an element by its own number, so a misplaced element changes it.
+ *   c[i] = color(i + 1, i + 2, i + 3)           i = 0..4   sum (i + 1) (c0 + 2 c1 + 3 c2) = sum (i + 1) (6 i + 14) = 6 * 30 + 20 * 10 + 14 * 5 = 450
+ *   p[i] = point(i + 1, 2 (i + 1), 3 (i + 1))   i = 0..4   sum (i + 1) 14 (i + 1) = 14 * 55 = 770
+ *   m[i] comp (r, k) = (i + 1) (4 r + k + 1)    i = 0..2   sum (i + 1) comp (4 r + k + 1) = sum (i + 1)^2 * sum n^2 (n = 1..16) = 14 * 1496 = 20944
+ *   mode 0  resize(c, 5), resize(p, 5), resize(m, 3), then a store to every element
+ *           Ci = (450 / 512, 770 / 1024, 20944 / 32768) = (0.87890625, 0.751953125, 0.6391601562)
+ *   mode 1  reserve(c, 5), reserve(p, 5), reserve(m, 3), then push of every element
+ *           the same Ci
+ *   mode 2  resize(c, 2), push three more, then a store to every element (the same for p and m: resize(p, 2), resize(m, 1), push to 5 and 3)
+ *           the same Ci
+ *   mode 3  S { color c = color(1, 2, 3); float x = 4; }, S a[] and S b[], reserve(a, 4), reserve(b, 4), push four elements to each and read back
+ *           a[i] = S("c", color(i + 1, 2 (i + 1), 3 (i + 1)), "x", 10 (i + 1)), b[i] = S("c", color(3 (i + 1), 2 (i + 1), i + 1), "x", 20 (i + 1))
+ *           over a: sum (i + 1) (c0 + 2 c1 + 3 c2) = 14 * 30 = 420 and sum (i + 1) x = 10 * 30 = 300; over b: colour 10 * 30 = 300 and x 20 * 30 = 600
+ *           Ci = (420 / 512, 300 / 512, 900 / 1024) = (0.8203125, 0.5859375, 0.87890625)
+ *   mode 4  string s[] and string t[]: resize(s, 3) (every element starts as ""), s[1] = "b", push(s, "cc"); reserve(t, 4) and four pushes of "x", "yy", "zzz", "wwww"
+ *           Ci = (arraylength(s) / 8 (0.5), 0.25 if s[0] is "" and s[2] is "" else 0, 0.5 if s[1] is "b", s[3] is "cc" and t[0..3] are the four strings, else 0) = (0.5, 0.25, 0.5)
+ */
+struct S {
+    color c = color(1, 2, 3);
+    float x = 4;
+};
+
+surface array_comps(float mode = 0)
+{
+    color result = 0;
+    uniform float i, r, k;
+    if (mode < 3) {
+        color c[];
+        point p[];
+        matrix m[];
+        matrix mm = 1;
+        if (mode == 0) {
+            resize(c, 5);
+            resize(p, 5);
+            resize(m, 3);
+        }
+        else if (mode == 1) {
+            reserve(c, 5);
+            reserve(p, 5);
+            reserve(m, 3);
+        }
+        else {
+            resize(c, 2);
+            resize(p, 2);
+            resize(m, 1);
+        }
+        for (i = 0; i < 5; i += 1) {
+            color vc = color(i + 1, i + 2, i + 3);
+            point vp = point(i + 1, 2 * (i + 1), 3 * (i + 1));
+            if (mode == 0 || mode == 2) {
+                if (i < arraylength(c))
+                    c[i] = vc;
+                else
+                    push(c, vc);
+                if (i < arraylength(p))
+                    p[i] = vp;
+                else
+                    push(p, vp);
+            }
+            else {
+                push(c, vc);
+                push(p, vp);
+            }
+        }
+        for (i = 0; i < 3; i += 1) {
+            for (r = 0; r < 4; r += 1)
+                for (k = 0; k < 4; k += 1)
+                    setcomp(mm, r, k, (i + 1) * (4 * r + k + 1));
+            if (mode == 0 || mode == 2) {
+                if (i < arraylength(m))
+                    m[i] = mm;
+                else
+                    push(m, mm);
+            }
+            else
+                push(m, mm);
+        }
+        float ck = 0, pk = 0, mk = 0;
+        for (i = 0; i < 5; i += 1) {
+            ck += (i + 1) * (comp(c[i], 0) + 2 * comp(c[i], 1) + 3 * comp(c[i], 2));
+            pk += (i + 1) * (comp(p[i], 0) + 2 * comp(p[i], 1) + 3 * comp(p[i], 2));
+        }
+        for (i = 0; i < 3; i += 1)
+            for (r = 0; r < 4; r += 1)
+                for (k = 0; k < 4; k += 1)
+                    mk += (i + 1) * comp(m[i], r, k) * (4 * r + k + 1);
+        result = color(ck / 512, pk / 1024, mk / 32768);
+    }
+    else if (mode == 4) {
+        string s[];
+        string t[];
+        resize(s, 3);
+        s[1] = "b";
+        push(s, "cc");
+        reserve(t, 4);
+        push(t, "x");
+        push(t, "yy");
+        push(t, "zzz");
+        push(t, "wwww");
+        float g = 0, h = 0;
+        if (s[0] == "" && s[2] == "")
+            g = 0.25;
+        if (s[1] == "b" && s[3] == "cc" && t[0] == "x" && t[1] == "yy" && t[2] == "zzz" && t[3] == "wwww")
+            h = 0.5;
+        result = color(arraylength(s) / 8, g, h);
+    }
+    else {
+        S a[];
+        S b[];
+        reserve(a, 4);
+        reserve(b, 4);
+        for (i = 0; i < 4; i += 1) {
+            push(a, S("c", color(i + 1, 2 * (i + 1), 3 * (i + 1)), "x", 10 * (i + 1)));
+            push(b, S("c", color(3 * (i + 1), 2 * (i + 1), i + 1), "x", 20 * (i + 1)));
+        }
+        float ac = 0, ax = 0, bc = 0, bx = 0;
+        for (i = 0; i < 4; i += 1) {
+            ac += (i + 1) * (comp(a[i]->c, 0) + 2 * comp(a[i]->c, 1) + 3 * comp(a[i]->c, 2));
+            ax += (i + 1) * a[i]->x;
+            bc += (i + 1) * (comp(b[i]->c, 0) + 2 * comp(b[i]->c, 1) + 3 * comp(b[i]->c, 2));
+            bx += (i + 1) * b[i]->x;
+        }
+        result = color(ac / 512, ax / 512, (bc + bx) / 1024);
+    }
+    Ci = result;
+    Oi = 1;
+}

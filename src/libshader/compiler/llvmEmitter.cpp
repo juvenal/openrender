@@ -3646,6 +3646,9 @@ static bool emitFunction(const IRFunction &irFn,
                     addPtr(dst);
                     addInt(B.getInt32(dstStrideVal));
                     addPtr(len);
+                    // the floats of one item of the array's element type (its variable's: a resizable array's numItems is 1), -1 for a string array: the block's size
+                    // and the clearing of the new elements depend on it (arrayOps.h)
+                    addInt(B.getInt32(dstDesc.isString ? -1 : dstDesc.itemBytes / (int)sizeof(float)));
                     strides = {s0};
                 }
                 else if (family == "raresizedef") {

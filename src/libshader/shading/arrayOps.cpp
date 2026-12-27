@@ -783,9 +783,10 @@ void op_rareset(void *arr, const float *items, int n, const int *tags) {
     libshader::arrayReset(*(libshader::SArrayHeader *)arr, (int)*items, n, tags);
 }
 
-void op_raresize(void *arr, int arrStep, const float *len, int n, const int *tags) {
-    RaEnv e(arrStep, n, false);
-    libshader::arrayResize(*(libshader::SArrayHeader *)arr, *len, 1, n, tags, e.env);
+void op_raresize(void *arr, int arrStep, const float *len, int elem, int n, const int *tags) {
+    const bool strings = elem < 0;
+    RaEnv e(arrStep, n, strings);
+    libshader::arrayResize(*(libshader::SArrayHeader *)arr, *len, strings ? libshader::kStringComps : elem, n, tags, e.env);
 }
 
 #define OP_RARESIZEDEF(_suffix, _comps, _strings, _ptr)                                                                                               \
@@ -799,9 +800,10 @@ OP_RARESIZEDEF(m, 16, false, OrRaFloatItem)
 OP_RARESIZEDEF(s, 1, true, OrRaStringItem)
 #undef OP_RARESIZEDEF
 
-void op_rareserve(void *arr, int arrStep, const float *len, int n, const int *tags) {
-    RaEnv e(arrStep, n, false);
-    libshader::arrayReserve(*(libshader::SArrayHeader *)arr, *len, 1, n, tags, e.env);
+void op_rareserve(void *arr, int arrStep, const float *len, int elem, int n, const int *tags) {
+    const bool strings = elem < 0;
+    RaEnv e(arrStep, n, strings);
+    libshader::arrayReserve(*(libshader::SArrayHeader *)arr, *len, strings ? libshader::kStringComps : elem, n, tags, e.env);
 }
 
 void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags) {

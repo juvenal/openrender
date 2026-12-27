@@ -140,7 +140,7 @@ foreach(_p array_declare array_push_pop array_resize array_reserve array_declare
 endforeach()
 
 # Phase 11 (T147): the probes of the resizable arrays of structs, both formats
-foreach(_p struct_resize_defaults struct_resizable_init struct_resizable_compare struct_resizable_alias struct_resizable_copy struct_resizable_loop struct_leaf_rule)
+foreach(_p struct_resize_defaults struct_resizable_init struct_resizable_compare struct_resizable_alias struct_resizable_copy struct_resizable_loop struct_leaf_rule array_comps)
     rsl2_shader(${_p} SLO_DIR STD rsl2)
 endforeach()
 
@@ -907,7 +907,7 @@ if(TRUE)
     # <shader>:<modes>:<test name prefix>
     set(_p11_probes struct_resize_defaults:5:Rsl2_struct_resize_defaults struct_resizable_init:4:Rsl2_struct_resizable_init struct_resizable_compare:7:Rsl2_struct_resizable_compare
         struct_resizable_alias:3:Rsl2_struct_resizable_alias struct_resizable_copy:4:Rsl2_struct_resizable_copy struct_resizable_loop:3:Rsl2_struct_resizable_loop
-        struct_leaf_rule:2:Rsl2_struct_leaf_rule)
+        struct_leaf_rule:2:Rsl2_struct_leaf_rule array_comps:5:Rsl2_array_comps)
     foreach(_fmt ${_rsl2_formats})
         set(_slo "")
         if("${_fmt}" STREQUAL "slo")
@@ -934,7 +934,7 @@ if(TRUE)
     # the parity pairs, .rslo against .slo (8-bit copies; the exact values are the probes above): a varying leaf of a grown array, a masked element store, a varying
     # whole-array comparison, a varying member copied, the leaf rule's write and read-back. Both objects are required (rsl2_parity_requires_slo).
     if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
-        foreach(_p struct_resize_defaults_1 struct_resize_defaults_4 struct_resizable_compare_2 struct_resizable_copy_2 struct_leaf_rule_1)
+        foreach(_p struct_resize_defaults_1 struct_resize_defaults_4 struct_resizable_compare_2 struct_resizable_copy_2 struct_leaf_rule_1 array_comps_1 array_comps_3 array_comps_4)
             foreach(_hider ${_rsl2_hiders})
                 add_parity_test(rsl2-${_p}-${_hider}
                     tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif

@@ -312,6 +312,19 @@ namespace {
             return resizableExpectation(probe, x, out, other);
         if (probe.compare(0, 14, "struct_resize_") == 0 || probe.compare(0, 17, "struct_resizable_") == 0 || probe.compare(0, 17, "struct_leaf_rule_") == 0)
             return structResizableExpectation(probe, x, out, other);
+        if (probe.compare(0, 12, "array_comps_") == 0) {
+            // Phase 11 follow-up: the sums of array_comps.sl2 (its header derives them): modes 0 to 2 are the colour, point and matrix arrays, mode 3 the structs with a colour member
+            const char mode = probe[probe.size() - 1];
+            if (mode >= '0' && mode <= '2')
+                out = {450.0 / 512, 770.0 / 1024, 20944.0 / 32768};
+            else if (mode == '3')
+                out = {420.0 / 512, 300.0 / 512, 900.0 / 1024};
+            else if (mode == '4')
+                out = {0.5, 0.25, 0.5};
+            else
+                return false;
+            return true;
+        }
         if (probe == "formal_comma")
             out = {0.5, 0.375, 0.09375};
         else if (probe == "varying_init")

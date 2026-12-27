@@ -164,8 +164,11 @@ void op_acmps(float *dst, int dstStep, char *const *a, int aStep, char *const *b
  * comes with n = 1. A point whose tag is not 0 is passive.
  */
 void op_rareset(void *arr, const float *items, int n, const int *tags);
-void op_raresize(void *arr, int arrStep, const float *len, int n, const int *tags);
-void op_rareserve(void *arr, int arrStep, const float *len, int n, const int *tags);
+/* op_raresize and op_rareserve (the two opcodes that carry no element type in their text) take `elem` after the length: the floats of one item of the array's
+ * element type, 1, 3 or 16, or -1 for a string array (the engine's kStringComps pointers' worth, and every new element is ""). The block's size and the clearing of new
+ * elements depend on it (it was missing before the follow-up of Phase 11 and a colour, point or matrix array got a third or a sixteenth of its block) */
+void op_raresize(void *arr, int arrStep, const float *len, int elem, int n, const int *tags);
+void op_rareserve(void *arr, int arrStep, const float *len, int elem, int n, const int *tags);
 void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags);
 void op_racapacity(float *dst, int dstStep, const void *arr, int n, const int *tags);
 

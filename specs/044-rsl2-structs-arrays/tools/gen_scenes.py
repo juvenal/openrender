@@ -158,6 +158,13 @@ PROBES_P11 = (
     + tuple(("struct_resizable_loop_%d" % m, "struct_resizable_loop", ' "float mode" [%d]' % m) for m in range(3))
     + tuple(("struct_leaf_rule_%d" % m, "struct_leaf_rule", ' "float mode" [%d]' % m) for m in range(2))
 )
+# Phase 11 follow-up: resize and reserve of colour, point and matrix arrays and of structs with a colour member (the JIT passed one component to the engine)
+PROBES_P11F = tuple(("array_comps_%d" % m, "array_comps", ' "float mode" [%d]' % m) for m in range(5))
+PARITY_P11F = (
+    ("array_comps_1", "array_comps", ' "float mode" [1]'),
+    ("array_comps_3", "array_comps", ' "float mode" [3]'),
+    ("array_comps_4", "array_comps", ' "float mode" [4]'),
+)
 # Phase 11: the parity pairs (8-bit copies): a varying leaf of a grown array, a masked element store, a varying whole-array comparison, a varying member copied, the
 # leaf rule's write and read-back
 PARITY_P11 = (
@@ -260,6 +267,14 @@ def scenes():
             for fmt in FORMATS:
                 yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
     for stem, surface, params in PARITY_P11:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    for stem, surface, params in PROBES_P11F:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
+    for stem, surface, params in PARITY_P11F:
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
