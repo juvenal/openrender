@@ -117,8 +117,8 @@ int casePhotonLookup(bool jit) {
                 CT_EXPECT_NEAR(map.calls[i].P[1], p[1]);
                 CT_EXPECT_NEAR(map.calls[i].P[2], p[2]);
                 // The interpreter honours the call's "estimator" parameter; the JIT's photonmap reads only the object's
-                // attribute (none in the standalone program: 0), as it does on the starting tree
-                CT_EXPECT(map.calls[i].maxFound == (jit ? 0 : 50));
+                // attribute, and with no object (the standalone program) it uses the attribute default, 100 (GitHub #146)
+                CT_EXPECT(map.calls[i].maxFound == (jit ? 100 : 50));
                 CT_EXPECT_NEAR(r.ciAt(i, 0), p[0] + 10.0f);
                 CT_EXPECT_NEAR(r.ciAt(i, 1), p[1] + 20.0f);
                 CT_EXPECT_NEAR(r.ciAt(i, 2), p[2] + 30.0f);

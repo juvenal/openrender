@@ -73,6 +73,27 @@ set_tests_properties(ImagerDualDisplayRender PROPERTIES
     DEPENDS orender
 )
 
+
+# GitHub #146: a real render (the raytrace hider) with an imager whose builtins read the shaded object's attributes, which an
+# imager has none of: the render must finish (exit 0) and write its image, in both shader formats.
+foreach(_n ${IMAGER_NOOBJ_NAMES})
+    foreach(_f ${IMAGER_NOOBJ_FORMATS})
+        add_test(NAME ImagerNoObject_Render_${_n}_${_f}
+            COMMAND test_imager_render
+                $<TARGET_FILE:orender>
+                ${CMAKE_CURRENT_SOURCE_DIR}/ribs/noobject-test.rib
+                ${CMAKE_BINARY_DIR}/imager_noobject_${_n}_${_f}.tif
+                no_object ${_n} ${_f}
+        )
+        set_tests_properties(ImagerNoObject_Render_${_n}_${_f} PROPERTIES
+            TIMEOUT 120
+            LABELS "imager;integration;render;no_object"
+            ENVIRONMENT "SHADERS=${IMAGER_NOOBJ_SHADER_DIR}:${OPENRENDER_TEST_SHADERPATH};ORENDERHOME=${CMAKE_SOURCE_DIR};DISPLAYS=${IMAGER_INTEGRATION_DISPLAY_PATH}"
+            DEPENDS orender
+        )
+    endforeach()
+endforeach()
+
 message(STATUS "  - ImagerBackgroundRender")
 message(STATUS "  - ImagerRegressionRender")
 message(STATUS "  - ImagerParamOverrideRender")

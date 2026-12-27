@@ -18,6 +18,7 @@ int caseLightsourceNoLoopReal(bool jit);                 // case_lightsource_no_
 int caseLightsourceOversized(bool jit);                  // case_lightsource_oversized.cpp         D10: op_lightsource_f must not overrun its scratch
 int caseLightsourceRispec(bool jit, const char *family); // case_lightsource_rispec.cpp       GitHub #115: lightsource() follows RISpec 3.2 15.8 in both backends
 int caseNullObjectMessages(bool jit);                    // case_null_object_messages.cpp          US3 AS5, FR-027, SC-014
+int caseNullObjectGi(bool jit);                          // case_null_object_gi.cpp               GitHub #146: no object for the lighting and GI builtins
 int caseStringMessageFar();                              // case_string_message_far.cpp           GitHub #176: a producer string at a far address arrives whole
 int caseDoubleGlobalsMatchRenderer();                    // case_double_globals.cpp   R10
 

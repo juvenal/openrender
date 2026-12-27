@@ -30,6 +30,8 @@ int main(int argc, char **argv) {
         return caseTypeMismatchRealMessage(false);
     if (strcmp(which, "LightsourceNoLoopRealInterp") == 0)
         return caseLightsourceNoLoopReal(false);
+    if (strcmp(which, "NullObject_GIInterp") == 0)
+        return caseNullObjectGi(false);
     if (strcmp(which, "NullObject_MessagesInterp") == 0)
         return caseNullObjectMessages(false);
     if (strncmp(which, "LightsourceRispecInterp_", 24) == 0)
@@ -53,6 +55,8 @@ int main(int argc, char **argv) {
         return caseTypeMismatchRealMessage(true);
     if (strcmp(which, "LightsourceNoLoopRealJit") == 0)
         return caseLightsourceNoLoopReal(true);
+    if (strcmp(which, "NullObject_GIJit") == 0)
+        return caseNullObjectGi(true);
     if (strcmp(which, "NullObject_MessagesJit") == 0)
         return caseNullObjectMessages(true);
     if (strcmp(which, "LightsourceOversizedJit") == 0)
@@ -68,7 +72,7 @@ int main(int argc, char **argv) {
 
     fprintf(stderr,
             "usage: %s RealAnswers{Interp,Jit}_{Matrices,Attributes,Messages}|GatherRequests{Interp,Jit}|"
-            "CannedTrace{Interp,Jit}|NullObject_Attributes{Interp,Jit}|TypeMismatchReal_Message{Interp,Jit}|LightsourceNoLoopReal{Interp,Jit}|NullObject_Messages{Interp,Jit}|LightsourceOversizedJit|LightsourceRispec{Interp,Jit}_{Types,MismatchFloat,MismatchVector,MismatchString,MismatchMatrix,Output}|StringMessageFarInterp|NoTracer|DoubleGlobalsMatchRenderer\n",
+            "CannedTrace{Interp,Jit}|NullObject_Attributes{Interp,Jit}|TypeMismatchReal_Message{Interp,Jit}|LightsourceNoLoopReal{Interp,Jit}|NullObject_Messages{Interp,Jit}|NullObject_GI{Interp,Jit}|LightsourceOversizedJit|LightsourceRispec{Interp,Jit}_{Types,MismatchFloat,MismatchVector,MismatchString,MismatchMatrix,Output}|StringMessageFarInterp|NoTracer|DoubleGlobalsMatchRenderer\n",
             argv[0]);
     return 2;
 }

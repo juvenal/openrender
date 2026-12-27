@@ -434,7 +434,7 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
                                                                                                                                  \
         if (inShadow == FALSE && !lightingGateClosed()) { /* spec 035: the shared ambient gate check */                          \
                                                                                                                                  \
-            for (CActiveLight *cLight = currentAttributes->lightSources; cLight != NULL; cLight = cLight->next) {                \
+            for (CActiveLight *cLight = (currentAttributes != nullptr ? currentAttributes->lightSources : nullptr); cLight != NULL; cLight = cLight->next) { /* no object: no light, GitHub #146 */ \
                 CShaderInstance *light = lightInstanceOf(*cLight);                                                                             \
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {                                                                  \
                     memBegin(shaderStateMemory);                                                                                 \
