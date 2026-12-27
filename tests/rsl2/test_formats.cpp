@@ -17,6 +17,8 @@
  *   slo    parseSloShaderBuffer (JIT builds; each module is the real output of `oshader --jit` with its named metadata edited, slo_builder.h)
  *            plain, 2.0.0      loads, no language
  *            l1_ok, 2.3.0      the node openrender.shader.format "2.0" and a resizable variable: loads, languageVersion "2.0"
+ *            resizable_ok, 2.3.0  Phase 10: the real `oshader --jit` output for a resizable local (no edit): format 2.3.0, a vars entry with the storage word "resizable"
+ *                                 and the slot size "32", loads with languageVersion "2.0"
  *            l1_time, 2.3.0    also reads `time`: the time bits equal those of the 2.2.0 module (the reader looks for the node, not for the number)
  *            v22_format, 2.2.0   the marker node under a format that predates it: refused
  *            l1_nomarker, 2.3.0 a resizable variable and no marker: loads, languageVersion ""
@@ -197,6 +199,30 @@ namespace {
                 RSL2_EXPECT_MSG(a->timeGlobals == b->timeGlobals, "time bits " << a->timeGlobals << " against " << b->timeGlobals);
             }
         }
+
+#ifdef RSL2_P10_SLO
+        // Phase 10 (T139): a resizable local compiled by `oshader --jit` (no edit of the module): the format 2.3.0 and a vars entry [name, type, "resizable",
+        // writable, "<slot bytes>", default] with the slot of an array header (32 bytes), which the loader turns into a uniform slot of that size (no refusal, no message)
+        SSloSpec resizable;
+        resizable.source = ESource::Resizable;
+        const std::string pResizable = buildSlo(d, "resizable_ok", resizable);
+        RSL2_EXPECT_MSG(!pResizable.empty(), "oshader --jit could not build the resizable module (the .slo of a resizable array)");
+        if (!pResizable.empty()) {
+            int rfmt[3] = {0, 0, 0};
+            RSL2_EXPECT_MSG(sloFormatOf(pResizable, rfmt) && rfmt[0] == 2 && rfmt[1] == SLO_FORMAT_MINOR_LAYER1, "the module of a resizable array records 2." << rfmt[1] << ", want 2." << SLO_FORMAT_MINOR_LAYER1);
+            const std::vector<std::string> entry = sloVarsEntry(pResizable, "a");
+            RSL2_EXPECT_MSG(entry.size() == 6, "the vars entry of \"a\" has " << entry.size() << " strings, want 6");
+            if (entry.size() == 6) {
+                RSL2_EXPECT_MSG(entry[1] == "float", "type \"" << entry[1] << "\"");
+                RSL2_EXPECT_MSG(entry[2] == "resizable", "storage word \"" << entry[2] << "\", want \"resizable\"");
+                RSL2_EXPECT_MSG(entry[4] == "32", "slot size \"" << entry[4] << "\", want \"32\"");
+            }
+            CShader *r = loadSlo(pResizable, "resizable_ok");
+            RSL2_EXPECT_MSG(r != nullptr, "the module of a resizable array must load: " << allMessages());
+            if (r != nullptr && HasLanguageVersion<CShader>)
+                RSL2_EXPECT_MSG(languageOf(r) == "2.0", "languageVersion is \"" << languageOf(r) << "\"");
+        }
+#endif
 
         // the minor is ordinary here too: 2.3.0 without the marker loads, and a marker that names a level this renderer does not run refuses
         SSloSpec noMarker;

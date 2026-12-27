@@ -30,18 +30,38 @@
  * and src/common/rslArrayLimits.h: `constexpr int kMaxResizableLength = 4096;`
  *
  * Red on the Phase 8 tree: arrayOps.h has no SArrayHeader and rslArrayLimits.h does not exist, so the program does not compile.
+ *
+ * Phase 10 (T139; the program built a second time with RSL2_LIMIT_JIT defined, as test_rsl2_limit_jit):
+ *   memory-jit Rsl2_Memory_slo  the scenario of `memory`, driven only through the op_ra* entries the JIT's code calls (arrayOps.h; the signatures are declared below
+ *                                and are the ones T141 implements): the same invariants, with the thread memory of a CShadingContext made active
+ *                                (libshader::setActiveContext) as the engine does around an execution. A stride argument of 0 is a uniform operand: the header's
+ *                                `lanes` is n when the array's stride is not 0, else 1. Red before T141: the functions are not defined, so the program does not link.
  */
 
 #include "arrayOps.h"
 #include "diagnostics.h"
 #include "memory.h"
 #include "rslArrayLimits.h"
+#ifdef RSL2_LIMIT_JIT
+#include "libshader/shading/activeContext.h"
+#include "libshader/shading/shading.h"
+#endif
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
+
+#ifdef RSL2_LIMIT_JIT
+extern "C" {
+void op_rareset(void *arr, const float *items, int n, const int *tags);
+void op_raresize(void *arr, int arrStep, const float *length, int n, const int *tags);
+void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags);
+void op_racapacity(float *dst, int dstStep, const void *arr, int n, const int *tags);
+void op_rapushf(void *arr, int arrStep, const float *src, int srcStep, int n, const int *tags);
+}
+#endif
 
 namespace {
 
@@ -228,6 +248,67 @@ namespace {
         memoryTini(page);
     }
 
+#ifdef RSL2_LIMIT_JIT
+    // modeMemory through the JIT's entries: one varying array of 4 lanes, 100 pushes, resize(a, 0), 100 pushes, in a bracket of the thread memory of an active context
+    void modeMemoryJit() {
+        CShadingContext context(0);
+        libshader::setActiveContext(&context);
+        CMemPage *&page = context.threadMemory;
+        CCountingSink sink;
+        CDiagnosticSink *previous = installThreadDiagnosticSink(&sink);
+        const int lanes = 4;
+        const int arrayStep = 8; // a varying array's header slot: any step but 0
+        auto pages = [&]() {
+            int count = 0;
+            for (CMemPage *p = page; p != nullptr; p = p->prev)
+                ++count;
+            for (CMemPage *p = page->next; p != nullptr; p = p->next)
+                ++count;
+            return count;
+        };
+        int pagesAfterFirst = 0;
+        CMemPage *pageAfterFirst = nullptr;
+        char *memoryAfterFirst = nullptr;
+        int availableAfterFirst = 0;
+        for (int batch = 0; batch < 10000 && failures == 0; ++batch) {
+            TMemCheckpoint bracket;
+            memSave(bracket, page);
+            libshader::SArrayHeader h;
+            memset(&h, 0, sizeof(h));
+            const float one = 1.0f, zero = 0.0f;
+            float v[lanes] = {1, 2, 3, 4};
+            float length[lanes], capacity[lanes];
+            op_rareset(&h, &one, lanes, nullptr);
+            for (int i = 0; i < 100; ++i)
+                op_rapushf(&h, arrayStep, v, 1, lanes, nullptr);
+            op_ralength(length, 1, &h, lanes, nullptr);
+            op_racapacity(capacity, 1, &h, lanes, nullptr);
+            EXPECT(h.length == 100 && h.capacity == 128 && h.lanes == lanes, "batch %d: length %d capacity %d lanes %d", batch, h.length, h.capacity, h.lanes);
+            EXPECT(length[0] == 100.0f && length[lanes - 1] == 100.0f && capacity[0] == 128.0f && capacity[lanes - 1] == 128.0f, "batch %d: ralength %g racapacity %g", batch, length[0], capacity[0]);
+            op_raresize(&h, arrayStep, &zero, lanes, nullptr);
+            op_ralength(length, 1, &h, lanes, nullptr);
+            EXPECT(h.length == 0 && length[0] == 0.0f, "batch %d: length %d after resize(a, 0)", batch, h.length);
+            for (int i = 0; i < 100; ++i)
+                op_rapushf(&h, arrayStep, v, 1, lanes, nullptr);
+            EXPECT(h.length == 100 && h.capacity == 128, "batch %d after the refill: length %d capacity %d", batch, h.length, h.capacity);
+            memRestore(bracket, page);
+            if (batch == 0) {
+                pagesAfterFirst = pages();
+                pageAfterFirst = page;
+                memoryAfterFirst = page->memory;
+                availableAfterFirst = page->availableSize;
+            }
+            else {
+                EXPECT(pages() == pagesAfterFirst, "batch %d: %d pages, %d after the first", batch, pages(), pagesAfterFirst);
+                EXPECT(page == pageAfterFirst && page->memory == memoryAfterFirst && page->availableSize == availableAfterFirst, "batch %d: the arena did not return to where it began", batch);
+            }
+        }
+        EXPECT(sink.messages.empty(), "%zu reports", sink.messages.size());
+        installThreadDiagnosticSink(previous);
+        libshader::setActiveContext(nullptr);
+    }
+#endif
+
     void modeLeaf() {
         CMemPage *page = nullptr;
         memoryInit(page);
@@ -267,7 +348,7 @@ namespace {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <limit|memory|leaf>\n", argv[0]);
+        fprintf(stderr, "usage: %s <limit|memory|leaf|memory-jit>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];
@@ -277,6 +358,10 @@ int main(int argc, char **argv) {
         modeMemory();
     else if (mode == "leaf")
         modeLeaf();
+#ifdef RSL2_LIMIT_JIT
+    else if (mode == "memory-jit")
+        modeMemoryJit();
+#endif
     else {
         fprintf(stderr, "unknown mode %s\n", mode.c_str());
         return 2;

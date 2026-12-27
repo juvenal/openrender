@@ -1,4 +1,4 @@
-/* Spec 044, Phase 9 (slo_resizable): a resizable source compiled to .slo is refused by the JIT emitter until the .slo phase (R17). */
+/* Spec 044, Phase 9 (slo_resizable): a resizable source compiles to .slo since Phase 10 (it was refused by the JIT emitter before, R17). */
 surface slo_resizable()
 {
     float a[];

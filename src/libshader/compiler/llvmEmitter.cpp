@@ -110,9 +110,13 @@ extern const char *const kHandledOpcodes[] = {
     // Spec 044, RSL 2.0 layer 1 (whole arrays and checked accesses): each is a call of an op_* function of arrayOps.cpp
     "acmpf", "acmpm", "acmps", "acmpv", "acopyf", "acopym", "acopys", "acopyv",
     "chkindex", "chkloadf", "chkloadm", "chkloads", "chkloadv", "chkstoref", "chkstorem", "chkstores", "chkstorev",
-    // Spec 044, Phase 9: the resizable array. Each is refused by the emitter until the .slo phase (R17), so the opcode coverage guard sees it handled
+    // Spec 044, Phase 9: the resizable array. Each is a call of an op_ra* function of arrayOps.cpp (phase 10)
     "racapacity", "racmpf", "racmpm", "racmps", "racmpv", "racopyf", "racopym", "racopys", "racopyv", "radrainf", "radrainm", "radrains", "radrainv", "rafillf", "rafillm", "rafills", "rafillv", "ralength", "raloadf", "raloadm", "raloads", "raloadv", "rapopf", "rapopm", "rapops", "rapopv", "rapushf", "rapushm", "rapushs", "rapushv", "rareserve", "rareset", "raresize", "rastoref", "rastorem", "rastores", "rastorev",
     nullptr};
+
+// The size in bytes of a resizable array's header slot (the engine's SArrayHeader, arrayOps.h, which the compiler does not include; a static_assert of arrayOps.cpp
+// holds the two equal)
+static constexpr int kResizableHeaderBytes = 32;
 
 // The opcodes of a resizable array (spec 044, Phase 9): rareset, raresize, rareserve, ralength, racapacity and the families rapush, rapop, raload, rastore, racopy,
 // rafill, radrain and racmp, each in f, v, m and s
@@ -644,12 +648,15 @@ static void embedMetadata(llvm::Module &mod,
                                                                         : (v.slcType & SLC_VCOLOR)   ? "color"
                                                                         : (v.slcType & SLC_VECTOR)   ? "vector"
                                                                                                      : "float";
-            const std::string storage = (v.slcType & SLC_UNIFORM) ? "uniform" : "varying";
+            // A resizable array's header slot is a storage kind of its own and its size field is the slot's size in bytes (spec 044, phase 10: the
+            // loader makes a uniform slot of that size, and the elements' container is the one the instructions' operand steps carry)
+            const std::string storage = v.resizable ? "resizable" : (v.slcType & SLC_UNIFORM) ? "uniform" : "varying";
             const std::string writable = (v.slcType & SLC_OUTPUT) ? "true" : "false";
+            const std::string size = v.resizable ? std::to_string(kResizableHeaderBytes) : std::to_string(v.numItems);
 
             llvm::Metadata *fields[] = {
                 mkStr(v.symbolName), mkStr(typeStr), mkStr(storage),
-                mkStr(writable), mkStr(std::to_string(v.numItems)), mkStr(v.defaultValue)};
+                mkStr(writable), mkStr(size), mkStr(v.defaultValue)};
             nmd->addOperand(llvm::MDNode::get(ctx, fields));
         }
     };
@@ -3597,11 +3604,150 @@ static bool emitFunction(const IRFunction &irFn,
                                   numVerts, tags});
             }
 
-            // The resizable array (spec 044, Phase 9; R17): no .slo is made of it yet. The record names the construct, and the compile fails with no module
+            // The resizable array (spec 044, phase 10; R8, R17). Each opcode is one call of the op_ra* function of arrayOps.cpp, which calls what the interpreter's
+            // opcode calls (FR-016). The first operand of the text is `ins.result` (the array a `rapush` or `racopy` writes, the destination of the others);
+            // the array operands pass their step (0 for a uniform array, which is what makes the header's lanes the point count: arrayOps.h) and the length
+            // operands, always a constant, pass as an int. An instruction whose operands are all uniform runs once (collapseArgs, as the interpreter's `code->uniform`).
             else if (isResizableArrayOpcode(op)) {
-                emitterMessage("llvmEmitter: in '%s': resizable arrays in .slo (planned for spec 044) (instruction: %s)\n", std::string(func->getName()).c_str(), op.c_str());
-                operandFailure = true;
-                return false;
+                static const char *const plain[] = {"rareset", "raresize", "rareserve", "ralength", "racapacity"};
+                bool isPlain = false;
+                for (const char *name : plain)
+                    isPlain = isPlain || op == name;
+                const std::string family = isPlain ? op : op.substr(0, op.size() - 1);
+                // the operands after the first, by position of the text (the first is `ins.result`)
+                const size_t nOperands = (op == "rareset" || op == "raresize" || op == "rareserve" || op == "ralength" || op == "racapacity" || family == "rapush" || family == "rapop" || family == "racopy") ? 1
+                                         : (family == "raload" || family == "rastore" || family == "rafill" || family == "radrain") ? 2
+                                                                                                                               : 4; // racmp
+                if (!operandsOk(ins, nOperands, {{"first", dst != nullptr}}))
+                    return false;
+                std::vector<llvm::Type *> callTypes;
+                std::vector<llvm::Value *> callArgs;
+                auto addPtr = [&](llvm::Value *v) {
+                    callArgs.push_back(v);
+                    callTypes.push_back(ptrTy);
+                };
+                auto addInt = [&](llvm::Value *v) {
+                    callArgs.push_back(v);
+                    callTypes.push_back(i32Ty);
+                };
+                bool operandsResolved = true;
+                // the variable or literal at position i, its step in `step`
+                auto operandAt = [&](int i, int &step) -> llvm::Value * {
+                    auto [v, st] = getVar(ins, i);
+                    if (v == nullptr)
+                        operandsResolved = false;
+                    step = st;
+                    return v;
+                };
+                // a constant length operand, as an int
+                auto lengthAt = [&](int i) -> llvm::Value * {
+                    int st = 0;
+                    llvm::Value *p = operandAt(i, st);
+                    return p != nullptr ? B.CreateFPToSI(B.CreateLoad(f32Ty, p), i32Ty) : B.getInt32(0);
+                };
+                int s0 = 0, s1 = 0;
+                std::vector<int> strides;
+                if (op == "rareset") {
+                    llvm::Value *items = operandAt(0, s0);
+                    addPtr(dst);
+                    addPtr(items);
+                    strides = {};
+                }
+                else if (op == "raresize" || op == "rareserve") {
+                    llvm::Value *len = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(len);
+                    strides = {s0};
+                }
+                else if (op == "ralength" || op == "racapacity") {
+                    llvm::Value *arr = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(arr);
+                    strides = {s0};
+                }
+                else if (family == "rapush") {
+                    llvm::Value *src = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(src);
+                    addInt(B.getInt32(s0));
+                    strides = {s0};
+                }
+                else if (family == "rapop") {
+                    llvm::Value *arr = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(arr);
+                    addInt(B.getInt32(s0));
+                    strides = {s0};
+                }
+                else if (family == "raload") {
+                    llvm::Value *arr = operandAt(0, s0);
+                    llvm::Value *idx = operandAt(1, s1);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(arr);
+                    addPtr(idx);
+                    addInt(B.getInt32(s1));
+                    strides = {s0, s1};
+                }
+                else if (family == "rastore") {
+                    llvm::Value *idx = operandAt(0, s0);
+                    llvm::Value *src = operandAt(1, s1);
+                    addPtr(dst);
+                    addPtr(idx);
+                    addInt(B.getInt32(s0));
+                    addPtr(src);
+                    addInt(B.getInt32(s1));
+                    strides = {s0, s1};
+                }
+                else if (family == "racopy") {
+                    llvm::Value *src = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(src);
+                    strides = {s0};
+                }
+                else if (family == "rafill") {
+                    llvm::Value *src = operandAt(0, s0);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(src);
+                    addInt(B.getInt32(s0));
+                    addInt(lengthAt(1));
+                    strides = {s0};
+                }
+                else if (family == "radrain") {
+                    llvm::Value *src = operandAt(1, s1);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addInt(lengthAt(0));
+                    addPtr(src);
+                    strides = {s1};
+                }
+                else { // racmp dest a b la lb
+                    llvm::Value *a = operandAt(0, s0);
+                    llvm::Value *b = operandAt(1, s1);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(a);
+                    addInt(B.getInt32(s0));
+                    addInt(lengthAt(2));
+                    addPtr(b);
+                    addInt(B.getInt32(s1));
+                    addInt(lengthAt(3));
+                    strides = {s0, s1};
+                }
+                if (!operandsOk(ins, 0, {{"operand", operandsResolved}}))
+                    return false;
+                auto [n, tg] = collapseArgs(dstStrideVal, strides);
+                addInt(n);
+                addPtr(tg);
+                auto *ty = llvm::FunctionType::get(voidTy, callTypes, false);
+                auto *fn = declareOp(mod, ("op_" + op).c_str(), ty);
+                B.CreateCall(fn, callArgs);
             }
 
             // Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044, phase 5). Each is one call of the function the interpreter's

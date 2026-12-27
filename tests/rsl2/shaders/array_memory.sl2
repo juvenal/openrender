@@ -1,0 +1,25 @@
+/* Spec 044, Phase 10: a resizable array that grows, is emptied with resize(a, 0) and is filled again, four times over, in both formats: the .slo leg runs
+ * the same opcodes through the op_ra* functions and must give the same pixels and no record (compiled with -std=rsl2). Rsl2_Memory (test_limit.cpp, modes
+ * memory and memory-jit) is the one that checks the memory itself over 10,000 batches.
+ *   four rounds r = 0 .. 3: push 1000 values i + r, add the last one (999 + r) to s, resize(a, 0), add the length after it (0) to z
+ *   then push 0, 2, .. 18
+ *   Ci = (arraylength / 16, a[9] / 32, (s + z) / 8192) = (10 / 16, 18 / 32, 4002 / 8192) = (0.625, 0.5625, 0.488525390625)
+ */
+surface array_memory()
+{
+    float a[];
+    uniform float i, r;
+    float s = 0;
+    float z = 0;
+    for (r = 0; r < 4; r += 1) {
+        for (i = 0; i < 1000; i += 1)
+            push(a, i + r);
+        s += a[999];
+        resize(a, 0);
+        z += arraylength(a);
+    }
+    for (i = 0; i < 10; i += 1)
+        push(a, i * 2);
+    Ci = color(arraylength(a) / 16, a[9] / 32, (s + z) / 8192);
+    Oi = 1;
+}

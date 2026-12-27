@@ -154,6 +154,36 @@ void op_acmpv(float *dst, int dstStep, const float *a, int aStep, const float *b
 void op_acmpm(float *dst, int dstStep, const float *a, int aStep, const float *b, int bStep, int length, int n, const int *tags);
 void op_acmps(float *dst, int dstStep, char *const *a, int aStep, char *const *b, int bStep, int length, int n, const int *tags);
 
+/* The entries of the resizable array's opcodes (spec 044, phase 10), one per opcode of scriptOpcodes.h: the .slo runs the functions of the interpreter's
+ * macros. `arrStep` is the step of the array's operand: 0 for a uniform array, non-zero for one with varying elements (which makes the header's `lanes`
+ * the point count `n`, as the interpreter's `operandVaryingStep != 0 ? numVertices : 1`); `arr` is the header slot (an SArrayHeader). The thread memory
+ * of a growth and the shader's state are the thread's active context's. A string operand's step is in pointers; a uniform or collapsed instruction
+ * comes with n = 1. A point whose tag is not 0 is passive.
+ */
+void op_rareset(void *arr, const float *items, int n, const int *tags);
+void op_raresize(void *arr, int arrStep, const float *len, int n, const int *tags);
+void op_rareserve(void *arr, int arrStep, const float *len, int n, const int *tags);
+void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags);
+void op_racapacity(float *dst, int dstStep, const void *arr, int n, const int *tags);
+
+#define OP_RA_FAMILIES(_suffix, _ptr)                                                                                         \
+    void op_rapush##_suffix(void *arr, int arrStep, const _ptr *src, int srcStep, int n, const int *tags);                    \
+    void op_rapop##_suffix(_ptr *dst, int dstStep, void *arr, int arrStep, int n, const int *tags);                           \
+    void op_raload##_suffix(_ptr *dst, int dstStep, const void *arr, const float *idx, int idxStep, int n, const int *tags);  \
+    void op_rastore##_suffix(void *arr, const float *idx, int idxStep, const _ptr *src, int srcStep, int n, const int *tags); \
+    void op_racopy##_suffix(void *dst, int dstStep, const void *src, int n, const int *tags);                                 \
+    void op_rafill##_suffix(void *dst, int dstStep, const _ptr *src, int srcStep, int length, int n, const int *tags);        \
+    void op_radrain##_suffix(_ptr *dst, int dstStep, int length, const void *src, int n, const int *tags);                    \
+    void op_racmp##_suffix(float *dst, int dstStep, const void *a, int aStep, int aLength, const void *b, int bStep, int bLength, int n, const int *tags)
+
+typedef float OrRaFloatItem;  /* an element's items are floats ... */
+typedef char *OrRaStringItem; /* ... or string pointers (typedefs, so that `const _ptr *` is a pointer to a const item) */
+OP_RA_FAMILIES(f, OrRaFloatItem);
+OP_RA_FAMILIES(v, OrRaFloatItem);
+OP_RA_FAMILIES(m, OrRaFloatItem);
+OP_RA_FAMILIES(s, OrRaStringItem);
+#undef OP_RA_FAMILIES
+
 #ifdef __cplusplus
 }
 #endif

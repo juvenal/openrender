@@ -145,17 +145,48 @@ namespace {
             EXPECT_MSG(language, "%s: the record is not of category language", m.file);
     }
 
+    // Phase 10 (T139): the twin of a Phase 9 row through the `.slo` pipeline. The front end and the shared passes (uniform lifting among them: R10) run before the
+    // JIT, so the records of a source that does not compile are the same in both formats: same status, no object, and every record equal in severity, category,
+    // file, line and text. The 13 rows: the 12 varying-region rows and the constant length
+    bool hasSloTwin(const char *file) {
+        const std::string f = file;
+        return f.compare(0, 8, "varying_") == 0 || f == "length_constant";
+    }
+
+    void runSlo(const SMalformed &m) {
+        const std::string path = probeSource(std::string("malformed/") + m.file + ".sl2");
+        SResult a = compileFile(path, OR_RSLC_LANGUAGE_RSL2);
+        SResult b = compileFile(path, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_SLO);
+        EXPECT_MSG(a.status == OR_STATUS_ERROR && !a.haveObject, "%s (.rslo): %s", m.file, a.describe().c_str());
+        EXPECT_MSG(b.status == a.status && !b.haveObject, "%s (.slo): status %d (the .rslo gives %d), object %d (%s)", m.file, (int)b.status, (int)a.status, (int)b.haveObject, b.describe().c_str());
+        EXPECT_MSG(a.records.size() == b.records.size(), "%s: %zu records in the .rslo, %zu in the .slo (%s | %s)", m.file, a.records.size(), b.records.size(), a.describe().c_str(), b.describe().c_str());
+        for (size_t i = 0; i < a.records.size() && i < b.records.size(); ++i) {
+            const SRecord &x = a.records[i], &y = b.records[i];
+            EXPECT_MSG(x.severity == y.severity && x.category == y.category && x.source == y.source && x.line == y.line && x.message == y.message,
+                       "%s: record %zu differs: .rslo '%s(%u) %s' against .slo '%s(%u) %s'", m.file, i, x.source.c_str(), x.line, x.message.c_str(), y.source.c_str(), y.line, y.message.c_str());
+        }
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <name>\n", argv[0]);
+        fprintf(stderr, "usage: %s <name> [slo]\n", argv[0]);
         return 2;
     }
     const std::string name = argv[1];
+    const bool slo = argc > 2 && std::string(argv[2]) == "slo";
     for (const SMalformed &m : kTable)
         if (name == m.file) {
-            run(m);
+            if (slo) {
+                if (!hasSloTwin(m.file)) {
+                    fprintf(stderr, "test_rsl2_malformed: \"%s\" has no .slo twin\n", m.file);
+                    return 2;
+                }
+                runSlo(m);
+            }
+            else
+                run(m);
             if (failures != 0) {
                 fprintf(stderr, "%d failure(s)\n", failures);
                 return 1;

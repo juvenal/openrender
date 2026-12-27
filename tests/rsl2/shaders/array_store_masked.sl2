@@ -1,0 +1,21 @@
+/* Spec 044, Phase 10: an element store of a resizable array under a varying `if`, in both formats: only the points the condition keeps active store (the
+ * .slo leg passes the tags to op_rastore, which is the mask). The index and the value are varying locals computed before the `if` (`1 + 0 * s` and
+ * `5 + 0 * s` hold 1 and 5 at every point), so a store with no mask writes 5 at every point, whatever the temporaries of the branch hold: the points on
+ * the left would read 0.75 instead of 0.25. The condition splits a grid, not between two grids: the left grid of the plane holds s from 0 to 0.5 in
+ * nine vertex columns 0.0625 apart (a grid whose points are all passive skips the `if` body and never calls the store), and the threshold 0.25 is the
+ * fifth column. Compiled with -std=rsl2.
+ *   a = {1, 1}; s > 0.25: a[1] = 5, so the points with s <= 0.25 hold {1, 1} and the others {1, 5}
+ *   Ci = ((a[0] + a[1]) / 8, 0.5, 0.25): (0.25, 0.5, 0.25) left of u = 0.25, (0.75, 0.5, 0.25) right of it; no record
+ */
+surface array_store_masked()
+{
+    float a[];
+    push(a, 1);
+    push(a, 1);
+    float i = 1 + 0 * s;
+    float v = 5 + 0 * s;
+    if (s > 0.25)
+        a[i] = v;
+    Ci = color((a[0] + a[1]) / 8, 0.5, 0.25);
+    Oi = Os;
+}

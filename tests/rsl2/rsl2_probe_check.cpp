@@ -189,6 +189,14 @@ namespace {
             else
                 return false;
         }
+        else if (probe == "resizable_memory")
+            out = {0.625, 0.5625, 0.488525390625};
+        else if (probe == "resizable_store_masked") {
+            // the condition s > 0.25 splits the left grid: x < 4 is left of it, the pixel x = 4 lies between the vertices at u = 0.25 and 0.3125
+            out = x < 4 ? Rgb{0.25, 0.5, 0.25} : Rgb{0.75, 0.5, 0.25};
+            if (x == 4)
+                other = {0.25, 0.5, 0.25};
+        }
         else
             return false;
         return true;

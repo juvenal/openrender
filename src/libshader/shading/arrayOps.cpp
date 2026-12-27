@@ -22,12 +22,15 @@
 #include <algorithm>
 #include <math.h>
 #include <string.h>
+#include <type_traits>
 
 #include "common/diagnostics.h"
 #include "common/memory.h"
 #include "common/rslArrayLimits.h"
 #include "shader.h"
 #include "shading.h"
+
+static_assert(sizeof(libshader::SArrayHeader) == 32, "the compiler writes 32 as the size of a resizable array's header slot (llvmEmitter.cpp: kResizableHeaderBytes)");
 
 #define STEP(base, step, i) ((base) + (step) * (i))
 #define ACTIVE(tags, i) (!(tags) || (tags)[i] == 0)
@@ -684,3 +687,113 @@ void op_acmpm(float *dst, int dstStep, const float *a, int aStep, const float *b
 void op_acmps(float *dst, int dstStep, char *const *a, int aStep, char *const *b, int bStep, int length, int n, const int *tags) {
     libshader::arrayCompare(dst, dstStep, a, aStep, b, bStep, length, n, tags);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// The resizable array's entries (spec 044, phase 10): the same functions the interpreter's opcodes call, with the operands' steps the emitter passes
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+namespace {
+    // The thread memory and the lanes of a header: the point count for an array with varying elements, else 1
+    struct RaEnv {
+            CShadingContext *ctx;
+            libshader::SArrayEnv env;
+            RaEnv(int arrStep, int n, bool strings)
+                : ctx(libshader::activeContext()),
+                  env{ctx != nullptr ? ctx->threadMemory : nullEnvMemory(), arrStep != 0 ? n : 1, ctx != nullptr ? ctx->currentShadingState : nullptr, strings} {}
+            static CMemPage *&nullEnvMemory() {
+                static thread_local CMemPage *none = nullptr;
+                return none;
+            }
+    };
+
+    // A string operand steps in pointers: the engine counts the floats of a pointer
+    inline int stepOf(int step, bool strings) { return strings ? step * libshader::kStringComps : step; }
+
+    template <int Comps, bool Strings>
+    struct RaFamily {
+            static constexpr int kComps = Strings ? libshader::kStringComps : Comps;
+            using Item = typename std::conditional<Strings, char *, float>::type;
+
+            static void push(void *arr, int arrStep, const Item *src, int srcStep, int n, const int *tags) {
+                RaEnv e(arrStep, n, Strings);
+                libshader::arrayPush(*(libshader::SArrayHeader *)arr, (const float *)src, stepOf(srcStep, Strings), kComps, n, tags, e.env);
+            }
+            static void pop(Item *dst, int dstStep, void *arr, int arrStep, int n, const int *tags) {
+                RaEnv e(arrStep, n, Strings);
+                libshader::arrayPop((float *)dst, stepOf(dstStep, Strings), *(libshader::SArrayHeader *)arr, kComps, n, tags, e.env);
+            }
+            static void load(Item *dst, int dstStep, const void *arr, const float *idx, int idxStep, int n, const int *tags) {
+                CShadingContext *ctx = libshader::activeContext();
+                libshader::arrayLoad((float *)dst, stepOf(dstStep, Strings), *(const libshader::SArrayHeader *)arr, idx, idxStep, kComps, Strings, n, tags,
+                                     ctx != nullptr ? ctx->currentShadingState : nullptr);
+            }
+            static void store(void *arr, const float *idx, int idxStep, const Item *src, int srcStep, int n, const int *tags) {
+                CShadingContext *ctx = libshader::activeContext();
+                libshader::arrayStore(*(libshader::SArrayHeader *)arr, idx, idxStep, (const float *)src, stepOf(srcStep, Strings), kComps, n, tags,
+                                      ctx != nullptr ? ctx->currentShadingState : nullptr);
+            }
+            static void copy(void *dst, int dstStep, const void *src, int n, const int *tags) {
+                RaEnv e(dstStep, n, Strings);
+                libshader::arrayAssign(*(libshader::SArrayHeader *)dst, *(const libshader::SArrayHeader *)src, kComps, n, tags, e.env);
+            }
+            static void fill(void *dst, int dstStep, const Item *src, int srcStep, int length, int n, const int *tags) {
+                RaEnv e(dstStep, n, Strings);
+                libshader::arrayFill(*(libshader::SArrayHeader *)dst, (const float *)src, stepOf(srcStep, Strings), length, kComps, n, tags, e.env);
+            }
+            static void drain(Item *dst, int dstStep, int length, const void *src, int n, const int *tags) {
+                CShadingContext *ctx = libshader::activeContext();
+                libshader::arrayDrain((float *)dst, stepOf(dstStep, Strings), length, *(const libshader::SArrayHeader *)src, kComps, n, tags,
+                                      ctx != nullptr ? ctx->currentShadingState : nullptr);
+            }
+            static void cmp(float *dst, int dstStep, const void *a, int aStep, int aLength, const void *b, int bStep, int bLength, int n, const int *tags) {
+                libshader::arrayRCompare(dst, dstStep, a, stepOf(aStep, Strings), aLength, b, stepOf(bStep, Strings), bLength, kComps, Strings, n, tags);
+            }
+    };
+} // namespace
+
+void op_rareset(void *arr, const float *items, int n, const int *tags) {
+    libshader::arrayReset(*(libshader::SArrayHeader *)arr, (int)*items, n, tags);
+}
+
+void op_raresize(void *arr, int arrStep, const float *len, int n, const int *tags) {
+    RaEnv e(arrStep, n, false);
+    libshader::arrayResize(*(libshader::SArrayHeader *)arr, *len, 1, n, tags, e.env);
+}
+
+void op_rareserve(void *arr, int arrStep, const float *len, int n, const int *tags) {
+    RaEnv e(arrStep, n, false);
+    libshader::arrayReserve(*(libshader::SArrayHeader *)arr, *len, 1, n, tags, e.env);
+}
+
+void op_ralength(float *dst, int dstStep, const void *arr, int n, const int *tags) {
+    libshader::arrayQuery(dst, dstStep, *(const libshader::SArrayHeader *)arr, false, n, tags);
+}
+
+void op_racapacity(float *dst, int dstStep, const void *arr, int n, const int *tags) {
+    libshader::arrayQuery(dst, dstStep, *(const libshader::SArrayHeader *)arr, true, n, tags);
+}
+
+#define OP_RA_FAMILY(_suffix, _comps, _strings, _ptr)                                                                                                                                \
+    void op_rapush##_suffix(void *arr, int arrStep, const _ptr *src, int srcStep, int n, const int *tags) { RaFamily<_comps, _strings>::push(arr, arrStep, src, srcStep, n, tags); } \
+    void op_rapop##_suffix(_ptr *dst, int dstStep, void *arr, int arrStep, int n, const int *tags) { RaFamily<_comps, _strings>::pop(dst, dstStep, arr, arrStep, n, tags); }         \
+    void op_raload##_suffix(_ptr *dst, int dstStep, const void *arr, const float *idx, int idxStep, int n, const int *tags) {                                                        \
+        RaFamily<_comps, _strings>::load(dst, dstStep, arr, idx, idxStep, n, tags);                                                                                                  \
+    }                                                                                                                                                                                \
+    void op_rastore##_suffix(void *arr, const float *idx, int idxStep, const _ptr *src, int srcStep, int n, const int *tags) {                                                       \
+        RaFamily<_comps, _strings>::store(arr, idx, idxStep, src, srcStep, n, tags);                                                                                                 \
+    }                                                                                                                                                                                \
+    void op_racopy##_suffix(void *dst, int dstStep, const void *src, int n, const int *tags) { RaFamily<_comps, _strings>::copy(dst, dstStep, src, n, tags); }                       \
+    void op_rafill##_suffix(void *dst, int dstStep, const _ptr *src, int srcStep, int length, int n, const int *tags) {                                                              \
+        RaFamily<_comps, _strings>::fill(dst, dstStep, src, srcStep, length, n, tags);                                                                                               \
+    }                                                                                                                                                                                \
+    void op_radrain##_suffix(_ptr *dst, int dstStep, int length, const void *src, int n, const int *tags) {                                                                          \
+        RaFamily<_comps, _strings>::drain(dst, dstStep, length, src, n, tags);                                                                                                       \
+    }                                                                                                                                                                                \
+    void op_racmp##_suffix(float *dst, int dstStep, const void *a, int aStep, int aLength, const void *b, int bStep, int bLength, int n, const int *tags) {                          \
+        RaFamily<_comps, _strings>::cmp(dst, dstStep, a, aStep, aLength, b, bStep, bLength, n, tags);                                                                                \
+    }
+
+OP_RA_FAMILY(f, 1, false, OrRaFloatItem)
+OP_RA_FAMILY(v, 3, false, OrRaFloatItem)
+OP_RA_FAMILY(m, 16, false, OrRaFloatItem)
+OP_RA_FAMILY(s, 1, true, OrRaStringItem)
+#undef OP_RA_FAMILY

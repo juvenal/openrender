@@ -6,8 +6,7 @@
  *
  *   refusals   Rsl2_ResizableRefusals   a resizable array of structs (`S a[];`) and an array of structs with a computed length (`S a[n];`) are refused by name with the
  *                                       interim wording of diagnostics.md section 4 until Phase 11 (status UNSUPPORTED, category language, no object, one record, at the
- *                                       line of the declaration), and a resizable source compiled to .slo is a compile error that says so (R17: the opcodes of a resizable
- *                                       array are in kHandledOpcodes with a refusing branch; the .slo phase replaces it)
+ *                                       line of the declaration), and a resizable source compiles to .slo and to .rslo (Phase 10: the .slo refusal of R17 is gone)
  *   names      Rsl2_Names_Resizable     a user function, variable, formal or shader parameter named like one of the six builtins (push, pop, resize, reserve, arraylength,
  *                                       capacity) wins over the builtin at the RSL 2.0 level: each source calls the name in a way the builtin would refuse (its first
  *                                       argument is not an array) and compiles with no record
@@ -44,13 +43,9 @@ namespace {
             EXPECT_MSG(found, "%s: no language record '%s' at line %u in the file; got: %s", row.file, row.message, row.line, r.describe().c_str());
         }
 #ifdef RSL2_HAVE_JIT
+        // a resizable source compiles to .slo since Phase 10 (it was refused with "resizable arrays in .slo (planned for spec 044)" before): an object, no record
         SResult s = compileFile(probeSource("malformed/slo_resizable.sl2"), OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_SLO);
-        EXPECT_MSG(s.status != OR_STATUS_OK && !s.haveObject, "slo_resizable: status %d, object %d (%s)", (int)s.status, (int)s.haveObject, s.describe().c_str());
-        bool found = false;
-        for (const SRecord &rec : s.records)
-            if (contains(rec.message, "resizable arrays in .slo (planned for spec 044)"))
-                found = true;
-        EXPECT_MSG(found, "slo_resizable: no record 'resizable arrays in .slo (planned for spec 044)'; got: %s", s.describe().c_str());
+        EXPECT_MSG(s.status == OR_STATUS_OK && s.haveObject && s.records.empty(), "slo_resizable as .slo: %s", s.describe().c_str());
         // the same source compiles to .rslo
         SResult o = compileFile(probeSource("malformed/slo_resizable.sl2"), OR_RSLC_LANGUAGE_RSL2);
         EXPECT_MSG(o.status == OR_STATUS_OK && o.haveObject, "slo_resizable as .rslo: %s", o.describe().c_str());

@@ -121,7 +121,7 @@ PARITY_P8 = (
     ("struct_array_actual_6", "struct_array_actual", ' "float mode" [6]'),
 )
 
-# Phase 9 (resizable arrays, `.rslo` only: the .slo of a resizable array is refused until spec 044's later phase): (stem, surface, parameter line)
+# Phase 9 (resizable arrays; the `.slo` legs are Phase 10's): (stem, surface, parameter line)
 PROBES_P9 = (
     tuple(("array_declare_%d" % m, "array_declare", ' "float mode" [%d]' % m) for m in range(3))
     + tuple(("array_push_pop_%d" % m, "array_push_pop", ' "float mode" [%d]' % m) for m in range(3))
@@ -146,6 +146,8 @@ PROBES_P9 = (
     )
     + tuple(("array_gather_%d" % m, "array_gather", ' "float mode" [%d]' % m) for m in range(2))
 )
+# Phase 10 (resizable arrays, `.slo`): the memory probe and the masked element store, in both formats
+PROBES_P10 = (("array_memory", "array_memory", ""), ("array_store_masked", "array_store_masked", ""))
 # Phase 9: the record-count runs of Rsl2_RuntimeErrors for a resizable array at -t:4, reyes only
 PROBES_P9_THREADS = tuple(("%s_t4" % stem, surface, params) for stem, surface, params in PROBES_P9 if surface == "array_check_resizable")
 
@@ -224,11 +226,18 @@ def scenes():
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    # Phase 10: the Phase 9 probes in both formats (`.slo` since the JIT runs the ra* opcodes), the 8-bit parity copies of the Phase 9 probes, and the memory probe
+    for stem, surface, params in PROBES_P9 + PROBES_P10:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
     for stem, surface, params in PROBES_P9:
         for hider in HIDERS:
-            yield "%s-%s-rslo.rib" % (stem, hider), render(hider, "rslo", surface, params, 1)
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
     for stem, surface, params in PROBES_P9_THREADS:
-        yield "%s-reyes-rslo.rib" % stem, render("reyes", "rslo", surface, params, 4)
+        for fmt in FORMATS:
+            yield "%s-reyes-%s.rib" % (stem, fmt), render("reyes", fmt, surface, params, 4)
 
 
 def main():

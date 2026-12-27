@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include <llvm/Bitcode/BitcodeReader.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
@@ -31,7 +32,8 @@ namespace rsl2fmt {
 
     enum class ESource { Plain,
                          Time,
-                         Dso };
+                         Dso,
+                         Resizable }; // Phase 10: a shader with a resizable local, compiled by oshader --jit as it is
 
     struct SSloSpec {
             ESource source = ESource::Plain;
@@ -44,6 +46,8 @@ namespace rsl2fmt {
         switch (source) {
             case ESource::Time:
                 return "surface " + name + "()\n{\n    Ci = color(time, 0.5, 0.25);\n    Oi = Os;\n}\n";
+            case ESource::Resizable:
+                return "surface " + name + "()\n{\n    float a[];\n    push(a, 0.25);\n    push(a, 0.5);\n    Ci = color(a[0], a[1], arraylength(a) / 4);\n    Oi = Os;\n}\n";
             case ESource::Dso:
                 return "surface " + name + "()\n{\n    float v = probe_add(0.25, 0.5);\n    Ci = color(v, v, v);\n    Oi = Os;\n}\n";
             default:
@@ -119,6 +123,36 @@ namespace rsl2fmt {
             return false;
         auto module = llvm::parseBitcodeFile((*buffer)->getMemBufferRef(), context);
         return module && (*module)->getNamedMetadata(key) != nullptr;
+    }
+
+    // The strings of the operand of openrender.shader.vars whose first string is `variable` (the vars node's tuple: name, type, storage, writable, size, default),
+    // or an empty vector
+    inline std::vector<std::string> sloVarsEntry(const std::string &path, const std::string &variable) {
+        std::vector<std::string> out;
+        llvm::LLVMContext context;
+        auto buffer = llvm::MemoryBuffer::getFile(path);
+        if (!buffer)
+            return out;
+        auto module = llvm::parseBitcodeFile((*buffer)->getMemBufferRef(), context);
+        if (!module)
+            return out;
+        const llvm::NamedMDNode *node = (*module)->getNamedMetadata("openrender.shader.vars");
+        if (node == nullptr)
+            return out;
+        for (unsigned i = 0; i < node->getNumOperands(); ++i) {
+            const llvm::MDNode *entry = node->getOperand(i);
+            if (entry->getNumOperands() == 0)
+                continue;
+            const auto *first = llvm::dyn_cast<llvm::MDString>(entry->getOperand(0));
+            if (first == nullptr || first->getString() != variable)
+                continue;
+            for (unsigned k = 0; k < entry->getNumOperands(); ++k) {
+                const auto *text = llvm::dyn_cast<llvm::MDString>(entry->getOperand(k));
+                out.push_back(text != nullptr ? text->getString().str() : std::string("<not a string>"));
+            }
+            return out;
+        }
+        return out;
     }
 
     // The three numbers of openrender.slo.format, or false

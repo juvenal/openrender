@@ -130,10 +130,10 @@ foreach(_p struct_arrays wide_leaf struct_array_init struct_array_compare struct
     rsl2_shader(${_p} SLO_DIR STD rsl2)
 endforeach()
 
-# Phase 9 (T120): resizable arrays, .rslo only (a resizable array is refused in .slo until the .slo phase). Green since T135.
+# Phase 9 (T120): resizable arrays, .rslo; Phase 10 (T139): their .slo too, built into RSL2_SLO_DIR (the .slo twins), and the probes array_memory and array_store_masked.
 foreach(_p array_declare array_push_pop array_resize array_reserve array_declare_computed array_formal array_alias array_copy_resizable array_compare_resizable
-        array_check_resizable array_gather)
-    rsl2_shader(${_p} RSLO_ONLY STD rsl2)
+        array_check_resizable array_gather array_memory array_store_masked)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
 endforeach()
 
 if(RSL2_OUTPUTS)
@@ -181,6 +181,20 @@ function(rsl2_probe name stem probe hider fmt)
         list(APPEND _env "SHADERS=${RSL2_SLO_DIR}:${OPENRENDER_TEST_SHADERPATH}")
     endif()
     set_tests_properties(${name} PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "rsl2;${ARG_LABELS}" ENVIRONMENT "${_env}")
+endfunction()
+
+# A parity pair compares the .rslo of a probe with its .slo; with no .slo made, the .slo scene silently falls back to the .rslo of the same name on the search path
+# (both directories are on it) and the pair would pass having compared a format with itself. So the pair requires the objects of the scene's Surface shader (CTest
+# REQUIRED_FILES: a missing file is "Not Run", which counts as a failure): the .slo in RSL2_SLO_DIR and the .rslo in RSL2_SHADER_DIR. The strict run of the .slo itself
+# is the probe's own -slo leg (its search path has no .rslo).
+function(rsl2_parity_requires_slo test stem)
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/scenes/${stem}-parity-reyes-slo.rib _surface REGEX "^ *Surface +\"")
+    if(NOT _surface)
+        message(FATAL_ERROR "tests/rsl2/CMakeLists.txt: scenes/${stem}-parity-reyes-slo.rib names no Surface shader")
+    endif()
+    list(GET _surface 0 _line)
+    string(REGEX REPLACE "^ *Surface +\"([^\"]*)\".*" "\\1" _shader "${_line}")
+    set_property(TEST ${test} PROPERTY REQUIRED_FILES ${RSL2_SLO_DIR}/${_shader}.slo ${RSL2_SHADER_DIR}/${_shader}.rslo)
 endfunction()
 
 set(_rsl2_formats rslo)
@@ -276,6 +290,7 @@ if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test AND (NOT RSL2_RED_P4 OR OPEN
                 ${_rsl2_parity_threshold}
                 "${_rsl2_parity_env}")
             set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_arrays")
+            rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
         endforeach()
     endforeach()
 endif()
@@ -353,6 +368,7 @@ if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
     target_include_directories(test_rsl2_formats PRIVATE ${_rsl2_loader_includes} ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(test_rsl2_formats PRIVATE ribRender libshader_shading openrendercommon Threads::Threads)
     rsl2_with_llvm(test_rsl2_formats)
+    target_compile_definitions(test_rsl2_formats PRIVATE RSL2_P10_SLO=1) # Phase 10: the resizable row of the slo mode
     add_dependencies(test_rsl2_formats oshader)
     if(TARGET plugin_shadeop_good)
         add_dependencies(test_rsl2_formats plugin_shadeop_good)
@@ -366,6 +382,7 @@ if(TRUE) # was if(OPENRENDER_044_RED_TESTS)
         add_executable(test_rsl2_jit_symbols test_jit_symbols.cpp)
         target_compile_features(test_rsl2_jit_symbols PRIVATE cxx_std_20)
         target_link_libraries(test_rsl2_jit_symbols PRIVATE libshader_shading openrendercommon ${CMAKE_DL_LIBS})
+        target_compile_definitions(test_rsl2_jit_symbols PRIVATE RSL2_RA_SYMBOLS=1) # Phase 10: the 37 op_ra* names
         rsl2_phase3_test(Rsl2_JitSymbols test_rsl2_jit_symbols)
     endif()
 
@@ -509,6 +526,7 @@ if(NOT RSL2_RED_P6 OR OPENRENDER_044_RED_TESTS)
                     ${_rsl2_parity_threshold6}
                     "${_rsl2_parity_env6}")
                 set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_structs")
+                rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
             endforeach()
         endforeach()
     endif()
@@ -594,6 +612,7 @@ if(TRUE) # was if(NOT RSL2_RED_P7 OR OPENRENDER_044_RED_TESTS)
                     ${_rsl2_parity_threshold7}
                     "${_rsl2_parity_env7}")
                 set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_functions")
+                rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
             endforeach()
         endforeach()
     endif()
@@ -610,6 +629,10 @@ if(TRUE) # was if(NOT RSL2_RED_P7 OR OPENRENDER_044_RED_TESTS)
     target_compile_features(test_rsl2_passes PRIVATE cxx_std_20)
     target_include_directories(test_rsl2_passes PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
     target_link_libraries(test_rsl2_passes PRIVATE rsl2_compile_support openrendercommon)
+    if(OPENRENDER_HAVE_LLVM)
+        rsl2_with_llvm(test_rsl2_passes)
+        target_compile_definitions(test_rsl2_passes PRIVATE RSL2_P10_SLO=1) # Phase 10: the resizable cases also compile to .slo
+    endif()
     add_dependencies(test_rsl2_passes rsl2_struct_op)
     set(_passes_env "RSL2_SRC_DIR=${CMAKE_CURRENT_SOURCE_DIR};SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHIPPED_SRC_DIR=${CMAKE_SOURCE_DIR}/shaders;RSL2_DSO_DIR=${RSL2_DIR}/dso")
     add_test(NAME LibShader_Rsl2Passes COMMAND test_rsl2_passes passes)
@@ -674,6 +697,7 @@ if(TRUE) # was if(NOT RSL2_RED_P8 OR OPENRENDER_044_RED_TESTS)
                     ${_rsl2_parity_threshold8}
                     "${_rsl2_parity_env8}")
                 set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_structs")
+                rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
             endforeach()
         endforeach()
     endif()
@@ -686,7 +710,9 @@ if(TRUE) # was if(NOT RSL2_RED_P8 OR OPENRENDER_044_RED_TESTS)
     endforeach()
 endif()
 
-# Phase 9 (tasks.md T119 to T137): resizable arrays, .rslo. Green since T135 (the switch RSL2_RED_P9 is deleted).
+# Phase 9 (tasks.md T119 to T137): resizable arrays, .rslo. Green since T135 (the switch RSL2_RED_P9 is deleted). Phase 10 (T138 to T145) adds, to the same block, the
+# .slo twin of every test below that renders (name ...-slo, SLO_DIR), Parity_rsl2-<probe>-<hider> (32 x 3), Rsl2_array_memory-<hider>-<fmt> (6), Rsl2_array_store_masked-<hider>-<fmt> (6), Rsl2_Memory_slo
+# (test_rsl2_limit_jit) and Rsl2_Malformed_<row>_slo (13).
 #   Rsl2_array_declare_<m> (3), Rsl2_array_push_pop_<m> (3), Rsl2_array_resize_<m> (3), Rsl2_array_reserve_<m> (3), Rsl2_array_declare_computed_<k> (4),
 #   Rsl2_array_formal_<m> (3), Rsl2_array_alias, Rsl2_array_copy_resizable_<m> (4), Rsl2_array_compare_resizable, Rsl2_array_gather_<m> (2): one test per hider (.rslo only,
 #   label rsl2_arrays), the pixels of rsl2_probe_check.cpp (probes named resizable_<shader>_<mode>)
@@ -695,6 +721,7 @@ endif()
 #   Rsl2_Malformed_<x> (test_malformed.cpp): the varying-region rows, the length and formal errors and the twins that compile (kind kCompiles)
 #   Rsl2_ResizableRefusals, Rsl2_Names_Resizable, Rsl2_Malformed_dso_resizable (test_resizable.cpp); LibShader_Rsl2Passes (test_passes.cpp) also runs the resizable cases
 if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
+    set(_p9_stems "")
     foreach(_hider ${_rsl2_hiders})
         # <scene stem>:<probe>:<test name>[:<records text>:<records count>]
         set(_p9_specs "")
@@ -735,7 +762,28 @@ if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
                 list(GET _sp 4 _count)
                 set(_records RECORDS "${_text}" ${_count})
             endif()
-            rsl2_probe(${_name}-${_hider}-rslo ${_stem} ${_probe} ${_hider} rslo LABELS rsl2_arrays ${_records})
+            list(APPEND _p9_stems ${_stem})
+            foreach(_fmt ${_rsl2_formats})
+                set(_slo "")
+                if("${_fmt}" STREQUAL "slo")
+                    set(_slo SLO_DIR)
+                endif()
+                rsl2_probe(${_name}-${_hider}-${_fmt} ${_stem} ${_probe} ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays ${_records})
+            endforeach()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES _p9_stems)
+
+    # Phase 10: the memory probe (resizable_memory: push, resize(a, 0), refill, four rounds; no record) and the masked element store (resizable_store_masked: a
+    # store under a varying `if` writes at the active points only; no record) in both formats
+    foreach(_hider ${_rsl2_hiders})
+        foreach(_fmt ${_rsl2_formats})
+            set(_slo "")
+            if("${_fmt}" STREQUAL "slo")
+                set(_slo SLO_DIR)
+            endif()
+            rsl2_probe(Rsl2_array_memory-${_hider}-${_fmt} array_memory resizable_memory ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays RECORDS "array" 0)
+            rsl2_probe(Rsl2_array_store_masked-${_hider}-${_fmt} array_store_masked resizable_store_masked ${_hider} ${_fmt} ${_slo} LABELS rsl2_arrays RECORDS "array" 0)
         endforeach()
     endforeach()
     # the record counts at four threads (reyes only): one record per shader and kind whatever the number of threads
@@ -755,8 +803,29 @@ if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
         else()
             set(_t "array")
         endif()
-        rsl2_probe(Rsl2_RuntimeErrors_resizable_${_m}-t4-reyes-rslo array_check_resizable_${_m}_t4 resizable_check_${_m} reyes rslo LABELS rsl2_arrays RECORDS "${_t}" ${_c})
+        foreach(_fmt ${_rsl2_formats})
+            set(_slo "")
+            if("${_fmt}" STREQUAL "slo")
+                set(_slo SLO_DIR)
+            endif()
+            rsl2_probe(Rsl2_RuntimeErrors_resizable_${_m}-t4-reyes-${_fmt} array_check_resizable_${_m}_t4 resizable_check_${_m} reyes ${_fmt} ${_slo} LABELS rsl2_arrays RECORDS "${_t}" ${_c})
+        endforeach()
     endforeach()
+
+    # Phase 10: the parity pairs, .rslo against .slo, of the 32 scenes of the probes above (8-bit copies; the exact values are the probes).
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        foreach(_p ${_p9_stems})
+            foreach(_hider ${_rsl2_hiders})
+                add_parity_test(rsl2-${_p}-${_hider}
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold8}
+                    "${_rsl2_parity_env8}")
+                set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_arrays")
+                rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
+            endforeach()
+        endforeach()
+    endif()
 
     # the engine functions (white-box): the program does not compile before T125
     add_executable(test_rsl2_limit test_limit.cpp)
@@ -771,11 +840,37 @@ if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
         set_tests_properties(${_tn} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays")
     endforeach()
 
+    # Phase 10: Rsl2_Memory_slo, the memory scenario through the op_ra* entries; the same source built a second time with RSL2_LIMIT_JIT (its own executable, so a
+    # link error does not take Rsl2_Limit, Rsl2_Memory and Rsl2_array_leaf_rule with it)
+    if(OPENRENDER_HAVE_LLVM AND TARGET state_only_sources)
+        add_executable(test_rsl2_limit_jit test_limit.cpp)
+        target_compile_features(test_rsl2_limit_jit PRIVATE cxx_std_20)
+        target_compile_definitions(test_rsl2_limit_jit PRIVATE RSL2_LIMIT_JIT=1)
+        # a CShadingContext of its own (the active context the op_ra* entries take the thread memory from): the include list and the State-only library of the
+        # standalone shading-contract programs
+        target_include_directories(test_rsl2_limit_jit PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/common ${CMAKE_SOURCE_DIR}/src/libshader/shading
+            ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse ${CMAKE_SOURCE_DIR}/src/ri/state ${CMAKE_SOURCE_DIR}/src/ri/render ${CMAKE_SOURCE_DIR}/src/ri/hiders
+            ${CMAKE_SOURCE_DIR}/src/ri/geometry ${CMAKE_SOURCE_DIR}/src/ri/texture ${CMAKE_SOURCE_DIR}/src/ri/output ${CMAKE_SOURCE_DIR}/src/ri/core
+            ${CMAKE_SOURCE_DIR}/src/ri/dataviewer ${CMAKE_SOURCE_DIR}/src/display ${CMAKE_BINARY_DIR})
+        target_link_libraries(test_rsl2_limit_jit PRIVATE openrender_common_flags libshader_shading openrendercommon state_only_sources Threads::Threads)
+        add_test(NAME Rsl2_Memory_slo COMMAND test_rsl2_limit_jit memory-jit)
+        set_tests_properties(Rsl2_Memory_slo PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays")
+    endif()
+
     # the compile-level rows
     foreach(_f varying_if varying_for varying_while varying_break varying_illuminance varying_gather varying_gather_else varying_assign varying_function varying_formal varying_extern varying_local_function computed_varying length_constant length_constant_negative resize_constant_negative resize_fixed resize_fixed_push fixed_formal_resizable spline_resizable message_resizable twin_uniform_if twin_uniform_for twin_uniform_while twin_declared_inside twin_local_function_varying_if twin_local_function_illuminance)
         add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
         set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     endforeach()
+
+    # Phase 10: the 13 .slo twins (R10: the records through the .slo pipeline equal the .rslo's): the 12 varying-region rows and the constant length
+    if(OPENRENDER_HAVE_LLVM)
+        foreach(_f varying_if varying_for varying_while varying_break varying_illuminance varying_gather varying_gather_else varying_assign varying_function varying_formal varying_extern
+                varying_local_function length_constant)
+            add_test(NAME Rsl2_Malformed_${_f}_slo COMMAND test_rsl2_malformed ${_f} slo)
+            set_tests_properties(Rsl2_Malformed_${_f}_slo PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+        endforeach()
+    endif()
 
     add_executable(test_rsl2_resizable test_resizable.cpp)
     target_compile_features(test_rsl2_resizable PRIVATE cxx_std_20)

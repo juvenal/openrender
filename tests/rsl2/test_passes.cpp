@@ -20,12 +20,24 @@
  * Phase 9 (T122): mode passes also holds modePassesResizable: the calls of push, pop, resize, reserve and an element store of a resizable array against DCE, CSE,
  * ConstFold, LICM and uniform lifting (one instruction per call, none dropped, none merged, none hoisted out of a loop; runtime-ops.md section 6).
  *
+ * Phase 10 (T139, defined RSL2_P10_SLO): the 15 resizable cases also compile to `.slo` (no record), and the module holds as many calls of the op_<opcode>* functions
+ * as the `.rslo` has instructions of that opcode (the passes are shared: R10; one call per instruction: runtime-ops.md section 1).
+ *
  * Usage: test_rsl2_passes <passes|dso>
  */
 
 #include "api_compile.h"
 
 #include <cstring>
+
+#ifdef RSL2_P10_SLO
+#include <llvm/Bitcode/BitcodeReader.h>
+#include <llvm/IR/Function.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/IR/LLVMContext.h>
+#include <llvm/IR/Module.h>
+#include <llvm/Support/MemoryBuffer.h>
+#endif
 
 using namespace apic;
 
@@ -168,6 +180,48 @@ namespace {
         }
     }
 
+#ifdef RSL2_P10_SLO
+    // the calls in the module of a function whose name begins with `prefix` (the declarations are not counted)
+    bool countCalls(const std::string &bytes, const std::string &prefix, size_t &count, std::string &why) {
+        llvm::LLVMContext context;
+        auto buffer = llvm::MemoryBuffer::getMemBuffer(bytes, "module.slo", false);
+        auto module = llvm::parseBitcodeFile(buffer->getMemBufferRef(), context);
+        if (!module) {
+            why = "the .slo is not bitcode";
+            llvm::consumeError(module.takeError());
+            return false;
+        }
+        count = 0;
+        for (const llvm::Function &f : **module)
+            for (const llvm::BasicBlock &b : f)
+                for (const llvm::Instruction &i : b)
+                    if (const auto *call = llvm::dyn_cast<llvm::CallBase>(&i))
+                        if (const llvm::Function *callee = call->getCalledFunction())
+                            if (callee->getName().str().compare(0, prefix.size(), prefix) == 0)
+                                ++count;
+        return true;
+    }
+
+    void modePassesResizableSlo() {
+        for (const SResizableCase &c : kResizableCases) {
+            const std::string text = resizableSource(c);
+            SResult rslo = compileText(std::string("resizable_") + c.name + ".sl2", text, OR_RSLC_LANGUAGE_RSL2);
+            SResult slo = compile(std::string("resizable_") + c.name + ".sl2", &text, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_SLO, includeDirs());
+            EXPECT_MSG(slo.status == OR_STATUS_OK && slo.haveObject && slo.records.empty(), "%s (.slo): %s", c.name, slo.describe().c_str());
+            if (!slo.haveObject || !rslo.haveObject)
+                continue;
+            const size_t want = countOpcodes(parse(rslo.object).code, c.opcode);
+            EXPECT_MSG(want == c.count, "%s: %zu instructions of %s in the .rslo, want %zu", c.name, want, c.opcode, c.count);
+            size_t calls = 0;
+            std::string why;
+            const bool ok = countCalls(slo.object, std::string("op_") + c.opcode, calls, why);
+            EXPECT_MSG(ok, "%s (.slo): %s", c.name, why.c_str());
+            if (ok)
+                EXPECT_MSG(calls == want, "%s (.slo): %zu calls of op_%s*, the .rslo has %zu instructions of %s", c.name, calls, c.opcode, want, c.opcode);
+        }
+    }
+#endif
+
     void modeDso() {
         const std::vector<std::string> shadeops = {envOrDie("RSL2_DSO_DIR")};
         auto build = [&](const char *file) { return compile(probeSource(std::string("malformed/") + file + ".sl2"), nullptr, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_RSLO, includeDirs(), shadeops); };
@@ -210,6 +264,9 @@ int main(int argc, char **argv) {
     if (mode == "passes") {
         modePasses();
         modePassesResizable();
+#ifdef RSL2_P10_SLO
+        modePassesResizableSlo();
+#endif
     }
     else if (mode == "dso")
         modeDso();

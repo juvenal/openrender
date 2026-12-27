@@ -304,14 +304,14 @@ Who decides (maintainer, 2026-12-21): **TEST-APPROVAL** of new tests goes to the
 
 **Purpose**: the JIT runs the `ra*` opcodes through the same functions (plan.md phase 10; R8, R17; FR-016). The capability bits are **not** set here (see T151). **Phase labels**: `^rsl2$`, `^libshader$`, `^rslshade$`, `^shading_parity$`, `^architecture$`.
 
-- [ ] T138 **TEST-APPROVAL (coordinator).** Report: the Phase 9 probes lose `RSLO_ONLY`; `Parity_rsl2-array_*` pairs for the resizable probes on three hiders; `Rsl2_RuntimeErrors` and `Rsl2_Memory` also under `.slo` (records equal in kind and number, the arena does not grow); `Rsl2_JitSymbols` extended to every `op_ra_*`; `LibShader_Rsl2Passes` under `.slo` (uniform lifting runs in the shared pass pipeline for both formats, and only the `.slo` emitter reads the lifted types: a lifted loop counter must not change a diagnostic, R10); the mutation: the JIT swaps `rapush`'s operands. Wait for approval.
-- [ ] T139 [P] After approval extend `tests/rsl2/CMakeLists.txt` and the generated scenes.
-- [ ] T140 Run on the Phase 9 tree: the `.slo` legs fail with the Phase 9 record; recorded.
-- [ ] T141 [US2] `src/libshader/compiler/llvmEmitter.cpp` dispatch cases for every `ra*` opcode (replacing the refusing branches), header slots in the `openrender.shader.vars` node as a storage kind of their own with the slot size (formats-and-api section 3, `src/libshader/shading/{sloLoader.cpp,llvmJitMetadata.cpp,sloMetadata.h}`); every `op_ra_*` resolves at bind time (gotcha 3). **Area byte check** (area: JIT emitter: the 138 `.slo` unchanged).
-- [ ] T142 [US4] Remove the last `.slo` refusal; a resizable source compiles to both formats.
-- [ ] T143 Build; the Phase 10 tests and labels green; `Rsl2_Memory` `.slo` flat after the first batch.
-- [ ] T144 Mutations: the JIT passes `rapush`'s array and value swapped: parity pair red; the JIT omits the active-point mask on `rastore`: `Rsl2_RuntimeErrors` `.slo` red. Record; restore.
-- [ ] T145 Phase 10 gate G1 to G5. Allowed files: the JIT and loader files named, `tests/rsl2/**`, records. **The agent stops.**
+- [X] T138 **TEST-APPROVAL (coordinator).** Report: the Phase 9 probes lose `RSLO_ONLY`; `Parity_rsl2-array_*` pairs for the resizable probes on three hiders; `Rsl2_RuntimeErrors` and `Rsl2_Memory` also under `.slo` (records equal in kind and number, the arena does not grow); `Rsl2_JitSymbols` extended to every `op_ra_*`; `LibShader_Rsl2Passes` under `.slo` (uniform lifting runs in the shared pass pipeline for both formats, and only the `.slo` emitter reads the lifted types: a lifted loop counter must not change a diagnostic, R10); the mutation: the JIT swaps `rapush`'s operands. Wait for approval.
+- [X] T139 [P] After approval extend `tests/rsl2/CMakeLists.txt` and the generated scenes.
+- [X] T140 Run on the Phase 9 tree: the `.slo` legs fail with the Phase 9 record; recorded.
+- [X] T141 [US2] `src/libshader/compiler/llvmEmitter.cpp` dispatch cases for every `ra*` opcode (replacing the refusing branches), header slots in the `openrender.shader.vars` node as a storage kind of their own with the slot size (formats-and-api section 3, `src/libshader/shading/{sloLoader.cpp,llvmJitMetadata.cpp,sloMetadata.h}`); every `op_ra_*` resolves at bind time (gotcha 3). **Area byte check** (area: JIT emitter: the 138 `.slo` unchanged).
+- [X] T142 [US4] Remove the last `.slo` refusal; a resizable source compiles to both formats.
+- [X] T143 Build; the Phase 10 tests and labels green; `Rsl2_Memory` `.slo` flat after the first batch.
+- [X] T144 Mutations: the JIT passes `rapush`'s array and value swapped: parity pair red; the JIT omits the active-point mask on `rastore`: `Rsl2_RuntimeErrors` `.slo` red. Record; restore.
+- [X] T145 Phase 10 gate G1 to G5. Allowed files: the JIT and loader files named, `tests/rsl2/**`, records. **The agent stops.**
 
 ---
 
