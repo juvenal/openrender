@@ -1,0 +1,11 @@
+oracle record ortho429 on linux (the files of every case; written by oracle.py --record)
+
+case t1 (-t:1): 14 scenes, 14 files, hashed from 4923b81b5a5204d5
+  scenes per first hider: raytrace 7, reyes 7
+  scenes with a status other than exit 0: 0
+  scenes excluded for this case and platform: 0
+
+case t4 (-t:4): 14 scenes, 14 files, hashed from 4923b81b5a5204d5
+  scenes per first hider: raytrace 7, reyes 7
+  scenes with a status other than exit 0: 0
+  scenes excluded for this case and platform: 3

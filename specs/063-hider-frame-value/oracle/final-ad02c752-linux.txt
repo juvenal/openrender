@@ -1,0 +1,9 @@
+oracle check of the finished tree (build) against the Linux base recorded at ad02c752, --check base, case by case
+(Linux, GCC 13; `orender` of the finished tree against `base-linux.json`)
+
+== lfin-t1
+checked 1297 renders (1297 scenes, case t1) against base: 0 differing
+== lfin-t4
+checked 86 renders (86 scenes, case t4) against base: 0 differing
+== lfin-p2
+checked 5 renders (5 scenes, case p2) against base: 0 differing

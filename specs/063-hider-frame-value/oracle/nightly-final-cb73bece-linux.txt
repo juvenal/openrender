@@ -1,0 +1,22 @@
+tests/ci/nightly-only.txt (18 names), `ctest -R '^(names)$' -j2`, Linux, the finished tree
+
+1/18 Test  #366: Parity_csg-sphere-cube-difference-1600-raytrace-reyes .....   Passed   19.84 sec
+ 2/18 Test  #179: Visual_teapot-motion-raytrace .............................   Passed   35.08 sec
+ 3/18 Test  #367: Parity_csg-sphere-cube-difference-1600-raytrace-zbuffer ...   Passed   16.20 sec
+ 4/18 Test #2615: ShadingParity_JitPL_trace_samples_cone ....................   Passed   65.37 sec
+ 5/18 Test #2616: ShadingParity_JitPLEngaged_trace_samples_cone_rslo ........   Passed   32.59 sec
+ 6/18 Test #2617: ShadingParity_JitPLEngaged_trace_samples_cone_slo .........   Passed   33.88 sec
+ 7/18 Test #2818: Sloinfo_Output137 .........................................   Passed    3.33 sec
+ 8/18 Test #2897: Blobby_Tolerance ..........................................   Passed   18.72 sec
+ 9/18 Test #2914: ImageIO_AbsentBuild .......................................   Passed   19.34 sec
+10/18 Test #2996: Sampling_Discrepancy ......................................   Passed    3.03 sec
+11/18 Test #3008: Sampling_CameraSeedsPerFrame ..............................   Passed    0.19 sec
+12/18 Test #3113: AreaLight_ThreadIdentity ..................................   Passed   20.30 sec
+13/18 Test #2119: SloGates_JitlessDisabled ..................................   Passed  247.33 sec
+14/18 Test #3672: Compiler_PackageConsumer ..................................   Passed   50.38 sec
+15/18 Test #4081: CellShade_ReyesByteIdentical ..............................   Passed   26.99 sec
+16/18 Test #5071: Convergence_occlusion-raytrace ............................   Passed   18.27 sec
+17/18 Test #5073: Convergence_glossy-mirror-raytrace ........................   Passed   14.50 sec
+18/18 Test #5002: PluginAbi_InstallLayouts ..................................   Passed  107.35 sec
+100% tests passed, 0 tests failed out of 18
+Total Test time (real) = 391.97 sec

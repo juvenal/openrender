@@ -1,0 +1,4 @@
+determinism sweep (-L '^determinism-sweep$', 1067 tests), macOS, -j2, one run
+
+100% tests passed out of 1067
+Total Test time (real) = 1088.35 sec

@@ -395,7 +395,7 @@ int precomputeStochasticPrimitivesH() {
 
     fprintf(out, "#ifdef DEFINE_STOCHASTIC_SWITCH\n");
 
-    fprintf(out, "switch((grid->flags & RASTER_GLOBAL_MASK) | ((CRenderer::depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {\n");
+    fprintf(out, "switch((grid->flags & RASTER_GLOBAL_MASK) | ((hiderFrameValue().depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {\n");
     const int caseEnumeration = RASTER_GLOBAL_MASK | (RASTER_DEPTHFILT_MASK << RASTER_HIGHBITS_SHIFT);
     for (i = 0; i <= caseEnumeration; i++) {
         fprintf(out, "case %d:\n", i);

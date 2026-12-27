@@ -1,0 +1,4 @@
+determinism sweep (-L '^determinism-sweep$', 1067 tests), macOS, -j2, one run, the finished tree at 4967ef48
+
+100% tests passed out of 1067
+Total Test time (real) = 1063.24 sec

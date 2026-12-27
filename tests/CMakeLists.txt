@@ -103,6 +103,7 @@ add_subdirectory(unit/camera)
 add_subdirectory(unit/motion)
 add_subdirectory(unit/scene_interface)  # spec 038: services, active context, writer and `if` characterizations
 add_subdirectory(unit/registry)         # spec 030: hider and integrator registries (the characterization tests; the rest behind OPENRENDER_030_RED_TESTS)
+add_subdirectory(unit/hider_frame)      # spec 063: the hider frame value (install, equality with the core statics, lifetime)
 # Spec 057 (area-light geometry): the same red-first convention, and the option is kept as spec 030's is. A new compiled test that
 # cannot compile yet lives in its own executable inside `if(OPENRENDER_057_RED_TESTS)` in tests/arealight/CMakeLists.txt; the
 # option is ON only in a red-evidence configure (and by hand), then back OFF. Nothing is behind it now: every spec 057 test has

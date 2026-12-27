@@ -1,0 +1,3 @@
+# Every scene of the oracle's set with a "tsm" display (gen_scenes.py): the scenes whose Phase 6 and Phase 8 renders write a deep-shadow file.
+specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib
+tests/unit/texture_tile/deep-shadow-fixture.rib

@@ -62,8 +62,8 @@ add_camerahitmode_probe(specprim-camshader disk raytrace 0.25)
 
 # GitHub #198: points under the zbuffer hider with no Clipping statement. The point rasterizer read RASTER_UNSHADED, RASTER_MATTE
 # and RASTER_SHADE_HIDDEN from CRenderer::flags instead of the grid's flags, so with no Clipping it never shaded a point
-# (a plain point came out black) and with a Clipping statement (option bit 3) it hung. The zbuffer hider is opaque-only: alpha 1.
-#   points-shaded-zbuffer: the shader's colour (0.9 0.1 0.1, 1)      matte-points-zbuffer: a matte point is black (0 0 0, 1)
+# (a plain point came out black) and with a Clipping statement (option bit 3) it hung. The zbuffer hider is opaque-only: alpha 1 for a covered pixel, 0 for a matte one (GitHub #367).
+#   points-shaded-zbuffer: the shader's colour (0.9 0.1 0.1, 1)      matte-points-zbuffer: a matte point is black and transparent (0 0 0, 0)
 # The matte probe cannot fail on its own against the unfixed tree (no point was shaded there, so it was black anyway); it
 # pins the RASTER_MATTE test of the fixed tree, and fails when only that line is reverted.
 macro(add_zbuffer_points_probe NAME R G B A)
@@ -77,4 +77,4 @@ macro(add_zbuffer_points_probe NAME R G B A)
         TIMEOUT 30 LABELS "visual;regression" ENVIRONMENT "${VISUAL_ENV}" DEPENDS orender)
 endmacro()
 add_zbuffer_points_probe(points-shaded-zbuffer 0.9 0.1 0.1 1)
-add_zbuffer_points_probe(matte-points-zbuffer 0 0 0 1)
+add_zbuffer_points_probe(matte-points-zbuffer 0 0 0 0)

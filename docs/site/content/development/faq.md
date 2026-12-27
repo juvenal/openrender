@@ -16,7 +16,7 @@ This is a list of things to check if you can't get openRender to build or run.
 ## Are the requirements satisfied?
 
 Install a [release](/manual/reference/installing-and-running#releases)
-(1.4.0 is the current one) or a
+(1.4.15 is the current one) or a
 [nightly build](/manual/reference/installing-and-running#nightly-builds), a
 test build of `master`, for Linux or macOS on Apple Silicon, or build it
 from source. To build it,

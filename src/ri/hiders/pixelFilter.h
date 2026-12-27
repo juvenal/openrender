@@ -16,7 +16,7 @@
  *   sketched in contracts/filter-module-contract.md: none of the three
  *   hiders' sample buffers are laid out that way (stochastic and zbuffer
  *   read/write fixed-offset slices of a flat float array with a per-hider
- *   channel order; raytracer reads/writes a uniform CRenderer::numSamples
+ *   channel order; raytracer reads/writes a uniform numSamples
  *   stride). The contract itself flags that illustrative shape as TBD at
  *   implementation time. Channel-order marshalling (which src offset feeds
  *   which dest offset, and any derived/computed channel such as zbuffer's

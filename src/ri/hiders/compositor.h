@@ -56,7 +56,7 @@ class CompositeSample {
 //							continuation depth.
 // Comments				:	`extra` must be sized/offset-compatible with
 //							CRenderer::compChannelOrder (i.e. large enough to
-//							hold CRenderer::numExtraSamples floats at the
+//							hold the frame's numExtraSamples floats at the
 //							offsets that table describes) -- it is the same
 //							buffer the caller will also pass non-comp AOVs
 //							into via CCompositor::compositeNonComp.

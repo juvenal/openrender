@@ -1,0 +1,14 @@
+Linux validation host, merged tree 0f1ea799 (+ staged records), base master 5c30db09 (label base-5c30db09). Records of the chain build/063-linux-final.sh; ctest lines are the host's own.
+checked 1297 renders (1297 scenes, case t1) against base-5c30db09: 0 differing
+EXIT t1 0
+checked 86 renders (86 scenes, case t4) against base-5c30db09: 0 differing
+EXIT t4 0
+checked 5 renders (5 scenes, case p2) against base-5c30db09: 0 differing
+EXIT p2 0
+100% tests passed, 0 tests failed out of 18
+Total Test time (real) = 385.88 sec
+EXIT nightly 0
+100% tests passed, 0 tests failed out of 1067
+Total Test time (real) = 1214.36 sec
+EXIT sweep 0
+ALL DONE

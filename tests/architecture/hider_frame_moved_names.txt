@@ -1,0 +1,56 @@
+# Spec 063 (hider frame value), R9: the 45 CRenderer members that the hiders read through hiderFrameValue() or frameParams()
+# and no longer through CRenderer::. HiderFrame_MovedNames fails on `CRenderer::<name>` for any of them in any file of
+# src/ri/hiders/, comments included. One name per line, grouped by cluster; `#` starts a comment.
+#
+# Members of CHiderFrameValue (src/ri/hiders/hiderFrameValue.h), 35 early ones installed by beginFrame():
+# the options of the frame and its raster window
+flags
+numThreads
+maxGridSize
+maxRayDepth
+shootStep
+numEmitPhotons
+numSamples
+numExtraSamples
+xSampleOffset
+ySampleOffset
+xPixels
+yPixels
+pixelLeft
+pixelTop
+clipMin
+clipMax
+sampleClipLeft
+sampleClipRight
+sampleClipTop
+sampleClipBottom
+opacityThreshold
+zvisibilityThreshold
+depthFilter
+# the bucket grid
+xBuckets
+yBuckets
+xBucketsMinusOne
+yBucketsMinusOne
+bucketWidth
+bucketHeight
+invBucketSampleWidth
+invBucketSampleHeight
+# the scene
+clipPlanes
+root
+world
+hierarchyMutex
+# 3 late ones installed by renderFrame()
+worldBmin
+worldBmax
+allLights
+# 7 that the hiders read from FrameParams (frameParams(): sampling.nx, sampling.ny, imagePlane, invImagePlane, dSampledx,
+# dSampledy, projection)
+pixelXsamples
+pixelYsamples
+imagePlane
+invImagePlane
+dSampledx
+dSampledy
+projection

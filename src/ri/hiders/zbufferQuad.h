@@ -37,7 +37,7 @@ const bool constantShading = (flags & RASTER_CONSTANT_SHADING) != 0;
 // Squared sample-space distance threshold for a sub-pixel top edge.
 // Scales with PixelSamples so the "shorter than 1 pixel" test stays correct
 // regardless of the super-sampling rate.
-const float degenerateEdgeSq = (float)(CRenderer::pixelXsamples * CRenderer::pixelXsamples + CRenderer::pixelYsamples * CRenderer::pixelYsamples);
+const float degenerateEdgeSq = (float)(fp.sampling.nx * fp.sampling.nx + fp.sampling.ny * fp.sampling.ny);
 
 // Iterate over every quad
 for (j = 0; j < vdiv; j++) {
@@ -95,7 +95,7 @@ for (j = 0; j < vdiv; j++) {
 #define recordPixel()                                                                                                                         \
     float *sample = &fb[y][x * SAMPLES_PER_PIXEL];                                                                                            \
     if (z < sample[0] || (z == sample[0] && tieKeyLess(RASTER_TIE_KEY(vertices), loadTieKey(sample + 4))) || (flags & RASTER_SHADE_HIDDEN)) { \
-        if (z > CRenderer::clipMin) {                                                                                                         \
+        if (z > hiderFrameValue().clipMin) {                                                                                                  \
             if (flags & RASTER_UNSHADED) {                                                                                                    \
                 shadeGrid(grid, FALSE);                                                                                                       \
                 rasterDrawPrimitives(grid);                                                                                                   \
@@ -108,6 +108,7 @@ for (j = 0; j < vdiv; j++) {
                 deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), \
                                                                                          constantShading ? 0.0f : u, constantShading ? 0.0f : v, 0.0f) \
                                                                         : nullptr;                                                                \
+            sample[7] = (flags & RASTER_MATTE) ? 1.0f : 0.0f; /* matte flag: rasterEnd writes alpha 0 (GitHub #367) */                       \
             if (flags & RASTER_MATTE) {                                                                                                       \
                 /* Matte: colour 0, keep the depth just written (GitHub #364) */                                                             \
                 initv(sample + 1, 0);                                                                                                         \

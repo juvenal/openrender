@@ -82,6 +82,7 @@ set(ri_sources
 	transport/renderDispatch.cpp
 	hiders/builtinHiders.cpp
 	hiders/hider.cpp
+	hiders/hiderFrameValue.cpp
 	hiders/hiderRegistry.cpp
 	hiders/shadingProducer.cpp
 	hiders/gridShading.cpp

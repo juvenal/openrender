@@ -1,0 +1,8 @@
+# The oracle's -P:2 case (gen_scenes.py): five scenes by name. `orender -P:2` forks two server processes on this host;
+# -t is not combined with it (orender turns threads off for a network render). A photon scene cannot join (GitHub #170).
+# A scene that fails or is not stable on the starting tree is listed in oracle/excluded-scenes.txt with the reason.
+examples/rib/tests/camera-motion-small-reyes.rib  # reyes: a moving camera (a sweep entry with -P:2)
+examples/rib/tests/csg-coincident-union-zbuffer.rib  # zbuffer: CSG (a sweep entry with -P:2)
+examples/rib/tests/camera-motion-small-raytrace.rib  # raytrace: a moving camera (a sweep entry with -P:2)
+tests/gi_determinism/scenes/gi-cache-extend-reyes-slo.rib  # an irradiance cache that frame 2 extends (spec 040: -P:2 included)
+specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib  # deep shadow: the server sends its deep-shadow file over a channel of its own (rendererDisplay.cpp:214-217); the only entry not known to run under -P:2, a failure is listed in oracle/excluded-scenes.txt and tests/unit/texture_tile/deep-shadow-fixture.rib is the second candidate

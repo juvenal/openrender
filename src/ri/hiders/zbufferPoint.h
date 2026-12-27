@@ -73,7 +73,7 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                 const float z = vertices[2];
 
                 if (z < sample[0] || (z == sample[0] && tieKeyLess(RASTER_TIE_KEY(vertices), loadTieKey(sample + 4))) || (flags & RASTER_SHADE_HIDDEN)) {
-                    if (z > CRenderer::clipMin) {
+                    if (z > hiderFrameValue().clipMin) {
                         if (flags & RASTER_UNSHADED) {
                             shadeGrid(grid, FALSE);
                             rasterDrawPrimitives(grid);
@@ -84,6 +84,7 @@ for (i = grid->numVertices; i > 0; i--, vertices += numVertexSamples, bounds += 
                         storeTieKey(sample + 4, RASTER_TIE_KEY(vertices));
                         if (directBucket)
                             deferredRefs[(size_t)y * totalWidth + x] = deferredGrid ? newDeferredRef(grid, (int)((vertices - grid->vertices) / numVertexSamples), 0.0f, 0.0f, 0.0f) : nullptr;
+                        sample[7] = (flags & RASTER_MATTE) ? 1.0f : 0.0f; // matte flag: rasterEnd writes alpha 0 (GitHub #367)
                         if (flags & RASTER_MATTE) {
                             // Matte: colour 0, keep the depth just written (GitHub #364)
                             initv(sample + 1, 0);

@@ -81,11 +81,22 @@
 # CRenderer::locateFile and CRenderer::texturePath, this change's own delta only: Geometry 2 -> 0 references and 2 -> 0 members,
 # TOTAL 490 -> 488 and 70 -> 68. archcheck reports Hiders 497 and TOTAL 497 references on this tree (master 792e7054 + #27): the 9
 # Hiders references above 488 came in on master before #27 and are left for whoever adds them to record.
+# Spec 063 (hider frame value, 2026-12-21): the hiders read the frame through hiderFrameValue() and frameParams() instead of 45 CRenderer
+# statics. Hiders and TOTAL 503 -> 78 references and 68 -> 23 members, as archcheck reported on the finished tree (phase by phase:
+# 479/59, 423/58, 224/45, 79/24, 78/23). Where the 15 between the baseline of 488 and the 503 came from (the 488 set on 2026-11-24
+# was 3 too high: the tree then counted 485; archcheck never fails on this metric, an increase is a warning, GitHub #289), found by
+# running a copy of the counter on the commits since:
+#   decb23e8  2026-11-24  the baseline was set to 488 (the tree counted 485)
+#   c85d260b  2026-11-26  spec 054, time strata on reyes                   +12 = 497
+#   4fac0c86  2026-12-03  the fix for #288, maxRayDepth                    +1  = 498
+#   96cd472d  2026-12-16  spec 042, deferred lighting                      +3  = 501
+#   03352d2a  2026-12-17  the raytrace hider's filter support              +2  = 503
+# archcheck's own figure on the starting tree confirmed 503 references and 68 members.
 
 Geometry            0     0
-Hiders            488    68
+Hiders            78     23
 Infra               0     0
 SceneInterface      0     0
 Shading             0     0
 Texturing           0     0
-TOTAL             488    68
+TOTAL             78     23

@@ -27,6 +27,7 @@
 
 class CAttributes;
 class CHider;
+struct CHiderFrameValue;
 namespace openrender {
     class ICamera;
 }
@@ -37,6 +38,7 @@ struct SHiderFrame {
         const openrender::ICamera *camera;                  // frameCamera()
         CAttributes *(*acquireWorldAttributes)(void *host); // context->getAttributes(TRUE); call only if needed
         void *host;
+        const CHiderFrameValue *value; // &hiderFrameValue(), for create functions (spec 063): the constructors read the accessor
 };
 
 inline const SHiderFrame &frameOf(const OrHiderFrame *frame) {

@@ -1,0 +1,2 @@
+# scenes left out of case t4 by --twice (add each to oracle/excluded-scenes.txt with its reason)
+specs/063-hider-frame-value/tools/scenes/tsm-mixed.rib t4  # not stable: two renders differ (tsm-mixed.tsm)

@@ -16,6 +16,7 @@
  *
  */
 #include "compositor.h"
+#include "hiderFrameValue.h"
 #include "renderer.h"
 
 ///////////////////////////////////////////////////////////////////////
@@ -201,7 +202,7 @@ bool CCompositor::compositeNonComp(float *dst, const CompositeSample &sample, co
 //							behavior, preserved rather than "fixed" (parity
 //							with today's reyes output is the correctness bar).
 //							Each z is clip-corrected against
-//							CRenderer::clipMax independently, matching reyes's
+//							the frame's clipMax independently, matching reyes's
 //							own per-component clip-correct step.
 // Return Value			:	the resolved z for this sample point.
 // Comments				:	Two different threshold-formula policies, both
@@ -245,7 +246,7 @@ float CCompositor::evaluateDepth(const float *zs, const float *opacities, int co
         }
     }
 
-    if (z0 >= CRenderer::clipMax)
+    if (z0 >= hiderFrameValue().clipMax)
         z0 = C_INFINITY;
 
     if (mode != DepthFilterMode::Mid || i == count)
@@ -262,7 +263,7 @@ float CCompositor::evaluateDepth(const float *zs, const float *opacities, int co
     if (zold > z2)
         z2 = zold;
 
-    if (z2 >= CRenderer::clipMax)
+    if (z2 >= hiderFrameValue().clipMax)
         z2 = C_INFINITY;
 
     return 0.5f * (z0 + z2);

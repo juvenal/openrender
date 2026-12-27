@@ -1,7 +1,7 @@
 ##RenderMan RIB-Structure 1.0
 # GitHub #198: a matte Points primitive under the zbuffer hider, with no Clipping statement. A matte point's colour is
 # zero (RASTER_MATTE, read from the grid's flags); its twin scene points-shaded-zbuffer.rib is the same point without Matte
-# and must be the shader's colour. The zbuffer hider is opaque-only, so a matte point has alpha 1 here (reyes gives 0).
+# and must be the shader's colour. A matte point has alpha 0 here, as under reyes (GitHub #367).
 version 3.03
 Hider "zbuffer" "jitter" [0]
 PixelSamples 1 1

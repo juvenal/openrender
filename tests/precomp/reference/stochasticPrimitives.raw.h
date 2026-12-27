@@ -2,7 +2,7 @@
 //Do not mess with it
 
 #ifdef DEFINE_STOCHASTIC_SWITCH
-switch((grid->flags & RASTER_GLOBAL_MASK) | ((CRenderer::depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {
+switch((grid->flags & RASTER_GLOBAL_MASK) | ((hiderFrameValue().depthFilter == DEPTH_MID) << RASTER_HIGHBITS_SHIFT)) {
 case 0:
 	drawQuadGridZmin(grid);
 	break;

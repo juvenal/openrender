@@ -1,0 +1,15 @@
+EXIT rec t1 0
+EXIT rec t4 0
+EXIT rec p2 0
+checked 1297 renders (1297 scenes, case t1) against base-5c30db09: 0 differing
+EXIT chk t1 0
+checked 86 renders (86 scenes, case t4) against base-5c30db09: 0 differing
+EXIT chk t4 0
+checked 5 renders (5 scenes, case p2) against base-5c30db09: 0 differing
+EXIT chk p2 0
+100% tests passed out of 18
+Total Test time (real) = 247.70 sec
+EXIT nightly 0
+100% tests passed out of 1067
+Total Test time (real) = 960.50 sec
+EXIT sweep 0

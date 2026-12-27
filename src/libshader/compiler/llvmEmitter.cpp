@@ -410,22 +410,21 @@ buildVarTable(const IRModule &mod) {
 
     int slot2Idx = 0;
 
-    // A variable is known by its code name (unique: "a_1") and by its source name ("a"), and the same source name in two scopes gives two variables with
-    // one source name. An instruction names a variable by its code name only, but the entry of a later source name replaced the earlier variable's
-    // (the second of two arrays `a` took the first one's name, and its stride, in the checked accesses of the first: spec 044, phase 5). In an object that
-    // uses a layer-1 construct a code name is never replaced by a source name. An RSL 1 object keeps the old rule, which is what the bytes of the 138
-    // shipped .slo files record (Shaders_BytesUnchanged: a module that has two loops over `i` addresses the slot of the later one); a defect that
-    // outlives this spec, filed.
-    std::unordered_set<std::string> byCodeName;
-    auto addEntry = [&](const IRVarInfo &v, const VarDesc &d) {
+    // The code name (cName) is what an instruction's operands say, and it is unique: addVariable() gives a second
+    // local of one source name `x_1`. The source name is an alias that may only fill a gap: two locals of one name
+    // in different scopes share a source name, and letting the later one take the entry of the earlier one made the
+    // outer `x` read the inner one's slot after the inner block (GitHub #461). Aliases are entered after every code
+    // name, and never over a code name, an earlier alias or an RSL global.
+    std::vector<std::pair<std::string, VarDesc>> aliases;
+    auto enter = [&](const IRVarInfo &v) {
+        int elemSize = (v.slcType & SLC_MATRIX)   ? 16
+                       : (v.slcType & SLC_VECTOR) ? 3
+                                                  : 1;
+        int stride = (v.slcType & SLC_UNIFORM) ? 0 : elemSize * v.numItems;
+        const VarDesc d{2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)};
         tbl[v.cName] = d;
-        if (!mod.layer1Used) {
-            tbl[v.symbolName] = d;
-            return;
-        }
-        byCodeName.insert(v.cName);
-        if (byCodeName.count(v.symbolName) == 0)
-            tbl[v.symbolName] = d;
+        aliases.emplace_back(v.symbolName, d);
+        ++slot2Idx;
     };
 
     // Parameters first (SLC_PARAMETER set, SLC_GLOBAL clear)
@@ -434,14 +433,7 @@ buildVarTable(const IRModule &mod) {
             continue;
         if (!(v.slcType & SLC_PARAMETER))
             continue;
-
-        int elemSize = (v.slcType & SLC_MATRIX)   ? 16
-                       : (v.slcType & SLC_VECTOR) ? 3
-                                                  : 1;
-        int stride = (v.slcType & SLC_UNIFORM) ? 0 : elemSize * v.numItems;
-
-        addEntry(v, {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)});
-        ++slot2Idx;
+        enter(v);
     }
 
     // Local temporaries (SLC_PARAMETER clear, SLC_GLOBAL clear)
@@ -450,14 +442,12 @@ buildVarTable(const IRModule &mod) {
             continue;
         if (v.slcType & SLC_PARAMETER)
             continue;
+        enter(v);
+    }
 
-        int elemSize = (v.slcType & SLC_MATRIX)   ? 16
-                       : (v.slcType & SLC_VECTOR) ? 3
-                                                  : 1;
-        int stride = (v.slcType & SLC_UNIFORM) ? 0 : elemSize * v.numItems;
-
-        addEntry(v, {2, slot2Idx, stride, v.isString(), slcItemBytes(v.slcType, v.numItems)});
-        ++slot2Idx;
+    for (auto &[name, desc] : aliases) {
+        if (s_rslGlobals.find(name) == s_rslGlobals.end())
+            tbl.emplace(name, desc);
     }
 
     // RSL globals in slot 1. Index comes from s_rslGlobals (VARIABLE_*

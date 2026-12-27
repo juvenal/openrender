@@ -31,12 +31,14 @@
 #include "common/diagnostics.h"
 #include "common/memory.h"
 #include "hiderAbi.hpp"
+#include "hiderFrameValue.h"
 #include "hiderRegistry.h"
 #include "pixelFilter.h"
 #include "raytracer.h"
 #include "renderer.h"
 #include "sampler.h"
 #include "shading.h"
+#include "state/frameParams.h"
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CPrimaryBundle
@@ -113,7 +115,7 @@ static void resolveNonComp(CPrimaryRay *cRay) {
         sample.extraSamples = s.extra.data();
         sample.z = 0;
 
-        if (CCompositor::compositeNonComp(cRay->samples + 5, sample, CRenderer::zvisibilityThreshold, pixelHasMatte)) {
+        if (CCompositor::compositeNonComp(cRay->samples + 5, sample, hiderFrameValue().zvisibilityThreshold, pixelHasMatte)) {
             cRay->nonCompLatched = true;
             return;
         }
@@ -183,10 +185,10 @@ static void resolveDepth(CPrimaryRay *cRay, float zold) {
             pixelHasMatte = true;
     }
 
-    const DepthFilterMode mode = (CRenderer::depthFilter == DEPTH_MID) ? DepthFilterMode::Mid : DepthFilterMode::Min;
+    const DepthFilterMode mode = (hiderFrameValue().depthFilter == DEPTH_MID) ? DepthFilterMode::Mid : DepthFilterMode::Min;
 
     cRay->samples[4] = CCompositor::evaluateDepth(zs.data(), opacities.data(), count, mode,
-                                                  CRenderer::zvisibilityThreshold, pixelHasMatte, zold);
+                                                  hiderFrameValue().zvisibilityThreshold, pixelHasMatte, zold);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -309,9 +311,9 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
             cRay->pendingDepth.push_back(dc);
         }
 
-        const bool transparent = (Oi[0] < CRenderer::opacityThreshold[0]) ||
-                                 (Oi[1] < CRenderer::opacityThreshold[1]) ||
-                                 (Oi[2] < CRenderer::opacityThreshold[2]);
+        const bool transparent = (Oi[0] < hiderFrameValue().opacityThreshold[0]) ||
+                                 (Oi[1] < hiderFrameValue().opacityThreshold[1]) ||
+                                 (Oi[2] < hiderFrameValue().opacityThreshold[2]);
 
         if (transparent) {
             rays[last++] = cRay;
@@ -323,10 +325,10 @@ void CPrimaryBundle::postShade(int nr, CRay **r, float **varying) {
             // Midpoint depth needs the surface behind this opaque hit, which
             // the chain never reaches: CRaytracer::probeDepth finds it once
             // the bundle is done and resolves the depth then (GitHub #47).
-            if (CRenderer::depthFilter == DEPTH_MID)
+            if (hiderFrameValue().depthFilter == DEPTH_MID)
                 cRay->depthProbe = true;
             else
-                resolveDepth(cRay, CRenderer::clipMax);
+                resolveDepth(cRay, hiderFrameValue().clipMax);
         }
 
         cRay->samples[3] = (float)((cRay->acc.opacity[0] + cRay->acc.opacity[1] + cRay->acc.opacity[2]) * 0.333333333);
@@ -367,7 +369,7 @@ void CPrimaryBundle::postShade(int nr, CRay **r) {
 
             movvv(cRay->samples, cRay->acc.color);
             resolveNonComp(cRay);
-            resolveDepth(cRay, CRenderer::clipMax);
+            resolveDepth(cRay, hiderFrameValue().clipMax);
         }
     }
 }
@@ -390,16 +392,16 @@ void CPrimaryBundle::post() {
 // Description			:	Ctor
 // Return Value			:	-
 // Comments				:
-CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(CRenderer::shootStep, CRenderer::numSamples, CRenderer::numExtraChannels, CRenderer::sampleOrder, CRenderer::numExtraSamples, CRenderer::sampleDefaults), camera(cam) {
+CRaytracer::CRaytracer(int thread, const openrender::ICamera &cam) : CHider(thread), primaryBundle(hiderFrameValue().shootStep, hiderFrameValue().numSamples, CRenderer::numExtraChannels, CRenderer::sampleOrder, hiderFrameValue().numExtraSamples, CRenderer::sampleDefaults), camera(cam) {
     CRenderer::raytracingFlags |= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE;
 
     const int xoffset = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
     const int yoffset = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
-    const int xpixels = CRenderer::bucketWidth + 2 * xoffset;
-    const int ypixels = CRenderer::bucketHeight + 2 * yoffset;
+    const int xpixels = hiderFrameValue().bucketWidth + 2 * xoffset;
+    const int ypixels = hiderFrameValue().bucketHeight + 2 * yoffset;
 
     fbContribution = new float[xpixels * ypixels];
-    fbPixels = new float[xpixels * ypixels * CRenderer::numSamples];
+    fbPixels = new float[xpixels * ypixels * hiderFrameValue().numSamples];
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -462,26 +464,26 @@ void CRaytracer::renderingLoop() {
             const int x = job.xBucket;
             const int y = job.yBucket;
 
-            assert(x < CRenderer::xBuckets);
-            assert(y < CRenderer::yBuckets);
+            assert(x < hiderFrameValue().xBuckets);
+            assert(y < hiderFrameValue().yBuckets);
 
             context.currentXBucket = x;
             context.currentYBucket = y;
 
-            left = x * CRenderer::bucketWidth;
-            top = y * CRenderer::bucketHeight;
-            int availableWidth2 = CRenderer::xPixels - left;
+            left = x * hiderFrameValue().bucketWidth;
+            top = y * hiderFrameValue().bucketHeight;
+            int availableWidth2 = hiderFrameValue().xPixels - left;
             int width;
-            if (CRenderer::bucketWidth < availableWidth2) {
-                width = CRenderer::bucketWidth;
+            if (hiderFrameValue().bucketWidth < availableWidth2) {
+                width = hiderFrameValue().bucketWidth;
             }
             else {
                 width = availableWidth2;
             }
-            int availableHeight2 = CRenderer::yPixels - top;
+            int availableHeight2 = hiderFrameValue().yPixels - top;
             int height;
-            if (CRenderer::bucketHeight < availableHeight2) {
-                height = CRenderer::bucketHeight;
+            if (hiderFrameValue().bucketHeight < availableHeight2) {
+                height = hiderFrameValue().bucketHeight;
             }
             else {
                 height = availableHeight2;
@@ -499,7 +501,7 @@ void CRaytracer::renderingLoop() {
             }
 
             context.currentXBucket++;
-            if (context.currentXBucket == CRenderer::xBuckets) {
+            if (context.currentXBucket == hiderFrameValue().xBuckets) {
                 context.currentXBucket = 0;
                 context.currentYBucket++;
             }
@@ -519,32 +521,34 @@ void CRaytracer::renderingLoop() {
 // Return Value			:	-
 // Comments				:
 void CRaytracer::sample(int left, int top, int xpixels, int ypixels) {
+    const openrender::FrameParams &fp = openrender::frameParams();
+
     int maxShading = primaryBundle.maxPrimaryRays;
     int i, j;
-    const int xsamples = xpixels * CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    const int ysamples = ypixels * CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    const int xsamples = xpixels * fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    const int ysamples = ypixels * fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
     CPrimaryRay *rays = primaryBundle.rayBase;
     CRay **rayPointers = primaryBundle.rays;
     CPrimaryRay *cRay;
-    const float invXsamples = 1 / (float)CRenderer::pixelXsamples;
-    const float invYsamples = 1 / (float)CRenderer::pixelYsamples;
+    const float invXsamples = 1 / (float)fp.sampling.nx;
+    const float invYsamples = 1 / (float)fp.sampling.ny;
 
-    const bool sampleMotion = (CRenderer::flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0;
+    const bool sampleMotion = (hiderFrameValue().flags & OPTIONS_FLAGS_SAMPLEMOTION) != 0;
 
     // The camera values come from the sampler's camera slots (spec 039, R3.1), indexed by
     // the absolute subpixel (left/top are pixels here, so the bucket's first subpixel is
     // left * nx - xSampleOffset), exactly as reyes computes them. The primary ray keeps
     // its camera importance and key.
     const openrender::sampling::CSamplingConfig &samplingCfg = context.samplingConfig();
-    const bool wantLens = (CRenderer::flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
-    const int xSampleOffset = CRenderer::xSampleOffset, ySampleOffset = CRenderer::ySampleOffset;
+    const bool wantLens = (hiderFrameValue().flags & OPTIONS_FLAGS_FOCALBLUR) != 0;
+    const int xSampleOffset = hiderFrameValue().xSampleOffset, ySampleOffset = hiderFrameValue().ySampleOffset;
 
     // Clear the framebuffer
     for (i = 0; i < (xpixels * ypixels); i++) {
         fbContribution[i] = 0;
         fbPixels[i] = 0;
     }
-    for (; i < (xpixels * ypixels * CRenderer::numSamples); i++) {
+    for (; i < (xpixels * ypixels * hiderFrameValue().numSamples); i++) {
         fbPixels[i] = 0;
     }
 
@@ -576,12 +580,12 @@ void CRaytracer::sample(int left, int top, int xpixels, int ypixels) {
                     for (x = 0; x < mx; x++) {
                         // The time stratum is the sample's index in its pixel, as in the
                         // stochastic hider (CSampler::cameraSample).
-                        const int nx = CRenderer::pixelXsamples;
-                        const int ny = CRenderer::pixelYsamples;
+                        const int nx = fp.sampling.nx;
+                        const int ny = fp.sampling.ny;
                         // `left`/`top` count from the rendered window; adding the crop's origin
                         // makes the subpixel absolute in the full image (spec 039, T116)
-                        const CSampleValue jitterSample = CSampler::cameraSample(samplingCfg, context.cameraSeeds(), CSampler::raytraceAbsSub(left + samplingCfg.originX, nx, CRenderer::xSampleOffset, i + x),
-                                                                                 CSampler::raytraceAbsSub(top + samplingCfg.originY, ny, CRenderer::ySampleOffset, j + y), wantLens);
+                        const CSampleValue jitterSample = CSampler::cameraSample(samplingCfg, context.cameraSeeds(), CSampler::raytraceAbsSub(left + samplingCfg.originX, nx, hiderFrameValue().xSampleOffset, i + x),
+                                                                                 CSampler::raytraceAbsSub(top + samplingCfg.originY, ny, hiderFrameValue().ySampleOffset, j + y), wantLens);
 
                         // The location from the window's origin, for the splat (x, y), and in the full
                         // image, for the projection (xAbs, yAbs): the full image's position is summed
@@ -630,7 +634,7 @@ void CRaytracer::sample(int left, int top, int xpixels, int ypixels) {
     // Normalize each pixel by accumulated filter weights (both modes).
     // Precomputed kernel sums to 1 per sample, but multiple samples accumulate
     // per pixel; fbContribution tracks the true total weight applied.
-    CPixelFilterAccumulator::normalizeByWeight(fbPixels, fbContribution, xpixels * ypixels, CRenderer::numSamples);
+    CPixelFilterAccumulator::normalizeByWeight(fbPixels, fbContribution, xpixels * ypixels, hiderFrameValue().numSamples);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -673,7 +677,7 @@ void CRaytracer::computeSamples(CPrimaryRay *rays, int numShading) {
     primaryBundle.depth = 0;
     traceGroups(&primaryBundle);
 
-    if (CRenderer::depthFilter == DEPTH_MID)
+    if (hiderFrameValue().depthFilter == DEPTH_MID)
         probeDepth(rays, numShading);
 
     numRaytraceRays += numShading;
@@ -708,7 +712,7 @@ void CRaytracer::probeDepth(CPrimaryRay *rays, int numShading) {
         cRay->t = C_INFINITY;
         traceRayImpl(context, (CRay *)cRay);
 
-        const float zold = (cRay->object != NULL) ? cameraDepth(cRay, cRay->t) : CRenderer::clipMax;
+        const float zold = (cRay->object != NULL) ? cameraDepth(cRay, cRay->t) : hiderFrameValue().clipMax;
         cRay->depthProbe = false;
         resolveDepth(cRay, zold);
     }
@@ -721,10 +725,12 @@ void CRaytracer::probeDepth(CPrimaryRay *rays, int numShading) {
 // Return Value			:	-
 // Comments				:
 void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, int top, int xpixels, int ypixels) {
+    const openrender::FrameParams &fp = openrender::frameParams();
+
     const int pw = (int)ceil((CRenderer::pixelFilterWidth - 1) * 0.5f);
     const int ph = (int)ceil((CRenderer::pixelFilterHeight - 1) * 0.5f);
-    const int filterWidth = CRenderer::pixelXsamples + 2 * CRenderer::xSampleOffset;
-    const int filterHeight = CRenderer::pixelYsamples + 2 * CRenderer::ySampleOffset;
+    const int filterWidth = fp.sampling.nx + 2 * hiderFrameValue().xSampleOffset;
+    const int filterHeight = fp.sampling.ny + 2 * hiderFrameValue().ySampleOffset;
 
     // Process each sample
     for (int i = 0; i < numShading; i++, samples++) {
@@ -759,8 +765,8 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
             const float halfFilterHeight = filterHeight * 0.5f;
             for (pixelY = pt; pixelY <= pb; pixelY++) {
                 for (pixelX = pl; pixelX <= pr; pixelX++) {
-                    const int px = (int)floor((pixelX + 0.5f - x) * CRenderer::pixelXsamples + halfFilterWidth);
-                    const int py = (int)floor((pixelY + 0.5f - y) * CRenderer::pixelYsamples + halfFilterHeight);
+                    const int px = (int)floor((pixelX + 0.5f - x) * fp.sampling.nx + halfFilterWidth);
+                    const int py = (int)floor((pixelY + 0.5f - y) * fp.sampling.ny + halfFilterHeight);
 
                     // A pixel whose centre lies outside the kernel window gets no weight from this sample, as
                     // no subsample of the reyes rasterizer outside the window reaches it (GitHub #383); the
@@ -775,7 +781,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
 
                     fbContribution[pixelIdx] += contribution;
 
-                    CPixelFilterAccumulator::splat(&fbPixels[pixelIdx * CRenderer::numSamples], fbs, CRenderer::numSamples, contribution);
+                    CPixelFilterAccumulator::splat(&fbPixels[pixelIdx * hiderFrameValue().numSamples], fbs, hiderFrameValue().numSamples, contribution);
                 }
             }
         }
@@ -787,7 +793,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                 for (cx = pl + 0.5f - x, pixelX = pl; pixelX <= pr; pixelX++, cx++) {
                     // Same window as the precomputed kernel's: the filter function itself is not bounded by its
                     // width (the gaussian is not), and reyes only evaluates it at the window's subsamples (GitHub #383)
-                    if (fabsf(cx) * CRenderer::pixelXsamples > halfFilterWidth || fabsf(cy) * CRenderer::pixelYsamples > halfFilterHeight)
+                    if (fabsf(cx) * fp.sampling.nx > halfFilterWidth || fabsf(cy) * fp.sampling.ny > halfFilterHeight)
                         continue;
 
                     const float contribution = CRenderer::pixelFilter(cx, cy, CRenderer::pixelFilterWidth, CRenderer::pixelFilterHeight);
@@ -800,7 +806,7 @@ void CRaytracer::splatSamples(CPrimaryRay *samples, int numShading, int left, in
                     fbContribution[pixelIdx] += contribution;
 
                     // Accumulate the pixel filter results
-                    CPixelFilterAccumulator::splat(&fbPixels[pixelIdx * CRenderer::numSamples], fbs, CRenderer::numSamples, contribution);
+                    CPixelFilterAccumulator::splat(&fbPixels[pixelIdx * hiderFrameValue().numSamples], fbs, hiderFrameValue().numSamples, contribution);
                 }
             }
         }
