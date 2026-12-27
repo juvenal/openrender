@@ -1013,7 +1013,7 @@ Green (`cpujob p13g`, 8 tests: `Rsl2_DocPaths`, `Rsl2_DocPaths_Mutation`, `Compi
 
 ### T170: the "after" benchmark: not run by the agent
 
-By the coordinator's decision E the benchmark runs last, on an idle machine, started by the coordinator after the maintainer confirms. Readiness: `build-base` still exists (configured and built on 2026-12-21, never touched since); its `oshader` compiled `tools/bench/array_loop.sl2` to `.rslo` and (`--jit`) to `.slo`, and `build`'s `oshader` compiled it too (checked here only to see the inputs work; no time was taken). Command: `~/.claude/bin/cpujob 044-bench-final python3 -I specs/044-rsl2-structs-arrays/tools/bench.py --a build-base --b build --repeat 5 --out specs/044-rsl2-structs-arrays/oracle/bench-final-macos.json` (the base against the base in the same session for the spread: `--a build-base --b build-base`; then `--compile-time` of T014 on `build`). A slowdown above the spread of the base-against-base run is a defect to find, not a number to explain. **T170 stays open.**
+By the coordinator's decision E the benchmark runs last, on an idle machine, started by the coordinator after the maintainer confirms. Readiness: `build-base` still exists (configured and built on 2026-12-21, never touched since); its `oshader` compiled `tools/bench/array_loop.sl2` to `.rslo` and (`--jit`) to `.slo`, and `build`'s `oshader` compiled it too (checked here only to see the inputs work; no time was taken). Command: `~/.claude/bin/cpujob 044-bench-final python3 -I specs/044-rsl2-structs-arrays/tools/bench.py --a build-base --b build --repeat 5 --out specs/044-rsl2-structs-arrays/oracle/bench-final-macos.json` (the base against the base in the same session for the spread: `--a build-base --b build-base`; then `--compile-time` of T014 on `build`). A slowdown above the spread of the base-against-base run is a defect to find, not a number to explain. **T170 was run afterwards: see "T170: the \"after\" benchmark" at the end of this file.**
 
 ### T171: SC-009's table (every reworked area and the 138 shaders' bytes after it)
 
@@ -1116,3 +1116,47 @@ Project rules followed: the `## Spec-kit agent rules` section of the worktree's 
 **T183: documents.** The guide's S7 row says the semicolon is optional (`struct t { ... }` and `struct t { ... };` give the same object); it does not say more than one is allowed. The quickstart has a line pointing to the tests; its `quick.sl` (no `;`) compiles as written. `Rsl2_DocPaths` and its mutation green.
 
 **T184: the gate.** macOS (`cpujob p14gate-*`, build rc 0): `-L '^rsl2$'` 1659 of 1659 (1652 plus the 7), `-L '^rslcompile$'` 38 of 38, `-L '^rslshade$'` 114 of 114, `-L '^libshader$'` 49 of 49, `-L architecture` 55 of 55, the 9 byte tests 9 of 9 (the `.rslo` and `.slo` of the 138 shaders unchanged, built with the new `oshader`), the DocPaths set 10 of 10. The Linux validation host (synced, GCC 13 `-Werror`, remote `cpujob` at `-j4`, build rc 0): `Rsl2_StructSemicolon` 7 of 7, `-L '^rsl2$'` 1659 of 1659, `^(rslcompile|libshader|rslshade)$` 200 of 200 (38 + 49 + 113), the DocPaths set 19 of 19, `-L architecture` 55 of 55, the 9 byte tests 9 of 9. Counts for the CLAUDE.md draft: `-L '^rsl2$'` is now 1659 (the draft says 1652; updated below); the sweep is unchanged (no scene added).
+
+## T170: the "after" benchmark (macOS, 2026-12-27, run by the agent after the maintainer freed the machine)
+
+**T170 is open again (maintainer's decision, 2026-12-27): "find the cause first" of the 2.4 % `.rslo` shift below.** Follow-up in the section after this one.
+
+Conditions: the Mac was free of every other session's jobs (the `cpujob` lock free; the bug-fix session was holding its Mac jobs), the 1-minute load average about 3 to 3.7 (the desktop alone; the 5 and 15 minute averages, 5.1 to 5.8 and 6.2 to 6.6, still carried the earlier builds). Each run is its own foreground `cpujob` job with the default timeout. `build` is the merged tree (the branch with master `fa3f64ac` merged in, `31f806c9`), so the comparison with `build-base` (the starting tree of 2026-12-21) includes master's own changes of that period (specs 063 and 067 and the fixes) as well as 044's. The benchmark shader `array_loop.sl2` is plain RSL 1 (`float` arrays, `uniform` and `varying`, 800 rounds), so it contains no layer-1 construct and no checked access; `orender -t:1`, 192 x 192, reyes, five runs of each build per format, alternating A B A B.
+
+| run (`cpujob`) | format | A median (spread) | B median (spread) |
+|---|---|---|---|
+| `044-bench-base2`: base against base (`oracle/bench-base-base-final-macos.json`) | `.rslo` | 2.112 s (6.7 %) | 2.109 s (0.7 %) |
+| | `.slo` | 3.571 s (2.7 %) | 3.565 s (0.5 %) |
+| `044-bench-final`: base (A) against `build` (B) (`oracle/bench-final-macos.json`) | `.rslo` | 2.098 s (0.8 %) | 2.153 s (6.6 %) |
+| | `.slo` | 3.581 s (2.9 %) | 3.615 s (2.8 %) |
+
+* Median change, `build` against `build-base`: `.rslo` +2.6 % (2.098 to 2.153 s), `.slo` +0.9 % (3.581 to 3.615 s). The spread of the base against itself in the same session is 6.7 % (`.rslo`) and 2.7 % (`.slo`); the change is below it in both formats. The earlier "before" record of T014 (taken under load: `.rslo` 2.124 s, `.slo` 3.577 s, spreads 1.0 to 2.7 %) agrees with the base's medians here (2.098 to 2.112 s and 3.571 to 3.581 s).
+* **Reported for the coordinator's reading, not explained away:** the `.rslo` spread of 6.6 % in `build`'s five runs and 6.7 % in one base run each come from a single slow first run (2.290 s and 2.242 s); the other four runs of `build` are 2.148 to 2.156 s (median 2.154 s) and the other four of the base 2.090 to 2.107 s. Without the outlier the `.rslo` runs of `build` are about 2.4 % slower and tightly grouped (spread 0.4 %). So the 2.6 % is within the spread by the recorded measure but is a consistent shift in the five-run set, not noise. The shader reads the same fixed arrays as before; no 044 change is on its path except `TArgument.numItems` and `varyingStep` widened from `unsigned char` to `int` (D-c, `shader.h`: the struct is 16 bytes in memory instead of 8, read per argument by the interpreter) and the merged master changes. Which of those it is has not been measured.
+* The cost of the index check in a layer-1 object is not measured by this benchmark (its shader has none) and no threshold is set for it.
+
+Compile time, `cpujob 044-bench-compile` on `build` (`oracle/compile-time-final-macos.json`, five runs over the 138 shaders): `.rslo` median 0.670 s (spread 6.1 %), `.slo` 0.721 s (1.8 %); the "before" record of T014 on `build-base` was 0.689 s (5.3 %) and 0.756 s (4.6 %): no slowdown.
+
+## T170 follow-up: finding the cause of the ~2.4 % `.rslo` shift (2026-12-27)
+
+* Step 1 done: a Release tree of master `fa3f64ac` (the detached worktree `044-base-master-fa3f64ac`, no 044) is configured with the same options as `build` (`cmake -B build -S .`, vcpkg from the environment, the default Release type, Unix Makefiles) and built with `cpujob 044-m-build` for the targets the benchmark needs (`orender`, `oshader`, `sloinfo`, the four display drivers, `openrender_shaders`), rc 0. Nothing in that tree is edited.
+* A smoke run (`--repeat 1`, not a measurement, the machine not idle): the first `.rslo` render of the master tree took 3.492 s and the second 2.148 s; the `.slo` pair 3.568 and 3.565 s. **The first render after a build or a pause is slow** (a cold file cache), which is the likely origin of the single slow first runs of the T170 table (2.290 s and 2.242 s). `tools/bench.py` has a new option `--warmup N` (untimed runs of each build before the timed ones, default 0, so the earlier records are reproducible); the timing runs below use it and report the first timed run explicitly.
+* Step 4's scratch copy, built ahead of the idle window: a copy of `build`'s source tree (the branch at `31f806c9` with the staged document edits) under the agent's scratchpad, outside the repository's worktrees directory, with **only** `TArgument.numItems` and `TArgument.varyingStep` of `src/libshader/shading/shader.h` back at `unsigned char` (the diff is those two lines; nothing else of the tree differs, so the asserts and truncation casts that #423's fix removed stay removed). Configured and built with `cpujob` at `-j4` for the same targets as the master tree, rc 0, no warning other than the linker's duplicate-libraries note. The fields go back without breaking the build. The compiler is not affected (`oshader` writes `array_loop.rslo` and `.slo` byte for byte as `build`'s does, `cmp` equal). A smoke render (`--repeat 1 --warmup 1`, not a measurement, the machine not idle) runs in both formats. The 300-float array of D-c (#423) would of course fail again in that copy; it is not run, because the copy exists only to time the benchmark shader's path (`float[16]`).
+
+### T170 follow-up: the three timings (macOS, idle machine, load 2.5 to 4, 2026-12-27)
+
+Each is its own foreground `cpujob` job, `--repeat 7 --warmup 1` (one untimed run of each build per format before the timed ones, so the cold-cache first run of the earlier records does not occur). Records are in `oracle/`. Median, with the spread (max - min over median) in brackets.
+
+| Run (A against B) | Format | A | B | Record |
+| --- | --- | --- | --- | --- |
+| master against master | `.rslo` | 2.152 s (3.7 %) | 2.152 s (1.5 %) | `bench-master-master-macos.json` |
+| | `.slo` | 3.554 s (0.9 %) | 3.561 s (0.9 %) | |
+| master (A) against `build` (B) | `.rslo` | 2.152 s (1.8 %) | 2.151 s (1.0 %) | `bench-master-vs-044-macos.json` |
+| | `.slo` | 3.573 s (7.0 %) | 3.564 s (6.5 %) | |
+| `build` (A) against the scratch copy with `unsigned char` fields (B) | `.rslo` | 2.149 s (1.3 %) | 2.163 s (2.2 %) | `bench-044-vs-uchar-macos.json` |
+| | `.slo` | 3.553 s (0.8 %) | 3.554 s (1.3 %) | |
+
+Outliers: master against master `.rslo` has one 2.216 s run in A and one 2.173 s run in B; master against 044 `.slo` has one 3.805 s run in A and one 3.785 s run in B (the same position, the third timed run: a pause of the machine, not a build); 044 against the scratch copy `.rslo` has one 2.199 s run in B. No run is dropped from any median.
+
+Reading:
+* **master against 044: no shift.** `.rslo` 2.152 s against 2.151 s, `.slo` 3.573 s against 3.564 s. The about 2.4 % `.rslo` shift of the T170 table (2.098 s against 2.153 s) does not reproduce with the base tree rebuilt from master `fa3f64ac` and a warm-up; the cause of the earlier difference is therefore not established (candidates: the `build-base` tree itself, which is not the tree measured here, or the state of the machine in that session); it is not in 044's code, because two builds of 044 and of master agree to 0.1 % here.
+* **The #423 widening is not measurable.** `build` against the scratch copy with the two fields back at `unsigned char`: `.rslo` 2.149 s against 2.163 s (the scratch copy is 0.7 % slower, inside the spread of both sides, 1.3 % and 2.2 %), `.slo` 3.553 s against 3.554 s. The widening is not the cause of any shift, and no change of it is proposed.

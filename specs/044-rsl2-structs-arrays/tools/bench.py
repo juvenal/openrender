@@ -8,6 +8,7 @@ and the spread (max - min) / median, for each build and each format.
 
   --a DIR --b DIR      the two build directories (the same directory twice measures the machine's own spread: T014)
   --repeat N           runs of each build per format (default 5)
+  --warmup N           untimed runs of each build per format before the timed ones (default 0)
   --formats rslo,slo   default both; slo is skipped (and said so) when the build's oshader cannot --jit
   --out FILE           a JSON record
   --compile-time       instead: time `oshader` over every .sl of shaders/ and tests/shaders/probes/ in --a, --repeat runs, per format
@@ -93,6 +94,11 @@ def bench(args):
             if shaders[("a", fmt)] is None or shaders[("b", fmt)] is None:
                 continue
             times = {"a": [], "b": []}
+            for _ in range(args.warmup):  # untimed runs of both builds first: the first render after a build or a pause is slow (disk cache), see validation.md T170
+                for name, build in (("a", a), ("b", b)):
+                    w = tempfile.mkdtemp(prefix="warm-", dir=scratch)
+                    run_once(build, shaders[(name, fmt)], w, fmt)
+                    shutil.rmtree(w, ignore_errors=True)
             for _ in range(args.repeat):
                 for name, build in (("a", a), ("b", b)):
                     w = tempfile.mkdtemp(prefix="run-", dir=scratch)
@@ -138,6 +144,7 @@ def main():
     ap.add_argument("--b")
     ap.add_argument("--repeat", type=int, default=5)
     ap.add_argument("--formats", default="rslo,slo")
+    ap.add_argument("--warmup", type=int, default=0, help="untimed runs of each build before the timed ones (default 0: the records of T014 and T170 have none)")
     ap.add_argument("--out")
     ap.add_argument("--compile-time", action="store_true")
     args = ap.parse_args()
