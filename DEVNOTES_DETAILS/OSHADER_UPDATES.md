@@ -157,6 +157,12 @@ by the shader's bind-time init (`rsloInit.cpp`/`sloBackend.cpp`, moved into Shad
 to resolve the shader→world matrix for space-qualified parameter defaults (e.g.,
 `point "shader" (0,0,1)` in `somewood.sl`). Cleared to null after `jitInitEntry` returns.
 
+**Transform direction** (2026-07, moved here from the old ChangeLog): `op_vtransform`, `op_ntransform` and
+`op_ptransform` picked the from/to matrices the wrong way round for the direction of the space conversion; they now
+select them as the interpreter does. The same round of JIT work added the token constants `RI_FILTER`,
+`RI_PIXELFILTER`, `RI_MODE`, `RI_CONTINUOUS`, `RI_PRECOMPUTED`, `RI_DEFAULT`, `RI_DEFAULTLIGHT` and `RI_GEOMETRY`
+(`src/ri/parse/ri.h`, `src/common/riVocabulary.h`), and `debug_openrender.sh` began forwarding the caller's `OPTS` to the renderer.
+
 **macOS symbol retention:** `op_*` and `rsl_*` functions in the static
 `libshader_shading.a` have no C++ call graph references (they're only called
 from JIT-generated code), so `ld` is free to dead-strip them on macOS.
