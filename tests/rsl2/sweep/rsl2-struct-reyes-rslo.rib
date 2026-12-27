@@ -1,0 +1,20 @@
+# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# rsl2-struct-reyes-rslo: DeterminismSweep_rsl2-struct-reyes-rslo: the struct_assign probe on a 64 x 64 float image, bit-identical at -t:1, -t:2, -t:4 and -P:2
+FrameBegin 1
+Display "rsl2-struct-reyes-rslo.tif" "file" "rgba"
+Quantize "rgba" 0 0 0 0
+Format 64 64 1
+PixelSamples 3 3
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Option "limits" "bucketsize" [8 8]
+Hider "reyes"
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Surface "struct_assign" "float mode" [1]
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd
+FrameEnd

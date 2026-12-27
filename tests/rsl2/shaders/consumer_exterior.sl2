@@ -1,0 +1,11 @@
+/* Spec 044, Phase 12: an Exterior shader with resizable arrays, run once per ray segment (spec 056, gotcha 36). push 0.25, 0.5: w = 0.75, c = (0, 0.125, 0.25)
+ *   Ci = Ci * w + c; a ray that hits the target of colour (0.2, 0.6, 0.4) reads (0.15, 0.575, 0.55), a ray that misses (Ci = 0) reads (0, 0.125, 0.25). Compiled with -std=rsl2. */
+volume consumer_exterior()
+{
+    float a[];
+    push(a, 0.25);
+    push(a, 0.5);
+    float w = a[0] + a[1];
+    color c = color(0, a[0] / 2, a[1] / 2);
+    Ci = Ci * w + c;
+}

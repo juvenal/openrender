@@ -1,0 +1,12 @@
+/* Spec 044, Phase 12: an Atmosphere shader with colour and float resizable arrays. fog = (1, 0, 0) + (0, 0.5, 0) = (1, 0.5, 0), weight w[0] = 0.25
+ *   Ci = mix(Ci, fog, 0.25): on a surface of colour 0.5 the pixel is (0.625, 0.5, 0.375). Compiled with -std=rsl2. */
+volume consumer_volume()
+{
+    color fogs[];
+    float w[];
+    push(fogs, color(1, 0, 0));
+    push(fogs, color(0, 0.5, 0));
+    push(w, 0.25);
+    color fog = fogs[0] + fogs[1];
+    Ci = mix(Ci, fog, w[0]);
+}

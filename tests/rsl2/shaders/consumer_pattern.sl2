@@ -1,0 +1,9 @@
+/* Spec 044, Phase 12: a Pattern node (spec 034) with a resizable array: f = a[0] + a[1] = s + 0.25, where s is the surface's s coordinate (u on the unit patch).
+ * The consuming surface (nw_surface_f of tests/networks/shaders) shows it as Ci = Kd = f in all channels. Compiled with -std=rsl2. */
+surface consumer_pattern(output varying float f = 0)
+{
+    float a[];
+    push(a, s);
+    push(a, 0.25);
+    f = a[0] + a[1];
+}

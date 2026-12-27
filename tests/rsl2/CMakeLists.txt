@@ -144,6 +144,11 @@ foreach(_p struct_resize_defaults struct_resizable_init struct_resizable_compare
     rsl2_shader(${_p} SLO_DIR STD rsl2)
 endforeach()
 
+# Phase 12 (T157, T159): the consumers' shaders (a light, an Atmosphere, an Exterior, an imager, a Pattern node, the mixed probe, the memory probe, the two shaders of Shade_Rsl2).
+foreach(_p consumer_light consumer_volume consumer_exterior consumer_imager consumer_pattern consumer_mixed consumer_memory consumer_sum consumer_sum_err)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+
 if(RSL2_OUTPUTS)
     add_custom_target(rsl2_shaders ALL DEPENDS ${RSL2_OUTPUTS})
     add_dependencies(rsl2_shaders openrender_shaders)
@@ -1000,3 +1005,130 @@ foreach(_f struct_default_type array_needs_array default_resizable)
     add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
     set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
 endforeach()
+
+# Phase 12 (tasks.md T156 to T162): the consumers, Story 5 (FR-019, FR-022, FR-028; SC-004, SC-006).
+#   Rsl2_consumer_<kind>-<hider>-<format>   light, volume (an Atmosphere), exterior (the Exterior of a mirror, the segment step of spec 056), imager, pattern (a layer-1 node into
+#                                           tests/networks/shaders' nw_surface_f) and mixed: the pixels of rsl2_probe_check.cpp, 6 kinds x 3 hiders x 2 formats; label rsl2_consumers
+#   Parity_rsl2-consumer_<kind>-<hider>     .rslo against .slo (add_parity_test, the existing threshold), 6 kinds x 3 hiders
+#   Shade_Rsl2 (test_shade.cpp)             libRSLShade loads, evaluates and reports the errors of layer-1 objects, equal to the engine oracle
+#   Rsl2_MetadataEqualsReader (test_metadata.cpp)  compile-time metadata equals the reader's for structs and resizable arrays, locals unpublished
+#   Rsl2_Sloinfo (check_sloinfo.cmake)      sloinfo reads the objects of both formats and prints the language line
+#   Rsl2_ThreadIdentity-<hider>-<format>    the mixed scene at -t:1 and -t:4 writes byte-identical images (check_thread_identity.cmake); 6 tests
+#   Rsl2_Memory_Render-<format>             one frame and six frames of consumer_memory: the same peak zone memory and the same images (check_memory.cmake)
+#   DeterminismSweep_rsl2-<scene>-<hider>-<format>   24 entries (determinism-scenes.cmake), label determinism-sweep only
+if(TRUE)
+    set(_p12_kinds light volume exterior imager pattern mixed)
+    set(_nw_dir ${CMAKE_BINARY_DIR}/tests/networks/shaders)
+    # the Pattern scenes read nw_surface_f of tests/networks/shaders (spec 034): that directory joins the search path of their tests
+    function(rsl2_add_search_dir test dir)
+        get_test_property(${test} ENVIRONMENT _env)
+        string(REGEX REPLACE "(^|;)SHADERS=([^;]*)" "\\1SHADERS=\\2:${dir}" _env "${_env}")
+        set_tests_properties(${test} PROPERTIES ENVIRONMENT "${_env}")
+    endfunction()
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_k ${_p12_kinds})
+                rsl2_probe(Rsl2_consumer_${_k}-${_hider}-${_fmt} consumer_${_k} consumer_${_k} ${_hider} ${_fmt} ${_slo} LABELS rsl2_consumers)
+                if("${_k}" STREQUAL "pattern")
+                    rsl2_add_search_dir(Rsl2_consumer_${_k}-${_hider}-${_fmt} ${_nw_dir})
+                    add_dependencies(rsl2_probe_check networks_shaders)
+                endif()
+            endforeach()
+        endforeach()
+    endforeach()
+
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        foreach(_k ${_p12_kinds})
+            foreach(_hider ${_rsl2_hiders})
+                set(_penv "${_rsl2_parity_env8}")
+                if("${_k}" STREQUAL "pattern")
+                    string(REGEX REPLACE "(^|;)SHADERS=([^;]*)" "\\1SHADERS=\\2:${_nw_dir}" _penv "${_penv}")
+                endif()
+                add_parity_test(rsl2-consumer_${_k}-${_hider}
+                    tests/rsl2/scenes/consumer_${_k}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/consumer_${_k}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold8}
+                    "${_penv}")
+                set_property(TEST Parity_rsl2-consumer_${_k}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_consumers")
+                # both objects of the scene's own shader are required (rsl2_parity_requires_slo reads the Surface line, which is a shipped shader here)
+                set_property(TEST Parity_rsl2-consumer_${_k}-${_hider} PROPERTY REQUIRED_FILES ${RSL2_SLO_DIR}/consumer_${_k}.slo ${RSL2_SHADER_DIR}/consumer_${_k}.rslo)
+            endforeach()
+        endforeach()
+    endif()
+
+    # Shade_Rsl2: libRSLShade (public API) and the compiler, with the engine oracle of tests/rslshade for "equal to the engine's own result"
+    add_executable(rsl2_test_shade test_shade.cpp)
+    target_compile_features(rsl2_test_shade PRIVATE cxx_std_20)
+    target_include_directories(rsl2_test_shade PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/shade/public ${CMAKE_SOURCE_DIR}/src/include ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/tests ${CMAKE_SOURCE_DIR}/tests/rslshade)
+    target_link_libraries(rsl2_test_shade PRIVATE libRSLShade libRSLCompile Threads::Threads)
+    add_dependencies(rsl2_test_shade rslshade_engine_oracle)
+    if(TARGET rsl2_shaders)
+        add_dependencies(rsl2_test_shade rsl2_shaders)
+    endif()
+    set(_p12_work ${RSL2_DIR}/work)
+    add_test(NAME Shade_Rsl2 COMMAND rsl2_test_shade --shaders=${RSL2_SHADER_DIR}:${RSL2_SLO_DIR} --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders
+        --includes=${CMAKE_SOURCE_DIR}/shaders/includes --oracle-exe=$<TARGET_FILE:rslshade_engine_oracle> --work=${_p12_work}/Shade_Rsl2
+        WORKING_DIRECTORY ${_p12_work}/Shade_Rsl2)
+    file(MAKE_DIRECTORY ${_p12_work}/Shade_Rsl2)
+    set_tests_properties(Shade_Rsl2 PROPERTIES TIMEOUT 300 LABELS "rsl2;rsl2_consumers;rslshade")
+
+    # Rsl2_MetadataEqualsReader: libRSLCompile and libRSLInfo in one program (the parsers' prefixes differ), as Compiler_MetadataEqualsReader does
+    add_executable(rsl2_test_metadata test_metadata.cpp)
+    target_compile_features(rsl2_test_metadata PRIVATE cxx_std_20)
+    target_include_directories(rsl2_test_metadata PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(rsl2_test_metadata PRIVATE libRSLCompile libRSLInfo openrendercommon)
+    file(MAKE_DIRECTORY ${_p12_work}/Rsl2_MetadataEqualsReader)
+    add_test(NAME Rsl2_MetadataEqualsReader COMMAND rsl2_test_metadata --sources=${CMAKE_CURRENT_SOURCE_DIR}/shaders
+        --names=struct_resize_defaults,struct_nested,struct_arrays,consumer_mixed --control=consumer_control
+        "--parameters=struct_resize_defaults=mode,n+struct_nested=mode+struct_arrays=mode+consumer_mixed=-+consumer_control=n"
+        --includes=${CMAKE_SOURCE_DIR}/shaders/includes --work=${_p12_work}/Rsl2_MetadataEqualsReader)
+    set_tests_properties(Rsl2_MetadataEqualsReader PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_consumers")
+
+    # Rsl2_Sloinfo
+    add_test(NAME Rsl2_Sloinfo COMMAND ${CMAKE_COMMAND} -DOSHADER=$<TARGET_FILE:oshader> -DSLOINFO=$<TARGET_FILE:sloinfo> -DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/shaders
+        -DINCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes -DWORK=${_p12_work}/Rsl2_Sloinfo -DHAVE_JIT=$<BOOL:${OPENRENDER_HAVE_LLVM}> -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sloinfo.cmake)
+    set_tests_properties(Rsl2_Sloinfo PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_consumers")
+    add_dependencies(rsl2_probe_check oshader sloinfo)
+
+    # Rsl2_ThreadIdentity: label rsl2 only (the default determinism set keeps its count)
+    foreach(_fmt ${_rsl2_formats})
+        set(_dir ${RSL2_SHADER_DIR})
+        if("${_fmt}" STREQUAL "slo")
+            set(_dir ${RSL2_SLO_DIR})
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            add_test(NAME Rsl2_ThreadIdentity-${_hider}-${_fmt}
+                COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DRIB=${CMAKE_CURRENT_SOURCE_DIR}/sweep/rsl2-mixed-${_hider}-${_fmt}.rib
+                    -DOUT=rsl2-mixed-${_hider}-${_fmt}.tif -DWORK=${_p12_work}/Rsl2_ThreadIdentity-${_hider}-${_fmt} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_thread_identity.cmake)
+            file(MAKE_DIRECTORY ${_p12_work}/Rsl2_ThreadIdentity-${_hider}-${_fmt})
+            set(_env "${RSL2_ENV}")
+            list(FILTER _env EXCLUDE REGEX "^SHADERS=")
+            list(APPEND _env "SHADERS=${_dir}:${OPENRENDER_TEST_SHADERPATH}")
+            set_tests_properties(Rsl2_ThreadIdentity-${_hider}-${_fmt} PROPERTIES TIMEOUT 300 LABELS "rsl2;rsl2_consumers" ENVIRONMENT "${_env}")
+        endforeach()
+    endforeach()
+
+    # Rsl2_Memory_Render
+    foreach(_fmt ${_rsl2_formats})
+        set(_dir ${RSL2_SHADER_DIR})
+        if("${_fmt}" STREQUAL "slo")
+            set(_dir ${RSL2_SLO_DIR})
+        endif()
+        file(MAKE_DIRECTORY ${_p12_work}/Rsl2_Memory_Render-${_fmt})
+        add_test(NAME Rsl2_Memory_Render-${_fmt}
+            COMMAND ${CMAKE_COMMAND} -DORENDER=$<TARGET_FILE:orender> -DRIB1=${CMAKE_CURRENT_SOURCE_DIR}/memory/rsl2-memory-1-${_fmt}.rib
+                -DRIB6=${CMAKE_CURRENT_SOURCE_DIR}/memory/rsl2-memory-6-${_fmt}.rib -DWORK=${_p12_work}/Rsl2_Memory_Render-${_fmt} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_memory.cmake)
+        set(_env "${RSL2_ENV}")
+        list(FILTER _env EXCLUDE REGEX "^SHADERS=")
+        list(APPEND _env "SHADERS=${_dir}:${OPENRENDER_TEST_SHADERPATH}")
+        set_tests_properties(Rsl2_Memory_Render-${_fmt} PROPERTIES TIMEOUT 300 LABELS "rsl2;rsl2_consumers" ENVIRONMENT "${_env}")
+    endforeach()
+
+    # the sweep entries, after tests/visual (tests/CMakeLists.txt adds this directory after it)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/determinism-scenes.cmake)
+endif()

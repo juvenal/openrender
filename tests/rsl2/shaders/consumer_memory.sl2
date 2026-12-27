@@ -1,0 +1,15 @@
+/* Spec 044, Phase 12: a resizable array that grows to 100 elements at every point; Rsl2_Memory_Render renders the frame once and six times in one process and compares the
+ * peak zone memory and the images. The elements are i / 128 for i = 1..100 (exact binary fractions), their sum is 5050 / 128 and Ci = 5050 / 16384 = 0.30822754 in all
+ * channels, exactly (compiled with -std=rsl2). */
+surface consumer_memory()
+{
+    float a[];
+    uniform float i;
+    for (i = 1; i <= 100; i += 1)
+        push(a, i * 0.0078125);
+    float s = 0;
+    for (i = 0; i < arraylength(a); i += 1)
+        s += a[i];
+    Ci = s * 0.0078125;
+    Oi = 1;
+}

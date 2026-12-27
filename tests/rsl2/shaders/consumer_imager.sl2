@@ -1,0 +1,11 @@
+/* Spec 044, Phase 12: an imager shader with a resizable array. push 0.5, 1.5: gain = 2
+ *   Ci = Ci * color(gain, gain / 2, a[0]) = Ci * (2, 1, 0.5), Oi = 1: a pixel of colour 0.25 reads (0.5, 0.25, 0.125). Compiled with -std=rsl2. */
+imager consumer_imager()
+{
+    float a[];
+    push(a, 0.5);
+    push(a, 1.5);
+    float gain = a[0] + a[1];
+    Ci = Ci * color(gain, gain / 2, a[0]);
+    Oi = 1;
+}

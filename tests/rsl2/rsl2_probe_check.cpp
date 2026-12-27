@@ -66,6 +66,15 @@
  *   struct_array_copy_<0..5>    a[i] = s, s = a[i] (the index evaluated once), a masked copy, element to element, a whole array
  *   struct_array_actual_<0..6>  an element as an input and an `output` struct formal, a member and a member-array element as an `output float`, a masked call, an inner struct
  *
+ * Phase 12 (the consumers; each shader carries its own derivation in its header comment; every probe uses resizable arrays inside the shader):
+ *   consumer_light      a solar light that pushes three weights: Cl = (0.875, 0.4375, 0.375) on a matte surface with Ka 0 and Kd 1
+ *   consumer_volume     an Atmosphere: mix(Ci, (1, 0.5, 0), 0.25) over a constant 0.5: (0.625, 0.5, 0.375)
+ *   consumer_imager     an imager: gain 2 over a constant 0.25: (0.5, 0.25, 0.125)
+ *   consumer_pattern    a Pattern node feeding nw_surface_f of tests/networks/shaders: f = u + 0.25 in all channels
+ *   consumer_mixed      structs, a fixed and a resizable array of structs and a float resizable array: ((u + v) / 2, 0.75, (u + v + 6) / 8)
+ *   consumer_exterior   the Exterior of a mirror (the segment step of spec 056): x >= 6 sees the target, (0.15, 0.575, 0.55), x <= 5 the miss, (0, 0.125, 0.25);
+ *                       the pixels x = 5 and 6 may blend (the vertex of the grid is not at the pixel centre)
+ *
  * Exit status: 0 every pixel within the tolerance, 1 a mismatch (the first ones are printed), 2 a usage or render failure.
  */
 
@@ -325,7 +334,28 @@ namespace {
                 return false;
             return true;
         }
-        if (probe == "formal_comma")
+        // Phase 12 (consumers): consumer_light.sl2, consumer_volume.sl2, consumer_imager.sl2, consumer_pattern.sl2, consumer_exterior.sl2 and consumer_mixed.sl2 carry their derivations
+        if (probe == "consumer_light")
+            out = {0.875, 0.4375, 0.375};
+        else if (probe == "consumer_volume")
+            out = {0.625, 0.5, 0.375};
+        else if (probe == "consumer_imager")
+            out = {0.5, 0.25, 0.125};
+        else if (probe == "consumer_pattern")
+            out = {u + 0.25, u + 0.25, u + 0.25};
+        else if (probe == "consumer_mixed")
+            out = {(u + v) / 2, 0.75, (u + v + 6) / 8};
+        else if (probe == "consumer_exterior") {
+            // the ray of the pixel x reaches the target (z = 3, from x = 2.1) when x + 1.732051 >= 2.1, that is for the pixels x >= 6 (2.138); x <= 5 (2.076) miss it. A shading vertex
+            // does not sit at a pixel centre, so the two pixels next to the edge may blend a hit and a miss
+            const Rgb hit{0.15, 0.575, 0.55}, miss{0, 0.125, 0.25};
+            out = x >= 6 ? hit : miss;
+            if (x == 5)
+                other = hit;
+            else if (x == 6)
+                other = miss;
+        }
+        else if (probe == "formal_comma")
             out = {0.5, 0.375, 0.09375};
         else if (probe == "varying_init")
             out = {u, u + v, v};

@@ -174,6 +174,112 @@ PARITY_P11 = (
     ("struct_resizable_copy_2", "struct_resizable_copy", ' "float mode" [2]'),
     ("struct_leaf_rule_1", "struct_leaf_rule", ' "float mode" [1]'),
 )
+# Phase 12 (consumers, tasks.md T159): a light, a volume (an Atmosphere), an imager and a Pattern node that use arrays internally, a network with a plain terminal and a
+# struct/array mixed probe, both formats. (stem, surface, parameter line, extra lines inside the world block, lines before WorldBegin). Each shader carries its derivation.
+PROBES_P12 = (
+    ("consumer_light", "matte", ' "float Ka" [0] "float Kd" [1]', '  LightSource "consumer_light" 1\n', ""),
+    ("consumer_volume", "constant", "", '  Atmosphere "consumer_volume"\n  Color 0.5 0.5 0.5\n', ""),
+    ("consumer_imager", "constant", "", "  Color 0.25 0.25 0.25\n", 'Imager "consumer_imager"\n'),
+    # the terminal nw_surface_f comes from tests/networks/shaders (spec 034): Ci = Kd with a varying float Kd
+    ("consumer_pattern", "nw_surface_f", ' "reference float Kd" ["a:f"]', '  Pattern "consumer_pattern" "a"\n', ""),
+    ("consumer_mixed", "consumer_mixed", "", "", ""),
+)
+PARITY_P12 = PROBES_P12 + (("consumer_exterior", None, "", "", ""),)
+
+# Phase 12: the Exterior probe. Geometry sits in camera space (no camera transform), the camera is orthographic over the unit window: a camera ray at x goes along +z to
+# the mirror at z = 4 (N = -z), volume_reflect_probe traces R = (0.866025, 0, -0.5), the exterior side (R.N = 0.5 > 0), to the target at z = 3 (x from 2.1): the ray
+# reaches x + 2 * 0.866025 there, so the pixels x >= 6 (0.40625 + 1.732051 = 2.138) hit it and the pixels x <= 5 (0.34375 + 1.732051 = 2.076) miss it.
+EXTERIOR = """##RenderMan RIB-Structure 1.0
+# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / {n}.
+# A mirror polygon at z = 4 (N = -z) traces the tilted reflection of volume_reflect_probe into the target polygon at z = 3 (x from 2.1 on); the Exterior shader of the
+# mirror runs on the segment (hit or miss) in the 0-D state of shadeVolumeSegments (spec 056, gotcha 36). Pixels x >= 6 hit the target, x <= 5 miss.
+version 3.03
+Hider "{hider}" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["{fmt}"]
+Option "limits" "numthreads" [{threads}]
+Quantize "rgba" {quantize}
+Display "{display}" "file" "rgba"
+Format {n} {n} 1
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Clipping 0.1 100
+WorldBegin
+  Attribute "visibility" "int specular" [1] "int transmission" [1]
+  AttributeBegin
+    Surface "volume_reflect_probe" "float tiltx" [0.5]
+    Exterior "consumer_exterior"
+    Polygon "P" [-2 -2 4 2 -2 4 2 2 4 -2 2 4] "N" [0 0 -1 0 0 -1 0 0 -1 0 0 -1]
+  AttributeEnd
+  AttributeBegin
+    Color [0.2 0.6 0.4]
+    Surface "constant"
+    Polygon "P" [2.1 -2 3 8 -2 3 8 2 3 2.1 2 3] "N" [0 0 -1 0 0 -1 0 0 -1 0 0 -1]
+  AttributeEnd
+WorldEnd
+"""
+
+# Phase 12: the determinism sweep (DeterminismSweep_rsl2-<scene>-<hider>-<format>): a 64 x 64 float image, 3 x 3 samples, 8 x 8 buckets so the threads interleave. The
+# configurations (-t:1, -t:2, -t:4, -P:2) come from add_determinism_sweep. (scene, surface, parameter line)
+SWEEP_SCENES = (
+    ("struct", "struct_assign", ' "float mode" [1]'),
+    ("structarray", "struct_arrays", ' "float mode" [4]'),
+    ("push", "array_push_pop", ' "float mode" [2]'),
+    ("mixed", "consumer_mixed", ""),
+)
+SWEEP_DIR = os.path.join(ROOT, "tests", "rsl2", "sweep")
+SWEEP = """# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# rsl2-{scene}-{hider}-{fmt}: DeterminismSweep_rsl2-{scene}-{hider}-{fmt}: the {surface} probe on a 64 x 64 float image, bit-identical at -t:1, -t:2, -t:4 and -P:2
+FrameBegin 1
+Display "rsl2-{scene}-{hider}-{fmt}.tif" "file" "rgba"
+Quantize "rgba" 0 0 0 0
+Format 64 64 1
+PixelSamples 3 3
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["{fmt}"]
+Option "limits" "bucketsize" [8 8]
+Hider "{hider}"
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Surface "{surface}"{params}
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd
+FrameEnd
+"""
+
+# Phase 12: Rsl2_Memory_Render: 100 pushed elements per point on a 32 x 32 image, one frame and six of them in one process (the test compares the statistics)
+MEMORY_FRAMES = (1, 6)
+MEMORY_DIR = os.path.join(ROOT, "tests", "rsl2", "memory")
+MEMORY_HEAD = """# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# rsl2-memory-{frames}: {frames} identical frame(s) of consumer_memory (100 pushed elements per point) in one process; the test compares the peak zone memory after the
+# last frame with the one after the first (Rsl2_Memory_Render) and the images of every frame with each other. jitter 0: the sample positions do not depend on the frame
+# number (a jittered sample moves with it, and the interpolation of a constant colour is exact on one platform and an ulp off on another).
+Option "shaderformat" "default" ["{fmt}"]
+Hider "reyes" "jitter" [0]
+"""
+MEMORY_FRAME = """FrameBegin {i}
+  Display "frame{i}.tif" "file" "rgba"
+  Format 32 32 1
+  PixelSamples 1 1
+  PixelFilter "box" 1 1
+  Quantize "rgba" 0 0 0 0
+  Option "limits" "numthreads" [2]
+  Projection "orthographic"
+  ScreenWindow 0 1 0 1
+  Clipping 0.1 100
+  Translate 0 0 5
+  WorldBegin
+    Surface "consumer_memory"
+    Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+  WorldEnd
+FrameEnd
+"""
+
 # Phase 9: the record-count runs of Rsl2_RuntimeErrors for a resizable array at -t:4, reyes only
 PROBES_P9_THREADS = tuple(("%s_t4" % stem, surface, params) for stem, surface, params in PROBES_P9 if surface == "array_check_resizable")
 
@@ -193,16 +299,34 @@ Projection "orthographic"
 ScreenWindow 0 1 0 1
 Clipping 0.1 100
 Translate 0 0 5
-WorldBegin
+{pre}WorldBegin
 {extra}  Surface "{surface}"{params}
   Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
 WorldEnd
 """
 
 
-def render(hider, fmt, surface, params, threads, eight_bit=False, extra=""):
-    return TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=threads, extra=extra,
+def render(hider, fmt, surface, params, threads, eight_bit=False, extra="", pre=""):
+    return TEMPLATE.format(n=SIZE, hider=hider, fmt=fmt, surface=surface, params=params, threads=threads, extra=extra, pre=pre,
                            display="parity-%s.tif" % fmt if eight_bit else "probe.tif", quantize="255 0 255 0" if eight_bit else "0 0 0 0")
+
+
+def exterior(hider, fmt, threads, eight_bit=False):
+    return EXTERIOR.format(n=SIZE, hider=hider, fmt=fmt, threads=threads, display="parity-%s.tif" % fmt if eight_bit else "probe.tif",
+                           quantize="255 0 255 0" if eight_bit else "0 0 0 0")
+
+
+def sweep_scenes():
+    for scene, surface, params in SWEEP_SCENES:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "rsl2-%s-%s-%s.rib" % (scene, hider, fmt), SWEEP.format(scene=scene, hider=hider, fmt=fmt, surface=surface, params=params)
+
+
+def memory_scenes():
+    for fmt in FORMATS:
+        for frames in MEMORY_FRAMES:
+            yield "rsl2-memory-%d-%s.rib" % (frames, fmt), MEMORY_HEAD.format(frames=frames, fmt=fmt) + "".join(MEMORY_FRAME.format(i=i + 1) for i in range(frames))
 
 
 def scenes():
@@ -281,31 +405,47 @@ def scenes():
     for stem, surface, params in PROBES_P9_THREADS:
         for fmt in FORMATS:
             yield "%s-reyes-%s.rib" % (stem, fmt), render("reyes", fmt, surface, params, 4)
+    # Phase 12: the consumers (a probe per hider and format, the 8-bit parity copies, the Exterior probe) and the thread-identity scenes
+    for stem, surface, params, extra, pre in PROBES_P12:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, extra=extra, pre=pre)
+    for stem, surface, params, extra, pre in PARITY_P12:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                if surface is None:
+                    yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), exterior(hider, fmt, 1, eight_bit=True)
+                else:
+                    yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True, extra=extra, pre=pre)
+    for hider in HIDERS:
+        for fmt in FORMATS:
+            yield "consumer_exterior-%s-%s.rib" % (hider, fmt), exterior(hider, fmt, 1)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    os.makedirs(OUT, exist_ok=True)
-    wanted = dict(scenes())
     bad = 0
-    for name, text in wanted.items():
-        path = os.path.join(OUT, name)
-        if args.check:
-            have = open(path).read() if os.path.exists(path) else None
-            if have != text:
-                print("differs: %s" % name)
-                bad += 1
-        else:
-            with open(path, "w") as f:
-                f.write(text)
-    stale = sorted(n for n in os.listdir(OUT) if n.endswith(".rib") and n not in wanted)
-    for n in stale:
-        print("not generated by this tool: %s" % n)
+    total = 0
+    for directory, items in ((OUT, dict(scenes())), (SWEEP_DIR, dict(sweep_scenes())), (MEMORY_DIR, dict(memory_scenes()))):
+        os.makedirs(directory, exist_ok=True)
+        for name, text in items.items():
+            path = os.path.join(directory, name)
+            if args.check:
+                have = open(path).read() if os.path.exists(path) else None
+                if have != text:
+                    print("differs: %s" % name)
+                    bad += 1
+            else:
+                with open(path, "w") as f:
+                    f.write(text)
+        total += len(items)
+        for n in sorted(n for n in os.listdir(directory) if n.endswith(".rib") and n not in items):
+            print("not generated by this tool: %s" % n)
     if args.check:
         return 1 if bad else 0
-    print("wrote %d scenes to %s" % (len(wanted), os.path.relpath(OUT, ROOT)))
+    print("wrote %d scenes under %s" % (total, os.path.relpath(os.path.dirname(OUT), ROOT)))
     return 0
 
 

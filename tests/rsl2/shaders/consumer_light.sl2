@@ -1,0 +1,15 @@
+/* Spec 044, Phase 12: a light shader with a resizable array (a solar light along +z). push 0.25, 0.5, 0.125; s = 0.875
+ *   Cl = (s, s / 2, arraylength(w) / 8) = (0.875, 0.4375, 0.375)
+ * The scene lights a matte surface with Ka 0 and Kd 1 facing the light, so the pixel is Cl. Compiled with -std=rsl2. */
+light consumer_light()
+{
+    float w[];
+    push(w, 0.25);
+    push(w, 0.5);
+    push(w, 0.125);
+    float s = w[0] + w[1] + w[2];
+    solar(vector(0, 0, 1), 0)
+    {
+        Cl = color(s, s / 2, arraylength(w) / 8);
+    }
+}
