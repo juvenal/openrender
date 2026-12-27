@@ -1,0 +1,9 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_list_notctor): an element of the list of a resizable array that is not a call of S. The error is on line 6. */
+struct S { float x = 1; };
+surface struct_resizable_list_notctor()
+{
+    S s;
+    S a[] = {S("x", 1), s};
+    Ci = 0;
+    Oi = 1;
+}

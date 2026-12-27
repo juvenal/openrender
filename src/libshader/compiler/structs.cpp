@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdarg>
 #include <cstdlib>
 #include <cstring>
 
@@ -293,7 +294,10 @@ CStructVariable *declareStructVariable(CScriptContext &ctx, const std::string &n
         const std::string symbol = inArray ? name + "[]->" + leaf.path : spelling;
         const bool array = leaf.array || shape != EArrayShape::None;
         const int type_ = (leaf.type & ~SLC_VARYING) | (array ? SLC_ARRAY : 0) | (externFlag ? SLC_EXTERN : 0); // SLC_VARYING is a parse-time marker only
-        CVariable *v = ctx.newVariable(symbol.c_str(), type_, leaf.count * copies);
+        // a resizable aggregate (Phase 11): every leaf is a resizable array whose element is the member's own items (its header says how many); its length is run-time
+        const bool resizable = shape == EArrayShape::Resizable && !externFlag;
+        CVariable *v = ctx.newVariable(symbol.c_str(), type_, resizable ? 1 : leaf.count * copies);
+        v->resizable = resizable;
         if (v->codeBase != nullptr)
             free(v->codeBase);
         v->codeBase = strdup(leafCodeBase(name, number).c_str());
@@ -613,7 +617,7 @@ namespace {
 
     // ---- assignment
 
-    CExpression *assignLeaf(CVariable *dst, CExpression *value) {
+    CExpression *assignLeaf(CVariable *dst, CExpression *value, bool quiet = false) {
         if (isNullExpression(value))
             return value;
         if (isStructValue(value)) {
@@ -622,7 +626,7 @@ namespace {
             return new CNullExpression;
         }
         if (dst->type & SLC_ARRAY) {
-            CExpression *copy = makeArrayAssignment(dst, value);
+            CExpression *copy = makeArrayAssignment(dst, value, quiet);
             if (copy == nullptr) {
                 rslo->error("cannot assign %s to the array \"%s\"\n", valueTypeName(value->type), dst->symbolName);
                 delete value;
@@ -645,7 +649,7 @@ namespace {
             CExpression *code = value->pre; // the call a function's struct value comes from runs first
             value->pre = nullptr;
             for (size_t i = 0; i < dst.size() && i < value->leaves.size(); ++i)
-                code = chain(code, assignLeaf(dst[i], new CTerminalExpression(value->leaves[i])));
+                code = chain(code, assignLeaf(dst[i], new CTerminalExpression(value->leaves[i]), i > 0)); // the leaves of a whole array say one thing: the first reports
             return code;
         }
 
@@ -1295,13 +1299,283 @@ void structDeclareVariable(const char *name) {
     structDeclareShaped(name, EArrayShape::None, 0);
 }
 
-// Phase 8: `S a[N];` the same declaration with N elements. A length that is not at least 1 is the error of every array
-void structDeclareArray(const char *name, int length) {
-    if (length < 1) {
-        rslo->error("Array size for \"%s\" is invalid (%d)\n", name, length);
-        length = 1;
+///////////////////////////////////////////////////////////////////////
+// Phase 11: a resizable array of structs, and the six array builtins on an array of structs (language.md section 5, data-model.md "Resizable aggregates")
+//
+// Each leaf of `S a[]` is a resizable array whose element is the member's own items (the header's `items`): the aggregate's length is the length of every leaf, they are
+// grown, shrunk, pushed and popped together, and every element the aggregate gains takes the struct's defaults (`raresizedef`, whose default is a hidden uniform variable
+// that holds the leaf's default list). An item of a leaf is reached by its flat index `i * count + j`, as in a fixed array.
+
+namespace {
+
+    void emitText(FILE *out, const char *format, ...) {
+        if (out == nullptr)
+            return;
+        va_list args;
+        va_start(args, format);
+        vfprintf(out, format, args);
+        va_end(args);
     }
-    structDeclareShaped(name, EArrayShape::Fixed, length);
+
+    // The opcode of an element family of a leaf's type: f, v, m or s
+    const char *leafOpcode(int type, const char *f, const char *v, const char *m, const char *s) {
+        if (type & SLC_FLOAT)
+            return f;
+        if (type & SLC_VECTOR)
+            return v;
+        if (type & SLC_MATRIX)
+            return m;
+        return s;
+    }
+
+    void deleteParameters(CList<CExpression *> *parameters) {
+        for (int i = 0; i < parameters->numItems; i++)
+            delete (*parameters)[i];
+        delete parameters;
+    }
+
+    // The error of a length change (push, pop, resize, reserve) of an array of structs declared outside the varying region it is in (language.md section 7): the same
+    // text as for any resizable array. False after the one error
+    bool lengthChangeAllowed(const char *what, const CStructVariable *agg, const CSourceLocation &where, bool &reported) {
+        if (agg->leafVariables.empty() || rslo->varyingDepth <= agg->leafVariables[0]->declDepth)
+            return true;
+        if (rslo->collectingVariables && !reported) {
+            reported = true;
+            rslo->errorAt(where, "\"%s\" on \"%s\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")\n", what, agg->symbolName);
+        }
+        return false;
+    }
+
+    // One hidden uniform variable per leaf, filled with the leaf's default each time it is used
+    struct SDefaultSlot {
+            CVariable *variable;
+            CExpression *init; // owned
+    };
+
+    std::vector<SDefaultSlot> makeDefaultSlots(const CStructVariable *agg) {
+        std::vector<SDefaultSlot> slots;
+        const CStructType &type = *agg->structType;
+        for (size_t k = 0; k < type.leaves.size(); ++k) {
+            const SLeaf &leaf = type.leaves[k];
+            char name[48];
+            snprintf(name, sizeof(name), "__def%d_%d", rslo->hiddenCounter++, (int)k);
+            const int t = (leaf.type & ~SLC_VARYING) | SLC_UNIFORM | (leaf.array ? SLC_ARRAY : 0);
+            CVariable *v = rslo->newVariable(name, t, std::max(1, leaf.count));
+            slots.push_back({v, leafDefault(v, leaf)});
+        }
+        return slots;
+    }
+
+    // The declaration of a resizable aggregate, `reserve(a, n)` and `resize(a, n)` of one: the length operand is evaluated once and each leaf takes it
+    class CStructArrayLength : public CExpression {
+        public:
+            enum class EKind { Declare,
+                               Resize,
+                               Reserve };
+
+            CStructArrayLength(EKind k, CStructVariable *a, CExpression *len) : CExpression(SLC_NONE | SLC_UNIFORM), kind(k), agg(a), where(rslo->currentLocation()) {
+                if (kind != EKind::Reserve)
+                    slots = makeDefaultSlots(agg);
+                if (len == nullptr)
+                    return;
+                if (kind != EKind::Declare) {
+                    if (!(len->type & SLC_UNIFORM)) {
+                        rslo->error("the length of \"%s\" must be uniform\n", agg->symbolName);
+                        delete len;
+                        return;
+                    }
+                    double v = 0;
+                    if (kind == EKind::Resize && constantNumberOf(len, v) && std::floor(v) < 0)
+                        rslo->error("the length %d given to \"resize\" is below 0\n", (int)std::floor(v));
+                }
+                length = getConversion(SLC_FLOAT | SLC_UNIFORM, len);
+            }
+            ~CStructArrayLength() override {
+                delete length;
+                for (SDefaultSlot &slot : slots)
+                    delete slot.init;
+            }
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                const CStructType &type = *agg->structType;
+                if (kind == EKind::Declare) {
+                    for (CVariable *leaf : agg->leafVariables)
+                        leaf->declDepth = rslo->varyingDepth;
+                    refuseLayer1InDefault(reportedDefault, where, "a resizable array");
+                    for (size_t k = 0; k < agg->leafVariables.size() && k < type.leaves.size(); ++k)
+                        emitText(out, "%s\t%s %d\n", opcodeRAReset, agg->leafVariables[k]->codeName(), std::max(1, type.leaves[k].count));
+                }
+                else {
+                    refuseLayer1InDefault(reportedDefault, where, kind == EKind::Resize ? "\"resize\"" : "\"reserve\"");
+                    if (!lengthChangeAllowed(kind == EKind::Resize ? "resize" : "reserve", agg, where, reported))
+                        return;
+                }
+                if (length == nullptr)
+                    return;
+                CVariable *n = evaluateOperand(out, SLC_FLOAT | SLC_UNIFORM, length);
+                for (size_t k = 0; k < agg->leafVariables.size(); ++k) {
+                    CVariable *leaf = agg->leafVariables[k];
+                    if (kind == EKind::Reserve) {
+                        emitText(out, "%s\t%s %s\n", opcodeRAReserve, leaf->codeName(), n->codeName());
+                        continue;
+                    }
+                    slots[k].init->getCode(out, nullptr);
+                    emitText(out, "%s\t%s %s %s\n", leafOpcode(leaf->type, opcodeRAResizeDefF, opcodeRAResizeDefV, opcodeRAResizeDefM, opcodeRAResizeDefS), leaf->codeName(), n->codeName(), slots[k].variable->codeName());
+                }
+                if (n->type & SLC_LOCKED)
+                    rslo->releaseRegister(n);
+            }
+
+            EKind kind;
+            CStructVariable *agg;
+            CExpression *length = nullptr;
+            std::vector<SDefaultSlot> slots;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // arraylength(a) and capacity(a) of an array of structs
+    class CStructArrayQuery : public CExpression {
+        public:
+            CStructArrayQuery(const char *n, CStructVariable *a) : CExpression(SLC_FLOAT | SLC_UNIFORM), name(n), agg(a), where(rslo->currentLocation()) {}
+
+            void getCode(FILE *out, CVariable *dest) override {
+                refuseLayer1InDefault(reported, where, ("\"" + name + "\"").c_str());
+                if (dest == nullptr) {
+                    rslo->warning("Useless %s expression\n", name.c_str());
+                    return;
+                }
+                if (agg->shape == EArrayShape::Resizable && !agg->leafVariables.empty())
+                    emitText(out, "%s\t%s %s\n", name == "capacity" ? opcodeRACapacity : opcodeRALength, dest->codeName(), agg->leafVariables[0]->codeName());
+                else
+                    emitText(out, "%s\t%s %d\n", opcodeMoveFloatFloat, dest->codeName(), agg->length);
+            }
+
+            std::string name;
+            CStructVariable *agg;
+            CSourceLocation where;
+            bool reported = false;
+    };
+
+    // An error for a uniform leaf given a varying value: false after it
+    bool pushLeavesFit(const CStructVariable *agg, const std::vector<CVariable *> &src) {
+        bool fits = true;
+        for (size_t k = 0; k < agg->leafVariables.size() && k < src.size() && k < agg->structType->leaves.size(); ++k)
+            if ((agg->leafVariables[k]->type & SLC_UNIFORM) && !(src[k]->type & SLC_UNIFORM)) {
+                rslo->error("Can not assign to uniform variable %s[...]->%s\n", agg->symbolName, agg->structType->leaves[k].path.c_str());
+                fits = false;
+            }
+        return fits;
+    }
+
+    // push(a, v), and one element of a list `S a[] = {...}`: one rapush per leaf, the value's leaves already evaluated (`pre` holds the code that does it)
+    class CStructArrayPush : public CExpression {
+        public:
+            CStructArrayPush(CStructVariable *a, std::vector<CVariable *> s, bool region) : CExpression(SLC_NONE | SLC_UNIFORM), agg(a), src(std::move(s)), checkRegion(region), where(rslo->currentLocation()) {}
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                if (checkRegion) {
+                    refuseLayer1InDefault(reportedDefault, where, "\"push\"");
+                    if (!lengthChangeAllowed("push", agg, where, reported))
+                        return;
+                }
+                for (size_t k = 0; k < agg->leafVariables.size() && k < src.size(); ++k) {
+                    CVariable *leaf = agg->leafVariables[k];
+                    emitText(out, "%s\t%s %s\n", leafOpcode(leaf->type, opcodeRAPushF, opcodeRAPushV, opcodeRAPushM, opcodeRAPushS), leaf->codeName(), src[k]->codeName());
+                }
+            }
+
+            CStructVariable *agg;
+            std::vector<CVariable *> src;
+            bool checkRegion;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // pop(a): one rapop per leaf, into the leaves of the value it gives
+    class CStructArrayPop : public CExpression {
+        public:
+            CStructArrayPop(CStructVariable *a, std::vector<CVariable *> d) : CExpression(SLC_NONE | SLC_UNIFORM), agg(a), dst(std::move(d)), where(rslo->currentLocation()) {}
+
+            void getCode(FILE *out, CVariable * /*dest*/) override {
+                refuseLayer1InDefault(reportedDefault, where, "\"pop\"");
+                if (!lengthChangeAllowed("pop", agg, where, reported))
+                    return;
+                for (size_t k = 0; k < agg->leafVariables.size() && k < dst.size(); ++k) {
+                    CVariable *leaf = agg->leafVariables[k];
+                    emitText(out, "%s\t%s %s\n", leafOpcode(leaf->type, opcodeRAPopF, opcodeRAPopV, opcodeRAPopM, opcodeRAPopS), dst[k]->codeName(), leaf->codeName());
+                }
+            }
+
+            CStructVariable *agg;
+            std::vector<CVariable *> dst;
+            CSourceLocation where;
+            bool reported = false;
+            bool reportedDefault = false;
+    };
+
+    // The code of a declaration of a struct while the default of a shader parameter is computed is refused once (R19)
+    class CStructDeclarationGuard : public CExpression {
+        public:
+            explicit CStructDeclarationGuard(CExpression *c) : CExpression(c->type), code(c), where(rslo->currentLocation()) { structType = c->structType; }
+            ~CStructDeclarationGuard() override { delete code; }
+
+            void getCode(FILE *out, CVariable *dest) override {
+                refuseLayer1InDefault(reported, where, "a struct");
+                code->getCode(out, dest);
+            }
+
+            CExpression *code;
+            CSourceLocation where;
+            bool reported = false;
+    };
+
+    CExpression *guardDeclaration(CExpression *code) {
+        if (isNullExpression(code))
+            return code;
+        return new CStructDeclarationGuard(code);
+    }
+
+} // namespace
+
+// `S a[N]`, `S a[]` and `S a[n]`: a constant length is the fixed array, anything else (or none) the resizable one (RSL 2.0)
+CExpression *structDeclareArray(const char *name, CExpression *length) {
+    CStructRegistry &reg = *rslo->structTypes;
+    double v = 0;
+    if (length != nullptr && !(length->type & SLC_FLOAT)) {
+        rslo->error("Expecting a float argument\n");
+        delete length;
+        length = nullptr;
+    }
+    if (length != nullptr && constantNumberOf(length, v)) {
+        delete length;
+        int fixedLength = (int)(float)v;
+        if (fixedLength < 1) {
+            rslo->error("Array size for \"%s\" is invalid (%d)\n", name, fixedLength);
+            fixedLength = 1;
+        }
+        structDeclareShaped(name, EArrayShape::Fixed, fixedLength);
+        return nullptr;
+    }
+    if (length != nullptr && !(length->type & SLC_UNIFORM)) {
+        rslo->error("the length of \"%s\" must be uniform\n", name);
+        delete length;
+        length = nullptr;
+    }
+    if (reg.declClass & SLC_EXTERN) { // an extern array of structs is not offered: the text an extern array with a computed length gets
+        rslo->error("Expecting a simple float argument\n");
+        delete length;
+        structDeclareShaped(name, EArrayShape::Fixed, 1);
+        return nullptr;
+    }
+    structDeclareShaped(name, EArrayShape::Resizable, 0);
+    if (reg.declared == nullptr || reg.declared->structType->broken) {
+        delete length;
+        return nullptr;
+    }
+    return new CStructArrayLength(CStructArrayLength::EKind::Declare, reg.declared, length);
 }
 
 static void structDeclareShaped(const char *name, EArrayShape shape, int length) {
@@ -1335,10 +1609,10 @@ static void structDeclareShaped(const char *name, EArrayShape shape, int length)
 
 CExpression *structDefaultsOfDeclared() {
     CStructVariable *v = rslo->structTypes->declared;
-    if (v == nullptr || structDeclaredExtern || v->structType->broken)
-        return new CNullExpression;
+    if (v == nullptr || structDeclaredExtern || v->structType->broken || v->shape == EArrayShape::Resizable)
+        return new CNullExpression; // a resizable array starts empty: its declaration did it
     CExpression *code = lowerDefaults(*v->structType, v->leafVariables, 0, v->leafVariables.size());
-    return code != nullptr ? code : new CNullExpression;
+    return code != nullptr ? guardDeclaration(code) : new CNullExpression;
 }
 
 CExpression *structInitializeDeclared(CExpression *value) {
@@ -1352,7 +1626,8 @@ CExpression *structInitializeDeclared(CExpression *value) {
         delete value;
         return new CNullExpression;
     }
-    return assignStruct(v, value, false);
+    CExpression *code = assignStruct(v, value, false);
+    return v->shape == EArrayShape::Resizable ? code : guardDeclaration(code);
 }
 
 CExpression *structListInitializer(CList<CExpression *> *list) {
@@ -1377,8 +1652,9 @@ CExpression *structListInitializer(CList<CExpression *> *list) {
         rslo->error("an extern variable cannot be initialised: \"%s\"\n", v->symbolName);
         return dropAll();
     }
-    // Phase 8 (language.md 3.6): one call fills the whole array; otherwise exactly N calls of the array's own type
-    bool good = items.size() == 1 || (int)items.size() == v->length;
+    const bool resizable = v->shape == EArrayShape::Resizable;
+    // Phase 8 (language.md 3.6): one call fills the whole array; otherwise exactly N calls of the array's own type. A resizable array takes the calls it is given, one element each
+    bool good = resizable || items.size() == 1 || (int)items.size() == v->length;
     for (CExpression *item : items) {
         CStructValue *sv = dynamic_cast<CStructValue *>(item);
         good = good && sv != nullptr && sv->constructor && sv->structType == v->structType;
@@ -1387,13 +1663,28 @@ CExpression *structListInitializer(CList<CExpression *> *list) {
         bool quiet = false; // an error already reported inside a call: no second one
         for (CExpression *item : items)
             quiet = quiet || isNullExpression(item) || (dynamic_cast<CStructValue *>(item) != nullptr && static_cast<CStructValue *>(item)->broken);
-        if (!quiet)
-            rslo->error("the initialiser of \"%s\" needs 1 or %d calls of \"%s(...)\"\n", v->symbolName, v->length, v->structType->name.c_str());
+        if (!quiet) {
+            if (resizable)
+                rslo->error("the initialiser of \"%s\" needs calls of \"%s(...)\"\n", v->symbolName, v->structType->name.c_str());
+            else
+                rslo->error("the initialiser of \"%s\" needs 1 or %d calls of \"%s(...)\"\n", v->symbolName, v->length, v->structType->name.c_str());
+        }
         return dropAll();
     }
     if (v->structType->broken)
         return dropAll();
     CExpression *code = nullptr;
+    if (resizable) {
+        // every call is one element, appended in the order written
+        for (CExpression *item : items) {
+            const std::vector<CVariable *> src = leavesOf(static_cast<CStructValue *>(item), code);
+            if (pushLeavesFit(v, src))
+                code = chain(code, new CStructArrayPush(v, src, false));
+        }
+        for (CExpression *item : items)
+            delete item;
+        return code != nullptr ? code : new CNullExpression;
+    }
     std::vector<std::vector<CVariable *>> sources; // each call is evaluated once, into hidden variables
     for (CExpression *item : items) {
         CStructValue *sv = static_cast<CStructValue *>(item);
@@ -1405,7 +1696,100 @@ CExpression *structListInitializer(CList<CExpression *> *list) {
     }
     for (CExpression *item : items)
         delete item;
-    return code != nullptr ? code : new CNullExpression;
+    return code != nullptr ? guardDeclaration(code) : new CNullExpression;
+}
+
+// The six builtins on a whole array of structs (see structs.h)
+CExpression *makeStructArrayBuiltin(const char *name, CList<CExpression *> *parameters) {
+    CStructValue *first = parameters->numItems > 0 ? dynamic_cast<CStructValue *>((*parameters)[0]) : nullptr;
+    if (first == nullptr || first->aggregate == nullptr)
+        return nullptr;
+    rslo->layer1Used = true;
+    CStructVariable *agg = first->aggregate;
+    auto drop = [&]() {
+        deleteParameters(parameters);
+        return (CExpression *)new CNullExpression;
+    };
+    auto notFound = [&]() {
+        rslo->error("Function \"%s\" is not found\n", name);
+        return drop();
+    };
+    const bool query = strcmp(name, "arraylength") == 0 || strcmp(name, "capacity") == 0;
+    const bool push = strcmp(name, "push") == 0;
+    const bool pop = strcmp(name, "pop") == 0;
+    if (query) {
+        if (parameters->numItems != 1)
+            return notFound();
+        if (agg->structType->broken)
+            return drop();
+        CExpression *e = new CStructArrayQuery(name, agg);
+        deleteParameters(parameters);
+        return e;
+    }
+    if (agg->shape != EArrayShape::Resizable) {
+        rslo->error("\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", name, agg->symbolName, agg->length);
+        return drop();
+    }
+    if (parameters->numItems != (pop ? 1 : 2))
+        return notFound();
+    if (agg->structType->broken)
+        return drop();
+
+    if (pop) {
+        const CStructType &type = *agg->structType;
+        const int id = rslo->hiddenCounter++;
+        std::vector<CVariable *> hidden;
+        for (size_t k = 0; k < type.leaves.size() && k < agg->leafVariables.size(); ++k) {
+            CVariable *src = agg->leafVariables[k];
+            char hiddenName[48];
+            snprintf(hiddenName, sizeof(hiddenName), "__pop%d_%d", id, (int)k);
+            const int t = (src->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK | SLC_UNIFORM)) | (type.leaves[k].array ? SLC_ARRAY : 0);
+            hidden.push_back(rslo->newVariable(hiddenName, t, std::max(1, type.leaves[k].count)));
+        }
+        CStructValue *value = new CStructValue(&type, hidden, std::string("pop(") + agg->symbolName + ")");
+        value->pre = new CStructArrayPop(agg, hidden);
+        deleteParameters(parameters);
+        return value;
+    }
+
+    CExpression *arg = (*parameters)[1];
+    (*parameters)[1] = nullptr;
+    if (!push) {
+        CExpression *result = new CStructArrayLength(strcmp(name, "resize") == 0 ? CStructArrayLength::EKind::Resize : CStructArrayLength::EKind::Reserve, agg, arg);
+        deleteParameters(parameters);
+        return result;
+    }
+
+    // push(a, v): the value is evaluated first (its leaves are hidden variables), then the array changes
+    deleteParameters(parameters);
+    const std::string spelling = std::string(agg->symbolName) + "[...]";
+    auto dropArgument = [&]() {
+        delete arg;
+        return (CExpression *)new CNullExpression;
+    };
+    CStructValue *sv = dynamic_cast<CStructValue *>(arg);
+    if (isNullExpression(arg) || (sv != nullptr && sv->broken))
+        return dropArgument();
+    if (sv == nullptr) {
+        rslo->error("cannot assign %s to \"%s\" of type struct \"%s\"\n", valueTypeName(arg->type), spelling.c_str(), agg->structType->name.c_str());
+        return dropArgument();
+    }
+    if (sv->array) {
+        rslo->error("cannot assign an array of struct \"%s\" to \"%s\" of type struct \"%s\"\n", sv->structType->name.c_str(), spelling.c_str(), agg->structType->name.c_str());
+        return dropArgument();
+    }
+    if (sv->structType != agg->structType) {
+        rslo->error("cannot assign struct \"%s\" to \"%s\" of type struct \"%s\"\n", sv->structType->name.c_str(), spelling.c_str(), agg->structType->name.c_str());
+        return dropArgument();
+    }
+    CExpression *code = nullptr;
+    const std::vector<CVariable *> src = leavesOf(sv, code);
+    delete sv;
+    if (!pushLeavesFit(agg, src)) {
+        delete code;
+        return new CNullExpression;
+    }
+    return chain(code, new CStructArrayPush(agg, src, true));
 }
 
 // ---- values
@@ -1415,6 +1799,8 @@ CExpression *makeStructVariableValue(CVariable *aggregate) {
     CStructValue *value = new CStructValue(v->structType, v->leafVariables, v->symbolName);
     value->broken = v->structType->broken;
     value->array = v->shape != EArrayShape::None; // a whole array of structs (Phase 8)
+    if (value->array)
+        value->aggregate = v;
     return value;
 }
 

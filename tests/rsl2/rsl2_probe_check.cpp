@@ -202,6 +202,107 @@ namespace {
         return true;
     }
 
+    // Phase 11 (resizable arrays of structs, both formats): struct_resize_defaults_<0..4>, struct_resizable_{init_<0..3>, compare_<0..6>, alias_<0..2>, copy_<0..3>,
+    // loop_<0..2>} and struct_leaf_rule_<0..1>; the shaders carry their own derivation in their header comments. A split at u = 0.5 has the pixel x = 8 a blend of the
+    // vertices at u = 0.5 and 0.5625; the masked store of struct_resize_defaults_4 splits the left grid at s = 0.25 (x < 4 left of it, the pixel x = 4 between the
+    // vertices at s = 0.25 and 0.3125, as resizable_store_masked)
+    bool structResizableExpectation(const std::string &probe, uint32_t x, Rgb &out, Rgb &other) {
+        auto split = [&](Rgb a, Rgb b) {
+            out = x < 8 ? a : b;
+            if (x == 8)
+                other = a;
+        };
+        const char mode = probe.empty() ? '?' : probe[probe.size() - 1];
+        if (probe.compare(0, 23, "struct_resize_defaults_") == 0) {
+            if (mode == '0')
+                out = {17.0 / 32, 19.0 / 32, 0.75};
+            else if (mode == '1')
+                split({0.375, 0.5, 0.5}, {0.5, 0.5, 0.5});
+            else if (mode == '2')
+                out = {0.5, 0.4375, 0.625};
+            else if (mode == '3')
+                out = {0.625, 0.25, 0.375};
+            else if (mode == '4') {
+                out = x < 4 ? Rgb{0.25, 0.25, 0.25} : Rgb{0.875, 0.25, 0.25};
+                if (x == 4)
+                    other = {0.25, 0.25, 0.25};
+            }
+            else
+                return false;
+        }
+        else if (probe.compare(0, 22, "struct_resizable_init_") == 0) {
+            if (mode == '0')
+                out = {0.25, 0.25, 0.5};
+            else if (mode == '1')
+                out = {0.5, 0.4375, 0.5};
+            else if (mode == '2')
+                out = {0.5, 0.625, 0.75};
+            else if (mode == '3')
+                out = {0.5625, 0.25, 0.25};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 25, "struct_resizable_compare_") == 0) {
+            if (mode == '0')
+                out = {1, 0, 0.5};
+            else if (mode == '1')
+                out = {0, 1, 0.5};
+            else if (mode == '2')
+                split({1, 0, 0.5}, {0, 1, 0.5});
+            else if (mode == '3')
+                out = {0, 1, 0.25};
+            else if (mode == '4')
+                out = {1, 1, 0};
+            else if (mode == '5')
+                out = {0, 1, 0.625};
+            else if (mode == '6')
+                out = {1, 0, 0.25};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 23, "struct_resizable_alias_") == 0) {
+            if (mode == '0')
+                out = {0.5625, 0.75, 0.5};
+            else if (mode == '1')
+                out = {0.625, 0.375, 0.5};
+            else if (mode == '2')
+                out = {0.375, 0.125, 0.5};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 22, "struct_resizable_copy_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0.375, 0.125};
+            else if (mode == '1')
+                out = {0.25, 0.75, 0.375};
+            else if (mode == '2')
+                split({0.375, 0.5, 0.5}, {0.5, 0.5, 0.5});
+            else if (mode == '3')
+                out = {0.125, 0.125, 0.5};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 22, "struct_resizable_loop_") == 0) {
+            if (mode == '0' || mode == '1')
+                out = {0.75, 0.5, 0.25};
+            else if (mode == '2')
+                out = {0.5625, 0.5, 0.25};
+            else
+                return false;
+        }
+        else if (probe.compare(0, 17, "struct_leaf_rule_") == 0) {
+            if (mode == '0')
+                out = {0.75, 0.5, 0.5};
+            else if (mode == '1')
+                out = {285.0 / 512, 140.0 / 256, 0.75};
+            else
+                return false;
+        }
+        else
+            return false;
+        return true;
+    }
+
     // `other` (NaN: none) is the value of the other side of a split between two shading vertices: the one pixel across it is a blend of the two, so any value
     // between `out` and `other` is the right answer there
     bool expectation(const std::string &probe, uint32_t x, uint32_t y, Rgb &out, Rgb &other) {
@@ -209,6 +310,8 @@ namespace {
         const double v = 1.0 - (y + 0.5) / kSize;
         if (probe.compare(0, 10, "resizable_") == 0)
             return resizableExpectation(probe, x, out, other);
+        if (probe.compare(0, 14, "struct_resize_") == 0 || probe.compare(0, 17, "struct_resizable_") == 0 || probe.compare(0, 17, "struct_leaf_rule_") == 0)
+            return structResizableExpectation(probe, x, out, other);
         if (probe == "formal_comma")
             out = {0.5, 0.375, 0.09375};
         else if (probe == "varying_init")

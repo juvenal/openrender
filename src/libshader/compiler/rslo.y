@@ -1108,15 +1108,17 @@ rsloStructIdentifierList:
 		|
 		SL_IDENTIFIER_VALUE
 		SL_OPEN_SQR_PARANTHESIS
-		rsloFloatValue
+		rsloArrayLength
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			structDeclareArray($1,(int) $3);			// `S a[N]` (Phase 8)
+			// `S a[N]` (Phase 8), `S a[]` and `S a[n]` (Phase 11): the code the declaration of a resizable array executes, null for a fixed one
+			$<code>$	=	structDeclareArray($1,$3);
 		}
 		rsloStructInitializer
 		rsloStructIdentifierTail
 		{
 			$$	=	new CTwoExpressions($6,$7);
+			if ($<code>5 != nullptr)	$$	=	new CTwoExpressions($<code>5,$$);
 		}
 		;
 
@@ -1680,9 +1682,11 @@ rsloWhileStatement:
 		rsloWhileStartStatement
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop(nullptr,$1,nullptr,$2);
+			CForLoop	*loop	=	new CForLoop(nullptr,$1,nullptr,$2);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -1690,9 +1694,11 @@ rsloUnmatchedWhileStatement:
 		rsloWhileStartStatement
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop(nullptr,$1,nullptr,$2);
+			CForLoop	*loop	=	new CForLoop(nullptr,$1,nullptr,$2);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -2083,9 +2089,11 @@ rsloForStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop($3,$5,$7,$9);
+			CForLoop	*loop	=	new CForLoop($3,$5,$7,$9);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -2100,9 +2108,11 @@ rsloUnmatchedForStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop($3,$5,$7,$9);
+			CForLoop	*loop	=	new CForLoop($3,$5,$7,$9);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -2312,9 +2322,11 @@ rsloIlluminanceStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			CIlluminationLoop	*loop	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			loop->scope	=	loopScope;
+			$$	=	loop;
 
 		}
 		;
@@ -2326,9 +2338,11 @@ rsloUnmatchedIlluminanceStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			CIlluminationLoop	*loop	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 
 		;

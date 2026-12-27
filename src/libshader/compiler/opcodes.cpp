@@ -195,6 +195,10 @@ const char *opcodeChkIndex = "\tchkindex          ";
 const char *opcodeRAReset = "\trareset           ";
 const char *opcodeRAResize = "\traresize          ";
 const char *opcodeRAReserve = "\trareserve         ";
+const char *opcodeRAResizeDefF = "\traresizedeff      ";
+const char *opcodeRAResizeDefV = "\traresizedefv      ";
+const char *opcodeRAResizeDefM = "\traresizedefm      ";
+const char *opcodeRAResizeDefS = "\traresizedefs      ";
 const char *opcodeRALength = "\tralength          ";
 const char *opcodeRACapacity = "\tracapacity        ";
 const char *opcodeRAPushF = "\trapushf           ";
@@ -280,7 +284,7 @@ const char *const kAllOpcodeMnemonics[] = {
     opcodeACopyF, opcodeACopyV, opcodeACopyM, opcodeACopyS,
     opcodeACmpF, opcodeACmpV, opcodeACmpM, opcodeACmpS,
     opcodeChkIndex,
-    opcodeRAReset, opcodeRAResize, opcodeRAReserve, opcodeRALength,
+    opcodeRAReset, opcodeRAResize, opcodeRAReserve, opcodeRAResizeDefF, opcodeRAResizeDefV, opcodeRAResizeDefM, opcodeRAResizeDefS, opcodeRALength,
     opcodeRACapacity, opcodeRAPushF, opcodeRAPushV, opcodeRAPushM,
     opcodeRAPushS, opcodeRAPopF, opcodeRAPopV, opcodeRAPopM,
     opcodeRAPopS, opcodeRALoadF, opcodeRALoadV, opcodeRALoadM,

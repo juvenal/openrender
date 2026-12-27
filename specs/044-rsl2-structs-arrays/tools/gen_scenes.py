@@ -148,6 +148,25 @@ PROBES_P9 = (
 )
 # Phase 10 (resizable arrays, `.slo`): the memory probe and the masked element store, in both formats
 PROBES_P10 = (("array_memory", "array_memory", ""), ("array_store_masked", "array_store_masked", ""))
+# Phase 11 (resizable arrays of structs, both formats): (stem, surface, parameter line)
+PROBES_P11 = (
+    tuple(("struct_resize_defaults_%d" % m, "struct_resize_defaults", ' "float mode" [%d]' % m) for m in range(5))
+    + tuple(("struct_resizable_init_%d" % m, "struct_resizable_init", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("struct_resizable_compare_%d" % m, "struct_resizable_compare", ' "float mode" [%d]' % m) for m in range(7))
+    + tuple(("struct_resizable_alias_%d" % m, "struct_resizable_alias", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("struct_resizable_copy_%d" % m, "struct_resizable_copy", ' "float mode" [%d]' % m) for m in range(4))
+    + tuple(("struct_resizable_loop_%d" % m, "struct_resizable_loop", ' "float mode" [%d]' % m) for m in range(3))
+    + tuple(("struct_leaf_rule_%d" % m, "struct_leaf_rule", ' "float mode" [%d]' % m) for m in range(2))
+)
+# Phase 11: the parity pairs (8-bit copies): a varying leaf of a grown array, a masked element store, a varying whole-array comparison, a varying member copied, the
+# leaf rule's write and read-back
+PARITY_P11 = (
+    ("struct_resize_defaults_1", "struct_resize_defaults", ' "float mode" [1]'),
+    ("struct_resize_defaults_4", "struct_resize_defaults", ' "float mode" [4]'),
+    ("struct_resizable_compare_2", "struct_resizable_compare", ' "float mode" [2]'),
+    ("struct_resizable_copy_2", "struct_resizable_copy", ' "float mode" [2]'),
+    ("struct_leaf_rule_1", "struct_leaf_rule", ' "float mode" [1]'),
+)
 # Phase 9: the record-count runs of Rsl2_RuntimeErrors for a resizable array at -t:4, reyes only
 PROBES_P9_THREADS = tuple(("%s_t4" % stem, surface, params) for stem, surface, params in PROBES_P9 if surface == "array_check_resizable")
 
@@ -232,6 +251,15 @@ def scenes():
             for fmt in FORMATS:
                 yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
     for stem, surface, params in PROBES_P9:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)
+    # Phase 11: the probes of the resizable arrays of structs, both formats, and their 8-bit parity copies
+    for stem, surface, params in PROBES_P11:
+        for hider in HIDERS:
+            for fmt in FORMATS:
+                yield "%s-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1)
+    for stem, surface, params in PARITY_P11:
         for hider in HIDERS:
             for fmt in FORMATS:
                 yield "%s-parity-%s-%s.rib" % (stem, hider, fmt), render(hider, fmt, surface, params, 1, eight_bit=True)

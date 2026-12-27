@@ -23,7 +23,11 @@
  * Phase 10 (T139, defined RSL2_P10_SLO): the 15 resizable cases also compile to `.slo` (no record), and the module holds as many calls of the op_<opcode>* functions
  * as the `.rslo` has instructions of that opcode (the passes are shared: R10; one call per instruction: runtime-ops.md section 1).
  *
- * Usage: test_rsl2_passes <passes|dso>
+ * Phase 11 (T146): mode passes_structs: the same for the `raresizedef` of a resizable array of structs (S has two leaves of float, so one call of `resize` is two
+ * raresizedeff): none dropped when the array is read nowhere, none merged by CSE, none hoisted out of a loop, and the .slo (RSL2_P10_SLO) holds as many calls of
+ * op_raresizedeff* as the .rslo has instructions. Red until T149.
+ *
+ * Usage: test_rsl2_passes <passes|passes_structs|dso>
  */
 
 #include "api_compile.h"
@@ -222,6 +226,57 @@ namespace {
     }
 #endif
 
+    // ---- Phase 11 (T146): the raresizedef of a resizable array of structs against the passes ---------------------------------------------------------------------
+    const SResizableCase kStructResizableCases[] = {
+        {"dce_resizedef", "resize(a, 4);", "raresizedeff", 2, false},
+        {"cse_resizedef", "resize(a, 4); resize(a, 4);", "raresizedeff", 4, false},
+        {"licm_resizedef", "uniform float i; for (i = 0; i < 3; i += 1) { resize(a, 2); }", "raresizedeff", 2, true},
+        {"dce_push_struct", "S e; push(a, e);", "rapushf", 2, false},
+        {"licm_declared_in_loop", "uniform float i; for (i = 0; i < 3; i += 1) { S d[]; resize(d, 1); }", "raresizedeff", 2, true},
+    };
+
+    std::string structResizableSource(const SResizableCase &c) {
+        return std::string("struct S { float x = 1; float b[2] = {3, 4}; };\nsurface passes_struct_resizable()\n{\n    S a[];\n    ") + c.body + "\n    Ci = 0;\n    Oi = 1;\n}\n";
+    }
+
+    void modePassesStructs() {
+        for (const SResizableCase &c : kStructResizableCases) {
+            const std::string text = structResizableSource(c);
+            SResult r = compileText(std::string("struct_resizable_") + c.name + ".sl2", text, OR_RSLC_LANGUAGE_RSL2);
+            EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject && r.records.empty(), "%s: %s", c.name, r.describe().c_str());
+            if (!r.haveObject)
+                continue;
+            const SObject o = parse(r.object);
+            const size_t n = countOpcodes(o.code, c.opcode);
+            EXPECT_MSG(n == c.count, "%s: %zu instructions of %s, want %zu", c.name, n, c.opcode, c.count);
+            if (c.inLoop) {
+                bool inside = false;
+                size_t insideCount = 0;
+                for (const std::string &line : o.code) {
+                    if (line.compare(0, 8, "forbegin") == 0)
+                        inside = true;
+                    else if (line.compare(0, 6, "forend") == 0)
+                        inside = false;
+                    else if (inside && opcodeOf(line).compare(0, strlen(c.opcode), c.opcode) == 0)
+                        ++insideCount;
+                }
+                EXPECT_MSG(insideCount == c.count, "%s: %zu of the %zu %s instructions are inside the loop", c.name, insideCount, c.count, c.opcode);
+            }
+#ifdef RSL2_P10_SLO
+            SResult slo = compile(std::string("struct_resizable_") + c.name + ".sl2", &text, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_SLO, includeDirs());
+            EXPECT_MSG(slo.status == OR_STATUS_OK && slo.haveObject && slo.records.empty(), "%s (.slo): %s", c.name, slo.describe().c_str());
+            if (slo.haveObject) {
+                size_t calls = 0;
+                std::string why;
+                const bool ok = countCalls(slo.object, std::string("op_") + c.opcode, calls, why);
+                EXPECT_MSG(ok, "%s (.slo): %s", c.name, why.c_str());
+                if (ok)
+                    EXPECT_MSG(calls == n, "%s (.slo): %zu calls of op_%s*, the .rslo has %zu instructions", c.name, calls, c.opcode, n);
+            }
+#endif
+        }
+    }
+
     void modeDso() {
         const std::vector<std::string> shadeops = {envOrDie("RSL2_DSO_DIR")};
         auto build = [&](const char *file) { return compile(probeSource(std::string("malformed/") + file + ".sl2"), nullptr, OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_RSLO, includeDirs(), shadeops); };
@@ -257,7 +312,7 @@ namespace {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <passes|dso>\n", argv[0]);
+        fprintf(stderr, "usage: %s <passes|passes_structs|dso>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];
@@ -268,6 +323,8 @@ int main(int argc, char **argv) {
         modePassesResizableSlo();
 #endif
     }
+    else if (mode == "passes_structs")
+        modePassesStructs();
     else if (mode == "dso")
         modeDso();
     else {

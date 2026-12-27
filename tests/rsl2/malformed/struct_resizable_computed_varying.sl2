@@ -1,0 +1,8 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_computed_varying): a varying length in the declaration of an array of structs. The error is on line 5. */
+struct S { float x = 1; };
+surface struct_resizable_computed_varying()
+{
+    S a[u * 4];
+    Ci = 0;
+    Oi = 1;
+}

@@ -1,0 +1,11 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_varying_push): push of a struct under a varying if, on an array declared outside it. The error is on line 8. */
+struct S { float x = 1; };
+surface struct_resizable_varying_push()
+{
+    S a[];
+    S e;
+    if (u > 0.5)
+        push(a, e);
+    Ci = 0;
+    Oi = 1;
+}

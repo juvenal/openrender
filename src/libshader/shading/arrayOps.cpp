@@ -386,10 +386,11 @@ namespace libshader {
                 int length = 0;
         };
 
-        inline const float *sideItem(const SSide &s, int comps, int element, int item, int p) {
+        // `items` is the items of an element (the member's count in a leaf of an array of structs): a fixed side holds them element-major as a header does
+        inline const float *sideItem(const SSide &s, int comps, int items, int element, int item, int p) {
             if (s.header != nullptr)
                 return itemAddress(*s.header, comps, element, item, laneOf(*s.header, p));
-            return s.fixed + (size_t)p * s.step + (size_t)element * comps;
+            return s.fixed + (size_t)p * s.step + ((size_t)element * items + item) * comps;
         }
 
     } // namespace
@@ -415,13 +416,33 @@ namespace libshader {
                 *STEP(dst, dstStep, p) = value;
     }
 
+    namespace {
+        // The one body of resize and of resize with a default (spec 044, Phase 11): the length changes as arrayResize says, then, when `def` is given, every element the
+        // array gained takes it, at every lane (an inactive point included: it may become active later and must read the default, not 0). The fill is the last step
+        void resizeBody(SArrayHeader &h, float length, const float *def, int comps, int n, const int *tags, const SArrayEnv &env) {
+            if (!anyActive(n, tags))
+                return;
+            int value = 0;
+            if (!checkLength(length, env.state, value))
+                return;
+            const int before = h.length;
+            if (!setLength(h, value, comps, env) || def == nullptr || h.length <= before)
+                return;
+            const int items = itemsOf(h);
+            const int lanes = h.lanes > 0 ? h.lanes : 1;
+            for (int i = before; i < h.length; ++i)
+                for (int k = 0; k < items; ++k)
+                    for (int lane = 0; lane < lanes; ++lane)
+                        copyItem(itemAddress(h, comps, i, k, lane), def + (size_t)k * comps, comps);
+        }
+    } // namespace
+
     void arrayResize(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env) {
-        if (!anyActive(n, tags))
-            return;
-        int value = 0;
-        if (!checkLength(length, env.state, value))
-            return;
-        (void)setLength(h, value, comps, env);
+        resizeBody(h, length, nullptr, comps, n, tags, env);
+    }
+
+    void arrayResizeDefault(SArrayHeader &h, float length, const float *def, int comps, int n, const int *tags, const SArrayEnv &env) {
+        resizeBody(h, length, def, comps, n, tags, env);
     }
 
     void arrayReserve(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env) {
@@ -474,7 +495,9 @@ namespace libshader {
         for (int p = 0; p < n; ++p) {
             if (!ACTIVE(tags, p))
                 continue;
-            copyItem(STEP(dst, dstStep, p), itemAddress(h, comps, h.length - 1, 0, laneOf(h, p)), comps);
+            // an element of a leaf of a resizable array of structs holds `items` items (a member array): all of them come out
+            for (int k = 0; k < itemsOf(h); ++k)
+                copyItem(STEP(dst, dstStep, p) + (size_t)k * comps, itemAddress(h, comps, h.length - 1, k, laneOf(h, p)), comps);
         }
         h.length--;
     }
@@ -486,16 +509,17 @@ namespace libshader {
                 continue;
             float *res = STEP(dst, dstStep, p);
             const float index = *STEP(idx, idxStep, p);
-            const int k = selectElement(index, h.length);
+            const int items = itemsOf(h);
+            const int k = selectElement(index, h.length * items);
             if (k < 0) {
                 clearItem(res, comps, strings);
                 if (!reported) {
-                    reportArrayIndexError(state, index, h.length);
+                    reportArrayIndexError(state, index, h.length * items);
                     reported = true;
                 }
             }
             else {
-                copyItem(res, itemAddress(h, comps, k, 0, laneOf(h, p)), comps);
+                copyItem(res, itemAddress(h, comps, k / items, k % items, laneOf(h, p)), comps);
             }
         }
     }
@@ -506,15 +530,16 @@ namespace libshader {
             if (!ACTIVE(tags, p))
                 continue;
             const float index = *STEP(idx, idxStep, p);
-            const int k = selectElement(index, h.length);
+            const int items = itemsOf(h);
+            const int k = selectElement(index, h.length * items);
             if (k < 0) {
                 if (!reported) {
-                    reportArrayIndexError(state, index, h.length);
+                    reportArrayIndexError(state, index, h.length * items);
                     reported = true;
                 }
             }
             else {
-                copyItem(itemAddress(h, comps, k, 0, laneOf(h, p)), STEP(src, srcStep, p), comps);
+                copyItem(itemAddress(h, comps, k / items, k % items, laneOf(h, p)), STEP(src, srcStep, p), comps);
             }
         }
     }
@@ -540,12 +565,14 @@ namespace libshader {
             return;
         if (!setLength(dst, length, comps, env))
             return;
+        const int items = itemsOf(dst); // `length` is in elements: an element of a leaf of an array of structs holds the member's items
         for (int p = 0; p < n; ++p) {
             if (!ACTIVE(tags, p))
                 continue;
             const float *from = STEP(src, srcStep, p);
             for (int i = 0; i < length; ++i)
-                copyItem(itemAddress(dst, comps, i, 0, laneOf(dst, p)), from + (size_t)i * comps, comps);
+                for (int k = 0; k < items; ++k)
+                    copyItem(itemAddress(dst, comps, i, k, laneOf(dst, p)), from + ((size_t)i * items + k) * comps, comps);
         }
     }
 
@@ -556,12 +583,14 @@ namespace libshader {
             reportCopy(state, src.length, length);
             return;
         }
+        const int items = itemsOf(src);
         for (int p = 0; p < n; ++p) {
             if (!ACTIVE(tags, p))
                 continue;
             float *to = STEP(dst, dstStep, p);
             for (int i = 0; i < length; ++i)
-                copyItem(to + (size_t)i * comps, itemAddress(src, comps, i, 0, laneOf(src, p)), comps);
+                for (int k = 0; k < items; ++k)
+                    copyItem(to + ((size_t)i * items + k) * comps, itemAddress(src, comps, i, k, laneOf(src, p)), comps);
         }
     }
 
@@ -592,8 +621,8 @@ namespace libshader {
             int equal = left.length == right.length;
             for (int i = 0; equal && i < left.length; ++i) {
                 for (int k = 0; equal && k < items; ++k) {
-                    const float *x = sideItem(left, comps, i, k, p);
-                    const float *y = sideItem(right, comps, i, k, p);
+                    const float *x = sideItem(left, comps, items, i, k, p);
+                    const float *y = sideItem(right, comps, items, i, k, p);
                     if (strings)
                         equal = stringsEqual(*(char *const *)x, *(char *const *)y);
                     else
@@ -758,6 +787,17 @@ void op_raresize(void *arr, int arrStep, const float *len, int n, const int *tag
     RaEnv e(arrStep, n, false);
     libshader::arrayResize(*(libshader::SArrayHeader *)arr, *len, 1, n, tags, e.env);
 }
+
+#define OP_RARESIZEDEF(_suffix, _comps, _strings, _ptr)                                                                                               \
+    void op_raresizedef##_suffix(void *arr, int arrStep, const float *len, const _ptr *def, int n, const int *tags) {                                 \
+        RaEnv e(arrStep, n, _strings);                                                                                                                \
+        libshader::arrayResizeDefault(*(libshader::SArrayHeader *)arr, *len, (const float *)def, RaFamily<_comps, _strings>::kComps, n, tags, e.env); \
+    }
+OP_RARESIZEDEF(f, 1, false, OrRaFloatItem)
+OP_RARESIZEDEF(v, 3, false, OrRaFloatItem)
+OP_RARESIZEDEF(m, 16, false, OrRaFloatItem)
+OP_RARESIZEDEF(s, 1, true, OrRaStringItem)
+#undef OP_RARESIZEDEF
 
 void op_rareserve(void *arr, int arrStep, const float *len, int n, const int *tags) {
     RaEnv e(arrStep, n, false);

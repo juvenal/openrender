@@ -1,0 +1,8 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_array_needs_array): one of the six builtins on something that is not an array. The error is on line 5. */
+surface array_needs_array()
+{
+    float x = 1;
+    float r = arraylength(x);
+    Ci = r;
+    Oi = 1;
+}

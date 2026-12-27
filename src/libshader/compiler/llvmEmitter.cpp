@@ -111,7 +111,7 @@ extern const char *const kHandledOpcodes[] = {
     "acmpf", "acmpm", "acmps", "acmpv", "acopyf", "acopym", "acopys", "acopyv",
     "chkindex", "chkloadf", "chkloadm", "chkloads", "chkloadv", "chkstoref", "chkstorem", "chkstores", "chkstorev",
     // Spec 044, Phase 9: the resizable array. Each is a call of an op_ra* function of arrayOps.cpp (phase 10)
-    "racapacity", "racmpf", "racmpm", "racmps", "racmpv", "racopyf", "racopym", "racopys", "racopyv", "radrainf", "radrainm", "radrains", "radrainv", "rafillf", "rafillm", "rafills", "rafillv", "ralength", "raloadf", "raloadm", "raloads", "raloadv", "rapopf", "rapopm", "rapops", "rapopv", "rapushf", "rapushm", "rapushs", "rapushv", "rareserve", "rareset", "raresize", "rastoref", "rastorem", "rastores", "rastorev",
+    "racapacity", "racmpf", "racmpm", "racmps", "racmpv", "racopyf", "racopym", "racopys", "racopyv", "radrainf", "radrainm", "radrains", "radrainv", "rafillf", "rafillm", "rafills", "rafillv", "ralength", "raloadf", "raloadm", "raloads", "raloadv", "rapopf", "rapopm", "rapops", "rapopv", "rapushf", "rapushm", "rapushs", "rapushv", "rareserve", "rareset", "raresize", "raresizedeff", "raresizedefm", "raresizedefs", "raresizedefv", "rastoref", "rastorem", "rastores", "rastorev",
     nullptr};
 
 // The size in bytes of a resizable array's header slot (the engine's SArrayHeader, arrayOps.h, which the compiler does not include; a static_assert of arrayOps.cpp
@@ -122,12 +122,10 @@ static constexpr int kResizableHeaderBytes = 32;
 // rafill, radrain and racmp, each in f, v, m and s
 static bool isResizableArrayOpcode(const std::string &op) {
     static const char *const names[] = {"rareset", "raresize", "rareserve", "ralength", "racapacity"};
-    static const char *const families[] = {"rapush", "rapop", "raload", "rastore", "racopy", "rafill", "radrain", "racmp"};
+    static const char *const families[] = {"rapush", "rapop", "raload", "rastore", "racopy", "rafill", "radrain", "racmp", "raresizedef"};
     for (const char *n : names)
         if (op == n)
             return true;
-    if (op.size() != 7 && op.size() != 8 && op.size() != 6)
-        return false;
     for (const char *f : families) {
         const size_t len = strlen(f);
         if (op.size() == len + 1 && op.compare(0, len, f) == 0 && strchr("fvms", op[len]) != nullptr)
@@ -3606,7 +3604,7 @@ static bool emitFunction(const IRFunction &irFn,
                 const std::string family = isPlain ? op : op.substr(0, op.size() - 1);
                 // the operands after the first, by position of the text (the first is `ins.result`)
                 const size_t nOperands = (op == "rareset" || op == "raresize" || op == "rareserve" || op == "ralength" || op == "racapacity" || family == "rapush" || family == "rapop" || family == "racopy") ? 1
-                                         : (family == "raload" || family == "rastore" || family == "rafill" || family == "radrain") ? 2
+                                         : (family == "raload" || family == "rastore" || family == "rafill" || family == "radrain" || family == "raresizedef") ? 2
                                                                                                                                : 4; // racmp
                 if (!operandsOk(ins, nOperands, {{"first", dst != nullptr}}))
                     return false;
@@ -3648,6 +3646,16 @@ static bool emitFunction(const IRFunction &irFn,
                     addPtr(dst);
                     addInt(B.getInt32(dstStrideVal));
                     addPtr(len);
+                    strides = {s0};
+                }
+                else if (family == "raresizedef") {
+                    // arr len def: the default is uniform (the compiler writes it into a uniform hidden variable), so its step is not passed
+                    llvm::Value *len = operandAt(0, s0);
+                    llvm::Value *def = operandAt(1, s1);
+                    addPtr(dst);
+                    addInt(B.getInt32(dstStrideVal));
+                    addPtr(len);
+                    addPtr(def);
                     strides = {s0};
                 }
                 else if (op == "ralength" || op == "racapacity") {

@@ -29,6 +29,9 @@ file(MAKE_DIRECTORY ${RSL2_SHADER_DIR} ${RSL2_SLO_DIR})
 set(RSL2_OUTPUTS "")
 set(RSL2_RED_OUTPUTS "")
 
+# Phase 11 (arrays of structs with a computed length, resizable arrays of structs, T146 to T155): green since T153, which deleted the switch RSL2_RED_P11 (it was ON until
+# then: the shaders carried the RED flag, the tests that render were registered only with -DOPENRENDER_044_RED_TESTS=ON, and the engine test's red evidence was its build failure).
+
 # Phase 9 (resizable arrays, T119 to T137): green since T135, which deleted the switch RSL2_RED_P9 (the variable is now never set, so the shaders and the tests of
 # the block at the end are always registered).
 
@@ -133,6 +136,11 @@ endforeach()
 # Phase 9 (T120): resizable arrays, .rslo; Phase 10 (T139): their .slo too, built into RSL2_SLO_DIR (the .slo twins), and the probes array_memory and array_store_masked.
 foreach(_p array_declare array_push_pop array_resize array_reserve array_declare_computed array_formal array_alias array_copy_resizable array_compare_resizable
         array_check_resizable array_gather array_memory array_store_masked)
+    rsl2_shader(${_p} SLO_DIR STD rsl2)
+endforeach()
+
+# Phase 11 (T147): the probes of the resizable arrays of structs, both formats
+foreach(_p struct_resize_defaults struct_resizable_init struct_resizable_compare struct_resizable_alias struct_resizable_copy struct_resizable_loop struct_leaf_rule)
     rsl2_shader(${_p} SLO_DIR STD rsl2)
 endforeach()
 
@@ -297,13 +305,13 @@ endif()
 
 # Phase 2 (tasks.md T029 to T038): the front-end foundations, white-box. One program, one ctest entry per mode, linked against the internal archive
 # of the compiler (the tests reach CScriptContext and a thread_local observer the pipeline calls).
-#   Rsl2_Front_Level, Rsl2_Front_StructRegistry, Rsl2_Front_Leaves, Rsl2_Front_Regions, Rsl2_Front_InterimRefusal, Rsl2_Front_NoSharedState
+#   Rsl2_Front_Level, Rsl2_Front_StructRegistry, Rsl2_Front_Leaves, Rsl2_Front_Regions, Rsl2_Front_NoSharedState
 add_executable(test_rsl2_front_end test_front_end.cpp)
 target_compile_features(test_rsl2_front_end PRIVATE cxx_std_20)
 target_include_directories(test_rsl2_front_end PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
     ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_rsl2_front_end PRIVATE libRSLCompile_internal openrendercommon)
-foreach(_m level:Level registry:StructRegistry leaves:Leaves regions:Regions refusal:InterimRefusal nosharedstate:NoSharedState)
+foreach(_m level:Level registry:StructRegistry leaves:Leaves regions:Regions nosharedstate:NoSharedState)
     string(REPLACE ":" ";" _p "${_m}")
     list(GET _p 0 _mode)
     list(GET _p 1 _name)
@@ -719,7 +727,7 @@ endif()
 #   Rsl2_RuntimeErrors_resizable_<m>-<hider>-rslo and -t4-reyes-rslo (5 modes): the records of array_check_resizable, once per shader and kind at -t:1 and -t:4
 #   Rsl2_Limit, Rsl2_Memory, Rsl2_array_leaf_rule (test_limit.cpp, white-box on the engine functions: its own executable, which does not compile until T125)
 #   Rsl2_Malformed_<x> (test_malformed.cpp): the varying-region rows, the length and formal errors and the twins that compile (kind kCompiles)
-#   Rsl2_ResizableRefusals, Rsl2_Names_Resizable, Rsl2_Malformed_dso_resizable (test_resizable.cpp); LibShader_Rsl2Passes (test_passes.cpp) also runs the resizable cases
+#   Rsl2_ResizableCompiles, Rsl2_Names_Resizable, Rsl2_Malformed_dso_resizable (test_resizable.cpp); LibShader_Rsl2Passes (test_passes.cpp) also runs the resizable cases
 if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
     set(_p9_stems "")
     foreach(_hider ${_rsl2_hiders})
@@ -880,9 +888,115 @@ if(TRUE) # was if(NOT RSL2_RED_P9 OR OPENRENDER_044_RED_TESTS)
         target_compile_definitions(test_rsl2_resizable PRIVATE RSL2_HAVE_JIT=1)
     endif()
     add_dependencies(test_rsl2_resizable rsl2_struct_op)
-    add_test(NAME Rsl2_ResizableRefusals COMMAND test_rsl2_resizable refusals)
+    add_test(NAME Rsl2_ResizableCompiles COMMAND test_rsl2_resizable compiles)
     add_test(NAME Rsl2_Names_Resizable COMMAND test_rsl2_resizable names)
     add_test(NAME Rsl2_Malformed_dso_resizable COMMAND test_rsl2_resizable dso)
-    set_tests_properties(Rsl2_ResizableRefusals Rsl2_Names_Resizable PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    set_tests_properties(Rsl2_ResizableCompiles Rsl2_Names_Resizable PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
     set_tests_properties(Rsl2_Malformed_dso_resizable PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_arrays" ENVIRONMENT "${_passes_env}" SKIP_RETURN_CODE 77)
 endif()
+
+# Phase 11 (tasks.md T146 to T155): arrays of structs with a computed length and resizable arrays of structs, both formats. Green since T153; the block was
+# `if(NOT RSL2_RED_P11 OR OPENRENDER_044_RED_TESTS)` while the phase was red.
+#   Rsl2_struct_resize_defaults_<m> (5), Rsl2_struct_resizable_init_<m> (4), Rsl2_struct_resizable_compare_<m> (7), Rsl2_struct_resizable_alias_<m> (3),
+#   Rsl2_struct_resizable_copy_<m> (4), Rsl2_struct_resizable_loop_<m> (3), Rsl2_struct_leaf_rule_<m> (2): one test per hider and format (28 probes x 3 x 2, label rsl2_structs),
+#   the pixels of rsl2_probe_check.cpp (structResizableExpectation); Parity_rsl2-<probe>-<hider> for five of them (.rslo against .slo, 8-bit copies)
+#   Rsl2_struct_resizable_Opcodes (test_structs.cpp, mode resizable_ops), Rsl2_Passes_StructResize (test_passes.cpp, mode passes_structs)
+#   Rsl2_array_resize_default (test_resizedef.cpp, the engine function: its own executable), Rsl2_JitSymbols_ResizeDef, Rsl2_IrOutputs_ResizeDef (the 4 op_raresizedef*, the 4 IR rows)
+#   Rsl2_Malformed_<x> (the new rows of test_malformed.cpp), Rsl2_NoInterimRefusals and its fixture (test_no_interim.cmake)
+if(TRUE)
+    # <shader>:<modes>:<test name prefix>
+    set(_p11_probes struct_resize_defaults:5:Rsl2_struct_resize_defaults struct_resizable_init:4:Rsl2_struct_resizable_init struct_resizable_compare:7:Rsl2_struct_resizable_compare
+        struct_resizable_alias:3:Rsl2_struct_resizable_alias struct_resizable_copy:4:Rsl2_struct_resizable_copy struct_resizable_loop:3:Rsl2_struct_resizable_loop
+        struct_leaf_rule:2:Rsl2_struct_leaf_rule)
+    foreach(_fmt ${_rsl2_formats})
+        set(_slo "")
+        if("${_fmt}" STREQUAL "slo")
+            set(_slo SLO_DIR)
+        endif()
+        foreach(_hider ${_rsl2_hiders})
+            foreach(_spec ${_p11_probes})
+                string(REPLACE ":" ";" _sp "${_spec}")
+                list(GET _sp 0 _shader)
+                list(GET _sp 1 _modes)
+                list(GET _sp 2 _prefix)
+                math(EXPR _last "${_modes} - 1")
+                foreach(_m RANGE ${_last})
+                    set(_records "")
+                    if("${_shader}" STREQUAL "struct_resizable_copy" AND ${_m} EQUAL 3)
+                        set(_records RECORDS "cannot copy an array" 1) # once per shader and kind
+                    endif()
+                    rsl2_probe(${_prefix}_${_m}-${_hider}-${_fmt} ${_shader}_${_m} ${_shader}_${_m} ${_hider} ${_fmt} ${_slo} LABELS rsl2_structs ${_records})
+                endforeach()
+            endforeach()
+        endforeach()
+    endforeach()
+
+    # the parity pairs, .rslo against .slo (8-bit copies; the exact values are the probes above): a varying leaf of a grown array, a masked element store, a varying
+    # whole-array comparison, a varying member copied, the leaf rule's write and read-back. Both objects are required (rsl2_parity_requires_slo).
+    if(OPENRENDER_HAVE_LLVM AND COMMAND add_parity_test)
+        foreach(_p struct_resize_defaults_1 struct_resize_defaults_4 struct_resizable_compare_2 struct_resizable_copy_2 struct_leaf_rule_1)
+            foreach(_hider ${_rsl2_hiders})
+                add_parity_test(rsl2-${_p}-${_hider}
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-rslo.rib parity-rslo.tif
+                    tests/rsl2/scenes/${_p}-parity-${_hider}-slo.rib parity-slo.tif
+                    ${_rsl2_parity_threshold8}
+                    "${_rsl2_parity_env8}")
+                set_property(TEST Parity_rsl2-${_p}-${_hider} APPEND PROPERTY LABELS "rsl2;rsl2_structs")
+                rsl2_parity_requires_slo(Parity_rsl2-${_p}-${_hider} ${_p})
+            endforeach()
+        endforeach()
+    endif()
+
+    # the opcodes of a resizable array of structs and the passes (public API)
+    rsl2_structs_test(Rsl2_struct_resizable_Opcodes resizable_ops)
+    add_test(NAME Rsl2_Passes_StructResize COMMAND test_rsl2_passes passes_structs)
+    set_tests_properties(Rsl2_Passes_StructResize PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_passes_env}" SKIP_RETURN_CODE 77)
+
+    # the new compile-error rows and the twin that compiles
+    foreach(_f array_compare_type default_struct struct_resizable_varying_push struct_resizable_varying_resize struct_resizable_varying_assign struct_resizable_computed_varying
+            struct_resizable_resize_fixed struct_resizable_resize_negative struct_resizable_assign_to_array struct_resizable_assign_to_struct struct_resizable_compare_struct
+            struct_resizable_member_arrow struct_resizable_whole_arg struct_resizable_list_notctor twin_struct_resizable)
+        add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+        set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+    endforeach()
+
+    # the engine function (white-box, its own program)
+    add_executable(test_rsl2_resizedef test_resizedef.cpp)
+    target_compile_features(test_rsl2_resizedef PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_resizedef PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/common ${CMAKE_SOURCE_DIR}/src/libshader/shading)
+    target_link_libraries(test_rsl2_resizedef PRIVATE libshader_shading openrendercommon Threads::Threads)
+    add_test(NAME Rsl2_array_resize_default COMMAND test_rsl2_resizedef)
+    set_tests_properties(Rsl2_array_resize_default PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs")
+
+    # the four op_raresizedef* entries are found by the process-wide search; the IR rows of the instruction
+    if(OPENRENDER_HAVE_LLVM)
+        add_executable(test_rsl2_jit_symbols_resizedef test_jit_symbols.cpp)
+        target_compile_features(test_rsl2_jit_symbols_resizedef PRIVATE cxx_std_20)
+        target_link_libraries(test_rsl2_jit_symbols_resizedef PRIVATE libshader_shading openrendercommon ${CMAKE_DL_LIBS})
+        target_compile_definitions(test_rsl2_jit_symbols_resizedef PRIVATE RSL2_RA_SYMBOLS=1 RSL2_RADEF_SYMBOLS=1)
+        rsl2_phase3_test(Rsl2_JitSymbols_ResizeDef test_rsl2_jit_symbols_resizedef)
+        set_property(TEST Rsl2_JitSymbols_ResizeDef APPEND PROPERTY LABELS "rsl2_structs")
+    endif()
+    add_executable(test_rsl2_ir_outputs_resizedef test_ir_outputs.cpp)
+    target_compile_features(test_rsl2_ir_outputs_resizedef PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_ir_outputs_resizedef PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public
+        ${CMAKE_BINARY_DIR}/src/libshader/compiler ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_rsl2_ir_outputs_resizedef PRIVATE libRSLCompile_internal openrendercommon)
+    target_compile_definitions(test_rsl2_ir_outputs_resizedef PRIVATE RSL2_RADEF_ROWS=1)
+    rsl2_phase3_test(Rsl2_IrOutputs_ResizeDef test_rsl2_ir_outputs_resizedef outputs)
+    set_property(TEST Rsl2_IrOutputs_ResizeDef APPEND PROPERTY LABELS "rsl2_structs")
+
+    # Rsl2_NoInterimRefusals: the final tree holds no refusal of a construct a phase had not built yet (the marks are in test_no_interim.cmake); its fixture holds one and
+    # must fail the same scan
+    add_test(NAME Rsl2_NoInterimRefusals COMMAND ${CMAKE_COMMAND} -DSCAN_DIR=${CMAKE_SOURCE_DIR}/src/libshader -P ${CMAKE_CURRENT_SOURCE_DIR}/test_no_interim.cmake)
+    add_test(NAME Rsl2_NoInterimRefusals_Fixture COMMAND ${CMAKE_COMMAND} -DSCAN_DIR=${CMAKE_CURRENT_SOURCE_DIR}/no_interim_fixture -P ${CMAKE_CURRENT_SOURCE_DIR}/test_no_interim.cmake)
+    set_tests_properties(Rsl2_NoInterimRefusals Rsl2_NoInterimRefusals_Fixture PROPERTIES TIMEOUT 60 LABELS "rsl2;rsl2_structs;architecture")
+    set_tests_properties(Rsl2_NoInterimRefusals_Fixture PROPERTIES WILL_FAIL TRUE)
+endif()
+
+# Phase 11 (T146): the three rows of test_malformed.cpp that pin the contract's texts for a member default of another type, "arraylength" of a non-array and a resizable array
+# in a parameter's default; they pass on the Phase 10 tree (guards, not red) and are registered with no switch
+foreach(_f struct_default_type array_needs_array default_resizable)
+    add_test(NAME Rsl2_Malformed_${_f} COMMAND test_rsl2_malformed ${_f})
+    set_tests_properties(Rsl2_Malformed_${_f} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_structs_env}" SKIP_RETURN_CODE 77)
+endforeach()

@@ -146,6 +146,7 @@ class CStructValue : public CExpression {
         // call that took the element as an `output` formal (null for any other value)
         std::function<CExpression *()> makePost;
         bool array = false; // a whole array of structs (a variable of `S a[N]`), whose leaves are the arrays of the elements' members
+        CStructVariable *aggregate = nullptr; // Phase 11: of a whole array of structs, the variable (the six builtins ask its shape); null for any other value
 };
 
 // The scanner: true when `name` is the name of a struct type that is visible and not hidden by a variable or a function of that name
@@ -163,7 +164,9 @@ void structDeclareVariable(const char *name);               // the identifier: d
 CExpression *structDefaultsOfDeclared();                    // no initializer: every leaf takes its default
 CExpression *structInitializeDeclared(CExpression *value);  // `= value`
 CExpression *structListInitializer(CList<CExpression *> *list); // `= {...}`: the error for a struct, the calls that fill an array of structs (Phase 8)
-void structDeclareArray(const char *name, int length);      // `S a[N]` (Phase 8): the aggregate of N elements and its leaves
+// `S a[N]` (Phase 8), `S a[]` and `S a[n]` (Phase 11). `length` is the expression between the brackets (null for `[]`), consumed. A constant length makes the aggregate of N
+// elements and its leaves and returns null; `[]` and a uniform computed length make a resizable aggregate (every leaf resizable) and return the code its declaration executes
+CExpression *structDeclareArray(const char *name, CExpression *length);
 
 // Phase 7: functions. `S` at the head of a function's return type or formal, shared by the declaration of a variable (the three container classes and the type)
 void structHeadBegin(int classes, const char *typeName);
@@ -179,6 +182,10 @@ CExpression *makeStructCallValue(CExpression *call, const CStructType &type, con
 CExpression *makeStructMemberOfCall(CExpression *value, const char *member);       // `f()->x`
 CExpression *makeStructCallStatement(CExpression *expression);                   // `f();`: the call's code, when the value is a struct
 bool refuseStructArguments(const char *name, CList<CExpression *> *parameters); // a struct among the arguments of a builtin or an operand: the error, and true (parameters deleted)
+
+// Phase 11: arraylength, capacity, resize, reserve, push and pop on a whole array of structs (a resizable one, or a fixed one: the queries only). Null when the first
+// argument is not one (the parameters are then untouched); otherwise the expression, or a null expression after an error (the parameters consumed)
+CExpression *makeStructArrayBuiltin(const char *name, CList<CExpression *> *parameters);
 
 // The parts of an expression
 CExpression *makeStructVariableValue(CVariable *aggregate);                    // `s` as a value

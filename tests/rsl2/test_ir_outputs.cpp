@@ -73,6 +73,13 @@ namespace {
             {"rapushm", "a", {"x"}, true, {}},
             {"rapushs", "a", {"x"}, true, {}},
             {"raresize", "a", {"n"}, true, {}},
+#ifdef RSL2_RADEF_ROWS
+            // Phase 11: raresizedef names the array in the result slot (read, as raresize) and reads the length and the default
+            {"raresizedeff", "a", {"n", "d"}, true, {}},
+            {"raresizedefv", "a", {"n", "d"}, true, {}},
+            {"raresizedefm", "a", {"n", "d"}, true, {}},
+            {"raresizedefs", "a", {"n", "d"}, true, {}},
+#endif
             {"rareserve", "a", {"n"}, true, {}},
             {"rastoref", "a", {"i", "x"}, true, {}},
             {"rastorev", "a", {"i", "x"}, true, {}},

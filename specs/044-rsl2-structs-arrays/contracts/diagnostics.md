@@ -40,6 +40,7 @@ The rows have the category of the same error on a basic type, where there is one
 | Resizable member | `a struct member cannot be a resizable array: "<m>"` |
 | List for a struct variable that is not an array | `a struct variable cannot be initialised with a list: "<s>"` |
 | Struct array list of the wrong length, or with an element that is not a constructor call of its type | `the initialiser of "<a>" needs 1 or <n> calls of "<S>(...)"` |
+| Resizable struct array list with an element that is not a constructor call of its type (added in Phase 11, maintainer 2026-12-27: the existing text, with no count, since a resizable array takes any number of calls) | `the initialiser of "<a>" needs calls of "<S>(...)"` |
 | Constructor: unknown name | `struct "<S>" has no member "<m>"` (at the constructor call) |
 | Constructor: name given twice | `member "<m>" is given twice in "<S>(...)"` |
 | Constructor: name not a string constant, or a missing value | `"<S>(...)" takes pairs of a member name in quotes and a value` |
@@ -100,18 +101,10 @@ number of records and the image do not. The records go through the context's mes
 
 ## 4. Interim refusals (while the spec is being implemented)
 
-A construct that a phase of the plan has not built yet is refused with one record (status `UNSUPPORTED`, category `language`, no object), with
-the file and line:
-
-| Construct | Message |
-|---|---|
-| any unbuilt layer-1 construct | `not supported by this library version yet: <construct> (planned for spec 044)` |
-| a resizable array of structs (`S a[];`) | `not supported by this library version yet: a resizable array of structs (planned for spec 044)` (added in Phase 9, maintainer 2026-12-26; goes away in Phase 11) |
-| an array of structs with a computed length (`S a[n];`) | `not supported by this library version yet: an array of structs with a computed length (planned for spec 044)` (added in Phase 9, maintainer 2026-12-26; goes away in Phase 11) |
-
-This wording is **interim**: it exists only between the phase that adds detection (3) and the phase that builds the construct (a resizable array
-of structs and `S a[n]` with a computed `n` are the last, phase 11). The final tree has no such refusal, and a test (`Rsl2_NoInterimRefusals`,
-phase 11) scans the sources and the tables and fails if one is left. Spec 045's refusals (sections 1 and 2) are a different, permanent kind.
+A construct that a phase of the plan had not built yet was refused, between the phase that added detection (3) and the phase that built it, with one
+record (status `UNSUPPORTED`, category `language`, no object) worded `not supported by this library version yet: <construct> (planned for spec 044)`.
+**Phase 11 built the last constructs (a resizable array of structs and `S a[n]` with a computed `n`), so the final tree has no such refusal**: a test
+(`Rsl2_NoInterimRefusals`) scans the sources and fails if one is left. Spec 045's refusals (sections 1 and 2) are a different, permanent kind.
 
 ## 5. Refusals of a format that does not fit its contents (added in Phase 3, T039; pinned by `Rsl2_FormatVersions_*`)
 

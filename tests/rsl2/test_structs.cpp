@@ -22,6 +22,10 @@
  *                                              with uniform destinations (no varying result: the object compiles)
  *   array_compare_ops Rsl2_struct_array_compare_Opcodes   (Phase 8) `==` of two arrays of structs of three leaves is three acmpf joined by two `and`, and
  *                                              no opcode of a struct
+ *   resizable_ops  Rsl2_struct_resizable_Opcodes   (Phase 11) a resizable array of a struct of five leaves (three float, one color, one string): `resize` is one
+ *                                              raresizedef per leaf (flavour by the leaf's type) and no raresize; `S b[n]` is a rareset and a raresizedef per leaf;
+ *                                              `==` with a resizable side is one racmp per leaf joined by `and` (a fixed array against a resizable one too), and no
+ *                                              acmp; a resizable array of a basic type keeps raresize; no opcode names a struct
  */
 
 #include "api_compile.h"
@@ -159,11 +163,46 @@ namespace {
             EXPECT_MSG(opcodeOf(l).find("struct") == std::string::npos && opcodeOf(l).find("scmp") == std::string::npos, "an opcode of a struct: %s", l.c_str());
     }
 
+    void modeResizableOps() {
+        const std::string text = "struct S { float x = 1; varying float v = 2; float b[2] = {3, 4}; color col = color(1, 2, 3); string name = \"a\"; };\n"
+                                 "surface ops(float n = 2)\n{\n"
+                                 "    S a[];\n    S c[];\n    S d[n];\n    S f[2];\n    float g[];\n"
+                                 "    resize(a, 2);\n    resize(g, 1);\n"
+                                 "    float r = (a == c);\n"
+                                 "    float q = (f == a);\n"
+                                 "    Ci = r + q + arraylength(d);\n    Oi = 1;\n}\n";
+        SResult r = compileText("resizable_ops.sl2", text, OR_RSLC_LANGUAGE_RSL2);
+        EXPECT_MSG(r.status == OR_STATUS_OK && r.haveObject, "-std=rsl2: %s", r.describe().c_str());
+        if (!r.haveObject)
+            return;
+        EXPECT_MSG(r.count(OR_RSLC_SEVERITY_WARNING) == 0, "a warning: %s", r.describe().c_str());
+        const SObject o = parse(r.object);
+        // the leaves of S: x, v and b (floats), col (a color, flavour v) and name (a string). `resize(a, 2)` and the declaration of d write each leaf's default
+        // once, so 2 x 3 raresizedeff, 2 raresizedefv and 2 raresizedefs; only the float array g keeps raresize
+        EXPECT_MSG(countOpcodes(o.code, "raresizedeff") == 6, "%d raresizedeff, want 6", (int)countOpcodes(o.code, "raresizedeff"));
+        EXPECT_MSG(countOpcodes(o.code, "raresizedefv") == 2, "%d raresizedefv, want 2", (int)countOpcodes(o.code, "raresizedefv"));
+        EXPECT_MSG(countOpcodes(o.code, "raresizedefs") == 2, "%d raresizedefs, want 2", (int)countOpcodes(o.code, "raresizedefs"));
+        size_t plainResize = 0; // countOpcodes matches a prefix, and raresizedef begins with raresize
+        for (const std::string &l : o.code)
+            plainResize += opcodeOf(l) == "raresize";
+        EXPECT_MSG(plainResize == 1, "%d raresize, want 1 (the float array g)", (int)plainResize);
+        // `S d[n]` is a rareset per leaf
+        EXPECT_MSG(countOpcodes(o.code, "rareset") >= 5, "%d rareset, want at least 5 (the leaves of d)", (int)countOpcodes(o.code, "rareset"));
+        // two comparisons of five leaves: ten racmp (6 f, 2 v, 2 s) joined by eight `and`, and no acmp (a fixed side is passed with its length)
+        EXPECT_MSG(countOpcodes(o.code, "racmpf") == 6, "%d racmpf, want 6", (int)countOpcodes(o.code, "racmpf"));
+        EXPECT_MSG(countOpcodes(o.code, "racmpv") == 2, "%d racmpv, want 2", (int)countOpcodes(o.code, "racmpv"));
+        EXPECT_MSG(countOpcodes(o.code, "racmps") == 2, "%d racmps, want 2", (int)countOpcodes(o.code, "racmps"));
+        EXPECT_MSG(countOpcodes(o.code, "and") == 8, "%d and, want 8", (int)countOpcodes(o.code, "and"));
+        EXPECT_MSG(countOpcodes(o.code, "acmpf") + countOpcodes(o.code, "acmpv") + countOpcodes(o.code, "acmps") == 0, "an acmp in a comparison with a resizable side");
+        for (const std::string &l : o.code)
+            EXPECT_MSG(opcodeOf(l).find("struct") == std::string::npos && opcodeOf(l).find("scmp") == std::string::npos, "an opcode of a struct: %s", l.c_str());
+    }
+
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <include|scope|levels|rsl1tokens|compare_ops|array_compare_ops>\n", argv[0]);
+        fprintf(stderr, "usage: %s <include|scope|levels|rsl1tokens|compare_ops|array_compare_ops|resizable_ops>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];
@@ -179,6 +218,8 @@ int main(int argc, char **argv) {
         modeCompareOps();
     else if (mode == "array_compare_ops")
         modeArrayCompareOps();
+    else if (mode == "resizable_ops")
+        modeResizableOps();
     else {
         fprintf(stderr, "unknown mode %s\n", mode.c_str());
         return 2;

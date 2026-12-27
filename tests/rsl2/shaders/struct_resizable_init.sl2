@@ -1,0 +1,49 @@
+/* Spec 044, Phase 11: a resizable array of structs declared with a list of constructor calls takes the list's length (language section 3.6: `S a[] = { S(...) };` has
+ * length 1; two calls give length 2, as `T a[] = {x, y}` does for a basic type); the declaration runs every time it is reached. Compiled with -std=rsl2.
+ * S { float x = 1; varying float v = 2; float w[2] = {3, 4}; }
+ *   mode 0  S a[] = { S("x", 2) }                       Ci = (arraylength(a) / 4, a[0]->x / 8, a[0]->w[1] / 8) = (0.25, 0.25, 0.5)
+ *   mode 1  S a[] = { S("x", 2), S("x", 5, "v", 6) }    Ci = (arraylength(a) / 4, (a[0]->x + a[1]->x) / 16, (a[0]->v + a[1]->v) / 16) = (0.5, 0.4375, 0.5)
+ *   mode 2  a declaration in a loop body, three passes: each pass starts with the one element of its list, then pushes one (the array is never longer than 2)
+ *           the last pass (ps = 2) left lastlen = 2, second = a[1]->x = 10, lastx = a[0]->x = 3
+ *           Ci = (lastlen / 4, second / 16, lastx / 4) = (0.5, 0.625, 0.75)
+ *   mode 3  pop of a resizable array of structs gives the struct: S a[] = { S("x", 2) }; push(a, S("x", 9)); S p = pop(a)
+ *           Ci = (p->x / 16, arraylength(a) / 4, a[0]->x / 8) = (0.5625, 0.25, 0.25)
+ */
+struct S {
+    float x = 1;
+    varying float v = 2;
+    float w[2] = {3, 4};
+};
+
+surface struct_resizable_init(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        S a[] = { S("x", 2) };
+        result = color(arraylength(a) / 4, a[0]->x / 8, a[0]->w[1] / 8);
+    }
+    else if (mode == 1) {
+        S a[] = { S("x", 2), S("x", 5, "v", 6) };
+        result = color(arraylength(a) / 4, (a[0]->x + a[1]->x) / 16, (a[0]->v + a[1]->v) / 16);
+    }
+    else if (mode == 2) {
+        uniform float ps;
+        float lastlen = 0, second = 0, lastx = 0;
+        for (ps = 0; ps < 3; ps += 1) {
+            S a[] = { S("x", ps + 1) };
+            push(a, S("x", 10));
+            lastlen = arraylength(a);
+            second = a[1]->x;
+            lastx = a[0]->x;
+        }
+        result = color(lastlen / 4, second / 16, lastx / 4);
+    }
+    else {
+        S a[] = { S("x", 2) };
+        push(a, S("x", 9));
+        S p = pop(a);
+        result = color(p->x / 16, arraylength(a) / 4, a[0]->x / 8);
+    }
+    Ci = result;
+    Oi = 1;
+}

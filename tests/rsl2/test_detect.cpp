@@ -99,7 +99,7 @@ namespace {
             {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array", "main.sl2", 4, 1, 44}}, 0, -1);
         // 4. `S a[]` for a struct name seen before
         row("array of structs", "#line 1 \"main.sl2\"\nstruct S { float x = 0; };\nsurface s()\n{\n    S a[];\n}\n",
-            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array of structs", "main.sl2", 4, 1, 44}}, 0, 1);
+            {{"a struct definition", "main.sl2", 1, 1, 44}, {"a resizable array of structs", "main.sl2", 4, 1, 44}}, 0, -1);
         // 4b. `S a[]` where S is not a struct seen before is not that form (a plain identifier before `[`)
         row("a literal length", "#line 1 \"main.sl2\"\nsurface s()\n{\n    float a[3];\n}\n", {}, -1, -1);
         // 5. A local array whose length is not one numeric literal (RSL 1 allows only a literal; the rest is a hard error there today)

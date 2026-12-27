@@ -118,6 +118,27 @@ namespace {
         {"twin_declared_inside", 0, "", kCompiles, nullptr},
         {"twin_local_function_varying_if", 0, "", kCompiles, nullptr},
         {"twin_local_function_illuminance", 0, "", kCompiles, nullptr},
+        // Phase 11 (arrays of structs with a computed length, resizable arrays of structs): the compile errors of the contract that no test pinned (a member default of
+        // another type, == between arrays of different element types with no second error, "arraylength" of a non-array, a struct or a resizable array in the computation of a
+        // parameter's default) and the rows of the new constructs, with the texts that exist for a basic type or an array of structs
+        {"struct_default_type", 3, "the default of struct member \"a\" is not of the type of the member", kError, nullptr},
+        {"array_compare_type", 8, "cannot compare array \"a\" of type float with \"b\" of type color", kError, nullptr},
+        {"array_needs_array", 5, "\"arraylength\" needs an array", kError, nullptr},
+        {"default_struct", 5, "a struct cannot be used while the default of a shader parameter is computed", kError, nullptr},
+        {"default_resizable", 4, "a resizable array cannot be used while the default of a shader parameter is computed", kError, nullptr},
+        {"struct_resizable_varying_push", 8, "\"push\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"struct_resizable_varying_resize", 7, "\"resize\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"struct_resizable_varying_assign", 8, "\"=\" on \"a\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")", kError, nullptr},
+        {"struct_resizable_computed_varying", 5, "the length of \"a\" must be uniform", kError, nullptr},
+        {"struct_resizable_resize_fixed", 6, "\"resize\" needs a resizable array; \"a\" has the fixed length 3", kError, nullptr},
+        {"struct_resizable_resize_negative", 6, "the length -1 given to \"resize\" is below 0", kError, nullptr},
+        {"struct_resizable_assign_to_array", 7, "cannot assign struct \"S\" to \"a\" of type array of struct \"S\"", kError, nullptr},
+        {"struct_resizable_assign_to_struct", 7, "cannot assign an array of struct \"S\" to \"s\" of type struct \"S\"", kError, nullptr},
+        {"struct_resizable_compare_struct", 8, "cannot compare an array of struct \"S\" with struct \"S\"", kError, nullptr},
+        {"struct_resizable_member_arrow", 6, "\"->\" needs a struct: \"a\" is an array of structs", kError, nullptr},
+        {"struct_resizable_whole_arg", 7, "a whole array cannot be used with \"f\": \"a\"", kError, nullptr},
+        {"struct_resizable_list_notctor", 6, "the initialiser of \"a\" needs calls of \"S(...)\"", kError, nullptr},
+        {"twin_struct_resizable", 0, "", kCompiles, nullptr},
     };
 
     void runCompiles(const SMalformed &m) {

@@ -1,0 +1,12 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_default_struct): a struct declared in a function while the default of a shader parameter is computed. The error is on line 5. */
+struct S { float x = 1; };
+float f()
+{
+    S s;
+    return s->x;
+}
+surface default_struct(float p = f())
+{
+    Ci = p;
+    Oi = 1;
+}

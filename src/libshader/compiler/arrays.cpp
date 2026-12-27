@@ -18,6 +18,7 @@
 #include "structs.h"
 #include "opcodes.h"
 #include "rslo.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -148,14 +149,14 @@ namespace {
         if (!root->resizable) {
             if (rslo->collectingVariables && !reported) {
                 reported = true;
-                rslo->errorAt(boundLocation(v, where), "\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", what, root->symbolName, root->numItems);
+                rslo->errorAt(boundLocation(v, where), "\"%s\" needs a resizable array; \"%s\" has the fixed length %d\n", what, arrayDisplayName(root).c_str(), root->numItems);
             }
             return nullptr;
         }
         if (rslo->varyingDepth > root->declDepth) {
             if (rslo->collectingVariables && !reported) {
                 reported = true;
-                rslo->errorAt(where, "\"%s\" on \"%s\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")\n", what, v->symbolName);
+                rslo->errorAt(where, "\"%s\" on \"%s\" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition \"uniform\")\n", what, arrayDisplayName(v).c_str());
             }
             return nullptr;
         }
@@ -282,7 +283,8 @@ namespace {
     // or radrain (a resizable array into a fixed one, the lengths compared at run time)
     class CArrayCopyExpression : public CExpression {
         public:
-            CArrayCopyExpression(CVariable *d, CVariable *s) : CExpression(d->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK | SLC_UNIFORM)), dst(d), src(s), where(rslo->currentLocation()) {}
+            // `quiet`: one leaf of a whole array of structs after the first, whose errors are the first leaf's (all leaves say the same thing)
+            CArrayCopyExpression(CVariable *d, CVariable *s, bool quiet = false) : CExpression(d->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK | SLC_UNIFORM)), dst(d), src(s), where(rslo->currentLocation()), reported(quiet), reportedChange(quiet) {}
 
             void getCode(FILE *out, CVariable *dest) override {
                 refuseInDefault(reported, where, "a whole-array assignment");
@@ -303,16 +305,16 @@ namespace {
                 if (dr && sr)
                     emit(out, "%s\t%s %s\n", familyOpcode(dst->type, opcodeRACopyF, opcodeRACopyV, opcodeRACopyM, opcodeRACopyS), dst->codeName(), src->codeName());
                 else if (dr)
-                    emit(out, "%s\t%s %s %d\n", familyOpcode(dst->type, opcodeRAFillF, opcodeRAFillV, opcodeRAFillM, opcodeRAFillS), dst->codeName(), src->codeName(), resolvedArrayLength(src));
+                    emit(out, "%s\t%s %s %d\n", familyOpcode(dst->type, opcodeRAFillF, opcodeRAFillV, opcodeRAFillM, opcodeRAFillS), dst->codeName(), src->codeName(), fixedElements(src, rd));
                 else
-                    emit(out, "%s\t%s %d %s\n", familyOpcode(dst->type, opcodeRADrainF, opcodeRADrainV, opcodeRADrainM, opcodeRADrainS), dst->codeName(), resolvedArrayLength(dst), src->codeName());
+                    emit(out, "%s\t%s %d %s\n", familyOpcode(dst->type, opcodeRADrainF, opcodeRADrainV, opcodeRADrainM, opcodeRADrainS), dst->codeName(), fixedElements(dst, rs), src->codeName());
             }
 
             CVariable *dst;
             CVariable *src;
             CSourceLocation where;
-            bool reported = false;
-            bool reportedChange = false;
+            bool reported;
+            bool reportedChange;
     };
 
     // `a == b` (or `a != b`) of two fixed arrays of one length: acmp dest a b n, and a comparison with 0 for the second
@@ -335,7 +337,7 @@ namespace {
                     return;
                 }
                 emit(out, "%s\t%s %s %s %d %d\n", familyOpcode(a->type, opcodeRACmpF, opcodeRACmpV, opcodeRACmpM, opcodeRACmpS), into->codeName(), a->codeName(), b->codeName(),
-                     (ra != nullptr && ra->resizable) ? -1 : resolvedArrayLength(a), (rb != nullptr && rb->resizable) ? -1 : resolvedArrayLength(b));
+                     (ra != nullptr && ra->resizable) ? -1 : fixedElements(a, rb), (rb != nullptr && rb->resizable) ? -1 : fixedElements(b, ra));
             }
 
             void getCode(FILE *out, CVariable *dest) override {
@@ -414,6 +416,35 @@ namespace {
     }
 
 } // namespace
+
+bool constantNumberOf(CExpression *e, double &v) {
+    return constantNumber(e, v);
+}
+
+bool refuseLayer1InDefault(bool &reported, const CSourceLocation &where, const char *what) {
+    const bool before = reported;
+    refuseInDefault(reported, where, what);
+    return reported && !before;
+}
+
+int itemsPerElement(const CVariable *root) {
+    if (root == nullptr || !root->resizable || root->leafOfStruct == nullptr || root->leafIndex < 0 || (size_t)root->leafIndex >= root->leafOfStruct->leaves.size())
+        return 1;
+    return std::max(1, root->leafOfStruct->leaves[(size_t)root->leafIndex].count);
+}
+
+std::string arrayDisplayName(const CVariable *v) {
+    // a leaf of an array of structs is named `a[]->x` (so that a source spelling `a->x` cannot find it): a message names the array, `a`
+    std::string name = v->symbolName != nullptr ? v->symbolName : "";
+    const size_t at = name.find("[]->");
+    return at == std::string::npos ? name : name.substr(0, at);
+}
+
+int fixedElements(const CVariable *fixed, const CVariable *resizableRoot) {
+    const int n = resolvedArrayLength(fixed);
+    const int items = itemsPerElement(resizableRoot);
+    return items > 1 ? n / items : n;
+}
 
 int resolvedArrayLength(const CVariable *v) {
     // Only a CParameter maps (a function's formal while the function is inlined; a shader parameter never does)
@@ -524,7 +555,7 @@ const char *arrayElementTypeName(int type) {
     return "vector";
 }
 
-CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs) {
+CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet) {
     if (!(dst->type & SLC_ARRAY) || !isWholeArray(rhs))
         return nullptr;
 
@@ -559,7 +590,7 @@ CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs) {
         return new CNullExpression;
     }
 
-    CExpression *copy = new CArrayCopyExpression(dst, src);
+    CExpression *copy = new CArrayCopyExpression(dst, src, quiet);
     delete rhs;
     return copy;
 }
@@ -590,7 +621,7 @@ CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual) 
         rslo->error("cannot compare array \"%s\" of type %s with \"%s\" of type %s\n", va->symbolName, arrayElementTypeName(va->type), vb->symbolName, arrayElementTypeName(vb->type));
         delete a;
         delete b;
-        return new CNullExpression;
+        return new CConstantTerminalExpression(SLC_FLOAT, strdup("0")); // the statement goes on with a value: no second error for the result
     }
 
     // Arrays of different lengths are not equal: folded, nothing is emitted (a resizable array or an unsized formal is compared when the code is generated)
@@ -711,6 +742,10 @@ bool isArrayBuiltinName(const char *name) {
 CExpression *makeArrayBuiltinCall(const char *name, CList<CExpression *> *parameters) {
     // Any call of the six is a layer-1 use, whatever its arguments (language.md section 1)
     rslo->layer1Used = true;
+
+    // A whole array of structs (Phase 11): structs.cpp lowers the six builtins, leaf by leaf
+    if (CExpression *structArray = makeStructArrayBuiltin(name, parameters))
+        return structArray;
 
     CExpression *first = parameters->numItems > 0 ? (*parameters)[0] : nullptr;
     CVariable *v = first != nullptr ? arrayArgument(first) : nullptr;

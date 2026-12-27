@@ -67,7 +67,7 @@ typedef enum OrRslcFormat {
 typedef enum OrRslcLanguage {
     OR_RSLC_LANGUAGE_AUTO = 0, /* detect from syntax (D12)                          */
     OR_RSLC_LANGUAGE_RSL1 = 1, /* classic RSL                                       */
-    OR_RSLC_LANGUAGE_RSL2 = 2  /* RSL 2.0: detected; compiles as rsl2Layers says (none yet) */
+    OR_RSLC_LANGUAGE_RSL2 = 2  /* RSL 2.0: detected; compiles layer 1 (rsl2Layers) */
 } OrRslcLanguage;
 
 typedef enum OrRslcSeverity {
@@ -135,11 +135,11 @@ typedef struct OrRslcCapabilities {
     uint32_t structSize;
     uint32_t apiVersion;           /* the library's OR_RSLC_API_VERSION                           */
     uint32_t formats;              /* bit (1u << OrRslcFormat): RSLO always; SLO with LLVM          */
-    uint32_t compilableLanguages;  /* bit (1u << OrRslcLanguage): RSL1 only until layer 1 of RSL 2.0 compiles   */
+    uint32_t compilableLanguages;  /* bit (1u << OrRslcLanguage): RSL1 and RSL2 (layer 1 of RSL 2.0)   */
     uint32_t detectableLanguages;  /* RSL1 | RSL2                                                   */
     int32_t hasLLVM;               /* 1 when this image was built with the LLVM emitter            */
     uint32_t rsl2Layers;           /* 1.1.0: bit (1u << (layer - 1)) of the RSL 2.0 layers that compile; bit 0 = structs
-                                      and resizable arrays (0 until they do)                                        */
+                                      and resizable arrays (set: 1)                                                 */
 } OrRslcCapabilities;
 
 OR_RSLC_API uint32_t orRslcApiVersion(void);

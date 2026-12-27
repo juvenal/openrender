@@ -8,7 +8,6 @@
 //   leaves         Rsl2_Front_Leaves          the leaf lists of nested structs and arrays (lengths and defaults by hand), storage per member,
 //                                             the generated leaf names, the aggregate symbol (none, fixed and resizable shapes)
 //   regions        Rsl2_Front_Regions         the depth of varying regions at every call and array declaration, through the real pipeline
-//   refusal        Rsl2_Front_InterimRefusal  the record the interim refusal helper makes
 //   nosharedstate  Rsl2_Front_NoSharedState   a compile aborted half way leaves nothing for the next one (FR-027), bytes included
 //
 // Every expectation is derived by hand from tasks.md T028 and contracts/language.md section 7, never read back from the code under test.
@@ -829,31 +828,6 @@ namespace {
         }
     }
 
-    // ---- (e) Rsl2_Front_InterimRefusal ---------------------------------------------------------------------------------------------------
-
-    void testRefusal() {
-        struct SCase {
-                const char *construct;
-                const char *file;
-                uint32_t line;
-        };
-        const SCase cases[] = {{"a struct definition", "r.sl2", 12}, {"a member of \"S\" named 'x'", "dir/q.sl2", 3}, {"->", "f.sl2", 99}};
-        for (const SCase &c : cases) {
-            rslcapi::CCollector sink(nullptr, nullptr, 10);
-            rslcapi::reportInterimRefusal(sink, c.construct, c.file, c.line);
-            EXPECT_MSG(sink.stored().size() == 1, "%zu records", sink.stored().size());
-            if (sink.stored().size() != 1)
-                continue;
-            const rslcapi::SDiagRecord &r = sink.stored()[0];
-            const std::string message = std::string("not supported by this library version yet: ") + c.construct + " (planned for spec 044)";
-            EXPECT_MSG(r.message == message, "message \"%s\"", r.message.c_str());
-            EXPECT(r.severity == OR_RSLC_SEVERITY_ERROR);
-            EXPECT(r.category == OR_RSLC_CATEGORY_LANGUAGE);
-            EXPECT(r.sourceName == c.file && r.line == c.line);
-            EXPECT_MSG(r.text == std::string(c.file) + "(" + std::to_string(c.line) + ") Error: " + message, "text \"%s\"", r.text.c_str());
-        }
-    }
-
     // ---- (f) Rsl2_Front_NoSharedState ----------------------------------------------------------------------------------------------------
 
     const char *kSourceX =
@@ -1043,8 +1017,6 @@ int main(int argc, char **argv) {
         testLeaves();
     else if (mode == "regions")
         testRegions();
-    else if (mode == "refusal")
-        testRefusal();
     else if (mode == "nosharedstate")
         testNoSharedState();
     else {

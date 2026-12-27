@@ -1199,6 +1199,24 @@ DEFOPCODE(RAReset, "rareset", 2, ARRAYOP(RARESET_PRE), NULL_EXPR, NULL_EXPR, NUL
 DEFOPCODE(RAResize, "raresize", 2, ARRAYOP(RARESIZE_PRE(libshader::arrayResize)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 DEFOPCODE(RAReserve, "rareserve", 2, ARRAYOP(RARESIZE_PRE(libshader::arrayReserve)), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
 
+// raresizedef{f,v,m,s} arr len def: raresize, and each element gained takes the uniform `def` (the leaf's default: its `items` items) at every lane (Phase 11)
+#define RARESIZEDEF_PRE                                                                           \
+    if (numActive > 0) {                                                                          \
+        libshader::SArrayHeader *hdr;                                                             \
+        const float *len;                                                                         \
+        const float *def;                                                                         \
+        operand(0, hdr, libshader::SArrayHeader *);                                               \
+        operand(1, len, const float *);                                                           \
+        operand(2, def, const float *);                                                           \
+        RA_SHAPE(0);                                                                              \
+        RA_ENV(0);                                                                                \
+        libshader::arrayResizeDefault(*hdr, *len, def, comps, ARRAYOP_COUNT, ARRAYOP_TAGS, env);  \
+    }
+DEFOPCODE(RAResizeDefF, "raresizedeff", 3, ARRAYOP(RARESIZEDEF_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAResizeDefV, "raresizedefv", 3, ARRAYOP(RARESIZEDEF_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAResizeDefM, "raresizedefm", 3, ARRAYOP(RARESIZEDEF_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+DEFOPCODE(RAResizeDefS, "raresizedefs", 3, ARRAYOP(RARESIZEDEF_PRE), NULL_EXPR, NULL_EXPR, NULL_EXPR, 0)
+
 // ralength dest arr, racapacity dest arr
 #define RAQUERY_PRE(_capacity)                                                                           \
     if (numActive > 0) {                                                                                 \

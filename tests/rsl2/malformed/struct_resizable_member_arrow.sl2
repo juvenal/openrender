@@ -1,0 +1,9 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_member_arrow): -> on a resizable array of structs (an element comes first). The error is on line 6. */
+struct S { float x = 1; };
+surface struct_resizable_member_arrow()
+{
+    S a[];
+    float r = a->x;
+    Ci = r;
+    Oi = 1;
+}

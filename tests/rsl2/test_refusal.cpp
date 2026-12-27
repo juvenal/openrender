@@ -8,13 +8,13 @@
  *                    class shader       not supported by this library version yet: a class shader (planned for spec 045)
  *                    method             not supported by this library version yet: a shader method (planned for spec 045)
  *                    private member     not supported by this library version yet: a private struct member (planned for spec 045)
- *                    resizable array of structs   not supported by this library version yet: a resizable array of structs (planned for spec 044)
  *                  (Phase 6 removed the row of the struct definition: a source with only a struct compiles, checked below; Phase 9 replaced the row of a resizable
- *                  array of basic type, which compiles to .rslo since then, by the row of structs, which stays refused until Phase 11)
+ *                  array of basic type, which compiles to .rslo since then, by the row of structs; Phase 11 removed that row too: it compiles, and spec 045's three rows
+ *                  are the only refusals left)
  *                  a source with a struct and a class is refused for the class; `-std=rsl1` on a struct source is an ordinary parse error (no
  *                  language record); `-std=rsl2` on an RSL 1 source compiles
- *   capabilities   Compiler API 1.1.0: OrRslcCapabilities has rsl2Layers, which reads 0 in this phase (bit 0, structs and resizable arrays, is set in
- *                  Phase 11); compilableLanguages still has RSL1 only; an older caller's smaller structSize still works and no byte past it is written
+ *   capabilities   Compiler API 1.1.0: OrRslcCapabilities has rsl2Layers, whose bit 0 (structs and resizable arrays) is set since Phase 11, and compilableLanguages has
+ *                  RSL1 and RSL2; an older caller's smaller structSize still works and no byte past it is written
  *
  * Red on the tree before T045, T047 and T048: the refusal says "RSL 2.0 not supported by this library version", the forced level is refused, and
  * rsl2Layers does not exist (tested with a requires expression, so the program compiles and the missing field is a named failure).
@@ -62,7 +62,6 @@ namespace {
             {"class shader", mark + "class pair()\n{\n}\n", "a class shader (planned for spec 045)", 20},
             {"method", mark + "public float scale(float x) { return 2 * x; }\nsurface fx() { Ci = scale(1); Oi = 1; }\n", "a shader method (planned for spec 045)", 20},
             {"private member", mark + "struct S\n{\n    private float m = 0;\n};\n" + tail, "a private struct member (planned for spec 045)", 22},
-            {"resizable array of structs", mark + "struct S { float x = 1; };\nsurface fx()\n{\n    S a[];\n    Ci = 1;\n    Oi = 1;\n}\n", "a resizable array of structs (planned for spec 044)", 23},
             {"struct and class", mark + "struct P { float x = 0; };\nclass pair()\n{\n}\n", "a class shader (planned for spec 045)", 21},
             {"class and struct", mark + "class pair()\n{\n}\nstruct P { float x = 0; };\n", "a class shader (planned for spec 045)", 20},
         };
@@ -130,8 +129,8 @@ namespace {
             c.structSize = sizeof(c);
             EXPECT_MSG(orRslcCapabilities(&c) == OR_STATUS_OK, "orRslcCapabilities failed");
             EXPECT_MSG(c.apiVersion == OR_ABI_VERSION(1, 1, 0), "capabilities apiVersion 0x%x", c.apiVersion);
-            EXPECT_MSG(c.rsl2Layers == 0, "rsl2Layers is %u in this phase", c.rsl2Layers);
-            EXPECT_MSG((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0, "RSL 2.0 is compilable in this phase (0x%x)", c.compilableLanguages);
+            EXPECT_MSG(c.rsl2Layers == 1u, "rsl2Layers is %u, want 1 (layer 1: bit 0)", c.rsl2Layers);
+            EXPECT_MSG((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0, "RSL 2.0 is not compilable (0x%x)", c.compilableLanguages);
             EXPECT_MSG((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0, "RSL 1 is not compilable (0x%x)", c.compilableLanguages);
             EXPECT_MSG((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0, "RSL 2.0 is not detectable (0x%x)", c.detectableLanguages);
 

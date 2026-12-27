@@ -435,6 +435,10 @@ class CGatherThenElse : public CExpression {
         CExpression *second;
 };
 
+// Gives the variables of a loop's own function their code names (a hidden variable made while an unbraced loop body was parsed is in it: a braced body is a
+// call, which names its function's variables)
+void nameLoopVariables(CFunction *scope);
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CForLoop
 // Description			:	For loop
@@ -448,6 +452,7 @@ class CForLoop : public CExpression {
 
         CExpression *start, *cond, *update;
         CExpression *body;
+        CFunction *scope = nullptr; // the loop's own function (constantLoopName): the hidden variables an unbraced body made (spec 044), named when the loop is generated
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -463,6 +468,7 @@ class CIlluminationLoop : public CExpression {
 
         CExpression *category, *P, *N, *angle;
         CExpression *body;
+        CFunction *scope = nullptr; // as CForLoop::scope
 
         CSourceLocation where;        // The keyword's position, recorded by the grammar's start rule
         bool contextReported = false; // The shader-type error was printed for this construct already

@@ -261,16 +261,6 @@ namespace rslcapi {
         return !out.constructs.empty();
     }
 
-    namespace {
-
-        // The layer-1 constructs this build compiles. A phase that builds a construct makes this answer true for its phrase (Phase 6: a struct definition,
-        // its variables, members and comparisons; Phase 7: struct formals and returns; Phase 8: arrays of structs; Phase 9: a resizable array and an array with a computed length of a basic type; the interim constructs a later phase builds stay refused: a resizable array of structs and an array of structs with a computed length, until Phase 11)
-        bool layer1Compiled(const SRsl2Construct &c) {
-            return c.phrase == "a struct definition" || c.phrase == "an array of structs" || c.phrase == "a resizable array" || c.phrase == "an array with a computed length";
-        }
-
-    } // namespace
-
     const SRsl2Construct *SRsl2Detection::firstLayer1() const {
         for (const SRsl2Construct &c : constructs)
             if (c.layer == 1)
@@ -281,9 +271,6 @@ namespace rslcapi {
     const SRsl2Construct *SRsl2Detection::firstUnsupported() const {
         for (const SRsl2Construct &c : constructs)
             if (c.spec == 45)
-                return &c;
-        for (const SRsl2Construct &c : constructs)
-            if (c.layer == 1 && !layer1Compiled(c))
                 return &c;
         return nullptr;
     }

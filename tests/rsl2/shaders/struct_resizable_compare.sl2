@@ -1,0 +1,94 @@
+/* Spec 044, Phase 11: `==` and `!=` of whole arrays of structs when a side is resizable: different lengths are not equal and nothing is read; equal lengths compare
+ * element by element, each element member by member (language section 6; one `racmp` per leaf, joined with `and`). Compiled with -std=rsl2.
+ * S { float x = 1; varying float v = 2; float b[2] = {3, 4}; }; U has uniform members only. a and c are resizable with the elements S("x", 5) and S("x", 6).
+ *   mode 0  a and c alike                                                   Ci = (a == c, a != c, 0.5) = (1, 0, 0.5)
+ *   mode 1  one member of one element is different: c[1]->x = 9              Ci = (0, 1, 0.5)
+ *   mode 2  a varying member is different where u > 0.5 only (c[1]->v = 9 there, 2 elsewhere)
+ *           Ci = (1, 0, 0.5) for u <= 0.5 and (0, 1, 0.5) for u > 0.5 (the pixel x = 8 is a blend)
+ *   mode 3  different lengths are not equal: c has a third element          Ci = (a == c, a != c, 0.25) = (0, 1, 0.25)
+ *   mode 4  mixed, a fixed S f[2] (f[0]->x = 5, f[1]->x = 6) against the resizable a and c: f == a, a == f and f == c
+ *           Ci = (1, 1, 0)
+ *   mode 5  an element of a member array is different: c[0]->b[1] = 9        Ci = (0, 1, (c[0]->b[1] - a[0]->b[1]) / 8) = (0, 1, 0.625)
+ *   mode 6  uniform members only: the result is uniform (usable in a uniform `if`); equal, then c[1]->x changed
+ *           Ci = (same1, same2, 0.25) = (1, 0, 0.25)
+ */
+struct S {
+    float x = 1;
+    varying float v = 2;
+    float b[2] = {3, 4};
+};
+
+struct U {
+    float x = 1;
+    float b[2] = {3, 4};
+};
+
+surface struct_resizable_compare(float mode = 0)
+{
+    color result = 0;
+    if (mode == 6) {
+        U a[];
+        U c[];
+        push(a, U("x", 5));
+        push(a, U("x", 6));
+        push(c, U("x", 5));
+        push(c, U("x", 6));
+        uniform float same1 = (a == c);
+        c[1]->x = 3;
+        uniform float same2 = (a == c);
+        float shown = 0;
+        if (same1 == 1)
+            shown = 1;
+        result = color(shown, same2, 0.25);
+    }
+    else {
+        S a[];
+        S c[];
+        push(a, S("x", 5));
+        push(a, S("x", 6));
+        push(c, S("x", 5));
+        push(c, S("x", 6));
+        if (mode == 0) {
+            float r = (a == c);
+            float n = (a != c);
+            result = color(r, n, 0.5);
+        }
+        else if (mode == 1) {
+            c[1]->x = 9;
+            float r = (a == c);
+            float n = (a != c);
+            result = color(r, n, 0.5);
+        }
+        else if (mode == 2) {
+            float w9 = (u > 0.5) ? 9 : 2;
+            c[1]->v = w9;
+            float r = (a == c);
+            float n = (a != c);
+            result = color(r, n, 0.5);
+        }
+        else if (mode == 3) {
+            push(c, S("x", 7));
+            float r = (a == c);
+            float n = (a != c);
+            result = color(r, n, 0.25);
+        }
+        else if (mode == 4) {
+            S f[2];
+            f[0]->x = 5;
+            f[1]->x = 6;
+            push(c, S("x", 7));
+            float r1 = (f == a);
+            float r2 = (a == f);
+            float r3 = (f == c);
+            result = color(r1, r2, r3);
+        }
+        else {
+            c[0]->b[1] = 9;
+            float r = (a == c);
+            float n = (a != c);
+            result = color(r, n, (c[0]->b[1] - a[0]->b[1]) / 8);
+        }
+    }
+    Ci = result;
+    Oi = 1;
+}

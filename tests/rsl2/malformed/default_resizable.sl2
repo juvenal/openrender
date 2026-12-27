@@ -1,0 +1,11 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_default_resizable): a resizable array in a function while the default of a shader parameter is computed. The error is on line 4. */
+float f()
+{
+    float a[];
+    return 1;
+}
+surface default_resizable(float p = f())
+{
+    Ci = p;
+    Oi = 1;
+}

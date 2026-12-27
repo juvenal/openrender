@@ -4,16 +4,16 @@
  * Spec 044, Phase 9 (T121): the compile-level tests of a resizable array that need more than one row of test_malformed.cpp's table, through the public API of
  * RSLCompile.h. One program, one mode per ctest entry (argv[1]):
  *
- *   refusals   Rsl2_ResizableRefusals   a resizable array of structs (`S a[];`) and an array of structs with a computed length (`S a[n];`) are refused by name with the
- *                                       interim wording of diagnostics.md section 4 until Phase 11 (status UNSUPPORTED, category language, no object, one record, at the
- *                                       line of the declaration), and a resizable source compiles to .slo and to .rslo (Phase 10: the .slo refusal of R17 is gone)
+ *   compiles   Rsl2_ResizableCompiles   a resizable source compiles to .slo and to .rslo (Phase 10: the .slo refusal of R17 is gone). Phase 11 removed the two interim
+ *                                       refusals this mode used to pin (a resizable array of structs and an array of structs with a computed length): Rsl2_NoInterimRefusals
+ *                                       and the kCompiles row twin_struct_resizable of test_malformed.cpp take their place
  *   names      Rsl2_Names_Resizable     a user function, variable, formal or shader parameter named like one of the six builtins (push, pop, resize, reserve, arraylength,
  *                                       capacity) wins over the builtin at the RSL 2.0 level: each source calls the name in a way the builtin would refuse (its first
  *                                       argument is not an array) and compiles with no record
  *   dso        Rsl2_Malformed_dso_resizable   tests/rsl2/dso/struct_op.c (environment RSL2_DSO_DIR): a resizable array given to a DSO operand is one error naming the
  *                                       operand and the array: `"struct_op" does not take a resizable array: "a"`, at the line of the call
  *
- * Usage: test_rsl2_resizable <refusals|names|dso>
+ * Usage: test_rsl2_resizable <compiles|names|dso>
  */
 
 #include "api_compile.h"
@@ -22,26 +22,7 @@ using namespace apic;
 
 namespace {
 
-    void modeRefusals() {
-        struct SRefusal {
-                const char *file;
-                uint32_t line;
-                const char *message;
-        };
-        const SRefusal rows[] = {
-            {"refuse_struct_resizable", 6, "not supported by this library version yet: a resizable array of structs (planned for spec 044)"},
-            {"refuse_struct_computed", 5, "not supported by this library version yet: an array of structs with a computed length (planned for spec 044)"},
-        };
-        for (const SRefusal &row : rows) {
-            SResult r = compileFile(probeSource(std::string("malformed/") + row.file + ".sl2"), OR_RSLC_LANGUAGE_RSL2);
-            EXPECT_MSG(r.status == OR_STATUS_UNSUPPORTED && !r.haveObject, "%s: status %d, object %d (%s)", row.file, (int)r.status, (int)r.haveObject, r.describe().c_str());
-            EXPECT_MSG(r.records.size() == 1, "%s: %zu records, want exactly one (%s)", row.file, r.records.size(), r.describe().c_str());
-            bool found = false;
-            for (const SRecord &rec : r.records)
-                if (rec.category == OR_RSLC_CATEGORY_LANGUAGE && contains(rec.message, row.message) && rec.line == row.line && contains(rec.source, std::string(row.file) + ".sl2"))
-                    found = true;
-            EXPECT_MSG(found, "%s: no language record '%s' at line %u in the file; got: %s", row.file, row.message, row.line, r.describe().c_str());
-        }
+    void modeCompiles() {
 #ifdef RSL2_HAVE_JIT
         // a resizable source compiles to .slo since Phase 10 (it was refused with "resizable arrays in .slo (planned for spec 044)" before): an object, no record
         SResult s = compileFile(probeSource("malformed/slo_resizable.sl2"), OR_RSLC_LANGUAGE_RSL2, OR_RSLC_FORMAT_SLO);
@@ -75,12 +56,12 @@ namespace {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <refusals|names|dso>\n", argv[0]);
+        fprintf(stderr, "usage: %s <compiles|names|dso>\n", argv[0]);
         return 2;
     }
     const std::string mode = argv[1];
-    if (mode == "refusals")
-        modeRefusals();
+    if (mode == "compiles")
+        modeCompiles();
     else if (mode == "names")
         modeNames();
     else if (mode == "dso")

@@ -1,0 +1,10 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_assign_to_struct): a resizable array of structs assigned to a struct. The error is on line 7. */
+struct S { float x = 1; };
+surface struct_resizable_assign_to_struct()
+{
+    S a[];
+    S s;
+    s = a;
+    Ci = 0;
+    Oi = 1;
+}

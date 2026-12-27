@@ -19,6 +19,9 @@
  * Phase 10 (T139; defined RSL2_RA_SYMBOLS): the 37 functions of the resizable-array opcodes (contracts/runtime-ops.md section 1: rareset, raresize, rareserve,
  * ralength, racapacity and the eight families rapush, rapop, raload, rastore, racopy, rafill, radrain and racmp in four flavours) join the list, with the same three
  * checks. Red on the tree before T141: the functions do not exist, so the program does not link.
+ *
+ * Phase 11 (T146; defined RSL2_RADEF_SYMBOLS): the four functions of raresizedef{f,v,m,s} (runtime-ops.md section 1) join the list. Red on the tree before T149: the
+ * functions do not exist, so the program does not link.
  */
 
 #include <dlfcn.h>
@@ -81,6 +84,12 @@ void op_rastoref();
 void op_rastorem();
 void op_rastores();
 void op_rastorev();
+#endif
+#ifdef RSL2_RADEF_SYMBOLS
+void op_raresizedeff();
+void op_raresizedefm();
+void op_raresizedefs();
+void op_raresizedefv();
 #endif
 }
 
@@ -146,6 +155,12 @@ namespace {
         {"op_rastorem", &op_rastorem},
         {"op_rastores", &op_rastores},
         {"op_rastorev", &op_rastorev},
+#endif
+#ifdef RSL2_RADEF_SYMBOLS
+        {"op_raresizedeff", &op_raresizedeff},
+        {"op_raresizedefm", &op_raresizedefm},
+        {"op_raresizedefs", &op_raresizedefs},
+        {"op_raresizedefv", &op_raresizedefv},
 #endif
     };
 } // namespace

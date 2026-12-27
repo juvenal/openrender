@@ -2834,8 +2834,17 @@ CForLoop::~CForLoop() {
 // Description			:	-
 // Return Value			:	-
 // Comments				:
+void nameLoopVariables(CFunction *scope) {
+    if (scope == nullptr)
+        return;
+    for (CVariable *v = scope->variables->first(); v != nullptr; v = scope->variables->next())
+        if (!(v->type & SLC_EXTERN))
+            rslo->addVariable(v);
+}
+
 void CForLoop::getCode(FILE *out, CVariable *dest) {
     (void)dest;
+    nameLoopVariables(scope);
     char bodyLabel[32];
     char contLabel[32];
     char endLabel[32];
@@ -2977,6 +2986,7 @@ CIlluminationLoop::~CIlluminationLoop() {
 // Comments				:
 void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
     (void)dest;
+    nameLoopVariables(scope);
     char beginLabel[32];
     char endLabel[32];
 

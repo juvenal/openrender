@@ -55,8 +55,7 @@ namespace rslcapi {
 
             // The first construct of layer 1, or null
             const SRsl2Construct *firstLayer1() const;
-            // The construct a compile of this build is refused for, or null: the first construct of spec 045, else the first of layer 1 that this build does not
-            // compile (layer1Compiled: no row in this phase, a row leaves the table when its phase builds the construct)
+            // The construct a compile of this build is refused for, or null: the first construct of spec 045 (layer 1 is built whole: no construct of spec 044 is refused)
             const SRsl2Construct *firstUnsupported() const;
     };
 
@@ -64,7 +63,7 @@ namespace rslcapi {
     // marker names another.
     bool detectRsl2(const char *text, size_t size, const std::string &firstFile, SRsl2Detection &out);
 
-    // "not supported by this library version yet: <phrase> (planned for spec 044|045)" (contracts/diagnostics.md sections 1 and 4)
+    // "not supported by this library version yet: <phrase> (planned for spec 045)" (contracts/diagnostics.md sections 1 and 4)
     std::string refusalMessage(const SRsl2Construct &construct);
 
     // The level a compile runs at (spec 044, R16): a forced level wins over the detection, `auto` takes what was detected (RSL1 or RSL2)

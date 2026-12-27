@@ -22,6 +22,7 @@
 #define COMPILER_ARRAYS_H
 
 #include "expression.h"
+#include <string>
 
 // True when the expression is the bare name of an array variable (not one of its elements)
 bool isWholeArray(CExpression *e);
@@ -41,12 +42,22 @@ bool isResizableArray(CVariable *v);
 // computed length at the RSL 2.0 level are a resizable array, and the expression returned is what the declaration executes each time it is reached
 CExpression *declareLocalArray(const char *name, CExpression *length);
 
+// Spec 044 (Phase 11), for structs.cpp: a constant number as a length reads it (a literal or a negated one); the R19 error of a layer-1 construct in a parameter's
+// default (once per construct: `reported`; true when it reported now); the items per element of a leaf of a resizable array of structs (1 for any other variable);
+// the length in elements a fixed array has beside a resizable one (its items divided by the other's items per element); the name of an array for a message (`a`
+// for the leaf `a[]->x`)
+bool constantNumberOf(CExpression *e, double &v);
+bool refuseLayer1InDefault(bool &reported, const CSourceLocation &where, const char *what);
+int itemsPerElement(const CVariable *root);
+int fixedElements(const CVariable *fixed, const CVariable *resizableRoot);
+std::string arrayDisplayName(const CVariable *v);
+
 // The name a diagnostic gives the element type of an array of that type: float, color, point, vector, normal, matrix, string
 const char *arrayElementTypeName(int type);
 
 // `b = a` where b is an array. Returns nullptr when the ordinary path applies (the right side is not a whole array, or the level is
 // RSL 1, where a warning is given and the bytes stay what they were); otherwise the copy, or a null expression after an error.
-CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs);
+CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet = false);
 
 // `a == b` and `a != b` where either side is a whole array. Returns nullptr when the ordinary path applies (neither side is a
 // whole array, or the level is RSL 1, where a warning is given). Takes the operands when it returns an expression.

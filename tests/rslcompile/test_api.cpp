@@ -317,8 +317,8 @@ namespace {
         EXPECT((c.formats & (1u << 3)) == 0); // 3 is reserved
         EXPECT(c.hasLLVM == (expectLlvm ? 1 : 0));
         EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
-        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) == 0); // the bit is set in Phase 11 of spec 044, when layer 1 compiles; until then RSL 2.0 is detected, and a
-                                                                              // forced -std=rsl2 compiles an RSL 1 source (FR-020) without the bit
+        EXPECT((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0); // set in Phase 11 of spec 044, when layer 1 of RSL 2.0 compiles (c.rsl2Layers bit 0)
+        EXPECT(c.rsl2Layers == 1u);
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0);
         EXPECT((c.detectableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0);
 

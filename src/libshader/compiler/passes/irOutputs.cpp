@@ -31,7 +31,7 @@ namespace {
     // Spec 044 (Phase 9): the instructions that keep the array they change in the result slot and also depend on what it holds: push, resize, reserve and a store
     // (a resizable array's, rapush/raresize/rareserve/rastore, and a fixed array's chkstore) read its header or its other elements
     bool changesArrayInPlace(const std::string &opcode) {
-        return opcode.compare(0, 6, "rapush") == 0 || opcode == "raresize" || opcode == "rareserve" || opcode.compare(0, 7, "rastore") == 0 || opcode.compare(0, 8, "chkstore") == 0;
+        return opcode.compare(0, 6, "rapush") == 0 || opcode == "raresize" || opcode.compare(0, 11, "raresizedef") == 0 || opcode == "rareserve" || opcode.compare(0, 7, "rastore") == 0 || opcode.compare(0, 8, "chkstore") == 0;
     }
 } // namespace
 

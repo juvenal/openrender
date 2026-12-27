@@ -92,6 +92,9 @@ namespace libshader {
     // Length becomes floor(length); new elements are 0 at every lane; 0 also sets the capacity to 0 and keeps the block
     void arrayResize(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env);
 
+    // The same, and every element the array gains takes `def` at every lane (an inactive point included): `def` holds `h.items` items of `comps` floats. One body with arrayResize
+    void arrayResizeDefault(SArrayHeader &h, float length, const float *def, int comps, int n, const int *tags, const SArrayEnv &env);
+
     // Capacity of at least floor(length) (exactly that when it grows); reserve(a, 0) of an empty array sets the capacity to 0
     void arrayReserve(SArrayHeader &h, float length, int comps, int n, const int *tags, const SArrayEnv &env);
 
@@ -183,6 +186,12 @@ OP_RA_FAMILIES(v, OrRaFloatItem);
 OP_RA_FAMILIES(m, OrRaFloatItem);
 OP_RA_FAMILIES(s, OrRaStringItem);
 #undef OP_RA_FAMILIES
+
+/* raresizedef{f,v,m,s} arr len def (spec 044, Phase 11): as op_raresize, every new element takes `def` (the array's `items` items) at every lane. `def` is uniform */
+void op_raresizedeff(void *arr, int arrStep, const float *len, const OrRaFloatItem *def, int n, const int *tags);
+void op_raresizedefv(void *arr, int arrStep, const float *len, const OrRaFloatItem *def, int n, const int *tags);
+void op_raresizedefm(void *arr, int arrStep, const float *len, const OrRaFloatItem *def, int n, const int *tags);
+void op_raresizedefs(void *arr, int arrStep, const float *len, const OrRaStringItem *def, int n, const int *tags);
 
 #ifdef __cplusplus
 }

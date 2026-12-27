@@ -120,10 +120,10 @@ OR_RSLC_API OrStatus orRslcCapabilities(OrRslcCapabilities *out) {
     c.formats = 1u << OR_RSLC_FORMAT_RSLO;
     if (rslcapi::sloAvailable())
         c.formats |= 1u << OR_RSLC_FORMAT_SLO;
-    c.compilableLanguages = 1u << OR_RSLC_LANGUAGE_RSL1;
+    c.compilableLanguages = (1u << OR_RSLC_LANGUAGE_RSL1) | (1u << OR_RSLC_LANGUAGE_RSL2); // RSL 2.0 compiles since spec 044, Phase 11 (layer 1)
     c.detectableLanguages = (1u << OR_RSLC_LANGUAGE_RSL1) | (1u << OR_RSLC_LANGUAGE_RSL2);
     c.hasLLVM = rslcapi::sloAvailable() ? 1 : 0;
-    c.rsl2Layers = 0; // set with the RSL2 bit of compilableLanguages, in the phase where both formats run every layer-1 construct (spec 044, plan phase 11)
+    c.rsl2Layers = 1u; // layer 1 (structs and resizable arrays): every construct of it compiles to .rslo and, with LLVM, to .slo (formats says which)
     const uint32_t n = out->structSize < sizeof(c) ? out->structSize : (uint32_t)sizeof(c);
     std::memcpy(out, &c, n);
     out->structSize = n == sizeof(c) ? c.structSize : out->structSize;

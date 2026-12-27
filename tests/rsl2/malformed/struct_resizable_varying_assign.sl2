@@ -1,0 +1,11 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_varying_assign): whole-array assignment to a resizable array of structs under a varying if. The error is on line 8. */
+struct S { float x = 1; };
+surface struct_resizable_varying_assign()
+{
+    S a[];
+    S b[] = { S("x", 2) };
+    if (u > 0.5)
+        a = b;
+    Ci = 0;
+    Oi = 1;
+}

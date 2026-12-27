@@ -1,0 +1,50 @@
+/* Spec 044, Phase 11: the rule for the leaves of a resizable array of structs (maintainer, 2026-12-22; data-model.md "Resizable aggregates"), at the language level.
+ * Each leaf is itself resizable: its length is the aggregate's current length times the member's own fixed count, every leaf resizes together, and the elements start at
+ * the defaults. S { float m3[3] = {1, 2, 3}; float one = 4; }. The engine part is Rsl2_array_leaf_rule. Compiled with -std=rsl2.
+ *   mode 0  resize(a, 2): every item of both elements holds its default
+ *           Ci = (sum of m3 / 16, sum of one / 16, arraylength(a) / 4) = (12 / 16, 8 / 16, 0.5) = (0.75, 0.5, 0.5)
+ *   mode 1  resize(a, 2), then push(a, S("one", 5)): three elements; every item of every element is written a different value
+ *           (a[i]->m3[j] = 3 i + j + 1, a[i]->one = 10 (i + 1)) and read back weighted by its own number, so two elements sharing storage would show
+ *           c1 = sum over k = 1..9 of k * k = 285, c2 = 10 * 1 + 20 * 2 + 30 * 3 = 140
+ *           Ci = (c1 / 512, c2 / 256, arraylength(a) / 4) = (0.556640625, 0.546875, 0.75)
+ */
+struct S {
+    float m3[3] = {1, 2, 3};
+    float one = 4;
+};
+
+surface struct_leaf_rule(float mode = 0)
+{
+    color result = 0;
+    uniform float i, j;
+    if (mode == 0) {
+        S a[];
+        resize(a, 2);
+        float sm = 0, so = 0;
+        for (i = 0; i < 2; i += 1) {
+            for (j = 0; j < 3; j += 1)
+                sm += a[i]->m3[j];
+            so += a[i]->one;
+        }
+        result = color(sm / 16, so / 16, arraylength(a) / 4);
+    }
+    else {
+        S a[];
+        resize(a, 2);
+        push(a, S("one", 5));
+        for (i = 0; i < 3; i += 1) {
+            for (j = 0; j < 3; j += 1)
+                a[i]->m3[j] = i * 3 + j + 1;
+            a[i]->one = 10 * (i + 1);
+        }
+        float c1 = 0, c2 = 0;
+        for (i = 0; i < 3; i += 1) {
+            for (j = 0; j < 3; j += 1)
+                c1 += a[i]->m3[j] * (i * 3 + j + 1);
+            c2 += a[i]->one * (i + 1);
+        }
+        result = color(c1 / 512, c2 / 256, arraylength(a) / 4);
+    }
+    Ci = result;
+    Oi = 1;
+}
