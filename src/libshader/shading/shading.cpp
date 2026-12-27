@@ -2930,7 +2930,8 @@ void CShadingContext::iterateLights(const float *lP, const float *lN, const floa
         beginLightRun(scope, lP, lN, lT, numVertices, tags, saveCat, varying, inShadow == FALSE, false);
 
         if (inShadow == FALSE) {
-            for (CActiveLight *cLight = currentAttributes->lightSources; cLight != NULL; cLight = cLight->next) {
+            // With no object (the imager, GitHub #146) there is no attribute set and no light source
+            for (CActiveLight *cLight = (currentAttributes != nullptr ? currentAttributes->lightSources : nullptr); cLight != NULL; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
 
                 int validLight = libshader::lightMatchesCategory(light, saveCat);
@@ -3122,7 +3123,8 @@ void CShadingContext::callAmbient(float *result) {
             int numActive, numPassive;
             countsFromTags(tags, n, numActive, numPassive);
             const SPublishedCounts published(ss, numActive, numPassive);
-            for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
+            // With no object (the imager, GitHub #146) there is no attribute set and no light source: the ambient term stays black
+            for (CActiveLight *cLight = (attr != nullptr ? attr->lightSources : nullptr); cLight; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
                     clearLightGlobals(varying, n);
@@ -3403,7 +3405,8 @@ void CShadingContext::prepareAmbient() {
         }
         if (!inShadow && !lightingGateClosed()) { // spec 035: the shared ambient gate check
             CShaderInstance *cInst = ss->currentShaderInstance;
-            for (CActiveLight *cLight = attr->lightSources; cLight; cLight = cLight->next) {
+            // With no object (the imager, GitHub #146) there is no attribute set and no light source
+            for (CActiveLight *cLight = (attr != nullptr ? attr->lightSources : nullptr); cLight; cLight = cLight->next) {
                 CShaderInstance *light = lightInstanceOf(*cLight);
                 if (!(light->flags & SHADERFLAGS_NONAMBIENT)) {
                     clearLightGlobals(ss->varying, ss->numVertices);
@@ -5650,7 +5653,7 @@ void CShadingContext::jitPhotonMap(float *dst, int sd, const char *const *name,
         return;
 
     const CAttributes *cAttributes = currentShadingState->currentAttributes;
-    const int estimator = cAttributes ? cAttributes->photonEstimator : 0;
+    const int estimator = cAttributes ? cAttributes->photonEstimator : kDefaultPhotonEstimator; // no object: the attribute default (GitHub #146)
 
     for (int i = 0; i < numRealVertices; ++i) {
         if (tags && tags[i])
@@ -5972,7 +5975,8 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
     int numExtRays = 0;
     int numPattern = 0;
     const CAttributes *cAttributes = currentShadingState->currentAttributes;
-    const int sampleMotion = cAttributes->flags & ATTRIBUTES_FLAGS_SAMPLEMOTION;
+    // (no object: no motion sampling and no volume shader, FR-027, GitHub #146)
+    const int sampleMotion = cAttributes != nullptr ? (cAttributes->flags & ATTRIBUTES_FLAGS_SAMPLEMOTION) : 0;
     // GitHub #279: a point whose rays are suppressed (a cell's vertex that no camera hit needs) takes the miss path with no ray traced, as the lighting gate does
     const unsigned char *suppressed = lastGather->patternOnly ? nullptr : currentShadingState->traceSuppressed;
     int numSuppressed = 0;
@@ -6053,7 +6057,7 @@ bool CShadingContext::gatherSample(CGatherBundle *lastGather, int *tags, int &nu
     bool shouldJump = numSuppressed > 0 && numActive == 0;
     if ((numIntRays + numExtRays) > 0) {
         // No volume shader for rays built inside a volume step (FR-009: they have no spawning surface)
-        const bool attachVolume = !currentShadingState->volumeSegment;
+        const bool attachVolume = cAttributes != nullptr && !currentShadingState->volumeSegment;
         if (numIntRays > 0) {
             lastGather->begin(numIntRays, (CRay **)rays + numRealVertices - numIntRays, attachVolume ? shaderInstanceOf(cAttributes->interior()) : nullptr);
             lastGather->numMisses = 0;

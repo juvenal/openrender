@@ -486,6 +486,10 @@ struct SPublishedCounts {
         SPublishedCounts &operator=(const SPublishedCounts &) = delete;
 };
 
+// The photon estimator a shaded object's attributes carry by default (CAttributes::photonEstimator, attributes.cpp): what photonmap()
+// uses when it is called with no object and no "estimator" parameter (the imager, GitHub #146), in both backends.
+constexpr int kDefaultPhotonEstimator = 100;
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CShadingContext
 // Description			:	Holds thread specific stuff

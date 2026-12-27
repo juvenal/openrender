@@ -9,6 +9,7 @@
  *   regression    — Test 11: no-imager render is bit-identical across two runs
  *   param_override — Test 13: blue bgcolor from RIB parameter
  *   dual_display  — Test 14: imager applied to both Display targets (FR-003)
+ *   no_object     — Test 15: an imager with no shaded object renders (GitHub #146); extra arguments: imager name, shader format
  *
  * Usage: test_imager_render <orender_path> <rib_path> <output_tif> <test_name>
  *
@@ -279,6 +280,54 @@ static void test14_dual_display(const char *orenderPath,
 }
 
 // ---------------------------------------------------------------------------
+// Test 15: an imager whose builtins read the shaded object's attributes, with no shaded object (GitHub #146)
+// ---------------------------------------------------------------------------
+static void test15_no_object(const char *orenderPath,
+                             const char *ribPath,
+                             const char *outTif,
+                             const char *imager,
+                             const char *format) {
+    printf("Test 15: imager %s (%s) with no shaded object renders\n", imager, format);
+
+    // The temporary RIB sits next to the output, so parallel tests never share one
+    std::string r3 = std::string(outTif) + ".tmp.rib";
+    {
+        std::ifstream in(ribPath);
+        if (!in.is_open()) {
+            fprintf(stderr, "Cannot open RIB: %s\n", ribPath);
+            g_failed++;
+            return;
+        }
+        std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const char *placeholders[3] = {"##OUTPUT##", "##IMAGER##", "##FORMAT##"};
+        const char *values[3] = {outTif, imager, format};
+        for (int i = 0; i < 3; i++) {
+            size_t pos = 0;
+            while ((pos = content.find(placeholders[i], pos)) != std::string::npos) {
+                content.replace(pos, strlen(placeholders[i]), values[i]);
+                pos += strlen(values[i]);
+            }
+        }
+        std::ofstream out(r3);
+        if (!out.is_open()) {
+            fprintf(stderr, "Cannot write temp RIB: %s\n", r3.c_str());
+            g_failed++;
+            return;
+        }
+        out << content;
+    }
+
+    if (fileExists(outTif))
+        remove(outTif);
+
+    int rc = runRender(orenderPath, r3);
+    remove(r3.c_str());
+
+    EXPECT_EQ(rc, 0);
+    EXPECT_TRUE(tiffExists(outTif));
+}
+
+// ---------------------------------------------------------------------------
 int main(int argc, char *argv[]) {
     if (argc < 5) {
         fprintf(stderr, "Usage: %s <orender> <rib> <output_tif> <test_name>\n", argv[0]);
@@ -306,6 +355,13 @@ int main(int argc, char *argv[]) {
     }
     else if (strcmp(testName, "dual_display") == 0) {
         test14_dual_display(orenderPath, ribPath, outTif);
+    }
+    else if (strcmp(testName, "no_object") == 0) {
+        if (argc < 7) {
+            fprintf(stderr, "no_object needs an imager name and a shader format\n");
+            return 1;
+        }
+        test15_no_object(orenderPath, ribPath, outTif, argv[5], argv[6]);
     }
     else {
         fprintf(stderr, "Unknown test: %s\n", testName);

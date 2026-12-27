@@ -35,7 +35,7 @@ set(_replay_shader_outputs "")
 set(_contract_shader_names
     cm_attribute cm_option cm_rendererinfo cm_surface cm_displacement cm_atmosphere cm_incident cm_opposite cm_novar_varying
     cm_lightsource cm_lightsource_noloop cm_producer_surface cm_producer_displacement cm_producer_volume cm_producer_light
-    cm_mm_attribute cm_mm_option cm_mm_rendererinfo cm_mm_real cm_nullobject
+    cm_mm_attribute cm_mm_option cm_mm_rendererinfo cm_mm_real cm_nullobject cm_nullobject_gi
     cm_producer_light_big cm_lightsource_big cm_str_far cm_producer_light_str cm_lightsource_str
     # GitHub #115: lightsource() against RISpec 3.2 15.8
     cm_ls_light_a cm_ls_light_b cm_ls_light_out cm_ls_all cm_ls_mm_float cm_ls_mm_vector cm_ls_mm_string cm_ls_mm_matrix cm_ls_output
@@ -182,7 +182,7 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS)
     add_dependencies(test_shading_contract_standalone shading_contract_replay_shaders)
 
     add_executable(test_shading_contract_rendered
-        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp)
+        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_null_object_gi.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp)
     target_compile_features(test_shading_contract_rendered PRIVATE cxx_std_20)
     target_compile_definitions(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
     target_include_directories(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_INCLUDES})
@@ -312,6 +312,9 @@ add_contract_test(ShadingContract_LightsourceNoLoopRealInterp test_shading_contr
 add_contract_test(ShadingContract_LightsourceNoLoopRealJit test_shading_contract_rendered LightsourceNoLoopRealJit JIT ENABLED)
 add_contract_test(ShadingContract_NullObject_MessagesInterp test_shading_contract_rendered NullObject_MessagesInterp ENABLED)
 add_contract_test(ShadingContract_NullObject_MessagesJit test_shading_contract_rendered NullObject_MessagesJit JIT ENABLED)
+# GitHub #146: the lighting and GI builtins with no object (the imager)
+add_contract_test(ShadingContract_NullObject_GIInterp test_shading_contract_rendered NullObject_GIInterp ENABLED)
+add_contract_test(ShadingContract_NullObject_GIJit test_shading_contract_rendered NullObject_GIJit JIT ENABLED)
 add_contract_test(ShadingContract_LightsourceOversizedJit test_shading_contract_rendered LightsourceOversizedJit JIT ENABLED)
 # GitHub #115: lightsource() follows RISpec 3.2 15.8 in both backends
 foreach(_fam Types MismatchFloat MismatchVector MismatchString MismatchMatrix Output)

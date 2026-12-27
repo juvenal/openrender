@@ -671,19 +671,20 @@ void COcclusionLookup::bind(const char *name, int &opIndex, int step, void *data
 void COcclusionLookup::init(CShadingScratch *scratch, const CAttributes *attributes) {
     scratch->occlusionParams.environmentMapName = NULL; // None by default
     scratch->texture3dParams.coordsys = "";
-    scratch->occlusionParams.maxError = attributes->irradianceMaxError;
+    // With no object (the imager, GitHub #146) the attribute defaults of CAttributes (attributes.cpp) apply
+    scratch->occlusionParams.maxError = attributes != nullptr ? attributes->irradianceMaxError : 0.6f;
     scratch->occlusionParams.pointbased = 0;                                        // This is not a point based lookup
     scratch->occlusionParams.maxBrightness = 1.0f;                                  // Upper limit on the maximum brightness
     scratch->occlusionParams.environmentMapName = NULL;                             // No environment map by default
     scratch->occlusionParams.pointHierarchyName = NULL;                             // No point hierarchy
-    scratch->occlusionParams.maxPixelDist = attributes->irradianceMaxPixelDistance; // The maximum distance between samples
+    scratch->occlusionParams.maxPixelDist = attributes != nullptr ? attributes->irradianceMaxPixelDistance : 20.0f; // The maximum distance between samples
     scratch->occlusionParams.maxSolidAngle = 0.05f;                                 // The maximum solid angle
     scratch->occlusionParams.occlusion = FALSE;                                     // Overwritten on the fly
     initv(scratch->occlusionParams.environmentColor, 0);                            // The background color for irradiance
     scratch->occlusionParams.pointHierarchy = NULL;                                 // Overwritten on the fly
     scratch->occlusionParams.environment = NULL;                                    // Overwritten on the fly
-    scratch->occlusionParams.cacheHandle = attributes->irradianceHandle;            // Use the attribute by default
-    scratch->occlusionParams.cacheMode = attributes->irradianceHandleMode;          // Use the attribute by default
+    scratch->occlusionParams.cacheHandle = attributes != nullptr ? attributes->irradianceHandle : "";            // Use the attribute by default
+    scratch->occlusionParams.cacheMode = attributes != nullptr ? attributes->irradianceHandleMode : "w";          // Use the attribute by default
 
     scratch->traceParams.samples = 1;
     scratch->traceParams.maxDist = C_INFINITY;
