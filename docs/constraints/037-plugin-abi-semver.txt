@@ -1,0 +1,5 @@
+# Read by PluginAbi_RegistryConsistency (tests/plugins/checks/check_registry_consistency.cmake). Spec 037, versioned plug-in ABIs.
+# resolved: the domain-boundary entries spec 037 resolved, as DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md records them.
+# guide: the developer guide of the plug-in ABIs.
+resolved: DB-003 DB-014 DB-021
+guide: DEVNOTES_DETAILS/PLUGIN_ABI.md

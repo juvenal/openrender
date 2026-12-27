@@ -37,7 +37,7 @@ Update and maintain documentation consistency by analyzing recent git commits an
 ### 4. Update Distribution & Release Files
 - **README.md**: Refresh the directory structure overview and installation requirements.
 - **INSTALL_ARTIFACTS.md**: Update the list of installed binaries and libraries.
-- **NEWS.md & ChangeLog.md**: Add dated entries summarizing the new capabilities and refactors.
+- **NEWS.md**: Add a dated entry with the detail of the new capabilities and refactors. Do not edit `ChangeLog.md`: it is the plain-English, per-release summary that only the documentation session (orender-docs-and-site) writes; tell that session what merged instead.
 - **Build Templates**: Update Homebrew (`.rb.template`) or RPM (`.spec`) files to ensure they package the new artifacts.
 
 ### 5. Update Manual Pages (`man/**`)
@@ -52,5 +52,5 @@ Update and maintain documentation consistency by analyzing recent git commits an
 
 ## Verification
 - Validate that all internal markdown links are functional.
-- Ensure the `ChangeLog.md` follows the project's established format.
+- Ensure the `NEWS.md` entry follows the project's established format, and that `ChangeLog.md` was left alone.
 - Verify that the `INSTALL_ARTIFACTS.md` accurately reflects the current `CMakeLists.txt` configuration.
