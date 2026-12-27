@@ -541,6 +541,7 @@ namespace {
     // (the socket calls are in the helper below to keep the scenario readable)
     bool openSilentServer(SSilentServer &s);
     bool acceptWithin(SSilentServer &s, int milliseconds);
+    bool awaitHandshake(SSilentServer &s);
     bool answerSilentServer(SSilentServer &s);
     void closeSilentServer(SSilentServer &s);
 
@@ -571,14 +572,19 @@ namespace {
                 return;
             }
             if (!accepted) {
-                accepted = acceptWithin(server, 0); // the program connected: it is in start-up, waiting for the server
+                accepted = acceptWithin(server, 0); // the connection is queued: the program's connect() may not have returned yet
                 if (!accepted)
                     return;
             }
+            // The program has sent the first bytes of its handshake: connect() has returned and it waits for the server, so it is in start-up.
+            // A signal that comes while connect() is still blocked ends it with EINTR (SA_RESTART does not cover connect), the program then
+            // has no server, ends at once with 130 and has nobody to answer (GitHub #485)
+            const bool handshakeStarted = awaitHandshake(server);
+            check(handshakeStarted, label + ": the program began its handshake with the server");
             sent = true;
             firstAt = Clock::now();
             d.signalChild(SIGINT);
-            if (!secondSignal)
+            if (!secondSignal && handshakeStarted)
                 check(answerSilentServer(server), label + ": the server answered the program's handshake"); // start-up ends, and no frame must start
         });
         const mi::SDriverResult r = driver.run();
@@ -772,13 +778,21 @@ namespace {
         return true;
     }
 
-    bool answerSilentServer(SSilentServer &s) {
+    // The first step: the RIB file's name, ended by a zero byte, which the program sends once connect() has returned
+    bool awaitHandshake(SSilentServer &s) {
         if (s.acceptFd < 0)
             return false;
         char c = 1;
         while (c != 0)
             if (!readWithin(s.acceptFd, &c, 1, 5000))
                 return false;
+        return true;
+    }
+
+    // The rest of the answer, after awaitHandshake()
+    bool answerSilentServer(SSilentServer &s) {
+        if (s.acceptFd < 0)
+            return false;
         const int32_t anything = 0;
         if (send(s.acceptFd, &anything, sizeof(anything), 0) != (ssize_t)sizeof(anything))
             return false;

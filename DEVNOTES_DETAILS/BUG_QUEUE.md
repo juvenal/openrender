@@ -28,6 +28,7 @@ Updated 2026-12-26, master `406e954e`.
 | 1 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. **Next.** |
 | 2 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
 | 3 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message; a server that hangs up a moment later gives the expected `Connection broken`. |
+| 4 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
@@ -84,3 +85,4 @@ Not yet placed; the maintainer decides where they go:
 - [#367](https://github.com/juvenal/openrender/issues/367), fixed by the change that removes it from this queue.
 - [#461](https://github.com/juvenal/openrender/issues/461), fixed by the change that removes it from this queue.
 - [#146](https://github.com/juvenal/openrender/issues/146), fixed by the change that removes it from this queue.
+- [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
