@@ -48,6 +48,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -1094,6 +1095,24 @@ namespace {
         return s.acceptFd >= 0;
     }
 
+    // Waits for the first bytes of the program's handshake (the RIB file's name, ended by a zero byte): connect() has returned and the program
+    // waits for the server. A signal sent earlier may end a blocked connect() with EINTR (GitHub #485)
+    bool awaitHandshake(SSilentServer &s) {
+        if (s.acceptFd < 0)
+            return false;
+        for (;;) {
+            pollfd p{s.acceptFd, POLLIN, 0};
+            if (poll(&p, 1, 5000) <= 0)
+                return false;
+            char c;
+            const ssize_t n = recv(s.acceptFd, &c, 1, 0);
+            if (n <= 0)
+                return false;
+            if (c == 0)
+                return true;
+        }
+    }
+
     void closeSilentServer(SSilentServer &s) {
         if (s.acceptFd >= 0)
             close(s.acceptFd);
@@ -1128,6 +1147,7 @@ namespace {
                         }
                         if (!acceptNow(server))
                             return;
+                        check(awaitHandshake(server), label + ": the program began its handshake with the server");
                         sent = true;
                         firstAt = Clock::now();
                         dd.signalChild(SIGINT);
