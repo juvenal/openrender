@@ -1,0 +1,17 @@
+##RenderMan RIB-Structure 1.1
+# Spec 067: one frame, a plane under a point light, one Display to a tiff file. Small, at the default hider, with a shipped shader.
+version 3.03
+FrameBegin 1
+    Display "one_frame.tif" "file" "rgba"
+    Format 64 48 1
+    PixelSamples 2 2
+    ShadingRate 2
+    Projection "perspective" "fov" 40
+    Translate 0 -0.4 3
+    Rotate -25 1 0 0
+    WorldBegin
+        LightSource "pointlight" 1 "intensity" 8 "from" [0 1 0]
+        Surface "plastic"
+        Polygon "P" [-1 0 -1  -1 0 1  1 0 1  1 0 -1]
+    WorldEnd
+FrameEnd

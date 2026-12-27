@@ -67,6 +67,11 @@ namespace openrender::shading {
                     return out;
                 }
 
+                std::vector<const OrBxdfTable *> all() {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    return order_;
+                }
+
             private:
                 void registerBuiltins() {
                     for (const OrBxdfTable *t : {diffuseBxdfTable(), plasticBxdfTable(), conductorBxdfTable(), dielectricBxdfTable(), emissiveBxdfTable()})
@@ -93,11 +98,13 @@ namespace openrender::shading {
                         return false;
                     }
                     tables_[table->name] = table;
+                    order_.push_back(table);
                     return true;
                 }
 
                 std::mutex mutex_;
                 std::map<std::string, const OrBxdfTable *> tables_;
+                std::vector<const OrBxdfTable *> order_; // the accepted tables in registration order (tables_ is by name)
                 std::map<std::string, uint32_t> refusedMajor_;
         };
 
@@ -114,6 +121,10 @@ namespace openrender::shading {
 
     SBxdfLookup findBxdf(const char *name) {
         return registry().find(name);
+    }
+
+    std::vector<const OrBxdfTable *> registeredBxdfs() {
+        return registry().all();
     }
 
 } // namespace openrender::shading

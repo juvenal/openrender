@@ -56,3 +56,12 @@ _ZN6CArena4initEv                               # CArena::init()
 _ZN6CArena4tiniEv                               # CArena::tini()
 _ZN15CArenaLockGuardC2Ev                        # CArenaLockGuard::CArenaLockGuard()
 _ZN15CArenaLockGuardD2Ev                        # CArenaLockGuard::~CArenaLockGuard()
+
+# --- Spec 067 (T083): the process's cancel flag. One definer, libRIBCommon: the flag itself is a static inside common/cancel.cpp, so a
+#     second copy would hold a second flag that the signal handlers do not set. ---
+_Z13requestCanceli                              # requestCancel(int)
+_Z15cancelRequestedv                            # cancelRequested()
+_Z15armCancelChecksv                            # armCancelChecks()
+_Z12cancelSignalv                               # cancelSignal()
+_Z19setDiscardFrameDatab                        # setDiscardFrameData(bool)
+_Z16discardFrameDatav                           # discardFrameData()

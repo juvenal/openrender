@@ -40,8 +40,12 @@
 #include "options.h"
 #include "riInterface.h"
 #include "riServices.h"
+#include "common/cancel.h"
 #include "common/diagnostics.h"
 #include "ri_config.h"
+
+// Spec 067: leaves the files a ReadArchive statement stacked (defined after the lexer, which owns the stack)
+static void ribAbandonArchives();
 
 #include <math.h>
 #include <string.h>
@@ -961,6 +965,13 @@ ribParameter:	RIB_TEXT
 
 ribCommands:	ribCommands
 				{
+					// A request to cancel (spec 067): the parser ends at this statement, in every nested archive too. The statements read so
+					// far have taken effect; the caller closes the blocks they left open (riEndOpenBlocks)
+					if (cancelRequested()) {
+						ribAbandonArchives();
+						YYACCEPT;
+					}
+
 					// Save the line number in case we have an error
 					ribCommandLineno		=	ribLineno;
 
@@ -3169,11 +3180,39 @@ ribComm:		RIB_STRUCTURE_COMMENT
 // Our position in the rib file
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	ribAbandonArchives
+// Description			:	End the read of every archive that a ReadArchive statement stacked on the file being parsed (spec 067: the parser
+//							stops at a statement because the process was asked to cancel)
+// Return Value			:	-
+// Comments				:	The same steps as the lexer's end-of-file rule, and the input of the file that is current afterwards is put back in
+//							ribin, so that ribParse closes the file it opened and no file is closed twice or left open.
+static void ribAbandonArchives() {
+	while (ribStack != NULL) {
+		TRibFile	*nextFile	=	ribStack->next;
+
+		rib_delete_buffer( YY_CURRENT_BUFFER );
+#ifdef HAVE_ZLIB
+		gzclose((gzFile)ribin);
+#else
+		fclose(ribin);
+#endif
+		free((char *) ribFile);
+		rib_switch_to_buffer(ribStack->ribState);
+		ribLineno	=	ribStack->ribLineno;
+		ribFile		=	ribStack->ribFile;
+		ribin		=	ribStack->ribIn;
+		delete ribStack;
+		ribStack	=	nextFile;
+	}
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	riberror
 // Description			:	Parser error file
 // Return Value			:	-
 // Comments				:
 void	riberror(const char * /*s*/,...) {
+	if (cancelRequested())	return;	// a parse that was cut short by a request reports nothing more (spec 067)
 	error(CODE_SYNTAX,"RIB Parse error\n");
 }
 

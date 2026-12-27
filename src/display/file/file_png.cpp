@@ -28,6 +28,8 @@
 
 #include <string.h>
 
+#include <vector>
+
 CFileFramebufferPNG::CFileFramebufferPNG(const OrDisplayInfo *info)
     : CFileOutputBase(info,
                       /*pixelSize placeholder — fixed below*/ info->numSamples,
@@ -118,6 +120,15 @@ CFileFramebufferPNG::CFileFramebufferPNG(const OrDisplayInfo *info)
 CFileFramebufferPNG::~CFileFramebufferPNG() {
     if (!fhandle)
         return;
+
+    // A render that was cancelled (spec 067, R10) closes with rows that never arrived: libpng ends a file with missing rows in an error, so the
+    // rows are written as zeros and the file stays a valid PNG, whole at the size it declared. A finished image has no missing row and takes
+    // the same path as before.
+    if (lastSavedLine < height) {
+        std::vector<uint8_t> zeroRow(static_cast<size_t>(width) * pixelSize, 0);
+        for (; lastSavedLine < height; lastSavedLine++)
+            png_write_row(png_ptr, zeroRow.data());
+    }
 
     png_write_end(png_ptr, info_ptr);
     fclose(fhandle);

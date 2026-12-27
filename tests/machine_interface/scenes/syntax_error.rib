@@ -1,0 +1,18 @@
+##RenderMan RIB-Structure 1.1
+# Spec 067: scene one_frame.rib with one unknown request in the world block: a syntax error, and orender ends with status 255.
+version 3.03
+FrameBegin 1
+    Display "syntax_error.tif" "file" "rgba"
+    Format 64 48 1
+    PixelSamples 2 2
+    ShadingRate 2
+    Projection "perspective" "fov" 40
+    Translate 0 -0.4 3
+    Rotate -25 1 0 0
+    WorldBegin
+        LightSource "pointlight" 1 "intensity" 8 "from" [0 1 0]
+        Surface "plastic"
+        Frobnicate 1 2 3
+        Polygon "P" [-1 0 -1  -1 0 1  1 0 1  1 0 -1]
+    WorldEnd
+FrameEnd

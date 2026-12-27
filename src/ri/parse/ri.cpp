@@ -111,6 +111,7 @@ static int frameBegin = 0;
 static int frameEnd = 0;
 static int frameStep = 0;
 static int ignoreFrame = FALSE;
+static long long skippedWorldBlocks = 0; // the world blocks the frame range left out (spec 067)
 static int colorSamples = 3;      // The ColorSamples count of the frame being read: the floats of a Color or Opacity
 static int savedColorSamples = 3; // The count FrameBegin found, which FrameEnd restores
 static int currentBlock = 0;
@@ -369,6 +370,7 @@ RiBegin(RtToken name) {
 
     colorSamples = 3;
     savedColorSamples = 3;
+    skippedWorldBlocks = 0;
 
     // Set for the CRibOut branches below; used to bootstrap
     // globalArena/declarations around the .orenderrc ribParse()
@@ -584,8 +586,16 @@ RiFrameEnd(void) {
 }
 
 // WorldBegin - End stuff
+long long RiSkippedWorldBlocks() {
+    return skippedWorldBlocks;
+}
+
 EXTERN(RtVoid)
 RiWorldBegin(void) {
+    // A world block a frame range leaves out still takes its place in the count of world blocks (spec 067, events.md)
+    if (ignoreFrame && !ignoreCommand && (RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_ARCHIVE_BLOCK) & currentBlock & allowedCommands)
+        skippedWorldBlocks++;
+
     if (check("RiWorldBegin", RENDERMAN_BLOCK | RENDERMAN_FRAME_BLOCK | RENDERMAN_ARCHIVE_BLOCK))
         return;
 
@@ -2379,4 +2389,49 @@ RiReadArchiveV(RtString filename, RtArchiveCallback callback, int n, RtToken tok
         return;
 
     renderMan->RiReadArchiveV(filename, callback, n, tokens, params);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	riEndOpenBlocks
+// Description			:	Close the blocks a cut-short scene left open (rib.h)
+// Return Value			:	-
+// Comments				:	Each call is the public Ri...End of the block that is current, so every check and every effect of a normal end applies
+//							(a world block's end finishes the frame's displays). Stops when an end is refused, so it cannot loop.
+void riEndOpenBlocks() {
+    while (renderMan != NULL && currentBlock != 0 && currentBlock != RENDERMAN_BLOCK) {
+        const int depthBefore = blocks.numItems; // the block kind alone can repeat (an attribute inside an attribute)
+        switch (currentBlock) {
+        case RENDERMAN_FRAME_BLOCK:
+            RiFrameEnd();
+            break;
+        case RENDERMAN_WORLD_BLOCK:
+            RiWorldEnd();
+            break;
+        case RENDERMAN_ATTRIBUTE_BLOCK:
+            RiAttributeEnd();
+            break;
+        case RENDERMAN_XFORM_BLOCK:
+            RiTransformEnd();
+            break;
+        case RENDERMAN_MOTION_BLOCK:
+            RiMotionEnd();
+            break;
+        case RENDERMAN_SOLID_PRIMITIVE_BLOCK:
+            RiSolidEnd();
+            break;
+        case RENDERMAN_OBJECT_BLOCK:
+            RiObjectEnd();
+            break;
+        case RENDERMAN_RESOURCE_BLOCK:
+            RiResourceEnd();
+            break;
+        case RENDERMAN_ARCHIVE_BLOCK:
+            RiArchiveEnd();
+            break;
+        default:
+            return;
+        }
+        if (blocks.numItems == depthBefore)
+            return;
+    }
 }
