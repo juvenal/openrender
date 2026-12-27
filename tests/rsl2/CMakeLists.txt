@@ -1145,3 +1145,22 @@ add_test(NAME Rsl2_DocPaths_Mutation
     COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DCHECK=${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/Rsl2_DocPaths_Mutation -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
 set_tests_properties(Rsl2_DocPaths_Mutation PROPERTIES TIMEOUT 600 LABELS "rsl2;docs")
+
+# ---- Phase 14 (FR-001, the maintainer's decision of 2026-12-27): the semicolon after a struct definition's closing brace is optional ------------------
+# Rsl2_StructSemicolon_<row> (test_struct_semicolon.cpp): each row compiles with and without the semicolon, in .rslo and (with the JIT) .slo, and the two
+# objects must be equal. The rows put the definition before a function, the shader and another struct at file scope, and in a body before a declaration, a
+# statement and another struct, and the `;;` case that stays valid.
+if(TRUE)
+    set(_semi_env "SHADER_INCLUDES=${CMAKE_SOURCE_DIR}/shaders/includes;SHIPPED_SRC_DIR=${CMAKE_SOURCE_DIR}/shaders")
+    add_executable(test_rsl2_struct_semicolon test_struct_semicolon.cpp)
+    target_compile_features(test_rsl2_struct_semicolon PRIVATE cxx_std_20)
+    target_include_directories(test_rsl2_struct_semicolon PRIVATE ${CMAKE_SOURCE_DIR}/src/libshader/compiler/public ${CMAKE_SOURCE_DIR}/src/include)
+    target_link_libraries(test_rsl2_struct_semicolon PRIVATE rsl2_compile_support openrendercommon)
+    if(OPENRENDER_HAVE_LLVM)
+        target_compile_definitions(test_rsl2_struct_semicolon PRIVATE RSL2_HAVE_JIT=1)
+    endif()
+    foreach(_row before_function before_shader before_struct body_before_decl body_before_statement body_before_struct body_then_empty)
+        add_test(NAME Rsl2_StructSemicolon_${_row} COMMAND test_rsl2_struct_semicolon ${_row})
+        set_tests_properties(Rsl2_StructSemicolon_${_row} PROPERTIES TIMEOUT 120 LABELS "rsl2;rsl2_structs" ENVIRONMENT "${_semi_env}" SKIP_RETURN_CODE 77)
+    endforeach()
+endif()

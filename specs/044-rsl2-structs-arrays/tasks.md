@@ -370,6 +370,14 @@ Who decides (maintainer, 2026-12-21): **TEST-APPROVAL** of new tests goes to the
 
 **Purpose**: the three runs the gate leaves out, on macOS and Linux, once, before the final commit (CLAUDE.md "Spec-kit agent rules"; FR-028, SC-004). The converge stage appends any further unbuilt work after them. `-j2` for every one.
 
+**Converge additions (2026-12-27, the maintainer's decision: FR-001's optional closing semicolon was not built; they come before T175 and are listed here because the IDs T175 to T179 are fixed):**
+
+- [X] T180 **TEST-APPROVAL (coordinator, 2026-12-27).** `Rsl2_StructSemicolon_<row>` (`tests/rsl2/test_struct_semicolon.cpp`): seven rows (a definition before a function, before the shader and before another struct at file scope; in a body before a declaration, before a statement and before another struct; and the written `;` followed by an empty statement), each compiled with and without the `;` in `.rslo` and `.slo`, objects byte-equal. No `;;` row: the file-scope double semicolon stays as it is. Red on the current grammar: 6 of 7.
+- [X] T181 `rslo.y`: `rsloStructSemicolon` (empty or `SL_SEMI_COLON`) with `%precedence SL_STRUCT_NO_SEMICOLON` and `%precedence SL_SEMI_COLON`; the real build's bison reports exactly the one expected conflict (`%expect 1` unchanged); `bison -Wcounterexamples` on the old and the new grammar compared and recorded in `validation.md`.
+- [X] T182 Mutation (the empty alternative removed: the `;` is required again): the 6 rows fail; restored byte for byte.
+- [X] T183 The guide's S7 row, the quickstart and `validation.md`; `Rsl2_DocPaths` green.
+- [X] T184 Gate on macOS and on the Linux validation host: `^rsl2$`, `^rslcompile$`, `^libshader$`, the byte tests, `-L architecture`, the DocPaths set.
+
 - [ ] T175 macOS, the tests of `tests/ci/nightly-only.txt` (derive the regex from the file: `grep -v '^#' tests/ci/nightly-only.txt | cut -d'|' -f1 | tr -d ' '`): `~/.claude/bin/cpujob 044-nightly ctest --test-dir build -R '^(<names>)$' -j2 --output-on-failure`, in the background. A failure is repeated alone and then on `build-base`, and reported with both results. Never widen a threshold.
 - [ ] T176 macOS, the determinism sweep: `~/.claude/bin/cpujob 044-sweep ctest --test-dir build -L '^determinism-sweep$' -j2 --output-on-failure` (about 13 minutes; split by `-R` slices if it nears 2700 s): the base count of T005 plus the 24 of this spec, zero failures or only the starting tree's (checked on `build-base`).
 - [ ] T177 [US3] macOS, the byte oracle against the Phase 1 base: `~/.claude/bin/cpujob 044-oracle-final python3 -I specs/044-rsl2-structs-arrays/tools/oracle.py --check final --jobs 2 --resume build/044-oracle-final.resume`: zero differing bytes over every existing scene; the 044 scenes are listed as new. Any difference is a defect and stops converge.

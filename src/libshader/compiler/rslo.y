@@ -152,6 +152,9 @@
 //////////////////////////////////////////////////////////////////////////
 // Tokens with precedence relation
 //////////////////////////////////////////////////////////////////////////
+// Spec 044: a struct definition's optional closing semicolon (rsloStructSemicolon): the empty alternative has the lower precedence, so a `;` is shifted
+%precedence SL_STRUCT_NO_SEMICOLON
+%precedence SL_SEMI_COLON
 %left<string> 	SL_TEXT_VALUE
 
 // Assignment (lowest)
@@ -458,6 +461,14 @@ rsloStructDefinition:
 		{
 			structDefinitionEnd();
 		}
+		rsloStructSemicolon
+		;
+
+// The semicolon after the closing brace is optional (FR-001, Pixar's "Structs in RSL"). Where the next token is a semicolon it belongs to the definition
+// (shift): in a body it could also be an empty statement, which is the same program, and the precedence below settles that without a new conflict.
+rsloStructSemicolon:
+		%prec SL_STRUCT_NO_SEMICOLON
+	|
 		SL_SEMI_COLON
 		;
 
