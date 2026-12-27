@@ -76,6 +76,7 @@ static void executeChunk(CShaderInstance &shader,
 
     state->numVertices = chunkLen;
     state->numActive = chunkLen;
+    state->numRealVertices = chunkLen; // the .slo entry points of occlusion(), photonmap() and gather() bound their loops by it
     state->numPassive = 0;
     state->lights = nullptr;
     state->alights = nullptr;
