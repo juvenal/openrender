@@ -1,0 +1,6 @@
+# Scenes the oracle never renders (oracle.py reads this file). One scene per line: `path [t1|t4|p2 ...] [macos|linux ...]  # reason`.
+# A line with a case name applies to those cases only, one with a platform name to that platform only; with neither, everywhere.
+# Copied from spec 063's file; the 063-only scene (its tsm-mixed.rib) is gone. T008 and T016 add the scenes
+# that are not stable or fail on the starting tree (each with its reason and, once looked up with `gh issue list --search`, its issue).
+tests/gi_determinism/scenes/miss-probe.rib t4  # exit 255 on the starting tree (macOS, T008): "Failed to open gidet-miss-fixed.icache", a fixture file the GI test generates and the oracle's scratch directory lacks; not a hider fault. No issue found by `gh issue list --search` ("miss-probe", "gidet-miss-fixed"). Still rendered in case t1, where its exit 255 is the recorded status.
+tests/gi_determinism/scenes/miss-probe-slo.rib t4  # same as miss-probe.rib (the .slo form)

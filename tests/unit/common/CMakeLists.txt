@@ -172,6 +172,14 @@ target_link_libraries(test_common_arena_refcount PRIVATE openrendercommon Thread
 add_test(NAME Common_ArenaRefcount COMMAND test_common_arena_refcount)
 set_tests_properties(Common_ArenaRefcount PROPERTIES TIMEOUT 120 LABELS "common;unit")
 
+# Spec 067 (T013, T020): the JSON writer of the machine interface, src/common/jsonWriter.h. Written red first (the header did not exist).
+add_executable(test_common_json test_common_json.cpp)
+target_compile_features(test_common_json PRIVATE cxx_std_20)
+target_include_directories(test_common_json PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_common_json PRIVATE openrendercommon openrender_common_flags)
+add_test(NAME Common_JsonWriter COMMAND test_common_json)
+set_tests_properties(Common_JsonWriter PROPERTIES TIMEOUT 120 LABELS "common;machine_interface;unit")
+
 # GitHub #427: the saved files of ropen() and the network handshake have versions of their own, read by the semver rule of
 # formatVersionVerdict() (a newer minor with one warning, another major refused); the header bytes at format 1.0.0 are unchanged.
 add_executable(test_saved_file_version test_saved_file_version.cpp)

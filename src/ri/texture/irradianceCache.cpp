@@ -33,6 +33,7 @@
 
 #include "common/portable_io.h"
 #include "common/diagnostics.h"
+#include "common/cancel.h"
 #include "irradianceCache.h"
 #include "common/containers.h"
 #include "common/memory.h"
@@ -184,8 +185,9 @@ CIrradianceCache::~CIrradianceCache() {
 
     osDeleteMutex(mutex);
 
-    // Are we writing the file out ?
-    if (flags & CACHE_WRITE) {
+    // Are we writing the file out ? Not for a cancelled frame (spec 067, M1): the file would hold part of the records, and the file that was
+    // there before stays as it was (it is opened only here)
+    if ((flags & CACHE_WRITE) && !discardFrameData()) {
         if (name[0] != 0) {
             FILE *out = ropen(name, "wb", fileIrradianceCache);
 

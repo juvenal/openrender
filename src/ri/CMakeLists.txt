@@ -154,6 +154,8 @@ set(ri_sources
 	render/rendererClipping.cpp
 	render/rendererContext.cpp
 	render/rendererDeclarations.cpp
+	render/capabilities.cpp
+	render/frameObserver.cpp
 	render/displayHost.cpp
 	render/displayV1Adapter.cpp
 	render/rendererDisplay.cpp
@@ -457,6 +459,8 @@ list(REMOVE_ITEM ribVector_sources
     hiders/stochastic.cpp
     hiders/trace.cpp
     hiders/zbuffer.cpp
+    render/capabilities.cpp
+    render/frameObserver.cpp
     render/imager.cpp
     geometry/implicitSurface.cpp
     render/remoteChannel.cpp

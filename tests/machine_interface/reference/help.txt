@@ -1,0 +1,37 @@
+--- stdout ---
+orender - A RenderMan CLI Renderer
+openRender - Open Rendering Tools <version> (Adheres to the RenderMan Standard)
+   (c) Copyright 2025-2026 by Juvenal A. Silva Jr.  All rights reserved.
+
+       The RenderMan (R) Interface Procedures and RIB Protocol are:
+            Copyright 1988, 1989, Pixar. All rights reserved.
+            RenderMan (R) is a registered trademark of Pixar
+
+Usage: orender [options] file.rib [file.rib ...]
+Listing several RIB files concatenates them before rendering.
+
+  Options:
+    -f <range>      Render only a subsequence of frames:
+                      -f 43     = Render only the 43rd frame
+                      -f 5:15   = Render frames 5 thru 15
+                      -f 5:2:15 = Render every second frame from 5 thru 15
+    -q              Quiet mode; errors and warnings are ignored
+    -d              Ignore the display drivers and use framebuffer
+    -t              Print renderer statistics after every frame
+    -p              Display rendering progress
+    -P:<n>          Render using <n> processes; default is using one process
+    -t:<n>          Render using <n> threads; default is one thread per CPU core
+    -r [port]       Start a network server. If given, use port <port>
+    -k <serverlist> Stop network servers in <serverlist>
+    -s <serverlist> Render on network servers in <serverlist>
+                    <serverlist> specified as <IP[:port],IP[:port],...>
+    -v              Display version information
+    -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)
+    -h              Display this help
+
+Environment variables:
+  ORENDERHOME      openRender installation root path
+  SHADERS          Shader search path
+--- stderr ---
+--- status ---
+0

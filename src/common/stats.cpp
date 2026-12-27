@@ -26,16 +26,94 @@
 ////////////////////////////////////////////////////////////////////////
 #include <stdio.h>
 
+#ifndef _WINDOWS
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
+#endif
+
 #include "os.h"
 #include "diagnostics.h"
 #include "stats.h"
 
 CStats stats;
 
-// Signal handler
+// The statistics signal (SIGHUP, SIGINFO). The handler only wakes a thread: formatting text inside a handler is not safe (a signal that lands in
+// the interrupted thread's own snprintf meets a lock the C library already holds, and macOS aborts the process on it), so the handler writes one
+// byte to a pipe, which is async-signal-safe, and a thread of its own reads the pipe and prints the report in an ordinary context. Requests
+// that pile up while a report is printing are answered by one report (it is current when it is printed).
+#ifndef _WINDOWS
+namespace {
+    int statsPipe[2] = {-1, -1};
+    pthread_t statsThread;
+    bool statsThreadRunning = false;
+    pid_t statsOwner = 0; // the process that started the thread: a forked child shares the pipe and has no thread
+
+    void *statsThreadMain(void *) {
+        for (;;) {
+            char bytes[256];
+            const ssize_t n = read(statsPipe[0], bytes, sizeof(bytes));
+            if (n > 0) {
+                // every request that arrived meanwhile is answered by one report
+                for (ssize_t i = 0; i < n; i++)
+                    if (bytes[i] == 'q')
+                        return nullptr;
+                stats.printStats(3);
+            }
+            else if (n == 0 || errno != EINTR) {
+                return nullptr;
+            }
+        }
+    }
+
+    // At exit: the thread is told to stop and joined, so it is never inside a report while the process tears down. A child made by fork()
+    // (the -P servers, before the exec) has the flag but not the thread: it must neither join nor write to the parent's pipe.
+    void stopStatsSignalThread() {
+        if (!statsThreadRunning || getpid() != statsOwner)
+            return;
+        statsThreadRunning = false;
+        const char byte = 'q';
+        (void)!write(statsPipe[1], &byte, 1);
+        pthread_join(statsThread, nullptr);
+    }
+} // namespace
+
+void startStatsSignalThread() {
+    if (statsThreadRunning || pipe(statsPipe) != 0)
+        return;
+    for (int i = 0; i < 2; i++)
+        fcntl(statsPipe[i], F_SETFD, fcntl(statsPipe[i], F_GETFD) | FD_CLOEXEC);
+    fcntl(statsPipe[1], F_SETFL, fcntl(statsPipe[1], F_GETFL) | O_NONBLOCK);
+    // The thread blocks every signal: SIGINT and SIGTERM stay with the thread that reads the scene (the cancel request interrupts that read),
+    // and the stats signals are taken by whichever thread the system picks, which only writes a byte
+    sigset_t all, previous;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &previous);
+    statsThreadRunning = pthread_create(&statsThread, nullptr, statsThreadMain, nullptr) == 0;
+    pthread_sigmask(SIG_SETMASK, &previous, nullptr);
+    if (statsThreadRunning) {
+        statsOwner = getpid();
+        atexit(stopStatsSignalThread);
+    }
+}
+#else
+void startStatsSignalThread() {}
+#endif
+
+// Signal handler: async-signal-safe (getpid, a write and the saved errno)
 extern "C" {
 void printStatsHandler(int) {
-    stats.printStats(3);
+#ifndef _WINDOWS
+    const int saved = errno;
+    if (statsPipe[1] >= 0 && getpid() == statsOwner) {
+        const char byte = 's';
+        (void)!write(statsPipe[1], &byte, 1);
+    }
+    errno = saved;
+#endif
 }
 }
 
@@ -262,6 +340,126 @@ void CStats::printStats(int level) {
         info(CODE_STATS, "        Cache hits: %d (times)\n", tesselationCacheHits.load());
         info(CODE_STATS, "      Cache misses: %d (times)\n", tesselationCacheMisses.load());
         info(CODE_STATS, "    Tess. Overhead: %d (bytes)\n", tesselationOverhead);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CStats
+// Method				:	forEachQuantity
+// Description			:	The quantities of the end-of-frame report as numbers (spec 067, contracts/events.md `stats`)
+// Return Value			:	-
+// Comments				:	The names and the order are the table of the contract; `frame` marks the quantities that start again with each frame. A
+//							ratio whose divisor is 0 is not given, so the event never carries inf or NaN. printStats() is not changed: its text rounds
+//							what is given here
+void CStats::forEachQuantity(void (*visit)(void *state, const SStatsQuantity &quantity), void *state) const {
+    auto whole = [&](const char *name, long long value, bool perFrame = false) {
+        const SStatsQuantity quantity = {name, true, value, (double)value, perFrame};
+        visit(state, quantity);
+    };
+    auto real = [&](const char *name, double value, bool perFrame = false) {
+        const SStatsQuantity quantity = {name, false, 0, value, perFrame};
+        visit(state, quantity);
+    };
+
+    real("frameCpuTime", frameTime, true);
+    real("elapsedTime", osTime() - rendererStartTime);
+
+    whole("zoneMemory", zoneMemory);
+    whole("peakZoneMemory", peakZoneMemory);
+    whole("netBytesReceived", totalNetRecv);
+    whole("netBytesSent", totalNetSend);
+
+    whole("numXforms", numXforms.load());
+    whole("numAttributes", numAttributes.load());
+    whole("numGprims", numGprims.load());
+    whole("numOptions", numOptions.load());
+    whole("textureMemory", textureMemory);
+    whole("numTextures", numTextures.load());
+
+    whole("numRasterGridsCreated", numRasterGridsCreated);
+    whole("numRasterGridsShaded", numRasterGridsShaded);
+    whole("numRasterVerticesCreated", numRasterVerticesCreated);
+    whole("numRasterGridsRendered", numRasterGridsRendered);
+    whole("numPeakSurfaces", numPeakSurfaces);
+    whole("numSplits", numSplits);
+    whole("numUsplits", numUsplits);
+    whole("numVsplits", numVsplits);
+    whole("numUVsplits", numUVsplits);
+
+    whole("numCellGridsShaded", numCellGridsShaded.load());
+    whole("numCellLayouts", numCellLayouts.load());
+    whole("numCellFallbackHits", numCellFallbackHits.load());
+    whole("numCellGridsReshaded", numCellGridsReshaded.load());
+
+    whole("numBlobbies", numBlobbies.load());
+    whole("numBlobbyLeaves", numBlobbyLeaves.load());
+    whole("numBlobbyFieldEvals", numBlobbyFieldEvals.load());
+    whole("numBlobbyWeightedEvals", numBlobbyWeightedEvals.load());
+    whole("numBlobbyCellsVisited", numBlobbyCellsVisited.load());
+    whole("numBlobbySurfaceCells", numBlobbySurfaceCells.load());
+    whole("numBlobbyTriangles", numBlobbyTriangles.load());
+    whole("numBlobbyLatticeCells", numBlobbyLatticeCells);
+
+    whole("numCsgClassifications", numCsgClassifications.load(), true);
+    whole("numCsgSeamSplits", numCsgSeamSplits.load(), true);
+    whole("numCsgInstancesResolved", numCsgInstancesResolved.load(), true);
+    whole("numCsgProceduralExpansions", numCsgProceduralExpansions.load(), true);
+
+    whole("numTracedRays", numTracedRays);
+    whole("numReflectionRays", numReflectionRays);
+    whole("numTransmissionRays", numTransmissionRays);
+    whole("numGatherRays", numGatherRays);
+    whole("numIndirectDiffuseRays", numIndirectDiffuseRays);
+    whole("numOcclusionRays", numOcclusionRays);
+    whole("numPhotonRays", numPhotonRays);
+
+    whole("numPeakTextures", numPeakTextures);
+    whole("numPeakEnvironments", numPeakEnvironments);
+    whole("peakTextureSize", peakTextureSize);
+    whole("numTextureMisses", numTextureMisses);
+    whole("transferredTextureData", transferredTextureData);
+
+    whole("numSampled", numSampled);
+    whole("numShaded", numShaded);
+    whole("numShade", numShade);
+
+    whole("numIndirectDiffuseSamples", numIndirectDiffuseSamples);
+    whole("numOcclusionSamples", numOcclusionSamples);
+    whole("numIndirectDiffusePhotonmapLookups", numIndirectDiffusePhotonmapLookups);
+
+    whole("brickmapPeakMem", brickmapPeakMem);
+    whole("numBrickmapLookups", numBrickmapLookups.load());
+    whole("numBrickmapCacheHits", numBrickmapCacheHits.load());
+    whole("numBrickmapCachePageins", numBrickmapCachePageins.load());
+    whole("numBrickmapCachePageouts", numBrickmapCachePageouts);
+
+    whole("tesselationPeakMemory", tesselationPeakMemory);
+    whole("tesselationMemory", tesselationMemory);
+    whole("tesselationCacheHits", tesselationCacheHits.load());
+    whole("tesselationCacheMisses", tesselationCacheMisses.load());
+    whole("tesselationOverhead", tesselationOverhead, true);
+
+    // The ratios, each from the quantities above and absent when its divisor is 0
+    if (numRasterGridsCreated > 0) {
+        const double grids = numRasterGridsCreated;
+        real("gridCullingPercent", 100.0 * (numRasterGridsCreated - numRasterGridsShaded) / grids);
+        real("verticesPerGrid", numRasterVerticesCreated / grids);
+        real("overdraw", numRasterGridsRendered / grids);
+    }
+    if (numSplits > 0) {
+        real("uSplitPercent", 100.0 * numUsplits / numSplits);
+        real("vSplitPercent", 100.0 * numVsplits / numSplits);
+        real("uvSplitPercent", 100.0 * numUVsplits / numSplits);
+    }
+    if (numBlobbyCellsVisited.load() > 0)
+        real("surfaceCellPercent", 100.0 * numBlobbySurfaceCells.load() / numBlobbyCellsVisited.load());
+    if (numBlobbyLatticeCells > 0)
+        real("visitedCellPercent", 100.0 * numBlobbyCellsVisited.load() / numBlobbyLatticeCells);
+    if (numTextureMisses > 0)
+        real("bytesPerTextureMiss", transferredTextureData / (double)numTextureMisses);
+    if (numShade > 0) {
+        real("averageSampling", numSampled / (double)numShade);
+        real("averageShading", numShaded / (double)numShade);
     }
 }
 
