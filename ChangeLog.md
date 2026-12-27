@@ -40,6 +40,8 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   variable used to read the inner one's value after the inner block (#461).
 - The statistics report that `SIGHUP` or `SIGINFO` asks for no longer crashes `orender` on macOS (spec 067).
 - A PNG image whose display is closed early is a valid file (spec 067).
+- An imager shader that calls `occlusion()`, `indirectdiffuse()`, `gather()`, `photonmap()` or `calculatenormal()` no
+  longer crashes `orender`. An imager has no surface, so these calls use the attribute defaults and see no lights (#146).
 
 ## [1.4.15] - 2026-12-25
 
