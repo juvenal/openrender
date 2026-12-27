@@ -1132,3 +1132,16 @@ if(TRUE)
     # the sweep entries, after tests/visual (tests/CMakeLists.txt adds this directory after it)
     include(${CMAKE_CURRENT_SOURCE_DIR}/determinism-scenes.cmake)
 endif()
+
+# ---- Phase 13 (tasks.md T164, FR-029): the guide of RSL 2.0 layer 1 against the code and the contract --------------------------------------
+# Rsl2_DocPaths reads DEVNOTES_DETAILS/RSL2_LAYER1.md, the two pages that point to it, the headers that define the limit and the versions, the
+# diagnostics contract and docs/constraints/044-rsl2-structs-arrays.txt. Rsl2_DocPaths_Mutation breaks one input at a time (a copy under the build
+# directory) and requires the failure each break is meant to cause, in place of a WILL_FAIL test per mutant (a deviation from T164, recorded in tasks.md).
+# No release file is read.
+add_test(NAME Rsl2_DocPaths
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake)
+set_tests_properties(Rsl2_DocPaths PROPERTIES TIMEOUT 120 LABELS "rsl2;docs")
+add_test(NAME Rsl2_DocPaths_Mutation
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DCHECK=${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths.cmake
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/Rsl2_DocPaths_Mutation -P ${CMAKE_CURRENT_SOURCE_DIR}/check_doc_paths_mutation.cmake)
+set_tests_properties(Rsl2_DocPaths_Mutation PROPERTIES TIMEOUT 600 LABELS "rsl2;docs")

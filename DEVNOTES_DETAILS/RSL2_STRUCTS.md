@@ -4,6 +4,9 @@ Reference for spec 044 (RSL 2.0 layer 1, structs and resizable arrays, GitHub #8
 documents define about RSL structs, which release brought each part, and what they leave undefined. Everything here is
 openRender's summary. Pixar's texts are not in this repository, apart from the documentation site's unpublished drafts.
 
+What spec 044 decided and built from it, the rules of the language as openRender compiles it, the limits and the formats are in
+`DEVNOTES_DETAILS/RSL2_LAYER1.md`; this page stays the record of Pixar's side.
+
 ## Sources
 
 Pixar's documents on RSL 2.0 were taken from the RenderMan 20 documentation set (PRMan 20.12), on the Bournemouth
@@ -76,7 +79,7 @@ Pixar gives the `.slo` format's lack of struct constants as the reason for the s
 
 ## What Pixar leaves undefined
 
-Spec 044 has to decide these itself:
+Spec 044 decided these itself (the answers are in `DEVNOTES_DETAILS/RSL2_LAYER1.md`, decisions S1 to S13):
 
 - **Grammar.** The syntax summary has no struct grammar, so the struct rules exist only in prose and examples.
 - **Recursion.** Whether a struct can contain itself, directly or through another struct.

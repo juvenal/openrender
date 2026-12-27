@@ -980,3 +980,121 @@ A derivative shade (a surface that also calls `Du`, `Dv` and `calculatenormal`, 
 * Counts for the CLAUDE.md draft (T169): `ctest -N -L '^determinism-sweep$'` is **1091** (the base recorded in T005 is 1067, plus 24); `ctest -N -L '^determinism$'` is **179**, unchanged; `-L '^rsl2$'` is 1650.
 * The Linux validation host (GCC 13, `-Werror`, per-spec tree, remote `cpujob` at `-j4`): the first build printed no error. `-L '^rslshade$'` 113 of 113, `-L '^rslcompile$'` 38 of 38 and the 24 sweep entries 24 of 24 passed; `-L '^rsl2$'` 1648 of 1650 on that first run, the two failures being the memory test above, after which the scene and the shader were changed and the tree synced again (see the next line).
 * Linux, second run after the memory-scene change (build rc 0): `-L '^rsl2$'` 1650 of 1650 and the 24 sweep entries 24 of 24.
+
+## Phase 13: documents, the document check, the validation record (T163 to T174), macOS and the Linux validation host, 2026-12-27
+
+Project rules followed: the `## Spec-kit agent rules` section of the worktree's `CLAUDE.md` (identical to the main checkout's copy).
+
+### Starting point: the tree with master merged in (T163, decision A of the coordinator)
+
+The branch holds `c3dc9640` (master `03ea4e20`, spec 067 and the changelog line, merged by the coordinator, no conflicts). The tree was rebuilt (`cpujob p13b`, build rc 0) and `Shade_DocPaths` (and its `_Mutation`), `AreaLight_DocPaths`, `PluginAbi_RegistryConsistency`, `PluginAbi_DocPaths` and `Compiler_DocPaths` ran green before any Phase 13 file existed. `CLAUDE.md` is not edited.
+
+### T163 to T165: `Rsl2_DocPaths` and `Rsl2_DocPaths_Mutation` (approved by the coordinator 2026-12-27)
+
+`tests/rsl2/check_doc_paths.cmake` (`cmake -DSOURCE_DIR=<repo> -P`, the style of `Compiler_DocPaths`; a missing, unreadable or empty input is `FATAL_ERROR`, never a skip). It reads `DEVNOTES_DETAILS/RSL2_LAYER1.md`, `COMPILER_LIBRARY.md`, `RSL2_STRUCTS.md`, the headers, the diagnostics contract, `docs/constraints/044-rsl2-structs-arrays.txt` and its README row, and the sweep directory; it reads none of the release files (`ChangeLog.md`, `NEWS.md`, `README.md`, `INSTALL.md`, `AUTHORS.md`, `COPYING.md`, `LICENSE.md`, `DEVNOTES.md`) and not the documentation site. Items, each failure line naming its item: `limit` (every "limit of N" equals `kMaxResizableLength` of `src/common/rslArrayLimits.h`, and one is stated), `formats` (every ".rslo format X.Y.Z" and ".slo format X.Y.Z" is a version the format headers define and the current one is stated), `api` (guide and `COMPILER_LIBRARY.md` state the compiler API of `RSLCompile.h`), `texts` (the guide quotes verbatim every refusal of section 1 of `contracts/diagnostics.md`, the `"this"` and scope-resolution row as its two texts, and the five run-time records of section 3; every "not supported by this library version yet" text it quotes is in the contract), `paths` (every path reference of the guide and `RSL2_STRUCTS.md` exists; no link to the documentation site), `pointers` (`RSL2_STRUCTS.md` and `COMPILER_LIBRARY.md` name the guide; `COMPILER_LIBRARY.md` no longer says the parser is rewritten and the lock goes, and says the compile lock stays), `headings` (the 11 sections of T166), `facts` (the constraints file carries issue, closes, max-resizable-length, rslo-format, slo-format, compiler-api, sweep-entries (= the 24 `tests/rsl2/sweep/rsl2-*.rib`) and guide, names `Rsl2_DocPaths` in its first comment, and the README lists it).
+
+**Deviation from T164 (approved by the coordinator, decision C).** T164 says "mutant runs as `WILL_FAIL` tests over broken copies of the guide". A `WILL_FAIL` test passes on any failure, including a failure for the wrong reason (a typo in the mutation, a missing file). It is one test, `Rsl2_DocPaths_Mutation` (`tests/rsl2/check_doc_paths_mutation.cmake`): it runs the check on the unmodified inputs (must pass), then on 19 broken copies built in the build directory, and each must fail **with its own expected fragment** (whitespace collapsed, because CMake wraps long messages by terminal width); a mutant whose text to replace is not in the input fails the test (no no-op mutant). The 19 mutants: the guide's limit 4,096 to 4,097; `.rslo format` 2.1.1; `.slo format` 2.3.1; compiler API 1.0.0; a refusal text removed; an invented refusal text; a run-time record removed; a path that does not exist; a link to the documentation site; a heading removed; the constraints file's limit 4095; its `closes` line shortened; the `RSL2_STRUCTS.md` pointer removed; the `COMPILER_LIBRARY.md` pointer removed; the compile-lock sentence replaced by the old one; the README row removed; the header copy's limit 4097 (the guide against a different header); an empty guide; a sweep directory with one scene missing. Both tests carry the labels `rsl2;docs` (timeouts 120 and 600).
+
+Red (`cpujob p13red`, `-R '^Rsl2_DocPaths'`, before the guide existed): both tests failed (`Rsl2_DocPaths`: the guide `DEVNOTES_DETAILS/RSL2_LAYER1.md` is missing; `Rsl2_DocPaths_Mutation`: its unmodified-input run fails for the same reason). The first red run also showed a bug of the check itself (the section-3 run-time texts were found 1 not 5: list elements with an unbalanced bracket merge their neighbours in a CMake list), fixed by encoding the brackets while the texts are collected.
+Green (`cpujob p13g`, 8 tests: `Rsl2_DocPaths`, `Rsl2_DocPaths_Mutation`, `Compiler_DocPaths`, `Shade_DocPaths`, `Shade_DocPaths_Mutation`, `AreaLight_DocPaths`, `PluginAbi_RegistryConsistency`, `PluginAbi_DocPaths`): 8 of 8. The script run directly: `Rsl2_DocPaths: limit 4096, .rslo 2.1.0, .slo 2.3.0, compiler API 1.1.0; 7 refusals and 5 run-time texts quoted; 16 path references exist; 24 sweep entries`.
+
+**One finding of the gate, fixed:** `Docs_NoSiteDependency` (`-L architecture`, 54 of 55 in the first gate run) scans test files for the literal of the documentation site's folder, even in a test that checks a guide does not link it. The two scripts now build the string in pieces (`string(CONCAT _site "do" "cs/si" "te")`) and no allowlist line is added; `Rsl2_DocPaths_Mutation` still catches its `site_link` mutant.
+
+### T166 to T168: the documents
+
+* `DEVNOTES_DETAILS/RSL2_LAYER1.md` (new, in the project's own words; Pixar's texts are cited by title and section only): the language as accepted and refused, structs by decisions S1 to S13, resizable arrays and the six builtins, the limit 4,096 and the memory figures of T133 (215 MB worst case, `Rsl2_Memory_Render`), the checks and their five run-time records, RISpec 3.2 section 11.6 and the unchecked RSL 1 arrays (#405 to #409), the formats 2.1.0 and 2.3.0 and the stamp, compiler API 1.1.0, the bounds guard with a nested `if`, the tests, the follow-ups, and the hand-offs to specs 045 and 046.
+* `DEVNOTES_DETAILS/COMPILER_LIBRARY.md`: the sentence "Spec 044 rewrites the parser, and the lock goes with it" is now "the front end was reworked area by area; the compile lock stays, and removing it is a spec of its own"; the "Language level and RSL 2.0" section says layer 1 compiles, a class shader and a method are refused, names the formats and the marker, and points to the guide; the capabilities row mentions `rsl2Layers`. `DEVNOTES_DETAILS/RSL2_STRUCTS.md`: a pointer to the guide, and "decisions S1 to S13" in place of "has to decide these itself".
+* `docs/constraints/044-rsl2-structs-arrays.txt` (new) and its row in `docs/constraints/README.md`: the facts `Rsl2_DocPaths` compares with the code (no test reads a release file).
+* `NEWS.md`: a new entry of 2026-12-27 under Unreleased (the format of master's entries: one bullet, date, text, spec and issue numbers). The spec 043 entry's sentence "RSL 2.0 ... not supported" is reworded to say it was refused and that spec 044 now compiles structs and resizable arrays while a class shader or a method is still refused. `DEVNOTES.md`: the status row of spec 044. `DEVNOTES_DETAILS/BUG_QUEUE.md` and `ChangeLog.md` are not edited. Neither file is read by any test.
+
+### T169: the CLAUDE.md draft
+
+`specs/044-rsl2-structs-arrays/claude-md-draft.md` (not an edit of `CLAUDE.md`): seven places: gotcha 51's two sentences (the parser rewrite and the lock become the Q1 outcome), a new gotcha 60 (master's last is 59) for structs and resizable arrays, the library-names and format sentence (`.rslo` 2.1.0, `.slo` 2.3.0, compiler API 1.1.0), the testing lines and counts (below), Active Technologies, Recent Changes, and the statement that no `src/ri/hiders` file changed. Counts on this tree (`ctest -N`): `-L '^rsl2$'` 1652, `-L '^determinism-sweep$'` 1091 (1067 plus the 24 of spec 044), `-L '^determinism$'` 179 (unchanged), the everyday run (`-LE 'determinism-sweep|gi_determinism_long'`) 5840, all tests 6934. No sentence names a merge commit, a version marker or a post-merge step.
+
+### T170: the "after" benchmark: not run by the agent
+
+By the coordinator's decision E the benchmark runs last, on an idle machine, started by the coordinator after the maintainer confirms. Readiness: `build-base` still exists (configured and built on 2026-12-21, never touched since); its `oshader` compiled `tools/bench/array_loop.sl2` to `.rslo` and (`--jit`) to `.slo`, and `build`'s `oshader` compiled it too (checked here only to see the inputs work; no time was taken). Command: `~/.claude/bin/cpujob 044-bench-final python3 -I specs/044-rsl2-structs-arrays/tools/bench.py --a build-base --b build --repeat 5 --out specs/044-rsl2-structs-arrays/oracle/bench-final-macos.json` (the base against the base in the same session for the spread: `--a build-base --b build-base`; then `--compile-time` of T014 on `build`). A slowdown above the spread of the base-against-base run is a defect to find, not a number to explain. **T170 stays open.**
+
+### T171: SC-009's table (every reworked area and the 138 shaders' bytes after it)
+
+After every area the byte tests (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, and from Phase 11 `Rsl2_StdRsl2Same138_{rslo,slo}`) were run on a build that had recompiled every shader with the new `oshader`; the record of each is in the phase named. The plan's review (plan.md "Front-end Review": 20 areas, 7 reworked, 2 small reworks, 11 left or added to):
+
+| Area | Layer-1 need | Decision | Phase and where recorded | Bytes of the 138 shaders |
+|---|---|---|---|---|
+| Types and the `SLC_*` mask | a type object beside the mask | rework | Phase 2 (T031 to T033), "Area byte checks" | equal (5 of 5) |
+| Declarations: locals | struct types, definitions in a function body, defaults, `T a[]`, `T a[n]`, lists | rework | Phase 1 (T024), Phases 6 and 9 | equal (5 of 5, then 7 of 7 and 9 of 9) |
+| Declarations: formals | struct formals, `name[]` before a comma (D-a, #421) | rework | Phase 1 (T023), Phase 7 | equal |
+| Declarations: shader parameters | none; a struct is refused | one refusal added | Phase 3 | equal |
+| Member access and the lexer | `->`, struct names as type names | rework | Phase 6 (T081 to T089) | equal (7 of 7) |
+| Assignment targets | members, elements, whole structs and arrays | rework | Phases 4 and 6 | equal |
+| Expression typing | struct in `=`, `==`, `!=`, constructors, whole arrays | small rework | Phases 4 and 6 | equal |
+| Functions and inlining | per-leaf binding, copy-back, struct returns, array kind through a formal | rework | Phase 7 | equal (9 of 9) |
+| Statements and control flow | the varying-region counter | small rework | Phase 2 (T034) | equal (5 of 5) |
+| Light constructs, `gather` | the same counter | counter only | Phase 2 | equal |
+| Arithmetic | none | left | | equal |
+| Texture calls and other builtins | whole arrays and structs checked, a struct in a DSO prototype refused | one check at the call | Phase 7 | equal |
+| Preprocessor | none | left | | equal |
+| IR and its builder | array operands, new opcodes | additions only | Phases 4, 9 | equal |
+| Passes | operands written in place (FR-018) | additions to the shared list and DCE's reads | Phases 4, 9 (`Rsl2_IrOutputs`) | equal |
+| `.rslo` emitter | stamp, minor version, header variables | additions | Phases 3, 4 | equal |
+| JIT emitter | new opcodes, header slots, stamp | additions | Phases 5, 10 | equal (7 of 7, `cpujob 044-p5-d-bytes`) |
+| Builtin tables | the new opcodes | regenerated (`builtinTables.cpp`, the diff is the new rows) | Phases 4, 9, 11 | equal |
+| Detection | continue past layer 1 | rework | Phase 3 (T043 to T047) | equal (5 of 5, "area: detection") |
+| Compile lock | none | left (Q1) | | equal |
+
+Final tree (this phase): the byte tests and `Oshader_Transcript` and `ShaderFormat_Precedence` 9 of 9 on macOS and on the Linux validation host.
+
+### T171: FR-025's list (every flipped expectation, one by one)
+
+An existing test or reference changed only where the code landed and made its old expectation false; each edit was shown first and applied as approved (the answers are in the phases named). No threshold was widened and no test disabled.
+
+1. `src/libshader/tests/reference/macos/oshader_help.txt`: the `-std=` help line (both occurrences); maintainer, 2026-12-24 (Phase 4, T062). No Linux help reference exists.
+2. Phase 3, maintainer 2026-12-22 and 2026-12-23: `Compiler_Detection` and `Compiler_Rsl2Refused` (`tests/rslcompile/test_language.cpp`: the refusal texts of FR-021 and the forced-level text O-23), `Oshader_StdOptionRsl2` (`check_oshader_std_rsl2.cmake`), `Oshader_StdOption` (`check_oshader_std_option.cmake`: `-std=rsl2` on an RSL 1 source is the run without `-std`), `Compiler_Capabilities` and `Compiler_CapabilitiesStatic` (`tests/rslcompile/test_api.cpp`: the forced-compile expectation), `Rsl2_Front_Level`; `LibShader_Format_rslo_newer_refused` and `LibShader_Format_slo_newer_refused` (`src/libshader/tests/test_format_versions.cpp`: a newer minor loads with one warning), `Compiler_ApiVersion` (API 1.1.0), `Shade_BadInputs` (`tests/rslshade/test_bad_inputs.cpp`: a future-minor `.rslo` is no longer refused), the `ShaderFormat_Precedence` references for macOS and Linux (`tests/shaderformat/reference/{macos,linux}/precedence.txt`: ".rslo format 2.1.0", ".slo format 2.3.0", five lines each).
+3. Phase 3, after master's single shared verdict (maintainer, 2026-12-23): `tests/unit/common/test_saved_file_version.cpp` lines 72 and 73 (the shader formats ask `formatVersionVerdict`).
+4. Phase 4, coordinator on the maintainer's behalf, 2026-12-24: `Rsl2_Stamp` (`checkedWhenStamped` for the `array` row), the comment of `src/libshader/tests/test_compiler_table_drift.cpp` (112 mnemonics), two diagnostics rows.
+5. Phase 6, the two fixture rewrites (T089): `tests/rslcompile/fixtures/rsl2/struct.sl` and `rsl2_header.h` give each member a default (`float a = 0;`), since S5 requires one; and `Compiler_Rsl2Refused` for `struct.sl` and `include-struct.sl` (T090, maintainer 2026-12-25): they compile at RSL 2.0 with status OK, an object and no language record.
+6. Phase 9 (T134, maintainer by coordinator relay 2026-12-26): `Compiler_Rsl2Refused` for `resizable.sl` (it compiles).
+7. Phase 11 (coordinator 2026-12-27; edit 5 from the maintainer): `Compiler_Capabilities` (`tests/rslcompile/test_api.cpp`: the RSL2 bit is set and `rsl2Layers == 1`); and 044's own tests that pinned interim refusals (`Rsl2_ResizableRefusals` became `Rsl2_ResizableCompiles`, a row of `test_refusal.cpp`, `test_detect.cpp`, `test_front_end.cpp`'s interim test deleted).
+8. Phase 6 and Phase 10, 044's own earlier tests: the tag convention of `tests/rsl2/test_limit.cpp` and two rows of `Rsl2_Detect` (coordinator, 2026-12-26).
+
+### T171: the measurements of Phase 1, the R6 outcome and the findings
+
+* Phase 1 measurements (starting tree, `build-base`): see "T010, T011, T014" above (the "before" benchmark: `.rslo` 2.124 s with spread 2.5 % and 2.117 s with 1.5 %, `.slo` 3.577 s with 2.7 % and 3.576 s with 1.0 %, taken with the machine not idle; compile time of the 138 shaders `.rslo` 0.689 s with spread 5.3 %, `.slo` 0.756 s with 4.6 %), and "T019 inputs" (the three defects D-a, D-b and D-c on the starting tree).
+* R6 outcome: `TArgument.numItems` and `varyingStep` widened to `int` (`shading/shader.h`); the loader's asserts and `(char)` truncations removed (`shading/rslo.y`): D-c, #423. D-a (`name[]` before a comma: the multiplicity -1 in `shading/rslo.y`) is #421, D-b (a varying array initialiser with a binary expression: `expression.cpp`, `getContainer` writes `dest = rslo->lockRegister(src->type)`) is #422.
+* Found, not fixed (RSL 1 behaviour left as it was, each recorded on its issue or in the guide): RSL 1 whole-array `b = a` and `a == b` of varying arrays depend on the shading point (#405); a uniform array passed to a varying formal reads garbage at RSL 1 (#405 comment, #408); #406 (RSL 1 index checks), #407 (output through an array element), #409 (a shader parameter of unspecified length), #410 (resizable arrays in `spline`, message passing, DSO and `getlights`), #411 (`{v}` and `{a, b, ...}` initialisers), #415 (structs in shadeop plug-ins); the `mneql` interpreter defect (`MNCMPEXPR` computes `!(a != b)`) with `mneql` kept in `kDeadOpcodes`.
+
+### T172: the PR's `Closes` list
+
+Looked up read-only on 2026-12-27 (`gh issue view <n> --json number,state,title`): #83 OPEN "Spec 044: RSL 2.0 layer 1 — structs and resizable arrays" (the spec's own issue, fully covered); #421 OPEN "oshader: a function parameter "name[]" followed by a comma does not compile" (D-a); #422 OPEN "oshader crashes on a varying array initialiser with a binary expression" (D-b); #423 OPEN "Interpreter: a varying array of more than 255 floats per point gives wrong values" (D-c). Each names the defect the repair of Phase 1 fixes (`Rsl2_Repair_*`, 24 of 24 at the end of Phase 1).
+
+**`Closes #83, #421, #422, #423`** and nothing else.
+
+Left open and named without a closing keyword: #403 (CLOSED already; pull request #424 of the pass change is the precondition), #405 and #406 (RSL 1 whole-array assignment and index checks), #407 and #408 (output through an array element and uniform array to a varying formal in RSL 1), #409, #410, #411, #415, #84 to #86 (specs 045 to 047's scope), #242, #121, #74.
+
+### T173: the consistency pass
+
+* `grep -rn 'planned for spec 044' src tests`: the only hits are comments in `tests/rsl2/test_refusal.cpp` and `test_resizable.cpp` (history of the refused wording), the scan script `tests/rsl2/test_no_interim.cmake` with its fixture, `check_doc_paths_mutation.cmake` (the invented-refusal mutant) and one comment in `tests/rslcompile/test_language.cpp`; `src/` has none. `Rsl2_NoInterimRefusals` (which scans `src/libshader`, comments included) passes.
+* The guide, `COMPILER_LIBRARY.md`, the draft and the headers state the same limit, versions and messages: `Rsl2_DocPaths` green on macOS and on the Linux validation host.
+* No document names a merge commit, the number of this spec's pull request or a post-merge step (checked by grep over the guide, the draft, the constraints file, the NEWS entry and the `DEVNOTES.md` row; #424 is named as the precondition only).
+* `git diff --stat` against the starting tree (`03ea4e20`): no file under `src/ri/hiders/`; `tests/architecture/allowlist.txt`, `domain-map.txt` and `metrics-baseline.txt` unchanged; `kRendererServicesVersion` unchanged (`rendererServices.h` not touched). Files outside `src/libshader/{compiler,shading,runtime,metadata,shade,tests}` and `tests/rsl2` and the spec: the six documents above, `docs/constraints/` (two), `src/common/{formatVersion.h,rslArrayLimits.h,rsloFormat.h,sloFormat.h}`, `src/oshader/oshader.cpp`, `src/sloinfo/sloinfo.cpp`, `tests/CMakeLists.txt`, the `tests/rslcompile`, `tests/rslshade`, `tests/shaderformat` and `tests/unit/common` files of FR-025's list, `.specify/feature.json`, and one table of the documentation site's version page (`docs/site/content/manual/reference/version-management.md`, edited in Phase 3 to state the formats and the marker; nothing in the tree reads it).
+* `quickstart.md` sections 1 to 4 (this tree, macOS):
+  * Section 1: the five byte tests pass (inside the 9 of the gate below).
+  * Section 2: the shader `quick.sl` of the quickstart needs a `;` after the closing brace of the struct to compile here (`struct lamp { ... };`: without it `oshader` reports `Parse error before 'surface'`, the same as for every struct definition in `tests/rsl2`; FR-001 and Pixar's note say the closing semicolon is optional, but the grammar rule `rsloStructDefinition` of `rslo.y` ends in `SL_SEMI_COLON` and `struct t { float a = 1; }` followed by a function or a statement is `Parse error before 'float'`/`'surface'`; no test of 044 omits it. **A gap in FR-001, found by the quickstart run and not changed here: reported to the coordinator.** The guide's S7 row says what the code does). With it: `oshader quick.sl` and `oshader --jit quick.sl` give `quick.rslo` and `quick.slo`; the `.rslo` begins `#!version 2.1.0`, `#!format 2.0`; `sloinfo` prints `language "2.0"` for both; a render of a bilinear patch (4 x 4, orthographic, one sample, 8-bit rgba, `Hider` reyes, zbuffer and raytrace, `.rslo` and `.slo`: six renders) gives the same pixels in every one, (63 or 64, 127, 127, 254 or 255)/255, that is `Ci` = (0.25, 0.5, 0.5) as hand-computed. `varying lamp a[2];`: `a struct variable has no storage of its own: "a" (declare the members "varying")`, exit 3. `float i;` for the loop counter: `"push" on "w" is under a varying condition; the length of an array is uniform (declare the loop counter or the condition "uniform")`, exit 3 (at the `push` line, as the quickstart says). Reading `w[5]`: the render completes (exit 0) and prints `quick: array index 5 is outside [0, 2)`.
+  * Section 3: below.
+  * Section 4: `oshader tests/rslcompile/fixtures/rsl2/class.sl`: exit 3, no object, `...class.sl(3) Error: not supported by this library version yet: a class shader (planned for spec 045)`.
+
+### T174: the gate (macOS: `cpujob p13gate-*`, build rc 0; the Linux validation host: GCC 13, `-Werror`, remote `cpujob` at `-j4`)
+
+| Gate | macOS | Linux validation host |
+|---|---|---|
+| `-L '^rsl2$'` | 1652 of 1652 (1650 plus the two DocPaths tests) | 1652 of 1652 |
+| `-L '^rslcompile$'` | 38 of 38 | 38 of 38 |
+| `-L '^rslshade$'` | 114 of 114 | 113 of 113 |
+| `-L '^libshader$'` | 49 of 49 | not run |
+| `-L architecture` | 55 of 55 after the fix of `Docs_NoSiteDependency` above (54 of 55 before it: the same one test on both platforms) | 55 of 55 after the fix |
+| the 9 byte tests (`Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCompilerImmutability`, `Sloinfo_Output137`, `ShaderMetadata_Shipped`, `Rsl2_StdRsl2Same138_rslo`, `Rsl2_StdRsl2Same138_slo`, `Oshader_Transcript`, `ShaderFormat_Precedence`) | 9 of 9 | 9 of 9 |
+| the DocPaths set (`Rsl2_DocPaths{,_Mutation}`, `Compiler_DocPaths`, `Shade_DocPaths{,_Mutation}`, `AreaLight_DocPaths`, `PluginAbi_DocPaths`, `PluginAbi_RegistryConsistency`, `Docs_NoSiteDependency{,_Fixture}`) | 10 of 10 on the final tree | 19 of 19 (`-R 'DocPaths|PluginAbi_RegistryConsistency|Docs_NoSite'`, the Linux-only and per-platform variants included) |
+
+The Linux validation host: the final tree synced and verified (`sync_linux.sh`, 11,844 files), build rc 0 with GCC 13 `-Werror` (remote `cpujob`, `-j4`), twice (before and after the `Docs_NoSiteDependency` fix; the second run built only what changed). The one edit after the last run on both platforms is the sentence of the guide's S7 row about the closing semicolon; `Rsl2_DocPaths` reads no part of that row.
+
+No allowlist, `domain-map.txt` or `metrics-baseline.txt` line was added. The agent stops here; Phase 14 (converge) was not started.

@@ -25,7 +25,7 @@ is not one): nothing loads a module through it.
 
 | Call | What it does |
 |---|---|
-| `orRslcApiVersion`, `orRslcCapabilities` | The library's API version and what it can do: the object formats (`rslo` always, `slo` only with LLVM), the languages it compiles (RSL 1) and detects (RSL 1 and RSL 2.0). A caller asks this instead of guessing. |
+| `orRslcApiVersion`, `orRslcCapabilities` | The library's API version and what it can do: the object formats (`rslo` always, `slo` only with LLVM), the languages it compiles (RSL 1, and RSL 2.0 layer 1: `rsl2Layers`) and detects (RSL 1 and RSL 2.0). A caller asks this instead of guessing. |
 | `orRslcSessionCreate`, `orRslcSessionDestroy` | A session holds the default options and an optional diagnostic callback. It is reusable for many compiles. A MAJOR version the library does not support is `OR_STATUS_VERSION`; a newer MINOR is accepted with one warning record. |
 | `orRslcCompile` | One compile: input a path or a memory buffer (with a logical name for diagnostics and `#line`), output a path or memory. `OR_STATUS_OK` means an object exists. |
 | `orRslcDetectLanguage` | Preprocesses and classifies the source (RSL 1 or RSL 2.0) without compiling it. |
@@ -87,19 +87,22 @@ Bison and Flex parser is not pure and not re-entrant (its state, and the preproc
 current-context pointer is thread-local). A session is not shared between threads without the caller's own lock;
 independent sessions may be used from different threads at once and give the results a serial run would give
 (`Compiler_Concurrency`). The n-th compile in a process equals the first of a fresh process (`Compiler_OrderIndependence`,
-`Compiler_RepeatMemory`). Spec 044 rewrites the parser; the lock goes with it.
+`Compiler_RepeatMemory`). Spec 044 reworked the front end area by area for RSL 2.0 layer 1 and did not make the parser or the preprocessor re-entrant:
+the compile lock stays, and removing it is a spec of its own.
 
 ## Language level and RSL 2.0
 
 Detection runs on the preprocessed token stream (comments, string literals and preprocessor lines are skipped, and a
-`#line` marker maps the line and file, so a construct in an included header is reported where it is). Four constructs
-are RSL 2.0 and nothing else is: a `struct` definition, a `class` shader, a `public` or `private` shader method and a
-resizable array local (`float v[];` in a function body; `name[]` in a parameter list is RSL 1). A compile of source
-detected as RSL 2.0 is refused: `OR_STATUS_UNSUPPORTED`, no object, one record of category `language`,
-`<file>(<line>) Error: RSL 2.0 not supported by this library version: <construct>`. Forcing `-std=rsl2` on an RSL 1
-source gives the same status and, as the construct, "the language level was forced to RSL 2.0"; forcing `rsl1` runs
-the RSL 1 front end whatever the source says. No language stamp is written into an RSL 1 object, so the shipped
-objects keep their bytes.
+`#line` marker maps the line and file, so a construct in an included header is reported where it is). Constructs of RSL 2.0 are
+a `struct` definition, a `class` shader, a `public` or `private` shader method, a resizable array local (`float v[];` in a function
+body; `name[]` in a parameter list is RSL 1), and the struct constructs of spec 045 (a member function, inheritance, `this`,
+`::`, a `private` member). Since spec 044 **RSL 2.0 layer 1, structs and resizable arrays, compiles** (`OrRslcCapabilities::rsl2Layers` bit 0, and the RSL2 bit of `compilableLanguages`); a class shader, a method and the
+spec 045 struct constructs are refused: `OR_STATUS_UNSUPPORTED`, no object, one record of category `language`,
+`<file>(<line>) Error: not supported by this library version yet: <construct> (planned for spec 045)`. Forcing `-std=rsl2` on an RSL 1
+source compiles it at the RSL 2.0 level; forcing `rsl1` runs the RSL 1 front end whatever the source says. An object that uses
+a layer-1 construct records `.rslo` format 2.1.0 or `.slo` format 2.3.0 and the language marker `2.0`; every other object is
+what it always was, so the shipped objects keep their bytes. The language itself, its limits and its formats are
+`DEVNOTES_DETAILS/RSL2_LAYER1.md`.
 
 ## Compile-time metadata
 
