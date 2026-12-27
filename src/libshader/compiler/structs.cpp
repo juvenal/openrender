@@ -1397,13 +1397,13 @@ namespace {
             }
 
             void getCode(FILE *out, CVariable * /*dest*/) override {
-                const CStructType &type = *agg->structType;
+                const CStructType &aggType = *agg->structType;
                 if (kind == EKind::Declare) {
                     for (CVariable *leaf : agg->leafVariables)
                         leaf->declDepth = rslo->varyingDepth;
                     refuseLayer1InDefault(reportedDefault, where, "a resizable array");
-                    for (size_t k = 0; k < agg->leafVariables.size() && k < type.leaves.size(); ++k)
-                        emitText(out, "%s\t%s %d\n", opcodeRAReset, agg->leafVariables[k]->codeName(), std::max(1, type.leaves[k].count));
+                    for (size_t k = 0; k < agg->leafVariables.size() && k < aggType.leaves.size(); ++k)
+                        emitText(out, "%s\t%s %d\n", opcodeRAReset, agg->leafVariables[k]->codeName(), std::max(1, aggType.leaves[k].count));
                 }
                 else {
                     refuseLayer1InDefault(reportedDefault, where, kind == EKind::Resize ? "\"resize\"" : "\"reserve\"");
