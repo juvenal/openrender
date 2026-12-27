@@ -102,7 +102,9 @@ tests the tip of the branch a run is started on, so the commit to release is the
 packaging and the test lists all come from the line itself.
 
 Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
-documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you.
+documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
+nightly patch job (`vX.Y.N`, from `release/1.5` on) publishes without a dry run, so its changelog line may follow the
+release: the documentation session adds it once told of the port.
 
 1. **Dry run.** Test and build; publish nothing.
 
