@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "orender --capabilities --json 1.0.0",
+  "type": "object",
+  "required": [
+    "type",
+    "schema",
+    "version",
+    "build",
+    "shaderFormats",
+    "hiders",
+    "integrators",
+    "bxdfs",
+    "displays",
+    "searchPaths",
+    "interfaces"
+  ],
+  "properties": {
+    "type": {"const": "capabilities"},
+    "schema": {"type": "string"},
+    "version": {"type": "string"},
+    "build": {
+      "type": "object",
+      "required": ["jit", "llvm", "oiio", "openexr"],
+      "properties": {
+        "jit": {"type": "boolean"},
+        "llvm": {"type": ["string", "null"]},
+        "oiio": {"type": ["string", "null"]},
+        "openexr": {"type": ["string", "null"]}
+      }
+    },
+    "shaderFormats": {"type": "array", "items": {"type": "string"}},
+    "hiders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "aliases", "provides"],
+        "properties": {
+          "name": {"type": "string"},
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "deprecated"],
+              "properties": {"name": {"type": "string"}, "deprecated": {"type": "boolean"}}
+            }
+          },
+          "provides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "version"],
+              "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "integrators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "aliases", "requires", "optional"],
+        "properties": {
+          "name": {"type": "string"},
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "deprecated"],
+              "properties": {"name": {"type": "string"}, "deprecated": {"type": "boolean"}}
+            }
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "version"],
+              "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+            }
+          },
+          "optional": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "version"],
+              "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "bxdfs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "parameters"],
+        "properties": {
+          "name": {"type": "string"},
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "type", "default", "connectable"],
+              "properties": {
+                "name": {"type": "string"},
+                "type": {"enum": ["float", "int", "color", "string"]},
+                "default": {"type": ["number", "string", "array"]},
+                "connectable": {"type": "boolean"},
+                "min": {"type": "number"},
+                "max": {"type": "number"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "displays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "path", "versioned", "status"],
+        "properties": {
+          "name": {"type": "string"},
+          "path": {"type": "string"},
+          "version": {"type": "string"},
+          "versioned": {"type": "boolean"},
+          "status": {"enum": ["ok", "unversioned", "unsupported", "load-failed"]}
+        }
+      }
+    },
+    "searchPaths": {
+      "type": "object",
+      "required": ["shader", "texture", "display", "procedural"],
+      "properties": {
+        "shader": {"type": "array", "items": {"type": "string"}},
+        "texture": {"type": "array", "items": {"type": "string"}},
+        "display": {"type": "array", "items": {"type": "string"}},
+        "procedural": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "rcFile": {"type": "string"},
+    "interfaces": {
+      "type": "object",
+      "required": ["display", "shadeop", "dlo", "implicit", "rendererServices", "closure", "bxdf", "hider", "integrator", "light"],
+      "properties": {
+        "display": {"type": "string"},
+        "shadeop": {"type": "string"},
+        "dlo": {"type": "string"},
+        "implicit": {"type": "string"},
+        "rendererServices": {"type": "string"},
+        "closure": {"type": "string"},
+        "bxdf": {"type": "string"},
+        "hider": {"type": "string"},
+        "integrator": {"type": "string"},
+        "light": {"type": "string"}
+      }
+    }
+  }
+}

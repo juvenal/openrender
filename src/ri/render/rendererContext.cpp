@@ -48,6 +48,7 @@
 #include "displayChannel.h"
 #include "dlobject.h"
 #include "common/diagnostics.h"
+#include "diagnosticObserver.h"
 #include "implicitSurface.h"
 #include "irradianceCache.h"
 #include "common/memory.h"
@@ -7346,6 +7347,11 @@ void CRendererContext::RiError(int code, int severity, const char *mes) {
         }
     }
     else {
+        // The observer (spec 067) is given what the handler is about to get, with the file and line the prefix is made of
+        if (IDiagnosticObserver *observer = diagnosticObserver()) {
+            const SDiagnosticReport report = {code, severity, tmp, ribFile, ribFile ? ribCommandLineno : 0};
+            observer->report(report);
+        }
         if (errorHandler != NULL) {
             errorHandler(code, severity, tmp);
         }

@@ -24,21 +24,38 @@
 //  Description			:	rib parser
 //
 ////////////////////////////////////////////////////////////////////////
+#include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string>
 
+#include "cancelSignals.h"
+#include "capabilities.h"
+#include "capabilityReport.h"
+#include "common/cancel.h"
 #include "common/containers.h"
+#include "common/diagnostics.h"
 #include "common/global.h"
 #include "common/os.h"
+#include "common/stats.h"
+#include "eventStream.h"
+#include "exitStatus.h"
 #include "logging.hpp"
+#include "ri/core/ri_config.h"
+#include "ri/parse/diagnosticObserver.h"
 #include "ri/parse/ri.h"
+#include "ri/parse/rib.h"
 
 #ifdef _WINDOWS
+#include <io.h>
 #include <process.h>
 #else
 #include <netinet/tcp.h>
 #include <signal.h>
 #include <sys/select.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 #define BUFFERSIZE 1024
@@ -60,10 +77,33 @@ static int noRestart;
 static SOCKET listenSock;
 static int numLocalServers;
 static SOCKET localServerSockets[MAX_LOCALSERVERS];
+#ifndef _WINDOWS
+static pid_t localServerPids[MAX_LOCALSERVERS]; // the -P:N children, kept to end them after a cancelled render (spec 067, R18)
+static int numLocalPids;
+#endif
+
+// The end of the process, for the event stream (spec 067, R4): every exit of orender goes through orenderExit, which records its status; the
+// two exits that are not orender's own (a severe error and ErrorHandler "abort" call exit(-1)) leave the recorded 255. A normal end of main
+// records its status too.
+static int recordedStatus = kExit_error;
+static bool statusRecorded = false;
+static bool signalAtEndRead = false; // the number below is the one the status of the run uses (D2, O2)
+static int signalAtEndNumber = 0;
 
 // Stats signal handling
 extern "C" {
 void printStatsHandler(int);
+}
+
+// SIGHUP and SIGINFO print the statistics: the handler only wakes the thread that prints them (stats.cpp)
+static void installStatsSignals() {
+#ifndef _WINDOWS
+    startStatsSignalThread();
+    signal(SIGHUP, printStatsHandler);
+#ifdef SIGINFO
+    signal(SIGINFO, printStatsHandler);
+#endif
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -121,6 +161,100 @@ void printVersion() {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	orenderExit
+// Description			:	End the process with a status of exitStatus.h; the one place orender leaves through exit() (spec 067)
+// Return Value			:	-
+// Comments				:
+static void orenderExit(int status) {
+    recordedStatus = status;
+    statusRecorded = true;
+    exit(status);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	argDiagnostic
+// Description			:	A diagnostic of the command line (spec 067, D7): its text on stderr when printText, and the event, which carries the same text
+// Return Value			:	-
+// Comments				:	No error handler sees these. Held while the options are read, written when the session starts.
+static void argDiagnostic(int code, int severity, bool printText, const char *format, ...) {
+    char message[OS_MAX_PATH_LENGTH];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(message, sizeof(message), format, arguments);
+    va_end(arguments);
+    if (printText) {
+        fputs(message, stderr);
+        fflush(stderr);
+    }
+    const SDiagnosticReport report = {code, severity, message, nullptr, 0};
+    CEventStream::instance().report(report);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CStartupSink
+// Description			:	The process's diagnostic sink while no renderer context exists (spec 067): reports reach the event stream, then the default rules
+//							print them as they always did. Installed only with --events; the renderer context's own sink replaces it for the session.
+class CStartupSink final : public CDiagnosticSink {
+    public:
+        void report(EErrorCode code, EDiagnosticSeverity severity, const char *message) override {
+            const int rieCode = rieCodeFor(code);
+            if (rieCode != RIE_LOG) {
+                const SDiagnosticReport report = {rieCode, rieSeverityFor(severity), message, nullptr, 0};
+                CEventStream::instance().report(report);
+            }
+            diagnosticsPrintDefault(severity, message);
+        }
+};
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	eventsAtExit
+// Description			:	Writes what the stream still owes when the process ends: `session` and the held diagnostics for a process that ended while the
+//							options were read, and `session_end` (spec 067, R4)
+// Return Value			:	-
+// Comments				:	Registered after exitFunction, so it runs before it. A first signal and then a severe error: exit(-1) has chosen 255, the status of a
+//							run that a signal stopped is 128 + the signal (Q15), so the stream says so, the output is flushed and the process ends here.
+static void eventsAtExit() {
+    CEventStream &stream = CEventStream::instance();
+    if (!stream.active())
+        return;
+    const int signalNumber = signalAtEndRead ? signalAtEndNumber : cancelSignal();
+    if (!statusRecorded && signalNumber != 0) {
+        const int status = 128 + signalNumber;
+        stream.end(status);
+        fflush(stdout);
+        fflush(stderr);
+        _exit(status);
+    }
+    stream.end(recordedStatus);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	openEventStream
+// Description			:	--events <destination>: opens the stream and routes the diagnostics and the renderer's frame events to it
+// Return Value			:	-
+// Comments				:	A destination that cannot be used leaves one line on stderr and no stream; the run goes on (FR-019).
+static void openEventStream(const char *destination) {
+    static CStartupSink startupSink;
+    CEventStream &stream = CEventStream::instance();
+    std::string problem;
+    if (!stream.open(destination, problem))
+        return;
+    installDiagnosticObserver(&stream);
+    installFrameObserver(&stream);
+    installDiagnosticSink(&startupSink);
+    atexit(eventsAtExit);
+}
+
+// The thread count the session event carries: the count a render uses, which is the number of CPUs unless -t:N says otherwise (a network or
+// multiprocess render drops -t:N); the default is the one COptions takes (osAvailableCPUs() answers -1 where it cannot count)
+static long long threadsInEffect(int numThreads, bool dropped) {
+    if (!dropped && numThreads > 0)
+        return numThreads;
+    const int cpus = osAvailableCPUs();
+    return cpus < 1 ? DEFAULT_NUM_THREADS : cpus;
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	printUsage
 // Description			:	Print the stinking usage
 // Return Value			:	-
@@ -145,7 +279,14 @@ void printUsage() {
     printf("                    <serverlist> specified as <IP[:port],IP[:port],...>\n");
     printf("    -v              Display version information\n");
     printf("    -x <level>      Set log level: 1=ERROR, 2=WARN, 3=INFO, 4=DEBUG (default: NONE)\n");
+    printf("    --events <dest> Write events as JSON Lines to <dest>: -, fd:<n> or a file\n");
+    printf("    --capabilities  Print what this build can do; with --json, as JSON\n");
     printf("    -h              Display this help\n\n");
+    printf("Exit status:\n");
+#define OR_EXIT_STATUS_HELP(name, number, meaning) printf("  %5d  %-12s %s\n", (int)(number), #name, meaning);
+    OR_EXIT_STATUS_TABLE(OR_EXIT_STATUS_HELP)
+#undef OR_EXIT_STATUS_HELP
+    printf("\n");
     printf("Environment variables:\n");
     printf("  ORENDERHOME      " OPENRENDER_PROJECT_NAME " installation root path\n");
     printf("  SHADERS          Shader search path\n");
@@ -173,12 +314,7 @@ void riThread(void *w) {
     // I may want to do this in a seperate process
     RiBegin(managerString);
 
-#ifndef _WINDOWS
-    signal(SIGHUP, printStatsHandler);
-#ifdef SIGINFO
-    signal(SIGINFO, printStatsHandler);
-#endif
-#endif
+    installStatsSignals();
 
     char *source = strdup(buffer[1].string);
     char *pstart = source;
@@ -264,12 +400,7 @@ retryBind:
 
     RiBegin(managerString);
 
-#ifndef _WINDOWS
-    signal(SIGHUP, printStatsHandler);
-#ifdef SIGINFO
-    signal(SIGINFO, printStatsHandler);
-#endif
-#endif
+    installStatsSignals();
 
     char *source = strdup(ribFile);
     char *pstart = source;
@@ -393,14 +524,16 @@ int runLocalServers(int numChildren, char *ribFile, char *managerString) {
                 // We can actually skip the exec alltogether
                 // which is useful if true local sockets were used
                 rndrc(ribFile, listenPort);
-                exit(0);
+                orenderExit(kExit_success);
 #else
                 // use execvp to search PATH, incase openrender
                 // isn't on the default search path
                 execvp(argv[0], argv);
-                exit(0);
+                orenderExit(kExit_success);
 #endif
             }
+            if (numLocalPids < MAX_LOCALSERVERS)
+                localServerPids[numLocalPids++] = (pid_t)pid;
 #endif
         }
     }
@@ -460,6 +593,26 @@ int runLocalServers(int numChildren, char *ribFile, char *managerString) {
     (void)closesocket(sock);
 
     return TRUE;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	endLocalServers
+// Description			:	End the -P:N children of a render that was cancelled (spec 067, R18)
+// Return Value			:	-
+// Comments				:	A child reads the whole RIB itself, so after the cancelled frame it would go on to the next one. It ignores the
+//							signals of the terminal (rndrc's caller), so the parent is the one that ends it: SIGKILL, then wait. The framebuffer
+//							display sets SIGCHLD to ignored, in which case waitpid answers ECHILD, and that counts as done.
+static void endLocalServers() {
+#ifndef _WINDOWS
+    for (int i = 0; i < numLocalPids; i++)
+        kill(localServerPids[i], SIGKILL);
+    for (int i = 0; i < numLocalPids; i++) {
+        int status;
+        while (waitpid(localServerPids[i], &status, 0) < 0 && errno == EINTR) {
+        }
+    }
+    numLocalPids = 0;
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -578,6 +731,37 @@ void rndrd(int port) {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Function				:	printCapabilities
+// Description			:	--capabilities: collect what this build can do and print it, as text or (json) as one JSON line. Needs no scene and starts no renderer.
+//							A display module runs its initialisers while it is loaded, and what it prints on stdout goes to stderr (D12): the report on
+//							stdout stays the only thing there. No signal handler is installed (D3).
+// Return Value			:	-
+// Comments				:	The caller exits 0. A directory of the display path that cannot be read is named on stderr, once, unless -q (D13).
+static void printCapabilities(int json, int quiet) {
+    SCapabilities capabilities;
+
+    fflush(stdout);
+    const int savedStdout = dup(1);
+    if (savedStdout < 0 || dup2(2, 1) < 0) {
+        fprintf(stderr, "Cannot keep the module output off stdout\n");
+        orenderExit(kExit_usage);
+    }
+    capabilities = collectCapabilities();
+    fflush(stdout);
+    dup2(savedStdout, 1);
+    close(savedStdout);
+
+    if (quiet == FALSE) {
+        for (const std::string &directory : capabilities.unreadableDirectories)
+            fprintf(stderr, "Cannot read the display directory '%s', it is skipped\n", directory.c_str());
+    }
+
+    const std::string report = json ? capabilityReportJson(capabilities) + "\n" : capabilityReportText(capabilities);
+    fwrite(report.data(), 1, report.size(), stdout);
+    fflush(stdout);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	main
 // Description			:	The god
 // Return Value			:	-
@@ -600,6 +784,9 @@ int main(int argc, char *argv[]) {
     int logLevelArg = 0;
     int numThreads = -1;
     int localChildren = 0;
+    int capabilities = FALSE;
+    int jsonOutput = FALSE;
+    int eventsGiven = FALSE;
 
     // Enable memory leak detection/report
 #ifdef _WINDOWS
@@ -627,13 +814,13 @@ int main(int argc, char *argv[]) {
             printUsage();
             if (source)
                 free(source);
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "-version") == 0 || strcmp(argv[i], "--version") == 0) {
             printVersion();
             if (source)
                 free(source);
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-r") == 0) {
             i++;
@@ -658,16 +845,38 @@ int main(int argc, char *argv[]) {
 
             i++;
             if (i >= argc) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Was expecting client port\n");
-                exit(1);
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, silent == FALSE, "Was expecting client port\n");
+                orenderExit(kExit_usage);
             }
 
             if (sscanf(argv[i], "%d", &clientport) != 1) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Unrecognized client port\n");
-                exit(1);
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, silent == FALSE, "Unrecognized client port\n");
+                orenderExit(kExit_usage);
             }
+        }
+        else if (strcmp(argv[i], "--events") == 0) {
+            // An error of the option itself is an event only when an earlier --events opened the stream (the stream is dropped otherwise)
+            i++;
+            if (i >= argc) {
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, true, "Was expecting a destination after --events\n");
+                orenderExit(kExit_usage);
+            }
+            if (eventsGiven == TRUE) {
+                argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "--events can be given only once\n");
+                orenderExit(kExit_usage);
+            }
+            if (!CEventStream::wellFormed(argv[i])) {
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, true, "Cannot read the destination '%s' of --events: use -, fd:<number> or a file name\n", argv[i]);
+                orenderExit(kExit_usage);
+            }
+            eventsGiven = TRUE;
+            openEventStream(argv[i]);
+        }
+        else if (strcmp(argv[i], "--capabilities") == 0) {
+            capabilities = TRUE;
+        }
+        else if (strcmp(argv[i], "--json") == 0) {
+            jsonOutput = TRUE;
         }
         else if (strcmp(argv[i], "-sizereport") == 0) {
             printf("Size Report:\n");
@@ -680,16 +889,15 @@ int main(int argc, char *argv[]) {
             printf("         sizeof(T32): %zu\n", sizeof(T32));
             printf("         sizeof(T64): %zu\n", sizeof(T64));
             printf("      sizeof(TMutex): %zu\n", sizeof(TMutex));
-            exit(0);
+            orenderExit(kExit_success);
         }
         else if (strcmp(argv[i], "-s") == 0) {
             server = TRUE;
 
             i++;
             if (i >= argc) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Was expecting list of servers\n");
-                exit(1);
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, silent == FALSE, "Was expecting list of servers\n");
+                orenderExit(kExit_usage);
             }
             snprintf(managerString, sizeof(managerString), "servers=%s", argv[i]);
         }
@@ -699,18 +907,16 @@ int main(int argc, char *argv[]) {
 
             i++;
             if (i >= argc) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Was expecting list of servers\n");
-                exit(1);
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, silent == FALSE, "Was expecting list of servers\n");
+                orenderExit(kExit_usage);
             }
             snprintf(managerString, sizeof(managerString), "killservers=%s", argv[i]);
         }
         else if (strcmp(argv[i], "-f") == 0) {
             i++;
             if (i >= argc) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Was expecting the frame range\n");
-                exit(1);
+                argDiagnostic(RIE_BADTOKEN, RIE_ERROR, silent == FALSE, "Was expecting the frame range\n");
+                orenderExit(kExit_usage);
             }
 
             frameRange = argv[i];
@@ -720,9 +926,7 @@ int main(int argc, char *argv[]) {
             localserver = TRUE;
 
             if (localChildren > MAX_LOCALSERVERS) {
-
-                if (silent == FALSE)
-                    fprintf(stderr, "Cannot run more than %d local processes\n", MAX_LOCALSERVERS);
+                argDiagnostic(RIE_LIMIT, RIE_WARNING, silent == FALSE, "Cannot run more than %d local processes\n", MAX_LOCALSERVERS);
                 localChildren = MAX_LOCALSERVERS;
             }
         }
@@ -740,8 +944,7 @@ int main(int argc, char *argv[]) {
         }
         else if (argv[i][0] == '-' && argv[i][1] != 0) {
             // Starts with '-' but not matched any option
-            if (silent == FALSE)
-                fprintf(stderr, "Unknown option '%s'\n", argv[i]);
+            argDiagnostic(RIE_BADTOKEN, RIE_WARNING, silent == FALSE, "Unknown option '%s'\n", argv[i]);
         }
         else {
             // Create colon-separated list of source RIBs
@@ -759,22 +962,65 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    // Every option is read. The session event carries the thread count in effect, which a network or multiprocess render sets to the default
+    // (-t:N is dropped below); a process that ended inside the loop above has no thread count (null)
+    const bool dropsThreads = (client | server | localserver) != 0;
+    CEventStream::instance().setThreads(threadsInEffect(numThreads, dropsThreads));
+
+    // --events does not go with -r, -c or -k (M3): the stream would need a process that renders
+    if (eventsGiven == TRUE && (port != 0 || client == TRUE || killservers == TRUE)) {
+        argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "--events cannot be used with %s\n", port != 0 ? "-r" : (client == TRUE ? "-c" : "-k"));
+        if (source)
+            free(source);
+        orenderExit(kExit_usage);
+    }
+
+    // Errors of the options --capabilities and --json (spec 067): status 1 and one line on stderr, also with -q, before anything is read or rendered
+    if (capabilities == TRUE && eventsGiven == TRUE) {
+        argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "--capabilities does not take --events\n");
+        if (source)
+            free(source);
+        orenderExit(kExit_usage);
+    }
+    if (capabilities == TRUE && source != NULL) {
+        argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "--capabilities does not take a scene file\n");
+        free(source);
+        orenderExit(kExit_usage);
+    }
+    if (jsonOutput == TRUE && capabilities != TRUE) {
+        argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "--json is only used with --capabilities\n");
+        if (source)
+            free(source);
+        orenderExit(kExit_usage);
+    }
+
+    // --capabilities: the report, with no scene read, no renderer started and no signal handler (spec 067)
+    if (capabilities == TRUE) {
+        printCapabilities(jsonOutput, silent);
+        if (source)
+            free(source);
+        orenderExit(kExit_success);
+    }
+
     // Read from STDIN if no source given
     if (source == NULL)
         source = strdup("-");
 
     // Validate option combinations
     if ((client | server | localserver) && (client ^ server ^ localserver) == 0) {
-        fprintf(stderr, "Invalid combination of client and server options\n");
+        argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "Invalid combination of client and server options\n");
         free(source);
-        exit(1);
+        orenderExit(kExit_usage);
     }
 
     // FIXME: remove once multithreaded netrenders are working
     if ((client | server | localserver) && numThreads > 0) {
-        fprintf(stderr, "Using threads is currently not possible for network or multiprocess renders; turning off threads.\n");
+        argDiagnostic(RIE_CONSISTENCY, RIE_WARNING, true, "Using threads is currently not possible for network or multiprocess renders; turning off threads.\n");
         numThreads = 0;
     }
+
+    // The options are all read and -t:N is settled: the stream starts, with the session event and then the diagnostics held so far
+    CEventStream::instance().start(threadsInEffect(numThreads, dropsThreads));
 
     // Apply log level selection if requested (-x).
     // Also export ORENDER_LOG_LEVEL so DSO plugins (framebuffer.so) and
@@ -799,24 +1045,33 @@ int main(int argc, char *argv[]) {
     // Launch into daemon mode if appropriate
     if (port != 0) {
         if ((localChildren != 0) | server) {
-            fprintf(stderr, "Using multiple processes is not possible for network renders\n");
+            argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, true, "Using multiple processes is not possible for network renders\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
 
         noRestart = FALSE;
         rndrd(port);
         free(source);
-        exit(0);
+        orenderExit(kExit_success);
     }
 
     // Deal with stdin renders
     if (strcmp(source, "-") == 0) {
-        if ((client | server | localserver) && (silent == FALSE) && (killservers != TRUE)) {
-            fprintf(stderr, "Using STDIN pipe is not possible for network or multiprocess renders\n");
+        // With -q this is no error for -s and -c, as it never was; with -P:N it ends with status 1 anyway, further on, when "-" is not found as a file
+        const bool refuses = (client | server | localserver) && (killservers != TRUE) && (silent == FALSE || localserver == TRUE);
+        if (refuses) {
+            argDiagnostic(RIE_CONSISTENCY, RIE_ERROR, silent == FALSE, "Using STDIN pipe is not possible for network or multiprocess renders\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
+    }
+
+    // From here the render is under way: SIGINT and SIGTERM stop it (spec 067, D3). Not for a -c child (its parent ends it; its branch comes
+    // after runLocalServers below) and not for -k (it renders nothing). Installed before the subprocesses start and before RiBegin, so a signal
+    // that comes while they start is kept and acted on when start-up has ended.
+    if (clientport == 0 && killservers != TRUE) {
+        installCancelHandlers();
     }
 
     // Launch local servers if needed
@@ -831,10 +1086,9 @@ int main(int argc, char *argv[]) {
             if (pend)
                 *pend = '\0';
             if (osFileExists(pstart) == FALSE) {
-                if (silent == FALSE)
-                    fprintf(stderr, "Cannot find RIB file '%s'\n", pstart);
+                argDiagnostic(RIE_NOFILE, RIE_ERROR, silent == FALSE, "Cannot find RIB file '%s'\n", pstart);
                 free(source);
-                exit(1);
+                orenderExit(kExit_usage);
             }
             if (pend)
                 *pend = ':';
@@ -843,18 +1097,23 @@ int main(int argc, char *argv[]) {
 
         // run teh servers
         if (runLocalServers(localChildren, source, managerString) == FALSE) {
-            if (silent == FALSE)
-                fprintf(stderr, "Failed to launch subprocesses\n");
+            argDiagnostic(RIE_SYSTEM, RIE_ERROR, silent == FALSE, "Failed to launch subprocesses\n");
             free(source);
-            exit(1);
+            orenderExit(kExit_usage);
         }
     }
 
     // Launch as spawned local server if needed
     if (clientport != 0) {
+        // A -P:N child (and any -c client): a signal of the terminal reaches the whole process group, and a child that died first would turn
+        // the parent's "cancelled" into "Connection broken". The parent ends it (endLocalServers); with no parent, the end of the connection does
+#ifndef _WINDOWS
+        signal(SIGINT, SIG_IGN);
+        signal(SIGTERM, SIG_IGN);
+#endif
         rndrc(source, clientport);
         free(source);
-        exit(0);
+        orenderExit(kExit_success);
     }
 
     // Create the command line for the ri
@@ -876,12 +1135,10 @@ int main(int argc, char *argv[]) {
 
     RiBegin(managerString2);
 
-#ifndef _WINDOWS
-    signal(SIGHUP, printStatsHandler);
-#ifdef SIGINFO
-    signal(SIGINFO, printStatsHandler);
-#endif
-#endif
+    // Start-up has ended: the parser and the dispatchers now act on a request, one made during start-up included (D3)
+    armCancelChecks();
+
+    installStatsSignals();
 
     if (silent == TRUE)
         RiErrorHandler(RiErrorIgnore);
@@ -906,15 +1163,37 @@ int main(int argc, char *argv[]) {
             pend = strchr(pstart, ':');
             if (pend)
                 *pend = '\0';
-            RiReadArchive(pstart, NULL, NULL);
+            if (!cancelRequested()) { // no later scene file starts once a signal came
+                RiReadArchive(pstart, NULL, NULL);
+            }
             if (pend)
                 *pend = ':';
             pstart = pend + 1;
         } while (pend);
     }
 
+    // The end of the scene input is the moment that decides whether a signal stopped the render (D2, O2): the number is read once, here. A
+    // signal after this read does not change the status, because the images are complete.
+    const int signalAtEnd = cancelSignal();
+    signalAtEndNumber = signalAtEnd;
+    signalAtEndRead = true;
+
+    // A parse that was cut short may leave blocks open (a world block, an attribute, a motion, a solid, an object): close them so that
+    // every started display is finished
+    if (cancelRequested()) {
+        riEndOpenBlocks();
+    }
+
     RiEnd();
     free(source);
 
-    return (RiLastError != RIE_NOERROR) ? -1 : 0;
+    // A cancelled render ends its -P:N children (they would otherwise go on to read the next frame)
+    if (signalAtEnd != 0 || cancelRequested()) {
+        endLocalServers();
+    }
+
+    // 128 + the signal when a first signal came before the end of the scene input, else 255 for an error or a severe error, else 0
+    recordedStatus = finalExitStatus(signalAtEnd, RiLastError);
+    statusRecorded = true;
+    return recordedStatus;
 }

@@ -86,10 +86,12 @@ int main(int argc, char **argv) {
     RiEnd();
     RiSetContextFactory(nullptr);
 
-    // The file-resolution info lines (CODE_RESOLUTION) carry absolute paths of the machine: they say nothing about the evaluator
+    // The file-resolution info lines (CODE_RESOLUTION) carry absolute paths of the machine: they say nothing about the evaluator. Nor does
+    // the error of a frame whose displays have all failed (spec 067): the display above refuses on purpose, so no frame renders
     std::string diagnostics;
     for (const std::string &line : sink.lines)
-        if (line.rfind("code=" + std::to_string((int)CODE_RESOLUTION) + " ", 0) != 0)
+        if (line.rfind("code=" + std::to_string((int)CODE_RESOLUTION) + " ", 0) != 0 &&
+            line.find("isplay failed to start, no image is written") == std::string::npos)
             diagnostics += line + "\n";
     std::string text = "# spec 038: the radii of the Spheres the dispatcher let through, in order (see scenes/if_branches.rib)\n" + branches +
                        "# diagnostics (the evaluator's; file-resolution lines left out)\n" + diagnostics;

@@ -28,6 +28,7 @@
 
 #include "common/portable_io.h"
 #include "common/diagnostics.h"
+#include "common/cancel.h"
 #include "common/memory.h"
 #include "pointCloud.h"
 #include "common/random.h"
@@ -123,7 +124,8 @@ CPointCloud::CPointCloud(const char *n, const float *from, const float *to, FILE
 // Return Value			:
 // Comments				:
 CPointCloud::~CPointCloud() {
-    if (flush)
+    // Not for a cancelled frame (spec 067, M1): the file would hold part of the points, and an older file of the name stays as it was
+    if (flush && !discardFrameData())
         write();
 }
 

@@ -28,6 +28,7 @@
 #include "hider.h"
 #include "renderer.h"
 #include "shading.h"
+#include "common/cancel.h"
 #include "common/stats.h"
 
 void (*CRenderer::dispatchJob)(int thread, CJob &job) = NULL;
@@ -78,6 +79,14 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
     // Lock the bucket info
     osLock(jobMutex);
 
+    // A request to cancel (spec 067): no bucket starts from now on, the ones in progress finish; the frame is closed by endFrame()
+    if (cancelRequested()) {
+        // Buckets that no thread has started are left: the frame is cut (M1, decided in renderFrame from this value)
+        if (bucketJobsGiven < xBuckets * yBuckets)
+            frameCutByCancel = true;
+        hiderFlags |= HIDER_BREAK;
+    }
+
     // If we're done, tell the hider to terminate
     if (hiderFlags & (HIDER_DONE | HIDER_BREAK)) {
         job.type = CJob::TERMINATE;
@@ -122,6 +131,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
 
         // Did we find the bucket ?
         if (y < yBuckets) {
+            bucketJobsGiven++;
             job.type = CJob::BUCKET;
             job.xBucket = x;
             job.yBucket = y;
@@ -152,7 +162,14 @@ void CRenderer::dispatchPhoton(int, CJob &job) {
     // Lock
     osLock(jobMutex);
 
-    if (currentPhoton < numEmitPhotons) {
+    // A request to cancel (spec 067): no bundle of photons starts from now on, the ones in progress finish
+    if (cancelRequested()) {
+        if (currentPhoton < numEmitPhotons)
+            frameCutByCancel = true; // photons are left: the frame is cut (M1)
+        hiderFlags |= HIDER_BREAK;
+        job.type = CJob::TERMINATE;
+    }
+    else if (currentPhoton < numEmitPhotons) {
 
         // There are still photons to trace
         job.type = CJob::PHOTON_BUNDLE;
@@ -305,9 +322,18 @@ void CRenderer::serverThread(void *w) {
         // Find the needed bucket
         osLock(jobMutex);
 
-        // Get the current bucket and advance the bucket
-        if (advanceBucket(index, x, y) == FALSE) {
+        // Get the current bucket and advance the bucket. A request to cancel (spec 067) leaves no bucket for the server: the frame ends through
+        // the usual finish exchange, with the buckets already sent committed
+        if (cancelRequested()) {
+            if (bucketJobsGiven < xBuckets * yBuckets)
+                frameCutByCancel = true;
             done = TRUE;
+        }
+        else if (advanceBucket(index, x, y) == FALSE) {
+            done = TRUE;
+        }
+        else {
+            bucketJobsGiven++;
         }
 
         // Release the bucket
