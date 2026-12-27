@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
 
+### Fixed
+
+- `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+
 ## [Unreleased]
 
 ### Added
