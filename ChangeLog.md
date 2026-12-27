@@ -5,6 +5,12 @@ All notable changes to openRender are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.4] - unreleased
+
+### Changed
+
+- `orender -v` and `oshader -v` print a version that can carry a pre-release marker, so builds can be told apart and ordered (#360).
+
 ## [Unreleased]
 
 ### Added
