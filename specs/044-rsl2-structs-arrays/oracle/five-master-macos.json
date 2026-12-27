@@ -1,0 +1,51 @@
+{
+ "build": "build",
+ "excluded": [],
+ "label": "five-master",
+ "platform": "macos",
+ "scenes": {
+  "examples/rib/nurbs-trim-sample.rib": {
+   "files": {},
+   "hider": "reyes",
+   "seconds": 1.6,
+   "stable": true,
+   "status": "exit 255"
+  },
+  "examples/rib/tests/matte-points-zbuffer.rib": {
+   "files": {
+    "matte-points-zbuffer.tif": "999099a9f20c6a6bfbc911a7c6689cc44079ae03da7d4028f6224237523097c4"
+   },
+   "hider": "zbuffer",
+   "seconds": 0.4,
+   "stable": true,
+   "status": "exit 0"
+  },
+  "examples/rib/tests/zbuffer-matte-points-blue.rib": {
+   "files": {
+    "zbuffer-matte-points-blue.tif": "999099a9f20c6a6bfbc911a7c6689cc44079ae03da7d4028f6224237523097c4"
+   },
+   "hider": "zbuffer",
+   "seconds": 0.2,
+   "stable": true,
+   "status": "exit 0"
+  },
+  "examples/rib/tests/zbuffer-matte-quad-blue.rib": {
+   "files": {
+    "zbuffer-matte-quad-blue.tif": "340677bec5b53ee6f99b12734b8ba870822778844e9fa3fd74e8c02287d91d24"
+   },
+   "hider": "zbuffer",
+   "seconds": 0.2,
+   "stable": true,
+   "status": "exit 0"
+  },
+  "examples/rib/tests/zbuffer-matte-quad-depth.rib": {
+   "files": {
+    "zbuffer-matte-quad-depth.tif": "ac0bfe362ff1efd963e8be70bc41a908e2b607dee4e38d339bc40044d8b5a23b"
+   },
+   "hider": "zbuffer",
+   "seconds": 0.2,
+   "stable": true,
+   "status": "exit 0"
+  }
+ }
+}

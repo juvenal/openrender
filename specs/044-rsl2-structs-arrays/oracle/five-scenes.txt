@@ -1,0 +1,5 @@
+examples/rib/nurbs-trim-sample.rib
+examples/rib/tests/matte-points-zbuffer.rib
+examples/rib/tests/zbuffer-matte-points-blue.rib
+examples/rib/tests/zbuffer-matte-quad-blue.rib
+examples/rib/tests/zbuffer-matte-quad-depth.rib
