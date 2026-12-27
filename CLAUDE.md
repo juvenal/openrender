@@ -489,7 +489,8 @@ shading ground truth for a pattern finer than the rate; `Option "shadingrate" "s
 - Issues close from the PR: its body lists every `Closes #N`, and the commit that resolves an issue carries it. Grep every
   message for fix, close or resolve next to an issue number before pushing.
 - A fix or spec PR puts its detail in `NEWS.md` and the dev notes, never in `ChangeLog.md`: the plain-English, per-release
-  `ChangeLog.md` is edited only by the documentation session (orender-docs-and-site), which the author tells about each merge or port.
+  `ChangeLog.md` is edited only by the documentation session (orender-docs-and-site), which the author tells about each merge or port. This holds on `master` and on the
+  release lines from `release/1.5` on; on `release/1.4` and older the port PRs (orender-clearance) keep writing the line's `ChangeLog.md`.
 - No test requires a release file to state anything (`ChangeLog.md`, `NEWS.md`, `README.md`, `INSTALL.md`, `AUTHORS.md`, `COPYING.md`, `LICENSE.md`,
   `DEVNOTES.md`: the documents CMake installs). A fact a test needs a document to state goes in `docs/constraints/<spec>.txt` (`key: value`
   lines, `docs/constraints/README.md`), which the test compares with the header, the contract or the tree; the release files are updated from
