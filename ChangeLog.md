@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `orender` reads gzip-compressed RIB files, and the RIB writer writes them (#368).
+- A syntax error in a RIB file is reported as an error, and `orender` exits with status 255; the frame is still rendered (#369).
 
 ## [Unreleased]
 
