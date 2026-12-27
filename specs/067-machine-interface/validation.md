@@ -664,3 +664,59 @@ The CLAUDE.md followed is the worktree's `## Spec-kit agent rules`. macOS only; 
   - `-L '^hider_frame$'`: 3 of 3. Master's zbuffer matte tests (`ZbufferMatte_*` 5, `ZbufferPoints_*` 2, `Direct_Holdout_*` and the `Direct_Emission*_zbuffer` ones; 17 in all): 17 of 17.
   - `ctest --test-dir build -L architecture -j4`: 53 of 53 pass, 10.3 s.
 - The quantity `numCellGridsReshaded` (session, count, "cells shaded again for more of their quads") was added with the maintainer's approval, as the fourth number of the `Cell grids:` line from the merge of GitHub #279: one line in `CStats::forEachQuantity` (`stats.cpp`), the events schema file and its contract copy (byte-equal, schema version still 1.0.0), the guide's quantity table, `contracts/events.md` (marked as added in phase 9), the table of `test_frames.cpp` and `schema_instances/stats.json`. After a rebuild: `-L '^machine_interface$'` 66 of 66 pass (`MachineInterface_Stats`, `_SchemaMutation`, `_DocPaths` and its `_Mutation` among them), `-L architecture` 53 of 53 pass.
+
+## Phase 10: converge validation (T154 to T163)
+
+Run on the branch tip `4f8b9c1f` (phase 9 plus the merge of master `47d84cd2`), on macOS and on the Linux validation host, with a base tree built from the exact starting point (`git archive 47d84cd2`: the branch's tree without the spec; the spec tree was never rebuilt as the base), the shared `tools/oracle.py` run from the spec tree. Every job went through `cpujob`; the Linux stages through the remote `cpujob`.
+
+### T154: master
+
+`git fetch origin master` shows master moved after the merge: `e2a814da` (PR 482, "a .slo local that shadows another keeps its own slot", GitHub #461). It was not merged (the agent never merges). The oracle base is master `47d84cd2`, which is exactly what the branch holds besides the spec, so the comparison stays valid. Master has to be merged before the pull request is marked ready; T152 (the marker, which stays the next one by the rule unless master's `S` moved) and the labels of the phases that touch the files the merge changes are then re-run.
+
+### The byte oracle (T157, T159)
+
+Records, in `oracle/`: `base-47d84cd2-macos.{json,txt}` and `base-47d84cd2-linux.{json,txt}` (the phase 1 file `base-macos.*` is kept, stale since the merge). Recorded on the base tree (`t1` once; `t4` and `p2` with `--twice`, which asserts two renders agree); checked on the spec tree.
+
+| Case | Scenes (macOS) | Scenes (Linux) | Check, macOS | Check, Linux |
+|---|---|---|---|---|
+| t1, `-t:1` | 1364 (photon 22, raytrace 485, reyes 651, zbuffer 206); 1482 files; 28 scenes whose status is exit 255 on the base | 1364 (the same split); 1482 files; the same 28 | 1 differing | 1 differing |
+| t4, `-t:4` | 73 scenes, 117 files, 2 excluded | 73, 117, 2 | 0 differing | 0 differing |
+| p2, `-P:2` | 4 scenes, 6 files | 4, 6 | 0 differing | 0 differing |
+
+The 1364 scenes of t1 include the 81 scenes of `examples/rib/tests/parity/` that the oracle of every earlier spec missed (the maintainer's change to T007): 81 of the 1364 on each platform, and every one of them renders (status `exit 0` and at least one file, on both platforms).
+
+The one difference, the same on both platforms: `examples/rib/nurbs-trim-sample.rib`, status `exit 0 -> exit 255`, no file on either side. It is the fifth named exception to FR-001 (a frame whose displays all fail reports one error and exits 255, decided 2026-12-23). The scene has one `Display ... "framebuffer"`; in an oracle run the frame-buffer program (`orender-fb`) is not installed, so the display cannot start. Run once through `cpujob` on both macOS builds: the base prints `framebuffer display unavailable ... No such file or directory` and exits 0 with no image; the spec tree prints the same line and then `nurbs-trim-sample.rib (10): Frame 1: every display failed to start, no image is written` and exits 255. It is the only scene of the t1 record that has a `framebuffer` display, no output file and exit 0. Nothing was changed; the record keeps the base's `exit 0` and the tool reports the difference. `MachineInterface_ExitStatus` ("every display failing") is the test of that exception.
+
+On Linux the t1 check was interrupted once at render 1225 of 1364 (the connection from the driving machine closed; the remote job had written its resume file) and finished with `--resume` (1325 renders already done, 39 rendered): `checked 1364 renders (1364 scenes, case t1) against base-47d84cd2: 1 differing`. A first Linux attempt asked for `--jobs 4`, which the tool refuses (it never renders more than two scenes at once); it was re-run with `--jobs 2`. No file differs in any other scene on either platform.
+
+### The tests of `tests/ci/nightly-only.txt` (T155, T159)
+
+The 18 names, anchored with `-R`, `-j2` on macOS and `-j4` on the Linux validation host (the maintainer raised its limit during this phase): macOS 18 of 18 pass (418 s of real time); Linux 18 of 18 pass (289 s). No failure, so no re-run alone.
+
+### The determinism sweep (T156, T159)
+
+`-L '^determinism-sweep$'`: macOS 1067 of 1067 pass at `-j2` (1318 s of real time); Linux 1067 of 1067 pass (`-j4`, 956 s). The count equals the starting tree's 1067 (`CLAUDE.md`, Testing): no entry added.
+
+### The JIT-less row (T160)
+
+In a tree of its own on the Linux validation host (the branch tip, `-DOPENRENDER_ENABLE_JIT=OFF -DOPENRENDER_067_RED_TESTS=OFF`; targets `sloinfo`, `mi_schema` and the shaders only, no renderer): `Sloinfo_JsonFailures` passes (the row for a `.slo` in a JIT-less build asserts status `unsupported`, no invented parameters, exit status 1; 114 checks). Mutation: `src/sloinfo/sloinfoJson.cpp` changed to report `found` for it: the test fails (4 of 114 checks, among them `forced_slo: status: got [found], wanted [unsupported]` and the schema check of the object). The mutation was undone (the tree was built from a copy of the tip) and the test passes again; the tree was then removed. The saved copy of the original file used for the restore had already been removed when I wanted to compare it byte for byte, so the restore is shown by the second green run, not by a comparison.
+
+### Comparison with the baselines (T161)
+
+Every result equals the baseline except the one scene named above, which is an exception of FR-001. The failing set of the nightly-only tests, of the sweep and of the oracle checks is otherwise empty on both platforms. The Linux run of the tests of phases 3 and 5 is the CI's (green on the tip) and is not repeated.
+
+### Counts (T163)
+
+`ctest -N -L '^machine_interface$'` is 66 tests (the Testing line and the Recent Changes entry of `CLAUDE.md` say 66; `DEVNOTES.md`'s row and `MACHINE_INTERFACE.md` name no test count, and none of the three names the count of stats quantities, which is 76 since the phase 9 close). No count changed, so there is no second approval point: `CLAUDE.md` is unchanged by this phase. The one edit outside this file is the status words of the `DEVNOTES.md` row ("Implemented through Phase 10").
+
+### The text of the final commit and of the pull request (T162)
+
+The final converge commit message ends with the line:
+
+    Closes #349
+
+The body of the pull request lists, each on its own line:
+
+    Closes #349
+
+The spec's own issue is #349; no other issue is closed. Every other issue named in this spec's documents is written without a closing word next to it. No registry entry of `DEVNOTES_DETAILS/DOMAIN_BOUNDARIES.md` moves. No task depends on the merge.
