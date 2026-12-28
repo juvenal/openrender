@@ -1,0 +1,53 @@
+/* Spec 044, Phase 7 (FR-018): an ELEMENT of an array as the first argument of a void builtin and as the output operand of a builtin that writes one, the
+ * element version of passes_member.sl2 (compiled with -std=rsl2). Before Phase 7 each of these calls was an error ("Identifier expected as return value", then
+ * "Varying to uniform assignment"); the element is copied in, the builtin runs on the copy, and the new value is copied back (the index is evaluated once).
+ *   mode 0  fresnel(va[0], (0, 0, 1), 1 / 1.5, fa[0], fa[1]) with va[0] = (0, 0, -1)              Ci = (fa[0], fa[1], fa[0] + fa[1]) = (0.04, 0.96, 1)
+ *   mode 1  setcomp(ca[1], 1, 0.75) on ca = {black, (0.125, 0.25, 0.5)}                           Ci = ca[1] = (0.125, 0.75, 0.5)
+ *   mode 2  setxcomp, setycomp and setzcomp on pa[1] = (1, 2, 3)                                   Ci = (0.25, 0.5, 0.875)
+ *   mode 3  displacement("d", da[1]) writes 0.375 into the element, returns 1                       Ci = (found, da[1], da[0]) = (1, 0.375, 0.5)
+ *   mode 4  lightsource("k", la[1]) inside illuminance writes 0.625 into the element              Ci = (found, la[1], la[0]) = (1, 0.625, 0.5)
+ *   mode 5  debug(ba[1]) and printf("P7ELEMENT %f %f\n", ba[0], ba[1]): "P7ELEMENT 0.437500 0.187500"     Ci = (ba[0], ba[1], 0.5)
+ */
+surface passes_element(float mode = 0)
+{
+    color result = 0;
+    varying float found = -1;
+    if (mode == 0) {
+        vector va[1] = {vector(0, 0, -1)};
+        float fa[2] = {0, 0};
+        fresnel(va[0], vector(0, 0, 1), 1 / 1.5, fa[0], fa[1]);
+        result = color(fa[0], fa[1], fa[0] + fa[1]);
+    }
+    else if (mode == 1) {
+        color ca[2] = {color(0, 0, 0), color(0.125, 0.25, 0.5)};
+        setcomp(ca[1], 1, 0.75);
+        result = ca[1];
+    }
+    else if (mode == 2) {
+        point pa[2] = {point(0, 0, 0), point(1, 2, 3)};
+        setxcomp(pa[1], 0.25);
+        setycomp(pa[1], 0.5);
+        setzcomp(pa[1], 0.875);
+        result = color(xcomp(pa[1]), ycomp(pa[1]), zcomp(pa[1]));
+    }
+    else if (mode == 3) {
+        varying float da[2] = {0.5, 0.5};
+        found = displacement("d", da[1]);
+        result = color(found, da[1], da[0]);
+    }
+    else if (mode == 4) {
+        varying float la[2] = {0.5, 0.5};
+        illuminance(P) {
+            found = lightsource("k", la[1]);
+        }
+        result = color(found, la[1], la[0]);
+    }
+    else {
+        float ba[2] = {0.4375, 0.1875};
+        debug(ba[1]);
+        printf("P7ELEMENT %f %f\n", ba[0], ba[1]);
+        result = color(ba[0], ba[1], 0.5);
+    }
+    Ci = result;
+    Oi = 1;
+}

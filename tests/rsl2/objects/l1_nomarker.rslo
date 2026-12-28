@@ -1,0 +1,13 @@
+#!version 2.1.0
+#!name "l1_nomarker"
+surface
+#!parameters:
+#!variables:
+uniform	vector	temporary_0
+#!Init:
+	return            
+#!Code:
+	vfromf  temporary_0 1 0.5 0.25
+	vuvector  Ci temporary_0
+	movevv  Oi Os
+	return

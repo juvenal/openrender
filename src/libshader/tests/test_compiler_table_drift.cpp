@@ -124,8 +124,8 @@ namespace {
 
     // ---- the relation between the compiler's opcode mnemonics and the engine's opcode texts (R10a) ------------
     // Measured in Phase 1 (validation.md section 1, "R10a measured"): the engine has 96 opcode rows with 89 distinct texts
-    // (several arities share a text: illuminance, solar, ...); the compiler's kAllOpcodeMnemonics lists 95 distinct
-    // mnemonics. Every engine opcode text is in the compiler's list; the compiler's list has six mnemonics the engine
+    // (several arities share a text: illuminance, solar, ...); the compiler's kAllOpcodeMnemonics listed 95 distinct
+    // mnemonics (112 since spec 044 Phase 4 added 17 array opcodes). Every engine opcode text is in the compiler's list; the compiler's list has six mnemonics the engine
     // has no opcode row for, each named here with the reason it is not a drift.
 
     const char *const kEngineOnlyOpcodes[] = {nullptr}; // none: every engine opcode text is a compiler mnemonic

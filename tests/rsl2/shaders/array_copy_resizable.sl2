@@ -1,0 +1,46 @@
+/* Spec 044, Phase 9: whole-array assignment with a resizable side (compiled with -std=rsl2, .rslo only). A resizable destination takes the length of the source;
+ * a fixed destination needs the same length, checked at run time when the source is resizable.
+ *   mode 0  fixed to resizable: r = f of {1, 2, 3}: Ci = (arraylength(r) / 4, sum of r / 8, 0) = (0.75, 0.75, 0)
+ *   mode 1  resizable to resizable: s = {4, 5}, r = s, then push(s, 9): r keeps its length and its values
+ *           Ci = (arraylength(r) / 4, r[1] / 8, arraylength(s) / 4) = (0.5, 0.625, 0.75)
+ *   mode 2  resizable to fixed of the same length: g = s with s = {4, 5}: Ci = (g[0] / 8, g[1] / 8, 0) = (0.5, 0.625, 0)
+ *   mode 3  resizable of length 2 to a fixed array of 3: h = s leaves h = {1, 2, 3} unchanged and reports "cannot copy an array of length 2 to one of length 3" once
+ *           Ci = (h[0] / 4, h[1] / 4, h[2] / 4) = (0.25, 0.5, 0.75)
+ */
+surface array_copy_resizable(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        float f[3] = {1, 2, 3};
+        float r[];
+        r = f;
+        result = color(arraylength(r) / 4, (r[0] + r[1] + r[2]) / 8, 0);
+    }
+    else if (mode == 1) {
+        float s[];
+        push(s, 4);
+        push(s, 5);
+        float r[];
+        r = s;
+        push(s, 9);
+        result = color(arraylength(r) / 4, r[1] / 8, arraylength(s) / 4);
+    }
+    else if (mode == 2) {
+        float s[];
+        push(s, 4);
+        push(s, 5);
+        float g[2];
+        g = s;
+        result = color(g[0] / 8, g[1] / 8, 0);
+    }
+    else {
+        float s[];
+        push(s, 4);
+        push(s, 5);
+        float h[3] = {1, 2, 3};
+        h = s;
+        result = color(h[0] / 4, h[1] / 4, h[2] / 4);
+    }
+    Ci = result;
+    Oi = 1;
+}

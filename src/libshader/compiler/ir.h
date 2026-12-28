@@ -47,6 +47,7 @@ struct IRVarInfo {
         int slcType;              // SLC_xxx bit flags from rslo.h (type + qualifiers)
         int numItems;             // 1 for scalars; >1 for arrays
         std::string defaultValue; // parameter default, or "" if none
+        bool resizable = false;   // spec 044: a resizable array's header slot (numItems is 1; slcType has SLC_ARRAY)
 
         // Convenience predicates
         bool isUniform() const;
@@ -132,8 +133,9 @@ struct IRFunction {
 // The variable table is shared across both functions.
 // -------------------------------------------------------------------------
 struct IRModule {
-        std::string shaderType; // "surface", "light", "displacement", etc.
-        std::string version;    // e.g. "1.0.0"
+        std::string shaderType;  // "surface", "light", "displacement", etc.
+        std::string version;     // e.g. "1.0.0"
+        bool layer1Used = false; // spec 044: the shader uses a layer-1 construct of RSL 2.0 (selects the format minor and the language marker)
 
         // Variable table: ordered list (preserves original declaration order).
         std::vector<IRVarInfo> vars;

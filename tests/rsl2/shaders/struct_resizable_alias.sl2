@@ -1,0 +1,50 @@
+/* Spec 044, Phase 11: aliasing in a resizable array of structs: a value that names an element of the array it is appended to or copied into, an element handed to an
+ * `output` formal and then moved by a growth. Compiled with -std=rsl2. S { float x = 1; float w[2] = {3, 4}; }; lift(output S p) adds 1 to p->x.
+ *   mode 0  push(a, a[0]) eight times, a = { S("x", 3) } at the start: the value is read before the block may move, so the nine elements are the first one
+ *           Ci = (arraylength(a) / 16, a[8]->x / 4, a[8]->w[1] / 8) = (0.5625, 0.75, 0.5)
+ *   mode 1  a = { S("x", 3), S("x", 5) }; a swap through a temporary: S t = a[0]; a[0] = a[1]; a[1] = t
+ *           Ci = (a[0]->x / 8, a[1]->x / 8, arraylength(a) / 4) = (0.625, 0.375, 0.5)
+ *   mode 2  resize(a, 2); lift(a[1]); six pushes (the block moves); lift(a[1]) again: the element handed to the formal is the one in the array each time
+ *           Ci = (a[1]->x / 8, a[0]->x / 8, arraylength(a) / 16) = (0.375, 0.125, 0.5)
+ */
+struct S {
+    float x = 1;
+    float w[2] = {3, 4};
+};
+
+void lift(output S p)
+{
+    p->x = p->x + 1;
+}
+
+surface struct_resizable_alias(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        S a[] = { S("x", 3) };
+        uniform float k;
+        for (k = 0; k < 8; k += 1)
+            push(a, a[0]);
+        result = color(arraylength(a) / 16, a[8]->x / 4, a[8]->w[1] / 8);
+    }
+    else if (mode == 1) {
+        S a[] = { S("x", 3) };
+        push(a, S("x", 5));
+        S t = a[0];
+        a[0] = a[1];
+        a[1] = t;
+        result = color(a[0]->x / 8, a[1]->x / 8, arraylength(a) / 4);
+    }
+    else {
+        S a[];
+        resize(a, 2);
+        lift(a[1]);
+        uniform float k;
+        for (k = 0; k < 6; k += 1)
+            push(a, S("x", 20));
+        lift(a[1]);
+        result = color(a[1]->x / 8, a[0]->x / 8, arraylength(a) / 16);
+    }
+    Ci = result;
+    Oi = 1;
+}

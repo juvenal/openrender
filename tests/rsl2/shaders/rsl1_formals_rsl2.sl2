@@ -1,0 +1,27 @@
+/* Spec 044, Phase 7: the same source as rsl1_formals_auto.sl2 under -std=rsl2, where D-d and D-e are repaired, with one more read.
+ *   setit(a[1]) copies the element back: a[1] = 0.75; the uniform array reaches the varying formal element by element: sumall = 0.125 + 0.25 + 0.5 = 0.875
+ *   Ci = (a[1], first(ua), sumall(ua)) = (0.75, 0.125, 0.875)
+ */
+void setit(output float x)
+{
+    x = 0.75;
+}
+
+float first(float a[3])
+{
+    return a[0];
+}
+
+float sumall(float a[3])
+{
+    return a[0] + a[1] + a[2];
+}
+
+surface rsl1_formals_rsl2()
+{
+    float a[3] = {0.125, 0.25, 0.5};
+    uniform float ua[3] = {0.125, 0.25, 0.5};
+    setit(a[1]);
+    Ci = color(a[1], first(ua), sumall(ua));
+    Oi = 1;
+}

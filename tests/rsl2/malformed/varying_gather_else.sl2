@@ -1,0 +1,13 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_gather_else): reserve in the else block of gather, an array declared outside it. The error is on line 9. */
+surface varying_gather_else()
+{
+    float a[];
+    color c = 0;
+    gather("illuminance", P, N, PI * 0.5, 4, "surface:Ci", c) {
+    }
+    else {
+        reserve(a, 10);
+    }
+    Ci = 0;
+    Oi = 1;
+}

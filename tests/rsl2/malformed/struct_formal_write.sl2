@@ -1,0 +1,15 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_struct_formal_write): a function writes a member of a formal that is not `output`: the leaf is read-only, as a float formal is
+ * ("Can not assign to rdonly x"), and the message spells the member.
+ * The error is on line 7. */
+struct S { float a = 1; };
+float g(S p)
+{
+    p->a = 2;
+    return p->a;
+}
+surface struct_formal_write()
+{
+    S s;
+    Ci = g(s);
+    Oi = 1;
+}

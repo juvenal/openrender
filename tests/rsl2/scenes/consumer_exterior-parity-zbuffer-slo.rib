@@ -1,0 +1,30 @@
+##RenderMan RIB-Structure 1.0
+# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / 16.
+# A mirror polygon at z = 4 (N = -z) traces the tilted reflection of volume_reflect_probe into the target polygon at z = 3 (x from 2.1 on); the Exterior shader of the
+# mirror runs on the segment (hit or miss) in the 0-D state of shadeVolumeSegments (spec 056, gotcha 36). Pixels x >= 6 hit the target, x <= 5 miss.
+version 3.03
+Hider "zbuffer" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["slo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 255 0 255 0
+Display "parity-slo.tif" "file" "rgba"
+Format 16 16 1
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Clipping 0.1 100
+WorldBegin
+  Attribute "visibility" "int specular" [1] "int transmission" [1]
+  AttributeBegin
+    Surface "volume_reflect_probe" "float tiltx" [0.5]
+    Exterior "consumer_exterior"
+    Polygon "P" [-2 -2 4 2 -2 4 2 2 4 -2 2 4] "N" [0 0 -1 0 0 -1 0 0 -1 0 0 -1]
+  AttributeEnd
+  AttributeBegin
+    Color [0.2 0.6 0.4]
+    Surface "constant"
+    Polygon "P" [2.1 -2 3 8 -2 3 8 2 3 2.1 2 3] "N" [0 0 -1 0 0 -1 0 0 -1 0 0 -1]
+  AttributeEnd
+WorldEnd

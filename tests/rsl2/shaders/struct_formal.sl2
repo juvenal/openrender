@@ -1,0 +1,91 @@
+/* Spec 044, Phase 7: a struct as a formal of a function, in and `output` (compiled with -std=rsl2). A struct formal is one formal per leaf member, bound by
+ * reference with the MEMBER's storage (uniform members stay uniform, varying ones varying), so the leaves of the actual are the leaves of the formal.
+ * Vec is {x = 0.125 (uniform), y = 0 (varying)}; Box is {lo, hi: Vec; k = {0.25, 0.5}}.
+ *   mode 0  an input actual, a->y = u:  sumxy(a) = x + y                                            Ci = (sumxy(a), a->x, a->y) = (0.125 + u, 0.125, u)
+ *   mode 1  setvec(output Vec p) sets x = 0.75 and y = u:                                           Ci = (a->x, a->y, sumxy(a)) = (0.75, u, 0.75 + u)
+ *   mode 2  a nested struct as an input actual, b->lo->y = u: boxsum = lo + hi + k[1]                Ci = (boxsum(b), b->k[0], b->hi->x) = (0.75 + u, 0.25, 0.125)
+ *   mode 3  raise(output Box b) sets hi->x = 0.5 and k[0] = 0.875:                                   Ci = (b->hi->x, b->k[0], boxsum(b)) = (0.5, 0.875, 1.125)
+ *   mode 4  a constructor as an input actual: sumxy(Vec("x", 0.5, "y", u))                          Ci = (0.5 + u, 0.25, 0.5)
+ *   mode 5  maybe(output Vec p) sets y = 1 where u > 0.5 (a write under a varying condition)        Ci = (a->y, a->x, a->x + a->y) = (0, 0.125, 0.125) for x < 8 and (1, 0.125, 1.125) beyond;
+ *           the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625
+ *   mode 6  a formal passed on as the actual of another call: twice(a) = 2 * sumxy(a), a->y = u        Ci = (twice(a), a->x, a->y) = (0.25 + 2 u, 0.125, u)
+ */
+struct Vec {
+    float x = 0.125;
+    varying float y = 0;
+};
+
+struct Box {
+    Vec lo;
+    Vec hi;
+    float k[2] = {0.25, 0.5};
+};
+
+float sumxy(Vec p)
+{
+    return p->x + p->y;
+}
+
+float twice(Vec p)
+{
+    return sumxy(p) * 2;
+}
+
+float boxsum(Box b)
+{
+    return b->lo->x + b->lo->y + b->hi->x + b->hi->y + b->k[1];
+}
+
+void setvec(output Vec p)
+{
+    p->x = 0.75;
+    p->y = u;
+}
+
+void raise(output Box b)
+{
+    b->hi->x = 0.5;
+    b->k[0] = 0.875;
+}
+
+void maybe(output Vec p)
+{
+    if (u > 0.5)
+        p->y = 1;
+}
+
+surface struct_formal(float mode = 0)
+{
+    color result = 0;
+    Vec a;
+    Box b;
+    if (mode == 0) {
+        a->y = u;
+        result = color(sumxy(a), a->x, a->y);
+    }
+    else if (mode == 1) {
+        setvec(a);
+        result = color(a->x, a->y, sumxy(a));
+    }
+    else if (mode == 2) {
+        b->lo->y = u;
+        result = color(boxsum(b), b->k[0], b->hi->x);
+    }
+    else if (mode == 3) {
+        raise(b);
+        result = color(b->hi->x, b->k[0], boxsum(b));
+    }
+    else if (mode == 4) {
+        result = color(sumxy(Vec("x", 0.5, "y", u)), 0.25, 0.5);
+    }
+    else if (mode == 5) {
+        maybe(a);
+        result = color(a->y, a->x, a->x + a->y);
+    }
+    else {
+        a->y = u;
+        result = color(twice(a), a->x, a->y);
+    }
+    Ci = result;
+    Oi = 1;
+}

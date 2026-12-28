@@ -22,9 +22,9 @@
 // Field order in each parameter/variable node:
 //   [0] name      — shader parameter / variable name
 //   [1] typeName  — "float"|"vector"|"normal"|"point"|"color"|"matrix"|"string"
-//   [2] storage   — "uniform"|"varying"
+//   [2] storage   — "uniform"|"varying"|"resizable" (spec 044: a resizable array's header slot, a uniform slot; only in the vars node)
 //   [3] writable  — "true" (output param) or "false"
-//   [4] arraySize — "1" for scalar, "N" for array of N
+//   [4] arraySize — "1" for scalar, "N" for array of N; for "resizable" the slot's size in bytes ("32")
 //   [5] default   — default value as a space-separated string; "" for no default
 //
 // The LLVM entry function name equals the shader name (e.g., function "plastic" for
@@ -37,9 +37,9 @@
 struct SLOParamInfo {
         std::string name;
         std::string typeName;   // "float", "vector", "normal", "point", "color", "matrix", "string"
-        std::string storage;    // "uniform" or "varying"
+        std::string storage;    // "uniform", "varying" or "resizable"
         bool writable;          // true for output parameters
-        int arraySize;          // 1 = scalar, >1 = array
+        int arraySize;          // 1 = scalar, >1 = array; for a resizable variable, the header slot's size in bytes
         std::string defaultStr; // default value as a parseable string, may be empty
 };
 
@@ -62,6 +62,7 @@ struct SLOShaderInfo {
         // Spec 041 (FR-014): the module declares a function whose name begins with op_shadow, op_environment, op_transmission or op_visibility: the shader calls one of the four
         // builtins. Computed for every module (declaresTimeBuiltin is only for a module with no timeglobals node); not stored in the module and not part of ShaderMetadata.h.
         bool declaresVisibilityBuiltin;
+        std::string languageVersion;      // Spec 044: the value of the node openrender.shader.format ("2.0"), "" when the module has none
         std::vector<SLOParamInfo> params; // shader parameters
         std::vector<SLOParamInfo> vars;   // local variables (temporaries)
         bool hasJitEntry;                 // true if the module defines a callable

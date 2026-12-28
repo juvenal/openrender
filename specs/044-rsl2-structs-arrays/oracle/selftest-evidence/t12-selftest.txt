@@ -1,0 +1,19 @@
+== record sample 12
+  24/24 renders, 7 s
+recorded 12 scenes into specs/044-rsl2-structs-arrays/oracle/selftest-macos.json: {'raytrace': 8, 'reyes': 2, 'zbuffer': 2}
+  unstable scenes (two renders differ): 0, listed in specs/044-rsl2-structs-arrays/oracle/unstable-selftest-macos.txt
+  scenes with a non-zero status or a timeout: 1
+    tests/direct/scenes/dr-vh-edf-os.rib exit 255
+rc=0
+== check unchanged
+  12/12 renders, 3 s
+checked 12 renders (12 scenes) against selftest: 0 differing; 0 new scenes, 0 unstable scenes skipped
+rc=0
+sabotage scene (Format width + 1): examples/rib/tests/arealight-controls-precedence-light-slo.rib
+== check with override
+  12/12 renders, 4 s
+DIFF  examples/rib/tests/arealight-controls-precedence-light-slo.rib [case A]
+        arealight-controls-precedence-light-slo.tif: differs
+checked 12 renders (12 scenes) against selftest: 1 differing; 0 new scenes, 0 unstable scenes skipped
+rc=1
+exit 0

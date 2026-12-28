@@ -1,0 +1,49 @@
+/* Spec 044, Phase 9: the run-time errors of a resizable array, once per shader and kind whatever the number of executions and threads (compiled with -std=rsl2, .rslo only).
+ * The statements that fail are executed twice in a uniform loop. n is a uniform parameter (a constant that rounds below 0 is a compile error).
+ *   mode 0  a[5] of a length-2 array reads 0, one record "array index 5 is outside [0, 2)": Ci = (0, a[1] / 4, 0.5) = (0, 0.5, 0.5)
+ *   mode 1  pop of an empty array gives 0, one record "pop of an empty array": Ci = (0, 0.5, 0.75)
+ *   mode 2  n = -1: resize(a, n) leaves a = {1, 2, 3} unchanged, one record "array length -1 is not valid": Ci = (arraylength(a) / 4, a[2] / 4, 0.5) = (0.75, 0.75, 0.5)
+ *   mode 3  n = 5000: the same, one record "array length 5000 is over the limit of 4096"
+ *   mode 4  the same statements, n = -1, under a false uniform `if`: nothing runs and nothing is reported: Ci = (a[0] / 8, 0.5, 0.75) = (0.5, 0.5, 0.75)
+ */
+surface array_check_resizable(float mode = 0; float n = 0)
+{
+    color result = 0;
+    uniform float k;
+    float a[];
+    if (mode == 0) {
+        push(a, 1);
+        push(a, 2);
+        float r = 0;
+        for (k = 0; k < 2; k += 1)
+            r += a[5];
+        result = color(r, a[1] / 4, 0.5);
+    }
+    else if (mode == 1) {
+        float r = 0;
+        for (k = 0; k < 2; k += 1)
+            r += pop(a);
+        result = color(r, 0.5, 0.75);
+    }
+    else if (mode == 2 || mode == 3) {
+        push(a, 1);
+        push(a, 2);
+        push(a, 3);
+        for (k = 0; k < 2; k += 1)
+            resize(a, n);
+        result = color(arraylength(a) / 4, a[2] / 4, 0.5);
+    }
+    else {
+        push(a, 4);
+        uniform float never = 0;
+        if (never > 0) {
+            float r = a[9];
+            float p = pop(a);
+            p = pop(a);
+            resize(a, n);
+        }
+        result = color(a[0] / 8, 0.5, 0.75);
+    }
+    Ci = result;
+    Oi = 1;
+}

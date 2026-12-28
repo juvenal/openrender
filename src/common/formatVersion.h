@@ -4,12 +4,15 @@
  * File: formatVersion.h
  *
  * Description:
- *   The compatibility rule shared by the shader file formats (rsloFormat.h for
- *   .rslo, sloFormat.h for .slo), and a strict parser for a "major.minor.patch"
- *   string.
+ *   The one compatibility rule of the file and protocol formats (the shader formats
+ *   rsloFormat.h and sloFormat.h, the saved files of fileResource.h, the network
+ *   handshake), formatVersionVerdict(), and a strict parser for a
+ *   "major.minor.patch" string.
  *
- *   A loader reads a file when the file's MAJOR equals the loader's and the
- *   file's MINOR is not greater than the loader's. The PATCH never takes part.
+ *   A reader reads a file when the file's MAJOR equals the reader's. A file whose
+ *   MINOR is greater than the reader's loads with one warning (the rule of the
+ *   plug-in ABIs, checkPluginVersion), because a MINOR only adds. The PATCH never
+ *   takes part.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -31,17 +34,11 @@ struct SFormatVersion {
         int patch = 0;
 };
 
-// True when a loader that supports `supportedMajor.supportedMinor` can read a file
-// written in format `fileMajor.fileMinor`.
-inline bool formatVersionReadable(int fileMajor, int fileMinor, int supportedMajor, int supportedMinor) {
-    return fileMajor == supportedMajor && fileMinor <= supportedMinor;
-}
-
-// The semver verdict for a format or protocol that a newer minor may extend (GitHub #427): the saved files
-// of fileResource.h and the network handshake. A file of the reader's MAJOR and a MINOR not greater than the
-// reader's is Readable; a greater MINOR of the same MAJOR is NewerMinor (read, with one warning: a minor only
-// appends to the format, so the reader loads what it knows and ignores what it does not); any other MAJOR is
-// Unreadable. The PATCH never takes part. formatVersionReadable() above stays the shader formats' own rule.
+// The semver verdict for a format or protocol that a newer minor may extend (GitHub #427, and spec 044 for the
+// shader formats): the .rslo and .slo loaders, the saved files of fileResource.h and the network handshake. A file
+// of the reader's MAJOR and a MINOR not greater than the reader's is Readable; a greater MINOR of the same MAJOR is
+// NewerMinor (read, with one warning: a minor only appends to the format, so the reader loads what it knows and
+// ignores what it does not); any other MAJOR is Unreadable. The PATCH never takes part.
 enum class EFormatVerdict { Readable,
                             NewerMinor,
                             Unreadable };

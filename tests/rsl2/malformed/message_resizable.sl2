@@ -1,0 +1,8 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_message_resizable): a resizable array as the destination of a message builtin. The error is on line 5. */
+surface message_resizable()
+{
+    float a[];
+    float r = surface("k", a);
+    Ci = 0;
+    Oi = 1;
+}

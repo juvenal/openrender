@@ -1,0 +1,16 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_local_function_illuminance): the same function called from the body of illuminance. */
+float work()
+{
+    float b[];
+    push(b, 1);
+    return arraylength(b);
+}
+surface twin_local_function_illuminance()
+{
+    float r = 0;
+    illuminance(P) {
+        r += work();
+    }
+    Ci = 0;
+    Oi = 1;
+}

@@ -1,0 +1,10 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_varying_resize): resize of an array of structs under a varying if. The error is on line 7. */
+struct S { float x = 1; };
+surface struct_resizable_varying_resize()
+{
+    S a[];
+    if (u > 0.5)
+        resize(a, 2);
+    Ci = 0;
+    Oi = 1;
+}

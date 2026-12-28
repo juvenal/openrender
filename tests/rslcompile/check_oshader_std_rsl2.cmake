@@ -3,9 +3,9 @@
 #
 #   cmake -DOSHADER=<oshader> -DCLASS_SHADER=<fixtures/rsl2/class.sl> -DRSL1_SOURCE=<an RSL 1 source> -DWORK=<scratch dir> -P check_oshader_std_rsl2.cmake
 #
-# * the class-shader fixture in auto: the refusal line (O-23 / R16 text naming the construct and its line) and exit 3, no object;
+# * the class-shader fixture in auto: the refusal line (FR-021 text naming the construct, the spec that adds it and its line) and exit 3, no object;
 # * the same with -std=rsl1: the RSL 1 parser's own error lines (a "Parse error") and exit 3, no refusal line, no object;
-# * -std=rsl2 on an RSL 1 source: the O-23 line "RSL 2.0 not supported by this library version: the language level was forced to RSL 2.0", exit 3, no object.
+# * -std=rsl2 on an RSL 1 source: compiles (FR-020): exit 0, one object, no error line on stderr (the forced level stamps nothing).
 cmake_minimum_required(VERSION 3.19)
 foreach(_v OSHADER CLASS_SHADER RSL1_SOURCE WORK)
     if(NOT DEFINED ${_v} OR "${${_v}}" STREQUAL "")
@@ -40,17 +40,18 @@ run(rsl1 "${CLASS_SHADER}" -std=rsl1)
 run(forced "${RSL1_SOURCE}" -std=rsl2)
 
 set(_problems "")
-if(NOT auto_rc EQUAL 3 OR NOT "${auto_objects}" STREQUAL "" OR NOT auto_err MATCHES "class\\.sl\\(3\\) Error: RSL 2\\.0 not supported by this library version: a class shader\n")
+if(NOT auto_rc EQUAL 3 OR NOT "${auto_objects}" STREQUAL "" OR NOT auto_err MATCHES "class\\.sl\\(3\\) Error: not supported by this library version yet: a class shader \\(planned for spec 045\\)\n")
     string(APPEND _problems "\n  auto on the class shader: exit ${auto_rc} (expected 3), objects '${auto_objects}', stderr:\n${auto_err}")
 endif()
 if(NOT rsl1_rc EQUAL 3 OR NOT "${rsl1_objects}" STREQUAL "" OR NOT rsl1_err MATCHES "Parse error" OR rsl1_err MATCHES "RSL 2\\.0 not supported")
     string(APPEND _problems "\n  -std=rsl1 on the class shader: exit ${rsl1_rc} (expected 3), objects '${rsl1_objects}', stderr (expected the RSL 1 parser's Parse error, no refusal line):\n${rsl1_err}")
 endif()
 get_filename_component(_n "${RSL1_SOURCE}" NAME)
-if(NOT forced_rc EQUAL 3 OR NOT "${forced_objects}" STREQUAL "" OR NOT forced_err MATCHES "${_n}\\(1\\) Error: RSL 2\\.0 not supported by this library version: the language level was forced to RSL 2\\.0\n")
-    string(APPEND _problems "\n  -std=rsl2 on an RSL 1 source: exit ${forced_rc} (expected 3), objects '${forced_objects}', stderr:\n${forced_err}")
+get_filename_component(_stem "${RSL1_SOURCE}" NAME_WE)
+if(NOT forced_rc EQUAL 0 OR NOT "${forced_objects}" STREQUAL "${_stem}.rslo" OR forced_err MATCHES "Error|not supported")
+    string(APPEND _problems "\n  -std=rsl2 on an RSL 1 source: exit ${forced_rc} (expected 0), objects '${forced_objects}' (expected ${_stem}.rslo), stderr (expected no error line):\n${forced_err}")
 endif()
 if(_problems)
     message(FATAL_ERROR "Oshader_StdOptionRsl2:${_problems}")
 endif()
-message(STATUS "Oshader_StdOptionRsl2: auto refuses the class shader, -std=rsl1 reports the RSL 1 parser's error, -std=rsl2 is refused with O-23's text")
+message(STATUS "Oshader_StdOptionRsl2: auto refuses the class shader, -std=rsl1 reports the RSL 1 parser's error, -std=rsl2 compiles an RSL 1 source")

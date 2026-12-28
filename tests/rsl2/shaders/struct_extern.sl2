@@ -1,0 +1,36 @@
+/* Spec 044, Phase 6: `extern S s;` names the caller's struct variable, as `extern` does for the other types: the nearest one along the chain of inlined
+ * calls (compiled with -std=rsl2). A nested function (inner, called by middle, called by the shader) reads and writes the shader's struct and array.
+ *   s starts as Ex { v = 0.25, arr = {1, 2} } and a = {0, 0, 0.375}. middle() passes a[2] to inner(seen = 0.375), which reads s->arr[1] (2, before it
+ *   writes it) and then sets s->v = 0.75, s->arr[1] = 4, a[1] = 0.5 and a[0] = seen * 2 + was * 0.5 - 1 = 0.75 + 1 - 1 = 0.75.
+ *   Ci = (s->v, s->arr[1] * 0.125, a[0] * 0.5 + a[1] * 0.5) = (0.75, 0.5, 0.375 + 0.25) = (0.75, 0.5, 0.625); the caller sees 0.75 in the first channel
+ */
+struct Ex {
+    float v = 0.25;
+    float arr[2] = {1, 2};
+};
+
+void inner(float seen)
+{
+    extern Ex s;
+    extern float a[3];
+    float was = s->arr[1];
+    s->v = 0.75;
+    s->arr[1] = 4;
+    a[1] = 0.5;
+    a[0] = seen * 2 + was * 0.5 - 1;
+}
+
+void middle()
+{
+    extern float a[3];
+    inner(a[2]);
+}
+
+surface struct_extern()
+{
+    Ex s;
+    float a[3] = {0, 0, 0.375};
+    middle();
+    Ci = color(s->v, s->arr[1] * 0.125, a[0] * 0.5 + a[1] * 0.5);
+    Oi = 1;
+}

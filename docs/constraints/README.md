@@ -20,6 +20,7 @@ the file.
 | File | Read by |
 |---|---|
 | `037-plugin-abi-semver.txt` | `PluginAbi_RegistryConsistency` (`tests/plugins/checks/check_registry_consistency.cmake`) |
+| `044-rsl2-structs-arrays.txt` | `Rsl2_DocPaths` (`tests/rsl2/check_doc_paths.cmake`) |
 | `052-shading-runtime-library.txt` | `Shade_DocPaths` (`tests/rslshade/check_doc_paths.cmake`) |
 
 A test that reads a file here fails when the file, or a key it needs, is missing: a check that reads nothing must not

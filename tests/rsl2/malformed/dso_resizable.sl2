@@ -1,0 +1,10 @@
+/* Spec 044, Phase 9 (dso_resizable): a resizable array as the argument of a DSO operand (tests/rsl2/dso/struct_op.c). The error is on line 7. */
+surface dso_resizable()
+{
+    float a[];
+    push(a, 1);
+    float r = 0;
+    r = struct_op(a, 1);
+    Ci = r;
+    Oi = 1;
+}

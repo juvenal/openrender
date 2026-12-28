@@ -1,0 +1,10 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_whole_arg): a whole array of structs as the argument of a function. The error is on line 7. */
+struct S { varying float x = 0; };
+void f(S s) {}
+surface struct_array_whole_arg()
+{
+    S a[2];
+    f(a);
+    Ci = 0;
+    Oi = 1;
+}

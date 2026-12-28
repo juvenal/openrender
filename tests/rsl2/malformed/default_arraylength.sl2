@@ -1,0 +1,12 @@
+/* Spec 044, Phase 4: arraylength in a function reached from a shader parameter's default (line 5) */
+float g()
+{
+    float a[2] = {1, 2};
+    return arraylength(a);
+}
+
+surface default_arraylength(float p = g())
+{
+    Ci = p;
+    Oi = 1;
+}

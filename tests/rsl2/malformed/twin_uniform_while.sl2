@@ -1,0 +1,12 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_uniform_while): a push in a while with a uniform condition compiles. */
+surface twin_uniform_while()
+{
+    float a[];
+    uniform float i = 0;
+    while (i < 4) {
+        push(a, i);
+        i += 1;
+    }
+    Ci = 0;
+    Oi = 1;
+}

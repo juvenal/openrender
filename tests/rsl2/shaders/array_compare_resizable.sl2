@@ -1,0 +1,22 @@
+/* Spec 044, Phase 9: `==` and `!=` with a resizable side compare the lengths first and then every element, per point (compiled with -std=rsl2, .rslo only).
+ *   a = {1, 2, 3} (resizable) against b = {1, 2, 3} (fixed): equal. c = {1, 2} against b: different lengths, so `c != b`. e = {w} against f = {5}, w = 5 where u > 0.5
+ *   and 6 elsewhere: equal at some points only.
+ *   Ci = (a == b, c != b, e == f) = (1, 1, 0) for u <= 0.5 and (1, 1, 1) for u > 0.5 (the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625)
+ */
+surface array_compare_resizable()
+{
+    float a[];
+    push(a, 1);
+    push(a, 2);
+    push(a, 3);
+    float b[3] = {1, 2, 3};
+    float c[];
+    push(c, 1);
+    push(c, 2);
+    float e[];
+    push(e, (u > 0.5) ? 5 : 6);
+    float f[];
+    push(f, 5);
+    Ci = color((a == b) ? 1 : 0, (c != b) ? 1 : 0, (e == f) ? 1 : 0);
+    Oi = 1;
+}

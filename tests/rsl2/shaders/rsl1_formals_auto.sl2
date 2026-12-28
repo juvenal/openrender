@@ -1,0 +1,26 @@
+/* Spec 044, Phase 7: the two defects of RSL 1 that the fix leaves alone under `auto` (D-d, D-e; compiled WITHOUT -std, so this is an RSL 1 source: its bytes
+ * and its image do not change). rsl1_formals_rsl2.sl2 is the same source with -std=rsl2 and one more read.
+ *   a = {0.125, 0.25, 0.5}; setit(a[1]) writes into a COPY, so a[1] stays 0.25 (the write is lost);
+ *   first(ua) of the uniform array {0.125, 0.25, 0.5} given to a varying formal reads element 0, 0.125, which is right. The other elements are NOT pinned: RSL 1
+ *   reads them through the varying stride, past the uniform array, and the value depends on the pixel (measured: sumall(ua) was 0.375 at some pixels and 0.34375
+ *   and 0.28126 at others; Found, not fixed in validation.md)
+ *   Ci = (a[1], first(ua), 0) = (0.25, 0.125, 0)
+ */
+void setit(output float x)
+{
+    x = 0.75;
+}
+
+float first(float a[3])
+{
+    return a[0];
+}
+
+surface rsl1_formals_auto()
+{
+    float a[3] = {0.125, 0.25, 0.5};
+    uniform float ua[3] = {0.125, 0.25, 0.5};
+    setit(a[1]);
+    Ci = color(a[1], first(ua), 0);
+    Oi = 1;
+}

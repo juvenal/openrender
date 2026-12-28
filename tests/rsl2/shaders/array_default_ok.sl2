@@ -1,0 +1,17 @@
+/* Spec 044, Phase 4 (R19): an ordinary fixed-array access in a function reached from a shader parameter's default keeps today's unchecked opcode,
+ * in a layer-1 object too (the `b = a` below makes it one; compiled with -std=rsl2): no chk* opcode appears in the init code, and the shader loads
+ * and gives p = 0.5 at every point: Ci = (0.5, 0.5, 0.5). The element accesses of the body are checked ones. */
+uniform float half(uniform float unused)
+{
+    uniform float t[2] = {0.25, 0.5};
+    return t[1];
+}
+
+surface array_default_ok(float p = half(0))
+{
+    float a[2] = {1, 2};
+    float b[2];
+    b = a;
+    Ci = color(p, p, p);
+    Oi = 1;
+}

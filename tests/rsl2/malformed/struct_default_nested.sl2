@@ -1,0 +1,10 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_default_nested): a default given to a member of a struct type.
+ * The error is on line 4. */
+struct S { float a = 1; };
+struct T { S s = 1; };
+surface struct_default_nested()
+{
+    T t;
+    Ci = t->s->a;
+    Oi = 1;
+}

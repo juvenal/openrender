@@ -42,6 +42,7 @@ namespace rslcapi {
     struct SShaderFacts {
             std::string typeName; // "surface", ... as the reader names it ("" for a kind the .rslo reader has no name for)
             std::string name;
+            bool layer1Used = false; // spec 044: the object carries the language marker, so the reader reports languageVersion "2.0"
             std::vector<SParamFacts> parameters;
     };
 

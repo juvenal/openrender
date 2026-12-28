@@ -1,0 +1,10 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_uniform_for): a push in a loop with a uniform counter compiles. */
+surface twin_uniform_for()
+{
+    float a[];
+    uniform float i;
+    for (i = 0; i < 4; i += 1)
+        push(a, i);
+    Ci = 0;
+    Oi = 1;
+}

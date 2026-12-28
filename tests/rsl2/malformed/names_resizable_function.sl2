@@ -1,0 +1,14 @@
+/* Spec 044, Phase 9 (names_resizable_function): a user function named like each of the six builtins wins over the builtin. */
+float push(float x; float y) { return x + y; }
+float pop(float x) { return x - 1; }
+float resize(float x; float y) { return x * y; }
+float reserve(float x; float y) { return x - y; }
+float arraylength(float x) { return x * 2; }
+float capacity(float x) { return x + 1; }
+surface names_resizable_function()
+{
+    float a[];
+    float r = push(1, 2) + pop(3) + resize(2, 3) + reserve(5, 4) + arraylength(1) + capacity(1);
+    Ci = r;
+    Oi = 1;
+}

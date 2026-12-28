@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_default_array_length): an array member default of another length.
+ * The error is on line 3. */
+struct T { float a[3] = {1, 2}; };
+surface struct_default_array_length()
+{
+    T t;
+    Ci = t->a[0];
+    Oi = 1;
+}

@@ -1,0 +1,22 @@
+# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# rsl2-memory-1: 1 identical frame(s) of consumer_memory (100 pushed elements per point) in one process; the test compares the peak zone memory after the
+# last frame with the one after the first (Rsl2_Memory_Render) and the images of every frame with each other. jitter 0: the sample positions do not depend on the frame
+# number (a jittered sample moves with it, and the interpolation of a constant colour is exact on one platform and an ulp off on another).
+Option "shaderformat" "default" ["rslo"]
+Hider "reyes" "jitter" [0]
+FrameBegin 1
+  Display "frame1.tif" "file" "rgba"
+  Format 32 32 1
+  PixelSamples 1 1
+  PixelFilter "box" 1 1
+  Quantize "rgba" 0 0 0 0
+  Option "limits" "numthreads" [2]
+  Projection "orthographic"
+  ScreenWindow 0 1 0 1
+  Clipping 0.1 100
+  Translate 0 0 5
+  WorldBegin
+    Surface "consumer_memory"
+    Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+  WorldEnd
+FrameEnd

@@ -1,0 +1,20 @@
+##RenderMan RIB-Structure 1.0
+# Spec 044, written by specs/044-rsl2-structs-arrays/tools/gen_scenes.py (do not edit).
+# The image is a float TIFF read back by tests/rsl2/rsl2_probe_check.cpp: pixel (x, y) has u = (x + 0.5) / 16 and v = 1 - (y + 0.5) / 16.
+version 3.03
+Hider "zbuffer" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Option "shaderformat" "default" ["rslo"]
+Option "limits" "numthreads" [1]
+Quantize "rgba" 0 0 0 0
+Display "probe.tif" "file" "rgba"
+Format 16 16 1
+Projection "orthographic"
+ScreenWindow 0 1 0 1
+Clipping 0.1 100
+Translate 0 0 5
+WorldBegin
+  Surface "struct_output_element" "float mode" [2]
+  Patch "bilinear" "P" [0 0 0  1 0 0  0 1 0  1 1 0]
+WorldEnd

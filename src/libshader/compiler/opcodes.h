@@ -172,6 +172,67 @@ extern const char *opcodeUVFromArray;
 extern const char *opcodeUMFromArray;
 extern const char *opcodeUSFromArray;
 
+// Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044)
+extern const char *opcodeChkLoadF;
+extern const char *opcodeChkLoadV;
+extern const char *opcodeChkLoadM;
+extern const char *opcodeChkLoadS;
+extern const char *opcodeChkStoreF;
+extern const char *opcodeChkStoreV;
+extern const char *opcodeChkStoreM;
+extern const char *opcodeChkStoreS;
+extern const char *opcodeACopyF;
+extern const char *opcodeACopyV;
+extern const char *opcodeACopyM;
+extern const char *opcodeACopyS;
+extern const char *opcodeACmpF;
+extern const char *opcodeACmpV;
+extern const char *opcodeACmpM;
+extern const char *opcodeACmpS;
+extern const char *opcodeChkIndex;
+// The resizable array (spec 044, Phase 9)
+extern const char *opcodeRAReset;
+extern const char *opcodeRAResize;
+extern const char *opcodeRAReserve;
+extern const char *opcodeRAResizeDefF;
+extern const char *opcodeRAResizeDefV;
+extern const char *opcodeRAResizeDefM;
+extern const char *opcodeRAResizeDefS;
+extern const char *opcodeRALength;
+extern const char *opcodeRACapacity;
+extern const char *opcodeRAPushF;
+extern const char *opcodeRAPushV;
+extern const char *opcodeRAPushM;
+extern const char *opcodeRAPushS;
+extern const char *opcodeRAPopF;
+extern const char *opcodeRAPopV;
+extern const char *opcodeRAPopM;
+extern const char *opcodeRAPopS;
+extern const char *opcodeRALoadF;
+extern const char *opcodeRALoadV;
+extern const char *opcodeRALoadM;
+extern const char *opcodeRALoadS;
+extern const char *opcodeRAStoreF;
+extern const char *opcodeRAStoreV;
+extern const char *opcodeRAStoreM;
+extern const char *opcodeRAStoreS;
+extern const char *opcodeRACopyF;
+extern const char *opcodeRACopyV;
+extern const char *opcodeRACopyM;
+extern const char *opcodeRACopyS;
+extern const char *opcodeRAFillF;
+extern const char *opcodeRAFillV;
+extern const char *opcodeRAFillM;
+extern const char *opcodeRAFillS;
+extern const char *opcodeRADrainF;
+extern const char *opcodeRADrainV;
+extern const char *opcodeRADrainM;
+extern const char *opcodeRADrainS;
+extern const char *opcodeRACmpF;
+extern const char *opcodeRACmpV;
+extern const char *opcodeRACmpM;
+extern const char *opcodeRACmpS;
+
 /////////////////////////////////////////////////
 // Misc constants
 extern const char *constantLoopName;

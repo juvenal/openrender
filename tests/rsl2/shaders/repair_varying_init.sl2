@@ -1,0 +1,11 @@
+/* Spec 044, Phase 1 repair D-b (GitHub #422): a varying array initialiser with a binary expression among varying items.
+ *
+ * The starting tree warned "Useless binary expression" and then segfaulted `oshader` (a null virtual call in CArrayMove::getCode).
+ *
+ * Plain RSL 1. Ci = color(f[0], f[1], v) = color(u, u + v, v) in every pixel. */
+surface repair_varying_init()
+{
+    varying float f[2] = {u, u + v};
+    Ci = color(f[0], f[1], v);
+    Oi = 1;
+}

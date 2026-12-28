@@ -1,0 +1,10 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_dso_struct, S10): the same operand with two basic members of a struct compiles, and the call is one DSO instruction. */
+struct S { float a = 1; float b = 2; };
+surface dso_struct_member()
+{
+    S s;
+    float r = 0;
+    r = struct_op(s->a, s->b);
+    Ci = r;
+    Oi = 1;
+}

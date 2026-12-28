@@ -1,0 +1,10 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_default_type): a member default of another type than the member (diagnostics.md section 2). The error is on line 3. */
+struct S {
+    float a = "x";
+};
+surface struct_default_type()
+{
+    S s;
+    Ci = s->a;
+    Oi = 1;
+}

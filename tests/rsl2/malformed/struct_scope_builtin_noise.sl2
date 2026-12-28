@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_scope_builtin_noise): a struct named like a builtin function.
+ * The error is on line 3. */
+struct noise { float a = 1; };
+surface struct_scope_builtin_noise()
+{
+    noise n;
+    Ci = n->a;
+    Oi = 1;
+}

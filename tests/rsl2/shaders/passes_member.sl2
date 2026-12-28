@@ -1,0 +1,60 @@
+/* Spec 044, Phase 7 (FR-018): a MEMBER of a struct as the first argument of a void builtin and as the output operand of a builtin that writes one: the value the
+ * builtin writes is the value read back, in both formats (compiled with -std=rsl2). The shader of passes_element.sl2 does the same with array elements.
+ * The struct is {inc = (0, 0, -1), kr = 0, kt = 0, c = (0.125, 0.25, 0.5), p = (1, 2, 3), found = -1, d = 0.5, lk = 0.5, w = 0.4375, z = 0.1875}; found, d and lk are
+ * `varying`: the results of displacement() and lightsource() are varying, and a varying value is refused into a uniform destination (gotcha 28).
+ *   mode 0  fresnel(s->inc, N' = (0, 0, 1), 1 / 1.5, s->kr, s->kt): at normal incidence Kr = ((1 - 1.5) / (1 + 1.5))^2 = 0.04, Kt = 0.96   Ci = (0.04, 0.96, 1)
+ *   mode 1  setcomp(s->c, 1, 0.75) writes the green channel of the member (its first argument is read AND written)                       Ci = s->c = (0.125, 0.75, 0.5)
+ *   mode 2  setxcomp, setycomp and setzcomp on a point member                                                                           Ci = (0.25, 0.5, 0.875)
+ *   mode 3  displacement("d", s->d) writes the shader's output (0.375, passes_disp.sl2) into the member and returns 1                      Ci = (found, d, 0.5) = (1, 0.375, 0.5)
+ *   mode 4  lightsource("k", s->lk) inside illuminance writes the light's k (0.625, passes_light.sl2) and returns 1                     Ci = (found, lk, 0.5) = (1, 0.625, 0.5)
+ *   mode 5  debug(s->w) and printf("P7MEMBER %f %f\n", s->w, s->z) read members: the text of the log is "P7MEMBER 0.437500 0.187500"      Ci = (w, z, 0.5)
+ */
+struct Pk {
+    vector inc = vector(0, 0, -1);
+    float kr = 0;
+    float kt = 0;
+    color c = color(0.125, 0.25, 0.5);
+    point p = point(1, 2, 3);
+    varying float found = -1;
+    varying float d = 0.5;
+    varying float lk = 0.5;
+    float w = 0.4375;
+    float z = 0.1875;
+};
+
+surface passes_member(float mode = 0)
+{
+    color result = 0;
+    Pk s;
+    if (mode == 0) {
+        fresnel(s->inc, vector(0, 0, 1), 1 / 1.5, s->kr, s->kt);
+        result = color(s->kr, s->kt, s->kr + s->kt);
+    }
+    else if (mode == 1) {
+        setcomp(s->c, 1, 0.75);
+        result = s->c;
+    }
+    else if (mode == 2) {
+        setxcomp(s->p, 0.25);
+        setycomp(s->p, 0.5);
+        setzcomp(s->p, 0.875);
+        result = color(xcomp(s->p), ycomp(s->p), zcomp(s->p));
+    }
+    else if (mode == 3) {
+        s->found = displacement("d", s->d);
+        result = color(s->found, s->d, 0.5);
+    }
+    else if (mode == 4) {
+        illuminance(P) {
+            s->found = lightsource("k", s->lk);
+        }
+        result = color(s->found, s->lk, 0.5);
+    }
+    else {
+        debug(s->w);
+        printf("P7MEMBER %f %f\n", s->w, s->z);
+        result = color(s->w, s->z, 0.5);
+    }
+    Ci = result;
+    Oi = 1;
+}

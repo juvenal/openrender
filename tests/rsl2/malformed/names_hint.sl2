@@ -1,0 +1,9 @@
+/* Spec 044, Phase 4: an RSL 1 call of arraylength with no user function of that name (line 6): under `auto` the existing "not found" error and the hint;
+ * with -std=rsl2 it compiles */
+surface names_hint()
+{
+    float a[3] = {1, 2, 3};
+    float n = arraylength(a);
+    Ci = n;
+    Oi = 1;
+}

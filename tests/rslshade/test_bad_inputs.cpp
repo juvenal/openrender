@@ -132,7 +132,8 @@ namespace {
                          const std::vector<unsigned char> b = bytesOf("#!version 99.0.0\n" + std::string(200, 'x'));
                          return loadMem(e, "futureMajor", b.data(), b.size(), OR_RSLS_FORMAT_RSLO);
                      }});
-        c.push_back({"an .rslo of a future MINOR", {UNS}, [](SEnv &e) {
+        // a greater MINOR of the same MAJOR is read (with one warning, spec 044), so the junk after the stamp is what fails: a parse error
+        c.push_back({"an .rslo of a future MINOR", {ERR}, [](SEnv &e) {
                          const std::vector<unsigned char> b = bytesOf("#!version 2.999.0\n" + std::string(200, 'x'));
                          return loadMem(e, "futureMinor", b.data(), b.size(), OR_RSLS_FORMAT_RSLO);
                      }});

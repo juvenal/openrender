@@ -1,0 +1,29 @@
+/* Spec 044, Phase 1 repair D-c (GitHub #423): TArgument.numItems and varyingStep were an unsigned char, so the .rslo loader
+ * (a) asserted `< 256` and (b) a local array of 256 floats or more per point was laid out wrongly in the interpreter. The .slo
+ * format was never affected.
+ *
+ * Every element of a 300-float array is written, then element 0 is read back AFTER the fill: a probe that reads only the last
+ * element passes with the defect, because the last write survives the overlap.
+ *   w[i] = i / 512, so w[0] = 0, w[256] = 0.5, w[299] = 0.583984375 (all exact in binary)
+ *   mode 0: Ci = color(w[0], w[256], w[299])
+ * The control is a 200-float array filled the same way (c[0] = 0, c[100] = 0.1953125, c[199] = 0.388671875), which was right on
+ * the starting tree in both formats:
+ *   mode 1: Ci = color(c[0], c[100], c[199])
+ * Plain RSL 1. */
+surface repair_wide_array(float mode = 0)
+{
+    float w[300];
+    float c[200];
+    float i;
+
+    for (i = 0; i < 300; i += 1)
+        w[i] = i / 512;
+    for (i = 0; i < 200; i += 1)
+        c[i] = i / 512;
+
+    if (mode == 0)
+        Ci = color(w[0], w[256], w[299]);
+    else
+        Ci = color(c[0], c[100], c[199]);
+    Oi = 1;
+}

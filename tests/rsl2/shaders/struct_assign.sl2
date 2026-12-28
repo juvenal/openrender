@@ -1,0 +1,51 @@
+/* Spec 044, Phase 6: `s = t` copies every member (compiled with -std=rsl2).
+ *   mode 0  a copy keeps 0.25 after the source becomes 0.75: t = s; s->x = 0.75        Ci = (t->x, s->x, t->y) = (0.25, 0.75, 0.25)
+ *   mode 1  a varying member: b = a, then a->v = 0                                      Ci = (b->v, a->v, 0.5) = (u, 0, 0.5)
+ *   mode 2  under a varying condition the assignment changes the active points only: a = VPair("v", 0.75) for u > 0.5, the uniform member untouched
+ *           Ci = (a->v, a->u0, 0.5) = (0.25, 0.25, 0.5) for u <= 0.5 and (0.75, 0.25, 0.5) for u > 0.5 (x < 8 and x >= 8; pixel 8 is a blend)
+ *   mode 3  a copy made by the declaration: Pair t = s, then s->x = 0.5                 Ci = (t->x, s->x, 0) = (0.75, 0.5, 0)
+ */
+struct Pair {
+    float x = 0.125;
+    float y = 0.25;
+};
+
+struct VPair {
+    varying float v = 0;
+    float u0 = 0.25;
+};
+
+surface struct_assign(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        Pair s = Pair("x", 0.25);
+        Pair t;
+        t = s;
+        s->x = 0.75;
+        result = color(t->x, s->x, t->y);
+    }
+    else if (mode == 1) {
+        VPair a;
+        VPair b;
+        a->v = u;
+        b = a;
+        a->v = 0;
+        result = color(b->v, a->v, 0.5);
+    }
+    else if (mode == 2) {
+        VPair a;
+        a->v = 0.25;
+        if (u > 0.5)
+            a = VPair("v", 0.75);
+        result = color(a->v, a->u0, 0.5);
+    }
+    else {
+        Pair s = Pair("x", 0.75);
+        Pair t = s;
+        s->x = 0.5;
+        result = color(t->x, s->x, 0);
+    }
+    Ci = result;
+    Oi = 1;
+}

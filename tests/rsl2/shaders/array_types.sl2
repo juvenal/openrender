@@ -1,0 +1,42 @@
+/* Spec 044, Phase 5: an element write, an element read, a whole-array copy and a comparison of every element type of a fixed array, so that the
+ * .slo runs each of the checked and whole-array functions on float, color, matrix and string arrays (compiled with -std=rsl2: `d = c` makes the
+ * object a layer-1 object, so every access below is a checked one).
+ *   c is a uniform color array {(1, 0, 0), (0, 0.5, 0)}, copied to d; m[1] is matrix(4); s[1] is "x"; cv[1] is the varying color (u, 0.25, 0), cv copied to e;
+ *   f = {2, 3} copied to g, and `f == g` adds 0.25, s[1] == "x" adds 0.25, `f != g` (false) adds nothing.
+ *   Ci = (comp(e[1], 0), comp(d[1], 1) * 0.5 + 0.5, comp(m[1], 0, 0) / 8) = (u, 0.75, 0.5)
+ */
+surface array_types()
+{
+    uniform color c[2];
+    uniform color d[2];
+    uniform matrix m[2];
+    uniform string s[2];
+    varying color cv[2];
+    varying color e[2];
+    uniform float f[2];
+    uniform float g[2];
+    float extra = 0;
+
+    c[0] = color(1, 0, 0);
+    c[1] = color(0, 0.5, 0);
+    m[0] = matrix(1);
+    m[1] = matrix(4);
+    s[0] = "w";
+    s[1] = "x";
+    cv[0] = color(0, 0, 0);
+    cv[1] = color(u, 0.25, 0);
+    f[0] = 2;
+    f[1] = 3;
+    d = c;
+    e = cv;
+    g = f;
+    if (f == g)
+        extra = 0.25;
+    if (s[1] == "x")
+        extra += 0.25;
+    if (f != g)
+        extra = 1;
+
+    Ci = color(comp(e[1], 0), comp(d[1], 1) * 0.5 + extra, comp(m[1], 0, 0) / 8);
+    Oi = 1;
+}

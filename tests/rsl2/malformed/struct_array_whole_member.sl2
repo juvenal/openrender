@@ -1,0 +1,9 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_whole_member): a member array of an element used as a value. The error is on line 6. */
+struct S { varying float x = 0; varying float b[2] = {0, 0}; };
+surface struct_array_whole_member()
+{
+    S a[2];
+    float r = a[0]->b;
+    Ci = 0;
+    Oi = 1;
+}

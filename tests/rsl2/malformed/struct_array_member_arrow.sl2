@@ -1,0 +1,9 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_member_arrow): `->` on a whole array of structs. The error is on line 6. */
+struct S { varying float x = 0; varying float b[2] = {0, 0}; };
+surface struct_array_member_arrow()
+{
+    S a[2];
+    float r = a->x;
+    Ci = 0;
+    Oi = 1;
+}

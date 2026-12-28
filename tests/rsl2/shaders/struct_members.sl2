@@ -1,0 +1,48 @@
+/* Spec 044, Phase 6: one member of each basic type, unqualified (uniform) and `varying`, written and read back (compiled with -std=rsl2).
+ *   mode 0  every type: f = 0.25, c = (0.25, 0.375, 0.75), p = (0.5, 1, 2), v = (1, 2, 3), n = (0, 0, 1), m = matrix(1) scaled by 1, s = "y"
+ *           R = f + comp(c, 0) = 0.5         G = comp(p, 2) * 0.25 + comp(v, 1) * 0.125 = 0.5 + 0.25 = 0.75
+ *           B = comp(n, 2) * 0.5 + comp(m, 1, 1) * 0.125 = 0.5 + 0.125 = 0.625      a string member that did not read "y" would give (1, 0, 1)
+ *           Ci = (0.5, 0.75, 0.625)
+ *   mode 1  the varying members vf = 0.5 and vc = (0.5, 0.5, 0.5) and the uniform member f = 0.25 keep their defaults; a varying `if` on u changes the
+ *           varying members for u > 0.5 only (vf = 0.75): the uniform member is never written under the condition
+ *           Ci = (vf, f, vf + f) = (0.5, 0.25, 0.75) for u <= 0.5 and (0.75, 0.25, 1) for u > 0.5 (pixel centres: x < 8 and x >= 8; pixel 8 is a blend
+ *           of the vertices at u = 0.5 and 0.5625)
+ */
+struct Basic {
+    float f = 0.25;
+    varying float vf = 0.5;
+    color c = 0.25;
+    varying color vc = 0.5;
+    point p = 0.25;
+    vector v = 0.5;
+    normal n = 0.75;
+    matrix m = 1;
+    string s = "x";
+};
+
+surface struct_members(float mode = 0)
+{
+    color result = 0;
+    Basic b;
+    if (mode == 0) {
+        b->f = 0.25;
+        b->c = color(0.25, 0.375, 0.75);
+        b->p = point(0.5, 1, 2);
+        b->v = vector(1, 2, 3);
+        b->n = normal(0, 0, 1);
+        b->m = matrix(1);
+        b->s = "y";
+        result = color(b->f + comp(b->c, 0), comp(b->p, 2) * 0.25 + comp(b->v, 1) * 0.125, comp(b->n, 2) * 0.5 + comp(b->m, 1, 1) * 0.125);
+        if (b->s != "y")
+            result = color(1, 0, 1);
+    }
+    else {
+        if (u > 0.5) {
+            b->vf = 0.75;
+            b->vc = color(0.75, 0.75, 0.75);
+        }
+        result = color(b->vf, b->f, b->vf + b->f);
+    }
+    Ci = result;
+    Oi = 1;
+}

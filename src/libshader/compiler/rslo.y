@@ -72,6 +72,8 @@
 #include	"common/global.h"
 #include	"common/os.h"
 #include	"opcodes.h"
+#include	"arrays.h"
+#include	"structs.h"
 #include	"public/RSLCompile.h"
 #include	"rslo.h"
 
@@ -127,6 +129,9 @@
 %token			SL_FCN_PI										// Predefined PI constant
 
 %token<string>	SL_IDENTIFIER_VALUE								// Identifier value	
+%token			SL_STRUCT										// `struct` (spec 044: the RSL 2.0 level only)
+%token<string>	SL_STRUCT_TYPE									// The name of a struct type that is visible (spec 044)
+%token			SL_ARROW										// `->` (spec 044: the RSL 2.0 level only)
 %token<string>	SL_FLOAT_VALUE									// A floating point value
 
 %token			SL_COMMA										// Punctuation marks
@@ -147,6 +152,9 @@
 //////////////////////////////////////////////////////////////////////////
 // Tokens with precedence relation
 //////////////////////////////////////////////////////////////////////////
+// Spec 044: a struct definition's optional closing semicolon (rsloStructSemicolon): the empty alternative has the lower precedence, so a `;` is shifted
+%precedence SL_STRUCT_NO_SEMICOLON
+%precedence SL_SEMI_COLON
 %left<string> 	SL_TEXT_VALUE
 
 // Assignment (lowest)
@@ -205,7 +213,17 @@
 %type<code>			rsloBlock
 %type<code>			rsloVariableInitializer
 %type<code>			rsloVariableDeclarations
+%type<code>			rsloStructDeclarations
+%type<code>			rsloStructFormalList
+%type<code>			rsloStructIdentifierList
+%type<code>			rsloStructInitializer
+%type<code>			rsloStructIdentifierTail
+%type<code>			rsloElementTail
+%type<code>			rsloElementSteps
+%type<code>			rsloStructCall
+%type<string>		rsloStructCallHeader
 %type<code>			rsloVariableIdentifierList
+%type<code>			rsloArrayLength
 %type<code>			rsloVariableIdentifierTail
 %type<code>			rsloStatement
 %type<code>			rsloStatements
@@ -422,7 +440,150 @@ rsloShader:
 		;
 
 rsloMainOrFunction:
-		rsloMain | rsloFunction	;
+		rsloMain | rsloFunction	| rsloStructDefinition ;
+
+		////////////////////////////////////////////////
+		//
+		// A struct definition (spec 044, RSL 2.0 level):
+		//	struct NAME { members } ;
+		// The members: a basic type with a constant default, or the name of a struct type
+		//
+		////////////////////////////////////////////////
+rsloStructDefinition:
+		SL_STRUCT
+		SL_IDENTIFIER_VALUE
+		{
+			structDefinitionBegin($2);
+		}
+		SL_OPEN_CRL_PARANTHESIS
+		rsloStructMembers
+		SL_CLOSE_CRL_PARANTHESIS
+		{
+			structDefinitionEnd();
+		}
+		rsloStructSemicolon
+		;
+
+// The semicolon after the closing brace is optional (FR-001, Pixar's "Structs in RSL"). Where the next token is a semicolon it belongs to the definition
+// (shift): in a body it could also be an empty statement, which is the same program, and the precedence below settles that without a new conflict.
+rsloStructSemicolon:
+		%prec SL_STRUCT_NO_SEMICOLON
+	|
+		SL_SEMI_COLON
+		;
+
+rsloStructMembers:
+		|
+		rsloStructMembers
+		rsloStructMember
+		;
+
+rsloStructMember:
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,0,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloAritmeticExpression
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,0,$6,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloArrayList
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,(int) $5,nullptr,$9);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,(int) $5,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_EQUAL
+		{
+			rslo->desire($1 | $2);
+		}
+		rsloArrayList
+		SL_SEMI_COLON
+		{
+			rslo->undesire();
+			structAddBasicMember($3,$1,$2,-1,nullptr,$8);
+		}
+	|
+		rsloContainerClass
+		rsloTypeSpecifier
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddBasicMember($3,$1,$2,-1,nullptr,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,0,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloFloatValue
+		SL_CLOSE_SQR_PARANTHESIS
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,(int) $5,nullptr);
+		}
+	|
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		SL_EQUAL
+		rsloAritmeticExpression
+		SL_SEMI_COLON
+		{
+			structAddStructMember($3,$2,0,$5);
+		}
+		;
 
 		////////////////////////////////////////////////
 		//
@@ -439,6 +600,9 @@ rsloFunctionHeader:
 		{
 			CFunction	*thisFunction	=	rslo->newFunction($2);
 			
+			if (rslo->languageLevel == SLC_LEVEL_RSL2 && rslo->structTypes->lookup($2) != nullptr)
+				rslo->error("\"%s\" is already the name of a struct\n",$2);
+
 			if ($1 & (SLC_OUTPUT | SLC_EXTERN | SLC_RDONLY)) {
 				rslo->error("Invalid return type for function %s\n",$2);
 				$1	&=	~(SLC_OUTPUT | SLC_EXTERN | SLC_RDONLY);
@@ -456,7 +620,18 @@ rsloFunctionHeader:
 		{
 			CFunction	*thisFunction	=	rslo->newFunction($2);
 			
+			if (rslo->languageLevel == SLC_LEVEL_RSL2 && rslo->structTypes->lookup($2) != nullptr)
+				rslo->error("\"%s\" is already the name of a struct\n",$2);
+
 			thisFunction->returnValue	=	nullptr;
+			checkPoint();
+		}
+		|
+		rsloStructHead
+		SL_IDENTIFIER_VALUE									// A function that returns a struct (spec 044)
+		SL_OPEN_PARANTHESIS
+		{
+			structFunctionHeader($2);
 			checkPoint();
 		}
 		;
@@ -526,7 +701,32 @@ rsloFunctionParameter:
 			rslo->undesire();						// We're done with the type
 		}
 		|
+		rsloStructHead
+		rsloStructFormalList
 		{
+			$$	=	$2;
+		}
+		|
+		{
+			$$	=	new CNullExpression;
+		}
+		;
+
+		// A struct formal (spec 044): one formal per leaf member, by reference
+rsloStructFormalList:
+		SL_IDENTIFIER_VALUE
+		{
+			structFormalDeclare($1);
+		}
+		SL_COMMA
+		rsloStructFormalList
+		{
+			$$	=	$4;
+		}
+	|
+		SL_IDENTIFIER_VALUE
+		{
+			structFormalDeclare($1);
 			$$	=	new CNullExpression;
 		}
 		;
@@ -555,7 +755,7 @@ rsloFunctionParameterIdentifierList:
 		SL_OPEN_SQR_PARANTHESIS
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY,-1);
+			rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1)->unsized	=	TRUE;	// An unspecified length is 1, as in the last formal of a list (GitHub #421); the actual decides (spec 044)
 		}
 		SL_COMMA
 		rsloFunctionParameterIdentifierList
@@ -580,7 +780,7 @@ rsloFunctionParameterIdentifierList:
 		SL_OPEN_SQR_PARANTHESIS
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			(void)rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1);
+			rslo->newParameter($1,rslo->desired() | SLC_ARRAY, 1)->unsized	=	TRUE;
 			
 			$$	=	new CNullExpression;
 		}
@@ -717,8 +917,31 @@ rsloShaderParameter:
 			rslo->undesire();
 		}
 		|
+		rsloInheritanceClass
+		rsloOutputClass
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		SL_IDENTIFIER_VALUE
+		{
+			// Spec 044: a struct is no shader parameter
+			rslo->error("a shader parameter cannot be a struct: \"%s\"\n",$5);
+		}
+		rsloStructParameterInitializer
 		{
 			$$	=	new CNullExpression;
+		}
+		|
+		{
+			$$	=	new CNullExpression;
+		}
+		;
+
+rsloStructParameterInitializer:
+		|
+		SL_EQUAL
+		rsloAritmeticExpression
+		{
+			delete $2;
 		}
 		;
 
@@ -820,15 +1043,22 @@ rsloBlock:
 		SL_OPEN_CRL_PARANTHESIS
 		{
 			(void)rslo->newFunction(constantBlockName);
+			rslo->structTypes->pushScope();
 		}
 		rsloStatements
-		SL_CLOSE_CRL_PARANTHESIS
 		{
+			// Spec 044: the block's struct types and variables end before the token after the closing brace is read (it may be a type name)
 			CFunction	*cFun	=	rslo->popFunction();
+
+			rslo->structTypes->popScope();
 
 			cFun->code			=	$3;
 
-			$$					=	new	CFuncallExpression(cFun,nullptr);
+			$<code>$			=	new	CFuncallExpression(cFun,nullptr);
+		}
+		SL_CLOSE_CRL_PARANTHESIS
+		{
+			$$					=	$<code>4;
 		}
 		;
 
@@ -852,6 +1082,85 @@ rsloVariableDeclarations:
 			rslo->undesire();
 
 			$$	=	$2;
+		}
+		;
+
+		////////////////////////////////////////////////
+		// Struct variables (spec 044): `S a, b = S("x", 1);`
+rsloStructDeclarations:
+		rsloStructHead
+		rsloStructIdentifierList
+		{
+			$$	=	$2;
+		}
+		;
+
+		// The head of a struct variable, of a function that returns a struct and of a struct formal: `[extern] [output] [uniform|varying] S`
+rsloStructHead:
+		rsloInheritanceClass
+		rsloOutputClass
+		rsloContainerClass
+		SL_STRUCT_TYPE
+		{
+			structHeadBegin($1 | $2 | $3,$4);
+		}
+		;
+
+rsloStructIdentifierList:
+		SL_IDENTIFIER_VALUE
+		{
+			structDeclareVariable($1);
+		}
+		rsloStructInitializer
+		rsloStructIdentifierTail
+		{
+			$$	=	new CTwoExpressions($3,$4);
+		}
+		|
+		SL_IDENTIFIER_VALUE
+		SL_OPEN_SQR_PARANTHESIS
+		rsloArrayLength
+		SL_CLOSE_SQR_PARANTHESIS
+		{
+			// `S a[N]` (Phase 8), `S a[]` and `S a[n]` (Phase 11): the code the declaration of a resizable array executes, null for a fixed one
+			$<code>$	=	structDeclareArray($1,$3);
+		}
+		rsloStructInitializer
+		rsloStructIdentifierTail
+		{
+			$$	=	new CTwoExpressions($6,$7);
+			if ($<code>5 != nullptr)	$$	=	new CTwoExpressions($<code>5,$$);
+		}
+		;
+
+rsloStructInitializer:
+		{
+			$$	=	structDefaultsOfDeclared();
+		}
+	|
+		SL_EQUAL
+		rsloAritmeticExpression
+		{
+			$$	=	structInitializeDeclared($2);
+		}
+	|
+		SL_EQUAL
+		rsloArrayList
+		{
+			$$	=	structListInitializer($2);
+		}
+		;
+
+rsloStructIdentifierTail:
+		SL_COMMA
+		rsloStructIdentifierList
+		{
+			$$	=	$2;
+		}
+	|
+		SL_SEMI_COLON
+		{
+			$$	=	new CNullExpression;
 		}
 		;
 
@@ -898,32 +1207,46 @@ rsloVariableIdentifierList:
 		
 		SL_IDENTIFIER_VALUE
 		SL_OPEN_SQR_PARANTHESIS
-		rsloFloatValue
+		rsloArrayLength
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			CVariable	*cVar	=	rslo->newVariable($1,rslo->desired() | SLC_ARRAY,(int) $3);
-
-			rslo->variableList->push(cVar);
+			// Spec 044: `[]` and a computed length make a resizable array (RSL 2.0); a constant length is the fixed array it always was. The expression is
+			// what the declaration executes (nothing for a fixed array)
+			$<code>$	=	declareLocalArray($1,$3);
 		}
 		rsloVariableIdentifierTail
 		{
-			$$	=	$6;
+			// spec 044: a marker that emits nothing; the front-end observer sees the declaration through it
+			$$	=	new CDeclarationMarker($1,$<code>5 != nullptr ? new CTwoExpressions($<code>5,$6) : $6);
 		}
 	|
 		SL_IDENTIFIER_VALUE
 		SL_OPEN_SQR_PARANTHESIS
-		rsloFloatValue
+		rsloArrayLength
 		SL_CLOSE_SQR_PARANTHESIS
 		{
-			CVariable	*cVar	=	rslo->newVariable($1,rslo->desired() | SLC_ARRAY,(int) $3);
-
-			rslo->variableList->push(cVar);
+			$<code>$	=	declareLocalArray($1,$3);
 		}
 
 		rsloVariableInitializer
 		rsloVariableIdentifierTail
 		{
 			$$	=	new CTwoExpressions($6,$7);
+			if ($<code>5 != nullptr)	$$	=	new CTwoExpressions($<code>5,$$);
+		}
+		;
+
+rsloArrayLength:
+		{
+			// `[]` is a resizable array: RSL 2.0 only (at the RSL 1 level it is the syntax error it always was)
+			if (rslo->languageLevel != SLC_LEVEL_RSL2)
+				rslcerror("");
+			$$	=	nullptr;
+		}
+	|
+		rsloAritmeticExpression
+		{
+			$$	=	$1;
 		}
 		;
 
@@ -1063,6 +1386,29 @@ rsloMatchedStatement:
 			$$	=	$1;
 		}
 	|
+		rsloStructDeclarations
+		{
+			$$	=	$1;
+		}
+	|
+		rsloStructDefinition
+		{
+			$$	=	new CNullExpression;
+		}
+	|
+		SL_IDENTIFIER_VALUE
+		SL_IDENTIFIER_VALUE
+		SL_SEMI_COLON
+		{
+			// Spec 044: `S s;` where S is no type. At the RSL 1 level this is the syntax error it always was
+			if (rslo->languageLevel != SLC_LEVEL_RSL2) {
+				rslcerror("syntax error");
+				YYERROR;
+			}
+			rslo->error("\"%s\" is not a type; a struct must be defined before it is used\n",$1);
+			$$	=	new CNullExpression;
+		}
+	|
 		rsloFunction
 		{
 			$$	=	new CNullExpression;
@@ -1070,7 +1416,7 @@ rsloMatchedStatement:
 	|
 		rsloFunctionCall SL_SEMI_COLON
 		{
-			$$	=	$1;
+			$$	=	makeStructCallStatement($1);
 		}
 	|
 		SL_SEMI_COLON
@@ -1131,6 +1477,8 @@ rsloBreakStatement:
 
 			if (bc <= 0) rslo->error("Bad break count: %s\n",$2);
 
+			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
+
 			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
 				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
@@ -1147,7 +1495,7 @@ rsloBreakStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t%s\n",opcodeBreak,$2);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,true,writtenCount);
 		}
 	|
 		SL_BREAK SL_SEMI_COLON
@@ -1172,7 +1520,7 @@ rsloBreakStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t1\n",opcodeBreak);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,true,1);
 		}
 		;
 
@@ -1188,6 +1536,8 @@ rsloContinueStatement:
 			if (sscanf($2,"%d",&bc) != 1) rslo->error("Bad continue count: %s\n",$2);
 
 			if (bc <= 0) rslo->error("Bad continue count: %s\n",$2);
+
+			const int	writtenCount	=	bc;	// the loops the statement leaves, for the varying-region counter (spec 044)
 
 			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
@@ -1205,7 +1555,7 @@ rsloContinueStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t%s\n",opcodeContinue,$2);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,false,writtenCount);
 		}
 	|
 		SL_CONTINUE SL_SEMI_COLON
@@ -1230,7 +1580,7 @@ rsloContinueStatement:
 
 			snprintf(tmp,sizeof(tmp),"%s\t1\n",opcodeContinue);
 
-			$$	=	new CFixedExpression(tmp);
+			$$	=	new CLoopExitExpression(tmp,false,1);
 		}
 		;
 
@@ -1250,7 +1600,9 @@ rsloReturnStatement:
 
 			// Figure out what the return type is and desire it
 			CParameter	*retParam = (cFun != nullptr) ? cFun->returnValue : nullptr;
-			if (retParam) {
+			if (retParam && (retParam->type & SLC_STRUCT)) {
+				rslo->desire(SLC_NONE);					// A struct value (spec 044)
+			} else if (retParam) {
 				int returnType = retParam->type;
 				rslo->desire(returnType);
 			} else {
@@ -1281,6 +1633,8 @@ rsloReturnStatement:
 					else
 						rslo->error("Function \"%s\" was not expecting a return value\n",cFun->symbolName);
 					c	=	new CNullExpression;
+				} else if (cFun->returnValue->type & SLC_STRUCT) {
+					c	=	makeStructReturn(cFun,$3);				// Spec 044: one assignment per leaf of the return value
 				} else {
 					// Warn if the actual return type is different from the declared return type. Some type conversions
 					// (like upconvert float to vector) can be done, but may not be intended.
@@ -1339,9 +1693,11 @@ rsloWhileStatement:
 		rsloWhileStartStatement
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop(nullptr,$1,nullptr,$2);
+			CForLoop	*loop	=	new CForLoop(nullptr,$1,nullptr,$2);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -1349,9 +1705,11 @@ rsloUnmatchedWhileStatement:
 		rsloWhileStartStatement
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop(nullptr,$1,nullptr,$2);
+			CForLoop	*loop	=	new CForLoop(nullptr,$1,nullptr,$2);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -1364,7 +1722,7 @@ rsloAssignmentStatement:
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else				rslo->desire(cVar->type);
+			else				rslo->desire((cVar->type & SLC_STRUCT) ? SLC_NONE : cVar->type);
 		}
 		rsloAritmeticExpression
 		{
@@ -1372,8 +1730,21 @@ rsloAssignmentStatement:
 
 			if (cVar == nullptr) {	
 				$$	=	new CNullExpression;
+			} else if (cVar->type & SLC_STRUCT) {
+				// Spec 044: `s = value` of a struct is one assignment per leaf
+				$$	=	makeStructAssignment(cVar,$4);
+				rslo->undesire();
+			} else if (cVar->leafOfStruct != nullptr && (cVar->type & SLC_UNIFORM) && !($4->type & SLC_UNIFORM) && !(cVar->type & SLC_ARRAY) && dynamic_cast<CNullExpression *>($4) == nullptr) {
+				// Spec 044: a varying value for a member that is not declared varying
+				rslo->error("Can not assign to uniform variable %s\n",cVar->symbolName);
+				delete $4;
+				$$	=	new CNullExpression;
+				rslo->undesire();
 			} else {
-				$$	=	new CAssignmentExpression(cVar,$4);
+				// Spec 044: `b = a` of two arrays copies every element at the RSL 2.0 level (acopy); at the RSL 1 level it warns and stays what it was
+				CExpression	*whole	=	makeArrayAssignment(cVar,$4);
+
+				$$	=	(whole != nullptr) ? whole : new CAssignmentExpression(cVar,$4);
 				rslo->undesire();
 			}
 		}
@@ -1382,11 +1753,13 @@ rsloAssignmentStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_EQUAL
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1394,9 +1767,16 @@ rsloAssignmentStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				// Spec 044 (Phase 8): `a[i] = s`, `a[i]->x = v`, `a[i]->m[j] = v`
+				$$	=	elementAssign(cVar,$1,$3,$5,$8);
+				rslo->undesire();
 			} else if (cVar->type & SLC_ARRAY) {
-				$$	=	new CArrayAssignmentExpression(cVar,$3,$7);
+				$$	=	new CArrayAssignmentExpression(cVar,$3,$8);
 				rslo->undesire();
 			} else {
 				CList<CExpression *>	*dummyParams = new CList<CExpression *>;
@@ -1404,7 +1784,7 @@ rsloAssignmentStatement:
 
 				dummyParams->push(new CTerminalExpression(cVar));
 				dummyParams->push($3);
-				dummyParams->push($7);
+				dummyParams->push($8);
 
 				// Check the builtin functions
 				for (cFun = rslo->builtinFunctions->first(); cFun != nullptr; cFun = rslo->builtinFunctions->next()) {
@@ -1538,21 +1918,29 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_INCREMENT_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
 		{
 			CVariable			*cVar		=	rslo->getVariable($1);
-			
+
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"+=",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1561,11 +1949,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DECREMENT_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1573,9 +1963,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"-=",opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeSubFloatFloat,opcodeSubVectorVector,opcodeSubMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1584,12 +1980,19 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_INCREMENT
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
-			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else {
+			if (cVar == nullptr) {
+				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,new CConstantTerminalExpression(SLC_FLOAT,strdup("1")),"++",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+			} else {
 				$$	=	new CArrayUpdateExpression(cVar,$3,new CConstantTerminalExpression(SLC_FLOAT,strdup("1")),opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 			}
 		}
@@ -1598,12 +2001,19 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DECREMENT
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
-			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
-			else {
+			if (cVar == nullptr) {
+				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,new CConstantTerminalExpression(SLC_FLOAT,strdup("-1")),"--",opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
+			} else {
 				$$	=	new CArrayUpdateExpression(cVar,$3,new CConstantTerminalExpression(SLC_FLOAT,strdup("-1")),opcodeAddFloatFloat,opcodeAddVectorVector,opcodeAddMatrixMatrix);
 			}
 		}
@@ -1612,11 +2022,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_MULTIPLY_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1624,9 +2036,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"*=",opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeMulFloatFloat,opcodeMulVectorVector,opcodeMulMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1635,11 +2053,13 @@ rsloUpdateStatement:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		SL_DIVIDE_BY
 		{
 			CVariable	*cVar				=	rslo->getVariable($1);
 
 			if (cVar == nullptr)	rslo->error("Identifier \"%s\" is not found\n",$1);
+			else if ((cVar->type & SLC_STRUCT) || $5 != nullptr)	rslo->desire(elementDesired(cVar,$1,$5));
 			else				rslo->desire(cVar->type);
 		}
 		rsloAritmeticExpression
@@ -1647,9 +2067,15 @@ rsloUpdateStatement:
 			CVariable			*cVar		=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
+				delete $3;
+				delete $5;
+				delete $8;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				$$	=	elementUpdate(cVar,$1,$3,$5,$8,"/=",opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
+				rslo->undesire();
 			} else {
-				$$	=	new CArrayUpdateExpression(cVar,$3,$7,opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
+				$$	=	new CArrayUpdateExpression(cVar,$3,$8,opcodeDivFloatFloat,opcodeDivVectorVector,opcodeDivMatrixMatrix);
 				rslo->undesire();
 			}
 		}
@@ -1674,9 +2100,11 @@ rsloForStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop($3,$5,$7,$9);
+			CForLoop	*loop	=	new CForLoop($3,$5,$7,$9);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -1691,9 +2119,11 @@ rsloUnmatchedForStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CForLoop($3,$5,$7,$9);
+			CForLoop	*loop	=	new CForLoop($3,$5,$7,$9);
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 		;
 
@@ -1903,9 +2333,11 @@ rsloIlluminanceStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloMatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			CIlluminationLoop	*loop	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			loop->scope	=	loopScope;
+			$$	=	loop;
 
 		}
 		;
@@ -1917,9 +2349,11 @@ rsloUnmatchedIlluminanceStatement:
 		SL_CLOSE_PARANTHESIS
 		rsloUnmatchedStatement
 		{
-			(void)rslo->popFunction();
+			CFunction	*loopScope	=	rslo->popFunction();
 
-			$$	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			CIlluminationLoop	*loop	=	new CIlluminationLoop($3,$5,rslo->constructLocation($1));
+			loop->scope	=	loopScope;
+			$$	=	loop;
 		}
 
 		;
@@ -2136,7 +2570,12 @@ rsloAritmeticExpression:
 		SL_COLON
 		rsloAritmeticExpression
 		{
-			if (($3->type & SLC_TYPE_MASK) == ($5->type & SLC_TYPE_MASK)) {
+			if (refuseWholeArrayOperand($3,$5,$1,"?:")) {
+				delete $1;
+				delete $3;
+				delete $5;
+				$$	=	new CNullExpression;
+			} else if (($3->type & SLC_TYPE_MASK) == ($5->type & SLC_TYPE_MASK)) {
 				$$	=	new CConditionalExpression($3->type,$1,$3,$5);
 			} else {
 				rslo->error("Type mismatch in conditional execution\n");
@@ -2189,20 +2628,65 @@ rsloAritmeticExpression:
 		SL_COMP_EQUAL
 		rsloAritmeticExpression
 		{
-			$$			=	getOperation($1,$3,opcodeFloatEqual,opcodeVectorEqual,nullptr,opcodeStringEqual,SLC_FLOAT);
+			$$			=	makeStructComparison($1,$3,false);
+			if ($$ == nullptr)	$$	=	makeArrayComparison($1,$3,false);
+			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatEqual,opcodeVectorEqual,nullptr,opcodeStringEqual,SLC_FLOAT);
 		}
 	|
 		rsloAritmeticExpression
 		SL_COMP_DIFFERENT
 		rsloAritmeticExpression
 		{
-			$$			=	getOperation($1,$3,opcodeFloatNotEqual,opcodeVectorNotEqual,nullptr,opcodeStringNotEqual,SLC_FLOAT);
+			$$			=	makeStructComparison($1,$3,true);
+			if ($$ == nullptr)	$$	=	makeArrayComparison($1,$3,true);
+			if ($$ == nullptr)	$$	=	getOperation($1,$3,opcodeFloatNotEqual,opcodeVectorNotEqual,nullptr,opcodeStringNotEqual,SLC_FLOAT);
 		}
 	|
 		SL_NOT
 		rsloAritmeticExpression
 		{
-			$$			=	new CUnaryExpression(SLC_FLOAT,opcodeNot,getConversion(SLC_FLOAT,$2));
+			if (refuseWholeArrayOperand($2,nullptr,"!")) {
+				delete $2;
+				$$	=	new CNullExpression;
+			} else {
+				$$			=	new CUnaryExpression(SLC_FLOAT,opcodeNot,getConversion(SLC_FLOAT,$2));
+			}
+		}
+		;
+
+		////////////////////////////////////////////////
+		// What follows `a[i]` of an array of structs (Phase 8): `->member` and `[index]` steps; empty for everything else
+rsloElementTail:
+		{
+			$$	=	nullptr;
+		}
+	|
+		rsloElementSteps
+		{
+			$$	=	$1;
+		}
+		;
+
+rsloElementSteps:
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	elementStepsMember(nullptr,$2);
+		}
+	|
+		rsloElementSteps
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	elementStepsMember($1,$3);
+		}
+	|
+		rsloElementSteps
+		SL_OPEN_SQR_PARANTHESIS
+		rsloAritmeticExpression
+		SL_CLOSE_SQR_PARANTHESIS
+		{
+			$$	=	elementStepsIndex($1,$3);
 		}
 		;
 
@@ -2257,6 +2741,13 @@ rsloAritmeticTerminalValue:
 			$$	=	$1;
 		}
 	|
+		rsloFunctionCall
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	makeStructMemberOfCall($1,$3);					// Spec 044: a member of what a function returned
+		}
+	|
 		rsloTypeDecl
 		rsloFunctionCall
 		{
@@ -2280,9 +2771,24 @@ rsloAritmeticTerminalValue:
 			if (cVar == nullptr) {
 				rslo->error("Identifier \"%s\" is not found\n",$1);
 				$$	=	new CNullExpression;
+			} else if (cVar->type & SLC_STRUCT) {
+				// Spec 044: a struct variable is a value of its own kind (CStructValue), lowered by the statement it is in
+				$$	=	makeStructVariableValue(cVar);
 			} else { 
 				$$	=	new CTerminalExpression(cVar);
 			}
+		}
+	|
+		rsloStructCall
+		{
+			$$	=	$1;
+		}
+	|
+		rsloStructCall
+		SL_ARROW
+		SL_IDENTIFIER_VALUE
+		{
+			$$	=	makeStructMemberOfConstructor(static_cast<CStructValue *>($1),$3);
 		}
 	|
 		rsloTypeDecl
@@ -2305,12 +2811,18 @@ rsloAritmeticTerminalValue:
 		SL_OPEN_SQR_PARANTHESIS
 		rsloAritmeticExpression
 		SL_CLOSE_SQR_PARANTHESIS
+		rsloElementTail
 		{
 			CVariable *cVar	=	rslo->getVariable($1);
 
 			if (cVar == nullptr) {
 				rslo->error("Identifier \"%s\" is not found\n",$1);
+				delete $3;
+				delete $5;
 				$$	=	new CNullExpression;
+			} else if ((cVar->type & SLC_STRUCT) || $5 != nullptr) {
+				// Spec 044 (Phase 8): `a[i]`, `a[i]->x`, `a[i]->m[j]`
+				$$	=	elementRead(cVar,$1,$3,$5);
 			} else if (cVar->type & SLC_ARRAY) { 
 				$$	=	new CArrayExpression(cVar,$3);
 			} else {
@@ -2585,6 +3097,36 @@ rsloFunCallHeader:
 		}
 		;
 
+rsloStructCallHeader:
+		SL_STRUCT_TYPE
+		SL_OPEN_PARANTHESIS
+		{
+			// Save the old parameters
+			rslo->actualParameterStack->push(rslo->actualParameters);
+			// Start a new parameter list
+			rslo->actualParameters	=	new CList<CExpression *>;
+
+			// Make sure we do not do something stupid with the parameters
+			rslo->desire(SLC_NONE);
+
+			$<string>$	=	$1;
+		}
+		;
+
+rsloStructCall:
+		rsloStructCallHeader
+		rsloFunctionCallParameterList
+		SL_CLOSE_PARANTHESIS
+		{
+			CList<CExpression *>	*parameters	=	rslo->actualParameters;
+
+			rslo->undesire();
+			rslo->actualParameters		=	rslo->actualParameterStack->pop();
+
+			$$	=	makeStructConstructor($1,parameters);
+		}
+		;
+
 rsloFunCall:
 		rsloFunCallHeader
 		rsloFunctionCallParameterList
@@ -2607,12 +3149,25 @@ rsloFunCall:
 				// Try to match the parameters;
 				if (cFun->parameters->numItems == parameters->numItems) {	// The number of parameters match
 					// A function with the same name is defined and the number of Parameters match
-					$$	=	new CFuncallExpression(cFun,parameters);					
+					CFuncallExpression	*call	=	new CFuncallExpression(cFun,parameters);
+
+					if (cFun->returnValue != nullptr && (cFun->returnValue->type & SLC_STRUCT) && cFun->returnValue->structType != nullptr)
+						$$	=	makeStructCallValue(call,*cFun->returnValue->structType,call->returnLeaves,$1);	// Spec 044: a struct is the value
+					else
+						$$	=	call;
 				}
 			}
 
+			// Spec 044: a struct argument is no argument of a builtin or of a shadeop operand
+			if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && refuseStructArguments($1,parameters)) {
+				$$	=	new CNullExpression;
+			}
+			// Spec 044: the six array builtins, after the user functions, at the RSL 2.0 level only
+			else if (cFun == nullptr && rslo->languageLevel == SLC_LEVEL_RSL2 && isArrayBuiltinName($1)) {
+				$$	=	makeArrayBuiltinCall($1,parameters);
+			}
 			// If not found, check the predefined CFunctions
-			if (cFun == nullptr) {
+			else if (cFun == nullptr) {
 				CFunctionPrototype	*cProto;
 				// Check the builtin CFunctions
 
@@ -2645,6 +3200,7 @@ rsloFunCall:
 					$$	=	new CBuiltinExpression(cProto,parameters);
 				} else {
 					rslo->error("Function \"%s\" is not found\n",$1);
+					if (isArrayBuiltinName($1))	hintArrayBuiltin($1);
 					if (parameters->numItems != 0) {
 						CExpression	*cCode;
 						while((cCode = parameters->pop()) != nullptr) {
@@ -2830,6 +3386,7 @@ rsloFunctionCallParameters:
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wnull-dereference"
+#pragma GCC diagnostic ignored "-Wmisleading-indentation" // the flex skeleton of a scanner that uses REJECT (spec 044: `->` at the RSL 1 level)
 #include	"lex.rslc.cpp"
 #pragma GCC diagnostic pop
 

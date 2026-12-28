@@ -1,0 +1,6 @@
+/* Spec 044, Phase 7: the displacement shader whose output d the probes passes_member and passes_element read with displacement("d", ...). The body sets d to the
+ * constant 0.375 and displaces nothing (the first version had an empty body and read the same). */
+displacement passes_disp(output varying float d = 0)
+{
+    d = 0.375;
+}

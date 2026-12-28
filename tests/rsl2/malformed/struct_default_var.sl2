@@ -1,0 +1,14 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_default_var): a variable as the default of a member.
+ * The error is on line 6. */
+float f()
+{
+    float k = 1;
+    struct T { float a = k; };
+    T t;
+    return t->a;
+}
+surface struct_default_var()
+{
+    Ci = f();
+    Oi = 1;
+}

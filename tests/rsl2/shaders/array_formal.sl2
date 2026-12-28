@@ -1,0 +1,42 @@
+/* Spec 044, Phase 9: a formal `T v[]` takes a fixed or a resizable actual, an `output T v[]` that is resized takes a resizable one; the array is passed by reference
+ * (compiled with -std=rsl2, .rslo only).
+ *   mode 0  fill(a) pushes 1, 2, 3 into the caller's array: Ci = (arraylength(a) / 4, a[2] / 4, 0) = (0.75, 0.75, 0)
+ *   mode 1  total(f) of a fixed float f[3] = {1, 2, 3}: Ci = (total / 8, 0, 0) = (0.75, 0, 0)
+ *   mode 2  total(a) of a UNIFORM fixed array {1, 2, 3} given to the varying formal (copied in, input only): the caller's array is unchanged
+ *           Ci = (total / 8, a[2] / 4, arraylength(a) / 4) = (0.75, 0.75, 0.75)
+ */
+void fill(output float v[])
+{
+    push(v, 1);
+    push(v, 2);
+    push(v, 3);
+}
+
+float total(float v[])
+{
+    float s = 0;
+    uniform float i;
+    for (i = 0; i < arraylength(v); i += 1)
+        s += v[i];
+    return s;
+}
+
+surface array_formal(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        float a[];
+        fill(a);
+        result = color(arraylength(a) / 4, a[2] / 4, 0);
+    }
+    else if (mode == 1) {
+        float f[3] = {1, 2, 3};
+        result = color(total(f) / 8, 0, 0);
+    }
+    else {
+        uniform float a[3] = {1, 2, 3};
+        result = color(total(a) / 8, a[2] / 4, arraylength(a) / 4);
+    }
+    Ci = result;
+    Oi = 1;
+}

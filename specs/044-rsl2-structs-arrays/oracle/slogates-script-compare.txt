@@ -1,0 +1,7 @@
+check_slo_gates.cmake: the old script (HEAD) and the new one (one lookup per test in the whole list) run by `cmake -P` with an added line that writes the collected names (the copies are scratch).
+macOS, 044 `build` (6963 tests, 1753 -slo): old 260 s, new 41 s; names byte-equal (`cmp`), the printed family counts and "1753 -slo tests read, 0 wrong" equal.
+macOS, `build-base` (starting tree, 5163 tests, 1078 -slo; master's list was not used: its worktree had been removed): old 116 s, new 17 s; names byte-equal, printed lines equal ("1078 -slo tests read, 0 wrong").
+Linux validation host, 044 tree: old 533 s, new 81 s; names byte-equal, printed lines equal.
+Family counts (044): AreaLightProbe 52, AreaLightControls 15, AreaLightPairs 1, LightCategory 6, LightSource 2, VisualSoftshadow 3, SamplingOption 2, SamplingJitParity 2, GiDet 3, LightGlobals 33, DeterminismSweep 306. (base: DeterminismSweep 294, the rest equal.)
+Failure modes of the new script on 044's list: -DHAVE_LLVM=OFF: 1633 "is enabled in a build without the JIT" errors, exit 1 (SloGates: failed); -DFAMILIES="NoSuch=^NoSuchTest_$": the family reads nothing, exit 1.
+The real test (`ctest -R '^SloGates_JitlessDisabled$'`, alone, TIMEOUT 300 unchanged): macOS 38.76 s Passed; Linux 81 s Passed.

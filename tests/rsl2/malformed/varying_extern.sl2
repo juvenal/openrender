@@ -1,0 +1,14 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_extern): an extern array of the shader changed by a function called under a varying if. The error is on line 5. */
+void add()
+{
+    extern float a[];
+    push(a, 1);
+}
+surface varying_extern()
+{
+    float a[];
+    if (u > 0.5)
+        add();
+    Ci = 0;
+    Oi = 1;
+}

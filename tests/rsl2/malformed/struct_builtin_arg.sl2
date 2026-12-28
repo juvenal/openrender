@@ -1,0 +1,11 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_struct_builtin_arg): a whole struct as the argument of a builtin function (language section 8).
+ * The error is on line 8. */
+struct S { float a = 1; };
+surface struct_builtin_arg()
+{
+    S s;
+    float r = 0;
+    r = sin(s);
+    Ci = r;
+    Oi = 1;
+}

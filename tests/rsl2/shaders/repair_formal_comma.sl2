@@ -1,0 +1,32 @@
+/* Spec 044, Phase 1 repair D-a (GitHub #421): a formal `name[]` followed by a comma.
+ *
+ * In RSL a comma continues the declarators of the same type and `;` separates formals, so `float a[], b` declares an array formal
+ * `a` and a scalar formal `b`. The starting tree gave `a` the multiplicity -1 and refused the source with
+ * `Array size for "a" is invalid (-1)`.
+ *
+ * Plain RSL 1 (no layer-1 construct). The extension is .sl2 so that Compiler_NoNewShadowWarnings never globs it (tasks.md Conventions).
+ *
+ * v = {0.25, 0.5, 0.75} and b = 0.125, so, exactly in binary:
+ *   x = a[1]        = 0.5
+ *   y = b + a[0]    = 0.375
+ *   g = a[2] * b    = 0.09375
+ * Ci = color(x, y, g) in every pixel. */
+float g(float a[], b)
+{
+    return a[2] * b;
+}
+
+void f(float a[], b; output float x, y)
+{
+    x = a[1];
+    y = b + a[0];
+}
+
+surface repair_formal_comma()
+{
+    float v[3] = {0.25, 0.5, 0.75};
+    float x, y;
+    f(v, 0.125, x, y);
+    Ci = color(x, y, g(v, 0.125));
+    Oi = 1;
+}

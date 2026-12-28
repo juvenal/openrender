@@ -1,0 +1,9 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_if): push under a varying if, on an array declared outside it. The error is on line 6. */
+surface varying_if()
+{
+    float a[];
+    if (u > 0.5)
+        push(a, 1);
+    Ci = 0;
+    Oi = 1;
+}

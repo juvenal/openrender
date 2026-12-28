@@ -1,0 +1,17 @@
+# Read by Rsl2_DocPaths (tests/rsl2/check_doc_paths.cmake). Spec 044, RSL 2.0 layer 1 (structs and resizable arrays).
+# issue: the GitHub issue of the spec.
+# closes: the issues the pull request closes, the spec's own first.
+# max-resizable-length: kMaxResizableLength as src/common/rslArrayLimits.h has it.
+# rslo-format: the .rslo format of an object that uses a layer-1 construct, as src/common/rsloFormat.h has it.
+# slo-format: the .slo format of such an object, as src/common/sloFormat.h has it.
+# compiler-api: the compiler API version, as RSLCompile.h has it.
+# sweep-entries: the determinism sweep entries of the spec, the scenes of tests/rsl2/sweep.
+# guide: the developer guide of the layer.
+issue: #83
+closes: #83, #421, #422, #423
+max-resizable-length: 4096
+rslo-format: 2.1.0
+slo-format: 2.3.0
+compiler-api: 1.1.0
+sweep-entries: 24
+guide: DEVNOTES_DETAILS/RSL2_LAYER1.md

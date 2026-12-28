@@ -1,0 +1,4 @@
+1/1 Test #2145: SloGates_JitlessDisabled .........***Timeout 300.11 sec
+0% tests passed, 1 tests failed out of 1
+Total Test time (real) = 300.95 sec
+macOS alone: 044 build (6963 tests, 1753 -slo): Timeout 300.03 s; build-base (starting tree; 5163 tests, 1078 -slo): Passed 120.72 s; master 7f181fe9 (5280 tests, 1092 -slo): Passed 94.97 s. In the nightly run on macOS (-j2 with 17 other tests): Passed 284.28 s.

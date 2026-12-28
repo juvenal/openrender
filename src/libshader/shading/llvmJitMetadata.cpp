@@ -157,6 +157,10 @@ bool CLLVMJitEngine::extractMetadataFromModule(const llvm::Module &mod, SLOShade
         }
     }
 
+    // Spec 044: the language marker (format 2.3.0), only for a module that uses a feature exclusive to RSL 2.0
+    if (const llvm::MDNode *fmtNode = getFirst(SLO_FORMAT_MARKER_KEY))
+        info.languageVersion = mdStr(fmtNode, 0);
+
     // Spec 060: the time bits a global read gave (format 2.2.0), or, for a module without the node, whether it declares one of the
     // builtins whose ray carries a time (the compatibility rule is libshader::sloTimeGlobals)
     if (const llvm::MDNode *tgNode = getFirst("openrender.shader.timeglobals")) {

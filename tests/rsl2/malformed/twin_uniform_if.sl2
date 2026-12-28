@@ -1,0 +1,9 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_uniform_if): a push under a uniform if compiles. */
+surface twin_uniform_if(float k = 1)
+{
+    float a[];
+    if (k > 0)
+        push(a, 1);
+    Ci = arraylength(a);
+    Oi = 1;
+}

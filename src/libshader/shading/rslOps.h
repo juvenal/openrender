@@ -70,6 +70,8 @@ void op_fne(float *dst, int sd, const float *a, int sa, const float *b, int sb, 
  * ----------------------------------------------------------------------- */
 void op_veql(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);
 void op_vneql(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);
+/* Matrix equality (spec 044: a matrix member of a struct compared whole): 1.0 when all 16 elements are equal. `!=` of a struct is the negation of the joined `==` */
+void op_meql(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);
 void op_velt(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);
 void op_vlt(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);
 void op_vegt(float *dst, int sd, const float *a, int sa, const float *b, int sb, int n, const int *tags);

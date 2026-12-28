@@ -1,0 +1,13 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_struct_storage_formal): `varying S p`: a struct formal has no storage word (S2, FR-006): the storage of each leaf is its member's.
+ * The error is on line 4. */
+struct S { float a = 1; };
+float g(varying S p)
+{
+    return p->a;
+}
+surface struct_storage_formal()
+{
+    S s;
+    Ci = g(s);
+    Oi = 1;
+}

@@ -11,8 +11,9 @@
  *   .rslo
  *     rslo_old_refused      a file from an older major is refused, and the diagnostic
  *                           names both versions and says to recompile with oshader
- *     rslo_newer_refused    a file from a newer major, and one from the same major with
- *                           a greater minor, are refused the same way
+ *     rslo_newer_refused    a file from a newer major is refused; one from the same major with
+ *                           a greater minor loads with one warning that names both versions
+ *                           (spec 044, 2026-12-23: the rule of the plug-in ABIs)
  *     rslo_lower_minor      a file with the same major and a lower minor loads (skipped
  *                           while the supported minor is 0: nothing lower exists)
  *     rslo_current_loads    the file the compiler wrote loads
@@ -26,7 +27,8 @@
  *                           is otherwise a valid, linkable module, so only the format
  *                           check can refuse it
  *     slo_missing_refused   a module without the node counts as 1.0.0 and is refused
- *     slo_newer_refused     a newer major and a greater minor are refused
+ *     slo_newer_refused     a newer major is refused; a greater minor loads with one warning
+ *                           that names both versions (spec 044, 2026-12-23)
  *     slo_current_loads     the module the compiler wrote loads
  *
  * (The stale-call half, a module of the current format whose calls no longer
@@ -146,6 +148,18 @@ static void expectRefusalText(const std::string &fileVersion, const std::string 
     EXPECT_TRUE(anyMessageContains(remedy));
 }
 
+// A file of the same major and a greater minor loads with exactly one warning that names its version and the supported one (spec 044, 2026-12-23).
+static void expectNewerMinorWarning(const std::string &fileVersion, const std::string &supported) {
+    int warnings = 0;
+    for (const std::string &m : messages)
+        if (m.find("newer than") != std::string::npos)
+            ++warnings;
+    EXPECT_TRUE(warnings == 1);
+    EXPECT_TRUE(anyMessageContains(fileVersion));
+    EXPECT_TRUE(anyMessageContains(supported));
+    EXPECT_TRUE(!anyMessageContains("ecompile"));
+}
+
 // ---- .rslo ---------------------------------------------------------------
 
 static const std::string rsloSupported = versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR, RSLO_FORMAT_PATCH);
@@ -191,9 +205,20 @@ static void rsloOldRefused() {
     rsloRefused("old_probe", versionString(RSLO_FORMAT_MAJOR - 1, 0, 7));
 }
 
+static void rsloNewerMinorLoads(const char *name, const std::string &version) {
+    const std::string dir = makeTempDir();
+    EXPECT_TRUE(makeRslo(dir, name, version));
+    RiBegin(RI_NULL);
+    RiErrorHandler(capture);
+    EXPECT_TRUE(loadRslo(dir, name) != nullptr);
+    expectNewerMinorWarning(version, rsloSupported);
+    RiEnd();
+    removeDir(dir, {std::string(name) + ".sl", std::string(name) + ".rslo"});
+}
+
 static void rsloNewerRefused() {
     rsloRefused("newer_major_probe", versionString(RSLO_FORMAT_MAJOR + 1, 0, 7));
-    rsloRefused("newer_minor_probe", versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR + 1, 7));
+    rsloNewerMinorLoads("newer_minor_probe", versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR + 1, 7));
 }
 
 static int rsloLowerMinor() {
@@ -215,7 +240,7 @@ static void rsloCurrentLoads() {
     const std::string dir = makeTempDir();
     EXPECT_TRUE(makeRslo(dir, "current_probe", ""));
     // The compiler wrote the supported version.
-    EXPECT_TRUE(slurp(dir + "/current_probe.rslo").find("#!version " + rsloSupported + "\n") != std::string::npos);
+    EXPECT_TRUE(slurp(dir + "/current_probe.rslo").find("#!version " + versionString(RSLO_FORMAT_MAJOR, RSLO_FORMAT_MINOR_BASE, RSLO_FORMAT_PATCH) + "\n") != std::string::npos);
     RiBegin(RI_NULL);
     RiErrorHandler(capture);
     EXPECT_TRUE(loadRslo(dir, "current_probe") != nullptr);
@@ -274,6 +299,18 @@ static void sloRefused(const char *name, const int *version, const std::string &
     // resolves (the current-format control below loads), so no unresolved symbol
     // may be what the refusal says.
     EXPECT_TRUE(!anyMessageContains("Symbols not found"));
+    removeDir(dir, {std::string(name) + ".sl", std::string(name) + ".slo"});
+}
+
+static void sloNewerMinorLoads(const char *name, const int *version, const std::string &fileVersion) {
+    const std::string dir = makeTempDir();
+    EXPECT_TRUE(compileShaderFile(dir, name, true));
+    EXPECT_TRUE(rewriteSloFormat(dir, name, version));
+    CCaptureSink sink;
+    installDiagnosticSink(&sink);
+    messages.clear();
+    EXPECT_TRUE(loadSlo(dir, name) != nullptr);
+    expectNewerMinorWarning(fileVersion, sloSupported);
     removeDir(dir, {std::string(name) + ".sl", std::string(name) + ".slo"});
 }
 
@@ -363,7 +400,7 @@ static void sloNewerRefused() {
     const int major[3] = {SLO_FORMAT_MAJOR + 1, 0, 7};
     sloRefused("newer_major_slo_probe", major, versionString(major[0], major[1], major[2]));
     const int minor[3] = {SLO_FORMAT_MAJOR, SLO_FORMAT_MINOR + 1, 7};
-    sloRefused("newer_minor_slo_probe", minor, versionString(minor[0], minor[1], minor[2]));
+    sloNewerMinorLoads("newer_minor_slo_probe", minor, versionString(minor[0], minor[1], minor[2]));
 }
 
 static void sloCurrentLoads() {

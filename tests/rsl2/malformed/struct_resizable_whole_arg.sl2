@@ -1,0 +1,10 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_whole_arg): a whole resizable array of structs as the argument of a function. The error is on line 7. */
+struct S { varying float x = 0; };
+void f(S s) {}
+surface struct_resizable_whole_arg()
+{
+    S a[];
+    f(a);
+    Ci = 0;
+    Oi = 1;
+}

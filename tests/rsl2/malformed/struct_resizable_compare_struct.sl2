@@ -1,0 +1,12 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_struct_resizable_compare_struct): == between a resizable array of structs and a struct. The error is on line 8. */
+struct S { float x = 1; };
+surface struct_resizable_compare_struct()
+{
+    S a[];
+    S s;
+    float r = 0;
+    if (a == s)
+        r = 1;
+    Ci = r;
+    Oi = 1;
+}

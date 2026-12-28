@@ -1,0 +1,20 @@
+1/18 Test #2145: SloGates_JitlessDisabled ..................................   Passed   84.22 sec
+2/18 Test #2641: ShadingParity_JitPL_trace_samples_cone ....................   Passed   65.04 sec
+3/18 Test #6797: PluginAbi_InstallLayouts ..................................   Passed  156.62 sec
+4/18 Test #2643: ShadingParity_JitPLEngaged_trace_samples_cone_slo .........   Passed   33.95 sec
+5/18 Test #4180: CellShade_ReyesByteIdentical ..............................   Passed   27.08 sec
+6/18 Test  #200: Visual_teapot-motion-raytrace .............................   Passed   26.71 sec
+7/18 Test #2642: ShadingParity_JitPLEngaged_trace_samples_cone_rslo ........   Passed   37.03 sec
+8/18 Test #2941: ImageIO_AbsentBuild .......................................   Passed   25.50 sec
+9/18 Test #3208: AreaLight_ThreadIdentity ..................................   Passed   20.62 sec
+10/18 Test #6866: Convergence_occlusion-raytrace ............................   Passed   19.93 sec
+11/18 Test #2924: Blobby_Tolerance ..........................................   Passed   19.81 sec
+12/18 Test #3767: Compiler_PackageConsumer ..................................   Passed   18.34 sec
+13/18 Test #6868: Convergence_glossy-mirror-raytrace ........................   Passed   15.81 sec
+14/18 Test  #392: Parity_csg-sphere-cube-difference-1600-raytrace-reyes .....   Passed   16.43 sec
+15/18 Test  #393: Parity_csg-sphere-cube-difference-1600-raytrace-zbuffer ...   Passed   15.25 sec
+16/18 Test #2845: Sloinfo_Output137 .........................................   Passed    3.36 sec
+17/18 Test #3102: Sampling_CameraSeedsPerFrame ..............................   Passed    0.19 sec
+18/18 Test #3090: Sampling_Discrepancy ......................................   Passed    3.04 sec
+100% tests passed, 0 tests failed out of 18
+Total Test time (real) = 295.60 sec

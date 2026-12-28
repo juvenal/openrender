@@ -1,0 +1,19 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_twin_struct_resizable): the constructs the two interim refusals of Phase 9 named compile now: a resizable array of structs (declared with and
+ * without a list) and one with a computed length; a push under a uniform if and the declaration inside a varying if are valid as they are for a basic type. Compiles. */
+struct S { float x = 1; };
+surface twin_struct_resizable(float n = 2)
+{
+    S a[];
+    S b[] = { S("x", 2) };
+    S c[n];
+    S e;
+    uniform float k = 1;
+    if (k > 0)
+        push(a, e);
+    if (u > 0.5) {
+        S d[];
+        push(d, e);
+    }
+    Ci = 0;
+    Oi = 1;
+}

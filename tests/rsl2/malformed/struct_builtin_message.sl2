@@ -1,0 +1,10 @@
+/* Spec 044, Phase 7 (Rsl2_Malformed_struct_builtin_message): a whole struct as the value of a message-passing builtin (language section 8).
+ * The error is on line 7. */
+struct S { float a = 1; };
+surface struct_builtin_message()
+{
+    S s;
+    float r = displacement("d", s);
+    Ci = r;
+    Oi = 1;
+}

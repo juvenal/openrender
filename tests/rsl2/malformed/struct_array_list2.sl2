@@ -1,0 +1,9 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_list2): a list of 2 calls for an array of 3. The error is on line 6. */
+struct S { float x = 1; };
+surface struct_array_list2()
+{
+    S a[3];
+    S b[3] = {S("x", 1), S("x", 2)};
+    Ci = 0;
+    Oi = 1;
+}

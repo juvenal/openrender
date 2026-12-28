@@ -43,6 +43,7 @@
 #include "common/containers.h"
 #include "common/os.h"
 #include <string>
+#include <vector>
 
 // Forward definitions used
 class CSymbol;            // CSymbol class
@@ -70,6 +71,8 @@ struct CSourceLocation {
 //
 /////////////////////
 
+class CStructType; // spec 044 (rslo.h)
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CExpression
 // Description			:	This class holds an expression (multiplication , function call, etc)
@@ -86,6 +89,7 @@ class CExpression {
         virtual int value(char *);
 
         int type;
+        const CStructType *structType = nullptr; // spec 044: the struct type of a struct-valued expression, null for every basic type
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -172,6 +176,22 @@ class CArrayExpression : public CExpression {
 };
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Description			:	The combined index of an element of an array of structs (spec 044, Phase 8): `outer * n + inner`, or -1 when the inner index is
+//						outside [0, n) (the `chkindex` opcode). The result is uniform when both indices are
+// Comments				:
+class CChkIndexExpression : public CExpression {
+    public:
+        CChkIndexExpression(CExpression *outer, CExpression *inner, int n);
+        ~CChkIndexExpression() override;
+
+        void getCode(FILE *, CVariable *) override;
+
+        CExpression *outer, *inner;
+        int n;
+};
+
+///////////////////////////////////////////////////////////////////////
 // Class				:	CConstantExpression
 // Description			:	This encapsulates a constant expression
 // Comments				:
@@ -251,6 +271,19 @@ class CFuncallExpression : public CExpression {
         CList<CExpression *> *arguments;
         CFunction *function;
         int error;
+        int line; // the line of the call (spec 044: the observer's event); 0 when there was no lexer
+        CSourceLocation where; // spec 044 (Phase 9): the call's place, where a formal's mismatch with its actual is reported
+
+        // Spec 044 (Phase 7). `argumentPre` is the code that makes the struct arguments that are not variables (a constructor, the value of a call) into
+        // hidden variables of the caller. A function that returns a struct lands in `returnLeaves` (hidden variables of the caller), which `returnInit` gives
+        // the defaults of the type before the body runs
+        CExpression *argumentPre = nullptr;
+        CExpression *returnInit = nullptr;
+        std::vector<CVariable *> returnLeaves;
+        // The code that copies a uniform array given to a varying array formal, element by element, into a hidden varying array the formal reads (D-e)
+        CExpression *arrayCopyCode = nullptr;
+        // Spec 044 (Phase 8): the code that stores back an element of an array of structs given to an `output` struct formal, run after the call
+        CExpression *argumentPost = nullptr;
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -271,6 +304,7 @@ class CBuiltinExpression : public CExpression {
         CSourceLocation where;        // The call's position (FR-023: the shader-type mask is checked at code generation)
         bool contextReported = false; // The mask error was printed for this call already
         bool tracedReported = false;  // The traced-shadow() warning was printed for this call already (spec 060, FR-020)
+        bool resizableReported = false; // A resizable array given to a builtin that takes none was reported for this call already (spec 044, Phase 9)
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -401,6 +435,10 @@ class CGatherThenElse : public CExpression {
         CExpression *second;
 };
 
+// Gives the variables of a loop's own function their code names (a hidden variable made while an unbraced loop body was parsed is in it: a braced body is a
+// call, which names its function's variables)
+void nameLoopVariables(CFunction *scope);
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CForLoop
 // Description			:	For loop
@@ -414,6 +452,7 @@ class CForLoop : public CExpression {
 
         CExpression *start, *cond, *update;
         CExpression *body;
+        CFunction *scope = nullptr; // the loop's own function (constantLoopName): the hidden variables an unbraced body made (spec 044), named when the loop is generated
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -429,6 +468,7 @@ class CIlluminationLoop : public CExpression {
 
         CExpression *category, *P, *N, *angle;
         CExpression *body;
+        CFunction *scope = nullptr; // as CForLoop::scope
 
         CSourceLocation where;        // The keyword's position, recorded by the grammar's start rule
         bool contextReported = false; // The shader-type error was printed for this construct already
@@ -467,6 +507,39 @@ class CFixedExpression : public CExpression {
         char *fixed;
 };
 
+///////////////////////////////////////////////////////////////////////
+// Class				:	CLoopExitExpression
+// Description			:	A break or a continue (spec 044, Phase 2): the same code as the fixed expression it replaces, and what the region counter needs to
+//							know about it, which loops it leaves
+// Comments				:	`count` is the count the statement was written with (1 for a bare break or continue). The counter asks whether a loop's body
+//							holds one that leaves this loop under a varying condition (language.md section 7)
+class CLoopExitExpression : public CFixedExpression {
+    public:
+        CLoopExitExpression(const char *code, bool exitsBreak, int exitCount) : CFixedExpression(code), isBreak(exitsBreak), count(exitCount) {}
+
+        bool isBreak;
+        int count;
+};
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CDeclarationMarker
+// Description			:	The declaration of an array that has no initializer (spec 044, Phase 2): it emits nothing and forwards everything to the
+//							declarations that follow it; while the variables are collected it tells the front-end observer (api/frontObserver.h) the name, the
+//							line and the number of varying regions the declaration is in
+// Comments				:	A later phase makes it the place where a resizable array's declaration is checked (FR-013). Byte-neutral: no code of its own.
+class CDeclarationMarker : public CExpression {
+    public:
+        CDeclarationMarker(const char *name, CExpression *next);
+        ~CDeclarationMarker() override;
+
+        void getCode(FILE *, CVariable *) override;
+        [[nodiscard]] CVariable *getVariable() override;
+
+        std::string name;
+        int line;
+        CExpression *next;
+};
+
 ////////////////////////////////////////////////////////////////////////
 //
 //	The following functions are used to generate operations and stuff
@@ -480,6 +553,7 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
 CExpression *getConversion(int type, CExpression *first);
 CExpression *getConversion(int type, const char *system, CExpression *first);
 void getConversion(FILE *, CVariable *, CExpression *);
+CVariable *evaluateOperand(FILE *out, int type, CExpression *src);
 CExpression *getAssignment(CList<CVariable *> *, CExpression *);
 CExpression *getAssignment(CList<CVariable *> *, CList<CExpression *> *);
 

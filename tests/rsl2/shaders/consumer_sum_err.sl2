@@ -1,0 +1,14 @@
+/* Spec 044, Phase 12: two run-time errors of resizable arrays reported through libRSLShade (Shade_Rsl2): a read outside [0, length) and a pop of an empty array.
+ * push 1, 2 (length 2); r = a[5] + pop + pop + pop: a[5] reads 0 (the error `array index 5 is outside [0, 2)`), the pops give 2 and 1 and the third pops an empty array and gives 0
+ * (`pop of an empty array`), so r = 0 + 2 + 1 + 0 = 3.
+ *   Ci = (r - 3, r / 4, 0.5) = (0, 0.75, 0.5), Oi = Os
+ */
+surface consumer_sum_err()
+{
+    float a[];
+    push(a, 1);
+    push(a, 2);
+    float r = a[5] + pop(a) + pop(a) + pop(a);
+    Ci = color(r - 3, r / 4, 0.5);
+    Oi = Os;
+}

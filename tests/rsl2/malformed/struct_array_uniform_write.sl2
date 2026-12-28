@@ -1,0 +1,10 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_uniform_write): a varying value written to a uniform member of an element. The error is on line 7. */
+struct S { float k = 1; };
+surface struct_array_uniform_write()
+{
+    S a[3];
+    float i = 1;
+    a[i]->k = u;
+    Ci = 0;
+    Oi = 1;
+}

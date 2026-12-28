@@ -1,0 +1,12 @@
+/* Spec 044, Phase 11 (Rsl2_Malformed_array_compare_type): == between fixed arrays of different element types: the error names both arrays and ends the statement, there is no
+ * second error for the comparison's result. The error is on line 8. */
+surface array_compare_type()
+{
+    float a[2];
+    color b[2];
+    float r = 0;
+    if (a == b)
+        r = 1;
+    Ci = r;
+    Oi = 1;
+}

@@ -156,6 +156,7 @@ static CShader *makeSloDescription(const char *shaderName, const SLOShaderInfo &
     // JIT-compile call of parseSloShader takes `sloPath` as its own explicit argument.
     CShader *sh = new CShader(shaderName);
     sh->type = sloShaderType(info.typeName);
+    sh->languageVersion = info.languageVersion;
 
     // What only the JIT understands, and the frame layout it shares with the interpreter (spec 033)
     CSloPayload *payload = new CSloPayload;
@@ -173,6 +174,11 @@ static CShader *makeSloDescription(const char *shaderName, const SLOShaderInfo &
         payload->varyingSizes = (int *)malloc(numTotal * sizeof(int));
         int idx = 0;
         auto fillSize = [&](const SLOParamInfo &p) {
+            // A resizable variable (spec 044) is its header slot: uniform, and its size field is the slot's size in bytes
+            if (p.storage == "resizable") {
+                payload->varyingSizes[idx++] = -p.arraySize;
+                return;
+            }
             int sz = p.arraySize * sloFloatCount(p.typeName) * (int)sloElemByteSize(p.typeName);
             payload->varyingSizes[idx++] = (p.storage == "uniform") ? -sz : sz;
         };
@@ -185,7 +191,7 @@ static CShader *makeSloDescription(const char *shaderName, const SLOShaderInfo &
         for (int k = 0; k < numParams; ++k)
             payload->stringSlot[k] = (info.params[k].typeName == "string");
         for (int k = 0; k < numVars; ++k)
-            payload->stringSlot[numParams + k] = (info.vars[k].typeName == "string");
+            payload->stringSlot[numParams + k] = (info.vars[k].typeName == "string" && info.vars[k].storage != "resizable");
     }
 
     // --- parameters linked list: ONLY actual shader parameters (Ka, Kd, …), NOT locals.

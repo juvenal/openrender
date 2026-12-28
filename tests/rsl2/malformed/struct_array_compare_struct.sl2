@@ -1,0 +1,10 @@
+/* Spec 044, Phase 8 (Rsl2_Malformed_struct_array_compare_struct): `==` between an array of structs and a struct. The error is on line 7. */
+struct S { varying float x = 0; };
+surface struct_array_compare_struct()
+{
+    S a[2];
+    S c;
+    float r = (a == c);
+    Ci = 0;
+    Oi = 1;
+}

@@ -1,0 +1,11 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_illuminance): pop in the body of illuminance, an array declared outside it. The error is on line 7. */
+surface varying_illuminance()
+{
+    float a[];
+    push(a, 1);
+    illuminance(P) {
+        float r = pop(a);
+    }
+    Ci = 0;
+    Oi = 1;
+}

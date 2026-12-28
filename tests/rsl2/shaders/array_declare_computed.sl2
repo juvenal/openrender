@@ -1,0 +1,13 @@
+/* Spec 044, Phase 9: `T a[n]` with a uniform non-constant n: the length is n rounded down; a length that is negative or over 4096 gives an empty array and one record
+ * (compiled with -std=rsl2, .rslo only). An empty array gets one push of 5, so the length, the element and a constant are all read.
+ *   n = 0.5   length 0, no record      n = -1    "Bad length", empty      n = 4097  "Limit", empty      n = 3  length 3, every element 0
+ *   Ci = (length after / 4, a[0] / 8, 0.5): (0.25, 0.625, 0.5) for the three empty cases and (0.75, 0, 0.5) for n = 3
+ */
+surface array_declare_computed(float n = 3)
+{
+    float a[n];
+    if (arraylength(a) == 0)
+        push(a, 5);
+    Ci = color(arraylength(a) / 4, a[0] / 8, 0.5);
+    Oi = 1;
+}

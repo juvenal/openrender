@@ -1,0 +1,10 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_for): push in a loop whose counter is varying (not declared uniform). The error is on line 7. */
+surface varying_for()
+{
+    float a[];
+    float i;
+    for (i = 0; i < u * 4; i += 1)
+        push(a, i);
+    Ci = 0;
+    Oi = 1;
+}

@@ -1,0 +1,8 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_recursive_array): a struct that names itself as a member array.
+ * The error is on line 3. */
+struct A { A a[2]; };
+surface struct_recursive_array()
+{
+    Ci = 0;
+    Oi = 1;
+}

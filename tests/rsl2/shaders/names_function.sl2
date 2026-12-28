@@ -1,0 +1,15 @@
+/* Spec 044, Phase 4 (FR-014): user functions named like the six builtins win, at the RSL 2.0 level too (compiled with -std=rsl2).
+ *   arraylength(0.25) = 0.5      capacity(0.25) + push(0.5, 0.25) = 0.375 + 0.25 = 0.625      pop(0.5) + resize(0.5) + reserve(0.25) = 0.25 + 0.25 - 0.25
+ *   Ci = (0.5, 0.625, 0.25) */
+float arraylength(float x) { return x * 2; }
+float capacity(float x) { return x + 0.125; }
+float push(float x, y) { return x - y; }
+float pop(float x) { return x * x; }
+float resize(float x) { return x / 2; }
+float reserve(float x) { return -x; }
+
+surface names_function()
+{
+    Ci = color(arraylength(0.25), capacity(0.25) + push(0.5, 0.25), pop(0.5) + resize(0.5) + reserve(0.25));
+    Oi = 1;
+}

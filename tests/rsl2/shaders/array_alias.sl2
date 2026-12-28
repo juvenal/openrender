@@ -1,0 +1,17 @@
+/* Spec 044, Phase 9: one array passed to two formals of one call: both see the change (arrays are passed by reference; compiled with -std=rsl2, .rslo only).
+ *   both(a, a) pushes 5 through x and returns the length it sees through y: 1
+ *   Ci = (both / 4, a[0] / 8, arraylength(a) / 4) = (0.25, 0.625, 0.25)
+ */
+float both(output float x[]; float y[])
+{
+    push(x, 5);
+    return arraylength(y);
+}
+
+surface array_alias()
+{
+    float a[];
+    float r = both(a, a);
+    Ci = color(r / 4, a[0] / 8, arraylength(a) / 4);
+    Oi = 1;
+}

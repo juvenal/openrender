@@ -1,0 +1,75 @@
+/* Spec 044, Phase 8: an array of structs whose members are an array, read and written element by element (compiled with -std=rsl2).
+ * S a[3] with S { varying float x; varying float b[4]; float k = 7; }, filled with a[i]->x = i and a[i]->b[j] = 10 * i + j. One array of 12 per leaf `b`,
+ * one of 3 for `x` and `k`; the combined index of a[i]->b[j] is i * 4 + j, and a j outside [0, 4) gives no element (chkindex), never a neighbour's.
+ * The sum of b over i < 3 and j < 4 is 4 * 10 * (0 + 1 + 2) + 3 * (0 + 1 + 2 + 3) = 138.
+ *   mode 0  Ci = (sum / 256, a[2]->b[3] / 256, a[1]->x + a[2]->k / 64) = (0.5390625, 23 / 256, 1 + 7 / 64) = (0.5390625, 0.08984375, 1.109375)
+ *   mode 1  a read of a[0]->b[5] (j past the member's length) is 0 and one run-time record, and does not read a[1]->b[1] (11)
+ *           Ci = (a[0]->b[5], a[1]->b[1] / 256, a[0]->b[3] / 256) = (0, 11 / 256, 3 / 256) = (0, 0.04296875, 0.01171875)
+ *   mode 2  a write of a[0]->b[5] = 99 is dropped, one record, and a[1]->b[1] stays 11
+ *           Ci = (a[1]->b[1] / 256, a[0]->b[3] / 256, a[2]->b[0] / 256) = (11 / 256, 3 / 256, 20 / 256) = (0.04296875, 0.01171875, 0.078125)
+ *   mode 3  an element index outside [0, 3): a[-1]->b[1] and a[3]->b[0] read 0, one record (the kind is reported once per shader)
+ *           Ci = (a[-1]->b[1], a[3]->b[0], a[2]->b[3] / 256) = (0, 0, 23 / 256)
+ *   mode 4  a varying element index idx = 2 where u > 0.5 and 0 elsewhere, and a write under a varying `if`: a[1]->x = 5 where u > 0.5
+ *           Ci = (a[idx]->x / 2, a[idx]->b[1] / 256, a[1]->x / 8) = (0, 1 / 256, 0.125) for u <= 0.5 and (1, 21 / 256, 0.625) for u > 0.5
+ *           (x < 8 and x >= 8; the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625)
+ *   mode 5  a fractional element index is rounded down, as for every array: f = 1.5 (uniform) and g = 1.5 + 0 * u (varying) select element 1; the write a[f]->b[0] = 50
+ *           goes to element 1
+ *           Ci = (a[f]->b[2] / 256, a[1]->b[0] / 256, a[g]->b[3] / 256) = (12 / 256, 50 / 256, 13 / 256) = (0.046875, 0.1953125, 0.05078125)
+ */
+struct S {
+    varying float x = 0;
+    varying float b[4] = {0, 0, 0, 0};
+    float k = 7;
+};
+
+surface struct_arrays(float mode = 0)
+{
+    color result = 0;
+    S a[3];
+    uniform float i, j;
+    for (i = 0; i < 3; i += 1) {
+        a[i]->x = i;
+        for (j = 0; j < 4; j += 1)
+            a[i]->b[j] = 10 * i + j;
+    }
+    if (mode == 0) {
+        varying float sum = 0;
+        for (i = 0; i < 3; i += 1)
+            for (j = 0; j < 4; j += 1)
+                sum += a[i]->b[j];
+        result = color(sum / 256, a[2]->b[3] / 256, a[1]->x + a[2]->k / 64);
+    }
+    else if (mode == 1) {
+        float r = a[0]->b[5];
+        result = color(r, a[1]->b[1] / 256, a[0]->b[3] / 256);
+    }
+    else if (mode == 2) {
+        a[0]->b[5] = 99;
+        result = color(a[1]->b[1] / 256, a[0]->b[3] / 256, a[2]->b[0] / 256);
+    }
+    else if (mode == 3) {
+        uniform float lo = -1;
+        uniform float hi = 3;
+        float r1 = a[lo]->b[1];
+        float r2 = a[hi]->b[0];
+        result = color(r1, r2, a[2]->b[3] / 256);
+    }
+    else if (mode == 5) {
+        uniform float f = 1.5;
+        float g = 1.5 + 0 * u;
+        a[f]->b[0] = 50;
+        float r1 = a[f]->b[2];
+        float r3 = a[g]->b[3];
+        result = color(r1 / 256, a[1]->b[0] / 256, r3 / 256);
+    }
+    else {
+        float idx = (u > 0.5) ? 2 : 0;
+        float xs = a[idx]->x;
+        float b1 = a[idx]->b[1];
+        if (u > 0.5)
+            a[1]->x = 5;
+        result = color(xs / 2, b1 / 256, a[1]->x / 8);
+    }
+    Ci = result;
+    Oi = 1;
+}

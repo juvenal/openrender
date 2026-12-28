@@ -107,10 +107,14 @@ void CRSLObjectEmitter::emitVariables(const IRModule &mod, FILE *out) {
         if (v.slcType & SLC_NONE)
             continue;
 
+        if (v.resizable)
+            fprintf(out, "resizable ");
         emitTypeTokens(v, out);
         fprintf(out, "%s", v.cName.c_str());
 
-        if (v.isArray())
+        if (v.resizable)
+            fprintf(out, "\n");
+        else if (v.isArray())
             fprintf(out, "[%d]\n", v.numItems);
         else
             fprintf(out, "\n");

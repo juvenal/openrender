@@ -1,0 +1,11 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_varying_gather): resize in the body of gather, an array declared outside it. The error is on line 7. */
+surface varying_gather()
+{
+    float a[];
+    color c = 0;
+    gather("illuminance", P, N, PI * 0.5, 4, "surface:Ci", c) {
+        resize(a, 2);
+    }
+    Ci = 0;
+    Oi = 1;
+}

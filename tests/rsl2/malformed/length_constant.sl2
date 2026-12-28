@@ -1,0 +1,7 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_length_constant): constant length 0 of a resizable-form declaration. The error is on line 4. */
+surface length_constant()
+{
+    float a[0];
+    Ci = 0;
+    Oi = 1;
+}

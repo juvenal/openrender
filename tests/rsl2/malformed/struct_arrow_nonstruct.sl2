@@ -1,0 +1,8 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_arrow_nonstruct): `->` on a value that is not a struct.
+ * The error is on line 6. */
+surface struct_arrow_nonstruct()
+{
+    float x = 1;
+    Ci = x->a;
+    Oi = 1;
+}

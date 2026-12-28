@@ -1,0 +1,80 @@
+/* Spec 044, Phase 8: `==` and `!=` of two fixed arrays of structs of one type (compiled with -std=rsl2). Equal when every element of every member is equal.
+ * S { float x = 1; varying float v = 2; float b[2] = {3, 4}; }; U has uniform members only.
+ *   mode 0  two arrays set alike (a[1]->x = c[1]->x = 5)                                   Ci = (a == c, a != c, 0.5) = (1, 0, 0.5)
+ *   mode 1  one member of one element is different: c[2]->x = 9                              Ci = (0, 1, 0.5)
+ *   mode 2  a varying member is different where u > 0.5 only: c[1]->v = 9 under a varying `if`
+ *           Ci = (1, 0, 0.5) for u <= 0.5 and (0, 1, 0.5) for u > 0.5 (x < 8 and x >= 8; the pixel x = 8 is a blend)
+ *   mode 3  an element of a member array is different: c[0]->b[1] = 9                        Ci = (0, 1, (c[0]->b[1] - a[0]->b[1]) / 8) = (0, 1, 0.625)
+ *   mode 4  different lengths are not equal: S a[3] against S b[2], nothing is read          Ci = (a == b, a != b, 0.25) = (0, 1, 0.25)
+ *   mode 5  uniform members only: the result is uniform (usable in a uniform `if`); equal, then c[2]->x changed
+ *           Ci = (same1, same2, 0.25) = (1, 0, 0.25)
+ */
+struct S {
+    float x = 1;
+    varying float v = 2;
+    float b[2] = {3, 4};
+};
+
+struct U {
+    float x = 1;
+    float b[2] = {3, 4};
+};
+
+surface struct_array_compare(float mode = 0)
+{
+    color result = 0;
+    if (mode == 0) {
+        S a[3];
+        S c[3];
+        a[1]->x = 5;
+        c[1]->x = 5;
+        float r = (a == c);
+        float n = (a != c);
+        result = color(r, n, 0.5);
+    }
+    else if (mode == 1) {
+        S a[3];
+        S c[3];
+        c[2]->x = 9;
+        float r = (a == c);
+        float n = (a != c);
+        result = color(r, n, 0.5);
+    }
+    else if (mode == 2) {
+        S a[3];
+        S c[3];
+        if (u > 0.5)
+            c[1]->v = 9;
+        float r = (a == c);
+        float n = (a != c);
+        result = color(r, n, 0.5);
+    }
+    else if (mode == 3) {
+        S a[3];
+        S c[3];
+        c[0]->b[1] = 9;
+        float r = (a == c);
+        float n = (a != c);
+        result = color(r, n, (c[0]->b[1] - a[0]->b[1]) / 8);
+    }
+    else if (mode == 4) {
+        S a[3];
+        S b[2];
+        float r = (a == b);
+        float n = (a != b);
+        result = color(r, n, 0.25);
+    }
+    else {
+        U a[3];
+        U c[3];
+        uniform float same1 = (a == c);
+        c[2]->x = 3;
+        uniform float same2 = (a == c);
+        float shown = 0;
+        if (same1 == 1)
+            shown = 1;
+        result = color(shown, same2, 0.25);
+    }
+    Ci = result;
+    Oi = 1;
+}

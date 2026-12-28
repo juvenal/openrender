@@ -172,6 +172,68 @@ const char *opcodeUVFromArray = "\tuvfroma           ";
 const char *opcodeUMFromArray = "\tumfroma           ";
 const char *opcodeUSFromArray = "\tusfroma           ";
 
+// Whole-array and checked-access opcodes of RSL 2.0 layer 1 (spec 044)
+const char *opcodeChkLoadF = "\tchkloadf          ";
+const char *opcodeChkLoadV = "\tchkloadv          ";
+const char *opcodeChkLoadM = "\tchkloadm          ";
+const char *opcodeChkLoadS = "\tchkloads          ";
+const char *opcodeChkStoreF = "\tchkstoref         ";
+const char *opcodeChkStoreV = "\tchkstorev         ";
+const char *opcodeChkStoreM = "\tchkstorem         ";
+const char *opcodeChkStoreS = "\tchkstores         ";
+const char *opcodeACopyF = "\tacopyf            ";
+const char *opcodeACopyV = "\tacopyv            ";
+const char *opcodeACopyM = "\tacopym            ";
+const char *opcodeACopyS = "\tacopys            ";
+const char *opcodeACmpF = "\tacmpf             ";
+const char *opcodeACmpV = "\tacmpv             ";
+const char *opcodeACmpM = "\tacmpm             ";
+const char *opcodeACmpS = "\tacmps             ";
+const char *opcodeChkIndex = "\tchkindex          ";
+
+// The resizable array (spec 044, Phase 9)
+const char *opcodeRAReset = "\trareset           ";
+const char *opcodeRAResize = "\traresize          ";
+const char *opcodeRAReserve = "\trareserve         ";
+const char *opcodeRAResizeDefF = "\traresizedeff      ";
+const char *opcodeRAResizeDefV = "\traresizedefv      ";
+const char *opcodeRAResizeDefM = "\traresizedefm      ";
+const char *opcodeRAResizeDefS = "\traresizedefs      ";
+const char *opcodeRALength = "\tralength          ";
+const char *opcodeRACapacity = "\tracapacity        ";
+const char *opcodeRAPushF = "\trapushf           ";
+const char *opcodeRAPushV = "\trapushv           ";
+const char *opcodeRAPushM = "\trapushm           ";
+const char *opcodeRAPushS = "\trapushs           ";
+const char *opcodeRAPopF = "\trapopf            ";
+const char *opcodeRAPopV = "\trapopv            ";
+const char *opcodeRAPopM = "\trapopm            ";
+const char *opcodeRAPopS = "\trapops            ";
+const char *opcodeRALoadF = "\traloadf           ";
+const char *opcodeRALoadV = "\traloadv           ";
+const char *opcodeRALoadM = "\traloadm           ";
+const char *opcodeRALoadS = "\traloads           ";
+const char *opcodeRAStoreF = "\trastoref          ";
+const char *opcodeRAStoreV = "\trastorev          ";
+const char *opcodeRAStoreM = "\trastorem          ";
+const char *opcodeRAStoreS = "\trastores          ";
+const char *opcodeRACopyF = "\tracopyf           ";
+const char *opcodeRACopyV = "\tracopyv           ";
+const char *opcodeRACopyM = "\tracopym           ";
+const char *opcodeRACopyS = "\tracopys           ";
+const char *opcodeRAFillF = "\trafillf           ";
+const char *opcodeRAFillV = "\trafillv           ";
+const char *opcodeRAFillM = "\trafillm           ";
+const char *opcodeRAFillS = "\trafills           ";
+const char *opcodeRADrainF = "\tradrainf          ";
+const char *opcodeRADrainV = "\tradrainv          ";
+const char *opcodeRADrainM = "\tradrainm          ";
+const char *opcodeRADrainS = "\tradrains          ";
+const char *opcodeRACmpF = "\tracmpf            ";
+const char *opcodeRACmpV = "\tracmpv            ";
+const char *opcodeRACmpM = "\tracmpm            ";
+const char *opcodeRACmpS = "\tracmps            ";
+
 ////////////////////////////////////////////////////////////////////////
 //	Constants
 
@@ -184,7 +246,7 @@ const char *constantBug = "Compiler bug, please report";
 ////////////////////////////////////////////////////////////////////////
 //	Coverage-guard aggregates (spec 011-jit-opcode-parity, FR-006)
 
-// All 95 canonical opcode mnemonics, in definition order above. Entries
+// All 112 canonical opcode mnemonics, in definition order above. Entries
 // are pointer-aliases to the opcodeXxx constants themselves, not re-typed
 // literals, so this array is structurally incapable of drifting from
 // their text.
@@ -217,6 +279,21 @@ const char *const kAllOpcodeMnemonics[] = {
     opcodeFFromArray, opcodeFToArray, opcodeVFromArray, opcodeVToArray,
     opcodeMFromArray, opcodeMToArray, opcodeSFromArray, opcodeSToArray,
     opcodeUFFromArray, opcodeUVFromArray, opcodeUMFromArray, opcodeUSFromArray,
+    opcodeChkLoadF, opcodeChkLoadV, opcodeChkLoadM, opcodeChkLoadS,
+    opcodeChkStoreF, opcodeChkStoreV, opcodeChkStoreM, opcodeChkStoreS,
+    opcodeACopyF, opcodeACopyV, opcodeACopyM, opcodeACopyS,
+    opcodeACmpF, opcodeACmpV, opcodeACmpM, opcodeACmpS,
+    opcodeChkIndex,
+    opcodeRAReset, opcodeRAResize, opcodeRAReserve, opcodeRAResizeDefF, opcodeRAResizeDefV, opcodeRAResizeDefM, opcodeRAResizeDefS, opcodeRALength,
+    opcodeRACapacity, opcodeRAPushF, opcodeRAPushV, opcodeRAPushM,
+    opcodeRAPushS, opcodeRAPopF, opcodeRAPopV, opcodeRAPopM,
+    opcodeRAPopS, opcodeRALoadF, opcodeRALoadV, opcodeRALoadM,
+    opcodeRALoadS, opcodeRAStoreF, opcodeRAStoreV, opcodeRAStoreM,
+    opcodeRAStoreS, opcodeRACopyF, opcodeRACopyV, opcodeRACopyM,
+    opcodeRACopyS, opcodeRAFillF, opcodeRAFillV, opcodeRAFillM,
+    opcodeRAFillS, opcodeRADrainF, opcodeRADrainV, opcodeRADrainM,
+    opcodeRADrainS, opcodeRACmpF, opcodeRACmpV, opcodeRACmpM,
+    opcodeRACmpS,
     nullptr};
 
 void stripOpcodeMnemonic(const char *raw, char *out, int outSize) {
@@ -236,9 +313,9 @@ const char *const kDeadOpcodes[] = {
     // Matrix arithmetic -- type checker rejects matrix*point/normal/vector,
     // zero opcodeMul* emission sites in expression.cpp.
     "mulmp", "mulpm", "mulmn", "mulnm", "mulmv", "mulvm",
-    // Comparison -- rslo.y hardcodes nullptr for the matrix comparison
-    // opcode parameter on == and !=.
-    "meql", "mneql",
+    // (meql left this list in spec 044, Phase 6: the whole-struct == emits it for a matrix member, and the JIT has op_meql; mneql stays: a struct's !=
+    // is the negation of its ==.)
+    "mneql",
     // Boolean -- zero call sites in src/libshader/compiler/; no xor/nxor
     // token in the lexer or grammar.
     "xor", "nxor",

@@ -1,0 +1,15 @@
+/* Spec 044, Phase 9 (Rsl2_Malformed_twin_local_function_varying_if): a function that declares its own array and pushes onto it, called under a varying if: the array counts as declared at the call. */
+float work()
+{
+    float b[];
+    push(b, 1);
+    return arraylength(b);
+}
+surface twin_local_function_varying_if()
+{
+    float r = 0;
+    if (u > 0.5)
+        r = work();
+    Ci = 0;
+    Oi = 1;
+}

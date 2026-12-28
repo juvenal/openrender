@@ -76,6 +76,7 @@ namespace openrender::shading {
                             break;
                     }
                     m.name = shader->name != nullptr ? shader->name : "";
+                    m.languageVersion = shader->languageVersion;
 
                     for (TRSLObjectParameter *p = shader->parameters; p; p = p->next) {
                         ShaderParameterMetadata q;

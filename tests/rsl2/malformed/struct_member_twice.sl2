@@ -1,0 +1,9 @@
+/* Spec 044, Phase 6 (Rsl2_Malformed_struct_member_twice): two members of one name.
+ * The error is on line 3. */
+struct T { float a = 1; float a = 2; };
+surface struct_member_twice()
+{
+    T t;
+    Ci = t->a;
+    Oi = 1;
+}

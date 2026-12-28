@@ -1,0 +1,61 @@
+/* Spec 044, Phase 11: functions that declare a resizable array of structs, or one with a computed length, called in a loop (each call is inlined: every call starts with
+ * a new array) and a declaration in the body of a loop inside a function. Compiled with -std=rsl2. S { float x = 1; float w[2] = {3, 4}; }
+ *   lens()     declares S a[], pushes two elements and returns the length: 2 at every call
+ *   make(n)    declares S b[n] (n uniform), b[n - 1]->x = n, returns b[0]->x + b[n - 1]->x: 1 + n
+ *   run()      three passes, each declares S a[], pushes S("x", i + 1) and adds a[0]->x + arraylength(a): (1 + 1) + (2 + 1) + (3 + 1) = 9
+ *   mode 0  t = lens() summed over k = 0, 1, 2                   Ci = (t / 8, 0.5, 0.25) = (0.75, 0.5, 0.25)
+ *   mode 1  t = make(k) summed over k = 2, 3, 4: 3 + 4 + 5       Ci = (t / 16, 0.5, 0.25) = (0.75, 0.5, 0.25)
+ *   mode 2  Ci = (run() / 16, 0.5, 0.25) = (0.5625, 0.5, 0.25)
+ */
+struct S {
+    float x = 1;
+    float w[2] = {3, 4};
+};
+
+float lens()
+{
+    S a[];
+    push(a, S("x", 2));
+    push(a, S("x", 3));
+    return arraylength(a);
+}
+
+float make(uniform float n)
+{
+    S b[n];
+    b[n - 1]->x = n;
+    return b[0]->x + b[n - 1]->x;
+}
+
+float run()
+{
+    float total = 0;
+    uniform float i;
+    for (i = 0; i < 3; i += 1) {
+        S a[];
+        push(a, S("x", i + 1));
+        total += a[0]->x + arraylength(a);
+    }
+    return total;
+}
+
+surface struct_resizable_loop(float mode = 0)
+{
+    color result = 0;
+    uniform float k;
+    float t = 0;
+    if (mode == 0) {
+        for (k = 0; k < 3; k += 1)
+            t += lens();
+        result = color(t / 8, 0.5, 0.25);
+    }
+    else if (mode == 1) {
+        for (k = 2; k < 5; k += 1)
+            t += make(k);
+        result = color(t / 16, 0.5, 0.25);
+    }
+    else
+        result = color(run() / 16, 0.5, 0.25);
+    Ci = result;
+    Oi = 1;
+}

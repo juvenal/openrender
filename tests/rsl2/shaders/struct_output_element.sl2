@@ -1,0 +1,75 @@
+/* Spec 044, Phase 7: an element of an array, or an element of a member array, as the `output` actual of a function (compiled with -std=rsl2; RSL 2.0
+ * sources only: an RSL 1 source keeps the starting tree's code, see rsl1_formals_auto). The call copies the element in, runs, and copies the new value back
+ * into the element; the index is evaluated ONCE (D-d: before the fix the write was lost).
+ *   a = {0.125, 0.25, 0.5}; setit(output float x) { x = 0.75; }, twice(output float x) { x = x * 2; }, next(output uniform float c) returns the old c and adds 1
+ *   mode 0  setit(a[1])                                                                           Ci = (a[0], a[1], a[2]) = (0.125, 0.75, 0.5)
+ *   mode 1  setit(a[next(c)]) with c = 0 at the start: the index expression runs once            Ci = (a[0], c, a[1]) = (0.75, 1, 0.25)
+ *   mode 2  setit(s->arr[1]) on a member array {0.125, 0.25, 0.5}                                 Ci = (s->arr[0], s->arr[1], s->arr[2]) = (0.125, 0.75, 0.5)
+ *   mode 3  setu(output varying float x) { x = u; } on a varying member-array element             Ci = (s->vv[0], s->vv[1], s->arr[0]) = (0, u, 0.125)
+ *   mode 4  twice(a[1]): the element is copied IN (a[1] = 0.25 gives 0.5)                          Ci = (a[0], a[1], a[2]) = (0.125, 0.5, 0.5)
+ *   mode 5  setit(a[1]) under a varying if (u > 0.5): the write is masked                          Ci = (a[0], a[1], a[2]) = (0.125, 0.25, 0.5) for x < 8 and (0.125, 0.75, 0.5) beyond;
+ *           the pixel x = 8 is a blend of the vertices at u = 0.5 and 0.5625
+ */
+// The member arrays are varying: a UNIFORM actual given to a varying `output` formal keeps the RSL 1 behaviour (the write is lost; a varying result cannot go
+// back into uniform storage), so it is not what this probe pins.
+struct Hold {
+    varying float arr[3] = {0.125, 0.25, 0.5};
+    varying float vv[2] = {0, 0};
+};
+
+void setit(output float x)
+{
+    x = 0.75;
+}
+
+void twice(output float x)
+{
+    x = x * 2;
+}
+
+void setu(output varying float x)
+{
+    x = u;
+}
+
+uniform float next(output uniform float c)
+{
+    uniform float old = c;
+    c = c + 1;
+    return old;
+}
+
+surface struct_output_element(float mode = 0)
+{
+    color result = 0;
+    float a[3] = {0.125, 0.25, 0.5};
+    Hold s;
+    uniform float c = 0;
+    if (mode == 0) {
+        setit(a[1]);
+        result = color(a[0], a[1], a[2]);
+    }
+    else if (mode == 1) {
+        setit(a[next(c)]);
+        result = color(a[0], c, a[1]);
+    }
+    else if (mode == 2) {
+        setit(s->arr[1]);
+        result = color(s->arr[0], s->arr[1], s->arr[2]);
+    }
+    else if (mode == 3) {
+        setu(s->vv[1]);
+        result = color(s->vv[0], s->vv[1], s->arr[0]);
+    }
+    else if (mode == 4) {
+        twice(a[1]);
+        result = color(a[0], a[1], a[2]);
+    }
+    else {
+        if (u > 0.5)
+            setit(a[1]);
+        result = color(a[0], a[1], a[2]);
+    }
+    Ci = result;
+    Oi = 1;
+}

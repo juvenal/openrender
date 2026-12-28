@@ -69,8 +69,9 @@ namespace {
         EXPECT(formatVersionVerdict(0, 9, 1, 0) == EFormatVerdict::Unreadable);
         EXPECT(formatVersionVerdict(-1, 0, 1, 0) == EFormatVerdict::Unreadable);
         EXPECT(formatVersionVerdict(1, -1, 1, 0) == EFormatVerdict::Unreadable);
-        // the shader formats' own rule is not this one, and is unchanged
-        EXPECT(!formatVersionReadable(1, 5, 1, 4));
+        // the shader formats (.rslo, .slo) ask this same verdict since spec 044 (2026-12-23): a newer minor is read, another major is not
+        EXPECT(formatVersionVerdict(2, 1, 2, 0) == EFormatVerdict::NewerMinor);
+        EXPECT(formatVersionVerdict(3, 0, 2, 0) == EFormatVerdict::Unreadable);
     }
 
     std::string scratchFile(const char *tag) {

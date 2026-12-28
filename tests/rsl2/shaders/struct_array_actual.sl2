@@ -1,0 +1,90 @@
+/* Spec 044, Phase 8: an element of an array of structs, and a member of one, as the actual of a function (compiled with -std=rsl2). The call copies the
+ * element in and, for an `output` formal, back out; the index is evaluated once. S { varying float x = 1; varying float b[2] = {3, 4}; }
+ * lift(output S p): p->x = p->x + 1, p->b[1] = p->b[1] * 2.   getx(S p) returns p->x.   setit(output float f): f = 0.75.
+ *   mode 0  an element as an input struct formal: a[1]->x = 5                               Ci = (getx(a[1]) / 8, getx(a[0]) / 8, 0.5) = (0.625, 0.125, 0.5)
+ *   mode 1  an element as an `output` struct formal: lift(a[2])
+ *           Ci = (a[2]->x / 8, a[2]->b[1] / 16, a[1]->x / 8) = (2 / 8, 8 / 16, 1 / 8) = (0.25, 0.5, 0.125)
+ *   mode 2  the index runs once: lift(a[next(c)]) with c = 1 at the start: next(c) returns 1 and c becomes 2
+ *           Ci = (c / 8, a[1]->x / 8, a[2]->x / 8) = (2 / 8, 2 / 8, 1 / 8) = (0.25, 0.25, 0.125)
+ *   mode 3  a member of an element as an `output float`: setit(a[1]->x)                     Ci = (a[1]->x, a[0]->x / 8, a[2]->x / 8) = (0.75, 0.125, 0.125)
+ *   mode 4  an element of a member array: setit(a[1]->b[1])
+ *           Ci = (a[1]->b[1], a[1]->b[0] / 8, a[0]->b[1] / 8) = (0.75, 0.375, 0.5)
+ *   mode 5  a masked call: lift(a[1]) under a varying `if` (u > 0.5)
+ *           Ci = (a[1]->x / 4, a[1]->b[1] / 16, a[0]->x / 8) = (0.25, 0.25, 0.125) for u <= 0.5 and (0.5, 0.5, 0.125) for u > 0.5
+ *           (x < 8 and x >= 8; the pixel x = 8 is a blend)
+ *   mode 6  a struct member of an element as an `output` struct formal: O a[3], lift(a[1]->in)
+ *           Ci = (a[1]->in->x / 8, a[1]->in->b[1] / 16, a[1]->x / 8) = (2 / 8, 8 / 16, 1 / 8) = (0.25, 0.5, 0.125)
+ */
+struct S {
+    varying float x = 1;
+    varying float b[2] = {3, 4};
+};
+
+struct O {
+    varying float x = 1;
+    S in;
+};
+
+void lift(output S p)
+{
+    p->x = p->x + 1;
+    p->b[1] = p->b[1] * 2;
+}
+
+float getx(S p)
+{
+    return p->x;
+}
+
+void setit(output float f)
+{
+    f = 0.75;
+}
+
+uniform float next(output uniform float c)
+{
+    uniform float old = c;
+    c = c + 1;
+    return old;
+}
+
+surface struct_array_actual(float mode = 0)
+{
+    color result = 0;
+    if (mode == 6) {
+        O a[3];
+        lift(a[1]->in);
+        result = color(a[1]->in->x / 8, a[1]->in->b[1] / 16, a[1]->x / 8);
+    }
+    else {
+        S a[3];
+        if (mode == 0) {
+            a[1]->x = 5;
+            result = color(getx(a[1]) / 8, getx(a[0]) / 8, 0.5);
+        }
+        else if (mode == 1) {
+            lift(a[2]);
+            result = color(a[2]->x / 8, a[2]->b[1] / 16, a[1]->x / 8);
+        }
+        else if (mode == 2) {
+            uniform float c = 1;
+            lift(a[next(c)]);
+            result = color(c / 8, a[1]->x / 8, a[2]->x / 8);
+        }
+        else if (mode == 3) {
+            setit(a[1]->x);
+            result = color(a[1]->x, a[0]->x / 8, a[2]->x / 8);
+        }
+        else if (mode == 4) {
+            setit(a[1]->b[1]);
+            result = color(a[1]->b[1], a[1]->b[0] / 8, a[0]->b[1] / 8);
+        }
+        else {
+            if (u > 0.5)
+                lift(a[1]);
+            result = color(a[1]->x / 4, a[1]->b[1] / 16, a[0]->x / 8);
+        }
+    }
+    Ci = result;
+    Oi = 1;
+}

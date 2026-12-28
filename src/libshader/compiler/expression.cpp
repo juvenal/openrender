@@ -24,9 +24,13 @@
 //  Description			:
 //
 ////////////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstdarg>
 #include <string.h>
 
+#include "api/frontObserver.h"
+#include "arrays.h"
+#include "structs.h"
 #include "common/os.h"
 #include "expression.h"
 #include "opcodes.h"
@@ -36,6 +40,65 @@
 static constexpr int TOKENSIZE = 5100;
 
 // `rslo` is declared extern thread_local in rslo.h (included above via rslo.h).
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	the varying-region counter (spec 044, Phase 2; contracts/language.md section 7)
+// Description			:	CScriptContext::varyingDepth is the number of regions the code being generated is in where the points of a batch may not all be active
+//							together: the branches of an `if` or `?:` and the body of a loop whose condition is not uniform by its declared storage, a loop body
+//							with a break or continue under a varying condition that leaves it, the body of illuminance, illuminate, solar and gather and its
+//							else. The counter follows inlined calls on its own, since a call's code is generated where the call is. Nothing is reported from it
+//							yet: FR-013's check (a resizable array in a varying region) is a later phase's.
+// Comments				:	An exception (CCompileAbort) leaves the region through the destructor.
+namespace {
+
+    class CVaryingRegion {
+        public:
+            explicit CVaryingRegion(bool counted = true) : counted_(counted) {
+                if (counted_)
+                    ++rslo->varyingDepth;
+            }
+            ~CVaryingRegion() {
+                if (counted_)
+                    --rslo->varyingDepth;
+            }
+            CVaryingRegion(const CVaryingRegion &) = delete;
+            CVaryingRegion &operator=(const CVaryingRegion &) = delete;
+
+        private:
+            bool counted_;
+    };
+
+    // True when `e` holds a break or continue that leaves the loop whose body it is part of, reached under a varying condition. `loops` is the number of loops
+    // entered inside the body on the way (a break of count n leaves the n innermost loops, so it leaves the body's loop when n > loops); `varying` is whether
+    // a varying condition or light construct has been passed. Only while, for and illuminance are loops (constantLoopName); a block `{}` is walked through.
+    bool leavesLoopUnderVarying(CExpression *e, int loops, bool varying) {
+        if (e == nullptr)
+            return false;
+        if (auto *exit = dynamic_cast<CLoopExitExpression *>(e))
+            return varying && exit->count > loops;
+        if (auto *two = dynamic_cast<CTwoExpressions *>(e))
+            return leavesLoopUnderVarying(two->first, loops, varying) || leavesLoopUnderVarying(two->second, loops, varying);
+        if (auto *branch = dynamic_cast<CIfThenElse *>(e)) {
+            const bool inner = varying || !(branch->cond->type & SLC_UNIFORM);
+            return leavesLoopUnderVarying(branch->first, loops, inner) || leavesLoopUnderVarying(branch->second, loops, inner);
+        }
+        if (auto *loop = dynamic_cast<CForLoop *>(e))
+            return leavesLoopUnderVarying(loop->body, loops + 1, varying || !(loop->cond->type & SLC_UNIFORM));
+        if (auto *gather = dynamic_cast<CGatherThenElse *>(e))
+            return leavesLoopUnderVarying(gather->first, loops, true) || leavesLoopUnderVarying(gather->second, loops, true);
+        if (auto *illuminance = dynamic_cast<CIlluminationLoop *>(e))
+            return leavesLoopUnderVarying(illuminance->body, loops + 1, true);
+        if (auto *illuminate = dynamic_cast<CIlluminateSolar *>(e))
+            return leavesLoopUnderVarying(illuminate->body, loops, true); // not a loop: a break in it leaves the loop around it
+        if (auto *call = dynamic_cast<CFuncallExpression *>(e)) {
+            if (call->function != nullptr && strcmp(call->function->symbolName, constantBlockName) == 0)
+                return leavesLoopUnderVarying(call->function->code, loops, varying);
+        }
+        return false;
+    }
+
+} // namespace
+
 // No local re-declaration needed.
 
 // Safe fprintf wrapper: only writes if out is non-null (replaces the former
@@ -313,7 +376,7 @@ inline CVariable *getContainer(FILE *out, int type, CExpression *src) {
         else {
             dest = src->getVariable();
             if (dest == nullptr) {
-                (void)rslo->lockRegister(src->type);
+                dest = rslo->lockRegister(src->type);
                 src->getCode(out, dest);
             }
         }
@@ -717,7 +780,34 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
     lock(op1, item);
     assert(item->type & SLC_FLOAT);
 
-    if ((array->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) {
+    // A resizable array (spec 044, Phase 9): the read is checked against the header's length at run time, whatever the element's storage and the index's
+    const bool resizableArray = isResizableArray(array);
+
+    // An RSL 2.0 object (R9): the read is checked against the array's length. Not in the code of a parameter's default (R19), where an
+    // ordinary fixed-array access keeps the unchecked opcode
+    const bool checked = rslo->layer1Used && !rslo->generatingInit;
+
+    if (resizableArray) {
+        if (array->type & SLC_FLOAT)
+            opcode = opcodeRALoadF;
+        else if (array->type & SLC_VECTOR)
+            opcode = opcodeRALoadV;
+        else if (array->type & SLC_MATRIX)
+            opcode = opcodeRALoadM;
+        else
+            opcode = opcodeRALoadS;
+    }
+    else if (checked) {
+        if (array->type & SLC_FLOAT)
+            opcode = opcodeChkLoadF;
+        else if (array->type & SLC_VECTOR)
+            opcode = opcodeChkLoadV;
+        else if (array->type & SLC_MATRIX)
+            opcode = opcodeChkLoadM;
+        else
+            opcode = opcodeChkLoadS;
+    }
+    else if ((array->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) {
         if (array->type & SLC_FLOAT)
             opcode = opcodeUFFromArray;
         else if (array->type & SLC_VECTOR)
@@ -744,12 +834,61 @@ void CArrayExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
-    out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
+    if (resizableArray)
+        out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
+    else if (checked)
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, dest->codeName(), array->codeName(), op1, resolvedArrayLength(array));
+    else
+        out_printf(out, "%s\t%s %s %s\n", opcode, dest->codeName(), array->codeName(), op1);
 
     release(op1);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	CChkIndexExpression
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:
+CChkIndexExpression::CChkIndexExpression(CExpression *o, CExpression *i, int length) : CExpression(SLC_FLOAT | (o->type & i->type & SLC_UNIFORM)) {
+    n = length;
+    outer = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), o);
+    inner = getConversion(SLC_FLOAT | (type & SLC_UNIFORM), i);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	~CChkIndexExpression
+// Description			:	Dtor
+// Return Value			:	-
+// Comments				:
+CChkIndexExpression::~CChkIndexExpression() {
+    delete outer;
+    delete inner;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Class				:	CChkIndexExpression
+// Method				:	getCode
+// Description			:	(see CExpression)
+// Return Value			:	-
+// Comments				:
+void CChkIndexExpression::getCode(FILE *out, CVariable *dest) {
+    if (dest == nullptr)
+        return;
+
+    assert(((dest->type & SLC_UNIFORM) ^ (type & SLC_UNIFORM)) == 0);
+
+    lock(op1, outer);
+    lock(op2, inner);
+
+    out_printf(out, "%s\t%s %s %s %d\n", opcodeChkIndex, dest->codeName(), op1, op2, n);
+
+    release(op2);
+    release(op1);
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CTerminalExpression
@@ -1041,6 +1180,61 @@ int CSysConversionExpression::value(char *dest) {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+///////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Spec 044 (Phase 7, D-d): an element of an array as the actual of an `output` formal, or as the output operand of a builtin (`fresnel(..., k[1], ...)`,
+// `setcomp(c[2], ...)`). In an RSL 2.0 source the element is copied into a register, the callee works on that, and the new value is stored back into the element
+// with the same index, which is evaluated ONCE (before, the write was lost: the callee wrote a temporary nobody read). An RSL 1 source keeps its code.
+namespace {
+
+    class CElementActual {
+        public:
+            // True when `actual` is such an element of the RSL 2.0 compile and the register `temp` now holds it
+            bool begin(FILE *out, CExpression *actual) {
+                element = rslo->languageLevel == SLC_LEVEL_RSL2 ? dynamic_cast<CArrayExpression *>(actual) : nullptr;
+                if (element == nullptr)
+                    return false;
+                // the index register has the element's own uniformity: the read and the write of the element then take it as it is (a mismatch would make
+                // lock() convert it and release the register)
+                index = rslo->lockRegister(SLC_FLOAT | (element->type & SLC_UNIFORM));
+                getContainer(out, index, element->item);
+                temp = rslo->lockRegister(element->type);
+                CExpression *load = new CArrayExpression(element->array, new CTerminalExpression(index));
+                load->getCode(out, temp);
+                delete load;
+                return true;
+            }
+
+            void end(FILE *out) {
+                if (element == nullptr)
+                    return;
+                CExpression *store = new CArrayAssignmentExpression(element->array, new CTerminalExpression(index), new CTerminalExpression(temp));
+                store->getCode(out, nullptr);
+                delete store;
+            }
+
+            // The registers go back after the caller's own release loop (which toggles the lock of an operand it holds): release what is still locked
+            void giveBack() {
+                if (element == nullptr)
+                    return;
+                if (temp->type & SLC_LOCKED)
+                    rslo->releaseRegister(temp);
+                if (index->type & SLC_LOCKED)
+                    rslo->releaseRegister(index);
+            }
+
+            CArrayExpression *element = nullptr;
+            CVariable *index = nullptr;
+            CVariable *temp = nullptr;
+    };
+
+    // The operand of an output position that is such an element: no "Identifier expected" warning for it
+    bool isElementActual(CExpression *e) {
+        return rslo->languageLevel == SLC_LEVEL_RSL2 && dynamic_cast<CArrayExpression *>(e) != nullptr;
+    }
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////
 // Class				:	CFuncallExpression
 // Method				:	CFuncallExpression
@@ -1052,6 +1246,8 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         type = f->returnValue->type;
     function = f;
     error = FALSE;
+    line = rslo->lineNo;
+    where = rslo->currentLocation();
 
     // take the container from subexpressions
     if (function->code)
@@ -1079,8 +1275,40 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         }
         else {
             for (argument = p->first(), parameter = function->parameters->first(); (argument != nullptr) && (parameter != nullptr); argument = p->next(), parameter = function->parameters->next()) {
-                newArguments->push(getConversion(parameter->type & SLC_TYPE_MASK, argument));
-                if (!(argument->type & SLC_UNIFORM)) {
+                const bool argumentUniform = (argument->type & SLC_UNIFORM) != 0; // read before the argument is replaced
+                if (parameter->type & SLC_STRUCT) {
+                    // Spec 044: a struct argument is kept as it is, as variables of the caller (a constructor or the value of a call is evaluated into hidden ones)
+                    CExpression *pre = nullptr, *post = nullptr;
+                    newArguments->push(prepareStructArgument(argument, pre, post, f->symbolName, !(parameter->type & SLC_RDONLY)));
+                    if (pre != nullptr)
+                        argumentPre = argumentPre == nullptr ? pre : new CTwoExpressions(argumentPre, pre);
+                    if (post != nullptr)
+                        argumentPost = argumentPost == nullptr ? post : new CTwoExpressions(argumentPost, post);
+                }
+                else {
+                    CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
+                    // Spec 044 (D-e): an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
+                    if (rslo->languageLevel == SLC_LEVEL_RSL2 && (parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
+                        CVariable *source = converted->getVariable();
+                        if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT) && !source->resizable && !source->unsized && !(source->type & SLC_EXTERN)) {
+                            char name[48];
+                            snprintf(name, sizeof(name), "__arr%d", rslo->hiddenCounter++);
+                            CVariable *hidden = rslo->newVariable(name, (source->type & (SLC_TYPE_MASK | SLC_SUB_TYPE_MASK)) | SLC_ARRAY, std::max(1, resolvedArrayLength(source)));
+                            const int length = resolvedArrayLength(source);
+                            for (int k = 0; k < length; ++k) {
+                                char number[16];
+                                snprintf(number, sizeof(number), "%d", k);
+                                CExpression *store = new CArrayAssignmentExpression(hidden, new CConstantTerminalExpression(SLC_FLOAT | SLC_UNIFORM, strdup(number)),
+                                                                                    new CArrayExpression(source, new CConstantTerminalExpression(SLC_FLOAT | SLC_UNIFORM, strdup(number))));
+                                arrayCopyCode = arrayCopyCode == nullptr ? store : new CTwoExpressions(arrayCopyCode, store);
+                            }
+                            delete converted;
+                            converted = new CTerminalExpression(hidden);
+                        }
+                    }
+                    newArguments->push(converted);
+                }
+                if (!argumentUniform) {
                     type &= ~SLC_UNIFORM;
                 }
             }
@@ -1089,6 +1317,10 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
         delete p;
         arguments = newArguments;
     }
+
+    // Spec 044: a function that returns a struct lands in hidden variables of the caller, which start at the defaults of the type
+    if (f->returnValue != nullptr && (f->returnValue->type & SLC_STRUCT) && f->returnValue->structType != nullptr)
+        makeStructReturnTarget(*f->returnValue->structType, returnLeaves, returnInit);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1105,6 +1337,10 @@ CFuncallExpression::~CFuncallExpression() {
             delete cExpression;
         delete arguments;
     }
+    delete argumentPre;
+    delete argumentPost;
+    delete returnInit;
+    delete arrayCopyCode;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1120,6 +1356,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     CParameter *cP;
     CVariable *cVariable;
     CVariable *temp = nullptr;
+    std::vector<CElementActual> elements;
 
     if (error == TRUE)
         return;
@@ -1138,8 +1375,31 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
+    // the front-end observer (api/frontObserver.h, a test seam, null in production): a call of a function of the shader, seen once, in the traversal that
+    // collects the variables; the blocks and loops the parser makes out of `{}` and `while` are not calls
+    if (rslo->collectingVariables && strcmp(function->symbolName, constantBlockName) != 0 && strcmp(function->symbolName, constantLoopName) != 0) {
+        if (rslcapi::IFrontObserver *observer = rslcapi::frontObserverSlot())
+            observer->onCall(function->symbolName, rslo->varyingDepth, line);
+    }
+
+    const bool structReturn = function->returnValue != nullptr && (function->returnValue->type & SLC_STRUCT);
+
+    // Spec 044: the code that makes the struct arguments variables of the caller, and the copies of uniform arrays that a varying array formal reads, run
+    // in the caller, before the body
+    if (argumentPre != nullptr)
+        argumentPre->getCode(out, nullptr);
+    if (arrayCopyCode != nullptr)
+        arrayCopyCode->getCode(out, nullptr);
+
     // Check the return value
-    if (dest == nullptr) {
+    if (structReturn) {
+        // the value is the hidden variables of the caller, which start at the defaults of the type; nothing is written to dest
+        if (returnInit != nullptr)
+            returnInit->getCode(out, nullptr);
+        for (size_t k = 0; k < function->returnValue->structLeaves.size() && k < returnLeaves.size(); ++k)
+            function->returnValue->structLeaves[k]->mapping = returnLeaves[k];
+    }
+    else if (dest == nullptr) {
         if (function->returnValue != nullptr) {
             temp = rslo->lockRegister(type);
             dest = temp;
@@ -1155,13 +1415,17 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     }
 
     // Set the return value to dest
-    if (function->returnValue != nullptr)
+    if (function->returnValue != nullptr && !structReturn)
         function->returnValue->mapping = dest;
 
     // Figure out which variables the extern variables refer to
     for (cVariable = function->variables->first(); cVariable != nullptr; cVariable = function->variables->next()) {
         if (cVariable->type & SLC_EXTERN) {
             CFunction *lFunction;
+
+            // Spec 044: a leaf of an extern struct variable is found through its aggregate (the same struct type, or one error)
+            if (externStructLeaf(cVariable))
+                continue;
 
             for (lFunction = rslo->runtimeFunctionStack->last(); lFunction != nullptr; lFunction = rslo->runtimeFunctionStack->prev()) {
                 CVariable *tVariable = lFunction->getVariable(cVariable->symbolName, TRUE);
@@ -1170,6 +1434,7 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
                     if (cVariable->cName != nullptr)
                         free(cVariable->cName);
                     cVariable->cName = strdup(tVariable->codeName());
+                    cVariable->externTarget = (cVariable->type & SLC_ARRAY) ? tVariable : nullptr; // spec 044: an extern array is what the variable it names is
                     break;
                 }
             }
@@ -1192,19 +1457,42 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
 
         // Go over the parameters and convert them as necessary
         for (cP = function->parameters->first(), cParameter = arguments->first(); cParameter != nullptr; cParameter = arguments->next(), cP = function->parameters->next()) {
+            if (cP->type & SLC_STRUCT) {
+                bindStructFormal(cP, cParameter); // the formal's leaves are the actual's
+                continue;
+            }
+
             CVariable *cVar = cParameter->getVariable();
+
+            // Spec 044 (D-d): an element given to an `output` formal is copied in and, after the call, back
+            if (cVar == nullptr && (cP->type & SLC_OUTPUT) && !(cP->type & SLC_RDONLY) && !((cParameter->type ^ cP->type) & SLC_UNIFORM)) {
+                CElementActual element;
+                if (element.begin(out, cParameter)) {
+                    cP->mapping = element.temp;
+                    elements.push_back(element);
+                    continue;
+                }
+            }
 
             if (cVar == nullptr) {
                 getContainer(out, cP->type, cVar, cParameter);
                 c[i++] = cVar;
             }
-            else if ((cVar->type & SLC_UNIFORM) ^ (cP->type & SLC_UNIFORM)) {
+            else if (((cVar->type & SLC_UNIFORM) ^ (cP->type & SLC_UNIFORM)) && !isResizableArray(cVar)) {
                 getContainer(out, cP->type, cVar, cParameter);
                 c[i++] = cVar;
             }
 
             assert(cVar != nullptr);
             cP->mapping = cVar;
+
+            // Spec 044 (Phase 9): a resizable array to a formal that has a fixed length of its own is an error at the call; the formal remembers the call's place
+            if (cP->type & SLC_ARRAY) {
+                cP->boundAt = where;
+                if (rslo->collectingVariables && !cP->unsized && !(cP->type & SLC_PARAMETER) && isResizableArray(cVar)) {
+                    rslo->errorAt(where, "\"%s\" takes an array of fixed length; \"%s\" is resizable\n", function->symbolName, cVar->symbolName);
+                }
+            }
         }
     }
     else {
@@ -1218,6 +1506,16 @@ void CFuncallExpression::getCode(FILE *out, CVariable *dest) {
     // Go over the code
     if (function->code != nullptr)
         function->code->getCode(out, nullptr);
+
+    // Spec 044 (D-d): the new values of the elements given to `output` formals go back, in the opposite order
+    for (size_t k = elements.size(); k-- > 0;)
+        elements[k].end(out);
+    for (CElementActual &element : elements)
+        element.giveBack();
+
+    // Spec 044 (Phase 8): an element of an array of structs given to an `output` struct formal goes back into the array
+    if (argumentPost != nullptr)
+        argumentPost->getCode(out, nullptr);
 
     // Release the locked registers
     for (j = 0; j < i; j++) {
@@ -1248,6 +1546,8 @@ CBuiltinExpression::CBuiltinExpression(CFunctionPrototype *f, CList<CExpression 
     int fa = SLC_UNIFORM;
     int i;
     CExpression *cEx;
+
+    checkBuiltinArrayArguments(f->symbolName, f->prototype, p);
 
     replacementPrototype = nullptr;
 
@@ -1409,6 +1709,10 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
     }
 
+    // Spec 044 (Phase 9): a formal or an extern that turned out to be a resizable array, given to a builtin that takes none
+    if (rslo->collectingVariables && !resizableReported)
+        resizableReported = refuseResizableArguments(function->symbolName, arguments, where);
+
     char **op;
     CVariable **c;
     int nParameters;
@@ -1513,7 +1817,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'F') {
             expressions[i] = getConversion(SLC_FLOAT, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'F';
             cPrototype++;
@@ -1522,7 +1826,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'V') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VVECTOR, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'V';
             cPrototype++;
@@ -1531,7 +1835,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'N') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VNORMAL, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'N';
             cPrototype++;
@@ -1540,7 +1844,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'P') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VPOINT, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'P';
             cPrototype++;
@@ -1549,7 +1853,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'C') {
             expressions[i] = getConversion(SLC_VECTOR | SLC_VCOLOR, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'C';
             cPrototype++;
@@ -1558,7 +1862,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'M') {
             expressions[i] = getConversion(SLC_MATRIX, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'M';
             cPrototype++;
@@ -1567,7 +1871,7 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         }
         else if (fprototype[cPrototype] == 'S') {
             expressions[i] = getConversion(SLC_STRING, cParameter);
-            if (expressions[i]->getVariable() == nullptr)
+            if (expressions[i]->getVariable() == nullptr && !isElementActual(expressions[i]))
                 rslo->warning("Identifier expected as return value\n");
             usedPrototype[uPrototype++] = 'S';
             cPrototype++;
@@ -1612,6 +1916,20 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
     if (plStart == -1)
         plStart = nParameters;
 
+    // Spec 044 (D-d): an element given to an output operand is copied into a register and back; the operand is then that register
+    std::vector<CElementActual> elements;
+    std::vector<CExpression *> elementOperands;
+    for (i = 0; i < nParameters; i++) {
+        if (i < plStart && usedPrototype[i + 2] >= 'A' && usedPrototype[i + 2] <= 'Z' && isElementActual(expressions[i])) {
+            CElementActual element;
+            if (element.begin(out, expressions[i])) {
+                expressions[i] = new CTerminalExpression(element.temp);
+                elementOperands.push_back(expressions[i]);
+                elements.push_back(element);
+            }
+        }
+    }
+
     for (i = 0; i < nParameters; i++) {
         int dt = type;
 
@@ -1654,6 +1972,8 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, "\n");
 
+    for (size_t k = elements.size(); k-- > 0;)
+        elements[k].end(out);
     // Release the locked registers
     for (i = 0; i < arguments->numItems; i++) {
         if (c[i] != nullptr) {
@@ -1662,6 +1982,11 @@ void CBuiltinExpression::getCode(FILE *out, CVariable *dest) {
         else {
         }
     }
+
+    for (CElementActual &element : elements)
+        element.giveBack();
+    for (CExpression *e : elementOperands)
+        delete e;
 
     if (d != dest) {
         rslo->releaseRegister(temp);
@@ -1720,6 +2045,7 @@ void CConditionalExpression::getCode(FILE *out, CVariable *dest) {
 
     // Note condition variables must always be varying
     // so we use a HACK to force varying conditions (or else behaves badly, acting as ifever)
+    const bool varyingBranches = !(condition->type & SLC_UNIFORM); // the declared storage of the condition, before the hack below changes the type
     int typeSave = type;
     type &= ~SLC_UNIFORM;
     lock(cond, condition);
@@ -1729,12 +2055,18 @@ void CConditionalExpression::getCode(FILE *out, CVariable *dest) {
 
     release(cond);
 
-    getContainer(out, dest, trueExpression);
+    {
+        CVaryingRegion region(varyingBranches);
+        getContainer(out, dest, trueExpression);
+    }
 
     out_printf(out, "%s:\n", elseLabel);
     out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
 
-    getContainer(out, dest, falseExpression);
+    {
+        CVaryingRegion region(varyingBranches);
+        getContainer(out, dest, falseExpression);
+    }
 
     out_printf(out, "%s:\n", endLabel);
     out_printf(out, "%s\n", opcodeEndif);
@@ -1857,7 +2189,35 @@ void CArrayAssignmentExpression::getCode(FILE *out, CVariable *dest) {
         assert(FALSE);
     }
 
-    out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    if (isResizableArray(first)) {
+        // A resizable array (spec 044, Phase 9): the write is checked against the header's length at run time
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeRAStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeRAStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeRAStoreM;
+        else
+            opcode = opcodeRAStoreS;
+
+        out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    }
+    else if (rslo->layer1Used && !rslo->generatingInit) {
+        // An RSL 2.0 object (R9): the write is checked against the array's length (see CArrayExpression::getCode)
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeChkStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeChkStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeChkStoreM;
+        else
+            opcode = opcodeChkStoreS;
+
+        out_printf(out, "%s\t%s %s %s %d\n", opcode, first->codeName(), opi, op, resolvedArrayLength(first));
+    }
+    else {
+        out_printf(out, "%s\t%s %s %s\n", opcode, first->codeName(), opi, op);
+    }
 
     if (dest != nullptr) {
         assert((dest->type & SLC_ARRAY) == 0);
@@ -1949,7 +2309,8 @@ CArrayMove::CArrayMove(CVariable *f, CList<CExpression *> *e) : CExpression(f->t
     }
 
     if (f->type & SLC_ARRAY) {
-        if (f->numItems == numItems) {
+        if (f->numItems == numItems || f->resizable || f->unsized || (f->type & SLC_EXTERN)) {
+            // a resizable array takes the items it is given; an unsized formal or an extern is checked when the call is generated
         }
         else {
             rslo->error("Number of items mismatch for %s\n", f->symbolName);
@@ -2007,6 +2368,52 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
         assert(FALSE);
     }
 
+    // A resizable array takes its items by push (the declaration made it empty)
+    if (isResizableArray(first)) {
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeRAPushF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeRAPushV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeRAPushM;
+        else
+            opcode = opcodeRAPushS;
+
+        for (cExpression = items->first(); cExpression != nullptr; cExpression = items->next()) {
+            CVariable *cVariable = getContainer(out, first->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression);
+
+            out_printf(out, "%s %s %s\n", opcode, first->codeName(), cVariable->codeName());
+
+            if (cVariable->type & SLC_LOCKED) {
+                rslo->releaseRegister(cVariable);
+            }
+        }
+        return;
+    }
+
+    // An unsized formal or an extern that stands for a fixed array: the count is checked now that the array is known
+    if (first->unsized || (first->type & SLC_EXTERN)) {
+        if (resolvedArrayLength(first) != items->numItems) {
+            if (rslo->collectingVariables)
+                rslo->error("Number of items mismatch for %s\n", first->symbolName);
+            return;
+        }
+    }
+
+    // An RSL 2.0 object (R9): the initialiser's stores are the checked ones too (their indices are constants inside the array); not in the
+    // code of a parameter's default (R19)
+    const bool checked = rslo->layer1Used && !rslo->generatingInit;
+    if (checked) {
+        if (first->type & SLC_FLOAT)
+            opcode = opcodeChkStoreF;
+        else if (first->type & SLC_VECTOR)
+            opcode = opcodeChkStoreV;
+        else if (first->type & SLC_MATRIX)
+            opcode = opcodeChkStoreM;
+        else
+            opcode = opcodeChkStoreS;
+    }
+
     for (i = 0, cExpression = items->first(); cExpression != nullptr; cExpression = items->next(), i++) {
         CVariable *cVariable = getContainer(out, first->type & (SLC_TYPE_MASK | SLC_UNIFORM), cExpression);
 
@@ -2016,7 +2423,10 @@ void CArrayMove::getCode(FILE *out, CVariable *dest) {
 
         lock(iname, iVariable);
 
-        out_printf(out, "%s %s %s %s\n", opcode, first->codeName(), iname, cVariable->codeName());
+        if (checked)
+            out_printf(out, "%s %s %s %s %d\n", opcode, first->codeName(), iname, cVariable->codeName(), resolvedArrayLength(first));
+        else
+            out_printf(out, "%s %s %s %s\n", opcode, first->codeName(), iname, cVariable->codeName());
 
         release(iname);
 
@@ -2173,13 +2583,17 @@ void CIfThenElse::getCode(FILE *out, CVariable *dest) {
         out_printf(out, "%s\n", endLabel);
     }
 
-    first->getCode(out, nullptr);
+    {
+        CVaryingRegion region(!(cond->type & SLC_UNIFORM));
 
-    if (second != nullptr) {
-        out_printf(out, "%s:\n", elseLabel);
-        out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
+        first->getCode(out, nullptr);
 
-        second->getCode(out, nullptr);
+        if (second != nullptr) {
+            out_printf(out, "%s:\n", elseLabel);
+            out_printf(out, "%s\t%s\n", opcodeElse, endLabel);
+
+            second->getCode(out, nullptr);
+        }
     }
 
     out_printf(out, "%s:\n", endLabel);
@@ -2356,12 +2770,16 @@ void CGatherThenElse::getCode(FILE *out, CVariable *dest) {
         out_printf(out, "%s %s\n", opcodeGather, endLabel);
     }
 
-    first->getCode(out, nullptr);
+    {
+        CVaryingRegion region; // each ray's hit runs the body for its own points (language.md section 7)
+        first->getCode(out, nullptr);
+    }
 
     if (second != nullptr) {
         out_printf(out, "%s:\n", elseLabel);
         out_printf(out, "%s\t%s\n", opcodeGatherElse, endLabel);
 
+        CVaryingRegion region;
         second->getCode(out, nullptr);
     }
 
@@ -2416,8 +2834,17 @@ CForLoop::~CForLoop() {
 // Description			:	-
 // Return Value			:	-
 // Comments				:
+void nameLoopVariables(CFunction *scope) {
+    if (scope == nullptr)
+        return;
+    for (CVariable *v = scope->variables->first(); v != nullptr; v = scope->variables->next())
+        if (!(v->type & SLC_EXTERN))
+            rslo->addVariable(v);
+}
+
 void CForLoop::getCode(FILE *out, CVariable *dest) {
     (void)dest;
+    nameLoopVariables(scope);
     char bodyLabel[32];
     char contLabel[32];
     char endLabel[32];
@@ -2434,18 +2861,30 @@ void CForLoop::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, "%s:\n", bodyLabel);
 
+    // a loop whose condition is not uniform runs the condition, the body and the update for the points still active; a loop with a uniform condition
+    // is varying from the first statement of its body when a break or continue under a varying condition leaves it (not in its update)
+    const bool varyingCondition = !(cond->type & SLC_UNIFORM);
+    const bool varyingBody = varyingCondition || leavesLoopUnderVarying(body, 0, false);
+
+    if (varyingCondition)
+        ++rslo->varyingDepth; // lock() evaluates the condition; its braces open here and close in release(), so the region is counted by hand
     lock(condition, cond);
+    if (varyingCondition)
+        --rslo->varyingDepth;
 
     out_printf(out, "%s\t%s\n", opcodeFor, condition);
 
     release(condition);
 
-    if (body != nullptr)
+    if (body != nullptr) {
+        CVaryingRegion region(varyingBody);
         body->getCode(out, nullptr);
+    }
 
     out_printf(out, "%s:\n", contLabel);
 
     if (update != nullptr) {
+        CVaryingRegion region(varyingCondition);
         update->getCode(out, nullptr);
     }
 
@@ -2547,6 +2986,7 @@ CIlluminationLoop::~CIlluminationLoop() {
 // Comments				:
 void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
     (void)dest;
+    nameLoopVariables(scope);
     char beginLabel[32];
     char endLabel[32];
 
@@ -2585,7 +3025,10 @@ void CIlluminationLoop::getCode(FILE *out, CVariable *dest) {
 
     if (body != nullptr) {
         ++rslo->illuminanceDepth; // spec 060, FR-021: a traced shadow() inside the body has a light to trace toward
-        body->getCode(out, nullptr);
+        {
+            CVaryingRegion region; // each light's pass is for the points that light reaches
+            body->getCode(out, nullptr);
+        }
         --rslo->illuminanceDepth;
     }
 
@@ -2686,8 +3129,10 @@ void CIlluminateSolar::getCode(FILE *out, CVariable *dest) {
 
     out_printf(out, " %s\n", endLabel);
 
-    if (body != nullptr)
+    if (body != nullptr) {
+        CVaryingRegion region; // only the points inside the cone or the light's reach run the body
         body->getCode(out, nullptr);
+    }
 
     out_printf(out, "%s:\n", endLabel);
 
@@ -2737,6 +3182,31 @@ void CFixedExpression::getCode(FILE *out, CVariable *dest) {
 }
 
 ///////////////////////////////////////////////////////////////////////
+// Class				:	CDeclarationMarker
+// Method				:	CDeclarationMarker
+// Description			:	Ctor
+// Return Value			:	-
+// Comments				:	The type is the following declarations', so a statement list's type is what it was without the marker
+CDeclarationMarker::CDeclarationMarker(const char *n, CExpression *following) : CExpression(following->type), name(n), line(rslo->lineNo), next(following) {
+}
+
+CDeclarationMarker::~CDeclarationMarker() {
+    delete next;
+}
+
+CVariable *CDeclarationMarker::getVariable() {
+    return next->getVariable();
+}
+
+void CDeclarationMarker::getCode(FILE *out, CVariable *dest) {
+    if (rslo->collectingVariables) {
+        if (rslcapi::IFrontObserver *observer = rslcapi::frontObserverSlot())
+            observer->onArrayDeclaration(name.c_str(), rslo->varyingDepth, line);
+    }
+    next->getCode(out, dest);
+}
+
+///////////////////////////////////////////////////////////////////////
 // Function				:	getOperation
 // Description			:	Generate code for a binary operation
 // Return Value			:	The generated expression
@@ -2746,6 +3216,13 @@ CExpression *getOperation(CExpression *first, CExpression *second, const char *o
         delete first;
         delete second;
         rslo->error("Direct operations on arrays is not possible\n");
+        return new CNullExpression;
+    }
+
+    // RSL 2.0: a whole array is not an operand (language.md section 6); at the RSL 1 level it stays its first element
+    if (refuseWholeArrayOperand(first, second, operatorSpelling(opcodeFloat))) {
+        delete first;
+        delete second;
         return new CNullExpression;
     }
 
@@ -2848,6 +3325,11 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
         return new CNullExpression();
     }
 
+    if (refuseWholeArrayOperand(first, nullptr, operatorSpelling(opcodeFloat))) {
+        delete first;
+        return new CNullExpression();
+    }
+
     if (first->type & SLC_FLOAT)
         return new CUnaryExpression((typeOverwrite ? typeOverwrite : SLC_FLOAT), opcodeFloat, first);
     else if (first->type & SLC_VECTOR)
@@ -2861,6 +3343,16 @@ CExpression *getOperation(CExpression *first, const char *opcodeFloat, const cha
     }
 
     return new CNullExpression;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Function				:	evaluateOperand
+// Description			:	The variable that holds an expression's value in the storage `type` asks for (uniform or varying): the expression's own variable, or a
+//							register it was evaluated into (locked: the caller releases it when `type & SLC_LOCKED`). Spec 044 (Phase 9), for the expressions of arrays.cpp
+// Return Value			:	-
+// Comments				:
+CVariable *evaluateOperand(FILE *out, int type, CExpression *src) {
+    return getContainer(out, type, src);
 }
 
 ///////////////////////////////////////////////////////////////////////
