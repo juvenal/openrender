@@ -412,7 +412,8 @@ void CShadingContext::interpret(CProgrammableShaderInstance *cInstance, float **
         assert(numVertices == currentShadingState->numVertices);                                                                 \
         currentShadingState->numActive = numActive;                                                                              \
         currentShadingState->numPassive = numPassive;                                                                            \
-        currentShadingState->ambientLightsExecuted = TRUE;                                                                       \
+        if (!lightingGateClosed()) /* GitHub #490: a closed gate leaves the ambient lights unrun for a later call that can run them */ \
+            currentShadingState->ambientLightsExecuted = TRUE;                                                                   \
                                                                                                                                  \
         if (*alights == NULL) {                                                                                                  \
             *alights = (CShadedLight *)ralloc(sizeof(CShadedLight), threadMemory);                                               \

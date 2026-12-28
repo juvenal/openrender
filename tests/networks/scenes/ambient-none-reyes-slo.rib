@@ -1,0 +1,20 @@
+##RenderMan RIB-Structure 1.0
+# GitHub #490 (none, reyes, slo): an ambient light of colour (0, 0.5, 0) and a Pattern node whose ambient() runs behind the closed lighting gate.
+# Expected pixel (R, G, B) = (0 0.5 0).
+version 3.03
+Option "shaderformat" "default" ["slo"]
+Hider "reyes" "jitter" [0]
+PixelSamples 1 1
+PixelFilter "box" 1 1
+Quantize "rgba" 0 0 0 0
+Display "ambient-none-reyes-slo.tif" "file" "rgba"
+Format 1 1 1
+Projection "orthographic"
+Clipping 0.1 100
+WorldBegin
+  LightSource "ambientlight" 1 "float intensity" [0.5] "color lightcolor" [0 1 0]
+  AttributeBegin
+    Surface "nw_ambient_term"
+    Patch "bilinear" "P" [-10 -10 2  10 -10 2  -10 10 2  10 10 2]
+  AttributeEnd
+WorldEnd
