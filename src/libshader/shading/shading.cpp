@@ -3101,7 +3101,8 @@ void CShadingContext::callAmbient(float *result) {
     const CAttributes *attr = ss->currentAttributes;
 
     if (!ss->ambientLightsExecuted) {
-        ss->ambientLightsExecuted = TRUE;
+        if (!lightingGateClosed()) // GitHub #490: a closed gate leaves the ambient lights unrun for a later call that can run them
+            ss->ambientLightsExecuted = TRUE;
         if (ss->alights == NULL) {
             ss->alights = (CShadedLight *)ralloc(sizeof(CShadedLight), threadMemory);
             ss->alights->savedState = (float **)ralloc(2 * sizeof(float *), threadMemory);
@@ -3385,7 +3386,8 @@ void CShadingContext::callPhong(float *result, const float *Nf, int nfStep, cons
 void CShadingContext::prepareAmbient() {
     CShadingState *ss = currentShadingState;
     if (!ss->ambientLightsExecuted) {
-        ss->ambientLightsExecuted = TRUE;
+        if (!lightingGateClosed()) // GitHub #490: a closed gate leaves the ambient lights unrun for a later call that can run them
+            ss->ambientLightsExecuted = TRUE;
         const CAttributes *attr = ss->currentAttributes;
         if (ss->alights == NULL) {
             ss->alights = (CShadedLight *)ralloc(sizeof(CShadedLight), threadMemory);
