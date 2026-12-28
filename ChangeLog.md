@@ -18,6 +18,12 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - A machine interface for programs that drive `orender` (spec 067, #349): `orender --events <destination>` writes
   a JSON stream of messages, frame start and end, progress and statistics; `orender --capabilities` (with `--json`)
   reports what the build can do; and `sloinfo --json` describes a compiled shader.
+- The first layer of RSL 2.0 (spec 044, #83): `oshader` compiles structs (members, constructors, `->`, assignment and
+  comparison, structs as function arguments and results, arrays of structs) and arrays whose length changes while the
+  shader runs, with `arraylength`, `capacity`, `resize`, `reserve`, `push` and `pop`. Whole arrays can be assigned and
+  compared. Both work in every shader type, as `.rslo` and `.slo`, and through `libRSLShade`. In a shader that uses
+  them, an array index out of range reports one message and the render goes on. Class shaders and methods are refused
+  by name until spec 045. A shader that uses none of this compiles to the same bytes as before.
 
 ### Changed
 
@@ -42,6 +48,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - A PNG image whose display is closed early is a valid file (spec 067).
 - An imager shader that calls `occlusion()`, `indirectdiffuse()`, `gather()`, `photonmap()` or `calculatenormal()` no
   longer crashes `orender`. An imager has no surface, so these calls use the attribute defaults and see no lights (#146).
+- A function parameter written `float a[]` followed by a comma, as in `float sum(float a[], b)`, compiles (#421).
+- `oshader` no longer crashes on a varying array initialiser that holds an expression, such as `{u, u + v}` (#422).
+- Under the interpreter, a varying array of more than 255 floats per point holds the right values; it was wrong with no
+  message (#423).
 
 ## [1.4.15] - 2026-12-25
 
@@ -128,7 +138,8 @@ The `direct` integrator milestone, made from `master` of 17 December 2026 (spec 
 - The shader compiler reports an error, instead of producing wrong code, when a builtin's argument cannot be resolved
   (#237, #283).
 - `Surface` and `Attribute` calls inside `ObjectBegin`/`ObjectEnd` are refused, as RISpec 3.2 says (#207).
-- The RIB writer keeps seven `Option` classes it used to drop (#298).
+- The RIB writer writes every `Option` the renderer accepts; seven kinds of option were dropped, so a scene written
+  back, or sent to a network render server, could render differently (#298).
 - A reyes silhouette pixel no longer drops out now and then in multi-threaded renders (#112).
 - The sampler no longer repeats the same random numbers within a pixel (#362).
 - The zbuffer hider writes a matte pixel's colour as black (#364).

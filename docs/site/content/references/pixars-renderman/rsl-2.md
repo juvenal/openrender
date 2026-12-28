@@ -66,10 +66,17 @@ RenderMan 20 documentation set (PRMan 20.12). They can be read on the
 
 ## openRender and RSL 2.0
 
-openRender compiles RSL 1. Its shader compiler recognises the four RSL 2.0 constructs: a struct definition, a class
-shader, a public or private method, and a resizable local array. It refuses to compile them, and reports which
-construct it found (see [the compiler library](/manual/reference/compiler-library)). RSL 2.0 is planned in layers,
-as the [Roadmap](/roadmap) describes. The first layer, spec 044, covers structs and resizable arrays. Class shaders,
-co-shaders and the rest follow in specs 045 to 047.
+openRender compiles RSL 1 and the first layer of RSL 2.0, spec 044: structs and resizable arrays. A struct has
+members, uniform unless declared varying, with constant defaults; it is built with the constructor `S("m", v)`, its
+members are read and written with `->`, and structs can be assigned, compared, passed to functions and returned. An
+array can be declared with no length or a starting length and grows and shrinks while the shader runs, through
+`arraylength`, `capacity`, `resize`, `reserve`, `push` and `pop`; whole arrays can be assigned and compared. Both work
+in every shader type, interpreted and compiled to native code. In a shader that uses them, an index out of range
+reports one message and the render goes on.
+
+The compiler refuses the rest of RSL 2.0 by name and says which spec will add it (see
+[the compiler library](/manual/reference/compiler-library)): class shaders, methods, struct member functions,
+inheritance, `this`, `::` and private members are spec 045. Co-shaders and the rest follow in specs 046 and 047, as
+the [Roadmap](/roadmap) describes.
 
 RenderMan® is a registered trademark of Pixar.

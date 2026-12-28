@@ -78,7 +78,8 @@ now_text: >-
   `shadow()` one traced form for every shader type. Spec 041 added the light service, one interface that answers
   for every kind of light what it gives a point and where it starts a path, and spec 042's direct integrator is its
   first consumer: the renderer now integrates the light of `Bxdf` objects on reyes, zbuffer and raytrace. Spec 052
-  made the shading engine usable without a renderer, as `libRSLShade`. What remains is mostly the hiders' direct
+  made the shading engine usable without a renderer, as `libRSLShade`, and spec 044 is the first layer of RSL 2.0:
+  structs and resizable arrays. What remains is mostly the hiders' direct
   reads of the renderer core, and spec 063 took most of them away: the hiders now read one per-frame value in place
   of 45 of the renderer's statics. Spec 064 puts their work, film and outputs behind a host interface, which empties
   the allowlist. It comes before OSL, and spec 065 then builds every domain as its own target.
@@ -97,7 +98,8 @@ choices:
     chips:
       - { state: now, name: "RSL · interpreter", note: "today" }
       - { state: now, name: "RSL · LLVM JIT", note: "today" }
-      - { state: next, name: "RSL 2.0 + closures", note: "044–047, 036" }
+      - { state: now, name: "RSL 2.0 · structs, arrays", note: "044" }
+      - { state: next, name: "RSL 2.0 + closures", note: "045–047, 036" }
       - { state: next, name: "OSL", note: "049" }
       - { state: now, name: "closures · Bxdfs", note: "035" }
   - name: Transport
@@ -259,6 +261,11 @@ merged:
     text: >-
       The shader compiler is a library with a versioned C API: failure is a value, never an exit, and every shipped
       shader compiles to the same bytes.
+  - id: "044"
+    title: "RSL 2.0 structs and arrays"
+    text: >-
+      The first layer of RSL 2.0: structs and arrays whose length changes at run time, in both formats and every
+      shader type; a shader without them compiles to the same bytes.
   - id: "048"
     title: "Image I/O"
     text: >-
@@ -348,6 +355,10 @@ road:
     id: "063"
     title: "Hider frame value"
     text: "the hiders read one per-frame value, not the renderer's statics (merged)"
+  - state: "done"
+    id: "044"
+    title: "RSL 2.0 structs and arrays"
+    text: "the first layer of RSL 2.0 (merged)"
   - state: "now"
     id: "066"
     title: "Per-context state"
@@ -357,9 +368,9 @@ road:
     title: "Hider host interface"
     text: "work, film and outputs behind one interface; the allowlist is empty"
   - state: "next"
-    id: "044–047 · 036"
+    id: "045–047 · 036"
     title: "RSL 2.0"
-    text: "structs, class shaders, co-shaders, plausible shading, closures"
+    text: "class shaders, co-shaders, plausible shading, closures"
   - state: "next"
     id: "065"
     title: "Domains as build targets"
