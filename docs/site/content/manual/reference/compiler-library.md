@@ -11,12 +11,13 @@ renderer plug-in. The full developer guide is `DEVNOTES_DETAILS/COMPILER_LIBRARY
 
 ## Version
 
-The programming interface is versioned as the plug-in interfaces are: compiler API 1.0.0. The table is the version
+The programming interface is versioned as the plug-in interfaces are: compiler API 1.1.0. The table is the version
 history of the header `RSLCompile.h`.
 
 | Version | Change |
 |---|---|
 | 1.0.0 | First version (spec 043): sessions, compile from a path or memory to a path or memory, `.rslo` and `.slo`, language detection (RSL 1 compiles, RSL 2.0 is detected and refused), diagnostics, metadata. |
+| 1.1.0 | Spec 044: the capabilities say which layers of RSL 2.0 compile (`rsl2Layers`; layer 1, structs and resizable arrays, does). Added at the end, so a 1.0.0 caller is unaffected. The refusal names the construct and the spec that will add it, and an object records its language level. |
 
 The interface stays 1.x until a real breaking change; until the current milestone closes a minor step may break
 compatibility, and its row says so.
@@ -80,9 +81,13 @@ result keeps the first 1000 (a different cap is an option) and counts the rest.
 
 ## Language level
 
-`orRslcDetectLanguage` says whether a source is RSL 1 or RSL 2.0 without compiling it. A compile refuses RSL 2.0 source
-with `OR_STATUS_UNSUPPORTED` and a record that names the first construct and its line (`RSL 2.0 not supported by this
-library version: a class shader`). The option `language` forces a level (`oshader -std=`).
+`orRslcDetectLanguage` says whether a source is RSL 1 or RSL 2.0 without compiling it. The first layer of RSL 2.0,
+structs and resizable arrays, compiles (spec 044). The rest is refused with `OR_STATUS_UNSUPPORTED`, no object and a
+record that names the first construct and its line, for instance `not supported by this library version yet: a class
+shader (planned for spec 045)`: class shaders, methods, struct member functions, inheritance, `this`, `::` and private
+members. The option `language` forces a level (`oshader -std=`). An object that uses structs or resizable arrays is a
+`.rslo` of format 2.1.0 or a `.slo` of format 2.3.0 and records the language level 2.0; every other object is what it
+was before.
 
 ## Metadata
 
@@ -99,4 +104,4 @@ compiler takes one internal lock around each compile. A single session is not sa
 
 `oshader` is the example consumer. It adds `-std=auto|rsl1|rsl2` and `--diagnostics=json`, and its exit status is 0 for
 success, 1 for a usage error, 2 for a preprocessor error (a missing `#include`, `#error`: no object is written), 3 for a
-compile error or an RSL 2.0 refusal. See `man/oshader.1`.
+compile error or a refused RSL 2.0 construct. See `man/oshader.1`.
