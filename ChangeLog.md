@@ -71,6 +71,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   `float b[2] = a;`. They used the first element only, and a varying array gave wrong values from point to point (#405).
 - A uniform array passed to a function whose array parameter is varying is read in full; only its first element was
   read correctly before. Among the shipped shaders only `supertexmap` passes an array this way (#408).
+- When a surface runs its lights a second time in one shading call (two `illuminance` loops with a different axis,
+  cone or category), `lightsource()` reads the light that is running. It could read another light's value, and
+  `diffuse()`, `specular()` and `phong()` could take another light's `__nondiffuse` or `__nonspecular`. This holds for
+  `.rslo` and `.slo`; no shipped scene was affected (#326).
 
 ## [1.4.15] - 2026-12-25
 
