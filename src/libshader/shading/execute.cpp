@@ -552,12 +552,16 @@ execStart:
         }
     }
 
+// GitHub #439: inside a loop or a light block an instruction classified uniform runs once, and only while a lane is running it, as the JIT's collapseArgs
+// does inside a conditional (n = 1 only when numActive != 0). A `break` or `continue` can switch off the last lane of an `if` body while other lanes wait
+// at its endif; the code cannot jump past the rest of the body then, and the uniform statements left in it must not run. Outside every conditional
+// block (lastConditional is NULL) it runs as it always did, as under the JIT at depth 0. The PRE and POST parts (control flow, operands) always run.
 #define DEFOPCODE(name, text, nargs, expr_pre, expr, expr_update, expr_post, params)            \
     case OPCODE_##name:                                                                         \
     {                                                                                           \
         expr_pre;                                                                               \
         if (code->uniform) {                                                                    \
-            expr;                                                                               \
+            if (numActive != 0 || lastConditional == NULL) { expr; }                            \
         }                                                                                       \
         else if (numPassive != 0) {                                                             \
             for (int currentVertex = numVertices; currentVertex > 0; --currentVertex, ++tags) { \
@@ -583,7 +587,7 @@ execStart:
     {                                                                                                                    \
         expr_pre;                                                                                                        \
         if (code->uniform) {                                                                                             \
-            expr;                                                                                                        \
+            if (numActive != 0 || lastConditional == NULL) { expr; }                                                     \
         }                                                                                                                \
         else if (numPassive != 0) {                                                                                      \
             for (int currentVertex = currentShadingState->numRealVertices; currentVertex > 0; --currentVertex, ++tags) { \
@@ -609,7 +613,7 @@ execStart:
     {                                                                                           \
         expr_pre;                                                                               \
         if (code->uniform) {                                                                    \
-            expr;                                                                               \
+            if (numActive != 0 || lastConditional == NULL) { expr; }                            \
         }                                                                                       \
         else if (numPassive != 0) {                                                             \
             for (int currentVertex = numVertices; currentVertex > 0; --currentVertex, ++tags) { \
@@ -716,7 +720,7 @@ execStart:
     {                                                                                                                    \
         expr_pre;                                                                                                        \
         if (code->uniform) {                                                                                             \
-            expr;                                                                                                        \
+            if (numActive != 0 || lastConditional == NULL) { expr; }                                                     \
         }                                                                                                                \
         else if (numPassive != 0) {                                                                                      \
             for (int currentVertex = currentShadingState->numRealVertices; currentVertex > 0; --currentVertex, ++tags) { \

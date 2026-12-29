@@ -28,10 +28,10 @@ Updated 2026-12-28, master `b534bf37`.
 | 1 | [#405](https://github.com/juvenal/openrender/issues/405) | Under RSL 1 a whole-array `=`, `==` or `!=` uses element 0 only (varying arrays: per-point garbage). | Before spec 045 implements: 045 builds on it. **In progress**, with #408. |
 | 2 | [#408](https://github.com/juvenal/openrender/issues/408) | A uniform array passed to a varying array formal is read past its first element (`supertexmap`). | Before 045 implements; memory safety; #405's case 3, fixed in the same PR. **In progress.** |
 | 3 | [#444](https://github.com/juvenal/openrender/issues/444) | `break N`/`continue N` count an enclosing `illuminance` as a loop level the runtimes cannot leave. | Before 045 implements: the lighting methods run on the light loops. |
-| 4 | [#439](https://github.com/juvenal/openrender/issues/439) | A uniform statement after `break` or `continue` in a split-lane `if` still runs. | Before 045 implements: light-loop control flow. |
-| 5 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
-| 6 | [#326](https://github.com/juvenal/openrender/issues/326) | A recycled light cache entry keeps its first instance, so `lightsource()` can name the wrong light. | Before 045 implements: light state. |
-| 7 | [#121](https://github.com/juvenal/openrender/issues/121) | A float destination of unknown size is overflowed by a multi-float value (message passing). | Before 045 implements: message passing between methods and layers; priority high. |
+| 4 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
+| 5 | [#326](https://github.com/juvenal/openrender/issues/326) | A recycled light cache entry keeps its first instance, so `lightsource()` can name the wrong light. | Before 045 implements: light state. |
+| 6 | [#121](https://github.com/juvenal/openrender/issues/121) | A float destination of unknown size is overflowed by a multi-float value (message passing). | Before 045 implements: message passing between methods and layers; priority high. |
+| 7 | [#499](https://github.com/juvenal/openrender/issues/499) | RSL 1: a whole array used as a single value still compiles to element 0 (builtin arguments, arithmetic, `?:`, `return`, `+=`). | Before 045 implements: the rest of #405, filed 2026-12-29. |
 | 8 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
 | 9 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
 | 10 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
@@ -105,3 +105,4 @@ Not yet placed; the maintainer decides where they go:
 - [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
 - [#490](https://github.com/juvenal/openrender/issues/490), fixed by the change that removes it from this queue.
 - [#489](https://github.com/juvenal/openrender/issues/489), fixed by the change that removes it from this queue.
+- [#439](https://github.com/juvenal/openrender/issues/439), fixed by the change that removes it from this queue.

@@ -207,6 +207,10 @@ rsls_test(Shade_BreakSemantics LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test
 rsls_facade_executable(rslshade_test_break_levels test_break_levels.cpp)
 rsls_test(Shade_BreakContinueLevels LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break_levels)
 
+# GitHub #439
+rsls_facade_executable(rslshade_test_break_split_uniform test_break_split_uniform.cpp)
+rsls_test(Shade_BreakSplitLaneUniform LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_break_split_uniform)
+
 # GitHub #461
 rsls_facade_executable(rslshade_test_shadowed_locals test_shadowed_locals.cpp)
 rsls_test(Shade_ShadowedLocals LABELS "us1" TIMEOUT 300 EXECUTABLE rslshade_test_shadowed_locals)
