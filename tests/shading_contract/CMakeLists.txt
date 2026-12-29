@@ -41,6 +41,9 @@ set(_contract_shader_names
     cm_ls_light_a cm_ls_light_b cm_ls_light_out cm_ls_all cm_ls_mm_float cm_ls_mm_vector cm_ls_mm_string cm_ls_mm_matrix cm_ls_output
     cm_mm_msg_surface cm_mm_msg_displacement cm_mm_msg_atmosphere cm_mm_msg_incident cm_mm_msg_opposite
     cm_mm_real_msg_surface cm_mm_real_msg_displacement cm_mm_real_msg_atmosphere cm_mm_real_msg_incident cm_mm_real_msg_opposite cm_nullobject_msg
+    # GitHub #121: a value wider than the destination of the eight query builtins
+    cm_fd_producer_surface cm_fd_producer_displacement cm_fd_producer_volume
+    cm_fd_attribute cm_fd_option cm_fd_rendererinfo cm_fd_msg_surface cm_fd_msg_displacement cm_fd_msg_atmosphere cm_fd_msg_incident cm_fd_msg_opposite cm_fd_array
     cm_matrices cm_trace cm_transmission cm_visibility cm_gather cm_occlusion cm_indirect cm_env cm_shadow
     sit_marker sit_mirror sit_transmit sit_displace sit_photon_light
     # spec 060 (GitHub #148): the twin of sit_transmit for a traced shadow()
@@ -182,7 +185,7 @@ if(OPENRENDER_SHADING_CONTRACT_TESTS)
     add_dependencies(test_shading_contract_standalone shading_contract_replay_shaders)
 
     add_executable(test_shading_contract_rendered
-        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_null_object_gi.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp)
+        rendered_main.cpp case_real_answers.cpp case_gather_requests.cpp case_canned_trace.cpp case_no_tracer.cpp case_double_globals.cpp case_null_object.cpp case_type_mismatch_real_message.cpp case_lightsource_no_loop_real.cpp case_null_object_messages.cpp case_null_object_gi.cpp case_lightsource_oversized.cpp case_lightsource_rispec.cpp case_string_message_far.cpp case_float_destination.cpp)
     target_compile_features(test_shading_contract_rendered PRIVATE cxx_std_20)
     target_compile_definitions(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_PROGRAM_DEFS})
     target_include_directories(test_shading_contract_rendered PRIVATE ${SHADING_CONTRACT_INCLUDES})
@@ -315,6 +318,9 @@ add_contract_test(ShadingContract_NullObject_MessagesJit test_shading_contract_r
 # GitHub #146: the lighting and GI builtins with no object (the imager)
 add_contract_test(ShadingContract_NullObject_GIInterp test_shading_contract_rendered NullObject_GIInterp ENABLED)
 add_contract_test(ShadingContract_NullObject_GIJit test_shading_contract_rendered NullObject_GIJit JIT ENABLED)
+# GitHub #121: a value wider than a float or string destination is refused by the eight query builtins, nothing is written
+add_contract_test(ShadingContract_FloatDestination_Interp test_shading_contract_rendered FloatDestinationInterp ENABLED)
+add_contract_test(ShadingContract_FloatDestination_Jit test_shading_contract_rendered FloatDestinationJit JIT ENABLED)
 add_contract_test(ShadingContract_LightsourceOversizedJit test_shading_contract_rendered LightsourceOversizedJit JIT ENABLED)
 # GitHub #115: lightsource() follows RISpec 3.2 15.8 in both backends
 foreach(_fam Types MismatchFloat MismatchVector MismatchString MismatchMatrix Output)
