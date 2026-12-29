@@ -54,6 +54,8 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - `oshader` no longer crashes on a varying array initialiser that holds an expression, such as `{u, u + v}` (#422).
 - Under the interpreter, a varying array of more than 255 floats per point holds the right values; it was wrong with no
   message (#423).
+- A Pattern node whose shader calls `ambient()` no longer makes every later `ambient()` in the same shading call black,
+  the Surface's own included (#490).
 
 ## [1.4.15] - 2026-12-25
 
