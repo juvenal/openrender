@@ -1048,6 +1048,11 @@ includes `-L architecture`, on every pull request into master and every push to 
     and `render/rendererStatics.cpp` (the `CRenderer` statics Geometry's `object.cpp` and
     `blobbyRepeller.cpp` read; also Hiders' and the data viewer's, below). Spec 038 also took
     `render/rendererClipping.cpp` and `render/resource.cpp` out of `libRIBVector`.
+  - GitHub #289 item 1 (2026-12-29): `render/rendererFileSearch.cpp`, `render/rendererNetwork.cpp` and `render/rendererMutexes.cpp`
+    left `libRIBVector` and the residual list (no ribVector file uses them since #27; `nm -u` over every image that links
+    the library found no reference). `render/rendererStatics.cpp` stays: the world matrices and the film layout statics are read by
+    `hiders/compositor.cpp` and `dataviewer/dataLoad.cpp` (and the inline `render/photonMap.h`); spec 064 moves the film layout.
+    The five network and temporary-path statics in it are not split out.
   - Spec 031, 2026-11-11: 52 allowlist lines to 3, all of them `blobbyRepeller.cpp`'s (its `renderer.h` include, `CRenderer::locateFile`
     and `CRenderer::texturePath`, spec 038's residual). The frame limits and constants (`numThreads`, `maxGridSize`, `maxEyeSplits`,
     `flags`, `raytracingFlags`, `projection`, the pixel and image-plane values, `clipMin`, and the lens, a `LensModel`) are a
