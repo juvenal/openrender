@@ -77,8 +77,8 @@ void debugFunction(float *);
             cLight->savedState[0] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                                                               \
             cLight->savedState[1] = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory);                                                               \
             cLight->savedOl = (float *)ralloc(3 * sizeof(float) * numVertices, threadMemory); /* spec 059: a recycled entry keeps it */                           \
-            cLight->instance = cInstance;                                                                                                                         \
         }                                                                                                                                                         \
+        cLight->instance = cInstance; /* GitHub #326: a recycled entry names the light it now holds */                                                            \
         cLight->next = *lights;                                                                                                                                   \
         *lights = cLight;                                                                                                                                         \
         cLight->distant = (__distant); /* spec 060: true at the end of solar; a recycled entry is written too */                                                  \
