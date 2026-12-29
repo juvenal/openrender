@@ -56,6 +56,9 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   message (#423).
 - A Pattern node whose shader calls `ambient()` no longer makes every later `ambient()` in the same shading call black,
   the Surface's own included (#490).
+- `break N` or `continue N` that would leave an enclosing `illuminance` loop is a compile error in both formats. A
+  `.rslo` shader with one used to be lost without an error, and a `.slo` one was refused; plain `break` and `continue` are
+  unchanged (#444).
 
 ## [1.4.15] - 2026-12-25
 
