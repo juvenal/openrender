@@ -15,14 +15,14 @@ openRender - Open Rendering Tools <version> (Adheres to the RenderMan Standard)
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### quiet: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### two-inputs: exit 0
 --- stdout
 --- stderr
@@ -31,8 +31,8 @@ Compiling clean.sl
 Compiling clean2.sl
 ... compiled clean2.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
-c56bf15a4bb14a2e49d6ac28351887179fa14c693a3e13be3f96c0add9c6a8de  clean2.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
+65a256eb8ac914aa7be1370d398ec118dd2787d67bdccf33a0500821fc4369fb  clean2.rslo
 ### wildcard: exit 0
 --- stdout
 --- stderr
@@ -41,8 +41,8 @@ Compiling clean.sl
 Compiling clean2.sl
 ... compiled clean2.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
-c56bf15a4bb14a2e49d6ac28351887179fa14c693a3e13be3f96c0add9c6a8de  clean2.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
+65a256eb8ac914aa7be1370d398ec118dd2787d67bdccf33a0500821fc4369fb  clean2.rslo
 ### warn: exit 0
 --- stdout
 --- stderr
@@ -50,14 +50,14 @@ Compiling warn.sl
 warn.sl(6) Warning: Shader was not expecting a return statement
 ... compiled warn.rslo
 --- files
-4b480c04491165625e842fcc1c84d9478c9cf417401ddf74e2e186dd4f4c93a9  warn.rslo
+ed7132cc32e02be06ca98c33eb0fb16538bfab21e912a208468a3da0b2432be6  warn.rslo
 ### warn-nw: exit 0
 --- stdout
 --- stderr
 Compiling warn.sl
 ... compiled warn.rslo
 --- files
-4b480c04491165625e842fcc1c84d9478c9cf417401ddf74e2e186dd4f4c93a9  warn.rslo
+ed7132cc32e02be06ca98c33eb0fb16538bfab21e912a208468a3da0b2432be6  warn.rslo
 ### parse-error: exit 3
 --- stdout
 --- stderr
@@ -110,70 +110,70 @@ Oi 	(clean.sl(5)) 	-> 0 in global
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### inc-space: exit 0
 --- stdout
 --- stderr
 Compiling useinc.sl
 ... compiled useinc.rslo
 --- files
-dc344fed0f6d6453005b2a77b4affb2031057d6fc156e7f94b2f07cc7bcd8e57  useinc.rslo
+83c570ffcfb46aa6ed94650038b6e824f30963e5a4bdceeb473ed7ce6d00744c  useinc.rslo
 ### inc-attached: exit 0
 --- stdout
 --- stderr
 Compiling useinc.sl
 ... compiled useinc.rslo
 --- files
-dc344fed0f6d6453005b2a77b4affb2031057d6fc156e7f94b2f07cc7bcd8e57  useinc.rslo
+83c570ffcfb46aa6ed94650038b6e824f30963e5a4bdceeb473ed7ce6d00744c  useinc.rslo
 ### def-space: exit 0
 --- stdout
 --- stderr
 Compiling defd.sl
 ... compiled defd.rslo
 --- files
-afce925b7633d322fa5e7120d4865911486ef972909c6e8ab22b099d1d12f57e  defd.rslo
+2cdd31400f3bc9ea90f4c7cc0f5e69c20844496479f1ceb20f1696688b40bcc0  defd.rslo
 ### def-space-value: exit 0
 --- stdout
 --- stderr
 Compiling defd.sl
 ... compiled defd.rslo
 --- files
-9da1c6410764ef56c83d5953a7f17dc0404c7aed5b56bfb320e2557111b88f8d  defd.rslo
+3c3fe6316d48929b71d942469417c65bce253d8e649cac78e9f7156c415f9b3a  defd.rslo
 ### def-attached: exit 0
 --- stdout
 --- stderr
 Compiling defd.sl
 ... compiled defd.rslo
 --- files
-afce925b7633d322fa5e7120d4865911486ef972909c6e8ab22b099d1d12f57e  defd.rslo
+2cdd31400f3bc9ea90f4c7cc0f5e69c20844496479f1ceb20f1696688b40bcc0  defd.rslo
 ### def-attached-value: exit 0
 --- stdout
 --- stderr
 Compiling defd.sl
 ... compiled defd.rslo
 --- files
-d53ccd62a28fe152a8ae996e24db7b30959d1e39f203e4c0a3da58f8a03da9a1  defd.rslo
+0fa498a64723c445239141c97ddf72c94d694fe3f42a498a00758cacc2f48e53  defd.rslo
 ### env-shaders-include: exit 0
 --- stdout
 --- stderr
 Compiling useinc.sl
 ... compiled useinc.rslo
 --- files
-dc344fed0f6d6453005b2a77b4affb2031057d6fc156e7f94b2f07cc7bcd8e57  useinc.rslo
+83c570ffcfb46aa6ed94650038b6e824f30963e5a4bdceeb473ed7ce6d00744c  useinc.rslo
 ### env-ppinc: exit 0
 --- stdout
 --- stderr
 Compiling useinc.sl
 ... compiled useinc.rslo
 --- files
-dc344fed0f6d6453005b2a77b4affb2031057d6fc156e7f94b2f07cc7bcd8e57  useinc.rslo
+83c570ffcfb46aa6ed94650038b6e824f30963e5a4bdceeb473ed7ce6d00744c  useinc.rslo
 ### out-one: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled out.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  out.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  out.rslo
 ### out-two-inputs: exit 1
 --- stdout
 --- stderr
@@ -192,35 +192,35 @@ clean.sl(8) Error: Failed to open "nodir/out.rslo"
 Compiling clean.sl
 ... compiled clean.sdr
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.sdr
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.sdr
 ### jit: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled clean.slo
 --- files
-7139a9933e0a534f7f0445b68951643fba8fd956210f2cd94c30240a652b7957  clean.slo
+ca357bb0a6e9103d4c4228c785266d4ecfa1f0d9bce902ccaa328b630f0a1e10  clean.slo
 ### jit-out: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled x.slo
 --- files
-7139a9933e0a534f7f0445b68951643fba8fd956210f2cd94c30240a652b7957  x.slo
+ca357bb0a6e9103d4c4228c785266d4ecfa1f0d9bce902ccaa328b630f0a1e10  x.slo
 ### log-warn: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### log-info: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### log-bogus: exit 1
 --- stdout
 --- stderr
@@ -231,7 +231,7 @@ Compiling clean.sl
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### log-x9: exit 1
 --- stdout
 --- stderr
@@ -243,14 +243,14 @@ Unknown option '-bogus'
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### unknown-option-nw: exit 0
 --- stdout
 --- stderr
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### trailing-I: exit 0
 --- stdout
 --- stderr
@@ -258,7 +258,7 @@ Compiling clean.sl
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### trailing-D: exit 0
 --- stdout
 --- stderr
@@ -266,7 +266,7 @@ Compiling clean.sl
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### trailing-o: exit 0
 --- stdout
 --- stderr
@@ -274,7 +274,7 @@ Output filename expected
 Compiling clean.sl
 ... compiled clean.rslo
 --- files
-51cb9d118d276f532e56942ec5bb341aeffaf8d8c491d3f780c6859e8efefe6c  clean.rslo
+44e1457d2f6386f14fe5ddb782c35f86400b45b04545412d35f2beb301d855c0  clean.rslo
 ### dump-ir: exit 0
 --- stdout
 --- stderr
@@ -286,7 +286,7 @@ Compiling tiny.sl
 [IR] Running pass: CallSites
 ... compiled tiny.rslo
 --- files
-527071a6a8d43129f7135afe40e285c035eb9338947d7478eb98de832ead2deb  tiny.rslo
+111c7da3c2465924a9eb88d53d2cf7b947bfa144c64fc274c327e686dfca23ac  tiny.rslo
 ### no-input: exit 0
 --- stdout
 --- stderr
