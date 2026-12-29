@@ -42,6 +42,9 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   a recompile: compile shaders with the `oshader` of the version that renders them (#405).
 - Assigning a single value to a whole array, or an array to a single value, is a compile error, as RISpec 3.2 says.
   RSL 2.0 code compiled by spec 044 accepted `a = 2` and wrote element 0 (#405).
+- `libRIBVector`, the library behind `orender-wire` and the preview, no longer contains the renderer's file search,
+  network transfer and lock code; `libRIBRender` still does. Only a program that linked `libRIBVector` for those
+  symbols is affected, and none in openRender does (#289).
 
 ### Fixed
 
