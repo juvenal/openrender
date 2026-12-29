@@ -7,7 +7,7 @@
  *   The RSL 2.0 whole-array expressions of layer 1 (spec 044, contracts/language.md section 6): `b = a` (acopy), `a == b` and `a != b`
  *   (acmp), the six array builtins on a fixed array (arraylength and capacity fold to the length; resize, reserve, push and pop are
  *   refused), and the checks that keep a whole array out of every other operator, out of `?:` and out of a builtin that takes none.
- *   At the RSL 1 level a whole-array assignment or comparison keeps its bytes (the first element only) and the compiler warns.
+ *   The same at the RSL 1 level (GitHub #405): the whole array is copied or compared, and the object says language 2.0, as RISpec 3.2 defines no such operation.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -55,12 +55,17 @@ std::string arrayDisplayName(const CVariable *v);
 // The name a diagnostic gives the element type of an array of that type: float, color, point, vector, normal, matrix, string
 const char *arrayElementTypeName(int type);
 
-// `b = a` where b is an array. Returns nullptr when the ordinary path applies (the right side is not a whole array, or the level is
-// RSL 1, where a warning is given and the bytes stay what they were); otherwise the copy, or a null expression after an error.
+// `b = a` where b is an array. Returns nullptr when the ordinary path applies (the right side is not a whole array); otherwise the copy, or a
+// null expression after an error. The same at the RSL 1 and the RSL 2.0 level (GitHub #405): the statement makes the object say 2.0.
 CExpression *makeArrayAssignment(CVariable *dst, CExpression *rhs, bool quiet = false);
 
+// `a = 2` (a whole array on the left, a value that is not a whole array on the right) and `x = a` (a whole array assigned to a variable that is not an array):
+// an error at the RSL 1 and the RSL 2.0 level (GitHub #405; RISpec 3.3 section 11 defines assignment between arrays only, and PRMan 14 rejects an array assigned to a
+// non-array). Returns true after the error, with `rhs` deleted by the caller.
+bool refuseArrayScalarAssignment(CVariable *dst, CExpression *rhs);
+
 // `a == b` and `a != b` where either side is a whole array. Returns nullptr when the ordinary path applies (neither side is a
-// whole array, or the level is RSL 1, where a warning is given). Takes the operands when it returns an expression.
+// whole array). Takes the operands when it returns an expression. The same at both levels (GitHub #405).
 CExpression *makeArrayComparison(CExpression *a, CExpression *b, bool notEqual);
 
 // A whole array as an operand of an operator other than `=`, `==` and `!=`, or of `?:`: at the RSL 2.0 level the error

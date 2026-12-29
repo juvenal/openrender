@@ -1,0 +1,8 @@
+/* GitHub #405: a whole array assigned a scalar is an error at both levels (line 7) */
+surface array_assign_scalar()
+{
+    float a[2] = {1, 2};
+    Ci = 0;
+    Oi = 1;
+    a = 2;
+}

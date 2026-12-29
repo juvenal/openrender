@@ -2,9 +2,11 @@
 
 This guide describes what a program can read from openRender instead of scraping its text: the event stream of `orender --events`, the capability report of `orender --capabilities --json`, `sloinfo --json`, the exit status and the clean stop on `SIGINT` and `SIGTERM`. It is the reference for a front end, a render farm dispatcher or a test harness. The text output of the programs is unchanged and has no fixed format; only what this guide describes is a promise.
 
-Schema version: 1.0.0
+Schema version of orender (the event stream and the capability report): 1.0.0
 
-The version is written in every object the programs produce (`schema`) and in the title of each schema file. The rules for changing it are in the section on versions. Three schema files are the machine-readable form of this guide, in the JSON Schema subset described at the end:
+Schema version of sloinfo: 1.1.0
+
+Each program has its own version, written in every object it produces (`schema`) and in the title of its schema file (`events` and `capabilities` carry orender's, `sloinfo` its own). The rules for changing it are in the section on versions. Three schema files are the machine-readable form of this guide, in the JSON Schema subset described at the end:
 
 - `DEVNOTES_DETAILS/machine-interface/events.schema.json`: one line of the event stream
 - `DEVNOTES_DETAILS/machine-interface/capabilities.schema.json`: the capability report
@@ -65,7 +67,7 @@ frame := frame_begin { progress | diagnostic }* stats { diagnostic }* frame_end
 
 - Ignore fields and event types you do not know. A MINOR version adds them; a MAJOR version removes or changes one; a PATCH version changes no shape.
 - A MINOR version can add a value to a list of names (a status, a severity, an exit status). Treat a value you do not know as "unknown", not as an error. The schema files list the values of their own version, so validate a stream with the schema of its version.
-- `job` is a reserved optional string on every event. Version 1.0 never writes it.
+- `job` is a reserved optional string on every event. Versions 1.0 and 1.1 never write it.
 - A field with no value is absent, except where this guide says null.
 - Numbers are finite. Integers are written in full, with no limit. A consumer that reads every JSON number as a double, as JavaScript does, loses precision above 2^53.
 - A `message` is written in full, whatever its length, and every report gives one line: nothing is cut and no two reports are merged. A reader must not assume a longest line. (A message that the renderer itself cuts, at 512 bytes, is cut before the stream sees it.)
@@ -76,12 +78,12 @@ frame := frame_begin { progress | diagnostic }* stats { diagnostic }* frame_end
 | Field | Type | Meaning |
 |---|---|---|
 | `type` | `"session"` | |
-| `schema` | string | the schema version, `"1.0.0"` |
+| `schema` | string | the schema version of orender, `"1.0.0"` |
 | `version` | string | the version `orender -v` prints |
 | `build` | object | the same object as `build` of the capability report |
 | `threads` | integer or null | the `-t:N` in effect once all options are read, else the number of CPUs. `-P`, `-s` and `-c` drop `-t:N`. The scene can change it: see `frame_begin`. null only when a usage error, `-h`, `-v` or `-sizereport` ends the process before all options are read |
 | `pid` | integer | the process id |
-| `job` | string | reserved; absent in version 1.0 |
+| `job` | string | reserved; absent in versions 1.0 and 1.1 |
 
 ### `frame_begin`
 
@@ -310,7 +312,7 @@ Status 130 or 143 means: do not use the images of a frame whose `frame_end` is n
 | Field | Type | Content |
 |---|---|---|
 | `type` | `"capabilities"` | |
-| `schema` | string | the schema version, `"1.0.0"` |
+| `schema` | string | the schema version of orender, `"1.0.0"` |
 | `version` | string | the openRender version |
 | `build` | object | `jit` (boolean); `llvm`, `oiio`, `openexr`: a version string, or null when the build has none |
 | `shaderFormats` | array of string | the formats this build loads, in the order a render tries them when a scene states no preference |
@@ -336,12 +338,13 @@ Status 130 or 143 means: do not use the images of a frame whose `frame_end` is n
 | Field | Type | Present |
 |---|---|---|
 | `type` | `"shader"` | always |
-| `schema` | string | always: the schema version, `"1.0.0"` |
+| `schema` | string | always: the schema version of sloinfo, `"1.1.0"` |
 | `file` | string | always: as given |
 | `status` | string | always: `found`, `notFound`, `noMetadata`, `unsupported` |
 | `format` | `"rslo"` or `"slo"` | `found`; else when the reader gives it |
 | `typeName`, `name` | string | `found`: the shader's type and name |
-| `formatVersion`, `languageVersion` | string | when the file records them |
+| `formatVersion` | string | when the file records it |
+| `languageVersion` | string | `found`: the language level of the object, `"1.0"` or `"2.0"` (an object with no marker says `"1.0"`) |
 | `usedParameters` | integer | when the format records it |
 | `hasJitEntry` | boolean | `found` and `.slo` |
 | `parameters` | array | `found`: in the order of the file |
@@ -363,6 +366,6 @@ Status 130 or 143 means: do not use the images of a frame whose `frame_end` is n
 
 ## Versions of the schema
 
-The schema version is `MAJOR.MINOR.PATCH`: a MAJOR step removes or changes a field or a meaning, a MINOR step adds fields, event types or values of a list of names, and a PATCH step changes no shape. The three programs write the same number, in `schema` of each object. Reading rules are those for consumers above. Version 1.0 reserves `job` on every event and never writes it.
+The schema version is `MAJOR.MINOR.PATCH`: a MAJOR step removes or changes a field or a meaning, a MINOR step adds fields, event types or values of a list of names, and a PATCH step changes no shape. Each program has its own number, in `schema` of each object it writes: the event stream and the capability report of `orender` share one, and `sloinfo` has another. Reading rules are those for consumers above. Version 1.0 reserves `job` on every event and never writes it. Version 1.1 (GitHub #405) makes `languageVersion` a required member of a `sloinfo --json` object whose status is `found`, because every compiled object now states its language level and an older object with no marker is reported as `"1.0"`; only `sloinfo`'s number moves to 1.1.0; the version of `orender` stays 1.0.0 because its output is unchanged.
 
 The schema files use this subset of JSON Schema only: `type` (one name or a list of names), `required`, `properties`, `items`, `enum`, `const` and `oneOf`, with `$schema` and `title` as annotations. A keyword applies together with the others of the same object. The checker of the tests implements exactly this subset and fails on any other keyword, so a rule can never be skipped in silence.

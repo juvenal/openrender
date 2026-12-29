@@ -466,7 +466,7 @@ endif()
 
 # Phase 4 (tasks.md T052 to T066): the compile-time and warning tests of the fixed arrays, through the public API. Red until T063 (RSL2_RED_P4, above).
 #   Rsl2_array_copy_Compile, Rsl2_array_compare_Opcodes, Rsl2_CheckedOpcodes, Rsl2_arraylength_fixed, Rsl2_Malformed_array_*, Rsl2_Malformed_default_fixed,
-#   Rsl2_Rsl1Compare, Rsl2_Rsl1Warnings, Rsl2_StdRsl2Same138_rslo / _slo, Rsl2_Names
+#   Rsl2_Rsl1Compare, Rsl2_Rsl1Plain138, Rsl2_StdRsl2Same138_rslo / _slo, Rsl2_Names
 if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
     add_executable(test_rsl2_arrays_fixed test_arrays_fixed.cpp)
     target_compile_features(test_rsl2_arrays_fixed PRIVATE cxx_std_20)
@@ -484,9 +484,12 @@ if(NOT RSL2_RED_P4 OR OPENRENDER_044_RED_TESTS)
     foreach(_f array_assign_length array_assign_type array_assign_varying array_plus array_cond array_builtin_arg array_resize_fixed array_push_fixed)
         rsl2_arrays_test(Rsl2_Malformed_${_f} malformed ${_f})
     endforeach()
+    foreach(_f array_assign_scalar scalar_assign_array scalar_init_array)
+        rsl2_arrays_test(Rsl2_Mixed_${_f} mixed ${_f})
+    endforeach()
     rsl2_arrays_test(Rsl2_Malformed_default_fixed default_fixed)
     rsl2_arrays_test(Rsl2_Rsl1Compare rsl1compare)
-    rsl2_arrays_test(Rsl2_Rsl1Warnings rsl1warnings)
+    rsl2_arrays_test(Rsl2_Rsl1Plain138 rsl1plain)
     rsl2_arrays_test(Rsl2_StdRsl2Same138_rslo same138 rslo)
     rsl2_arrays_test(Rsl2_StdRsl2Same138_slo same138 slo)
     rsl2_arrays_test(Rsl2_Names names)

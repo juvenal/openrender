@@ -12,6 +12,6 @@ closes: #83, #421, #422, #423
 max-resizable-length: 4096
 rslo-format: 2.1.0
 slo-format: 2.3.0
-compiler-api: 1.1.0
+compiler-api: 1.2.0
 sweep-entries: 24
 guide: DEVNOTES_DETAILS/RSL2_LAYER1.md

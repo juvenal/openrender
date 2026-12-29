@@ -299,7 +299,7 @@ namespace rslcapi {
         out.format = "rslo";
         out.typeName = facts.typeName;
         out.name = facts.name;
-        out.languageVersion = facts.layer1Used ? "2.0" : "";
+        out.languageVersion = facts.layer1Used ? "2.0" : "1.0";
         for (const SParamFacts &p : facts.parameters) {
             ShaderParameterMetadata q{};
             q.name = p.name;
@@ -320,7 +320,7 @@ namespace rslcapi {
         out.format = "slo";
         out.typeName = facts.typeName;
         out.name = facts.name;
-        out.languageVersion = facts.layer1Used ? "2.0" : "";
+        out.languageVersion = facts.layer1Used ? "2.0" : "1.0";
         out.formatVersion = formatVersion;
         out.usedParameters = usedParameters;
         out.hasJitEntry = hasJitEntry;

@@ -2,6 +2,7 @@
 exit 0
 stdout:
 light "ambientindirect"
+	language "1.0"
 	"numSamples" "uniform float"
 		Default value: 16 
 	"intensity" "uniform float"
@@ -11,6 +12,7 @@ stderr:
 exit 0
 stdout:
 light "ambientlight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -20,6 +22,7 @@ stderr:
 exit 0
 stdout:
 light "ambientocclusion"
+	language "1.0"
 	"numSamples" "uniform float"
 		Default value: 16 
 stderr:
@@ -27,6 +30,7 @@ stderr:
 exit 0
 stdout:
 light "arealight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -36,11 +40,13 @@ stderr:
 exit 0
 stdout:
 surface "array_ops_probe"
+	language "1.0"
 stderr:
 ### rslo background
 exit 0
 stdout:
 imager "background"
+	language "1.0"
 	"bgcolor" "uniform color"
 		Default value: [1 1 1] 
 	"background" "uniform color"
@@ -50,11 +56,13 @@ stderr:
 exit 0
 stdout:
 surface "basictrace"
+	language "1.0"
 stderr:
 ### rslo blobbyref
 exit 0
 stdout:
 surface "blobbyref"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 0.35 
 	"Kd" "uniform float"
@@ -72,6 +80,7 @@ stderr:
 exit 0
 stdout:
 surface "blue_marble"
+	language "1.0"
 	"Ks" "uniform float"
 		Default value: 0.4 
 	"Kd" "uniform float"
@@ -89,6 +98,7 @@ stderr:
 exit 0
 stdout:
 surface "brushedmetal"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 0.2 
 	"Kd" "uniform float"
@@ -104,6 +114,7 @@ stderr:
 exit 0
 stdout:
 displacement "bump_lowfreq"
+	language "1.0"
 	"Km" "uniform float"
 		Default value: 1 
 stderr:
@@ -111,6 +122,7 @@ stderr:
 exit 0
 stdout:
 surface "cel"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -126,6 +138,7 @@ stderr:
 exit 0
 stdout:
 surface "char_bake_area"
+	language "1.0"
 	"filename" "uniform string"
 		Default value: "" 
 stderr:
@@ -133,6 +146,7 @@ stderr:
 exit 0
 stdout:
 surface "char_indirectdiffuse_probe"
+	language "1.0"
 	"envmap" "uniform string"
 		Default value: "" 
 	"samples" "uniform float"
@@ -142,6 +156,7 @@ stderr:
 exit 0
 stdout:
 surface "char_occlusion_probe"
+	language "1.0"
 	"envmap" "uniform string"
 		Default value: "" 
 	"filename" "uniform string"
@@ -157,6 +172,7 @@ stderr:
 exit 0
 stdout:
 surface "checker"
+	language "1.0"
 	"Kd" "uniform float"
 		Default value: 0.5 
 	"Ka" "uniform float"
@@ -170,6 +186,7 @@ stderr:
 exit 0
 stdout:
 surface "clouds"
+	language "1.0"
 	"Kd" "uniform float"
 		Default value: 0.8 
 	"Ka" "uniform float"
@@ -179,26 +196,31 @@ stderr:
 exit 0
 stdout:
 surface "comp_probe"
+	language "1.0"
 stderr:
 ### rslo comparison_logic_probe
 exit 0
 stdout:
 surface "comparison_logic_probe"
+	language "1.0"
 stderr:
 ### rslo concat_probe
 exit 0
 stdout:
 surface "concat_probe"
+	language "1.0"
 stderr:
 ### rslo constant
 exit 0
 stdout:
 surface "constant"
+	language "1.0"
 stderr:
 ### rslo convergence_arealight
 exit 0
 stdout:
 light "convergence_arealight"
+	language "1.0"
 	"from" "uniform point"
 		Default value: "shader" [0 0 0] 
 	"intensity" "uniform float"
@@ -214,6 +236,7 @@ stderr:
 exit 0
 stdout:
 surface "convergence_glossy"
+	language "1.0"
 	"samples" "uniform float"
 		Default value: 16 
 	"samplecone" "uniform float"
@@ -223,16 +246,19 @@ stderr:
 exit 0
 stdout:
 surface "debug_clearlighting_probe"
+	language "1.0"
 stderr:
 ### rslo defaultlight
 exit 0
 stdout:
 light "defaultlight"
+	language "1.0"
 stderr:
 ### rslo defaultsurface
 exit 0
 stdout:
 surface "defaultsurface"
+	language "1.0"
 	"Kd" "uniform float"
 		Default value: 0.8 
 	"Ka" "uniform float"
@@ -242,11 +268,13 @@ stderr:
 exit 0
 stdout:
 surface "degrees_round_probe"
+	language "1.0"
 stderr:
 ### rslo dented
 exit 0
 stdout:
 displacement "dented"
+	language "1.0"
 	"Km" "uniform float"
 		Default value: 1 
 stderr:
@@ -254,6 +282,7 @@ stderr:
 exit 0
 stdout:
 volume "depthcue"
+	language "1.0"
 	"mindistance" "uniform float"
 		Default value: 0 
 	"maxdistance" "uniform float"
@@ -265,16 +294,19 @@ stderr:
 exit 0
 stdout:
 surface "deriv_probe"
+	language "1.0"
 stderr:
 ### rslo determinant_distance_probe
 exit 0
 stdout:
 surface "determinant_distance_probe"
+	language "1.0"
 stderr:
 ### rslo distantlight
 exit 0
 stdout:
 light "distantlight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -288,6 +320,7 @@ stderr:
 exit 0
 stdout:
 surface "easysurface"
+	language "1.0"
 	"Kd" "uniform float"
 		Default value: 0.8 
 	"Ka" "uniform float"
@@ -299,6 +332,7 @@ stderr:
 exit 0
 stdout:
 displacement "emboss"
+	language "1.0"
 	"texturename" "uniform string"
 		Default value: "" 
 	"dispspace" "uniform string"
@@ -322,11 +356,13 @@ stderr:
 exit 0
 stdout:
 surface "empty_surface_probe"
+	language "1.0"
 stderr:
 ### rslo eroded
 exit 0
 stdout:
 surface "eroded"
+	language "1.0"
 	"Ks" "uniform float"
 		Default value: 0.4 
 	"Ka" "uniform float"
@@ -340,6 +376,7 @@ stderr:
 exit 0
 stdout:
 light "finite"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -351,6 +388,7 @@ stderr:
 exit 0
 stdout:
 volume "fog"
+	language "1.0"
 	"distance" "uniform float"
 		Default value: 1 
 	"background" "uniform color"
@@ -360,16 +398,19 @@ stderr:
 exit 0
 stdout:
 surface "format_probe"
+	language "1.0"
 stderr:
 ### rslo gather_named_probe
 exit 0
 stdout:
 surface "gather_named_probe"
+	language "1.0"
 stderr:
 ### rslo glass
 exit 0
 stdout:
 surface "glass"
+	language "1.0"
 	"eta" "uniform float"
 		Default value: 1.5 
 	"Ka" "uniform float"
@@ -385,6 +426,7 @@ stderr:
 exit 0
 stdout:
 surface "granite"
+	language "1.0"
 	"Kd" "uniform float"
 		Default value: 0.8 
 	"Ka" "uniform float"
@@ -394,16 +436,19 @@ stderr:
 exit 0
 stdout:
 surface "incident_opposite_probe"
+	language "1.0"
 stderr:
 ### rslo indirectdiffuse_probe
 exit 0
 stdout:
 surface "indirectdiffuse_probe"
+	language "1.0"
 stderr:
 ### rslo jit_nonspecular_light
 exit 0
 stdout:
 light "jit_nonspecular_light"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"from" "uniform point"
@@ -419,6 +464,7 @@ stderr:
 exit 0
 stdout:
 light "jit_nonspecular_uniform_light"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"from" "uniform point"
@@ -432,6 +478,7 @@ stderr:
 exit 0
 stdout:
 surface "jit_pl_envshadow_probe"
+	language "1.0"
 	"envmap" "uniform string"
 		Default value: "env-source.tex" 
 	"shadowmap" "uniform string"
@@ -457,11 +504,13 @@ stderr:
 exit 0
 stdout:
 surface "jit_pl_label_probe"
+	language "1.0"
 stderr:
 ### rslo jit_pl_occlusion_probe
 exit 0
 stdout:
 surface "jit_pl_occlusion_probe"
+	language "1.0"
 	"maxdist" "uniform float"
 		Default value: 1e+30 
 	"bias" "uniform float"
@@ -485,6 +534,7 @@ stderr:
 exit 0
 stdout:
 surface "jit_pl_texture_probe"
+	language "1.0"
 	"map" "uniform string"
 		Default value: "texture-png-source.tex" 
 	"blur" "uniform float"
@@ -506,6 +556,7 @@ stderr:
 exit 0
 stdout:
 surface "jit_pl_trace_probe"
+	language "1.0"
 	"samples" "uniform float"
 		Default value: 1 
 	"samplecone" "uniform float"
@@ -533,6 +584,7 @@ stderr:
 exit 0
 stdout:
 surface "jit_specular_probe"
+	language "1.0"
 	"roughness" "uniform float"
 		Default value: 0.1 
 	"roughnessvary" "uniform float"
@@ -542,11 +594,13 @@ stderr:
 exit 0
 stdout:
 surface "match_probe"
+	language "1.0"
 stderr:
 ### rslo matrix_ops_probe
 exit 0
 stdout:
 surface "matrix_ops_probe"
+	language "1.0"
 	"f00" "uniform float"
 		Default value: 1 
 	"f01" "uniform float"
@@ -584,11 +638,13 @@ stderr:
 exit 0
 stdout:
 surface "matrixbuilder_probe"
+	language "1.0"
 stderr:
 ### rslo matte
 exit 0
 stdout:
 surface "matte"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -598,6 +654,7 @@ stderr:
 exit 0
 stdout:
 surface "metal"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Ks" "uniform float"
@@ -609,11 +666,13 @@ stderr:
 exit 0
 stdout:
 surface "min_probe"
+	language "1.0"
 stderr:
 ### rslo mirror
 exit 0
 stdout:
 surface "mirror"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Ks" "uniform float"
@@ -633,6 +692,7 @@ stderr:
 exit 0
 stdout:
 light "mtorDirectionalLight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -650,6 +710,7 @@ stderr:
 exit 0
 stdout:
 surface "mtorLambert"
+	language "1.0"
 	"refractiveIndex" "uniform float"
 		Default value: 1 
 	"diffuseCoeff" "uniform float"
@@ -667,6 +728,7 @@ stderr:
 exit 0
 stdout:
 surface "mtorPhong"
+	language "1.0"
 	"refractiveIndex" "uniform float"
 		Default value: 1 
 	"diffuseCoeff" "uniform float"
@@ -690,21 +752,25 @@ stderr:
 exit 0
 stdout:
 surface "normdir"
+	language "1.0"
 stderr:
 ### rslo null
 exit 0
 stdout:
 surface "null"
+	language "1.0"
 stderr:
 ### rslo occlusion_probe
 exit 0
 stdout:
 surface "occlusion_probe"
+	language "1.0"
 stderr:
 ### rslo painted_grey
 exit 0
 stdout:
 surface "painted_grey"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -722,6 +788,7 @@ stderr:
 exit 0
 stdout:
 surface "paintedmatte"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -733,6 +800,7 @@ stderr:
 exit 0
 stdout:
 surface "paintedplastic"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -750,6 +818,7 @@ stderr:
 exit 0
 stdout:
 displacement "param_query_displacement"
+	language "1.0"
 	"testDispParam" "uniform float"
 		Default value: 0.25 
 	"testDispVec" "uniform vector"
@@ -759,6 +828,7 @@ stderr:
 exit 0
 stdout:
 volume "param_query_volume"
+	language "1.0"
 	"testVolParam" "uniform float"
 		Default value: 0.75 
 	"testVolVec" "uniform vector"
@@ -768,6 +838,7 @@ stderr:
 exit 0
 stdout:
 surface "parity_never_ci_oi"
+	language "1.0"
 	"unused_param" "uniform float"
 		Default value: 1 
 stderr:
@@ -775,16 +846,19 @@ stderr:
 exit 0
 stdout:
 surface "phong_specularbrdf_probe"
+	language "1.0"
 stderr:
 ### rslo photonmap_probe
 exit 0
 stdout:
 surface "photonmap_probe"
+	language "1.0"
 stderr:
 ### rslo photonparity_view
 exit 0
 stdout:
 surface "photonparity_view"
+	language "1.0"
 	"mapname" "uniform string"
 		Default value: "" 
 	"gain" "uniform float"
@@ -794,6 +868,7 @@ stderr:
 exit 0
 stdout:
 surface "plastic"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -809,11 +884,13 @@ stderr:
 exit 0
 stdout:
 surface "pnoise_probe"
+	language "1.0"
 stderr:
 ### rslo pointlight
 exit 0
 stdout:
 light "pointlight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -825,6 +902,7 @@ stderr:
 exit 0
 stdout:
 surface "potwood"
+	language "1.0"
 	"ringscale" "uniform float"
 		Default value: 10 
 	"lightwood" "uniform color"
@@ -844,11 +922,13 @@ stderr:
 exit 0
 stdout:
 surface "ptlined_probe"
+	language "1.0"
 stderr:
 ### rslo quadlight
 exit 0
 stdout:
 light "quadlight"
+	language "1.0"
 	"P0" "uniform point"
 		Default value: [0 0 0] 
 	"P1" "uniform point"
@@ -874,11 +954,13 @@ stderr:
 exit 0
 stdout:
 surface "random_probe"
+	language "1.0"
 stderr:
 ### rslo ray_self_hit_probe
 exit 0
 stdout:
 surface "ray_self_hit_probe"
+	language "1.0"
 	"samples" "uniform float"
 		Default value: 16 
 stderr:
@@ -886,6 +968,7 @@ stderr:
 exit 0
 stdout:
 light "rayarea"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -895,11 +978,13 @@ stderr:
 exit 0
 stdout:
 surface "raydepth_probe"
+	language "1.0"
 stderr:
 ### rslo raydistant
 exit 0
 stdout:
 light "raydistant"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -913,16 +998,19 @@ stderr:
 exit 0
 stdout:
 surface "rayinfo_probe"
+	language "1.0"
 stderr:
 ### rslo raylabel_probe
 exit 0
 stdout:
 surface "raylabel_probe"
+	language "1.0"
 stderr:
 ### rslo raypoint
 exit 0
 stdout:
 light "raypoint"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -938,11 +1026,13 @@ stderr:
 exit 0
 stdout:
 surface "refract_probe"
+	language "1.0"
 stderr:
 ### rslo round
 exit 0
 stdout:
 displacement "round"
+	language "1.0"
 	"radius" "uniform float"
 		Default value: 0.1 
 stderr:
@@ -950,11 +1040,13 @@ stderr:
 exit 0
 stdout:
 displacement "sampling_displace_probe"
+	language "1.0"
 stderr:
 ### rslo sampling_independence_probe
 exit 0
 stdout:
 surface "sampling_independence_probe"
+	language "1.0"
 	"n1" "uniform float"
 		Default value: 2 
 stderr:
@@ -962,6 +1054,7 @@ stderr:
 exit 0
 stdout:
 light "sampling_instance_light"
+	language "1.0"
 	"id" "uniform float"
 		Default value: 1 
 stderr:
@@ -969,11 +1062,13 @@ stderr:
 exit 0
 stdout:
 surface "sampling_instance_probe"
+	language "1.0"
 stderr:
 ### rslo sampling_jit_probe
 exit 0
 stdout:
 surface "sampling_jit_probe"
+	language "1.0"
 	"channel" "uniform float"
 		Default value: 0 
 stderr:
@@ -981,6 +1076,7 @@ stderr:
 exit 0
 stdout:
 surface "sampling_occlusion_probe"
+	language "1.0"
 	"samples" "uniform float"
 		Default value: 16 
 stderr:
@@ -988,26 +1084,31 @@ stderr:
 exit 0
 stdout:
 surface "sampling_option_probe"
+	language "1.0"
 stderr:
 ### rslo sampling_position_probe
 exit 0
 stdout:
 surface "sampling_position_probe"
+	language "1.0"
 stderr:
 ### rslo sampling_random_probe
 exit 0
 stdout:
 surface "sampling_random_probe"
+	language "1.0"
 stderr:
 ### rslo scene_state_probe
 exit 0
 stdout:
 surface "scene_state_probe"
+	language "1.0"
 stderr:
 ### rslo screen
 exit 0
 stdout:
 surface "screen"
+	language "1.0"
 	"Ks" "uniform float"
 		Default value: 0.5 
 	"Kd" "uniform float"
@@ -1027,11 +1128,13 @@ stderr:
 exit 0
 stdout:
 surface "setcomp_probe"
+	language "1.0"
 stderr:
 ### rslo shader_parameter_probe
 exit 0
 stdout:
 surface "shader_parameter_probe"
+	language "1.0"
 	"testParam" "uniform float"
 		Default value: 0.5 
 	"testVec" "uniform vector"
@@ -1041,11 +1144,13 @@ stderr:
 exit 0
 stdout:
 surface "shadername_probe"
+	language "1.0"
 stderr:
 ### rslo shadowarea
 exit 0
 stdout:
 light "shadowarea"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1055,6 +1160,7 @@ stderr:
 exit 0
 stdout:
 light "shadowdistant"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1070,6 +1176,7 @@ stderr:
 exit 0
 stdout:
 light "shadowpoint"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1093,6 +1200,7 @@ stderr:
 exit 0
 stdout:
 light "shadowspot"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1114,6 +1222,7 @@ stderr:
 exit 0
 stdout:
 surface "shinymetal"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -1137,6 +1246,7 @@ stderr:
 exit 0
 stdout:
 surface "shinyplastic"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -1162,21 +1272,25 @@ stderr:
 exit 0
 stdout:
 surface "show_ctransform"
+	language "1.0"
 stderr:
 ### rslo show_st
 exit 0
 stdout:
 surface "show_st"
+	language "1.0"
 stderr:
 ### rslo show_st_hsv
 exit 0
 stdout:
 surface "show_st_hsv"
+	language "1.0"
 stderr:
 ### rslo show_xyz
 exit 0
 stdout:
 surface "show_xyz"
+	language "1.0"
 	"xmin" "uniform float"
 		Default value: 0 
 	"ymin" "uniform float"
@@ -1194,6 +1308,7 @@ stderr:
 exit 0
 stdout:
 light "solar0_light"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1203,6 +1318,7 @@ stderr:
 exit 0
 stdout:
 surface "somewood"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -1232,6 +1348,7 @@ stderr:
 exit 0
 stdout:
 light "spherelight"
+	language "1.0"
 	"from" "uniform point"
 		Default value: "shader" [0 0 0] 
 	"radius" "uniform float"
@@ -1247,6 +1364,7 @@ stderr:
 exit 0
 stdout:
 light "spotlight"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1266,11 +1384,13 @@ stderr:
 exit 0
 stdout:
 surface "step_probe"
+	language "1.0"
 stderr:
 ### rslo supertexmap
 exit 0
 stdout:
 surface "supertexmap"
+	language "1.0"
 	"Ka" "uniform float"
 		Default value: 1 
 	"Kd" "uniform float"
@@ -1320,26 +1440,31 @@ stderr:
 exit 0
 stdout:
 surface "texture3d_bake3d_probe"
+	language "1.0"
 stderr:
 ### rslo textureinfo_probe
 exit 0
 stdout:
 surface "textureinfo_probe"
+	language "1.0"
 stderr:
 ### rslo trace_probe
 exit 0
 stdout:
 surface "trace_probe"
+	language "1.0"
 stderr:
 ### rslo transmission_probe
 exit 0
 stdout:
 surface "transmission_probe"
+	language "1.0"
 stderr:
 ### rslo uberlight
 exit 0
 stdout:
 light "uberlight"
+	language "1.0"
 	"lighttype" "uniform string"
 		Default value: "spot" 
 	"intensity" "uniform float"
@@ -1421,16 +1546,19 @@ stderr:
 exit 0
 stdout:
 surface "uniform_in_conditional_probe"
+	language "1.0"
 stderr:
 ### rslo usfroma_probe
 exit 0
 stdout:
 surface "usfroma_probe"
+	language "1.0"
 stderr:
 ### rslo uvgradient
 exit 0
 stdout:
 imager "uvgradient"
+	language "1.0"
 	"xresolution" "uniform float"
 		Default value: 1 
 	"yresolution" "uniform float"
@@ -1440,11 +1568,13 @@ stderr:
 exit 0
 stdout:
 surface "visibility_probe"
+	language "1.0"
 stderr:
 ### rslo volume_gather_probe
 exit 0
 stdout:
 surface "volume_gather_probe"
+	language "1.0"
 	"tiltx" "uniform float"
 		Default value: 0.5 
 stderr:
@@ -1452,6 +1582,7 @@ stderr:
 exit 0
 stdout:
 volume "volume_random_fog"
+	language "1.0"
 	"distance" "uniform float"
 		Default value: 1 
 	"background" "uniform color"
@@ -1463,6 +1594,7 @@ stderr:
 exit 0
 stdout:
 surface "volume_reflect_probe"
+	language "1.0"
 	"tiltx" "uniform float"
 		Default value: 0.5 
 	"via" "uniform string"
@@ -1472,6 +1604,7 @@ stderr:
 exit 0
 stdout:
 light "volume_shadow_light"
+	language "1.0"
 	"intensity" "uniform float"
 		Default value: 1 
 	"lightcolor" "uniform color"
@@ -1483,11 +1616,13 @@ stderr:
 exit 0
 stdout:
 surface "volume_through_probe"
+	language "1.0"
 stderr:
 ### rslo volume_transmission_probe
 exit 0
 stdout:
 surface "volume_transmission_probe"
+	language "1.0"
 	"dz" "uniform float"
 		Default value: 3 
 stderr:
@@ -1495,6 +1630,7 @@ stderr:
 exit 0
 stdout:
 surface "windowhighlight"
+	language "1.0"
 	"center" "uniform point"
 		Default value: [0 0 0] 
 	"in" "uniform point"
@@ -1524,6 +1660,7 @@ stderr:
 exit 0
 stdout:
 light "windowlight"
+	language "1.0"
 	"from" "uniform point"
 		Default value: [0 0 0] 
 	"to" "uniform point"
@@ -1557,6 +1694,7 @@ stderr:
 exit 0
 stdout:
 surface "wood"
+	language "1.0"
 	"ringscale" "uniform float"
 		Default value: 10 
 	"lightwood" "uniform color"

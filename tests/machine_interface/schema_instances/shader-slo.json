@@ -1,1 +1,1 @@
-{"type":"shader","schema":"1.0.0","file":"x","status":"found","format":"slo","typeName":"surface","name":"matte","parameters":[{"name":"x","type":"float","typeName":"x","storage":"x","arraySize":1,"output":true}],"hasJitEntry":true}
+{"type":"shader","schema":"1.1.0","file":"x","status":"found","format":"slo","typeName":"surface","name":"matte","languageVersion":"1.0","parameters":[{"name":"x","type":"float","typeName":"x","storage":"x","arraySize":1,"output":true}],"hasJitEntry":true}

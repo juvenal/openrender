@@ -1287,8 +1287,8 @@ CFuncallExpression::CFuncallExpression(CFunction *f, CList<CExpression *> *p) : 
                 }
                 else {
                     CExpression *converted = getConversion(parameter->type & SLC_TYPE_MASK, argument);
-                    // Spec 044 (D-e): an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
-                    if (rslo->languageLevel == SLC_LEVEL_RSL2 && (parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
+                    // Spec 044 (D-e), at every level since GitHub #405/#408: an array of the formal's own element type but not its storage (uniform elements to a varying array) is copied element by element
+                    if ((parameter->type & SLC_ARRAY) && !(parameter->type & SLC_UNIFORM) && isWholeArray(converted)) {
                         CVariable *source = converted->getVariable();
                         if (source != nullptr && (source->type & SLC_ARRAY) && (source->type & SLC_UNIFORM) && !(source->type & SLC_STRUCT) && !source->resizable && !source->unsized && !(source->type & SLC_EXTERN)) {
                             char name[48];
@@ -3591,14 +3591,26 @@ CExpression *getConversion(int type, const char *system, CExpression *first) {
 CExpression *getAssignment(CList<CVariable *> *variables, CExpression *expression) {
     CVariable *cVar;
     CExpression *cExpression = expression;
+    CExpression *arrayInitCode = nullptr;
     char tmp[256];
 
     for (cVar = variables->pop(); cVar != nullptr; cVar = variables->pop()) {
 
         if (cVar->type & SLC_ARRAY) {
+            // `float b[2] = a;` copies every element, as `b = a` does (GitHub #405). The right side is taken by the copy, so it is made again for each variable
+            if (isWholeArray(expression)) {
+                CExpression *copy = makeArrayAssignment(cVar, new CTerminalExpression(expression->getVariable()), false);
+                if (copy != nullptr) {
+                    arrayInitCode = arrayInitCode == nullptr ? copy : new CTwoExpressions(arrayInitCode, copy);
+                    continue;
+                }
+            }
             rslo->error("Can not assign to whole array %s\n", cVar->symbolName);
             continue;
         }
+
+        if (refuseArrayScalarAssignment(cVar, expression)) // `float x = a;` of a whole array (GitHub #405)
+            continue;
 
         if (cVar->type & SLC_UNIFORM)
             if (!(expression->type & SLC_UNIFORM)) {
@@ -3631,10 +3643,10 @@ CExpression *getAssignment(CList<CVariable *> *variables, CExpression *expressio
 
     if (cExpression == expression) {
         delete expression;
-        return new CNullExpression;
+        return arrayInitCode != nullptr ? arrayInitCode : new CNullExpression;
     }
 
-    return cExpression;
+    return arrayInitCode != nullptr ? new CTwoExpressions(arrayInitCode, cExpression) : cExpression;
 }
 
 ///////////////////////////////////////////////////////////////////////
