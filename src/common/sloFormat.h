@@ -13,10 +13,9 @@
  *
  *   `oshader --jit` records the version in the named metadata node
  *   `openrender.slo.format`, one node of three i32 operands (major, minor,
- *   patch). The record is the lowest reader version the module needs: a module
- *   that uses nothing added by a later MINOR records SLO_FORMAT_MINOR_BASE, so
- *   an older loader still reads it, and only a module that uses an addition
- *   records SLO_FORMAT_MINOR. The JIT loader checks it before it adds or links a module; a module
+ *   patch. Until GitHub #405 the record was the lowest reader version the module
+ *   needed; now every module records SLO_FORMAT_MINOR_LAYER1 (see the history).
+ *   The JIT loader checks it before it adds or links a module; a module
  *   without the node (written before the format had a version) counts as 1.0.0.
  *   The unresolved-symbol failure at link time stays as a backstop for a module
  *   of the current format whose calls no longer resolve.
@@ -35,6 +34,9 @@
  *          that uses a feature exclusive to RSL 2.0) and the `resizable` storage kind in `openrender.shader.vars`. A MINOR
  *          change, written only for such a module: it records 2.3 whether or not it has the DSO or time-globals nodes (each
  *          of those is read by its node, not by the number); every other module records what it did.
+ *          Since GitHub #405 every module records 2.3, with the marker node ("1.0" within RISpec 3.2, "2.0" beyond it),
+ *          so the minor says only that an oshader of format 2.3 or later compiled it; the DSO, time-globals and marker
+ *          information is in the nodes. A module with no marker node (written before) is RSL 1.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -53,13 +55,13 @@
 
 #define SLO_FORMAT_MAJOR 2
 #define SLO_FORMAT_MINOR 3
-// What a module that uses none of the MINOR additions records (spec 038).
+// What a module written before GitHub #405 records when it uses none of the MINOR additions (spec 038); the tests build such modules.
 #define SLO_FORMAT_MINOR_BASE 0
 // What a module that calls a DSO operand records (spec 038).
 #define SLO_FORMAT_MINOR_DSO 1
 // What a module with the openrender.shader.timeglobals node records (spec 060).
 #define SLO_FORMAT_MINOR_TIMEGLOBALS 2
-// What a module that uses a layer-1 construct of RSL 2.0 records (spec 044).
+// What every module the compiler writes records (spec 044; every module since GitHub #405).
 #define SLO_FORMAT_MINOR_LAYER1 3
 #define SLO_FORMAT_PATCH 0
 
@@ -76,7 +78,7 @@ inline void sloFormatNewerMinorText(char *buffer, size_t size, int fileMajor, in
 
 // The refusal of a language level this renderer does not run: the marker node (spec 044).
 inline void sloFormatMarkerText(char *buffer, size_t size, const char *level) {
-    snprintf(buffer, size, "this renderer runs RSL format 2.0 and the module says format %s", level);
+    snprintf(buffer, size, "this renderer runs RSL format 1.0 and 2.0 and the module says format %s", level);
 }
 
 // A module with the marker node under a format minor that predates it (spec 044).

@@ -21,7 +21,7 @@
  *                                 and the slot size "32", loads with languageVersion "2.0"
  *            l1_time, 2.3.0    also reads `time`: the time bits equal those of the 2.2.0 module (the reader looks for the node, not for the number)
  *            v22_format, 2.2.0   the marker node under a format that predates it: refused
- *            l1_nomarker, 2.3.0 a resizable variable and no marker: loads, languageVersion ""
+ *            l1_nomarker, 2.3.0 a resizable variable and no marker: loads, languageVersion "1.0"
  *            l1_format3, 2.3.0  the marker says "3.0": refused
  *            dso, 2.3.0        a DSO operand call: the load meets the same outcome and messages as the 2.1.0 module (the operand path is reached)
  *   constants   the format constants: .rslo 2.0.0 for an RSL 1 object (RSLO_FORMAT_MINOR_BASE 0), 2.1.0 for a layer-1 one (RSLO_FORMAT_MINOR_LAYER1 1,
@@ -163,11 +163,25 @@ namespace {
         if (pPlain.empty())
             return 1;
         int fmt[3] = {0, 0, 0};
-        RSL2_EXPECT(sloFormatOf(pPlain, fmt) && fmt[0] == 2 && fmt[1] == SLO_FORMAT_MINOR_BASE);
+        // GitHub #405: every module the compiler writes records 2.3.0 and a marker, "1.0" for a source within RISpec 3.2
+        RSL2_EXPECT(sloFormatOf(pPlain, fmt) && fmt[0] == 2 && fmt[1] == SLO_FORMAT_MINOR_LAYER1);
+        RSL2_EXPECT(sloHasNode(pPlain, "openrender.shader.format"));
         CShader *control = loadSlo(pPlain, "plain");
         RSL2_EXPECT_MSG(control != nullptr, "the plain module must load: " << allMessages());
         if (control != nullptr && HasLanguageVersion<CShader>)
-            RSL2_EXPECT(languageOf(control).empty());
+            RSL2_EXPECT_MSG(languageOf(control) == "1.0", "languageVersion is \"" << languageOf(control) << "\"");
+        // a module written before (2.0.0, no marker node) is RSL 1 and loads with no warning
+        SSloSpec legacy;
+        legacy.minor = 0;
+        legacy.noMarker = true;
+        const std::string pLegacy = buildSlo(d, "legacy", legacy);
+        RSL2_EXPECT(!pLegacy.empty());
+        if (!pLegacy.empty()) {
+            CShader *old = loadSlo(pLegacy, "legacy");
+            RSL2_EXPECT_MSG(old != nullptr, "the legacy module must load: " << allMessages());
+            if (old != nullptr && HasLanguageVersion<CShader>)
+                RSL2_EXPECT_MSG(languageOf(old).empty() || languageOf(old) == "1.0", "languageVersion is \"" << languageOf(old) << "\"");
+        }
 
         SSloSpec l1;
         l1.minor = 3;
@@ -227,6 +241,7 @@ namespace {
         // the minor is ordinary here too: 2.3.0 without the marker loads, and a marker that names a level this renderer does not run refuses
         SSloSpec noMarker;
         noMarker.minor = 3;
+        noMarker.noMarker = true;
         noMarker.resizableVar = true;
         const std::string pNoMarker = buildSlo(d, "l1_nomarker", noMarker);
         SSloSpec three;
@@ -238,7 +253,7 @@ namespace {
             CShader *n = loadSlo(pNoMarker, "l1_nomarker");
             RSL2_EXPECT_MSG(n != nullptr, "a 2.3.0 module without the marker must load: " << allMessages());
             if (n != nullptr)
-                RSL2_EXPECT_MSG(languageOf(n).empty() || !HasLanguageVersion<CShader>, "languageVersion is \"" << languageOf(n) << "\"");
+                RSL2_EXPECT_MSG(languageOf(n).empty() || languageOf(n) == "1.0" || !HasLanguageVersion<CShader>, "languageVersion is \"" << languageOf(n) << "\"");
             CShader *t = loadSlo(pThree, "l1_format3");
             RSL2_EXPECT_MSG(t == nullptr, "a module whose marker says 3.0 must be refused");
             RSL2_EXPECT_MSG(contains(allMessages(), sloFormatUnknown("3.0")), "the refusal must say \"" << sloFormatUnknown("3.0") << "\"");
