@@ -11,9 +11,9 @@
 //      man/sloinfo.1, and every long option `orender -h` prints is in man/orender.1.
 //   3. the fields (FR-025, FR-026): every property name of the three schema files is in the guide in backquotes, and every quantity of
 //      `stats.values` is in a row of a table of the guide whose scope cell is `frame` or `session`.
-//   4. the version (FR-025): the schema version the guide states ("Schema version: X.Y.Z"; every other statement in the guide or a man page
-//      equal to it) is the version in the title of each schema file and the `schema` that `orender --events`, `orender --capabilities --json`
-//      and `sloinfo --json` write.
+//   4. the version (FR-025): the schema versions the guide states ("Schema version of orender ...: X.Y.Z" and "Schema version of sloinfo: X.Y.Z"; every
+//      other statement in the guide or a man page equal to one of them) are the versions in the titles of the schema files and the `schema` that
+//      `orender --events` and `orender --capabilities --json` (orender's) and `sloinfo --json` (sloinfo's) write.
 //   5. the paths: every file the guide names in backquotes exists in the repository; it names no spec and no site page, and it names the
 //      three schema files.
 //   6. the schema files under DEVNOTES_DETAILS/machine-interface/ are byte for byte the files the other tests validate against (they are given
@@ -29,6 +29,7 @@
 //   test_doc_paths [--mutation] <orender> <sloinfo> <work dir> <repo root> <exitStatus.h> <tests dir> <shader file> <events.schema.json> <capabilities.schema.json> <sloinfo.schema.json>
 #include <algorithm>
 #include <iostream>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -361,24 +362,28 @@ namespace {
 
         // 4. the version
         {
-            static const std::regex stated(R"(([Ss]chema version)[^0-9\n]*(\d+\.\d+\.\d+))");
-            std::set<std::string> inGuide, inMan;
+            // each program has its own version: "Schema version of orender ...: X.Y.Z" and "Schema version of sloinfo: X.Y.Z"
+            static const std::regex stated(R"([Ss]chema version of (orender|sloinfo)[^0-9\n]*(\d+\.\d+\.\d+))");
+            static const std::regex plain(R"(([Ss]chema version)[^0-9\n]*(\d+\.\d+\.\d+))");
+            std::map<std::string, std::set<std::string>> inGuide;
+            std::set<std::string> inMan;
             for (std::sregex_iterator it(guide.begin(), guide.end(), stated), end; it != end; ++it)
-                inGuide.insert((*it)[2]);
+                inGuide[(*it)[1]].insert((*it)[2]);
             for (const std::string *text : {&orenderPlain, &sloinfoPlain})
-                for (std::sregex_iterator it(text->begin(), text->end(), stated), end; it != end; ++it)
+                for (std::sregex_iterator it(text->begin(), text->end(), plain), end; it != end; ++it)
                     inMan.insert((*it)[2]);
-            s.check(inGuide.size() == 1, "the guide states one schema version (" + std::to_string(inGuide.size()) + " distinct)");
-            const std::string version = inGuide.empty() ? "" : *inGuide.begin();
+            s.check(inGuide["orender"].size() == 1 && inGuide["sloinfo"].size() == 1, "the guide states one schema version for orender and one for sloinfo");
+            const std::string orenderVersion = inGuide["orender"].empty() ? "" : *inGuide["orender"].begin();
+            const std::string sloinfoVersion = inGuide["sloinfo"].empty() ? "" : *inGuide["sloinfo"].begin();
             for (const std::string &v : inMan)
-                s.check(v == version, "a man page states schema version " + v + ", the guide " + version);
-            s.check(code.eventsSchema == version && code.capabilitiesSchema == version && code.sloinfoSchema == version,
-                    "the programs write the guide's schema version " + version + " (events " + code.eventsSchema + ", capabilities " + code.capabilitiesSchema + ", sloinfo " + code.sloinfoSchema + ")");
+                s.check(v == orenderVersion || v == sloinfoVersion, "a man page states schema version " + v + ", the guide " + orenderVersion + " and " + sloinfoVersion);
+            s.check(code.eventsSchema == orenderVersion && code.capabilitiesSchema == orenderVersion && code.sloinfoSchema == sloinfoVersion,
+                    "the programs write the guide's schema versions orender " + orenderVersion + ", sloinfo " + sloinfoVersion + " (events " + code.eventsSchema + ", capabilities " + code.capabilitiesSchema + ", sloinfo " + code.sloinfoSchema + ")");
             for (const char *file : {"events", "capabilities", "sloinfo"})
                 try {
                     const SJson schema = mi::parseJson(readFile(schemaDir / (std::string(file) + ".schema.json")));
                     const SJson *title = schema.find("title");
-                    s.check(title != nullptr && versionIn(title->text) == version, std::string("the title of ") + file + ".schema.json carries the guide's schema version " + version);
+                    s.check(title != nullptr && versionIn(title->text) == (std::string(file) == "sloinfo" ? sloinfoVersion : orenderVersion), std::string("the title of ") + file + ".schema.json carries the guide's schema version of its program");
                 }
                 catch (...) {
                     s.check(false, std::string(file) + ".schema.json parses");
@@ -559,7 +564,7 @@ int main(int argc, char **argv) {
         {"a status in the man page", "man/orender.1", ".B 130", ".B 130", ".B 131", false},
         {"a status in the guide", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "", "| 255 |", "| 254 |", true},
         {"a field name in the guide", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "", "`pid`", "pid", true},
-        {"the schema version in the guide", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "chema version", "1.0.0", "1.0.1", false},
+        {"the schema version in the guide", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "chema version of sloinfo", "1.1.0", "1.1.1", false},
         {"an option in the man page", "man/orender.1", "", "events", "evens", true},
         {"a path that does not exist", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "", "", "\n`src/orender/does_not_exist.h`\n", false},
         {"a scope in the guide", "DEVNOTES_DETAILS/MACHINE_INTERFACE.md", "`frameCpuTime`", "| frame |", "| epoch |", false},

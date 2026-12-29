@@ -89,7 +89,7 @@ endfunction()
 mutant(limit            GUIDE "limit of 4,096" "limit of 4,097" "states a limit of 4097")
 mutant(rslo_format      GUIDE ".rslo format 2.1.0" ".rslo format 2.1.1" "states .rslo format 2.1.1")
 mutant(slo_format       GUIDE ".slo format 2.3.0" ".slo format 2.3.1" "states .slo format 2.3.1")
-mutant(compiler_api     GUIDE "compiler API 1.1.0" "compiler API 1.0.0" "states compiler API 1.0.0")
+mutant(compiler_api     GUIDE "compiler API 1.2.0" "compiler API 1.0.0" "states compiler API 1.0.0")
 mutant(refusal_removed  GUIDE "`not supported by this library version yet: a class shader (planned for spec 045)`" "a class shader"
        "does not quote the text `not supported by this library version yet: a class shader (planned for spec 045)`")
 mutant(refusal_invented GUIDE "limit of 4,096" "limit of 4,096 (`not supported by this library version yet: a thing (planned for spec 044)`)"

@@ -81,7 +81,7 @@
 				return;
 			}
 			sscanf(text," %15s",level);
-			if (strcmp(level,"2.0") != 0) {
+			if (strcmp(level,"1.0") != 0 && strcmp(level,"2.0") != 0) {
 				rsloFormatMarkerText(text2,sizeof(text2),level);
 				rsloerror(text2);
 				return;

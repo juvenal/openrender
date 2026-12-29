@@ -7,11 +7,11 @@
  *   info          Rsl2_FormatVersions_Info   rsloGet over the objects of test_formats.cpp: l0_ok, l1_ok and l1_nomarker load; l1_format3, v20_format and v20_resizable are
  *                 refused with the pinned text (this parser reports to stdout, as rsloerror does today); an object of a newer MINOR (2.9.0, the
  *                 l0_ok body) loads with exactly one "newer than" line on stderr and nothing on stdout (the shared verdict, 2026-12-23; GitHub #442)
- *   metadata      Rsl2_MetadataLanguage      ShaderMetadata::languageVersion is "2.0" for the hand-written l1_ok.rslo and for an l1_ok.slo and "" for
+ *   metadata      Rsl2_MetadataLanguage      ShaderMetadata::languageVersion is "2.0" for the hand-written l1_ok.rslo and for an l1_ok.slo and "1.0" for
  *                 the 2.0.0 object, a plain .slo and a shipped shader; `sloinfo` prints a language line, `\tlanguage "2.0"`, right after the header line
  *                 and only when the field is set (so the 138 recorded outputs do not change, Sloinfo_Output137)
  *   compiletime   a compile that is made to use a layer-1 construct (the observer seam) gives compile-time metadata equal to the reader's view of the
- *                 object it wrote, in both formats, with languageVersion "2.0"; an RSL 1 compile gives ""
+ *                 object it wrote, in both formats, with languageVersion "2.0"; an RSL 1 compile gives "1.0"
  *
  * Red on the tree before T044 and T046: the parser refuses the 2.1.0 object by its minor, languageVersion is "" for every object and sloinfo prints no
  * language line.
@@ -192,26 +192,21 @@ namespace {
         RSL2_EXPECT_MSG(m.status == EMetadataStatus::Found, what << ": the reader did not find " << path);
         RSL2_EXPECT_MSG(m.languageVersion == expected, what << ": languageVersion \"" << m.languageVersion << "\", expected \"" << expected << "\"");
         const std::string text = sloinfoOf(dir, path);
-        if (expected.empty()) {
-            RSL2_EXPECT_MSG(!hasLanguageLine(text), what << ": sloinfo prints a language line for an RSL 1 object:\n"
-                                                         << text);
-        }
-        else {
-            RSL2_EXPECT_MSG(lineOf(text, 1) == "\tlanguage \"" + expected + "\"", what << ": the line after the header is \"" << lineOf(text, 1) << "\":\n"
-                                                                                       << text);
-        }
+        // every object has a language line, "1.0" when it has no marker or says 1.0 (GitHub #405)
+        RSL2_EXPECT_MSG(hasLanguageLine(text) && lineOf(text, 1) == "\tlanguage \"" + expected + "\"", what << ": the line after the header is \"" << lineOf(text, 1) << "\":\n"
+                                                                                                         << text);
     }
 
     int metadata() {
         ScopedTempDir dir("rsl2_formats_metadata");
         expectLanguage(dir.path(), objectPath("l1_ok.rslo"), "rslo", "2.0", "l1_ok.rslo");
-        expectLanguage(dir.path(), objectPath("l0_ok.rslo"), "rslo", "", "l0_ok.rslo");
+        expectLanguage(dir.path(), objectPath("l0_ok.rslo"), "rslo", "1.0", "l0_ok.rslo");
         const char *shipped = std::getenv("SHIPPED_SHADER_DIR");
         RSL2_EXPECT_MSG(shipped != nullptr, "SHIPPED_SHADER_DIR is not set");
         if (shipped != nullptr) {
-            expectLanguage(dir.path(), std::string(shipped) + "/matte.rslo", "rslo", "", "shipped matte.rslo");
+            expectLanguage(dir.path(), std::string(shipped) + "/matte.rslo", "rslo", "1.0", "shipped matte.rslo");
 #ifdef RSL2_HAVE_JIT
-            expectLanguage(dir.path(), std::string(shipped) + "/matte.slo", "slo", "", "shipped matte.slo");
+            expectLanguage(dir.path(), std::string(shipped) + "/matte.slo", "slo", "1.0", "shipped matte.slo");
 #endif
         }
 #ifdef RSL2_HAVE_JIT
@@ -225,7 +220,7 @@ namespace {
         RSL2_EXPECT_MSG(!pL1.empty() && !pPlain.empty(), "oshader --jit could not build the modules (OSHADER_BIN)");
         if (!pL1.empty() && !pPlain.empty()) {
             expectLanguage(dir.path(), pL1, "slo", "2.0", "l1_ok.slo");
-            expectLanguage(dir.path(), pPlain, "slo", "", "plain .slo");
+            expectLanguage(dir.path(), pPlain, "slo", "1.0", "plain .slo");
         }
 #endif
         return failures() != 0 ? 1 : 0;
@@ -249,11 +244,11 @@ namespace {
     int compiletime() {
         ScopedTempDir dir("rsl2_formats_compiletime");
         const std::string source = "surface probe()\n{\n    Ci = color(1, 0.5, 0.25);\n    Oi = Os;\n}\n";
-        compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO), "rslo", "", "rsl1_rslo");
+        compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO), "rslo", "1.0", "rsl1_rslo");
         compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO, "probe.sl2", true), "rslo", "2.0", "stamped_rslo");
 #ifdef RSL2_HAVE_JIT
         if (rsl2c::jitAvailable()) {
-            compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO), "slo", "", "rsl1_slo");
+            compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO), "slo", "1.0", "rsl1_slo");
             compareWithReader(dir.path(), rsl2c::compileSource(source, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO, "probe.sl2", true), "slo", "2.0", "stamped_slo");
         }
 #endif

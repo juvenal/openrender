@@ -63,7 +63,7 @@ namespace openrender::shading {
                     m.name = info.name;
                     m.typeName = info.typeName;
                     m.formatVersion = std::to_string(info.version);
-                    m.languageVersion = info.languageVersion;
+                    m.languageVersion = !info.languageVersion.empty() ? info.languageVersion : "1.0"; // a module with no marker is RSL 1 (GitHub #405)
                     m.usedParameters = (int)info.usedParameters;
                     m.hasJitEntry = info.hasJitEntry;
                     for (const SLOParamInfo &p : info.params) {

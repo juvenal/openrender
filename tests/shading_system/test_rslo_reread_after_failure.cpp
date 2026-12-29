@@ -61,11 +61,11 @@ int main(int argc, char **argv) {
     std::ofstream(syntaxPath) << text.substr(0, mid) << "\n ) ) ] ]\n" << text.substr(mid);
     std::ofstream(strayPath) << text.substr(0, mid) << "\n @\n" << text.substr(mid);
     std::string newer = text;
-    const size_t v = newer.find("#!version 2.0.0");
+    const size_t v = newer.find("#!version 2.1.0");
     if (v != std::string::npos)
         newer.replace(v, 15, "#!version 99.0.0");
     else
-        check(false, "the fixture has no #!version 2.0.0 line");
+        check(false, "the fixture has no #!version 2.1.0 line");
     std::ofstream(newerPath) << newer;
 
     const ShaderMetadata firstRead = read(good);
