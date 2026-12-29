@@ -352,6 +352,8 @@ class CFunction : public CSymbol {
         CExpression *initExpression;
         CExpression *code;
 
+        bool isIlluminanceFrame = false; // the loop frame of an illuminance (GitHub #444): a break or continue count may not reach past it
+
         CParameter *returnValue;         // The return value
         int returnValueGiven;            // TRUE if the return value was given
         CList<CParameter *> *parameters; // List of parameters

@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-29, master `2938738c`.
+Updated 2026-12-29, master `9e894e15`.
 
 ## How the order is set
 
@@ -25,7 +25,7 @@ Updated 2026-12-29, master `2938738c`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#444](https://github.com/juvenal/openrender/issues/444) | `break N`/`continue N` count an enclosing `illuminance` as a loop level the runtimes cannot leave. | Before 045 implements: the lighting methods run on the light loops. |
+| 1 | [#289](https://github.com/juvenal/openrender/issues/289) | Item 1: libRIBVector still compiles the renderer core's file search, network and mutex files that nothing in it uses. | Before spec 064 implements (its owner asked), beside #405. **In progress.** Item 2 (the Hiders metric) stays open. |
 | 2 | [#439](https://github.com/juvenal/openrender/issues/439) | A uniform statement after `break` or `continue` in a split-lane `if` still runs. | Before 045 implements: light-loop control flow. |
 | 3 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
 | 4 | [#326](https://github.com/juvenal/openrender/issues/326) | A recycled light cache entry keeps its first instance, so `lightsource()` can name the wrong light. | Before 045 implements: light state. |
@@ -58,7 +58,7 @@ The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
 and #329 were added on 2026-12-17, with #365, which is fixed. #418 (the flaky
 `ShadeopAbi_Jit_PerThread8`, a test that can cancel a nightly) was taken out of
-turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on) and is fixed. #167 was taken next on 2026-12-22 and is fixed. #433 was placed first on 2026-12-22: it blocks spec 045. #437 and #438, found while working on #433, were placed ahead of it the same day, in that order. #442 (found by spec 067) was placed after #433 the same day. #459, #405, #461 and #460 were added on 2026-12-24, in that order; #405 and #461 are the RSL issues fixed before spec 045 starts. On 2026-12-28 the maintainer set the order above so that the bugs spec 045 (RSL 2.0 layer 2) builds on land first: before 045 implements, then before its JIT phase, then the compiler and binding defects it meets; #490 and #489 were added and fixed that day, and at least two bugs are worked in parallel. Every change was the maintainer's.
+turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on) and is fixed. #167 was taken next on 2026-12-22 and is fixed. #433 was placed first on 2026-12-22: it blocks spec 045. #437 and #438, found while working on #433, were placed ahead of it the same day, in that order. #442 (found by spec 067) was placed after #433 the same day. #459, #405, #461 and #460 were added on 2026-12-24, in that order; #405 and #461 are the RSL issues fixed before spec 045 starts. On 2026-12-28 the maintainer set the order above so that the bugs spec 045 (RSL 2.0 layer 2) builds on land first: before 045 implements, then before its JIT phase, then the compiler and binding defects it meets; #490 and #489 were added and fixed that day, and at least two bugs are worked in parallel. On 2026-12-29 #289 item 1 was placed after #408, before spec 064 implements. Every change was the maintainer's.
 
 Not yet placed; the maintainer decides where they go:
 
@@ -103,4 +103,5 @@ Not yet placed; the maintainer decides where they go:
 - [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
 - [#490](https://github.com/juvenal/openrender/issues/490), fixed by the change that removes it from this queue.
 - [#489](https://github.com/juvenal/openrender/issues/489), fixed by the change that removes it from this queue.
+- [#444](https://github.com/juvenal/openrender/issues/444), fixed by the change that removes it from this queue.
 - [#405](https://github.com/juvenal/openrender/issues/405) and [#408](https://github.com/juvenal/openrender/issues/408), fixed by the change that removes them from this queue.
