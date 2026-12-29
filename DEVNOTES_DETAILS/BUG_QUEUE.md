@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-28, master `fb1dc405`.
+Updated 2026-12-28, master `b534bf37`.
 
 ## How the order is set
 
@@ -103,4 +103,5 @@ Not yet placed; the maintainer decides where they go:
 - [#461](https://github.com/juvenal/openrender/issues/461), fixed by the change that removes it from this queue.
 - [#146](https://github.com/juvenal/openrender/issues/146), fixed by the change that removes it from this queue.
 - [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
+- [#490](https://github.com/juvenal/openrender/issues/490), fixed by the change that removes it from this queue.
 - [#489](https://github.com/juvenal/openrender/issues/489), fixed by the change that removes it from this queue.
