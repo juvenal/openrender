@@ -19,7 +19,9 @@ int main(int argc, char **argv) {
     }
     using namespace rsl2fmt;
     const std::string dir = argv[1];
-    SSloSpec plain;
+    SSloSpec plain; // a module of before GitHub #405: 2.0.0 and no marker node
+    plain.minor = 0;
+    plain.noMarker = true;
     SSloSpec l1;
     l1.minor = 3;
     l1.formatNode = "2.0";
@@ -29,6 +31,7 @@ int main(int argc, char **argv) {
     old.formatNode = "2.0";
     SSloSpec nomarker;
     nomarker.minor = 3;
+    nomarker.noMarker = true;
     nomarker.resizableVar = true;
     SSloSpec three;
     three.minor = 3;

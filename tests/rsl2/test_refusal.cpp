@@ -123,12 +123,12 @@ namespace {
 
     template <class Caps>
     void checkCapabilities() {
-        EXPECT_MSG(orRslcApiVersion() == OR_ABI_VERSION(1, 1, 0), "the compiler API version is 0x%x, expected 1.1.0", orRslcApiVersion());
+        EXPECT_MSG(orRslcApiVersion() == OR_ABI_VERSION(1, 2, 0), "the compiler API version is 0x%x, expected 1.2.0", orRslcApiVersion());
         if constexpr (HasRsl2Layers<Caps>) {
             Caps c{};
             c.structSize = sizeof(c);
             EXPECT_MSG(orRslcCapabilities(&c) == OR_STATUS_OK, "orRslcCapabilities failed");
-            EXPECT_MSG(c.apiVersion == OR_ABI_VERSION(1, 1, 0), "capabilities apiVersion 0x%x", c.apiVersion);
+            EXPECT_MSG(c.apiVersion == OR_ABI_VERSION(1, 2, 0), "capabilities apiVersion 0x%x", c.apiVersion);
             EXPECT_MSG(c.rsl2Layers == 1u, "rsl2Layers is %u, want 1 (layer 1: bit 0)", c.rsl2Layers);
             EXPECT_MSG((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL2)) != 0, "RSL 2.0 is not compilable (0x%x)", c.compilableLanguages);
             EXPECT_MSG((c.compilableLanguages & (1u << OR_RSLC_LANGUAGE_RSL1)) != 0, "RSL 1 is not compilable (0x%x)", c.compilableLanguages);

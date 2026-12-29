@@ -1,0 +1,8 @@
+/* GitHub #405: a variable that is not an array initialised from a whole array is an error at both levels (line 5) */
+surface scalar_init_array()
+{
+    float a[2] = {1, 2};
+    float x = a;
+    Ci = 0;
+    Oi = 1;
+}

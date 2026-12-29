@@ -38,7 +38,8 @@ namespace rsl2fmt {
     struct SSloSpec {
             ESource source = ESource::Plain;
             int minor = -1;            // the minor to record; -1 keeps what oshader wrote
-            std::string formatNode;   // when not empty, add openrender.shader.format with this value ("2.0")
+            std::string formatNode;   // when not empty, set openrender.shader.format to this value ("2.0")
+            bool noMarker = false;    // remove openrender.shader.format (a module of before GitHub #405)
             bool resizableVar = false; // add a resizable variable to openrender.shader.vars
     };
 
@@ -86,7 +87,13 @@ namespace rsl2fmt {
                                       llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(i32, 0))};
             (*module)->getOrInsertNamedMetadata("openrender.slo.format")->addOperand(llvm::MDNode::get(context, ops));
         }
+        if (spec.noMarker) { // a module written before GitHub #405: no marker node
+            if (llvm::NamedMDNode *old = (*module)->getNamedMetadata("openrender.shader.format"))
+                (*module)->eraseNamedMetadata(old);
+        }
         if (!spec.formatNode.empty()) {
+            if (llvm::NamedMDNode *old = (*module)->getNamedMetadata("openrender.shader.format"))
+                (*module)->eraseNamedMetadata(old);
             llvm::Metadata *ops[1] = {llvm::MDString::get(context, spec.formatNode)};
             (*module)->getOrInsertNamedMetadata("openrender.shader.format")->addOperand(llvm::MDNode::get(context, ops));
         }
@@ -110,7 +117,7 @@ namespace rsl2fmt {
         if (!compileSlo(dir, name, spec.source))
             return "";
         const std::string path = dir + "/" + name + ".slo";
-        if ((spec.minor >= 0 || !spec.formatNode.empty() || spec.resizableVar) && !editSlo(path, spec))
+        if ((spec.minor >= 0 || !spec.formatNode.empty() || spec.resizableVar || spec.noMarker) && !editSlo(path, spec))
             return "";
         return path;
     }

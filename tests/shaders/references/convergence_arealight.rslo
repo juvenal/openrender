@@ -1,4 +1,5 @@
-#!version 2.0.0
+#!version 2.1.0
+#!format 1.0
 #!name "convergence_arealight"
 light
 #!parameters:

@@ -1752,6 +1752,10 @@ rsloAssignmentStatement:
 				// Spec 044: `b = a` of two arrays copies every element at the RSL 2.0 level (acopy); at the RSL 1 level it warns and stays what it was
 				CExpression	*whole	=	makeArrayAssignment(cVar,$4);
 
+				if (whole == nullptr && refuseArrayScalarAssignment(cVar,$4)) {
+					delete $4;
+					whole	=	new CNullExpression;
+				}
 				$$	=	(whole != nullptr) ? whole : new CAssignmentExpression(cVar,$4);
 				rslo->undesire();
 			}

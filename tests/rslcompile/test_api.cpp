@@ -1,7 +1,7 @@
 // Spec 043 Phase 2: the tests of the compiler C API that run against the public interface only (RSLCompile.h), linked against
 // libRSLCompile (the shared library) or libRSLCompile_static. One program, one mode per ctest entry:
 //
-//   version        Compiler_ApiVersion        FR-005, SC-009: the library's version, a caller with version 0, 2.0.0 and 1.1.0
+//   version        Compiler_ApiVersion        FR-005, SC-009: the library's version, a caller with version 0, 2.0.0 and 1.2.0
 //   structsize     Compiler_ApiStructSize     FR-006: a smaller structSize is accepted and read no further (a guard page), 0 is refused
 //   capabilities   Compiler_Capabilities      FR-009, SC-010: the bits match the build; .slo and format 3 refused where they cannot be made
 //   diagnostics    Compiler_Diagnostics       FR-017, FR-018: records, in source order, equal to today's lines, and an empty stderr
@@ -141,8 +141,8 @@ namespace {
     // ---- version ----------------------------------------------------------------------------------------------------------------
 
     void modeVersion() {
-        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 1, 0));
-        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 1, 0));
+        EXPECT(orRslcApiVersion() == OR_ABI_VERSION(1, 2, 0));
+        EXPECT(OR_RSLC_API_VERSION == OR_ABI_VERSION(1, 2, 0));
 
         SCallbackLog log;
         OrRslcSessionDesc desc{};
@@ -161,16 +161,16 @@ namespace {
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_ERROR && log.records[0].category == OR_RSLC_CATEGORY_USAGE);
             EXPECT(log.records[0].text.find("2.0.0") != std::string::npos);
-            EXPECT(log.records[0].text.find("1.1.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.2.0") != std::string::npos);
         }
 
-        desc.apiVersion = OR_ABI_VERSION(1, 2, 0); // a newer MINOR: accepted, with one warning record
+        desc.apiVersion = OR_ABI_VERSION(1, 3, 0); // a newer MINOR: accepted, with one warning record
         log = SCallbackLog();
         EXPECT(orRslcSessionCreate(&desc, &s) == OR_STATUS_OK && s != nullptr);
         EXPECT(log.records.size() == 1);
         if (!log.records.empty()) {
             EXPECT(log.records[0].severity == OR_RSLC_SEVERITY_WARNING);
-            EXPECT(log.records[0].text.find("1.2.0") != std::string::npos);
+            EXPECT(log.records[0].text.find("1.3.0") != std::string::npos);
         }
         orRslcSessionDestroy(s);
         s = nullptr;

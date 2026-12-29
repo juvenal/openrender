@@ -163,8 +163,8 @@ namespace {
         std::set<std::string> want = {"type", "schema", "file", "status", "format", "typeName", "name", "parameters"};
         if (!m.formatVersion.empty())
             want.insert("formatVersion");
-        if (!m.languageVersion.empty())
-            want.insert("languageVersion");
+        EXPECT(m.languageVersion == "1.0" || m.languageVersion == "2.0"); // every object states its level (GitHub #405)
+        want.insert("languageVersion");
         if (m.usedParameters != -1)
             want.insert("usedParameters");
         if (m.format == "slo")
@@ -183,7 +183,7 @@ namespace {
         EXPECT(got == want);
 
         EXPECT(isString(object.find("type"), "shader"));
-        EXPECT(isString(object.find("schema"), "1.0.0"));
+        EXPECT(isString(object.find("schema"), "1.1.0"));
         EXPECT(isString(object.find("file"), path));
         EXPECT(isString(object.find("status"), "found"));
         EXPECT(isString(object.find("format"), m.format));
@@ -191,8 +191,7 @@ namespace {
         EXPECT(isString(object.find("name"), m.name));
         if (!m.formatVersion.empty())
             EXPECT(isString(object.find("formatVersion"), m.formatVersion));
-        if (!m.languageVersion.empty())
-            EXPECT(isString(object.find("languageVersion"), m.languageVersion));
+        EXPECT(isString(object.find("languageVersion"), m.languageVersion));
         if (m.usedParameters != -1)
             EXPECT(isInteger(object.find("usedParameters"), m.usedParameters));
         if (m.format == "slo")

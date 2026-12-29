@@ -6,7 +6,7 @@
  * tasks.md T052, contracts/language.md sections 5 and 6, contracts/diagnostics.md section 2 and contracts/runtime-ops.md section 1.
  *
  *   copy_compile    Rsl2_array_copy_Compile       array_copy.sl2 with -std=rsl2: stamped, one acopy of each element type; under `auto` the same source is
- *                                                 RSL 1 (no stamp, one "copies only its first element" warning per assignment, six sites)
+ *                                                 the same object (GitHub #405: the statement means the same at the RSL 1 level)
  *   compare_ops     Rsl2_array_compare_Opcodes    array_compare.sl2: five acmpf, one each of acmpv, acmps, acmpm; the arrays of different constant
  *                                                 lengths emit nothing; the result is uniform when both arrays are, varying when one is not
  *   checked_ops     Rsl2_CheckedOpcodes           array_check.sl2: every element read and write of a layer-1 object is a chkload/chkstore (no ffroma,
@@ -15,10 +15,9 @@
  *   length_fixed    Rsl2_arraylength_fixed        array_length_fixed.sl2 compiles, folds to constants (no ralength, no racapacity opcode)
  *   malformed <f>   Rsl2_Malformed_array_<f>      malformed/<f>.sl2 with -std=rsl2: one error, the text and the line of the table below
  *   default_fixed   Rsl2_Malformed_default_fixed  default_assign.sl2 and default_arraylength.sl2 are errors; array_default_ok.sl2 compiles
- *   rsl1compare     Rsl2_Rsl1Compare              an RSL 1 source with `b = a` and `a == b`: under `auto` and `-std=rsl1` the same bytes, no stamp and exactly
- *                                                 the two warnings of diagnostics.md section 2; under -std=rsl2 stamped, whole-array opcodes, no warning
- *   rsl1warnings    Rsl2_Rsl1Warnings             none of the 138 shaders raises either warning (SC-001; T007 counted no whole-array use)
- *   same138 <fmt>   Rsl2_StdRsl2Same138_<fmt>     the 138 shaders compiled with `auto` and with -std=rsl2 are byte for byte the same, no stamp (supertexmap.sl exempt since Phase 7, #405)
+ *   rsl1compare     Rsl2_Rsl1Compare              an RSL 1 source with `b = a` and `a == b`: under `auto`, `-std=rsl1` and -std=rsl2 the same bytes, marker 2.0, no warning
+ *   rsl1plain       Rsl2_Rsl1Plain138             the 138 shaders at `auto`: header 2.1.0 and marker 1.0, no whole-array or checked opcode, no first-element warning
+ *   same138 <fmt>   Rsl2_StdRsl2Same138_<fmt>     the 138 shaders compiled with `auto` and with -std=rsl2 are byte for byte the same, no stamp (no exemption since GitHub #405)
  *   names           Rsl2_Names                    the six names as user functions, variables, a formal and a parameter stay ordinary in RSL 1; the RSL 1
  *                                                 call of arraylength with no user function gets the hint (FR-014)
  */
@@ -30,6 +29,7 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -229,16 +229,6 @@ namespace {
 
     bool stamped(const std::string &object) { return contains(object, "#!format 2.0"); }
 
-    const char *const kAssignWarning = "assigning the array \"a\" copies only its first element in RSL 1; compile with -std=rsl2 or copy each element";
-    const char *const kCompareWarning = "comparing the array \"a\" compares only its first element in RSL 1; compile with -std=rsl2 or compare each element";
-
-    size_t countMessagesContaining(const SResult &r, const std::string &needle) {
-        size_t n = 0;
-        for (const SRecord &rec : r.records)
-            n += contains(rec.message, needle);
-        return n;
-    }
-
     // ---- the modes --------------------------------------------------------------------------------------------------------------
 
     void modeCopyCompile() {
@@ -256,15 +246,14 @@ namespace {
         EXPECT_MSG(countOpcodes(o.code, "acopym") == 1, "acopym: %zu, want 1", countOpcodes(o.code, "acopym"));
         EXPECT_MSG(r.count(OR_RSLC_SEVERITY_WARNING) == 0, "a warning at the RSL 2.0 level: %s", r.describe().c_str());
 
-        // under `auto` the source has no layer-1 construct: RSL 1, today's bytes, six assignment sites, six warnings
+        // under `auto` the source is at the RSL 1 level, and a whole-array assignment is the same statement there (GitHub #405): the same bytes, six
+        // copies, marker 2.0 (RISpec 3.2 has no whole-array assignment) and no warning
         SResult a = compileFile(src, OR_RSLC_LANGUAGE_AUTO);
         EXPECT_MSG(a.status == OR_STATUS_OK && a.haveObject, "auto: %s", a.describe().c_str());
-        EXPECT_MSG(!stamped(a.object), "an RSL 1 object is stamped");
-        EXPECT_MSG(countOpcodes(parse(a.object).code, "acopy") == 0, "an RSL 1 object has acopy");
-        size_t warnings = 0;
-        for (const SRecord &rec : a.records)
-            warnings += rec.severity == OR_RSLC_SEVERITY_WARNING && contains(rec.message, "copies only its first element in RSL 1");
-        EXPECT_MSG(warnings == 6, "assignment warnings under auto: %zu, want 6 (one per site)", warnings);
+        EXPECT_MSG(stamped(a.object), "auto: the object of a whole-array assignment says 1.0");
+        EXPECT_MSG(a.object == r.object, "auto and -std=rsl2 give different bytes");
+        EXPECT_MSG(countOpcodes(parse(a.object).code, "acopy") == 6, "auto: acopy: %zu, want 6 (one per site)", countOpcodes(parse(a.object).code, "acopy"));
+        EXPECT_MSG(a.count(OR_RSLC_SEVERITY_WARNING) == 0, "a warning under auto: %s", a.describe().c_str());
     }
 
     void modeCompareOps() {
@@ -307,7 +296,19 @@ namespace {
             EXPECT_MSG(countOpcodes(o.code, "ffroma") == 0 && countOpcodes(o.code, "ftoa") == 0, "an unchecked array access in a layer-1 object: ffroma %zu, ftoa %zu", countOpcodes(o.code, "ffroma"), countOpcodes(o.code, "ftoa"));
         }
         // the RSL 1 level keeps today's opcodes (SC-001, SC-008): the same source forced to RSL 1
-        SResult one = compileFile(src, OR_RSLC_LANGUAGE_RSL1);
+        // (the source's `copy = a;` is a layer-1 use at every level since GitHub #405, so it is taken out: the rest is an RSL 1 source)
+        std::string rsl1Text;
+        {
+            std::ifstream in(src);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            rsl1Text = ss.str();
+            const size_t at = rsl1Text.find("    copy = a;\n");
+            if (at != std::string::npos)
+                rsl1Text.erase(at, 14);
+            EXPECT_MSG(at != std::string::npos, "array_check.sl2 has no `copy = a;` line");
+        }
+        SResult one = compileText("array_check_rsl1.sl2", rsl1Text, OR_RSLC_LANGUAGE_RSL1);
         EXPECT_MSG(one.status == OR_STATUS_OK && one.haveObject, "-std=rsl1: %s", one.describe().c_str());
         if (one.haveObject) {
             const SObject o = parse(one.object);
@@ -367,6 +368,36 @@ namespace {
         EXPECT_MSG(found, "%s: no error '%s' at line %u in the file; got: %s", m.file, m.message, m.line, r.describe().c_str());
     }
 
+    // GitHub #405: a whole array assigned a non-array, and a non-array given a whole array, are errors at the RSL 1 and the RSL 2.0 level, in both formats
+    const SMalformed kMixed[] = {
+        {"array_assign_scalar", 7, "a whole array cannot be assigned a non-array: \"a\""},
+        {"scalar_assign_array", 8, "a whole array cannot be assigned to the non-array \"x\": \"a\""},
+        {"scalar_init_array", 5, "a whole array cannot be assigned to the non-array \"x\": \"a\""},
+    };
+
+    void modeMixed(const std::string &file) {
+        for (const SMalformed &m : kMixed) {
+            if (file != m.file)
+                continue;
+            for (OrRslcLanguage level : {OR_RSLC_LANGUAGE_RSL1, OR_RSLC_LANGUAGE_RSL2})
+                for (OrRslcFormat format : {OR_RSLC_FORMAT_RSLO, OR_RSLC_FORMAT_SLO}) {
+                    SResult r = compileFile(probeSource(std::string("malformed/") + m.file + ".sl2"), level, format);
+                    if (format == OR_RSLC_FORMAT_SLO && r.status == OR_STATUS_UNSUPPORTED)
+                        continue; // a build with no JIT has no .slo
+                    EXPECT_MSG(r.status == OR_STATUS_ERROR && !r.haveObject, "%s level %d format %d: status %d (%s)", m.file, (int)level, (int)format, (int)r.status, r.describe().c_str());
+                    EXPECT_MSG(r.count(OR_RSLC_SEVERITY_ERROR) == 1, "%s level %d format %d: %zu error records (%s)", m.file, (int)level, (int)format, r.count(OR_RSLC_SEVERITY_ERROR), r.describe().c_str());
+                    bool found = false;
+                    for (const SRecord &rec : r.records)
+                        if (rec.severity == OR_RSLC_SEVERITY_ERROR && contains(rec.message, m.message) && rec.line == m.line)
+                            found = true;
+                    EXPECT_MSG(found, "%s level %d format %d: no error '%s' at line %u; got: %s", m.file, (int)level, (int)format, m.message, m.line, r.describe().c_str());
+                }
+            return;
+        }
+        fprintf(stderr, "test_arrays_fixed: no mixed case \"%s\"\n", file.c_str());
+        ++failures;
+    }
+
     void modeMalformed(const std::string &file) {
         for (const SMalformed &m : kMalformed)
             if (file == m.file) {
@@ -406,23 +437,15 @@ namespace {
         EXPECT_MSG(one.status == OR_STATUS_OK && one.haveObject, "-std=rsl1: %s", one.describe().c_str());
         EXPECT_MSG(two.status == OR_STATUS_OK && two.haveObject, "-std=rsl2: %s", two.describe().c_str());
         EXPECT_MSG(a.object == one.object, "auto and -std=rsl1 differ");
-        EXPECT_MSG(!stamped(a.object), "auto: an RSL 1 object is stamped");
-        for (const SResult *r : {&a, &one}) {
-            EXPECT_MSG(r->count(OR_RSLC_SEVERITY_WARNING) == 2, "RSL 1: %zu warnings, want exactly 2: %s", r->count(OR_RSLC_SEVERITY_WARNING), r->describe().c_str());
-            bool assign = false, compare = false;
-            for (const SRecord &rec : r->records) {
-                assign |= rec.severity == OR_RSLC_SEVERITY_WARNING && rec.message == kAssignWarning && rec.line == 5;
-                compare |= rec.severity == OR_RSLC_SEVERITY_WARNING && rec.message == kCompareWarning && rec.line == 6;
-            }
-            EXPECT_MSG(assign, "no assignment warning at line 5: %s", r->describe().c_str());
-            EXPECT_MSG(compare, "no comparison warning at line 6: %s", r->describe().c_str());
-        }
-        EXPECT_MSG(countOpcodes(parse(a.object).code, "acopy") == 0 && countOpcodes(parse(a.object).code, "acmp") == 0, "RSL 1 object has a whole-array opcode");
+        // GitHub #405: the statements mean the same at every level, so the three objects are one, with marker 2.0 and no warning
+        for (const SResult *r : {&a, &one, &two})
+            EXPECT_MSG(r->count(OR_RSLC_SEVERITY_WARNING) == 0, "%zu warnings, want none: %s", r->count(OR_RSLC_SEVERITY_WARNING), r->describe().c_str());
+        EXPECT_MSG(stamped(a.object) && stamped(one.object), "RSL 1: the object does not say 2.0");
+        EXPECT_MSG(countOpcodes(parse(a.object).code, "acopyf") == 1 && countOpcodes(parse(a.object).code, "acmpf") == 1, "RSL 1: acopyf %zu, acmpf %zu, want 1 and 1", countOpcodes(parse(a.object).code, "acopyf"), countOpcodes(parse(a.object).code, "acmpf"));
         // -std=rsl2: the statements are layer-1 uses (language.md section 1)
         EXPECT_MSG(stamped(two.object), "-std=rsl2: not stamped");
-        EXPECT_MSG(two.object != a.object, "-std=rsl2 gives the RSL 1 bytes");
+        EXPECT_MSG(two.object == a.object, "-std=rsl2 gives other bytes than auto");
         EXPECT_MSG(countOpcodes(parse(two.object).code, "acopyf") == 1 && countOpcodes(parse(two.object).code, "acmpf") == 1, "-std=rsl2: acopyf %zu, acmpf %zu, want 1 and 1", countOpcodes(parse(two.object).code, "acopyf"), countOpcodes(parse(two.object).code, "acmpf"));
-        EXPECT_MSG(countMessagesContaining(two, "RSL 1; compile with -std=rsl2") == 0, "-std=rsl2 raised an RSL 1 warning: %s", two.describe().c_str());
     }
 
     std::vector<std::string> shaderSources() {
@@ -445,29 +468,34 @@ namespace {
         return paths;
     }
 
-    void modeRsl1Warnings() {
+    // GitHub #405: none of the 138 shaders uses a construct beyond RISpec 3.2, so each compiles at `auto` to an object that says 1.0, with the
+    // format version of every object, no whole-array or checked-access opcode and no warning (the bytes themselves are pinned by Compiler_Bytes137)
+    void modeRsl1Plain() {
         const auto sources = shaderSources();
         EXPECT_MSG(sources.size() == 138, "%zu shaders", sources.size());
-        size_t warned = 0, failed = 0;
+        size_t bad = 0;
         for (const std::string &path : sources) {
             SResult r = compileFile(path, OR_RSLC_LANGUAGE_AUTO);
-            if (r.status != OR_STATUS_OK) {
-                ++failed;
+            if (r.status != OR_STATUS_OK || !r.haveObject) {
+                ++bad;
                 fprintf(stderr, "FAIL: %s does not compile: %s\n", path.c_str(), r.describe().c_str());
+                continue;
             }
-            for (const SRecord &rec : r.records)
-                if (contains(rec.message, "copies only its first element in RSL 1") || contains(rec.message, "compares only its first element in RSL 1")) {
-                    ++warned;
-                    fprintf(stderr, "FAIL: %s raises '%s'\n", path.c_str(), rec.message.c_str());
-                }
+            if (r.object.compare(0, 29, "#!version 2.1.0\n#!format 1.0\n") != 0) {
+                ++bad;
+                fprintf(stderr, "FAIL: %s does not begin with the 2.1.0 and 1.0 lines\n", path.c_str());
+            }
+            const SObject o = parse(r.object);
+            if (countOpcodes(o.code, "acopy") + countOpcodes(o.code, "acmp") + countOpcodes(o.code, "chk") != 0) {
+                ++bad;
+                fprintf(stderr, "FAIL: %s has a layer-1 opcode\n", path.c_str());
+            }
+            if (r.count(OR_RSLC_SEVERITY_WARNING) != 0 && contains(r.describe(), "first element")) {
+                ++bad;
+                fprintf(stderr, "FAIL: %s raises a first-element warning\n", path.c_str());
+            }
         }
-        EXPECT_MSG(warned == 0 && failed == 0, "%zu whole-array warnings, %zu compile failures", warned, failed);
-    }
-
-    // The one shader exempt from the byte comparison of modeSame138 (see there)
-    bool isSupertexmap(const std::string &path) {
-        const std::string name = "/supertexmap.sl";
-        return path.size() >= name.size() && path.compare(path.size() - name.size(), name.size(), name) == 0;
+        EXPECT_MSG(bad == 0, "%zu shaders", bad);
     }
 
     void modeSame138(const std::string &fmt) {
@@ -491,11 +519,7 @@ namespace {
                 ++failures;
                 continue;
             }
-            // Spec 044 Phase 7 (maintainer, 2026-12-25): shaders/supertexmap.sl is the one exemption from the byte comparison. It passes its uniform shader
-            // parameter arrays (Csmx, Osmx, Ksmx, dispmx) to array_to_mx(float m[16]), a varying array formal, and at the RSL 2.0 level D-e copies a uniform array
-            // given to a varying array formal element by element; under RSL 1 the same call reads element 0 and then garbage (GitHub #405). The object is still
-            // required to compile and, in .rslo, to carry no stamp.
-            if (a.object != b.object && !isSupertexmap(path)) {
+            if (a.object != b.object) {
                 ++different;
                 fprintf(stderr, "FAIL: %s: -std=rsl2 gives other bytes than auto\n", path.c_str());
             }
@@ -554,12 +578,14 @@ int main(int argc, char **argv) {
         modeLengthFixed();
     else if (mode == "malformed")
         modeMalformed(arg);
+    else if (mode == "mixed")
+        modeMixed(arg);
     else if (mode == "default_fixed")
         modeDefaultFixed();
     else if (mode == "rsl1compare")
         modeRsl1Compare();
-    else if (mode == "rsl1warnings")
-        modeRsl1Warnings();
+    else if (mode == "rsl1plain")
+        modeRsl1Plain();
     else if (mode == "same138")
         modeSame138(arg);
     else if (mode == "names")

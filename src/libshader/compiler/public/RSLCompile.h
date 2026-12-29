@@ -37,13 +37,15 @@
  *   | 1.1.0   | Spec 044: OrRslcCapabilities gains rsl2Layers (which layers of RSL 2.0 compile; 0 until the structs and |
  *   |         | resizable arrays of layer 1 do). Appended at the end, so a 1.0.0 caller is unaffected. The RSL 2.0     |
  *   |         | refusal text names the construct and its spec; an object records the language level with a marker.    |
+ *   | 1.2.0   | GitHub #405: every object records its language level, so OrRslcShaderMetadata.languageVersion is "1.0" |
+ *   |         | for an object that stays within RISpec 3.2 (it was "") and "2.0" for one that uses anything beyond.    |
  *
  * The API stays 1.x through the openRender 026-055 milestone and after it, until a real breaking change. 1.x is UNSTABLE
  * until the milestone closes: until then a MINOR step may break source or binary compatibility, and its row says so. A bug fix steps PATCH; a comment-only change steps nothing. The API version is
  * independent of the library's SOVERSION, of the RSL language level and of the .rslo/.slo format versions (D22).
  */
 #define OR_RSLC_API_VERSION_MAJOR 1
-#define OR_RSLC_API_VERSION_MINOR 1
+#define OR_RSLC_API_VERSION_MINOR 2
 #define OR_RSLC_API_VERSION_PATCH 0
 #define OR_RSLC_API_VERSION \
     OR_ABI_VERSION(OR_RSLC_API_VERSION_MAJOR, OR_RSLC_API_VERSION_MINOR, OR_RSLC_API_VERSION_PATCH)
@@ -261,7 +263,7 @@ typedef struct OrRslcShaderMetadata {
     const char *typeName;        /* "surface", "light", ...                                       */
     const char *name;
     const char *formatVersion;   /* "" when the format's reader leaves it empty (.rslo)           */
-    const char *languageVersion; /* "" for RSL 1 (FR-015)                                          */
+    const char *languageVersion; /* "1.0" or "2.0" (1.2.0; "" before)                               */
     int32_t usedParameters;      /* -1 when the format's reader leaves it unset (.rslo)           */
     int32_t hasJitEntry;
     size_t numParameters;
