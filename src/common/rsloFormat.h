@@ -26,6 +26,10 @@
  *          indirectdiffuse, illuminance, texture, environment, shadow) carries
  *          its call-site ordinal as a trailing operand, and the JIT entries
  *          that take one are the `_v2` ones. A MAJOR change.
+ *     2.1  spec 044: the `#!format` line (the language marker) and the `resizable` storage word. Since GitHub #405 every
+ *          object the compiler writes records 2.1 and a `#!format` line, "1.0" when it stays within RISpec 3.2 and "2.0"
+ *          when it uses anything beyond, so the minor says only that an oshader of format 2.1 or later compiled it, and
+ *          the marker carries the language level. An object with no marker (written before) is RSL 1.
  *
  * Authors:
  *   Juvenal A. Silva Jr. <juvenal.silva.jr@gmail.com>
@@ -40,9 +44,9 @@
 
 #define RSLO_FORMAT_MAJOR 2
 #define RSLO_FORMAT_MINOR 1
-// What an object that uses none of the MINOR additions records (spec 044), so every RSL 1 object keeps its bytes.
+// What an object written before spec 044 records, and what a hand-made old object in the tests says.
 #define RSLO_FORMAT_MINOR_BASE 0
-// What an object with a layer-1 construct of RSL 2.0 records (spec 044).
+// What every object the compiler writes records (spec 044; every object since GitHub #405).
 #define RSLO_FORMAT_MINOR_LAYER1 1
 #define RSLO_FORMAT_PATCH 0
 
@@ -81,7 +85,7 @@ inline void rsloResizableTooOldText(char *buffer, size_t size, int fileMajor, in
 
 // The refusal of a language level this renderer does not run: the `#!format` marker (spec 044).
 inline void rsloFormatMarkerText(char *buffer, size_t size, const char *level) {
-    snprintf(buffer, size, "this renderer runs RSL format 2.0 and the object says format %s", level);
+    snprintf(buffer, size, "this renderer runs RSL format 1.0 and 2.0 and the object says format %s", level);
 }
 
 #endif

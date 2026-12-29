@@ -3,7 +3,7 @@
 // resizable arrays, in each format the build offers (the comparison of Compiler_MetadataEqualsReader, spec 043, whose compare() this file copies: that test is an
 // existing file and stays as it is). Besides the equality:
 //
-//   language   a layer-1 shader has languageVersion "2.0" on both sides, an RSL 1 control (an array local, no layer-1 construct) has "" on both
+//   language   a layer-1 shader has languageVersion "2.0" on both sides, an RSL 1 control (an array local, no layer-1 construct) has "1.0" on both
 //   locals     the locals stay unpublished (FR-022, Q5): the shaders hold struct and array locals and both sides list none
 //   parameters a layer-1 shader's parameters are exactly the declared ones (a struct or a resizable local never becomes a parameter)
 //
@@ -186,7 +186,7 @@ int main(int argc, char **argv) {
             compare(n + "." + ext, m, r, ref);
             const std::string at = n + "." + ext;
             // the language stamp, on both sides
-            const std::string wantLanguage = isControl ? "" : "2.0";
+            const std::string wantLanguage = isControl ? "1.0" : "2.0";
             EXPECT_MSG(wantLanguage == m.languageVersion, "%s: compile-time languageVersion '%s', want '%s'", at.c_str(), m.languageVersion, wantLanguage.c_str());
             EXPECT_MSG(wantLanguage == ref.languageVersion, "%s: the reader's languageVersion '%s', want '%s'", at.c_str(), ref.languageVersion.c_str(), wantLanguage.c_str());
             // FR-022: the locals stay unpublished, whatever the shader declares inside

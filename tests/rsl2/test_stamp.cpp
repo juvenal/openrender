@@ -1,23 +1,22 @@
 /**
  * tests/rsl2/test_stamp.cpp
  *
- * Spec 044, Phase 3 (T039 to T049): Rsl2_Stamp. Only an object that used a layer-1 construct says so; every other object keeps today's bytes.
+ * Spec 044, Phase 3 (T039 to T049), changed by GitHub #405: Rsl2_Stamp. Every object records the same format and says its language level; only the level differs
+ * between an object that stays within RISpec 3.2 (1.0) and one that uses anything beyond (2.0).
  *
- *   unstamped   RSL 1 sources (a plain surface, an array, a surface reading `time`, a surface with diffuse()) compiled to .rslo and .slo under
+ *   plain       RSL 1 sources (a plain surface, an array, a surface reading `time`, a surface with diffuse()) compiled to .rslo and .slo under
  *               `auto`, `-std=rsl1` and `-std=rsl2`:
- *                 .rslo  the object begins `#!version 2.0.0`, has no `#!format` line, and the three results are byte-identical
- *                 .slo   the version node is 2.0.0 (2.2.0 for the source that reads `time`), there is no openrender.shader.format marker node, and the
- *                        three results are byte-identical
- *                 the compile-time metadata says languageVersion "" and the reader's view of the object (test_formats_info.cpp) agrees
- *   stamped     no layer-1 construct compiles in this phase, so the compiler is made to believe one was used: the front end's observer sets
+ *                 .rslo  the object begins `#!version 2.1.0` and `#!format 1.0`, and the three results are byte-identical
+ *                 .slo   the format is 2.3.0, the marker node openrender.shader.format says "1.0", and the three results are byte-identical
+ *                 the compile-time metadata says languageVersion "1.0" and the reader's view of the object (test_formats_info.cpp) agrees
+ *   stamped     no layer-1 construct is used in these sources, so the compiler is made to believe one was used: the front end's observer sets
  *               CScriptContext::layer1Used from onContextReady (compile_support.h), on the same RSL 1 sources:
- *                 .rslo  `#!version 2.1.0` and `#!format 2.0` replace the first line; every other byte is the unstamped object's
- *                 .slo   the version node says 2.3.0 whether or not the module reads `time` (that node is kept), the marker node openrender.shader.format
- *                        says "2.0"; the rest of the module equals the unstamped one with those two nodes removed
+ *                 .rslo  `#!format 2.0` replaces `#!format 1.0`; every other byte is the plain object's (but the checked accesses of an array)
+ *                 .slo   the marker node says "2.0"; the rest of the module equals the plain one with the two format nodes removed
  *                 the compile-time metadata says languageVersion "2.0"
- *   isolation   a stamped compile leaves no state: the next compile on the thread is unstamped again
+ *   isolation   a stamped compile leaves no state: the next compile on the thread is plain again
  *
- * Mutation (T050, plan mutation 6): stamp every object. The unstamped rows go red.
+ * Mutation (T050, plan mutation 6): stamp every object. The plain rows go red.
  */
 
 #include <cstdio>
@@ -41,15 +40,14 @@ namespace {
     struct SSource {
             const char *name;
             const char *text;
-            int unstampedSloMinor;
             bool checkedWhenStamped; // an element access of a layer-1 object is a checked one (R9, Phase 4): a stamp then changes more than the header
     };
 
     const SSource kSources[] = {
-        {"plain", "surface probe()\n{\n    Ci = color(1, 0.5, 0.25);\n    Oi = Os;\n}\n", 0, false},
-        {"array", "surface probe()\n{\n    float a[3] = {1, 2, 3};\n    Ci = color(a[0], a[1], a[2]);\n    Oi = Os;\n}\n", 0, true},
-        {"time", "surface probe()\n{\n    Ci = color(time, 0.5, 0.25);\n    Oi = Os;\n}\n", 2, false},
-        {"diffuse", "surface probe()\n{\n    Ci = diffuse(normalize(N));\n    Oi = Os;\n}\n", 0, false},
+        {"plain", "surface probe()\n{\n    Ci = color(1, 0.5, 0.25);\n    Oi = Os;\n}\n", false},
+        {"array", "surface probe()\n{\n    float a[3] = {1, 2, 3};\n    Ci = color(a[0], a[1], a[2]);\n    Oi = Os;\n}\n", true},
+        {"time", "surface probe()\n{\n    Ci = color(time, 0.5, 0.25);\n    Oi = Os;\n}\n", false},
+        {"diffuse", "surface probe()\n{\n    Ci = diffuse(normalize(N));\n    Oi = Os;\n}\n", false},
     };
 
     std::string describe(const rsl2c::SOutcome &o) {
@@ -59,8 +57,8 @@ namespace {
         return s;
     }
 
-    const char *const kHeader20 = "#!version 2.0.0\n";
-    const char *const kHeader21 = "#!version 2.1.0\n#!format 2.0\n";
+    const char *const kHeader10 = "#!version 2.1.0\n#!format 1.0\n";
+    const char *const kHeader20 = "#!version 2.1.0\n#!format 2.0\n";
 
     void rsloCases(const SSource &src) {
         const rsl2c::SOutcome autoLevel = compileSource(src.text, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO);
@@ -71,19 +69,18 @@ namespace {
         RSL2_EXPECT_MSG(rsl2.status == OR_STATUS_OK && rsl2.haveObject, src.name << " .rslo (-std=rsl2 on an RSL 1 source): " << describe(rsl2));
         if (!autoLevel.haveObject)
             return;
-        RSL2_EXPECT_MSG(autoLevel.object.compare(0, strlen(kHeader20), kHeader20) == 0, src.name << " .rslo begins: " << autoLevel.object.substr(0, 40));
-        RSL2_EXPECT_MSG(!contains(autoLevel.object, "#!format"), src.name << " .rslo carries a #!format line");
+        RSL2_EXPECT_MSG(autoLevel.object.compare(0, strlen(kHeader10), kHeader10) == 0, src.name << " .rslo begins: " << autoLevel.object.substr(0, 40));
         RSL2_EXPECT_MSG(!contains(autoLevel.object, "resizable"), src.name << " .rslo carries a resizable word");
         RSL2_EXPECT_MSG(rsl1.object == autoLevel.object, src.name << " .rslo: -std=rsl1 differs from auto");
         RSL2_EXPECT_MSG(rsl2.object == autoLevel.object, src.name << " .rslo: -std=rsl2 differs from auto");
-        RSL2_EXPECT_MSG(autoLevel.haveMetadata && autoLevel.metaLanguageVersion.empty(), src.name << " .rslo languageVersion \"" << autoLevel.metaLanguageVersion << "\"");
+        RSL2_EXPECT_MSG(autoLevel.haveMetadata && autoLevel.metaLanguageVersion == "1.0", src.name << " .rslo languageVersion \"" << autoLevel.metaLanguageVersion << "\"");
 
         const rsl2c::SOutcome stamped = compileSource(src.text, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_RSLO, "probe.sl2", true);
         RSL2_EXPECT_MSG(stamped.status == OR_STATUS_OK && stamped.haveObject, src.name << " .rslo stamped: " << describe(stamped));
         if (stamped.haveObject) {
-            const std::string expected = std::string(kHeader21) + autoLevel.object.substr(strlen(kHeader20));
+            const std::string expected = std::string(kHeader20) + autoLevel.object.substr(strlen(kHeader10));
             if (src.checkedWhenStamped) // only the header and the checked access opcodes differ
-                RSL2_EXPECT_MSG(stamped.object.compare(0, strlen(kHeader21), kHeader21) == 0 && contains(stamped.object, "chkstoref") && !contains(stamped.object, "ftoa"), src.name << " .rslo stamped: not a header and checked accesses");
+                RSL2_EXPECT_MSG(stamped.object.compare(0, strlen(kHeader20), kHeader20) == 0 && contains(stamped.object, "chkstoref") && !contains(stamped.object, "ftoa"), src.name << " .rslo stamped: not a header and checked accesses");
             else
                 RSL2_EXPECT_MSG(stamped.object == expected, src.name << " .rslo stamped differs from the unstamped object by more than its first lines; begins: " << stamped.object.substr(0, 60));
             RSL2_EXPECT_MSG(stamped.haveMetadata && stamped.metaLanguageVersion == "2.0", src.name << " .rslo stamped languageVersion \"" << stamped.metaLanguageVersion << "\"");
@@ -122,13 +119,13 @@ namespace {
             return;
         RSL2_EXPECT_MSG(rsl1.object == autoLevel.object, src.name << " .slo: -std=rsl1 differs from auto");
         RSL2_EXPECT_MSG(rsl2.object == autoLevel.object, src.name << " .slo: -std=rsl2 differs from auto");
-        RSL2_EXPECT_MSG(autoLevel.haveMetadata && autoLevel.metaLanguageVersion.empty(), src.name << " .slo languageVersion \"" << autoLevel.metaLanguageVersion << "\"");
+        RSL2_EXPECT_MSG(autoLevel.haveMetadata && autoLevel.metaLanguageVersion == "1.0", src.name << " .slo languageVersion \"" << autoLevel.metaLanguageVersion << "\"");
 
         const std::string path = dir + "/" + src.name + "_auto.slo";
         writeFile(path, autoLevel.object);
         int fmt[3] = {0, 0, 0};
-        RSL2_EXPECT_MSG(sloFormatOf(path, fmt) && fmt[0] == 2 && fmt[1] == src.unstampedSloMinor, src.name << " .slo format " << fmt[0] << "." << fmt[1] << "." << fmt[2]);
-        RSL2_EXPECT_MSG(!sloHasNode(path, "openrender.shader.format"), src.name << " .slo has the marker node");
+        RSL2_EXPECT_MSG(sloFormatOf(path, fmt) && fmt[0] == 2 && fmt[1] == 3, src.name << " .slo format " << fmt[0] << "." << fmt[1] << "." << fmt[2]);
+        RSL2_EXPECT_MSG(sloHasNode(path, "openrender.shader.format"), src.name << " .slo has no marker node");
 
         const rsl2c::SOutcome stamped = compileSource(src.text, OR_RSLC_LANGUAGE_AUTO, OR_RSLC_FORMAT_SLO, "probe.sl2", true);
         RSL2_EXPECT_MSG(stamped.status == OR_STATUS_OK && stamped.haveObject, src.name << " .slo stamped: " << describe(stamped));

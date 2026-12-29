@@ -108,7 +108,7 @@ namespace {
         json.key("type");
         json.value("shader");
         json.key("schema");
-        json.value("1.0.0");
+        json.value("1.1.0");
         json.key("file");
         json.value(file);
         json.key("status");
@@ -127,7 +127,7 @@ namespace {
             json.key("formatVersion");
             json.value(m.formatVersion);
         }
-        if (!m.languageVersion.empty()) {
+        if (found) { // every object states its language level (GitHub #405): "1.0" or "2.0"
             json.key("languageVersion");
             json.value(m.languageVersion);
         }

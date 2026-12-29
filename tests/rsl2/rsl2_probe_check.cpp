@@ -29,7 +29,7 @@
  *   array_types           Phase 5: an element write, read, copy and comparison of float, color, matrix and string arrays: (u, 0.75, 0.5)
  *   array_length_fixed    arraylength and capacity of a fixed local, formal and shader parameter: (0.5, 0.4, 0.6)
  *   array_default_ok      the unchecked access in a parameter's default, in a layer-1 object: (0.5, 0.5, 0.5)
- *   rsl1_compare_auto     an RSL 1 whole-array comparison under auto: element 0 only, (1, 0, 0)
+ *   rsl1_compare_auto     an RSL 1 whole-array comparison under auto: every element, (0, 1, 0) since GitHub #405
  *   rsl1_compare_rsl2     the same source with -std=rsl2: the whole array, (0, 1, 0)
  *   names_function        user functions named like the six builtins: (0.5, 0.625, 0.25)
  *   names_variable        variables, a formal and a parameter named like them: (0.75, 0.25, 0.375)
@@ -444,7 +444,7 @@ namespace {
         else if (probe == "array_default_ok")
             out = {0.5, 0.5, 0.5};
         else if (probe == "rsl1_compare_auto")
-            out = {1, 0, 0};
+            out = {0, 1, 0}; // GitHub #405: {1, 2} == {1, 3} compares every element, so it is false (it compared element 0 only: (1, 0, 0))
         else if (probe == "rsl1_compare_rsl2")
             out = {0, 1, 0};
         else if (probe == "names_function")

@@ -1482,6 +1482,10 @@ rsloBreakStatement:
 			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
 				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (cFunction->isIlluminanceFrame && writtenCount > 1) {	// GitHub #444: neither runtime can leave an illuminance by count
+						rslo->error("break %d reaches past an illuminance, which cannot be left\n",writtenCount);
+						break;
+					}
 					if (--bc == 0) break;      // the Nth enclosing loop is the target
 					continue;                  // an inner loop: keep walking outward
 				}
@@ -1542,6 +1546,10 @@ rsloContinueStatement:
 			rslo->functionStack->push(rslo->lastFunction);
 			for(cFunction = rslo->functionStack->last(); cFunction != nullptr; cFunction = rslo->functionStack->prev()) {
 				if (strcmp(cFunction->symbolName,constantLoopName) == 0) {
+					if (cFunction->isIlluminanceFrame && writtenCount > 1) {	// GitHub #444: neither runtime can leave an illuminance by count
+						rslo->error("continue %d reaches past an illuminance, which cannot be left\n",writtenCount);
+						break;
+					}
 					if (--bc == 0) break;      // the Nth enclosing loop is the target
 					continue;                  // an inner loop: keep walking outward
 				}
@@ -1744,6 +1752,10 @@ rsloAssignmentStatement:
 				// Spec 044: `b = a` of two arrays copies every element at the RSL 2.0 level (acopy); at the RSL 1 level it warns and stays what it was
 				CExpression	*whole	=	makeArrayAssignment(cVar,$4);
 
+				if (whole == nullptr && refuseArrayScalarAssignment(cVar,$4)) {
+					delete $4;
+					whole	=	new CNullExpression;
+				}
 				$$	=	(whole != nullptr) ? whole : new CAssignmentExpression(cVar,$4);
 				rslo->undesire();
 			}
@@ -2323,7 +2335,7 @@ rsloIlluminanceStartStatement:
 			// The keyword's position, for the shader-type check made at code generation
 			$$	=	rslo->markConstructLocation();
 
-			(void)rslo->newFunction(constantLoopName);
+			rslo->newFunction(constantLoopName)->isIlluminanceFrame	=	true;	// GitHub #444: `break N` and `continue N` may not reach past it
 		}
 
 rsloIlluminanceStatement:

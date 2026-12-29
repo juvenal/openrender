@@ -172,7 +172,7 @@ static bool sloMarkerAccepted(const llvm::Module &module, const SFormatVersion &
     if (entry->getNumOperands() >= 1)
         if (const auto *s = llvm::dyn_cast<llvm::MDString>(entry->getOperand(0)))
             level = s->getString().str();
-    if (level != "2.0") {
+    if (level != "1.0" && level != "2.0") {
         sloFormatMarkerText(text, sizeof(text), level.c_str());
         refusal = text;
         return false;

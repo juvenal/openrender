@@ -25,10 +25,10 @@ namespace rsl2fmt {
     }
     // The marker's value is a language level the reader does not run
     inline std::string rsloFormatUnknown(const std::string &level) {
-        return "this renderer runs RSL format 2.0 and the object says format " + level;
+        return "this renderer runs RSL format 1.0 and 2.0 and the object says format " + level;
     }
     inline std::string sloFormatUnknown(const std::string &level) {
-        return "this renderer runs RSL format 2.0 and the module says format " + level;
+        return "this renderer runs RSL format 1.0 and 2.0 and the module says format " + level;
     }
     inline std::string sloFormatTooOld(const std::string &moduleVersion) {
         return "a module with the node openrender.shader.format needs .slo format 2.3.0 or newer (the module says " + moduleVersion + ")";

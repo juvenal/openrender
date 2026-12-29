@@ -113,11 +113,10 @@ namespace {
          "    for (i = 0; i < 2; i += 1) a += f(1);\n    Ci = color(a, 0, 0); }\n"},
     };
 
-    // `break 2` from inside an illuminance, which the compiler counts as a loop level: the runtime cannot leave one that way, so it refuses
+    // `break 2` from inside an illuminance, which the compiler counts as a loop level: neither runtime can leave one that way, so the compiler refuses
     const char *kIlluminanceSurface =
         "surface bl_illum_break2() {\n    float i = 0, a = 0;\n"
         "    for (i = 0; i < 2; i += 1) { illuminance(P) { a += 1; break 2; } }\n    Ci = color(a, 0, 0);\n}\n";
-    const char *kIlluminanceLight = "light bl_illum_light() {\n    illuminate(point \"shader\" (0, 0, 0)) { Cl = color(1, 1, 1); }\n}\n";
 
     std::string sourceOf(const std::string &name, const char *body) {
         return "surface " + name + "() {\n    float i = 0, j = 0, k = 0, w = 0, a = 0, b = 0;\n    " + body + "\n    Ci = color(a, b, 0);\n}\n";
@@ -179,57 +178,13 @@ int main() {
             orRslsShaderRelease(sh);
         }
     }
-    // illuminance: .slo refuses at compile time, .rslo compiles and the shader is nullified when the break runs (a scene with one light)
-    {
-        const SCompiled slo = hasSlo() ? compileSource(kIlluminanceSurface, "bl_illum_break2", OR_RSLC_FORMAT_SLO) : SCompiled();
-        if (hasSlo()) {
-            EXPECT_MSG(slo.status != OR_STATUS_OK, "break 2 through an illuminance compiled to .slo");
-            EXPECT_MSG(slo.diagnostics.find("reaches past a loop the .slo format cannot leave") != std::string::npos, "slo diagnostics: " << slo.diagnostics);
-        }
-        const SCompiled surf = compileSource(kIlluminanceSurface, "bl_illum_break2", OR_RSLC_FORMAT_RSLO);
-        const SCompiled lit = compileSource(kIlluminanceLight, "bl_illum_light", OR_RSLC_FORMAT_RSLO);
-        EXPECT_MSG(surf.status == OR_STATUS_OK && lit.status == OR_STATUS_OK, "illuminance sources: " << surf.diagnostics << lit.diagnostics);
-        if (surf.status == OR_STATUS_OK && lit.status == OR_STATUS_OK) {
-            SCall call;
-            OrRslsShader *ssh = loadMemory(session, "bl_illum_break2", surf.bytes.data(), surf.bytes.size(), formatOf(1), &call);
-            OrRslsShader *lsh = loadMemory(session, "bl_illum_light", lit.bytes.data(), lit.bytes.size(), formatOf(1), &call);
-            OrRslsInstance *si = ssh ? instantiate(ssh, OR_RSLS_ROLE_SURFACE, &call) : nullptr;
-            OrRslsInstance *li = lsh ? instantiate(lsh, OR_RSLS_ROLE_LIGHT, &call) : nullptr;
-            EXPECT_MSG(si != nullptr && li != nullptr, "illuminance instances: " << recordsText(call.records));
-            OrRslsScene *scene = nullptr;
-            if (si != nullptr && li != nullptr && orRslsSceneCreate(session, &scene) == OR_STATUS_OK && orRslsSceneAddLight(scene, li) == OR_STATUS_OK) {
-                const SBatch batch = makeBatch(true);
-                const OrRslsBatch cb = toBatch(batch);
-                std::vector<float> ci(3 * batch.numPoints, -12345.0f), oi(3 * batch.numPoints, -12345.0f);
-                OrRslsOutputs out;
-                std::memset(&out, 0, sizeof(out));
-                out.structSize = sizeof(out);
-                out.Ci = ci.data();
-                out.Oi = oi.data();
-                OrRslsEvaluation what;
-                std::memset(&what, 0, sizeof(what));
-                what.structSize = sizeof(what);
-                what.surface = si;
-                what.scene = scene;
-                OrRslsResult *r = nullptr;
-                const OrStatus st = orRslsEvaluate(session, &what, &cb, &out, &r);
-                const std::string text = recordsText(takeRecords(r));
-                EXPECT_MSG(st == OR_STATUS_OK, "illuminance run status " << (int)st);
-                EXPECT_MSG(text.find("not a for or while loop") != std::string::npos, "illuminance run records: " << text);
-                // the shader was nullified: Ci keeps the engine's default (1, 1, 1), not the (a, 0, 0) the shader would have left
-                EXPECT_MSG(ci[0] == 1.0f && ci[1] == 1.0f, "illuminance run Ci (" << ci[0] << ", " << ci[1] << ")");
-            }
-            if (scene != nullptr)
-                orRslsSceneRelease(scene);
-            if (si != nullptr)
-                orRslsInstanceRelease(si);
-            if (li != nullptr)
-                orRslsInstanceRelease(li);
-            if (ssh != nullptr)
-                orRslsShaderRelease(ssh);
-            if (lsh != nullptr)
-                orRslsShaderRelease(lsh);
-        }
+    // illuminance: a count that includes one is a compile error under both formats (GitHub #444; Shade_BreakIlluminance has the cases)
+    for (OrRslcFormat cf : {OR_RSLC_FORMAT_RSLO, OR_RSLC_FORMAT_SLO}) {
+        if (cf == OR_RSLC_FORMAT_SLO && !hasSlo())
+            continue;
+        const SCompiled c = compileSource(kIlluminanceSurface, "bl_illum_break2", cf);
+        EXPECT_MSG(c.status != OR_STATUS_OK, "break 2 through an illuminance compiled (" << (cf == OR_RSLC_FORMAT_SLO ? "slo" : "rslo") << ")");
+        EXPECT_MSG(c.diagnostics.find("break 2 reaches past an illuminance, which cannot be left") != std::string::npos, "diagnostics: " << c.diagnostics);
     }
     orRslsSessionDestroy(session);
     return finish("break and continue levels");
