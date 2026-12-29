@@ -105,3 +105,4 @@ Not yet placed; the maintainer decides where they go:
 - [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
 - [#490](https://github.com/juvenal/openrender/issues/490), fixed by the change that removes it from this queue.
 - [#489](https://github.com/juvenal/openrender/issues/489), fixed by the change that removes it from this queue.
+- [#289](https://github.com/juvenal/openrender/issues/289) item 1, by the change that removes the three files from libRIBVector; item 2 stays open.
