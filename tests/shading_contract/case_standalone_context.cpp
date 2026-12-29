@@ -72,6 +72,7 @@ int caseStandaloneContext(bool jit) {
             ss->alights = nullptr;
             ss->currentLight = nullptr;
             ss->lightsExecuted = FALSE;
+            ss->ambientLightsExecuted = FALSE;
             for (int i = 0; i < n; i++) {
                 const float p[3] = {0.1f * (i + 1), 0.2f * (i + 1), 0.3f * (i + 1)};
                 const float nn[3] = {0, 0, 1};
