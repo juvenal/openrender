@@ -1950,6 +1950,8 @@ CShadingState *CShadingContext::newState() {
         newState->volumeSegment = FALSE;
         newState->alights = NULL;
         newState->freeLights = NULL;
+        newState->lightsExecuted = FALSE;
+        newState->ambientLightsExecuted = FALSE;
         newState->postShader = NULL;
         newState->currentSurface = NULL;
         newState->currentObject = openrender::shading::ObjectHandle{};

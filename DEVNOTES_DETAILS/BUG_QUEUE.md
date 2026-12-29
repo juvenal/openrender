@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-27, master `fb1dc405`.
+Updated 2026-12-29, master `2938738c`.
 
 ## How the order is set
 
@@ -25,30 +25,46 @@ Updated 2026-12-27, master `fb1dc405`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | A crash under the JIT; the `.rslo` binds. **Next.** |
-| 2 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
-| 3 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message; a server that hangs up a moment later gives the expected `Connection broken`. |
-| 4 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
-| 5 | [#489](https://github.com/juvenal/openrender/issues/489) | Cleanup: the shading_contract harness never resets `ambientLightsExecuted`, so a second `runSurface()` of a shader that calls `ambient()` crashes under `.rslo`; `newState()` leaves the flags uninitialised. | Low priority: no render reaches it (every engine entry resets both fields); `ShadingContract_NullObject_GI*` run one pass only because of it. |
+| 1 | [#405](https://github.com/juvenal/openrender/issues/405) | Under RSL 1 a whole-array `=`, `==` or `!=` uses element 0 only (varying arrays: per-point garbage). | Before spec 045 implements: 045 builds on it. **In progress**, with #408. |
+| 2 | [#408](https://github.com/juvenal/openrender/issues/408) | A uniform array passed to a varying array formal is read past its first element (`supertexmap`). | Before 045 implements; memory safety; #405's case 3, fixed in the same PR. **In progress.** |
+| 3 | [#289](https://github.com/juvenal/openrender/issues/289) | Item 1: libRIBVector still compiles the renderer core's file search, network and mutex files that nothing in it uses. | Before spec 064 implements (its owner asked), beside #405. **In progress.** Item 2 (the Hiders metric) stays open. |
+| 4 | [#439](https://github.com/juvenal/openrender/issues/439) | A uniform statement after `break` or `continue` in a split-lane `if` still runs. | Before 045 implements: light-loop control flow. |
+| 5 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
+| 6 | [#326](https://github.com/juvenal/openrender/issues/326) | A recycled light cache entry keeps its first instance, so `lightsource()` can name the wrong light. | Before 045 implements: light state. |
+| 7 | [#121](https://github.com/juvenal/openrender/issues/121) | A float destination of unknown size is overflowed by a multi-float value (message passing). | Before 045 implements: message passing between methods and layers; priority high. |
+| 8 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
+| 9 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
+| 10 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
+| 11 | [#331](https://github.com/juvenal/openrender/issues/331) | `pow()` of a negative base: NaN under the JIT, 0 in the interpreter. | Before 045's JIT phase: format parity. |
+| 12 | [#332](https://github.com/juvenal/openrender/issues/332) | JIT `transform()` with a string variable as the space looks up the variable's name. | Before 045's JIT phase: format parity. |
+| 13 | [#262](https://github.com/juvenal/openrender/issues/262) | Under `.slo`, `filterstep()` is an unfiltered `step()`. | Before 045's JIT phase: format parity. |
+| 14 | [#97](https://github.com/juvenal/openrender/issues/97) | The JIT ignores the optional lists of `texture3d`/`bake3d`, `photonmap` and `filterstep`. | Before 045's JIT phase: format parity. |
+| 15 | [#145](https://github.com/juvenal/openrender/issues/145) | JIT `photonmap()` ignores `"estimator"`. | Before 045's JIT phase: format parity. |
+| 16 | [#296](https://github.com/juvenal/openrender/issues/296) | A JIT shader reads the uniform `ncomps` per point, past its buffer. | Before 045's JIT phase: memory safety. |
+| 17 | [#114](https://github.com/juvenal/openrender/issues/114) | A one-sample JIT/interpreter difference in `teapot-wood-reyes`. | Before 045's JIT phase: format parity. |
+| 18 | [#468](https://github.com/juvenal/openrender/issues/468) | Interpreter: `mneql` answers 1 for equal matrices. | Compiler and binding: 045's members and defaults meet it. |
+| 19 | [#139](https://github.com/juvenal/openrender/issues/139) | CSE reuses a uniform DSO call's result across calls with different arguments. | Compiler and binding. |
+| 20 | [#303](https://github.com/juvenal/openrender/issues/303) | A malformed parameter list compiles to a `.rslo` the renderer cannot load. | Compiler and binding. |
+| 21 | [#175](https://github.com/juvenal/openrender/issues/175) | The `.rslo` loader rejects a matrix default written in a named space. | Compiler and binding. |
+| 22 | [#264](https://github.com/juvenal/openrender/issues/264) | A declaration with no storage class is `vertex`; RISpec 3.2 makes it `uniform`. | Compiler and binding. |
+| 23 | [#302](https://github.com/juvenal/openrender/issues/302) | A pre-world shader instance shares its key with the default surface. | Compiler and binding. |
+| 24 | [#292](https://github.com/juvenal/openrender/issues/292) | Parameter defaults in `"object"` space are converted with the identity. | Compiler and binding. |
+| 25 | [#293](https://github.com/juvenal/openrender/issues/293) | RIB-given parameters in a named space are converted at shutter open only. | Compiler and binding. |
+| 26 | [#406](https://github.com/juvenal/openrender/issues/406) | An RSL array index outside the array is not detected. | Compiler and binding. |
+| 27 | [#99](https://github.com/juvenal/openrender/issues/99) | `visibility()` and float `trace()` reject optional parameter lists. | Compiler and binding. |
+| 28 | [#329](https://github.com/juvenal/openrender/issues/329) | `RiEnd` inside an open world block leaks the frame. | A leak on an error path; a Debug build aborts in `CStats::check()`. |
+| 29 | [#460](https://github.com/juvenal/openrender/issues/460) | `orender -s` is killed by SIGPIPE when the server hangs up at once. | A crash with no message. |
+| 30 | [#486](https://github.com/juvenal/openrender/issues/486) | A start-up cancelled during `connect()` reports `Interrupted system call` and `Failed to connect`. | Low priority: the status is right (130, no frame); only the message is misleading. |
 
 The queue the maintainer approved on 2026-12-07, with #362, #364 and #368
 to #370 added on 2026-12-17, gives #294, #157, #167, #279 and #107 (all five are fixed). #367, #146, #330
 and #329 were added on 2026-12-17, with #365, which is fixed. #418 (the flaky
 `ShadeopAbi_Jit_PerThread8`, a test that can cancel a nightly) was taken out of
-turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on) and is fixed. #167 was taken next on 2026-12-22 and is fixed. #433 was placed first on 2026-12-22: it blocks spec 045. #437 and #438, found while working on #433, were placed ahead of it the same day, in that order. #442 (found by spec 067) was placed after #433 the same day. #459, #405, #461 and #460 were added on 2026-12-24, in that order; #405 and #461 are the RSL issues fixed before spec 045 starts. Every change was the maintainer's.
-
-Held until spec 044 ([#83](https://github.com/juvenal/openrender/issues/83)) merges: they overlap 044's front-end edits, so
-they are ordered after it merges:
-
-- [#405](https://github.com/juvenal/openrender/issues/405) (RSL 1: copy and compare every element of a whole array; the maintainer decided it waits for 044's merge)
-- [#406](https://github.com/juvenal/openrender/issues/406)
-- [#407](https://github.com/juvenal/openrender/issues/407)
-- [#408](https://github.com/juvenal/openrender/issues/408)
-- [#409](https://github.com/juvenal/openrender/issues/409)
-
+turn on 2026-12-21 and is fixed. #155 was placed first on 2026-12-20 (orthographic depth of field turned on) and is fixed. #167 was taken next on 2026-12-22 and is fixed. #433 was placed first on 2026-12-22: it blocks spec 045. #437 and #438, found while working on #433, were placed ahead of it the same day, in that order. #442 (found by spec 067) was placed after #433 the same day. #459, #405, #461 and #460 were added on 2026-12-24, in that order; #405 and #461 are the RSL issues fixed before spec 045 starts. On 2026-12-28 the maintainer set the order above so that the bugs spec 045 (RSL 2.0 layer 2) builds on land first: before 045 implements, then before its JIT phase, then the compiler and binding defects it meets; #490 and #489 were added and fixed that day, and at least two bugs are worked in parallel. On 2026-12-29 #289 item 1 was placed after #408, before spec 064 implements. Every change was the maintainer's.
 
 Not yet placed; the maintainer decides where they go:
 
+- [#409](https://github.com/juvenal/openrender/issues/409): a shader parameter of unspecified array length does not parse (held for spec 044, which has merged).
 - [#378](https://github.com/juvenal/openrender/issues/378): `ReadArchive` in
   the RIB lexer copies the file name into a 256-byte buffer with no length
   check (memory safety).
@@ -88,4 +104,5 @@ Not yet placed; the maintainer decides where they go:
 - [#146](https://github.com/juvenal/openrender/issues/146), fixed by the change that removes it from this queue.
 - [#485](https://github.com/juvenal/openrender/issues/485), fixed by the change that removes it from this queue.
 - [#490](https://github.com/juvenal/openrender/issues/490), fixed by the change that removes it from this queue.
+- [#489](https://github.com/juvenal/openrender/issues/489), fixed by the change that removes it from this queue.
 - [#444](https://github.com/juvenal/openrender/issues/444), fixed by the change that removes it from this queue.

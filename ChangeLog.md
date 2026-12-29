@@ -22,8 +22,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   comparison, structs as function arguments and results, arrays of structs) and arrays whose length changes while the
   shader runs, with `arraylength`, `capacity`, `resize`, `reserve`, `push` and `pop`. Whole arrays can be assigned and
   compared. Both work in every shader type, as `.rslo` and `.slo`, and through `libRSLShade`. In a shader that uses
-  them, an array index out of range reports one message and the render goes on. Class shaders and methods are refused
-  by name until spec 045. A shader that uses none of this compiles to the same bytes as before.
+  them, a bad array access (an index out of range, `pop` of an empty array, a length that is invalid or over 4096)
+  reports one message for each kind and the render goes on; plain RSL 1 array indexes stay unchecked (#406). Class
+  shaders and methods are refused by name until spec 045. A shader that uses none of these features compiles to the
+  same bytes as before.
 
 ### Changed
 
@@ -52,6 +54,8 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - `oshader` no longer crashes on a varying array initialiser that holds an expression, such as `{u, u + v}` (#422).
 - Under the interpreter, a varying array of more than 255 floats per point holds the right values; it was wrong with no
   message (#423).
+- A Pattern node whose shader calls `ambient()` no longer makes every later `ambient()` in the same shading call black,
+  the Surface's own included (#490).
 
 ## [1.4.15] - 2026-12-25
 
