@@ -9,7 +9,7 @@ an issue is in progress or done, not its place in the queue.
 The full list of open defects is on GitHub; [BUGS.md](BUGS.md) keeps the
 older notes and the resolved bugs with their fix rationale.
 
-Updated 2026-12-29, master `94d6f5f9`.
+Updated 2026-12-29, master `ac394b31`.
 
 ## How the order is set
 
@@ -25,9 +25,9 @@ Updated 2026-12-29, master `94d6f5f9`.
 
 | # | Issue | What is wrong | Why it is here |
 |---|---|---|---|
-| 1 | [#439](https://github.com/juvenal/openrender/issues/439) | A uniform statement after `break` or `continue` in a split-lane `if` still runs. | Before 045 implements: light-loop control flow. |
-| 2 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
-| 3 | [#121](https://github.com/juvenal/openrender/issues/121) | A float destination of unknown size is overflowed by a multi-float value (message passing). | Before 045 implements: message passing between methods and layers; priority high. |
+| 1 | [#407](https://github.com/juvenal/openrender/issues/407) | A write through an output formal is lost when the argument is an array element. | Before 045 implements: methods take output formals. |
+| 2 | [#121](https://github.com/juvenal/openrender/issues/121) | A float destination of unknown size is overflowed by a multi-float value (message passing). | Before 045 implements: message passing between methods and layers; priority high. |
+| 3 | [#499](https://github.com/juvenal/openrender/issues/499) | RSL 1: a whole array used as a single value still compiles to element 0 (builtin arguments, arithmetic, `?:`, `return`, `+=`). | Before 045 implements: the rest of #405, filed 2026-12-29. |
 | 4 | [#261](https://github.com/juvenal/openrender/issues/261) | Under `.slo` an output parameter does not reach the AOV of the same name. | Before 045's JIT phase: class shaders deliver outputs. |
 | 5 | [#330](https://github.com/juvenal/openrender/issues/330) | A `.slo` shader whose parameter default calls `texture3d()` crashes at bind. | Before 045's JIT phase: a JIT crash. |
 | 6 | [#325](https://github.com/juvenal/openrender/issues/325) | JIT `smoothstep()` with equal edges answers 0 everywhere (`uberlight` black under `.slo`). | Before 045's JIT phase: format parity. |
@@ -105,3 +105,4 @@ Not yet placed; the maintainer decides where they go:
 - [#405](https://github.com/juvenal/openrender/issues/405) and [#408](https://github.com/juvenal/openrender/issues/408), fixed by the change that removes them from this queue.
 - [#289](https://github.com/juvenal/openrender/issues/289) item 1, by the change that removes the three files from libRIBVector and its row from this queue; item 2 stays open.
 - [#326](https://github.com/juvenal/openrender/issues/326), fixed by the change that removes it from this queue.
+- [#439](https://github.com/juvenal/openrender/issues/439), fixed by the change that removes it from this queue.
