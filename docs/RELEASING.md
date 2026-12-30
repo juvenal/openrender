@@ -97,12 +97,12 @@ master. Spec 047's completion PR moves master to `1.5.0-dev.0.0`, and `release/1
 
 ## Publishing a version
 
-`publish-release.yml` publishes a version in two runs, both started by hand **on the release line**. GitHub builds and
+`publish-release.yml` publishes a version in two runs, both started **on the release line**: by hand, or by the nightly patch job below. GitHub builds and
 tests the tip of the branch a run is started on, so the commit to release is the line's tip, and the version, the
 packaging and the test lists all come from the line itself.
 
 Before the dry run, check that `ChangeLog.md` on the line has a section for the version. From `release/1.5` on the
-documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for you. The
+documentation session writes it; on the lines up to `release/1.4` the port pull requests do. Nothing checks this for a publish started by hand. The
 nightly patch job (`vX.Y.N`, from `release/1.5` on, below) waits for that section: the documentation session's pull
 request into the line adds it once told of the port, and nothing is tested or published before it merges.
 
