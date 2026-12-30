@@ -75,6 +75,9 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   cone or category), `lightsource()` reads the light that is running. It could read another light's value, and
   `diffuse()`, `specular()` and `phong()` could take another light's `__nondiffuse` or `__nonspecular`. This holds for
   `.rslo` and `.slo`; no shipped scene was affected (#326).
+- In a `.rslo` shader, when an `if` inside a loop sends some points to `break` or `continue` and the rest past it,
+  the uniform statements after the `break` or `continue` no longer run once every point has left the loop. `.slo`
+  shaders already behaved this way, so the two formats now agree. No shipped shader or scene is affected (#439).
 
 ## [1.4.15] - 2026-12-25
 
