@@ -33,7 +33,7 @@ params:
     text: 'Licence line'
     link_text: 'example.org/product'  # the footer link to repo.url
   sidebar:
-    summary: 'All pages'              # the sidebar's toggle on narrow screens
+    summary: 'All pages'              # the button that opens the sidebar on narrow screens (end of the crumbs line)
     label: 'Documentation pages'      # its accessible name
   search_label: 'Search page titles'
   toc_label: 'On this page'           # the heading of the list of a page's sections, at the right
@@ -127,6 +127,15 @@ start:   { heading: 'Your first run', text: '...', link: { label: '...', url: /d
   `toc_min` of them. Front matter `toc: false` hides the list, `toc: true` shows it for a single heading.
 - A full-width page with its own markup: front matter `layout: raw`, optionally `css: [css/page.css]`, `js: [js/page.js]` (paths
   under the site's `assets/`), `layout_css: false` (leave out the docs stylesheet) and `site_footer: false`.
+
+## Narrow screens
+
+- Up to 1100 px (tablets) the header is one row: search is a button that opens the field over the header (Escape or the
+  close button shuts it, `/` opens it), and the header leaves the screen while the reader scrolls down and comes back on
+  the first scroll up.
+- Up to 640 px (phones) the menu moves to a second row that scrolls sideways and starts with the current entry in view.
+- Up to 860 px the sidebar opens from a button at the end of the crumbs line.
+- Without JavaScript the header keeps its search field and the sidebar its own box.
 
 ## Colours and fonts
 

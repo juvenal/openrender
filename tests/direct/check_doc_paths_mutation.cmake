@@ -134,14 +134,14 @@ mutate(no_integrator_version "${_guide}" "does not state 'integrator abi version
 mutate(no_light_version "${_guide}" "does not state 'light abi version M.m.p'"
     REPLACE "The light ABI version 1.1.0" "The light interface")
 mutate(no_services_version "${_guide}" "does not state 'renderer services version M.m.p'"
-    REPLACE "The renderer services version 2.10.0" "The renderer services interface")
+    REPLACE "The renderer services version 2.10.1" "The renderer services interface")
 # 3. a header's version moves, the guide does not (each of the three)
 mutate(integrator_version "${_integrator_header}" "the header's integrator abi version is 2.2.0"
     REPLACE "OR_ABI_VERSION(2, 1, 0)" "OR_ABI_VERSION(2, 2, 0)")
 mutate(light_version "${_light_header}" "the header's light abi version is 1.2.0"
     REPLACE "#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 1, 0)" "#define OR_LIGHT_ABI_VERSION OR_ABI_VERSION(1, 2, 0)")
 mutate(services_version "${_services_header}" "the header's renderer services version is 2.11.0"
-    REPLACE "kRendererServicesVersion{2, 10, 0}" "kRendererServicesVersion{2, 11, 0}")
+    REPLACE "kRendererServicesVersion{2, 10, 1}" "kRendererServicesVersion{2, 11, 0}")
 # 4. the header's history table gains a row the guide has not
 mutate(history_row "${_integrator_header}" "its version-history table has no row for 2.2.0"
     REPLACE "\n *   |---|---|" "\n *   |---|---|\n *   | 2.2.0 | A row the guide does not have. |")

@@ -68,9 +68,66 @@
 }
 .site-footer img { height: 22px; width: auto; display: block; }
 
-@media (max-width: 860px) {
+/* ---- narrow screens ----
+   Tablets and phones (up to 1100px) get one compact header that leaves the screen while the reader scrolls down
+   and comes back on the first scroll up (site.js); search is a button that opens the field over the header.
+   Phones (up to 640px) put the menu on a second row that scrolls sideways. The `js` class (set in head.html)
+   guards every rule that needs the script: without it the header keeps the full search field. */
+.icon-btn {
+  display: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  color: var(--ink); background: transparent; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+.icon-btn:hover { border-color: var(--muted); }
+.search-close {
+  display: none; align-items: center; justify-content: center; width: 36px; height: 36px; margin-right: -8px; padding: 0;
+  color: var(--soft); background: transparent; border: 0; border-radius: 6px; cursor: pointer;
+}
+.search-close:hover { color: var(--ink); }
+
+@media (max-width: 1100px) {
   .site-header .bar, .site-footer .bar { padding-left: 20px; padding-right: 20px; }
+  .js .site-header {
+    position: sticky; top: 0; z-index: 20; background: var(--ground);
+    transition: transform 0.2s ease;
+  }
+  .js .site-header.away { transform: translateY(-100%); }
+  .js .site-header .bar { position: relative; flex-wrap: nowrap; padding-top: 12px; padding-bottom: 12px; gap: 12px 24px; }
+  .js .mainnav { flex-wrap: nowrap; gap: 4px 20px; }
+  .js .search-toggle { display: inline-flex; flex: none; }
+  .js .search { display: none; }
+  .js .site-header.searching .search {
+    display: block; position: absolute; inset: 0 20px; z-index: 2;
+    background: var(--ground); align-content: center;
+  }
+  .js .site-header.searching .search .field { height: 48px; margin-top: 6px; }
+  .js .site-header.searching .search input { width: 100%; font-size: 16px; }
+  .js .site-header.searching .search kbd { display: none; }
+  .js .site-header.searching .search input::-webkit-search-cancel-button { display: none; }
+  .js .site-header.searching .search-close { display: inline-flex; }
+  .js .search [role="listbox"] { left: 0; right: 0; width: auto; }
+  .btn-ghost.repo { flex: none; }
+}
+@media (max-width: 1100px) and (prefers-reduced-motion: reduce) {
+  .js .site-header { transition: none; }
+}
+@media (max-width: 860px) {
   .search { flex: 1 1 100%; order: 3; }
   .search input { width: 100%; }
   .search .field { width: 100%; }
+}
+@media (max-width: 640px) {
+  .js .site-header .bar { flex-wrap: wrap; padding-top: 10px; padding-bottom: 0; gap: 0 10px; }
+  .js .brand { flex: 1 1 auto; }
+  .brand img { height: 24px; }
+  .js .mainnav {
+    order: 5; flex: 1 1 100%; margin: 4px -20px 0; padding: 0 20px; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: none; scroll-padding: 0 20px; gap: 0 22px; font-size: 15px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  .js .mainnav::-webkit-scrollbar { display: none; }
+  .js .mainnav a { flex: none; white-space: nowrap; padding: 12px 0 14px; }
+  .js .mainnav a[aria-current] { text-underline-offset: 7px; }
+  .js .btn-ghost.repo { min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .js .site-header.searching .search { inset: 0 20px auto; height: 64px; }
 }
