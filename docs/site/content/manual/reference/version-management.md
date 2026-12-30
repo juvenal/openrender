@@ -9,7 +9,7 @@ The two compiled shader formats each carry a version of their own, separate from
 
 A version is `MAJOR.MINOR.PATCH`. A renderer reads a shader when the shader's MAJOR equals the renderer's. A shader whose MINOR is greater than the renderer's loads with one warning that names both versions, as the plug-in interfaces do: what it uses beyond the renderer's minor may not run. The PATCH is never checked.
 
-A shader that uses a feature of the RSL 2.0 language carries a separate language marker: the line `#!format 2.0` after the `#!version` line of a `.rslo`, the named metadata node `openrender.shader.format` in a `.slo`. A renderer that cannot run RSL 2.0 refuses a shader with the marker; a shader without it is an ordinary RSL 1 shader whatever its version says.
+Every shader also carries a language marker: the line `#!format` after the `#!version` line of a `.rslo`, the named metadata node `openrender.shader.format` in a `.slo`. It is `1.0` for a shader that stays within RISpec 3.2 and `2.0` for one that uses anything beyond, such as structs, resizable arrays or whole-array statements. The renderer reads `1.0`, `2.0` and a shader with no marker, which it treats as `1.0`; it refuses any other value.
 
 A MAJOR change is one that no older or newer renderer can survive: the layout of an instruction's operands or the functions compiled code calls changed. A MINOR change only adds: a shader may use something an older renderer lacks, but everything an older shader uses keeps its meaning.
 
@@ -20,7 +20,7 @@ A MAJOR change is one that no older or newer renderer can survive: the layout of
 | `.rslo` | 2.1.0 | a `#!version` line at the top of the file |
 | `.slo` | 2.3.0 | the named metadata node `openrender.slo.format` |
 
-An object records the lowest version that can read it: a `.rslo` records 2.1.0 only when the shader uses a construct of RSL 2.0 and 2.0.0 otherwise; a `.slo` module records 2.3.0 for the same reason, else 2.2.0 when the shader names `time`, `dtime` or `dPdtime`, else 2.1.0 when it calls a DSO shadeop, else 2.0.0.
+Every shader compiled by this `oshader` is a `.rslo` of format 2.1.0 or a `.slo` of format 2.3.0, because every one carries the language marker. openRender 1.4 and older refuse these objects with a version-mismatch error that asks for a recompile, as in the next section: compile shaders with the `oshader` of the version that renders them.
 
 | Format | Version | Change |
 |---|---|---|
@@ -30,8 +30,8 @@ An object records the lowest version that can read it: a `.rslo` records 2.1.0 o
 | `.slo` | 2.0 | The same change as `.rslo` 2.0: the runtime functions take the call site as a last argument. |
 | `.slo` | 2.1 | Calls to DSO shadeops. |
 | `.slo` | 2.2 | The named metadata `openrender.shader.timeglobals`: the time bits a shader got from a global. |
-| `.rslo` | 2.1 | The `resizable` storage word of the variables section and the language marker `#!format 2.0` (RSL 2.0, structs and resizable arrays). |
-| `.slo` | 2.3 | The named metadata `openrender.shader.format` (the language marker) and the `resizable` storage kind of `openrender.shader.vars`. |
+| `.rslo` | 2.1 | The `resizable` storage word of the variables section and the language marker `#!format` (spec 044; in every object since issue 405). |
+| `.slo` | 2.3 | The named metadata `openrender.shader.format` (the language marker, in every module since issue 405) and the `resizable` storage kind of `openrender.shader.vars`. |
 
 ## When a shader is refused
 

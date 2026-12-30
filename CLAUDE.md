@@ -1444,7 +1444,7 @@ not in the agent definitions.
    - *The seam is a test hook.* `setSeamLightProvider` (`lightSeam.h`) is how a test, and spec 042's tests, put a C++ kind into a frame: nothing reachable from RIB, `orender` or the bindings calls it
      (`LightService_NoRibRoute`); the core prepares the seam instances once on the main thread.
    - *#294 is fixed:* `iterateBoundAreaLight` calls `refreshMovingDefaults` as the service's entries do, so the reference and the service agree on a bound light's moving default (`LightBound_MovingDefault294`: 10 - 2 t at every point).
-   - Found, not fixed (filed): #325 (`uberlight` is black under `.slo`: the JIT's `smoothstep` with equal edges), #326 (a recycled `CShadedLight` keeps the `instance` it was first made for),
+   - Found, not fixed (filed): #325 (`uberlight` is black under `.slo`: the JIT's `smoothstep` with equal edges), #326 (a recycled `CShadedLight` kept the `instance` it was first made for; fixed: every save site writes `instance`, `LightSource_recycle-*`),
      #327 (`sampleEmitters`' time units when a receiver reads `time`), #328 (`windowlight`'s first session differs by one ulp), #329 (`RiEnd` inside an open world block leaks the frame). See `DEVNOTES_DETAILS/LIGHT_SERVICE.md`.
 
 55. **`libRSLShade` runs the engine for a host with no renderer: 14 engine changes, per-call services, every load a buffer load, and one rule about `RiBegin` (spec 052, GitHub #92).**
