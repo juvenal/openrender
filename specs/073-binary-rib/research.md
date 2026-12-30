@@ -202,6 +202,8 @@ message. (4) The byte oracle (`tools/oracle.py --spec specs/073-binary-rib`) run
 
 ## C. Questions for the maintainer (each with its recommended answer; the plan is written to the recommended one)
 
+**Answered 2026-12-29: the maintainer approved all four as recommended** (Q1 (a), Q2 deliver as they are, Q3 64 MiB and 2^26, Q4 Lua 5.3 or newer, else one warning and text). They are recorded in the spec's Clarifications.
+
 **Q1. How does the `Geometry` statement find its named object (R12)?**
 (a) **Recommended: parse the geometry file itself and execute only the named object** (`ribParseNamedObject`): one reader for text, gzip and binary; a text file gives the same object and scene; requests outside the object
 are parsed but not executed and their diagnostics are muted, so a file that today loads cleanly still does. Cost: new selection state in `rib.y` and a skip flag in `check()`.

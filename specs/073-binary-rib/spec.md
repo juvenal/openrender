@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: specified and clarified. The maintainer's answers of 2026-12-28 and 2026-12-29 are applied (Clarifications). No question is open and no `[NEEDS CLARIFICATION]` marker remains. Next: plan.
+**Status**: specified, clarified and planned. The maintainer's answers of 2026-12-28 and 2026-12-29 and the plan's four answers (Q1 to Q4 of `research.md`) are applied (Clarifications). No question is open and no `[NEEDS CLARIFICATION]` marker remains. Next: tasks.
 
 **Input**: GitHub issue #476, "Spec 073: binary RIB (RISpec Appendix C encoding), read and written". The feature description is the block the issue marks for this stage; the rest of the issue is research. Spec number 073 is fixed. The spec was written on master `fb1dc405`, which is **the starting tree**: every "unchanged" below is measured against it. Nothing was built or run for this stage; every statement about the code was read from the source.
 
@@ -70,6 +70,15 @@ The maintainer answered the first round.
 - Q: How do Python and Lua take the output controls? → A: as proposed. `Begin` resolves the stored `Option("rib", ...)` (`format`, `compression`, `asciistyle`; stored, not written into the file), then `RIFORMAT`, `RICOMPRESSION` and `RIASCIISTYLE`, then the default. Streams are opened in binary mode when the output is binary. With no `asciistyle` set the bindings keep today's two-space indentation. Python uses its `gzip` module; Lua has no gzip (one warning, uncompressed output). Python and Lua binary output is byte-identical. (FR-026)
 - Q: Which fields and which schema step for the capability report? → A: a required `rib` object holding `formats`, `compressions` and `asciiStyles`, and a `RIB:` line in the text report. Only the capabilities schema steps, from 1.0.0 to 1.1.0, additively; `--events` stays at 1.0.0 and so does `sloinfo --json` (the #405 rule: each tool, and so each output, keeps its own number). The guide's version statement for `orender` is rewritten to say which output is at which number. (FR-028)
 - Q: What is `ribconvert`'s command line, and what does it keep? → A: as recommended (D13 and D12). The `Procedural` limit of `CRibOut` is GitHub #496. (FR-024)
+
+### Session 2026-12-29 (plan questions)
+
+The maintainer approved the plan and answered its four questions as recommended (`research.md` section C).
+
+- Q1, how the `Geometry` statement finds its named object: the file is parsed by the one RIB reader (text, gzip, binary and mixed alike) and only the requests between the matching `ObjectBegin` and its `ObjectEnd` are executed; the messages of the requests outside the object are muted. The line scan and its temporary file go. (FR-011)
+- Q2, NaN and infinity in a binary number: delivered as they are, like any other value; what the call does with them is its own validation, as for text. (FR-004)
+- Q3, limits: a string may be at most 64 MiB (2^26 bytes) and an array at most 2^26 elements; anything larger is `CODE_LIMIT`, and allocation never exceeds the bytes actually read. (FR-014, D11)
+- Q4, Lua without `string.pack` (older than Lua 5.3): `format "binary"` gives one warning and the binding writes text. (FR-026)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -242,7 +251,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 - **FR-001**: Every reader MUST decode every compressed token of Table C.1 (numbers and fixed-point numbers, short and long strings, singles, doubles, encoded requests, request definitions, string definitions, string uses, float arrays) in a plain file, a gzip file, standard input, a descriptor (`|N`), a `ReadArchive` (both archive paths), a RunProgram or `DelayedReadArchive` stream and `.orenderrc`. "Every reader" is the renderer, `orender-wire` and every other caller of `ribParse`.
 - **FR-002**: Text and binary tokens MUST mix freely at any token boundary, within a request and within a parameter list or array.
 - **FR-003**: The top-bit rule MUST NOT apply inside an ASCII quoted string and its escapes, inside a `#` comment, or inside the bytes that belong to a compressed token. A byte from `0200` up where a token may start and that is no valid token is `badtoken`.
-- **FR-004**: Decoded values MUST be the values the writer put in: a single is the same float, a double is narrowed to float like every number, an integer or fixed-point number is its exact value (the value bytes as a signed integer divided by 256 to the number of fraction bytes), and a float array makes the same values as a text `[ ... ]` of them. No value passes through decimal text.
+- **FR-004**: Decoded values MUST be the values the writer put in: a single is the same float, a double is narrowed to float like every number, an integer or fixed-point number is its exact value (the value bytes as a signed integer divided by 256 to the number of fraction bytes), and a float array makes the same values as a text `[ ... ]` of them. No value passes through decimal text. A NaN or an infinity in a single or a double is delivered as it is, like any other value.
 - **FR-005**: An encoded string MUST give the same string as the ASCII string of the same characters, with no escape processing. An embedded NUL is handled as D5 says.
 - **FR-006**: An encoded request MAY stand for any request the text grammar accepts, `ReadArchive` included (today matched only by the lexer, with its file name in a fixed buffer). A request's arguments are checked as in text.
 - **FR-007**: A string defined with `0315` or `0316` (given encoded or plain) MUST be usable wherever a string is, through `0317` or `0320`, for every request's string arguments and values; an undefined token is `badstringtoken`.
@@ -250,6 +259,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 - **FR-009**: The decoded result MUST NOT depend on where the input's chunks end, including a one-byte chunk and a token that spans a gzip block.
 - **FR-010**: The RunProgram end marker `0377` MUST keep its meaning where a token may start and MUST NOT be seen inside a compressed token's bytes.
 - **FR-011**: The named-object lookup of the `Geometry` statement, in the renderer (`loadAndExecuteNamedGeometry`) and in `orender-wire` (`CRibGeometryContext`), MUST read plain, gzip and binary geometry files by going through the RIB lexer instead of a line scan. For a text file it MUST find the same object and give the same scene as today (the existing geometry scenes are the check), including nested `ObjectBegin` blocks and the circular-include and depth limits. The edit of `rendererContext.cpp` stays as small as the move allows, and the plan names the lines it changes (the file is in spec 064's area).
+  - Mechanism (decided with the plan, Q1): the file is parsed by the one RIB reader and only the requests between the matching `ObjectBegin "name"` and its `ObjectEnd` are executed; the messages of the requests outside the object are muted.
 
 **Errors**
 
@@ -279,7 +289,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 - **FR-026**: The Python and Lua bindings MUST take the output controls and write binary RIB themselves, as follows.
   - `Begin` resolves, in this order: a stored `Option("rib", ...)` given before it (keys `format`, `compression`, `asciistyle`; these are stored and not written into the file, as the C writer consumes them; any other `rib` key is written as today), then `RIFORMAT`, `RICOMPRESSION` and `RIASCIISTYLE`, then the default. An unrecognised value is one warning and the default. A `format` set after `Begin` applies to the next `Begin` (D6).
   - Binary output opens binary streams (Python: `sys.stdout.buffer`, `"wb"`, a pipe without text mode; Lua: `"wb"` and the pipe as given), keeps the header comments as text, and follows the encoding policy of the C writer (D3, written once in the guide).
-  - Python compresses with its `gzip` module. Lua has no gzip: with gzip asked for, one warning is given and the output is uncompressed.
+  - Python compresses with its `gzip` module. Lua has no gzip: with gzip asked for, one warning is given and the output is uncompressed. Binary output from Lua needs Lua 5.3 or newer (`string.pack`); an older interpreter gives one warning and writes text.
   - With no `asciistyle` set, the bindings keep today's two-space indentation; once one is set it has the C writer's meaning (`indented` is tabs, otherwise flush left, `wide` changes nothing).
   - With no option and no variable a binding's output MUST equal today's (`Bindings_FirstScene_Python` and `_Lua` still pass), and a binding's binary output MUST read back to the same calls as its text output.
   - The Python and Lua binary output of the same calls MUST be byte-identical, the `##CreationDate` line aside.
@@ -316,7 +326,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 Recommended defaults for the maintainer to confirm. Each is also a question in the stage report.
 
 - **D1 (definition scope)**: decided by the maintainer's rule. RISpec defines no lifetime (the RISpec section), so one fresh table per file, as FR-008 says. The cost: a file that relied on its parent's definitions reports `badripcode` or `badstringtoken`; the same file read alone reports the same.
-- **D2 (where to decode)**: left to the plan. The requirements are FR-004 (no value through decimal text) and FR-009 (chunk independence); the issue recommends handing the value to the grammar's number token directly.
+- **D2 (where to decode)**: chosen by the plan: a pull decoder in the scanner's input layer that hands a number to the grammar as its bit pattern (`research.md` R1 and R2).  Originally left to the plan. The requirements are FR-004 (no value through decimal text) and FR-009 (chunk independence); the issue recommends handing the value to the grammar's number token directly.
 - **D3 (writer choices)**: an integral value that fits is written as an integer token, any other value as a single (never a double); a parameter-list array of numbers as a `0310` array; a request is defined on its first use, in first-use order; a string is defined at its second use and never when that would not shrink the file. Exact thresholds are the plan's.
 - **D4 (error mapping)**: `badtoken`, `badripcode` and `badstringtoken` report `CODE_BADTOKEN`; `protocolbotch` reports `CODE_SYNTAX`; a refused size reports `CODE_LIMIT`. Stopping at the first error (Appendix C's third mode) is not new: it is `ErrorHandler "abort"`.
 - **D5 (embedded NUL)**: a binary string with a NUL is truncated at the NUL with one warning (the project's strings are C strings), not refused. Alternative: `protocolbotch`.
@@ -325,7 +335,7 @@ Recommended defaults for the maintainer to confirm. Each is also a question in t
 - **D8 (`wide`)**: openRender's text output already puts one request on one line, so `wide` is accepted and changes nothing; `indented` is the only style with an effect. PRMan's default "approximate line length" is not implemented.
 - **D9 (bindings)**: decided (FR-026).
 - **D10 (capabilities)**: decided (FR-028). The #405 rule gives each tool its own number, so only the capability report's `"1.0.0"` moves; the guide's header and its statement that the event stream and the capability report "share one" number are rewritten, and the plan checks the guide as the #405 pull request leaves it before writing (that pull request edits the same lines).
-- **D11 (limits)**: the limit on a string or array length is set by the plan from the stream's remaining size and a fixed ceiling; the value is documented and tested on both sides of it.
+- **D11 (limits; decided)**: a string is at most 64 MiB (2^26 bytes) and an array at most 2^26 elements; a larger claim is `CODE_LIMIT`. For a stream of known size (a plain file) a length that exceeds what remains is refused at once as `protocolbotch`. Allocation never exceeds the bytes actually read plus one 64 KiB step. The values are named constants, documented and tested on both sides of each.
 - **D12 (what the converter keeps; accepted)**: the parser drops `#` comments and keeps `#!` structure comments and `ArchiveRecord` statements, so `ribconvert` writes its own header and keeps those records only; the plain comments of the input are lost, as the lexer reads them today. Documented in the man page.
 - **D13 (converter command line; accepted)**: `ribconvert [-ascii | -binary] [-gzip] [-o <file> | -o -] [<input> | -]...`: several inputs make one output stream in the order given; no input or `-` reads standard input; no `-o` or `-o -` writes standard output; with neither `-ascii` nor `-binary`, `RIFORMAT` decides, then text; with no `-gzip`, `RICOMPRESSION` decides, then none; `RIASCIISTYLE` is honoured and there is no style flag; `-h` prints the usage. Exit status as the exit-status table: 0, 1 for a usage error, 255 for a reported error.
 - Reading never needs an option: a reader tells the encodings apart by the byte.
