@@ -60,6 +60,7 @@ add_subdirectory(unit/texture_tile)
 add_subdirectory(unit/polynomial)
 add_subdirectory(unit/rib_parse)
 add_subdirectory(architecture)
+add_subdirectory(version)            # GitHub #360: the pre-release marker (label version)
 
 # Print test information
 message(STATUS "Configured tests:")
