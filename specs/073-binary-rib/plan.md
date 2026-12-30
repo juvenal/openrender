@@ -32,7 +32,7 @@ single points and adds one new piece on each side, so the ASCII paths stay byte 
 
 **Language/Version**: C++20 and flex/bison (`rib.l`, `rib.y`; flex 2.6.4), CMake >= 3.19, `-Werror`; Python 3 and Lua (bindings, tests)
 
-**Primary Dependencies**: none new. zlib stays optional (`HAVE_ZLIB`): without it the reader reads plain files and the capability report lists no `gzip`
+**Primary Dependencies**: none new. zlib is mandatory in this tree (`find_package(ZLIB REQUIRED)`, `HAVE_ZLIB` is always 1). The code keeps its `#ifdef HAVE_ZLIB` branches as today; the format-list header lists `gzip` exactly when the macro is defined, and a unit test compiles it both ways
 
 **Storage**: files and streams only (plain, gzip, standard input, descriptors, pipes); no persistent state
 
@@ -63,7 +63,7 @@ is written to the recommended ones.
 - **II Language standards**: C++20; the new headers are internal.
 - **III TDD**: every implement phase starts with red tests (vectors, call-log comparisons, the sanitizer harness), with mutation runs for the checks
   that read documents or schemas (`MachineInterface_SchemaMutation`, `MachineInterface_DocPaths` and its mutation run).
-- **IV CLI**: `ribconvert` has `--help`, POSIX options, the exit-status table, standard input and output; the capability report gains a machine-readable field.
+- **IV CLI**: `ribconvert` takes POSIX short options with GNU-style long options (`-a/--ascii`, `-b/--binary`, `-z/--gzip`, `-o/--output`, `-h/--help`), parsed getopt_long style, with the exit-status table, standard input and output; the capability report gains a machine-readable field.
 - **V Minimal dependencies**: none added.
 - **VI Platform**: POSIX only.
 - **VII Documentation and site**: the docs-site row of Application Note #9 and the site's RIB pages are updated by the documentation session's flow; no
@@ -89,8 +89,7 @@ is written to the recommended ones.
 - [x] Registered violations: none touched. `ribOut` and the parser keep their allowlist lines; the plan adds none (SC-008).
 
 **Post-design re-check**: the design adds one source file per side in the Scene Interface and no include edge, so the table is unchanged.
-`rendererContext.cpp` loses its line-scan reader (the anonymous namespace at lines 6347 to 6378 and `loadAndExecuteNamedGeometry`, lines 6380 to 6458 on the
-starting tree) and gains a call to one Scene Interface function; that file is in spec 064's area (see "Files shared with 045 and 064").
+`rendererContext.cpp` loses its line-scan reader (the anonymous-namespace line-scan helpers and `loadAndExecuteNamedGeometry`; the line numbers of the starting tree are dropped, the code is located by name after the pre-implement merge of master) and gains a call to one Scene Interface function; that file is in spec 064's area (see "Files shared with 045 and 064").
 
 ## Project Structure
 
@@ -116,7 +115,7 @@ specs/073-binary-rib/
 
 ```text
 src/ri/parse/
-├── rib.l                  # edited: YY_INPUT goes through the filter (with and without zlib); two marker rules; the ReadArchive name buffer is sized to the name; the file stack records the filter
+├── rib.l                  # edited: YY_INPUT goes through the filter (the `HAVE_ZLIB` branch and the existing fallback); two marker rules; the ReadArchive name buffer is sized to the name; the file stack records the filter
 ├── rib.y                  # edited: ribParse makes and saves the filter; riberror stays silent for an error the scanner already reported; ribParseNamedObject (research R12)
 ├── ribInputFilter.{h,cpp} # NEW: CRibInputFilter, the pull decoder (common/ includes only)
 └── ri.cpp                 # edited: RiOptionV before RiBegin reads "format" and "asciistyle" (the environment is read in the writer)
@@ -146,16 +145,16 @@ Each phase is one push to the pull request: build, the phase's labels with red a
 | Phase | What | Stories | Gate (own labels) |
 |---|---|---|---|
 | 0 | Test infrastructure first: the independent vector encoder, the call-log double, the chunk seam in the input layer (default off), the fuzz harness skeleton. All new tests red | all | the harness itself, red |
-| 1 | Reader: `CRibInputFilter`, the two marker rules, the `YY_INPUT` redirect for builds with and without zlib, per-file filter switching at the places `ribin` changes, the `ReadArchive` name buffer fix, `riberror` suppression, the limits | US1, US2, US7 | `rib_binary` (vectors, widths, mixing, gzip, standard input and descriptor, chunk sizes 1/2/3/7, truncation at every byte, the four errors and resynchronisation, `ReadArchive` on both archive paths, the RunProgram marker), `rib_parse`, the oracle on text |
+| 1 | Reader: `CRibInputFilter`, the two marker rules, the `YY_INPUT` redirect (the `HAVE_ZLIB` branch and the existing `fread` fallback), per-file filter switching at the places `ribin` changes, the `ReadArchive` name buffer fix, `riberror` suppression, the limits | US1, US2, US7 | `rib_binary` (vectors, widths, mixing, gzip, standard input and descriptor, chunk sizes 1/2/3/7, truncation at every byte, the four errors and resynchronisation, `ReadArchive` on both archive paths, the RunProgram marker), `rib_parse`, the oracle on text |
 | 2 | Writer: `CRibBinaryEncoder`, the binary branch of `out()`, `Option "rib" "format"`, `RIFORMAT`, `RICOMPRESSION`, the tokens and declared names, the staging buffer and its flush rules, archives (`ArchiveBegin`) | US3, US4 | `rib_binary` (round trip of every request `CRibOut` writes, gzip, `ArchiveBegin`, RunProgram), SC-007 size, `rib_parse` |
 | 3 | `asciistyle` and `RIASCIISTYLE` (block depth in `CRibOut`) | US6 | style tests; the default output byte-identical |
 | 4 | The `Geometry` reader on the scanner in both contexts (`ribParseNamedObject`) | US1 (FR-011) | the existing geometry scenes unchanged; new gzip and binary geometry files |
-| 5 | `ribconvert`: the `"ribout"` back-end, the program, the man page | US5 | converter tests; a round trip through the converter |
+| 5 | `ribconvert`: the `"ribout"` back-end, the program, the man page | US5 | converter tests; a round trip through the converter; the nightly-only conversion of every visual scene (SC-002) |
 | 6 | Bindings: Python and Lua controls and binary output | US4 (FR-026) | `Bindings_FirstScene_*` unchanged; new byte-identity and read-back tests |
 | 7 | Capability report: the `rib` object, schema 1.1.0, the guide, `MachineInterface_*` | US8 | `-L '^machine_interface$'` with the moved number |
-| 8 | Close: the fuzz run on a sanitizer build, the ASCII read-speed measurement, documents (Application Note #9 row, `RIB_GUIDE.md`, `docs/RI_API.md`, man pages, the project's notes, a gotcha), `docs/constraints/073-binary-rib.txt` | all | converge: `nightly-only` tests, the determinism sweep, the byte oracle, macOS and Linux |
+| 8 | Close: the fuzz run on a sanitizer build, the ASCII read-speed measurement, documents (`RIB_GUIDE.md`, `docs/RI_API.md`, man pages, the project's notes, a gotcha), `docs/constraints/073-binary-rib.txt` | all | the landing notice to orender-docs-and-site (the Application Note #9 row is theirs); converge: `nightly-only` tests, the determinism sweep, the byte oracle, macOS and Linux |
 
-Dependencies: 1 before 2 (the round trip reads what the writer wrote), 1 before 4 and 5, 2 before 5 and 6, 2 before 7. Phases 3, 6 and 7 are independent of one another.
+Dependencies: 1 before 2 (the round trip reads what the writer wrote), 1 before 4 and 5, 2 before 3, 5, 6 and 7. Phases 3, 6 and 7 are independent of one another once 2 is done.
 
 ## Files shared with specs 045 and 064
 
@@ -163,17 +162,14 @@ The plan read the other two specs' current documents (their worktrees hold a spe
 
 - **064** states that it does not edit `src/ri/render/capabilities.cpp` (it reads `OR_INTEGRATOR_ABI_VERSION`) and expects 073 there; it edits `src/ri/render/`
   (`renderer.cpp`, `rendererJobs.cpp`, `rendererDisplay.cpp`, `rendererTransport.cpp`, `rendererFrame.*`), `src/ri/hiders/` and `src/ri/transport/film.h`,
-  **not** `rendererContext.cpp`. 073 edits `rendererContext.cpp` in one place (lines 6347 to 6458, the Geometry reader) and nothing else in it.
-  `capabilities.cpp` and `capabilityReport.cpp`: 073 adds the `rib` object, and 064's integrator 2.2.0 step changes what line 187 prints, so both change
+  **not** `rendererContext.cpp`. 073 edits `rendererContext.cpp` in one place (the Geometry reader: the line-scan helpers and `loadAndExecuteNamedGeometry`) and nothing else in it.
+  `capabilities.cpp` and `capabilityReport.cpp`: 073 adds the `rib` object, and 064's integrator 2.2.0 step changes what the integrator line prints, so both change
   what the report says: **`capabilities.schema.json` and the tests that pin the report are shared**, with no ordering.
 - **045** edits `src/libshader/` and the compiler and says it adds no RIB statement. No source file is shared.
 - **Shared by all three**: `CLAUDE.md`, `DEVNOTES.md`, `NEWS.md`, the `OPENRENDER_VERSION_PRERELEASE` marker in the root `CMakeLists.txt`,
   `tests/CMakeLists.txt`, `tests/ci/*`, `docs/constraints/`, `.specify/feature.json` (keep the later spec's value on merge), `src/CMakeLists.txt` (073 adds
   the `ribconvert` line) and `src/ri/CMakeLists.txt` (073 adds two sources; 064 adds its own).
-- **Shared with the #405 pull request** (not merged when this plan was written): `DEVNOTES_DETAILS/MACHINE_INTERFACE.md`, the header lines 5 and 7, the
-  `schema` rows at lines 81, 315 and 341 and the "Versions of the schema" paragraph at line 369 as that pull request leaves them. It moves `sloinfo --json`
-  to 1.1.0 and states that the event stream and the capability report of `orender` share one number; 073 splits that sentence (the capability report goes
-  to 1.1.0, the event stream stays at 1.0.0). Whichever merges second takes both edits.
+- **Shared with the #405 work, now merged** (PR #497; master has moved again, #499 is PR #514): `DEVNOTES_DETAILS/MACHINE_INTERFACE.md`, `capabilities.schema.json`, `capabilityReport.cpp`, `tests/machine_interface/test_capabilities_cli.cmake` and `test_doc_paths.cpp`. #405 moves `sloinfo --json` to 1.1.0 and states that each tool keeps its own number; 073 moves the capability report alone to 1.1.0 and the event stream stays at 1.0.0. The line numbers the plan once quoted are dropped: the coordinator merges master before implement, and Phase 7 re-reads those files as they stand then.
 - **Spec 073 alone**: `src/ri/parse/rib.l`, `rib.y`, `ri.cpp` (the pre-`RiBegin` option branch), `src/ri/output/`, `src/ribconvert/`, the preview's
   `ribGeometryContext.cpp`, the bindings, `tests/unit/rib_parse/`, `tests/rib_binary/`, `tests/bindings/`.
 

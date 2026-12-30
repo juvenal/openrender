@@ -16,7 +16,7 @@ the transitions the tests must cover are listed.
 | `out` (queue of bytes) | what has been decoded and not yet handed to flex; drained by `read()` |
 | `text` | the text state: `Token` (between tokens), `InString`, `InStringEscape`, `InComment` |
 | `requests[256]` | per-file request table: code to name (empty = undefined) |
-| `strings` | per-file string table: token (1 or 2 bytes, as a 17-bit key) to bytes; at most 65,536 entries |
+| `strings` | per-file string tables: 1-byte tokens (at most 256 entries) and 2-byte tokens (at most 65,536 entries) are separate namespaces, keyed as a 17-bit value with the width in the top bit; a definition beyond a table is `Limit` |
 | `errors` (queue) | `SRibFilterError` records for the `\002` markers the scanner has not reached yet |
 | `resync` | true from a reported binary error until a request token is written |
 | `eof` | the source has ended; the filter has written everything |
@@ -45,7 +45,7 @@ resync: an invalid top-bit byte is dropped silently; a valid token is still deco
 end of source inside a token --> protocolbotch record, then eof
 ```
 
-**Validation rules.** A length (`0240..0243`, `0310..0313`) is read, checked (R7) and only then the payload is pulled, in steps of at most 64 KiB. A request name is 1 to 40 ASCII letters. A string token
+**Validation rules.** A length (`0240..0243`, `0310..0313`) is read, checked against the size limit first (`Limit`), then, for a source of known size, against what remains (`ProtocolBotch`), and only then is the payload pulled, in steps of at most 64 KiB. A request name is 1 to 40 ASCII letters. A string token
 that is used before it is defined is `badstringtoken`; a request code used before definition is `badripcode`. A string defined twice under the same token replaces the first (the later definition wins, as a table of
 slots would); a request redefined likewise. A NUL inside a decoded string ends the string there and queues one warning record.
 
@@ -77,7 +77,7 @@ Mapping (D4): `BadToken`, `BadRipCode`, `BadStringToken` to `CODE_BADTOKEN`; `Pr
 | `word`, `string` | the word or string text being collected |
 | `array` | the elements of an open `[`: `{ float value; bool fromInteger; }` while only numbers have been seen, plus a flag `mixed` |
 | `requestCodes` | name to code, in first-use order, at most 256 |
-| `stringTokens` | string to token, at most 65,536; `seenOnce` set with the same cap |
+| `stringTokens` | string to token, 1-byte tokens up to 256 entries and then 2-byte tokens up to 65,536 entries; `seenOnce` set with the cap of 65,792 strings |
 
 **Entry points.** `format(const char *fmt, va_list)` (the whole of `out()`); `raw(const char *, size_t)` (what `vout()` and the header comments need); `flush()`; `finish()` (the destructor). `format` walks the
 format: a literal run goes through the state machine; `%g` calls `number(double, false)`; `%d`/`%i` call `number(long long, true)`; `%s` calls `text(const char *)`. Any other directive is `CODE_BUG` and ends the call.

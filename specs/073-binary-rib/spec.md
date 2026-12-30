@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: specified, clarified and planned. The maintainer's answers of 2026-12-28 and 2026-12-29 and the plan's four answers (Q1 to Q4 of `research.md`) are applied (Clarifications). No question is open and no `[NEEDS CLARIFICATION]` marker remains. Next: tasks.
+**Status**: specified, clarified, planned and analysed (the analyze findings of 2026-12-30 are applied). The maintainer's answers of 2026-12-28 and 2026-12-29 and the plan's four answers (Q1 to Q4 of `research.md`) are applied (Clarifications). No question is open and no `[NEEDS CLARIFICATION]` marker remains. Next: implement.
 
 **Input**: GitHub issue #476, "Spec 073: binary RIB (RISpec Appendix C encoding), read and written". The feature description is the block the issue marks for this stage; the rest of the issue is research. Spec number 073 is fixed. The spec was written on master `fb1dc405`, which is **the starting tree**: every "unchanged" below is measured against it. Nothing was built or run for this stage; every statement about the code was read from the source.
 
@@ -79,6 +79,16 @@ The maintainer approved the plan and answered its four questions as recommended 
 - Q2, NaN and infinity in a binary number: delivered as they are, like any other value; what the call does with them is its own validation, as for text. (FR-004)
 - Q3, limits: a string may be at most 64 MiB (2^26 bytes) and an array at most 2^26 elements; anything larger is `CODE_LIMIT`, and allocation never exceeds the bytes actually read. (FR-014, D11)
 - Q4, Lua without `string.pack` (older than Lua 5.3): `format "binary"` gives one warning and the binding writes text. (FR-026)
+
+### Session 2026-12-30 (analyze findings)
+
+The maintainer approved every finding of the analyze stage as recommended.
+
+- Q: `ribconvert`'s options (constitution IV: POSIX arguments, `--help`)? -> A: POSIX with long options, parsed getopt_long style: `-a/--ascii`, `-b/--binary`, `-z/--gzip`, `-o/--output`, `-h/--help`. There is no style flag: `RIASCIISTYLE` decides. (D13, FR-024)
+- Q: zlib? -> A: zlib is mandatory in this tree (`find_package(ZLIB REQUIRED)`, `HAVE_ZLIB` is always 1); the `HAVE_ZLIB` guards stay as they are and the format list is tested at header level with the macro defined and undefined. (SC-010, FR-028)
+- Q: the Application Note #9 row? -> A: written by orender-docs-and-site from the spec landing notice; no task of this spec edits the site. The coordinator raises the version marker at the completion PR and announces the CLAUDE.md edit. (FR-029)
+- Q: SC-002? -> A: a nightly-only test converts the `tests/visual` scenes with `ribconvert`, renders them and compares with the `visual` label's own metric at its threshold. (SC-002)
+- The rest (limit order, token namespaces, guarded red tests, phase order, the fuzz tree, stale line numbers after the merge of master) is applied as written in tasks.md and the design documents.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -164,12 +174,12 @@ A user converts any RIB (text, binary, mixed, gzip) to text, binary or gzip, to 
 
 **Why this priority**: it is the practical way to look at binary RIB and the test tool for the whole spec.
 
-**Independent Test**: convert each visual scene text to binary to text and compare the call logs; run the tool with `-ascii`, `-binary`, `-gzip`, a file and `-`.
+**Independent Test**: convert each visual scene text to binary to text and compare the call logs; run the tool with `--ascii`, `--binary`, `--gzip`, a file and `-`.
 
 **Acceptance Scenarios**:
 
-1. **Given** a binary file, **When** the tool is run with `-ascii`, **Then** it writes text that reads back as the same scene (floats shown with the writer's six digits).
-2. **Given** a text file and `-binary -gzip`, **When** the tool is run, **Then** the output is a gzip stream of binary RIB.
+1. **Given** a binary file, **When** the tool is run with `--ascii`, **Then** it writes text that reads back as the same scene (floats shown with the writer's six digits).
+2. **Given** a text file and `--binary --gzip`, **When** the tool is run, **Then** the output is a gzip stream of binary RIB.
 3. **Given** no output name or `-`, **When** the tool is run, **Then** it writes to standard output.
 4. **Given** a damaged input, **When** the tool is run, **Then** it reports the errors of story 2 and exits with the status the exit-status table gives.
 
@@ -213,13 +223,13 @@ A user who never meets binary RIB, sets no new option and no new variable, sees 
 
 A program that drives `orender` (a Blender add-on, a farm submitter) asks `orender --capabilities` which RIB encodings, compressions and text styles this build handles, before it chooses how to write a scene.
 
-**Why this priority**: spec 067's machine interface is how such programs learn what a build supports; a build without zlib cannot read or write gzip.
+**Why this priority**: spec 067's machine interface is how such programs learn what a build supports; a build that cannot read or write gzip must say so (the tree requires zlib today, so the guarded case is checked at the format-list header).
 
 **Independent Test**: run `orender --capabilities --json` and validate it against the 1.1.0 schema; compare the fields with the build's options.
 
 **Acceptance Scenarios**:
 
-1. **Given** a build with zlib, **When** the report is asked for, **Then** it lists `binary` and `ascii` formats and `gzip`; a build without zlib omits `gzip` (FR-028).
+1. **Given** a build with zlib, **When** the report is asked for, **Then** it lists `binary` and `ascii` formats and `gzip`; a build compiled without `HAVE_ZLIB` omits `gzip` (FR-028; checked at the header, because the tree itself always has zlib).
 2. **Given** the text report, **When** it is printed, **Then** one line states the same facts.
 3. **Given** a consumer written for schema 1.0.0, **When** it reads a 1.1.0 report, **Then** it ignores the new field, as the guide's reading rules say.
 4. **Given** `orender --events`, **When** a render runs, **Then** its objects still say `"1.0.0"`.
@@ -263,9 +273,9 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 
 **Errors**
 
-- **FR-012**: The four binary errors of Table C.2 MUST be reported, with the specification's name in the message, through the existing diagnostic codes and `RIE_*` values and with **no new `RIE_` value** (`ri.h`, `riVocabulary.h` and `riTokens.cpp` stay in step, gotcha 22). The message gives the file and a byte offset. D4 maps the names to codes.
+- **FR-012**: The four binary errors of Table C.2 MUST be reported, with the specification's name in the message, through the existing diagnostic codes and `RIE_*` values and with **no new `RIE_` value** (`ri.h`, `riVocabulary.h` and `riTokens.cpp` stay in step, gotcha 22). The message gives the file (`<stdin>` for standard input, `|N` for a descriptor) and a byte offset. D4 maps the names to codes.
 - **FR-013**: After an error the scanner MUST resynchronize by discarding input up to the next request token (a text request name or an encoded request) and go on, losing no more than that one request. Whether the first error stops the parse is for the existing error handler (`ErrorHandler "abort"`), as in text.
-- **FR-014**: A malformed or hostile stream MUST NEVER crash, read outside its input, overflow a fixed buffer (the `ReadArchive` name included) or allocate without bound. A length is checked against a documented limit (D11) and, for a stream of known size, against what remains; a claim of 2^32 bytes is refused. A truncated token is `protocolbotch`.
+- **FR-014**: A malformed or hostile stream MUST NEVER crash, read outside its input, overflow a fixed buffer (the `ReadArchive` name included) or allocate without bound. A length is checked first against the documented limit (D11, `CODE_LIMIT`) and then, for a stream of known size, against what remains (`protocolbotch`); a claim of 2^32 bytes is refused. A truncated token is `protocolbotch`.
 - **FR-015**: A fuzz test MUST cover the decoder and the `ReadArchive` path, in a sanitizer build.
 
 **Writing**
@@ -281,7 +291,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 
 **Converter**
 
-- **FR-024**: A new program `ribconvert`, built and installed with a man page, MUST read any RIB (text, binary, mixed, gzip) and write text, binary or gzip (`-ascii`, `-binary`, `-gzip`; an output file, or `-` or none for standard output; `RIFORMAT` and `RICOMPRESSION` as the defaults), report errors and exit as the exit-status table says. It MUST expand `ReadArchive` (the parser does so always), write `IfBegin`, `ElseIf`, `Else` and `IfEnd` through unevaluated as `CRibOut` does, and report a `Procedural` as an error as `CRibOut` does today. The inability of `CRibOut` to write `Procedural` is GitHub #496 and is not changed here.
+- **FR-024**: A new program `ribconvert`, built and installed with a man page, MUST read any RIB (text, binary, mixed, gzip) and write text, binary or gzip (`-a/--ascii`, `-b/--binary`, `-z/--gzip`; an output file with `-o/--output`, or `-` or none for standard output; `RIFORMAT` and `RICOMPRESSION` as the defaults), report errors and exit as the exit-status table says. It MUST expand `ReadArchive` (the parser does so always), write `IfBegin`, `ElseIf`, `Else` and `IfEnd` through unevaluated as `CRibOut` does, and report a `Procedural` as an error as `CRibOut` does today. The inability of `CRibOut` to write `Procedural` is GitHub #496 and is not changed here.
 - **FR-025**: The converter MUST depend on the Scene Interface alone (no renderer core: `SceneInterface_NoCoreInclude`), like the preview does.
 
 **The rest**
@@ -293,9 +303,9 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
   - With no `asciistyle` set, the bindings keep today's two-space indentation; once one is set it has the C writer's meaning (`indented` is tabs, otherwise flush left, `wide` changes nothing).
   - With no option and no variable a binding's output MUST equal today's (`Bindings_FirstScene_Python` and `_Lua` still pass), and a binding's binary output MUST read back to the same calls as its text output.
   - The Python and Lua binary output of the same calls MUST be byte-identical, the `##CreationDate` line aside.
-- **FR-027**: With no binary input, no new option and no new variable, every image, data file, hash and `ribOut` output MUST be byte for byte identical to the starting tree (the byte oracle, macOS and Linux), with no threshold widened and no reference re-captured. The six UTF-8 comment scenes and the end marker of a text RunProgram MUST work as today. The one exception is the `schema` string and the new `rib` object of `orender --capabilities`, which FR-028 steps.
-- **FR-028**: `orender --capabilities` MUST report the RIB encodings its build handles: a required top-level object `rib` with the string arrays `formats` (`["ascii","binary"]`), `compressions` (`["gzip"]`; `[]` in a build without zlib) and `asciiStyles` (`["indented","wide"]`), and one `RIB:` line in the text report. This is an additive MINOR step of the capabilities schema only, 1.0.0 to 1.1.0: the `schema` of the capability report says `"1.1.0"`; `--events` and `sloinfo --json` are unchanged by this spec (each tool keeps its own number). `capabilities.schema.json`, the guide (its statement of which output is at which number), the test that pins the capability report's number, and `MachineInterface_DocPaths` with its mutation run MUST be updated together.
-- **FR-029**: The documents MUST be updated: the Application Note #9 row in the docs site (`application-notes/an-09/index.md`), `docs/RI_API.md`, `DEVNOTES_DETAILS/RIB_GUIDE.md`, `man/` for the converter and for `orender` if it changes, and the project's own notes. No test requires a release file to state anything; a fact a test needs a document to state goes in `docs/constraints/073-binary-rib.txt`.
+- **FR-027**: With no binary input, no new option and no new variable, every image, data file, hash and `ribOut` output MUST be byte for byte identical to the starting tree (the byte oracle, macOS and Linux), with no threshold widened and no image or data reference re-captured (the declared-set reference of spec 038 grows by the two new names, an approved edit). The six UTF-8 comment scenes and the end marker of a text RunProgram MUST work as today. The one exception is the `schema` string and the new `rib` object of `orender --capabilities`, which FR-028 steps.
+- **FR-028**: `orender --capabilities` MUST report the RIB encodings its build handles: a required top-level object `rib` with the string arrays `formats` (`["ascii","binary"]`), `compressions` (`["gzip"]` when `HAVE_ZLIB` is defined, as it always is in this tree; `[]` otherwise) and `asciiStyles` (`["indented","wide"]`), and one `RIB:` line in the text report. This is an additive MINOR step of the capabilities schema only, 1.0.0 to 1.1.0: the `schema` of the capability report says `"1.1.0"`; `--events` and `sloinfo --json` are unchanged by this spec (each tool keeps its own number). `capabilities.schema.json`, the guide (its statement of which output is at which number), the test that pins the capability report's number, and `MachineInterface_DocPaths` with its mutation run MUST be updated together.
+- **FR-029**: The documents MUST be updated: `docs/RI_API.md`, `DEVNOTES_DETAILS/RIB_GUIDE.md`, `man/` for the converter and for `orender` if it changes, and the project's own notes. The Application Note #9 row of the docs site (`application-notes/an-09/index.md`) is written by orender-docs-and-site from the spec landing notice that the coordinator sends; no task of this spec edits the site, and no test or developer document points at it. No test requires a release file to state anything; a fact a test needs a document to state goes in `docs/constraints/073-binary-rib.txt`.
 
 ### Key Entities
 
@@ -311,7 +321,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 ### Measurable Outcomes
 
 - **SC-001**: Every form of Table C.1, every width boundary (value bytes 1 to 4, fraction bytes 0 to 3, length fields of 1 to 4 bytes, 1 and 2 byte tokens) and each of the four binary errors of Table C.2 has a conformance vector whose result is checked, in plain and gzip input.
-- **SC-002**: Every visual test scene, converted to binary, renders byte-identical to its text form on reyes, zbuffer and raytrace; a scene that mixes text and binary does too.
+- **SC-002**: Every visual test scene, converted to binary, renders byte-identical to its text form on reyes, zbuffer and raytrace; a scene that mixes text and binary does too. The visual-scene conversion runs as a nightly-only test (it converts with `ribconvert`, renders and compares with the `visual` label's own metric at its threshold).
 - **SC-003**: Reading every conformance vector and every converted scene at chunk sizes 1, 2, 3, 7 and whole gives identical call logs.
 - **SC-004**: A binary round trip of every scene written by the test programs equals the original call log, value for value, for every request `CRibOut` supports.
 - **SC-005**: A truncation at every byte of each vector and a fuzz run of at least one million inputs on a sanitizer build end with no crash, no sanitizer report and no allocation beyond the stated limit; every refused input gives one named error.
@@ -319,7 +329,7 @@ A program that drives `orender` (a Blender add-on, a farm submitter) asks `orend
 - **SC-007**: On the largest mesh scene of the visual set, binary output is at most 60% of the size of the text, before gzip.
 - **SC-008**: The labels `-L rib_parse` and `-L architecture` pass; the determinism sweep needs no new entry unless clarify asks for one.
 - **SC-009**: The Python and Lua binary output of the same scene is byte-identical (the date line aside) and reads back to the same calls as their text output; with no option and no variable both bindings write what they write today.
-- **SC-010**: The capability report validates against the 1.1.0 schema, names the encodings the build handles, and a build without zlib lists no `gzip`.
+- **SC-010**: The capability report validates against the 1.1.0 schema, names the encodings the build handles, and the format-list header lists `gzip` exactly when `HAVE_ZLIB` is defined (a unit test compiles it both ways; the tree itself always has zlib).
 
 ## Assumptions
 
@@ -334,10 +344,10 @@ Recommended defaults for the maintainer to confirm. Each is also a question in t
 - **D7 (environment)**: the C writer and the bindings read `RIFORMAT`, `RICOMPRESSION` and `RIASCIISTYLE`; a RunProgram child inherits them.
 - **D8 (`wide`)**: openRender's text output already puts one request on one line, so `wide` is accepted and changes nothing; `indented` is the only style with an effect. PRMan's default "approximate line length" is not implemented.
 - **D9 (bindings)**: decided (FR-026).
-- **D10 (capabilities)**: decided (FR-028). The #405 rule gives each tool its own number, so only the capability report's `"1.0.0"` moves; the guide's header and its statement that the event stream and the capability report "share one" number are rewritten, and the plan checks the guide as the #405 pull request leaves it before writing (that pull request edits the same lines).
-- **D11 (limits; decided)**: a string is at most 64 MiB (2^26 bytes) and an array at most 2^26 elements; a larger claim is `CODE_LIMIT`. For a stream of known size (a plain file) a length that exceeds what remains is refused at once as `protocolbotch`. Allocation never exceeds the bytes actually read plus one 64 KiB step. The values are named constants, documented and tested on both sides of each.
+- **D10 (capabilities)**: decided (FR-028). The #405 rule gives each tool its own number, so only the capability report's `"1.0.0"` moves; the guide's header and its statement that the event stream and the capability report "share one" number are rewritten, and Phase 7 re-reads the guide as master has it after #405 (PR #497, merged) before writing.
+- **D11 (limits; decided)**: a string is at most 64 MiB (2^26 bytes) and an array at most 2^26 elements; a larger claim is `CODE_LIMIT`. The size limit is checked first (`CODE_LIMIT`); then, for a stream of known size (a plain file), a length within the limit that exceeds what remains is refused at once as `protocolbotch`. Allocation never exceeds the bytes actually read plus one 64 KiB step. The values are named constants, documented and tested on both sides of each.
 - **D12 (what the converter keeps; accepted)**: the parser drops `#` comments and keeps `#!` structure comments and `ArchiveRecord` statements, so `ribconvert` writes its own header and keeps those records only; the plain comments of the input are lost, as the lexer reads them today. Documented in the man page.
-- **D13 (converter command line; accepted)**: `ribconvert [-ascii | -binary] [-gzip] [-o <file> | -o -] [<input> | -]...`: several inputs make one output stream in the order given; no input or `-` reads standard input; no `-o` or `-o -` writes standard output; with neither `-ascii` nor `-binary`, `RIFORMAT` decides, then text; with no `-gzip`, `RICOMPRESSION` decides, then none; `RIASCIISTYLE` is honoured and there is no style flag; `-h` prints the usage. Exit status as the exit-status table: 0, 1 for a usage error, 255 for a reported error.
+- **D13 (converter command line; amended 2026-12-30 for constitution IV)**: `ribconvert [-a | --ascii | -b | --binary] [-z | --gzip] [-o <file> | --output <file>] [<input> | -]...`, parsed getopt_long style (so `-bz` and `--output=file` work; `--` ends the options): several inputs make one output stream in the order given; no input or `-` reads standard input; no `-o` or `-o -` writes standard output; with neither `--ascii` nor `--binary`, `RIFORMAT` decides, then text; with no `--gzip`, `RICOMPRESSION` decides, then none; `RIASCIISTYLE` is honoured and there is no style flag; `-h` or `--help` prints the usage and exits 0. Giving both `--ascii` and `--binary` is a usage error. Exit status as the exit-status table: 0, 1 for a usage error, 255 for a reported error.
 - Reading never needs an option: a reader tells the encodings apart by the byte.
 - Integers above 2^24 stay inexact (a float is the number type of every RIB value, text included). This is noted in the guide, not fixed here.
 - Windows is not a target of this spec; no Windows-specific path is removed or tested.
@@ -361,5 +371,5 @@ Specs 045 (compiler and shading) and 064 (hiders and renderer core) run in paral
 - `tests/CMakeLists.txt` (the new test directories), `tests/ci/*` lists, `docs/constraints/`;
 - `src/common/riVocabulary.h`, `src/common/riTokens.cpp` and `src/ri/parse/ri.h` (the token triple, if a token is added), `src/ri/state/declarations.cpp` and `CRibOut::declareDefaultVariables` (the declared set);
 - `src/ri/render/rendererContext.cpp` (renderer core, in 064's area) only if the `Geometry` reader or `RiReadArchiveV` changes (FR-011);
-- `src/ri/render/capabilities.cpp`, `src/orender/capabilityReport.cpp`, `capabilityReport.h`, `capabilities.schema.json`, `DEVNOTES_DETAILS/MACHINE_INTERFACE.md` (the #405 pull request edits the same lines), and the test that pins the capability report's number (D10: 064 may touch the hider listing in the same report);
+- `src/ri/render/capabilities.cpp`, `src/orender/capabilityReport.cpp`, `capabilityReport.h`, `capabilities.schema.json`, `DEVNOTES_DETAILS/MACHINE_INTERFACE.md` (#405, merged, edited the same lines), and the test that pins the capability report's number (D10: 064 may touch the hider listing in the same report);
 - `src/python/prman.py`, `src/lua/prman.lua`, `docs/RI_API.md` and `tests/bindings/` (FR-026; no other spec is expected there).

@@ -23,7 +23,7 @@ A token starts with one byte. A byte below 0200 is ASCII. A byte from 0200 up is
 | 0377 | the end marker of a RunProgram stream (kept as today) | none | ends the stream as the text form's `\377` does |
 | every other value from 0200 up | reserved | | `badtoken` |
 
-The request name of a definition is 1 to 40 ASCII letters. At most 256 codes exist. Encoded strings have no escape sequences. A fixed-point or integer value, a single and a double all arrive at the grammar as one float; a number never passes through decimal text.
+The request name of a definition is 1 to 40 ASCII letters. At most 256 codes exist. The 1-byte and 2-byte string tokens are separate namespaces: a reader keeps up to 256 one-byte tokens and up to 65,536 two-byte tokens per file (a definition beyond a table is `CODE_LIMIT`). Encoded strings have no escape sequences. A fixed-point or integer value, a single and a double all arrive at the grammar as one float; a number never passes through decimal text.
 
 ## 2. What the scanner receives from the filter
 
@@ -43,8 +43,8 @@ The request name of a definition is 1 to 40 ASCII letters. At most 256 codes exi
 | `badtoken` | a reserved first byte | `CODE_BADTOKEN` |
 | `badripcode` | a request code with no definition; a name that is not 1 to 40 letters | `CODE_BADTOKEN` |
 | `badstringtoken` | a string token with no definition | `CODE_BADTOKEN` |
-| `protocolbotch` | input ends inside a token; a malformed definition; a length that exceeds the remaining plain file | `CODE_SYNTAX` |
-| (limit) | a string over 64 MiB; an array over 2^26 elements; a table over its size | `CODE_LIMIT` |
+| `protocolbotch` | input ends inside a token; a malformed definition; a length within the limit that exceeds the remaining plain file | `CODE_SYNTAX` |
+| (limit) | a string over 64 MiB; an array over 2^26 elements; a table over its size. Checked before the remaining-size rule | `CODE_LIMIT` |
 
 One message per error: its Table C.2 name, the file name and the byte offset of the token's first byte. After an error the parse resumes at the next request (an encoded request or an ASCII request word); the statement in progress is dropped and no value of it reaches an interface call. A later error is reported only after the parse has resumed. Memory used never exceeds the bytes read plus one 64 KiB step.
 
@@ -64,7 +64,7 @@ One message per error: its Table C.2 name, the file name and the byte offset of 
 | Other scalar | a single (`0244`); never a double |
 | Array of `%g` values | one float array (`0310` family) with the shortest length field |
 | Array with an integer element | `[`, number tokens, `]` in ASCII brackets |
-| String | up to 15 bytes short, otherwise long; from its second use, if it is 4 bytes or longer and the table has room, defined as a string token (1-byte token to 256 entries, then 2-byte, at most 65,536) and used by token afterwards |
+| String | up to 15 bytes short, otherwise long; from its second use, if it is 4 bytes or longer and the table has room, defined as a string token (1-byte tokens up to 256 entries, then 2-byte tokens up to 65,536) and used by token afterwards |
 | Comment, structure comment, `ArchiveRecord`, the RunProgram marker | written as text, never encoded |
 | Tables | fresh in each writer; a writer never reuses a file's tables for another file |
 
