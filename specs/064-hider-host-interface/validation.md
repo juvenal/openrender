@@ -1,0 +1,225 @@
+# Validation record: spec 064, the hider host interface (GitHub #345)
+
+Phase 1 (baselines), written by the implement stage. Later phases append their own sections.
+
+- **Starting commit**: `8ea3b92b0b51786d6c0ec4decd318765167e69c7` (master `60fc206e` merged into `064-hider-host-interface` by the coordinator; the starting tree).
+- **Date**: 2026-12-30.
+- **CLAUDE.md followed**: the `## Spec-kit agent rules` section is identical in the worktree copy and in the main checkout's copy (compared with `diff`, no output); the worktree copy was followed.
+- `git diff --name-only HEAD -- src tests CMake shaders CMakeLists.txt` at the start of Phase 1: empty (0 files).
+- `oracle/start-index.txt`: `git hash-object` of the 83 files the later phases edit (the hider sources, `film.h`, `integratorAbi.h`, the renderer-core files, `photonMap.h`, `dataLoad.cpp`, `src/ri/CMakeLists.txt`, the doubles and the pins named by tasks T044 to T046, T069, T070, T150, T151, and the three architecture lists).
+- `tests/architecture/ribvector-core-residual.txt` at the start: it lists **only `rendererStatics.cpp`** (14 lines in the file, 1 row). `rendererFileSearch.cpp`, `rendererNetwork.cpp` and `rendererMutexes.cpp` are **no longer listed** (GitHub #289 item 1 has landed on this tree). T155 therefore takes the "removed or narrowed to what the sweep names" branch for the one row, with no #289 rows to keep.
+
+## T002: the plan's facts, re-measured on the starting tree
+
+(a) Hiders and `CRenderer::`: a text grep (`CRenderer::|renderer\.h` over `src/ri/hiders/*.{cpp,h}` without `hiderFrameValue.*`) finds 85 `CRenderer::` occurrences and 6 includes; 4 occurrences are in comments (`compositor.h:38,58`, `reyes.cpp:637`, `hider.h:120`), one of them the identifier `inFrustrum` that is no live read. archcheck's own rule (`tests/architecture/archcheck/metrics.cpp`: comments and literals stripped, `CRenderer::`/`CRendererContext::` followed by an identifier) was re-implemented in a throwaway script and gives **78 references and 23 members** on `src/ri/hiders/`, exactly the plan's and `metrics-baseline.txt`'s figures. Per file (archcheck's rule): compositor.cpp 5, photon.cpp 5, pixelFilter.h 1, raytracer.cpp 28, reyes.cpp 9, stochastic.cpp 29, zbuffer.cpp 1 (**7 files**, as the plan says: `compositor.cpp photon.cpp pixelFilter.h raytracer.cpp reyes.cpp stochastic.cpp zbuffer.cpp`). The **6 `renderer.h` includes**: `compositor.cpp occlusion.cpp photon.cpp raytracer.cpp` (line 20, 29, 41, 38), `pixelFilter.h:48`, `reyes.h:44`. The 23 members are the 23 names of the tasks (`CJob` is the work-unit type, `inFrustrum` is the comment).
+
+(b) `tests/architecture/allowlist.txt`: **49 DB-011 lines (6 include, 43 link)**; per object (lines): compositor.cpp 6 (1 include, 5 link), occlusion.cpp 1, photon.cpp 3 (1 include, 2 link), pixelFilter.h 1, raytracer.cpp 18 (1 include, 17 link), reyes.cpp 6 (6 link, no include; the include is `reyes.h`'s), reyes.h 1, stochastic.cpp 12, zbuffer.cpp 1. The per-phase sums of `contracts/allowlist-and-handoff.md` check by hand: 11 (F, G, W: photon 2, raytracer 5, reyes 4), 17 (D: compositor 5, raytracer 7, reyes 2, stochastic 3), 11 (E: raytracer 5, stochastic 5, zbuffer 1), 4 (H: stochastic 4), 6 (the includes); total 49. `metrics-baseline.txt` Hiders row: 78 references, 23 members; TOTAL 78 and 23.
+
+(c) Users of `CRenderer::CJob`, `dispatchJob`, `dispatchReyes`, `dispatchPhoton`, `NETWORK_BUCKET`, `NETWORK_PHOTON_BUNDLE` in `src tests`: the three loops (`reyes.cpp:320-358`, `raytracer.cpp:447-463`, `photon.cpp:125-136`), `renderer.h:221-237`, `rendererJobs.cpp:34-160`, `renderer.cpp:917` and the three doubles `tests/unit/registry/hider_double.cpp:41-46`, `tests/unit/hider_frame/frame_double.cpp:205-210`, `tests/lights/test_bound_emission_outside_shading.cpp:58-63`. As the plan says.
+
+(d) `raytracingFlags`: writers `raytracer.cpp:396` and `photon.cpp:79` (constructors, `|= ATTRIBUTES_FLAGS_PRIMARY_VISIBLE`) and the base assignment `renderer.cpp:778`; the one reader that copies it into the geometry frame `rendererFrame.cpp:191`. One more reader outside `src`: `tests/geometry_contract/test_frame_default.cpp:124,128` (reads the static, which stays defined, FR-016; a note, no edit).
+
+(e) `OrTransportFilm` constructions: the three source sites as the plan says (`directFrameConsumer.cpp:116`, `visibilitySamples.cpp:220`, `cellShading.cpp:356`; each a positional aggregate initialiser `{sizeof, &state, fn}`). **Difference from the plan (reported for T003):** none of the five test sites is a short non-empty aggregate initialiser. `tests/direct/transportDoubles.h` builds the film with `memset` and member assignment (`FilmDouble::table()`, line 49-57) and `OrTransportFilm film = {}` (line 314); `tests/direct/direct_layout_c17.c:22` is `= {0}`; `tests/direct/test_estimator.cpp:76` and `tests/direct/test_table_checks.cpp:106,125` copy `film.table()`; `tests/direct/directHarness.h` names the type only in a comment. None of these warns under `-Wextra -Werror` when three members are appended. Phase 3's T069 (the five aggregate-initialiser edits) is therefore smaller than the plan says (only the three source sites need the new members, and `FilmDouble::table()` may gain them by choice); the one real test pin on the film layout is `test_abi_layout.cpp:49` (`sizeof(OrTransportFilm) == 24`, which `film-table.md` already names: "`Direct_AbiLayout` ... gains the new offsets"). No per-phase allowlist target changes.
+
+(f) Readers of the 23 statics outside `src/ri/hiders/` that must keep reading them: `renderer.cpp` (6 `CRenderer::` reads of the 16 layout, filter and deep names, and unqualified ones in the member code), `rendererDisplay.cpp` (59 unqualified uses: it builds the layout, opens the deep-shadow file, writes its index), `rendererTransport.cpp:201-206` (the integrator frame's Ci channel offsets: 6 reads of `numExtraCompChannels`, `compChannelOrder`, `numExtraNonCompChannels`, `nonCompChannelOrder`), `rendererShadingServices.cpp:440` (`pixelFilterWidth`, `pixelFilterHeight`), `remoteChannel.cpp:168` (`deepShadowFile`, `deepShadowIndex`), `rendererMutexes.cpp` (`deepShadowMutex`: create and delete), `rendererStatics.cpp` (the definitions), `tests/cellshading/test_cell_shading.cpp` (3 reads). `directFrameConsumer.cpp` and `src/ri/dataviewer/` read none of the 23 (the plan's list names them; they do not read these statics on this tree).
+
+(g) Deep-shadow members and writers in `rendererDisplay.cpp`: `deepShadowFile` and `deepShadowIndex` are set to NULL at 213-214 and 625-626 (`beginDisplays`/`endDisplays`), opened at 836/842, `deepShadowIndex` allocated at 850 (value-initialised, spec 067 R11), the header written at 854, `deepShadowIndexStart` at 857, the zero index at 860, `tsmThreshold` set from the display's parameter at 867; the final index and `fclose` at 302-305, `delete[]` at 318-319; `renderer.cpp:294` copies `tsmThreshold` from the options; `rendererMutexes.cpp:113,145,167` defines, creates and deletes `deepShadowMutex`.
+
+(h) `CCompositor::composite` and `compositeNonComp` call frequency: `compositeNonComp` is **per sample** (`stochastic.cpp:684`, inside the per-sample loop of the pixel; `raytracer.cpp:118`, per ray sample), `composite` is **per pixel** after the samples are sorted (`stochastic.cpp:748,758`, `raytracer.cpp:287`). The layout reads in `compositor.cpp` (5 members) are therefore hot per sample and per pixel; `sampleDefaults` and `nonCompChannelOrder` are read per fragment in `stochastic.cpp`.
+
+(i) Pins of the integrator version and users of the film table outside the sites of (e): five tests pin 2.1.0, as `film-table.md` lists them: `tests/direct/test_abi_layout.cpp:41` (`OR_INTEGRATOR_ABI_VERSION == OR_ABI_VERSION(2, 1, 0)` and the 24-byte film), `tests/direct/direct_layout_c17.c:13`, `tests/direct/check_doc_paths_mutation.cmake:133,140` (the `REPLACE "The integrator ABI version 2.1.0"` and `OR_ABI_VERSION(2, 1, 0)` mutations), `tests/direct/test_table_checks.cpp:139` (a comment) and `tests/unit/registry/integrator_doubles.cpp:140` (a comment). `src/ri/render/capabilities.cpp:187` prints the macro (`versionText(OR_INTEGRATOR_ABI_VERSION)`); no reference file under `tests/`, `src/orender/` or `DEVNOTES_DETAILS/machine-interface/` contains the text `2.1.0` for the integrator. The documents that print 2.1.0: `DEVNOTES_DETAILS/PLUGIN_ABI.md:219,234`, `DIRECT_INTEGRATOR.md:22,30,204` and `RENDER_ARCHITECTURE_REFERENCES.md:664` (a historic "as built" note).
+
+
+## T003: the verdict on the plan's figures
+
+Every figure the plan states for the starting tree is reproduced: 78 `CRenderer::` references of 23 distinct names in 7 files of `src/ri/hiders/`, 49 DB-011 allowlist lines, six `renderer.h` includes, the per-phase allowlist sums 11 + 17 + 11 + 4 + 6 = 49, the three writers and one reader of `raytracingFlags`. Three **differences in the plan's descriptions of tests and readers** were found; none changes a figure that a baseline, an allowlist deletion or a gate depends on, so Phase 1 was **not** stopped for them (T003 says stop "if a figure differs"; these are not figures of that kind). They are reported for the maintainer:
+
+1. **T002(e), the film aggregate-initialiser test sites.** The plan (and Phase 3's T069) say five test sites construct `OrTransportFilm` with a short positional initialiser. They do not: only the three source sites do. The tests use `memset` plus member assignment, `= {}` or `= {0}`, or copy `film.table()`. Phase 3's T069 is therefore smaller (the three source sites; `FilmDouble::table()` may gain the members by choice). `tests/direct/test_abi_layout.cpp:49` (`sizeof(OrTransportFilm) == 24`) is the one real layout pin and `film-table.md` already says it moves.
+2. **`tests/architecture/ribvector-core-residual.txt`** lists only `rendererStatics.cpp` (the rows of `rendererFileSearch.cpp`, `rendererNetwork.cpp` and `rendererMutexes.cpp` that the plan names are already gone). Phase 6's residual-list edit is the removal of the one remaining reason (`compositor.cpp`'s five layout statics) and the file stays while `dataLoad.cpp`'s eight statics (`worldBmin`, `worldBmax`, `fromWorld`, `toWorld`, `fromWorld1`, `toWorld1`, `toNDC`, `fromNDC`, none of the 23) and `photonMap.h` still need it. `oracle/ribvector-sweep-base.txt` (T014) says exactly this.
+3. **Plan item (f)**: `directFrameConsumer.cpp` and `src/ri/dataviewer/` read none of the 23 statics (the plan lists them among the readers that keep reading them). Nothing to keep there.
+
+## T004, T005: `build-base`
+
+`~/.claude/bin/cpujob 064-base-configure cmake -S . -B build-base` then `cpujob 064-base-build cmake --build build-base --config Release -j4`, both from the worktree path, on the starting tree, exit 0. Log: `build-base/064-base-build.log` (ignored by git). The build has no compiler warning (the tree is `-Werror`); the 30 `warning:` lines are 29 `ld: ignoring duplicate libraries` and one Swift package line for `orender-wire-macos` (a 13.0 / 13.3 deployment target note), all pre-existing. `build-base` is 921 MB. It is never rebuilt, reconfigured or touched again (it holds the baselines and is the timing gate's base).
+
+## T006 to T008: the scenes, the lists and the timing harness
+
+- `tools/gen_scenes.py` (deterministic, standard library only, no git; `--timing-scale N`, `--check-lists`) writes the 26 new scenes of `tools/scenes/`: `filter-{pre,cont}-{reyes,zbuffer,raytrace}` (6), `aov-{comp,noncomp,matte,mixed}-{reyes,zbuffer,raytrace}` (12), `crop-window-{reyes,zbuffer,raytrace}` (3), `tsm-deep`, `netbucket-tsm`, `photon-bundles`, `work-photon-twobundle`, `rayflags-sequence`; and the five timing scenes of `tools/timing/`. The 15 scenes that came from spec 063 (`tsm-mixed.rib`, the pixelsamples, clip, lights and photon-refraction scenes and `archives/`) are copied and retargeted.
+- **One change of method against `tasks.md`.** The plan names an irradiance-cache scene (`netbucket-icache.rib`) as the vehicle of B-6, "a bucket-data channel". Reading `remoteChannel.cpp` shows the irradiance-cache and point-cloud channels are `REMOTECHANNEL_PERFRAME`; the **only** `REMOTECHANNEL_PERBUCKET` channel is the TSM channel (`CRemoteTSMChannel`), so the scene is `netbucket-tsm.rib` (a one-bucket frame with a `"tsm"` display) and the file name of the plan is not used. The B-6 program (`tools/net_record.cpp`) therefore exercises the per-bucket path, the only one `sendBucketDataChannels` has.
+- Lists: `tools/scenes-t4.txt` (115 scenes: spec 063's 89 and the 26 new ones, which are the 6 filter, 12 AOV, 3 crop, `tsm-deep`, `photon-bundles`, `work-photon-twobundle`, `netbucket-tsm` and `rayflags-sequence`), `scenes-p2.txt` (7 scenes: spec 063's five plus `netbucket-tsm.rib` and `crop-window-reyes.rib`), `scenes-slow.txt` (6), `scenes-tsm.txt`. `gen_scenes.py --check-lists`: "lists ok" (every path exists).
+- `tools/timing.py` (copied from spec 063's, loads the shared `tools/oracle.py`): 14 scenes (spec 063's nine, with the photon scene retargeted, plus `timing-deep`, `timing-filter-{reyes,raytrace}`, `timing-aov-{reyes,raytrace}`), `--rss` for `timing-deep`. `tools/sync_linux.sh` is spec 063's retargeted to the per-spec tree (it syncs only the working tree, `openrender-064`; the base tree was filled by `git archive` and `rsync` of the spec directory).
+- `oracle --dry-run` on the starting tree: t1 selects 1407 scenes (`photon 31, raytrace 496, reyes 666, zbuffer 214` before the new scenes), t4 113 with 24 of the new scenes and 115 with all 26 (`netbucket-tsm` and `rayflags-sequence` were added last), p2 7.
+
+## T009: the oracle's own red and green (on `build-base`)
+
+- `--record selftest --sample 12 --jobs 2`: 12 scenes recorded (reyes 3, raytrace 7, zbuffer 2), 2 s; one scene exits non-zero by its own nature (`tests/direct/scenes/dr-vh-edf-os.rib`, exit 255, recorded as a status).
+- `--check selftest --sample 12 --jobs 2`: **0 differing**, exit 0 (green).
+- `--check selftest --sample 12 --jobs 2 --override examples/rib/csg-cone-sphere.rib=<copy with a 0.012-radius sphere added in the lower right corner>`: **1 differing**, `DIFF examples/rib/csg-cone-sphere.rib [case t1] hero.tif: differs`, exit 1 (red). The sabotage is a handful of pixels of an 800 x 500 image.
+- `oracle/selftest-*` deleted.
+
+## T012: B-1 on macOS (`ctest -L architecture`, `build-base`)
+
+`ctest --test-dir build-base -L architecture -j4 --output-on-failure`: **55/55 passed** (exit 0). `Architecture_DomainBoundaries -V` is saved as `oracle/arch-base-macos.txt`; its figures are the plan's:
+
+| figure | measured | plan |
+| --- | --- | --- |
+| `ALLOWED DB-011` | **x 49** | 49 |
+| `METRIC Hiders` | refs **78**, distinct **23** (baseline 78 / 23) | 78 / 23 |
+| `METRIC TOTAL` | refs 78, distinct 23 | 78 / 23 |
+| other domains' metric rows | 0 / 0 (Geometry, Infra, SceneInterface, Shading, Texturing) | 0 |
+| `RESULT` | `PASS violations=0 stale=0 badid=0 failing-cycles=0 notbuilt=0` | |
+| cycle | `Core -> Hiders -> Core (compositor.cpp -> sampleDefaults)` allowlisted | |
+| `archcheck:` | platform=macos objects=436 sources=309 edges=3389 (include=2426 link=963) | |
+
+Per object (T002(b)): compositor.cpp 6, occlusion.cpp 1, photon.cpp 3, pixelFilter.h 1, raytracer.cpp 18, reyes.cpp 6, reyes.h 1, stochastic.cpp 12, zbuffer.cpp 1 (6 include + 43 link = 49).
+
+## T013: B-8 on macOS, the undefined `CRenderer` symbols per hider object
+
+`nm -u <object> | grep CRenderer` over `build-base/src/ri/CMakeFiles/ribRender_obj.dir/hiders/*.cpp.o` (the list is `oracle/undefined-base-macos.txt`, demangled). Undefined `CRenderer`/`CRendererContext` symbols: compositor 5, occlusion 0, photon 2, raytracer 17, reyes 6, stochastic 12, zbuffer 1, cellShading 0, visibilitySamples 0: **43 link references, 21 distinct symbols**, which equals the 43 link lines of the allowlist per object (compositor 6 - 1 include = 5, photon 3 - 1 = 2, raytracer 18 - 1 = 17, reyes.cpp 6, stochastic 12, zbuffer 1; occlusion's one line is an include). `pixelFilter.h` is a header: its reference lands in the including objects.
+
+## T014: the ribVector residual sweep
+
+`cpujob 064-ribvector-sweep sh specs/038-scene-interface-untangle/tools/ribvector_core_sweep.sh build-base .` into `oracle/ribvector-sweep-base.txt`: one residual Core file, `render/rendererStatics.cpp`, needed by `dataviewer/dataLoad.cpp` (8 symbols: `worldBmin`, `worldBmax`, `fromWorld`, `toWorld`, `fromWorld1`, `toWorld1`, `toNDC`, `fromNDC`) and `hiders/compositor.cpp` (5 symbols: the layout statics). The file is the whole of `tests/architecture/ribvector-core-residual.txt`.
+
+## T016 to T021: the recordings from the throwaway instrumented build (B-4 to B-7)
+
+- T016: scratch worktree `../openrender-worktrees/064-record`, detached at `8ea3b92b`, never committed to; `build-rec` inside it (orender, the shaders, the `file` display and `net_record` only). **Both are removed** at the end of T021 (`git worktree remove --force` and `prune`; `df` showed 8.9 GB free afterwards); `tools/record-base.patch` and `tools/net_record.cpp` stay. `git apply --check tools/record-base.patch` against the branch passes and is the only thing ever done with it: the patch is never applied to the branch.
+- T017: `tools/record-base.patch` (457 lines: `src/ri/render/or064trace.h` and calls in `rendererJobs.cpp` (`dispatchReyes`, `dispatchPhoton`), `rendererDisplay.cpp` (`commit`), `remoteChannel.cpp` (`sendBucketDataChannels`), `rendererNetwork.cpp` (every `rcSend`, after the byte swap: length and FNV-1a of the bytes) and `rendererFrame.cpp` (`beginGeometryFrame`, the `raytracingFlags` value and the hider's name), the CMake of the throwaway `tests/hider_host_rec/net_record`). Every call is a no-op unless `OR064_TRACE=<file>` is set. **Equivalence:** `build-rec` and `build-base` render identical bytes on 7 scenes (`filter-pre-reyes`, `crop-window-zbuffer`, `filter-cont-raytrace`, `work-photon-twobundle`, `netbucket-tsm`, `tsm-deep`, `rayflags-sequence`: recorded on `build-base`, `--check` on `build-rec`: 0 differing). (The first `--pair` of the plan compares two scenes of one tree, not two builds, so the record-and-check form was used.)
+- T018, T019 (`-t:1`, `tools/record_run.sh` and `tools/make_fixtures.py`; fixtures in `tests/hider_host/fixtures/`, staged, no CMake file reads them yet): `work-<hider>-<frame>.txt` (reyes, zbuffer, raytrace: `bucket` = `filter-pre-<h>.rib`, a 64 x 48 frame of 2 x 2 buckets, and `crop` = `crop-window-<h>.rib`, 96 x 72 with `CropWindow 0.2 0.8 0.3 0.7`, a 4 x 2 grid of 16 x 16 buckets; photon: `twobundle` = 1000 + 500 photons and `fivebundle` = five bundles of 1000) and `commit-<hider>-<frame>.txt`. The three camera hiders answer the **same** bucket order (row-major, `thread=0`, then `TERMINATE`); the cropped frames show the edge buckets `xpixels=9` and `ypixels=13` and `left=48` (the crop window clips the last column and row of buckets); raytrace and zbuffer commits equal reyes's in shape.
+- T020 (B-6): `tools/net_record.cpp` plays the client on a `socketpair` against the renderer in the same process (`RiBegin("#rib:<scene> net:locclient=<fd>")`, the route `orender -c` takes), for the one-bucket frame of `netbucket-tsm.rib`, and records every byte the server sends in order: **33710 bytes**, byte-identical over three runs (sha256 `f01eea7f826dc469ffd8457115a5c456736805db87c8d60fe529072bfaa67cd7`), `tests/hider_host/fixtures/net-reyes.bin`, with the structure in `net-reyes.txt` (create-channel request, `NET_READY`, the bucket order, the commit header `left=0 top=0 xpixels=16 ypixels=16 words=1280`, 5120 pixel bytes, one bucket-channel update with a 28496-byte TSM tile, the end of the bucket channels, `NET_FINISH_FRAME`, the end of the frame channels, `NET_READY`) and the sends' fingerprints in `net-reyes-sends.txt`. The same program, unchanged but for its output name, is what `HiderHost_NetCommitSequence` runs in Phase 2. The fixture is macOS-recorded (the pixel and tile bytes are the macOS floats'); the Linux validation host was not asked to record one.
+  - **Does `sendBucketDataChannels` return at once with no client? No** (code reading, not a run): with no remote channel it still ends with `rcSend(netClient, buffer, 2 * sizeof(T32))` on `INVALID_SOCKET`; `rcSend` fails (`send` returns -1) and calls `fatal(CODE_SYSTEM, "Connection broken\n")`, which the default error handler turns into `exit(-1)` (`diagnosticsPrintDefault`); a handler that returns would loop in `rcSend`'s `while (i < j)`. So the host's `commitBucket` must keep the `netClient != INVALID_SOCKET` test before it calls the function (the contract's rule 6). **Confirmed the guard in the starting tree:** `reyes.cpp:567` and `raytracer.cpp:499` both read `if (CRenderer::netClient != INVALID_SOCKET)` before `CRenderer::sendBucketDataChannels(...)`; `zbuffer` shares `CReyes`'s path.
+- T021 (B-7): `tests/hider_host/fixtures/rayflags.txt`, four frames in one process (`rayflags-sequence.rib`): reyes **3712**, raytrace **3776**, photon **3776**, reyes **3712**. The difference is one bit (64, `ATTRIBUTES_FLAGS_PRIMARY_VISIBLE`) that the raytrace and photon constructors OR in; the fourth frame returns to 3712 because `renderer.cpp:778` assigns the base value at every frame's begin (a reset, not an accumulation).
+- One more fact from the traces: `beginGeometryFrame()` runs before the first `dispatchJob` of each frame, after the hider contexts are built.
+
+## T024: CI, read-only (`gh run list`, `gh run view`)
+
+- `master-gate` for the starting tree: the starting commit `8ea3b92b` itself has no run (a branch push with no pull request starts none). The master commit it merges, `60fc206e`, has a `push` run of `gate-master.yml` that **succeeded**: <https://github.com/juvenal/openrender/actions/runs/52678421948> (macOS and Linux both in the gate; failing set empty). The later master `279e7533` also succeeded (run 52682781660).
+- Latest nightly (`nightly.yml`, the tests of `tests/ci/nightly-only.txt` and the full suite): run 52505279815, 2026-12-29 11:36 UTC, master commit `2938738c`, **success** (`suite / macos` and `suite / linux` both success; failing set empty). The nightly before it (2026-12-28, run 52284662583) also succeeded; 2026-12-26 failed (run 51930878146, before the starting tree's master).
+
+## T025: the lists of new and edited tests, for the maintainer's approval (constitution III)
+
+**No test is written, and no file under `src/` or `tests/` other than the fixtures is changed, before the maintainer answers.** Every new test has red evidence before the code that makes it green (the Phase tasks say where). Labels: `hider_host`, `hider_film` (new), `architecture` (existing). New directories: `tests/hider_host/` (CMake, `hostDouble.{h,cpp}`, `fixtures/`), `tests/hider_film/`; new architecture files: `tests/architecture/hider_host_moved_names.txt`, `check_hider_host_moved_names.cmake`, `check_hider_host_slot_writers.cmake` and their fixtures.
+
+### New tests, with the phase that writes each
+
+| Phase | Test | Proves |
+| --- | --- | --- |
+| 2 | `HiderHost_Default` | `hiderHost()` and `hiderFilm()` are never null outside a frame; the default host answers End and does nothing on commit and flags; the default film is all zero |
+| 2 | `HiderHost_Lifetime` | the host is installed before the first hider is built and until the last is destroyed; a refused and an aborted frame install and clear it |
+| 2 | `HiderHost_WorkEquivalence` | the host double over each dispatcher gives the B-4 sequences (`fixtures/work-*.txt`, `-t:1`) |
+| 2 | `HiderHost_CommitOrder` | `commitBucket`'s calls to the core are the B-5 sequences (`fixtures/commit-*.txt`); the channel send follows the pixel send |
+| 2 | `HiderHost_NetCommitSequence` | the bytes a socketpair client receives equal `fixtures/net-reyes.bin` (run by `tools/net_record.cpp`'s method), the network lock is released before the channel send, with no client nothing is sent |
+| 2 | `HiderHost_RayFlags` | the `CGeometryFrame` value per hider over four frames equals `fixtures/rayflags.txt` (3712, 3776, 3776, 3712); no leak between frames |
+| 2 | `HiderHost_Drives_reyes`, `_zbuffer`, `_raytrace`, `_photon` | each built-in hider, built through its registry table and driven by the double on a one-bucket frame (a photon bundle for photon), finishes, calls `nextWork` until End, hands each bucket to `commitBucket` once with the expected rectangle and bucket, requires the ray flags where it did; extended in Phases 3 and 4 to read the double's layout and filter |
+| 2 | `HiderHost_NoCoreReach` | the same drive with the statics of the moved clusters poisoned; the set grows by phase: Phase 2 poisons F, G, W; Phase 3 adds D; Phase 4 adds E; Phase 5 adds H; Phase 6 poisons all 23 |
+| 3 | `HiderFilm_Default` | the default film is all zero with a default layout and filter, never null |
+| 3 | `HiderFilm_Layout` | the layout's pointers and counts equal the statics in six AOV configurations (none, one composited, one not, matte, mixed, three displays) |
+| 3 | `HiderFilm_IntegratorFrame` | the `OrIntegratorFrame` layout equals the description's and `rendererTransport.cpp` reads none of the statics |
+| 3 | `FilmAbi_C17` (new `tests/hider_film/`) | the film header compiles as strict C17 and pins the new sub-structs and the three appended pointers (sizes, offsets); it never asserts what `Direct_AbiLayout` asserts |
+| 3 | `HiderHost_Drives_*` extension | the hiders read their layout from the double's film, including a null-array no-AOV case (red until the readers move) |
+| 4 | `HiderFilm_Filter` | width, height, mode, kernel pointer and function equal the statics in both modes |
+| 4 | `HiderHost_Drives_*` filter extension | the hiders read their filter from the double's film |
+| 5 | `HiderFilm_Deep_Tile` | with the file double, `beginTile` locks and returns the position, `endTile` writes the floats, the index entries equal `(position, size)`, the lock is released, two threads' tile order follows their `beginTile` order |
+| 5 | `HiderFilm_Deep_FailedWrite` | a failed `endTile` reports one error, records no entry, releases the lock |
+| 5 | `HiderFilm_Deep_NullInRender` | the film an integrator's `render` receives has `deepOutput == NULL` with layout and filter filled |
+| 5 | `HiderHost_Drives_reyes_deep` | the stochastic hider on a deep-shadow frame with a double deep output: one `beginTile` and one `endTile` per tile in tile order, the buffer is the tile's bytes, the threshold is the double's; a refusing `endTile` gives one `CODE_SYSTEM` error, no index entry, a clean return |
+| 6 | `HiderHost_MovedNames` and `_Fixture` (architecture) | none of the 23 names as `CRenderer::<name>`, and no `renderer.h` include, in `src/ri/hiders/`, comments included; the fixture holds one violation per name, one include and one bare word that must not fail |
+| 6 | `HiderHost_SlotWriters` and `_Fixture` (architecture) | no file but `hiderHost.{h,cpp}` and `rendererHost.cpp` writes either slot; the fixture of seeded violations fails |
+| 6 | `HiderHost_NoCoreSymbols` | no hider object has an undefined `_ZN9CRenderer`/`_ZN16CRendererContext` symbol; on `build-base`'s objects it lists T013's counts (compositor 5, photon 2, raytracer 17, reyes 6, stochastic 12, zbuffer 1) as the red run |
+| 8 | `HiderHost_DocPaths` and `_Mutation` | `HIDER_HOST.md` agrees with the headers and the contracts; each mutation of a copy fails |
+
+### Existing tests that are edited or whose expectation moves (each is shown as a diff first; none is weakened, no threshold widened, none disabled)
+
+| Phase | Test or file | Edit | Measured on the starting tree |
+| --- | --- | --- | --- |
+| 2 | `tests/unit/registry/hider_double.cpp` | `CRenderer::dispatchJob`/`CRenderer::CJob` become the host's `nextWork`/`SHiderWorkUnit` (T044) | one of the three doubles |
+| 2 | `tests/unit/hider_frame/frame_double.cpp` | the same rename, nothing else (T045); its `CFrameHider::renderingLoop` is the use (lines 175 to 193) | |
+| 2 | `tests/lights/test_bound_emission_outside_shading.cpp` | the same rename (T046) | |
+| 3 | `OrTransportFilm` aggregate-initialiser sites (T069) | the plan names five test sites; **measured: none of the five needs an edit to compile** (`memset`, `= {}`, `= {0}`, or a copy of `film.table()`; see T003 item 1). Only the three source sites are positional (`directFrameConsumer.cpp:116`, `visibilitySamples.cpp:220`, `cellShading.cpp:356`). Proposal: **drop T069's test edits** unless the maintainer wants `FilmDouble::table()` to name the new members; Phase 3 shows the diff of any such edit first | 0 to 1 files, instead of 5 |
+| 3 | the five tests that pin interface 2.1.0 (T070): `tests/direct/test_abi_layout.cpp` (also `sizeof(OrTransportFilm) == 24`), `tests/direct/direct_layout_c17.c`, `tests/direct/check_doc_paths_mutation.cmake`, `tests/direct/test_table_checks.cpp`, `tests/unit/registry/integrator_doubles.cpp` | version 2.1.0 to 2.2.0 and the new offsets, per `film-table.md` | five files, one diff each |
+| 7 | `tests/preview/test_data_world_init.cpp` | its set-up that seeds and corrupts the statics goes; its assertions stay (T150) | |
+| 7 | `tests/preview/test_dataview_chunking.cpp` | the `CPhotonMap` constructor and its `write(NULL)` use; nothing else (T151) | |
+| 2 to 7 | `Architecture_DomainBoundaries` | the allowlist shrinks 49 to 0 in the five steps 11, 17, 11, 4, 6; no test edit, the expectation moves with `tests/architecture/allowlist.txt` | 49 / 78 / 23 |
+| 7 | `SceneInterface_RibVectorResidual` | the `rendererStatics.cpp` row: `compositor.cpp` stops being a reason (the row stays for `dataLoad.cpp`/`photonMap.h`; T003 item 2) | |
+| 8 | `PluginAbi_DocPaths`, `Direct_DocPaths` | their documents' version text 2.1.0 to 2.2.0 and the film table | |
+
+### Questions with a recommended answer
+
+1. **T069.** Drop the five aggregate-initialiser test edits (none is needed to compile)? *Recommended: yes, drop them; keep `FilmDouble::table()` as it is unless a test of Phase 3 needs the new members through the double (then one shown diff).*
+2. **B-6's vehicle.** Accept `netbucket-tsm.rib` (a per-bucket TSM channel) in place of the irradiance-cache scene of the plan, because the cache and point-cloud channels are per frame and `sendBucketDataChannels` sends per-bucket channels only? *Recommended: yes (decided by reading `remoteChannel.cpp`).*
+3. **Linux fixtures.** `net-reyes.bin` and the pixel bytes in it are macOS floats; `HiderHost_NetCommitSequence` is therefore macOS-recorded. Record a Linux copy at Phase 2 (`net-reyes-linux.bin`), or tag the test macOS-only? *Recommended: a Linux copy from the same `tools/net_record.cpp` method, run on the Linux validation host at the Phase 2 gate, because the gate runs on both.*
+
+## T022: B-3, the timing spread of the starting tree (`oracle/timing-base.json`)
+
+`~/.claude/bin/cpujob 064-timing-base-{a,b,c} python3 -I tools/timing.py --spread build-base --repeat 3 [--rss] --only ... --out oracle/timing-base.json`, `build-base`, wall clock in seconds, one render at a time, three runs per scene and thread count (the 14 scenes of `timing.py`; the `-t:4` of `timing-deep` is a timing only, its bytes are unstable, GitHub #413). The five new scenes were first tuned with `gen_scenes.py --timing-scale 7` so that each runs at least 5 s at `-t:1` (`timing-filter-reyes` 7.0 s, `timing-aov-reyes` 8.2 s, `timing-deep` 14.2 s, the two raytrace scenes 25 to 28 s).
+
+| scene | -t:1 runs (s) | median | spread | -t:4 runs (s) | median | spread |
+| --- | --- | --- | --- | --- | --- | --- |
+| `camera-motion-huge-reyes` | 7.22 / 7.22 / 7.15 | 7.22 | 0.07 | 2.05 / 2.07 / 2.11 | 2.07 | 0.06 |
+| `cell-perf-displaced-raytrace` | 6.24 / 6.21 / 6.24 | 6.24 | 0.04 | 1.75 / 1.76 / 1.75 | 1.75 | 0.01 |
+| `csg-open-quadric-caps-zbuffer` | 3.47 / 3.51 / 3.66 | 3.51 | 0.18 | 2.07 / 1.90 / 1.97 | 1.97 | 0.18 |
+| `csg-sphere-cube-difference-raytrace-1600` | 8.21 / 8.16 / 8.25 | 8.21 | 0.09 | 2.73 / 2.65 / 2.70 | 2.70 | 0.08 |
+| `csg-sphere-cube-difference-reyes-1600` | 7.37 / 7.40 / 7.27 | 7.37 | 0.13 | 3.05 / 3.45 / 3.00 | 3.05 | 0.45 |
+| `csg-sphere-cube-difference-zbuffer-1600` | 6.09 / 6.19 / 6.08 | 6.09 | 0.11 | 2.52 / 2.51 / 2.46 | 2.51 | 0.06 |
+| `motion-3-reyes` | 5.46 / 5.63 / 5.42 | 5.46 | 0.21 | 1.54 / 1.67 / 1.66 | 1.66 | 0.13 |
+| `teapot-motion-raytrace` | 41.55 / 39.73 / 39.25 | 39.73 | 2.30 | 12.27 / 12.58 / 12.62 | 12.58 | 0.35 |
+| `timing-aov-raytrace` | 27.10 / 25.54 / 25.05 | 25.54 | 2.05 | 8.99 / 8.44 / 7.71 | 8.44 | 1.29 |
+| `timing-aov-reyes` | 8.21 / 8.19 / 8.41 | 8.21 | 0.22 | 4.50 / 4.42 / 4.32 | 4.42 | 0.17 |
+| `timing-deep` | 14.46 / 14.17 / 14.06 | 14.17 | 0.40 | 9.12 / 8.68 / 8.59 | 8.68 | 0.53 |
+| `timing-filter-raytrace` | 28.94 / 27.75 / 27.12 | 27.75 | 1.83 | 8.05 / 7.93 / 8.04 | 8.04 | 0.12 |
+| `timing-filter-reyes` | 7.25 / 6.92 / 6.97 | 6.97 | 0.33 | 2.89 / 2.86 / 3.57 | 2.89 | 0.71 |
+| `timing-photon` | 9.20 / 9.86 / 8.83 | 9.20 | 1.03 | 8.53 / 8.71 / 8.22 | 8.53 | 0.49 |
+
+Peak resident set of `timing-deep` (the baseline for Phase 5's buffered deep tile): `-t:1` 100, 123, 109 MB, `-t:4` 134, 145, 154 MB (`/usr/bin/time -l`, three runs each).
+
+**Caveat, stated plainly: the machine was not idle.** The harness records the load average and the CPU idle percentage of each run (in the JSON); other sessions' work was running on the machine throughout (load average 6 to 27 on 8 cores, CPU idle 31 to 65 percent at the start of a run), and `cpujob --status` showed no other holder only because the other load does not go through the lock. I could not ask the coordinator to quiet the machine, so the figures are a measurement under load, not under the idle conditions T022 asks for. The spreads of the longer scenes (`teapot-motion-raytrace` 2.3 s at `-t:1`, the raytrace filter and AOV scenes 1.8 to 2.1 s, `timing-deep` `-t:1` 0.4 s after a first batch measured at 1.4 s under load 20) are therefore the load's, and they bound what the Phase 3 to 5 gates can resolve. **Recommendation:** the gate (`timing.py BASE NEW`) alternates the two builds in one session, which cancels slow drift; run it at the end of each phase, and repeat the base spread on a quiet machine if the gate is within these spreads. The first batch of the six new scenes (before the re-run) is not kept.
+
+## T010, T011, T015: B-2 and B-10 on macOS (`oracle/base-macos.json`, `base-macos.txt`)
+
+`tools/oracle.py --spec specs/064-hider-host-interface --build build-base --record base --twice --case {t1,t4,p2} --jobs 2 --resume ...` through `cpujob 064-oracle-base-{t1,t4,p2}` (each case finished in one attempt, no exit 124; t1 took about 29 minutes for the two passes, the long tail being one slow direct-integrator scene). Every file a scene writes is hashed; every scene is rendered twice and a scene whose two renders differ, or whose render has a non-zero status, is left out of the record and listed in `oracle/excluded-scenes.txt` with its reason. The record names the `orender` it was made with by hash (`bed156cc1a80ab2c...`, the `build-base` binary).
+
+| case | scenes rendered | files hashed | left out | first hider of the scenes |
+| --- | --- | --- | --- | --- |
+| t1 (`-t:1`) | **1375** | **1517** | 29 (see below) | reyes 644, raytrace 490, zbuffer 210, photon 31 |
+| t4 (`-t:4`) | **107** | **174** | 4 | reyes 38, raytrace 26, zbuffer 13, photon 30 |
+| p2 (`-P:2`) | **7** | **9** | 0 | reyes 5, zbuffer 1, raytrace 1 |
+
+- **t1: nothing is unstable.** The 29 scenes left out all exit 255 on both renders (a deterministic failure, no differing bytes); each is listed with the first message the starting tree prints for it (a deliberately malformed CSG scene, a scene that needs the test plug-in, Bxdf, display or shader of its own test, the framebuffer display with no window system, `bowl.rib`'s undeclared `shadinggroup`). For six example scenes (`bunny`, `gumbo`, `killeroo`, `teapot`, `woodpot`, `vasegallery`) the oracle's environment gives 255 and my probe (shipped shaders only) gave 0 or a missing-shader message; the file says so and does not guess a cause. They carry no byte to compare and need no issue.
+- **t4: four left out.** `tsm-mixed.rib` and `tsm-deep.rib`: the deep-shadow bytes differ between two `-t:4` renders (GitHub #413, open, "Deep-shadow tsm output differs between runs at -t:4"); the two `gi_determinism` miss probes exit 255 as at t1. Listed per case in `excluded-scenes.txt`.
+- **p2: all seven scenes are stable and identical to their `-t:1` hashes where they overlap** (the TSM of `netbucket-tsm.rib` under `-P:2` equals its `-t:1` file, `075022a9...`).
+- **A change to my own scene set, found by this run.** The four `aov-*-zbuffer.rib` scenes exit 255: the z-buffer hider cannot handle arbitrary output variables (`Hider "zbuffer" cannot handle arbitrary output variables`, the display is disabled). The plan lists AOV scenes on each camera hider; the z-buffer hider has none to offer, so the generator now writes AOV scenes for reyes and raytrace only (8 scenes), the four files were deleted, `scenes-t4.txt` no longer names them and they are not in the exclusion list. The record is unchanged by it (they were left out of it).
+- **B-10 / T015** (`oracle/deep-hashes-base-macos.txt`): the `-t:1` deep-shadow bytes are stable (two renders agree): `tsm-mixed.tsm` `a96a2c56b219eb37...`, `tsm-deep.tsm` `7c2a6ce7b9bf6021...`, `netbucket-tsm.tsm` `075022a9ab803b36...`; no `-t:4` hash (GitHub #413).
+- The gate for later phases is `tools/oracle.py --spec specs/064-hider-host-interface --build build --check base` (all three cases), which must report 0 differing.
+
+## T023: the Linux validation host (B-1, B-2, B-8, B-10)
+
+- **Setup, and two deviations from the task text.** The host answered ssh. `/home` had 6.4 GB free, not the 8 GB T023 asks for; the rule of 2 GB free was kept (the starting-tree build tree took about 3 GB). Only the starting-tree source tree `openrender-064-base` was created (`git archive` of the starting commit, plus the spec directory by rsync); the per-spec working tree `openrender-064` was **not** created in Phase 1 (nothing there to sync yet; Phase 2's first Linux run creates it with `tools/sync_linux.sh`). No other tree of the host was touched. The first configure was killed at cpujob's 2700 s timeout while the host's disk was busy with another session's work; the retry with `CPUJOB_TIMEOUT=7200` configured and built (`cmake --build build-base --config Release -j4`, exit 0, in under an hour in the queue) and every run went through the remote `cpujob`.
+- **B-1** (`oracle/arch-base-linux.txt`, the host path scrubbed): `archcheck: platform=linux objects=441 sources=312 edges=3396 (include=2431 link=965)`; `ALLOWED DB-011 x 49`; `METRIC Hiders refs 78 distinct 23`; `RESULT PASS violations=0 stale=0 badid=0 failing-cycles=0 notbuilt=0`. The `ALLOWED`, `METRIC` and `RESULT` lines are **identical to macOS's** (macOS has 436 objects, 309 sources, 3389 edges: five more objects and three more sources on Linux, which the allowlist does not see). No platform-tagged difference.
+- **B-8** (`oracle/undefined-base-linux.txt`, `nm -u -C` over the hider objects of `libRIBRender`'s object library): compositor 5, photon 2, raytracer 17, reyes 6, stochastic 12, zbuffer 1, occlusion 0: **equal to macOS's** per object.
+- **B-2** (`oracle/base-linux.{json,txt}`, `--record base --twice`, `--jobs 2`, one attempt per case, no timeout):
+
+  | case | scenes | files | left out |
+  | --- | --- | --- | --- |
+  | t1 | **1375** | **1517** | 29, the **same 29** as macOS (exit 255 on both platforms; `excluded-scenes.txt` now lists them for both) |
+  | t4 | **106** | **172** | 5: `tsm-mixed.rib`, `tsm-deep.rib` (GitHub #413), the two miss probes (exit 255), and **`light-from-procedural.rib`, unstable on Linux only** (its `recvB.gpm` differs between two `-t:4` renders; macOS renders it stably; cause not diagnosed, GitHub #412 is the nearest open issue; listed with `t4 linux`) |
+  | p2 | **7** | **9** | 0 |
+
+  The Linux and macOS records are separate (hashes differ across platforms by design: 594 of 1375 scenes agree at t1, which says only that the two builds are not the same arithmetic).
+- **B-10** (`oracle/deep-hashes-base-linux.txt`): `tsm-mixed.tsm` `78c600be8cd6a9ec...`, `tsm-deep.tsm` `1dbd88f7276a997a...`, `netbucket-tsm.tsm` `8fd89466e2682ba6...` at `-t:1` (stable); no `-t:4` hash (#413).
+- Not done on Linux in Phase 1: the timing spread (macOS only, per the plan), the net-commit fixture (macOS-recorded, see the T025 question 3).
+
+## Found, not fixed
+
+- GitHub #413 (the deep-shadow `.tsm` differs between runs at `-t:4`): reproduced on both platforms for `tsm-mixed.rib` and the new `tsm-deep.rib`; both left out of the `-t:4` case.
+- GitHub #412 (the photon hider emits from lights of earlier frames): the `light-from-procedural.rib` photon map is also unstable between two `-t:4` renders on Linux; not diagnosed and not claimed to be #412.
+- The z-buffer hider cannot take arbitrary output variables (`Hider "zbuffer" cannot handle arbitrary output variables`, the display is disabled, exit 255): known behaviour, found while writing the AOV scenes; not an issue of this spec.
+- `examples/rib/bowl.rib` fails with `Parameter "shadinggroup" is not declared` on the starting tree (exit 255); the six example scenes `bunny`, `gumbo`, `killeroo`, `teapot`, `woodpot`, `vasegallery` and `nurbs-trim-sample` (framebuffer display) also exit 255 in the oracle's run. Not searched for issues; none is touched by this spec.
+- The remote host's disk is slow under another session's load (a configure took more than 45 minutes once); each pass of the t1 case ends with one slow scene that takes about 7 to 8 minutes alone (the last 8 renders of 1408; its name was not recorded).
+- Timing was measured on a machine that was not idle (T022 caveat above).
+
+## T026: end of Phase 1
+
+- No file under `src/`, `tests/` (except the new `tests/hider_host/fixtures/`), `CMake`, `shaders` or `CMakeLists.txt` was changed (`git diff --name-only HEAD -- src tests CMake shaders CMakeLists.txt` is empty); `tools/record-base.patch` was never applied to the branch.
+- `ctest -L architecture` on `build-base` (the starting tree): 55 of 55 passed.
+- Staged: this file, `research.md` (the B-6 evidence line in R3), `oracle/`, `tools/`, `tests/hider_host/fixtures/`.
+- Next: Phase 2 (`tasks.md` T030 to T048: the host, clusters F, G and W), after the maintainer answers T025.

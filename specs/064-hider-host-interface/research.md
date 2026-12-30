@@ -61,6 +61,8 @@ the calls, so putting the second call right after the first inside one host func
 `numRenderedBuckets` count. Both hiders call it only under `if (CRenderer::netClient != INVALID_SOCKET)` (`reyes.cpp:566-569`, `raytracer.cpp:498-501`), after
 `commit`; the host's `commitBucket` makes the same test, in the core, after the same `commit` call.
 
+**Evidence from the starting tree (Phase 1, B-6).** `tools/net_record.cpp` plays a client on a `socketpair` against the renderer in one process (`RiBegin("#rib:<scene> net:locclient=<fd>")`) for the one-bucket frame of `tools/scenes/netbucket-tsm.rib` and records every byte the server sends: 33710 bytes, identical over three runs, in `tests/hider_host/fixtures/net-reyes.bin` (structure in `net-reyes.txt`). The only per-bucket channel is the TSM channel (the cache and point-cloud channels are per frame), so the scene is a `"tsm"` display, not an irradiance cache. **`sendBucketDataChannels` does not return at once with no client** (read in `remoteChannel.cpp` and `rendererNetwork.cpp`, not run): it ends with an `rcSend` on `INVALID_SOCKET` that fails and calls `fatal(CODE_SYSTEM, "Connection broken")`, which the default handler turns into `exit(-1)`; the host's test of `netClient` before the call is therefore load-bearing, not an optimisation.
+
 **Alternatives.** Moving the channel send into `CRenderer::commit`: changes the lock-release ordering inside one function and the imager's call
 path. Rejected; the host function composes two existing calls and leaves both bodies alone.
 

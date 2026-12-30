@@ -1,0 +1,458 @@
+diff --git a/src/ri/render/or064trace.h b/src/ri/render/or064trace.h
+new file mode 100644
+index 00000000..1b61a974
+--- /dev/null
++++ b/src/ri/render/or064trace.h
+@@ -0,0 +1,38 @@
++// Spec 064 (tasks.md T017): throwaway tracing for the baselines B-4 to B-7. Never part of the branch: it lives in tools/record-base.patch and is
++// applied only to the scratch worktree of the starting tree. With OR064_TRACE unset every function is a no-op and no output changes.
++#pragma once
++#include <cstdarg>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++
++inline void or064Trace(const char *fmt, ...) {
++    static std::mutex m;
++    static FILE *f = nullptr;
++    static bool init = false;
++    std::lock_guard<std::mutex> g(m);
++    if (!init) {
++        init = true;
++        const char *p = getenv("OR064_TRACE");
++        if (p && *p)
++            f = fopen(p, "a");
++    }
++    if (!f)
++        return;
++    va_list ap;
++    va_start(ap, fmt);
++    vfprintf(f, fmt, ap);
++    va_end(ap);
++    fputc('\n', f);
++    fflush(f);
++}
++
++// FNV-1a 64 of the bytes a send puts on the wire (after rcSend's byte swap): the fingerprint of a send, in order
++inline void or064TraceBytes(const char *what, const void *data, int n) {
++    uint64_t h = 1469598103934665603ull;
++    const unsigned char *p = (const unsigned char *)data;
++    for (int i = 0; i < n; i++)
++        h = (h ^ p[i]) * 1099511628211ull;
++    or064Trace("%s len=%d fnv=%016llx", what, n, (unsigned long long)h);
++}
+diff --git a/src/ri/render/remoteChannel.cpp b/src/ri/render/remoteChannel.cpp
+index 1d027e27..55859d38 100644
+--- a/src/ri/render/remoteChannel.cpp
++++ b/src/ri/render/remoteChannel.cpp
+@@ -38,6 +38,7 @@
+ #include "pointCloud.h"
+ #include "remoteChannel.h"
+ #include "renderer.h"
++#include "or064trace.h"
+ 
+ ///////////////////////////////////////////////////////////////////////
+ // Class				:	CRenderer
+@@ -252,6 +253,7 @@ int CRenderer::processChannelRequest(int, SOCKET s) {
+ // Return Value			:
+ // Comments				:	called from render loop (reyes.cpp or raytracer.cpp)
+ void CRenderer::sendBucketDataChannels(int x, int y) {
++    or064Trace("S bucket=%d,%d channels=%u", x, y, remoteChannels->numItems);
+     unsigned int numChannelsToSend = remoteChannels->numItems;
+     CRemoteChannel **channels = remoteChannels->array;
+     T32 buffer[2];
+diff --git a/src/ri/render/rendererDisplay.cpp b/src/ri/render/rendererDisplay.cpp
+index b6aab473..96e7284f 100644
+--- a/src/ri/render/rendererDisplay.cpp
++++ b/src/ri/render/rendererDisplay.cpp
+@@ -41,6 +41,8 @@
+ #include "options.h"
+ #include "remoteChannel.h"
+ #include "renderer.h"
++#include "shading.h"
++#include "or064trace.h"
+ #include "rendererContext.h"
+ #include "rendererTransport.h"
+ #include "stateConversions.h"
+@@ -437,6 +439,11 @@ void CRenderer::clear(int left, int top, int width, int height) {
+ // Return Value			:	-
+ // Comments				:	Thread safe
+ void CRenderer::commit(int left, int top, int xpixels, int ypixels, float *pixels) {
++    {
++        const CShadingContext *c064 = activeContext;
++        or064Trace("C left=%d top=%d xpixels=%d ypixels=%d bucket=%d,%d net=%d", left, top, xpixels, ypixels, c064 ? c064->currentXBucket : -1,
++                   c064 ? c064->currentYBucket : -1, netClient != INVALID_SOCKET ? 1 : 0);
++    }
+     // Progress: every committed bucket is counted (spec 067, R8: the count was kept only under -p), by the thread that commits it
+     const int doneBuckets = ++numRenderedBuckets;
+     if (flags & OPTIONS_FLAGS_PROGRESS) {
+diff --git a/src/ri/render/rendererFrame.cpp b/src/ri/render/rendererFrame.cpp
+index 5c97e220..5b88e9cc 100644
+--- a/src/ri/render/rendererFrame.cpp
++++ b/src/ri/render/rendererFrame.cpp
+@@ -27,6 +27,8 @@
+ #include "hiderFrameValue.h"
+ #include "object.h"
+ #include "renderer.h"
++#include "or064trace.h"
++#include "rendererTransport.h"
+ 
+ namespace {
+ 
+@@ -189,6 +191,7 @@ void beginGeometryFrame() {
+     g.maxEyeSplits = CRenderer::maxEyeSplits;
+     g.flags = CRenderer::flags;
+     g.raytracingFlags = CRenderer::raytracingFlags;
++    or064Trace("R raytracingFlags=%u hider=%s", g.raytracingFlags, frameTransport().hider != NULL ? frameTransport().hider->name : "?");
+     g.projection = (int)CRenderer::projection;
+     g.imagePlane = CRenderer::imagePlane;
+     g.dPixeldx = CRenderer::dPixeldx;
+diff --git a/src/ri/render/rendererJobs.cpp b/src/ri/render/rendererJobs.cpp
+index 0fae94eb..3936c97d 100644
+--- a/src/ri/render/rendererJobs.cpp
++++ b/src/ri/render/rendererJobs.cpp
+@@ -30,6 +30,16 @@
+ #include "shading.h"
+ #include "common/cancel.h"
+ #include "common/stats.h"
++#include "or064trace.h"
++
++static void or064TraceJob(int thread, const CRenderer::CJob &job) {
++    if (job.type == CRenderer::CJob::BUCKET)
++        or064Trace("W thread=%d kind=BUCKET x=%d y=%d", thread, job.xBucket, job.yBucket);
++    else if (job.type == CRenderer::CJob::PHOTON_BUNDLE)
++        or064Trace("W thread=%d kind=PHOTON first=%d count=%d", thread, job.firstPhoton, job.numPhotons);
++    else
++        or064Trace("W thread=%d kind=TERMINATE", thread);
++}
+ 
+ void (*CRenderer::dispatchJob)(int thread, CJob &job) = NULL;
+ 
+@@ -71,6 +81,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
+         }
+ 
+         osUnlock(networkMutex);
++        or064TraceJob(thread, job);
+         return;
+     }
+ 
+@@ -149,6 +160,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
+ 
+     // Release the bucket info
+     osUnlock(jobMutex);
++    or064TraceJob(thread, job);
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////
+@@ -157,7 +169,7 @@ void CRenderer::dispatchReyes(int thread, CJob &job) {
+ // Description			:	This function is used by the hiders to request a job
+ // Return Value			:	-
+ // Comments				:	-
+-void CRenderer::dispatchPhoton(int, CJob &job) {
++void CRenderer::dispatchPhoton(int thread, CJob &job) {
+ 
+     // Lock
+     osLock(jobMutex);
+@@ -201,6 +213,7 @@ void CRenderer::dispatchPhoton(int, CJob &job) {
+ 
+     // Unlock
+     osUnlock(jobMutex);
++    or064TraceJob(thread, job);
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////
+diff --git a/src/ri/render/rendererNetwork.cpp b/src/ri/render/rendererNetwork.cpp
+index e2750d85..14b48574 100644
+--- a/src/ri/render/rendererNetwork.cpp
++++ b/src/ri/render/rendererNetwork.cpp
+@@ -32,6 +32,7 @@
+ #include "common/memory.h"
+ #include "netFileMapping.h"
+ #include "renderer.h"
++#include "or064trace.h"
+ #include "ri_config.h"
+ #include "common/stats.h"
+ 
+@@ -98,6 +99,7 @@ void rcSend(SOCKET s, const void *dataToSend, int n, int toNetwork) {
+     }
+ 
+     const char *data = (const char *)dataToSend;
++    or064TraceBytes("N", dataToSend, n);
+ 
+     j = n;
+     i = send(s, data, j, 0);
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 4c3face0..ea406a22 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -105,6 +105,7 @@ add_subdirectory(unit/motion)
+ add_subdirectory(unit/scene_interface)  # spec 038: services, active context, writer and `if` characterizations
+ add_subdirectory(unit/registry)         # spec 030: hider and integrator registries (the characterization tests; the rest behind OPENRENDER_030_RED_TESTS)
+ add_subdirectory(unit/hider_frame)      # spec 063: the hider frame value (install, equality with the core statics, lifetime)
++add_subdirectory(hider_host_rec)
+ # Spec 057 (area-light geometry): the same red-first convention, and the option is kept as spec 030's is. A new compiled test that
+ # cannot compile yet lives in its own executable inside `if(OPENRENDER_057_RED_TESTS)` in tests/arealight/CMakeLists.txt; the
+ # option is ON only in a red-evidence configure (and by hand), then back OFF. Nothing is behind it now: every spec 057 test has
+diff --git a/tests/hider_host_rec/CMakeLists.txt b/tests/hider_host_rec/CMakeLists.txt
+new file mode 100644
+index 00000000..8acfbf37
+--- /dev/null
++++ b/tests/hider_host_rec/CMakeLists.txt
+@@ -0,0 +1,6 @@
++# Spec 064 baseline recorder (B-6): a throwaway of the scratch worktree, never part of the branch (tools/record-base.patch).
++add_executable(net_record net_record.cpp)
++target_compile_features(net_record PRIVATE cxx_std_20)
++target_include_directories(net_record PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/ri ${CMAKE_SOURCE_DIR}/src/ri/parse)
++target_link_libraries(net_record PRIVATE ribRender libshader_shading openrendercommon)
++add_dependencies(net_record openrender_shaders)
+diff --git a/tests/hider_host_rec/net_record.cpp b/tests/hider_host_rec/net_record.cpp
+new file mode 100644
+index 00000000..2348157b
+--- /dev/null
++++ b/tests/hider_host_rec/net_record.cpp
+@@ -0,0 +1,244 @@
++/**
++ * Project: openRender
++ *
++ * File: net_record.cpp
++ *
++ * Description:
++ *   Spec 064, baseline B-6 (tasks.md T020). One in-process program that renders a one-bucket frame as a SERVER: it hands
++ *   the renderer one end of a socketpair as the client connection (RiBegin("... net:locclient=<fd>"), the same route
++ *   `orender -c` takes) and plays the CLIENT on the other end from a thread, speaking the protocol of
++ *   src/ri/render/{rendererJobs,rendererDisplay,remoteChannel}.cpp. It records every byte the server sends, in order
++ *   (<out>.bin), and the message structure (<out>.txt).
++ *
++ *   The frame has one 16 x 16 bucket and a "tsm" display, the only per-bucket remote channel there is (the irradiance
++ *   cache and point-cloud channels are per frame), so the bucket's commit, its pixels, the channel's data and the end-of-frame
++ *   exchange all appear on the wire.
++ *
++ *   The same program, unchanged but for its output name, is what HiderHost_NetCommitSequence runs against the new host
++ *   in Phase 2, so the baseline and the test are one method. It is a throwaway of the baselines: tests/hider_host/ owns the
++ *   test.
++ *
++ *   usage: net_record <scene.rib> <out-stem>
++ *
++ * License: GNU Lesser General Public License (LGPL) 2.1
++ */
++#include <arpa/inet.h>
++#include <csignal>
++#include <cstdarg>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <sys/socket.h>
++#include <unistd.h>
++
++#include "common/rendererc.h" // ENetMessage
++#include "ri.h"
++
++namespace {
++
++    struct SRecord {
++            int fd;
++            std::vector<unsigned char> bytes; // every byte the server sent, in order
++            std::string text;                 // the structure
++            bool ok = true;
++    };
++
++    void fail(SRecord &r, const char *what) {
++        r.text += std::string("PROTOCOL ERROR: ") + what + "\n";
++        r.ok = false;
++    }
++
++    bool recvAll(SRecord &r, void *dst, size_t n) {
++        unsigned char *p = static_cast<unsigned char *>(dst);
++        size_t got = 0;
++        while (got < n) {
++            ssize_t k = recv(r.fd, p + got, n - got, 0);
++            if (k <= 0) {
++                fail(r, "connection closed while reading");
++                return false;
++            }
++            got += (size_t)k;
++        }
++        r.bytes.insert(r.bytes.end(), p, p + n);
++        return true;
++    }
++
++    // one word in host order (the server sent it through htonl)
++    bool word(SRecord &r, uint32_t &w) {
++        uint32_t raw;
++        if (!recvAll(r, &raw, 4))
++            return false;
++        w = ntohl(raw);
++        return true;
++    }
++
++    void sendWords(SRecord &r, std::initializer_list<uint32_t> ws) {
++        std::vector<uint32_t> out;
++        for (uint32_t w : ws)
++            out.push_back(htonl(w));
++        send(r.fd, out.data(), out.size() * 4, 0);
++    }
++
++    void note(SRecord &r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
++    void note(SRecord &r, const char *fmt, ...) {
++        char buf[512];
++        va_list ap;
++        va_start(ap, fmt);
++        vsnprintf(buf, sizeof(buf), fmt, ap);
++        va_end(ap);
++        r.text += buf;
++        r.text += "\n";
++    }
++
++    // The client's script for a frame of exactly one bucket (0, 0)
++    void client(SRecord *rp) {
++        SRecord &r = *rp;
++        uint32_t w = 0;
++
++        // 1. channel requests (requestRemoteChannel) until the server says it is ready to render
++        while (true) {
++            if (!word(r, w))
++                return;
++            if (w == NET_READY) {
++                note(r, "server: NET_READY (renderFrame)");
++                break;
++            }
++            if (w != NET_CREATE_CHANNEL) {
++                fail(r, "expected NET_CREATE_CHANNEL or NET_READY");
++                return;
++            }
++            uint32_t nameLength, typeWord;
++            if (!word(r, nameLength))
++                return;
++            if (!recvAll(r, &typeWord, 4)) // sent without the byte swap
++                return;
++            std::vector<char> name(nameLength + 1, 0);
++            if (!recvAll(r, name.data(), nameLength))
++                return;
++            note(r, "server: NET_CREATE_CHANNEL name=%s typeword=0x%08x", name.data(), typeWord);
++            // accept as channel 0 with no initialisation round (the second word is not NET_ACK)
++            sendWords(r, {0u, (uint32_t)NET_NACK});
++        }
++
++        // 2. the one bucket
++        sendWords(r, {(uint32_t)NET_RENDER_BUCKET, 0u, 0u});
++        note(r, "client: NET_RENDER_BUCKET 0 0");
++
++        // 3. the commit: NET_READY, the 5-word header, our echo, the pixels
++        if (!word(r, w) || w != NET_READY) {
++            fail(r, "expected NET_READY before the header");
++            return;
++        }
++        uint32_t h[5];
++        for (int i = 0; i < 5; i++)
++            if (!word(r, h[i]))
++                return;
++        note(r, "server: commit left=%u top=%u xpixels=%u ypixels=%u words=%u", h[0], h[1], h[2], h[3], h[4]);
++        sendWords(r, {(uint32_t)NET_READY});
++        std::vector<unsigned char> pixels((size_t)h[4] * 4);
++        if (!recvAll(r, pixels.data(), pixels.size()))
++            return;
++        note(r, "server: pixels bytes=%zu", pixels.size());
++
++        // 4. the bucket-data channels, each preceded by (NET_ACK, id), ended by NET_NACK
++        while (true) {
++            uint32_t w0, w1;
++            if (!word(r, w0) || !word(r, w1))
++                return;
++            if (w0 == NET_ACK) {
++                note(r, "server: bucket channel update id=%u", w1);
++                sendWords(r, {(uint32_t)NET_ACK});
++                // the TSM channel: a 64-bit size sent as two swapped words, then the tile
++                uint32_t lo, hi;
++                if (!word(r, lo) || !word(r, hi))
++                    return;
++                uint64_t size = (uint64_t)lo | ((uint64_t)hi << 32);
++                std::vector<unsigned char> tile((size_t)size);
++                if (size && !recvAll(r, tile.data(), (size_t)size))
++                    return;
++                note(r, "server: tsm tile bytes=%llu", (unsigned long long)size);
++            }
++            else if (w0 == NET_NACK) {
++                note(r, "server: end of bucket channels");
++                sendWords(r, {(uint32_t)NET_ACK});
++                break;
++            }
++            else {
++                fail(r, "unexpected word in the bucket channel exchange");
++                return;
++            }
++        }
++
++        // 5. the end of the frame
++        sendWords(r, {(uint32_t)NET_FINISH_FRAME, 0u, 0u});
++        note(r, "client: NET_FINISH_FRAME");
++        if (!word(r, w) || w != NET_ACK) {
++            fail(r, "expected NET_ACK after NET_FINISH_FRAME");
++            return;
++        }
++        while (true) {
++            uint32_t w0, w1;
++            if (!word(r, w0) || !word(r, w1))
++                return;
++            if (w0 == NET_NACK) {
++                note(r, "server: end of frame channels");
++                sendWords(r, {(uint32_t)NET_ACK});
++                break;
++            }
++            fail(r, "a frame channel was announced: none is expected");
++            return;
++        }
++
++        // 6. endFrame() waits for the client's ready
++        sendWords(r, {(uint32_t)NET_READY});
++        note(r, "client: NET_READY (endFrame)");
++    }
++
++    bool writeAll(const std::string &path, const void *data, size_t n) {
++        FILE *f = fopen(path.c_str(), "wb");
++        if (!f)
++            return false;
++        bool ok = fwrite(data, 1, n, f) == n;
++        fclose(f);
++        return ok;
++    }
++
++} // namespace
++
++int main(int argc, char **argv) {
++    if (argc != 3) {
++        fprintf(stderr, "usage: net_record <scene.rib> <out-stem>\n");
++        return 2;
++    }
++    signal(SIGPIPE, SIG_IGN);
++    alarm(120); // a protocol mismatch ends the program, never hangs it
++
++    int sv[2];
++    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
++        perror("socketpair");
++        return 2;
++    }
++
++    SRecord rec;
++    rec.fd = sv[1];
++    std::thread reader(client, &rec);
++
++    std::string net = std::string("#rib:") + argv[1] + " net:locclient=" + std::to_string(sv[0]);
++    RiBegin((RtToken)net.c_str());
++    RiReadArchive((RtToken)argv[1], NULL, NULL);
++    RiEnd();
++
++    shutdown(sv[1], SHUT_RDWR);
++    reader.join();
++    close(sv[1]);
++
++    std::string stem = argv[2];
++    bool ok = writeAll(stem + ".bin", rec.bytes.data(), rec.bytes.size()) && writeAll(stem + ".txt", rec.text.data(), rec.text.size());
++    fprintf(stderr, "net_record: %zu bytes recorded, protocol %s\n", rec.bytes.size(), rec.ok ? "ok" : "ERROR");
++    return (ok && rec.ok) ? 0 : 1;
++}

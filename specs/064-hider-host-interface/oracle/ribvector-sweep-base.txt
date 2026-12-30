@@ -1,0 +1,4 @@
+REFERENCED-BY render/rendererStatics.cpp  <- dataviewer/dataLoad.cpp [Consumer-dataviewer] (8 symbols)
+REFERENCED-BY render/rendererStatics.cpp  <- hiders/compositor.cpp [Hiders] (5 symbols)
+--- RESIDUAL (1 Core files)
+RESIDUAL render/rendererStatics.cpp  needed by: dataviewer/dataLoad.cpp [Consumer-dataviewer],hiders/compositor.cpp [Hiders]

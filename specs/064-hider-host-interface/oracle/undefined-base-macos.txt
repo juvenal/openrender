@@ -1,0 +1,54 @@
+# command: nm -u <object> | grep CRenderer (objects: build-base/src/ri/CMakeFiles/ribRender_obj.dir/hiders/*.cpp.o); pixelFilter.h is a header, its references land in the including objects
+== compositor.cpp.o  (5 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer14sampleDefaultsE   ZN9CRenderer14sampleDefaultsE
+  __ZN9CRenderer16compChannelOrderE   ZN9CRenderer16compChannelOrderE
+  __ZN9CRenderer19nonCompChannelOrderE   ZN9CRenderer19nonCompChannelOrderE
+  __ZN9CRenderer20numExtraCompChannelsE   ZN9CRenderer20numExtraCompChannelsE
+  __ZN9CRenderer23numExtraNonCompChannelsE   ZN9CRenderer23numExtraNonCompChannelsE
+== occlusion.cpp.o  (0 undefined CRenderer/CRendererContext symbols)
+== photon.cpp.o  (2 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer11dispatchJobE   ZN9CRenderer11dispatchJobE
+  __ZN9CRenderer15raytracingFlagsE   ZN9CRenderer15raytracingFlagsE
+== raytracer.cpp.o  (17 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer11dispatchJobE   ZN9CRenderer11dispatchJobE
+  __ZN9CRenderer11pixelFilterE   ZN9CRenderer11pixelFilterE
+  __ZN9CRenderer11sampleOrderE   ZN9CRenderer11sampleOrderE
+  __ZN9CRenderer14sampleDefaultsE   ZN9CRenderer14sampleDefaultsE
+  __ZN9CRenderer15pixelFilterModeE   ZN9CRenderer15pixelFilterModeE
+  __ZN9CRenderer15raytracingFlagsE   ZN9CRenderer15raytracingFlagsE
+  __ZN9CRenderer16compChannelOrderE   ZN9CRenderer16compChannelOrderE
+  __ZN9CRenderer16numExtraChannelsE   ZN9CRenderer16numExtraChannelsE
+  __ZN9CRenderer16pixelFilterWidthE   ZN9CRenderer16pixelFilterWidthE
+  __ZN9CRenderer17pixelFilterHeightE   ZN9CRenderer17pixelFilterHeightE
+  __ZN9CRenderer17pixelFilterKernelE   ZN9CRenderer17pixelFilterKernelE
+  __ZN9CRenderer19nonCompChannelOrderE   ZN9CRenderer19nonCompChannelOrderE
+  __ZN9CRenderer20numExtraCompChannelsE   ZN9CRenderer20numExtraCompChannelsE
+  __ZN9CRenderer22sendBucketDataChannelsEii   ZN9CRenderer22sendBucketDataChannelsEii
+  __ZN9CRenderer23numExtraNonCompChannelsE   ZN9CRenderer23numExtraNonCompChannelsE
+  __ZN9CRenderer6commitEiiiiPf   ZN9CRenderer6commitEiiiiPf
+  __ZN9CRenderer9netClientE   ZN9CRenderer9netClientE
+== reyes.cpp.o  (6 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer11dispatchJobE   ZN9CRenderer11dispatchJobE
+  __ZN9CRenderer11sampleOrderE   ZN9CRenderer11sampleOrderE
+  __ZN9CRenderer16numExtraChannelsE   ZN9CRenderer16numExtraChannelsE
+  __ZN9CRenderer22sendBucketDataChannelsEii   ZN9CRenderer22sendBucketDataChannelsEii
+  __ZN9CRenderer6commitEiiiiPf   ZN9CRenderer6commitEiiiiPf
+  __ZN9CRenderer9netClientE   ZN9CRenderer9netClientE
+== stochastic.cpp.o  (12 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer11pixelFilterE   ZN9CRenderer11pixelFilterE
+  __ZN9CRenderer12tsmThresholdE   ZN9CRenderer12tsmThresholdE
+  __ZN9CRenderer14deepShadowFileE   ZN9CRenderer14deepShadowFileE
+  __ZN9CRenderer14sampleDefaultsE   ZN9CRenderer14sampleDefaultsE
+  __ZN9CRenderer15deepShadowIndexE   ZN9CRenderer15deepShadowIndexE
+  __ZN9CRenderer15deepShadowMutexE   ZN9CRenderer15deepShadowMutexE
+  __ZN9CRenderer15pixelFilterModeE   ZN9CRenderer15pixelFilterModeE
+  __ZN9CRenderer16pixelFilterWidthE   ZN9CRenderer16pixelFilterWidthE
+  __ZN9CRenderer17pixelFilterHeightE   ZN9CRenderer17pixelFilterHeightE
+  __ZN9CRenderer17pixelFilterKernelE   ZN9CRenderer17pixelFilterKernelE
+  __ZN9CRenderer19nonCompChannelOrderE   ZN9CRenderer19nonCompChannelOrderE
+  __ZN9CRenderer23numExtraNonCompChannelsE   ZN9CRenderer23numExtraNonCompChannelsE
+== zbuffer.cpp.o  (1 undefined CRenderer/CRendererContext symbols)
+  __ZN9CRenderer17pixelFilterKernelE   ZN9CRenderer17pixelFilterKernelE
+== cellShading.cpp.o  (0 undefined CRenderer/CRendererContext symbols)
+== visibilitySamples.cpp.o  (0 undefined CRenderer/CRendererContext symbols)
+== distinct over all objects: 21

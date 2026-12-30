@@ -1,0 +1,5 @@
+# raytracingFlags CGeometryFrame copies, one line per frame, tools/scenes/rayflags-sequence.rib: reyes, raytrace, photon, reyes (spec 064, B-7)
+raytracingFlags=3712 hider=reyes
+raytracingFlags=3776 hider=raytrace
+raytracingFlags=3776 hider=photon
+raytracingFlags=3712 hider=reyes

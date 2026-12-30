@@ -1,0 +1,5 @@
+# CRenderer::commit calls on the starting tree, orender -t:1, scene tools/scenes/filter-pre-reyes.rib (spec 064, B-5)
+left=0 top=0 xpixels=32 ypixels=32 bucket=0,0
+left=32 top=0 xpixels=32 ypixels=32 bucket=1,0
+left=0 top=32 xpixels=32 ypixels=16 bucket=0,1
+left=32 top=32 xpixels=32 ypixels=16 bucket=1,1

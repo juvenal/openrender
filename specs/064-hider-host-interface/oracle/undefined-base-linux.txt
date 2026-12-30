@@ -1,0 +1,65 @@
+== areaLights.cpp.o
+== builtinHiders.cpp.o
+== cellShading.cpp.o
+== compositor.cpp.o
+                 U CRenderer::sampleDefaults
+                 U CRenderer::compChannelOrder
+                 U CRenderer::nonCompChannelOrder
+                 U CRenderer::numExtraCompChannels
+                 U CRenderer::numExtraNonCompChannels
+== gridShading.cpp.o
+== hider.cpp.o
+== hiderFrameValue.cpp.o
+== hiderRegistry.cpp.o
+== irradianceSampler.cpp.o
+== linsys.cpp.o
+== occlusion.cpp.o
+== photon.cpp.o
+                 U CRenderer::dispatchJob
+                 U CRenderer::raytracingFlags
+== raytracer.cpp.o
+                 U CRenderer::dispatchJob
+                 U CRenderer::pixelFilter
+                 U CRenderer::sampleOrder
+                 U CRenderer::sampleDefaults
+                 U CRenderer::pixelFilterMode
+                 U CRenderer::raytracingFlags
+                 U CRenderer::compChannelOrder
+                 U CRenderer::numExtraChannels
+                 U CRenderer::pixelFilterWidth
+                 U CRenderer::pixelFilterHeight
+                 U CRenderer::pixelFilterKernel
+                 U CRenderer::nonCompChannelOrder
+                 U CRenderer::numExtraCompChannels
+                 U CRenderer::sendBucketDataChannels(int, int)
+                 U CRenderer::numExtraNonCompChannels
+                 U CRenderer::commit(int, int, int, int, float*)
+                 U CRenderer::netClient
+== reyes.cpp.o
+                 U CRenderer::dispatchJob
+                 U CRenderer::sampleOrder
+                 U CRenderer::numExtraChannels
+                 U CRenderer::sendBucketDataChannels(int, int)
+                 U CRenderer::commit(int, int, int, int, float*)
+                 U CRenderer::netClient
+== sampler.cpp.o
+== shadingProducer.cpp.o
+== stochastic.cpp.o
+                 U CRenderer::pixelFilter
+                 U CRenderer::tsmThreshold
+                 U CRenderer::deepShadowFile
+                 U CRenderer::sampleDefaults
+                 U CRenderer::deepShadowIndex
+                 U CRenderer::deepShadowMutex
+                 U CRenderer::pixelFilterMode
+                 U CRenderer::pixelFilterWidth
+                 U CRenderer::pixelFilterHeight
+                 U CRenderer::pixelFilterKernel
+                 U CRenderer::nonCompChannelOrder
+                 U CRenderer::numExtraNonCompChannels
+== trace.cpp.o
+== treeCapture.cpp.o
+== treeField.cpp.o
+== visibilitySamples.cpp.o
+== zbuffer.cpp.o
+                 U CRenderer::pixelFilterKernel
