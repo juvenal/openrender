@@ -1,0 +1,7 @@
+DisplayV "test_output.tif" "tiff" "rgb"
+Format 256 256 #3f800000
+ProjectionV "perspective" "fov"= [#42340000]
+Translate #00000000 #00000000 #40a00000
+WorldBegin
+GeometryV "test_cube"
+WorldEnd

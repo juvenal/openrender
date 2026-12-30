@@ -1,0 +1,22 @@
+Declare "Km" "float"
+Declare "background" "uniform color"
+OptionV "searchpath" "shader"= ["&:./shaders"]
+DisplayV "killeroo.tif" "file" "rgba"
+Format 623 691 #3f800000
+PixelSamples #40000000 #40000000
+ProjectionV "perspective" "fov"= [#42224952]
+ImagerV "background" "background"= [#3f800000 #3f800000 #00000000]
+Identity
+Translate #00000000 #00000000 #43987439
+Rotate #c2b40000 #3f800000 #00000000 #00000000
+Rotate #c3618000 #00000000 #00000000 #3f800000
+Clipping #41a29e1b #44fe170a
+WorldBegin
+LightSourceV "distantlight" "from"= [#3e892afa #3f5619eb #3ef4e400] "to"= [#00000000 #00000000 #00000000] "__handleid"= [#3f800000] 1
+LightSourceV "ambientlight" "intensity"= [#3e4ccccd] "__handleid"= [#40000000] 2
+AttributeBegin
+Color [#3f666666 #3f666666 #3f666666]
+SurfaceV "matte"
+GeometryV "killeroo"
+AttributeEnd
+WorldEnd

@@ -1,0 +1,7 @@
+FrameBegin 1
+WorldBegin
+!diag 62 0 "\"sub_nested_inc.rib\" -> ???\n"
+!diag 3 2 "Failed to find \"sub/nested_inc.rib(.rib)\"\n"
+SphereV #40400000 #c0400000 #40400000 #43b40000
+WorldEnd
+FrameEnd

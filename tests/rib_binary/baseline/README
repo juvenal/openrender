@@ -1,0 +1,7 @@
+Spec 073 (binary RIB), Phase 0: the text baselines of FR-027, captured once on the tree before any source edit of the spec.
+These files are new and are never regenerated: tests/rib_binary/baseline_capture.cpp refuses a directory that has this README.
+Capture command (corpus.txt put here first, a build with `cmake --build build --target rib-binary-capture-baselines`):
+  baseline_capture <repository root> tests/rib_binary/baseline <work directory>
+Records: manifest.txt (every scene: the status, SHA-256 and byte count of its call log and of the bytes CRibOut writes, ##Creator and
+##CreationDate masked; 'unstable' where two passes differ), full/ (both records in full for examples/rib/*.rib and tests/RIB/**/*.rib), byteclass/ (each byte 0x00 to 0xff in
+six positions: the status and the call log of the parse). A float in a call log is '#' and its 32-bit pattern; see tests/rib_binary/call_log.h.

@@ -1,0 +1,127 @@
+Format 900 500 #3f800000
+PixelSamples #40000000 #40000000
+ShadingRate #3e800000
+DisplayV "vasegallery.tif" "file" "rgba"
+ProjectionV "orthographic"
+ScreenWindow #c1200000 #42a00000 #c2200000 #41200000
+Rotate #c2ce0a3d #3f800000 #00000000 #00000000
+Translate #00000000 #c2200000 #c1700000
+WorldBegin
+TransformBegin
+CoordSysTransform "camera"
+LightSourceV "ambientlight" "intensity"= [#3c23d70a] "__handleid"= [#3f800000] 1
+Illuminate 1 1
+AttributeBegin
+Translate #44480000 #44960000 #c47a0000
+LightSourceV "uberlight" "string lighttype"= ["omni"] "intensity"= [#3f4ccccd] "lightcolor"= [#3f800000 #3f733333 #3f666666] "__handleid"= [#40000000] 2
+AttributeEnd
+Illuminate 2 1
+AttributeBegin
+Translate #c3fa0000 #43fa0000 #c47a0000
+Declare "lighttype" "string"
+LightSourceV "uberlight" "lighttype"= ["omni"] "intensity"= [#3e4ccccd] "float nonspecular"= [#3f800000] "lightcolor"= [#3f733333 #3f733333 #3f800000] "__handleid"= [#40400000] 3
+AttributeEnd
+Illuminate 3 1
+AttributeBegin
+Translate #c4160000 #44160000 #44610000
+LightSourceV "uberlight" "string lighttype"= ["omni"] "intensity"= [#3eb33333] "float nonspecular"= [#3f333333] "__handleid"= [#40800000] 4
+AttributeEnd
+Illuminate 4 1
+TransformEnd
+AttributeBegin
+Translate #00000000 #00000000 #00000000
+Color [#3f800000 #3e99999a #3d4ccccd]
+SurfaceV "roughmetal" "roughness"= [#3e99999a] "Ks"= [#3fc00000]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #41800000 #00000000 #00000000
+Color [#3f800000 #3e99999a #3d4ccccd]
+SurfaceV "shiny" "roughness"= [#3e99999a] "Ks"= [#3fc00000] "Kd"= [#3e19999a] "float Kr"= [#3ecccccd] "string envname"= ["reflection"]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42000000 #00000000 #00000000
+Color [#3f800000 #3e99999a #3d4ccccd]
+SurfaceV "plastic"
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42400000 #00000000 #00000000
+Color [#3f800000 #3e99999a #3d4ccccd]
+SurfaceV "shinyplastic" "string envname"= ["reflection"]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42800000 #00000000 #00000000
+Color [#3f800000 #3e99999a #3d4ccccd]
+SurfaceV "clay"
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #00000000 #00000000 #c1800000
+SurfaceV "matte" "Kd"= [#3f4ccccd]
+DisplacementV "stucco" "float Km"= [#3e19999a]
+AttributeV "displacementbound" "sphere"= [#3e19999a] "coordinatesystem"= ["shader"]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #41800000 #00000000 #c1800000
+SurfaceV "matte" "Kd"= [#3f333333]
+DisplacementV "castucco" "float Km"= [#3d23d70a] "float freq"= [#3fc00000]
+AttributeV "displacementbound" "sphere"= [#3d23d70a] "coordinatesystem"= ["shader"]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42000000 #00000000 #c1800000
+SurfaceV "plastic" "Kd"= [#3f333333]
+AttributeV "displacementbound" "coordinatesystem"= ["shader"] "sphere"= [#3dcccccd]
+DisplacementV "dented" "float power"= [#3f800000] "float Km"= [#3d4ccccd]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42400000 #00000000 #c1800000
+SurfaceV "plastic" "Kd"= [#3f333333]
+AttributeV "displacementbound" "coordinatesystem"= ["shader"] "sphere"= [#3dcccccd]
+DisplacementV "dented" "float power"= [#40000000] "float Km"= [#3d99999a]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42800000 #00000000 #c1800000
+SurfaceV "plastic" "Kd"= [#3f333333]
+AttributeV "displacementbound" "coordinatesystem"= ["shader"] "sphere"= [#3e19999a]
+DisplacementV "dented" "float power"= [#40400000] "float Km"= [#3e000000]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #00000000 #00000000 #c2000000
+SurfaceV "veinedmarble"
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #41800000 #00000000 #c2000000
+SurfaceV "greenmarble"
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42000000 #00000000 #c2000000
+SurfaceV "wood2"
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42400000 #00000000 #c2000000
+SurfaceV "oak" "float divotdepth"= [#3be56042]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Translate #42800000 #00000000 #c2000000
+SurfaceV "oak" "float divotdepth"= [#00000000] "float roughness"= [#3d99999a] "float Ks"= [#3fb33333] "float Kd"= [#3e99999a] "float grainy"= [#3f000000] "color Cdarkwood"= [#3d8f5c29 #3d23d70a #3c656042]
+GeometryV "vase"
+AttributeEnd
+AttributeBegin
+Color [#3f266666 #3f266666 #3f266666]
+AttributeV "visibility" "integer reflection"= [0]
+SurfaceV "constant"
+SphereV #459c4000 #c59c4000 #459c4000 #c3b40000
+AttributeEnd
+WorldEnd

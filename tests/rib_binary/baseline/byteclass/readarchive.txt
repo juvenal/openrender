@@ -1,0 +1,1029 @@
+# byte class "readarchive": the file is
+#   ReadArchive "a<byte>z"
+Translate 1 2 3
+# for each byte 0x00 to 0xff: the status of the parse and its log (call-log double)
+== 0x00 exit 0
+!diag 62 0 "\"\" -> ???\n"
+!diag 3 2 "Failed to find \"(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x01 exit 0
+!diag 62 0 "\"a\x01z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x01z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x02 exit 0
+!diag 62 0 "\"a\x02z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x02z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x03 exit 0
+!diag 62 0 "\"a\x03z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x03z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x04 exit 0
+!diag 62 0 "\"a\x04z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x04z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x05 exit 0
+!diag 62 0 "\"a\x05z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x05z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x06 exit 0
+!diag 62 0 "\"a\x06z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x06z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x07 exit 0
+!diag 62 0 "\"a\x07z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x07z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x08 exit 0
+!diag 62 0 "\"a\x08z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x08z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x09 exit 0
+!diag 62 0 "\"a\x09z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x09z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0a exit 0
+!diag 62 0 "\"a\nz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\nz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0b exit 0
+!diag 62 0 "\"a\x0bz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x0bz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0c exit 0
+!diag 62 0 "\"a\x0cz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x0cz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0d exit 0
+!diag 62 0 "\"a\x0dz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x0dz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0e exit 0
+!diag 62 0 "\"a\x0ez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x0ez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x0f exit 0
+!diag 62 0 "\"a\x0fz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x0fz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x10 exit 0
+!diag 62 0 "\"a\x10z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x10z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x11 exit 0
+!diag 62 0 "\"a\x11z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x11z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x12 exit 0
+!diag 62 0 "\"a\x12z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x12z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x13 exit 0
+!diag 62 0 "\"a\x13z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x13z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x14 exit 0
+!diag 62 0 "\"a\x14z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x14z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x15 exit 0
+!diag 62 0 "\"a\x15z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x15z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x16 exit 0
+!diag 62 0 "\"a\x16z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x16z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x17 exit 0
+!diag 62 0 "\"a\x17z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x17z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x18 exit 0
+!diag 62 0 "\"a\x18z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x18z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x19 exit 0
+!diag 62 0 "\"a\x19z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x19z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1a exit 0
+!diag 62 0 "\"a\x1az\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1az(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1b exit 0
+!diag 62 0 "\"a\x1bz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1bz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1c exit 0
+!diag 62 0 "\"a\x1cz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1cz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1d exit 0
+!diag 62 0 "\"a\x1dz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1dz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1e exit 0
+!diag 62 0 "\"a\x1ez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1ez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x1f exit 0
+!diag 62 0 "\"a\x1fz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x1fz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x20 exit 0
+!diag 62 0 "\"a z\" -> ???\n"
+!diag 3 2 "Failed to find \"a z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x21 exit 0
+!diag 62 0 "\"a!z\" -> ???\n"
+!diag 3 2 "Failed to find \"a!z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x22 exit 0
+!diag 62 0 "\"a\" -> ???\n"
+!diag 3 2 "Failed to find \"a(.rib)\"\n"
+!diag 47 2 "RIB Parse error\n"
+Translate #3f800000 #40000000 #40400000
+== 0x23 exit 0
+!diag 62 0 "\"a#z\" -> ???\n"
+!diag 3 2 "Failed to find \"a#z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x24 exit 0
+!diag 62 0 "\"a$z\" -> ???\n"
+!diag 3 2 "Failed to find \"a$z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x25 exit 0
+!diag 62 0 "\"a%z\" -> ???\n"
+!diag 3 2 "Failed to find \"a%z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x26 exit 0
+!diag 62 0 "\"a&z\" -> ???\n"
+!diag 3 2 "Failed to find \"a&z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x27 exit 0
+!diag 62 0 "\"a'z\" -> ???\n"
+!diag 3 2 "Failed to find \"a'z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x28 exit 0
+!diag 62 0 "\"a(z\" -> ???\n"
+!diag 3 2 "Failed to find \"a(z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x29 exit 0
+!diag 62 0 "\"a)z\" -> ???\n"
+!diag 3 2 "Failed to find \"a)z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2a exit 0
+!diag 62 0 "\"a*z\" -> ???\n"
+!diag 3 2 "Failed to find \"a*z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2b exit 0
+!diag 62 0 "\"a+z\" -> ???\n"
+!diag 3 2 "Failed to find \"a+z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2c exit 0
+!diag 62 0 "\"a,z\" -> ???\n"
+!diag 3 2 "Failed to find \"a,z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2d exit 0
+!diag 62 0 "\"a-z\" -> ???\n"
+!diag 3 2 "Failed to find \"a-z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2e exit 0
+!diag 62 0 "\"a.z\" -> ???\n"
+!diag 3 2 "Failed to find \"a.z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x2f exit 0
+!diag 62 0 "\"a_z\" -> ???\n"
+!diag 3 2 "Failed to find \"a/z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x30 exit 0
+!diag 62 0 "\"a0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x31 exit 0
+!diag 62 0 "\"a1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x32 exit 0
+!diag 62 0 "\"a2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x33 exit 0
+!diag 62 0 "\"a3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x34 exit 0
+!diag 62 0 "\"a4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x35 exit 0
+!diag 62 0 "\"a5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x36 exit 0
+!diag 62 0 "\"a6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x37 exit 0
+!diag 62 0 "\"a7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x38 exit 0
+!diag 62 0 "\"a8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x39 exit 0
+!diag 62 0 "\"a9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3a exit 0
+!diag 62 0 "\"a:z\" -> ???\n"
+!diag 3 2 "Failed to find \"a:z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3b exit 0
+!diag 62 0 "\"a;z\" -> ???\n"
+!diag 3 2 "Failed to find \"a;z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3c exit 0
+!diag 62 0 "\"a<z\" -> ???\n"
+!diag 3 2 "Failed to find \"a<z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3d exit 0
+!diag 62 0 "\"a=z\" -> ???\n"
+!diag 3 2 "Failed to find \"a=z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3e exit 0
+!diag 62 0 "\"a>z\" -> ???\n"
+!diag 3 2 "Failed to find \"a>z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x3f exit 0
+!diag 62 0 "\"a?z\" -> ???\n"
+!diag 3 2 "Failed to find \"a?z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x40 exit 0
+!diag 62 0 "\"a@z\" -> ???\n"
+!diag 3 2 "Failed to find \"a@z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x41 exit 0
+!diag 62 0 "\"aAz\" -> ???\n"
+!diag 3 2 "Failed to find \"aAz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x42 exit 0
+!diag 62 0 "\"aBz\" -> ???\n"
+!diag 3 2 "Failed to find \"aBz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x43 exit 0
+!diag 62 0 "\"aCz\" -> ???\n"
+!diag 3 2 "Failed to find \"aCz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x44 exit 0
+!diag 62 0 "\"aDz\" -> ???\n"
+!diag 3 2 "Failed to find \"aDz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x45 exit 0
+!diag 62 0 "\"aEz\" -> ???\n"
+!diag 3 2 "Failed to find \"aEz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x46 exit 0
+!diag 62 0 "\"aFz\" -> ???\n"
+!diag 3 2 "Failed to find \"aFz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x47 exit 0
+!diag 62 0 "\"aGz\" -> ???\n"
+!diag 3 2 "Failed to find \"aGz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x48 exit 0
+!diag 62 0 "\"aHz\" -> ???\n"
+!diag 3 2 "Failed to find \"aHz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x49 exit 0
+!diag 62 0 "\"aIz\" -> ???\n"
+!diag 3 2 "Failed to find \"aIz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4a exit 0
+!diag 62 0 "\"aJz\" -> ???\n"
+!diag 3 2 "Failed to find \"aJz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4b exit 0
+!diag 62 0 "\"aKz\" -> ???\n"
+!diag 3 2 "Failed to find \"aKz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4c exit 0
+!diag 62 0 "\"aLz\" -> ???\n"
+!diag 3 2 "Failed to find \"aLz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4d exit 0
+!diag 62 0 "\"aMz\" -> ???\n"
+!diag 3 2 "Failed to find \"aMz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4e exit 0
+!diag 62 0 "\"aNz\" -> ???\n"
+!diag 3 2 "Failed to find \"aNz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x4f exit 0
+!diag 62 0 "\"aOz\" -> ???\n"
+!diag 3 2 "Failed to find \"aOz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x50 exit 0
+!diag 62 0 "\"aPz\" -> ???\n"
+!diag 3 2 "Failed to find \"aPz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x51 exit 0
+!diag 62 0 "\"aQz\" -> ???\n"
+!diag 3 2 "Failed to find \"aQz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x52 exit 0
+!diag 62 0 "\"aRz\" -> ???\n"
+!diag 3 2 "Failed to find \"aRz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x53 exit 0
+!diag 62 0 "\"aSz\" -> ???\n"
+!diag 3 2 "Failed to find \"aSz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x54 exit 0
+!diag 62 0 "\"aTz\" -> ???\n"
+!diag 3 2 "Failed to find \"aTz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x55 exit 0
+!diag 62 0 "\"aUz\" -> ???\n"
+!diag 3 2 "Failed to find \"aUz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x56 exit 0
+!diag 62 0 "\"aVz\" -> ???\n"
+!diag 3 2 "Failed to find \"aVz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x57 exit 0
+!diag 62 0 "\"aWz\" -> ???\n"
+!diag 3 2 "Failed to find \"aWz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x58 exit 0
+!diag 62 0 "\"aXz\" -> ???\n"
+!diag 3 2 "Failed to find \"aXz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x59 exit 0
+!diag 62 0 "\"aYz\" -> ???\n"
+!diag 3 2 "Failed to find \"aYz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5a exit 0
+!diag 62 0 "\"aZz\" -> ???\n"
+!diag 3 2 "Failed to find \"aZz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5b exit 0
+!diag 62 0 "\"a[z\" -> ???\n"
+!diag 3 2 "Failed to find \"a[z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5c exit 0
+!diag 62 0 "\"az\" -> ???\n"
+!diag 3 2 "Failed to find \"az(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5d exit 0
+!diag 62 0 "\"a]z\" -> ???\n"
+!diag 3 2 "Failed to find \"a]z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5e exit 0
+!diag 62 0 "\"a^z\" -> ???\n"
+!diag 3 2 "Failed to find \"a^z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x5f exit 0
+!diag 62 0 "\"a_z\" -> ???\n"
+!diag 3 2 "Failed to find \"a_z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x60 exit 0
+!diag 62 0 "\"a`z\" -> ???\n"
+!diag 3 2 "Failed to find \"a`z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x61 exit 0
+!diag 62 0 "\"aaz\" -> ???\n"
+!diag 3 2 "Failed to find \"aaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x62 exit 0
+!diag 62 0 "\"abz\" -> ???\n"
+!diag 3 2 "Failed to find \"abz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x63 exit 0
+!diag 62 0 "\"acz\" -> ???\n"
+!diag 3 2 "Failed to find \"acz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x64 exit 0
+!diag 62 0 "\"adz\" -> ???\n"
+!diag 3 2 "Failed to find \"adz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x65 exit 0
+!diag 62 0 "\"aez\" -> ???\n"
+!diag 3 2 "Failed to find \"aez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x66 exit 0
+!diag 62 0 "\"afz\" -> ???\n"
+!diag 3 2 "Failed to find \"afz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x67 exit 0
+!diag 62 0 "\"agz\" -> ???\n"
+!diag 3 2 "Failed to find \"agz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x68 exit 0
+!diag 62 0 "\"ahz\" -> ???\n"
+!diag 3 2 "Failed to find \"ahz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x69 exit 0
+!diag 62 0 "\"aiz\" -> ???\n"
+!diag 3 2 "Failed to find \"aiz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6a exit 0
+!diag 62 0 "\"ajz\" -> ???\n"
+!diag 3 2 "Failed to find \"ajz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6b exit 0
+!diag 62 0 "\"akz\" -> ???\n"
+!diag 3 2 "Failed to find \"akz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6c exit 0
+!diag 62 0 "\"alz\" -> ???\n"
+!diag 3 2 "Failed to find \"alz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6d exit 0
+!diag 62 0 "\"amz\" -> ???\n"
+!diag 3 2 "Failed to find \"amz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6e exit 0
+!diag 62 0 "\"anz\" -> ???\n"
+!diag 3 2 "Failed to find \"anz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x6f exit 0
+!diag 62 0 "\"aoz\" -> ???\n"
+!diag 3 2 "Failed to find \"aoz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x70 exit 0
+!diag 62 0 "\"apz\" -> ???\n"
+!diag 3 2 "Failed to find \"apz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x71 exit 0
+!diag 62 0 "\"aqz\" -> ???\n"
+!diag 3 2 "Failed to find \"aqz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x72 exit 0
+!diag 62 0 "\"arz\" -> ???\n"
+!diag 3 2 "Failed to find \"arz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x73 exit 0
+!diag 62 0 "\"asz\" -> ???\n"
+!diag 3 2 "Failed to find \"asz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x74 exit 0
+!diag 62 0 "\"atz\" -> ???\n"
+!diag 3 2 "Failed to find \"atz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x75 exit 0
+!diag 62 0 "\"auz\" -> ???\n"
+!diag 3 2 "Failed to find \"auz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x76 exit 0
+!diag 62 0 "\"avz\" -> ???\n"
+!diag 3 2 "Failed to find \"avz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x77 exit 0
+!diag 62 0 "\"awz\" -> ???\n"
+!diag 3 2 "Failed to find \"awz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x78 exit 0
+!diag 62 0 "\"axz\" -> ???\n"
+!diag 3 2 "Failed to find \"axz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x79 exit 0
+!diag 62 0 "\"ayz\" -> ???\n"
+!diag 3 2 "Failed to find \"ayz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7a exit 0
+!diag 62 0 "\"azz\" -> ???\n"
+!diag 3 2 "Failed to find \"azz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7b exit 0
+!diag 62 0 "\"a{z\" -> ???\n"
+!diag 3 2 "Failed to find \"a{z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7c exit 0
+!diag 62 0 "\"a|z\" -> ???\n"
+!diag 3 2 "Failed to find \"a|z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7d exit 0
+!diag 62 0 "\"a}z\" -> ???\n"
+!diag 3 2 "Failed to find \"a}z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7e exit 0
+!diag 62 0 "\"a~z\" -> ???\n"
+!diag 3 2 "Failed to find \"a~z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x7f exit 0
+!diag 62 0 "\"a\x7fz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x7fz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x80 exit 0
+!diag 62 0 "\"a\x80z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x80z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x81 exit 0
+!diag 62 0 "\"a\x81z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x81z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x82 exit 0
+!diag 62 0 "\"a\x82z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x82z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x83 exit 0
+!diag 62 0 "\"a\x83z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x83z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x84 exit 0
+!diag 62 0 "\"a\x84z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x84z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x85 exit 0
+!diag 62 0 "\"a\x85z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x85z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x86 exit 0
+!diag 62 0 "\"a\x86z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x86z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x87 exit 0
+!diag 62 0 "\"a\x87z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x87z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x88 exit 0
+!diag 62 0 "\"a\x88z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x88z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x89 exit 0
+!diag 62 0 "\"a\x89z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x89z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8a exit 0
+!diag 62 0 "\"a\x8az\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8az(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8b exit 0
+!diag 62 0 "\"a\x8bz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8bz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8c exit 0
+!diag 62 0 "\"a\x8cz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8cz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8d exit 0
+!diag 62 0 "\"a\x8dz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8dz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8e exit 0
+!diag 62 0 "\"a\x8ez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8ez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x8f exit 0
+!diag 62 0 "\"a\x8fz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x8fz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x90 exit 0
+!diag 62 0 "\"a\x90z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x90z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x91 exit 0
+!diag 62 0 "\"a\x91z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x91z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x92 exit 0
+!diag 62 0 "\"a\x92z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x92z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x93 exit 0
+!diag 62 0 "\"a\x93z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x93z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x94 exit 0
+!diag 62 0 "\"a\x94z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x94z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x95 exit 0
+!diag 62 0 "\"a\x95z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x95z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x96 exit 0
+!diag 62 0 "\"a\x96z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x96z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x97 exit 0
+!diag 62 0 "\"a\x97z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x97z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x98 exit 0
+!diag 62 0 "\"a\x98z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x98z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x99 exit 0
+!diag 62 0 "\"a\x99z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x99z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9a exit 0
+!diag 62 0 "\"a\x9az\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9az(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9b exit 0
+!diag 62 0 "\"a\x9bz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9bz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9c exit 0
+!diag 62 0 "\"a\x9cz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9cz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9d exit 0
+!diag 62 0 "\"a\x9dz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9dz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9e exit 0
+!diag 62 0 "\"a\x9ez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9ez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0x9f exit 0
+!diag 62 0 "\"a\x9fz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\x9fz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa0 exit 0
+!diag 62 0 "\"a\xa0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa1 exit 0
+!diag 62 0 "\"a\xa1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa2 exit 0
+!diag 62 0 "\"a\xa2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa3 exit 0
+!diag 62 0 "\"a\xa3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa4 exit 0
+!diag 62 0 "\"a\xa4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa5 exit 0
+!diag 62 0 "\"a\xa5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa6 exit 0
+!diag 62 0 "\"a\xa6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa7 exit 0
+!diag 62 0 "\"a\xa7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa8 exit 0
+!diag 62 0 "\"a\xa8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xa9 exit 0
+!diag 62 0 "\"a\xa9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xa9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xaa exit 0
+!diag 62 0 "\"a\xaaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xaaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xab exit 0
+!diag 62 0 "\"a\xabz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xabz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xac exit 0
+!diag 62 0 "\"a\xacz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xacz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xad exit 0
+!diag 62 0 "\"a\xadz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xadz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xae exit 0
+!diag 62 0 "\"a\xaez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xaez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xaf exit 0
+!diag 62 0 "\"a\xafz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xafz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb0 exit 0
+!diag 62 0 "\"a\xb0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb1 exit 0
+!diag 62 0 "\"a\xb1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb2 exit 0
+!diag 62 0 "\"a\xb2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb3 exit 0
+!diag 62 0 "\"a\xb3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb4 exit 0
+!diag 62 0 "\"a\xb4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb5 exit 0
+!diag 62 0 "\"a\xb5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb6 exit 0
+!diag 62 0 "\"a\xb6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb7 exit 0
+!diag 62 0 "\"a\xb7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb8 exit 0
+!diag 62 0 "\"a\xb8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xb9 exit 0
+!diag 62 0 "\"a\xb9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xb9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xba exit 0
+!diag 62 0 "\"a\xbaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xbb exit 0
+!diag 62 0 "\"a\xbbz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbbz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xbc exit 0
+!diag 62 0 "\"a\xbcz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbcz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xbd exit 0
+!diag 62 0 "\"a\xbdz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbdz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xbe exit 0
+!diag 62 0 "\"a\xbez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xbf exit 0
+!diag 62 0 "\"a\xbfz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xbfz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc0 exit 0
+!diag 62 0 "\"a\xc0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc1 exit 0
+!diag 62 0 "\"a\xc1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc2 exit 0
+!diag 62 0 "\"a\xc2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc3 exit 0
+!diag 62 0 "\"a\xc3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc4 exit 0
+!diag 62 0 "\"a\xc4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc5 exit 0
+!diag 62 0 "\"a\xc5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc6 exit 0
+!diag 62 0 "\"a\xc6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc7 exit 0
+!diag 62 0 "\"a\xc7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc8 exit 0
+!diag 62 0 "\"a\xc8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xc9 exit 0
+!diag 62 0 "\"a\xc9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xc9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xca exit 0
+!diag 62 0 "\"a\xcaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xcaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xcb exit 0
+!diag 62 0 "\"a\xcbz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xcbz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xcc exit 0
+!diag 62 0 "\"a\xccz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xccz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xcd exit 0
+!diag 62 0 "\"a\xcdz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xcdz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xce exit 0
+!diag 62 0 "\"a\xcez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xcez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xcf exit 0
+!diag 62 0 "\"a\xcfz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xcfz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd0 exit 0
+!diag 62 0 "\"a\xd0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd1 exit 0
+!diag 62 0 "\"a\xd1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd2 exit 0
+!diag 62 0 "\"a\xd2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd3 exit 0
+!diag 62 0 "\"a\xd3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd4 exit 0
+!diag 62 0 "\"a\xd4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd5 exit 0
+!diag 62 0 "\"a\xd5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd6 exit 0
+!diag 62 0 "\"a\xd6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd7 exit 0
+!diag 62 0 "\"a\xd7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd8 exit 0
+!diag 62 0 "\"a\xd8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xd9 exit 0
+!diag 62 0 "\"a\xd9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xd9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xda exit 0
+!diag 62 0 "\"a\xdaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xdaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xdb exit 0
+!diag 62 0 "\"a\xdbz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xdbz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xdc exit 0
+!diag 62 0 "\"a\xdcz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xdcz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xdd exit 0
+!diag 62 0 "\"a\xddz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xddz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xde exit 0
+!diag 62 0 "\"a\xdez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xdez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xdf exit 0
+!diag 62 0 "\"a\xdfz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xdfz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe0 exit 0
+!diag 62 0 "\"a\xe0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe1 exit 0
+!diag 62 0 "\"a\xe1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe2 exit 0
+!diag 62 0 "\"a\xe2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe3 exit 0
+!diag 62 0 "\"a\xe3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe4 exit 0
+!diag 62 0 "\"a\xe4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe5 exit 0
+!diag 62 0 "\"a\xe5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe6 exit 0
+!diag 62 0 "\"a\xe6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe7 exit 0
+!diag 62 0 "\"a\xe7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe8 exit 0
+!diag 62 0 "\"a\xe8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xe9 exit 0
+!diag 62 0 "\"a\xe9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xe9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xea exit 0
+!diag 62 0 "\"a\xeaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xeaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xeb exit 0
+!diag 62 0 "\"a\xebz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xebz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xec exit 0
+!diag 62 0 "\"a\xecz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xecz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xed exit 0
+!diag 62 0 "\"a\xedz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xedz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xee exit 0
+!diag 62 0 "\"a\xeez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xeez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xef exit 0
+!diag 62 0 "\"a\xefz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xefz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf0 exit 0
+!diag 62 0 "\"a\xf0z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf0z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf1 exit 0
+!diag 62 0 "\"a\xf1z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf1z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf2 exit 0
+!diag 62 0 "\"a\xf2z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf2z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf3 exit 0
+!diag 62 0 "\"a\xf3z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf3z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf4 exit 0
+!diag 62 0 "\"a\xf4z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf4z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf5 exit 0
+!diag 62 0 "\"a\xf5z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf5z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf6 exit 0
+!diag 62 0 "\"a\xf6z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf6z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf7 exit 0
+!diag 62 0 "\"a\xf7z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf7z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf8 exit 0
+!diag 62 0 "\"a\xf8z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf8z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xf9 exit 0
+!diag 62 0 "\"a\xf9z\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xf9z(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xfa exit 0
+!diag 62 0 "\"a\xfaz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xfaz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xfb exit 0
+!diag 62 0 "\"a\xfbz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xfbz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xfc exit 0
+!diag 62 0 "\"a\xfcz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xfcz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xfd exit 0
+!diag 62 0 "\"a\xfdz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xfdz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xfe exit 0
+!diag 62 0 "\"a\xfez\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xfez(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000
+== 0xff exit 0
+!diag 62 0 "\"a\xffz\" -> ???\n"
+!diag 3 2 "Failed to find \"a\xffz(.rib)\"\n"
+Translate #3f800000 #40000000 #40400000

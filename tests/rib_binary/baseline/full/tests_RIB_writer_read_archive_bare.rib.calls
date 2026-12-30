@@ -1,0 +1,8 @@
+FrameBegin 1
+WorldBegin
+!diag 62 0 "\"archive_inc.rib\" -> ???\n"
+!diag 3 2 "Failed to find \"archive_inc.rib(.rib)\"\n"
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+SphereV #40000000 #c0000000 #40000000 #43b40000
+WorldEnd
+FrameEnd

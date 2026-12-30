@@ -1,0 +1,8 @@
+DisplayV "test_legacy_fallback.tif" "file" "rgba"
+Format 128 128 #3f800000
+ProjectionV "perspective" "fov"= [#41f00000]
+WorldBegin
+Translate #00000000 #00000000 #40a00000
+SurfaceV "matte" "Kd"= [#3f4ccccd]
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+WorldEnd

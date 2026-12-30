@@ -1,0 +1,17 @@
+ProjectionV "perspective"
+DisplayV "basictrace.tif" "file" "rgba"
+WorldBegin
+Translate #00000000 #00000000 #40000000
+AttributeV "visibility" "int specular"= [1]
+SurfaceV "basictrace"
+TransformBegin
+Translate #bf800000 #00000000 #00000000
+Color [#3f000000 #00000000 #00000000]
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+TransformEnd
+TransformBegin
+Translate #3f800000 #00000000 #00000000
+Color [#3f000000 #3f000000 #3f000000]
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+TransformEnd
+WorldEnd

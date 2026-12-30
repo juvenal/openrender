@@ -1,0 +1,35 @@
+ProjectionV "perspective" "fov"= [#41efebe6]
+FrameAspectRatio #3faaaaa8
+Identity
+Translate #00000000 #00000000 #40c00000
+WorldBegin
+LightSourceV "ambientlight" "intensity"= [#3e4ccccd] "__handleid"= [#3f800000] 1
+LightSourceV "pointlight" "intensity"= [#42800000] "from"= [#00000000 #40000000 #c0c00000] "__handleid"= [#40000000] 2
+Color [#3f333333 #3f4ccccd #3f666666]
+Rotate #c2b40000 #3f800000 #00000000 #00000000
+Translate #bf99999a #00000000 #3f19999a
+SurfaceV "show_xyz"
+SphereV #3f000000 #bf000000 #3f000000 #43b40000
+Translate #3f99999a #00000000 #00000000
+Translate #00000000 #00000000 #bf000000
+SurfaceV "screen"
+ConeV #3f800000 #3f000000 #43b40000
+Translate #00000000 #00000000 #3f000000
+Translate #3f99999a #00000000 #00000000
+SurfaceV "wood"
+CylinderV #3f000000 #bf000000 #3f000000 #43b40000
+Color [#3f333333 #3f4ccccd #3f666666]
+Translate #c019999a #00000000 #bf99999a
+AttributeBegin
+Declare "roughness" "uniform float"
+SurfaceV "metal" "roughness"= [#3e800000]
+DisplacementV "dented"
+HyperboloidV [#3ecccccd #becccccd #becccccd] [#3ecccccd #3ecccccd #3ecccccd] #43b40000
+AttributeEnd
+Translate #3f99999a #00000000 #bf000000
+SurfaceV "eroded" "Ks"= [#3f4ccccd] "Ka"= [#3f000000]
+ParaboloidV #3f000000 #00000000 #3f666666 #43b40000
+Translate #3f99999a #00000000 #3f000000
+SurfaceV "granite" "Kd"= [#3f800000] "Ka"= [#3f800000]
+TorusV #3ecccccd #3e19999a #00000000 #43b40000 #43b40000
+WorldEnd

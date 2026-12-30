@@ -1,0 +1,24 @@
+##RenderMan RIB-Structure 1.1
+##Creator openRender <version>
+##CreationDate <date>
+Declare "Km" "float"
+Declare "background" "uniform color"
+Option "searchpath" "shader" "&:./shaders"
+Display "killeroo.tif" "file" "rgba" 
+Format 623 691 1
+PixelSamples 2 2
+Projection "perspective"  "fov" [40.5716 ] 
+Identity
+Translate 0 0 304.908
+Rotate -90 1 0 0
+Rotate -225.5 0 0 1
+Clipping 20.3272 2032.72
+WorldBegin
+LightSource "distantlight" 1  "from" [0.267906 0.836333 0.478302 ]  "to" [0 0 0 ] 
+LightSource "ambientlight" 2  "intensity" [0.2 ] 
+AttributeBegin
+Color [0.9 0.9 0.9]
+Surface "matte" 
+Geometry "killeroo" 
+AttributeEnd
+WorldEnd

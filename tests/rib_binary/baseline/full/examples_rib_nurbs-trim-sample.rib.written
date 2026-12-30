@@ -1,0 +1,16 @@
+##RenderMan RIB-Structure 1.1
+##Creator openRender <version>
+##CreationDate <date>
+FrameBegin 1
+Display "trimmed_nurb.tif" "framebuffer" "rgb" 
+Projection "perspective"  "fov" [45 ] 
+Translate 0 0 3
+WorldBegin
+LightSource "ambientlight" 1  "intensity" [0.3 ] 
+LightSource "pointlight" 2  "from" [2 3 -3 ]  "intensity" [1.5 ] 
+Color [0.8 0.2 0.2]
+Surface "plastic" 
+TrimCurve [1] [3] [0 0 0 1 1 1 0] [0] [1] [4] [0.2 0.8 0.8 0.2] [0.2 0.2 0.8 0.8] [1 1 1 1]
+NuPatch 4 4 [0 0 0 0 1 1 1 1] 0 1 4 4 [0 0 0 0 1 1 1 1] 0 1  "P" [-1 -1 0 -0.3 -1 0 0.3 -1 0 1 -1 0 -1 -0.3 0 -0.3 -0.3 0 0.3 -0.3 0 1 -0.3 0 -1 0.3 0 -0.3 0.3 0 0.3 0.3 0 1 0.3 0 -1 1 0 -0.3 1 0 0.3 1 0 1 1 0 ] 
+WorldEnd
+FrameEnd

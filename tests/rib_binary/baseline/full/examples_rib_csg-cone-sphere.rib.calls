@@ -1,0 +1,17 @@
+HiderV "reyes"
+DisplayV "hero.tif" "file" "rgba"
+Format 800 500 #3f800000
+ProjectionV "perspective" "fov"= [#42180000]
+Translate #00000000 #00000000 #41100000
+WorldBegin
+LightSourceV "raydistant" "intensity"= [#400ccccd] "lightcolor"= [#3f800000 #3f51eb85 #3ed70a3d] "from"= [#40e00000 #41000000 #c0c00000] "to"= [#00000000 #00000000 #00000000] "__handleid"= [#40000000] 1
+SurfaceV "plastic" "float Ks"= [#3f6147ae] "float roughness"= [#3d4ccccd]
+SolidBegin "difference"
+SolidBegin "primitive"
+SphereV #3fc00000 #bfc00000 #3fc00000 #43b40000
+SolidEnd
+SolidBegin "primitive"
+CylinderV #3f266666 #c0000000 #40000000 #43b40000
+SolidEnd
+SolidEnd
+WorldEnd

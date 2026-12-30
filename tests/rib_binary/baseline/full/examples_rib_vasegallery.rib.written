@@ -1,0 +1,134 @@
+##RenderMan RIB-Structure 1.1
+##Creator openRender <version>
+##CreationDate <date>
+Format 900 500 1
+PixelSamples 2 2
+ShadingRate 0.25
+Display "vasegallery.tif" "file" "rgba" 
+Projection "orthographic" 
+ScreenWindow -10 80 -40 10
+Rotate -103.02 1 0 0
+Translate 0 -40 -15
+WorldBegin
+TransformBegin
+CoordSysTransform "camera"
+LightSource "ambientlight" 1  "intensity" [0.01 ] 
+Illuminate 1 1
+AttributeBegin
+Translate 800 1200 -1000
+LightSource "uberlight" 2  "string lighttype" ["omni" ]  "intensity" [0.8 ]  "lightcolor" [1 0.95 0.9 ] 
+AttributeEnd
+Illuminate 2 1
+AttributeBegin
+Translate -500 500 -1000
+Declare "lighttype" "string"
+LightSource "uberlight" 3  "lighttype" ["omni" ]  "intensity" [0.2 ]  "float nonspecular" [1 ]  "lightcolor" [0.95 0.95 1 ] 
+AttributeEnd
+Illuminate 3 1
+AttributeBegin
+Translate -600 600 900
+LightSource "uberlight" 4  "string lighttype" ["omni" ]  "intensity" [0.35 ]  "float nonspecular" [0.7 ] 
+AttributeEnd
+Illuminate 4 1
+TransformEnd
+AttributeBegin
+Translate 0 0 0
+Color [1 0.3 0.05]
+Surface "roughmetal"  "roughness" [0.3 ]  "Ks" [1.5 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 16 0 0
+Color [1 0.3 0.05]
+Surface "shiny"  "roughness" [0.3 ]  "Ks" [1.5 ]  "Kd" [0.15 ]  "float Kr" [0.4 ]  "string envname" ["reflection" ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 32 0 0
+Color [1 0.3 0.05]
+Surface "plastic" 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 48 0 0
+Color [1 0.3 0.05]
+Surface "shinyplastic"  "string envname" ["reflection" ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 64 0 0
+Color [1 0.3 0.05]
+Surface "clay" 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 0 0 -16
+Surface "matte"  "Kd" [0.8 ] 
+Displacement "stucco"  "float Km" [0.15 ] 
+Attribute "displacementbound" "sphere" [0.15]
+Attribute "displacementbound" "coordinatesystem" "shader"
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 16 0 -16
+Surface "matte"  "Kd" [0.7 ] 
+Displacement "castucco"  "float Km" [0.04 ]  "float freq" [1.5 ] 
+Attribute "displacementbound" "sphere" [0.04]
+Attribute "displacementbound" "coordinatesystem" "shader"
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 32 0 -16
+Surface "plastic"  "Kd" [0.7 ] 
+Attribute "displacementbound" "coordinatesystem" "shader"
+Attribute "displacementbound" "sphere" [0.1]
+Displacement "dented"  "float power" [1 ]  "float Km" [0.05 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 48 0 -16
+Surface "plastic"  "Kd" [0.7 ] 
+Attribute "displacementbound" "coordinatesystem" "shader"
+Attribute "displacementbound" "sphere" [0.1]
+Displacement "dented"  "float power" [2 ]  "float Km" [0.075 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 64 0 -16
+Surface "plastic"  "Kd" [0.7 ] 
+Attribute "displacementbound" "coordinatesystem" "shader"
+Attribute "displacementbound" "sphere" [0.15]
+Displacement "dented"  "float power" [3 ]  "float Km" [0.125 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 0 0 -32
+Surface "veinedmarble" 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 16 0 -32
+Surface "greenmarble" 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 32 0 -32
+Surface "wood2" 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 48 0 -32
+Surface "oak"  "float divotdepth" [0.007 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Translate 64 0 -32
+Surface "oak"  "float divotdepth" [0 ]  "float roughness" [0.075 ]  "float Ks" [1.4 ]  "float Kd" [0.3 ]  "float grainy" [0.5 ]  "color Cdarkwood" [0.07 0.04 0.014 ] 
+Geometry "vase" 
+AttributeEnd
+AttributeBegin
+Color [0.65 0.65 0.65]
+Surface "constant" 
+Sphere 5000 -5000 5000 -360 
+AttributeEnd
+WorldEnd

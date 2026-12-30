@@ -1,0 +1,22 @@
+HiderV "raytrace"
+DisplayV "spherelight.tif" "file" "rgba"
+ProjectionV "perspective" "fov"= [#42200000]
+Format 320 240 #3f800000
+Clipping #3dcccccd #447a0000
+Translate #00000000 #00000000 #41400000
+WorldBegin
+LightSourceV "spherelight" "from"= [#40800000 #40c00000 #c0000000] "radius"=<undeclared> "intensity"= [#42a00000] "numSamples"=<undeclared> "__handleid"= [#3f800000] 1
+AttributeBegin
+Color [#3f4ccccd #3f4ccccd #3f4ccccd]
+SurfaceV "matte"
+Translate #00000000 #00000000 #40400000
+SphereV #3fc00000 #bfc00000 #3fc00000 #43b40000
+AttributeEnd
+AttributeBegin
+Color [#3f333333 #3f333333 #3f333333]
+SurfaceV "matte"
+Translate #00000000 #c0400000 #00000000
+Rotate #c2b40000 #3f800000 #00000000 #00000000
+DiskV #00000000 #41a00000 #43b40000
+AttributeEnd
+WorldEnd

@@ -1,0 +1,403 @@
+WorldBegin
+Sides 1
+Translate #00000000 #00000000 #3fc00000
+Rotate #41f00000 #bf800000 #00000000 #00000000
+Rotate #41f00000 #00000000 #bf800000 #00000000
+Color [#3e4ccccd #3ecccccd #3f19999a]
+ObjectBegin 1
+PolygonV 4 "P"= [#bf000000 #bf000000 #3f000000 #bf000000 #bf000000 #bf000000 #3f000000 #bf000000 #bf000000 #3f000000 #bf000000 #3f000000]
+PolygonV 4 "P"= [#bf000000 #bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #3f000000 #bf000000 #bf000000 #bf000000 #bf000000]
+PolygonV 4 "P"= [#3f000000 #3f000000 #bf000000 #bf000000 #3f000000 #bf000000 #bf000000 #3f000000 #3f000000 #3f000000 #3f000000 #3f000000]
+PolygonV 4 "P"= [#3f000000 #3f000000 #bf000000 #3f000000 #3f000000 #3f000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #bf000000]
+PolygonV 4 "P"= [#3f000000 #bf000000 #3f000000 #3f000000 #3f000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #bf000000 #3f000000]
+PolygonV 4 "P"= [#bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #3f000000 #bf000000 #bf000000 #bf000000 #bf000000 #bf000000]
+ObjectEnd
+AttributeBegin
+Translate #bf000000 #bf000000 #bf000000
+Scale #3e800000 #3e800000 #3e800000
+Color [#3e800000 #3e800000 #3e800000]
+TransformBegin
+Translate #3f000000 #3f000000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3e800000 #3f000000]
+TransformBegin
+Translate #3f000000 #3f000000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3e800000 #3f400000]
+TransformBegin
+Translate #3f000000 #3f000000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3e800000 #3f800000]
+TransformBegin
+Translate #3f000000 #3f000000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f000000 #3e800000]
+TransformBegin
+Translate #3f000000 #3fc00000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f000000 #3f000000]
+TransformBegin
+Translate #3f000000 #3fc00000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f000000 #3f400000]
+TransformBegin
+Translate #3f000000 #3fc00000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f000000 #3f800000]
+TransformBegin
+Translate #3f000000 #3fc00000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f400000 #3e800000]
+TransformBegin
+Translate #3f000000 #40200000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f400000 #3f000000]
+TransformBegin
+Translate #3f000000 #40200000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f400000 #3f400000]
+TransformBegin
+Translate #3f000000 #40200000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f400000 #3f800000]
+TransformBegin
+Translate #3f000000 #40200000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f800000 #3e800000]
+TransformBegin
+Translate #3f000000 #40600000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f800000 #3f000000]
+TransformBegin
+Translate #3f000000 #40600000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f800000 #3f400000]
+TransformBegin
+Translate #3f000000 #40600000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3e800000 #3f800000 #3f800000]
+TransformBegin
+Translate #3f000000 #40600000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3e800000 #3e800000]
+TransformBegin
+Translate #3fc00000 #3f000000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3e800000 #3f000000]
+TransformBegin
+Translate #3fc00000 #3f000000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3e800000 #3f400000]
+TransformBegin
+Translate #3fc00000 #3f000000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3e800000 #3f800000]
+TransformBegin
+Translate #3fc00000 #3f000000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f000000 #3e800000]
+TransformBegin
+Translate #3fc00000 #3fc00000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f000000 #3f000000]
+TransformBegin
+Translate #3fc00000 #3fc00000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f000000 #3f400000]
+TransformBegin
+Translate #3fc00000 #3fc00000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f000000 #3f800000]
+TransformBegin
+Translate #3fc00000 #3fc00000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f400000 #3e800000]
+TransformBegin
+Translate #3fc00000 #40200000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f400000 #3f000000]
+TransformBegin
+Translate #3fc00000 #40200000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f400000 #3f400000]
+TransformBegin
+Translate #3fc00000 #40200000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f400000 #3f800000]
+TransformBegin
+Translate #3fc00000 #40200000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f800000 #3e800000]
+TransformBegin
+Translate #3fc00000 #40600000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f800000 #3f000000]
+TransformBegin
+Translate #3fc00000 #40600000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f800000 #3f400000]
+TransformBegin
+Translate #3fc00000 #40600000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f000000 #3f800000 #3f800000]
+TransformBegin
+Translate #3fc00000 #40600000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3e800000 #3e800000]
+TransformBegin
+Translate #40200000 #3f000000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3e800000 #3f000000]
+TransformBegin
+Translate #40200000 #3f000000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3e800000 #3f400000]
+TransformBegin
+Translate #40200000 #3f000000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3e800000 #3f800000]
+TransformBegin
+Translate #40200000 #3f000000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f000000 #3e800000]
+TransformBegin
+Translate #40200000 #3fc00000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f000000 #3f000000]
+TransformBegin
+Translate #40200000 #3fc00000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f000000 #3f400000]
+TransformBegin
+Translate #40200000 #3fc00000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f000000 #3f800000]
+TransformBegin
+Translate #40200000 #3fc00000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f400000 #3e800000]
+TransformBegin
+Translate #40200000 #40200000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f400000 #3f000000]
+TransformBegin
+Translate #40200000 #40200000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f400000 #3f400000]
+TransformBegin
+Translate #40200000 #40200000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f400000 #3f800000]
+TransformBegin
+Translate #40200000 #40200000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f800000 #3e800000]
+TransformBegin
+Translate #40200000 #40600000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f800000 #3f000000]
+TransformBegin
+Translate #40200000 #40600000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f800000 #3f400000]
+TransformBegin
+Translate #40200000 #40600000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f400000 #3f800000 #3f800000]
+TransformBegin
+Translate #40200000 #40600000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3e800000 #3e800000]
+TransformBegin
+Translate #40600000 #3f000000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3e800000 #3f000000]
+TransformBegin
+Translate #40600000 #3f000000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3e800000 #3f400000]
+TransformBegin
+Translate #40600000 #3f000000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3e800000 #3f800000]
+TransformBegin
+Translate #40600000 #3f000000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f000000 #3e800000]
+TransformBegin
+Translate #40600000 #3fc00000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f000000 #3f000000]
+TransformBegin
+Translate #40600000 #3fc00000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f000000 #3f400000]
+TransformBegin
+Translate #40600000 #3fc00000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f000000 #3f800000]
+TransformBegin
+Translate #40600000 #3fc00000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f400000 #3e800000]
+TransformBegin
+Translate #40600000 #40200000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f400000 #3f000000]
+TransformBegin
+Translate #40600000 #40200000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f400000 #3f400000]
+TransformBegin
+Translate #40600000 #40200000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f400000 #3f800000]
+TransformBegin
+Translate #40600000 #40200000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f800000 #3e800000]
+TransformBegin
+Translate #40600000 #40600000 #3f000000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f800000 #3f000000]
+TransformBegin
+Translate #40600000 #40600000 #3fc00000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f800000 #3f400000]
+TransformBegin
+Translate #40600000 #40600000 #40200000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+Color [#3f800000 #3f800000 #3f800000]
+TransformBegin
+Translate #40600000 #40600000 #40600000
+Scale #3f4ccccd #3f4ccccd #3f4ccccd
+ObjectInstance 1
+TransformEnd
+AttributeEnd
+WorldEnd

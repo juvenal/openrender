@@ -1,0 +1,40 @@
+ProjectionV "perspective" "fov"= [#41efebe6]
+FrameAspectRatio #3faaaaa8
+Identity
+Translate #00000000 #00000000 #40c00000
+WorldBegin
+LightSourceV "ambientlight" "intensity"= [#3e4ccccd] "__handleid"= [#3f800000] 1
+LightSourceV "distantlight" "intensity"= [#3f800000] "__handleid"= [#40000000] 2
+Color [#3e4ccccd #3ecccccd #3f4ccccd]
+Rotate #c2b40000 #3f800000 #00000000 #00000000
+Translate #bf99999a #00000000 #3f19999a
+Declare "center" "uniform point"
+Declare "in" "uniform point"
+Declare "up" "uniform point"
+Declare "panewidth" "uniform float"
+Declare "paneheight" "uniform float"
+Declare "framewidth" "uniform float"
+Declare "fuzz" "uniform float"
+SurfaceV "windowhighlight" "center"= [#00000000 #40c00000 #3f800000] "in"= [#00000000 #bf800000 #00000000] "up"= [#00000000 #00000000 #3f800000] "panewidth"= [#40000000] "paneheight"= [#40000000] "framewidth"= [#3e0f5c29] "fuzz"= [#3cf5c28f]
+SphereV #3f000000 #bf000000 #3f000000 #43b40000
+Translate #3f99999a #00000000 #00000000
+Translate #00000000 #00000000 #bf000000
+SurfaceV "blue_marble"
+ConeV #3f800000 #3f000000 #43b40000
+Translate #00000000 #00000000 #3f000000
+Translate #3f99999a #00000000 #00000000
+SurfaceV "easysurface"
+CylinderV #3f000000 #bf000000 #3f000000 #43b40000
+Translate #bf99999a #00000000 #bf99999a
+Rotate #41700000 #bf800000 #3f800000 #3f800000
+Rotate #41700000 #00000000 #00000000 #3f800000
+SurfaceV "plastic"
+AttributeV "bound" "displacement"= [#3e19999a]
+DisplacementV "round"
+PatchV "bilinear" "P"= [#bf000000 #bf000000 #3f000000 #bf000000 #bf000000 #bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #bf000000]
+PatchV "bilinear" "P"= [#bf000000 #bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #bf000000 #bf000000 #bf000000 #3f000000 #bf000000]
+PatchV "bilinear" "P"= [#3f000000 #3f000000 #bf000000 #bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #3f000000 #bf000000 #3f000000 #3f000000]
+PatchV "bilinear" "P"= [#3f000000 #3f000000 #bf000000 #3f000000 #3f000000 #3f000000 #3f000000 #bf000000 #bf000000 #3f000000 #bf000000 #3f000000]
+PatchV "bilinear" "P"= [#3f000000 #bf000000 #3f000000 #3f000000 #3f000000 #3f000000 #bf000000 #bf000000 #3f000000 #bf000000 #3f000000 #3f000000]
+PatchV "bilinear" "P"= [#bf000000 #3f000000 #bf000000 #3f000000 #3f000000 #bf000000 #bf000000 #bf000000 #bf000000 #3f000000 #bf000000 #bf000000]
+WorldEnd

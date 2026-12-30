@@ -1,0 +1,9 @@
+Declare "myweight" "varying float"
+Declare "tag" "constant string"
+FrameBegin 1
+WorldBegin
+SurfaceV "plastic" "uniform float Kd"= [#3f000000] "color specularcolor"= [#3f800000 #3f800000 #3f800000] "constant string note"= ["inline"]
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000] "myweight"= [#3dcccccd #3e4ccccd #3e99999a] "tag"= ["declared"]
+PolygonV 3 "P"= [#00000000 #00000000 #00000000 #3f800000 #00000000 #00000000 #00000000 #3f800000 #00000000] "varying float other"= [#3f800000 #40000000 #40400000] "uniform float u"= [#40e00000]
+WorldEnd
+FrameEnd

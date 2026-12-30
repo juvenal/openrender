@@ -1,0 +1,20 @@
+DisplayV "spotlight_scene.tif" "file" "rgba"
+Format 640 480 #3f800000
+ProjectionV "perspective" "fov"= [#420c0000]
+ShadingRate #40000000
+Translate #00000000 #bd4ccccd #40400000
+Rotate #c1f00000 #3f800000 #00000000 #00000000
+Rotate #41a00000 #00000000 #3f800000 #00000000
+Scale #3f800000 #3f800000 #bf800000
+WorldBegin
+TransformBegin
+LightSourceV "spotlight" "intensity"= [#3f800000] "coneangle"= [#3e99999a] "from"= [#00000000 #3f800000 #00000000] "to"= [#00000000 #00000000 #00000000] "__handleid"= [#3f800000] 1
+TransformEnd
+SurfaceV "plastic"
+AttributeBegin
+PolygonV 4 "P"= [#bf000000 #00000000 #bf000000 #bf000000 #00000000 #3f000000 #3f000000 #00000000 #3f000000 #3f000000 #00000000 #bf000000] "st"= [#00000000 #00000000 #00000000 #3f800000 #3f800000 #3f800000 #3f800000 #00000000]
+Translate #00000000 #3eb33333 #00000000
+DisplacementV "dented"
+SphereV #3e19999a #be19999a #3e19999a #43b40000
+AttributeEnd
+WorldEnd

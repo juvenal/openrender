@@ -1,0 +1,7 @@
+FrameBegin 1
+WorldBegin
+!diag 62 0 "\"no_such_archive\" -> ???\n"
+!diag 3 2 "Failed to find \"no_such_archive(.rib)\"\n"
+SphereV #3f800000 #bf800000 #3f800000 #43b40000
+WorldEnd
+FrameEnd
