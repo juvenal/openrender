@@ -82,6 +82,12 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   after `put(a[1])`, `a[1]` holds what `put` wrote, where it used to keep its old value. This works in `.rslo` and
   `.slo`, and no shipped shader is affected. The write is still lost when the element is uniform and the parameter
   varying (#407).
+- `attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`, `incident()` and
+  `opposite()` no longer write past the end of the variable they fill. A value too big for the variable, such as a
+  color read into a float, used to overwrite the shader's other variables; it is now refused, as RISpec 3.2 says: the
+  variable keeps its value, the call returns 0 and one warning is printed. An array variable still takes an array
+  value. A `.slo` shader must be recompiled to read an array value into an array, and once recompiled it does not
+  load in an older openRender (#121).
 
 ## [1.4.15] - 2026-12-25
 
