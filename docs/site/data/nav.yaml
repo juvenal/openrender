@@ -23,6 +23,7 @@ groups:
     section: /manual
     pages:
       - /manual/reference/sl-functions
+      - /manual/reference/rsl2-structs-and-arrays
       - /manual/reference/raytracing-in-sl
   - name: "Light and GI"
     section: /manual

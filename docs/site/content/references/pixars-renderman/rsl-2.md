@@ -75,7 +75,8 @@ in every shader type, interpreted and compiled to native code. In a shader that 
 checked: an index out of range, `pop` of an empty array, a length that is invalid or over 4096, or a copy between
 arrays of different lengths reports one message for each kind of problem, and the render goes on. Arrays in a plain
 RSL 1 shader are not checked yet. Assigning or comparing whole arrays copies or compares every element in an RSL 1
-shader too, and assigning a single value to a whole array is an error, as RISpec 3.2 says.
+shader too, and assigning a single value to a whole array is an error, as RISpec 3.2 says. How to write shaders with
+them is in the manual: [Structs and resizable arrays](/manual/reference/rsl2-structs-and-arrays).
 
 The compiler refuses the rest of RSL 2.0 by name and says which spec will add it (see
 [the compiler library](/manual/reference/compiler-library)): class shaders, methods, struct member functions,
