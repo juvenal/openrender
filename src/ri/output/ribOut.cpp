@@ -101,10 +101,13 @@ CRibOut::CRibOut(const char *n) : CRiInterface() {
 
 #ifdef HAVE_ZLIB
 
-        if ((strstr(outName, ".Z") != NULL) ||
-            (strstr(outName, ".zip") != NULL) ||
-            (strstr(outName, ".z") != NULL) ||
-            (preferCompressedRibOut == TRUE)) {
+        // Gzip for a name that ends in .gz, .z or .Z, or when the compression option asks for it
+        const size_t nameLength = strlen(outName);
+        const bool gzipSuffix = (nameLength >= 3 && strcmp(outName + nameLength - 3, ".gz") == 0) ||
+                                (nameLength >= 2 && (strcmp(outName + nameLength - 2, ".z") == 0 ||
+                                                     strcmp(outName + nameLength - 2, ".Z") == 0));
+
+        if (gzipSuffix || (preferCompressedRibOut == TRUE)) {
             outFile = (FILE *)gzopen(outName, "wb");
             outputCompressed = TRUE;
         }
@@ -160,7 +163,7 @@ CRibOut::~CRibOut() {
 
 #ifdef HAVE_ZLIB
             if (outputCompressed) {
-                gzclose(outFile);
+                gzclose((gzFile)outFile);
             }
             else {
                 fclose(outFile);
