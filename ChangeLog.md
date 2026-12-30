@@ -5,9 +5,9 @@ All notable changes to openRender are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.5] - Unreleased
+## [1.3.5] - 2026-12-30
 
-1.3.0 with five fixes ported from master, each raising the patch version by one; only 1.3.5 is published.
+1.3.0 with five fixes ported from `master`, each raising the patch version by one. Only 1.3.0 and 1.3.5 are published.
 
 ### Changed
 
@@ -121,4 +121,4 @@ Everything up to and including 1.3.0, as this line recorded it; master's ChangeL
 
 ### Added
 
-- openRender 1.0.0: rebrand from Pixie; CMake-based build and install; documentation converted to Markdown; semantic versioning (MAJOR.MINOR.PATCH).
+- openRender 1.0.0: Incorporates Pixie code to fill in its gaps; CMake-based build and install; documentation converted to Markdown; semantic versioning (MAJOR.MINOR.PATCH).
