@@ -100,6 +100,12 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
   variable keeps its value, the call returns 0 and one warning is printed. An array variable still takes an array
   value. A `.slo` shader must be recompiled to read an array value into an array, and once recompiled it does not
   load in an older openRender (#121).
+- The same builtins (`attribute()`, `option()`, `rendererinfo()`, `surface()`, `displacement()`, `atmosphere()`,
+  `incident()` and `opposite()`) now also refuse a value too small for the variable, such as a float read into a
+  color or a matrix, or one string read into a string array. Such a value used to fill part of the variable and the
+  call returned 1; now the variable keeps its value and the call returns 0, as RISpec 3.2 says. A value fits when it
+  has the variable's size: a color, point, vector or normal takes three floats, so a stored `float[3]` still fills a
+  color. `lightsource()` is unchanged. No shipped shader or scene is affected (#504).
 
 ## [1.4.15] - 2026-12-25
 
