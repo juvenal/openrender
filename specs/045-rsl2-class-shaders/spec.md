@@ -438,7 +438,7 @@ A shader author, or the author of a `lighting()` method, writes `break` and `con
 
 ## Open questions
 
-Q1 to Q15 were answered on 2026-12-29 (see Clarifications); their rows stay as the record. Q16 was answered on 2026-12-29 (option C). The plan stage raised five design questions, Q17 to Q21 (the lifetime of FR-026's pin, `construct()` and the #285 refresh, when `construct()` runs, the displacement-stage flag, where `begin()` runs); the maintainer answered all five on 2026-12-30 (Clarifications) and their text is in `research.md`. The analyze stage raised Q23 to Q27 (answered 2026-12-30) and Q28 (the wording of D36), which is open and has a recommended answer.
+Q1 to Q15 were answered on 2026-12-29 (see Clarifications); their rows stay as the record. Q16 was answered on 2026-12-29 (option C). The plan stage raised five design questions, Q17 to Q21 (the lifetime of FR-026's pin, `construct()` and the #285 refresh, when `construct()` runs, the displacement-stage flag, where `begin()` runs); the maintainer answered all five on 2026-12-30 (Clarifications) and their text is in `research.md`. The analyze stage raised Q23 to Q27 (answered 2026-12-30) and Q28 (the wording of D36, answered 2026-12-30: approved as recommended).
 
 | Id | Question | Recommended answer | Where |
 |---|---|---|---|
@@ -468,7 +468,7 @@ Q1 to Q15 were answered on 2026-12-29 (see Clarifications); their rows stay as t
 | Q25 (answered) | Does `libRSLShade` evaluate a class volume? | **Answered 2026-12-30:** no; surface, displacement and light; a volume or imager gets one record naming the reserved feature. | FR-030 |
 | Q26 (answered) | Marker of an object with a plain `break` or `continue` in a light construct? | **Answered 2026-12-30:** "2.0" (an extension); an object without one stays "1.0". | FR-025 |
 | Q27 (answered) | The 5a/5b cut. | **Answered 2026-12-30:** 5a is the engine complete, 5b the evidence. | tasks.md |
-| Q28 | The wording of D36 (a class member initialiser that is not a constant). | Recommended: the member form of 044's struct text: `the initialiser of member "%s" must be a constant`. | FR-010, diagnostics D36 |
+| Q28 (answered) | The wording of D36 (a class member initialiser that is not a constant). | **Answered 2026-12-30: approved** as recommended, the member form of 044's struct text: `the initialiser of member "%s" must be a constant`. | FR-010, diagnostics D36 |
 
 ## Dependencies and related issues
 

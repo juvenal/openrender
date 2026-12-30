@@ -1,6 +1,6 @@
 # Tasks: RSL 2.0 Layer 2, Class Shaders and the Shading Pipeline
 
-**Input**: `specs/045-rsl2-class-shaders/` (spec.md with FR-001 to FR-041, SC-001 to SC-010, the clarifications Q1 to Q27 and F1 to F5 answered by the maintainer on 2026-12-29 and 2026-12-30 (Q28, the wording of D36, is open); plan.md with its 11 phases; research.md R1 to R21; data-model.md; contracts/*.md; quickstart.md; checklists/requirements.md).
+**Input**: `specs/045-rsl2-class-shaders/` (spec.md with FR-001 to FR-041, SC-001 to SC-010, the clarifications Q1 to Q27 and F1 to F5 answered by the maintainer on 2026-12-29 and 2026-12-30 and Q28 (the wording of D36) answered on 2026-12-30; plan.md with its 11 phases; research.md R1 to R21; data-model.md; contracts/*.md; quickstart.md; checklists/requirements.md).
 
 **Branch / worktree**: `045-rsl2-class-shaders`, `/Volumes/Projects/Development/CLI/openrender-worktrees/045-rsl2-class-shaders` (called `$WT`). Every path is relative to `$WT` unless it starts with `/`. Written for the tasks stage on 2026-12-30.
 
@@ -30,7 +30,7 @@ Who decides: **TEST-APPROVAL** goes to the coordinator, who approves on the main
 | T010 (phase 1) | an existing shader or probe uses `class`, `this`, `public`, `private`, `constant`, `construct`, `begin` or `::` where a keyword would move its object |
 | T019 (phase 2) | an existing test or reference pins the old meaning of a plain `break`/`continue` in a light construct (the plan expects none) |
 | T031 (phase 3) | a pass holds an assumption that makes a per-entry walk unsound |
-| T042 (phase 4) | a diagnostic condition has no row in `contracts/diagnostics.md`, or a wording the maintainer has not seen (D36's wording, Q28) |
+| T042 (phase 4) | a diagnostic condition has no row in `contracts/diagnostics.md`, or a wording the maintainer has not seen (D36's wording is approved, Q28) |
 | T057 (phase 5) | the displacement decisions or `getParameter` do not match runtime-pipeline.md sections 5 and 6 |
 | T064 (phase 5) | a test or double aggregate-initialises `SShaderParameterHooks` (T065 follows) |
 | T070 (phase 5) | the measured memory and cost figures, shown before they are pinned |
@@ -148,7 +148,7 @@ Not edited, on purpose: `Compiler_Bytes137`, `Shaders_BytesUnchanged`, `ShaderCo
 
 **Purpose**: `class IDENT ( parameters ) { ... }`, members (`public`/`private`, storage words, `constant`), the method signatures of the pipeline, kind from the methods, `this->m` and `this->f()`, struct definitions inside a class (FR-021), the diagnostics D1 to D17, D26 and D35, detection, `.rslo` 2.2.0 with `#!class`/`#!entry`, compiler API 1.3.0. **Visible change**: `oshader` compiles a class shader to a `.rslo` the renderer cannot yet load (the loader says so: phase 5); the two refusals that name spec 045 and belong to classes (`a class shader`, `a shader method`) are gone; the struct-level ones (`struct member function`, `struct inheritance`, `this`, scope resolution, `private struct member`) stay until phases 9 and 10.
 
-- [ ] T042 **STOP if a text has no row.** For every refusal and error this phase raises, find its row in `contracts/diagnostics.md` (D1 to D17, D26, D35) and write the exact wording into the file (the table's texts are the intent; the wording is fixed here and pinned by the corpus). A condition that has no row, or a wording the maintainer has not seen, goes back to the maintainer with the proposed text before it is written; D36's wording (a non-constant member initialiser, FR-010) is proposed in the contract and is Q28, written only after the maintainer's answer.
+- [ ] T042 **STOP if a text has no row.** For every refusal and error this phase raises, find its row in `contracts/diagnostics.md` (D1 to D17, D26, D35) and write the exact wording into the file (the table's texts are the intent; the wording is fixed here and pinned by the corpus). A condition that has no row, or a wording the maintainer has not seen, goes back to the maintainer with the proposed text before it is written; D36's wording (a non-constant member initialiser, FR-010) is approved (Q28, 2026-12-30) and is written as the contract has it: `the initialiser of member "%s" must be a constant`. The maintainer also declined a warning for `construct()` writing to an initialised member: none is raised, and the guide documents the rule.
 - [ ] T043 Read the merged `api/detect.{h,cpp}` and `session.cpp`/`compile.cpp` and write in `validation.md` which of the seven 045 refusal rows the table `kConstructs` holds today, which this phase removes (`a class shader`, `a shader method`) and which stay (`a struct member function`, `struct inheritance`, `"this"`, `scope resolution`, `a private struct member`, kept until phases 9 and 10). The new D35 (`public`/`private` before a function outside a class or struct) replaces the old "a shader method" refusal.
 - [ ] T044 **TEST-APPROVAL.** Show the coordinator the phase 4 test plan before it is written: the compile probes (`class_<kind>_<what>.sl2`: one per kind and per member storage, per signature, `this->`, `constant`, a struct defined in a class); the malformed corpus with one file per diagnostic row of this phase, each with its line and exact text (`Rsl2Class_Malformed`, table-driven like 044's `test_malformed.cpp`); `Rsl2Class_Detect`; `Rsl2Class_Kinds`; `Rsl2Class_RsloText` (the 2.2.0 record, entry order, `member` words, marker "2.0", and that a struct with member functions, `private` and no class stays 2.1.0); `Rsl2Class_CompilerApi` (1.3.0, `rsl2Layers` bit 1, the history row in `RSLCompile.h` and `RSLCompile.hpp`); `Rsl2Class_NoGlobalCiOi`; the 046 and 047 refusals (D1, D2, D13 to D15) remain; D36 (a non-constant member initialiser, FR-010, text per Q28); the layer-1 types as members (a struct, an array of structs, a resizable array, the guidelines' private resizable array of structs idiom: SC-003); every corpus file also run with `oshader --diagnostics=json`, whose record has the category, file and line (FR-029). Covers FR-001 to FR-010, FR-029, SC-003, SC-006.
 - [ ] T045 Write the probes, the malformed corpus (`tests/rsl2class/malformed/*.sl2`, including the D36 file and the `--diagnostics=json` run of each) and the test programs of T044 and register them with the red switch `OPENRENDER_045_RED_TESTS`.
@@ -331,7 +331,7 @@ Every functional requirement and success criterion of `spec.md` and the tasks th
 | FR-007 | T048, T044 |
 | FR-008 | T048, T062, T059 |
 | FR-009 | T048, T059, T062, T063, T066, T070, T072 |
-| FR-010 | T048, T044, T045 (D36, Q28) |
+| FR-010 | T048, T044, T045 (D36, approved Q28) |
 | FR-011 | T063, T059, T101, T072 |
 | FR-012 | T059, T062 |
 | FR-013 | T066, T059, T074 |

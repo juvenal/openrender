@@ -58,6 +58,8 @@ a test:
   from the call's `threadMemory` and released at the end of the call, not of the method; `construct()` may not leave data in a resizable member (the snapshot of one is the empty array; D33 empties it with one warning, Q24),
   and the guide says so; a resizable member with an initialiser is filled by the same prologue. 044's note that the array functions "take the arena from one place" is where this changes.
 
+Decided 2026-12-30 (Q28 and its follow-up): D36's wording (a non-constant member initialiser) is `the initialiser of member "%s" must be a constant`, and no warning is raised when `construct()` writes a `uniform` or `varying` member that has an initialiser (the initialiser wins at every call; the guide says so and names `constant` as the form for a value `construct()` computes).
+
 Alternatives: a separate member buffer and a copy step (rejected: a second path through `prepare()`, the JIT's slot table and `sloinfo`); making each call copy the whole instance state by
 value (the same thing, with new code).
 
