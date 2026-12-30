@@ -20,8 +20,8 @@ and the sweep equal the starting tree's, `validation.md`).
 ## 2. Versions
 
 The integrator ABI version 2.1.0 (`src/ri/transport/integratorAbi.h`) is a MINOR step of 2.0.0 and breaking nothing a 2.0.0 table does: a table whose `structSize` ends at `finish` registers and is never rendered.
-The light ABI version 1.1.0 (`src/libshader/lights/lightAbi.h`) adds the optional `evalDirect` slot. The renderer services version 2.10.1 (`src/libshader/shading/rendererServices.h`; 2.10.0 added `IAreaLightSampler::intersectEmitters`
-with a default body, no implementer or double changes to compile, and 2.10.1 is the PATCH step of GitHub #504, which changes no member). The capability vocabulary of `src/ri/transport/capability.h` stays at 1.0.0 and gains the three names of section 5.
+The light ABI version 1.1.0 (`src/libshader/lights/lightAbi.h`) adds the optional `evalDirect` slot. The renderer services version 2.10.2 (`src/libshader/shading/rendererServices.h`; 2.10.0 added `IAreaLightSampler::intersectEmitters`
+with a default body, no implementer or double changes to compile, and 2.10.1 and 2.10.2 are the PATCH steps of GitHub #504 and #505, which change no member). The capability vocabulary of `src/ri/transport/capability.h` stays at 1.0.0 and gains the three names of section 5.
 
 | Integrator interface | Change |
 |---|---|

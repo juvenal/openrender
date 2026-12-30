@@ -442,16 +442,20 @@ namespace openrender::rsls::detail {
         if (shaped) {
             if (request.destBytes != 0) {
                 const size_t bytes = (type == TYPE_STRING) ? (size_t)numFloats * sizeof(char *) : (size_t)numFloats * sizeof(float);
-                if (request.source == MessageSource::Light ? bytes > request.destBytes : bytes != request.destBytes) {
+                if (bytes != request.destBytes) {
                     answer.status = EQueryStatus::TypeMismatch;
                     return answer;
                 }
             }
             bool unsafe = false;
             const bool storedIsString = type == TYPE_STRING;
-            if (request.source == MessageSource::Light) {
+            if (request.source == MessageSource::Light && request.destBytes != 0) {
+                // lightsource() into an array (GitHub #505): the size matched above, so the class decides, as for the other sources
+                unsafe = (request.expected == QueryType::String) ? !storedIsString : storedIsString;
+            }
+            else if (request.source == MessageSource::Light) {
                 // lightsource(): RISpec 3.2 section 15.8, the parameter must have the destination's type (GitHub #115); a color, point, vector or normal is 3
-                // floats, a matrix 16, a float 1 (an array is none of them)
+                // floats, a matrix 16, a float 1
                 switch (request.expected) {
                     case QueryType::String:
                         unsafe = !storedIsString;

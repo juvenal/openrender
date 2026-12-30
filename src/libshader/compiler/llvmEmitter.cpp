@@ -3532,7 +3532,7 @@ static bool emitFunction(const IRFunction &irFn,
                                       : (resultKind == -1) ? (int)sizeof(char *)
                                                            : (int)sizeof(float);
                 VarDesc destDesc{};
-                const bool isArrayDest = op != "lightsource" && resolveVar(ins.operands[1].token, destDesc) &&
+                const bool isArrayDest = resolveVar(ins.operands[1].token, destDesc) &&
                                          destDesc.itemBytes > kindBytes;
                 if (isArrayDest) {
                     auto *tyV2 = llvm::FunctionType::get(voidTy,
