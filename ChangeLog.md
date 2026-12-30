@@ -78,6 +78,10 @@ What `master` holds beyond 1.4.0. It also holds every fix listed under 1.4.15.
 - In a `.rslo` shader, when an `if` inside a loop sends some points to `break` or `continue` and the rest past it,
   the uniform statements after the `break` or `continue` no longer run once every point has left the loop. `.slo`
   shaders already behaved this way, so the two formats now agree. No shipped shader or scene is affected (#439).
+- In an RSL 1 shader, a function that writes an `output` parameter now changes the array element passed to it:
+  after `put(a[1])`, `a[1]` holds what `put` wrote, where it used to keep its old value. This works in `.rslo` and
+  `.slo`, and no shipped shader is affected. The write is still lost when the element is uniform and the parameter
+  varying (#407).
 
 ## [1.4.15] - 2026-12-25
 
